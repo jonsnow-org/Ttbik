@@ -273,12 +273,14 @@ describe("Nova T-LDM: its own reader Studio (owner decision 2026-11-25, T-5 opti
       global.fetch = real;
     }
   });
-  it("the reader address is the built-in default, so Oracle and the backup sites need no variable", async () => {
+  it("retired 2026-11-29 (owner order, one Nova only): no built-in default any more, off without the env var", async () => {
     const { novaTldmReaderUrl } = await import("@/lib/openCoderStudio");
     const nodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     try {
       delete process.env.NOVA_TLDM_READER_URL;
+      expect(novaTldmReaderUrl()).toBe("");
+      process.env.NOVA_TLDM_READER_URL = READER;
       expect(novaTldmReaderUrl()).toBe(READER);
       process.env.NOVA_TLDM_READER_URL = "off";
       expect(novaTldmReaderUrl()).toBe("");
