@@ -86,3 +86,121 @@ test("27 November FAO-WFP hunger outlook has matching Arabic and English facts a
   assert.ok(en.body.join(" ").includes("early-warning"));
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+
+test("27 November China market-support and France GDP briefings have bilingual source and date parity", () => {
+  const entries = [
+    {
+      slug: "china-state-council-market-stabilization-funds-2026-11-27",
+      official: "https://english.www.gov.cn/news/202611/27/content_WS6b091065c6d00ca5f9a0ea19.html",
+      independent: "https://www.reuters.com/world/china-strengthen-defense-against-imported-risks-capital-markets-2026-11-27/",
+      arTime: /06:32 UTC.*09:32/,
+      enTime: /06:32 UTC.*09:32/,
+      arCaveat: /لا يضمن ارتفاع السوق/,
+      enCaveat: /does not guarantee market gains/i
+    },
+    {
+      slug: "france-q3-gdp-insee-detailed-accounts-2026-11-27",
+      official: "https://www.insee.fr/en/statistiques/9167414",
+      independent: "https://www.reuters.com/markets/europe/french-economy-contracts-more-than-expected-third-quarter-2026-11-27/",
+      arTime: /08:21 UTC.*11:21/,
+      enTime: /08:21 UTC.*11:21/,
+      arCaveat: /لا تُعرض هنا كتصنيف رسمي/,
+      enCaveat: /rather than presenting it as INSEE's formal classification/i
+    }
+  ];
+  for (const item of entries) {
+    const ar = getNewsItem(item.slug);
+    const en = EN_NEWS.find((entry) => entry.slug === item.slug);
+    assert.ok(ar, "missing Arabic item: " + item.slug);
+    assert.ok(en, "missing English item: " + item.slug);
+    assert.equal(ar.dateIso, "2026-11-27");
+    assert.equal(en.date, "27 November 2026");
+    assert.equal(ar.paragraphs.length, 5);
+    assert.equal(ar.paragraphs.length, en.body.length);
+    assert.deepEqual(
+      ar.sources.map((source) => source.href).sort(),
+      (en.sources || []).map((source) => source.href).sort()
+    );
+    assert.ok(ar.sources.some((source) => source.href === item.official));
+    assert.ok(ar.sources.some((source) => source.href === item.independent));
+    assert.match(ar.contextDateLabel, item.arTime);
+    assert.match(en.contextDateLabel, item.enTime);
+    assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
+    assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
+    assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
+  }
+});
+
+
+test("28 November news has matching Arabic and English facts, source URLs and dates", () => {
+  const entries = [
+    {
+      slug: "uk-dwp-cyberattack-services-outage-2026-11-28",
+      dateLabel: /28 نوفمبر 2026/,
+      enDate: "28 November 2026",
+      sources: [
+        "https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services",
+        "https://www.reuters.com/business/finance/uk-pensions-department-says-it-was-targeted-cyberattack-2026-11-28/",
+        "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d"
+      ],
+      arCaveat: /لا يوجد دليل على تعرض البيانات الشخصية للاختراق/,
+      enCaveat: /no evidence.*personal details had been compromised/i
+    },
+    {
+      slug: "yemen-balhaf-cargo-ship-boarding-crew-safe-2026-11-28",
+      dateLabel: /28 نوفمبر 2026/,
+      enDate: "28 November 2026",
+      sources: [
+        "https://www.ukmto.org/-/media/ukmto/products/20261128-ukmto_warning_225_26.pdf",
+        "https://www.reuters.com/world/middle-east/armed-group-boards-cargo-ship-off-yemen-takes-control-ukmto-says-2026-11-28/",
+        "https://apnews.com/article/19eb404b1863bb84773a81a64eb307d1"
+      ],
+      arCaveat: /لم تُعلن هوية المنفذين/,
+      enCaveat: /attackers have not been identified/i
+    },
+    {
+      slug: "uganda-bundibugyo-mrna-ebola-phase1-trial-2026-11-28",
+      dateLabel: /28 نوفمبر 2026/,
+      enDate: "28 November 2026",
+      sources: [
+        "https://uvri.go.ug/news/africas-first-mrna-phase-i-bundibugyo-ebolavirus-vaccine-trial-launched-uganda-virus-research",
+        "https://www.aljazeera.com/news/2026/11/28/uganda-starts-mrna-ebola-vaccine-trial-in-first-for-africa",
+        "https://gna.org.gh/2026/11/uganda-launches-africas-1st-trial-of-mrna-vaccine-against-bundibugyo-ebola/"
+      ],
+      arCaveat: /لم تثبت الفعالية الوقائية بعد/,
+      enCaveat: /protective efficacy has not yet been established/i
+    },
+    {
+      slug: "itlos-argentina-uk-sea-lion-provisional-measures-2026-11-28",
+      dateLabel: /28 نوفمبر 2026/,
+      enDate: "28 November 2026",
+      sources: [
+        "https://www.itlos.org/fileadmin/itlos/documents/press_releases_english/PR_406_en.pdf",
+        "https://www.itlos.org/fileadmin/itlos/documents/cases/37/Order_281126/C37_Order_28.11.2026_orig.pdf",
+        "https://www.reuters.com/business/energy/international-court-rejects-argentinas-request-stop-uk-oil-activity-near-2026-11-28/",
+        "https://apnews.com/article/britain-argentina-falklands-drilling-oil-0ebac77a05fb8933c371b7c898e80155"
+      ],
+      arCaveat: /لا يحسم السيادة أو الموضوع النهائي/,
+      enCaveat: /does not settle sovereignty or the merits/i
+    }
+  ];
+  for (const item of entries) {
+    const ar = getNewsItem(item.slug);
+    const en = EN_NEWS.find((entry) => entry.slug === item.slug);
+    assert.ok(ar, "missing Arabic item: " + item.slug);
+    assert.ok(en, "missing English item: " + item.slug);
+    assert.equal(ar.dateIso, "2026-11-28");
+    assert.match(ar.dateLabel, item.dateLabel);
+    assert.equal(en.date, item.enDate);
+    assert.equal(ar.paragraphs.length, 5);
+    assert.equal(ar.paragraphs.length, en.body.length);
+    assert.deepEqual(ar.sources.map((source) => source.href).sort(), item.sources.slice().sort());
+    assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
+    assert.ok(ar.contextDateLabel?.includes("28 نوفمبر"), "Arabic context must show the 28 November date");
+    assert.ok(en.contextDateLabel?.includes("28 November"), "English context must show the 28 November date");
+    assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
+    assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
+    assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
+  }
+});
