@@ -16,6 +16,122 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "title": "Cyberattack disrupts online services at Britain’s Department for Work and Pensions",
+  "date": "28 November 2026",
+  "contextDateLabel": "The incident was detected on the evening of 26 November 2026, and some services were taken offline on 27 November. Reuters published at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November without a stated time.",
+  "dek": "The department said it was investigating an attempt at unauthorised access and kept some public services offline; regular payments continue, and no evidence of personal-data compromise has been reported.",
+  "category": "World & Cybersecurity",
+  "body": [
+    "The UK Department for Work and Pensions (DWP) said specialist teams were investigating a cyberattack on its systems following an attempt to gain unauthorised access. The Associated Press reported that the incident was detected on Thursday evening, 26 November 2026, and that the department took several online services offline as a precaution.",
+    "In an update dated 28 November, the department said on GOV.UK that some online services remained unavailable. It said it was working with the National Cyber Security Centre and the Government Cyber Coordination Centre to investigate. Reuters reported continued disruption on the same day.",
+    "The department said regular benefit and pension payments would continue as normal. According to AP, the department said there was no evidence at that point that personal details had been compromised; authorities have not disclosed who was responsible or the possible scale of the intrusion.",
+    "The department advised customers who need help to call their usual benefit helpline and warned against messages or emails asking for personal or financial information. It also said people who could not attend appointments or update their circumstances while services were offline would not be sanctioned for that reason.",
+    "Event date: the incident was detected on the evening of 26 November 2026, with some services still disrupted on 28 November. Publication: Reuters at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November with no publication time stated. The investigation is ongoing, and the attackers’ identity has not been confirmed."
+  ],
+  "sources": [
+    {
+      "href": "https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services",
+      "label": "UK Department for Work and Pensions — GOV.UK, first published 27 November and updated 28 November 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/finance/uk-pensions-department-says-it-was-targeted-cyberattack-2026-11-28/",
+      "label": "Reuters — 28 November 2026, 16:36 UTC"
+    },
+    {
+      "href": "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d",
+      "label": "Associated Press — 28 November 2026"
+    }
+  ]
+},
+{
+  "title": "Armed men briefly take control of cargo ship off Yemen before leaving vessel",
+  "date": "28 November 2026",
+  "contextDateLabel": "The boarding was reported at 06:30 UTC (09:30 Istanbul) on 28 November 2026. Reuters published its update at 08:00 UTC (11:00 Istanbul); the UKMTO warning is dated the same day.",
+  "dek": "UKMTO reported that armed individuals boarded a ship 64 nautical miles southwest of Balhaf; it later said they had left, the crew was safe and the vessel was continuing its voyage.",
+  "category": "World & Maritime Security",
+  "body": [
+    "The master of a cargo ship told the United Kingdom Maritime Trade Operations centre (UKMTO) that armed unauthorised persons boarded and took control of the vessel at 06:30 UTC on 28 November 2026, about 64 nautical miles southwest of Balhaf on Yemen’s coast. UKMTO recorded the incident in warning 225-26.",
+    "In a later update reported by Reuters at 08:00 UTC, UKMTO said the individuals had left the vessel, the crew was safe and the ship was proceeding to its next port of call. The identities of the individuals and whoever was behind the incident were not disclosed.",
+    "The initial warning advised vessels transiting the area to proceed with caution and report suspicious activity. The Associated Press also reported a separate piracy alert from a European naval mission in the region, but it was not clear whether the two alerts concerned the same ship.",
+    "The incident occurred in the Gulf of Aden near commercial routes running along Yemen and the Horn of Africa. The available reports say the armed individuals left and the crew was safe, but do not confirm the ship’s name or the attackers’ motives.",
+    "Event date: 28 November 2026 at 06:30 UTC (09:30 Istanbul). Publication: Reuters’ update at 08:00 UTC (11:00 Istanbul) on 28 November; the UKMTO warning is dated 28 November. The attackers have not been identified, and the UKMTO alert should not be conflated with the separate European naval report."
+  ],
+  "sources": [
+    {
+      "href": "https://www.ukmto.org/-/media/ukmto/products/20261128-ukmto_warning_225_26.pdf",
+      "label": "UKMTO — Warning 225-26, 28 November 2026, 06:30 UTC"
+    },
+    {
+      "href": "https://www.reuters.com/world/middle-east/armed-group-boards-cargo-ship-off-yemen-takes-control-ukmto-says-2026-11-28/",
+      "label": "Reuters — update, 28 November 2026, 08:00 UTC"
+    },
+    {
+      "href": "https://apnews.com/article/19eb404b1863bb84773a81a64eb307d1",
+      "label": "Associated Press — 28 November 2026"
+    }
+  ]
+},
+{
+  "title": "Uganda starts Phase I trial of mRNA vaccine against Bundibugyo Ebola",
+  "date": "28 November 2026",
+  "contextDateLabel": "The study was launched in Uganda on 27 November 2026, according to UVRI; Al Jazeera and AFP published coverage dated 28 November without a stated publication time.",
+  "dek": "Uganda’s virus research institute and Moderna have begun a safety and immune-response study of an investigational vaccine involving about 224 volunteers aged one to 65; the Phase I trial does not establish protective efficacy.",
+  "category": "Science & Public Health",
+  "body": [
+    "The Uganda Virus Research Institute (UVRI) announced on 27 November 2026 that it had launched a Phase I clinical trial of an investigational mRNA vaccine targeting the Bundibugyo strain of Ebola virus, in collaboration with Moderna and following approval by Ugandan regulators. Al Jazeera and AFP covered the announcement on 28 November.",
+    "The study is designed to assess safety and the ability to trigger an immune response, not to establish final protective efficacy. UVRI says it plans to enrol about 224 healthy volunteers aged one to 65, including children from one year of age; this is the first trial of this candidate in that age group.",
+    "Screening and enrolment have begun, and participants are expected to be followed for about a year after receiving the injection. The programme is taking place amid the Bundibugyo-strain outbreak in the Democratic Republic of the Congo, with UVRI and Moderna working together and support from the Coalition for Epidemic Preparedness Innovations (CEPI).",
+    "This is an early-stage trial of an investigational vaccine candidate. It does not mean the vaccine is approved or available for public use, and it does not yet show that it prevents infection or death. Safety and immune-response data will help determine whether the candidate can proceed to later stages.",
+    "Event date: the study was launched in Uganda on 27 November 2026. Publication: UVRI’s statement on 27 November and Al Jazeera/AFP coverage dated 28 November, with no publication time stated. The study is Phase I; protective efficacy has not yet been established."
+  ],
+  "sources": [
+    {
+      "href": "https://uvri.go.ug/news/africas-first-mrna-phase-i-bundibugyo-ebolavirus-vaccine-trial-launched-uganda-virus-research",
+      "label": "Uganda Virus Research Institute (UVRI) — 27 November 2026"
+    },
+    {
+      "href": "https://www.aljazeera.com/news/2026/11/28/uganda-starts-mrna-ebola-vaccine-trial-in-first-for-africa",
+      "label": "Al Jazeera / AFP — 28 November 2026"
+    },
+    {
+      "href": "https://gna.org.gh/2026/11/uganda-launches-africas-1st-trial-of-mrna-vaccine-against-bundibugyo-ebola/",
+      "label": "Ghana News Agency — 28 November 2026"
+    }
+  ]
+},
+{
+  "title": "Law of the Sea tribunal rejects Argentina’s bid to halt Falklands oil project",
+  "date": "28 November 2026",
+  "contextDateLabel": "The Order was delivered at noon in Hamburg (CET; 11:00 UTC and 14:00 Istanbul) on 28 November 2026. Reuters published at 12:23 UTC (15:23 Istanbul).",
+  "dek": "The International Tribunal for the Law of the Sea rejected Argentina’s request for provisional measures against the Sea Lion project by 18 votes to three; the Order does not settle sovereignty over the islands or the underlying dispute.",
+  "category": "World & International Law",
+  "body": [
+    "The International Tribunal for the Law of the Sea (ITLOS), sitting in Hamburg, delivered an Order on Saturday, 28 November 2026, in the case concerning hydrocarbon exploitation in the South-West Atlantic between Argentina and the United Kingdom. It rejected Argentina’s request for provisional measures to halt the Sea Lion oil project north of the Falkland Islands, which Argentina calls the Malvinas.",
+    "The vote was 18 to three. The Tribunal found that the provisions invoked by Argentina did not appear, at this preliminary stage, to provide a sufficient basis for the jurisdiction of the Annex VII arbitral tribunal that is to be constituted under the UN Convention on the Law of the Sea. It therefore did not proceed to examine the other conditions for provisional measures.",
+    "The Tribunal placed on record the United Kingdom’s assurance that drilling would not begin before 21 March 2027, extraction would not begin before March 2028, and no further licences would be granted while the licensing regime remained suspended. It encouraged both parties to cooperate in constituting the arbitral tribunal swiftly.",
+    "The Order does not decide sovereignty over the islands, nor does it finally determine the jurisdiction of the arbitral tribunal over the underlying dispute, the admissibility of Argentina’s claims or their merits. The islands remain administered by the United Kingdom while Argentina continues to claim them, and the arbitration process is ongoing.",
+    "Event date: the Order was delivered at noon in Hamburg (CET; 11:00 UTC and 14:00 Istanbul) on 28 November 2026. Publication: ITLOS’s press release is dated 28 November; Reuters published at 12:23 UTC (15:23 Istanbul). The decision concerns provisional measures only and does not settle sovereignty or the merits."
+  ],
+  "sources": [
+    {
+      "href": "https://www.itlos.org/fileadmin/itlos/documents/press_releases_english/PR_406_en.pdf",
+      "label": "International Tribunal for the Law of the Sea — Press Release 406, 28 November 2026"
+    },
+    {
+      "href": "https://www.itlos.org/fileadmin/itlos/documents/cases/37/Order_281126/C37_Order_28.11.2026_orig.pdf",
+      "label": "International Tribunal for the Law of the Sea — Order in Case No. 37, 28 November 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/energy/international-court-rejects-argentinas-request-stop-uk-oil-activity-near-2026-11-28/",
+      "label": "Reuters — 28 November 2026, 12:23 UTC"
+    },
+    {
+      "href": "https://apnews.com/article/britain-argentina-falklands-drilling-oil-0ebac77a05fb8933c371b7c898e80155",
+      "label": "Associated Press — 28 November 2026"
+    }
+  ]
+},
+{
   "slug": "china-state-council-market-stabilization-funds-2026-11-27",
   "title": "Beijing calls for a stronger role for state-backed funds in market stabilization",
   "date": "27 November 2026",
