@@ -12,6 +12,11 @@ describe("task suite verdicts", () => {
     expect(judge(t("greeting"), "sham", "تعذّر توليد الرد الآن.", true).why).toMatch(/error notice/);
     expect(judge(t("fact-egypt"), "sham", "اليوم الأحد، 2026-11-11؟", true).why).toMatch(/expected fact/);
   });
+  it("fails the T-LDM path's honest error line (live run 2026-11-28 scored identity and memory-save PASS on it)", () => {
+    const line = "❌ مسار T-LDM لـNova 1 غير متاح الآن (الرأس أو الاستوديو). لم يُستخدم نموذج آخر بدلًا منه.";
+    expect(judge(t("identity"), "coder", line, true).why).toMatch(/error notice/);
+    expect(judge(t("memory-save"), "coder", line, true).pass).toBe(false);
+  });
   it("fails raw tool-call markup shown as the answer (run 43106500355)", () => {
     expect(judge(t("repo-read"), "coder", '<｜DSML｜function_calls><｜DSML｜invoke name="web_search">', true).why).toMatch(/markup/);
     expect(judge(t("repo-read"), "sham", '<tool_call>{"name":"x"}</tool_call>', true).why).toMatch(/markup/);
