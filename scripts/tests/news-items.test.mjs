@@ -197,8 +197,8 @@ test("28 November news has matching Arabic and English facts, source URLs and da
     assert.equal(ar.paragraphs.length, en.body.length);
     assert.deepEqual(ar.sources.map((source) => source.href).sort(), item.sources.slice().sort());
     assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
-    assert.match(ar.contextDateLabel, /28 نوفمبر 2026/);
-    assert.match(en.contextDateLabel, /28 November 2026/);
+    assert.ok(ar.contextDateLabel?.includes("28 نوفمبر 2026"), "Arabic context must show the 28 November date");
+    assert.ok(en.contextDateLabel?.includes("28 November 2026"), "English context must show the 28 November date");
     assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
     assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
