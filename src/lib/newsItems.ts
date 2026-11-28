@@ -17,6 +17,7 @@ export type NewsItem = {
 /** Authored news only. Newest first. Ticker RSS stays out. */
 export const NEWS_ITEMS: NewsItem[] = [
 {
+  "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "هجوم سيبراني يعطّل خدمات إلكترونية لوزارة العمل والمعاشات البريطانية",
   "dateIso": "2026-11-28",
   "dateLabel": "28 نوفمبر 2026",
@@ -45,6 +46,7 @@ export const NEWS_ITEMS: NewsItem[] = [
   ]
 },
 {
+  "slug": "yemen-balhaf-cargo-ship-boarding-crew-safe-2026-11-28",
   "title": "أشخاص مسلحون يسيطرون مؤقتاً على سفينة شحن قبالة اليمن قبل مغادرتها",
   "dateIso": "2026-11-28",
   "dateLabel": "28 نوفمبر 2026",
@@ -73,6 +75,7 @@ export const NEWS_ITEMS: NewsItem[] = [
   ]
 },
 {
+  "slug": "uganda-bundibugyo-mrna-ebola-phase1-trial-2026-11-28",
   "title": "أوغندا تبدأ تجربة من المرحلة الأولى للقاح mRNA ضد سلالة بونديبوغيو من إيبولا",
   "dateIso": "2026-11-28",
   "dateLabel": "28 نوفمبر 2026",
@@ -101,6 +104,7 @@ export const NEWS_ITEMS: NewsItem[] = [
   ]
 },
 {
+  "slug": "itlos-argentina-uk-sea-lion-provisional-measures-2026-11-28",
   "title": "محكمة قانون البحار ترفض طلب الأرجنتين وقف مشروع نفطي قرب جزر فوكلاند",
   "dateIso": "2026-11-28",
   "dateLabel": "28 نوفمبر 2026",
