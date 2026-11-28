@@ -16,6 +16,7 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "Cyberattack disrupts online services at Britain’s Department for Work and Pensions",
   "date": "28 November 2026",
   "contextDateLabel": "The incident was detected on the evening of 26 November 2026, and some services were taken offline on 27 November. Reuters published at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November without a stated time.",
@@ -44,6 +45,7 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
+  "slug": "yemen-balhaf-cargo-ship-boarding-crew-safe-2026-11-28",
   "title": "Armed men briefly take control of cargo ship off Yemen before leaving vessel",
   "date": "28 November 2026",
   "contextDateLabel": "The boarding was reported at 06:30 UTC (09:30 Istanbul) on 28 November 2026. Reuters published its update at 08:00 UTC (11:00 Istanbul); the UKMTO warning is dated the same day.",
@@ -72,6 +74,7 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
+  "slug": "uganda-bundibugyo-mrna-ebola-phase1-trial-2026-11-28",
   "title": "Uganda starts Phase I trial of mRNA vaccine against Bundibugyo Ebola",
   "date": "28 November 2026",
   "contextDateLabel": "The study was launched in Uganda on 27 November 2026, according to UVRI; Al Jazeera and AFP published coverage dated 28 November without a stated publication time.",
@@ -100,6 +103,7 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
+  "slug": "itlos-argentina-uk-sea-lion-provisional-measures-2026-11-28",
   "title": "Law of the Sea tribunal rejects Argentina’s bid to halt Falklands oil project",
   "date": "28 November 2026",
   "contextDateLabel": "The Order was delivered at noon in Hamburg (CET; 11:00 UTC and 14:00 Istanbul) on 28 November 2026. Reuters published at 12:23 UTC (15:23 Istanbul).",
