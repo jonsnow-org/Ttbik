@@ -302,6 +302,8 @@ test("29 November news has matching Arabic and English facts, dates, sources and
     assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
     assert.ok(ar.contextDateLabel?.includes(item.arContext));
     assert.ok(en.contextDateLabel?.includes(item.enContext));
+    if (item.arMethod) assert.match(ar.paragraphs[3], item.arMethod);
+    if (item.enMethod) assert.match(en.body[3], item.enMethod);
     for (const time of item.eventTimes || []) {
       assert.ok(ar.contextDateLabel?.includes(time), "Arabic event time missing: " + time);
       assert.ok(en.contextDateLabel?.includes(time), "English event time missing: " + time);
