@@ -805,6 +805,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_weights_probe": {
+      "file": ".github/workflows/sham-weights-probe.yml",
+      "title": "تفكيك وقياس أوزان جاهزة (قراءة فقط): هل تُدمج (نفس البنية) أم تُدمج طبقاتها أم تُقطَّر فقط، وخسارة النص المحجوز لكل منها",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_pro_tldm_check": {
       "file": ".github/workflows/sham-pro-tldm-check.yml",
       "title": "نداء T-LDM لشام برو كما يرسله البوت (قراءة فقط): جواب الاستوديو وزمنه وحالته لفصل عطل المسار عن عطل النموذج",
