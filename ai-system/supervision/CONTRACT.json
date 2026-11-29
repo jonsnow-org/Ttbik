@@ -821,6 +821,14 @@
       "reads": [],
       "writes": []
     },
+    "kaggle_delete_notebooks": {
+      "file": ".github/workflows/kaggle-delete-notebooks.yml",
+      "title": "حذف دفاتر كاكل القديمة بأمر المالك (21 دفترًا تجريبيًا لا يذكرها أي كود)؛ لا يحذف إلا بكلمة DELETE وبقائمة صريحة، ولا يمس مجموعات البيانات ولا دفاتر المراقب",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_sanity_check": {
       "file": ".github/workflows/sham-sanity-check.yml",
       "title": "فحص سلامة رأس شام v1 المنشور (قراءة فقط): المُرمِّز، الردود بقالب التدريب، مهمة من بيانات التدريب، نهاية النص",
