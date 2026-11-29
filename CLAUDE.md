@@ -14,6 +14,14 @@
 - **ممنوع قول «لا أعلم» عن دفتر أو نموذج أو سجل أو حالة يمكن جلبها.** اجلبها (السجلات خاصة وتطبع الأسماء الحقيقية) ثم تصرّف. وإن تعذّر الوصول فعلًا فاذكر النداء الذي فشل بالضبط وما فعلته بدلًا منه.
 - لا يدخل شام 1 شيء ليس من صنعنا: لا رأس ولا مانح ولا مكوّن غريب. CPU فقط ومجاني (لا GPU).
 
+## ⛔ RED LINE: model logic lives in the model's own code, never in the bot or the Mini App (owner's standing order, 2026-11-29)
+- The Telegram bot and the Mini App are **transports**: they receive the message, call the model, show the result. Memory, thinking, agents, tools, chat, generation, media routing, T-LDM, speed lanes and the computer are **the model's own code** — for **every** model (Sham 1, Sham Pro, Nova). Plan and inventory: `docs/MODEL_CODE_BOUNDARY.md`.
+- A new line that decides what a model says goes in that model's code; a line that decides where it is shown goes in a transport. Never the other way round.
+
+## ⛔ خط أحمر: منطق النموذج في كود النموذج نفسه لا في البوت ولا في التطبيق المصغر (أمر المالك الدائم، 2026-11-29)
+- البوت والتطبيق المصغر **ناقلان فقط**: يستلمان الرسالة ويستدعيان النموذج ويعرضان النتيجة. الذاكرة والتفكير والوكلاء والأدوات والدردشة والتوليد وتوجيه الوسائط وT-LDM والمسارات السريعة والحاسوب هي **كود النموذج نفسه**، وينطبق ذلك على **كل** النماذج (شام 1 وشام برو ونوفا). الخطة والجرد في `docs/MODEL_CODE_BOUNDARY.md`.
+- سطر يقرر ما يقوله النموذج يوضع في كود النموذج، وسطر يقرر أين يُعرض يوضع في الناقل. لا العكس.
+
 ## Branch model (owner's order, 2026-11-09: this replaces every older statement below about `main` and sync PRs)
 - The protected default branch `claude/free-services-marketplace-h6rwk2` is the **canonical code branch**: every PR (any session) targets it and is squash-merged there after green CI.
 - `main` is an **automatic deployment mirror** (Oracle's updater and the gate follow it). `.github/workflows/sync-main.yml` fast-forwards it to the same commit after CI passes on the canonical branch. Nobody pushes to `main`, nobody opens a routine `main → canonical` sync PR. If `main` ever holds a commit the canonical branch lacks, the workflow fails without changing anything: recover with one reviewed PR from `main` into the canonical branch.
