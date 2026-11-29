@@ -273,7 +273,7 @@ test("29 November news has matching Arabic and English facts, dates, sources and
       arContext: "08:28 UTC",
       enContext: "08:28 UTC",
       sources: [
-        "https://www.opec.org/pr-detail/628-29-november-2026.html",
+        "https://www.opec.org/pr-detail/2063628-29-november-2026.html",
         "https://www.reuters.com/business/energy/opec-set-keep-oil-output-unchanged-iran-war-capacity-rifts-persist-2026-11-29/"
       ],
       arCaveat: /لم يحدد البيان رقماً جديداً للإنتاج/,
