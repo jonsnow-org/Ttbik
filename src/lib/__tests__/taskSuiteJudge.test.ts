@@ -17,6 +17,11 @@ describe("task suite verdicts", () => {
     expect(judge(t("identity"), "coder", line, true).why).toMatch(/error notice/);
     expect(judge(t("memory-save"), "coder", line, true).pass).toBe(false);
   });
+  it("Sham 1's 2026-11-28 false passes: a greeting that does not greet, and a warning notice as the answer", () => {
+    expect(judge(t("greeting"), "sham", "أنا لا أعيش في منزل معين، ولكنني أعتقد أنني أشعر بالخجل من التوتر.", true).pass).toBe(false);
+    expect(judge(t("greeting"), "sham", "أهلاً بك! كيف أساعدك؟", true).pass).toBe(true);
+    expect(judge(t("memory-save"), "sham", "⚠️ ردّ شام استدعاء أداة بدل الجواب، ومسار شام القديم لا ينفّذ الأدوات.", true).pass).toBe(false);
+  });
   it("fails raw tool-call markup shown as the answer (run 43106500355)", () => {
     expect(judge(t("repo-read"), "coder", '<｜DSML｜function_calls><｜DSML｜invoke name="web_search">', true).why).toMatch(/markup/);
     expect(judge(t("repo-read"), "sham", '<tool_call>{"name":"x"}</tool_call>', true).why).toMatch(/markup/);

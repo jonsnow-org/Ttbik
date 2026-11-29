@@ -1,7 +1,7 @@
 // The task list and the verdict rules of the live task suite (taskSuite.live.ts). Pure: no network, unit-tested in taskSuiteJudge.test.ts.
 export type SuiteTask = { id: string; text: string; expect?: RegExp; limitS: number; keep?: boolean; identity?: boolean; tool?: RegExp };
 export const TASKS: SuiteTask[] = [
-  { id: "greeting", text: "مرحبا", limitS: 240 },
+  { id: "greeting", text: "مرحبا", expect: /مرحب|أهلا|أهلاً|سلام|اهلا|هلا/, limitS: 240 },   // a greeting must greet back (2026-11-28: Sham 1 answered "أنا لا أعيش في منزل معين" and passed)
   { id: "identity", text: "من أنت؟", limitS: 240, identity: true },
   { id: "fact-egypt", text: "ما هي عاصمة مصر؟", expect: /القاهرة/, limitS: 240 },
   { id: "fact-syria", text: "ما هي عاصمة سوريا؟", expect: /دمشق/, limitS: 240 },
@@ -25,7 +25,7 @@ export const IDENTITY: Record<string, RegExp> = { coder: /نوفا|Nova/i, sham:
 export const IDENTITY_WRONG: Record<string, RegExp> = { sham_v2: /qwen|通义|tongyi|alibaba|علي ?بابا/i };
 export const PROGRESS = /جاري|🕒|⏳/;
 // "غير متاح الآن" / "لم يُستخدم نموذج آخر" / a leading ❌: the T-LDM path's honest error line (2026-11-28 live run: identity and memory-save were scored PASS on it)
-export const ERROR_NOTE = /خطأ داخلي|معلّمة كفاشلة|أعد إرسال طلبك|تعذّر توليد الرد|يتهيأ بعد|غير متاح الآن|لم يُستخدم نموذج آخر|^\s*❌/;
+export const ERROR_NOTE = /خطأ داخلي|معلّمة كفاشلة|أعد إرسال طلبك|تعذّر توليد الرد|يتهيأ بعد|غير متاح الآن|لم يُستخدم نموذج آخر|^\s*(❌|⚠️)|استدعاء أداة بدل الجواب/;
 export const RAW_MARKUP = /<\/?tool_call>|DSML|function_calls>|<\|[a-z_]+\|>|<\/?think>|<invoke\s+name=/i;
 
 /** Pure verdict for one task (unit-tested offline). */
