@@ -40,7 +40,7 @@ export const NEWS_ITEMS: NewsItem[] = [
       "label": "UNICEF — statement dated 28 November 2026"
     },
     {
-      "href": "https://unama.unmissions.org/en/node/137688",
+      "href": "https://unama.unmissions.org/en/news/unama-saddened-by-reports-of-civilian-casualties-in-kunar-explosion",
       "label": "UNAMA — statement dated 29 November 2026"
     }
   ]
