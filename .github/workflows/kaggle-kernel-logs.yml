@@ -1,0 +1,50 @@
+name: Kaggle kernel logs (read-only)
+# Owner 2026-11-29: the failing Sham notebooks must be read and fixed, not guessed. Prints the status and the last lines of the latest run's log of each listed notebook, using the Kaggle CLI's
+# own `kernels logs` (no output listing, which is what the old reader hit 429 on). Read-only; secrets that look like tokens are masked. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "space-separated notebook slugs under jonsnowjonsnow"
+        default: "sham-arabic-sft sham-repair-remerge sham-v2-media-train sham-v2-tools-train"
+      lines:
+        description: "lines from the end of each log"
+        default: "70"
+permissions:
+  contents: read
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six
+      - name: Read
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          SLUGS: ${{ inputs.slugs }}
+          N: ${{ inputs.lines }}
+        run: |
+          for s in $SLUGS; do
+            echo "=================== $s"
+            kaggle kernels status "jonsnowjonsnow/$s" 2>&1 | head -2
+            kaggle kernels logs "jonsnowjonsnow/$s" > "/tmp/$s.log" 2>/tmp/$s.err || { echo "logs failed: $(head -c 300 /tmp/$s.err)"; sleep 10; continue; }
+            python3 - "$s" "$N" <<'PY'
+          import json, re, sys
+          s, n = sys.argv[1], int(sys.argv[2])
+          raw = open(f"/tmp/{s}.log", encoding="utf-8", errors="replace").read()
+          try:
+              d = json.loads(raw)
+              lines = [str(x.get("data", x)) if isinstance(x, dict) else str(x) for x in (d if isinstance(d, list) else d.get("logs", []))]
+          except Exception:
+              lines = raw.splitlines()
+          txt = "\n".join(l.rstrip() for l in lines)
+          txt = re.sub(r"(?i)(token|key|secret|password)([\"' :=]+)[A-Za-z0-9_\-]{12,}", r"\1\2***", txt)
+          out = txt.splitlines()[-n:]
+          print("\n".join(out))
+          PY
+            sleep 12
+          done

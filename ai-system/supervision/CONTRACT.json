@@ -829,6 +829,14 @@
       "reads": [],
       "writes": []
     },
+    "kaggle_kernel_logs": {
+      "file": ".github/workflows/kaggle-kernel-logs.yml",
+      "title": "آخر أسطر سجل تشغيل دفاتر كاكل المعطلة (قراءة فقط) بأمر kernels logs: تشخيص لا تخمين",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_sanity_check": {
       "file": ".github/workflows/sham-sanity-check.yml",
       "title": "فحص سلامة رأس شام v1 المنشور (قراءة فقط): المُرمِّز، الردود بقالب التدريب، مهمة من بيانات التدريب، نهاية النص",
