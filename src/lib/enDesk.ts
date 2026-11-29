@@ -26,7 +26,7 @@ export const EN_NEWS: DeskItem[] = [
     "Spanish public broadcaster RTVE published the Sigma Dos survey as polling stations closed on the mainland on 29 November 2026. It projected the People's Party (PP) at 129–134 seats, with two additional seats for its UPN coalition in Navarre, bringing the combined PP–UPN estimate to 131–136.",
     "The poll projected 44–48 seats for Vox. Adding PP, Vox and UPN, the right-wing bloc was estimated at 175–184 seats; 176 seats are required for an absolute majority in the 350-seat Congress. The range therefore crosses the majority threshold but does not guarantee it at the lower end.",
     "The Spanish Socialist Workers' Party (PSOE) was projected at 119–124 seats and the Broad Front at 10–11. RTVE said the poll was based on 19,500 telephone interviews with eligible voters in Spain conducted from 13 to 28 November.",
-    "These are telephone-survey estimates, not an official vote count or final result. RTVE said the survey was based on 19,500 telephone interviews with eligible voters in Spain conducted from 13 to 28 November, so it should not be treated as a count of ballots cast after polling closed.",
+    "RTVE said the survey used a stratified random sample with quotas for sex and age; 38% of interviews were conducted from 13 to 19 November and the remaining 62% during the final campaign week, 20–28 November. Fieldwork therefore ended before polling day.",
     "These are telephone-survey estimates, not an official vote count or final result. They do not establish that any bloc has secured a majority; the final seat distribution may differ once the official count is complete.",
   ],
   "sources": [
@@ -122,7 +122,7 @@ export const EN_NEWS: DeskItem[] = [
   ],
   "sources": [
     {
-      "href": "https://www.opec.org/pr-detail/628-29-november-2026.html",
+      "href": "https://www.opec.org/pr-detail/2063628-29-november-2026.html",
       "label": "OPEC — 42nd OPEC and non-OPEC Ministerial Meeting, press statement dated 29 November 2026"
     },
     {
