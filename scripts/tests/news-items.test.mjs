@@ -242,6 +242,8 @@ test("29 November news has matching Arabic and English facts, dates, sources and
       ],
       arCaveat: /ليست نتائج رسمية/,
       enCaveat: /not official results/i,
+      arMethod: /عينة عشوائية طبقية/,
+      enMethod: /stratified random sample/i,
       arParagraphs: [/129–134/, /175 و184/],
       enParagraphs: [/129–134/, /175–184/]
     },
