@@ -91,22 +91,6 @@ test("27 November FAO-WFP hunger outlook has matching Arabic and English facts a
 test("27 November China market-support and France GDP briefings have bilingual source and date parity", () => {
   const entries = [
     {
-      slug: "spain-general-election-sigma-dos-survey-2026-11-29",
-      arContext: "19:59 CET",
-      enContext: "19:59 CET",
-      eventTimes: ["19:08 UTC", "19:00 UTC", "20:00 UTC"],
-      sources: [
-        "https://www.rtve.es/noticias/20261129/elecciones-2026-sondeo-posibles-resultados/17319702.shtml",
-        "https://www.reuters.com/world/europe/spains-right-appears-course-majority-election-survey-shows-2026-11-29/",
-        "https://www.aljazeera.com/news/2026/11/29/exit-poll-puts-spains-conservatives-and-far-right-within-reach-of-majority",
-        "https://www.interior.gob.es/opencms/es/detalle/articulo/Una-web-y-una-app-facilitaran-el-seguimiento-en-tiempo-real-de-los-resultados-electorales-del-29N/"
-      ],
-      arCaveat: /ليست نتائج رسمية/,
-      enCaveat: /not official results/i,
-      arParagraphs: [/129–134/, /175 و184/],
-      enParagraphs: [/129–134/, /175–184/]
-    },
-    {
       slug: "china-state-council-market-stabilization-funds-2026-11-27",
       official: "https://english.www.gov.cn/news/202611/27/content_WS6b091065c6d00ca5f9a0ea19.html",
       independent: "https://www.reuters.com/world/china-strengthen-defense-against-imported-risks-capital-markets-2026-11-27/",
@@ -241,6 +225,22 @@ test("28 November news has matching Arabic and English facts, source URLs and da
 
 test("29 November news has matching Arabic and English facts, dates, sources and caveats", () => {
   const entries = [
+    {
+      slug: "spain-general-election-sigma-dos-survey-2026-11-29",
+      arContext: "19:59 CET",
+      enContext: "19:59 CET",
+      eventTimes: ["19:08 UTC", "19:00 UTC", "20:00 UTC"],
+      sources: [
+        "https://www.rtve.es/noticias/20261129/elecciones-2026-sondeo-posibles-resultados/17319702.shtml",
+        "https://www.reuters.com/world/europe/spains-right-appears-course-majority-election-survey-shows-2026-11-29/",
+        "https://www.aljazeera.com/news/2026/11/29/exit-poll-puts-spains-conservatives-and-far-right-within-reach-of-majority",
+        "https://www.interior.gob.es/opencms/es/detalle/articulo/Una-web-y-una-app-facilitaran-el-seguimiento-en-tiempo-real-de-los-resultados-electorales-del-29N/"
+      ],
+      arCaveat: /ليست نتائج رسمية/,
+      enCaveat: /not official results/i,
+      arParagraphs: [/129–134/, /175 و184/],
+      enParagraphs: [/129–134/, /175–184/]
+    },
     {
       slug: "afghanistan-kunar-school-explosion-2026-11-29",
       arContext: "05:30 UTC",
