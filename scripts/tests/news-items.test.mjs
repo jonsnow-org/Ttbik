@@ -311,3 +311,25 @@ test("29 November news has matching Arabic and English facts, dates, sources and
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
   }
 });
+
+
+test("29 November music news has matching Arabic and English facts, dates and sources", () => {
+  const slug = "mike-love-beach-boys-death-2026-11-29";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic Mike Love item");
+  assert.ok(en, "missing English Mike Love item");
+  assert.equal(ar.dateIso, "2026-11-29");
+  assert.equal(ar.dateLabel, "29 نوفمبر 2026");
+  assert.equal(en.date, "29 November 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(ar.sources.map((source) => source.href).sort(), (en.sources || []).map((source) => source.href).sort());
+  assert.ok(ar.contextDateLabel.includes("28 نوفمبر 2026"));
+  assert.ok(en.contextDateLabel.includes("28 November 2026"));
+  assert.match(ar.description + " " + ar.paragraphs.join(" "), /لم يُعلن سبب الوفاة/);
+  assert.match(en.dek + " " + en.body.join(" "), /No cause of death was announced/i);
+  assert.ok(ar.sources.some((source) => source.href.includes("apnews.com")));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com")));
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
