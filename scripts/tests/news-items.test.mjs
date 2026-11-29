@@ -128,6 +128,12 @@ test("27 November China market-support and France GDP briefings have bilingual s
     assert.match(en.contextDateLabel, item.enTime);
     assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
     assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
+    for (const [index, pattern] of (item.arParagraphs || []).entries()) {
+      assert.match(ar.paragraphs[index], pattern);
+    }
+    for (const [index, pattern] of (item.enParagraphs || []).entries()) {
+      assert.match(en.body[index], pattern);
+    }
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
   }
 });
@@ -242,7 +248,9 @@ test("29 November news has matching Arabic and English facts, dates, sources and
         "https://www.afp.com/en/airstrikes-wedding-venue-other-sites-kill-least-30-myanmar"
       ],
       arCaveat: /لم تتمكن من التحقق مستقلاً/,
-      enCaveat: /could not independently verify/i
+      enCaveat: /could not independently verify/i,
+      arParagraphs: [/49 قتيلاً/, /16:00 و19:50/],
+      enParagraphs: [/49 people and injured more than 90/, /4:00 p.m. and 7:50 p.m./]
     },
     {
       slug: "opec-plus-production-baselines-june-2027-2026-11-29",
