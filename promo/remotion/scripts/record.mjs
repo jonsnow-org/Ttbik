@@ -5,11 +5,13 @@ import { splitInputValues } from "./input-values.mjs";
 const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1"] = process.argv.slice(2);
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
-  ...devices["Pixel 7"],
-  viewport: { width: 412, height: 732 },
+  viewport: { width: 540, height: 960 },
   deviceScaleFactor: 2,
   recordVideo: { dir: out, size: { width: 1080, height: 1920 } },
   locale: lang === "en" ? "en-US" : "ar",
+  isMobile: true,
+  hasTouch: true,
+  userAgent: devices["Pixel 7"].userAgent,
 });
 const page = await ctx.newPage();
 const wait = (ms) => page.waitForTimeout(ms);
@@ -36,10 +38,11 @@ try {
       await target.scrollIntoViewIfNeeded();
       await target.click();
       await target.fill("");
-      await target.pressSequentially(values[index], { delay: 120 });
+      await target.pressSequentially(values[index], { delay: 90 });
+      await wait(400);
     }
     if (fieldCount) {
-      await wait(500);
+      await wait(800);
       const btn = page.locator("main button:visible").first();
       if (await btn.count()) await btn.click({ timeout: 3000 }).catch(() => {});
     }
@@ -48,8 +51,8 @@ try {
     if (await btn.count()) await btn.click({ timeout: 3000 }).catch(() => {});
   }
 } catch (e) { console.log("interaction skipped:", e.message); }
-await wait(1500);
-await smooth(500); await wait(1200); await smooth(400); await wait(1000);
+await wait(2000);
+await smooth(700); await wait(1600); await smooth(500); await wait(1400);
 const v = page.video();
 await ctx.close(); await browser.close();
 fs.renameSync(await v.path(), `${out}/screen.webm`);

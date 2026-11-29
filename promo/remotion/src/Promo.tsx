@@ -62,18 +62,9 @@ const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
 };
 
 const Phone: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
-  const inP = spring({ frame, fps: FPS, config: { damping: 16 } });
-  const drift = interpolate(frame, [0, durationInFrames], [1.0, 1.08]);
-  const tilt = Math.sin(frame / 45) * 2.2;
   return (
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-start", paddingTop: 230 }}>
-      <div style={{ width: 760, height: 1351, borderRadius: 64, overflow: "hidden", border: "14px solid #0a0f1a",
-        boxShadow: "0 40px 120px rgba(0,0,0,0.55), 0 0 0 3px rgba(255,255,255,0.15)",
-        transform: `translateY(${(1 - inP) * 900}px) scale(${drift}) rotate(${tilt * 0.4}deg) perspective(1600px) rotateY(${tilt}deg)` }}>
-        <OffthreadVideo src={staticFile("screen.mp4")} muted style={{ width: "100%", height: "100%", objectFit: "contain", background: "#0b1f3a" }} />
-      </div>
+    <AbsoluteFill>
+      <OffthreadVideo src={staticFile("screen.mp4")} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
     </AbsoluteFill>
   );
 };
