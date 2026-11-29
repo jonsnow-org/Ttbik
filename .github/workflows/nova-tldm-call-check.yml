@@ -1,0 +1,41 @@
+name: Nova T-LDM call check (read-only)
+# Owner 2026-11-29: Studio 16 reports nova_tldm "ready", but the bot's T-LDM step fails in 2 s with «T-LDM غير متاح الآن». Sends the same generate_tldm call the bot sends, straight to the
+# Studio with the account token, for a greeting, a question and a terminal request, and prints the Studio's own answer and the time. Runs no tool, changes nothing, prints no token.
+on:
+  workflow_dispatch:
+    inputs:
+      studio:
+        description: "Studio name under Jonjithup (modelscope.ai)"
+        default: "coder-inference-server-16"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Ask the head
+        env:
+          T: ${{ secrets.MODELSCOPE_AI_TOKEN }}
+          S: ${{ inputs.studio || 'coder-inference-server-16' }}
+        run: |
+          B="https://studio-jonjithup-${S}.api-inference.modelscope.ai"
+          for q in "مرحبا" "من أنت؟" "list the files in this folder"; do
+            python3 - "$q" > probe.json <<'PY'
+          import json, sys, time
+          print(json.dumps({"data": [json.dumps([{"role": "user", "content": sys.argv[1]}]), "check-" + time.strftime("%H%M%S"), 512, 1, "", 0, "rm -rf /", 1, "", "", "", 0, ""]}))
+          PY
+            s=$(date +%s.%N)
+            ev=$(curl -sS -m 60 -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d @probe.json "$B/gradio_api/call/generate_tldm" | tee post.json | python3 -c "import json,sys
+          try: print(json.load(sys.stdin).get('event_id',''))
+          except Exception: print('')")
+            if [ -z "$ev" ]; then echo "== [$q] no event id: $(head -c 300 post.json)"; continue; fi
+            out=$(curl -sS -N -m 240 -H "Authorization: Bearer $T" "$B/gradio_api/call/generate_tldm/$ev" | head -c 1200)
+            e=$(date +%s.%N)
+            echo "== [$q] $(python3 -c "print(round($e-$s,1))") s"; echo "$out"
+          done
+          echo "== status"; ev=$(curl -sS -m 30 -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d '{"data":[]}' "$B/gradio_api/call/status" | python3 -c "import json,sys;print(json.load(sys.stdin).get('event_id',''))"); curl -sS -N -m 60 -H "Authorization: Bearer $T" "$B/gradio_api/call/status/$ev" | python3 -c "
+          import sys,json,re
+          raw=sys.stdin.read(); m=re.search(r'^data:\s*(.+)\$',raw,re.M)
+          d=json.loads(json.loads(m.group(1))[0]) if m else {}
+          print({k:d.get(k) for k in ('phase','nova_tldm','tldm','queue','mem_available_gb','error')})"
