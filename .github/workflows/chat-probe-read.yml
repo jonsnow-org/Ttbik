@@ -1,0 +1,31 @@
+name: "Chat probe read (read-only; the chat's saved turns, tasks and the bot's Telegram sends)"
+# Owner 2026-11-29: he sends a REAL message to the bot and this reads what the server did with it, without injecting anything: the last saved turns, tasks and task events of his chat, what Telegram
+# answered to the bot's own sends (tg_send_log), where Telegram posts its webhook, and the server's flags. Read-only; no secret is printed; the chat id is masked. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      chat:
+        description: "the chat to read (a Telegram id); the owner's chat by default"
+        default: "420066855"
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CHAT: ${{ inputs.chat }}
+        run: |
+          set -eu
+          code=$(curl -sS -m 60 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" "https://89-168-89-15.sslip.io/api/ops/chat-probe?chat=${CHAT}" || echo 000)
+          echo "HTTP ${code}"
+          [ "${code}" = "200" ] || { head -c 300 probe.json; exit 1; }
+          python3 - <<'PY'
+          import json
+          d = json.load(open("probe.json"))
+          for k in ("chat", "telegram", "engines", "flags", "chatTasks", "chatTurns", "chatEvents", "sends", "sendsStoreError", "sendsInMemory"):
+              print(k, "=", json.dumps(d.get(k), ensure_ascii=False, indent=1)[:2500])
+          PY
