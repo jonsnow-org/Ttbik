@@ -269,21 +269,37 @@ def _build_copy(src, td: str, kind: str, n_params: int, free: int):
 WHEEL = "runtime_wheels/llama_cpp_python-0.3.38-py3-none-linux_x86_64.whl"     # built by sham-v2-runtime-wheels.yml (glibc; the GitHub CPU index cp311 wheels are musl-linked)
 
 
+WHEEL_HOME = "novaai2026/sham-v2"      # sham-v2-runtime-wheels.yml uploads the wheel ONLY here; every Studio of the account may read it
+
+
 def hub_wheel(repo: str | None = None, download=None) -> str | None:
-    """The llama-cpp-python wheel from the model's own ModelScope repo (fast from the cn Studio), or None (other Python, no repo, not mirrored yet)."""
-    repo = repo if repo is not None else os.environ.get("SHAM_MS_MODEL", "")
+    """The llama-cpp-python wheel from a ModelScope repo of the account (fast from the cn Studio), or None (other Python, no repo, not mirrored yet).
+    With no repo given: the Studio's own model repo first, then WHEEL_HOME. Sham v1's repo (novaai2026/sham-merged) never held the wheel, so its Studio fell back to the GitHub
+    index, which the cn network cuts («ReadTimeoutError … release-assets.githubusercontent.com», then a sha256 mismatch on the partial file; live Studio log 2026-11-29), and
+    decoded in PyTorch for days: «llama.cpp copy refused or unavailable»."""
     name = os.environ.get("SHAM_GGUF_WHEEL", WHEEL)
     tag = "-cp%d%d-" % sys.version_info[:2]
-    if not repo or ("-cp" in name and tag not in name):       # a CPython-specific wheel for another Python is never offered (py3-none wheels are)
+    if repo is None:
+        own = os.environ.get("SHAM_MS_MODEL", "")
+        repos = [r for r in dict.fromkeys([own, WHEEL_HOME]) if r]
+    else:
+        repos = [repo] if repo else []
+    if not repos or ("-cp" in name and tag not in name):       # a CPython-specific wheel for another Python is never offered (py3-none wheels are)
         return None
-    try:
-        if download is None:
+    if download is None:
+        try:
             from modelscope.hub.file_download import model_file_download as download
-        path = str(download(repo, name))
-        return path if path.endswith(".whl") and os.path.isfile(path) else None
-    except Exception as exc:  # noqa: BLE001 - not mirrored yet / hub hiccup: the GitHub index is the fallback
-        print(f"sham_gguf: wheel not in {repo} ({type(exc).__name__}); using the GitHub index", flush=True)
-        return None
+        except Exception as exc:  # noqa: BLE001
+            print(f"sham_gguf: modelscope download unavailable ({type(exc).__name__}); using the GitHub index", flush=True)
+            return None
+    for r in repos:
+        try:
+            path = str(download(r, name))
+            if path.endswith(".whl") and os.path.isfile(path):
+                return path
+        except Exception as exc:  # noqa: BLE001 - not mirrored there / hub hiccup: the next repo, then the GitHub index
+            print(f"sham_gguf: wheel not in {r} ({type(exc).__name__}); trying the next source", flush=True)
+    return None
 
 
 def agreement_verdict(kind: str, pairs) -> tuple[bool, int, str]:
