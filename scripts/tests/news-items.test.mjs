@@ -204,3 +204,65 @@ test("28 November news has matching Arabic and English facts, source URLs and da
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
   }
 });
+
+test("29 November news has matching Arabic and English facts, dates, sources and caveats", () => {
+  const entries = [
+    {
+      slug: "afghanistan-kunar-school-explosion-2026-11-29",
+      arContext: "05:30 UTC",
+      enContext: "05:30 UTC",
+      sources: [
+        "https://apnews.com/article/afghanistan-school-explosion-843fe51fe82d739eab076b2fbd4d8eb0",
+        "https://www.unicef.org/press-releases/unicef-statement-explosion-near-school-kunar-province-afghanistanunicef-statement",
+        "https://unama.unmissions.org/en/node/137688"
+      ],
+      arCaveat: /سبب الانفجار لا يزال قيد التحقيق/,
+      enCaveat: /cause remains under investigation/i
+    },
+    {
+      slug: "myanmar-airstrikes-casualty-reports-2026-11-29",
+      arContext: "08:21 UTC",
+      enContext: "08:21 UTC",
+      sources: [
+        "https://apnews.com/article/airstrikes-myanmar-military-school-wedding-civil-war-e4d4d09af55efd4dda796f193ec01cea",
+        "https://www.reuters.com/world/asia-pacific/myanmar-military-strikes-kill-dozens-rakhine-kayah-states-residents-say-2026-11-29/",
+        "https://www.afp.com/en/airstrikes-wedding-venue-other-sites-kill-least-30-myanmar"
+      ],
+      arCaveat: /لم تتمكن من التحقق مستقلاً/,
+      enCaveat: /could not independently verify/i
+    },
+    {
+      slug: "opec-plus-production-baselines-june-2027-2026-11-29",
+      arContext: "08:28 UTC",
+      enContext: "08:28 UTC",
+      sources: [
+        "https://www.opec.org/pr-detail/628-29-november-2026.html",
+        "https://www.reuters.com/business/energy/opec-set-keep-oil-output-unchanged-iran-war-capacity-rifts-persist-2026-11-29/"
+      ],
+      arCaveat: /لم يحدد البيان رقماً جديداً للإنتاج/,
+      enCaveat: /did not set new production figures/i
+    }
+  ];
+
+  assert.deepEqual(NEWS_ITEMS.slice(0, 3).map((item) => item.slug), entries.map((item) => item.slug));
+  assert.deepEqual(EN_NEWS.slice(0, 3).map((item) => item.slug), entries.map((item) => item.slug));
+
+  for (const item of entries) {
+    const ar = getNewsItem(item.slug);
+    const en = EN_NEWS.find((entry) => entry.slug === item.slug);
+    assert.ok(ar, "missing Arabic item: " + item.slug);
+    assert.ok(en, "missing English item: " + item.slug);
+    assert.equal(ar.dateIso, "2026-11-29");
+    assert.equal(ar.dateLabel, "29 نوفمبر 2026");
+    assert.equal(en.date, "29 November 2026");
+    assert.equal(ar.paragraphs.length, 5);
+    assert.equal(ar.paragraphs.length, en.body.length);
+    assert.deepEqual(ar.sources.map((source) => source.href).sort(), item.sources.slice().sort());
+    assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
+    assert.ok(ar.contextDateLabel?.includes(item.arContext));
+    assert.ok(en.contextDateLabel?.includes(item.enContext));
+    assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
+    assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
+    assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
+  }
+});

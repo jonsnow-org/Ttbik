@@ -16,6 +16,89 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "afghanistan-kunar-school-explosion-2026-11-29",
+  "title": "Explosion near school in Afghanistan’s Kunar province kills 10 and injures 110",
+  "date": "29 November 2026",
+  "contextDateLabel": "The explosion occurred at 10:00 a.m. local time on 28 November 2026 on the outskirts of Asadabad (05:30 UTC; 08:30 Istanbul). AP and UNICEF published statements on 28 November; UNAMA issued a statement on 29 November without a stated publication time.",
+  "dek": "An Afghan Interior Ministry spokesperson said the blast near a school in Asadabad killed 10 people and injured 110, most of them children. The cause has not been established; investigators are examining a possible link to a neighbouring explosives depot used by mining companies.",
+  "category": "World & Humanitarian",
+  "body": [
+    "The Associated Press reported that an explosion struck a primary and middle school near Asadabad in eastern Afghanistan’s Kunar province on Saturday, 28 November 2026. It killed 10 people and injured 110, most of them children, according to a spokesperson for Afghanistan’s Interior Ministry.",
+    "The province’s director of culture and information said preliminary information suggested that the blast may have originated at a neighbouring explosives depot belonging to mining companies. An investigation was under way, so that explanation should not be treated as an established cause.",
+    "A local police spokesperson said the explosion occurred at 10:00 a.m. Afghan time in the Andar Ser area on the outskirts of Asadabad, the provincial capital. That corresponds to 05:30 UTC and 08:30 in Istanbul on 28 November.",
+    "UNICEF said in a statement dated 28 November that it and its partners were providing life-saving medical support to survivors and assessing the needs of affected children and families. The UN Assistance Mission in Afghanistan (UNAMA) said on 29 November that it was following up and seeking further information about the circumstances.",
+    "Event date: 28 November 2026 at 10:00 local time (05:30 UTC; 08:30 Istanbul). Publication: AP and UNICEF on 28 November; UNAMA on 29 November with no publication time shown. The figures of 10 dead and 110 injured are attributed to the Interior Ministry as reported by AP, and the cause remains under investigation."
+  ],
+  "sources": [
+    {
+      "href": "https://apnews.com/article/afghanistan-school-explosion-843fe51fe82d739eab076b2fbd4d8eb0",
+      "label": "Associated Press — 28 November 2026; casualty figures attributed to Afghanistan's Interior Ministry"
+    },
+    {
+      "href": "https://www.unicef.org/press-releases/unicef-statement-explosion-near-school-kunar-province-afghanistanunicef-statement",
+      "label": "UNICEF — statement dated 28 November 2026"
+    },
+    {
+      "href": "https://unama.unmissions.org/en/node/137688",
+      "label": "UNAMA — statement dated 29 November 2026"
+    }
+  ]
+},
+{
+  "slug": "myanmar-airstrikes-casualty-reports-2026-11-29",
+  "title": "Reports say dozens killed in Myanmar airstrikes as casualty figures diverge",
+  "date": "29 November 2026",
+  "contextDateLabel": "Attacks were reported on 26 and 28 November 2026 in Magway, Rakhine and Kayah/Karenni. Reuters published at 08:21 UTC (11:21 Istanbul) on 29 November; AP’s update is dated 29 November with no publication time shown. Figures differ by the attacks covered and the sources cited; Reuters said it could not independently verify them.",
+  "dek": "Reuters reported 49 deaths and more than 90 injuries in 28 November attacks in Rakhine and Kayah, citing residents and an aid worker; AP said attacks on 26 and 28 November combined had killed more than 70. The figures are attributed and have not been independently verified.",
+  "category": "World & Humanitarian",
+  "body": [
+    "Reuters reported that airstrikes and artillery fire on 28 November killed 49 people and injured more than 90 in separate attacks on opposition-held areas of Myanmar’s Rakhine and Kayah states, citing local residents and an aid worker. The agency said it could not independently verify the casualty figures or accounts of the attacks.",
+    "The reports covered attacks on Mrauk-U in Rakhine and Mobye, also called Moe Bye, near the Kayah and Shan state border, where residents and displaced people were preparing for a wedding. Reuters cited local sources who said the attack in Mobye killed 21 people and injured more than 60; those figures remain attributed accounts, not an independently verified count.",
+    "In separate coverage, AP said attacks on 26 and 28 November across Rakhine, Kayah and Magway had killed more than 70 people in total. AP’s account included an earlier 26 November attack on a compound containing a school and Buddhist monastery in Magway, as well as the 28 November attacks.",
+    "AP reported that Myanmar’s military-backed authorities acknowledged the Magway strikes but said they targeted resistance forces and caused no civilian deaths. AP attributed other casualty estimates to the opposition National Unity Government and local rescuers. The different figures should not be combined into a single official toll.",
+    "Event dates: 26 and 28 November 2026. Publication: Reuters at 08:21 UTC (11:21 Istanbul) on 29 November; AP’s update is dated 29 November with no time shown. Death and injury figures remain attributed to local and opposition sources, and Reuters said it could not independently verify them."
+  ],
+  "sources": [
+    {
+      "href": "https://apnews.com/article/airstrikes-myanmar-military-school-wedding-civil-war-e4d4d09af55efd4dda796f193ec01cea",
+      "label": "Associated Press — 29 November 2026; casualty estimates attributed to opposition groups and rescue officials"
+    },
+    {
+      "href": "https://www.reuters.com/world/asia-pacific/myanmar-military-strikes-kill-dozens-rakhine-kayah-states-residents-say-2026-11-29/",
+      "label": "Reuters — 29 November 2026, 08:21 UTC; says casualty figures could not be independently verified"
+    },
+    {
+      "href": "https://www.afp.com/en/airstrikes-wedding-venue-other-sites-kill-least-30-myanmar",
+      "label": "AFP — 28 November 2026, 20:51 UTC"
+    }
+  ]
+},
+{
+  "slug": "opec-plus-production-baselines-june-2027-2026-11-29",
+  "title": "OPEC+ defers decision on subsequent output levels until June 2027 meeting",
+  "date": "29 November 2026",
+  "contextDateLabel": "The 42nd ministerial meeting was held by videoconference on Sunday, 29 November 2026. OPEC’s statement is dated 29 November with no publication time shown; Reuters published at 08:28 UTC (11:28 Istanbul).",
+  "dek": "Participants endorsed the production-capacity assessment as a reference for 2027 baselines, but some requested further consultations through March. A decision on required output levels for the subsequent period is due at the 6 June 2027 meeting, or earlier if market conditions permit.",
+  "category": "Economy & Energy",
+  "body": [
+    "The Organization of the Petroleum Exporting Countries (OPEC) and its partners held their 42nd ministerial meeting by videoconference on Sunday, 29 November 2026. The press statement reaffirmed the Declaration of Cooperation framework and continued monitoring of market conditions and production levels.",
+    "The statement endorsed the participating countries’ maximum sustainable production-capacity assessment as a reference for setting 2027 production baselines. It also noted that some participants requested further discussions with the independent consultants, to be completed by the end of March 2027.",
+    "OPEC said a decision on the production levels required for the subsequent period would be taken at the 43rd OPEC and non-OPEC Ministerial Meeting scheduled for 6 June 2027, or earlier if market conditions permit. The statement did not set new production figures or list detailed 2027 quotas.",
+    "Reuters reported that Algeria and delegates said current output targets would remain unchanged during the first quarter of 2027, and that Iraq had challenged the production-capacity assessment. Reuters also noted that the official statement did not list 2027 quotas, so the statement itself must be distinguished from details attributed to its sources.",
+    "Event date: 29 November 2026, by videoconference. Publication: OPEC’s statement on 29 November with no time shown; Reuters at 08:28 UTC (11:28 Istanbul). A final decision on subsequent production levels has not yet been issued. This report makes no oil-price forecast and is not investment advice."
+  ],
+  "sources": [
+    {
+      "href": "https://www.opec.org/pr-detail/628-29-november-2026.html",
+      "label": "OPEC — 42nd OPEC and non-OPEC Ministerial Meeting, press statement dated 29 November 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/energy/opec-set-keep-oil-output-unchanged-iran-war-capacity-rifts-persist-2026-11-29/",
+      "label": "Reuters — 29 November 2026, 08:28 UTC; reporting on the capacity review and 2027 output discussions"
+    }
+  ]
+},
+{
   "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "Cyberattack disrupts online services at Britain’s Department for Work and Pensions",
   "date": "28 November 2026",
