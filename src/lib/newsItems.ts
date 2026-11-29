@@ -133,6 +133,35 @@ export const NEWS_ITEMS: NewsItem[] = [
   ]
 },
 {
+  "slug": "mike-love-beach-boys-death-2026-11-29",
+  "title": "وفاة مايك لوف، أحد مؤسسي فرقة The Beach Boys، عن 85 عاماً",
+  "dateIso": "2026-11-29",
+  "dateLabel": "29 نوفمبر 2026",
+  "contextDateLabel": "الحدث: وفاة مايك لوف يوم السبت 28 نوفمبر 2026 عن 85 عاماً. النشر: رويترز عند 05:37 UTC (08:37 إسطنبول) في 29 نوفمبر؛ وAP وThe Guardian نشرتا في 29 نوفمبر. لم يُعلن سبب الوفاة.",
+  "description": "أكدت وكيلة أعمال مايك لوف وفاته يوم السبت 28 نوفمبر عن 85 عاماً. ساهم في تأسيس The Beach Boys وكان صوتاً رئيسياً في عدد من أشهر أغانيها؛ ولم يُعلن سبب الوفاة.",
+  "paragraphs": [
+    "توفي مايك لوف، أحد مؤسسي فرقة The Beach Boys وواجهتها الغنائية على المسرح لعقود، يوم السبت 28 نوفمبر 2026 عن 85 عاماً. ونقلت AP وReuters تأكيد وكيلة أعماله كاتي ألتمان للوفاة؛ ولم يُعلن سببها.",
+    "شارك لوف في تأسيس الفرقة في أوائل الستينيات مع أبناء عمومته براين وكارل ودينيس ويلسون وصديق العائلة آل جاردين. وغنى في أعمال بارزة مثل California Girls وSurfin’ U.S.A.، وشارك في كتابة كلمات أغانٍ منها I Get Around وGood Vibrations.",
+    "بحسب AP، تجاوزت مبيعات تسجيلات الفرقة عالمياً 100 مليون نسخة، وحققت أكثر من اثنتي عشرة أغنية ضمن قائمة أفضل 20 أغنية بين 1963 و1966. وواصل لوف الجولات مع تشكيلته التي كانت تقدم عروضاً باسم The Beach Boys.",
+    "ظل إرثه الفني مصحوباً بخلافات حول حقوق التأليف واسم الفرقة؛ وفي 1994 نجح في دعوى للحصول على اعتمادات مشتركة لعشرات الأغاني. وتصف رويترز علاقته مع براين ويلسون بأنها جمعت بين التعاون الإبداعي والتوترات الممتدة.",
+    "تاريخ الحدث: السبت 28 نوفمبر 2026. تاريخ النشر: AP وReuters وThe Guardian في 29 نوفمبر؛ نشرت Reuters تقريرها عند 05:37 UTC (08:37 إسطنبول). لم يُعلن سبب الوفاة."
+  ],
+  "sources": [
+    {
+      "href": "https://apnews.com/article/beach-boys-mike-love-dies-obituary-c27bb73909a427235ce54d5af3280ce7",
+      "label": "Associated Press — 29 November 2026; publicist confirmed the death; no cause announced"
+    },
+    {
+      "href": "https://www.reuters.com/business/media-telecom/mike-love-beach-boys-vocalist-classic-hits-endless-summer-dies-85-2026-11-29/",
+      "label": "Reuters — 29 November 2026, 05:37 UTC (08:37 Istanbul)"
+    },
+    {
+      "href": "https://www.theguardian.com/culture/2026/nov/29/beach-boys-co-founder-and-singer-mike-love-dies-aged-85",
+      "label": "The Guardian — 29 November 2026, 02:05 EST (07:05 UTC; 10:05 Istanbul), updated 05:05 EST (10:05 UTC; 13:05 Istanbul)"
+    }
+  ]
+},
+{
   "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "هجوم سيبراني يعطّل خدمات إلكترونية لوزارة العمل والمعاشات البريطانية",
   "dateIso": "2026-11-28",
