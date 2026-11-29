@@ -111,7 +111,6 @@ export const EN_NEWS: DeskItem[] = [
     "The department said regular benefit and pension payments would continue as normal. According to AP, the department said there was no evidence at that point that personal details had been compromised; authorities have not disclosed who was responsible or the possible scale of the intrusion.",
     "The department advised customers who need help to call their usual benefit helpline and warned against messages or emails asking for personal or financial information. It also said people who could not attend appointments or update their circumstances while services were offline would not be sanctioned for that reason.",
     "Event date: the incident was detected on the evening of 26 November 2026, with some services still disrupted on 28 November. Publication: Reuters at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November with no publication time stated. The investigation is ongoing, and the attackers’ identity has not been confirmed.",
-    "Update, 29 November: The Guardian reported that DWP described the incident as a deliberate attack and an attempt to gain unauthorised access to its systems, and had notified the UK Information Commissioner’s Office (ICO) as a precaution. Education Secretary Lucy Powell said the department’s 2.5 million payments on each working day were unaffected, warned that similar attacks could become more frequent, and gave no restoration timeframe. These details are attributed to the department and minister as reported by The Guardian; they do not establish who carried out the attack.",
     "Update, 29 November: The Guardian reported that DWP described the incident as a deliberate attack and an attempt to gain unauthorised access to its systems, and had notified the UK Information Commissioner’s Office (ICO) as a precaution. Education Secretary Lucy Powell said the department’s 2.5 million payments on each working day were unaffected, warned that similar attacks could become more frequent, and gave no restoration timeframe. These details are attributed to the department and minister as reported by The Guardian; they do not establish who carried out the attack."
   ],
   "sources": [
@@ -126,10 +125,6 @@ export const EN_NEWS: DeskItem[] = [
     {
       "href": "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d",
       "label": "Associated Press — 28 November 2026"
-    },
-    {
-      "href": "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack",
-      "label": "The Guardian — first published 29 November 2026 at 11:15 UTC; updated at 15:47 UTC"
     },
     {
       "href": "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack",
