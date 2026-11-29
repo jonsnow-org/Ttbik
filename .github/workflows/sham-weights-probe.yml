@@ -1,4 +1,4 @@
-name: Sham weights probe (read-only: decompose, then measure ready-made weights)
+name: "Sham weights probe (read-only; decompose, then measure ready-made weights)"
 # Owner 2026-11-29: «take apart and measure ready-made weights, then merge». Step 1 reads only the safetensors headers of the reference and the candidates over HTTP and says per candidate whether
 # the weights can be merged (same architecture), merged layer-wise (different vocabulary) or only distilled. Step 2 (measure=1, CPU, small models) prints each model's held-out loss and, for a
 # merge-compatible candidate, the loss of the 50/50 merge. Nothing is published or written; no secrets; no Sham 1 file is touched (Sham 1 takes nothing foreign). Manual only.
