@@ -102,15 +102,16 @@ export const EN_NEWS: DeskItem[] = [
   "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "Cyberattack disrupts online services at Britain’s Department for Work and Pensions",
   "date": "28 November 2026",
-  "contextDateLabel": "The incident was detected on the evening of 26 November 2026, and some services were taken offline on 27 November. Reuters published at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November without a stated time.",
-  "dek": "The department said it was investigating an attempt at unauthorised access and kept some public services offline; regular payments continue, and no evidence of personal-data compromise has been reported.",
+  "contextDateLabel": "Original publication: 28 November 2026; last updated: 29 November 2026. Reuters published at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November with no time shown. The Guardian first published at 12:15 CET (11:15 UTC; 14:15 Istanbul) on 29 November and updated at 16:47 CET (15:47 UTC; 18:47 Istanbul).",
+  "dek": "The department described the incident as a deliberate attempt at unauthorised access and notified the ICO as a precaution; the government says regular payments are unaffected, and no evidence of personal-data compromise has been reported.",
   "category": "World & Cybersecurity",
   "body": [
     "The UK Department for Work and Pensions (DWP) said specialist teams were investigating a cyberattack on its systems following an attempt to gain unauthorised access. The Associated Press reported that the incident was detected on Thursday evening, 26 November 2026, and that the department took several online services offline as a precaution.",
     "In an update dated 28 November, the department said on GOV.UK that some online services remained unavailable. It said it was working with the National Cyber Security Centre and the Government Cyber Coordination Centre to investigate. Reuters reported continued disruption on the same day.",
     "The department said regular benefit and pension payments would continue as normal. According to AP, the department said there was no evidence at that point that personal details had been compromised; authorities have not disclosed who was responsible or the possible scale of the intrusion.",
     "The department advised customers who need help to call their usual benefit helpline and warned against messages or emails asking for personal or financial information. It also said people who could not attend appointments or update their circumstances while services were offline would not be sanctioned for that reason.",
-    "Event date: the incident was detected on the evening of 26 November 2026, with some services still disrupted on 28 November. Publication: Reuters at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November with no publication time stated. The investigation is ongoing, and the attackers’ identity has not been confirmed."
+    "Event date: the incident was detected on the evening of 26 November 2026, with some services still disrupted on 28 November. Publication: Reuters at 16:36 UTC (19:36 Istanbul) on 28 November; the GOV.UK update is dated 28 November with no publication time stated. The investigation is ongoing, and the attackers’ identity has not been confirmed.",
+    "Update, 29 November: The Guardian reported that DWP described the incident as a deliberate attack and an attempt to gain unauthorised access to its systems, and had notified the UK Information Commissioner’s Office (ICO) as a precaution. Education Secretary Lucy Powell said the department’s 2.5 million payments on each working day were unaffected, warned that similar attacks could become more frequent, and gave no restoration timeframe. These details are attributed to the department and minister as reported by The Guardian; they do not establish who carried out the attack."
   ],
   "sources": [
     {
@@ -124,8 +125,14 @@ export const EN_NEWS: DeskItem[] = [
     {
       "href": "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d",
       "label": "Associated Press — 28 November 2026"
+    },
+    {
+      "href": "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack",
+      "label": "The Guardian — first published 29 November 2026 at 11:15 UTC; updated at 15:47 UTC"
     }
-  ]
+  ],
+  "updatedDateIso": "2026-11-29",
+  "updatedDateLabel": "29 November 2026"
 },
 {
   "slug": "yemen-balhaf-cargo-ship-boarding-crew-safe-2026-11-28",
