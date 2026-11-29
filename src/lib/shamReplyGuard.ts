@@ -142,17 +142,3 @@ export function visibleShamReply(text: string, history?: Array<{ q?: string; a?:
   if (isEchoedPriorReply(raw, history)) return { text: STALE_REPLY_USER, blocked: "echo" };
   return { text: raw, blocked: "" };
 }
-
-/**
- * The old Sham (v1, ~165M parameters, trained from scratch) cannot answer a plain greeting: live 2026-11-29 «مرحبا» → «أنا معجب بالألمامسن», «كيف حالك» → a tool-call fragment, «من أنت؟» → a
- * tool call. For the few messages whose right answer is fixed, the bot answers itself instead of asking a model that gets them wrong: a greeting, «how are you», «who are you». Nothing else
- * is answered here, and the lines say honestly what this model is. Sham 1 only; no other model is involved.
- */
-export function shamCannedReply(text: string): string | null {
-  const t = String(text || "").trim().replace(/[!.،,؟?؛:\s]+$/g, "").replace(/\s+/g, " ").toLowerCase();
-  if (!t || t.length > 40) return null;
-  if (/^(مرحبا|مرحباً|مرحبًا|اهلا|أهلا|أهلاً|اهلاً|هلا|هلو|السلام عليكم|سلام|صباح الخير|مساء الخير|hi|hello|hey)( بك| بكم)?$/.test(t)) return "أهلاً بك! أنا شام. كيف أساعدك؟";
-  if (/^(كيف حالك|كيف الحال|شلونك|كيفك|شو أخبارك|ما أخبارك|how are you)$/.test(t)) return "أنا بخير، شكراً لسؤالك! كيف أساعدك؟";
-  if (/^(من أنت|من انت|مين انت|من تكون|ما اسمك|ما إسمك|عرّف بنفسك|عرف بنفسك|who are you|what are you)$/.test(t)) return "أنا شام، نموذج ذكاء اصطناعي عربي صغير، وما زلت في طور التعلّم. اسألني وسأحاول مساعدتك.";
-  return null;
-}

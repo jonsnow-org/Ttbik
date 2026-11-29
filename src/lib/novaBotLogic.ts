@@ -17,7 +17,7 @@ import { shamAgentOn, shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/sham
 import { shamClaimUpdate, shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, shamTakeRun, type ShamRun, type ShamMediaJob } from "@/lib/shamExec";
 import { later } from "@/lib/coderRuntime";
 import { createShamTypist, finalizeShamEdit, type ShamTypist } from "@/lib/shamLiveReply";
-import { isTrainingStatusReply, shamCannedReply, STALE_REPLY_USER, stripToolCallMarkup, visibleShamReply } from "@/lib/shamReplyGuard";
+import { isTrainingStatusReply, STALE_REPLY_USER, stripToolCallMarkup, visibleShamReply } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { clearStopped, draftStopped } from "@/lib/liveReply";
 import { postShamContinuation } from "@/lib/shamContinuation";
@@ -1486,11 +1486,6 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
           // plain message -> chat_auto (Studio-side intent routing), then generate_any for a Studio that has no chat_auto yet
           // the webhook has 60 s (maxDuration): the fallback only runs with the time chat_auto left (a fast "no such api" leaves nearly all of it)
           const t0 = Date.now();
-          // The old Sham's chat goes through THIS path (not shamAgentRun): the few messages with one right answer are answered here, before any model is asked (live 2026-11-29: «مرحبا» → «أحدن»).
-          if ((shamVariant.getStore() || "v1") === "v1") {
-            const canned = shamCannedReply(text);
-            if (canned) { await sendShamReply(bot, chatId, { type: "text", text: canned }); await saveChatTurn(chatId, text, canned); return; }
-          }
           // the chat's recent turns + rolling summary + facts go with the message (chat_memory); an older Studio, or no database, falls back to chat_auto
           const mem = await loadChatMemory(chatId, text);
           // 2026-10-14 (owner): ONE model-decided step (Studio `think`): the model chooses reply / its own search / picture / sound / clip; no keyword
