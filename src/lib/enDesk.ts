@@ -19,7 +19,7 @@ export const EN_NEWS: DeskItem[] = [
   "slug": "afghanistan-kunar-school-explosion-2026-11-29",
   "title": "Explosion near school in Afghanistan’s Kunar province kills 10 and injures 110",
   "date": "29 November 2026",
-  "contextDateLabel": "The explosion occurred at 10:00 a.m. local time on 28 November 2026 on the outskirts of Asadabad (05:30 UTC; 08:30 Istanbul). AP and UNICEF published statements on 28 November; UNAMA issued a statement on 29 November without a stated publication time.",
+  "contextDateLabel": "The explosion occurred at 10:00 a.m. local time on 28 November 2026 on the outskirts of Asadabad (05:30 UTC; 08:30 Istanbul). AP published its report and UNICEF issued its statement on 28 November; UNAMA issued a statement on 29 November without a stated publication time.",
   "dek": "An Afghan Interior Ministry spokesperson said the blast near a school in Asadabad killed 10 people and injured 110, most of them children. The cause has not been established; investigators are examining a possible link to a neighbouring explosives depot used by mining companies.",
   "category": "World & Humanitarian",
   "body": [
@@ -54,7 +54,7 @@ export const EN_NEWS: DeskItem[] = [
   "body": [
     "Reuters reported that airstrikes and artillery fire on 28 November killed 49 people and injured more than 90 in separate attacks on opposition-held areas of Myanmar’s Rakhine and Kayah states, citing local residents and an aid worker. The agency said it could not independently verify the casualty figures or accounts of the attacks.",
     "The reports covered attacks on Mrauk-U in Rakhine and Mobye, also called Moe Bye, near the Kayah and Shan state border, where residents and displaced people were preparing for a wedding. Reuters cited local sources who said the attack in Mobye killed 21 people and injured more than 60; those figures remain attributed accounts, not an independently verified count.",
-    "In separate coverage, AP said attacks on 26 and 28 November across Rakhine, Kayah and Magway had killed more than 70 people in total. AP’s account included an earlier 26 November attack on a compound containing a school and Buddhist monastery in Magway, as well as the 28 November attacks.",
+    "In separate coverage, AP said attacks on 26 and 28 November across eastern Shan, western Rakhine and central Magway had killed more than 70 people in total. AP’s account included an earlier 26 November attack on a compound containing a school and Buddhist monastery in Magway, as well as the 28 November attacks.",
     "AP reported that Myanmar’s military-backed authorities acknowledged the Magway strikes but said they targeted resistance forces and caused no civilian deaths. AP attributed other casualty estimates to the opposition National Unity Government and local rescuers. The different figures should not be combined into a single official toll.",
     "Event dates: 26 and 28 November 2026. Publication: Reuters at 08:21 UTC (11:21 Istanbul) on 29 November; AP’s update is dated 29 November with no time shown. Death and injury figures remain attributed to local and opposition sources, and Reuters said it could not independently verify them."
   ],
