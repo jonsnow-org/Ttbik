@@ -797,18 +797,20 @@
       "reads": [],
       "writes": []
     },
-    "sham_transplant_trial": {
-      "file": ".github/workflows/sham-transplant-trial.yml",
-      "title": "تجربة التفكيك (قراءة فقط): جسم نموذج مجاني يُفكَّك ويُعاد بناؤه على مرمّز شام ويُقاس مقابل شام 1 على النص المحجوز نفسه",
-      "kind": "workflow",
-      "accelerator": "CPU (GitHub)",
-      "reads": ["sham-merged-checkpoint"],
     "sham_repair_state": {
       "file": ".github/workflows/sham-repair-state.yml",
       "title": "حالة أداة الاسترجاع والإصلاح وإعادة الدمج (قراءة فقط): لكل مصدر الخطوة المقاسة ودرجاته وهل دُمج ولماذا",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
       "reads": [],
+      "writes": []
+    },
+    "sham_transplant_trial": {
+      "file": ".github/workflows/sham-transplant-trial.yml",
+      "title": "تجربة التفكيك (قراءة فقط): جسم نموذج مجاني يُفكَّك ويُعاد بناؤه على مرمّز شام ويُقاس مقابل شام 1 على النص المحجوز نفسه",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": ["sham-merged-checkpoint"],
       "writes": []
     },
     "sham_pro_tldm_check": {
