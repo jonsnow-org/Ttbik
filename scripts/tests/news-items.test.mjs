@@ -91,7 +91,7 @@ test("27 November FAO-WFP hunger outlook has matching Arabic and English facts a
 test("27 November China market-support and France GDP briefings have bilingual source and date parity", () => {
   const entries = [
     {
-      slug: "spain-general-election-exit-poll-2026-11-29",
+      slug: "spain-general-election-sigma-dos-survey-2026-11-29",
       arContext: "19:59 CET",
       enContext: "19:59 CET",
       eventTimes: ["19:08 UTC", "19:00 UTC", "20:00 UTC"],
