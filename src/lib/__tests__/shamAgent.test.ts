@@ -42,7 +42,7 @@ describe("Sham's own agent loop", () => {
     const seen: string[] = [];
     const oldAnswer = "جواب اختبار شام القديم";
     const r = await shamVariant.run("v1", () => shamAgentRun({
-      text: "من أنت؟", ctx, tools: shamToolDefs(false), budgetMs: 30000,
+      text: "من أنت يا شام وماذا تستطيع أن تفعل", ctx, tools: shamToolDefs(false), budgetMs: 30000,      // the bare «من أنت؟» is answered by the bot itself since 2026-11-29 (shamCannedReply)
       ask: script([say(oldAnswer)], seen),
     }));
     expect(r).toMatchObject({ kind: "text", text: oldAnswer });
@@ -549,7 +549,7 @@ describe("Sham's own agent loop", () => {
     expect(a).toMatchObject({ kind: "ask", question: "أي مستودع؟" });
     const b = await runV1({ text: "ارسم قطة", ctx, tools, budgetMs: 60000, ask: script([{ type: "image", b64: "AAAA" }]) });
     expect(b.kind).toBe("reply");
-    const c = await runV1({ text: "مرحبا", ctx, tools, budgetMs: 60000, ask: script([null]) });
+    const c = await runV1({ text: "ما هي عاصمة فرنسا", ctx, tools, budgetMs: 60000, ask: script([null]) });
     expect(c.kind).toBe("none");
   });
   it("Sham Pro: an ask_user that only echoes the user's own request is not sent back as the reply; the body answers it (2026-11-25 live probe)", async () => {

@@ -123,6 +123,9 @@ export function stripToolCallMarkup(text: string): string {
   // answer). From the first such tag on, the rest is the call and its JSON arguments — never words.
   const mangled = out.search(/<\s*\/?\s*tool/i);                          // any «<tool…» tag (live 2026-11-29: the old Sham wrote `<tool_test>{…}}` and `<tool_تب>`, which the narrower «tool_c» pattern let through)
   if (mangled >= 0) out = out.slice(0, mangled);
+  // a tag that only introduces a JSON object is a call too, whatever its name («<_name>{"command": …}», live 2026-11-29): never words
+  const jsonTag = out.search(/<\s*\/?\s*[\w\u0600-\u06FF]*\s*>\s*[{[]\s*"/);
+  if (jsonTag >= 0) out = out.slice(0, jsonTag);
   // …or the arguments with no tag left at all: a call-shaped JSON object is not an answer either.
   if (/^\s*[{[]/.test(out) && /"(?:name|arguments|parameters|path|content|id)"\s*:/.test(out)) return "";
   // a dangling "<tool_c" / "</tool_call" at the very end (the same cut), never a word: only a fragment that starts with '<'
@@ -138,4 +141,18 @@ export function visibleShamReply(text: string, history?: Array<{ q?: string; a?:
   if (isTrainingStatusReply(raw)) return { text: STALE_REPLY_USER, blocked: "report" };
   if (isEchoedPriorReply(raw, history)) return { text: STALE_REPLY_USER, blocked: "echo" };
   return { text: raw, blocked: "" };
+}
+
+/**
+ * The old Sham (v1, ~165M parameters, trained from scratch) cannot answer a plain greeting: live 2026-11-29 «مرحبا» → «أنا معجب بالألمامسن», «كيف حالك» → a tool-call fragment, «من أنت؟» → a
+ * tool call. For the few messages whose right answer is fixed, the bot answers itself instead of asking a model that gets them wrong: a greeting, «how are you», «who are you». Nothing else
+ * is answered here, and the lines say honestly what this model is. Sham 1 only; no other model is involved.
+ */
+export function shamCannedReply(text: string): string | null {
+  const t = String(text || "").trim().replace(/[!.،,؟?؛:\s]+$/g, "").replace(/\s+/g, " ").toLowerCase();
+  if (!t || t.length > 40) return null;
+  if (/^(مرحبا|مرحباً|مرحبًا|اهلا|أهلا|أهلاً|اهلاً|هلا|هلو|السلام عليكم|سلام|صباح الخير|مساء الخير|hi|hello|hey)( بك| بكم)?$/.test(t)) return "أهلاً بك! أنا شام. كيف أساعدك؟";
+  if (/^(كيف حالك|كيف الحال|شلونك|كيفك|شو أخبارك|ما أخبارك|how are you)$/.test(t)) return "أنا بخير، شكراً لسؤالك! كيف أساعدك؟";
+  if (/^(من أنت|من انت|مين انت|من تكون|ما اسمك|ما إسمك|عرّف بنفسك|عرف بنفسك|who are you|what are you)$/.test(t)) return "أنا شام، نموذج ذكاء اصطناعي عربي صغير، وما زلت في طور التعلّم. اسألني وسأحاول مساعدتك.";
+  return null;
 }
