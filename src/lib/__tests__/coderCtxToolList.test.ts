@@ -62,7 +62,7 @@ describe("tool schemas fit what is left of a 16k window (live 2026-11-24: 16,458
     const whole = coderToolsFor(true, false, msgs, [], 100000);
     const small = whole.map((t) => (t.function.name.startsWith("github_") ? compactTool(t) : t));
     expect(toolTokens(small)).toBeLessThan(toolTokens(whole));
-    const budget = toolTokens(small) + 120;                  // room for the compact group, not for the whole one
+    const budget = Math.floor((toolTokens(small) + toolTokens(whole)) / 2);   // room for the compact group, not for the whole one (midpoint: a fixed margin broke whenever the shared tool text changed by a few tokens)
     expect(budget).toBeLessThan(toolTokens(whole));
     const tight = coderToolsFor(true, false, msgs, [], budget);
     expect(tight.map((t) => t.function.name)).toEqual(whole.map((t) => t.function.name));
