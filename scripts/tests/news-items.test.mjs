@@ -116,7 +116,7 @@ test("27 November China market-support and France GDP briefings have bilingual s
     assert.ok(en, "missing English item: " + item.slug);
     assert.equal(ar.dateIso, "2026-11-27");
     assert.equal(en.date, "27 November 2026");
-    assert.equal(ar.paragraphs.length, 5);
+    assert.equal(ar.paragraphs.length, item.paragraphCount || 5);
     assert.equal(ar.paragraphs.length, en.body.length);
     assert.deepEqual(
       ar.sources.map((source) => source.href).sort(),
@@ -139,10 +139,13 @@ test("28 November news has matching Arabic and English facts, source URLs and da
       slug: "uk-dwp-cyberattack-services-outage-2026-11-28",
       dateLabel: /28 نوفمبر 2026/,
       enDate: "28 November 2026",
+      paragraphCount: 6,
+      updatedDateIso: "2026-11-29",
       sources: [
         "https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services",
         "https://www.reuters.com/business/finance/uk-pensions-department-says-it-was-targeted-cyberattack-2026-11-28/",
-        "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d"
+        "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d",
+        "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack"
       ],
       arCaveat: /لا يوجد دليل على تعرض البيانات الشخصية للاختراق/,
       enCaveat: /no evidence.*personal details had been compromised/i
@@ -199,6 +202,15 @@ test("28 November news has matching Arabic and English facts, source URLs and da
     assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
     assert.ok(ar.contextDateLabel?.includes("28 نوفمبر"), "Arabic context must show the 28 November date");
     assert.ok(en.contextDateLabel?.includes("28 November"), "English context must show the 28 November date");
+    if (item.updatedDateIso) {
+      assert.equal(ar.updatedDateIso, item.updatedDateIso);
+      assert.equal(en.updatedDateIso, item.updatedDateIso);
+      assert.equal(ar.updatedDateLabel, "29 نوفمبر 2026");
+      assert.equal(en.updatedDateLabel, "29 November 2026");
+      assert.equal(newsSitemapEntries().find((entry) => entry.path.endsWith(item.slug))?.dateIso, item.updatedDateIso);
+      assert.match(ar.contextDateLabel, /آخر تحديث: 29 نوفمبر 2026/);
+      assert.match(en.contextDateLabel, /last updated: 29 November 2026/);
+    }
     assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
     assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
