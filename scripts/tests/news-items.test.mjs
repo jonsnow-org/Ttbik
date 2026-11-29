@@ -207,7 +207,7 @@ test("28 November news has matching Arabic and English facts, source URLs and da
       assert.equal(en.updatedDateIso, item.updatedDateIso);
       assert.equal(ar.updatedDateLabel, "29 نوفمبر 2026");
       assert.equal(en.updatedDateLabel, "29 November 2026");
-      assert.equal(newsSitemapEntries().find((entry) => entry.path.endsWith(item.slug))?.dateIso, item.updatedDateIso);
+      assert.equal(newsSitemapEntries().find((entry) => entry.path.endsWith(item.slug))?.dateIso, ar.dateIso, "news sitemap must retain the original publication date");
       assert.match(ar.contextDateLabel, /آخر تحديث: 29 نوفمبر 2026/);
       assert.match(en.contextDateLabel, /last updated: 29 November 2026/);
     }
