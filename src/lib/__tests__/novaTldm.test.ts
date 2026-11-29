@@ -11,7 +11,7 @@ function studioFetch(obj: unknown, seen?: string[]) {
   return (async (input: any) => {
     const url = String(input);
     if (seen) seen.push(url);
-    if (url.includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as unknown as Response;
+    if (url.includes("/call/v2/") || url.endsWith("/call/generate_tldm")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as unknown as Response;
     return { ok: true, status: 200, text: async () => `data: ${JSON.stringify([JSON.stringify(obj)])}\n` } as unknown as Response;
   }) as any;
 }
@@ -125,7 +125,7 @@ describe("Nova T-LDM: independence", () => {
     const real = global.fetch;
     const base = studioFetch({ type: "done", text: "ok" });
     global.fetch = (async (i: any, init?: any) => {
-      if (init?.body) payloads.push(JSON.parse(String(init.body)));
+      if (init?.body) { const b = JSON.parse(String(init.body)); payloads.push(Array.isArray(b?.data) ? { deny_list: b.data[6], owner: b.data[7] } : b); }   // generate_tldm is posted positionally (deny_list is the 7th argument)
       return base(i, init);
     }) as any;
     try {
@@ -218,8 +218,10 @@ describe("Nova T-LDM: the loop stops on the model's own error", () => {
     // the branch exists, is gated on the model's own switch, and scopes the call to that model
     expect(src).toMatch(/const tldmModel = !run\.agent && isTldmModel\(novaModelOf\(st\.model\)\) && tldmEnabled\(st, novaModelOf\(st\.model\)\)/);
     expect(src).toMatch(/withNovaTldmModel\(tldmModel, \(\) => novaGenerateTldm\(/);
-    // a T-LDM error ends the run with the model's own line (never a retry into another model, never plain chat)
-    expect(src).toMatch(/if \(tldmModel && r\?\.type === "error"\) \{/);
+    // a T-LDM error of a step the head already started ends the run with the model's own line (never another model). A FRESH task the head could not answer, and any request that is
+    // not a terminal task, go to the SAME Nova's own body (live 2026-11-29: the head writes a made-up command for a greeting, and its route failed in 2 s)
+    expect(src).toMatch(/if \(tldmModel && usedHead && r\?\.type === "error"\) \{/);
+    expect(src).toMatch(/looksLikeTerminalTask\(turn\.messages/);
     expect(src).toMatch(/await endRun\(st, "failed", db, why, modelSessionChatKey\(chatId\)\);/);
     // and the error reply carries no `failure`, so the outage loop cannot swallow it
     expect(src).toMatch(/return \{ reply: r \} as CoderOutcome;/);
@@ -294,5 +296,17 @@ describe("Nova T-LDM: its own reader Studio (owner decision 2026-11-25, T-5 opti
     for (const v of ["off", "https://studio-x-sham-v2.api-inference.modelscope.ai", "http://x"]) { process.env.NOVA_TLDM_READER_URL = v; expect(novaTldmReaderUrl()).toBe(""); }
     process.env.NOVA_TLDM_READER_URL = READER + "/";
     expect(novaTldmReaderUrl()).toBe(READER);
+  });
+});
+
+describe("Nova T-LDM wiring (live 2026-11-29)", () => {
+  it("generate_tldm is posted positionally to the plain endpoint, never to the named /v2/ route that answers 500", async () => {
+    const { tldmData } = await import("@/lib/openCoderStudio");
+    expect(tldmData({ messages_json: "[]", session: "s", owner: 1, resume_tool_request_id: "r" })).toEqual(["[]", "s", 512, 1, "", 0, "", 1, "", "", "", 0, "r"]);
+  });
+  it("only a terminal or file request goes to the head; a greeting or a question stays with Nova's body", async () => {
+    const { looksLikeTerminalTask } = await import("@/lib/novaTldm");
+    for (const t of ["list the files in this folder", "ls -la", "اعرض الملفات في المجلد", "شغّل الأمر pwd", "read the file package.json", "git status"]) expect(looksLikeTerminalTask(t)).toBe(true);
+    for (const t of ["مرحبا", "من أنت؟", "ما عاصمة مصر؟", "17 × 23", "hello how are you", ""]) expect(looksLikeTerminalTask(t)).toBe(false);
   });
 });

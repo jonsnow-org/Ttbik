@@ -36,7 +36,7 @@ export function queueMoveAfterMs(run: { step?: number; promptEst?: number }): nu
 
 export { stripThinkTags };
 import { DEFAULT_MODELS, chooseModel, ensureUsableModel, listModels, modelReady, modelUsableBy, publicShamSelection, novaModelOf, modelSettings, memorySettings, type ModelSettings, type MemorySettings, tldmEnabled, setTldmEnabled, tldmAllowedFor, isTldmModel } from "@/lib/coderModels";
-import { novaGenerateTldm, novaTldmSessionId, tldmTurnFrom, withNovaTldmModel } from "@/lib/novaTldm";
+import { looksLikeTerminalTask, novaGenerateTldm, novaTldmSessionId, tldmTurnFrom, withNovaTldmModel } from "@/lib/novaTldm";
 /** The Arabic name each T-LDM model is shown under. Sham 1 has no T-LDM path and no entry. */
 const MODEL_LABEL_AR: Record<"sham_v2" | "coder" | "nova2", string> = { sham_v2: "شام برو", coder: "نوفا 1", nova2: "نوفا 2" };
 import { refreshTldmPolicy } from "@/lib/tldmPolicy";
@@ -3004,16 +3004,23 @@ async function driveLoop(bot: TelegramBot, botRow: BotRow, chatId: number, chain
     // ctxOverBy: what the Studio said the last attempt overflowed by, so a retry really is smaller (live 2026-11-24: six identical retries, six identical 400s).
     const toolBudget = toolGroupsLazy() ? Math.max(1200, ctxTokens() - Math.ceil(estimateTokens(messages.map((m) => (m.content || "") + JSON.stringify((m as { tool_calls?: unknown }).tool_calls || "")).join("\n")) * 1.15) - (run.step === 0 && !run.agent && prof.maxTokens > 0 ? prof.maxTokens : 2048) - 384 - (run.ctxOverBy || 0)) : undefined;
     const plainChat = () => coderChat(messages, { priority: queuePrio, affinity: `${chatId}:${run.slot || ""}`, model: novaModelOf(st.model), tools: run.agent ? (agentLast ? [] : run.agentRole === "worker" ? coderToolsFor(github, connected.length > 0, messages, keepAll, toolBudget).filter((t) => agentToolAllowed(t.function.name, "worker", run.agentDepth || 1)) : agentToolDefs(github, run.agentRole)) : softLast || lite || dropTools ? [] : coderToolsFor(github, connected.length > 0, messages, keepAll, toolBudget), think: ((run.step === 0 ? prof.think : prof.thinkAct) || knobs.think) && !run.thinkOff, thinkCap: Math.max(prof.thinkCapChars, knobs.think ? 1200 : 0), maxTokens: run.step === 0 && !run.agent ? prof.maxTokens : 0, accuracy: prof.mode, avoidHome: run.avoidHome || undefined, tag: run.agent ? "agent" : "step", temperature, waitS, timeoutMs: novaSubmitTimeoutMs(waitS) });
+    let usedHead = false;
     const o = await withHeartbeat(ioBot, chatId, run, "انتظار استجابة النموذج", async () => {
       if (!tldmModel) return plainChat();
       // this model's OWN T-LDM head, on its own Studio; a failure is an honest error, never a quiet switch to another model. The head sees the task (and the result of a tool it asked for), not the system prompt.
       const turn = tldmTurnFrom(messages);
+      // The head is a terminal-task writer (fast: 3-4 s on Studio 16): only a terminal / file request, or the next step of one it already started, goes to it. A greeting or a question
+      // would get a made-up command from it (live 2026-11-29), so the same Nova's own body answers those.
+      if (!turn.resumeTool && !looksLikeTerminalTask(turn.messages[turn.messages.length - 1]?.content || "")) return plainChat();
+      usedHead = true;
       const r = await withNovaTldmModel(tldmModel, () => novaGenerateTldm(turn.messages, novaTldmSessionId(chatId, tldmModel), novaSubmitTimeoutMs(waitS), { owner: tierFor(chatId) === "owner", resumeTool: turn.resumeTool }));
       if ((r as { error?: string }).error === "body") return plainChat();          // the head has nothing for this task: the same model's own body answers
+      // the head could not answer a FRESH task (Studio away, call refused): the same Nova's own body answers it, never another model. A step the head already started keeps its honest error.
+      if ((r as { type?: string }).type === "error" && !turn.resumeTool) { await taskEvent(run.id, "info", "مسار T-LDM لم يُجب؛ يجيب جسم نوفا نفسه.", db).catch(() => null); return plainChat(); }
       return { reply: r } as CoderOutcome;                                         // an error is the model's OWN honest line, shown as-is
     });
     const r = o.reply;
-    if (tldmModel && r?.type === "error") {
+    if (tldmModel && usedHead && r?.type === "error") {
       // The model's own T-LDM head could not answer. Show its honest line and stop: no retry, no other model, no plain chat.
       const why = String(r.text || r.error || "").trim() || `مسار T-LDM لـ${MODEL_LABEL_AR[tldmModel]} غير متاح الآن. لم يُستخدم نموذج آخر بدلًا منه.`;
       await taskEvent(run.id, "failed", why, db);

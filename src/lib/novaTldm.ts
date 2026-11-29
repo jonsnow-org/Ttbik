@@ -80,6 +80,17 @@ export function tldmTurnFrom(messages: CoderMessage[]): { messages: NovaTldmMess
   return out;
 }
 
+/** Does this request ask for a terminal / file action? Nova's head is trained on terminal tasks only (heldout tasks: a command, a file read): asked a greeting or a question it still
+ *  writes a command («eoho nalla t t l o.iq» for «مرحبا», live 2026-11-29), so only a task of that kind goes to it; everything else is answered by Nova's own body. */
+export function looksLikeTerminalTask(text: string): boolean {
+  const t = String(text || "").slice(0, 600);
+  if (!t.trim()) return false;
+  if (/(^|[\s`$])(ls|cat|pwd|grep|echo|mkdir|rmdir|touch|chmod|cp|mv|cd|git|npm|pip|python3?|node|curl|wget|head|tail|find|df|du|ps|kill|docker)(\s|$)/i.test(t)) return true;
+  if (/\b(list|show|read|open|run|execute|delete|remove|create|write|print|count|find|search)\b[^.?!]{0,60}\b(files?|folders?|director(y|ies)|commands?|terminal|shell|scripts?|repo|repository)\b/i.test(t)) return true;
+  if (/(اعرض|أظهر|اظهر|اقرأ|افتح|شغّل|شغل|نفّذ|نفذ|احذف|أنشئ|انشئ|اكتب|اطبع|عدّ|ابحث)[^.؟!]{0,60}(ملف|ملفات|مجلد|المجلد|أمر|الأمر|طرفية|الطرفية|سكربت|المستودع)/.test(t)) return true;
+  return false;
+}
+
 /** The T-LDM `messages` shape the Studio endpoint expects. Kept local so Nova does not import Sham's types. */
 export type NovaTldmMessage = { role: "user" | "assistant"; content: string };
 
