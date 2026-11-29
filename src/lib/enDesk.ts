@@ -132,6 +132,35 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
+  "slug": "mike-love-beach-boys-death-2026-11-29",
+  "title": "Beach Boys co-founder Mike Love dies at 85",
+  "date": "29 November 2026",
+  "contextDateLabel": "Event: Mike Love died on Saturday, 28 November 2026, aged 85. Publication: Reuters at 05:37 UTC (08:37 Istanbul) on 29 November; AP and The Guardian also published on 29 November. No cause of death was announced.",
+  "dek": "Mike Love’s publicist confirmed his death on Saturday, 28 November, at 85. A Beach Boys co-founder and longtime frontman, he helped shape several of the band’s best-known songs; no cause was announced.",
+  "category": "Culture & Music",
+  "body": [
+    "Mike Love, a co-founder of the Beach Boys and the band’s longtime onstage frontman, died on Saturday, 28 November 2026, at 85. The Associated Press and Reuters reported confirmation from his publicist, Katie Altman; no cause of death was announced.",
+    "Love helped form the group in the early 1960s with his cousins Brian, Carl and Dennis Wilson and family friend Al Jardine. He sang lead on songs including “California Girls” and “Surfin’ U.S.A.” and co-wrote lyrics for “I Get Around” and “Good Vibrations.”",
+    "The Associated Press reports that the band’s worldwide record sales exceeded 100 million copies and that it had more than a dozen top-20 songs between 1963 and 1966. Love continued touring with his own lineup performing under the Beach Boys name.",
+    "His legacy also included disputes over songwriting credits and the band’s name. In 1994, he won a lawsuit that secured co-writing credits on dozens of songs. Reuters describes a relationship with Brian Wilson that combined creative collaboration with long-running tensions.",
+    "Event date: Saturday, 28 November 2026. Publication: AP, Reuters and The Guardian on 29 November; Reuters published at 05:37 UTC (08:37 Istanbul). No cause of death has been announced."
+  ],
+  "sources": [
+    {
+      "href": "https://apnews.com/article/beach-boys-mike-love-dies-obituary-c27bb73909a427235ce54d5af3280ce7",
+      "label": "Associated Press — 29 November 2026; publicist confirmed the death; no cause announced"
+    },
+    {
+      "href": "https://www.reuters.com/business/media-telecom/mike-love-beach-boys-vocalist-classic-hits-endless-summer-dies-85-2026-11-29/",
+      "label": "Reuters — 29 November 2026, 05:37 UTC (08:37 Istanbul)"
+    },
+    {
+      "href": "https://www.theguardian.com/culture/2026/nov/29/beach-boys-co-founder-and-singer-mike-love-dies-aged-85",
+      "label": "The Guardian — 29 November 2026, 02:05 EST (07:05 UTC; 10:05 Istanbul), updated 05:05 EST (10:05 UTC; 13:05 Istanbul)"
+    }
+  ]
+},
+{
   "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "Cyberattack disrupts online services at Britain’s Department for Work and Pensions",
   "date": "28 November 2026",
