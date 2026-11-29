@@ -5,6 +5,7 @@ import { preCheckout } from "@/lib/atharStars";
 import { noteFailover } from "@/lib/hostingOps";
 import { ATHAR_SITE } from "@/lib/atharMirror";
 import { Bot as TelegramBot } from "grammy";
+import { logSends } from "@/lib/tgSendLog";
 import { prisma } from "@/lib/prisma";
 import { handleAdBotUpdate } from "@/lib/adBotLogic";
 import { handleMarriageBotUpdate } from "@/lib/matchBotLogic";
@@ -93,7 +94,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       return NextResponse.json({ error: "invalid secret" }, { status: 401 });
     }
 
-    const bot = new TelegramBot(botRow.token);
+    const bot = logSends(new TelegramBot(botRow.token));
     if (botRow.template === "NOVA_BOT") {
       // owner's switches for the new Telegram features (panel, Telegram tab): read on every update (20 s cache) — rich messages, guest mode, topics
       const { threadTransformer } = await import("@/lib/tgThread");
