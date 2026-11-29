@@ -1,0 +1,35 @@
+name: Sham v1 latency probe (read-only)
+# Owner 2026-11-29: Sham used to answer in under a second; now it takes tens of seconds. Prints the Studio's own status (phase, step, load, hardware notes)
+# and times three "مرحبا" calls straight to the Studio, so slowness in the Studio is told apart from slowness in the bot. Prints no token. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      studio:
+        description: "Studio name under novaai2026"
+        default: "sham-v1-server"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: status and timed replies
+        env:
+          T: ${{ secrets.MODELSCOPE_TOKEN }}
+          S: ${{ inputs.studio || 'sham-v1-server' }}
+        run: |
+          B="https://studio-${S}.api-inference.modelscope.net"
+          B="https://studio-novaai2026-${S}.api-inference.modelscope.net"
+          call() {  # $1 = endpoint, $2 = json data array
+            ev=$(curl -sS -m 60 -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d "{\"data\":$2}" "$B/gradio_api/call/$1" | python3 -c "import json,sys;print(json.load(sys.stdin).get('event_id',''))")
+            [ -n "$ev" ] || { echo "no event id"; return 1; }
+            curl -sS -N -m 240 -H "Authorization: Bearer $T" "$B/gradio_api/call/$1/$ev"
+          }
+          echo "== status"; call status '[]' | head -c 3000; echo
+          for i in 1 2 3; do
+            s=$(date +%s.%N)
+            out=$(call generate_chat '["[{\"role\":\"user\",\"content\":\"مرحبا\"}]", 40, 0.6, 0]' | head -c 600)
+            e=$(date +%s.%N)
+            echo "== call $i: $(python3 -c "print(round($e-$s,1))") s"; echo "$out"
+          done
