@@ -26,6 +26,6 @@ jobs:
           python3 - <<'PY'
           import json
           d = json.load(open("probe.json"))
-          for k in ("chat", "telegram", "engines", "flags", "chatTasks", "chatTurns", "chatEvents", "sends", "sendsStoreError", "sendsInMemory"):
+          for k in ("chat", "telegram", "engines", "flags", "chatTasks", "chatTurns", "chatEvents", "sends", "sendsStoreError", "sendsInsertError", "sendsInMemory"):
               print(k, "=", json.dumps(d.get(k), ensure_ascii=False, indent=1)[:2500])
           PY
