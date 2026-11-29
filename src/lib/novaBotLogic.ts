@@ -23,7 +23,7 @@ import { clearStopped, draftStopped } from "@/lib/liveReply";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamTaskSlot, taskEvent, taskIsActive, taskStart, taskStatus, taskTouch } from "@/lib/coderTasks";
 import { selfUrl, signContinue } from "@/lib/coderSections";
-import { shamLastFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
+import { shamLastFailure, shamNoteFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
 import { mediaRouteNeeded as shamMediaProbe } from "@/lib/coderMediaFast";
 setShamMediaProbe(shamMediaProbe);      // the control plane hands Sham the cheap "is this a media request?" pre-check (Sham modules never import Nova's)
 import { coderChatKey, prismaDb, tierFor } from "@/lib/coderAuth";
@@ -1326,6 +1326,18 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
         let streamed = false;
         const onDelta = (t: string) => { streamed = true; void taskEvent(runId, "text", t).catch(() => null); };
         const onReplace = (t: string) => { streamed = true; void taskEvent(runId, "replace", t).catch(() => null); };
+        if (variant === "v1" && process.env.SHAM_V1_DIRECT !== "0") {
+          // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
+          stage = "generate with Sham 1 (direct path)";
+          await taskEvent(runId, "info", "جاري التوليد عبر استوديو شام فقط.").catch(() => null);
+          const one = await shamV1Reply(text, mem, chatId);
+          if (!(await taskIsActive(runId))) return;
+          await taskEvent(runId, "text", one.text).catch(() => null);
+          await taskEvent(runId, "done", "").catch(() => null);
+          await taskStatus(runId, "done", 1).catch(() => null);
+          if (one.said) await saveChatTurn(chatId, text, one.text);
+          return;
+        }
         stage = "generate with selected Sham variant";
         await taskEvent(runId, "info", `جاري التوليد عبر ${variant === "v2" ? "استوديو شام برو" : "استوديو شام"} فقط.`).catch(() => null);
         const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 170000 : 50000, askMs: variant === "v2" ? 150000 : 44000, maxNew: Math.min(shamReplyTokens(), variant === "v2" ? 768 : 160), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await taskIsActive(runId)) });
@@ -1345,6 +1357,55 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
 }
 // true = handled. false = this Studio has no `think` yet: the caller uses the older path (no dead "older version" reply to the user).
 // The webhook has 60 s (maxDuration): think waits up to ~28 s on the Studio, then job_result is polled with short calls until ~50 s.
+/**
+ * Sham 1's own reply path, rebuilt (owner 2026-11-29: «replies of Sham 1 never reach Telegram: cut the path and build it again», Telegram and Mini App alike).
+ * One short chain, no card, no typist, no durable task: ask Sham 1's Studio (memory-aware chat, then the plain chat, then generate_any), keep only words (a bare tool call is never an answer),
+ * and say plainly when no words came back. Nothing is written for the model and nothing is forced: the text is exactly what Sham 1 produced. Returns the text to show.
+ */
+export async function shamV1Reply(text: string, mem: Awaited<ReturnType<typeof loadMemory>>, chatId: number, budgetMs = 52000): Promise<{ text: string; said: boolean }> {
+  const t0 = Date.now();
+  const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
+  const words = (reply: ShamReply | null): string => {
+    if (!reply || reply.type !== "text") return "";
+    return stripToolCallMarkup(String(reply.text || "")).trim();
+  };
+  const memArgs = mem ? { userId: mem.chatKey, history: mem.history, summary: mem.summary, facts: mem.facts } : null;
+  const left = () => budgetMs - (Date.now() - t0);
+  let out = memArgs ? words(await shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }).catch(() => null)) : "";
+  if (!out && left() > 6000) out = words(await shamChatAuto(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }).catch(() => null));
+  if (!out && left() > 6000) out = words(await shamGenerateAny(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }).catch(() => null));
+  return out ? { text: out, said: true } : { text: SHAM_NO_ANSWER_USER, said: false };
+}
+
+/** Sends one answer to a Telegram chat and does not let a failed send pass unnoticed: long text in chunks, one retry per chunk, and the failure is recorded (tg_send_log) with Telegram's own reason. */
+export async function sendCheckedText(bot: TelegramBot, chatId: number, text: string): Promise<boolean> {
+  let ok = true;
+  for (let i = 0; i < text.length;) {
+    let end = Math.min(text.length, i + 3800);
+    if (end < text.length) { const nl = text.lastIndexOf("\n", end - 1); if (nl > i + 1500) end = nl + 1; }
+    const piece = text.slice(i, end);
+    let sent = false;
+    for (let attempt = 0; attempt < 2 && !sent; attempt++) {
+      try { await bot.api.sendMessage(chatId, piece); sent = true; }
+      catch (e) {
+        shamNoteFailure(`telegram sendMessage failed (attempt ${attempt + 1}): ${String((e as Error)?.message || e).slice(0, 160)}`);
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+    ok = ok && sent;
+    i = end;
+  }
+  return ok;
+}
+
+/** Telegram: Sham 1 answers through shamV1Reply and the answer is sent with sendCheckedText, then saved as the turn. */
+async function shamV1AndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<void> {
+  await bot.api.sendChatAction(chatId, "typing").catch(() => null);
+  const r = await shamV1Reply(text, mem, chatId);
+  await sendCheckedText(bot, chatId, r.text);
+  if (r.said) await saveChatTurn(chatId, text, r.text);
+}
+
 async function shamThinkAndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<boolean> {
   const t0 = Date.now();
   const variant = shamVariant.getStore();
@@ -1501,6 +1562,7 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
           }
           // The Studio's own one-step `think` holds a real chat turn (tools run inside it), so the old Sham asks it too: its plain chain
           // answers a tool call with another tool call. A Studio without `think` returns false and the chain below runs as before.
+          if (shamVariant.getStore() === "v1" && process.env.SHAM_V1_DIRECT !== "0") { await shamV1AndSend(bot, chatId, text, mem); return; }      // Sham 1's rebuilt path (2026-11-29); SHAM_V1_DIRECT=0 brings the old chain back
           if (process.env.SHAM_THINK !== "0" && (requiresProgressCard(text) || shamVariant.getStore() === "v1") && (await shamThinkAndSend(bot, chatId, text, mem))) return;
           const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
           // The Studio sometimes answers with a tool call instead of words. This plain path runs no tools, so a bare call is NOT an
