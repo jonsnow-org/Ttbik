@@ -1,0 +1,20 @@
+name: Nova T-LDM head fetch check (read-only)
+# Owner 2026-11-29: Studio 16's run log says «download Jonjithup/nova2-tldm-head/nova2_heads.pt failed ... no head file» although the head was published. Asks the international
+# site, with the account token, the same two things the Studio asks (file list, then the file itself) and prints only status codes and sizes. Changes nothing, prints no token.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: List and fetch
+        env:
+          T: ${{ secrets.MODELSCOPE_AI_TOKEN }}
+        run: |
+          S=https://www.modelscope.ai; R=Jonjithup/nova2-tldm-head
+          echo "== repo info"; curl -sS -m 30 -H "Authorization: Bearer $T" "$S/api/v1/models/$R" | python3 -c "import sys,json;d=json.load(sys.stdin);x=d.get('Data') or {};print({k:x.get(k) for k in ('Name','Path','Visibility','IsPublic','License')}, d.get('Code'), str(d.get('Message'))[:120])" 2>&1 | tail -2
+          echo "== files"; curl -sS -m 30 -H "Authorization: Bearer $T" "$S/api/v1/models/$R/repo/files?Revision=master&Recursive=true" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('Code'), str(d.get('Message'))[:100]);[print(' ',f.get('Path'),f.get('Size')) for f in ((d.get('Data') or {}).get('Files') or [])]" 2>&1 | tail -8
+          echo "== file (no redirect followed)"; curl -sS -m 60 -o /tmp/h.bin -w 'HTTP %{http_code} size %{size_download} redirect %{redirect_url}\n' -H "Authorization: Bearer $T" "$S/api/v1/models/$R/repo?Revision=master&FilePath=nova2_heads.pt" | sed 's#\(redirect https\?://[^/]*\).*#\1/...#'
