@@ -821,6 +821,14 @@
       "reads": ["sham-merged-checkpoint"],
       "writes": []
     },
+    "chat_probe_read": {
+      "file": ".github/workflows/chat-probe-read.yml",
+      "title": "قراءة محادثة المالك (قراءة فقط): آخر الردود المحفوظة والمهام وما سجّلته تلجرام عن إرسالات البوت وعنوان الـwebhook، دون حقن أي رسالة",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_pro_tldm_check": {
       "file": ".github/workflows/sham-pro-tldm-check.yml",
       "title": "نداء T-LDM لشام برو كما يرسله البوت (قراءة فقط): جواب الاستوديو وزمنه وحالته لفصل عطل المسار عن عطل النموذج",
