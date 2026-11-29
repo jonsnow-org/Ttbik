@@ -813,6 +813,14 @@
       "reads": [],
       "writes": []
     },
+    "kaggle_full_inventory": {
+      "file": ".github/workflows/kaggle-full-inventory.yml",
+      "title": "جرد كل ما في حساب كاكل (قراءة فقط): الدفاتر والمجموعات والنماذج، مصنَّفة مقابل المستودع: مستعمل / في الوثائق فقط / يتيم",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_sanity_check": {
       "file": ".github/workflows/sham-sanity-check.yml",
       "title": "فحص سلامة رأس شام v1 المنشور (قراءة فقط): المُرمِّز، الردود بقالب التدريب، مهمة من بيانات التدريب، نهاية النص",
