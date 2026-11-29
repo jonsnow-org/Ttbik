@@ -171,4 +171,17 @@ r = await get("/down-then-paused");
 assert.equal(await r.text(), "oracle ok", "...its 402 sends the request back to Oracle");
 _state.standbyPausedUntil = 0;
 
+// owner 2026-11-29: with STANDBY=off Vercel (banned, HTTP 402) is never contacted: not on a failure, not when Oracle is marked down, not in a pinned "vercel" mode.
+const offEnv = { ...env, STANDBY: "off" };
+reset();
+script.oracle = () => new Response("down", { status: 502 });
+r = await get("/oracle-fails", undefined, offEnv);
+assert.ok(calls.length >= 1 && calls.every((c) => c.url.startsWith(P)), "standby off: only Oracle is ever asked, even when it fails");
+reset(); _state.downUntil = Date.now() + 30_000;
+r = await get("/oracle-marked-down", undefined, offEnv);
+assert.equal(await r.text(), "oracle ok"); assert.ok(calls.every((c) => c.url.startsWith(P)));
+reset("vercel");
+r = await get("/pinned-vercel", undefined, offEnv);
+assert.equal(await r.text(), "oracle ok", "a pinned vercel mode is ignored when the standby is off"); assert.ok(calls.every((c) => c.url.startsWith(P)));
+
 console.log("site-gate selftest: all checks passed");

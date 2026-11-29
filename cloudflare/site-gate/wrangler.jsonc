@@ -8,6 +8,7 @@
   "kv_namespaces": [{ "binding": "GATE", "id": "8e190df2c9184c9cb94aab2f55724503" }],
   "vars": {
     "PRIMARY_ORIGIN": "https://89-168-89-15.sslip.io",
-    "SECONDARY_ORIGIN": "https://ttbik.vercel.app"
+    "SECONDARY_ORIGIN": "https://ttbik.vercel.app",
+    "STANDBY": "off"
   }
 }
