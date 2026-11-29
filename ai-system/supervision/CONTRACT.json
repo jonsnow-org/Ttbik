@@ -797,6 +797,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_repair_state": {
+      "file": ".github/workflows/sham-repair-state.yml",
+      "title": "حالة أداة الاسترجاع والإصلاح وإعادة الدمج (قراءة فقط): لكل مصدر الخطوة المقاسة ودرجاته وهل دُمج ولماذا",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_pro_tldm_check": {
       "file": ".github/workflows/sham-pro-tldm-check.yml",
       "title": "نداء T-LDM لشام برو كما يرسله البوت (قراءة فقط): جواب الاستوديو وزمنه وحالته لفصل عطل المسار عن عطل النموذج",

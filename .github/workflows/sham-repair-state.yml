@@ -1,0 +1,48 @@
+name: Sham repair-remerge state (read-only)
+# Owner 2026-11-29: «pass all the current outputs through the gauge, repair and merge them». The repair-remerge notebook already does that for every sham* checkpoint dataset and keeps what it did per
+# source in repair_state.json (inside its own dataset). This reads only that small file (not the 3.7 GB checkpoint) and prints, per source: the step measured, the scores, merged or held, and why.
+# Read-only; changes nothing; no secrets printed. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "the dataset that holds repair_state.json"
+        default: "jonsnowjonsnow/sham-repair-remerge-checkpoint"
+      file:
+        description: "state file name"
+        default: "repair_state.json"
+permissions:
+  contents: read
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six
+      - name: Download the state file only and print it
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          DS: ${{ inputs.dataset }}
+          F: ${{ inputs.file }}
+        run: |
+          mkdir -p /tmp/st && cd /tmp/st
+          kaggle datasets download -d "$DS" -f "$F" --force -q 2>&1 | tail -2 || true
+          ls -la /tmp/st
+          for z in /tmp/st/*.zip; do [ -f "$z" ] && python3 -c "import zipfile,sys;zipfile.ZipFile(sys.argv[1]).extractall('/tmp/st')" "$z"; done
+          python3 - <<'PY'
+          import json, os
+          p = "/tmp/st/" + os.environ["F"]
+          if not os.path.exists(p):
+              print("state file not found in the dataset (the notebook never published it, or the name differs)")
+              raise SystemExit(0)
+          d = json.load(open(p, encoding="utf-8"))
+          print("base_step:", d.get("base_step"))
+          for name, s in (d.get("sources") or {}).items():
+              print("-", name, json.dumps(s, ensure_ascii=False)[:420])
+          for h in (d.get("history") or [])[-12:]:
+              print("history:", json.dumps(h, ensure_ascii=False)[:420])
+          PY
