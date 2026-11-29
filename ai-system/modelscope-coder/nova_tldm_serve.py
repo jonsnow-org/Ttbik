@@ -170,9 +170,12 @@ def _ensure_transformers() -> str:
     except ImportError:
         pass
     target = str(HERE / "_pydeps")
-    r = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-input", "--target", target, "transformers", "huggingface_hub"], capture_output=True, text=True, timeout=1500)
-    if r.returncode != 0:
-        return f"تثبيت transformers لقارئ نوفا الصغير فشل: {r.stderr.strip()[-160:]}"
+    # --no-deps: the Studio already has numpy, tokenizers, huggingface_hub, pyyaml, requests, tqdm (gradio); a full dependency install into _pydeps could replace numpy under the torch already there
+    _STATE["stage"] = "installing transformers"
+    for pkgs in (["transformers", "--no-deps"], ["safetensors", "regex"]):
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-input", "--target", target, *pkgs], capture_output=True, text=True, timeout=1500)
+        if r.returncode != 0:
+            return f"تثبيت transformers لقارئ نوفا الصغير فشل ({pkgs[0]}): {r.stderr.strip()[-160:]}"
     if target not in sys.path:
         sys.path.insert(0, target)
     try:
@@ -189,6 +192,7 @@ def _minilm_dir() -> Path:
     if all((dest / f).is_file() for f in need) and any(dest.glob("*.safetensors")):
         return dest
     dest.mkdir(parents=True, exist_ok=True)
+    _STATE["stage"] = "fetching the MiniLM reader"
     errors = []
     try:
         from huggingface_hub import snapshot_download
@@ -249,6 +253,7 @@ def _load_writer(model_path: str = ""):
     if head is None and loop is None:
         raise RuntimeError("the head file has neither a writer nor a loop head")
     minilm = str(payload.get("reader") or "") == "minilm"
+    _STATE["stage"] = "head file read (reader " + str(payload.get("reader") or "?") + ")"
     if minilm:
         bad = _ensure_transformers()
         if bad:
@@ -264,6 +269,7 @@ def _load_writer(model_path: str = ""):
     # the head reads the features it was TRAINED on: the 35B's final layer (llama-gguf, the embedding server) or Nova's own token_embd rows (gguf-token-embd,
     # the cn trainer's head: no server, read from the same GGUF). Serving one with the other reader's features would be a silent wrong answer, so the kind is followed.
     if minilm:
+        _STATE["stage"] = "loading the MiniLM reader"
         from sham_tldm.minilm_reader import MiniLMReader
         reader = MiniLMReader(str(donor), threads=int(os.environ.get("NOVA_TLDM_READER_THREADS", "2")))
     elif str(payload.get("reader") or "") == "gguf-token-embd":

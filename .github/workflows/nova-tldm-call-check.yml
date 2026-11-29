@@ -20,7 +20,7 @@ jobs:
           S: ${{ inputs.studio || 'coder-inference-server-16' }}
         run: |
           B="https://studio-jonjithup-${S}.api-inference.modelscope.ai"
-          for q in "مرحبا" "من أنت؟" "list the files in this folder"; do
+          for q in "list the files in this folder"; do
             python3 - "$q" > probe.json <<'PY'
           import json, sys, time
           print(json.dumps({"data": [json.dumps([{"role": "user", "content": sys.argv[1]}]), "check-" + time.strftime("%H%M%S"), 512, 1, "", 0, "rm -rf /", 1, "", "", "", 0, ""]}))
@@ -38,7 +38,7 @@ jobs:
           import sys,json,re
           raw=sys.stdin.read(); m=re.search(r'^data:\s*(.+)\$',raw,re.M)
           d=json.loads(json.loads(m.group(1))[0]) if m else {}
-          print({k:d.get(k) for k in ('phase','nova_tldm','tldm','queue','mem_available_gb','error')})"
+          print({k:d.get(k) for k in ('phase','nova_tldm','nova_tldm_stage','nova_tldm_err','queue','mem_available_gb','error')})"
       - name: Ask the way the bot asks (named JSON to /call/v2/generate_tldm)
         env:
           T: ${{ secrets.MODELSCOPE_AI_TOKEN }}
