@@ -813,6 +813,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_transplant_trial": {
+      "file": ".github/workflows/sham-transplant-trial.yml",
+      "title": "تجربة التفكيك (قراءة فقط): جسم نموذج مجاني يُفكَّك ويُعاد بناؤه على مرمّز شام ويُقاس مقابل شام 1 على النص المحجوز نفسه",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": ["sham-merged-checkpoint"],
+      "writes": []
+    },
     "sham_pro_tldm_check": {
       "file": ".github/workflows/sham-pro-tldm-check.yml",
       "title": "نداء T-LDM لشام برو كما يرسله البوت (قراءة فقط): جواب الاستوديو وزمنه وحالته لفصل عطل المسار عن عطل النموذج",
