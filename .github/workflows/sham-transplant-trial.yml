@@ -7,7 +7,7 @@ on:
     inputs:
       donors:
         description: "space-separated Hugging Face donor ids (small, Llama-style: attention + SwiGLU + RMSNorm)"
-        default: "HuggingFaceTB/SmolLM2-135M"
+        default: "HuggingFaceTB/SmolLM2-135M HuggingFaceTB/SmolLM2-360M Qwen/Qwen3-0.6B"
 permissions:
   contents: read
 jobs:
