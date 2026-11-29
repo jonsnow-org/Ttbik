@@ -145,6 +145,7 @@ test("28 November news has matching Arabic and English facts, source URLs and da
         "https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services",
         "https://www.reuters.com/business/finance/uk-pensions-department-says-it-was-targeted-cyberattack-2026-11-28/",
         "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d",
+        "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack",
         "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack"
       ],
       arCaveat: /لا يوجد دليل على تعرض البيانات الشخصية للاختراق/,
@@ -196,12 +197,21 @@ test("28 November news has matching Arabic and English facts, source URLs and da
     assert.equal(ar.dateIso, "2026-11-28");
     assert.match(ar.dateLabel, item.dateLabel);
     assert.equal(en.date, item.enDate);
-    assert.equal(ar.paragraphs.length, 5);
+    assert.equal(ar.paragraphs.length, item.paragraphCount || 5);
     assert.equal(ar.paragraphs.length, en.body.length);
     assert.deepEqual(ar.sources.map((source) => source.href).sort(), item.sources.slice().sort());
     assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
     assert.ok(ar.contextDateLabel?.includes("28 نوفمبر"), "Arabic context must show the 28 November date");
     assert.ok(en.contextDateLabel?.includes("28 November"), "English context must show the 28 November date");
+    if (item.updatedDateIso) {
+      assert.equal(ar.updatedDateIso, item.updatedDateIso);
+      assert.equal(en.updatedDateIso, item.updatedDateIso);
+      assert.equal(ar.updatedDateLabel, "29 نوفمبر 2026");
+      assert.equal(en.updatedDateLabel, "29 November 2026");
+      assert.equal(newsSitemapEntries().find((entry) => entry.path.endsWith(item.slug))?.dateIso, item.updatedDateIso);
+      assert.match(ar.contextDateLabel, /آخر تحديث: 29 نوفمبر 2026/);
+      assert.match(en.contextDateLabel, /last updated: 29 November 2026/);
+    }
     if (item.updatedDateIso) {
       assert.equal(ar.updatedDateIso, item.updatedDateIso);
       assert.equal(en.updatedDateIso, item.updatedDateIso);
