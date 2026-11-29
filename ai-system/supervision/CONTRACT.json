@@ -789,6 +789,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_pro_tldm_check": {
+      "file": ".github/workflows/sham-pro-tldm-check.yml",
+      "title": "نداء T-LDM لشام برو كما يرسله البوت (قراءة فقط): جواب الاستوديو وزمنه وحالته لفصل عطل المسار عن عطل النموذج",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_v1_latency_probe": {
       "file": ".github/workflows/sham-v1-latency-probe.yml",
       "title": "زمن شام v1 على استوديوه (قراءة فقط): حالة الاستوديو وثلاثة نداءات «مرحبا» مباشرة لفصل بطء الاستوديو عن بطء البوت",
