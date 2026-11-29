@@ -27,7 +27,7 @@ export const EN_NEWS: DeskItem[] = [
     "The poll projected 44–48 seats for Vox. Adding PP, Vox and UPN, the right-wing bloc was estimated at 175–184 seats; 176 seats are required for an absolute majority in the 350-seat Congress. The range therefore crosses the majority threshold but does not guarantee it at the lower end.",
     "The Spanish Socialist Workers' Party (PSOE) was projected at 119–124 seats and the Broad Front at 10–11. RTVE said the poll was based on 19,500 telephone interviews with eligible voters in Spain conducted from 13 to 28 November.",
     "These are telephone-survey estimates, not an official vote count or final result. RTVE said the survey was based on 19,500 telephone interviews with eligible voters in Spain conducted from 13 to 28 November, so it should not be treated as a count of ballots cast after polling closed.",
-    "Mainland polling stations closed at 20:00 Central European Time (19:00 UTC; 22:00 Istanbul), while voting in the Canary Islands ended at 20:00 local Western European Time (20:00 UTC; 23:00 Istanbul). The poll alone does not determine who will form a government; that depends on official results and parliamentary negotiations."
+    "These are telephone-survey estimates, not an official vote count or final result. They do not establish that any bloc has secured a majority; the final seat distribution may differ once the official count is complete.",
   ],
   "sources": [
     {
