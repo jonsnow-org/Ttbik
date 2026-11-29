@@ -33,7 +33,7 @@ _spec.loader.exec_module(S)
 
 def run(cfg, reader, encode, seeds, log=print):
     n = int(cfg["in_len"])
-    rows = list(T.TRAIN) + (RW.generate() if cfg.get("rewordings", False) else [])
+    rows = list(T.TRAIN) + (RW.generate(per_command=int(cfg.get("rewordings_per_command", 24))) if cfg.get("rewordings", False) else [])   # the same knob Sham 2 uses (train_sham2.py): this trainer ignored it, so Nova trained on 24 phrasings while Sham 2 passed its gate on 48
     xs = [S.text_ids(encode, t, n) for t, _ in rows]
     ys = [encode_bytes(c, int(cfg["block"])) for _, c in rows]
     d_in = reader.probe()
