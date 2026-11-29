@@ -22,9 +22,7 @@ jobs:
           B="https://studio-${S}.api-inference.modelscope.net"
           B="https://studio-novaai2026-${S}.api-inference.modelscope.net"
           call() {  # $1 = endpoint, $2 = json data array (positional, the Studio's own api names: Sham v1 has chat_auto / generate_any / generate_text, NOT generate_chat, which is Sham v2's)
-            ev=$(curl -sS -m 60 -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d "{\"data\":$2}" "$B/gradio_api/call/$1" | python3 -c "import json,sys
-try: print(json.load(sys.stdin).get('event_id',''))
-except Exception: print('')")
+            ev=$(curl -sS -m 60 -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d "{\"data\":$2}" "$B/gradio_api/call/$1" | python3 -c "import json,sys;t=sys.stdin.read();print(json.loads(t).get('event_id','') if t.strip().startswith('{') else '')")
             [ -n "$ev" ] || { echo "NO EVENT ID from $1"; return 1; }
             curl -sS -N -m 240 -H "Authorization: Bearer $T" "$B/gradio_api/call/$1/$ev"
           }
