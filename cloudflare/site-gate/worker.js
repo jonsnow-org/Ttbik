@@ -49,7 +49,8 @@ export async function getMode(env, now = Date.now()) {
 }
 
 /** Which servers to try, in order. `down` = the primary failed less than DOWN_MS ago. */
-export function plan(mode, down, standbyPaused = false) {
+export function plan(mode, down, standbyPaused = false, standbyOff = false) {
+  if (standbyOff) return ["oracle"];     // owner 2026-11-29: Vercel is banned (HTTP 402). With the variable STANDBY=off nothing is ever sent to it, whatever the mode
   if (mode === "oracle") return ["oracle"];
   if (mode === "vercel") return ["vercel"];
   if (standbyPaused) return ["oracle"]; // a paused standby only answers 402: never fail over to it (and never leave Oracle for it)
@@ -128,7 +129,7 @@ async function proxy(request, env, ctx) {
   const mode = await getMode(env);
   const now = Date.now();
   const standbyPaused = state.standbyPausedUntil > now;
-  const order = plan(mode, state.downUntil > now, standbyPaused);
+  const order = plan(mode, state.downUntil > now, standbyPaused, String(env.STANDBY || "").toLowerCase() === "off");
   const safe = request.method === "GET" || request.method === "HEAD";
   // video and audio are never carried through the gate (bandwidth, Range requests, Cloudflare's rules on streaming): the browser is sent straight to the active server
   if (safe && STREAM_PATHS.some((p) => gate.pathname.startsWith(p))) return Response.redirect(bases[order[0]] + gate.pathname + gate.search, 307);
