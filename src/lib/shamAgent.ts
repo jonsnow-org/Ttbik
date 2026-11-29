@@ -338,6 +338,13 @@ async function shamAgentRunInner(opts: {
       }
       return answer ? { kind: "text", text: answer, used, steps: tldmSteps } : { kind: "none", used, steps: tldmSteps };
     }
+    // the head itself could not be reached (timeout, busy lock, unreadable answer) on a fresh turn: Sham Pro's own BODY (same model, same Studio) continues with its own tools,
+    // exactly as when the head ran nothing. Owner 2026-11-29: a plain «ماهو تاريخ اليوم» ended on «تعذّر مسار T-LDM» instead of an answer. Sham 1 is still never used.
+    if (direct?.type === "error" && direct.reason === "no-fallback" && tldmSteps === 1 && !opts.resume && !bodyAnswer) {
+      opts.onEvent?.("info", "T-LDM: the head did not answer; Sham Pro's body continues with its own tools");
+      tldmHandedOff = true;
+      break tldmHead;
+    }
     if (direct && direct.type !== "busy" && direct.type !== "loading") return { kind: "reply", reply: direct, used, steps: tldmSteps };
     if (opts.continuable) return { kind: "more", messages, used, steps: tldmSteps };
     return { kind: "none", used, steps: tldmSteps };
