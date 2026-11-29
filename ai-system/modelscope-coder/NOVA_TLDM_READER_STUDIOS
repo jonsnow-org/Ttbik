@@ -1,2 +1,3 @@
 # Nova's OWN T-LDM reader Studios (owner decision 2026-11-25, T-5 option 2): one per line. Such a Studio serves generate_tldm only (no chat), on Nova's own body file.
-nova-tldm-reader
+# EMPTY on purpose (owner order 2026-11-29): nova-tldm-reader never got a published head (see RETIRED_STUDIOS) and is retired, not replaced.
+# Add a Studio name here again only once a head passes the 0.6 gate (tldm-nova-gguf-head.yml) AND it has memory for its own process.
