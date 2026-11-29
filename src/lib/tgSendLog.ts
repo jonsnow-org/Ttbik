@@ -17,6 +17,7 @@ export function recentSends(chat?: string | number): SendRecord[] {
   return LOG.filter((r) => !want || r.chat === want).slice(-40).reverse();
 }
 
+export let lastInsertError = "";
 let tableReady: Promise<unknown> | null = null;
 function ensureTable() {
   tableReady ??= prisma
@@ -32,7 +33,7 @@ function note(rec: SendRecord) {
   if (LOG.length > 300) LOG.splice(0, LOG.length - 300);
   void ensureTable()
     .then(() => prisma.$executeRawUnsafe(`INSERT INTO tg_send_log (chat, method, ok, error, len) VALUES ($1, $2, $3, $4, $5)`, rec.chat, rec.method, rec.ok, rec.error ?? null, rec.len ?? null))
-    .catch(() => null);
+    .catch((e) => { lastInsertError = String((e as Error)?.message || e).slice(0, 200); });
 }
 
 export let lastStoreError = "";
@@ -51,7 +52,11 @@ export async function storedSends(chat: string | number): Promise<SendRecord[]> 
 
 export function logSends<B extends Bot<any, any>>(bot: B): B {
   const transformer: Transformer<RawApi> = async (prev, method, payload, signal) => {
-    if (!SENDING.has(method)) return prev(method, payload, signal);
+    if (!SENDING.has(method) && !process.env.TG_TRACE_ALL_OFF) {
+      const t0 = Date.now();
+      try { const r = await prev(method, payload, signal); note({ at: new Date().toISOString(), chat: String((payload as { chat_id?: unknown })?.chat_id ?? ""), method, ok: Boolean((r as { ok?: boolean })?.ok ?? true) }); return r; }
+      catch (e) { note({ at: new Date().toISOString(), chat: String((payload as { chat_id?: unknown })?.chat_id ?? ""), method, ok: false, error: String((e as Error)?.message || e).slice(0, 160), len: Date.now() - t0 }); throw e; }
+    }
     const p = (payload || {}) as { chat_id?: number | string; text?: string; caption?: string };
     const chat = String(p.chat_id ?? "");
     const len = typeof p.text === "string" ? p.text.length : typeof p.caption === "string" ? p.caption.length : undefined;
@@ -66,4 +71,14 @@ export function logSends<B extends Bot<any, any>>(bot: B): B {
   };
   bot.api.config.use(transformer);
   return bot;
+}
+
+/** One row per update the webhook receives (before any handling): proves the message reached this server and which chat it was. */
+export function noteInbound(update: unknown): void {
+  try {
+    const u = (update || {}) as Record<string, { chat?: { id?: unknown }; message?: { chat?: { id?: unknown } } } | undefined>;
+    const kind = Object.keys(u).find((k) => k !== "update_id") || "unknown";
+    const chat = String(u.message?.chat?.id ?? u.edited_message?.chat?.id ?? u.callback_query?.message?.chat?.id ?? "");
+    note({ at: new Date().toISOString(), chat, method: "inbound:" + kind, ok: true });
+  } catch { /* tracing must never break the webhook */ }
 }

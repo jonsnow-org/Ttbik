@@ -5,7 +5,7 @@ import { preCheckout } from "@/lib/atharStars";
 import { noteFailover } from "@/lib/hostingOps";
 import { ATHAR_SITE } from "@/lib/atharMirror";
 import { Bot as TelegramBot } from "grammy";
-import { logSends } from "@/lib/tgSendLog";
+import { logSends, noteInbound } from "@/lib/tgSendLog";
 import { prisma } from "@/lib/prisma";
 import { handleAdBotUpdate } from "@/lib/adBotLogic";
 import { handleMarriageBotUpdate } from "@/lib/matchBotLogic";
@@ -105,6 +105,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     if (OWNER_PANEL_TEMPLATES.has(botRow.template) || (botRow.template === "AD_BOT" && !!ownerId() && botRow.ownerId === ownerId())) bot.api.config.use(ownerPanelTransformer(botRow.id));
     const body = await req.json().catch(() => null);
     rawBody = body;
+    if (body && botRow.template === "NOVA_BOT") noteInbound(body);
     if (body) {
       void notifyGrok(botRow.id, botRow.template, botRow.ownerId, rawBody);
       // Telegram Stars (XTR): the pre-checkout handshake is identical for
