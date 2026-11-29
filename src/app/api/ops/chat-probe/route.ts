@@ -1,4 +1,4 @@
-import { lastStoreError, recentSends, storedSends } from "@/lib/tgSendLog";
+import { lastInsertError, lastStoreError, noteInbound, recentSends, storedSends } from "@/lib/tgSendLog";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { prismaDb } from "@/lib/coderAuth";
@@ -131,7 +131,7 @@ export async function GET(req: NextRequest) {
       .catch(() => []);
     // The turns Sham itself saved for this chat: `answer` is the very string it sent, whichever variant answered (v1's plain
     // path writes no task row, so without this a real v1 reply was invisible to every probe).
-    { const stored = await storedSends(wantChat); out.sends = (stored.length ? stored : recentSends(wantChat)).map((r) => ({ ...r, chat: mask(r.chat) })); out.sendsStoreError = lastStoreError || null; out.sendsInMemory = recentSends().length; }      // what Telegram answered to the bot's own sends (database; this process's memory as a fallback)
+    { const stored = await storedSends(wantChat); out.sends = (stored.length ? stored : recentSends(wantChat)).map((r) => ({ ...r, chat: mask(r.chat) })); noteInbound({ update_id: 0, probe: {}, message: { chat: { id: Number(wantChat) } } }); out.sendsStoreError = lastStoreError || null; out.sendsInsertError = lastInsertError || null; out.sendsInMemory = recentSends().length; }      // what Telegram answered to the bot's own sends (database; this process's memory as a fallback)
     out.chatTurns = await prismaDb
       .query<any>(
         `SELECT question, answer, created_at FROM sham_chat_memory WHERE chat_key LIKE $1 ORDER BY id DESC LIMIT 4`,
