@@ -44,12 +44,13 @@ jobs:
         run: |
           python - <<'PY'
           import os, time, pathlib, torch
-          import serve, sham_gguf
+          import sham_gguf
+          from checkpoint import load_checkpoint
           d = pathlib.Path("/tmp/sham-merged")
           ckpt = next(iter(sorted(d.rglob("final_merged.pt"))), None) or next(iter(sorted(d.rglob("*.pt"))))
-          tok = next(iter(sorted(d.rglob("sham_small_tokenizer.json"))))
-          serve.load_model(checkpoint_path=str(ckpt), tokenizer_path=str(tok))
-          body = serve._state["model"]
+          body, step, _extra = load_checkpoint(str(ckpt))
+          body.eval()
+          print("step", step)
           print("params", sum(p.numel() for p in body.parameters()), "vocab", body.cfg.vocab_size)
           view = sham_gguf.plain_view(body)
           t = time.time(); fm = sham_gguf.fast_model(body, os.environ["KIND"], source=view); print("build+check s", round(time.time() - t, 1))
