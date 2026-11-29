@@ -1,0 +1,32 @@
+name: Kaggle full inventory (read-only)
+# Owner 2026-11-29: everything in the Kaggle account (notebooks, datasets, models), classified against the repository (used / docs-only / orphan), so we know what we have and what can go.
+# Read-only: nothing is changed on Kaggle. Prints no secret. Manual only.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six
+      - name: Inventory
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: python ai-system/supervision/kaggle_full_inventory.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kaggle-inventory
+          path: |
+            kaggle_inventory.json
+            kaggle_inventory.md
+          if-no-files-found: warn
