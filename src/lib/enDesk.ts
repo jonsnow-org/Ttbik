@@ -1444,18 +1444,37 @@ export const EN_NEWS: DeskItem[] = [
 
 export const EN_EVENTS: DeskItem[] = [
 {
+  "slug": "opec-plus-43rd-ministerial-meeting-2027-06-06",
+  "title": "43rd OPEC+ Ministerial Meeting",
+  "date": "2027-06-06",
+  "dateLabel": "6 June 2027",
+  "category": "International energy ministerial meeting",
+  "dek": "OPEC+ scheduled its 43rd Ministerial Meeting for 6 June 2027, or earlier if market conditions permit. The statement did not specify a venue or start time.",
+  "body": [
+    "Following the 42nd OPEC+ Ministerial Meeting on 29 November 2026, the organization said the 43rd meeting is scheduled for 6 June 2027, or earlier if market conditions permit.",
+    "The next meeting is expected to address required production levels for the subsequent period. Participants endorsed the sustainable maximum production capacity assessment as a reference for 2027 baselines, while some members requested further consultations through the end of March.",
+    "The statement did not name a venue or start time; no city or time zone should be inferred until an official notice provides them.",
+    "Status as of 29 November 2026: upcoming, scheduled for 6 June 2027 with the possibility of an earlier meeting if market conditions permit. Venue and time: not announced.",
+    "Primary source: OPEC's official statement dated 29 November 2026. Reuters published its report at 08:28 UTC (11:28 Istanbul)."
+  ],
+  "sources": [
+    { "href": "https://www.opec.org/pr-detail/2063628-29-november-2026.html", "label": "OPEC — official statement from the 42nd Ministerial Meeting, 29 November 2026" },
+    { "href": "https://www.reuters.com/business/energy/opec-set-keep-oil-output-unchanged-iran-war-capacity-rifts-persist-2026-11-29/", "label": "Reuters — ministerial meeting report, 29 November 2026, 08:28 UTC" }
+  ]
+},
+{
   "slug": "sixteen-days-activism-gender-based-violence-2026",
   "title": "16 Days of Activism against Gender-Based Violence 2026",
   "date": "2026-11-25",
   "endDate": "2026-12-10",
   "dateLabel": "25 November – 10 December 2026",
   "category": "Global UN campaign",
-  "dek": "The global campaign runs from 25 November, the International Day for the Elimination of Violence against Women, through 10 December, Human Rights Day. Its 2026 theme calls for justice, survivor protection and an end to impunity.",
+  "dek": "The global campaign began on 25 November, the International Day for the Elimination of Violence against Women, and continues through 10 December, Human Rights Day. Its 2026 theme calls for justice, survivor protection and an end to impunity.",
   "body": [
     "WHO lists the 2026 16 Days of Activism against Gender-Based Violence campaign among its events for 25 November to 10 December 2026. It begins on the International Day for the Elimination of Violence against Women and ends on Human Rights Day.",
     "UN Women's official 2026 concept note sets the global theme: 'UNiTE to End Violence Against Women and Girls: Ensure Justice, Protect Survivors, End Impunity.'",
     "The campaign is global and multi-country, not a single venue-based conference. Local organizations may hold different events during the period; WHO's listing gives no single start time or time zone.",
-    "Status as of 25 November 2026: ongoing; it began today and runs through 10 December. Location: global. No unified time has been published.",
+    "Status as of 29 November 2026: ongoing; the campaign began on 25 November and runs through 10 December. Location: global and multi-country. No unified time has been published.",
     "Campaign period: 25 November–10 December 2026. This is the global campaign window, not a common timetable for every local activity."
   ],
   "sources": [
@@ -1477,12 +1496,12 @@ export const EN_EVENTS: DeskItem[] = [
     "endDate": "2026-11-28",
     "dateLabel": "20–28 November 2026",
     "category": "International film festival",
-    "dek": "The 57th International Film Festival of India runs in Goa from 20 to 28 November 2026, with screenings and events across several venues; the festival is currently underway.",
+    "dek": "The 57th International Film Festival of India in Goa ran from 20 to 28 November 2026, with screenings and events across several venues; the published schedule listed the closing ceremony for 28 November.",
     "body": [
-      "The official festival schedule confirms that the 57th International Film Festival of India takes place in Goa from 20 to 28 November 2026. The opening ceremony is scheduled for 20 November at 17:00 at the Dr. Shyama Prasad Mukherjee Indoor Stadium in Panjim; the closing ceremony is scheduled at the same venue on 28 November at 17:00.",
+      "The official festival schedule set the 57th International Film Festival of India in Goa for 20–28 November 2026. It listed the opening ceremony for 20 November at 17:00 at the Dr. Shyama Prasad Mukherjee Indoor Stadium in Panjim and the closing ceremony for 28 November at 17:00 IST at the same venue.",
       "On 21 November, the schedule listed the opening of the Indian Panorama section at INOX Panjim Audi 2 at 11:30. Screenings began at 12:15, with Becoming as the section's non-feature opening film and Dhurandhar as its feature opening film.",
       "The Indian Panorama opening should not be confused with the opening of the festival as a whole: the main festival opening film on 20 November was Fatherland. The official schedule also says timings may change, so visitors should check the latest version before attending a specific screening.",
-      "Location: Goa, India. Dates: 20–28 November 2026. Local time: India Standard Time (IST, UTC+5:30). Status on 22 November: ongoing."
+      "Location: Goa, India. Dates: 20–28 November 2026. Local time: India Standard Time (IST, UTC+5:30). Status as of 29 November: concluded; the published schedule listed the closing ceremony for 28 November at 17:00 IST."
     ],
     "sources": [
       {
@@ -1495,8 +1514,8 @@ export const EN_EVENTS: DeskItem[] = [
     "slug": "cop31-antalya-2026",
     "title": "UN Climate Change Conference COP31 in Antalya",
     "date": "2026-11-09",
-    "dateLabel": "9–20 November 2026",
-    "endDate": "2026-11-20",
+    "dateLabel": "9–20 November 2026 (closing plenary 22 November)",
+    "endDate": "2026-11-22",
     "category": "UN climate conference",
     "dek": "COP31's official dates were 9–20 November 2026, but negotiations continued until the closing plenary on 22 November. The parties did not reach consensus on the Presidency-led decisions or an overarching political outcome.",
     "body": [
