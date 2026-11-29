@@ -146,7 +146,6 @@ test("28 November news has matching Arabic and English facts, source URLs and da
         "https://www.reuters.com/business/finance/uk-pensions-department-says-it-was-targeted-cyberattack-2026-11-28/",
         "https://apnews.com/article/britain-cyberattack-welfare-pensions-department-dwp-7ea75dd0b1b54f2ec7242cb9b8fa6c1d",
         "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack",
-        "https://www.theguardian.com/technology/2026/nov/29/uk-cyber-attack-risk-other-departments-dwp-hack"
       ],
       arCaveat: /لا يوجد دليل على تعرض البيانات الشخصية للاختراق/,
       enCaveat: /no evidence.*personal details had been compromised/i
