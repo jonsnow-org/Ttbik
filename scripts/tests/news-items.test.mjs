@@ -211,15 +211,6 @@ test("28 November news has matching Arabic and English facts, source URLs and da
       assert.match(ar.contextDateLabel, /آخر تحديث: 29 نوفمبر 2026/);
       assert.match(en.contextDateLabel, /last updated: 29 November 2026/);
     }
-    if (item.updatedDateIso) {
-      assert.equal(ar.updatedDateIso, item.updatedDateIso);
-      assert.equal(en.updatedDateIso, item.updatedDateIso);
-      assert.equal(ar.updatedDateLabel, "29 نوفمبر 2026");
-      assert.equal(en.updatedDateLabel, "29 November 2026");
-      assert.equal(newsSitemapEntries().find((entry) => entry.path.endsWith(item.slug))?.dateIso, item.updatedDateIso);
-      assert.match(ar.contextDateLabel, /آخر تحديث: 29 نوفمبر 2026/);
-      assert.match(en.contextDateLabel, /last updated: 29 November 2026/);
-    }
     assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
     assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
@@ -235,7 +226,7 @@ test("29 November news has matching Arabic and English facts, dates, sources and
       sources: [
         "https://apnews.com/article/afghanistan-school-explosion-843fe51fe82d739eab076b2fbd4d8eb0",
         "https://www.unicef.org/press-releases/unicef-statement-explosion-near-school-kunar-province-afghanistanunicef-statement",
-        "https://unama.unmissions.org/en/node/137688"
+        "https://unama.unmissions.org/en/news/unama-saddened-by-reports-of-civilian-casualties-in-kunar-explosion"
       ],
       arCaveat: /سبب الانفجار لا يزال قيد التحقيق/,
       enCaveat: /cause remains under investigation/i
