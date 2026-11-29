@@ -789,6 +789,22 @@
       "reads": [],
       "writes": []
     },
+    "sham_v1_latency_probe": {
+      "file": ".github/workflows/sham-v1-latency-probe.yml",
+      "title": "زمن شام v1 على استوديوه (قراءة فقط): حالة الاستوديو وثلاثة نداءات «مرحبا» مباشرة لفصل بطء الاستوديو عن بطء البوت",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_v1_fastdecode_check": {
+      "file": ".github/workflows/sham-v1-fastdecode-check.yml",
+      "title": "فحص فك التوليد السريع لشام v1 (قراءة فقط): لماذا تُرفض نسخة llama.cpp، ومقارنة زمن PyTorch وllama.cpp",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_sanity_check": {
       "file": ".github/workflows/sham-sanity-check.yml",
       "title": "فحص سلامة رأس شام v1 المنشور (قراءة فقط): المُرمِّز، الردود بقالب التدريب، مهمة من بيانات التدريب، نهاية النص",

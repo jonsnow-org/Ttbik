@@ -393,6 +393,14 @@ async function callOne(base: string, api: string, payload: Record<string, unknow
   }
 }
 
+/** The positional argument list of the Studio's generate_tldm (app.py gr.Interface inputs, in order). */
+export function tldmData(p: Record<string, unknown>): unknown[] {
+  const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+  const num = (v: unknown, d: number) => (Number.isFinite(Number(v)) && v !== "" && v !== undefined && v !== null ? Number(v) : d);
+  return [str(p.messages_json), str(p.session), num(p.max_new_tokens, 512), num(p.tldm_flag, 1), str(p.confirm_cmd), num(p.confirm_ok, 0), str(p.deny_list), num(p.owner, 0),
+          str(p.resume_tool_name), str(p.resume_tool_arguments_json), str(p.resume_tool_result), num(p.resume_tool_error, 0), str(p.resume_tool_request_id)];
+}
+
 async function callOnce(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number): Promise<CoderOutcome> {
   if (timeoutMs <= 0) return { reply: null, failure: "timeout" };
   const deadline = Date.now() + timeoutMs;
@@ -405,7 +413,10 @@ async function callOnce(base: string, api: string, payload: Record<string, unkno
   const signal = AbortSignal.timeout(remaining);
   let submitted = false;
   try {
-    const sub = await fetch(`${base}/gradio_api/call/v2/${name}`, { method: "POST", headers, body: JSON.stringify(fitWait(payload, remaining)), signal });
+    // generate_tldm is a plain Gradio endpoint of the Studio (app.py registers it as "generate_tldm", not under the named "v2/" routes): a named POST to /call/v2/generate_tldm answers
+    // HTTP 500 (live 2026-11-29, Studio 16, run nova-tldm-call-check), so every Nova T-LDM step failed in 2 s. It takes the positional list in the order the Studio declares it.
+    const positional = api === "generate_tldm" ? { data: tldmData(payload) } : null;
+    const sub = await fetch(positional ? `${base}/gradio_api/call/${name}` : `${base}/gradio_api/call/v2/${name}`, { method: "POST", headers, body: JSON.stringify(positional ?? fitWait(payload, remaining)), signal });
     if (!sub.ok) return { reply: null, failure: sub.status === 401 || sub.status === 403 ? "auth" : "http", status: sub.status, detail: await errorDetail(sub) };
     submitted = true;
     const { event_id } = (await sub.json()) as { event_id?: string };
