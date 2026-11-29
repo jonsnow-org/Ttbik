@@ -21,15 +21,20 @@ jobs:
         run: |
           B="https://studio-${S}.api-inference.modelscope.net"
           B="https://studio-novaai2026-${S}.api-inference.modelscope.net"
-          call() {  # $1 = endpoint, $2 = json data array
-            ev=$(curl -sS -m 60 -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d "{\"data\":$2}" "$B/gradio_api/call/$1" | python3 -c "import json,sys;print(json.load(sys.stdin).get('event_id',''))")
-            [ -n "$ev" ] || { echo "no event id"; return 1; }
+          call() {  # $1 = endpoint, $2 = json data array (positional, the Studio's own api names: Sham v1 has chat_auto / generate_any / generate_text, NOT generate_chat, which is Sham v2's)
+            ev=$(curl -sS -m 60 -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d "{\"data\":$2}" "$B/gradio_api/call/$1" | python3 -c "import json,sys
+try: print(json.load(sys.stdin).get('event_id',''))
+except Exception: print('')")
+            [ -n "$ev" ] || { echo "NO EVENT ID from $1"; return 1; }
             curl -sS -N -m 240 -H "Authorization: Bearer $T" "$B/gradio_api/call/$1/$ev"
           }
           echo "== status"; call status '[]' | head -c 3000; echo
-          for i in 1 2 3; do
+          fail=0
+          for q in "مرحبا" "من أنت؟" "كم يساوي 2 + 2؟"; do
             s=$(date +%s.%N)
-            out=$(call generate_chat '["[{\"role\":\"user\",\"content\":\"مرحبا\"}]", 40, 0.6, 0]' | head -c 600)
+            out=$(call chat_auto "[\"$q\", 60]" | head -c 700) || fail=1
             e=$(date +%s.%N)
-            echo "== call $i: $(python3 -c "print(round($e-$s,1))") s"; echo "$out"
+            echo "== chat_auto [$q]: $(python3 -c "print(round($e-$s,1))") s"; echo "$out"
+            case "$out" in *"event: complete"*) ;; *) fail=1;; esac
           done
+          [ "$fail" = 0 ] || { echo "::error::a chat_auto call got no answer"; exit 1; }
