@@ -45,7 +45,14 @@ jobs:
             candidate-tools) D=$K/sham_v2_candidate_tools; F=sham_v2_candidate_tools_train.ipynb; SLUG=jonsnowjonsnow/sham-v2-candidate-tools-train ;;
           esac
           mkdir -p /tmp/k && cp "$D/$F" "$D/kernel-metadata.json" /tmp/k/
-          # GPU first (the notebook's metadata says enable_gpu); when Kaggle's weekly GPU quota is out, the same notebook runs on CPU (as the restarter does) instead of not starting at all.
+          # CPU only (owner 2026-11-29: "لايوجد لدينا GPU"; the rule is CPU and free). The notebooks' metadata still says enable_gpu, which Kaggle refuses once two GPU sessions run
+          # ("Maximum batch GPU session count of 2 reached"), so the push always turns it off first.
+          python3 - <<'PY'
+          import json
+          p = "/tmp/k/kernel-metadata.json"
+          m = json.load(open(p)); m["enable_gpu"] = False
+          json.dump(m, open(p, "w"), indent=2)
+          PY
           out=$(kaggle kernels push -p /tmp/k 2>&1) || true
           echo "$out"
           if echo "$out" | grep -qi "gpu quota"; then
