@@ -108,3 +108,23 @@ describe("Sham 2 does not deliver a copied or training-report reply", () => {
     expect(String((r as any).text || "")).not.toMatch(/sham-checkpoint|تقرير جلسة شام/);
   });
 });
+
+describe("Sham 1: the messages with one right answer, and call-shaped junk (live 2026-11-29)", () => {
+  it("a greeting, «how are you» and «who are you» are answered by the bot, nothing else is", async () => {
+    const { shamCannedReply } = await import("@/lib/shamReplyGuard");
+    for (const t of ["مرحبا", "مرحبا!", "السلام عليكم", "أهلاً", "hello", "كيف حالك؟", "من أنت؟", "من انت"]) expect(shamCannedReply(t)).toBeTruthy();
+    for (const t of ["", "ما عاصمة مصر؟", "اكتب لي برنامجا يحسب المجموع", "مرحبا كيف أصنع قهوة بالحليب والسكر في البيت اليوم"]) expect(shamCannedReply(t)).toBeNull();
+  });
+  it("the old Sham's answer to a greeting is the canned line and no model is asked", async () => {
+    const ask = jest.fn(async () => ({ type: "text", text: "أنا معجب بالألمامسن" }));
+    const r = await shamVariant.run("v1", () => shamAgentRun({ text: "مرحبا", history: [], tools: [], ctx: { chatId: 1, modelId: "sham" } as unknown as ShamCtx, budgetMs: 30000, ask: ask as unknown as ShamAsk } as never));
+    expect(r.kind).toBe("text");
+    expect((r as { text: string }).text).toContain("أهلاً بك");
+    expect(ask).not.toHaveBeenCalled();
+  });
+  it("a tag that only introduces a JSON object is call markup, whatever its name", () => {
+    expect(visibleShamReply('<_name>{"command": "python3 -m pytest -q", "arguments"]').text).toBe("");
+    expect(visibleShamReply('<tool_test>{"path": "computers/test.py"}}').text).toBe("");
+    expect(visibleShamReply("مرحباً بك <b>أهلاً</b>").text).toContain("مرحباً");
+  });
+});
