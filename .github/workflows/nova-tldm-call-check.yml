@@ -39,3 +39,12 @@ jobs:
           raw=sys.stdin.read(); m=re.search(r'^data:\s*(.+)\$',raw,re.M)
           d=json.loads(json.loads(m.group(1))[0]) if m else {}
           print({k:d.get(k) for k in ('phase','nova_tldm','tldm','queue','mem_available_gb','error')})"
+      - name: Ask the way the bot asks (named JSON to /call/v2/generate_tldm)
+        env:
+          T: ${{ secrets.MODELSCOPE_AI_TOKEN }}
+          S: ${{ inputs.studio || 'coder-inference-server-16' }}
+        run: |
+          B="https://studio-jonjithup-${S}.api-inference.modelscope.ai"
+          body='{"messages_json":"[{\"role\":\"user\",\"content\":\"list the files in this folder\"}]","session":"bot-style-check","max_new_tokens":512,"tldm_flag":1,"owner":1}'
+          echo "== POST /call/v2/generate_tldm (named): $(curl -sS -m 60 -o v2.json -w 'HTTP %{http_code}' -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d "$body" "$B/gradio_api/call/v2/generate_tldm") $(head -c 300 v2.json)"
+          echo "== POST /call/v2/status (named): $(curl -sS -m 60 -o v2s.json -w 'HTTP %{http_code}' -X POST -H "Authorization: Bearer $T" -H 'content-type: application/json' -d '{}' "$B/gradio_api/call/v2/status") $(head -c 200 v2s.json)"
