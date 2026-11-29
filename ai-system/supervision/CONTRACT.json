@@ -803,6 +803,12 @@
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
       "reads": ["sham-merged-checkpoint"],
+    "sham_repair_state": {
+      "file": ".github/workflows/sham-repair-state.yml",
+      "title": "حالة أداة الاسترجاع والإصلاح وإعادة الدمج (قراءة فقط): لكل مصدر الخطوة المقاسة ودرجاته وهل دُمج ولماذا",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
       "writes": []
     },
     "sham_pro_tldm_check": {
