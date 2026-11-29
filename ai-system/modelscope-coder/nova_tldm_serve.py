@@ -164,25 +164,24 @@ MINILM_REPO = os.environ.get("NOVA_TLDM_MINILM_REPO", "sentence-transformers/par
 
 
 def _ensure_transformers() -> str:
+    """(name kept for the callers) The MiniLM reader is plain torch now: only `safetensors` is needed, a pure wheel. `transformers` failed to import on the Studio after a clean install."""
     try:
-        import transformers  # noqa: F401
+        import safetensors  # noqa: F401
         return ""
     except ImportError:
         pass
+    _STATE["stage"] = "installing safetensors"
     target = str(HERE / "_pydeps")
-    # --no-deps: the Studio already has numpy, tokenizers, huggingface_hub, pyyaml, requests, tqdm (gradio); a full dependency install into _pydeps could replace numpy under the torch already there
-    _STATE["stage"] = "installing transformers"
-    for pkgs in (["transformers", "--no-deps"], ["safetensors", "regex"]):
-        r = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-input", "--target", target, *pkgs], capture_output=True, text=True, timeout=1500)
-        if r.returncode != 0:
-            return f"تثبيت transformers لقارئ نوفا الصغير فشل ({pkgs[0]}): {r.stderr.strip()[-160:]}"
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-input", "--no-deps", "--target", target, "safetensors"], capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        return f"تثبيت safetensors لقارئ نوفا الصغير فشل: {r.stderr.strip()[-160:]}"
     if target not in sys.path:
         sys.path.insert(0, target)
     try:
-        import transformers  # noqa: F401,F811
+        import safetensors  # noqa: F401,F811
         return ""
     except Exception as exc:  # noqa: BLE001
-        return f"transformers لم يُحمَّل ({type(exc).__name__})."
+        return f"safetensors لم يُحمَّل ({type(exc).__name__})."
 
 
 def _minilm_dir() -> Path:
