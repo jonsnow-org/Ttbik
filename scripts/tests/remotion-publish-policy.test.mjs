@@ -45,8 +45,8 @@ test("invalid publish input fails closed", () => {
 
 test("Remotion workflow gates Telegram and YouTube behind the tested publish policy", () => {
   const workflow = fs.readFileSync(".github/workflows/promo-remotion.yml", "utf8");
-  assert.match(workflow, /id: publish-policy/);
-  assert.match(workflow, /FORCE_EPISODE: \\?\$\\{\\{ inputs\\.episode \\}\\}/);
-  assert.match(workflow, /remotion-publish-policy\\.mjs/);
-  assert.equal((workflow.match(/steps\\.publish-policy\\.outputs\\.enabled == 'true'/g) || []).length, 2);
+  assert.ok(workflow.includes("id: publish-policy"));
+  assert.ok(workflow.includes("FORCE_EPISODE: ${{ inputs.episode }}"));
+  assert.ok(workflow.includes("remotion-publish-policy.mjs"));
+  assert.equal(workflow.split("steps.publish-policy.outputs.enabled == 'true'").length - 1, 2);
 });
