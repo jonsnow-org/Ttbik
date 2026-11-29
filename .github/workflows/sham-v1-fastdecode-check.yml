@@ -23,7 +23,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install tokenizers numpy pillow requests modelscope gguf
+          pip install tokenizers numpy pillow requests modelscope gguf soundfile six datasets
           pip install --prefer-binary --only-binary=llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python || echo "LLAMA_CPP_INSTALL_FAILED"
       - name: Download the served model
         env:
