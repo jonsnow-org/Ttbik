@@ -30,7 +30,7 @@ test("25 November news has matching Arabic and English slugs, dates, source URLs
     "libya-benghazi-naval-officers-drone-attack-2026"
   ]) {
     const ar = getNewsItem(slug);
-    const en = EN_NEWS.find((item) => item.slug === slug);
+    const en = getEnglishNewsItem(slug);
     assert.ok(ar, `missing Arabic news item: ${slug}`);
     assert.ok(en, `missing English news item: ${slug}`);
     assert.equal(ar.dateIso, "2026-11-25");
