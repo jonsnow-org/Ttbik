@@ -780,7 +780,8 @@ async function handleManualPhotoOp(bot: TelegramBot, chatId: number, fileId: str
 // Sham's answer as the Telegram message it is: words, a picture or a sound (from the model's own tokens). A notice is plain text; nothing is added or retouched.
 
 /** What the user is told when the model's whole answer was tool-call markup or empty (it is never shown, and the chat is never left silent). */
-export const SHAM_NO_ANSWER_USER = "لم أستطع صياغة جواب مفهوم لهذه الرسالة. أعد صياغتها بجملة أخرى، أو اختر نموذجًا آخر من /model.";
+export { SHAM_NO_ANSWER_USER } from "@/lib/shamV1Reply";
+import { SHAM_NO_ANSWER_USER, shamV1Reply } from "@/lib/shamV1Reply";
 
 export async function sendShamReply(bot: TelegramBot, chatId: number, reply: ShamReply | null) {
   if (!reply) {
@@ -1357,26 +1358,6 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
 }
 // true = handled. false = this Studio has no `think` yet: the caller uses the older path (no dead "older version" reply to the user).
 // The webhook has 60 s (maxDuration): think waits up to ~28 s on the Studio, then job_result is polled with short calls until ~50 s.
-/**
- * Sham 1's own reply path, rebuilt (owner 2026-11-29: «replies of Sham 1 never reach Telegram: cut the path and build it again», Telegram and Mini App alike).
- * One short chain, no card, no typist, no durable task: ask Sham 1's Studio (memory-aware chat, then the plain chat, then generate_any), keep only words (a bare tool call is never an answer),
- * and say plainly when no words came back. Nothing is written for the model and nothing is forced: the text is exactly what Sham 1 produced. Returns the text to show.
- */
-export async function shamV1Reply(text: string, mem: Awaited<ReturnType<typeof loadMemory>>, chatId: number, budgetMs = 52000): Promise<{ text: string; said: boolean }> {
-  const t0 = Date.now();
-  const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
-  const words = (reply: ShamReply | null): string => {
-    if (!reply || reply.type !== "text") return "";
-    return stripToolCallMarkup(String(reply.text || "")).trim();
-  };
-  const memArgs = mem ? { userId: mem.chatKey, history: mem.history, summary: mem.summary, facts: mem.facts } : null;
-  const left = () => budgetMs - (Date.now() - t0);
-  let out = memArgs ? words(await shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }).catch(() => null)) : "";
-  if (!out && left() > 6000) out = words(await shamChatAuto(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }).catch(() => null));
-  if (!out && left() > 6000) out = words(await shamGenerateAny(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }).catch(() => null));
-  return out ? { text: out, said: true } : { text: SHAM_NO_ANSWER_USER, said: false };
-}
-
 /** Sends one answer to a Telegram chat and does not let a failed send pass unnoticed: long text in chunks, one retry per chunk, and the failure is recorded (tg_send_log) with Telegram's own reason. */
 export async function sendCheckedText(bot: TelegramBot, chatId: number, text: string): Promise<boolean> {
   let ok = true;
