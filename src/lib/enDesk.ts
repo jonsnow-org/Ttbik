@@ -17,7 +17,7 @@ export type DeskItem = {
 export const EN_NEWS: DeskItem[] = [
 {
   "slug": "afghanistan-kunar-school-explosion-2026-11-29",
-  "title": "Explosion near school in Afghanistan’s Kunar province kills 10 and injures 110",
+  "title": "Explosion at school in Afghanistan’s Kunar province kills 10 and injures 110",
   "date": "29 November 2026",
   "contextDateLabel": "The explosion occurred at 10:00 a.m. local time on 28 November 2026 on the outskirts of Asadabad (05:30 UTC; 08:30 Istanbul). AP published its report and UNICEF issued its statement on 28 November; UNAMA issued a statement on 29 November without a stated publication time.",
   "dek": "An Afghan Interior Ministry spokesperson said the blast near a school in Asadabad killed 10 people and injured 110, most of them children. The cause has not been established; investigators are examining a possible link to a neighbouring explosives depot used by mining companies.",
