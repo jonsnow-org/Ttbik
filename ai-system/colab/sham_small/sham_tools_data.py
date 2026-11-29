@@ -118,9 +118,6 @@ CATALOG = [
     ("ابحث في {repo} عن الدالة login.", "github_search_code", {"repo": "{repo}", "query": "login"}, "src/auth.ts\nsrc/routes.ts", "وجدت login في src/auth.ts وsrc/routes.ts."),
     ("شغّل الاختبارات في المستودع {repo}.", "computer_repo", {"url": "https://github.com/{repo}"}, "cloned into repos/{repo}", None),
     ("اعرض محتوى المجلد الحالي في الجهاز.", "computer_run", {"command": "ls"}, "app.py\nREADME.md\ntests", "في المجلد app.py وREADME.md ومجلد tests."),
-    ("اعرض لي المهارات التي عندك.", "skill_list", {}, "built-in: web-research (3)\nsaved: none", "عندي مهارة web-research الجاهزة، ولم أحفظ مهارات بنفسي بعد."),
-    ("راجع عملك الأخير وقل لي ما الضعيف فيه.", "self_review", {}, "turns 42; short answers 9; skills saved 0", "راجعتُ سجلي: 42 دورة، منها 9 إجابات قصيرة، ولا مهارات محفوظة. أضعف نقطة الإجابات القصيرة."),
-    ("احذف مهارة deploy-check التي حفظتها.", "skill_delete", {"name": "deploy-check"}, "deleted deploy-check", "حذفتُ مهارة deploy-check."),
     ("ما تاريخ اليوم؟", "computer_run", {"command": "date"}, "Sun Nov 29 22:20:11 UTC 2026", "تاريخ اليوم الأحد 29 نوفمبر 2026."),
     ("كم الساعة الآن؟", "computer_run", {"command": "date +%H:%M"}, "22:20", "الساعة الآن 22:20 بالتوقيت العالمي."),
     ("what is today's date?", "computer_run", {"command": "date"}, "Sun Nov 29 22:20:11 UTC 2026", "Today is Sunday, 29 November 2026."),
@@ -525,10 +522,6 @@ FORMAT_LINE = ('لاستعمال أداة اكتب سطراً واحداً به�
 # name -> (arguments, "?" = optional ; first words of the description as the engine shows them)
 TOOL_SPECS: dict[str, tuple[str, str]] = {
     "github_read_file": ("repo, path, ref?", "Read one file from a GitHub repository"),
-    "skill_save": ("name, title, when, steps", "Save a NEW skill for yourself: a procedure you really worked out (name, when to use it, the ordered steps with the real tool names)"),
-    "skill_list": ("", "List your skills: the built-in ones and the ones you saved yourself, with when to use each and how many times it was opened"),
-    "skill_delete": ("name", "Delete a skill YOU saved (a built-in one cannot be deleted)"),
-    "self_review": ("", "Read the real record of your own work instead of guessing: stored turns, short and repeated answers, what this chat asked, and your saved skills with their use counts"),
     "github_read_files": ("repo, paths, ref?, max_chars_per_file?", "Read several repository files in one call"),
     "github_repo_scan": ("repo", "Overview of a repository: default branch, folders, root files"),
     "github_list_files": ("repo, path?, ref?", "List the files of a repository"),
@@ -654,7 +647,11 @@ if __name__ == "__main__":
     engine_tools = Path(__file__).resolve().parents[3] / "src" / "lib" / "shamExec.ts"
     if engine_tools.is_file():
         import re
-        live_names = set(re.findall(r'tool\("([a-z_]+)"', engine_tools.read_text(encoding="utf-8")))
+        engine_src = engine_tools.read_text(encoding="utf-8")
+        live_names = set(re.findall(r'tool\("([a-z_]+)"', engine_src))
+        scoped = re.search(r"SHAM_SELF_TOOLS[^=]*=\s*new Set\(\[([^\]]+)\]\)", engine_src, re.S)
+        pro_only = set(re.findall(r'"([a-z_]+)"', scoped.group(1))) if scoped else set()      # Sham Pro-only tools stay out of v1 training (test_sham_tools_data)
+        live_names -= pro_only
         assert live_names == set(TOOL_SPECS), f"tool schema mismatch: live-only={live_names - set(TOOL_SPECS)}, training-only={set(TOOL_SPECS) - live_names}"
     audit_user, audit_steps, audit_answer = repo_audit_spec(random.Random(4))
     assert [s[0] for s in audit_steps] == ["github_repo_scan", "github_read_files", "github_ci"]
