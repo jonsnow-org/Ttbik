@@ -147,6 +147,8 @@ test("28 November news has matching Arabic and English facts, source URLs and da
       enDate: "28 November 2026",
       paragraphCount: 6,
       updatedDateIso: "2026-11-29",
+      arContext: /GOV\.UK.*27 نوفمبر.*29 نوفمبر/,
+      enContext: /GOV\.UK.*27 November.*29 November/,
       sources: [
         "https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services",
         "https://www.reuters.com/business/finance/uk-pensions-department-says-it-was-targeted-cyberattack-2026-11-28/",
@@ -208,6 +210,8 @@ test("28 November news has matching Arabic and English facts, source URLs and da
     assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
     assert.ok(ar.contextDateLabel?.includes("28 نوفمبر"), "Arabic context must show the 28 November date");
     assert.ok(en.contextDateLabel?.includes("28 November"), "English context must show the 28 November date");
+    if (item.arContext) assert.match(ar.contextDateLabel, item.arContext);
+    if (item.enContext) assert.match(en.contextDateLabel, item.enContext);
     if (item.updatedDateIso) {
       assert.equal(ar.updatedDateIso, item.updatedDateIso);
       assert.equal(en.updatedDateIso, item.updatedDateIso);
