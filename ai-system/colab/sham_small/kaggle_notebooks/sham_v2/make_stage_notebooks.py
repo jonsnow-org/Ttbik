@@ -85,7 +85,7 @@ def write(directory: Path, filename: str, slug: str, title: str, cells: list[dic
     directory.mkdir(exist_ok=True)
     nb = {**BASE, "cells": cells}
     (directory / filename).write_text(json.dumps(nb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    meta = {**base_meta, "id": slug, "title": title, "code_file": filename}
+    meta = {**base_meta, "id": slug, "title": title, "code_file": filename, "enable_gpu": False}      # owner 2026-11-29: no GPU; CPU only (the restarter pushes these)
     (directory / "kernel-metadata.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
 
