@@ -1,4 +1,5 @@
 import type { Bot, RawApi } from "grammy";
+import { prisma } from "@/lib/prisma";
 import type { Transformer } from "grammy";
 
 /**
@@ -16,9 +17,33 @@ export function recentSends(chat?: string | number): SendRecord[] {
   return LOG.filter((r) => !want || r.chat === want).slice(-40).reverse();
 }
 
+let tableReady: Promise<unknown> | null = null;
+function ensureTable() {
+  tableReady ??= prisma
+    .$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS tg_send_log (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), chat text NOT NULL, method text NOT NULL, ok boolean NOT NULL, error text, len integer)`)
+    .then(() => prisma.$executeRawUnsafe(`DELETE FROM tg_send_log WHERE at < now() - interval '2 days'`))
+    .catch(() => { tableReady = null; });
+  return tableReady;
+}
+
+/** Kept in the database too: the server that answers the probe is not always the process that handled the webhook (the first, in-memory-only version read an empty list). */
 function note(rec: SendRecord) {
   LOG.push(rec);
   if (LOG.length > 300) LOG.splice(0, LOG.length - 300);
+  void ensureTable()
+    .then(() => prisma.$executeRawUnsafe(`INSERT INTO tg_send_log (chat, method, ok, error, len) VALUES ($1, $2, $3, $4, $5)`, rec.chat, rec.method, rec.ok, rec.error ?? null, rec.len ?? null))
+    .catch(() => null);
+}
+
+export async function storedSends(chat: string | number): Promise<SendRecord[]> {
+  try {
+    await ensureTable();
+    const rows = await prisma.$queryRawUnsafe<Array<{ at: Date; chat: string; method: string; ok: boolean; error: string | null; len: number | null }>>(
+      `SELECT at, chat, method, ok, error, len FROM tg_send_log WHERE chat = $1 ORDER BY id DESC LIMIT 40`, String(chat));
+    return rows.map((r) => ({ at: new Date(r.at).toISOString(), chat: r.chat, method: r.method, ok: r.ok, error: r.error ?? undefined, len: r.len ?? undefined }));
+  } catch {
+    return [];
+  }
 }
 
 export function logSends<B extends Bot<any, any>>(bot: B): B {
