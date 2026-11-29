@@ -9,7 +9,7 @@ import type { Transformer } from "grammy";
  */
 export type SendRecord = { at: string; chat: string; method: string; ok: boolean; error?: string; len?: number };
 
-const SENDING = new Set(["sendMessage", "editMessageText", "sendPhoto", "sendDocument", "sendVideo", "sendAudio", "sendVoice", "sendMediaGroup", "sendAnimation", "editMessageCaption", "editMessageMedia"]);
+const SENDING = new Set(["sendChatAction", "sendMessage", "editMessageText", "sendPhoto", "sendDocument", "sendVideo", "sendAudio", "sendVoice", "sendMediaGroup", "sendAnimation", "editMessageCaption", "editMessageMedia"]);
 const LOG: SendRecord[] = [];
 
 export function recentSends(chat?: string | number): SendRecord[] {
@@ -35,13 +35,16 @@ function note(rec: SendRecord) {
     .catch(() => null);
 }
 
+export let lastStoreError = "";
 export async function storedSends(chat: string | number): Promise<SendRecord[]> {
   try {
+    lastStoreError = "";
     await ensureTable();
     const rows = await prisma.$queryRawUnsafe<Array<{ at: Date; chat: string; method: string; ok: boolean; error: string | null; len: number | null }>>(
       `SELECT at, chat, method, ok, error, len FROM tg_send_log WHERE chat = $1 ORDER BY id DESC LIMIT 40`, String(chat));
     return rows.map((r) => ({ at: new Date(r.at).toISOString(), chat: r.chat, method: r.method, ok: r.ok, error: r.error ?? undefined, len: r.len ?? undefined }));
-  } catch {
+  } catch (e) {
+    lastStoreError = String((e as Error)?.message || e).slice(0, 200);
     return [];
   }
 }
