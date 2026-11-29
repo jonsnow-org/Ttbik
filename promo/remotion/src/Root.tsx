@@ -13,7 +13,7 @@ export const Root = () => (
     durationInFrames={600}
     defaultProps={defaults}
     calculateMetadata={({ props }) => ({
-      durationInFrames: Math.round(Math.min(30, Math.max(20, props.voiceSec + 0.4 + CTA_SEC)) * FPS),
+      durationInFrames: Math.round(Math.min(45, Math.max(24, props.voiceSec + 0.4 + CTA_SEC)) * FPS),
     })}
   />
 );
