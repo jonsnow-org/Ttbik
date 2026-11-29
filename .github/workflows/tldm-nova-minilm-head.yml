@@ -1,0 +1,52 @@
+name: "T-LDM head on the small frozen MiniLM reader (Nova route, CPU, no secrets)"
+# Owner 2026-11-29: restore the fast T-LDM path (1139 tok/s on a small reader, docs/experiments/TLDM_WRITER_SPEED_NOTES.md). Trains and scores Nova's head (configs/nova2.yaml recipe, the same
+# train / held-out / held-out-2 tasks and the 0.6 gate) on the frozen paraphrase-multilingual-MiniLM-L12-v2 instead of a 9B/35B reader. Publishes nothing: manual, scores only.
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "config under ai-system/tldm/configs/"
+        default: "nova2.yaml"
+      seeds:
+        description: "seeds"
+        default: "3"
+      loop:
+        description: "also train the agent-loop head (the multi-step terminal loop)"
+        default: "false"
+permissions:
+  contents: read
+jobs:
+  head:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Python packages
+        run: |
+          python -m pip install numpy tokenizers transformers huggingface_hub
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+      - name: The frozen reader (public, Apache-2.0)
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          print(snapshot_download("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", local_dir="/tmp/minilm", allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "sentencepiece.bpe.model", "special_tokens_map.json"]))
+          PY
+          ls -la /tmp/minilm
+      - name: Train and score the head on the MiniLM features
+        run: |
+          set -o pipefail
+          cd ai-system/tldm
+          python training/train_gguf_head.py --config "configs/${{ inputs.config || 'nova2.yaml' }}" --reader minilm --donor /tmp/minilm --tokenizer /tmp/minilm/tokenizer.json \
+            --seeds "${{ inputs.seeds || '3' }}" $([ "${{ inputs.loop }}" = "true" ] && echo --loop) --json /tmp/minilm_head.json --out /tmp/nova2_heads_minilm.pt 2>&1 | tee /tmp/minilm_head.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: minilm-head
+          path: |
+            /tmp/minilm_head.json
+            /tmp/minilm_head.log
+            /tmp/nova2_heads_minilm.pt
+          if-no-files-found: warn

@@ -805,6 +805,14 @@
       "reads": [],
       "writes": []
     },
+    "tldm_nova_minilm_head": {
+      "file": ".github/workflows/tldm-nova-minilm-head.yml",
+      "title": "رأس T-LDM لنوفا على قارئ MiniLM الصغير المجمَّد (تدريب وقياس فقط، بلا نشر): استعادة المسار السريع",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_sanity_check": {
       "file": ".github/workflows/sham-sanity-check.yml",
       "title": "فحص سلامة رأس شام v1 المنشور (قراءة فقط): المُرمِّز، الردود بقالب التدريب، مهمة من بيانات التدريب، نهاية النص",
