@@ -235,6 +235,7 @@ test("29 November news has matching Arabic and English facts, dates, sources and
       slug: "myanmar-airstrikes-casualty-reports-2026-11-29",
       arContext: "08:21 UTC",
       enContext: "08:21 UTC",
+      eventTimes: ["16:00", "19:50", "05:30 UTC", "09:30 UTC", "13:20 UTC"],
       sources: [
         "https://apnews.com/article/airstrikes-myanmar-military-school-wedding-civil-war-e4d4d09af55efd4dda796f193ec01cea",
         "https://www.reuters.com/world/asia-pacific/myanmar-military-strikes-kill-dozens-rakhine-kayah-states-residents-say-2026-11-29/",
@@ -273,6 +274,10 @@ test("29 November news has matching Arabic and English facts, dates, sources and
     assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
     assert.ok(ar.contextDateLabel?.includes(item.arContext));
     assert.ok(en.contextDateLabel?.includes(item.enContext));
+    for (const time of item.eventTimes || []) {
+      assert.ok(ar.contextDateLabel?.includes(time), "Arabic event time missing: " + time);
+      assert.ok(en.contextDateLabel?.includes(time), "English event time missing: " + time);
+    }
     assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
     assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
