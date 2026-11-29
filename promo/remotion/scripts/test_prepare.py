@@ -57,6 +57,12 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(len(logo["input"].splitlines()), 2)
         self.assertEqual(margin["path"], "/free-tools/profit-margin")
         self.assertEqual(margin["input"].splitlines(), ["40", "100", "1200", "50"])
+        self.assertTrue(margin["hook"].strip())
+        self.assertTrue(margin["script"].strip())
+        self.assertTrue(margin["caption"].strip())
+        self.assertEqual(margin["brand"], "شام AI")
+        self.assertEqual(margin["ctaTitle"], "احسب هامشك")
+        self.assertFalse(margin["home"])
 
         repo_root = Path(__file__).resolve().parents[3]
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
