@@ -140,7 +140,7 @@ jobs:
                   last = line
               if now != was:
                   print("the chat changed — reading it out:", flush=True)
-                  print(json.dumps({k: d.get(k) for k in ("chat", "chatTasks", "chatTurns", "chatEvents", "sends")}, ensure_ascii=False, indent=1)[:6000], flush=True)
+                  print(json.dumps({k: d.get(k) for k in ("chat", "chatTasks", "chatTurns", "chatEvents", "sends", "sendsStoreError", "sendsInMemory")}, ensure_ascii=False, indent=1)[:6000], flush=True)
                   # a reply has landed once a new turn, or the NEWEST task (this message's own, not an older finished one), is finished/failed
                   wasTask = stamp(before)[1]
                   newest = tasks[0] if tasks else None
@@ -149,13 +149,13 @@ jobs:
                       time.sleep(6)
                       d = get()
                       print("final read:", flush=True)
-                      print(json.dumps({k: d.get(k) for k in ("chat", "chatTasks", "chatTurns", "chatEvents", "sends")}, ensure_ascii=False, indent=1)[:6000], flush=True)
+                      print(json.dumps({k: d.get(k) for k in ("chat", "chatTasks", "chatTurns", "chatEvents", "sends", "sendsStoreError", "sendsInMemory")}, ensure_ascii=False, indent=1)[:6000], flush=True)
                       break
               time.sleep(6)
           else:
               d = get()
               print("no change inside the wait; the chat as it stands:", flush=True)
-              print(json.dumps({k: d.get(k) for k in ("chat", "chatTasks", "chatTurns", "chatEvents", "sends")}, ensure_ascii=False, indent=1)[:6000], flush=True)
+              print(json.dumps({k: d.get(k) for k in ("chat", "chatTasks", "chatTurns", "chatEvents", "sends", "sendsStoreError", "sendsInMemory")}, ensure_ascii=False, indent=1)[:6000], flush=True)
           PY
       - name: put the chat's model back
         if: always()
