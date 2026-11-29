@@ -16,6 +16,39 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "spain-general-election-exit-poll-2026-11-29",
+  "title": "Spain exit poll puts PP ahead; a right-wing majority remains uncertain at the margin",
+  "date": "29 November 2026",
+  "contextDateLabel": "Event: Spain's general election on 29 November 2026. Publication: RTVE at 19:59 CET (18:59 UTC; 21:59 Istanbul) and Reuters at 19:08 UTC (20:08 CET; 22:08 Istanbul). Mainland polls closed at 20:00 CET (19:00 UTC; 22:00 Istanbul); Canary Islands polls closed at 20:00 Western European Time (20:00 UTC; 23:00 Istanbul). The figures below are exit-poll estimates, not official results.",
+  "dek": "Sigma Dos's RTVE exit poll projected the People's Party at 129–134 seats and Vox at 44–48. The PP–Vox bloc, including two UPN seats, was projected at 175–184 against a 176-seat majority threshold; these are estimates, not official results.",
+  "category": "World & Politics",
+  "body": [
+    "Spanish public broadcaster RTVE published the Sigma Dos exit poll as polling stations closed on the mainland on 29 November 2026. It projected the People's Party (PP) at 129–134 seats, with two additional seats for its UPN coalition in Navarre, bringing the combined PP–UPN estimate to 131–136.",
+    "The poll projected 44–48 seats for Vox. Adding PP, Vox and UPN, the right-wing bloc was estimated at 175–184 seats; 176 seats are required for an absolute majority in the 350-seat Congress. The range therefore crosses the majority threshold but does not guarantee it at the lower end.",
+    "The Spanish Socialist Workers' Party (PSOE) was projected at 119–124 seats and the Broad Front at 10–11. RTVE said the poll was based on 19,500 telephone interviews with eligible voters in Spain conducted from 13 to 28 November.",
+    "These are exit-poll estimates, not an official vote count or final result. RTVE noted that the right-wing bloc could mathematically fall below 176 at the lowest end of the range, although the poll described that outcome as mathematically unlikely.",
+    "Mainland polling stations closed at 20:00 Central European Time (19:00 UTC; 22:00 Istanbul), while voting in the Canary Islands ended at 20:00 local Western European Time (20:00 UTC; 23:00 Istanbul). The poll alone does not determine who will form a government; that depends on official results and parliamentary negotiations."
+  ],
+  "sources": [
+    {
+      "href": "https://www.rtve.es/noticias/20261129/elecciones-2026-sondeo-posibles-resultados/17319702.shtml",
+      "label": "RTVE — Sigma Dos exit poll, 29 November 2026, 19:59 CET"
+    },
+    {
+      "href": "https://www.reuters.com/world/europe/spains-right-appears-course-majority-election-survey-shows-2026-11-29/",
+      "label": "Reuters — 29 November 2026, 19:08 UTC; confirms the poll is not the official count"
+    },
+    {
+      "href": "https://www.aljazeera.com/news/2026/11/29/exit-poll-puts-spains-conservatives-and-far-right-within-reach-of-majority",
+      "label": "Al Jazeera — 29 November 2026; poll methodology and majority threshold"
+    },
+    {
+      "href": "https://www.interior.gob.es/opencms/es/detalle/articulo/Una-web-y-una-app-facilitaran-el-seguimiento-en-tiempo-real-de-los-resultados-electorales-del-29N/",
+      "label": "Spanish Interior Ministry — official provisional-results portal announcement, 26 November 2026"
+    }
+  ]
+},
+{
   "slug": "afghanistan-kunar-school-explosion-2026-11-29",
   "title": "Explosion at school in Afghanistan’s Kunar province kills 10 and injures 110",
   "date": "29 November 2026",
