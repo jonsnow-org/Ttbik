@@ -1440,7 +1440,8 @@ export function latestNewsItem(): NewsItem | undefined {
 export function newsSitemapEntries(): Array<{ path: string; dateIso: string; title: string }> {
   return NEWS_ITEMS.map((item) => ({
     path: `/news/${item.slug}`,
-    dateIso: item.updatedDateIso || item.dateIso,
+    // Google News publication_date is the original publication date, not the later editorial update date.
+    dateIso: item.dateIso,
     title: item.title,
   }));
 }
