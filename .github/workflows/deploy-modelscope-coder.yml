@@ -213,8 +213,10 @@ jobs:
         run: |
           set -u
           echo "::add-mask::$T"
-          if ! grep -qxF "$REPO" ai-system/modelscope-coder/NOVA_TLDM_READER_STUDIOS 2>/dev/null; then
-            echo "not a T-LDM reader Studio: no head token needed"; exit 0
+          # a Studio that serves the head itself (NOVA_TLDM_STUDIOS) needs the same read access as a dedicated reader Studio (live 2026-11-29: Studio 16 carried the 9B body and the head,
+          # but this step skipped it, so the head download failed with «no head file» although nova2_heads.pt was published)
+          if ! grep -qxF "$REPO" ai-system/modelscope-coder/NOVA_TLDM_READER_STUDIOS 2>/dev/null && ! grep -qxF "$REPO" ai-system/modelscope-coder/NOVA_TLDM_STUDIOS 2>/dev/null; then
+            echo "not a T-LDM Studio: no head token needed"; exit 0
           fi
           # nova2-tldm-head is PRIVATE (train_gguf_head publishes visibility=1): the reader fetches it at boot, so the Studio
           # needs the account's own read token. It goes in as a secret (settings -> Secret, value never read back), never in the repo.
