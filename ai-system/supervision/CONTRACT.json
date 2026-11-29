@@ -789,6 +789,14 @@
       "reads": [],
       "writes": []
     },
+    "kaggle_kernel_outputs": {
+      "file": ".github/workflows/kaggle-kernel-outputs.yml",
+      "title": "مخرجات دفاتر كاكل المذكورة (قراءة فقط): أسماء الملفات وأحجامها قبل أي حذف حتى لا تضيع نقاط الحفظ",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_pro_tldm_check": {
       "file": ".github/workflows/sham-pro-tldm-check.yml",
       "title": "نداء T-LDM لشام برو كما يرسله البوت (قراءة فقط): جواب الاستوديو وزمنه وحالته لفصل عطل المسار عن عطل النموذج",
