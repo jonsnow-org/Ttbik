@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { resolveRemotionPublishPolicy } from "../promo/remotion-publish-policy.mjs";
 
 test("scheduled queue run publishes only when the existing switch is present", () => {
@@ -40,4 +41,12 @@ test("invalid publish input fails closed", () => {
     () => resolveRemotionPublishPolicy({ publish: "yes", publishSwitchExists: true }),
     /publish must be empty, 0, or 1/,
   );
+});
+
+test("Remotion workflow gates Telegram and YouTube behind the tested publish policy", () => {
+  const workflow = fs.readFileSync(".github/workflows/promo-remotion.yml", "utf8");
+  assert.match(workflow, /id: publish-policy/);
+  assert.match(workflow, /FORCE_EPISODE: \\?\$\\{\\{ inputs\\.episode \\}\\}/);
+  assert.match(workflow, /remotion-publish-policy\\.mjs/);
+  assert.equal((workflow.match(/steps\\.publish-policy\\.outputs\\.enabled == 'true'/g) || []).length, 2);
 });
