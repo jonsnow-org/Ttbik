@@ -779,6 +779,9 @@ async function handleManualPhotoOp(bot: TelegramBot, chatId: number, fileId: str
 
 // Sham's answer as the Telegram message it is: words, a picture or a sound (from the model's own tokens). A notice is plain text; nothing is added or retouched.
 
+/** What the user is told when the model's whole answer was tool-call markup or empty (it is never shown, and the chat is never left silent). */
+export const SHAM_NO_ANSWER_USER = "لم أستطع صياغة جواب مفهوم لهذه الرسالة. أعد صياغتها بجملة أخرى، أو اختر نموذجًا آخر من /model.";
+
 export async function sendShamReply(bot: TelegramBot, chatId: number, reply: ShamReply | null) {
   if (!reply) {
     // REVIEW (2026-10-14): was always "⏳ شام يتهيأ الآن…" for ANY missing answer (timeout, error, old Studio). Now an honest status line.
@@ -788,6 +791,12 @@ export async function sendShamReply(bot: TelegramBot, chatId: number, reply: Sha
   }
   if (reply.type === "loading" || reply.type === "busy" || reply.type === "gone") {
     await bot.api.sendMessage(chatId, shamStatusText({ reply })).catch(() => null);
+    return;
+  }
+  // Sham's answer that is only tool-call markup (or nothing) used to be dropped silently («if (!full) return»): the chat got NO reply at all. Live 2026-11-29 (chat-live-proof): the old
+  // Sham answered «مرحبا، من أنت؟» with `<tool_test>{"path": …}}`, which the guard (rightly) hides, and the owner saw nothing: «شام 1 لا يرد». A reply must always be a message.
+  if (reply.type === "text" && !stripToolCallMarkup(String(reply.text || "")).trim()) {
+    await bot.api.sendMessage(chatId, SHAM_NO_ANSWER_USER).catch(() => null);
     return;
   }
   if (reply.type === "image" && reply.b64) {
@@ -969,7 +978,7 @@ async function shamDeliver(bot: TelegramBot, chatId: number, r: Awaited<ReturnTy
     if (r.reply?.type === "text" && r.reply.text) {
       const vis = visibleShamReply(r.reply.text, history);
       if (vis.blocked === "report") void shamAdminNotice(r.reply.text, chatId).catch(() => null);
-      if (vis.blocked) r = { ...r, reply: { ...r.reply, text: vis.text } };
+      if (vis.blocked || !vis.text) r = { ...r, reply: { ...r.reply, text: vis.text } };       // an empty visible text reaches sendShamReply, which says so instead of staying silent
     }
     if (appOnly) { await cardDrop(bot, chatId, card); if (r.reply?.type === "text" && r.reply.text) await saveChatTurn(chatId, request, r.reply.text); }
     else {
