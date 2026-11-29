@@ -27,6 +27,12 @@ def is_embed(name: str) -> bool:
 
 def compare(ref: dict[str, tuple], cand: dict[str, tuple]) -> dict:
     """ref / cand: {tensor name: shape tuple}. Pure function (tested offline)."""
+    # tied embeddings: one model stores `lm_head.weight`, the other shares it with the input embedding (same shape): that is not a different architecture
+    def tied_ok(a: dict, b: dict) -> set:
+        return {n for n in a if n not in b and n.endswith("lm_head.weight") and any(k.endswith("embed_tokens.weight") and tuple(b[k]) == tuple(a[n]) for k in b)}
+    tolerated = tied_ok(ref, cand) | tied_ok(cand, ref)
+    ref = {k: v for k, v in ref.items() if k not in tolerated}
+    cand = {k: v for k, v in cand.items() if k not in tolerated}
     same = [n for n in ref if n in cand and tuple(ref[n]) == tuple(cand[n])]
     diff = [n for n in ref if n in cand and tuple(ref[n]) != tuple(cand[n])]
     only_ref = [n for n in ref if n not in cand]
@@ -107,6 +113,8 @@ def selftest() -> None:
     extra = {**ref, "layers.1.q.weight": (8, 8)}
     assert compare(ref, extra)["verdict"] == "distill-only"
     assert compare(ref, {})["frac_same"] == 0.0
+    tied = {k: v for k, v in ref.items() if k != "lm_head.weight"}
+    assert compare(ref, tied)["verdict"] == "merge-compatible" and compare(tied, ref)["verdict"] == "merge-compatible"      # tied embeddings are not a different architecture
     print("sham_weights_probe self-test OK")
 
 
