@@ -1,4 +1,3 @@
-import { tierFor } from "@/lib/coderAuth";
 import { shamChatAuto, shamChatMemory, shamGenerateAny, type ShamReply } from "@/lib/shamStudio";
 import { stripToolCallMarkup } from "@/lib/shamReplyGuard";
 import type { loadChatMemory } from "@/lib/shamThreads";
@@ -14,9 +13,10 @@ type MemoryContext = NonNullable<Awaited<ReturnType<typeof loadChatMemory>>>;
  */
 export const SHAM_NO_ANSWER_USER = "لم أستطع صياغة جواب مفهوم لهذه الرسالة. أعد صياغتها بجملة أخرى، أو اختر نموذجًا آخر من /model.";
 
-export async function shamV1Reply(text: string, mem: MemoryContext | null, chatId: number, budgetMs = 52000): Promise<{ text: string; said: boolean }> {
+/** `owner`: the chat belongs to the bot owner (decided by the caller; Sham's code does not import Nova's auth). */
+export async function shamV1Reply(text: string, mem: MemoryContext | null, owner: boolean, budgetMs = 52000): Promise<{ text: string; said: boolean }> {
   const t0 = Date.now();
-  const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
+  const rawTest = owner && process.env.MODEL_RAW_TEST_MODE !== "0";
   const words = (reply: ShamReply | null): string => {
     if (!reply || reply.type !== "text") return "";
     return stripToolCallMarkup(String(reply.text || "")).trim();

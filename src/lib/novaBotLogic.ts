@@ -1331,7 +1331,7 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
           // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
           stage = "generate with Sham 1 (direct path)";
           await taskEvent(runId, "info", "جاري التوليد عبر استوديو شام فقط.").catch(() => null);
-          const one = await shamV1Reply(text, mem, chatId);
+          const one = await shamV1Reply(text, mem, tierFor(chatId) === "owner");
           if (!(await taskIsActive(runId))) return;
           await taskEvent(runId, "text", one.text).catch(() => null);
           await taskEvent(runId, "done", "").catch(() => null);
@@ -1382,7 +1382,7 @@ export async function sendCheckedText(bot: TelegramBot, chatId: number, text: st
 /** Telegram: Sham 1 answers through shamV1Reply and the answer is sent with sendCheckedText, then saved as the turn. */
 async function shamV1AndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<void> {
   await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-  const r = await shamV1Reply(text, mem, chatId);
+  const r = await shamV1Reply(text, mem, tierFor(chatId) === "owner");
   await sendCheckedText(bot, chatId, r.text);
   if (r.said) await saveChatTurn(chatId, text, r.text);
 }
