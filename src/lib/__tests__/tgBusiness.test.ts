@@ -1,5 +1,5 @@
 import {
-  handleBusinessConnection, handleBusinessMessage, setConnectionModel, connectionsOf, activityOf, forgetConnection, normRights, businessModelFor, _resetBusiness, getConnection,
+  handleBusinessConnection, handleBusinessMessage, setConnectionModel, connectionsOf, activityOf, forgetConnection, normRights, businessModelFor, _resetBusiness, getConnection, parseBusinessReply, systemFor,
 } from "@/lib/tgBusiness";
 
 // a tiny in-memory stand-in for the two tables (matches the statements tgBusiness.ts issues)
@@ -190,5 +190,50 @@ describe("Business replies by Sham Pro use Sham Pro's own native chat (generate_
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
     expect(businessShamTurns("R", [{ role: "assistant", text: "x" }, { role: "user", text: "a" }, { role: "user", text: "b" }], "c").map((t) => t.role)).toEqual(["user"]);
+  });
+});
+
+describe("Business replies are written as the account owner, not as a chat session", () => {
+  beforeEach(() => _resetBusiness());
+  const all = async () => "all" as const;
+  const noDeny = async () => [] as string[];
+  it("the instruction speaks as the owner, forbids general answers, and asks for the three-line format", () => {
+    const sys = systemFor({ id: "c", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "coder", instructions: "" }, "Ali", "Sara");
+    expect(sys).toContain("You write as Ali");
+    expect(sys).toMatch(/NOT a general assistant/);
+    expect(sys).toMatch(/time or date/);
+    expect(sys).toMatch(/REPLY:[\s\S]*NOTIFY:[\s\S]*SUMMARY:/);
+    expect(sys).not.toMatch(/as their assistant/);
+  });
+  it("parses the three lines; a plain answer is the reply itself; NONE means nothing to send", () => {
+    expect(parseBusinessReply("REPLY: أنا بعيد الآن وسأعود إليك.\nNOTIFY: yes\nSUMMARY: سارة تسأل عن الموعد")).toEqual({ reply: "أنا بعيد الآن وسأعود إليك.", notify: true, summary: "سارة تسأل عن الموعد" });
+    expect(parseBusinessReply("حسنًا")).toEqual({ reply: "حسنًا", notify: false, summary: "" });
+    expect(parseBusinessReply("REPLY: NONE\nNOTIFY: no\nSUMMARY: شكر").reply).toBeNull();
+  });
+  it("sends only the REPLY part, tells the owner when asked to, and does not answer the same chat twice within minutes", async () => {
+    const db = fakeDb(); const { api, calls } = fakeApi();
+    await handleBusinessConnection(api, BC({ user: { id: 5001, first_name: "Ali" } }), { db, audience: all, activeModel: async () => "coder" });
+    const systems: string[] = [];
+    const generate = async (_m: string, system: string) => { systems.push(system); return "REPLY: أنا بعيد الآن وسأعود إليك قريبًا.\nNOTIFY: yes\nSUMMARY: يسأل عن الساعة"; };
+    const r1 = await handleBusinessMessage(api, MSG("كم الساعة الآن", { from: { id: 9001, is_bot: false, first_name: "Sara" } }), { db, audience: all, deny: noDeny, generate });
+    expect(r1.result).toBe("replied");
+    expect(systems[0]).toContain("You write as Ali");
+    const toContact = calls.filter((c) => c.m === "sendMessage" && c.p.business_connection_id);
+    expect(toContact).toHaveLength(1);
+    expect(toContact[0].p.text).toBe("أنا بعيد الآن وسأعود إليك قريبًا.");
+    const toOwner = calls.filter((c) => c.m === "sendMessage" && c.p.chat_id === 5001 && !c.p.business_connection_id);
+    expect(toOwner).toHaveLength(1);
+    expect(toOwner[0].p.text).toContain("Sara");
+    expect(toOwner[0].p.text).toContain("يسأل عن الساعة");
+    const r2 = await handleBusinessMessage(api, MSG("وين رحت", { from: { id: 9001, is_bot: false, first_name: "Sara" } }), { db, audience: all, deny: noDeny, generate });
+    expect(r2).toEqual({ result: "skipped", note: "recent auto-reply" });
+    expect(systems).toHaveLength(1);
+  });
+  it("REPLY: NONE sends nothing to the contact", async () => {
+    const db = fakeDb(); const { api, calls } = fakeApi();
+    await handleBusinessConnection(api, BC(), { db, audience: all, activeModel: async () => "coder" });
+    const r = await handleBusinessMessage(api, MSG("ok"), { db, audience: all, deny: noDeny, generate: async () => "REPLY: NONE\nNOTIFY: no\nSUMMARY: موافقة" });
+    expect(r).toEqual({ result: "skipped", note: "no reply needed" });
+    expect(calls.some((c) => c.m === "sendMessage" && c.p.business_connection_id)).toBe(false);
   });
 });
