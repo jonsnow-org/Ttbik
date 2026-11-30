@@ -46,7 +46,7 @@ import { ctxTokens, historyChars, noteStudioCtx } from "@/lib/coderContext";
 import { fitReports, toolGroupsLazy, agentMaxSteps, maxParallelAgentsForStudios, AGENT_TIMEOUT_MS, agentSlot, agentsEnabled, agentToolAllowed, composeResults, isAgentSlot, normalizeTasks, type AgentResult, type AgentRole, type AgentTask } from "@/lib/coderAgents";
 import { addUsage, checkLimit, estimateTokens, limitMessage, queuePriority, type LimitCheck } from "@/lib/coderPlans";
 import { fallbackSummary, needsSegment, saveSegment, segmentMessages, summaryRequest, usableSummary } from "@/lib/coderSegments";
-import { shamTaskSlot, taskEvent, taskHeartbeatFresh, taskSlot, taskStart, taskStatus, taskTouch, taskIsActive, type TaskSource, type TaskStatus } from "@/lib/coderTasks";
+import { taskEvent, taskHeartbeatFresh, taskSlot, taskStart, taskStatus, taskTouch, taskIsActive, type TaskSource, type TaskStatus } from "@/lib/coderTasks";
 import { defaultTz } from "@/lib/coderCron";
 import { beginStep, clock12, endStep, renderTimeline, stepLabel, understandRequest, understandingPrompt, type Step } from "@/lib/agentCard";
 import { isolateLegacyCarryState } from "@/lib/coderChats";
@@ -1178,6 +1178,11 @@ export async function cancelWarm(chatId: number): Promise<void> {
 }
 
 /** Starts a coding task from the Mini App using the same durable runner as Telegram chat. */
+export type AppTaskStarter = (a: { bot: TelegramBot; botRow: BotRow; chatId: number; text: string; db: Db; tz?: string }) => Promise<{ runId: string; queued: boolean }>;
+const appTaskStarters = new Map<string, AppTaskStarter>();
+/** A model with its own runner registers how a Mini App message starts it; the terminal route only looks it up. */
+export const registerAppTaskStarter = (ids: string[], fn: AppTaskStarter): void => { for (const id of ids) appTaskStarters.set(id, fn); };
+
 export async function startAppTask(bot: TelegramBot, botRow: BotRow, chatId: number, text: string, db: Db = prismaDb): Promise<{ runId: string; queued: boolean }> {
   const selectedModel = (await withEngineModel("coder", () => loadStateStrict(chatId, db))).model || "coder";
   return withEngineModel(selectedModel, async () => {
@@ -1190,26 +1195,13 @@ async function startAppTaskInner(bot: TelegramBot, botRow: BotRow, chatId: numbe
   if (!content) throw new Error("empty task");
   const st = await loadStateStrict(chatId, db);
 
-  // The Mini App terminal is shared by all models, but Sham must never enter Nova's startChain/coderChat runner.
+  // The Mini App terminal is shared by all models, but a model that has its own runner (Sham, Sham Pro) must never enter Nova's startChain/coderChat runner:
+  // it registers its starter (src/lib/modelStarters.ts) and this function only routes (docs/MODEL_CODE_BOUNDARY.md).
   if (st.model === "sham" || st.model === "sham_v2" || st.model === "sham_loop") {
-    const known = await listModels(db);
-    const selected = known.find((m) => m.id === (st.model === "sham_loop" ? "sham" : st.model));
-    if (!selected || !modelUsableBy(selected, tierFor(chatId) === "owner")) throw new Error("model not available");
-    const sham = await shamContextFor({ message: { chat: { id: chatId } } }, db, st.model === "sham_v2" ? "sham_v2" : "sham");
-    if (!sham) throw new Error("Could not load Sham settings.");
-    const lim = await checkLimit(chatId, "tasks", 1, db);
-    if (!lim.ok) throw new Error(limitMessage(lim, st.tz || defaultTz()));
-    await addUsage(chatId, "tasks", 1, db);
-    const runId = `sham-${chatId}-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`;
-    // Tag the run with the chat's open thread so the Mini App's Sham chat can stream this run's text live (same `thread` op as Nova).
-    const threadId = await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, sham.variant === "v2" ? "sham_v2" : "sham", db).catch(() => null);
-    await taskStart(chatId, { runId, slot: shamTaskSlot(sham.variant), source: "interactive", title: content.slice(0, 200), botId: botRow.id, threadId });
-    await taskEvent(runId, "info", `بدأت المهمة باستخدام ${st.model === "sham_v2" ? "شام v2" : "شام"}.`, db).catch(() => null);
-    later(() => import("@/lib/novaBotLogic").then((m) => m.runShamMiniAppTask(bot, chatId, content, botRow.id, runId, sham.variant, sham.mode)).catch(async (e) => {
-      await taskEvent(runId, "failed", String((e as Error)?.message || e).slice(0, 300), db).catch(() => null);
-      await taskStatus(runId, "failed", 0, db).catch(() => null);
-    }));
-    return { runId, queued: false };
+    await import("@/lib/modelStarters");
+    const starter = appTaskStarters.get(String(st.model));
+    if (!starter) throw new Error("model not available");
+    return starter({ bot, botRow, chatId, text: content, db, tz: st.tz });
   }
 
   if (!coderEnabled()) throw new Error("coder service is not configured");

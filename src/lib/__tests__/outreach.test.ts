@@ -1,4 +1,4 @@
-import { buildPlan, capPerDomain, cleanEmail, eligible, footer, importContacts, isOptOutReply, parseDraft, parseEmails, sendPlan, validEmail, type Contact, type Mailer } from "@/lib/outreach";
+import { discoverProspects, publishedAddresses, buildPlan, capPerDomain, cleanEmail, eligible, footer, importContacts, isOptOutReply, parseDraft, parseEmails, sendPlan, validEmail, type Contact, type Mailer } from "@/lib/outreach";
 
 const NOW = new Date("2026-11-30T10:00:00Z");
 const c = (email: string, over: Partial<Contact> = {}): Contact => ({ email, name: "", tags: ["free tools", "telegram bots"], optedOut: false, bounced: false, lastContactedAt: null, ...over });
@@ -75,5 +75,37 @@ describe("outreach: plan, approval, throttled sending", () => {
     const r = await sendPlan(plan, async () => ({ ok: false, bounced: true }), { sentLastHour: 0, sentLastDay: 0 });
     expect(r.stopped).toBe("bounce rate too high");
     expect(r.failed).toBeLessThan(30);
+  });
+});
+
+describe("outreach: the model finds the audience itself (nobody hands it a list)", () => {
+  it("takes only addresses a site publishes for contact; skips webmail, refusals and image-like hits", () => {
+    expect(publishedAddresses("اتصل بنا: info@toolsdir.com أو شخصي me@gmail.com", "https://toolsdir.com/contact")).toEqual(["info@toolsdir.com"]);
+    expect(publishedAddresses("contact: john.smith@gmail.com", "https://blog.example.org/about")).toEqual([]);
+    expect(publishedAddresses("No unsolicited marketing. press@site.com", "https://site.com")).toEqual([]);
+    expect(publishedAddresses("logo@2x.png and hello@botlist.io", "https://botlist.io")).toEqual(["hello@botlist.io"]);
+  });
+  it("searches, reads pages, keeps only fitting ones, and records the source of each address", async () => {
+    const searched: string[] = [];
+    const search = async (q: string) => { searched.push(q); return [{ title: "دليل الأدوات", url: "https://toolsdir.com/contact", snippet: "" }, { title: "Cooking", url: "https://cook.example/contact", snippet: "" }]; };
+    const pages: Record<string, string> = { "https://toolsdir.com/contact": "دليل أدوات مجانية. راسلنا: editor@toolsdir.com", "https://cook.example/contact": "وصفات. contact@cook.example" };
+    const read = async (u: string) => ({ ok: true, text: pages[u] || "", url: u });
+    const ask = async (system: string, user: string): Promise<string | null> => {
+      if (/plan web searches/.test(system)) return '{"queries": ["free tools directory", "دليل بوتات تيليجرام"]}';
+      return /toolsdir/.test(user) ? '{"fit": 9, "why": "دليل أدوات مجانية", "tags": ["free tools"]}' : '{"fit": 2, "why": "وصفات طبخ", "tags": []}';
+    };
+    const found = await discoverProspects(brief, { search, read, ask }, { want: 5 });
+    expect(searched.length).toBeGreaterThan(0);
+    expect(found.map((p) => p.email)).toEqual(["editor@toolsdir.com"]);
+    expect(found[0].source).toBe("https://toolsdir.com/contact");
+    expect(found[0].why).toContain("أدوات");
+  });
+  it("never repeats an address, respects the wanted count and the cost cap", async () => {
+    const search = async () => Array.from({ length: 8 }, (_, i) => ({ title: `s${i}`, url: `https://s${i}.org/c`, snippet: "" }));
+    const read = async (u: string) => ({ ok: true, text: `contact info@${new URL(u).hostname}`, url: u });
+    const ask = async (system: string): Promise<string | null> => (/plan web searches/.test(system) ? '{"queries": ["a", "b"]}' : '{"fit": 8, "why": "ok", "tags": []}');
+    const found = await discoverProspects(brief, { search, read, ask }, { want: 3, maxPages: 5 });
+    expect(found).toHaveLength(3);
+    expect(new Set(found.map((f) => f.email)).size).toBe(3);
   });
 });

@@ -6,6 +6,11 @@ import { bankAdd, bankRecall } from "@/lib/coderBank";
 import { readSandboxFile, runSandboxTool, SANDBOX_TOOLS } from "@/lib/coderSandbox";
 import { prismaDb as platformDb, resolveConnections, tierFor, coderChatKey, type Db as PlatformDb } from "@/lib/coderAuth";
 import { checkLimit, addUsage } from "@/lib/coderPlans";
+import { cleanEnglishPrompt, detectMediaIntent, MEDIA_TRANSLATE_SYSTEM, sexualMinorRequest, splitAspect } from "@/lib/coderMediaFast";
+import { tldmAllowedFor } from "@/lib/coderModels";
+import { isPlatformOwner as isPlatformOwnerId } from "@/lib/platformOwner";
+import { clearStopped as clearStoppedFlag, draftStopped as draftStoppedFlag } from "@/lib/liveReply";
+import { later as laterRun } from "@/lib/coderRuntime";
 import { reapStaleTasks } from "@/lib/coderTasks";
 import { connectedIds, connectorApi, mcpRequest } from "@/lib/coderConnectors";
 import { memoryTool } from "@/lib/coderMemory";
@@ -84,5 +89,61 @@ export const shamHost: ShamHost = {
       const r = await S.createSchedule(chatId, botId, args as never, d(db));
       return r.ok ? `scheduled ${r.schedule.id}: ${S.publicSchedule(r.schedule, "ar").describe}` : `error: ${r.error}`;
     },
+  },
+};
+
+/** The platform services Sham's run (shamRun.ts) needs: the Mini App's task rows and the signed hand-over to the next leg of a long task. */
+export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
+  task: {
+    event: async (runId, kind, text, db) => { const { taskEvent } = await import("@/lib/coderTasks"); await taskEvent(runId, kind as never, text, db as never); },
+    status: async (runId, status, steps, db) => { const { taskStatus } = await import("@/lib/coderTasks"); await taskStatus(runId, status as never, steps, db as never); },
+    touch: async (runId) => { const { taskTouch } = await import("@/lib/coderTasks"); await taskTouch(runId); },
+    isActive: async (runId) => { const { taskIsActive } = await import("@/lib/coderTasks"); return taskIsActive(runId); },
+  },
+  startTask: async (chatId, t, db) => {
+    const { taskStart, shamTaskSlot } = await import("@/lib/coderTasks");
+    await taskStart(chatId, { runId: t.runId, slot: shamTaskSlot(t.variant), source: "interactive", title: t.title, botId: t.botId, threadId: t.threadId }, db as never).catch(() => null);
+  },
+  appTaskGate: async (chatId, modelId, tz, db) => {
+    const real = (db ? d(db) : platformDb);
+    const { listModels, modelUsableBy } = await import("@/lib/coderModels");
+    const known = await listModels(real);
+    const selected = known.find((m) => m.id === (modelId === "sham_loop" ? "sham" : modelId));
+    if (!selected || !modelUsableBy(selected, tierFor(chatId) === "owner")) throw new Error("model not available");
+    const { shamContextFor } = await import("@/lib/coderSections");
+    const { defaultTz } = await import("@/lib/coderCron");
+    const sham = await shamContextFor({ message: { chat: { id: chatId } } }, real, modelId === "sham_v2" ? "sham_v2" : "sham");
+    if (!sham) throw new Error("Could not load Sham settings.");
+    const { limitMessage } = await import("@/lib/coderPlans");
+    const lim = await checkLimit(chatId, "tasks", 1, real);
+    if (!lim.ok) throw new Error(limitMessage(lim, tz || defaultTz()));
+    await addUsage(chatId, "tasks", 1, real);
+    return { variant: sham.variant, mode: sham.mode as Record<string, unknown> };
+  },
+  closeStaleTasks: async (chatId) => {
+    await platformDb.exec(`UPDATE coder_tasks SET status = 'stopped', finished_at = now() WHERE chat_key = $1 AND run_id LIKE 'sham-%' AND status IN ('running', 'waiting') AND updated_at < now() - interval '15 minutes'`, coderChatKey(chatId)).catch(() => null);
+  },
+  threadId: async (chatId, variant, db) => (await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, variant === "v2" ? "sham_v2" : "sham", db ? d(db) : platformDb).catch(() => null)) || null,
+  draftStopped: (chatId) => draftStoppedFlag(chatId),
+  clearStopped: (chatId) => clearStoppedFlag(chatId),
+  later: (fn) => laterRun(fn),
+  media: {
+    intent: (text, prev) => (detectMediaIntent(text, prev || {}) as { kind: "image" | "video"; subject: string; seconds?: number } | null),
+    cleanEnglishPrompt: (text) => cleanEnglishPrompt(text),
+    translateSystem: MEDIA_TRANSLATE_SYSTEM,
+    splitAspect: (text) => splitAspect(text),
+    sexualMinor: (text) => sexualMinorRequest(text),
+  },
+  tldmAllowed: (chatId) => tldmAllowedFor(tierFor(chatId), "sham_v2"),
+  isPlatformOwner: (...ids) => ids.some((i) => i !== undefined && isPlatformOwnerId(i)),
+  isOwner: (chatId) => tierFor(chatId) === "owner",
+  mediaAsked: (text) => Boolean(detectMediaIntent(text)),
+  continuation: async (botId, who, chain) => {
+    const { prisma } = await import("@/lib/prisma");
+    const row = await prisma.bot.findUnique({ where: { id: botId } }).catch(() => null);
+    if (!row) return { error: "bot record unavailable" };
+    if (!row.isActive) return { error: "bot is inactive" };
+    const { selfUrl, signContinue } = await import("@/lib/coderSections");
+    return { url: `${selfUrl()}/api/sham/continue`, body: JSON.stringify({ botId, chatId: who, chain, sig: signContinue(row.webhookSecret || "", botId, who, chain) }) };
   },
 };

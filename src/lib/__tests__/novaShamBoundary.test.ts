@@ -45,9 +45,9 @@ describe("Nova <-> Sham boundary", () => {
     expect(bad).toEqual([]);
   });
 
-  it("shamHost.ts is reached only through shamExec's lazy import", () => {
+  it("shamHost.ts is reached only through the lazy imports of shamExec.ts and shamRun.ts", () => {
     const users = files.filter((f) => f !== "shamHost.ts" && importsOf(f).includes("@/lib/shamHost"));
-    expect(users).toEqual(["shamExec.ts"]);
+    expect(users).toEqual(["shamExec.ts", "shamRun.ts"]);      // each reaches the adapter through a lazy import (ShamHost for tools, ShamRunHost for the run)
   });
 
   it("Nova's engine has no Sham model branch (no sham_loop / sham_probe / shamAsModel / role sham)", () => {
