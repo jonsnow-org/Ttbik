@@ -41,7 +41,7 @@ os.environ.setdefault("SHAM_SELF_LEARN_DIR", str(HERE / "_selflearn"))      # ex
 # SHAM_LIMITS=closed brings the old small caps back; each cap can also be set alone.
 _OPEN = os.environ.get("SHAM_LIMITS", "open").strip().lower() != "closed"
 _V2 = "sham-v2" in MODEL_ID.lower()      # the new (Qwen3) body can write real answers: measured 2026-10-28, a code answer was cut mid-line at the 96-token default below
-MAX_NEW_TOKENS = int(os.environ.get("SHAM_MAX_NEW_TOKENS", ("1024" if _OPEN else "768") if _V2 else ("2000" if _OPEN else "200")))
+MAX_NEW_TOKENS = int(os.environ.get("SHAM_MAX_NEW_TOKENS", ("4096" if _OPEN else "768") if _V2 else ("2000" if _OPEN else "200")))
 REFRESH_SECONDS = int(os.environ.get("SHAM_REFRESH_SECONDS", 1200))
 STATE = {"phase": "starting", "detail": "", "step": 0, "revision": "", "loaded_at": 0, "error": ""}   # status() also names "model" (MODEL_ID): the bot only sends Sham v2 traffic to an overflow Studio that reports sham-v2
 _LOCK = threading.Lock()
@@ -227,10 +227,10 @@ def _load(model_dir: Path) -> None:
         if cfg is not None and callable(resize):
             current = int(getattr(cfg, "max_seq_len", 2048))
             try:
-                requested = int(os.environ.get("SHAM_MAX_SEQ_LEN", "4096"))
+                requested = int(os.environ.get("SHAM_MAX_SEQ_LEN", "16384"))
             except (TypeError, ValueError):
                 requested = current
-            target = min(8192, max(current, requested))
+            target = min(32768, max(current, requested))   # Qwen3-1.7B's own native window is 32768; the old hard stop at 8192 was ours
             if target > current:
                 resize(target)
                 _say(f"extended Qwen3 context from {current} to {target} tokens (RoPE; weights unchanged)")
@@ -470,7 +470,7 @@ def generate_any(prompt: str, max_new_tokens: float = 60) -> str:
         return _json_notice("(شام يتهيأ بعد: " + STATE["phase"] + ")")
     import serve
     try:
-        token_cap = max(32, int(os.environ.get("SHAM_GENERATE_ANY_MAX_TOKENS", "768" if _V2 else ("2000" if _OPEN else "96"))))
+        token_cap = max(32, int(os.environ.get("SHAM_GENERATE_ANY_MAX_TOKENS", "2048" if _V2 else ("2000" if _OPEN else "96"))))
     except (TypeError, ValueError):
         token_cap = 768
     n = int(max(1, min(MAX_NEW_TOKENS, token_cap, max_new_tokens)))
@@ -504,7 +504,7 @@ def _chat_params(messages_json: str, max_new_tokens: float, temperature: float, 
     if clean[-1]["role"] != "user":
         raise ValueError("the final message must be a user turn")
     try:
-        token_cap = max(32, int(os.environ.get("SHAM_GENERATE_CHAT_MAX_TOKENS", "1024")))
+        token_cap = max(32, int(os.environ.get("SHAM_GENERATE_CHAT_MAX_TOKENS", "4096")))
     except (TypeError, ValueError):
         token_cap = 1024
     n = int(max(1, min(MAX_NEW_TOKENS, token_cap, max_new_tokens)))
@@ -674,7 +674,7 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         return _json_notice("(شام يتهيأ بعد: " + STATE["phase"] + ")")
     import serve
     try:
-        token_cap = max(32, int(os.environ.get("SHAM_GENERATE_ANY_MAX_TOKENS", "768")))
+        token_cap = max(32, int(os.environ.get("SHAM_GENERATE_ANY_MAX_TOKENS", "2048")))
     except (TypeError, ValueError):
         token_cap = 768
     n = int(max(1, min(MAX_NEW_TOKENS, token_cap, max_new_tokens)))

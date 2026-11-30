@@ -26,11 +26,11 @@ os.environ["SHAM_MS_MODEL"] = "@OWNER@/sham-v2"
 # Sham v2's donor supports a longer RoPE context. This extends the usable context window without changing learned weights.
 # setdefault preserves any explicit Studio operator setting.
 os.environ.setdefault("SHAM_LIMITS", "open")
-os.environ.setdefault("SHAM_MAX_SEQ_LEN", "4096")
-os.environ.setdefault("SHAM_MAX_PROMPT_TOKENS", "3072")
-os.environ.setdefault("SHAM_MAX_NEW_TOKENS", "1024")
-os.environ.setdefault("SHAM_GENERATE_ANY_MAX_TOKENS", "768")
-os.environ.setdefault("SHAM_GENERATE_CHAT_MAX_TOKENS", "1024")    # cap for the native role-message chat endpoint
+os.environ.setdefault("SHAM_MAX_SEQ_LEN", "16384")
+os.environ.setdefault("SHAM_MAX_PROMPT_TOKENS", "12288")
+os.environ.setdefault("SHAM_MAX_NEW_TOKENS", "4096")
+os.environ.setdefault("SHAM_GENERATE_ANY_MAX_TOKENS", "2048")
+os.environ.setdefault("SHAM_GENERATE_CHAT_MAX_TOKENS", "4096")    # cap for the native role-message chat endpoint
 # Sham v2 only: constrain the beginning of a tool call to a real name loaded in the prompt. The model still chooses the tool and arguments;
 # src/lib/shamTools.ts validates the JSON/schema, and the executor keeps its normal permission/confirmation checks.
 # This improves the existing text-call protocol without changing Sham v1 or pretending the underlying protocol is native API tool-calling.

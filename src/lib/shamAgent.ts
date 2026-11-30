@@ -146,7 +146,7 @@ async function shamAgentRunInner(opts: {
   const used: string[] = [];
   const messages: CoderMessage[] = opts.resume ? [...opts.resume] : [];
   if (!opts.resume) {
-    for (const h of (opts.history || []).slice(-4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
+    for (const h of (opts.history || []).slice(shamVariant.getStore() === "v2" ? -12 : -4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
     messages.push({ role: "user", content: opts.text });
   }
 
@@ -331,8 +331,8 @@ async function shamAgentRunInner(opts: {
           : chatMessages;
         const budget = Math.max(1000, Math.min(timeout, left() - 1000));
         const spoken = opts.onDelta
-          ? await shamGenerateChatStream(turns, 768, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
-          : await shamGenerateChat(turns, 768, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+          ? await shamGenerateChatStream(turns, 2048, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+          : await shamGenerateChat(turns, 2048, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
         const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
         if (said) return { kind: "text", text: said, used, steps: tldmSteps + 1 };
       }

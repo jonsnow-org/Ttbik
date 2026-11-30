@@ -49,8 +49,9 @@ export type ShamCtx = { sendFile?: (name: string, bytes: Buffer, caption?: strin
 
 // What a tool result may cost the model: Sham reads on a CPU (a 2048-4096 token window, tens of tokens a second), so every extra character is seconds of waiting before the answer starts.
 // 2026-11-09: 7000 -> 4500 (the research result is also built to fit, instead of being built at 24000 and cut).
-const RESULT_MAX = 4500;
-const clip = (x: unknown, max = RESULT_MAX) => { const t = typeof x === "string" ? x : JSON.stringify(x, null, 1); return t.length > max ? `${t.slice(0, max)}\n…[truncated ${t.length - max} chars]` : t; };
+// Sham Pro (Qwen3 body, 16k+ window) reads six times more of a result than Sham 1's small 2048-token window (owner 2026-11-30: no small caps on Pro).
+const resultMax = (): number => (shamVariant.getStore() === "v2" ? 24000 : 4500);
+const clip = (x: unknown, max = resultMax()) => { const t = typeof x === "string" ? x : JSON.stringify(x, null, 1); return t.length > max ? `${t.slice(0, max)}\n…[truncated ${t.length - max} chars]` : t; };
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required });
 const s = (description: string) => ({ type: "string", description });
 const n = (description: string) => ({ type: "number", description });
@@ -412,7 +413,7 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
     }
     if (name === "fetch_page") {
       const p = await (await host()).web.page(String(a.url || ""), { fetchImpl: ctx.fetchImpl, maxChars: Number(a.max_chars) || 20000 });
-      return p.ok ? clip(p.text, Math.max(RESULT_MAX, Number(a.max_chars) || 20000)) : `error: could not read ${p.url}: ${p.error}`;
+      return p.ok ? clip(p.text, Math.max(resultMax(), Number(a.max_chars) || 20000)) : `error: could not read ${p.url}: ${p.error}`;
     }
     if (name === "deep_research") {
       const q = String(a.question || "").trim();
@@ -420,7 +421,7 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
       const H = await host();
       if (!(await H.limits.ok(ctx.chatId, "research", 1, ctx.db))) return "error: the weekly deep-research allowance is used up. Use web_search + fetch_page instead.";
       await H.limits.add(ctx.chatId, "research", 1, ctx.db);
-      return clip(await H.web.research(q, { fetchImpl: ctx.fetchImpl, maxSources: Math.min(8, Number(a.max_sources) || 6), maxChars: RESULT_MAX - 200, deadlineMs: 15000 }));
+      return clip(await H.web.research(q, { fetchImpl: ctx.fetchImpl, maxSources: Math.min(8, Number(a.max_sources) || 6), maxChars: resultMax() - 200, deadlineMs: 15000 }));
     }
     if (name === "knowledge_search") {
       const q = String(a.query || ""), n = Number(a.count) || 4;
