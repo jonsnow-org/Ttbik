@@ -11,6 +11,9 @@ on:
       repair_minutes:
         description: "minutes of embedding-only repair per donor (body frozen) before the second measurement; 0 = measure only"
         default: "0"
+      probe:
+        description: "1 = the decomposition probe (can the donor's embedding space be expressed in Sham 1's own coordinates?) instead of the transplant trial"
+        default: "0"
       repair_lr:
         description: "learning rate of the embedding repair"
         default: "3e-4"
@@ -37,5 +40,8 @@ jobs:
           DONORS: ${{ inputs.donors }}
           REPAIR_MIN: ${{ inputs.repair_minutes }}
           REPAIR_LR: ${{ inputs.repair_lr }}
+          PROBE: ${{ inputs.probe }}
           PYTHONPATH: ai-system/colab/sham_small
-        run: python ai-system/supervision/sham_transplant_trial.py $DONORS
+        run: |
+          python ai-system/supervision/sham_decompose_probe.py
+          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
