@@ -281,6 +281,23 @@ def graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id) -> int:
         print(f"GRAFT {label}: {len(cands[s_idx[0]][0])} candidates per layer, {rounds} rounds of k={k}", flush=True)
         used: dict = {}
         v0 = val_fn(model)
+        if os.environ.get("GRAFT") == "2":
+            # the information test and the trained graft: (1) how much of the held-out functional gradient do the chosen features explain (donor vs random)? (2) the chosen features are
+            # installed at a tiny step and ONLY those neurons train for a while (everything else frozen); the best state on the validation slice is kept.
+            kk = int(os.environ.get("GRAFT_TRAIN_K", "256"))
+            masks, diag = Gf.install_plan(model, s_idx, cands, fit_b, val_b, kk, 0.002)
+            print(f"  held-out explained fraction of the functional gradient (per layer): {diag}", flush=True)
+            steps = int(os.environ.get("REPAIR_STEPS", "300"))
+            lr = float(os.environ.get("REPAIR_LR", "2e-4"))
+            print(f"  installed k={kk} per layer: validation {val_fn(model):.4f} (start {v0:.4f}); training only these neurons for {steps} steps", flush=True)
+            if steps > 0:
+                tb = [torch.tensor([pool[order[(b * 4 + i) % len(pool)]] for i in range(4)]) for b in range(2 * nb, 2 * nb + max(steps, 1))]
+                repair(model, masks, tb, val_fn, steps, lr, every=25, patience=4, log=lambda m: print(m, flush=True))
+            after = text_loss(model, tok, text, "cpu", windows=16)
+            res["graft"][label] = {"validation_before": round(v0, 4), "validation_after": round(val_fn(model), 4), "heldout_after": round(after, 4), "explained": diag}
+            print(f"  {label}: validation {v0:.4f} -> {val_fn(model):.4f}; held-out {base_loss:.4f} -> {after:.4f}", flush=True)
+            del model
+            continue
         for r in range(rounds):
             ok, b, a = Gf.boost_round(model, s_idx, cands, fit_b, val_b, val_fn, used, k, grid, log=lambda m: print(m, flush=True))
             print(f"  round {r + 1}: {'accepted' if ok else 'rejected'}, validation {b:.4f} -> {a:.4f}", flush=True)
