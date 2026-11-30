@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -272,6 +273,37 @@ def _self_test() -> None:
     print("sham_decompose_layer self-test OK")
 
 
+def frozen_main(base, s_idx, cands, donor_id) -> int:
+    """The brief's gates on the FROZEN metric: for every chosen layer and each tensor family (MLP, attention) blend the donor's repaired layer in at small alpha and compare PAIRED, window by window, with Sham 1.
+    A difference counts only when it is beyond the Bonferroni-corrected 95% interval of the paired differences (z for 0.05 / number of tests, two-sided); anything else is `no detectable change`."""
+    import sham_frozen_eval as FE
+    from statistics import NormalDist
+    W = int(os.environ.get("FROZEN_WINDOWS", "512"))
+    alphas = [float(a) for a in os.environ.get("ALPHAS", "0.02,0.05").split(",")]
+    wins = FE.load(W)
+    bl = FE.window_losses(base, wins)
+    n_tests = len(s_idx) * 2 * len(alphas)
+    z = NormalDist().inv_cdf(1 - 0.05 / (2 * n_tests))
+    print(f"FROZEN: Sham 1 on {len(wins)} windows ({len(wins) * 256:,} tokens): mean {float(bl.mean()):.4f}, per-window std {float(bl.std()):.4f}; {n_tests} tests, Bonferroni z = {z:.2f}", flush=True)
+    res = {"donor": donor_id, "base": round(float(bl.mean()), 4), "tests": []}
+    for k, j in enumerate(s_idx):
+        for which in ("mlp", "attn"):
+            for a in alphas:
+                m = copy.deepcopy(base)
+                m.layers[j] = blend(base.layers[j], cands[which][k], a)
+                r = FE.paired(bl, FE.window_losses(m, wins))
+                band = z * r["se"]
+                verdict = "BETTER" if r["mean_diff"] < -band else ("WORSE" if r["mean_diff"] > band else "no detectable change")
+                r.update({"layer": j + 1, "family": which, "alpha": a, "bonferroni_band": round(band, 5), "verdict": verdict})
+                res["tests"].append(r)
+                print(f"  layer {j + 1:2d} {which:4s} alpha {a:<5}: diff {r['mean_diff']:+.5f} (SE {r['se']:.5f}, sigma {r['sigma_diff']:.4f}, band {band:.5f}) -> {verdict}", flush=True)
+                del m
+    better = [t for t in res["tests"] if t["verdict"] == "BETTER"]
+    print(f"FROZEN verdict: {len(better)} of {n_tests} tests BETTER than Sham 1 beyond the corrected band; {sum(1 for t in res['tests'] if t['verdict'] == 'WORSE')} WORSE", flush=True)
+    Path("/tmp/decompose_frozen.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
+
+
 def graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id) -> int:
     """The function-preserving graft (see sham_graft.py): donor neurons as a feature dictionary, closed-form output weights fitted to the functional gradient, boosting rounds accepted only when the
     validation loss falls; the control is the same procedure with random features. Reports the held-out loss of Sham 1 before and after, for the donor and for the control."""
@@ -373,9 +405,13 @@ def main(argv: list[str]) -> int:
     dcfg = dm.config
     nl_d = dcfg.num_hidden_layers
     d_idx = []
+    if os.environ.get("LAYERS"):                                                   # explicit layers (0-based) and, optionally, their donor layers: the brief's one-layer-at-a-time test
+        s_idx = [int(x) for x in os.environ["LAYERS"].split(",")]
     for j in s_idx:                                                                # donor layer at the same relative depth, strictly increasing
         d = min(nl_d - 1, max(0, round((j + 1) / cfg.n_layers * nl_d)))
         d_idx.append(d if not d_idx or d > d_idx[-1] else d_idx[-1] + 1)
+    if os.environ.get("DLAYERS"):
+        d_idx = [int(x) for x in os.environ["DLAYERS"].split(",")]
     nh_d, nkv_d = dcfg.num_attention_heads, dcfg.num_key_value_heads
     hd = cfg.d_model // cfg.n_heads
     assert dcfg.hidden_size // nh_d == hd, f"head size differs (donor {dcfg.hidden_size // nh_d}, Sham {hd}): this experiment needs equal head sizes"
@@ -457,6 +493,8 @@ def main(argv: list[str]) -> int:
                 slot_masks[j] = mk
     print("per layer pair (Sham state -> donor state R2, donor contribution -> Sham contribution R2):", maps, flush=True)
 
+    if os.environ.get("FROZEN") == "1":
+        return frozen_main(base, s_idx, cands, donor_id)
     text = V.heldout_text()
     base_loss = text_loss(base, tok, text, "cpu", windows=16)
     print(f"Sham 1 held-out loss {base_loss:.4f}", flush=True)

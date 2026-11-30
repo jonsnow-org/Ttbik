@@ -59,7 +59,8 @@ def main(argv: list[str]) -> int:
         }
         row = {"layer": L}
         for name, (W, ok, ik, og, ig) in spec.items():
-            row[name] = {"svd": round(svd_energy(W, min(ok, ik)), 4), "slice": round(slice_energy(W, ok, ik, og, ig), 4), "random_slice": round(ok / W.shape[0] * ik / W.shape[1], 4)}
+            short = ok > W.shape[0] or ik > W.shape[1]                                   # the donor has FEWER rows/cols than Sham needs (Qwen's 2 kv heads for 4): a cut is impossible, it needs duplication
+            row[name] = {"svd": round(svd_energy(W, min(ok, ik, *W.shape)), 4), "slice": 1.0 if short else round(slice_energy(W, ok, ik, og, ig), 4), "random_slice": 1.0 if short else round(ok / W.shape[0] * ik / W.shape[1], 4), "needs_duplication": bool(short)}
         rows.append(row)
         worst = min(row[n]["slice"] for n in spec)
         print(f"  layer {L:2d}: " + "  ".join(f"{n} svd {row[n]['svd']:.2f}/slice {row[n]['slice']:.2f}" for n in spec) + f"   min slice {worst:.2f}", flush=True)
