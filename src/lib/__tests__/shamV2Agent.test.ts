@@ -160,6 +160,7 @@ describe("the Sham v2 Studio exposes native chat and structured agent APIs", () 
   const train = readFileSync(join(__dirname, "../../../ai-system/colab/sham_small/sham_v2_train.py"), "utf8");
   const agentSource = readFileSync(join(__dirname, "../shamAgent.ts"), "utf8");
   const botLogic = readFileSync(join(__dirname, "../novaBotLogic.ts"), "utf8");
+  const shamRun = readFileSync(join(__dirname, "../shamRun.ts"), "utf8");      // the run itself is Sham's code now (docs/MODEL_CODE_BOUNDARY.md)
   it("raises context and generation limits without installing an identity system prompt", () => {
     expect(src).toMatch(/os\.environ\.setdefault\("SHAM_LIMITS", "open"\)/);
     expect(src).toMatch(/os\.environ\.setdefault\("SHAM_MAX_SEQ_LEN", "4096"\)/);
@@ -186,7 +187,7 @@ describe("the Sham v2 Studio exposes native chat and structured agent APIs", () 
     expect(agentSource).not.toContain("SHAM_QWEN3_SYSTEM");
     expect(botLogic).toMatch(/const SHAM_V2_LEGS = 12/);
     expect(botLogic).toMatch(/run\.variant === "v2" \? SHAM_V2_LEGS : SHAM_LEGS/);
-    expect(botLogic).toContain("budgetMs: v2 ? (detailedReply ? 170000 : 125000)");
+    expect(shamRun).toContain("budgetMs: v2 ? (detailedReply ? 170000 : 125000)");
   });
   it("publishes native generate_chat independently of the structured tools flag", () => {
     expect(app).toMatch(/def generate_chat\(/);
