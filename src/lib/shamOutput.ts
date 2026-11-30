@@ -4,7 +4,7 @@ import { visibleShamReply } from "@/lib/shamReplyGuard";
  * What Sham says, decided in Sham's own code (docs/MODEL_CODE_BOUNDARY.md, step 2): the transports (Telegram, the Mini App) only show the result.
  * One place decides, for a finished answer, whether it is words the user may read, a copy of an older answer, a training report, or the model's tool plan written as text.
  */
-const TOOL_NAMES = "web_search|fetch_page|deep_research|github_[a-z_]+|memory_save|memory_search|schedule_[a-z]+|connector_api|mcp_list_tools|mcp_call|sandbox_[a-z_]+|make_media|ask_user|view_image|view_video|run_command|bash";
+const TOOL_NAMES = "web_search|fetch_page|deep_research|github_[a-z_]+|memory_save|memory_search|schedule_[a-z]+|connector_api|outreach|mcp_list_tools|mcp_call|sandbox_[a-z_]+|make_media|ask_user|view_image|view_video|run_command|bash";
 
 /** A "final answer" that is really the model's plan of tool calls written as text («… ← sandbox_exec ثم sandbox_write_file.»): it must never reach the user as the answer. */
 export function looksLikeShamToolPlan(text: string): boolean {

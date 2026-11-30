@@ -57,6 +57,15 @@ export const shamHost: ShamHost = {
     const connectors = (await connectedIds(chatId, d(db)).catch(() => [] as string[])).filter((x) => x !== "github");
     return { githubToken: conn.github?.token || null, owner: tierFor(chatId) === "owner", chatKey: coderChatKey(chatId), connectors };
   },
+  outreach: {
+    run: async (chatId, a, o) => {
+      const { outreachDo } = await import("@/lib/outreachTool");
+      return outreachDo(a, { chatId, db: platformDb, ask: o.ask, fetchImpl: o.fetchImpl,
+        search: async (q) => (await webSearch(q, { limit: 8, fetchImpl: o.fetchImpl }).catch(() => ({ hits: [] }))).hits,
+        read: async (u) => { const r = await fetchPage(u, { maxChars: 12000, fetchImpl: o.fetchImpl }).catch(() => null); return { ok: !!r?.ok, text: r?.markdown || "", url: r?.url || u }; } });
+    },
+    summary: async (a) => { const { outreachConfirmSummary } = await import("@/lib/outreachTool"); return outreachConfirmSummary(a, platformDb); },
+  },
   connectors: {
     api: (chatId, a, db, f) => connectorApi(chatId, a, d(db), f),
     mcp: (chatId, server, method, params, db, f) => mcpRequest(chatId, server, method, params, d(db), f),

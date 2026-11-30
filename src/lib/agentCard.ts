@@ -144,6 +144,7 @@ function rawLabel(name: string, args?: unknown): string {
     case "schedule_list": return "عرض المهام المجدولة";
     case "schedule_delete": return "حذف مهمة مجدولة";
     case "connector_api": return `طلب من ${short(a.service, 30)}: ${short(a.path, 40)}`;
+    case "outreach": return a.action === "send" ? "إرسال الرسائل المعتمدة" : "البحث عن الجمهور وصياغة الرسائل";
     case "mcp_list_tools": return `أدوات خادم ${short(a.server, 30)}`;
     case "mcp_call": return `أداة ${short(a.tool, 30)} على ${short(a.server, 30)}`;
     case "ask_user": return "سؤال للمستخدم";

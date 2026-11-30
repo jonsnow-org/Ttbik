@@ -3,6 +3,7 @@
 // The ONLY guardrail (owner's order, 2026-10-21): an explicit confirmation button before ANY delete, and before any push / merge into a
 // main or default branch. Everything else runs directly.
 // GitHub access: CODER_GITHUB_TOKEN (a fine-grained token the owner scopes to the repos the coder may work on). Never logged or echoed.
+import { OUTREACH_TOOL_DESC } from "@/lib/outreachTool";
 import { HANDOFF_KINDS, HANDOFF_TOOL_DESCRIPTION, HANDOFF_TOOL_NAME } from "@/lib/computerHandoff";
 import { NOVA_SKILL_NAMES, novaSkillText } from "@/lib/skillsNova";
 import { ctxTokens, historyChars } from "@/lib/coderContext";
@@ -211,6 +212,7 @@ export const COMMON_TOOLS: CoderTool[] = [
 // services the user connected in the app (src/lib/coderConnectors.ts): offered only when at least one is connected
 export const CONNECTOR_TOOLS: CoderTool[] = [
   tool("connector_api", "Call the REST API of a service the user connected in the app (google_drive, gmail, notion, vercel, supabase, slack, discord) with their own account. GET reads run directly; anything that writes waits for the user's confirmation.", obj({ service: s("connector id, e.g. notion"), method: s("GET (default), POST, PATCH, PUT, DELETE"), path: s("API path relative to the service's API base (e.g. v1/search for Notion, drive/v3/files for Drive) or a full https URL on that API"), body: { type: "object", description: "JSON body for POST/PATCH/PUT" } }, ["service", "path"])),
+  tool("outreach", OUTREACH_TOOL_DESC, obj({ action: s("prepare (search + draft a plan, sends nothing) or send (the stored plan, after the owner confirms)"), project: s("prepare: the project's name"), link: s("prepare: its link"), pitch: s("prepare: what it is and why it helps, in plain words"), audience: s("prepare: who would want it (the kinds of sites, channels, communities)"), count: { type: "number", description: "prepare: how many messages at most (default 20)" }, language: s("prepare: ar or en"), plan_id: s("send: the id prepare returned") }, ["action"])),
   tool("mcp_list_tools", "List the tools of an MCP server the user added in the app (id like mcp:ab12cd34ef).", obj({ server: s("MCP server id") }, ["server"])),
   tool("mcp_call", "Call a tool on an MCP server the user added in the app. Waits for the user's confirmation.", obj({ server: s("MCP server id"), tool: s("tool name"), arguments: { type: "object", description: "tool arguments" } }, ["server", "tool"])),
 ];
@@ -665,6 +667,11 @@ export async function classifyCall(call: CoderToolCall, gh: Gh | null): Promise<
       const url = String(a.path || "").startsWith("https://") ? String(a.path) : `${base.replace(/\/$/, "")}/${String(a.path || "").replace(/^\//, "")}`;
       return { risks: isReadOnlyCall(m, url) ? [] : ["external_write"], summary: `${a.service} ${m} ${String(a.path || "").slice(0, 200)}${a.body ? `\n${JSON.stringify(a.body).slice(0, 400)}` : ""}` };
     }
+    case "outreach": {
+      if (String(a.action) !== "send") return { risks: [], summary: "" };
+      const { outreachConfirmSummary } = await import("@/lib/outreachTool");
+      return { risks: ["external_write"], summary: `إرسال بريد من حسابك في Gmail:\n${await outreachConfirmSummary(a).catch(() => "")}` };
+    }
     case "mcp_call": return { risks: ["external_write"], summary: `${a.server} → ${a.tool}\n${JSON.stringify(a.arguments || {}).slice(0, 400)}` };
   }
   return { risks: [], summary: where };
@@ -865,6 +872,21 @@ async function runToolInner(call: CoderToolCall, ctx: ToolCtx): Promise<string> 
     }
     if (name === "view_image" || name === "view_video" || name === "make_media") return "error: this tool works in the main chat or in a worker only (it needs the chat to show or send the result).";
     if (name === "send_file") return "error: send_file is not available to this agent role (a reader or tester only reports). Put the result in your report instead.";
+    if (name === "outreach") {
+      if (ctx.modelId === "nova2") return "error: outreach is not available to Nova 2.";
+      if (ctx.userId === undefined) return "error: outreach is not available here";
+      const { outreachDo } = await import("@/lib/outreachTool");
+      const { coderChat, coderJobResult } = await import("@/lib/openCoderStudio");
+      const ask = async (system: string, user: string): Promise<string | null> => {
+        const o = await coderChat([{ role: "system", content: system }, { role: "user", content: user }], { maxTokens: 700, think: false, temperature: 0.4, waitS: 25, timeoutMs: 60000, tag: "outreach" }).catch(() => null);
+        let r = o?.reply;
+        for (let i = 0; r?.type === "pending" && r.job && i < 20; i++) { await new Promise((res) => setTimeout(res, 3000)); r = (await coderJobResult(r.job, 0, 8000).catch(() => null))?.reply; }
+        return r?.type === "done" ? r.text || null : null;
+      };
+      return clip(await outreachDo(a, { chatId: Number(ctx.userId), db: ctx.db, ask, fetchImpl: ctx.fetchImpl,
+        search: async (q) => (await webSearch(q, { limit: 8 }).catch(() => ({ hits: [] }))).hits,
+        read: async (u) => { const r = await fetchPage(u, { maxChars: 12000 }).catch(() => null); return { ok: !!r?.ok, text: r?.markdown || "", url: r?.url || u }; } }), 6000);
+    }
     if (name === "connector_api" || name === "mcp_list_tools" || name === "mcp_call") {
       if (ctx.modelId === "nova2") return "error: Nova 2 has its own connector boundary; Nova's linked OAuth accounts and MCP servers are not available to it.";
       if (ctx.userId === undefined) return "error: connectors are not available here";
@@ -1309,7 +1331,7 @@ const FRIENDLY: Record<string, [string, string]> = {
 sandbox_clone: ["💻", "نسخ المستودع إلى الحاسوب"], sandbox_push: ["📤", "إرسال التعديلات من الحاسوب إلى GitHub"], computer_publish: ["📤", "إرسال كل التعديلات إلى GitHub بكوميت واحد"], computer_edit: ["✏️", "تعديل ملف"], computer_patch: ["🩹", "تطبيق تعديلات على الملفات"], computer_test: ["🧪", "تشغيل الاختبارات"], computer_tools: ["🧰", "أدوات الحاسوب"], computer_batch: ["⚡", "عدة خطوات على الحاسوب دفعة واحدة"], computer_repo: ["📥", "جلب مستودع"], computer_search: ["🔎", "بحث في الملفات"], computer_run: ["▶️", "تشغيل أمر"], computer_job: ["⏳", "مهمة خلفية"], computer_write: ["📝", "كتابة ملف"], computer_read: ["📖", "قراءة ملف"], sandbox_exec: ["▶️", "تشغيل أمر"], sandbox_wait: ["⏳", "انتظار الأمر"],
   sandbox_write_file: ["✍️", "كتابة ملف"], sandbox_read_file: ["📖", "قراءة ملف"], recall: ["🧠", "استرجاع ما قُرئ سابقاً"], plan: ["📋", "تحديث خطة المهمة"], memory_note: ["🗒️", "تدوين ملاحظة"], ask_user: ["❓", "سؤال للمستخدم"], schedule_create: ["⏰", "جدولة مهمة"], schedule_list: ["📋", "عرض المهام المجدولة"], schedule_delete: ["🗑️", "حذف مهمة مجدولة"],
   memory_save: ["🧠", "حفظ في الذاكرة"], memory_search: ["🧠", "بحث في الذاكرة"], conversation_search: ["🧠", "بحث في المحادثات السابقة"], memory_forget: ["🧠", "نسيان ذكرى"],
-load_tools: ["🧰", "تجهيز الأدوات"],   connector_api: ["🔌", "طلب من خدمة مربوطة"], mcp_list_tools: ["🧩", "أدوات MCP"], mcp_call: ["🧩", "أداة MCP"],
+load_tools: ["🧰", "تجهيز الأدوات"],   connector_api: ["🔌", "طلب من خدمة مربوطة"], outreach: ["✉️", "مراسلة بالبريد"], mcp_list_tools: ["🧩", "أدوات MCP"], mcp_call: ["🧩", "أداة MCP"],
 };
 
 

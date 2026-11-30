@@ -31,6 +31,8 @@ export interface ShamHost {
   desktop: { run(c: { chatId: number; modelId: string; db: Db }, args: Record<string, unknown>): Promise<{ ok?: boolean; error?: string; [k: string]: unknown }> };
   account(chatId: number, db: Db): Promise<{ githubToken: string | null; owner: boolean; chatKey: string; connectors: string[] }>;
   /** The services the user linked in the app (Drive, Gmail, Notion, Vercel, Supabase, Slack, Discord, MCP servers): the same ones whichever model is in use. */
+  /** Outreach by email (src/lib/outreachTool.ts): Sham Pro searches for its own audience and drafts a plan; send waits for the owner's tap. */
+  outreach: { run(chatId: number, a: Record<string, unknown>, o: { ask: (system: string, user: string) => Promise<string | null>; db: Db; fetchImpl?: typeof fetch }): Promise<string>; summary(a: Record<string, unknown>, db: Db): Promise<string> };
   connectors: { api(chatId: number, a: { service?: string; method?: string; path?: string; body?: unknown }, db: Db, fetchImpl?: typeof fetch): Promise<string>; mcp(chatId: number, server: string, method: "tools/list" | "tools/call", params: Record<string, unknown>, db: Db, fetchImpl?: typeof fetch): Promise<string> };
   limits: { ok(chatId: number, metric: "research" | "sandbox_minutes", amount: number, db: Db): Promise<boolean>; add(chatId: number, metric: "research" | "sandbox_minutes", amount: number, db: Db): Promise<void> };
   /** This chat's own task rows for one model, counted AFTER the platform's lease rule closes a row a dead leg left «running»,
@@ -73,6 +75,7 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("schedule_list", "List this user's scheduled tasks.", obj({})),
   tool("schedule_delete", "Delete a scheduled task.", obj({ id: s("schedule id") }, ["id"])),
   tool("schedule_create", "Schedule a task that runs by itself later and reports back in this chat. Write the prompt as a complete standalone instruction.", obj({ title: s("short title"), prompt: s("full instruction for the run"), kind: { type: "string", enum: ["cron", "event"] }, recurrence: { type: "object", description: "when it repeats (as the schedules API expects)" }, repo: s("owner/name for event schedules") }, ["title", "prompt"])),
+  tool("outreach", "Write to people who would genuinely want a project, from the owner's own Gmail. action=prepare: YOU search the web for the audience, read the pages, keep only published contact addresses that fit, draft each message and store a plan (nothing is sent). action=send with plan_id: after the owner taps to confirm, sends that plan within the caps. Never invent or guess an address.", obj({ action: s("prepare or send"), project: s("prepare: the project name"), link: s("prepare: its link"), pitch: s("prepare: what it is and why it helps"), audience: s("prepare: who would want it"), count: { type: "number", description: "prepare: how many at most (default 20)" }, language: s("ar or en"), plan_id: s("send: the id prepare returned") }, ["action"])),
   tool("connector_api", "Call the REST API of a service the user connected in the app (google_drive, gmail, notion, vercel, supabase, slack, discord) with their own account. GET reads run directly; anything that writes waits for the user's confirmation.", obj({ service: s("connector id, e.g. notion"), method: s("GET (default), POST, PATCH, PUT, DELETE"), path: s("API path relative to the service's API base or a full https URL on that API"), body: { type: "object", description: "JSON body for POST/PATCH/PUT" } }, ["service", "path"])),
   tool("mcp_list_tools", "List the tools of an MCP server the user added in the app (id like mcp:ab12cd34ef).", obj({ server: s("MCP server id") }, ["server"])),
   tool("mcp_call", "Call a tool on an MCP server the user added in the app. Waits for the user's confirmation.", obj({ server: s("MCP server id"), tool: s("tool name"), arguments: { type: "object", description: "tool arguments" } }, ["server", "tool"])),
@@ -128,16 +131,17 @@ export const SHAM_NEEDS_OK = new Set(["computer_publish", "sandbox_push", "githu
 /** Does this call change something outside the chat? Those wait for the user's tap: the fixed write tools, an MCP call, and a connector call that is not a plain read. */
 export function shamNeedsOk(call: CoderToolCall): boolean {
   if (SHAM_NEEDS_OK.has(call.function.name)) return true;
+  if (call.function.name === "outreach") { try { return String((JSON.parse(call.function.arguments || "{}") as { action?: string }).action) === "send"; } catch { return true; } }
   if (call.function.name === "http_request") { try { return !/^(GET|HEAD)$/i.test(String((JSON.parse(call.function.arguments || "{}") as { method?: string }).method || "GET")); } catch { return true; } }
   if (call.function.name !== "connector_api") return false;
   try { return !/^(GET|HEAD)$/i.test(String((JSON.parse(call.function.arguments || "{}") as { method?: string }).method || "GET")); } catch { return true; }
 }
-const CONNECTOR_TOOL_NAMES = new Set(["connector_api", "mcp_list_tools", "mcp_call"]);
+const CONNECTOR_TOOL_NAMES = new Set(["connector_api", "mcp_list_tools", "mcp_call", "outreach"]);
 const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "computer_publish", "sandbox_push"]);
 
 /** The tools shown to Sham: GitHub ones only when this chat has a linked token. */
 /** Tools only Sham Pro has: its own writable skill file and the review of its own record. */
-export const SHAM_SELF_TOOLS: ReadonlySet<string> = new Set(["skill_save", "skill_list", "skill_delete", "self_review"]);
+export const SHAM_SELF_TOOLS: ReadonlySet<string> = new Set(["skill_save", "skill_list", "skill_delete", "self_review", "outreach"]);
 
 export function shamTools(github: boolean, connectors = false): CoderTool[] {
   const proSkill = shamVariant.getStore() === "v2";
@@ -540,6 +544,12 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
       if (!ctx.owner) await H0.limits.add(ctx.chatId, "sandbox_minutes", Math.ceil((Date.now() - t0) / 1000), ctx.db);
       return out === null ? `error: ${name} is not available` : out;
     }
+    if (name === "outreach") {
+      if (shamVariant.getStore() !== "v2") return "error: outreach is Sham Pro's tool";
+      const { shamGenerateChat } = await import("@/lib/shamStudio");
+      const ask = async (system: string, user: string): Promise<string | null> => (await shamGenerateChat([{ role: "user", content: system + "\n\n" + user }], 700, 80000).catch(() => null))?.text || null;
+      return clip(await (await host()).outreach.run(ctx.chatId, a, { ask, db: ctx.db, fetchImpl: ctx.fetchImpl }), 6000);
+    }
     if (name === "connector_api") return clip(await (await host()).connectors.api(ctx.chatId, a, ctx.db, ctx.fetchImpl), 20000);
     if (name === "mcp_list_tools" || name === "mcp_call") {
       const server = String(a.server || "");
@@ -582,6 +592,7 @@ export function shamConfirmText(call: CoderToolCall): string {
   const what = call.function.name === "computer_publish" ? `نشر التعديلات من الحاسوب الدائم إلى الفرع ${a.branch} في ${a.repo}\nرسالة الحفظ: ${String(a.message || "").slice(0, 200)}`
     : call.function.name === "sandbox_push" ? `رفع التعديلات من مساحة العمل المؤقتة إلى الفرع ${a.branch} في ${a.repo}\nرسالة الحفظ: ${String(a.message || "").slice(0, 200)}`
     : call.function.name === "mcp_call" ? `استدعاء الأداة ${a.tool} على الخادم ${a.server}`
+    : call.function.name === "outreach" ? `إرسال رسائل بريد من حسابك في Gmail (الخطة ${a.plan_id}) — راجع النص أعلاه ثم وافق أو ألغِ`
     : call.function.name === "connector_api" ? `طلب ${String(a.method || "").toUpperCase()} إلى ${a.service}: ${String(a.path || "").slice(0, 120)}`
     : call.function.name === "github_create_issue" ? `فتح مشكلة في ${a.repo}: ${String(a.title || "").slice(0, 200)}`
     : call.function.name === "github_comment" ? `تعليق على #${a.number} في ${a.repo}:\n${String(a.body || "").slice(0, 300)}`
