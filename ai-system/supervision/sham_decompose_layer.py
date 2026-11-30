@@ -175,6 +175,39 @@ def repair(model, masks: dict, batches, eval_fn, steps: int, lr: float, every: i
     return best, best_step
 
 
+def repair_all(model, batches, eval_fn, steps: int, lr: float, every: int = 25, patience: int = 3, log=print):
+    """Stage B: nothing is frozen. After the masked repair, EVERY weight of the model trains for a few steps at a lower rate so the rest of Sham can settle around the new components; the same
+    held-out check every `every` steps keeps the best state. -> (best loss, step of the best)."""
+    for p in model.parameters():
+        p.requires_grad_(True)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.0, betas=(0.9, 0.95))
+    best, best_step, bad = eval_fn(model), 0, 0
+    best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    log(f"   stage B start: held-out {best:.4f}")
+    model.train(True)
+    for step in range(1, steps + 1):
+        x = batches[(step - 1) % len(batches)]
+        loss = model(x, labels=x)[1]
+        loss.backward()
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        if step % every == 0:
+            model.train(False)
+            cur = eval_fn(model)
+            model.train(True)
+            log(f"   stage B step {step}: train {float(loss):.4f} held-out {cur:.4f}{' (best)' if cur < best else ''}")
+            if cur < best - 1e-4:
+                best, best_step, bad = cur, step, 0
+                best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            else:
+                bad += 1
+                if bad >= patience:
+                    break
+    model.load_state_dict(best_state)
+    model.train(False)
+    return best, best_step
+
+
 def _self_test() -> None:
     sim = torch.tensor([[0.9, 0.1, 0.2], [0.8, 0.95, 0.1]])
     assert greedy_match(sim) == [(1, 1), (0, 0)], greedy_match(sim)
@@ -367,18 +400,29 @@ def main(argv: list[str]) -> int:
             bestl, bests = repair(model, slot_masks, batches, ev, steps, lr)
             alone = text_loss(model, tok, text, "cpu", windows=16)
             row = {"before_repair": round(before, 4), "after_repair": round(alone, 4), "best_step": bests}
+            stepsB = int(__import__("os").environ.get("REPAIR_STEPS_B", "60"))
+            if stepsB > 0:
+                full = copy.deepcopy(model)
+                bB, atB = repair_all(full, batches[::-1], ev, stepsB, lr / 5)
+                row["after_stage_B"] = round(text_loss(full, tok, text, "cpu", windows=16), 4)
+                row["stage_B_best_step"] = atB
+                model_for_mix = full
+                del full
+            else:
+                model_for_mix = model
             for lam in (0.25, 0.5, 1.0):
                 mix = copy.deepcopy(base)
                 for k, j in enumerate(s_idx):
-                    mix.layers[j] = blend(base.layers[j], model.layers[j], lam)
+                    mix.layers[j] = blend(base.layers[j], model_for_mix.layers[j], lam)
                 row[f"lam {lam}"] = round(text_loss(mix, tok, text, "cpu", windows=16), 4)
                 del mix
             res["repair"][label] = row
-            print(f"  {label}: before {before:.4f} -> after {alone:.4f} (Sham 1 {base_loss:.4f}); mixes {[row[k] for k in row if k.startswith('lam')]}", flush=True)
+            print(f"  {label}: before {before:.4f} -> masked repair {alone:.4f} -> + stage B {row.get('after_stage_B', '-')} (Sham 1 {base_loss:.4f}); mixes (of the final) {[row[k] for k in row if k.startswith('lam')]}", flush=True)
             del model
         d, c = res["repair"]["donor"], res["repair"]["control (Sham's own components, same slots, same training)"]
         res["repair"]["donor_beats_control"] = bool(d["after_repair"] < c["after_repair"] - 0.003)
-        print(f"DONOR beats the control by {c['after_repair'] - d['after_repair']:+.4f} (positive = the donor's knowledge helped); donor alone vs Sham 1: {d['after_repair'] - base_loss:+.4f}", flush=True)
+        fd, fc = d.get("after_stage_B", d["after_repair"]), c.get("after_stage_B", c["after_repair"])
+        print(f"DONOR beats the control by {c['after_repair'] - d['after_repair']:+.4f} after the masked repair, {fc - fd:+.4f} after stage B (positive = the donor's knowledge helped); donor final vs Sham 1: {fd - base_loss:+.4f}", flush=True)
     best = min((v[k], w, k) for w, v in res["variants"].items() if w in cands for k in v if k.startswith("lam"))
     res["verdict"] = ("MERGEABLE: " if best[0] < base_loss - 0.005 else "not mergeable at these ratios: ") + f"best {best[1]} {best[2]} loss {best[0]} vs Sham 1 {round(base_loss, 4)}"
     print(res["verdict"], flush=True)
