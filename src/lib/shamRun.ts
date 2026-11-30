@@ -1,5 +1,5 @@
 import { shamConfirmText, shamSavePending, shamSaveRun, type ShamRun } from "@/lib/shamExec";
-import type { ShamAgentResult } from "@/lib/shamAgent";
+import type { ShamAgentResult, ShamStepEvent } from "@/lib/shamAgent";
 import type { ShamReply } from "@/lib/shamStudio";
 import { shamModeCtx, shamVariant } from "@/lib/shamStudio";
 import { saveChatTurn } from "@/lib/shamThreads";
@@ -7,6 +7,7 @@ import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamVisibleOutput } from "@/lib/shamOutput";
 import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
+import type { loadMemory } from "@/lib/shamMemory";
 import { shamReplyTokens, shamStudioEnabled } from "@/lib/shamStudio";
 import { loadChatMemory } from "@/lib/shamThreads";
 import { shamV1Reply } from "@/lib/shamV1Reply";
@@ -39,11 +40,29 @@ export interface ShamSurface {
   snapshot(): { card?: ShamRun["card"]; live?: ShamRun["live"] };
   /** a file made on the model's own computer goes to the user */
   sendFile(name: string, bytes: Buffer, caption?: string): Promise<void>;
+  /** «typing…» while the model works */
+  typing(): Promise<void>;
+  /** the live draft the words grow in as they are written (none in the Mini App: its task rows are the live view) */
+  stream(): ShamStream | null;
+  /** the progress shown while the model thinks and uses tools (a card in Telegram; nothing in the Mini App) */
+  steps(request: string): ShamSteps;
 }
+export interface ShamStream { push(text: string): void; flush(): void | Promise<void>; pulse(): void | Promise<void>; text(): string }
+export interface ShamSteps { onStep?: (e: ShamStepEvent) => void; open?: () => void; flush?: () => Promise<void> }
 
 /** Platform services a run needs (the task rows of the Mini App, the signed hand-over to the next leg). Implemented once, in shamHost.ts. */
 export interface ShamRunHost {
   task: { event(runId: string, kind: string, text: string): Promise<void>; status(runId: string, status: string, steps?: number): Promise<void>; touch(runId: string): Promise<void>; isActive(runId: string): Promise<boolean> };
+  /** open a task row for this run (the Mini App lists it); close the chat's own tasks that went silent for 15 minutes */
+  startTask(chatId: number, t: { runId: string; variant: "v1" | "v2"; title: string; botId?: string; threadId?: string }): Promise<void>;
+  closeStaleTasks(chatId: number): Promise<void>;
+  /** the conversation (thread) the Mini App shows this run under */
+  threadId(chatId: number, variant: "v1" | "v2"): Promise<string | null>;
+  /** the user pressed stop on the live draft / the platform wants no new run to start from a stale stop */
+  draftStopped(chatId: number): boolean;
+  clearStopped(chatId: number): void;
+  /** run something after the current request answered */
+  later(fn: () => Promise<unknown>): void;
   /** the chat belongs to the platform owner (decided by the platform's own auth, never by Sham) */
   isOwner(chatId: number): boolean;
   /** the cheap «is this a picture / video request?» check the platform owns */
@@ -204,4 +223,72 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
   } finally {
     clearInterval(heartbeat);
   }
+}
+
+const SHAM_REPLY_WORDS_LONG = /مهارات|قدرات|خبرات|الأدوات|الادوات|أدوات|ادوات|استدعائها|المتاحة لديك/i;
+
+/** One Sham agent round for a chat message (Telegram or a durable leg) and its delivery. true = handled; false = nothing usable came back in time. */
+export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>, botId?: string, opts: { runId?: string; resume?: unknown[]; leg?: number } = {}): Promise<boolean> {
+  const P = await host();
+  const steps = s.steps(text);
+  await s.typing();
+  const ctx = await shamToolCtx(chatId, botId);
+  ctx.sendFile = (name, bytes, caption) => s.sendFile(name, bytes, caption);        // send_file: a file from Sham's own VM goes to this chat
+  const runId = opts.runId || `sham-${chatId}-${Date.now().toString(36)}`;
+  const variant = shamVariant.getStore() || "v1";
+  if (!opts.runId) {
+    await P.closeStaleTasks(chatId);                                                  // only a task that has been silent for 15 minutes is closed; a live long task is left alone
+    const threadId = await P.threadId(chatId, variant);
+    await P.startTask(chatId, { runId, variant, title: text.slice(0, 120), botId, threadId: threadId || undefined });
+  }
+  steps.open?.();                                                                       // show the progress message at once (the model may think for a while before its first step)
+  const stream = s.stream();
+  if (stream) void stream.flush();                                                      // empty draft = Telegram's Thinking… placeholder
+  const onEvent = (k: "tool" | "info" | "text" | "screen", t: string) => { void ev(runId, k, t); };
+  // Token-by-token: Sham v2's streamed chat grows live in Telegram (draft / edits) and in the mini app (task events / SSE).
+  let streamed = false;
+  let acc = "";
+  const onDelta = (t: string) => { streamed = true; acc += t; stream?.push(acc); void ev(runId, "text", t); };
+  const onReplace = (t: string) => { streamed = true; acc = t; stream?.push(t); void ev(runId, "replace", t); };      // the retried answer REPLACES the streamed one in the mini app (a "text" event is appended)
+  const detailedReply = text.length >= 140 || SHAM_REPLY_WORDS_LONG.test(text);
+  const v2 = variant === "v2";
+  let lastTouch = 0;
+  const heartbeat = setInterval(() => {
+    const n = Date.now();
+    if (n - lastTouch >= 15000) { lastTouch = n; void P.task.touch(runId).catch(() => null); }
+    void stream?.pulse();
+    void s.typing();
+  }, 4000);
+  try {
+    const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: steps.onStep, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? (detailedReply ? 170000 : 125000) : (detailedReply ? 95000 : 50000), askMs: v2 ? (detailedReply ? 150000 : 110000) : (detailedReply ? 85000 : 44000), maxNew: Math.min(shamReplyTokens(), v2 ? (detailedReply ? 768 : 512) : (detailedReply ? 320 : 160)), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
+    if (steps.flush) await steps.flush();
+    return shamDeliver(s, chatId, r, text, botId, opts.leg ?? 0, runId, streamed, mem?.history);
+  } finally {
+    clearInterval(heartbeat);
+  }
+}
+
+/** Move Sham work off the 60 s Telegram webhook and onto /api/sham/continue (maxDuration 300), the same durable pattern as Nova's task legs. `runHere` carries the first leg out in this process when the hand-over is refused. */
+export async function shamStartDurableTask(s: ShamSurface, chatId: number, text: string, botId: string | undefined, mem: Awaited<ReturnType<typeof loadMemory>>, runHere: (runId: string) => Promise<unknown>): Promise<boolean> {
+  const P = await host();
+  P.clearStopped(chatId);
+  const variant = shamVariant.getStore() || "v1";
+  const mode = (shamModeCtx.getStore() || {}) as Record<string, unknown>;
+  const runId = `sham-${chatId}-${Date.now().toString(36)}`;
+  const threadId = await P.threadId(chatId, variant);
+  await P.closeStaleTasks(chatId);
+  await P.startTask(chatId, { runId, variant, title: text.slice(0, 120), botId, threadId: threadId || undefined });
+  await ev(runId, "info", "بدأت المهمة في الخلفية؛ يمكنك إعادة فتح المحادثة ومتابعة النص كما يُكتب.");
+  try {
+    await shamSaveRun({ chatId, botId: botId || "", runId, request: text, messages: [], leg: 0, variant, mode });
+  } catch (e) {
+    await ev(runId, "failed", `could not save Sham task: ${String((e as Error)?.message || e).slice(0, 140)}`);
+    P.later(() => shamVariant.run(variant, () => shamModeCtx.run(mode as never, () => shamAgentAndSend(s, chatId, text, mem, botId, { runId }))));
+    return true;
+  }
+  const handoff = await shamKickNextLeg(botId || "", chatId, runId, 0);
+  if (handoff.ok) { await s.typing(); return true; }
+  if (handoff.uncertain) { await ev(runId, "info", `handoff unconfirmed (${handoff.reason}); not starting a second copy`); return true; }
+  P.later(() => runHere(runId));
+  return true;
 }

@@ -17,6 +17,12 @@ const rows: Array<[string, string, string]> = [];
 const statuses: Array<[string, string]> = [];
 setShamRunHost({
   task: { event: async (r, k, t) => { rows.push([r, k, t]); }, status: async (r, s) => { statuses.push([r, s]); }, touch: async () => undefined, isActive: async () => true },
+  startTask: async (_c, t) => { rows.push([t.runId, "start", t.title]); },
+  closeStaleTasks: async () => undefined,
+  threadId: async () => null,
+  draftStopped: () => false,
+  clearStopped: () => undefined,
+  later: () => undefined,
   isOwner: () => true,
   mediaAsked: () => false,
   continuation: async () => ({ url: "https://x/api/sham/continue", body: "{}" }),
@@ -34,6 +40,9 @@ function surface() {
     deliverWords: async (t) => { calls.push(`words:${t}`); },
     snapshot: () => ({}),
     sendFile: async () => undefined,
+    typing: async () => { calls.push("typing"); },
+    stream: () => null,
+    steps: () => ({}),
   };
   return { s, calls };
 }

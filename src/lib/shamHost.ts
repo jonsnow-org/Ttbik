@@ -7,6 +7,8 @@ import { readSandboxFile, runSandboxTool, SANDBOX_TOOLS } from "@/lib/coderSandb
 import { prismaDb as platformDb, resolveConnections, tierFor, coderChatKey, type Db as PlatformDb } from "@/lib/coderAuth";
 import { checkLimit, addUsage } from "@/lib/coderPlans";
 import { detectMediaIntent } from "@/lib/coderMediaFast";
+import { clearStopped as clearStoppedFlag, draftStopped as draftStoppedFlag } from "@/lib/liveReply";
+import { later as laterRun } from "@/lib/coderRuntime";
 import { reapStaleTasks } from "@/lib/coderTasks";
 import { connectedIds, connectorApi, mcpRequest } from "@/lib/coderConnectors";
 import { memoryTool } from "@/lib/coderMemory";
@@ -96,6 +98,17 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
     touch: async (runId) => { const { taskTouch } = await import("@/lib/coderTasks"); await taskTouch(runId); },
     isActive: async (runId) => { const { taskIsActive } = await import("@/lib/coderTasks"); return taskIsActive(runId); },
   },
+  startTask: async (chatId, t) => {
+    const { taskStart, shamTaskSlot } = await import("@/lib/coderTasks");
+    await taskStart(chatId, { runId: t.runId, slot: shamTaskSlot(t.variant), source: "interactive", title: t.title, botId: t.botId, threadId: t.threadId }).catch(() => null);
+  },
+  closeStaleTasks: async (chatId) => {
+    await platformDb.exec(`UPDATE coder_tasks SET status = 'stopped', finished_at = now() WHERE chat_key = $1 AND run_id LIKE 'sham-%' AND status IN ('running', 'waiting') AND updated_at < now() - interval '15 minutes'`, coderChatKey(chatId)).catch(() => null);
+  },
+  threadId: async (chatId, variant) => (await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, variant === "v2" ? "sham_v2" : "sham", platformDb).catch(() => null)) || null,
+  draftStopped: (chatId) => draftStoppedFlag(chatId),
+  clearStopped: (chatId) => clearStoppedFlag(chatId),
+  later: (fn) => laterRun(fn),
   isOwner: (chatId) => tierFor(chatId) === "owner",
   mediaAsked: (text) => Boolean(detectMediaIntent(text)),
   continuation: async (botId, who, chain) => {

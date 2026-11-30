@@ -9,7 +9,7 @@ import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload
 import { formatBroadcastText } from "@/lib/utils";
 import { NOVA_LEGACY_BACKEND_PAUSED, NOVA_LEGACY_PAUSED_TEXT } from "@/lib/novaPause";
 import { detectMediaIntent } from "@/lib/coderMediaFast";
-import { shamDeliver, shamKickNextLeg, shamMiniAppRun, shamQueueNote, type ShamSurface } from "@/lib/shamRun";
+import { shamAgentAndSend, shamDeliver, shamKickNextLeg, shamMiniAppRun, shamQueueNote, shamStartDurableTask, type ShamSurface } from "@/lib/shamRun";
 import { requiresProgressCard } from "@/lib/modes";
 import { shamGenerate, shamGenerateAny, shamChatAuto, shamChatMemory, shamGenerateMedia, shamGenerateTldm, shamStudioEnabled, shamThink, shamThinkPatient, shamReplyTokens, shamThinkUnavailable, shamJobResult, shamStatusText, shamPendingText, shamTldmCtx, shamTldmSession, type ShamReply } from "@/lib/shamStudio";
 import { modelMemoryKey, type loadMemory } from "@/lib/shamMemory";
@@ -21,12 +21,12 @@ import { later } from "@/lib/coderRuntime";
 import { createShamTypist, finalizeShamEdit, type ShamTypist } from "@/lib/shamLiveReply";
 import { isTrainingStatusReply, STALE_REPLY_USER, stripToolCallMarkup } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
-import { clearStopped, draftStopped } from "@/lib/liveReply";
+import { draftStopped } from "@/lib/liveReply";
 import { shamTaskSlot, taskEvent, taskIsActive, taskStart, taskStatus, taskTouch } from "@/lib/coderTasks";
 import { shamLastFailure, shamNoteFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
 import { mediaRouteNeeded as shamMediaProbe } from "@/lib/coderMediaFast";
 setShamMediaProbe(shamMediaProbe);      // the control plane hands Sham the cheap "is this a media request?" pre-check (Sham modules never import Nova's)
-import { coderChatKey, prismaDb, tierFor } from "@/lib/coderAuth";
+import { tierFor } from "@/lib/coderAuth";
 import { tldmAllowedFor } from "@/lib/coderModels";
 import { telegramPhoto } from "@/lib/coderSections";
 import { isPlatformOwner } from "@/lib/platformOwner";
@@ -933,9 +933,10 @@ const SHAM_LEGS = 6;                                   // v1 keeps its existing 
 const SHAM_V2_LEGS = 12;                                // v2 can use up to roughly 48 minutes including the initial leg
 
 /** Telegram's surface for a Sham run (docs/MODEL_CODE_BOUNDARY.md): cards, live edits and keyboards. The model's decisions are in shamRun.ts; `appOnly` = a Mini App task, which shows nothing in Telegram. */
-function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card | null | undefined; typist?: ShamTypist | null; appOnly?: boolean }): ShamSurface {
+function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card | null | undefined; typist?: ShamTypist | null; appOnly?: boolean; progress?: boolean }): ShamSurface {
   const app = Boolean(o.appOnly);
-  const card = () => o.card() || null;
+  let progress: ReturnType<typeof shamProgressCardSteps> | null = null;
+  const card = () => o.card() || progress?.getCard() || null;
   return {
     drop: () => cardDrop(bot, chatId, card()),
     notice: async (t) => { if (!app) await bot.api.sendMessage(chatId, t).catch(() => null); },
@@ -970,6 +971,15 @@ function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card
     },
     snapshot: () => { const c = card(); return { card: c?.msgId ? cardSnapshot(c) : undefined, live: o.typist?.state() }; },
     sendFile: async (name, bytes, caption) => { await bot.api.sendDocument(chatId, new InputFile(bytes, name), caption ? { caption } : {}); },
+    typing: async () => { if (!app) await bot.api.sendChatAction(chatId, "typing").catch(() => null); },
+    stream: () => (o.typist || null),
+    steps: (request) => {
+      if (app) return {};
+      const given = o.card();
+      if (given) return { onStep: shamCardSteps(bot, chatId, given) };
+      progress = progress || shamProgressCardSteps(bot, chatId, request);
+      return { onStep: progress.onStep, open: progress.open, flush: () => progress!.flush() };
+    },
   };
 }
 
@@ -1000,7 +1010,7 @@ export async function continueShamRun(bot: TelegramBot, chatId: number, botId: s
           return;
         }
         const mem = await loadChatMemory(chatId, run.request);
-        await shamAgentAndSend(bot, chatId, run.request, mem, botId, { runId: run.runId, typist, card, leg: run.leg });
+        await shamAgentAndSend(telegramSurface(bot, chatId, { card: () => card, typist }), chatId, run.request, mem, botId, { runId: run.runId, leg: run.leg });
         return;
       }
       const ctx = await shamToolCtx(chatId, botId);
@@ -1162,82 +1172,9 @@ async function shamDeliverMedia(bot: TelegramBot, chatId: number, card: Card | n
 }
 
 /** The queue line while Sham's Studios are on other people's work: the position among running Sham tasks and a time estimate (src/lib/queueInfo.ts). */
-async function shamAgentAndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>, botId?: string, opts: { runId?: string; typist?: ShamTypist | null; card?: Card | null; resume?: unknown[]; leg?: number; appOnly?: boolean } = {}): Promise<boolean> {
-  const progress = opts.card ? null : shamProgressCardSteps(bot, chatId, text);
-  await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-  const ctx = await shamToolCtx(chatId, botId);
-  ctx.sendFile = async (name, bytes, caption) => { await bot.api.sendDocument(chatId, new InputFile(bytes, name), caption ? { caption } : {}); };      // send_file: a file from Sham's own VM goes to this chat
-  const runId = opts.runId || `sham-${chatId}-${Date.now().toString(36)}`;
-  if (!opts.runId) {
-    await prismaDb.exec(`UPDATE coder_tasks SET status = 'stopped', finished_at = now() WHERE chat_key = $1 AND run_id LIKE 'sham-%' AND status IN ('running', 'waiting') AND updated_at < now() - interval '15 minutes'`, coderChatKey(chatId)).catch(() => null);      // only a task that has been silent for 15 minutes is closed; a live long task is left alone
-    const threadId = await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, (shamVariant.getStore() || "v1") === "v2" ? "sham_v2" : "sham", prismaDb).catch(() => null);
-    await taskStart(chatId, { runId, slot: shamTaskSlot(shamVariant.getStore() || "v1"), source: "interactive", title: text.slice(0, 120), botId, threadId: threadId || undefined }).catch(() => null);
-  }
-  if (progress) void progress.open();                                    // show the progress message at once (the model may think for a while before its first step)
-  const typist = opts.typist !== undefined ? opts.typist : (opts.appOnly ? null : createShamTypist(bot, chatId));
-  if (typist) void typist.flush();                                       // empty draft = Telegram's Thinking… placeholder
-  const onEvent = (k: "tool" | "info" | "text" | "screen", t: string) => { void taskEvent(runId, k, t).catch(() => null); };
-  // Token-by-token: Sham v2's streamed chat grows live in Telegram (draft / edits) and in the mini app (task events / SSE).
-  let streamed = false;
-  let acc = "";
-  const onDelta = (t: string) => {
-    streamed = true;
-    acc += t;
-    typist?.push(acc);
-    void taskEvent(runId, "text", t).catch(() => null);
-  };
-  const onReplace = (t: string) => {
-    streamed = true;
-    acc = t;
-    typist?.push(t);
-    void taskEvent(runId, "replace", t).catch(() => null);      // the retried answer REPLACES the streamed one in the mini app (a "text" event is appended)
-  };
-  const detailedReply = text.length >= 140 || /مهارات|قدرات|خبرات|الأدوات|الادوات|أدوات|ادوات|استدعائها|المتاحة لديك/i.test(text);
-  const v2 = shamVariant.getStore() === "v2";
-  let lastTouch = 0;
-  const heartbeat = setInterval(() => {
-    const n = Date.now();
-    if (n - lastTouch >= 15000) { lastTouch = n; void taskTouch(runId).catch(() => null); }
-    void typist?.pulse();
-    void bot.api.sendChatAction(chatId, "typing").catch(() => null);
-  }, 4000);
-  try {
-    const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: progress?.onStep || (opts.card ? shamCardSteps(bot, chatId, opts.card) : undefined), queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? (detailedReply ? 170000 : 125000) : (detailedReply ? 95000 : 50000), askMs: v2 ? (detailedReply ? 150000 : 110000) : (detailedReply ? 85000 : 44000), maxNew: Math.min(shamReplyTokens(), v2 ? (detailedReply ? 768 : 512) : (detailedReply ? 320 : 160)), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => draftStopped(chatId) || !(await taskIsActive(runId)) });
-    if (progress) await progress.flush();
-    return shamDeliver(telegramSurface(bot, chatId, { card: () => opts.card || progress?.getCard() || null, typist, appOnly: Boolean(opts.appOnly) }), chatId, r, text, botId, opts.leg ?? 0, runId, streamed, mem?.history);
-  } finally {
-    clearInterval(heartbeat);
-  }
-}
-
-/** Move Sham work off the 60s Telegram webhook and onto /api/sham/continue (maxDuration 300), the same durable pattern as Nova's coder_tasks legs. */
+/** Move Sham work off the 60 s Telegram webhook (the durable task itself is Sham's: shamRun.ts). */
 export async function startShamDurableTask(bot: TelegramBot, chatId: number, text: string, botId: string | undefined, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<boolean> {
-  clearStopped(chatId);
-  const variant = shamVariant.getStore() || "v1";
-  const mode = (shamModeCtx.getStore() || {}) as Record<string, unknown>;
-  const runId = `sham-${chatId}-${Date.now().toString(36)}`;
-  const threadId = await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, variant === "v2" ? "sham_v2" : "sham", prismaDb).catch(() => null);
-  await prismaDb.exec(`UPDATE coder_tasks SET status = 'stopped', finished_at = now() WHERE chat_key = $1 AND run_id LIKE 'sham-%' AND status IN ('running', 'waiting') AND updated_at < now() - interval '15 minutes'`, coderChatKey(chatId)).catch(() => null);
-  await taskStart(chatId, { runId, slot: shamTaskSlot(variant), source: "interactive", title: text.slice(0, 120), botId, threadId: threadId || undefined }).catch(() => null);
-  await taskEvent(runId, "info", "بدأت المهمة في الخلفية؛ يمكنك إعادة فتح المحادثة ومتابعة النص كما يُكتب.").catch(() => null);
-  try {
-    await shamSaveRun({ chatId, botId: botId || "", runId, request: text, messages: [], leg: 0, variant, mode });
-  } catch (e) {
-    await taskEvent(runId, "failed", `could not save Sham task: ${String((e as Error)?.message || e).slice(0, 140)}`).catch(() => null);
-    later(() => shamVariant.run(variant, () => shamModeCtx.run(mode as never, () => shamAgentAndSend(bot, chatId, text, mem, botId, { runId }))));
-    return true;
-  }
-  const handoff = await shamKickNextLeg(botId || "", chatId, runId, 0);
-  if (handoff.ok) {
-    await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-    return true;
-  }
-  if (handoff.uncertain) {
-    await taskEvent(runId, "info", `handoff unconfirmed (${handoff.reason}); not starting a second copy`).catch(() => null);
-    return true;
-  }
-  later(() => continueShamRun(bot, chatId, botId || "", runId));
-  return true;
+  return shamStartDurableTask(telegramSurface(bot, chatId, { card: () => null, typist: createShamTypist(bot, chatId), progress: true }), chatId, text, botId, mem, (runId) => continueShamRun(bot, chatId, botId || "", runId));
 }
 
 /** Run the selected Sham model for a Mini App task; do not send this request to Nova. The run itself is Sham's (shamRun.ts); Telegram only receives files. */
