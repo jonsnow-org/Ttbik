@@ -32,7 +32,17 @@ export interface NovaSurface {
     sendPhoto(chatId: number, bytes: Buffer, name: string): Promise<void>;
     sendDocument(chatId: number, bytes: Buffer, name: string, caption?: string): Promise<void>;
     sendVideo(chatId: number, bytes: Buffer, name: string): Promise<void>;
+    sendAudio(chatId: number, bytes: Buffer, name: string): Promise<void>;
   };
+  typing(chatId: number): Promise<void>;
+  openCard(chatId: number, run: Run, request: string, db: Db): Promise<void>;
+  /** the media job's one message ends as a notice instead of the file; false = no card to write into */
+  cardSay(chatId: number, run: Run, text: string): Promise<boolean>;
+  /** the file is the reply: the job's message goes */
+  cardDrop(chatId: number, run: Run): Promise<void>;
+  /** start Nova's loop for a stored chain in the background (the surface owns "later") */
+  launchDrive(botRow: BotRow, chatId: number, chain: string, db: Db, legMs: number, engine: string): void;
   startAgents(botRow: BotRow, chatId: number, parent: ChatState, run: Run, tasks: AgentTask[], db: Db): Promise<string[]>;
   mediaJobStep(botRow: BotRow, chatId: number, st: ChatState, run: Run, db: Db, budgetMs: number, t0: number): Promise<void>;
+  mediaFastLane(botRow: BotRow, chatId: number, st: ChatState, content: string, db: Db): Promise<boolean>;
 }

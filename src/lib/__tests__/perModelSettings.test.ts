@@ -1,6 +1,7 @@
 // Thinking, speed (accuracy) and media generation are per selected model; the owner's expose toggles per model; nothing leaks between models.
 import { appOp, AppError } from "@/lib/coderApp";
-import { handleCoderSections, loadState, shamContextFor } from "@/lib/coderSections";
+import { handleCoderSections, loadState } from "@/lib/coderSections";
+import { shamContextFor } from "@/lib/shamHost";
 import { modelSettings, setModelSettings, listModels, updateModel, publicModels } from "@/lib/coderModels";
 import { fakeBot, fakeDb } from "./coderFakes";
 

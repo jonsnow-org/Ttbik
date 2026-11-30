@@ -57,6 +57,15 @@ export const shamHost: ShamHost = {
     const connectors = (await connectedIds(chatId, d(db)).catch(() => [] as string[])).filter((x) => x !== "github");
     return { githubToken: conn.github?.token || null, owner: tierFor(chatId) === "owner", chatKey: coderChatKey(chatId), connectors };
   },
+  outreach: {
+    run: async (chatId, a, o) => {
+      const { outreachDo } = await import("@/lib/outreachTool");
+      return outreachDo(a, { chatId, db: platformDb, ask: o.ask, fetchImpl: o.fetchImpl,
+        search: async (q) => (await webSearch(q, { limit: 8, fetchImpl: o.fetchImpl }).catch(() => ({ hits: [] }))).hits,
+        read: async (u) => { const r = await fetchPage(u, { maxChars: 12000, fetchImpl: o.fetchImpl }).catch(() => null); return { ok: !!r?.ok, text: r?.markdown || "", url: r?.url || u }; } });
+    },
+    summary: async (a) => { const { outreachConfirmSummary } = await import("@/lib/outreachTool"); return outreachConfirmSummary(a, platformDb); },
+  },
   connectors: {
     api: (chatId, a, db, f) => connectorApi(chatId, a, d(db), f),
     mcp: (chatId, server, method, params, db, f) => mcpRequest(chatId, server, method, params, d(db), f),
@@ -110,8 +119,7 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
     const known = await listModels(real);
     const selected = known.find((m) => m.id === (modelId === "sham_loop" ? "sham" : modelId));
     if (!selected || !modelUsableBy(selected, tierFor(chatId) === "owner")) throw new Error("model not available");
-    const { shamContextFor } = await import("@/lib/coderSections");
-    const { defaultTz } = await import("@/lib/coderCron");
+        const { defaultTz } = await import("@/lib/coderCron");
     const sham = await shamContextFor({ message: { chat: { id: chatId } } }, real, modelId === "sham_v2" ? "sham_v2" : "sham");
     if (!sham) throw new Error("Could not load Sham settings.");
     const { limitMessage } = await import("@/lib/coderPlans");
@@ -147,3 +155,26 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
     return { url: `${selfUrl()}/api/sham/continue`, body: JSON.stringify({ botId, chatId: who, chain, sig: signContinue(row.webhookSecret || "", botId, who, chain) }) };
   },
 };
+
+/** (Sham's host adapter: the only place that reads the shared chat state for Sham.) What Sham's own path needs to know about this chat: which Sham (old / new) and the user's thinking / accuracy settings. */
+export async function shamContextFor(update: any, db: PlatformDb = platformDb, modelOverride?: "sham" | "sham_v2"): Promise<{ variant: "v1" | "v2"; tldm: boolean; mode: { memory?: import("@/lib/coderModels").MemorySettings; accuracy?: "fast" | "balanced" | "precise"; auto?: boolean; policy?: "adaptive" | "always" | "never"; think?: boolean; thinkCap?: number; media?: boolean; tldm?: boolean } } | null> {
+  const chatId: number | undefined = update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id;
+  if (!chatId) return null;
+  // State selection is routing-critical. Do not use the forgiving reader here: a transient read failure must never silently pick another model.
+  const { loadStateStrict, saveStateStrict, thinkCapFor } = await import("@/lib/coderSections");
+  const { modelSettings, memorySettings } = await import("@/lib/coderModels");
+  const { refreshTldmPolicy } = await import("@/lib/tldmPolicy");
+  const { isolateLegacyCarryState } = await import("@/lib/coderChats");
+  const st = await loadStateStrict(chatId, db);
+  // The previous release copied Nova's transcript into Sham when switching. Quarantine that legacy thread before it can become model input.
+  if (await isolateLegacyCarryState(chatId, st, db)) await saveStateStrict(chatId, st, db);
+  // A Mini App task or Telegram dispatch passes the model captured at submission/routing time.
+  const selected = modelOverride || (st.model === "sham_v2" ? "sham_v2" : st.model === "sham" || st.model === "sham_loop" || st.mode === "sham" ? "sham" : null);
+  if (!selected) return null;
+  const set = modelSettings(st, selected);
+  await refreshTldmPolicy(db, selected).catch(() => null);
+  // T-LDM is Sham Pro's own architecture (owner 2026-11-22): no switch, no audience gate. Every Sham Pro request goes through it; Nova 1 / Nova 2 keep their own per-model switches.
+  const tldm = selected === "sham_v2";
+  return { variant: selected === "sham_v2" ? "v2" : "v1", tldm, mode: { accuracy: set.accuracy, auto: set.auto, policy: set.policy, think: set.think, thinkCap: thinkCapFor(set.accuracy), media: set.media, memory: memorySettings(st, selected), tldm } };
+}
+

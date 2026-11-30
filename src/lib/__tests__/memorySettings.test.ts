@@ -1,7 +1,8 @@
 // Memory / save switches in the app, per model, wired to the real backend: Sham's facts + turns (shamMemory), Nova's long-term memories + saved chats.
 // Each test flips a switch and checks the behaviour changes (a stored row appears or does not; the model is or is not given the memory).
 import { appOp, AppError } from "@/lib/coderApp";
-import { loadState, novaMemoryPrompt, shamContextFor, switchThread } from "@/lib/coderSections";
+import { loadState, novaMemoryPrompt, switchThread } from "@/lib/coderSections";
+import { shamContextFor } from "@/lib/shamHost";
 import { memorySettings, setMemorySettings } from "@/lib/coderModels";
 import { runTool } from "@/lib/coderAgent";
 import * as N from "@/lib/coderThreads";
