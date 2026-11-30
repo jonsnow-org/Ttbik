@@ -13,6 +13,7 @@ import { requiresProgressCard } from "@/lib/modes";
 import { shamGenerate, shamGenerateAny, shamChatAuto, shamChatMemory, shamGenerateMedia, shamGenerateTldm, shamStudioEnabled, shamThink, shamThinkPatient, shamReplyTokens, shamThinkUnavailable, shamJobResult, shamStatusText, shamPendingText, shamTldmCtx, shamTldmSession, type ShamReply } from "@/lib/shamStudio";
 import { modelMemoryKey, type loadMemory } from "@/lib/shamMemory";
 import { loadChatMemory, saveChatTurn } from "@/lib/shamThreads";
+import { traceStage } from "@/lib/tgSendLog";
 import { shamAgentOn, shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
 import { shamClaimUpdate, shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, shamTakeRun, type ShamRun, type ShamMediaJob } from "@/lib/shamExec";
 import { later } from "@/lib/coderRuntime";
@@ -1381,9 +1382,12 @@ export async function sendCheckedText(bot: TelegramBot, chatId: number, text: st
 
 /** Telegram: Sham 1 answers through shamV1Reply and the answer is sent with sendCheckedText, then saved as the turn. */
 async function shamV1AndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<void> {
+  traceStage(chatId, "v1-direct:start");
   await bot.api.sendChatAction(chatId, "typing").catch(() => null);
   const r = await shamV1Reply(text, mem, tierFor(chatId) === "owner");
-  await sendCheckedText(bot, chatId, r.text);
+  traceStage(chatId, `v1-direct:reply said=${r.said} len=${r.text.length}`);
+  const sentOk = await sendCheckedText(bot, chatId, r.text);
+  traceStage(chatId, `v1-direct:sent ok=${sentOk}`);
   if (r.said) await saveChatTurn(chatId, text, r.text);
 }
 
@@ -1446,6 +1450,7 @@ async function shamThinkAndSend(bot: TelegramBot, chatId: number, text: string, 
 }
 
 export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, update: any) {
+  traceStage(update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id, `handleNova entry kind=${Object.keys(update || {}).find((k) => k !== "update_id") || "?"} variant=${shamVariant.getStore()}`);
   // The AI agent (a free model through OpenRouter, run by a GitHub workflow): its own path, before and apart from every model (owner only; /ai /build /fix /full). See src/lib/aiAgentBridge.ts.
   if (await handleAiAgentUpdate(bot as never, update, fetch, async (chatId) => { const st = await (await import("@/lib/coderSections")).loadState(chatId); return st.freei ? "freei" : st.model; })) return;
   // A call made inside shamVariant.run (the bot route always does) is a Sham chat: it takes Sham's path whatever the legacy-backend flag says (B-09).
@@ -1534,6 +1539,7 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
           // router, no fallback chain. A Studio without `think` yet (500 / unknown endpoint) falls through to the older path below at once.
           // REVIEW: the chat_memory / chat_auto / generate_any / generate_text chain below is superseded; kept for SHAM_THINK=0 and for old Studios.
           if (shamAgentOn()) {
+            traceStage(chatId, "agent-on path (durable task)");
             if (!(await shamClaimUpdate(chatId, update.update_id))) return;       // Telegram re-delivered this very message (same update id): it is already being handled
             // Telegram gets its answer at once and the work goes on in the background (as the coder does): a slow Studio can no longer make Telegram resend
             const variant = shamVariant.getStore() || "v1", mode = shamModeCtx.getStore() || {};
@@ -1543,6 +1549,7 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
           }
           // The Studio's own one-step `think` holds a real chat turn (tools run inside it), so the old Sham asks it too: its plain chain
           // answers a tool call with another tool call. A Studio without `think` returns false and the chain below runs as before.
+          traceStage(chatId, `sham-text variant=${shamVariant.getStore()} direct=${process.env.SHAM_V1_DIRECT !== "0"} agentOn=${shamAgentOn()}`);
           if (shamVariant.getStore() === "v1" && process.env.SHAM_V1_DIRECT !== "0") { await shamV1AndSend(bot, chatId, text, mem); return; }      // Sham 1's rebuilt path (2026-11-29); SHAM_V1_DIRECT=0 brings the old chain back
           if (process.env.SHAM_THINK !== "0" && (requiresProgressCard(text) || shamVariant.getStore() === "v1") && (await shamThinkAndSend(bot, chatId, text, mem))) return;
           const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
