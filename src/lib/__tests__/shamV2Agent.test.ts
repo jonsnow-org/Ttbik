@@ -163,10 +163,10 @@ describe("the Sham v2 Studio exposes native chat and structured agent APIs", () 
   const shamRun = readFileSync(join(__dirname, "../shamRun.ts"), "utf8");      // the run itself is Sham's code now (docs/MODEL_CODE_BOUNDARY.md)
   it("raises context and generation limits without installing an identity system prompt", () => {
     expect(src).toMatch(/os\.environ\.setdefault\("SHAM_LIMITS", "open"\)/);
-    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_MAX_SEQ_LEN", "4096"\)/);
-    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_MAX_PROMPT_TOKENS", "3072"\)/);
-    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_GENERATE_ANY_MAX_TOKENS", "768"\)/);
-    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_GENERATE_CHAT_MAX_TOKENS", "1024"\)/);
+    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_MAX_SEQ_LEN", "16384"\)/);
+    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_MAX_PROMPT_TOKENS", "12288"\)/);
+    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_GENERATE_ANY_MAX_TOKENS", "2048"\)/);
+    expect(src).toMatch(/os\.environ\.setdefault\("SHAM_GENERATE_CHAT_MAX_TOKENS", "4096"\)/);
     expect(src).toMatch(/os\.environ\.setdefault\("SHAM_NATIVE_TOOL_CALLS", "1"\)/);
     expect(src).toMatch(/os\.environ\.setdefault\("SHAM_TOOLCALL_GUARD", "1"\)/);
     expect(src).not.toContain("SHAM_QWEN3_SYSTEM");
