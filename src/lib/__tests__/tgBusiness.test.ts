@@ -92,7 +92,7 @@ describe("Telegram Business (shared bot replies inside a linked account)", () =>
     expect(calls.some((c) => c.m === "readBusinessMessage")).toBe(true);
     // switch to Sham Pro: its history starts empty (Nova's turns are not handed over)
     await setConnectionModel(5001, "bc1", "sham_v2", true, db);
-    await handleBusinessMessage(api, MSG("second"), { db, audience: all, deny: noDeny, generate });
+    await handleBusinessMessage(api, MSG("second", { chat: { id: 9002, type: "private" }, from: { id: 9002, is_bot: false } }), { db, audience: all, deny: noDeny, generate });   // another contact: the same chat would be held back by the 8-minute rule
     expect(seen[1].model).toBe("sham_v2");
     expect(seen[1].history).toEqual([]);
     const act = await activityOf(5001, "bc1", db);
@@ -221,7 +221,7 @@ describe("Business replies are written as the account owner, not as a chat sessi
     const toContact = calls.filter((c) => c.m === "sendMessage" && c.p.business_connection_id);
     expect(toContact).toHaveLength(1);
     expect(toContact[0].p.text).toBe("أنا بعيد الآن وسأعود إليك قريبًا.");
-    const toOwner = calls.filter((c) => c.m === "sendMessage" && c.p.chat_id === 5001 && !c.p.business_connection_id);
+    const toOwner = calls.filter((c) => c.m === "sendMessage" && c.p.chat_id === 5001 && !c.p.business_connection_id && String(c.p.text).startsWith("📨"));
     expect(toOwner).toHaveLength(1);
     expect(toOwner[0].p.text).toContain("Sara");
     expect(toOwner[0].p.text).toContain("يسأل عن الساعة");
