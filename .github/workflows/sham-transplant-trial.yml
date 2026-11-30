@@ -8,12 +8,15 @@ on:
       donors:
         description: "space-separated Hugging Face donor ids (small, Llama-style: attention + SwiGLU + RMSNorm)"
         default: "HuggingFaceTB/SmolLM2-135M HuggingFaceTB/SmolLM2-360M Qwen/Qwen3-0.6B"
+      repair_minutes:
+        description: "minutes of embedding-only repair per donor (body frozen) before the second measurement; 0 = measure only"
+        default: "0"
 permissions:
   contents: read
 jobs:
   trial:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,5 +32,6 @@ jobs:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           DONORS: ${{ inputs.donors }}
+          REPAIR_MIN: ${{ inputs.repair_minutes }}
           PYTHONPATH: ai-system/colab/sham_small
         run: python ai-system/supervision/sham_transplant_trial.py $DONORS
