@@ -86,10 +86,10 @@ export const CONNECTORS: ConnectorDef[] = [
   },
   {
     id: "gmail", name: "Gmail", color: "#EA4335",
-    desc: { ar: "قراءة بريدك والبحث فيه", en: "Read and search your mail" },
+    desc: { ar: "قراءة بريدك والبحث فيه وإرسال رسائل منه بإذنك", en: "Read and search your mail, and send messages from it with your approval" },
     env: { id: "CODER_GOOGLE_CLIENT_ID", secret: "CODER_GOOGLE_CLIENT_SECRET" },
     authUrl: "https://accounts.google.com/o/oauth2/v2/auth", tokenUrl: "https://oauth2.googleapis.com/token",
-    scope: "openid email https://www.googleapis.com/auth/gmail.readonly", pkce: true, clientAuth: "body", bodyFormat: "form",
+    scope: "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send", pkce: true, clientAuth: "body", bodyFormat: "form",
     extraAuth: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" },
     apiBases: ["https://gmail.googleapis.com/"], createUrl: "https://console.cloud.google.com/apis/credentials", whoami: googleWho, revoke: googleRevoke,
   },
