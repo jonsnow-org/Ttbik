@@ -12,6 +12,7 @@ taken apart and rebuilt. Offline self-test: python sham_transplant_trial.py
 """
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import time
@@ -23,11 +24,69 @@ def summarize(name: str, params_m: float, loss: float, base_loss: float) -> str:
     return f"{name}: {params_m:.0f}M params | held-out loss {loss:.4f} | Sham 1 base {base_loss:.4f} | {verdict}"
 
 
+def windows_from(ids: list[int], length: int = 256) -> list[list[int]]:
+    """Consecutive full windows of `length` token ids (the rest is dropped)."""
+    return [ids[i:i + length] for i in range(0, len(ids) - length + 1, length)]
+
+
+def training_windows(tok, per_lang_docs: int = 40, length: int = 256) -> dict[str, list[list[int]]]:
+    """Arabic and English Wikipedia windows far from the held-out slice (the held-out ones are the first documents after skip(5000); these start at skip(40000))."""
+    from datasets import load_dataset
+    out: dict[str, list[list[int]]] = {}
+    for lang in ("ar", "en"):
+        wins: list[list[int]] = []
+        got = 0
+        for r in load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train", streaming=True).skip(40000):
+            t = (r.get("text") or "").strip()
+            if len(t) < 1500:
+                continue
+            wins.extend(windows_from(tok.encode(t[:4000]), length))
+            got += 1
+            if got >= per_lang_docs:
+                break
+        out[lang] = wins
+    return out
+
+
+def repair_embeddings(m, tok, per_lang: dict, base_lang: dict, minutes: float, lr: float = 3e-3) -> None:
+    """The repair stage's first measurement: the donor body stays FROZEN and only the (tied) embedding table learns, on Arabic and English text, for `minutes` of CPU time; then the held-out loss
+    per language is printed again, next to Sham 1's. A body that is good needs only its new embeddings to speak the new tokenizer."""
+    import torch
+    from sham_base_select import text_loss
+    for p in m.parameters():
+        p.requires_grad_(False)
+    w = m.token_embedding.weight
+    w.requires_grad_(True)
+    m.cfg.use_gradient_checkpointing = True
+    data = training_windows(tok)
+    print(f"   repair: {len(data['ar'])} Arabic and {len(data['en'])} English training windows; body frozen, embeddings train for {minutes:.0f} min")
+    opt = torch.optim.AdamW([w], lr=lr, weight_decay=0.0, betas=(0.9, 0.95))
+    m.train(True)
+    deadline = time.time() + minutes * 60
+    step = 0
+    langs = [k for k in ("ar", "ar", "en") if data.get(k)]
+    while time.time() < deadline and langs:
+        lang = langs[step % len(langs)]
+        pool = data[lang]
+        batch = torch.tensor([pool[(step * 4 + j) % len(pool)] for j in range(4)])
+        loss = m(batch, labels=batch)[1]
+        loss.backward()
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        step += 1
+        if step % 5 == 0 or step == 1:
+            print(f"   repair step {step} [{lang}] train loss {float(loss):.4f}", flush=True)
+    m.train(False)
+    after = {lang: float(text_loss(m, tok, t, "cpu", windows=24)) for lang, t in per_lang.items()}
+    print(f"   after {step} repair steps: " + " | ".join(f"{k} {v:.4f} (Sham 1 {base_lang[k]:.4f})" for k, v in after.items()))
+
+
 def main(argv: list[str]) -> int:
     donors = [a for a in argv if not a.startswith("--")]
     if not donors:
         assert summarize("x", 100.0, 3.0, 4.0).endswith("better than Sham 1")
         assert "needs repair" in summarize("x", 100.0, 5.0, 4.0)
+        assert windows_from(list(range(10)), 4) == [[0, 1, 2, 3], [4, 5, 6, 7]]
         print("sham_transplant_trial self-test OK")
         return 0
     root = Path(__file__).resolve().parent.parent / "colab" / "sham_small"
@@ -67,6 +126,9 @@ def main(argv: list[str]) -> int:
             print(summarize(donor, sum(p.numel() for p in m.parameters()) / 1e6, loss, base_loss) + f" ({time.time() - t0:.0f}s)")
             lang_loss = {lang: float(text_loss(m, tok, t, "cpu", windows=24)) for lang, t in per_lang.items()}
             print(f"   per language: " + " | ".join(f"{k} {v:.4f} (Sham 1 {base_lang[k]:.4f})" for k, v in lang_loss.items()))
+            minutes = float(os.environ.get("REPAIR_MIN", "0") or 0)
+            if minutes > 0:
+                repair_embeddings(m, tok, per_lang, base_lang, minutes)
             del m
         except Exception as exc:  # noqa: BLE001 - one donor must not hide the others
             print(f"{donor}: could not be transplanted ({type(exc).__name__}: {str(exc)[:200]})")
