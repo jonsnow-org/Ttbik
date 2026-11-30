@@ -99,7 +99,8 @@ describe("Telegram feature switches (panel)", () => {
 
   it("the thread of the incoming topic message is added to answers for that chat only", async () => {
     const seen: any[] = [];
-    const call = threadTransformer(async (m: string, p: any) => { seen.push([m, p]); return {}; });
+    const prev = async (m: string, p: any) => { seen.push([m, p]); return {}; };
+    const call = (m: string, p: any) => threadTransformer(prev, m, p);   // the grammy shape: (prev, method, payload)
     await threadStore.run({ chatId: 10, threadId: 77 }, async () => {
       await call("sendMessage", { chat_id: 10, text: "a" });
       await call("sendMessage", { chat_id: 11, text: "b" });                              // another chat: untouched

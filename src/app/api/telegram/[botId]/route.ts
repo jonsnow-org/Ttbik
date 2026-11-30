@@ -98,7 +98,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     if (botRow.template === "NOVA_BOT") {
       // owner's switches for the new Telegram features (panel, Telegram tab): read on every update (20 s cache) — rich messages, guest mode, topics
       const { threadTransformer } = await import("@/lib/tgThread");
-      bot.api.config.use(threadTransformer as never);                       // an answer goes back into the topic it was asked in (a no-op while topic mode is off)
+      bot.api.config.use(threadTransformer as never);                     // an answer goes back into the topic it was asked in (a no-op while topic mode is off)
       const { refreshTgFeatures } = await import("@/lib/tgFeatures");
       await refreshTgFeatures().catch(() => null);
     }
