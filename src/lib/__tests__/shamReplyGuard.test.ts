@@ -40,6 +40,14 @@ describe("isTrainingStatusReply / isEchoedPriorReply", () => {
     expect(isEchoedPriorReply(prior, [{ q: "مرحبا كيف حالك", a: prior }])).toBe(true);
     expect(isEchoedPriorReply("الموصلات المتاحة: GitHub.", [{ q: "مرحبا كيف حالك", a: prior }])).toBe(false);
   });
+  it("the same answer to the same question again is not a copy (owner's «مرحبا كيف حالك» twice)", () => {
+    const prior = "أنا بخير، شكراً لسؤالك.";
+    const history = [{ q: "مرحبا كيف حالك", a: prior }];
+    expect(isEchoedPriorReply(prior, history, "مرحبا كيف حالك")).toBe(false);
+    expect(isEchoedPriorReply(prior, history, "ما هي عاصمة فرنسا")).toBe(true);        // the same words for a different question: the question was ignored
+    expect(visibleShamReply(prior, history, "مرحبا كيف حالك")).toEqual({ text: prior, blocked: "" });
+    expect(visibleShamReply(prior, history, "ما هي عاصمة فرنسا")).toEqual({ text: STALE_REPLY_USER, blocked: "echo" });
+  });
   it("last-line defense replaces a copied or training-report reply", () => {
     const prior = "أهلاً، أنا بخير. كيف أساعدك؟";
     expect(visibleShamReply(prior, [{ q: "مرحبا كيف حالك", a: prior }])).toEqual({ text: STALE_REPLY_USER, blocked: "echo" });
