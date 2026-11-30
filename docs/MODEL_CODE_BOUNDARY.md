@@ -37,3 +37,10 @@ model's memory, call a Studio, run a tool loop, strip or rewrite the model's wor
 4. The shared `ModelEvent` type and the two renderers replace the per-model delivery code.
 
 Rule for every future change: if a line decides what a model says or how it reaches it, it goes in the model's folder; if it decides where it is shown, it goes in a transport.
+
+## Progress (2026-11-30)
+- **Sham 1 — done.** The answer is `shamV1Reply.ts`; the old chain and its flags (`SHAM_V1_DIRECT`, `SHAM_THINK`) are deleted; proven live on Telegram and the Mini App.
+- **Sham Pro — done for the run.** `src/lib/shamRun.ts` is Sham's own code and never imports Telegram: what a run decides (stop, background hand-over, approval of writes, what the user may see via `shamOutput.ts`, what is remembered, the Mini App's task rows), the agent round, the durable task start, the media lane, the continuation of long tasks, the approval taps, the Mini App run, and which path answers a chat message (`shamChatTurn`). Where it is shown is `ShamSurface`; Telegram implements it (`telegramSurface` in the bot file: cards, live edits, keyboards). Platform services (task rows, the signed hand-over, limits, media helpers) come through `ShamRunHost`, implemented in `shamHost.ts`, the one adapter that may touch Nova's modules.
+- **The Mini App only routes.** The terminal looks a model's starter up in a registry (`modelStarters.ts`); starting a Sham task (gate, task row, thread, run) is `shamStartAppTask` in Sham's code.
+- **Nova — not started.** `driveLoop` (about 1,000 lines), `startSegment`, `drive`, `continueRun`, `mediaFastLane`, `novaMemoryPrompt` and small talk still sit in `coderSections.ts` beside Telegram's cards; they move to `models/nova/` behind the same kind of surface (next).
+- Still in `appOp` (`coderApp.ts`): chats / threads / memories / settings management (control plane), no model logic found beyond routing.

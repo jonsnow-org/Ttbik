@@ -58,6 +58,10 @@ export interface ShamSurface {
   stepDone(ok: boolean): Promise<void>;
   /** a notice that goes into the progress message exactly as written (else a plain message) */
   sayPlain(text: string): Promise<void>;
+  /** a plain text answer sent in checked chunks (one retry per chunk); true = every chunk was accepted */
+  sendChecked(text: string): Promise<boolean>;
+  /** a one-line trace of the path taken (for the delivery log) */
+  trace(label: string): void;
   /** the finished picture / clip, alone (no prompt as a caption), closing the progress message */
   sendMedia(kind: "image" | "video", bytes: Buffer): Promise<void>;
 }
@@ -577,4 +581,37 @@ export async function shamContinueRun(surfaceFor: (run: ShamRun) => ShamSurface,
       clearInterval(heartbeat);
     }
   }));
+}
+
+// ---------------------------------------------------------------- one chat message for a Sham model
+/**
+ * A text message to Sham in a chat: which path answers it is Sham's decision. Sham 1 answers through shamV1Reply (its own words, no tools); Sham Pro runs its agent as a durable
+ * task (the webhook only hands it over). `claim` is false when Telegram re-delivered this very message (it is already being handled); `runHere` carries the first leg out in this
+ * process when the hand-over to the next leg is refused. Silence is never the answer: a throw says so.
+ */
+export async function shamChatTurn(s: ShamSurface, chatId: number, text: string, botId: string | undefined, claim: () => Promise<boolean>, runHere: (runId: string) => Promise<unknown>): Promise<void> {
+  const P = await host();
+  try {
+    const mem = await loadChatMemory(chatId, text);
+    const variant = shamVariant.getStore() || "v1";
+    s.trace(`sham-text variant=${variant}`);
+    if (variant === "v2") {
+      s.trace("agent-on path (durable task)");
+      if (!(await claim())) return;                          // Telegram re-delivered this very message (same update id): it is already being handled
+      // Off the 60 s webhook: save the task and hand it to /api/sham/continue (300 s, resumable run id); Telegram gets its answer at once.
+      await shamStartDurableTask(s, chatId, text, botId, mem, runHere);
+      return;
+    }
+    s.trace("v1-direct:start");
+    await s.typing();
+    const r = await shamV1Reply(text, mem, P.isOwner(chatId), 52000, (t) => s.trace(`v1 ${t}`));
+    s.trace(`v1-direct:reply said=${r.said} len=${r.text.length}`);
+    const sentOk = await s.sendChecked(r.text);
+    s.trace(`v1-direct:sent ok=${sentOk}`);
+    if (r.said) await saveChatTurn(chatId, text, r.text);
+  } catch (error) {
+    // Silence is the one answer Sham must never give: a throw anywhere above (memory, Studio call, a send) used to end the webhook with nothing in the chat.
+    const why = String((error as Error)?.message || error).replace(/\s+/g, " ").trim().slice(0, 200);
+    await s.notice(`⚠️ تعذّر على شام الرد على رسالتك الآن${why ? ` (${why})` : ""}. أعد إرسالها بعد قليل.`);
+  }
 }

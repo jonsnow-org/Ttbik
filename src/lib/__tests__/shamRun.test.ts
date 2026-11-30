@@ -9,7 +9,7 @@ jest.mock("@/lib/shamV1Reply", () => ({ shamV1Reply: jest.fn() }));
 jest.mock("@/lib/shamAdminNotice", () => ({ shamAdminNotice: jest.fn(async () => undefined) }));
 jest.mock("@/lib/shamContinuation", () => ({ postShamContinuation: jest.fn(async () => ({ ok: true })) }));
 
-import { shamDeliver, shamMiniAppRun, shamMediaFastLane, shamStartAppTask, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
+import { shamChatTurn, shamDeliver, shamMiniAppRun, shamMediaFastLane, shamStartAppTask, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 import { saveChatTurn } from "@/lib/shamThreads";
 
@@ -59,6 +59,8 @@ function surface() {
     tool: async (l) => { calls.push(`tool:${l}`); },
     stepDone: async (ok) => { calls.push(`done:${ok}`); },
     sayPlain: async (t) => { calls.push(`plain:${t}`); },
+    sendChecked: async (t) => { calls.push(`checked:${t}`); return true; },
+    trace: (l) => { calls.push(`trace:${l}`); },
     sendMedia: async (k) => { calls.push(`media:${k}`); },
   };
   return { s, calls };
@@ -171,5 +173,28 @@ describe("the media lane is Sham's code too", () => {
     expect(await shamMediaFastLane(s, 7, "صورة قطة", "b")).toBe(true);
     expect(calls).toEqual(["begin:صورة قطة", "action:image"]);
     expect(rows.some((r) => r[1] === "start" && r[2] === "صورة قطة")).toBe(true);
+  });
+});
+
+describe("which path answers a chat message is Sham's decision", () => {
+  it("Sham 1 answers with its own words, sent checked, and the turn is remembered", async () => {
+    (shamV1Reply as jest.Mock).mockResolvedValue({ text: "أهلًا بك", said: true });
+    const { s, calls } = surface();
+    await shamChatTurn(s, 7, "مرحبا", "b", async () => true, async () => undefined);
+    expect(calls).toContain("checked:أهلًا بك");
+    expect(saveChatTurn).toHaveBeenCalledWith(7, "مرحبا", "أهلًا بك");
+  });
+  it("Sham 1's plain notice (nothing said) is sent but not remembered as its turn", async () => {
+    (shamV1Reply as jest.Mock).mockResolvedValue({ text: "لم يخرج رد", said: false });
+    const { s, calls } = surface();
+    await shamChatTurn(s, 7, "؟", "b", async () => true, async () => undefined);
+    expect(calls).toContain("checked:لم يخرج رد");
+    expect(saveChatTurn).not.toHaveBeenCalled();
+  });
+  it("a throw is never silence", async () => {
+    (shamV1Reply as jest.Mock).mockRejectedValue(new Error("studio down"));
+    const { s, calls } = surface();
+    await shamChatTurn(s, 7, "مرحبا", "b", async () => true, async () => undefined);
+    expect(calls.some((c) => c.startsWith("notice:⚠️ تعذّر على شام الرد") && c.includes("studio down"))).toBe(true);
   });
 });
