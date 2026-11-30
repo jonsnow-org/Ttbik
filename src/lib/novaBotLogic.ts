@@ -1332,7 +1332,7 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
           // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
           stage = "generate with Sham 1 (direct path)";
           await taskEvent(runId, "info", "جاري التوليد عبر استوديو شام فقط.").catch(() => null);
-          const one = await shamV1Reply(text, mem, tierFor(chatId) === "owner");
+          const one = await shamV1Reply(text, mem, tierFor(chatId) === "owner", 52000, (t) => { void taskEvent(runId, "info", `شام 1 — ${t}`).catch(() => null); });
           if (!(await taskIsActive(runId))) return;
           await taskEvent(runId, "text", one.text).catch(() => null);
           await taskEvent(runId, "done", "").catch(() => null);
@@ -1385,7 +1385,7 @@ export async function sendCheckedText(bot: TelegramBot, chatId: number, text: st
 async function shamV1AndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<void> {
   traceStage(chatId, "v1-direct:start");
   await bot.api.sendChatAction(chatId, "typing").catch((e) => { traceStage(chatId, `typing-error ${(e as Error)?.name || "Error"}: ${String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 150)}`); });
-  const r = await shamV1Reply(text, mem, tierFor(chatId) === "owner");
+  const r = await shamV1Reply(text, mem, tierFor(chatId) === "owner", 52000, (t) => traceStage(chatId, `v1 ${t}`));
   traceStage(chatId, `v1-direct:reply said=${r.said} len=${r.text.length}`);
   const sentOk = await sendCheckedText(bot, chatId, r.text);
   traceStage(chatId, `v1-direct:sent ok=${sentOk}`);
