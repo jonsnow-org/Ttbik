@@ -30,7 +30,7 @@ def gain(cand: dict, base: dict) -> dict:
 
 
 def pick_diverse(table: list[dict], k: int = 3, min_r2: float = 0.35) -> list[str]:
-    """Greedy: the first pick has the largest total positive gain; each next pick the largest gain on skills not yet covered (a covered skill counts a quarter). Only candidates with an open licence
+    """Greedy: the first pick has the largest total positive gain; each next pick the largest MARGINAL gain per skill over the best already picked. Only candidates with an open licence
     and alignment >= min_r2 qualify."""
     pool = [r for r in table if r.get("open") and r.get("r2_depth", 0) >= min_r2 and any(v > 0 for v in r["gain"].values())]
     covered: dict[str, float] = {s: 0.0 for s in SKILLS}
@@ -40,7 +40,7 @@ def pick_diverse(table: list[dict], k: int = 3, min_r2: float = 0.35) -> list[st
         for r in pool:
             if r["id"] in picks:
                 continue
-            score = sum(max(0.0, g) * (0.25 if covered[s] > 0 else 1.0) for s, g in r["gain"].items())
+            score = sum(max(0.0, g - covered[s]) for s, g in r["gain"].items())          # the MARGINAL gain over the best already picked, per skill
             if score > best_score:
                 best, best_score = r, score
         if best is None:
