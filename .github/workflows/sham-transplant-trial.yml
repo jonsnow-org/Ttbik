@@ -11,6 +11,9 @@ on:
       repair_minutes:
         description: "minutes of embedding-only repair per donor (body frozen) before the second measurement; 0 = measure only"
         default: "0"
+      repair_steps:
+        description: "probe=3 only: steps of the masked repair training after the decomposition (0 = measure the decomposition alone)"
+        default: "150"
       probe:
         description: "1 = the decomposition probe on static token rows; 2 = on hidden states inside the same text (word ends, same relative depth, fitted on some documents and scored on others); 0 = the transplant trial"
         default: "0"
@@ -41,6 +44,7 @@ jobs:
           REPAIR_MIN: ${{ inputs.repair_minutes }}
           REPAIR_LR: ${{ inputs.repair_lr }}
           PROBE: ${{ inputs.probe }}
+          REPAIR_STEPS: ${{ inputs.repair_steps }}
           PYTHONPATH: ai-system/colab/sham_small
         run: |
           python ai-system/supervision/sham_decompose_probe.py
