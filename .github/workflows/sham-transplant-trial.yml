@@ -17,6 +17,21 @@ on:
       probe:
         description: "1 = the decomposition probe on static token rows; 2 = on hidden states inside the same text (word ends, same relative depth, fitted on some documents and scored on others); 0 = the transplant trial; 4 = the donor scout; 5 = the energy each donor matrix keeps after the cut to Sham's shape"
         default: "0"
+      frozen:
+        description: "probe=3 only: 1 = judge every layer/family/alpha on the FROZEN held-out windows, paired, with the Bonferroni band (brief steps 3-7); needs ai-system/supervision/frozen_heldout.json.gz"
+        default: "0"
+      layers:
+        description: "probe=3: comma-separated 0-based Sham layers to test (empty = the default deep span of five)"
+        default: ""
+      dlayers:
+        description: "probe=3: comma-separated 0-based donor layers matching `layers` (empty = relative depth)"
+        default: ""
+      alphas:
+        description: "probe=3 frozen: comma-separated blend alphas"
+        default: "0.02,0.05"
+      frozen_windows:
+        description: "probe=3 frozen: how many of the 2,048 frozen windows to use (512 = 131k tokens)"
+        default: "512"
       wiring:
         description: "probe=3 only: dense = the ridge maps (default); perm = wiring (each Sham dimension wired to one donor dimension by Hungarian assignment, scale and sign only)"
         default: "dense"
@@ -52,6 +67,11 @@ jobs:
           PROBE: ${{ inputs.probe }}
           GRAFT: ${{ inputs.graft }}
           WIRING: ${{ inputs.wiring }}
+          FROZEN: ${{ inputs.frozen }}
+          LAYERS: ${{ inputs.layers }}
+          DLAYERS: ${{ inputs.dlayers }}
+          ALPHAS: ${{ inputs.alphas }}
+          FROZEN_WINDOWS: ${{ inputs.frozen_windows }}
           REPAIR_STEPS: ${{ inputs.repair_steps }}
           PYTHONPATH: ai-system/colab/sham_small
         run: |
