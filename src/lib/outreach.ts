@@ -149,3 +149,85 @@ export async function optOut(db: Db, email: string): Promise<void> {
   await ensureOutreachTables(db);
   await db.exec(`UPDATE outreach_contacts SET opted_out = true WHERE email = $1`, cleanEmail(email));
 }
+
+// ---------------------------------------------------------------- discovery: the model finds the audience itself
+/**
+ * The owner's decision (2026-11-30): the model must be smart and SEARCH; nobody hands it a list. So the audience is found like a promotion engineer finds it:
+ *  1. the model writes search queries for the kinds of sites, channels, directories and communities that would care about the project;
+ *  2. the pages found are read, and only addresses a site PUBLISHES for being contacted are taken (a contact / about / press / submit page, a mailto, a role address);
+ *  3. the model judges each one's fit and writes why; the source page is kept with every contact, so the owner sees exactly where each address came from;
+ *  4. the result feeds the same plan (buildPlan) the owner approves once, with the same caps, cooldown, opt-out and bounce stop.
+ * What is NOT done: addresses are never guessed or pattern-built (first.last@...), private personal addresses (consumer webmail) are skipped unless the page itself invites
+ * contact there, and nothing is taken from a page that says it does not want solicitations. A person who asks to stop is never written to again.
+ */
+export type SearchHit = { title: string; url: string; snippet: string };
+export type Searcher = (query: string) => Promise<SearchHit[]>;
+export type PageReader = (url: string) => Promise<{ ok: boolean; text: string; url: string }>;
+export type Prospect = Contact & { source: string; why: string };
+
+const CONSUMER_MAIL = /@(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|aol|proton(?:mail)?|pm|mail|yandex|gmx)\./i;
+const NO_SOLICIT = /(no\s+(unsolicited|solicitation|marketing|spam|advertis)|لا\s*(نقبل|نستقبل)\s*(إعلانات|اعلانات|ترويج)|ممنوع\s*(الإعلان|الاعلان|الترويج))/i;
+const MAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+/** The addresses a page publishes, minus consumer webmail (unless the page is clearly a person inviting contact), image-like false hits and pages that refuse solicitation. */
+export function publishedAddresses(text: string, url: string): string[] {
+  const t = String(text || "");
+  if (NO_SOLICIT.test(t)) return [];
+  const found = (t.match(MAIL_RE) || []).map(cleanEmail).filter((e) => validEmail(e) && !/\.(png|jpe?g|gif|svg|webp)$/.test(e) && !/(example|sentry|wixpress|domain)\./.test(e));
+  const host = (() => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+  const own = found.filter((e) => host && e.endsWith("@" + host) || /^(info|contact|hello|support|press|media|editor|editors|submit|partners|team|admin|business|marketing|advertise|ads)@/.test(e));
+  const picked = own.length ? own : found.filter((e) => !CONSUMER_MAIL.test(e));
+  return [...new Set(picked)].slice(0, 3);
+}
+
+export function queriesPrompt(brief: Brief): { system: string; user: string } {
+  return {
+    system: 'You plan web searches that find sites, directories, newsletters, channels and communities whose audience would genuinely care about a project, and that publish a way to contact them. Answer with JSON only: {"queries": ["...", ...]} (6 to 10 queries, a mix of Arabic and English, each aimed at a different kind of place).',
+    user: `Project: ${brief.project}\nWhat it is: ${brief.pitch}\nAudience wanted: ${brief.audience}`,
+  };
+}
+export function fitPrompt(brief: Brief, page: { url: string; text: string }): { system: string; user: string } {
+  return {
+    system: 'You judge whether a web page belongs to someone who would care about a project and who invites contact from outside. Answer with JSON only: {"fit": 0-10, "why": "<one line>", "tags": ["interest", ...]}. A page that has nothing to do with the project, or that looks like a private person\'s personal page, scores below 4.',
+    user: `Project: ${brief.project} — ${brief.pitch}\nAudience wanted: ${brief.audience}\n\nPage ${page.url}:\n${page.text.slice(0, 2500)}`,
+  };
+}
+const jsonOf = (raw: string | null | undefined): Record<string, unknown> | null => { const m = String(raw || "").match(/\{[\s\S]*\}/); if (!m) return null; try { return JSON.parse(m[0]) as Record<string, unknown>; } catch { return null; } };
+
+/** Finds prospects from the open web. `want` caps how many are returned; `maxPages` caps how many pages are read (the cost of a run). */
+export async function discoverProspects(brief: Brief, deps: { search: Searcher; read: PageReader; ask: Chooser }, opts: { want?: number; maxPages?: number; minFit?: number; skip?: Set<string> } = {}): Promise<Prospect[]> {
+  const want = Math.max(1, Math.min(OUTREACH_LIMITS.maxPlan, opts.want ?? brief.count));
+  const maxPages = opts.maxPages ?? 40;
+  const minFit = opts.minFit ?? 6;
+  const q = queriesPrompt(brief);
+  const queries = ((jsonOf(await deps.ask(q.system, q.user).catch(() => null))?.queries as unknown[]) || []).map((x) => String(x).slice(0, 120)).filter(Boolean).slice(0, 10);
+  const seenUrl = new Set<string>();
+  const seenMail = new Set<string>(opts.skip || []);
+  const out: Prospect[] = [];
+  let pages = 0;
+  for (const query of queries) {
+    const hits = await deps.search(query).catch(() => [] as SearchHit[]);
+    for (const h of hits.slice(0, 8)) {
+      if (out.length >= want || pages >= maxPages) return out;
+      const u = String(h.url || "");
+      if (!/^https?:\/\//.test(u) || seenUrl.has(u)) continue;
+      seenUrl.add(u);
+      pages++;
+      const page = await deps.read(u).catch(() => null);
+      if (!page?.ok) continue;
+      const mails = publishedAddresses(page.text, page.url || u).filter((e) => !seenMail.has(e));
+      if (!mails.length) continue;
+      const f = fitPrompt(brief, { url: u, text: page.text });
+      const verdict = jsonOf(await deps.ask(f.system, f.user).catch(() => null));
+      const fit = Number(verdict?.fit);
+      if (!Number.isFinite(fit) || fit < minFit) continue;
+      const tags = Array.isArray(verdict?.tags) ? (verdict!.tags as unknown[]).map((t) => String(t).slice(0, 30)).slice(0, 8) : [];
+      for (const e of mails) {
+        if (out.length >= want) break;
+        seenMail.add(e);
+        out.push({ email: e, name: String(h.title || "").slice(0, 80), tags, optedOut: false, bounced: false, lastContactedAt: null, source: u, why: String(verdict?.why || "").slice(0, 160) });
+      }
+    }
+  }
+  return out;
+}
