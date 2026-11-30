@@ -15,7 +15,7 @@ on:
         description: "probe=3 only: steps of the masked repair training after the decomposition (0 = measure the decomposition alone)"
         default: "150"
       probe:
-        description: "1 = the decomposition probe on static token rows; 2 = on hidden states inside the same text (word ends, same relative depth, fitted on some documents and scored on others); 0 = the transplant trial"
+        description: "1 = the decomposition probe on static token rows; 2 = on hidden states inside the same text (word ends, same relative depth, fitted on some documents and scored on others); 0 = the transplant trial; 4 = the donor scout; 5 = the energy each donor matrix keeps after the cut to Sham's shape"
         default: "0"
       wiring:
         description: "probe=3 only: dense = the ridge maps (default); perm = wiring (each Sham dimension wired to one donor dimension by Hungarian assignment, scale and sign only)"
@@ -56,4 +56,4 @@ jobs:
           PYTHONPATH: ai-system/colab/sham_small
         run: |
           python ai-system/supervision/sham_decompose_probe.py
-          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; elif [ "$PROBE" = "2" ]; then python ai-system/supervision/sham_decompose_probe.py --contextual $DONORS; elif [ "$PROBE" = "3" ]; then python ai-system/supervision/sham_decompose_layer.py; python ai-system/supervision/sham_decompose_layer.py $DONORS; elif [ "$PROBE" = "4" ]; then python ai-system/supervision/sham_donor_scout.py; python ai-system/supervision/sham_donor_scout.py $DONORS; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
+          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; elif [ "$PROBE" = "2" ]; then python ai-system/supervision/sham_decompose_probe.py --contextual $DONORS; elif [ "$PROBE" = "3" ]; then python ai-system/supervision/sham_decompose_layer.py; python ai-system/supervision/sham_decompose_layer.py $DONORS; elif [ "$PROBE" = "4" ]; then python ai-system/supervision/sham_donor_scout.py; python ai-system/supervision/sham_donor_scout.py $DONORS; elif [ "$PROBE" = "5" ]; then python ai-system/supervision/sham_donor_energy.py $DONORS; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
