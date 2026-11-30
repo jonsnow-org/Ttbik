@@ -3,17 +3,22 @@ jest.mock("@/lib/shamExec", () => ({
   shamSavePending: async () => "pend1",
   shamSaveRun: async () => undefined,
 }));
-jest.mock("@/lib/shamThreads", () => ({ saveChatTurn: jest.fn(async () => undefined) }));
+jest.mock("@/lib/shamThreads", () => ({ saveChatTurn: jest.fn(async () => undefined), loadChatMemory: jest.fn(async () => null) }));
+jest.mock("@/lib/shamAgent", () => ({ shamAgentRun: jest.fn(), shamToolCtx: jest.fn(async () => ({})), shamToolDefs: () => [] }));
+jest.mock("@/lib/shamV1Reply", () => ({ shamV1Reply: jest.fn() }));
 jest.mock("@/lib/shamAdminNotice", () => ({ shamAdminNotice: jest.fn(async () => undefined) }));
 jest.mock("@/lib/shamContinuation", () => ({ postShamContinuation: jest.fn(async () => ({ ok: true })) }));
 
-import { shamDeliver, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
+import { shamDeliver, shamMiniAppRun, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
+import { shamV1Reply } from "@/lib/shamV1Reply";
 import { saveChatTurn } from "@/lib/shamThreads";
 
 const rows: Array<[string, string, string]> = [];
 const statuses: Array<[string, string]> = [];
 setShamRunHost({
-  task: { event: async (r, k, t) => { rows.push([r, k, t]); }, status: async (r, s) => { statuses.push([r, s]); } },
+  task: { event: async (r, k, t) => { rows.push([r, k, t]); }, status: async (r, s) => { statuses.push([r, s]); }, touch: async () => undefined, isActive: async () => true },
+  isOwner: () => true,
+  mediaAsked: () => false,
   continuation: async () => ({ url: "https://x/api/sham/continue", body: "{}" }),
 });
 
@@ -28,6 +33,7 @@ function surface() {
     deliverReply: async (r) => { calls.push(`reply:${r?.type}:${(r as { text?: string } | null)?.text ?? ""}`); return true; },
     deliverWords: async (t) => { calls.push(`words:${t}`); },
     snapshot: () => ({}),
+    sendFile: async () => undefined,
   };
   return { s, calls };
 }
@@ -80,5 +86,27 @@ describe("Sham's run decides; the surface only shows", () => {
     const { s, calls } = surface();
     expect(await shamDeliver(s, 7, { kind: "more", messages: [], ...base }, "q", "b", 0, "run1")).toBe(true);
     expect(calls).toEqual(["background"]);
+  });
+});
+
+describe("the Mini App run is Sham's code, written to task rows", () => {
+  beforeEach(() => { process.env.MODELSCOPE_API_TOKEN = "x"; });
+  it("Sham 1: its own words go to the task rows, the turn is remembered", async () => {
+    (shamV1Reply as jest.Mock).mockResolvedValue({ text: "مرحبا بك", said: true });
+    const { s } = surface();
+    await shamMiniAppRun(s, 7, "مرحبا", "b", "run9", "v1", {});
+    expect(rows.filter((r) => r[0] === "run9").map((r) => r[1])).toEqual(expect.arrayContaining(["text", "done"]));
+    expect(rows).toContainEqual(["run9", "text", "مرحبا بك"]);
+    expect(statuses).toContainEqual(["run9", "done"]);
+    expect(saveChatTurn).toHaveBeenCalledWith(7, "مرحبا", "مرحبا بك");
+  });
+  it("a failure says at which stage it stopped", async () => {
+    (shamV1Reply as jest.Mock).mockRejectedValue(new Error("boom"));
+    const { s } = surface();
+    await shamMiniAppRun(s, 7, "q", "b", "run10", "v1", {});
+    const failed = rows.find((r) => r[0] === "run10" && r[1] === "failed")!;
+    expect(failed[2]).toContain("generate with Sham 1");
+    expect(failed[2]).toContain("boom");
+    expect(statuses).toContainEqual(["run10", "failed"]);
   });
 });

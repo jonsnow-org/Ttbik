@@ -6,6 +6,10 @@ import { saveChatTurn } from "@/lib/shamThreads";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamVisibleOutput } from "@/lib/shamOutput";
+import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
+import { shamReplyTokens, shamStudioEnabled } from "@/lib/shamStudio";
+import { loadChatMemory } from "@/lib/shamThreads";
+import { shamV1Reply } from "@/lib/shamV1Reply";
 
 /**
  * Sham Pro's run, in Sham's own code (docs/MODEL_CODE_BOUNDARY.md, step 2).
@@ -33,11 +37,17 @@ export interface ShamSurface {
   deliverWords(text: string): Promise<void>;
   /** what the next leg needs to carry on showing in the same place */
   snapshot(): { card?: ShamRun["card"]; live?: ShamRun["live"] };
+  /** a file made on the model's own computer goes to the user */
+  sendFile(name: string, bytes: Buffer, caption?: string): Promise<void>;
 }
 
 /** Platform services a run needs (the task rows of the Mini App, the signed hand-over to the next leg). Implemented once, in shamHost.ts. */
 export interface ShamRunHost {
-  task: { event(runId: string, kind: string, text: string): Promise<void>; status(runId: string, status: string, steps?: number): Promise<void> };
+  task: { event(runId: string, kind: string, text: string): Promise<void>; status(runId: string, status: string, steps?: number): Promise<void>; touch(runId: string): Promise<void>; isActive(runId: string): Promise<boolean> };
+  /** the chat belongs to the platform owner (decided by the platform's own auth, never by Sham) */
+  isOwner(chatId: number): boolean;
+  /** the cheap «is this a picture / video request?» check the platform owns */
+  mediaAsked(text: string): boolean;
   /** the signed address of the next leg for this task, or why there is none */
   continuation(botId: string, who: string, chain: string): Promise<{ url: string; body: string } | { error: string }>;
 }
@@ -144,4 +154,54 @@ export async function shamDeliver(s: ShamSurface, chatId: number, r: ShamAgentRe
   await s.deliverWords(out);
   await saveChatTurn(chatId, request, out);
   return true;
+}
+
+/** Runs the selected Sham model for a Mini App task and writes everything to its task rows (the Mini App reads those). Shows nothing in Telegram except files. */
+export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: string, botId: string, runId: string, variant: "v1" | "v2", mode: Record<string, unknown>): Promise<void> {
+  const P = await host();
+  let stage = "startup";
+  const heartbeat = setInterval(() => { void P.task.touch(runId).catch(() => null); }, 15000);
+  try {
+    await shamVariant.run(variant, () => shamModeCtx.run(mode as never, async () => {
+      try {
+        stage = "check model availability";
+        await ev(runId, "info", `تهيئة ${variant === "v2" ? "شام برو" : "شام"} المستقل...`);
+        if (!shamStudioEnabled()) throw new Error("Sham Studio is not configured (MODELSCOPE_API_TOKEN is missing).");
+        stage = "load tools and account";
+        const ctx = await shamToolCtx(chatId, botId);
+        ctx.sendFile = (name, bytes, caption) => s.sendFile(name, bytes, caption);
+        stage = "load model-specific conversation";
+        await ev(runId, "info", "جاري تحميل سياق المحادثة الخاص بالنموذج...");
+        const mem = await loadChatMemory(chatId, text);
+        const onEvent = (k: "tool" | "info" | "text" | "screen", t: string) => { void ev(runId, k, t); };
+        let streamed = false;
+        const onDelta = (t: string) => { streamed = true; void ev(runId, "text", t); };
+        const onReplace = (t: string) => { streamed = true; void ev(runId, "replace", t); };
+        if (variant === "v1") {
+          // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
+          stage = "generate with Sham 1 (direct path)";
+          await ev(runId, "info", "جاري التوليد عبر استوديو شام فقط.");
+          const one = await shamV1Reply(text, mem, P.isOwner(chatId), 52000, (t) => { void ev(runId, "info", `شام 1 — ${t}`); });
+          if (!(await P.task.isActive(runId))) return;
+          await ev(runId, "text", one.text);
+          await ev(runId, "done", "");
+          await st(runId, "done", 1);
+          if (one.said) await saveChatTurn(chatId, text, one.text);
+          return;
+        }
+        stage = "generate with selected Sham variant";
+        await ev(runId, "info", `جاري التوليد عبر ${variant === "v2" ? "استوديو شام برو" : "استوديو شام"} فقط.`);
+        const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 170000 : 50000, askMs: variant === "v2" ? 150000 : 44000, maxNew: Math.min(shamReplyTokens(), variant === "v2" ? 768 : 160), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await P.task.isActive(runId)) });
+        if (!(await P.task.isActive(runId))) return;
+        stage = "deliver model result";
+        await shamDeliver(s, chatId, r, text, botId, 0, runId, streamed, mem?.history);
+      } catch (e) {
+        const detail = String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 240);
+        await ev(runId, "failed", `${variant === "v2" ? "شام برو" : "شام"} — ${stage}: ${detail}`);
+        await st(runId, "failed", 0);
+      }
+    }));
+  } finally {
+    clearInterval(heartbeat);
+  }
 }

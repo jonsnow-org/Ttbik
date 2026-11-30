@@ -9,7 +9,7 @@ import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload
 import { formatBroadcastText } from "@/lib/utils";
 import { NOVA_LEGACY_BACKEND_PAUSED, NOVA_LEGACY_PAUSED_TEXT } from "@/lib/novaPause";
 import { detectMediaIntent } from "@/lib/coderMediaFast";
-import { shamDeliver, shamKickNextLeg, shamQueueNote, type ShamSurface } from "@/lib/shamRun";
+import { shamDeliver, shamKickNextLeg, shamMiniAppRun, shamQueueNote, type ShamSurface } from "@/lib/shamRun";
 import { requiresProgressCard } from "@/lib/modes";
 import { shamGenerate, shamGenerateAny, shamChatAuto, shamChatMemory, shamGenerateMedia, shamGenerateTldm, shamStudioEnabled, shamThink, shamThinkPatient, shamReplyTokens, shamThinkUnavailable, shamJobResult, shamStatusText, shamPendingText, shamTldmCtx, shamTldmSession, type ShamReply } from "@/lib/shamStudio";
 import { modelMemoryKey, type loadMemory } from "@/lib/shamMemory";
@@ -969,6 +969,7 @@ function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card
       else { await cardDrop(bot, chatId, c); await sendShamReply(bot, chatId, { type: "text", text: out }); }
     },
     snapshot: () => { const c = card(); return { card: c?.msgId ? cardSnapshot(c) : undefined, live: o.typist?.state() }; },
+    sendFile: async (name, bytes, caption) => { await bot.api.sendDocument(chatId, new InputFile(bytes, name), caption ? { caption } : {}); },
   };
 }
 
@@ -1239,54 +1240,9 @@ export async function startShamDurableTask(bot: TelegramBot, chatId: number, tex
   return true;
 }
 
-/** Run the selected Sham model for a Mini App task; do not send this request to Nova. */
+/** Run the selected Sham model for a Mini App task; do not send this request to Nova. The run itself is Sham's (shamRun.ts); Telegram only receives files. */
 export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text: string, botId: string, runId: string, variant: "v1" | "v2", mode: Record<string, unknown>): Promise<void> {
-  let stage = "startup";
-  const heartbeat = setInterval(() => { void taskTouch(runId).catch(() => null); }, 15000);
-  try {
-    await shamVariant.run(variant, () => shamModeCtx.run(mode as never, async () => {
-      try {
-        stage = "check model availability";
-        await taskEvent(runId, "info", `تهيئة ${variant === "v2" ? "شام برو" : "شام"} المستقل...`).catch(() => null);
-        if (!shamStudioEnabled()) throw new Error("Sham Studio is not configured (MODELSCOPE_API_TOKEN is missing).");
-        stage = "load tools and account";
-        const ctx = await shamToolCtx(chatId, botId);
-        ctx.sendFile = async (name, bytes, caption) => { await bot.api.sendDocument(chatId, new InputFile(bytes, name), caption ? { caption } : {}); };
-        stage = "load model-specific conversation";
-        await taskEvent(runId, "info", "جاري تحميل سياق المحادثة الخاص بالنموذج...").catch(() => null);
-        const mem = await loadChatMemory(chatId, text);
-        const onEvent = (k: "tool" | "info" | "text" | "screen", t: string) => { void taskEvent(runId, k, t).catch(() => null); };
-        let streamed = false;
-        const onDelta = (t: string) => { streamed = true; void taskEvent(runId, "text", t).catch(() => null); };
-        const onReplace = (t: string) => { streamed = true; void taskEvent(runId, "replace", t).catch(() => null); };
-        if (variant === "v1") {
-          // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
-          stage = "generate with Sham 1 (direct path)";
-          await taskEvent(runId, "info", "جاري التوليد عبر استوديو شام فقط.").catch(() => null);
-          const one = await shamV1Reply(text, mem, tierFor(chatId) === "owner", 52000, (t) => { void taskEvent(runId, "info", `شام 1 — ${t}`).catch(() => null); });
-          if (!(await taskIsActive(runId))) return;
-          await taskEvent(runId, "text", one.text).catch(() => null);
-          await taskEvent(runId, "done", "").catch(() => null);
-          await taskStatus(runId, "done", 1).catch(() => null);
-          if (one.said) await saveChatTurn(chatId, text, one.text);
-          return;
-        }
-        stage = "generate with selected Sham variant";
-        await taskEvent(runId, "info", `جاري التوليد عبر ${variant === "v2" ? "استوديو شام برو" : "استوديو شام"} فقط.`).catch(() => null);
-        const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 170000 : 50000, askMs: variant === "v2" ? 150000 : 44000, maxNew: Math.min(shamReplyTokens(), variant === "v2" ? 768 : 160), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await taskIsActive(runId)) });
-        if (!(await taskIsActive(runId))) return;
-        stage = "deliver model result";
-        await shamDeliver(telegramSurface(bot, chatId, { card: () => null, appOnly: true }), chatId, r, text, botId, 0, runId, streamed, mem?.history);
-      } catch (e) {
-        const detail = String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 240);
-        const message = `${variant === "v2" ? "شام برو" : "شام"} — ${stage}: ${detail}`;
-        await taskEvent(runId, "failed", message).catch(() => null);
-        await taskStatus(runId, "failed", 0).catch(() => null);
-      }
-    }));
-  } finally {
-    clearInterval(heartbeat);
-  }
+  return shamMiniAppRun(telegramSurface(bot, chatId, { card: () => null, appOnly: true }), chatId, text, botId, runId, variant, mode);
 }
 // true = handled. false = this Studio has no `think` yet: the caller uses the older path (no dead "older version" reply to the user).
 // The webhook has 60 s (maxDuration): think waits up to ~28 s on the Studio, then job_result is polled with short calls until ~50 s.

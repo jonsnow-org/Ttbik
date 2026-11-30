@@ -6,6 +6,7 @@ import { bankAdd, bankRecall } from "@/lib/coderBank";
 import { readSandboxFile, runSandboxTool, SANDBOX_TOOLS } from "@/lib/coderSandbox";
 import { prismaDb as platformDb, resolveConnections, tierFor, coderChatKey, type Db as PlatformDb } from "@/lib/coderAuth";
 import { checkLimit, addUsage } from "@/lib/coderPlans";
+import { detectMediaIntent } from "@/lib/coderMediaFast";
 import { reapStaleTasks } from "@/lib/coderTasks";
 import { connectedIds, connectorApi, mcpRequest } from "@/lib/coderConnectors";
 import { memoryTool } from "@/lib/coderMemory";
@@ -92,7 +93,11 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
   task: {
     event: async (runId, kind, text) => { const { taskEvent } = await import("@/lib/coderTasks"); await taskEvent(runId, kind as never, text); },
     status: async (runId, status, steps) => { const { taskStatus } = await import("@/lib/coderTasks"); await taskStatus(runId, status as never, steps); },
+    touch: async (runId) => { const { taskTouch } = await import("@/lib/coderTasks"); await taskTouch(runId); },
+    isActive: async (runId) => { const { taskIsActive } = await import("@/lib/coderTasks"); return taskIsActive(runId); },
   },
+  isOwner: (chatId) => tierFor(chatId) === "owner",
+  mediaAsked: (text) => Boolean(detectMediaIntent(text)),
   continuation: async (botId, who, chain) => {
     const { prisma } = await import("@/lib/prisma");
     const row = await prisma.bot.findUnique({ where: { id: botId } }).catch(() => null);
