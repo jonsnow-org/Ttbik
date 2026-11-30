@@ -481,14 +481,14 @@ UNFILLED_SLOT = re.compile(r"@[A-Z]\d")
 NO_STEP_REPLY = "تعذّر عليّ تحديد أمر مناسب لهذا الطلب."
 
 
-def make_feature_writer(body, tok, cfg: dict, heads: dict):
+def make_feature_writer(body, tok, cfg: dict, heads: dict, reader=None):
     """writer(task, hist) -> "$ <command>" or the reply, from the cached-mode heads.
 
     loop_seed* (the agent-loop head, trained on task + terminal history with argument slots) drives the loop when present.
     Without it, the single-command writer head writes one command, and the next step returns its result."""
     import augment as AUG
     from sham_tldm.model import decode_bytes
-    reader = BodyFeatures(body)
+    reader = reader or BodyFeatures(body)          # reader: a small frozen reader (MiniLM) instead of the live body, when the head was trained on its features
     steps = int(cfg.get("diffusion_steps", 10))
     confident = float(cfg.get("confident", 0.0))
     lk = loop_key(heads)
@@ -523,6 +523,86 @@ def make_feature_writer(body, tok, cfg: dict, heads: dict):
     return writer
 
 
+# ---- the small frozen reader (owner 2026-11-30: "we reached 1139 tok/s and lost it"): the head reads with paraphrase-multilingual-MiniLM instead of the live 2 B body -------------
+MINILM_HEAD_FILE = "sham2_minilm_head.pt"
+MINILM_REPO = os.environ.get("SHAM_TLDM_MINILM_REPO", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+_MINILM: dict = {"err": "", "on": False}
+
+
+class _MiniFeatures:
+    """BodyFeatures' interface (d, feats(ids, n)) over MiniLMReader (feats(list_of_id_lists, n)); one id list in, ((1, n, d), pad mask) out."""
+
+    def __init__(self, reader):
+        self.reader = reader
+        self.d = int(reader.d)
+
+    def feats(self, ids: list, n: int):
+        return self.reader.feats([list(ids)], n)
+
+
+def _minilm_dir() -> Path:
+    dest = Path("/mnt/workspace/sham_minilm") if Path("/mnt/workspace").is_dir() else HERE / "minilm"
+    need = ("config.json", "tokenizer.json")
+    if all((dest / f).is_file() for f in need) and any(dest.glob("*.safetensors")):
+        return dest
+    dest.mkdir(parents=True, exist_ok=True)
+    errors = []
+    try:
+        from huggingface_hub import snapshot_download as hf_dl
+        hf_dl(repo_id=MINILM_REPO, local_dir=str(dest), allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "sentencepiece.bpe.model", "special_tokens_map.json"])
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"hf:{type(exc).__name__}:{str(exc)[:100]}")
+        try:
+            from modelscope import snapshot_download as ms_dl
+            got = Path(ms_dl(MINILM_REPO, local_dir=str(dest)))
+            if got != dest:
+                import shutil
+                shutil.copytree(got, dest, dirs_exist_ok=True)
+        except Exception as exc2:  # noqa: BLE001
+            errors.append(f"ms:{type(exc2).__name__}:{str(exc2)[:100]}")
+    if not (all((dest / f).is_file() for f in need) and any(dest.glob("*.safetensors"))):
+        raise RuntimeError("the MiniLM reader could not be fetched (" + " | ".join(errors) + ")")
+    return dest
+
+
+def minilm_head(ckpt_path: Path) -> dict | None:
+    """The head trained on MiniLM features (sham2_minilm_head.pt, next to the main head file), or None. Never raises: the body-reader head keeps serving."""
+    try:
+        cand = Path(ckpt_path).parent / MINILM_HEAD_FILE
+        if not cand.is_file():
+            cand = next(iter(sorted(Path(ckpt_path).parent.rglob(MINILM_HEAD_FILE))), None) or cand
+        if not cand.is_file():
+            _MINILM.update(on=False, err="")
+            return None
+        payload = read_payload(cand)
+        if str(payload.get("reader") or "") != "minilm":
+            raise RuntimeError("sham2_minilm_head.pt is not a MiniLM-reader head")
+        return payload
+    except Exception as exc:  # noqa: BLE001
+        _MINILM.update(on=False, err=f"{type(exc).__name__}: {str(exc)[:160]}")
+        return None
+
+
+def make_minilm_writer(payload: dict):
+    """writer(task, hist) with the head on MiniLM features: reading is ~tens of ms instead of the body's seconds. The ids are MiniLM's own (the head was trained on them)."""
+    from tokenizers import Tokenizer
+    from sham_tldm.minilm_reader import MiniLMReader
+    donor = _minilm_dir()
+    tk = Tokenizer.from_file(str(donor / "tokenizer.json"))
+    reader = _MiniFeatures(MiniLMReader(str(donor), threads=int(os.environ.get("SHAM_TLDM_READER_THREADS", "2"))))
+    cfg = payload.get("cfg") or {}
+    import torch
+    writer = make_feature_writer(None, tk, cfg, payload["heads"], reader=reader)
+    inner = writer
+
+    def run(task, hist):
+        with torch.no_grad():
+            return inner(task, hist)
+    run.hints, run.mode = inner.hints, inner.mode
+    _MINILM.update(on=True, err="")
+    return run
+
+
 def build_chat(body, tok, ckpt_path: Path, confirm=None, memory_root: Path | None = None):
     _on_path()
     from serve_adapter import TLDMChat
@@ -533,7 +613,17 @@ def build_chat(body, tok, ckpt_path: Path, confirm=None, memory_root: Path | Non
     if isinstance(payload.get("heads"), dict):
         # the head was trained on the body WITH the identity LoRA: make sure the live body has it (no-op when startup applied it)
         apply_identity(body, ckpt_path, payload)
-        writer = make_feature_writer(body, tok, cfg, payload["heads"])
+        writer = None
+        mini = minilm_head(ckpt_path)
+        if mini is not None:
+            try:
+                writer = make_minilm_writer(mini)
+                cfg = mini.get("cfg") or cfg
+            except Exception as exc:  # noqa: BLE001
+                _MINILM.update(on=False, err=f"{type(exc).__name__}: {str(exc)[:160]}")       # the body-reader head below keeps serving; the status says why
+                writer = None
+        if writer is None:
+            writer = make_feature_writer(body, tok, cfg, payload["heads"])
     else:
         writer = make_writer(body, tok, cfg, payload["head_and_adapters"])
 
