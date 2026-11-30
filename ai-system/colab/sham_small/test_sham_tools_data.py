@@ -35,7 +35,7 @@ class ToolCoverageTests(unittest.TestCase):
         match = re.search(r"SHAM_SELF_TOOLS[^=]*=\s*new Set\(\[([^\]]+)\]\)", source, re.S)
         self.assertIsNotNone(match, "Sham Pro-only tools must stay explicitly scoped")
         pro_only = set(re.findall(r'"([a-z_]+)"', match.group(1)))
-        self.assertEqual(pro_only, {"self_review", "skill_save", "skill_list", "skill_delete"})
+        self.assertEqual(pro_only, {"self_review", "skill_save", "skill_list", "skill_delete", "outreach"})
         self.assertIn("proSkill || !SHAM_SELF_TOOLS.has(t.function.name)", source)
         self.assertTrue(pro_only.isdisjoint(TOOL_SPECS), "Sham Pro-only tools must not leak into Sham v1 training")
 
