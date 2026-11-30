@@ -821,6 +821,14 @@
       "reads": ["sham-merged-checkpoint"],
       "writes": []
     },
+    "sham_frozen_heldout": {
+      "file": ".github/workflows/sham-frozen-heldout.yml",
+      "title": "المقياس المحجوز المجمّد لقرارات الزرع (قراءة فقط): بناء ملف ثابت من 2048 نافذة مرة واحدة، وقياس شام 1 عليه والانحراف المزدوج لتغييرات صغيرة",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": ["sham-merged-checkpoint"],
+      "writes": []
+    },
     "chat_probe_read": {
       "file": ".github/workflows/chat-probe-read.yml",
       "title": "قراءة محادثة المالك (قراءة فقط): آخر الردود المحفوظة والمهام وما سجّلته تلجرام عن إرسالات البوت وعنوان الـwebhook، دون حقن أي رسالة",
