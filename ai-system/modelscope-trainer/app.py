@@ -63,6 +63,9 @@ PROFILES = {
     # evolve / LoRA-on-failures is optional (SHAM_TLDM_EVOLVE=1): always mixed with replay, and an adapter is kept only if held-out and previously-correct scores do not regress.
     # The same gate is the commercial self-evolution path for Sham 2: later it will ingest anonymized, verified execution results from all users' sessions (no personal data, not wired yet).
     "tldm":   {},
+    # Sham Pro's MEDIA stage (owner 2026-11-30): the same notebook as Kaggle's sham-v2-media-train, run here on a free cn Studio. Only the new image / audio / motion rows train, the donor body is frozen;
+    # it publishes to the same checkpoint dataset through the same gate (a notebook publishes only if nobody published since it started).
+    "v2media": {},
 }
 
 
@@ -87,6 +90,14 @@ def run_motion(hours: float = 3.0, **_ignored) -> dict:
     motion_job.HOURS = float(hours)
     code = motion_job.main()
     return {"published": code == 0, "hours": float(hours)}
+
+
+def run_v2media(hours: float = 5.0, **_ignored) -> dict:
+    """The "v2media" job: ai-system/colab/sham_small/sham_v2_media_job.py (generated from the Kaggle media-stage notebook) for about `hours`."""
+    sys.path.insert(0, str(SHAM))
+    os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")          # huggingface.co is blocked from the cn Studios; the mirror answers
+    import sham_v2_media_job
+    return sham_v2_media_job.run(hours=float(hours), work=str(WORK / "v2media"))
 
 
 TLDM_REPO = "tldm-writer-runs"
@@ -1024,6 +1035,8 @@ def _resolve_run_fn(cfg: dict):
         return run_codec
     if cfg["job"] == "motion":
         return run_motion
+    if cfg["job"] == "v2media":
+        return run_v2media
     if cfg["job"] == "tldm":
         if nova_gguf_mode(cfg["name"]):
             return run_nova_gguf                               # nova2-gguf*: Nova's head on its own token embeddings (fits a cn 8 GB Studio)
@@ -1547,7 +1560,8 @@ if __name__ == "__main__":
         assert settings({})["name"] == "ms1" and settings({"SHAM_TRAINER_NAME": "MS 2!"})["name"] == "ms-2"
         assert settings({"SHAM_TRAINER_HOURS": "99"})["hours"] == 10.0 and settings({"SHAM_TRAINER_HOURS": "x"})["hours"] == 5.0
         assert settings({"SHAM_TRAINER_JOB": "Images"})["job"] == "images" and settings({"SHAM_TRAINER_JOB": "zzz"})["job"] == "live"
-        assert set(PROFILES) == {"live", "images", "audio", "chat", "tools", "text", "codec", "motion", "tldm"}
+        assert settings({"SHAM_TRAINER_JOB": "v2media"})["job"] == "v2media" and "v2media" not in LIVE_JOBS
+        assert set(PROFILES) == {"live", "images", "audio", "chat", "tools", "text", "codec", "motion", "tldm", "v2media"}
         assert settings({"SHAM_TRAINER_JOB": "tldm"})["job"] == "tldm" and settings({"SHAM_TRAINER_JOB": "tldm"})["hours"] == 10.0
         assert settings({"SHAM_TRAINER_JOB": "tldm", "SHAM_TRAINER_HOURS": "3"})["hours"] == 3.0
         assert tldm_sidecars_ok(), tldm_sidecars()     # repo layout: ai-system/{tldm,terminal,distill}; the Studio deploy copies the same siblings
