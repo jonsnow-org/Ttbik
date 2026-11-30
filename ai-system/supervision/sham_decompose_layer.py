@@ -259,8 +259,8 @@ def graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id) -> int:
     allb = [torch.tensor([pool[order[(b * 4 + i) % len(pool)]] for i in range(4)]) for b in range(2 * nb)]
     fit_b, val_b = allb[:nb], allb[nb:]
     val_fn = lambda m: float(sum(float(m(x, labels=x)[1]) for x in val_b) / len(val_b))     # noqa: E731
-    rounds, k = int(os.environ.get("GRAFT_ROUNDS", "4")), int(os.environ.get("GRAFT_K", "128"))
-    grid = (0.0, 0.1, 0.25, 0.5, 1.0, 2.0)
+    rounds, k = int(os.environ.get("GRAFT_ROUNDS", "4")), int(os.environ.get("GRAFT_K", "64"))
+    grid = tuple(float(v) for v in os.environ.get("GRAFT_GRID", "0,0.0005,0.001,0.002,0.004,0.008,0.016,0.03,0.06").split(","))   # first run 2026-11-30: c = 0.1 already cost +0.1, the useful step is far smaller
     res = {"donor": donor_id, "sham_loss": round(base_loss, 4), "graft": {}}
     for label in ("donor", "control (random features, same row norms)"):
         model = copy.deepcopy(base)
