@@ -734,7 +734,7 @@ class EgressProxy(unittest.TestCase):
             self.assertTrue(sock.recv(200).startswith(b"HTTP/1.1 403"))
 
         listener = cb.socketserver.TCPServer(("127.0.0.1", 0), type("Echo", (cb.socketserver.BaseRequestHandler,), {
-            "handle": lambda self: self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi")}))
+            "handle": lambda self: (self.request.recv(200), self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"), __import__("time").sleep(0.5))}))   # answer only after the client's GET and stay open a moment: replying and closing at once raced the proxy's relay (a flaky b'')
         threading = cb.threading
         threading.Thread(target=listener.handle_request, daemon=True).start()
         port = listener.server_address[1]
