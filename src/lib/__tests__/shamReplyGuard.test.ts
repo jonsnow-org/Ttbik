@@ -48,6 +48,13 @@ describe("isTrainingStatusReply / isEchoedPriorReply", () => {
     expect(visibleShamReply(prior, history, "مرحبا كيف حالك")).toEqual({ text: prior, blocked: "" });
     expect(visibleShamReply(prior, history, "ما هي عاصمة فرنسا")).toEqual({ text: STALE_REPLY_USER, blocked: "echo" });
   });
+  it("a rephrased date question gets the same right answer (owner's «كم التاريخ اليوم» after «ماهو تاريخ اليوم»)", () => {
+    const today = "اليوم هو الاثنين 30-11-2026.";
+    const history = [{ q: "ماهو تاريخ اليوم", a: today }];
+    expect(isEchoedPriorReply(today, history, "كم التاريخ اليوم")).toBe(false);
+    expect(isEchoedPriorReply(today, history, "ما هي عاصمة فرنسا")).toBe(true);
+    expect(visibleShamReply(today, history, "كم التاريخ اليوم")).toEqual({ text: today, blocked: "" });
+  });
   it("last-line defense replaces a copied or training-report reply", () => {
     const prior = "أهلاً، أنا بخير. كيف أساعدك؟";
     expect(visibleShamReply(prior, [{ q: "مرحبا كيف حالك", a: prior }])).toEqual({ text: STALE_REPLY_USER, blocked: "echo" });
