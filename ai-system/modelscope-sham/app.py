@@ -374,6 +374,11 @@ def status() -> str:
         msg["memory_mib"] = {"total": mem.get("MemTotal", 0), "available": mem.get("MemAvailable", 0)}
     except Exception:
         pass
+    try:        # which reader the T-LDM head uses now: "minilm" (small frozen reader) or the live body, and why not when MiniLM was not used
+        import sham_tldm_serve as _ts
+        msg["tldm_reader"] = {"minilm": bool(_ts._MINILM.get("on")), "why_not": str(_ts._MINILM.get("err") or "")}
+    except Exception:
+        pass
     w = _worker_status()
     if w:
         msg["worker"] = w
