@@ -215,6 +215,17 @@ export async function POST(req: NextRequest) {
     target = url;
     via = "gate";
   }
+  // The same grammy client the webhook route builds: one typing action to this chat, so a failing Telegram call shows its real error here.
+  let selfSend: unknown = null;
+  try {
+    const { Bot } = await import("grammy");
+    const probeBot = new Bot(bot.token);
+    await probeBot.api.sendChatAction(Number(chat), "typing");
+    selfSend = { ok: true };
+  } catch (e) {
+    const g = e as { name?: string; message?: string; error_code?: unknown; description?: unknown };
+    selfSend = { ok: false, name: g?.name, message: String(g?.message || "").slice(0, 160), code: g?.error_code ?? null, description: String(g?.description ?? "").slice(0, 120) };
+  }
   const posted = await fetch(target, {
     method: "POST",
     headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": bot.webhookSecret },
@@ -225,7 +236,7 @@ export async function POST(req: NextRequest) {
     .catch((e) => ({ http: 0, body: String((e as Error)?.message || e).slice(0, 160) }));
 
   return NextResponse.json(
-    { chat: mask(chat), text, selected, via, target: host(target), webhook: posted, ms: Date.now() - started },
+    { chat: mask(chat), text, selected, selfSend, via, target: host(target), webhook: posted, ms: Date.now() - started },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
