@@ -137,7 +137,7 @@ def main(argv: list[str]) -> int:
         _self_test()
         return 0
     donor_id = args[0]
-    ls_frac, ld_frac = 0.76, 0.76
+    SPAN = 5                                                                        # this many deep layers are decomposed together (one layer alone moved the loss by ~0.001)
     root = Path(__file__).resolve().parent.parent / "colab" / "sham_small"
     sys.path.insert(0, str(root))
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -158,14 +158,19 @@ def main(argv: list[str]) -> int:
     base.train(False)
     tok = ShamTextTokenizer.load(str(tok_json))
     cfg = base.cfg
-    ls = max(1, round(ls_frac * cfg.n_layers) - 1)
+    ls_end = max(SPAN, round(0.76 * cfg.n_layers) - 1)
+    s_idx = list(range(ls_end - SPAN + 1, ls_end + 1))                             # Sham layers (0-based)
     dm = AutoModelForCausalLM.from_pretrained(donor_id, dtype=torch.float32).train(False)
     dcfg = dm.config
-    ld = max(1, round(ld_frac * dcfg.num_hidden_layers))
+    nl_d = dcfg.num_hidden_layers
+    d_idx = []
+    for j in s_idx:                                                                # donor layer at the same relative depth, strictly increasing
+        d = min(nl_d - 1, max(0, round((j + 1) / cfg.n_layers * nl_d)))
+        d_idx.append(d if not d_idx or d > d_idx[-1] else d_idx[-1] + 1)
     nh_d, nkv_d = dcfg.num_attention_heads, dcfg.num_key_value_heads
     hd = cfg.d_model // cfg.n_heads
-    assert dcfg.hidden_size // nh_d == hd, f"head size differs (donor {dcfg.hidden_size // nh_d}, Sham {hd}): this first experiment needs equal head sizes"
-    print(f"Sham layer {ls + 1}/{cfg.n_layers} <- donor layer {ld}/{dcfg.num_hidden_layers} | Sham d {cfg.d_model} heads {cfg.n_heads}/{cfg.n_kv_heads} mlp {cfg.mlp_hidden} | donor d {dcfg.hidden_size} heads {nh_d}/{nkv_d} mlp {dcfg.intermediate_size}", flush=True)
+    assert dcfg.hidden_size // nh_d == hd, f"head size differs (donor {dcfg.hidden_size // nh_d}, Sham {hd}): this experiment needs equal head sizes"
+    print(f"Sham layers {[j + 1 for j in s_idx]} of {cfg.n_layers} <- donor layers {[d + 1 for d in d_idx]} of {nl_d} | Sham d {cfg.d_model} heads {cfg.n_heads}/{cfg.n_kv_heads} mlp {cfg.mlp_hidden} | donor d {dcfg.hidden_size} heads {nh_d}/{nkv_d} mlp {dcfg.intermediate_size}", flush=True)
 
     dtok = AutoTokenizer.from_pretrained(donor_id)
     sham_tok = Tokenizer.from_file(str(tok_json))
@@ -185,16 +190,21 @@ def main(argv: list[str]) -> int:
         e = sham_tok.encode(t)
         return list(e.ids), [b for _, b in e.offsets]
 
+    hook_layers = list(range(s_idx[0] - 1, s_idx[-1] + 1))                         # outputs of these layers: each Sham layer's input and output
+
     def sham_layers(ids):
-        got = []
-        hs = [base.layers[i].register_forward_hook(lambda m, i_, o, got=got: got.append((o[0] if isinstance(o, tuple) else o).detach()[0].float())) for i in (ls - 1, ls)]
+        got = {}
+        hs = [base.layers[i].register_forward_hook(lambda m, i_, o, i=i: got.__setitem__(i, (o[0] if isinstance(o, tuple) else o).detach()[0].float())) for i in hook_layers]
         try:
             with torch.no_grad():
                 base(torch.tensor([ids]))
         finally:
             for h in hs:
                 h.remove()
-        return got
+        out = []
+        for k, j in enumerate(s_idx):
+            out += [got[j - 1], got[j]]
+        return out
 
     def donor_encode(t):
         e = dtok(t, return_offsets_mapping=True, add_special_tokens=False)
@@ -203,38 +213,59 @@ def main(argv: list[str]) -> int:
     def donor_layers(ids):
         with torch.no_grad():
             hs = dm(torch.tensor([ids]), output_hidden_states=True).hidden_states
-        return [hs[ld].detach()[0].float(), hs[ld + 1].detach()[0].float()]
+        out = []
+        for d in d_idx:
+            out += [hs[d].detach()[0].float(), hs[d + 1].detach()[0].float()]
+        return out
 
     pairs = P.contextual_pairs(texts, sham_encode, donor_encode, sham_layers, donor_layers)
-    (D0, S0, doc), (D1, S1, _) = pairs[0], pairs[1]
-    tr, te = P.split_by_doc(doc)
-    Bm = ridge(S0[tr], D0[tr])                                                      # donor state ~ Sham state @ Bm
-    Am = ridge(D1[tr] - D0[tr], S1[tr] - S0[tr])                                    # donor contribution @ Am ~ Sham's own layer contribution
-    r2_in = r2_per_dim((S0[te] - S0[tr].mean(0)) @ Bm + D0[tr].mean(0), D0[te])
-    r2_fn = r2_per_dim(((D1[te] - D0[te]) - (D1[tr] - D0[tr]).mean(0)) @ Am + (S1[tr] - S0[tr]).mean(0), S1[te] - S0[te])
-    print(f"maps on held-out documents: Sham state -> donor state R2 {r2_in:.3f} | donor layer's contribution -> Sham layer's own contribution R2 {r2_fn:.3f}", flush=True)
-
     sd = dm.state_dict()
-    p = f"model.layers.{ld}."
-    donor = {"q": sd[p + "self_attn.q_proj.weight"], "k": sd[p + "self_attn.k_proj.weight"], "v": sd[p + "self_attn.v_proj.weight"], "o": sd[p + "self_attn.o_proj.weight"],
-             "gate": sd[p + "mlp.gate_proj.weight"], "up": sd[p + "mlp.up_proj.weight"], "down": sd[p + "mlp.down_proj.weight"],
-             "gin": sd[p + "input_layernorm.weight"], "gpost": sd[p + "post_attention_layernorm.weight"]}
+    cands: dict = {"mlp": [], "attn": [], "both": []}
+    maps = []
+    for k, (j, d) in enumerate(zip(s_idx, d_idx)):
+        (D0, S0, doc), (D1, S1, _) = pairs[2 * k], pairs[2 * k + 1]
+        tr, te = P.split_by_doc(doc)
+        Bm = ridge(S0[tr], D0[tr])                                                  # donor state ~ Sham state @ Bm
+        Am = ridge(D1[tr] - D0[tr], S1[tr] - S0[tr])                                # donor contribution @ Am ~ Sham's own layer contribution
+        r2_in = r2_per_dim((S0[te] - S0[tr].mean(0)) @ Bm + D0[tr].mean(0), D0[te])
+        r2_fn = r2_per_dim(((D1[te] - D0[te]) - (D1[tr] - D0[tr]).mean(0)) @ Am + (S1[tr] - S0[tr]).mean(0), S1[te] - S0[te])
+        maps.append((round(r2_in, 3), round(r2_fn, 3)))
+        p = f"model.layers.{d}."
+        donor = {"q": sd[p + "self_attn.q_proj.weight"], "k": sd[p + "self_attn.k_proj.weight"], "v": sd[p + "self_attn.v_proj.weight"], "o": sd[p + "self_attn.o_proj.weight"],
+                 "gate": sd[p + "mlp.gate_proj.weight"], "up": sd[p + "mlp.up_proj.weight"], "down": sd[p + "mlp.down_proj.weight"],
+                 "gin": sd[p + "input_layernorm.weight"], "gpost": sd[p + "post_attention_layernorm.weight"]}
+        for which in cands:
+            cand, rep = decompose_layer(base.layers[j], donor, Bm, Am, hd, nh_d, nkv_d, cfg.n_heads, cfg.n_kv_heads, which)
+            cands[which].append(cand)
+    print("per layer pair (Sham state -> donor state R2, donor contribution -> Sham contribution R2):", maps, flush=True)
+
     text = V.heldout_text()
     base_loss = text_loss(base, tok, text, "cpu", windows=16)
     print(f"Sham 1 held-out loss {base_loss:.4f}", flush=True)
-    res = {"donor": donor_id, "sham_layer": ls + 1, "donor_layer": ld, "r2_state_map": round(r2_in, 4), "r2_function_map": round(r2_fn, 4), "sham_loss": round(base_loss, 4), "variants": {}}
+    res = {"donor": donor_id, "sham_layers": [j + 1 for j in s_idx], "donor_layers": [d + 1 for d in d_idx], "maps": maps, "sham_loss": round(base_loss, 4), "variants": {}}
+    # the sensitivity control: how much does the loss rise when these layers' own MLP / attention outputs are removed? Without it a flat result cannot be read.
+    for name, which in (("ablate one layer (middle), MLP + attention", s_idx[len(s_idx) // 2:len(s_idx) // 2 + 1]), (f"ablate all {SPAN} layers, MLP + attention", s_idx)):
+        model = copy.deepcopy(base)
+        with torch.no_grad():
+            for j in which:
+                model.layers[j].mlp.down_proj.weight.zero_()
+                model.layers[j].attention.o_proj.weight.zero_()
+        loss = text_loss(model, tok, text, "cpu", windows=16)
+        res["variants"][name] = {"loss": round(loss, 4)}
+        print(f"  CONTROL {name}: loss {loss:.4f} (+{loss - base_loss:.4f})", flush=True)
+        del model
     for which in ("mlp", "attn", "both"):
-        cand, rep = decompose_layer(base.layers[ls], donor, Bm, Am, hd, nh_d, nkv_d, cfg.n_heads, cfg.n_kv_heads, which)
-        row = {"report": rep}
+        row = {}
         for lam in (0.1, 0.25, 0.5, 1.0):
             model = copy.deepcopy(base)
-            model.layers[ls] = blend(base.layers[ls], cand, lam)
+            for k, j in enumerate(s_idx):
+                model.layers[j] = blend(base.layers[j], cands[which][k], lam)
             loss = text_loss(model, tok, text, "cpu", windows=16)
             row[f"lam {lam}"] = round(loss, 4)
-            print(f"  {which:5s} lam {lam:<4}: loss {loss:.4f} ({'BETTER' if loss < base_loss else 'worse'} by {abs(loss - base_loss):.4f})  {rep}" if lam == 0.1 else f"  {which:5s} lam {lam:<4}: loss {loss:.4f} ({'BETTER' if loss < base_loss else 'worse'} by {abs(loss - base_loss):.4f})", flush=True)
+            print(f"  {which:5s} lam {lam:<4}: loss {loss:.4f} ({'BETTER' if loss < base_loss else 'worse'} by {abs(loss - base_loss):.4f})", flush=True)
             del model
         res["variants"][which] = row
-    best = min((v[k], w, k) for w, v in res["variants"].items() for k in v if k.startswith("lam"))
+    best = min((v[k], w, k) for w, v in res["variants"].items() if w in cands for k in v if k.startswith("lam"))
     res["verdict"] = ("MERGEABLE: " if best[0] < base_loss - 0.005 else "not mergeable at these ratios: ") + f"best {best[1]} {best[2]} loss {best[0]} vs Sham 1 {round(base_loss, 4)}"
     print(res["verdict"], flush=True)
     Path("/tmp/decompose_layer.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
