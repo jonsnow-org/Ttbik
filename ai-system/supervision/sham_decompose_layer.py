@@ -69,7 +69,9 @@ def decompose_layer(sham_layer, donor: dict, Bm: torch.Tensor, Am: torch.Tensor,
     masks: dict = {}                                                                   # parameter name -> 0/1 tensor: the components that came from the donor (the only ones the repair may change)
     with torch.no_grad():
         win = lambda W, g: (W.float() * g.float()[None, :]) @ Bm.T                       # noqa: E731  (out, d_donor) -> (out, d_sham), the donor's norm gain folded in
-        if which in ("attn", "both"):
+        if which in ("attn", "both") and (nh_d // nkv_d) != (nh_s // nkv_s):
+            rep["attn_skipped"] = f"query heads per kv group differ (donor {nh_d // nkv_d}, Sham {nh_s // nkv_s}): only the MLP is decomposed"
+        if which in ("attn", "both") and (nh_d // nkv_d) == (nh_s // nkv_s):
             q = win(_permute_rows(donor["q"], nh_d, hd), donor["gin"])
             k = win(_permute_rows(donor["k"], nkv_d, hd), donor["gin"])
             v = win(donor["v"], donor["gin"])

@@ -29,7 +29,7 @@ def gain(cand: dict, base: dict) -> dict:
     return {k: round(base[k] - cand[k], 4) for k in SKILLS if k in cand and k in base}
 
 
-def pick_diverse(table: list[dict], k: int = 3, min_r2: float = 0.35) -> list[str]:
+def pick_diverse(table: list[dict], k: int = 3, min_r2: float = 0.25) -> list[str]:
     """Greedy: the first pick has the largest total positive gain; each next pick the largest MARGINAL gain per skill over the best already picked. Only candidates with an open licence
     and alignment >= min_r2 qualify."""
     pool = [r for r in table if r.get("open") and r.get("r2_depth", 0) >= min_r2 and any(v > 0 for v in r["gain"].values())]
