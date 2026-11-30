@@ -1328,7 +1328,7 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
         let streamed = false;
         const onDelta = (t: string) => { streamed = true; void taskEvent(runId, "text", t).catch(() => null); };
         const onReplace = (t: string) => { streamed = true; void taskEvent(runId, "replace", t).catch(() => null); };
-        if (variant === "v1" && process.env.SHAM_V1_DIRECT !== "0") {
+        if (variant === "v1") {
           // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
           stage = "generate with Sham 1 (direct path)";
           await taskEvent(runId, "info", "جاري التوليد عبر استوديو شام فقط.").catch(() => null);
@@ -1550,9 +1550,9 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
           }
           // The Studio's own one-step `think` holds a real chat turn (tools run inside it), so the old Sham asks it too: its plain chain
           // answers a tool call with another tool call. A Studio without `think` returns false and the chain below runs as before.
-          traceStage(chatId, `sham-text variant=${shamVariant.getStore()} direct=${process.env.SHAM_V1_DIRECT !== "0"} agentOn=${shamAgentOn()}`);
-          if (shamVariant.getStore() === "v1" && process.env.SHAM_V1_DIRECT !== "0") { await shamV1AndSend(bot, chatId, text, mem); return; }      // Sham 1's rebuilt path (2026-11-29); SHAM_V1_DIRECT=0 brings the old chain back
-          if (process.env.SHAM_THINK !== "0" && (requiresProgressCard(text) || shamVariant.getStore() === "v1") && (await shamThinkAndSend(bot, chatId, text, mem))) return;
+          traceStage(chatId, `sham-text variant=${shamVariant.getStore()} agentOn=${shamAgentOn()}`);
+          if (shamVariant.getStore() === "v1") { await shamV1AndSend(bot, chatId, text, mem); return; }      // Sham 1 answers only through shamV1Reply (proven live 2026-11-30); the old v1 chain below is for Sham Pro / old Studios
+          if (process.env.SHAM_THINK !== "0" && requiresProgressCard(text) && (await shamThinkAndSend(bot, chatId, text, mem))) return;
           const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
           // The Studio sometimes answers with a tool call instead of words. This plain path runs no tools, so a bare call is NOT an
           // answer: it is dropped and the next step asks again (live 2026-11-26: <tool_call>{"name": "computer_search"…} was sent and
