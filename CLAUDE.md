@@ -4,6 +4,9 @@
 > **اقرأ [`docs/START_HERE.md`](./docs/START_HERE.md) أولًا** (محدَّث 2026-11-17): كيف يعمل كل شيء، حالة نوفا وشام والاستوديوهات، **الحوسبة المجانية الجديدة ودفتر GPU وقرار نوفا ([`docs/FREE_COMPUTE.md`](./docs/FREE_COMPUTE.md))**، الأسرار، ما ينتظر المالك، ودروس تعلّمناها. ثم [`docs/WORK_BOARD.md`](./docs/WORK_BOARD.md) (الحالة وقائمة العمل). ثم هذا الملف (أوامر المالك الثابتة).
 > قواعد قصيرة: **أثر ممنوع اللمس** · لا أسرار في المستودع ولا في الرسائل · CPU فقط ومجاني · ردود عربية قصيرة وصادقة ولا «تم» قبل التحقق. · **مرحلة القياس والاختبار أُغلقت (أمر المالك 2026-11-17): نفّذ** · **لا دمج ولا نشر أثناء مهمة نوفا حية** · لا تلمس مركز الحاسوب 16 GB (`nova-inference-server`).
 
+> ## T-LDM: اقرأ [`docs/TLDM_LEDGER.md`](./docs/TLDM_LEDGER.md) قبل أي كلام عنه (أمر المالك 2026-11-30)
+> ما بُني (قارئ Mamba، BitNet، الضاغط، المفكّر الكامن، كاتب الانتشار، الكاتب السريع) وما قيس وما نُشر وما ينقص. **لا تقل إن شيئًا «سقط»**: عُمل عليه كله واختُبر؛ الفجوة في توصيله بالنماذج المخدومة، وهي مكتوبة هناك.
+
 ## ⛔ RED LINE: Sham 1 and its training notebooks come first (owner's standing order, 2026-11-29)
 - **Sham 1 (the model built from scratch) and its Kaggle training notebooks are the top priority.** Every notebook that is stopped, failed, cancelled or blocked by the restarter's circuit breaker is read (`kaggle-kernel-logs`, `kaggle-full-inventory`, `sham-restarter` log), fixed and brought back to the cycle, by name, without being asked.
 - **Never answer «I don't know» about a notebook, a model, a log or a state that can be fetched.** Fetch it (the workflows above print real names; the logs are private), then act. If a tool truly cannot reach it, say exactly which call failed and what you did instead.
