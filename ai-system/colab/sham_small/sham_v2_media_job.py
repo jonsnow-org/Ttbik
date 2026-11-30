@@ -42,7 +42,7 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     from text_tokenizer import ShamTextTokenizer
     tokenizer = ShamTextTokenizer.load(hf_hub_download(DONOR, "tokenizer.json"))
     tokenizer.save(WORK + "/sham_small_tokenizer.json")
-    print(f"مُرمِّز المانح: {tokenizer.vocab_size}")
+    print("مُرمِّز المانح: {}".format(tokenizer.vocab_size))
 
     # ----- notebook cell 11 -----
     from sham_inputs import fetch_dataset, publish_dataset
@@ -133,7 +133,7 @@ def run(hours: float = 5.0, work: str = "") -> dict:
             # num_codes يبقى ثابتاً على القيمة المعمارية الحقيقية (8192) — لا يُغيَّر أبداً، فالنموذج الرئيسي يحجز لها هذا المدى بالضبط.
         )
         image_tokenizer = ImageTokenizer(image_tokenizer_cfg)
-        print(f"عدد رموز كل صورة: {image_tokenizer_cfg.tokens_per_image} (شبكة {image_tokenizer_cfg.latent_grid_size}x{image_tokenizer_cfg.latent_grid_size})")
+        print("عدد رموز كل صورة: {} (شبكة {}x{})".format(image_tokenizer_cfg.tokens_per_image, image_tokenizer_cfg.latent_grid_size, image_tokenizer_cfg.latent_grid_size))
 
         # تحميل الصور الحقيقية إلى مصفوفة واحدة في الذاكرة (مناسب لبضعة آلاف صورة بحجم 64x64)
         image_root = Path(image_manifest).parent
@@ -188,7 +188,7 @@ def run(hours: float = 5.0, work: str = "") -> dict:
 
         audio_tokenizer_cfg = AudioTokenizerConfig()  # الحجم الافتراضي مناسب هنا (num_codes يطابق AUDIO_VOCAB_SIZE أصلاً)
         audio_tokenizer = AudioTokenizer(audio_tokenizer_cfg)
-        print(f"عدد رموز كل مقطع صوتي: {audio_tokenizer_cfg.tokens_per_segment}")
+        print("عدد رموز كل مقطع صوتي: {}".format(audio_tokenizer_cfg.tokens_per_segment))
 
         audio_root = Path(audio_manifest).parent
         mels_list = []
