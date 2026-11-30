@@ -566,7 +566,7 @@ def load_chat(body, tok, token: str | None = None, confirm=None):
         if _LOADED.get("chat") is not None:
             return _LOADED["chat"], ""
         return None, missing_message()
-    key = str(path)
+    key = str(path) + "|" + _minilm_sig(path)            # a MiniLM head published later (a new sibling file) must be picked up without restarting the Studio
     if _LOADED.get("path") == key and _LOADED.get("chat") is not None:
         return _LOADED["chat"], ""
     try:
