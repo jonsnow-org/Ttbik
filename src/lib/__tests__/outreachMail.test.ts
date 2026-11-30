@@ -3,12 +3,12 @@ import * as connectors from "@/lib/coderConnectors";
 
 describe("outreach mail through the owner's Gmail connector", () => {
   it("builds a UTF-8 message with the sender, recipient, an encoded subject and the stop header, with no header injection", () => {
-    const m = buildMime("owner@x.com", "a@y.com\\r\\nBcc: z@y.com", "أدوات مجانية", "مرحبا", { "List-Unsubscribe": "<mailto:stop@x.com>" });
+    const m = buildMime("owner@x.com", "a@y.com\r\nBcc: z@y.com", "أدوات مجانية", "مرحبا", { "List-Unsubscribe": "<mailto:stop@x.com>" });
     expect(m).toContain("From: owner@x.com");
     expect(m).toContain("Subject: =?UTF-8?B?");
     expect(m).toContain("List-Unsubscribe: <mailto:stop@x.com>");
     expect(m).not.toMatch(/^Bcc:/m);
-    expect(m.split("\\r\\n\\r\\n")[1]).toBe(Buffer.from("مرحبا", "utf8").toString("base64"));
+    expect(m.split("\r\n\r\n")[1]).toBe(Buffer.from("مرحبا", "utf8").toString("base64"));
   });
   it("sends through Gmail's send endpoint with the owner's token and reports success", async () => {
     jest.spyOn(connectors, "connectorToken").mockResolvedValue({ access: "tok" });
