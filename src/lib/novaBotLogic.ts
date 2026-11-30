@@ -1371,7 +1371,7 @@ export async function sendCheckedText(bot: TelegramBot, chatId: number, text: st
       try { await bot.api.sendMessage(chatId, piece); sent = true; }
       catch (e) {
         shamNoteFailure(`telegram sendMessage failed (attempt ${attempt + 1}): ${String((e as Error)?.message || e).slice(0, 160)}`);
-        traceStage(chatId, `send-error[${attempt + 1}] ${(e as Error)?.name || "Error"}: ${String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 150)}`);
+        { const g = e as { error_code?: unknown; description?: unknown; method?: unknown; error?: { message?: unknown; code?: unknown } }; traceStage(chatId, `send-error[${attempt + 1}] code=${String(g?.error_code)} desc=${String(g?.description || g?.error?.message || g?.error?.code || "").replace(/\s+/g, " ").slice(0, 40)} stack=${String((e as Error)?.stack || "").split("\n").slice(1, 3).join("|").replace(/\s+/g, " ").slice(0, 60)}`); }
         if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
       }
     }
