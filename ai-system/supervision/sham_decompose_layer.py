@@ -66,9 +66,12 @@ def decompose_layer(sham_layer, donor: dict, Bm: torch.Tensor, Am: torch.Tensor,
     from sham_transplant import _permute_rows
     layer = copy.deepcopy(sham_layer)
     rep = {}
+    masks: dict = {}                                                                   # parameter name -> 0/1 tensor: the components that came from the donor (the only ones the repair may change)
     with torch.no_grad():
         win = lambda W, g: (W.float() * g.float()[None, :]) @ Bm.T                       # noqa: E731  (out, d_donor) -> (out, d_sham), the donor's norm gain folded in
-        if which in ("attn", "both"):
+        if which in ("attn", "both") and (nh_d // nkv_d) != (nh_s // nkv_s):
+            rep["attn_skipped"] = f"query heads per kv group differ (donor {nh_d // nkv_d}, Sham {nh_s // nkv_s}): only the MLP is decomposed"
+        if which in ("attn", "both") and (nh_d // nkv_d) == (nh_s // nkv_s):
             q = win(_permute_rows(donor["q"], nh_d, hd), donor["gin"])
             k = win(_permute_rows(donor["k"], nkv_d, hd), donor["gin"])
             v = win(donor["v"], donor["gin"])
@@ -86,6 +89,13 @@ def decompose_layer(sham_layer, donor: dict, Bm: torch.Tensor, Am: torch.Tensor,
                 a.k_proj.weight[sj * hd:(sj + 1) * hd] = k[di * hd:(di + 1) * hd]
                 a.v_proj.weight[sj * hd:(sj + 1) * hd] = v[di * hd:(di + 1) * hd]
                 a.o_proj.weight[:, sj * grp * hd:(sj + 1) * grp * hd] = s * o[:, di * grp * hd:(di + 1) * grp * hd]
+            for name, W in (("attention.q_proj.weight", a.q_proj.weight), ("attention.k_proj.weight", a.k_proj.weight), ("attention.v_proj.weight", a.v_proj.weight), ("attention.o_proj.weight", a.o_proj.weight)):
+                masks[name] = torch.zeros_like(W)
+            for di, sj in pairs:
+                masks["attention.q_proj.weight"][sj * grp * hd:(sj + 1) * grp * hd] = 1
+                masks["attention.k_proj.weight"][sj * hd:(sj + 1) * hd] = 1
+                masks["attention.v_proj.weight"][sj * hd:(sj + 1) * hd] = 1
+                masks["attention.o_proj.weight"][:, sj * grp * hd:(sj + 1) * grp * hd] = 1
             rep["attn_groups"] = [(int(i), int(j)) for i, j in pairs]
             rep["attn_scale"] = round(s, 3)
         if which in ("mlp", "both"):
@@ -101,10 +111,15 @@ def decompose_layer(sham_layer, donor: dict, Bm: torch.Tensor, Am: torch.Tensor,
             m.gate_proj.weight[sj] = g[di]
             m.up_proj.weight[sj] = u[di]
             m.down_proj.weight[:, sj] = s * dn[:, di]
+            for name, W in (("mlp.gate_proj.weight", m.gate_proj.weight), ("mlp.up_proj.weight", m.up_proj.weight), ("mlp.down_proj.weight", m.down_proj.weight)):
+                masks[name] = torch.zeros_like(W)
+            masks["mlp.gate_proj.weight"][sj] = 1
+            masks["mlp.up_proj.weight"][sj] = 1
+            masks["mlp.down_proj.weight"][:, sj] = 1
             rep["mlp_neurons"] = int(len(pairs))
             rep["mlp_scale"] = round(s, 3)
             rep["mlp_mean_cos"] = round(float(sim[di, sj].mean()), 3)
-    return layer, rep
+    return layer, rep, masks
 
 
 def blend(base_layer, cand_layer, lam: float):
@@ -113,6 +128,84 @@ def blend(base_layer, cand_layer, lam: float):
         for (n, p), (_, c) in zip(out.named_parameters(), cand_layer.named_parameters()):
             p.copy_((1 - lam) * p + lam * c)
     return out
+
+
+def repair(model, masks: dict, batches, eval_fn, steps: int, lr: float, every: int = 25, patience: int = 4, log=print):
+    """The repair stage = a short, simple training. ONLY the masked components (the ones that came from the donor) can change; everything else in Sham 1 stays frozen. The held-out loss
+    (the same measure the merge gate uses) is checked every `every` steps, the best components are kept and the run stops after `patience` checks without gain.
+    -> (best loss, step of the best)."""
+    for p in model.parameters():
+        p.requires_grad_(False)
+    params, held = [], {}
+    for j, layer_masks in masks.items():
+        named = dict(model.layers[j].named_parameters())
+        for name, m in layer_masks.items():
+            p = named[name]
+            p.requires_grad_(True)
+            p.register_hook(lambda g, m=m: g * m)
+            params.append(p)
+            held[(j, name)] = p
+    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0, betas=(0.9, 0.95))
+    best, best_step, bad = eval_fn(model), 0, 0
+    best_state = {k: p.detach().clone() for k, p in held.items()}
+    log(f"   repair start: held-out {best:.4f}, {sum(int(m.sum()) for lm in masks.values() for m in lm.values()):,} trainable weights")
+    model.train(True)
+    for step in range(1, steps + 1):
+        x = batches[(step - 1) % len(batches)]
+        loss = model(x, labels=x)[1]
+        loss.backward()
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        if step % every == 0:
+            model.train(False)
+            cur = eval_fn(model)
+            model.train(True)
+            log(f"   step {step}: train {float(loss):.4f} held-out {cur:.4f}{' (best)' if cur < best else ''}")
+            if cur < best - 1e-4:
+                best, best_step, bad = cur, step, 0
+                best_state = {k: p.detach().clone() for k, p in held.items()}
+            else:
+                bad += 1
+                if bad >= patience:
+                    break
+    with torch.no_grad():
+        for k, p in held.items():
+            p.copy_(best_state[k])
+    model.train(False)
+    return best, best_step
+
+
+def repair_all(model, batches, eval_fn, steps: int, lr: float, every: int = 25, patience: int = 3, log=print):
+    """Stage B: nothing is frozen. After the masked repair, EVERY weight of the model trains for a few steps at a lower rate so the rest of Sham can settle around the new components; the same
+    held-out check every `every` steps keeps the best state. -> (best loss, step of the best)."""
+    for p in model.parameters():
+        p.requires_grad_(True)
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.0, betas=(0.9, 0.95))
+    best, best_step, bad = eval_fn(model), 0, 0
+    best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    log(f"   stage B start: held-out {best:.4f}")
+    model.train(True)
+    for step in range(1, steps + 1):
+        x = batches[(step - 1) % len(batches)]
+        loss = model(x, labels=x)[1]
+        loss.backward()
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        if step % every == 0:
+            model.train(False)
+            cur = eval_fn(model)
+            model.train(True)
+            log(f"   stage B step {step}: train {float(loss):.4f} held-out {cur:.4f}{' (best)' if cur < best else ''}")
+            if cur < best - 1e-4:
+                best, best_step, bad = cur, step, 0
+                best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            else:
+                bad += 1
+                if bad >= patience:
+                    break
+    model.load_state_dict(best_state)
+    model.train(False)
+    return best, best_step
 
 
 def _self_test() -> None:
@@ -128,6 +221,25 @@ def _self_test() -> None:
     Xo[:, 0] *= 1000.0                                                                # an outlier dimension must not break the fit
     Po = ridge(Xo, X @ W)
     assert r2_per_dim((Xo - Xo.mean(0)) @ Po + (X @ W).mean(0), X @ W) > 0.9
+    # the repair changes ONLY the masked weights, and it lowers the loss
+    class Tiny(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.layers = torch.nn.ModuleList([torch.nn.Linear(4, 4, bias=False)])
+
+        def forward(self, x, labels=None):
+            y = self.layers[0](x.float())
+            return y, ((y - labels.float()) ** 2).mean()
+    torch.manual_seed(2)
+    tiny = Tiny()
+    before = tiny.layers[0].weight.detach().clone()
+    mask = torch.zeros(4, 4)
+    mask[:, :2] = 1
+    xs = [torch.randn(8, 4) for _ in range(4)]
+    best, at = repair(tiny, {0: {"weight": mask}}, xs, lambda m: float(sum(m(x, labels=x)[1] for x in xs)), steps=200, lr=0.05, every=10, log=lambda *_: None)
+    after = tiny.layers[0].weight.detach()
+    start = float(sum(((before @ x.T).T - x) .pow(2).mean() for x in xs))
+    assert torch.equal(after[:, 2:], before[:, 2:]) and not torch.equal(after[:, :2], before[:, :2]) and best < start
     print("sham_decompose_layer self-test OK")
 
 
@@ -221,6 +333,7 @@ def main(argv: list[str]) -> int:
     pairs = P.contextual_pairs(texts, sham_encode, donor_encode, sham_layers, donor_layers)
     sd = dm.state_dict()
     cands: dict = {"mlp": [], "attn": [], "both": []}
+    slot_masks: dict = {}
     maps = []
     for k, (j, d) in enumerate(zip(s_idx, d_idx)):
         (D0, S0, doc), (D1, S1, _) = pairs[2 * k], pairs[2 * k + 1]
@@ -235,8 +348,10 @@ def main(argv: list[str]) -> int:
                  "gate": sd[p + "mlp.gate_proj.weight"], "up": sd[p + "mlp.up_proj.weight"], "down": sd[p + "mlp.down_proj.weight"],
                  "gin": sd[p + "input_layernorm.weight"], "gpost": sd[p + "post_attention_layernorm.weight"]}
         for which in cands:
-            cand, rep = decompose_layer(base.layers[j], donor, Bm, Am, hd, nh_d, nkv_d, cfg.n_heads, cfg.n_kv_heads, which)
+            cand, rep, mk = decompose_layer(base.layers[j], donor, Bm, Am, hd, nh_d, nkv_d, cfg.n_heads, cfg.n_kv_heads, which)
             cands[which].append(cand)
+            if which == "both":
+                slot_masks[j] = mk
     print("per layer pair (Sham state -> donor state R2, donor contribution -> Sham contribution R2):", maps, flush=True)
 
     text = V.heldout_text()
@@ -265,6 +380,49 @@ def main(argv: list[str]) -> int:
             print(f"  {which:5s} lam {lam:<4}: loss {loss:.4f} ({'BETTER' if loss < base_loss else 'worse'} by {abs(loss - base_loss):.4f})", flush=True)
             del model
         res["variants"][which] = row
+    steps = int(__import__("os").environ.get("REPAIR_STEPS", "150"))
+    if steps > 0:
+        from sham_transplant_trial import training_windows
+        wins = training_windows(tok, per_lang_docs=int(__import__("os").environ.get("REPAIR_DOCS", "300")))
+        pool = [w for k in ("ar", "en") for w in wins.get(k, [])]
+        g = torch.Generator().manual_seed(0)
+        order = torch.randperm(len(pool), generator=g).tolist()
+        batches = [torch.tensor([pool[order[(b * 4 + i) % len(pool)]] for i in range(4)]) for b in range(max(1, steps))]
+        ev = lambda m: text_loss(m, tok, text, "cpu", windows=8)                      # noqa: E731  (a lighter pass for the checks)
+        lr = float(__import__("os").environ.get("REPAIR_LR", "2e-4"))
+        res["repair"] = {"steps": steps, "lr": lr}
+        for label, source in (("donor", cands["both"]), ("control (Sham's own components, same slots, same training)", [base.layers[j] for j in s_idx])):
+            model = copy.deepcopy(base)
+            for k, j in enumerate(s_idx):
+                model.layers[j] = copy.deepcopy(source[k])
+            print(f"REPAIR {label}", flush=True)
+            before = text_loss(model, tok, text, "cpu", windows=16)
+            bestl, bests = repair(model, slot_masks, batches, ev, steps, lr)
+            alone = text_loss(model, tok, text, "cpu", windows=16)
+            row = {"before_repair": round(before, 4), "after_repair": round(alone, 4), "best_step": bests}
+            stepsB = int(__import__("os").environ.get("REPAIR_STEPS_B", "60"))
+            if stepsB > 0:
+                full = copy.deepcopy(model)
+                bB, atB = repair_all(full, batches[::-1], ev, stepsB, lr / 5)
+                row["after_stage_B"] = round(text_loss(full, tok, text, "cpu", windows=16), 4)
+                row["stage_B_best_step"] = atB
+                model_for_mix = full
+                del full
+            else:
+                model_for_mix = model
+            for lam in (0.25, 0.5, 1.0):
+                mix = copy.deepcopy(base)
+                for k, j in enumerate(s_idx):
+                    mix.layers[j] = blend(base.layers[j], model_for_mix.layers[j], lam)
+                row[f"lam {lam}"] = round(text_loss(mix, tok, text, "cpu", windows=16), 4)
+                del mix
+            res["repair"][label] = row
+            print(f"  {label}: before {before:.4f} -> masked repair {alone:.4f} -> + stage B {row.get('after_stage_B', '-')} (Sham 1 {base_loss:.4f}); mixes (of the final) {[row[k] for k in row if k.startswith('lam')]}", flush=True)
+            del model
+        d, c = res["repair"]["donor"], res["repair"]["control (Sham's own components, same slots, same training)"]
+        res["repair"]["donor_beats_control"] = bool(d["after_repair"] < c["after_repair"] - 0.003)
+        fd, fc = d.get("after_stage_B", d["after_repair"]), c.get("after_stage_B", c["after_repair"])
+        print(f"DONOR beats the control by {c['after_repair'] - d['after_repair']:+.4f} after the masked repair, {fc - fd:+.4f} after stage B (positive = the donor's knowledge helped); donor final vs Sham 1: {fd - base_loss:+.4f}", flush=True)
     best = min((v[k], w, k) for w, v in res["variants"].items() if w in cands for k in v if k.startswith("lam"))
     res["verdict"] = ("MERGEABLE: " if best[0] < base_loss - 0.005 else "not mergeable at these ratios: ") + f"best {best[1]} {best[2]} loss {best[0]} vs Sham 1 {round(base_loss, 4)}"
     print(res["verdict"], flush=True)
