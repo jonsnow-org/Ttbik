@@ -17,6 +17,9 @@ on:
       probe:
         description: "1 = the decomposition probe on static token rows; 2 = on hidden states inside the same text (word ends, same relative depth, fitted on some documents and scored on others); 0 = the transplant trial"
         default: "0"
+      graft:
+        description: "probe=3 only: 1 = the function-preserving graft (closed-form output weights from the functional gradient, boosting rounds, random-feature control) instead of the replacement repair"
+        default: "0"
       repair_lr:
         description: "learning rate of the embedding repair"
         default: "3e-4"
@@ -44,6 +47,7 @@ jobs:
           REPAIR_MIN: ${{ inputs.repair_minutes }}
           REPAIR_LR: ${{ inputs.repair_lr }}
           PROBE: ${{ inputs.probe }}
+          GRAFT: ${{ inputs.graft }}
           REPAIR_STEPS: ${{ inputs.repair_steps }}
           PYTHONPATH: ai-system/colab/sham_small
         run: |

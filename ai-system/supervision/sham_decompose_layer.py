@@ -240,7 +240,60 @@ def _self_test() -> None:
     after = tiny.layers[0].weight.detach()
     start = float(sum(((before @ x.T).T - x) .pow(2).mean() for x in xs))
     assert torch.equal(after[:, 2:], before[:, 2:]) and not torch.equal(after[:, :2], before[:, :2]) and best < start
+    import sham_graft
+    sham_graft._self_test()
     print("sham_decompose_layer self-test OK")
+
+
+def graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id) -> int:
+    """The function-preserving graft (see sham_graft.py): donor neurons as a feature dictionary, closed-form output weights fitted to the functional gradient, boosting rounds accepted only when the
+    validation loss falls; the control is the same procedure with random features. Reports the held-out loss of Sham 1 before and after, for the donor and for the control."""
+    import os
+    import sham_graft as Gf
+    from sham_transplant_trial import training_windows
+    from sham_base_select import text_loss
+    wins = training_windows(tok, per_lang_docs=int(os.environ.get("REPAIR_DOCS", "300")))
+    pool = [w for k in ("ar", "en") for w in wins.get(k, [])]
+    order = torch.randperm(len(pool), generator=torch.Generator().manual_seed(0)).tolist()
+    nb = int(os.environ.get("GRAFT_BATCHES", "8"))
+    allb = [torch.tensor([pool[order[(b * 4 + i) % len(pool)]] for i in range(4)]) for b in range(2 * nb)]
+    fit_b, val_b = allb[:nb], allb[nb:]
+    val_fn = lambda m: float(sum(float(m(x, labels=x)[1]) for x in val_b) / len(val_b))     # noqa: E731
+    rounds, k = int(os.environ.get("GRAFT_ROUNDS", "4")), int(os.environ.get("GRAFT_K", "128"))
+    grid = (0.0, 0.1, 0.25, 0.5, 1.0, 2.0)
+    res = {"donor": donor_id, "sham_loss": round(base_loss, 4), "graft": {}}
+    for label in ("donor", "control (random features, same row norms)"):
+        model = copy.deepcopy(base)
+        cap = Gf.mlp_capture(model, s_idx, fit_b[:2], grads=False)
+        cands = {}
+        for j in s_idx:
+            donor, Bm = graft_in[j]
+            Gd = (donor["gate"].float() * donor["gpost"].float()[None, :]) @ Bm.T
+            Ud = (donor["up"].float() * donor["gpost"].float()[None, :]) @ Bm.T
+            own = model.layers[j].mlp.gate_proj.weight.detach()
+            sc = Gf.match_input_scale(cap[j][0], Gd, own)
+            Gd, Ud = Gd * sc, Ud * sc
+            if label != "donor":
+                g = torch.Generator().manual_seed(j)
+                Gd = torch.randn(Gd.shape, generator=g) * (Gd.norm(dim=1, keepdim=True) / Gd.shape[1] ** 0.5)
+                Ud = torch.randn(Ud.shape, generator=g) * (Ud.norm(dim=1, keepdim=True) / Ud.shape[1] ** 0.5)
+            cands[j] = (Gd, Ud)
+        print(f"GRAFT {label}: {len(cands[s_idx[0]][0])} candidates per layer, {rounds} rounds of k={k}", flush=True)
+        used: dict = {}
+        v0 = val_fn(model)
+        for r in range(rounds):
+            ok, b, a = Gf.boost_round(model, s_idx, cands, fit_b, val_b, val_fn, used, k, grid, log=lambda m: print(m, flush=True))
+            print(f"  round {r + 1}: {'accepted' if ok else 'rejected'}, validation {b:.4f} -> {a:.4f}", flush=True)
+            if not ok:
+                break
+        after = text_loss(model, tok, text, "cpu", windows=16)
+        res["graft"][label] = {"validation_before": round(v0, 4), "validation_after": round(val_fn(model), 4), "heldout_after": round(after, 4)}
+        print(f"  {label}: validation {v0:.4f} -> {val_fn(model):.4f}; held-out {base_loss:.4f} -> {after:.4f}", flush=True)
+        del model
+    d, c = res["graft"]["donor"], res["graft"]["control (random features, same row norms)"]
+    print(f"GRAFT donor held-out vs Sham 1: {d['heldout_after'] - base_loss:+.4f} (negative = better); donor beats the random-feature control by {c['heldout_after'] - d['heldout_after']:+.4f}", flush=True)
+    Path("/tmp/decompose_graft.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -335,6 +388,7 @@ def main(argv: list[str]) -> int:
     cands: dict = {"mlp": [], "attn": [], "both": []}
     slot_masks: dict = {}
     maps = []
+    graft_in: dict = {}
     for k, (j, d) in enumerate(zip(s_idx, d_idx)):
         (D0, S0, doc), (D1, S1, _) = pairs[2 * k], pairs[2 * k + 1]
         tr, te = P.split_by_doc(doc)
@@ -347,6 +401,7 @@ def main(argv: list[str]) -> int:
         donor = {"q": sd[p + "self_attn.q_proj.weight"], "k": sd[p + "self_attn.k_proj.weight"], "v": sd[p + "self_attn.v_proj.weight"], "o": sd[p + "self_attn.o_proj.weight"],
                  "gate": sd[p + "mlp.gate_proj.weight"], "up": sd[p + "mlp.up_proj.weight"], "down": sd[p + "mlp.down_proj.weight"],
                  "gin": sd[p + "input_layernorm.weight"], "gpost": sd[p + "post_attention_layernorm.weight"]}
+        graft_in[j] = (donor, Bm)
         for which in cands:
             cand, rep, mk = decompose_layer(base.layers[j], donor, Bm, Am, hd, nh_d, nkv_d, cfg.n_heads, cfg.n_kv_heads, which)
             cands[which].append(cand)
@@ -357,6 +412,8 @@ def main(argv: list[str]) -> int:
     text = V.heldout_text()
     base_loss = text_loss(base, tok, text, "cpu", windows=16)
     print(f"Sham 1 held-out loss {base_loss:.4f}", flush=True)
+    if __import__("os").environ.get("GRAFT") == "1":
+        return graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id)
     res = {"donor": donor_id, "sham_layers": [j + 1 for j in s_idx], "donor_layers": [d + 1 for d in d_idx], "maps": maps, "sham_loss": round(base_loss, 4), "variants": {}}
     # the sensitivity control: how much does the loss rise when these layers' own MLP / attention outputs are removed? Without it a flat result cannot be read.
     for name, which in (("ablate one layer (middle), MLP + attention", s_idx[len(s_idx) // 2:len(s_idx) // 2 + 1]), (f"ablate all {SPAN} layers, MLP + attention", s_idx)):
