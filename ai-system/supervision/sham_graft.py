@@ -136,6 +136,39 @@ def boost_round(model, layers, cands: dict, fit_batches, val_batches, val_fn, us
     return True, before, best
 
 
+def install_plan(model, layers, cands: dict, fit_batches, val_batches, k: int, c: float):
+    """Pick k donor features and k slots per layer (as boost_round does), install them at step c, and return (masks for the trainable parts, a diagnostic).
+    The diagnostic is the held-out EXPLAINED FRACTION of the functional gradient by the chosen features: 1 - ||r - Phi V||^2 / ||r||^2 on batches the fit never saw. A dictionary that carries real
+    information explains more of it than random features do, whatever the step size."""
+    cap = mlp_capture(model, layers, fit_batches, grads=True)
+    capv = mlp_capture(model, layers, val_batches, grads=True)
+    masks, diag = {}, {}
+    for j in layers:
+        H, Y, Gd = cap[j]
+        R = -Gd
+        R = R * (float(Y.std()) / (float(R.std()) + 1e-12))
+        Gc, Uc = cands[j]
+        Phi = donor_features(H, Gc, Uc)
+        top = torch.topk(explain_scores(Phi, R), k).indices
+        V = ridge_outputs(Phi[:, top], R)
+        Hv, Yv, Gv = capv[j]
+        Rv = -Gv
+        Rv = Rv * (float(Yv.std()) / (float(Rv.std()) + 1e-12))
+        Pv = donor_features(Hv, Gc[top], Uc[top]) @ V
+        diag[j] = round(1.0 - float(((Rv - Pv) ** 2).sum() / (Rv ** 2).sum()), 5)
+        mlp = model.layers[j].mlp
+        imp = neuron_importance(H, mlp.gate_proj.weight.detach(), mlp.up_proj.weight.detach(), mlp.down_proj.weight.detach())
+        slots = torch.topk(-imp, k).indices
+        scale = float(Y.std()) / max(float((Phi[:, top] @ V).std()), 1e-9)
+        graft_layer(model.layers[j], slots, Gc[top], Uc[top], V, c * scale)
+        mk = {n: torch.zeros_like(getattr(mlp, n.split(".")[1]).weight) for n in ("mlp.gate_proj.weight", "mlp.up_proj.weight", "mlp.down_proj.weight")}
+        mk["mlp.gate_proj.weight"][slots] = 1
+        mk["mlp.up_proj.weight"][slots] = 1
+        mk["mlp.down_proj.weight"][:, slots] = 1
+        masks[j] = mk
+    return masks, diag
+
+
 def _self_test() -> None:
     torch.manual_seed(0)
     n, d, m = 600, 16, 24
