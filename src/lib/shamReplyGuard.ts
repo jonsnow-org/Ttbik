@@ -31,6 +31,24 @@ export function isTrainingStatusReply(text: string): boolean {
 }
 
 /** The new answer is a word-for-word (or near) copy of a previous assistant turn in this history. */
+/** The words that carry a question, without the question words and the article: «ماهو تاريخ اليوم» and «كم التاريخ اليوم» are the same question. */
+const QUESTION_FILLER = new Set(["ما", "ماذا", "ماهو", "ماهي", "هو", "هي", "كم", "كيف", "هل", "من", "في", "على", "عن", "لي", "لو", "سمحت", "يا", "اخبرني", "اعطني", "قل", "لنا", "الان", "هذا", "هذه"]);
+export function questionWords(q: string): string[] {
+  return String(q || "")
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((w) => w.replace(/^(?:ال|لل|و)(?=.{2,})/, ""))
+    .filter((w) => w && !QUESTION_FILLER.has(w));
+}
+export function sameQuestion(a: string, b: string): boolean {
+  const x = new Set(questionWords(a)), y = new Set(questionWords(b));
+  if (!x.size || !y.size) return false;
+  let common = 0;
+  x.forEach((w) => { if (y.has(w)) common++; });
+  return common / Math.max(x.size, y.size) >= 0.6;
+}
+
 export function isEchoedPriorReply(reply: string, history: Array<{ q?: string; a?: string }> | undefined, question?: string): boolean {
   const text = String(reply || "").trim();
   if (!text || !history?.length) return false;
@@ -39,7 +57,7 @@ export function isEchoedPriorReply(reply: string, history: Array<{ q?: string; a
   const asked = String(question || "").trim();
   return history.some((turn) => {
     if (typeof turn.a !== "string" || !turn.a.trim() || !nearSameReply(turn.a, text)) return false;
-    return !(asked && typeof turn.q === "string" && turn.q.trim() && nearSameReply(turn.q, asked));
+    return !(asked && typeof turn.q === "string" && turn.q.trim() && (nearSameReply(turn.q, asked) || sameQuestion(turn.q, asked)));
   });
 }
 
