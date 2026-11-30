@@ -23,6 +23,8 @@ export type Target = {
   chatId: string; botId: string; title: string; username: string; type: string; status: MemberStatus; addedBy: string;
   allowLinks: boolean; enabled: boolean; cadenceH: number; maxPerDay: number; quietFrom: number; quietTo: number;
   lastPostAt: string | null; nextAt: string | null; note: string;
+  /** the group's own description (for the strategist; refreshed by verifyTarget) */
+  about?: string;
 };
 export type LogStatus = "sent" | "skip" | "fail" | "info";
 export type PromoLog = { at: string; chatId: string; projectId: number | null; status: LogStatus; text: string; note: string; composer: string; hash: string };
@@ -231,6 +233,7 @@ export async function verifyTarget(api: RawApi, t: Target, botUserId: number): P
   try {
     const chat = (await api.raw.getChat({ chat_id: Number(t.chatId) || t.chatId })) as any;
     n.title = String(chat?.title || n.title || "").slice(0, 120); n.username = String(chat?.username || n.username || ""); n.type = String(chat?.type || n.type);
+    n.about = String(chat?.description || n.about || "").slice(0, 400);
     if (forbidsLinks(String(chat?.description || ""))) { n.allowLinks = false; n.enabled = false; n.note = "the group's description forbids links/ads"; return { ok: false, note: n.note, t: n }; }
     const m = (await api.raw.getChatMember({ chat_id: Number(t.chatId) || t.chatId, user_id: botUserId })) as any;
     n.status = statusOf(m?.status);
@@ -325,6 +328,8 @@ export async function composeFor(p: Project, t: Target, logs: PromoLog[], compos
 // ---------------------------------------------------------------- the tick
 export type TickDeps = {
   store?: Store; now?: Date; on?: () => Promise<boolean>; compose?: Compose | null; random?: () => number;
+  /** the model that decides what to promote where (default: Nova's strategist when `compose` is not overridden; null = off, the plain rotation) */
+  strategist?: import("@/lib/promoStrategy").Strategist | null;
   apiFor?: (botId: string) => Promise<{ api: RawApi; botUserId: number } | null>;
 };
 export type TickResult = { result: "off" | "backoff" | "gap" | "cap" | "idle" | "sent" | "skipped" | "failed"; chatId?: string; projectId?: number; note?: string };
@@ -356,20 +361,44 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     const sent = sentRows(logs);
     if (sent[0] && now.getTime() - Date.parse(sent[0].at) < LIMITS.globalGapMin * 60000) return { result: "gap" };
     if (sent.filter((l) => now.getTime() - Date.parse(l.at) < 86400_000).length >= LIMITS.globalDailyCap) return { result: "cap" };
-    const projects = await store.projects();
+    const registered = await store.projects();
+    const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (await import("@/lib/promoStrategy")).novaStrategist : null;
+    const portfolio = strat ? [...registered.filter((p) => p.enabled), ...(await import("@/lib/promoStrategy")).toolProjects()] : registered;
+    const projects = portfolio;
     for (const t of dueTargets(await store.targets(), logs, now)) {
-      const p = pickProject(projects, t.chatId, logs, now);
+      let p = strat ? (portfolio[0] || null) : pickProject(projects, t.chatId, logs, now);
       if (!p) continue;
       const a = await (deps.apiFor || defaultApiFor)(t.botId).catch(() => null);
       if (!a) continue;
       const v = await verifyTarget(a.api, t, a.botUserId);
       if (!v.ok) {
         await store.putTarget(v.t);
-        await log({ chatId: t.chatId, projectId: p.id, status: "skip", text: "", note: v.note, composer: "", hash: "" });
+        await log({ chatId: t.chatId, projectId: strat ? null : p.id, status: "skip", text: "", note: v.note, composer: "", hash: "" });
         if (!v.t.enabled && t.enabled) await notifyOwner(a.api, `⚠️ أُوقف الترويج في «${v.t.title || t.chatId}»: ${v.note}`);
         return { result: "skipped", chatId: t.chatId, note: v.note };
       }
-      const { text, composer } = await composeFor(p, v.t, logs, deps.compose === undefined ? novaCompose : deps.compose, Math.floor(rnd() * 1000));
+      let planned: { text: string; composer: string } | null = null;
+      if (strat) {
+        const here = logs.filter((l) => l.chatId === t.chatId);
+        const plan = await strat({ portfolio, target: v.t, recent: here }).catch(() => null);
+        if (plan) {
+          const chosen = plan.projectId === null ? null : portfolio.find((x) => x.id === plan.projectId) || null;
+          const sentHere = sentRows(here).filter((l) => l.projectId === (chosen?.id ?? null) && now.getTime() - Date.parse(l.at) < LIMITS.dedupDays * 86400_000);
+          if (!chosen) {
+            // no project fits this group: a good skip. The group is looked at again in a few hours.
+            await store.putTarget({ ...v.t, nextAt: new Date(now.getTime() + 4 * 3600_000).toISOString() });
+            await log({ chatId: t.chatId, projectId: null, status: "skip", text: "", note: `strategist: no fit${plan.reason ? ` — ${plan.reason}` : ""}`, composer: "strategist", hash: "" });
+            continue;
+          }
+          if (sentHere.length) { await log({ chatId: t.chatId, projectId: chosen.id, status: "skip", text: "", note: "strategist chose a project already posted here within the window", composer: "strategist", hash: "" }); continue; }
+          const accepted = acceptComposed(plan.text, chosen);
+          const used = new Set(sentRows(here).map((l) => l.hash));
+          if (accepted && !used.has(textHash(accepted))) { p = chosen; planned = { text: accepted, composer: "strategist" }; }
+          else await log({ chatId: t.chatId, projectId: chosen.id, status: "skip", text: "", note: "strategist text failed the checks", composer: "strategist", hash: "" });
+        }
+        if (!planned) { p = pickProject(projects, t.chatId, logs, now); if (!p) continue; }       // the model did not answer (or its post failed the checks): the plain rotation below
+      }
+      const { text, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? novaCompose : deps.compose, Math.floor(rnd() * 1000));
       if (!text) { await log({ chatId: t.chatId, projectId: p.id, status: "skip", text: "", note: "no fresh text left for this group", composer, hash: "" }); continue; }
       try {
         await a.api.raw.sendMessage({ chat_id: Number(t.chatId) || t.chatId, text, link_preview_options: { url: p.link, prefer_small_media: true } });
