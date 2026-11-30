@@ -86,3 +86,19 @@ export const shamHost: ShamHost = {
     },
   },
 };
+
+/** The platform services Sham's run (shamRun.ts) needs: the Mini App's task rows and the signed hand-over to the next leg of a long task. */
+export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
+  task: {
+    event: async (runId, kind, text) => { const { taskEvent } = await import("@/lib/coderTasks"); await taskEvent(runId, kind as never, text); },
+    status: async (runId, status, steps) => { const { taskStatus } = await import("@/lib/coderTasks"); await taskStatus(runId, status as never, steps); },
+  },
+  continuation: async (botId, who, chain) => {
+    const { prisma } = await import("@/lib/prisma");
+    const row = await prisma.bot.findUnique({ where: { id: botId } }).catch(() => null);
+    if (!row) return { error: "bot record unavailable" };
+    if (!row.isActive) return { error: "bot is inactive" };
+    const { selfUrl, signContinue } = await import("@/lib/coderSections");
+    return { url: `${selfUrl()}/api/sham/continue`, body: JSON.stringify({ botId, chatId: who, chain, sig: signContinue(row.webhookSecret || "", botId, who, chain) }) };
+  },
+};

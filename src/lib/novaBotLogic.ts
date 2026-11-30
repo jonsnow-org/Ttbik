@@ -9,7 +9,7 @@ import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload
 import { formatBroadcastText } from "@/lib/utils";
 import { NOVA_LEGACY_BACKEND_PAUSED, NOVA_LEGACY_PAUSED_TEXT } from "@/lib/novaPause";
 import { detectMediaIntent } from "@/lib/coderMediaFast";
-import { shamVisibleOutput } from "@/lib/shamOutput";
+import { shamDeliver, shamKickNextLeg, shamQueueNote, type ShamSurface } from "@/lib/shamRun";
 import { requiresProgressCard } from "@/lib/modes";
 import { shamGenerate, shamGenerateAny, shamChatAuto, shamChatMemory, shamGenerateMedia, shamGenerateTldm, shamStudioEnabled, shamThink, shamThinkPatient, shamReplyTokens, shamThinkUnavailable, shamJobResult, shamStatusText, shamPendingText, shamTldmCtx, shamTldmSession, type ShamReply } from "@/lib/shamStudio";
 import { modelMemoryKey, type loadMemory } from "@/lib/shamMemory";
@@ -22,9 +22,7 @@ import { createShamTypist, finalizeShamEdit, type ShamTypist } from "@/lib/shamL
 import { isTrainingStatusReply, STALE_REPLY_USER, stripToolCallMarkup } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { clearStopped, draftStopped } from "@/lib/liveReply";
-import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamTaskSlot, taskEvent, taskIsActive, taskStart, taskStatus, taskTouch } from "@/lib/coderTasks";
-import { selfUrl, signContinue } from "@/lib/coderSections";
 import { shamLastFailure, shamNoteFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
 import { mediaRouteNeeded as shamMediaProbe } from "@/lib/coderMediaFast";
 setShamMediaProbe(shamMediaProbe);      // the control plane hands Sham the cheap "is this a media request?" pre-check (Sham modules never import Nova's)
@@ -934,104 +932,44 @@ export function shamUnderstand(text: string): (() => Promise<string | null>) | u
 const SHAM_LEGS = 6;                                   // v1 keeps its existing continuation ceiling
 const SHAM_V2_LEGS = 12;                                // v2 can use up to roughly 48 minutes including the initial leg
 
-/** Sends what a leg produced. true = handled (an answer, a question, a picture, a confirmation, or the hand-over to the next leg). */
-async function shamDeliver(bot: TelegramBot, chatId: number, r: Awaited<ReturnType<typeof shamAgentRun>>, request: string, botId: string | undefined, leg: number, runId?: string, card?: Card | null, appOnly = false, streamed = false, typist?: ShamTypist | null, history?: Array<{ q?: string; a?: string }>): Promise<boolean> {
-  if (r.kind === "stopped") {
-    if (runId) { await taskEvent(runId, "info", "أُوقفت المهمة بناءً على طلب المستخدم.").catch(() => null); await taskStatus(runId, "stopped").catch(() => null); }
-    if (!appOnly) { await cardDrop(bot, chatId, card); await bot.api.sendMessage(chatId, "⏹️ أُوقفت المهمة.").catch(() => null); }
-    return true;
-  }
-  if (r.kind === "none") { await cardDrop(bot, chatId, card); if (runId) { await taskEvent(runId, "failed", "no answer from Sham in time").catch(() => null); await taskStatus(runId, "failed").catch(() => null); } return false; }
-  if (r.kind === "more") {                              // continue only after the saved context exists and the continuation route accepts it
-    if (leg === 0 && !appOnly) { if (!(await cardSay(bot, chatId, card, cardRender(card, ["⏳ أكمل العمل في الخلفية، وسأحدّث هذه الرسالة بالنتيجة حين أنتهي."])))) await bot.api.sendMessage(chatId, "⏳ أكمل العمل في الخلفية، وسأرسل النتيجة هنا حين أنتهي.").catch(() => null); }
-    const nextRunId = runId || `sham-${chatId}-${Date.now().toString(36)}`;
-    try {
-      await shamSaveRun({ chatId, botId: botId || "", runId: nextRunId, request, messages: r.messages, leg: leg + 1, variant: shamVariant.getStore() || "v1", card: card?.msgId ? cardSnapshot(card) : undefined, mode: (shamModeCtx.getStore() || {}) as Record<string, unknown>, live: typist?.state() });
-    } catch (e) {
-      const reason = String((e as Error)?.message || e).slice(0, 140);
-      const message = "تعذّر حفظ حالة متابعة شام، لذلك أوقفت الانتظار بدل إبقاء الرسالة معلّقة. أعد إرسال طلبك.";
-      if (runId) { await taskEvent(runId, "failed", `could not save Sham continuation: ${reason}`).catch(() => null); await taskStatus(runId, "failed").catch(() => null); }
-      if (!appOnly && !(await cardSay(bot, chatId, card, cardRender(card, [message])))) await bot.api.sendMessage(chatId, message).catch(() => null);
-      return true;
-    }
-    const handoff = await shamKickNextLeg(botId || "", chatId, nextRunId, leg + 1);
-    if (!handoff.ok) {
-      const message = handoff.uncertain
-        ? "تعذّر تأكيد استئناف عمل شام في الخلفية؛ قد يكون الطلب قد بدأ بالفعل. إذا لم يصلك الرد خلال دقيقة، أعد إرسال الطلب."
-        : "تعذّر بدء متابعة شام في الخلفية، لذلك أوقفت الانتظار حتى لا تبقى الرسالة معلّقة. أعد إرسال طلبك.";
-      if (runId) { await taskEvent(runId, "failed", `Sham continuation handoff failed (${handoff.uncertain ? "unconfirmed" : "rejected"}): ${handoff.reason}`).catch(() => null); await taskStatus(runId, "failed").catch(() => null); }
-      if (!appOnly && !(await cardSay(bot, chatId, card, cardRender(card, [message])))) await bot.api.sendMessage(chatId, message).catch(() => null);
-    }
-    return true;
-  }
-  if (r.kind === "confirm") {                           // a write to the user's repository: ask first, run only on the tap
-    if (runId) { await taskEvent(runId, "confirm", shamConfirmText(r.call)).catch(() => null); await taskStatus(runId, "waiting").catch(() => null); }
-    const id = await shamSavePending(chatId, r.call);
-    await cardDrop(bot, chatId, card);
-    if (!appOnly) await bot.api.sendMessage(chatId, shamConfirmText(r.call), { reply_markup: new InlineKeyboard().text("✅ نفّذ", `shamok|${id}`).text("❌ ألغِ", `shamno|${id}`) }).catch(() => null);
-    return true;
-  }
-  if (r.kind === "reply") {
-    if (runId) {
-      if (!streamed && r.reply?.type === "text" && r.reply.text) await taskEvent(runId, "text", r.reply.text).catch(() => null);
-      else await taskEvent(runId, "info", r.reply?.text || `Sham returned ${r.reply?.type || "a reply"}`).catch(() => null);
-      await taskEvent(runId, "done", "").catch(() => null);
-      await taskStatus(runId, "done", r.steps).catch(() => null);
-    }
-    if (r.reply?.type === "text" && r.reply.text) {
-      const vis = shamVisibleOutput(r.reply.text, { kind: "reply", history, request });
-      if (vis.blocked === "report") void shamAdminNotice(r.reply.text, chatId).catch(() => null);
-      if (vis.blocked || !vis.text) r = { ...r, reply: { ...r.reply, text: vis.text } };       // an empty visible text reaches sendShamReply, which says so instead of staying silent
-    }
-    if (appOnly) { await cardDrop(bot, chatId, card); if (r.reply?.type === "text" && r.reply.text) await saveChatTurn(chatId, request, r.reply.text); }
-    else {
-      const live = typist ? await typist.finish() : null;
-      if (live?.mode === "edit" && live.msgId && r.reply?.type === "text" && r.reply.text) {
-        await cardDrop(bot, chatId, card);
-        await finalizeShamEdit(bot, chatId, live.msgId, r.reply.text);
-        await saveChatTurn(chatId, request, r.reply.text);
-      } else if (r.reply?.type === "text" && r.reply.text && card?.msgId) await cardFinish(bot, chatId, card, r.reply.text, (p) => bot.api.sendMessage(chatId, p).catch(() => null));
-      else { await cardPhase(bot, chatId, card, "send", "جاري الإرسال"); await cardDrop(bot, chatId, card); await sendShamReply(bot, chatId, r.reply); }
-    }
-    return true;
-  }
-  let out = r.kind === "ask" ? r.question : r.text;
-  const visible = shamVisibleOutput(out, { kind: r.kind === "ask" ? "ask" : "text", history, request });
-  if (visible.blocked === "report") void shamAdminNotice(out, chatId).catch(() => null);
-  if (visible.blocked) out = visible.text;
-  if (visible.toolPlan) {              // a tool plan written as the answer ("… ← sandbox_exec ثم sandbox_write_file") is not an answer: say so honestly
-    if (runId) { await taskEvent(runId, "failed", `the model wrote a tool plan as its answer: ${out.slice(0, 160)}`).catch(() => null); await taskStatus(runId, "failed", r.steps).catch(() => null); }
-    const planMsg = "تعذّر تنفيذ هذا الطلب: لم أستطع تشغيل الأداة المناسبة لإنجازه. أعد صياغته بجملة أوضح أو جرّب بعد قليل.";
-    if (!(await cardSay(bot, chatId, card, planMsg))) await bot.api.sendMessage(chatId, planMsg).catch(() => null);
-    return true;
-  }
-  if (runId) { if (!streamed) await taskEvent(runId, "text", out).catch(() => null); await taskEvent(runId, "done", "").catch(() => null); await taskStatus(runId, "done", r.steps).catch(() => null); }
-  if (appOnly) await cardDrop(bot, chatId, card);
-  else {
-    const live = typist ? await typist.finish() : null;
-    if (live?.mode === "edit" && live.msgId && out.trim()) {
-      await cardDrop(bot, chatId, card);
-      await finalizeShamEdit(bot, chatId, live.msgId, out);
-    } else if (card?.msgId && out.trim() && out.length <= 24000) await cardFinish(bot, chatId, card, out, (p) => bot.api.sendMessage(chatId, p).catch(() => null));
-    else { await cardDrop(bot, chatId, card); await sendShamReply(bot, chatId, { type: "text", text: out }); }
-  }
-  await saveChatTurn(chatId, request, out);
-  return true;
-}
-
-async function shamKickNextLeg(botId: string, chatId: number, runId: string, leg: number): Promise<{ ok: true } | { ok: false; uncertain: boolean; reason: string }> {
-  try {
-    const { prisma } = await import("@/lib/prisma");
-    const row = await prisma.bot.findUnique({ where: { id: botId } }).catch(() => null);
-    if (!row) return { ok: false, uncertain: false, reason: "bot record unavailable" };
-    if (!row.isActive) return { ok: false, uncertain: false, reason: "bot is inactive" };
-    const chain = `sham${leg}`;
-    const who = `${chatId}#${runId}`;                      // the signed address names the chat AND the task: tasks of one chat run side by side
-    const body = JSON.stringify({ botId, chatId: who, chain, sig: signContinue(row.webhookSecret || "", botId, who, chain) });
-    return await postShamContinuation(`${selfUrl()}/api/sham/continue`, body);
-  } catch (e) {
-    return { ok: false, uncertain: true, reason: String((e as Error)?.message || e).slice(0, 140) };
-  }
+/** Telegram's surface for a Sham run (docs/MODEL_CODE_BOUNDARY.md): cards, live edits and keyboards. The model's decisions are in shamRun.ts; `appOnly` = a Mini App task, which shows nothing in Telegram. */
+function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card | null | undefined; typist?: ShamTypist | null; appOnly?: boolean }): ShamSurface {
+  const app = Boolean(o.appOnly);
+  const card = () => o.card() || null;
+  return {
+    drop: () => cardDrop(bot, chatId, card()),
+    notice: async (t) => { if (!app) await bot.api.sendMessage(chatId, t).catch(() => null); },
+    say: async (t) => { if (!app && !(await cardSay(bot, chatId, card(), cardRender(card(), [t])))) await bot.api.sendMessage(chatId, t).catch(() => null); },
+    background: async () => {
+      if (app) return;
+      if (!(await cardSay(bot, chatId, card(), cardRender(card(), ["⏳ أكمل العمل في الخلفية، وسأحدّث هذه الرسالة بالنتيجة حين أنتهي."])))) await bot.api.sendMessage(chatId, "⏳ أكمل العمل في الخلفية، وسأرسل النتيجة هنا حين أنتهي.").catch(() => null);
+    },
+    confirm: async (t, id) => { if (!app) await bot.api.sendMessage(chatId, t, { reply_markup: new InlineKeyboard().text("✅ نفّذ", `shamok|${id}`).text("❌ ألغِ", `shamno|${id}`) }).catch(() => null); },
+    deliverReply: async (reply) => {
+      const c = card();
+      if (app) { await cardDrop(bot, chatId, c); return Boolean(reply?.type === "text" && reply.text); }
+      const live = o.typist ? await o.typist.finish() : null;
+      if (live?.mode === "edit" && live.msgId && reply?.type === "text" && reply.text) {
+        await cardDrop(bot, chatId, c);
+        await finalizeShamEdit(bot, chatId, live.msgId, reply.text);
+        return true;
+      }
+      if (reply?.type === "text" && reply.text && c?.msgId) { await cardFinish(bot, chatId, c, reply.text, (p) => bot.api.sendMessage(chatId, p).catch(() => null)); return false; }
+      await cardPhase(bot, chatId, c, "send", "جاري الإرسال");
+      await cardDrop(bot, chatId, c);
+      await sendShamReply(bot, chatId, reply);
+      return false;
+    },
+    deliverWords: async (out) => {
+      const c = card();
+      if (app) { await cardDrop(bot, chatId, c); return; }
+      const live = o.typist ? await o.typist.finish() : null;
+      if (live?.mode === "edit" && live.msgId && out.trim()) { await cardDrop(bot, chatId, c); await finalizeShamEdit(bot, chatId, live.msgId, out); }
+      else if (c?.msgId && out.trim() && out.length <= 24000) await cardFinish(bot, chatId, c, out, (p) => bot.api.sendMessage(chatId, p).catch(() => null));
+      else { await cardDrop(bot, chatId, c); await sendShamReply(bot, chatId, { type: "text", text: out }); }
+    },
+    snapshot: () => { const c = card(); return { card: c?.msgId ? cardSnapshot(c) : undefined, live: o.typist?.state() }; },
+  };
 }
 
 /** The next leg of a long Sham task (called by /api/sham/continue, up to 300 s): the saved conversation goes on from where it stopped. */
@@ -1075,7 +1013,7 @@ export async function continueShamRun(bot: TelegramBot, chatId: number, botId: s
       const onReplace = (t: string) => { streamed = true; acc = t; typist.push(t); void taskEvent(run.runId, "replace", t).catch(() => null); };
       const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text: run.request, resume: run.messages as never, onEvent, onDelta, onReplace, onStep: shamCardSteps(bot, chatId, card), queueNote: (n) => shamQueueNote(run.runId || "", n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: 230000, askMs: 150000, maxSteps: 12, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: !last, shouldStop: run.runId ? async () => draftStopped(chatId) || !(await taskIsActive(run.runId!)) : undefined });
       if (run.runId && !(await taskIsActive(run.runId))) return;
-      if (!(await shamDeliver(bot, chatId, r, run.request, botId, run.leg, run.runId, card, false, streamed, typist))) {
+      if (!(await shamDeliver(telegramSurface(bot, chatId, { card: () => card, typist }), chatId, r, run.request, botId, run.leg, run.runId, streamed))) {
         const why = tierFor(chatId) === "owner" && shamLastFailure() ? `\n\n🔧 للمالك: ${shamLastFailure()}` : "";
         await bot.api.sendMessage(chatId, `تعذّر إكمال المهمة الآن (لم يجب شام في الوقت). أعد إرسال طلبك.${why}`).catch(() => null);
       }
@@ -1223,12 +1161,6 @@ async function shamDeliverMedia(bot: TelegramBot, chatId: number, card: Card | n
 }
 
 /** The queue line while Sham's Studios are on other people's work: the position among running Sham tasks and a time estimate (src/lib/queueInfo.ts). */
-async function shamQueueNote(runId: string, attempt: number): Promise<string> {
-  const { queueInfo, queueLine } = await import("@/lib/queueInfo");
-  const { overflowBase } = await import("@/lib/shamPool");
-  return queueLine(await queueInfo(runId, "sham", shamVariant.getStore() === "v2" && overflowBase() ? 2 : 1), attempt);
-}
-
 async function shamAgentAndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>, botId?: string, opts: { runId?: string; typist?: ShamTypist | null; card?: Card | null; resume?: unknown[]; leg?: number; appOnly?: boolean } = {}): Promise<boolean> {
   const progress = opts.card ? null : shamProgressCardSteps(bot, chatId, text);
   await bot.api.sendChatAction(chatId, "typing").catch(() => null);
@@ -1271,7 +1203,7 @@ async function shamAgentAndSend(bot: TelegramBot, chatId: number, text: string, 
   try {
     const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: progress?.onStep || (opts.card ? shamCardSteps(bot, chatId, opts.card) : undefined), queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? (detailedReply ? 170000 : 125000) : (detailedReply ? 95000 : 50000), askMs: v2 ? (detailedReply ? 150000 : 110000) : (detailedReply ? 85000 : 44000), maxNew: Math.min(shamReplyTokens(), v2 ? (detailedReply ? 768 : 512) : (detailedReply ? 320 : 160)), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => draftStopped(chatId) || !(await taskIsActive(runId)) });
     if (progress) await progress.flush();
-    return shamDeliver(bot, chatId, r, text, botId, opts.leg ?? 0, runId, opts.card || progress?.getCard() || null, Boolean(opts.appOnly), streamed, typist, mem?.history);
+    return shamDeliver(telegramSurface(bot, chatId, { card: () => opts.card || progress?.getCard() || null, typist, appOnly: Boolean(opts.appOnly) }), chatId, r, text, botId, opts.leg ?? 0, runId, streamed, mem?.history);
   } finally {
     clearInterval(heartbeat);
   }
@@ -1344,7 +1276,7 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
         const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 170000 : 50000, askMs: variant === "v2" ? 150000 : 44000, maxNew: Math.min(shamReplyTokens(), variant === "v2" ? 768 : 160), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await taskIsActive(runId)) });
         if (!(await taskIsActive(runId))) return;
         stage = "deliver model result";
-        await shamDeliver(bot, chatId, r, text, botId, 0, runId, null, true, streamed, undefined, mem?.history);
+        await shamDeliver(telegramSurface(bot, chatId, { card: () => null, appOnly: true }), chatId, r, text, botId, 0, runId, streamed, mem?.history);
       } catch (e) {
         const detail = String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 240);
         const message = `${variant === "v2" ? "شام برو" : "شام"} — ${stage}: ${detail}`;
