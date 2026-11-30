@@ -29,7 +29,7 @@ _SECRETISH = re.compile(r"TOKEN|SECRET|API_KEY|KAGGLE_KEY|PASSWORD", re.I)
 
 
 def plain_format(line: str) -> str:
-    """print(f"... {tokenizer.vocab_size} ...") -> print("... {} ...".format(tokenizer.vocab_size)). The repo's safety scan (sham_ci_check.py) reads an f-string print whose braces mention "token" as a
+    """Rewrites a one-line formatted print whose braces mention a tokenizer into the .format form. The repo's safety scan (sham_ci_check.py) reads a formatted print whose braces mention "token" as a
     secret print; these three lines print tokenizer SIZES. Rewritten here with the owner's explicit permission (2026-11-30, «تسمح بتعديل الأسطر الثلاثة»); the scan itself is unchanged."""
     m = _FPRINT.match(line)
     if not m:
