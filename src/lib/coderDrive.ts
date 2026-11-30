@@ -31,25 +31,6 @@ import type { NovaSurface } from "@/lib/coderSurface";
 import { BUDGET_MS, BUSY_TEXT, LITE_ARABIC_NOTE, MAX_RETRIES, MODEL_LABEL_AR, PAR_READ, cancelAgents, cancelWarm, ciWaitMs, closeCard, contextOf, draftPhase, draftPulse, encryptionReady, endRun, handOff, jobStallMs, loadState, loadStateStrict, modelDisplayName, modelSessionChatKey, novaFirstByteWaitS, novaMemoryPrompt, novaSubmitTimeoutMs, onStall, outageMs, parentAllowCats, pollMs, pollTransient, prefillPollMs, progressDone, progressLine, progressNote, pushCard, queueMoveAfterMs, readingMs, ready, refreshCard, rememberLater, saveState, send, sendLimit, sendParts, startAgents, startSegment, toolCallKey, toolCtx, typing, userFailureText, withHeartbeat, withModelIdentity } from "@/lib/coderSections";
 import type { ChatState, Run } from "@/lib/coderSections";
 
-/**
- * The conversation a "lite" (plain chat) call carries, cut to a token budget. Measured on the live Studio (2 vCPU, 9B): the prompt is read at ~3-5 tokens/s, so every
- * 100 tokens of history cost ~25 s before the first word; a long earlier answer (a paragraph about a city) turned «what can you do» into 70 s of "reading the task".
- * The newest user message is always kept whole; older turns are shortened from the oldest first, then dropped, until the history fits CODER_LITE_HISTORY_TOKENS (default 300).
- */
-export function liteHistory<T extends { role: string; content?: unknown }>(turns: T[], budget = Number(process.env.CODER_LITE_HISTORY_TOKENS) || 300): T[] {
-  const out = turns.map((m) => ({ ...m }));
-  const size = (m: T) => estimateTokens(String(m.content ?? ""));
-  const total = () => out.reduce((n, m) => n + size(m), 0);
-  let lastUser = out.map((m) => m.role).lastIndexOf("user");
-  for (let i = 0; i < out.length && total() > budget; i++) {
-    if (i === lastUser) continue;
-    const keep = Math.max(0, budget - (total() - size(out[i])));
-    if (keep < 30) { out.splice(i, 1); if (i < lastUser) lastUser--; i--; continue; }            // not worth keeping a stub: the turn goes
-    (out[i] as { content: string }).content = String(out[i].content ?? "").slice(0, Math.max(40, keep * 2)) + "…";   // ~2 chars per token (Arabic)
-  }
-  return out;
-}
-
 export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, chain: string, db: Db = prismaDb, budgetMs = BUDGET_MS, slot = ""): Promise<void> {
   const t0 = Date.now();
   const left = () => budgetMs - (Date.now() - t0);
@@ -999,7 +980,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
     // Only on the first step of a task, never while a question is pending, and never when the last assistant turn was a tool call or a question.
     const lite = prof.lite && run.step === 0 && !run.agent && !run.asking && !run.pending && !isTaskContinuation(st.messages as never);
     if (lite) {
-      const plain = liteHistory(messages.slice(1).filter((m) => (m.role === "user" || m.role === "assistant") && !((m as { tool_calls?: unknown[] }).tool_calls || []).length && String(m.content || "").trim() && !String(m.content).startsWith("[harness]")).slice(-6));
+      const plain = messages.slice(1).filter((m) => (m.role === "user" || m.role === "assistant") && !((m as { tool_calls?: unknown[] }).tool_calls || []).length && String(m.content || "").trim() && !String(m.content).startsWith("[harness]")).slice(-6);
       // one fixed example pair (same text every time, so the Studio caches it): a small model answered «من انت» by repeating the question (live, 2026-11-04)
       const who = modelDisplayName(novaModelOf(st.model));
       // the one-shot example is ONLY for a greeting / "who are you": a small model copied its identity answer to "capital of Egypt" and "capital of Syria" (live task suite 2026-11-12)
