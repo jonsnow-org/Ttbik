@@ -37,6 +37,25 @@ def r2_per_dim(pred: torch.Tensor, real: torch.Tensor) -> float:
     return float((1 - ss_res / ss_tot).mean())
 
 
+def perm_map(S: torch.Tensor, D: torch.Tensor):
+    """WIRING instead of a dense map (engineer brief 2026-11-30): every Sham residual dimension is wired to ONE donor dimension (Hungarian assignment on the correlation of the two models' states
+    over the same text) with a per-dimension scale and sign. Returns (Bm, Am): Bm (d_sham, d_donor) with Bm[i, pi(i)] = a_i (donor state ~ Sham state @ Bm) and Am (d_donor, d_sham) its inverse wiring
+    (donor contribution @ Am ~ Sham contribution). Donor dimensions that are not chosen read zero. A dense map is the best LINEAR fit by construction, so this can only win on structure, not on R^2."""
+    from scipy.optimize import linear_sum_assignment
+    S, D = S.double(), D.double()
+    Sc, Dc = S - S.mean(0), D - D.mean(0)
+    ss, sd = Sc.std(0).clamp_min(1e-6), Dc.std(0).clamp_min(1e-6)
+    C = ((Sc / ss).T @ (Dc / sd)) / S.shape[0]                                      # (d_sham, d_donor) correlations
+    rows, cols = linear_sum_assignment(-C.abs().numpy())
+    Bm = torch.zeros(S.shape[1], D.shape[1], dtype=torch.float32)
+    Am = torch.zeros(D.shape[1], S.shape[1], dtype=torch.float32)
+    for i, j in zip(rows, cols):
+        sign = 1.0 if C[i, j] >= 0 else -1.0
+        Bm[i, j] = float(sign * sd[j] / ss[i])
+        Am[j, i] = float(sign * ss[i] / sd[j])
+    return Bm, Am
+
+
 def greedy_match(sim: torch.Tensor) -> list[tuple[int, int]]:
     """One-to-one (donor i, sham j) pairs by descending similarity; sim is (n_donor, n_sham). Every donor row gets a partner while Sham has free slots."""
     sim = sim.clone()
@@ -240,6 +259,14 @@ def _self_test() -> None:
     after = tiny.layers[0].weight.detach()
     start = float(sum(((before @ x.T).T - x) .pow(2).mean() for x in xs))
     assert torch.equal(after[:, 2:], before[:, 2:]) and not torch.equal(after[:, :2], before[:, :2]) and best < start
+    torch.manual_seed(1)
+    Dd = torch.randn(300, 10) * torch.tensor([1.0, 5, 0.2, 2, 1, 1, 3, 0.5, 1, 1])
+    perm = torch.tensor([3, 0, 7, 1, 9, 2])
+    Ss = Dd[:, perm] * torch.tensor([2.0, -1, 1, 0.5, 3, 1])                           # Sham dims = scaled / signed donor dims in another order
+    Bm, Am = perm_map(Ss, Dd)
+    assert int((Bm != 0).sum()) == 6
+    assert all(int(Bm[i].argmax() if Bm[i].max() > 0 else Bm[i].argmin()) == int(perm[i]) for i in range(6))
+    assert torch.allclose((Ss @ Bm)[:, perm], Dd[:, perm], atol=1e-4), (Ss @ Bm)[:, perm] - Dd[:, perm]
     import sham_graft
     sham_graft._self_test()
     print("sham_decompose_layer self-test OK")
@@ -409,8 +436,12 @@ def main(argv: list[str]) -> int:
     for k, (j, d) in enumerate(zip(s_idx, d_idx)):
         (D0, S0, doc), (D1, S1, _) = pairs[2 * k], pairs[2 * k + 1]
         tr, te = P.split_by_doc(doc)
-        Bm = ridge(S0[tr], D0[tr])                                                  # donor state ~ Sham state @ Bm
-        Am = ridge(D1[tr] - D0[tr], S1[tr] - S0[tr])                                # donor contribution @ Am ~ Sham's own layer contribution
+        if __import__("os").environ.get("WIRING") == "perm":
+            Bm, _ = perm_map(S0[tr], D0[tr])
+            _, Am = perm_map(S1[tr] - S0[tr], D1[tr] - D0[tr])                       # the contribution map wired on the layers' own contributions
+        else:
+            Bm = ridge(S0[tr], D0[tr])                                              # donor state ~ Sham state @ Bm
+            Am = ridge(D1[tr] - D0[tr], S1[tr] - S0[tr])                            # donor contribution @ Am ~ Sham's own layer contribution
         r2_in = r2_per_dim((S0[te] - S0[tr].mean(0)) @ Bm + D0[tr].mean(0), D0[te])
         r2_fn = r2_per_dim(((D1[te] - D0[te]) - (D1[tr] - D0[tr]).mean(0)) @ Am + (S1[tr] - S0[tr]).mean(0), S1[te] - S0[te])
         maps.append((round(r2_in, 3), round(r2_fn, 3)))
