@@ -7,6 +7,8 @@ import { readSandboxFile, runSandboxTool, SANDBOX_TOOLS } from "@/lib/coderSandb
 import { prismaDb as platformDb, resolveConnections, tierFor, coderChatKey, type Db as PlatformDb } from "@/lib/coderAuth";
 import { checkLimit, addUsage } from "@/lib/coderPlans";
 import { detectMediaIntent } from "@/lib/coderMediaFast";
+import { tldmAllowedFor } from "@/lib/coderModels";
+import { isPlatformOwner as isPlatformOwnerId } from "@/lib/platformOwner";
 import { clearStopped as clearStoppedFlag, draftStopped as draftStoppedFlag } from "@/lib/liveReply";
 import { later as laterRun } from "@/lib/coderRuntime";
 import { reapStaleTasks } from "@/lib/coderTasks";
@@ -109,6 +111,8 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
   draftStopped: (chatId) => draftStoppedFlag(chatId),
   clearStopped: (chatId) => clearStoppedFlag(chatId),
   later: (fn) => laterRun(fn),
+  tldmAllowed: (chatId) => tldmAllowedFor(tierFor(chatId), "sham_v2"),
+  isPlatformOwner: (...ids) => ids.some((i) => i !== undefined && isPlatformOwnerId(i)),
   isOwner: (chatId) => tierFor(chatId) === "owner",
   mediaAsked: (text) => Boolean(detectMediaIntent(text)),
   continuation: async (botId, who, chain) => {

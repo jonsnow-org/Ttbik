@@ -23,6 +23,8 @@ setShamRunHost({
   draftStopped: () => false,
   clearStopped: () => undefined,
   later: () => undefined,
+  tldmAllowed: () => true,
+  isPlatformOwner: () => true,
   isOwner: () => true,
   mediaAsked: () => false,
   continuation: async () => ({ url: "https://x/api/sham/continue", body: "{}" }),

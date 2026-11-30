@@ -1,7 +1,7 @@
-import { shamConfirmText, shamSavePending, shamSaveRun, type ShamRun } from "@/lib/shamExec";
+import { shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
 import type { ShamAgentResult, ShamStepEvent } from "@/lib/shamAgent";
 import type { ShamReply } from "@/lib/shamStudio";
-import { shamModeCtx, shamVariant } from "@/lib/shamStudio";
+import { shamGenerateTldm, shamModeCtx, shamTldmCtx, shamTldmSession, shamVariant } from "@/lib/shamStudio";
 import { saveChatTurn } from "@/lib/shamThreads";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { postShamContinuation } from "@/lib/shamContinuation";
@@ -63,6 +63,10 @@ export interface ShamRunHost {
   clearStopped(chatId: number): void;
   /** run something after the current request answered */
   later(fn: () => Promise<unknown>): void;
+  /** T-LDM (the head's own computer path) is open to this chat, by the platform's rules for Sham Pro */
+  tldmAllowed(chatId: number): boolean;
+  /** the Telegram user / chat is the platform owner */
+  isPlatformOwner(...ids: Array<number | string | undefined>): boolean;
   /** the chat belongs to the platform owner (decided by the platform's own auth, never by Sham) */
   isOwner(chatId: number): boolean;
   /** the cheap «is this a picture / video request?» check the platform owns */
@@ -291,4 +295,59 @@ export async function shamStartDurableTask(s: ShamSurface, chatId: number, text:
   if (handoff.uncertain) { await ev(runId, "info", `handoff unconfirmed (${handoff.reason}); not starting a second copy`); return true; }
   P.later(() => runHere(runId));
   return true;
+}
+
+/** Where the user's tap on an approval is answered. */
+export interface ShamApprovalSurface {
+  answer(text: string): Promise<void>;
+  edit(text: string): Promise<void>;
+  /** replace the message with a new question that has approve / cancel for pending id `id` */
+  editWithApproval(text: string, id: string): Promise<void>;
+}
+
+/** The user tapped approve / cancel on a write Sham asked about (or on a T-LDM command): decide and run it. */
+export async function shamHandleApproval(a: ShamApprovalSurface, chatId: number, kind: string, id: string, fromId?: number | string): Promise<void> {
+  const P = await host();
+  const call = chatId ? await shamTakePending(chatId, id || "") : null;
+  if (!call) { await a.answer("انتهت صلاحية هذا الطلب."); return; }
+  if (call.function.name === "tldm_confirm") {
+    // Resume on Sham 2's existing internal computer. Do not shamRunTool(computer_run): that path
+    // refuses Sham computer calls in the app (the computer lives inside the model). Ask THIS chat.
+    let args: { command?: string; session?: string; question?: string } = {};
+    try { args = JSON.parse(call.function.arguments || "{}"); } catch { /* keep empty */ }
+    if (!P.tldmAllowed(chatId)) {
+      await a.answer("للمالك فقط.");
+      await a.edit("❌ مسار T-LDM للمالك فقط في هذه المرحلة.");
+      return;
+    }
+    const session = String(args.session || `tldm-sham_v2-${chatId}`);
+    const ask = (approved: boolean) => shamVariant.run("v2", () => shamTldmCtx.run(true, () => shamTldmSession.run(session, () => shamGenerateTldm(
+      [{ role: "user", content: String(args.question || args.command || ".") }],
+      session,
+      180000,
+      { bypassContentHeuristics: true, owner: P.isPlatformOwner(fromId, chatId), resume: { command: String(args.command || ""), approved } },
+    ))));
+    if (kind !== "shamok") {
+      await a.answer("أُلغي.");
+      const denied = await ask(false);
+      await a.edit(`❌ ${String(denied?.text || "أُلغي الأمر ولم يُنفَّذ.")}`.slice(0, 3500));
+      return;
+    }
+    await a.answer("جارٍ التنفيذ…");
+    const out = await ask(true);
+    if (out?.type === "confirm") {
+      const next = { id: "tldm-confirm", type: "function" as const, function: { name: "tldm_confirm", arguments: JSON.stringify({ command: out.command, session: out.session || session, question: out.text }) } };
+      const nid = await shamSavePending(chatId, next);
+      await a.editWithApproval(shamConfirmText(next).slice(0, 3500), nid);
+      return;
+    }
+    const text = String(out?.text || (out?.type === "error" ? "تعذّر إكمال الأمر." : "نُفّذ."));
+    await a.edit(`${out?.type === "error" ? "⚠️" : "✅"} ${text}`.slice(0, 3500));
+    return;
+  }
+  if (kind === "shamno") { await a.answer("أُلغي."); await a.edit("❌ ألغيتَ هذا الإجراء."); return; }
+  await a.answer("جارٍ التنفيذ…");
+  const ctx = await shamToolCtx(chatId);
+  const out = await shamRunTool(call, ctx, true);
+  await a.edit(`${out.startsWith("error") ? "⚠️" : "✅"} ${out}`);
 }
