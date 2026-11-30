@@ -24,7 +24,7 @@ on:
         required: false
         default: "5"
       job:
-        description: "What this Studio trains: live (general) | images | audio | chat | tools | text | codec (HD image tokenizer) | motion (video motion tokenizer) | tldm (T-LDM writer experiments, CPU)"
+        description: "What this Studio trains: live (general) | images | audio | chat | tools | text | codec (HD image tokenizer) | motion (video motion tokenizer) | tldm (T-LDM writer experiments, CPU) | v2media (Sham Pro media stage: image/audio rows, donor body frozen)"
         required: false
         default: "live"
 
