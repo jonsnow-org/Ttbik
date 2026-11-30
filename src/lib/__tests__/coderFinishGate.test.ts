@@ -96,8 +96,7 @@ describe("questions are never action requests, and no rejection notice is ever s
     expect(finishNudge("لماذا", [], "لأني لم أتمكن من الوصول إلى الأدوات اللازمة لتنفيذ المهمة.", 0)).toBe("");
   });
   it("the chat never receives the «الرد السابق لا يُعتمد» notice", () => {
-    const src = require("fs").readFileSync(require.resolve("../coderSections.ts"), "utf8");
-    expect(src).not.toContain("الرد السابق لا يُعتمد");
+    for (const f of ["../coderSections.ts", "../coderDrive.ts"]) expect(require("fs").readFileSync(require.resolve(f), "utf8")).not.toContain("الرد السابق لا يُعتمد");
   });
 });
 

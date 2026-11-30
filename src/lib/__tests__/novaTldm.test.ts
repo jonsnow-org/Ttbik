@@ -214,7 +214,7 @@ describe("Nova T-LDM: the switch is per model", () => {
 describe("Nova T-LDM: the loop stops on the model's own error", () => {
   it("the in-loop branch is wired to the chat's model and to no plain-chat fallback", async () => {
     const path = await import("node:path");
-    const src = await import("node:fs").then((fs) => fs.readFileSync(path.join(__dirname, "..", "coderSections.ts"), "utf8"));
+    const src = await import("node:fs").then((fs) => fs.readFileSync(path.join(__dirname, "..", "coderDrive.ts"), "utf8"));
     // the branch exists, is gated on the model's own switch, and scopes the call to that model
     expect(src).toMatch(/const tldmModel = !run\.agent && isTldmModel\(novaModelOf\(st\.model\)\) && tldmEnabled\(st, novaModelOf\(st\.model\)\)/);
     expect(src).toMatch(/withNovaTldmModel\(tldmModel, \(\) => novaGenerateTldm\(/);
