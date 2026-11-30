@@ -17,6 +17,9 @@ on:
       probe:
         description: "1 = the decomposition probe on static token rows; 2 = on hidden states inside the same text (word ends, same relative depth, fitted on some documents and scored on others); 0 = the transplant trial"
         default: "0"
+      wiring:
+        description: "probe=3 only: dense = the ridge maps (default); perm = wiring (each Sham dimension wired to one donor dimension by Hungarian assignment, scale and sign only)"
+        default: "dense"
       graft:
         description: "probe=3 only: 1 = the function-preserving graft (closed-form output weights from the functional gradient, boosting rounds, random-feature control) instead of the replacement repair"
         default: "0"
@@ -38,7 +41,7 @@ jobs:
           python-version: "3.11"
       - run: |
           python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch
-          python -m pip install -q transformers accelerate safetensors tokenizers huggingface_hub kaggle six requests numpy datasets
+          python -m pip install -q transformers accelerate safetensors tokenizers huggingface_hub kaggle six requests numpy datasets scipy
       - name: Transplant and measure
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
@@ -48,6 +51,7 @@ jobs:
           REPAIR_LR: ${{ inputs.repair_lr }}
           PROBE: ${{ inputs.probe }}
           GRAFT: ${{ inputs.graft }}
+          WIRING: ${{ inputs.wiring }}
           REPAIR_STEPS: ${{ inputs.repair_steps }}
           PYTHONPATH: ai-system/colab/sham_small
         run: |
