@@ -76,3 +76,5 @@
 
 ## 8) خريطة الوثائق
 `WORK_BOARD.md` (الحالة والقائمة) · `FREE_COMPUTE.md` (موارد مجانية وقرار نوفا) · `REPO_NOTEBOOK.md` · `HOSTING.md` · `MODELS.md` · `MODELS_AND_COMPUTER.md` · `STUDIOS.md` · `MODES.md` · `SHAM_GATE.md` · `SHAM_KNOWLEDGE.md` · `SHAM_V2_ANALYSIS.md` · `OWNER_REQUIREMENTS.md` · `CLOUD_COMPUTER.md`/`TERMINAL.md` · `VERCEL_USAGE.md` · `BRANCH_FLOW.md` · `AGENT_BUS.md` · `agents/` · `coder/` (دروس نوفا وسجل اختباراتها `NOVA_HISTORY_2026-11.md`) · `archive/` (نسخ قديمة) · `ATHAR_*` (لا تُلمس) · `GROK_GUIDE.md`.
+
+- **T-LDM:** المرجع الدائم `docs/TLDM_LEDGER.md` (ما بُني وقيس ونُشر وينقص، 2026-11-30).
