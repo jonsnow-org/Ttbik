@@ -531,5 +531,36 @@ class UnfilledSlots(unittest.TestCase):
             self.assertFalse(S.UNFILLED_SLOT.search(ok), ok)
 
 
+class MiniLMReaderHead(unittest.TestCase):
+    """The head on the small frozen reader is optional: without its file, or with a wrong one, the body-reader head keeps serving and the reason is kept."""
+
+    def test_absent_file_means_the_body_reader_stays(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ck = Path(d) / "sham2_heads.pt"
+            ck.write_bytes(b"x")
+            self.assertIsNone(S.minilm_head(ck))
+            self.assertFalse(S._MINILM["on"])
+            self.assertEqual(S._MINILM["err"], "")
+
+    def test_a_broken_or_foreign_file_is_reported_not_raised(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ck = Path(d) / "sham2_heads.pt"
+            ck.write_bytes(b"x")
+            (Path(d) / S.MINILM_HEAD_FILE).write_bytes(b"not a torch file")
+            self.assertIsNone(S.minilm_head(ck))
+            self.assertTrue(S._MINILM["err"])
+
+    def test_features_adapter_gives_the_bodys_interface(self):
+        class R:
+            d = 384
+            def feats(self, id_lists, n):
+                return (id_lists, n)
+        f = S._MiniFeatures(R())
+        self.assertEqual(f.d, 384)
+        self.assertEqual(f.feats([1, 2, 3], 64), ([[1, 2, 3]], 64))
+
+
 if __name__ == "__main__":
     unittest.main()
