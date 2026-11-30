@@ -1,0 +1,230 @@
+"""Layer decomposition experiment (read-only): take ONE donor layer apart, repair it into Sham 1's shape, and measure it with the held-out loss at several mixing ratios.
+
+Owner 2026-11-30: a foreign model is not dropped into Sham 1. Its weights are decomposed, repaired and offered to our own measures. This is that, for one layer pair (a deep donor layer and Sham's deep layer):
+  decompose  the donor layer's heads (kv groups) and MLP neurons are expressed in Sham's residual coordinates with two maps fitted on text both models read (donor state <- Sham state, and the
+             donor layer's contribution -> the Sham layer's own contribution), then each component is MATCHED to the most similar component of Sham's own layer (cosine), one to one;
+  repair     the matched components get Sham's own magnitude (output-weight norm of what they replace); the rest of Sham's layer is kept as it is;
+  measure    the candidate is Sham-shaped, so the held-out loss is measured for the candidate alone and for the interpolation theta = (1 - lam) * Sham + lam * candidate, for
+             {MLP only, attention only, both}. A variant that beats Sham 1's own loss at some lam is mergeable; one that never does is not.
+Nothing is published; Sham 1's base is read from the Kaggle dataset sham-merged-checkpoint.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+import torch
+
+
+def ridge(X: torch.Tensor, Y: torch.Tensor, lam_scale: float = 1e-2) -> torch.Tensor:
+    """(d_x, d_y) minimising ||X P - Y||^2 + lam ||P||^2 on centred data."""
+    X, Y = X.double(), Y.double()
+    Xc, Yc = X - X.mean(0), Y - Y.mean(0)
+    lam = float(lam_scale * (Xc ** 2).sum() / Xc.shape[1])
+    return torch.linalg.solve(Xc.T @ Xc + lam * torch.eye(Xc.shape[1], dtype=Xc.dtype), Xc.T @ Yc).float()
+
+
+def greedy_match(sim: torch.Tensor) -> list[tuple[int, int]]:
+    """One-to-one (donor i, sham j) pairs by descending similarity; sim is (n_donor, n_sham). Every donor row gets a partner while Sham has free slots."""
+    sim = sim.clone()
+    pairs = []
+    for _ in range(min(sim.shape)):
+        flat = int(sim.argmax())
+        i, j = divmod(flat, sim.shape[1])
+        pairs.append((i, j))
+        sim[i, :] = -float("inf")
+        sim[:, j] = -float("inf")
+    return pairs
+
+
+def cos_matrix(A: torch.Tensor, B: torch.Tensor) -> torch.Tensor:
+    return torch.nn.functional.normalize(A.float(), dim=1) @ torch.nn.functional.normalize(B.float(), dim=1).T
+
+
+def rescale(cand: torch.Tensor, own: torch.Tensor) -> float:
+    """The repair: the donor-derived slots get the magnitude of the Sham slots they replace (clipped)."""
+    c, o = float(cand.norm()), float(own.norm())
+    return float(min(3.0, max(0.1, o / c))) if c > 0 else 1.0
+
+
+def decompose_layer(sham_layer, donor: dict, Bm: torch.Tensor, Am: torch.Tensor, hd: int, nh_d: int, nkv_d: int, nh_s: int, nkv_s: int, which: str):
+    """-> a COPY of Sham's layer with the matched donor-derived components placed in; also a report. donor: tensors q,k,v,o,gate,up,down (HF layout) and norm gains gin, gpost.
+    Bm (d_sham, d_donor): donor state ~ Sham state @ Bm.  Am (d_donor, d_sham): donor contribution @ Am ~ Sham contribution."""
+    from sham_transplant import _permute_rows
+    layer = copy.deepcopy(sham_layer)
+    rep = {}
+    with torch.no_grad():
+        win = lambda W, g: (W.float() * g.float()[None, :]) @ Bm.T                       # noqa: E731  (out, d_donor) -> (out, d_sham), the donor's norm gain folded in
+        if which in ("attn", "both"):
+            q = win(_permute_rows(donor["q"], nh_d, hd), donor["gin"])
+            k = win(_permute_rows(donor["k"], nkv_d, hd), donor["gin"])
+            v = win(donor["v"], donor["gin"])
+            o = (Am.T @ donor["o"].float())                                                # (d_sham, nh_d * hd)
+            grp = nh_d // nkv_d
+            a = layer.attention
+            sk = a.k_proj.weight.view(nkv_s, hd * a.k_proj.weight.shape[1])
+            dk = k.view(nkv_d, -1)
+            pairs = greedy_match(cos_matrix(dk, sk))
+            before = torch.cat([a.o_proj.weight[:, sj * grp * hd:(sj + 1) * grp * hd] for _, sj in pairs], 1)
+            cand_o = torch.cat([o[:, di * grp * hd:(di + 1) * grp * hd] for di, _ in pairs], 1)
+            s = rescale(cand_o, before)
+            for di, sj in pairs:
+                a.q_proj.weight[sj * grp * hd:(sj + 1) * grp * hd] = q[di * grp * hd:(di + 1) * grp * hd]
+                a.k_proj.weight[sj * hd:(sj + 1) * hd] = k[di * hd:(di + 1) * hd]
+                a.v_proj.weight[sj * hd:(sj + 1) * hd] = v[di * hd:(di + 1) * hd]
+                a.o_proj.weight[:, sj * grp * hd:(sj + 1) * grp * hd] = s * o[:, di * grp * hd:(di + 1) * grp * hd]
+            rep["attn_groups"] = [(int(i), int(j)) for i, j in pairs]
+            rep["attn_scale"] = round(s, 3)
+        if which in ("mlp", "both"):
+            m = layer.mlp
+            g = win(donor["gate"], donor["gpost"])
+            u = win(donor["up"], donor["gpost"])
+            dn = Am.T @ donor["down"].float()                                              # (d_sham, ffn_donor)
+            sim = cos_matrix(torch.cat([g, u], 1), torch.cat([m.gate_proj.weight, m.up_proj.weight], 1))
+            pairs = greedy_match(sim)
+            di = torch.tensor([i for i, _ in pairs])
+            sj = torch.tensor([j for _, j in pairs])
+            s = rescale(dn[:, di], m.down_proj.weight[:, sj])
+            m.gate_proj.weight[sj] = g[di]
+            m.up_proj.weight[sj] = u[di]
+            m.down_proj.weight[:, sj] = s * dn[:, di]
+            rep["mlp_neurons"] = int(len(pairs))
+            rep["mlp_scale"] = round(s, 3)
+            rep["mlp_mean_cos"] = round(float(sim[di, sj].mean()), 3)
+    return layer, rep
+
+
+def blend(base_layer, cand_layer, lam: float):
+    out = copy.deepcopy(base_layer)
+    with torch.no_grad():
+        for (n, p), (_, c) in zip(out.named_parameters(), cand_layer.named_parameters()):
+            p.copy_((1 - lam) * p + lam * c)
+    return out
+
+
+def _self_test() -> None:
+    sim = torch.tensor([[0.9, 0.1, 0.2], [0.8, 0.95, 0.1]])
+    assert greedy_match(sim) == [(1, 1), (0, 0)], greedy_match(sim)
+    assert abs(rescale(torch.ones(4), 2 * torch.ones(4)) - 2.0) < 1e-6
+    torch.manual_seed(0)
+    X = torch.randn(400, 12)
+    W = torch.randn(12, 8)
+    P = ridge(X, X @ W)
+    assert torch.allclose(P, W, atol=0.05), (P - W).abs().max()
+    print("sham_decompose_layer self-test OK")
+
+
+def main(argv: list[str]) -> int:
+    args = [a for a in argv if not a.startswith("--")]
+    if not args:
+        _self_test()
+        return 0
+    donor_id = args[0]
+    ls_frac, ld_frac = 0.76, 0.76
+    root = Path(__file__).resolve().parent.parent / "colab" / "sham_small"
+    sys.path.insert(0, str(root))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from checkpoint import load_checkpoint
+    from sham_base_select import text_loss
+    from sham_inputs import fetch_dataset
+    from text_tokenizer import ShamTextTokenizer
+    import sham_v2_train as V
+    import sham_decompose_probe as P
+    from datasets import load_dataset
+    from tokenizers import Tokenizer
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    base_dir = fetch_dataset("sham-merged-checkpoint")
+    ckpt = sorted(Path(base_dir).rglob("final_merged.pt"))[0]
+    tok_json = sorted(ckpt.parent.rglob("sham_small_tokenizer.json"))[0]
+    base, _, _ = load_checkpoint(ckpt, map_location="cpu")
+    base.train(False)
+    tok = ShamTextTokenizer.load(str(tok_json))
+    cfg = base.cfg
+    ls = max(1, round(ls_frac * cfg.n_layers) - 1)
+    dm = AutoModelForCausalLM.from_pretrained(donor_id, dtype=torch.float32).train(False)
+    dcfg = dm.config
+    ld = max(1, round(ld_frac * dcfg.num_hidden_layers))
+    nh_d, nkv_d = dcfg.num_attention_heads, dcfg.num_key_value_heads
+    hd = cfg.d_model // cfg.n_heads
+    assert dcfg.hidden_size // nh_d == hd, f"head size differs (donor {dcfg.hidden_size // nh_d}, Sham {hd}): this first experiment needs equal head sizes"
+    print(f"Sham layer {ls + 1}/{cfg.n_layers} <- donor layer {ld}/{dcfg.num_hidden_layers} | Sham d {cfg.d_model} heads {cfg.n_heads}/{cfg.n_kv_heads} mlp {cfg.mlp_hidden} | donor d {dcfg.hidden_size} heads {nh_d}/{nkv_d} mlp {dcfg.intermediate_size}", flush=True)
+
+    dtok = AutoTokenizer.from_pretrained(donor_id)
+    sham_tok = Tokenizer.from_file(str(tok_json))
+    texts = []
+    for lang, n in (("en", 60), ("ar", 60)):
+        got = 0
+        for r in load_dataset("wikimedia/wikipedia", f"20231101.{lang}", split="train", streaming=True).skip(60000):
+            t = " ".join((r.get("text") or "").split())
+            if len(t) < 700:
+                continue
+            texts.append(t[:600].rsplit(" ", 1)[0])
+            got += 1
+            if got >= n:
+                break
+
+    def sham_encode(t):
+        e = sham_tok.encode(t)
+        return list(e.ids), [b for _, b in e.offsets]
+
+    def sham_layers(ids):
+        got = []
+        hs = [base.layers[i].register_forward_hook(lambda m, i_, o, got=got: got.append((o[0] if isinstance(o, tuple) else o).detach()[0].float())) for i in (ls - 1, ls)]
+        try:
+            with torch.no_grad():
+                base(torch.tensor([ids]))
+        finally:
+            for h in hs:
+                h.remove()
+        return got
+
+    def donor_encode(t):
+        e = dtok(t, return_offsets_mapping=True, add_special_tokens=False)
+        return list(e["input_ids"]), [b for _, b in e["offset_mapping"]]
+
+    def donor_layers(ids):
+        with torch.no_grad():
+            hs = dm(torch.tensor([ids]), output_hidden_states=True).hidden_states
+        return [hs[ld].detach()[0].float(), hs[ld + 1].detach()[0].float()]
+
+    pairs = P.contextual_pairs(texts, sham_encode, donor_encode, sham_layers, donor_layers)
+    (D0, S0, doc), (D1, S1, _) = pairs[0], pairs[1]
+    tr, te = P.split_by_doc(doc)
+    Bm = ridge(S0[tr], D0[tr])                                                      # donor state ~ Sham state @ Bm
+    Am = ridge(D1[tr] - D0[tr], S1[tr] - S0[tr])                                    # donor contribution @ Am ~ Sham's own layer contribution
+    r2_in = P.r2((S0[te] - S0[tr].mean(0)) @ Bm, D0[te] - D0[tr].mean(0))
+    r2_fn = P.r2(((D1[te] - D0[te]) - (D1[tr] - D0[tr]).mean(0)) @ Am, (S1[te] - S0[te]) - (S1[tr] - S0[tr]).mean(0))
+    print(f"maps on held-out documents: Sham state -> donor state R2 {r2_in:.3f} | donor layer's contribution -> Sham layer's own contribution R2 {r2_fn:.3f}", flush=True)
+
+    sd = dm.state_dict()
+    p = f"model.layers.{ld}."
+    donor = {"q": sd[p + "self_attn.q_proj.weight"], "k": sd[p + "self_attn.k_proj.weight"], "v": sd[p + "self_attn.v_proj.weight"], "o": sd[p + "self_attn.o_proj.weight"],
+             "gate": sd[p + "mlp.gate_proj.weight"], "up": sd[p + "mlp.up_proj.weight"], "down": sd[p + "mlp.down_proj.weight"],
+             "gin": sd[p + "input_layernorm.weight"], "gpost": sd[p + "post_attention_layernorm.weight"]}
+    text = V.heldout_text()
+    base_loss = text_loss(base, tok, text, "cpu", windows=16)
+    print(f"Sham 1 held-out loss {base_loss:.4f}", flush=True)
+    res = {"donor": donor_id, "sham_layer": ls + 1, "donor_layer": ld, "r2_state_map": round(r2_in, 4), "r2_function_map": round(r2_fn, 4), "sham_loss": round(base_loss, 4), "variants": {}}
+    for which in ("mlp", "attn", "both"):
+        cand, rep = decompose_layer(base.layers[ls], donor, Bm, Am, hd, nh_d, nkv_d, cfg.n_heads, cfg.n_kv_heads, which)
+        row = {"report": rep}
+        for lam in (0.1, 0.25, 0.5, 1.0):
+            model = copy.deepcopy(base)
+            model.layers[ls] = blend(base.layers[ls], cand, lam)
+            loss = text_loss(model, tok, text, "cpu", windows=16)
+            row[f"lam {lam}"] = round(loss, 4)
+            print(f"  {which:5s} lam {lam:<4}: loss {loss:.4f} ({'BETTER' if loss < base_loss else 'worse'} by {abs(loss - base_loss):.4f})  {rep}" if lam == 0.1 else f"  {which:5s} lam {lam:<4}: loss {loss:.4f} ({'BETTER' if loss < base_loss else 'worse'} by {abs(loss - base_loss):.4f})", flush=True)
+            del model
+        res["variants"][which] = row
+    best = min((v[k], w, k) for w, v in res["variants"].items() for k in v if k.startswith("lam"))
+    res["verdict"] = ("MERGEABLE: " if best[0] < base_loss - 0.005 else "not mergeable at these ratios: ") + f"best {best[1]} {best[2]} loss {best[0]} vs Sham 1 {round(base_loss, 4)}"
+    print(res["verdict"], flush=True)
+    Path("/tmp/decompose_layer.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
