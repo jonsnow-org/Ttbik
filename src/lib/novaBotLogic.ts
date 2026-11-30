@@ -8,7 +8,8 @@ import { SITE_URL } from "@/lib/siteUrl";
 import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload";
 import { formatBroadcastText } from "@/lib/utils";
 import { NOVA_LEGACY_BACKEND_PAUSED, NOVA_LEGACY_PAUSED_TEXT } from "@/lib/novaPause";
-import { detectMediaIntent, looksLikeToolPlan } from "@/lib/coderMediaFast";
+import { detectMediaIntent } from "@/lib/coderMediaFast";
+import { shamVisibleOutput } from "@/lib/shamOutput";
 import { requiresProgressCard } from "@/lib/modes";
 import { shamGenerate, shamGenerateAny, shamChatAuto, shamChatMemory, shamGenerateMedia, shamGenerateTldm, shamStudioEnabled, shamThink, shamThinkPatient, shamReplyTokens, shamThinkUnavailable, shamJobResult, shamStatusText, shamPendingText, shamTldmCtx, shamTldmSession, type ShamReply } from "@/lib/shamStudio";
 import { modelMemoryKey, type loadMemory } from "@/lib/shamMemory";
@@ -18,7 +19,7 @@ import { shamAgentOn, shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/sham
 import { shamClaimUpdate, shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, shamTakeRun, type ShamRun, type ShamMediaJob } from "@/lib/shamExec";
 import { later } from "@/lib/coderRuntime";
 import { createShamTypist, finalizeShamEdit, type ShamTypist } from "@/lib/shamLiveReply";
-import { isTrainingStatusReply, STALE_REPLY_USER, stripToolCallMarkup, visibleShamReply } from "@/lib/shamReplyGuard";
+import { isTrainingStatusReply, STALE_REPLY_USER, stripToolCallMarkup } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { clearStopped, draftStopped } from "@/lib/liveReply";
 import { postShamContinuation } from "@/lib/shamContinuation";
@@ -978,7 +979,7 @@ async function shamDeliver(bot: TelegramBot, chatId: number, r: Awaited<ReturnTy
       await taskStatus(runId, "done", r.steps).catch(() => null);
     }
     if (r.reply?.type === "text" && r.reply.text) {
-      const vis = visibleShamReply(r.reply.text, history, request);
+      const vis = shamVisibleOutput(r.reply.text, { kind: "reply", history, request });
       if (vis.blocked === "report") void shamAdminNotice(r.reply.text, chatId).catch(() => null);
       if (vis.blocked || !vis.text) r = { ...r, reply: { ...r.reply, text: vis.text } };       // an empty visible text reaches sendShamReply, which says so instead of staying silent
     }
@@ -995,12 +996,10 @@ async function shamDeliver(bot: TelegramBot, chatId: number, r: Awaited<ReturnTy
     return true;
   }
   let out = r.kind === "ask" ? r.question : r.text;
-  if (r.kind !== "ask") {
-    const vis = visibleShamReply(out, history, request);
-    if (vis.blocked === "report") void shamAdminNotice(out, chatId).catch(() => null);
-    if (vis.blocked) out = vis.text;
-  }
-  if (r.kind !== "ask" && looksLikeToolPlan(out)) {              // a tool plan written as the answer ("… ← sandbox_exec ثم sandbox_write_file") is not an answer: say so honestly
+  const visible = shamVisibleOutput(out, { kind: r.kind === "ask" ? "ask" : "text", history, request });
+  if (visible.blocked === "report") void shamAdminNotice(out, chatId).catch(() => null);
+  if (visible.blocked) out = visible.text;
+  if (visible.toolPlan) {              // a tool plan written as the answer ("… ← sandbox_exec ثم sandbox_write_file") is not an answer: say so honestly
     if (runId) { await taskEvent(runId, "failed", `the model wrote a tool plan as its answer: ${out.slice(0, 160)}`).catch(() => null); await taskStatus(runId, "failed", r.steps).catch(() => null); }
     const planMsg = "تعذّر تنفيذ هذا الطلب: لم أستطع تشغيل الأداة المناسبة لإنجازه. أعد صياغته بجملة أوضح أو جرّب بعد قليل.";
     if (!(await cardSay(bot, chatId, card, planMsg))) await bot.api.sendMessage(chatId, planMsg).catch(() => null);
