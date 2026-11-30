@@ -125,7 +125,7 @@ export async function sendPlan(plan: Plan, mail: Mailer, opts: { sentLastHour: n
 }
 
 /** A reply that means "stop writing to me". */
-export const isOptOutReply = (text: string): boolean => /^\s*(stop|unsubscribe|remove me|opt\s*out|إيقاف|ايقاف|أوقف|اوقف|إلغاء الاشتراك|الغاء الاشتراك|لا تراسلني)\b/i.test(String(text || ""));
+export const isOptOutReply = (text: string): boolean => /^\s*(stop|unsubscribe|remove me|opt\s*out|إيقاف|ايقاف|أوقف|اوقف|إلغاء الاشتراك|الغاء الاشتراك|لا تراسلني)(?![\p{L}\p{N}])/iu.test(String(text || ""));      // not \b: it does not see Arabic letters as word characters
 
 // ---------------------------------------------------------------- storage
 export async function ensureOutreachTables(db: Db): Promise<void> {
