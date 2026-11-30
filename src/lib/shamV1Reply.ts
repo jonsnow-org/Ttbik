@@ -11,7 +11,19 @@ type MemoryContext = NonNullable<Awaited<ReturnType<typeof loadChatMemory>>>;
  * One short chain: Sham 1's memory-aware chat, then its plain chat, then generate_any. Only words are kept (a bare tool call is never an answer). When no words
  * come back it says so plainly. Nothing is written for the model and nothing is forced: `text` is exactly what Sham 1 produced.
  */
-export const SHAM_NO_ANSWER_USER = "لم أستطع صياغة جواب مفهوم لهذه الرسالة. أعد صياغتها بجملة أخرى، أو اختر نموذجًا آخر من /model.";
+export const SHAM_NO_ANSWER_USER = "لم يخرج من شام رد مفهوم هذه المرة. أرسل رسالتك مرة أخرى.";
+
+/** Debris, not words: the half of a tool call that was cut (`", "path": "abig"}}`), template residue (`{"${"}}">`), or Latin and Arabic letters fused into one word.
+ *  A sample like this is thrown away and Sham is asked again (a different sample at a lower temperature); it is never shown as an answer. */
+export function looksLikeDebris(text: string): boolean {
+  const t = String(text || "").trim();
+  if (t.length < 2) return true;
+  if (/["'][^"'\n]{0,40}["']\s*:\s*["'{\[]/.test(t)) return true;        // "key": "value" / "key": {
+  if (/\}\}|\{\{|\$\{|<\/?[a-z]+[^>]*>/i.test(t)) return true;         // }}  {{  ${  html tags
+  if (/[A-Za-z]{3,}[\u0600-\u06FF]|[\u0600-\u06FF][A-Za-z]{3,}/.test(t)) return true;   // Implementationجاف
+  const letters = (t.match(/[\p{L}\p{N}]/gu) || []).length;
+  return letters < t.replace(/\s/g, "").length * 0.5;                      // mostly symbols
+}
 
 /** `owner`: the chat belongs to the bot owner (decided by the caller; Sham's code does not import Nova's auth). */
 export async function shamV1Reply(text: string, mem: MemoryContext | null, owner: boolean, budgetMs = 52000, trace?: (step: string) => void): Promise<{ text: string; said: boolean }> {
@@ -35,8 +47,16 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
       return "";
     }
   };
-  let out = memArgs ? await step("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest })) : "";
-  if (!out && left() > 6000) out = await step("chat_auto", () => shamChatAuto(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));
-  if (!out && left() > 6000) out = await step("generate_any", () => shamGenerateAny(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));
+  // Sham is asked up to three times; a sample that is debris (looksLikeDebris) or empty is discarded and the next call is a new, calmer sample (temperature header the Studio understands).
+  const calm = (temp: number) => `[[sham temp=${temp.toFixed(2)} text=1]]\n${text}`;
+  const good = async (name: string, call: () => Promise<ShamReply | null>): Promise<string> => {
+    const w = await step(name, call);
+    if (w && looksLikeDebris(w)) { trace?.(`${name}: debris discarded (${w.length} chars)`); return ""; }
+    return w;
+  };
+  let out = memArgs ? await good("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest })) : "";
+  if (!out && left() > 6000) out = await good("chat_auto", () => shamChatAuto(text, 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
+  if (!out && left() > 6000) out = await good("chat_auto calm 0.35", () => shamChatAuto(calm(0.35), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
+  if (!out && left() > 6000) out = await good("generate_any calm 0.2", () => shamGenerateAny(calm(0.2), 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));
   return out ? { text: out, said: true } : { text: SHAM_NO_ANSWER_USER, said: false };
 }
