@@ -95,19 +95,35 @@ export const shamHost: ShamHost = {
 /** The platform services Sham's run (shamRun.ts) needs: the Mini App's task rows and the signed hand-over to the next leg of a long task. */
 export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
   task: {
-    event: async (runId, kind, text) => { const { taskEvent } = await import("@/lib/coderTasks"); await taskEvent(runId, kind as never, text); },
-    status: async (runId, status, steps) => { const { taskStatus } = await import("@/lib/coderTasks"); await taskStatus(runId, status as never, steps); },
+    event: async (runId, kind, text, db) => { const { taskEvent } = await import("@/lib/coderTasks"); await taskEvent(runId, kind as never, text, db as never); },
+    status: async (runId, status, steps, db) => { const { taskStatus } = await import("@/lib/coderTasks"); await taskStatus(runId, status as never, steps, db as never); },
     touch: async (runId) => { const { taskTouch } = await import("@/lib/coderTasks"); await taskTouch(runId); },
     isActive: async (runId) => { const { taskIsActive } = await import("@/lib/coderTasks"); return taskIsActive(runId); },
   },
-  startTask: async (chatId, t) => {
+  startTask: async (chatId, t, db) => {
     const { taskStart, shamTaskSlot } = await import("@/lib/coderTasks");
-    await taskStart(chatId, { runId: t.runId, slot: shamTaskSlot(t.variant), source: "interactive", title: t.title, botId: t.botId, threadId: t.threadId }).catch(() => null);
+    await taskStart(chatId, { runId: t.runId, slot: shamTaskSlot(t.variant), source: "interactive", title: t.title, botId: t.botId, threadId: t.threadId }, db as never).catch(() => null);
+  },
+  appTaskGate: async (chatId, modelId, tz, db) => {
+    const real = (db ? d(db) : platformDb);
+    const { listModels, modelUsableBy } = await import("@/lib/coderModels");
+    const known = await listModels(real);
+    const selected = known.find((m) => m.id === (modelId === "sham_loop" ? "sham" : modelId));
+    if (!selected || !modelUsableBy(selected, tierFor(chatId) === "owner")) throw new Error("model not available");
+    const { shamContextFor } = await import("@/lib/coderSections");
+    const { defaultTz } = await import("@/lib/coderCron");
+    const sham = await shamContextFor({ message: { chat: { id: chatId } } }, real, modelId === "sham_v2" ? "sham_v2" : "sham");
+    if (!sham) throw new Error("Could not load Sham settings.");
+    const { limitMessage } = await import("@/lib/coderPlans");
+    const lim = await checkLimit(chatId, "tasks", 1, real);
+    if (!lim.ok) throw new Error(limitMessage(lim, tz || defaultTz()));
+    await addUsage(chatId, "tasks", 1, real);
+    return { variant: sham.variant, mode: sham.mode as Record<string, unknown> };
   },
   closeStaleTasks: async (chatId) => {
     await platformDb.exec(`UPDATE coder_tasks SET status = 'stopped', finished_at = now() WHERE chat_key = $1 AND run_id LIKE 'sham-%' AND status IN ('running', 'waiting') AND updated_at < now() - interval '15 minutes'`, coderChatKey(chatId)).catch(() => null);
   },
-  threadId: async (chatId, variant) => (await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, variant === "v2" ? "sham_v2" : "sham", platformDb).catch(() => null)) || null,
+  threadId: async (chatId, variant, db) => (await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, variant === "v2" ? "sham_v2" : "sham", db ? d(db) : platformDb).catch(() => null)) || null,
   draftStopped: (chatId) => draftStoppedFlag(chatId),
   clearStopped: (chatId) => clearStoppedFlag(chatId),
   later: (fn) => laterRun(fn),

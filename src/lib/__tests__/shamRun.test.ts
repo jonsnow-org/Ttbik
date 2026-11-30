@@ -9,10 +9,11 @@ jest.mock("@/lib/shamV1Reply", () => ({ shamV1Reply: jest.fn() }));
 jest.mock("@/lib/shamAdminNotice", () => ({ shamAdminNotice: jest.fn(async () => undefined) }));
 jest.mock("@/lib/shamContinuation", () => ({ postShamContinuation: jest.fn(async () => ({ ok: true })) }));
 
-import { shamDeliver, shamMiniAppRun, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
+import { shamDeliver, shamMiniAppRun, shamStartAppTask, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 import { saveChatTurn } from "@/lib/shamThreads";
 
+const laterFns: Array<() => Promise<unknown>> = [];
 const rows: Array<[string, string, string]> = [];
 const statuses: Array<[string, string]> = [];
 setShamRunHost({
@@ -22,7 +23,8 @@ setShamRunHost({
   threadId: async () => null,
   draftStopped: () => false,
   clearStopped: () => undefined,
-  later: () => undefined,
+  later: (fn) => { laterFns.push(fn); },
+  appTaskGate: async (_c, model) => { if (model === "blocked") throw new Error("model not available"); return { variant: model === "sham_v2" ? "v2" : "v1", mode: { think: true } }; },
   tldmAllowed: () => true,
   isPlatformOwner: () => true,
   isOwner: () => true,
@@ -48,7 +50,7 @@ function surface() {
   };
   return { s, calls };
 }
-beforeEach(() => { rows.length = 0; statuses.length = 0; (saveChatTurn as jest.Mock).mockClear(); });
+beforeEach(() => { rows.length = 0; statuses.length = 0; laterFns.length = 0; (saveChatTurn as jest.Mock).mockClear(); });
 const base = { used: [] as string[], steps: 2 };
 
 describe("Sham's run decides; the surface only shows", () => {
@@ -119,5 +121,28 @@ describe("the Mini App run is Sham's code, written to task rows", () => {
     expect(failed[2]).toContain("generate with Sham 1");
     expect(failed[2]).toContain("boom");
     expect(statuses).toContainEqual(["run10", "failed"]);
+  });
+});
+
+describe("the Mini App only routes: starting a Sham task is Sham's code", () => {
+  it("passes the gate, opens the task row and runs later with the variant and settings the gate gave", async () => {
+    const ran: Array<[string, unknown, string]> = [];
+    const r = await shamStartAppTask({ chatId: 7, text: "اكتب خطة", botId: "b", modelId: "sham_v2", run: async (v, m, id) => { ran.push([v, m, id]); } });
+    expect(r.queued).toBe(false);
+    expect(rows).toContainEqual([r.runId, "start", "اكتب خطة"]);
+    expect(rows.find((x) => x[1] === "info")![2]).toContain("شام v2");
+    expect(laterFns).toHaveLength(1);
+    await laterFns[0]();
+    expect(ran).toEqual([["v2", { think: true }, r.runId]]);
+  });
+  it("a refused gate starts nothing", async () => {
+    await expect(shamStartAppTask({ chatId: 7, text: "x", botId: "b", modelId: "blocked", run: async () => undefined })).rejects.toThrow("model not available");
+    expect(rows).toHaveLength(0);
+  });
+  it("a run that throws becomes a failed task, not a silent one", async () => {
+    await shamStartAppTask({ chatId: 7, text: "x", botId: "b", modelId: "sham", run: async () => { throw new Error("studio down"); } });
+    await laterFns[0]();
+    expect(rows.some((x) => x[1] === "failed" && x[2].includes("studio down"))).toBe(true);
+    expect(statuses.some((x) => x[1] === "failed")).toBe(true);
   });
 });
