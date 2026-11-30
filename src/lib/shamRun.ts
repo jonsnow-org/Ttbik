@@ -1,14 +1,17 @@
 import { shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
 import type { ShamAgentResult, ShamStepEvent } from "@/lib/shamAgent";
 import type { ShamReply } from "@/lib/shamStudio";
-import { shamGenerateTldm, shamModeCtx, shamTldmCtx, shamTldmSession, shamVariant } from "@/lib/shamStudio";
+import { shamChatAuto, shamGenerate, shamGenerateTldm, shamModeCtx, shamTldmCtx, shamTldmSession, shamVariant, type ShamReply as ShamReplyT } from "@/lib/shamStudio";
+import { understandingPrompt, stepLabel } from "@/lib/agentCard";
+import { generateShamMediaThroughRoute } from "@/lib/shamMediaRoutes";
+import { shamTakeRun, type ShamMediaJob } from "@/lib/shamExec";
 import { saveChatTurn } from "@/lib/shamThreads";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamVisibleOutput } from "@/lib/shamOutput";
 import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
 import type { loadMemory } from "@/lib/shamMemory";
-import { shamReplyTokens, shamStudioEnabled } from "@/lib/shamStudio";
+import { shamLastFailure, shamReplyTokens, shamStudioEnabled } from "@/lib/shamStudio";
 import { loadChatMemory } from "@/lib/shamThreads";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 
@@ -46,6 +49,17 @@ export interface ShamSurface {
   stream(): ShamStream | null;
   /** the progress shown while the model thinks and uses tools (a card in Telegram; nothing in the Mini App) */
   steps(request: string): ShamSteps;
+  /** open the ONE progress message for a request (the model's own one-line understanding plus real progress) */
+  begin(request: string, understand?: () => Promise<string | null>): Promise<void>;
+  /** «uploading a picture / a video…» while a file is being made */
+  mediaAction(kind: "image" | "video"): Promise<void>;
+  /** a step of work started / ended on the progress message */
+  tool(label: string): Promise<void>;
+  stepDone(ok: boolean): Promise<void>;
+  /** a notice that goes into the progress message exactly as written (else a plain message) */
+  sayPlain(text: string): Promise<void>;
+  /** the finished picture / clip, alone (no prompt as a caption), closing the progress message */
+  sendMedia(kind: "image" | "video", bytes: Buffer): Promise<void>;
 }
 export interface ShamStream { push(text: string): void; flush(): void | Promise<void>; pulse(): void | Promise<void>; text(): string }
 export interface ShamSteps { onStep?: (e: ShamStepEvent) => void; open?: () => void; flush?: () => Promise<void> }
@@ -65,6 +79,14 @@ export interface ShamRunHost {
   clearStopped(chatId: number): void;
   /** run something after the current request answered */
   later(fn: () => Promise<unknown>): void;
+  /** the platform's media-request helpers (the cheap detector, the prompt cleaners, the safety check on minors) */
+  media: {
+    intent(text: string, prev?: { previousUser?: string; previousAssistant?: string }): { kind: "image" | "video"; subject: string; seconds?: number } | null;
+    cleanEnglishPrompt(text: string): string | null;
+    translateSystem: string;
+    splitAspect(text: string): { prompt: string | null; aspect?: "wide" | "tall" | "square" };
+    sexualMinor(text: string): boolean;
+  };
   /** T-LDM (the head's own computer path) is open to this chat, by the platform's rules for Sham Pro */
   tldmAllowed(chatId: number): boolean;
   /** the Telegram user / chat is the platform owner */
@@ -371,4 +393,188 @@ export async function shamStartAppTask(a: { chatId: number; text: string; botId:
     await P.task.status(runId, "failed", 0, a.db).catch(() => null);
   }));
   return { runId, queued: false };
+}
+
+// ---------------------------------------------------------------- media (a picture / a clip the user asked for)
+/** The model's own one-line understanding for the progress message: Sham's Studio, a tiny text-only call (28 tokens, 3.5 s cap). */
+export const shamUnderstandRequest = (text: string): (() => Promise<string | null>) => () => shamGenerate(understandingPrompt(text), 28, 3500);
+
+/**
+ * Sham / Sham v2: an explicit "generate a picture / a video of X" goes to the media route chosen in the owner's panel (Sham v2's own Studios) BEFORE the model:
+ * 2026-10-28 the model answered "← sandbox_exec ثم sandbox_write_file" as text and nothing was made. The picture is sent alone (never the prompt as a caption).
+ * true = handled; false = not such a request (the model's agent round runs as before).
+ */
+export async function shamMediaFastLane(s: ShamSurface, chatId: number, text: string, botId?: string): Promise<boolean> {
+  const P = await host();
+  const rawTest = P.isOwner(chatId) && process.env.MODEL_RAW_TEST_MODE !== "0";
+  let intent = P.media.intent(text);
+  if (!intent) {
+    // A user may reply to our previous request for an image/video description with only the subject (for example: "حصان أبيض"). Reuse only the immediately
+    // preceding turn in this Sham variant's own thread; never cross to Nova/other Sham.
+    const memory = await loadChatMemory(chatId, text).catch(() => null);
+    const previous = [...(memory?.history || [])].reverse().find((turn) => String(turn.a || "").trim());
+    if (previous) intent = P.media.intent(text, { previousUser: previous.q, previousAssistant: previous.a });
+  }
+  if (!intent) return false;
+  const variant = shamVariant.getStore() || "v1";
+  const runId = `sham-${chatId}-${Date.now().toString(36)}`;
+  await s.begin(text, shamUnderstandRequest(text));      // one message: the model's understanding + real progress; a failure is written into it, a picture / video is sent separately
+  await P.startTask(chatId, { runId, variant, title: text.slice(0, 120), botId });
+  await s.mediaAction(intent.kind);
+  // The generation itself is a DURABLE job (shamMediaJobStep): a real CPU clip (minutes) never fitted the 60 s webhook, so it now runs across the
+  // same signed continuation legs a long answer uses, and the Studio's own clip job id survives each handoff (owner 2026-11-05).
+  await shamSaveRun({ chatId, botId: botId || "", runId, request: text, messages: [], leg: 0, variant, card: s.snapshot().card, mode: (shamModeCtx.getStore() || {}) as Record<string, unknown>,
+    media: { kind: intent.kind, request: text, subject: intent.subject, model: variant, rawTest, seconds: intent.seconds, phase: "translate" } }).catch(() => null);
+  const handoff = await shamKickNextLeg(botId || "", chatId, runId, 1);
+  if (!handoff.ok) {
+    const message = handoff.uncertain
+      ? "تعذّر تأكيد بدء إنشاء الوسائط في الخلفية؛ قد يكون الطلب قد بدأ بالفعل. إذا لم يصلك الرد خلال دقيقة، أعد إرسال الطلب."
+      : "تعذّر بدء إنشاء الوسائط في الخلفية، لذلك أوقفت الانتظار حتى لا تبقى الرسالة معلّقة. أعد إرسال طلبك.";
+    await ev(runId, "failed", `Sham media handoff failed (${handoff.uncertain ? "unconfirmed" : "rejected"}): ${handoff.reason}`);
+    await st(runId, "failed");
+    await s.sayPlain(message);
+    await saveChatTurn(chatId, text, message);
+  }
+  return true;
+}
+
+/** The user-visible line when a Sham media job did not produce a file. */
+const shamMediaErrorText = (kind: "image" | "video", reply: ShamReplyT | null): string =>
+  `تعذّر إنشاء ${kind === "image" ? "الصورة" : "المقطع"} هذه المرة. لم يُرسل شيء. أعد المحاولة بعد قليل.${reply?.text ? `\n\n🔧 السبب: ${String(reply.text).slice(0, 220)}` : ""}`;
+
+/** ONE leg of a durable Sham media job (run.media): write the English prompt, start the clip's own Studio job, poll it, deliver the file.
+ *  Out of leg time -> hand the job (with its Studio job id) to the next signed leg. Called from shamContinueRun. */
+export async function shamMediaJobStep(s: ShamSurface, chatId: number, botId: string, run: ShamRun, job: ShamMediaJob, t0: number, budgetMs: number): Promise<void> {
+  const P = await host();
+  const runId = run.runId;
+  const left = () => budgetMs - (Date.now() - t0);
+  const save = () => shamSaveRun({ ...run, leg: run.leg + 1, media: job }).catch(() => null);
+  const done = async (): Promise<void> => { await ev(runId, "done", ""); await st(runId, "done", 1); };
+  const fail = async (msg: string, detail = ""): Promise<void> => {
+    await ev(runId, "failed", detail || msg);
+    await st(runId, "failed");
+    await s.sayPlain(msg.slice(0, 3500));
+    await saveChatTurn(chatId, job.request, msg);
+  };
+  const askForDescription = async (): Promise<void> => {
+    const message = job.kind === "video" ? "ما المشهد الذي تريد أن يظهر في الفيديو؟" : "ما الذي تريد أن يظهر في الصورة؟";
+    await ev(runId, "info", "بانتظار وصف المشهد من المستخدم.");
+    await st(runId, "waiting");
+    await s.sayPlain(message);
+    await saveChatTurn(chatId, job.request, message);
+  };
+  // a handoff that cannot be confirmed must not leave the one message hanging
+  const handoff = async (): Promise<void> => {
+    const h = await shamKickNextLeg(botId, chatId, runId, run.leg + 1);
+    if (h.ok) return;
+    await fail(h.uncertain
+      ? "تعذّر تأكيد استئناف إنشاء الوسائط في الخلفية؛ قد يكون قد بدأ بالفعل. إذا لم يصلك الرد خلال دقيقة، أعد إرسال الطلب."
+      : "تعذّر استئناف إنشاء الوسائط في الخلفية، لذلك أوقفت الانتظار حتى لا تبقى الرسالة معلّقة. أعد إرسال طلبك.");
+  };
+
+  try {
+    if (!(await P.task.isActive(runId))) return;                     // the user stopped the task: the media job stops too
+    // 1) the English prompt (v1 reads the user's language as written; v2 needs English)
+    if (job.phase === "translate") {
+      let prompt: string | null = null;
+      if (job.model === "v1") prompt = job.subject.trim().slice(0, 1800) || null;
+      else if (/^[\x00-\x7f]+$/.test(job.subject)) prompt = P.media.cleanEnglishPrompt(job.subject);
+      else {
+        await s.tool("كتابة وصف إنجليزي للصورة");
+        const t = await shamChatAuto(P.media.translateSystem + "\n\nRequest: " + job.request.slice(0, 300) + "\nEnglish prompt:", 90, 25000).catch(() => null);
+        prompt = t?.type === "text" ? P.media.cleanEnglishPrompt(t.text || "") : null;
+        await s.stepDone(Boolean(prompt));
+        // the translation is a helper, not a gate: when it fails or times out (a busy Studio, live 2026-11-11: «قم بتوليد فديو فتاة ترقص» was answered with «ما المشهد…؟»)
+        // the user's own words go to the model's own generator exactly as Sham v1 does; only an empty subject is asked about
+        if (!prompt) prompt = job.subject.trim().slice(0, 1800) || null;
+      }
+      if (!prompt) { await askForDescription(); return; }
+      const sp = P.media.splitAspect(prompt);
+      if (!sp.prompt) { await askForDescription(); return; }
+      job.prompt = sp.prompt;
+      if (sp.aspect) job.aspect = sp.aspect;
+      if (P.media.sexualMinor(job.request) || P.media.sexualMinor(job.prompt)) { await s.notice("لا أنشئ محتوى جنسيًا يخص القاصرين."); await st(runId, "failed"); return; }
+      await ev(runId, "tool", `make_media ${job.kind}: ${job.prompt}`);
+      job.phase = "generate";
+      await save();
+    }
+
+    // 2) a clip on Sham v2's own video Studio starts its OWN background job (polled across legs); image / audio finish in one call
+    if (job.phase === "generate") {
+      await s.tool(stepLabel("make_media", { kind: job.kind }));
+      // one Studio call (image / v1 media) is bounded by the leg so it is never killed mid-flight; too little time left -> the next leg runs it
+      const single = { timeoutMs: Math.max(30000, left() - 5000), bypassContentHeuristics: job.rawTest, aspect: job.aspect, seconds: job.seconds };
+      if (left() < 45000) { await save(); await handoff(); return; }
+      const reply = await generateShamMediaThroughRoute(job.kind, job.prompt!, single);
+      await s.stepDone(Boolean(reply.type === job.kind && reply.b64));
+      if (reply.type === job.kind && reply.b64) {
+        await s.sendMedia(job.kind, Buffer.from(String(reply.b64), "base64"));
+        await saveChatTurn(chatId, job.request, job.kind === "image" ? "🖼️ أُرسلت الصورة." : "🎬 أُرسل المقطع.");
+        await done();
+      } else await fail(shamMediaErrorText(job.kind, reply));
+      return;
+    }
+
+    // a clip job started by the retired external video Studio (phase "poll") can no longer be followed: say so plainly
+    if (job.phase === "poll") { await fail("انتهى مسار الفيديو القديم. أعد طلب الفيديو."); return; }
+  } catch (e) {
+    await fail("تعذّر إنشاء الوسائط هذه المرة. أعد المحاولة بعد قليل.", String((e as Error)?.message || e).slice(0, 200));
+  }
+}
+
+// ---------------------------------------------------------------- the next leg of a long task
+const SHAM_LEGS = 6;                                   // v1 keeps its existing continuation ceiling
+const SHAM_V2_LEGS = 12;                                // v2 can use up to roughly 48 minutes including the initial leg
+
+/** The next leg of a long Sham task (called by /api/sham/continue, up to 300 s): the saved conversation goes on from where it stopped.
+ *  `surfaceFor` builds the front's surface from the saved run (its progress message and live draft carry over). */
+export async function shamContinueRun(surfaceFor: (run: ShamRun) => ShamSurface, chatId: number, botId: string, runId: string): Promise<void> {
+  const P = await host();
+  const run = await shamTakeRun(chatId, runId);
+  if (!run) return;
+  await shamVariant.run(run.variant, () => shamModeCtx.run(run.mode as never, async () => {
+    const s = surfaceFor(run);
+    const stream = s.stream();
+    if (stream) void stream.flush();
+    let lastTouch = 0;
+    const heartbeat = setInterval(() => {
+      const n = Date.now();
+      if (n - lastTouch >= 15000) { lastTouch = n; void P.task.touch(run.runId).catch(() => null); }
+      void stream?.pulse();
+      void s.typing();
+    }, 4000);
+    try {
+      // a durable media request carries on in the same legs (its Studio job id is on the run), never through the model agent
+      if (run.media) { await shamMediaJobStep(s, chatId, botId, run, run.media, Date.now(), 230000); return; }
+      const first = !Array.isArray(run.messages) || run.messages.length === 0;
+      if (first) {
+        if (await shamMediaFastLane(s, chatId, run.request, botId)) {
+          // Fast lane starts its own durable media run; close this chat run so it does not stay "running".
+          await ev(run.runId, "info", "أُحيل الطلب إلى مسار الوسائط.");
+          await st(run.runId, "done");
+          return;
+        }
+        const mem = await loadChatMemory(chatId, run.request);
+        await shamAgentAndSend(s, chatId, run.request, mem, botId, { runId: run.runId, leg: run.leg });
+        return;
+      }
+      const ctx = await shamToolCtx(chatId, botId);
+      ctx.sendFile = (name, bytes, caption) => s.sendFile(name, bytes, caption);      // send_file: a file from Sham's own VM goes to this chat
+      await s.typing();
+      const last = run.leg >= (run.variant === "v2" ? SHAM_V2_LEGS : SHAM_LEGS);
+      const onEvent = run.runId ? (k: "tool" | "info" | "text" | "screen", t: string) => { void ev(run.runId, k, t); } : undefined;
+      let streamed = false;
+      let acc = stream?.text() || "";
+      const onDelta = (t: string) => { streamed = true; acc += t; stream?.push(acc); void ev(run.runId, "text", t); };
+      const onReplace = (t: string) => { streamed = true; acc = t; stream?.push(t); void ev(run.runId, "replace", t); };
+      const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text: run.request, resume: run.messages as never, onEvent, onDelta, onReplace, onStep: s.steps(run.request).onStep, queueNote: (n) => shamQueueNote(run.runId || "", n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: 230000, askMs: 150000, maxSteps: 12, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: !last, shouldStop: run.runId ? async () => P.draftStopped(chatId) || !(await P.task.isActive(run.runId!)) : undefined });
+      if (run.runId && !(await P.task.isActive(run.runId))) return;
+      if (!(await shamDeliver(s, chatId, r, run.request, botId, run.leg, run.runId, streamed))) {
+        const why = P.isOwner(chatId) && shamLastFailure() ? `\n\n🔧 للمالك: ${shamLastFailure()}` : "";
+        await s.notice(`تعذّر إكمال المهمة الآن (لم يجب شام في الوقت). أعد إرسال طلبك.${why}`);
+      }
+    } finally {
+      clearInterval(heartbeat);
+    }
+  }));
 }

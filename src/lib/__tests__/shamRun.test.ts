@@ -9,7 +9,7 @@ jest.mock("@/lib/shamV1Reply", () => ({ shamV1Reply: jest.fn() }));
 jest.mock("@/lib/shamAdminNotice", () => ({ shamAdminNotice: jest.fn(async () => undefined) }));
 jest.mock("@/lib/shamContinuation", () => ({ postShamContinuation: jest.fn(async () => ({ ok: true })) }));
 
-import { shamDeliver, shamMiniAppRun, shamStartAppTask, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
+import { shamDeliver, shamMiniAppRun, shamMediaFastLane, shamStartAppTask, setShamRunHost, SHAM_TOOL_PLAN_NOTICE, type ShamSurface } from "@/lib/shamRun";
 import { shamV1Reply } from "@/lib/shamV1Reply";
 import { saveChatTurn } from "@/lib/shamThreads";
 
@@ -25,6 +25,13 @@ setShamRunHost({
   clearStopped: () => undefined,
   later: (fn) => { laterFns.push(fn); },
   appTaskGate: async (_c, model) => { if (model === "blocked") throw new Error("model not available"); return { variant: model === "sham_v2" ? "v2" : "v1", mode: { think: true } }; },
+  media: {
+    intent: (text) => (/صورة/.test(text) ? { kind: "image" as const, subject: text.replace("صورة", "").trim() } : null),
+    cleanEnglishPrompt: (x) => x,
+    translateSystem: "t",
+    splitAspect: (x) => ({ prompt: x }),
+    sexualMinor: () => false,
+  },
   tldmAllowed: () => true,
   isPlatformOwner: () => true,
   isOwner: () => true,
@@ -47,6 +54,12 @@ function surface() {
     typing: async () => { calls.push("typing"); },
     stream: () => null,
     steps: () => ({}),
+    begin: async (r) => { calls.push(`begin:${r}`); },
+    mediaAction: async (k) => { calls.push(`action:${k}`); },
+    tool: async (l) => { calls.push(`tool:${l}`); },
+    stepDone: async (ok) => { calls.push(`done:${ok}`); },
+    sayPlain: async (t) => { calls.push(`plain:${t}`); },
+    sendMedia: async (k) => { calls.push(`media:${k}`); },
   };
   return { s, calls };
 }
@@ -144,5 +157,19 @@ describe("the Mini App only routes: starting a Sham task is Sham's code", () => 
     await laterFns[0]();
     expect(rows.some((x) => x[1] === "failed" && x[2].includes("studio down"))).toBe(true);
     expect(statuses.some((x) => x[1] === "failed")).toBe(true);
+  });
+});
+
+describe("the media lane is Sham's code too", () => {
+  it("a message that is not a media request is not taken", async () => {
+    const { s, calls } = surface();
+    expect(await shamMediaFastLane(s, 7, "كيف حالك", "b")).toBe(false);
+    expect(calls).toEqual([]);
+  });
+  it("a picture request opens the one progress message, a task row and hands the job to the next leg", async () => {
+    const { s, calls } = surface();
+    expect(await shamMediaFastLane(s, 7, "صورة قطة", "b")).toBe(true);
+    expect(calls).toEqual(["begin:صورة قطة", "action:image"]);
+    expect(rows.some((r) => r[1] === "start" && r[2] === "صورة قطة")).toBe(true);
   });
 });

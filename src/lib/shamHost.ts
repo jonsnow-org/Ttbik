@@ -6,7 +6,7 @@ import { bankAdd, bankRecall } from "@/lib/coderBank";
 import { readSandboxFile, runSandboxTool, SANDBOX_TOOLS } from "@/lib/coderSandbox";
 import { prismaDb as platformDb, resolveConnections, tierFor, coderChatKey, type Db as PlatformDb } from "@/lib/coderAuth";
 import { checkLimit, addUsage } from "@/lib/coderPlans";
-import { detectMediaIntent } from "@/lib/coderMediaFast";
+import { cleanEnglishPrompt, detectMediaIntent, MEDIA_TRANSLATE_SYSTEM, sexualMinorRequest, splitAspect } from "@/lib/coderMediaFast";
 import { tldmAllowedFor } from "@/lib/coderModels";
 import { isPlatformOwner as isPlatformOwnerId } from "@/lib/platformOwner";
 import { clearStopped as clearStoppedFlag, draftStopped as draftStoppedFlag } from "@/lib/liveReply";
@@ -127,6 +127,13 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
   draftStopped: (chatId) => draftStoppedFlag(chatId),
   clearStopped: (chatId) => clearStoppedFlag(chatId),
   later: (fn) => laterRun(fn),
+  media: {
+    intent: (text, prev) => (detectMediaIntent(text, prev || {}) as { kind: "image" | "video"; subject: string; seconds?: number } | null),
+    cleanEnglishPrompt: (text) => cleanEnglishPrompt(text),
+    translateSystem: MEDIA_TRANSLATE_SYSTEM,
+    splitAspect: (text) => splitAspect(text),
+    sexualMinor: (text) => sexualMinorRequest(text),
+  },
   tldmAllowed: (chatId) => tldmAllowedFor(tierFor(chatId), "sham_v2"),
   isPlatformOwner: (...ids) => ids.some((i) => i !== undefined && isPlatformOwnerId(i)),
   isOwner: (chatId) => tierFor(chatId) === "owner",

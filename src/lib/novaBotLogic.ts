@@ -9,20 +9,19 @@ import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload
 import { formatBroadcastText } from "@/lib/utils";
 import { NOVA_LEGACY_BACKEND_PAUSED, NOVA_LEGACY_PAUSED_TEXT } from "@/lib/novaPause";
 import { detectMediaIntent } from "@/lib/coderMediaFast";
-import { shamHandleApproval, shamAgentAndSend, shamDeliver, shamKickNextLeg, shamMiniAppRun, shamQueueNote, shamStartDurableTask, type ShamSurface } from "@/lib/shamRun";
+import { shamContinueRun, shamMediaFastLane as shamMediaLane, shamHandleApproval, shamAgentAndSend, shamDeliver, shamKickNextLeg, shamMiniAppRun, shamQueueNote, shamStartDurableTask, type ShamSurface } from "@/lib/shamRun";
 import { requiresProgressCard } from "@/lib/modes";
 import { shamGenerate, shamGenerateAny, shamChatAuto, shamChatMemory, shamGenerateMedia, shamStudioEnabled, shamThink, shamThinkPatient, shamReplyTokens, shamThinkUnavailable, shamJobResult, shamStatusText, shamPendingText, type ShamReply } from "@/lib/shamStudio";
 import { modelMemoryKey, type loadMemory } from "@/lib/shamMemory";
 import { loadChatMemory, saveChatTurn } from "@/lib/shamThreads";
 import { traceStage } from "@/lib/tgSendLog";
 import { shamAgentOn, shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
-import { shamClaimUpdate, shamSaveRun, shamTakeRun, type ShamRun, type ShamMediaJob } from "@/lib/shamExec";
+import { shamClaimUpdate } from "@/lib/shamExec";
 import { later } from "@/lib/coderRuntime";
 import { createShamTypist, finalizeShamEdit, type ShamTypist } from "@/lib/shamLiveReply";
 import { isTrainingStatusReply, STALE_REPLY_USER, stripToolCallMarkup } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { draftStopped } from "@/lib/liveReply";
-import { shamTaskSlot, taskEvent, taskIsActive, taskStart, taskStatus, taskTouch } from "@/lib/coderTasks";
 import { shamLastFailure, shamNoteFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
 import { mediaRouteNeeded as shamMediaProbe } from "@/lib/coderMediaFast";
 setShamMediaProbe(shamMediaProbe);      // the control plane hands Sham the cheap "is this a media request?" pre-check (Sham modules never import Nova's)
@@ -891,7 +890,8 @@ const SHAM_V2_LEGS = 12;                                // v2 can use up to roug
 function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card | null | undefined; typist?: ShamTypist | null; appOnly?: boolean; progress?: boolean }): ShamSurface {
   const app = Boolean(o.appOnly);
   let progress: ReturnType<typeof shamProgressCardSteps> | null = null;
-  const card = () => o.card() || progress?.getCard() || null;
+  let own: Card | null = null;          // the one progress message opened by `begin` (the media lane)
+  const card = () => o.card() || own || progress?.getCard() || null;
   return {
     drop: () => cardDrop(bot, chatId, card()),
     notice: async (t) => { if (!app) await bot.api.sendMessage(chatId, t).catch(() => null); },
@@ -927,6 +927,18 @@ function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card
     snapshot: () => { const c = card(); return { card: c?.msgId ? cardSnapshot(c) : undefined, live: o.typist?.state() }; },
     sendFile: async (name, bytes, caption) => { await bot.api.sendDocument(chatId, new InputFile(bytes, name), caption ? { caption } : {}); },
     typing: async () => { if (!app) await bot.api.sendChatAction(chatId, "typing").catch(() => null); },
+    begin: async (request, understand) => { own = await openMsgCard(bot, chatId, request, { understand }); },
+    mediaAction: async (kind) => { await bot.api.sendChatAction(chatId, kind === "video" ? "upload_video" : "upload_photo").catch(() => null); },
+    tool: async (label) => { await cardTool(bot, chatId, card(), label); },
+    stepDone: async (ok) => { await cardStepDone(bot, chatId, card(), ok); },
+    sayPlain: async (t) => { if (!(await cardSay(bot, chatId, card(), t))) await bot.api.sendMessage(chatId, t).catch(() => null); },
+    sendMedia: async (kind, bytes) => {
+      const c = card();
+      await cardPhase(bot, chatId, c, "send", "جاري الإرسال");
+      await cardDrop(bot, chatId, c);
+      if (kind === "image") await bot.api.sendPhoto(chatId, new InputFile(bytes, "sham.png"));   // no caption: the generator prompt is never shown (owner 2026-11-04)
+      else await bot.api.sendVideo(chatId, new InputFile(bytes, "sham.mp4"));
+    },
     stream: () => (o.typist || null),
     steps: (request) => {
       if (app) return {};
@@ -938,192 +950,17 @@ function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card
   };
 }
 
-/** The next leg of a long Sham task (called by /api/sham/continue, up to 300 s): the saved conversation goes on from where it stopped. */
+/** The next leg of a long Sham task (called by /api/sham/continue): the run is Sham's (shamRun.ts); this builds Telegram's surface from the saved run. */
 export async function continueShamRun(bot: TelegramBot, chatId: number, botId: string, runId: string): Promise<void> {
-  const run = await shamTakeRun(chatId, runId);
-  if (!run) return;
-  await shamVariant.run(run.variant, () => shamModeCtx.run(run.mode as never, async () => {
+  return shamContinueRun((run) => {
     const card: Card | null = run.card?.msgId ? cardRestore(run.card) : null;
-    const typist = createShamTypist(bot, chatId, { state: run.live });
-    void typist.flush();
-    let lastTouch = 0;
-    const heartbeat = setInterval(() => {
-      const n = Date.now();
-      if (n - lastTouch >= 15000) { lastTouch = n; void taskTouch(run.runId).catch(() => null); }
-      void typist.pulse();
-      void bot.api.sendChatAction(chatId, "typing").catch(() => null);
-    }, 4000);
-    try {
-      // a durable media request carries on in the same legs (its Studio job id is on the run), never through the model agent
-      if (run.media) { await shamMediaJobStep(bot, chatId, botId, run, run.media, card, Date.now(), 230000); return; }
-      const first = !Array.isArray(run.messages) || run.messages.length === 0;
-      if (first) {
-        if (await shamMediaFastLane(bot, chatId, run.request, botId)) {
-          // Fast lane starts its own durable media run; close this chat run so it does not stay "running".
-          await taskEvent(run.runId, "info", "أُحيل الطلب إلى مسار الوسائط.").catch(() => null);
-          await taskStatus(run.runId, "done").catch(() => null);
-          return;
-        }
-        const mem = await loadChatMemory(chatId, run.request);
-        await shamAgentAndSend(telegramSurface(bot, chatId, { card: () => card, typist }), chatId, run.request, mem, botId, { runId: run.runId, leg: run.leg });
-        return;
-      }
-      const ctx = await shamToolCtx(chatId, botId);
-      ctx.sendFile = async (name, bytes, caption) => { await bot.api.sendDocument(chatId, new InputFile(bytes, name), caption ? { caption } : {}); };      // send_file: a file from Sham's own VM goes to this chat
-      await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-      const last = run.leg >= (run.variant === "v2" ? SHAM_V2_LEGS : SHAM_LEGS);
-      const onEvent = run.runId ? (k: "tool" | "info" | "text" | "screen", t: string) => { void taskEvent(run.runId!, k, t).catch(() => null); } : undefined;
-      let streamed = false;
-      let acc = typist.text();
-      const onDelta = (t: string) => { streamed = true; acc += t; typist.push(acc); void taskEvent(run.runId, "text", t).catch(() => null); };
-      const onReplace = (t: string) => { streamed = true; acc = t; typist.push(t); void taskEvent(run.runId, "replace", t).catch(() => null); };
-      const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text: run.request, resume: run.messages as never, onEvent, onDelta, onReplace, onStep: shamCardSteps(bot, chatId, card), queueNote: (n) => shamQueueNote(run.runId || "", n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: 230000, askMs: 150000, maxSteps: 12, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: !last, shouldStop: run.runId ? async () => draftStopped(chatId) || !(await taskIsActive(run.runId!)) : undefined });
-      if (run.runId && !(await taskIsActive(run.runId))) return;
-      if (!(await shamDeliver(telegramSurface(bot, chatId, { card: () => card, typist }), chatId, r, run.request, botId, run.leg, run.runId, streamed))) {
-        const why = tierFor(chatId) === "owner" && shamLastFailure() ? `\n\n🔧 للمالك: ${shamLastFailure()}` : "";
-        await bot.api.sendMessage(chatId, `تعذّر إكمال المهمة الآن (لم يجب شام في الوقت). أعد إرسال طلبك.${why}`).catch(() => null);
-      }
-    } finally {
-      clearInterval(heartbeat);
-    }
-  }));
+    return telegramSurface(bot, chatId, { card: () => card, typist: createShamTypist(bot, chatId, { state: run.live }) });
+  }, chatId, botId, runId);
 }
 
-// Sham's own agent round (src/lib/shamAgent.ts): the model may call its own tools (web, GitHub, memory, schedules, its own computer), each call checked before it runs.
-// true = handled. false = nothing usable came back in time: the caller continues with the one-step `think` path below.
-/**
- * Sham / Sham v2: an explicit "generate a picture / a video of X" goes to the media route chosen in the owner's panel (Sham v2's own Studios) BEFORE the model:
- * 2026-10-28 the model answered "← sandbox_exec ثم sandbox_write_file" as text and nothing was made. The picture is sent alone (never the prompt as a caption).
- * true = handled; false = not such a request (the model's agent round runs as before).
- */
+/** Sham / Sham v2: an explicit "generate a picture / a video of X" goes to the media route BEFORE the model (the decision and the job are Sham's: shamRun.ts). */
 export async function shamMediaFastLane(bot: TelegramBot, chatId: number, text: string, botId?: string): Promise<boolean> {
-  const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
-  const mf = await import("@/lib/coderMediaFast");
-  let intent = mf.detectMediaIntent(text);
-  if (!intent) {
-    // A user may reply to our previous request for an image/video description with
-    // only the subject (for example: "حصان أبيض"). Reuse only the immediately
-    // preceding turn in this Sham variant's own thread; never cross to Nova/other Sham.
-    const memory = await loadChatMemory(chatId, text).catch(() => null);
-    const previous = [...(memory?.history || [])].reverse().find((turn) => String(turn.a || "").trim());
-    if (previous) intent = mf.detectMediaIntent(text, { previousUser: previous.q, previousAssistant: previous.a });
-  }
-  if (!intent) return false;
-  const variant = shamVariant.getStore() || "v1";
-  const runId = `sham-${chatId}-${Date.now().toString(36)}`;
-  const card = await openMsgCard(bot, chatId, text, { understand: shamUnderstand(text) });      // one message: the model's understanding + real progress; a failure is written into it, a picture / video is sent separately
-  await taskStart(chatId, { runId, slot: shamTaskSlot(variant), source: "interactive", title: text.slice(0, 120), botId }).catch(() => null);
-  await bot.api.sendChatAction(chatId, intent.kind === "video" ? "upload_video" : "upload_photo").catch(() => null);
-  // The generation itself is a DURABLE job (shamMediaJobStep): a real CPU clip (minutes) never fitted the 60 s webhook, so it now runs across the
-  // same signed continuation legs a long answer uses, and the Studio's own clip job id survives each handoff (owner 2026-11-05).
-  await shamSaveRun({ chatId, botId: botId || "", runId, request: text, messages: [], leg: 0, variant, card: card ? cardSnapshot(card) : undefined, mode: (shamModeCtx.getStore() || {}) as Record<string, unknown>,
-    media: { kind: intent.kind, request: text, subject: intent.subject, model: variant, rawTest, seconds: intent.seconds, phase: "translate" } }).catch(() => null);
-  const handoff = await shamKickNextLeg(botId || "", chatId, runId, 1);
-  if (!handoff.ok) {
-    const message = handoff.uncertain
-      ? "تعذّر تأكيد بدء إنشاء الوسائط في الخلفية؛ قد يكون الطلب قد بدأ بالفعل. إذا لم يصلك الرد خلال دقيقة، أعد إرسال الطلب."
-      : "تعذّر بدء إنشاء الوسائط في الخلفية، لذلك أوقفت الانتظار حتى لا تبقى الرسالة معلّقة. أعد إرسال طلبك.";
-    await taskEvent(runId, "failed", `Sham media handoff failed (${handoff.uncertain ? "unconfirmed" : "rejected"}): ${handoff.reason}`).catch(() => null);
-    await taskStatus(runId, "failed").catch(() => null);
-    if (!(await cardSay(bot, chatId, card, message))) await bot.api.sendMessage(chatId, message).catch(() => null);
-    await saveChatTurn(chatId, text, message);
-  }
-  return true;
-}
-
-/** The user-visible line when a Sham media job did not produce a file. */
-const shamMediaErrorText = (kind: "image" | "video", reply: ShamReply | null): string =>
-  `تعذّر إنشاء ${kind === "image" ? "الصورة" : "المقطع"} هذه المرة. لم يُرسل شيء. أعد المحاولة بعد قليل.${reply?.text ? `\n\n🔧 السبب: ${String(reply.text).slice(0, 220)}` : ""}`;
-
-/** ONE leg of a durable Sham media job (run.media): write the English prompt, start the clip's own Studio job, poll it, deliver the file.
- *  Out of leg time -> hand the job (with its Studio job id) to the next signed leg. Called from continueShamRun. */
-async function shamMediaJobStep(bot: TelegramBot, chatId: number, botId: string, run: ShamRun, job: ShamMediaJob, card: Card | null, t0: number, budgetMs: number): Promise<void> {
-  const runId = run.runId;
-  const left = () => budgetMs - (Date.now() - t0);
-  const mf = await import("@/lib/coderMediaFast");
-  const save = () => shamSaveRun({ ...run, leg: run.leg + 1, media: job }).catch(() => null);
-  const done = async (): Promise<void> => {
-    await taskEvent(runId, "done", "").catch(() => null);
-    await taskStatus(runId, "done", 1).catch(() => null);
-  };
-  const fail = async (msg: string, detail = ""): Promise<void> => {
-    await taskEvent(runId, "failed", detail || msg).catch(() => null);
-    await taskStatus(runId, "failed").catch(() => null);
-    if (!(await cardSay(bot, chatId, card, msg.slice(0, 3500)))) await bot.api.sendMessage(chatId, msg.slice(0, 3500)).catch(() => null);
-    await saveChatTurn(chatId, job.request, msg);
-  };
-  const askForDescription = async (): Promise<void> => {
-    const message = job.kind === "video" ? "ما المشهد الذي تريد أن يظهر في الفيديو؟" : "ما الذي تريد أن يظهر في الصورة؟";
-    await taskEvent(runId, "info", "بانتظار وصف المشهد من المستخدم.").catch(() => null);
-    await taskStatus(runId, "waiting").catch(() => null);
-    if (!(await cardSay(bot, chatId, card, message))) await bot.api.sendMessage(chatId, message).catch(() => null);
-    await saveChatTurn(chatId, job.request, message);
-  };
-  // a handoff that cannot be confirmed must not leave the one message hanging
-  const handoff = async (): Promise<void> => {
-    const h = await shamKickNextLeg(botId, chatId, runId, run.leg + 1);
-    if (h.ok) return;
-    await fail(h.uncertain
-      ? "تعذّر تأكيد استئناف إنشاء الوسائط في الخلفية؛ قد يكون قد بدأ بالفعل. إذا لم يصلك الرد خلال دقيقة، أعد إرسال الطلب."
-      : "تعذّر استئناف إنشاء الوسائط في الخلفية، لذلك أوقفت الانتظار حتى لا تبقى الرسالة معلّقة. أعد إرسال طلبك.");
-  };
-
-  try {
-    if (!(await taskIsActive(runId))) return;                     // the user stopped the task: the media job stops too
-    // 1) the English prompt (v1 reads the user's language as written; v2 needs English)
-    if (job.phase === "translate") {
-      let prompt: string | null = null;
-      if (job.model === "v1") prompt = job.subject.trim().slice(0, 1800) || null;
-      else if (/^[\x00-\x7f]+$/.test(job.subject)) prompt = mf.cleanEnglishPrompt(job.subject);
-      else {
-        await cardTool(bot, chatId, card, "كتابة وصف إنجليزي للصورة");
-        const t = await shamChatAuto(mf.MEDIA_TRANSLATE_SYSTEM + "\n\nRequest: " + job.request.slice(0, 300) + "\nEnglish prompt:", 90, 25000).catch(() => null);
-        prompt = t?.type === "text" ? mf.cleanEnglishPrompt(t.text || "") : null;
-        await cardStepDone(bot, chatId, card, Boolean(prompt));
-        // the translation is a helper, not a gate: when it fails or times out (a busy Studio, live 2026-11-11: «قم بتوليد فديو فتاة ترقص» was answered with «ما المشهد…؟»)
-        // the user's own words go to the model's own generator exactly as Sham v1 does; only an empty subject is asked about
-        if (!prompt) prompt = job.subject.trim().slice(0, 1800) || null;
-      }
-      if (!prompt) { await askForDescription(); return; }
-      const sp = mf.splitAspect(prompt);
-      if (!sp.prompt) { await askForDescription(); return; }
-      job.prompt = sp.prompt;
-      if (sp.aspect) job.aspect = sp.aspect;
-      if (mf.sexualMinorRequest(job.request) || mf.sexualMinorRequest(job.prompt)) { await bot.api.sendMessage(chatId, "لا أنشئ محتوى جنسيًا يخص القاصرين.").catch(() => null); await taskStatus(runId, "failed").catch(() => null); return; }
-      await taskEvent(runId, "tool", `make_media ${job.kind}: ${job.prompt}`).catch(() => null);
-      job.phase = "generate";
-      await save();
-    }
-
-    // 2) a clip on Sham v2's own video Studio starts its OWN background job (polled across legs); image / audio finish in one call
-    if (job.phase === "generate") {
-      await cardTool(bot, chatId, card, stepLabel("make_media", { kind: job.kind }));
-      const { generateShamMediaThroughRoute } = await import("@/lib/shamMediaRoutes");
-      // one Studio call (image / v1 media) is bounded by the leg so it is never killed mid-flight; too little time left -> the next leg runs it
-      const single = { timeoutMs: Math.max(30000, left() - 5000), bypassContentHeuristics: job.rawTest, aspect: job.aspect, seconds: job.seconds };
-      if (left() < 45000) { await save(); await handoff(); return; }
-      const reply = await generateShamMediaThroughRoute(job.kind, job.prompt!, single);
-      await cardStepDone(bot, chatId, card, Boolean(reply.type === job.kind && reply.b64));
-      if (reply.type === job.kind && reply.b64) { await shamDeliverMedia(bot, chatId, card, job, reply); await done(); }
-      else await fail(shamMediaErrorText(job.kind, reply));
-      return;
-    }
-
-    // a clip job started by the retired external video Studio (phase "poll") can no longer be followed: say so plainly
-    if (job.phase === "poll") { await fail("انتهى مسار الفيديو القديم. أعد طلب الفيديو."); return; }
-  } catch (e) {
-    await fail("تعذّر إنشاء الوسائط هذه المرة. أعد المحاولة بعد قليل.", String((e as Error)?.message || e).slice(0, 200));
-  }
-}
-
-/** Send the finished Sham media alone (no prompt caption) and close the job's one message. */
-async function shamDeliverMedia(bot: TelegramBot, chatId: number, card: Card | null, job: ShamMediaJob, reply: ShamReply): Promise<void> {
-  await cardPhase(bot, chatId, card, "send", "جاري الإرسال");
-  await cardDrop(bot, chatId, card);
-  const buf = Buffer.from(String(reply.b64), "base64");
-  if (job.kind === "image") await bot.api.sendPhoto(chatId, new InputFile(buf, "sham.png"));   // no caption: the generator prompt is never shown (owner 2026-11-04)
-  else await bot.api.sendVideo(chatId, new InputFile(buf, "sham.mp4"));
-  await saveChatTurn(chatId, job.request, job.kind === "image" ? "🖼️ أُرسلت الصورة." : "🎬 أُرسل المقطع.");
+  return shamMediaLane(telegramSurface(bot, chatId, { card: () => null }), chatId, text, botId);
 }
 
 /** The queue line while Sham's Studios are on other people's work: the position among running Sham tasks and a time estimate (src/lib/queueInfo.ts). */
