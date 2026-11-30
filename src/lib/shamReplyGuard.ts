@@ -31,10 +31,16 @@ export function isTrainingStatusReply(text: string): boolean {
 }
 
 /** The new answer is a word-for-word (or near) copy of a previous assistant turn in this history. */
-export function isEchoedPriorReply(reply: string, history: Array<{ q?: string; a?: string }> | undefined): boolean {
+export function isEchoedPriorReply(reply: string, history: Array<{ q?: string; a?: string }> | undefined, question?: string): boolean {
   const text = String(reply || "").trim();
   if (!text || !history?.length) return false;
-  return history.some((turn) => typeof turn.a === "string" && turn.a.trim() && nearSameReply(turn.a, text));
+  // `question` = what the user asked NOW. The same answer to the SAME question is not a copy (owner 2026-11-30: «مرحبا كيف حالك» asked twice; the first, right answer «أنا بخير»
+  // was thrown away as an echo and replaced, on screen, by a worse one). Only an answer copied from a turn with a DIFFERENT question means the new question was ignored.
+  const asked = String(question || "").trim();
+  return history.some((turn) => {
+    if (typeof turn.a !== "string" || !turn.a.trim() || !nearSameReply(turn.a, text)) return false;
+    return !(asked && typeof turn.q === "string" && turn.q.trim() && nearSameReply(turn.q, asked));
+  });
 }
 
 /**
@@ -135,10 +141,10 @@ export function stripToolCallMarkup(text: string): string {
 }
 
 /** Last-line defense before a reply is shown: repeated sentences, training reports and copied prior answers stay out of the chat. */
-export function visibleShamReply(text: string, history?: Array<{ q?: string; a?: string }>): { text: string; blocked: "echo" | "report" | "" } {
+export function visibleShamReply(text: string, history?: Array<{ q?: string; a?: string }>, question?: string): { text: string; blocked: "echo" | "report" | "" } {
   const raw = collapseAdjacentDuplicateSentences(stripToolCallMarkup(String(text || "").trim()));
   if (!raw) return { text: "", blocked: "" };
   if (isTrainingStatusReply(raw)) return { text: STALE_REPLY_USER, blocked: "report" };
-  if (isEchoedPriorReply(raw, history)) return { text: STALE_REPLY_USER, blocked: "echo" };
+  if (isEchoedPriorReply(raw, history, question)) return { text: STALE_REPLY_USER, blocked: "echo" };
   return { text: raw, blocked: "" };
 }

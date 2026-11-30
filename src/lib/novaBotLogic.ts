@@ -978,7 +978,7 @@ async function shamDeliver(bot: TelegramBot, chatId: number, r: Awaited<ReturnTy
       await taskStatus(runId, "done", r.steps).catch(() => null);
     }
     if (r.reply?.type === "text" && r.reply.text) {
-      const vis = visibleShamReply(r.reply.text, history);
+      const vis = visibleShamReply(r.reply.text, history, request);
       if (vis.blocked === "report") void shamAdminNotice(r.reply.text, chatId).catch(() => null);
       if (vis.blocked || !vis.text) r = { ...r, reply: { ...r.reply, text: vis.text } };       // an empty visible text reaches sendShamReply, which says so instead of staying silent
     }
@@ -996,7 +996,7 @@ async function shamDeliver(bot: TelegramBot, chatId: number, r: Awaited<ReturnTy
   }
   let out = r.kind === "ask" ? r.question : r.text;
   if (r.kind !== "ask") {
-    const vis = visibleShamReply(out, history);
+    const vis = visibleShamReply(out, history, request);
     if (vis.blocked === "report") void shamAdminNotice(out, chatId).catch(() => null);
     if (vis.blocked) out = vis.text;
   }

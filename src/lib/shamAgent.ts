@@ -390,7 +390,7 @@ async function shamAgentRunInner(opts: {
     if (direct?.type === "text") {
       let answer = String(direct.text || "").trim();
       const prior = [...(opts.history || []), ...historyFromTurns(chatMessages.slice(0, -1))];
-      const stale = isTrainingStatusReply(answer) || isEchoedPriorReply(answer, prior);
+      const stale = isTrainingStatusReply(answer) || isEchoedPriorReply(answer, prior, opts.text);
       if (stale && answer && left() > 8000) {
         // The new user turn was ignored (copied previous reply) or the body recited a training report.
         // Retry once with only this question so a cached/truncated prompt cannot be reused.
@@ -398,7 +398,7 @@ async function shamAgentRunInner(opts: {
         if (isTrainingStatusReply(answer)) void shamAdminNotice(answer, opts.ctx.chatId).catch(() => null);
         const retry = await runDirect([{ role: "user", content: opts.text }], undefined);
         const again = String(retry?.type === "text" ? retry.text || "" : "").trim();
-        if (again && !isTrainingStatusReply(again) && !isEchoedPriorReply(again, prior)) {
+        if (again && !isTrainingStatusReply(again) && !isEchoedPriorReply(again, prior, opts.text)) {
           // Do not stream(again) through onDelta: that callback appends, so the typist would
           // show the copied first answer plus the retry. Replace the live text instead.
           if (opts.onReplace) opts.onReplace(again);
