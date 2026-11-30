@@ -19,11 +19,22 @@ import torch
 
 
 def ridge(X: torch.Tensor, Y: torch.Tensor, lam_scale: float = 1e-2) -> torch.Tensor:
-    """(d_x, d_y) minimising ||X P - Y||^2 + lam ||P||^2 on centred data."""
+    """(d_x, d_y) minimising ||X P - Y||^2 + lam ||P||^2 on centred data, fitted with every column on a unit scale: a few huge-variance outlier dimensions (a donor's "massive activations")
+    otherwise dominate both the fit and R^2 (first run 2026-11-30: Sham -> donor R^2 -0.014 pooled, while the other direction scored 0.76)."""
     X, Y = X.double(), Y.double()
     Xc, Yc = X - X.mean(0), Y - Y.mean(0)
-    lam = float(lam_scale * (Xc ** 2).sum() / Xc.shape[1])
-    return torch.linalg.solve(Xc.T @ Xc + lam * torch.eye(Xc.shape[1], dtype=Xc.dtype), Xc.T @ Yc).float()
+    sx, sy = Xc.std(0).clamp_min(1e-6), Yc.std(0).clamp_min(1e-6)
+    Xs, Ys = Xc / sx, Yc / sy
+    lam = float(lam_scale * (Xs ** 2).sum() / Xs.shape[1])
+    Ps = torch.linalg.solve(Xs.T @ Xs + lam * torch.eye(Xs.shape[1], dtype=Xs.dtype), Xs.T @ Ys)
+    return ((Ps / sx[:, None]) * sy[None, :]).float()
+
+
+def r2_per_dim(pred: torch.Tensor, real: torch.Tensor) -> float:
+    """Mean over dimensions of 1 - SS_res / SS_tot (each dimension on its own scale)."""
+    ss_res = ((real - pred) ** 2).sum(0)
+    ss_tot = ((real - real.mean(0)) ** 2).sum(0).clamp_min(1e-9)
+    return float((1 - ss_res / ss_tot).mean())
 
 
 def greedy_match(sim: torch.Tensor) -> list[tuple[int, int]]:
@@ -113,6 +124,10 @@ def _self_test() -> None:
     W = torch.randn(12, 8)
     P = ridge(X, X @ W)
     assert torch.allclose(P, W, atol=0.05), (P - W).abs().max()
+    Xo = X.clone()
+    Xo[:, 0] *= 1000.0                                                                # an outlier dimension must not break the fit
+    Po = ridge(Xo, X @ W)
+    assert r2_per_dim((Xo - Xo.mean(0)) @ Po + (X @ W).mean(0), X @ W) > 0.9
     print("sham_decompose_layer self-test OK")
 
 
@@ -195,8 +210,8 @@ def main(argv: list[str]) -> int:
     tr, te = P.split_by_doc(doc)
     Bm = ridge(S0[tr], D0[tr])                                                      # donor state ~ Sham state @ Bm
     Am = ridge(D1[tr] - D0[tr], S1[tr] - S0[tr])                                    # donor contribution @ Am ~ Sham's own layer contribution
-    r2_in = P.r2((S0[te] - S0[tr].mean(0)) @ Bm, D0[te] - D0[tr].mean(0))
-    r2_fn = P.r2(((D1[te] - D0[te]) - (D1[tr] - D0[tr]).mean(0)) @ Am, (S1[te] - S0[te]) - (S1[tr] - S0[tr]).mean(0))
+    r2_in = r2_per_dim((S0[te] - S0[tr].mean(0)) @ Bm + D0[tr].mean(0), D0[te])
+    r2_fn = r2_per_dim(((D1[te] - D0[te]) - (D1[tr] - D0[tr]).mean(0)) @ Am + (S1[tr] - S0[tr]).mean(0), S1[te] - S0[te])
     print(f"maps on held-out documents: Sham state -> donor state R2 {r2_in:.3f} | donor layer's contribution -> Sham layer's own contribution R2 {r2_fn:.3f}", flush=True)
 
     sd = dm.state_dict()
