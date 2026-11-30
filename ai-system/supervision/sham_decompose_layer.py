@@ -498,7 +498,7 @@ def main(argv: list[str]) -> int:
     text = V.heldout_text()
     base_loss = text_loss(base, tok, text, "cpu", windows=16)
     print(f"Sham 1 held-out loss {base_loss:.4f}", flush=True)
-    if __import__("os").environ.get("GRAFT") == "1":
+    if __import__("os").environ.get("GRAFT") in ("1", "2"):
         return graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id)
     res = {"donor": donor_id, "sham_layers": [j + 1 for j in s_idx], "donor_layers": [d + 1 for d in d_idx], "maps": maps, "sham_loss": round(base_loss, 4), "variants": {}}
     # the sensitivity control: how much does the loss rise when these layers' own MLP / attention outputs are removed? Without it a flat result cannot be read.
