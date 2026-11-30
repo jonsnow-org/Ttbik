@@ -552,6 +552,16 @@ class MiniLMReaderHead(unittest.TestCase):
             self.assertIsNone(S.minilm_head(ck))
             self.assertTrue(S._MINILM["err"])
 
+    def test_signature_changes_when_the_file_appears(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ck = Path(d) / "sham2_heads.pt"
+            ck.write_bytes(b"x")
+            before = S._minilm_sig(ck)
+            (Path(d) / S.MINILM_HEAD_FILE).write_bytes(b"abc")
+            self.assertEqual(before, "")
+            self.assertNotEqual(S._minilm_sig(ck), before)
+
     def test_features_adapter_gives_the_bodys_interface(self):
         class R:
             d = 384

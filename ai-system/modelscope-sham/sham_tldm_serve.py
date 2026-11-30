@@ -565,6 +565,17 @@ def _minilm_dir() -> Path:
     return dest
 
 
+def _minilm_sig(ckpt_path: Path) -> str:
+    try:
+        cand = Path(ckpt_path).parent / MINILM_HEAD_FILE
+        if not cand.is_file():
+            cand = next(iter(sorted(Path(ckpt_path).parent.rglob(MINILM_HEAD_FILE))), cand)
+        st = cand.stat()
+        return f"{st.st_size}:{int(st.st_mtime)}"
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def minilm_head(ckpt_path: Path) -> dict | None:
     """The head trained on MiniLM features (sham2_minilm_head.pt, next to the main head file), or None. Never raises: the body-reader head keeps serving."""
     try:
@@ -656,7 +667,7 @@ def load_chat(body, tok, token: str | None = None, confirm=None):
         if _LOADED.get("chat") is not None:
             return _LOADED["chat"], ""
         return None, missing_message()
-    key = str(path)
+    key = str(path) + "|" + _minilm_sig(path)            # a MiniLM head published later (a new sibling file) must be picked up without restarting the Studio
     if _LOADED.get("path") == key and _LOADED.get("chat") is not None:
         return _LOADED["chat"], ""
     try:
