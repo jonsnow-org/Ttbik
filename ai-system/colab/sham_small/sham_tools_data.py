@@ -118,6 +118,9 @@ CATALOG = [
     ("ابحث في {repo} عن الدالة login.", "github_search_code", {"repo": "{repo}", "query": "login"}, "src/auth.ts\nsrc/routes.ts", "وجدت login في src/auth.ts وsrc/routes.ts."),
     ("شغّل الاختبارات في المستودع {repo}.", "computer_repo", {"url": "https://github.com/{repo}"}, "cloned into repos/{repo}", None),
     ("اعرض محتوى المجلد الحالي في الجهاز.", "computer_run", {"command": "ls"}, "app.py\nREADME.md\ntests", "في المجلد app.py وREADME.md ومجلد tests."),
+    ("ما تاريخ اليوم؟", "computer_run", {"command": "date"}, "Sun Nov 29 22:20:11 UTC 2026", "تاريخ اليوم الأحد 29 نوفمبر 2026."),
+    ("كم الساعة الآن؟", "computer_run", {"command": "date +%H:%M"}, "22:20", "الساعة الآن 22:20 بالتوقيت العالمي."),
+    ("what is today's date?", "computer_run", {"command": "date"}, "Sun Nov 29 22:20:11 UTC 2026", "Today is Sunday, 29 November 2026."),
     ("ابحث عن آخر إصدار من Python.", "web_search", {"query": "latest Python release"}, "Python 3.14 released ...", "آخر إصدار وجدته هو Python 3.14."),
     ("اقرأ هذه الصفحة: {url}", "fetch_page", {"url": "{url}"}, "Example Domain. This domain is for use in examples.", "الصفحة مخصصة لأمثلة التوثيق."),
     ("تذكّر أنني أفضّل الردود القصيرة.", "memory_save", {"text": "المستخدم يفضّل الردود القصيرة"}, "saved", "حفظتُ ذلك، سأجعل ردودي قصيرة."),
@@ -644,7 +647,11 @@ if __name__ == "__main__":
     engine_tools = Path(__file__).resolve().parents[3] / "src" / "lib" / "shamExec.ts"
     if engine_tools.is_file():
         import re
-        live_names = set(re.findall(r'tool\("([a-z_]+)"', engine_tools.read_text(encoding="utf-8")))
+        engine_src = engine_tools.read_text(encoding="utf-8")
+        live_names = set(re.findall(r'tool\("([a-z_]+)"', engine_src))
+        scoped = re.search(r"SHAM_SELF_TOOLS[^=]*=\s*new Set\(\[([^\]]+)\]\)", engine_src, re.S)
+        pro_only = set(re.findall(r'"([a-z_]+)"', scoped.group(1))) if scoped else set()      # Sham Pro-only tools stay out of v1 training (test_sham_tools_data)
+        live_names -= pro_only
         assert live_names == set(TOOL_SPECS), f"tool schema mismatch: live-only={live_names - set(TOOL_SPECS)}, training-only={set(TOOL_SPECS) - live_names}"
     audit_user, audit_steps, audit_answer = repo_audit_spec(random.Random(4))
     assert [s[0] for s in audit_steps] == ["github_repo_scan", "github_read_files", "github_ci"]

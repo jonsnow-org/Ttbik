@@ -227,6 +227,12 @@ def train(
     use_scaler = use_amp and amp_dtype == torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
+    # A batch with a token id outside the embedding table used to kill a multi-hour session with «IndexError: index out of range in self» (Kaggle notebook «محادثة+مرمزات», versions
+    # 179-198: every run since 2026-11-24 failed after 2-6 hours, once at step 84,760 of 85,278, and nothing was published). One malformed example must cost one batch, not the session:
+    # it is skipped, counted and logged.
+    _emb = getattr(raw_model, "token_embedding", None)
+    id_limit = int(_emb.num_embeddings) if _emb is not None and hasattr(_emb, "num_embeddings") else None
+    skipped_bad_ids = 0
     loss_history = []
     optimizer.zero_grad()
     micro_step = 0
@@ -245,6 +251,11 @@ def train(
             input_ids, labels = input_ids.to(device), labels.to(device)
         else:
             input_ids = labels = batch.to(device)
+        if id_limit is not None and input_ids.numel() and (int(input_ids.max()) >= id_limit or int(input_ids.min()) < 0):
+            skipped_bad_ids += 1
+            if skipped_bad_ids <= 5 or skipped_bad_ids % 100 == 0:
+                print(f"  ⚠ batch skipped: token id {int(input_ids.max())} / {int(input_ids.min())} outside the embedding table ({id_limit}); skipped so far: {skipped_bad_ids}", flush=True)
+            continue
         with torch.autocast(device_type="cuda", dtype=amp_dtype, enabled=use_amp):
             _, loss = model(input_ids, labels=labels)
         scaled_loss = loss / cfg.grad_accum_steps

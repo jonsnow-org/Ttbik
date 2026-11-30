@@ -5,6 +5,7 @@ import { preCheckout } from "@/lib/atharStars";
 import { noteFailover } from "@/lib/hostingOps";
 import { ATHAR_SITE } from "@/lib/atharMirror";
 import { Bot as TelegramBot } from "grammy";
+import { logSends, noteInbound } from "@/lib/tgSendLog";
 import { prisma } from "@/lib/prisma";
 import { handleAdBotUpdate } from "@/lib/adBotLogic";
 import { handleMarriageBotUpdate } from "@/lib/matchBotLogic";
@@ -93,17 +94,18 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       return NextResponse.json({ error: "invalid secret" }, { status: 401 });
     }
 
-    const bot = new TelegramBot(botRow.token);
+    const bot = logSends(new TelegramBot(botRow.token));
     if (botRow.template === "NOVA_BOT") {
       // owner's switches for the new Telegram features (panel, Telegram tab): read on every update (20 s cache) — rich messages, guest mode, topics
       const { threadTransformer } = await import("@/lib/tgThread");
-      bot.api.config.use(threadTransformer as never);                       // an answer goes back into the topic it was asked in (a no-op while topic mode is off)
+      bot.api.config.use(threadTransformer as never);                     // an answer goes back into the topic it was asked in (a no-op while topic mode is off)
       const { refreshTgFeatures } = await import("@/lib/tgFeatures");
       await refreshTgFeatures().catch(() => null);
     }
     if (OWNER_PANEL_TEMPLATES.has(botRow.template) || (botRow.template === "AD_BOT" && !!ownerId() && botRow.ownerId === ownerId())) bot.api.config.use(ownerPanelTransformer(botRow.id));
     const body = await req.json().catch(() => null);
     rawBody = body;
+    if (body && botRow.template === "NOVA_BOT") noteInbound(body);
     if (body) {
       void notifyGrok(botRow.id, botRow.template, botRow.ownerId, rawBody);
       // Telegram Stars (XTR): the pre-checkout handshake is identical for

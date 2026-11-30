@@ -53,7 +53,18 @@ STAGE_ENV = 'import os\nos.environ["SHAM_V2_STAGE"] = "{stage}"\n'
 TRAIN = '''model.to(device)
 HOURS = float(os.environ.get("SHAM_V2_HOURS", "{gpu}" if device == "cuda" else "{cpu}"))
 HOURS = min(HOURS, max(0.5, (11.0 * 3600 - (time.time() - SESSION_START) - 40 * 60) / 3600))
+def _mem(tag):
+    # a killed kernel leaves no traceback: print host and GPU memory so the next log shows what was used when it died
+    try:
+        import resource
+        host = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6
+        gpu = f"{{torch.cuda.max_memory_allocated() / 1e9:.1f}} GB" if torch.cuda.is_available() else "-"
+        print(f"[ذاكرة] {{tag}}: RAM قصوى {{host:.1f}} GB | GPU قصوى {{gpu}} | دفعات {{len(mix):,}}")
+    except Exception:
+        pass
+_mem("قبل التدريب")
 losses, final_step = V.run_session(model, start_step, mix, device, HOURS)
+_mem("بعد التدريب")
 print(f"انتهى: {{len(losses):,}} خطوة — الخطوة النهائية {{final_step:,}}")
 if losses:
     print(f"الخسارة: أول 10 = {{sum(losses[:10]) / min(10, len(losses)):.4f}} | آخر 10 = {{sum(losses[-10:]) / min(10, len(losses)):.4f}}")
@@ -74,7 +85,7 @@ def write(directory: Path, filename: str, slug: str, title: str, cells: list[dic
     directory.mkdir(exist_ok=True)
     nb = {**BASE, "cells": cells}
     (directory / filename).write_text(json.dumps(nb, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    meta = {**base_meta, "id": slug, "title": title, "code_file": filename}
+    meta = {**base_meta, "id": slug, "title": title, "code_file": filename, "enable_gpu": False}      # owner 2026-11-29: no GPU; CPU only (the restarter pushes these)
     (directory / "kernel-metadata.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
 

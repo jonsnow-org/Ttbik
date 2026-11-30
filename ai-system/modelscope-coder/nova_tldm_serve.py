@@ -160,6 +160,57 @@ def loop_ids(encode, task: str, hist, n: int) -> list:
     return t + _text_ids(encode, "\n", 1) + (h[-room:] if room > 0 else [])
 
 
+MINILM_REPO = os.environ.get("NOVA_TLDM_MINILM_REPO", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+
+
+def _ensure_transformers() -> str:
+    """(name kept for the callers) The MiniLM reader is plain torch now: only `safetensors` is needed, a pure wheel. `transformers` failed to import on the Studio after a clean install."""
+    try:
+        import safetensors  # noqa: F401
+        return ""
+    except ImportError:
+        pass
+    _STATE["stage"] = "installing safetensors"
+    target = str(HERE / "_pydeps")
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--no-input", "--no-deps", "--target", target, "safetensors"], capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        return f"تثبيت safetensors لقارئ نوفا الصغير فشل: {r.stderr.strip()[-160:]}"
+    if target not in sys.path:
+        sys.path.insert(0, target)
+    try:
+        import safetensors  # noqa: F401,F811
+        return ""
+    except Exception as exc:  # noqa: BLE001
+        return f"safetensors لم يُحمَّل ({type(exc).__name__})."
+
+
+def _minilm_dir() -> Path:
+    """The frozen MiniLM encoder (public, Apache-2.0) on the Studio's disk: from the Hugging Face hub, else ModelScope's mirror of the same id."""
+    dest = HERE / "minilm"
+    need = ("config.json", "tokenizer.json")
+    if all((dest / f).is_file() for f in need) and any(dest.glob("*.safetensors")):
+        return dest
+    dest.mkdir(parents=True, exist_ok=True)
+    _STATE["stage"] = "fetching the MiniLM reader"
+    errors = []
+    try:
+        from huggingface_hub import snapshot_download
+        snapshot_download(repo_id=MINILM_REPO, local_dir=str(dest), allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "sentencepiece.bpe.model", "special_tokens_map.json"])
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"hf:{type(exc).__name__}:{str(exc)[:100]}")
+        try:
+            from modelscope import snapshot_download as ms_dl
+            got = Path(ms_dl(MINILM_REPO, local_dir=str(dest)))
+            if got != dest:
+                import shutil
+                shutil.copytree(got, dest, dirs_exist_ok=True)
+        except Exception as exc2:  # noqa: BLE001
+            errors.append(f"ms:{type(exc2).__name__}:{str(exc2)[:100]}")
+    if not (all((dest / f).is_file() for f in need) and any(dest.glob("*.safetensors"))):
+        raise RuntimeError("the MiniLM reader could not be fetched (" + " | ".join(errors) + ")")
+    return dest
+
+
 def _load_writer(model_path: str = ""):
     """-> writer(task, hist) built from the published head and the embedding reader, or raises with an honest reason."""
     path = _find_head()
@@ -200,13 +251,27 @@ def _load_writer(model_path: str = ""):
     loop = build(heads[lk], int(cfg.get("loop_block", 64))) if lk else None            # the agent-loop head (Sham Pro's recipe, on Nova's own GGUF features)
     if head is None and loop is None:
         raise RuntimeError("the head file has neither a writer nor a loop head")
-    tok_path = _download(TOKENIZER_REPO, "tokenizer.json", HERE / "tok")
+    minilm = str(payload.get("reader") or "") == "minilm"
+    _STATE["stage"] = "head file read (reader " + str(payload.get("reader") or "?") + ")"
+    if minilm:
+        bad = _ensure_transformers()
+        if bad:
+            raise RuntimeError(bad)
+        donor = _minilm_dir()
+        tok_path = donor / "tokenizer.json"           # the head was trained on THIS tokenizer's ids
+    else:
+        tok_path = _download(TOKENIZER_REPO, "tokenizer.json", HERE / "tok")
     if tok_path is None:
         raise RuntimeError("no tokenizer")
     tk = Tokenizer.from_file(str(tok_path))
+    _STATE["reader_kind"] = "minilm" if minilm else "llama"
     # the head reads the features it was TRAINED on: the 35B's final layer (llama-gguf, the embedding server) or Nova's own token_embd rows (gguf-token-embd,
     # the cn trainer's head: no server, read from the same GGUF). Serving one with the other reader's features would be a silent wrong answer, so the kind is followed.
-    if str(payload.get("reader") or "") == "gguf-token-embd":
+    if minilm:
+        _STATE["stage"] = "loading the MiniLM reader"
+        from sham_tldm.minilm_reader import MiniLMReader
+        reader = MiniLMReader(str(donor), threads=int(os.environ.get("NOVA_TLDM_READER_THREADS", "2")))
+    elif str(payload.get("reader") or "") == "gguf-token-embd":
         from sham_tldm.gguf_embed_reader import GgufEmbedReader
         sc = payload.get("feature_scale")
         reader = GgufEmbedReader(model_path, scale=float(sc) if sc else None)
@@ -276,9 +341,11 @@ def load(llama_exe: str, model_path: str, threads: int = 2):
         if bad:
             return None, bad + " لم يُستخدم نموذج آخر."
         try:
-            if not ensure_embed_server(llama_exe, model_path, threads):
-                return None, "خادم القراءة الثاني لنوفا لم يبدأ. لم يُستخدم نموذج آخر."
             _STATE["writer"] = _load_writer(model_path)
+            # a head on the small MiniLM reader needs no second llama-server (no 5.7 GB of weights read twice, no CPU shared with the chat server): only a head that reads through it starts one
+            if _STATE.get("reader_kind") != "minilm" and not ensure_embed_server(llama_exe, model_path, threads):
+                _STATE["writer"] = None
+                return None, "خادم القراءة الثاني لنوفا لم يبدأ. لم يُستخدم نموذج آخر."
             return _STATE["writer"], ""
         except Exception as exc:  # noqa: BLE001
             return None, f"مسار T-LDM لنوفا لم يُحمَّل ({type(exc).__name__}: {str(exc)[:160]}). لم يُستخدم نموذج آخر."

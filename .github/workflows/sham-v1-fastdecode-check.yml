@@ -1,0 +1,67 @@
+name: Sham v1 fast-decode check (read-only)
+# Owner 2026-11-29: Sham answered in under a second; now the Studio status says «fast_decode: pytorch (llama.cpp copy refused or unavailable)». Downloads the model the
+# Studio serves (novaai2026/sham-merged), runs the Studio's own sham_gguf.fast_model on it and prints every refusal message, the agreement verdict, and the
+# time of one PyTorch forward against one llama.cpp forward. Writes nothing anywhere; prints no token. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "gguf format to try (the Studio uses q8_0 for Sham v1)"
+        default: "q8_0"
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install (CPU)
+        run: |
+          pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install tokenizers numpy pillow requests modelscope gguf soundfile six datasets fastapi uvicorn pydantic python-multipart httpx scipy
+          pip install --prefer-binary --only-binary=llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python || echo "LLAMA_CPP_INSTALL_FAILED"
+      - name: Download the served model
+        env:
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from modelscope import snapshot_download
+          from modelscope.hub.api import HubApi
+          HubApi().login(os.environ["MODELSCOPE_TOKEN"].strip())
+          print("dir", snapshot_download("novaai2026/sham-merged", local_dir="/tmp/sham-merged"))
+          PY
+      - name: Fast decode
+        working-directory: ai-system/colab/sham_small
+        env:
+          KIND: ${{ inputs.kind || 'q8_0' }}
+          SHAM_GGUF_INSTALL: "0"
+        run: |
+          python - <<'PY'
+          import os, time, pathlib, torch
+          import sham_gguf
+          from checkpoint import load_checkpoint
+          d = pathlib.Path("/tmp/sham-merged")
+          ckpt = next(iter(sorted(d.rglob("final_merged.pt"))), None) or next(iter(sorted(d.rglob("*.pt"))))
+          body, step, _extra = load_checkpoint(str(ckpt))
+          body.eval()
+          print("step", step)
+          print("params", sum(p.numel() for p in body.parameters()), "vocab", body.cfg.vocab_size)
+          view = sham_gguf.plain_view(body)
+          t = time.time(); fm = sham_gguf.fast_model(body, os.environ["KIND"], source=view); print("build+check s", round(time.time() - t, 1))
+          print("RESULT", "llama.cpp used" if fm is not None else "REFUSED / unavailable")
+          ids = torch.randint(4, 5000, (1, 32))
+          with torch.no_grad():
+              t = time.time()
+              for _ in range(5): body(ids)
+              print("pytorch forward(32 tok) s", round((time.time() - t) / 5, 3))
+              if fm is not None:
+                  t = time.time()
+                  for _ in range(5): fm(ids)
+                  print("llama.cpp forward(32 tok) s", round((time.time() - t) / 5, 3))
+          PY

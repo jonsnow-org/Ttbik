@@ -23,6 +23,7 @@ batch: 32
 lr: 0.001
 diffusion_steps: 10
 rewordings: true
+rewordings_per_command: 64   # 2026-11-29: Sham 2 went 0.571 -> passing with 48 (sham2.yaml); the GGUF trainer ignored this key until today, so Nova's embedding-reader head (train 1.0, held-out 0.55) overfit 24 phrasings
 gate_heldout: 0.6
 head_d: 256
 confident: 0.9

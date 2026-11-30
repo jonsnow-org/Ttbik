@@ -67,14 +67,13 @@ export function nova2Urls(): string[] {
 // ── Nova's OWN T-LDM reader Studio (owner decision 2026-11-25, T-5 option 2; runs on the international site, training stays on cn) ─────────────────────────────────
 // The reader + head sat beside the chat server on one 16 GB box and thrashed it (#1225), so they moved to a Studio of their own (ai-system/modelscope-coder/
 // NOVA_TLDM_READER_STUDIOS: app.py serves generate_tldm only there). Nova's T-LDM calls go to that Studio ONLY: no failover to the chat Studio, no other model;
-// a missing reader is an honest error (novaTldm.ts). NOVA_TLDM_READER_URL replaces the address; "off" = the old in-Studio head (the chat pool).
-export const NOVA_TLDM_READER_DEFAULT = "https://studio-jonjithup-nova-tldm-reader.api-inference.modelscope.ai";
+// a missing reader is an honest error (novaTldm.ts).
+// Owner order 2026-11-29: that Studio (nova-tldm-reader) is RETIRED -- one Nova only, and it never had a published head (RETIRED_STUDIOS explains why).
+// No built-in default any more: NOVA_TLDM_READER_URL is the only way to point at a reader, for if the owner authorizes a new one later with a passing head.
+export const NOVA_TLDM_READER_DEFAULT = "";
 export function novaTldmReaderUrl(): string {
-  // 2026-11-26: the reader Studio exists now and is live (deployed, and a real generate_tldm call answered: run 45765990789), so its address is the built-in
-  // default: Oracle and the backup sites build from this repo, and Vercel's variables are not needed for Nova's T-LDM. NOVA_TLDM_READER_URL still replaces the
-  // address; "off"/"none"/"0" (or the empty default in tests) leaves it off.
-  const raw = ((process.env.NOVA_TLDM_READER_URL ?? "").trim() || (process.env.NODE_ENV === "test" ? "" : NOVA_TLDM_READER_DEFAULT)).replace(/\/+$/, "");
-  if (/^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || /nova-inference-server|sham/i.test(raw)) return "";
+  const raw = (process.env.NOVA_TLDM_READER_URL ?? "").trim().replace(/\/+$/, "");
+  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || /nova-inference-server|sham/i.test(raw)) return "";
   return raw;
 }
 export const nova2TokenSet = (): boolean => Boolean((process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim());
@@ -394,6 +393,14 @@ async function callOne(base: string, api: string, payload: Record<string, unknow
   }
 }
 
+/** The positional argument list of the Studio's generate_tldm (app.py gr.Interface inputs, in order). */
+export function tldmData(p: Record<string, unknown>): unknown[] {
+  const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+  const num = (v: unknown, d: number) => (Number.isFinite(Number(v)) && v !== "" && v !== undefined && v !== null ? Number(v) : d);
+  return [str(p.messages_json), str(p.session), num(p.max_new_tokens, 512), num(p.tldm_flag, 1), str(p.confirm_cmd), num(p.confirm_ok, 0), str(p.deny_list), num(p.owner, 0),
+          str(p.resume_tool_name), str(p.resume_tool_arguments_json), str(p.resume_tool_result), num(p.resume_tool_error, 0), str(p.resume_tool_request_id)];
+}
+
 async function callOnce(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number): Promise<CoderOutcome> {
   if (timeoutMs <= 0) return { reply: null, failure: "timeout" };
   const deadline = Date.now() + timeoutMs;
@@ -406,7 +413,10 @@ async function callOnce(base: string, api: string, payload: Record<string, unkno
   const signal = AbortSignal.timeout(remaining);
   let submitted = false;
   try {
-    const sub = await fetch(`${base}/gradio_api/call/v2/${name}`, { method: "POST", headers, body: JSON.stringify(fitWait(payload, remaining)), signal });
+    // generate_tldm is a plain Gradio endpoint of the Studio (app.py registers it as "generate_tldm", not under the named "v2/" routes): a named POST to /call/v2/generate_tldm answers
+    // HTTP 500 (live 2026-11-29, Studio 16, run nova-tldm-call-check), so every Nova T-LDM step failed in 2 s. It takes the positional list in the order the Studio declares it.
+    const positional = api === "generate_tldm" ? { data: tldmData(payload) } : null;
+    const sub = await fetch(positional ? `${base}/gradio_api/call/${name}` : `${base}/gradio_api/call/v2/${name}`, { method: "POST", headers, body: JSON.stringify(positional ?? fitWait(payload, remaining)), signal });
     if (!sub.ok) return { reply: null, failure: sub.status === 401 || sub.status === 403 ? "auth" : "http", status: sub.status, detail: await errorDetail(sub) };
     submitted = true;
     const { event_id } = (await sub.json()) as { event_id?: string };

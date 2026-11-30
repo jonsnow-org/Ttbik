@@ -174,6 +174,13 @@ def measure_tools(model, tokenizer, n_cases: int = 24, seed: int = 4242, max_new
 def run_session(model, step: int, batches: list, device: str, hours: float, lr: float = 2e-4, ckpt_dir: str = "/kaggle/working/checkpoints") -> tuple[list[float], int]:
     """Train the media table on `batches` for at most `hours`. Returns (losses, final step)."""
     from train import TrainConfig, train
+    # 2026-11-30: on the CPU sessions (RAM-limited, no GPU) the 1.7B body in fp32 plus the saved activations of a 1,100-token window (about 7 GB) killed the
+    # kernel at the first step ("Kernel died", sham-v2-train / sham-v2-media-train). The donor layers are recomputed in the backward pass instead of kept:
+    # same result, slower per step. SHAM_V2_GRAD_CKPT=0 turns it off; a GPU session keeps its speed unless SHAM_V2_GRAD_CKPT=1.
+    _ckpt = os.environ.get("SHAM_V2_GRAD_CKPT", "").strip()
+    if (_ckpt == "1") or (_ckpt == "" and str(device).startswith("cpu")):
+        model.cfg.use_gradient_checkpointing = True
+        print("gradient checkpointing on (activations are recomputed, not kept)", flush=True)
     opt = media_optimizer(model, lr)
     accum = 4
     total = max(len(batches) // accum, 1)

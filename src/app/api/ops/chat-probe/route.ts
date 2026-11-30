@@ -1,3 +1,4 @@
+import { lastInsertError, lastStoreError, noteInbound, recentSends, storedSends } from "@/lib/tgSendLog";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { prismaDb } from "@/lib/coderAuth";
@@ -130,6 +131,7 @@ export async function GET(req: NextRequest) {
       .catch(() => []);
     // The turns Sham itself saved for this chat: `answer` is the very string it sent, whichever variant answered (v1's plain
     // path writes no task row, so without this a real v1 reply was invisible to every probe).
+    { const stored = await storedSends(wantChat); out.sends = (stored.length ? stored : recentSends(wantChat)).map((r) => ({ ...r, chat: mask(r.chat) })); noteInbound({ update_id: 0, probe: {}, message: { chat: { id: Number(wantChat) } } }); out.sendsStoreError = lastStoreError || null; out.sendsInsertError = lastInsertError || null; out.sendsInMemory = recentSends().length; }      // what Telegram answered to the bot's own sends (database; this process's memory as a fallback)
     out.chatTurns = await prismaDb
       .query<any>(
         `SELECT question, answer, created_at FROM sham_chat_memory WHERE chat_key LIKE $1 ORDER BY id DESC LIMIT 4`,
@@ -191,6 +193,28 @@ export async function POST(req: NextRequest) {
   }
 
   const started = Date.now();
+  // via=app: the Mini App's own entry (startAppTask, the call its /api/.../tasks route makes) with the chat's selected model, then the events of that run
+  // are read back, so the Mini App path is proven by what it wrote and not by Telegram.
+  if (String(body?.via || "") === "app") {
+    try {
+      const full = await prisma.bot.findFirst({ where: { template: "NOVA_BOT", isActive: true } });
+      if (!full) return NextResponse.json({ error: "no active NOVA_BOT row" }, { status: 503 });
+      const { Bot } = await import("grammy");
+      const { startAppTask } = await import("@/lib/coderSections");
+      const { taskEvents } = await import("@/lib/coderTasks");
+      const appBot = new Bot(full.token);
+      const { runId } = await startAppTask(appBot as never, full as never, Number(chat), text);
+      let events: Array<{ kind: string; text: string }> = [];
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 2500));
+        events = (await taskEvents(chat, runId)).map((e) => ({ kind: e.kind, text: String(e.text || "").slice(0, 160) }));
+        if (events.some((e) => e.kind === "done" || e.kind === "failed")) break;
+      }
+      return NextResponse.json({ chat: mask(chat), text, selected, via: "app", runId, events, ms: Date.now() - started }, { headers: { "Cache-Control": "no-store" } });
+    } catch (e) {
+      return NextResponse.json({ via: "app", error: String((e as Error)?.message || e).slice(0, 300) }, { status: 500 });
+    }
+  }
   const update = {
     update_id: started,
     message: {
@@ -213,6 +237,17 @@ export async function POST(req: NextRequest) {
     target = url;
     via = "gate";
   }
+  // The same grammy client the webhook route builds: one typing action to this chat, so a failing Telegram call shows its real error here.
+  let selfSend: unknown = null;
+  try {
+    const { Bot } = await import("grammy");
+    const probeBot = new Bot(bot.token);
+    await probeBot.api.sendChatAction(Number(chat), "typing");
+    selfSend = { ok: true };
+  } catch (e) {
+    const g = e as { name?: string; message?: string; error_code?: unknown; description?: unknown };
+    selfSend = { ok: false, name: g?.name, message: String(g?.message || "").slice(0, 160), code: g?.error_code ?? null, description: String(g?.description ?? "").slice(0, 120) };
+  }
   const posted = await fetch(target, {
     method: "POST",
     headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": bot.webhookSecret },
@@ -223,7 +258,7 @@ export async function POST(req: NextRequest) {
     .catch((e) => ({ http: 0, body: String((e as Error)?.message || e).slice(0, 160) }));
 
   return NextResponse.json(
-    { chat: mask(chat), text, selected, via, target: host(target), webhook: posted, ms: Date.now() - started },
+    { chat: mask(chat), text, selected, selfSend, via, target: host(target), webhook: posted, ms: Date.now() - started },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -346,6 +346,18 @@ def _retired() -> bool:
     return (HERE / "retired.flag").exists()
 
 
+def _warm_nova_tldm() -> None:
+    """Loads the head and records WHY it did not load in the status (nova_tldm_err / nova_tldm_stage): the Studio's log viewer is the only other place and it drowns in tracebacks."""
+    import nova_tldm_serve as _nt
+    try:
+        _w, err = _nt.load(str(Path(_PATHS["bindir"]) / "llama-server"), _PATHS["model"])
+    except Exception as exc:  # noqa: BLE001
+        err = f"{type(exc).__name__}: {str(exc)[:200]}"
+    _nt._STATE["err"] = err or ""
+    _nt._STATE["warming"] = False if err else _nt._STATE.get("warming")
+    _log("nova tldm warm:", err or "ready")
+
+
 def _reader_supervisor() -> None:
     """Reader Studio: fetch the body + llama.cpp, start the embedding reader and the head; restart the reader if it exits."""
     import nova_tldm_serve as nt
@@ -422,7 +434,7 @@ def _supervisor() -> None:
                     import nova_tldm_serve as _nt
                     if _nt.enabled() and not _nt._STATE.get("warming"):
                         _nt._STATE["warming"] = True
-                        threading.Thread(target=lambda: _log("nova tldm warm:", _nt.load(str(Path(_PATHS["bindir"]) / "llama-server"), _PATHS["model"])[1] or "ready"), daemon=True).start()
+                        threading.Thread(target=_warm_nova_tldm, daemon=True).start()
                 except Exception as _exc:  # noqa: BLE001
                     _log("nova tldm warm skipped:", type(_exc).__name__)
         except Exception as exc:
@@ -962,6 +974,8 @@ def status() -> str:
     try:      # Nova's own T-LDM head: the app reads this to know the head is served (no flag on the app server)
         import nova_tldm_serve as _nt
         mem["nova_tldm"] = "ready" if (_nt.enabled() and _nt._STATE.get("writer") is not None) else ("loading" if _nt.enabled() else "off")
+        mem["nova_tldm_stage"] = str(_nt._STATE.get("stage") or "")
+        mem["nova_tldm_err"] = str(_nt._STATE.get("err") or "")[:300]
     except Exception:
         mem["nova_tldm"] = "off"
     return json.dumps(dict(STATE, queue=q, active=active, uptime_s=int(time.time() - STATE["started_at"]), **mem), ensure_ascii=False)

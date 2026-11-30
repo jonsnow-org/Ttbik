@@ -33,7 +33,7 @@ _spec.loader.exec_module(S)
 
 def run(cfg, reader, encode, seeds, log=print):
     n = int(cfg["in_len"])
-    rows = list(T.TRAIN) + (RW.generate() if cfg.get("rewordings", False) else [])
+    rows = list(T.TRAIN) + (RW.generate(per_command=int(cfg.get("rewordings_per_command", 24))) if cfg.get("rewordings", False) else [])   # the same knob Sham 2 uses (train_sham2.py): this trainer ignored it, so Nova trained on 24 phrasings while Sham 2 passed its gate on 48
     xs = [S.text_ids(encode, t, n) for t, _ in rows]
     ys = [encode_bytes(c, int(cfg["block"])) for _, c in rows]
     d_in = reader.probe()
@@ -86,8 +86,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.path.join(HERE, "..", "configs", "nova2.yaml"))
     ap.add_argument("--server", default="", help="llama-server in embedding mode (reader 'server': the 35B's final layer)")
-    ap.add_argument("--reader", default="server", choices=["server", "gguf-embd"], help="server = a second llama-server's final-layer features; gguf-embd = Nova's own token_embd rows read from the GGUF (no server, no forward pass: sized for the 16 GB Studio)")
+    ap.add_argument("--reader", default="server", choices=["server", "gguf-embd", "minilm"], help="server = a second llama-server's final-layer features; gguf-embd = Nova's own token_embd rows read from the GGUF (no server, no forward pass: sized for the 16 GB Studio)")
     ap.add_argument("--gguf", default="", help="the GGUF file (reader gguf-embd)")
+    ap.add_argument("--donor", default="", help="directory of the frozen MiniLM encoder (reader minilm)")
     ap.add_argument("--tokenizer", required=True, help="the donor's tokenizer.json (the GGUF's vocabulary)")
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--steps", type=int, default=0)
@@ -103,7 +104,10 @@ def main(argv=None):
     from tokenizers import Tokenizer
     tk = Tokenizer.from_file(a.tokenizer)
     encode = lambda text, n: (tk.encode(text).ids[:n] + [0] * n)[:n]       # noqa: E731
-    if a.reader == "gguf-embd":
+    if a.reader == "minilm":
+        from sham_tldm.minilm_reader import MiniLMReader
+        reader = MiniLMReader(a.donor)
+    elif a.reader == "gguf-embd":
         from sham_tldm.gguf_embed_reader import GgufEmbedReader
         reader = GgufEmbedReader(a.gguf)
     else:
@@ -120,7 +124,7 @@ def main(argv=None):
     if a.json:
         json.dump(res, open(a.json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if a.out and state is not None:
-        torch.save({"cfg": dict(cfg), "heads": {"writer": state, **loop_states}, "feature_width": res["feature_width"], "reader": "llama-gguf" if a.reader == "server" else "gguf-token-embd", "feature_scale": getattr(reader, "scale", None), "best_seed": best_seed,
+        torch.save({"cfg": dict(cfg), "heads": {"writer": state, **loop_states}, "feature_width": res["feature_width"], "reader": {"server": "llama-gguf", "gguf-embd": "gguf-token-embd", "minilm": "minilm"}[a.reader], "feature_scale": getattr(reader, "scale", None), "best_seed": best_seed,
                     "loop": [{"seed": r["seed"], "full_task": r["all"]["success"], "multi_step": r["multi_step"]["success"]} for r in res.get("loop", [])],
                     "heldout": res["heldout"]["mean"], "heldout2": res["heldout2"]["mean"], "verdict": {"heldout": res["heldout"]["verdict_mean"], "heldout2": res["heldout2"]["verdict_mean"]},
                     "meta": json.loads(a.meta) if a.meta else {}}, a.out)

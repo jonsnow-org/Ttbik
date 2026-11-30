@@ -1,0 +1,37 @@
+name: Kaggle kernel outputs (read-only)
+# Owner 2026-11-29: delete the unnecessary notebooks, but the OUTPUTS (checkpoints) must be used, not lost. Deleting a notebook deletes its output with it, so this lists what each listed notebook
+# produced (file names and sizes, from the Kaggle CLI's `kernels output`) before anything is deleted. Downloads to the runner's temp disk only, publishes nothing, changes nothing. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "space-separated notebook slugs under jonsnowjonsnow"
+        default: "noteb notebook04b758ffb5 notebook24ffaf0b22 notebook2d0e40c1f1"
+permissions:
+  contents: read
+jobs:
+  outputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six
+      - name: List the outputs
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          SLUGS: ${{ inputs.slugs }}
+        run: |
+          for s in $SLUGS; do
+            echo "=================== $s"
+            mkdir -p "/tmp/out/$s"
+            if kaggle kernels output "jonsnowjonsnow/$s" -p "/tmp/out/$s" > "/tmp/$s.out" 2>&1; then
+              (cd "/tmp/out/$s" && find . -type f -printf '%s %p\n' | sort -rn | head -25 | awk '{printf "%.1f MB  %s\n", $1/1048576, $2}'; echo "total: $(du -sh . | cut -f1)")
+            else
+              echo "output failed: $(head -c 300 "/tmp/$s.out")"
+            fi
+            rm -rf "/tmp/out/$s"
+            sleep 8
+          done

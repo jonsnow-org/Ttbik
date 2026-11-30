@@ -1,0 +1,42 @@
+name: Kaggle delete notebooks (owner-ordered clean-up)
+# Owner 2026-11-29: «delete everything unnecessary in my Kaggle account». The inventory (kaggle-full-inventory) found 21 old experiment notebooks (last run 2026-09-19 .. 2026-10-13) that no code,
+# workflow or restarter registry in the repo mentions (docs only), none RUNNING or QUEUED. This deletes ONLY the slugs listed in the input and ONLY when confirm is exactly DELETE.
+# No dataset and no notebook the restarter cycles is in the default list. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "space-separated notebook slugs under jonsnowjonsnow"
+        default: "netbook1 note1 noteb-1 noteb5 notebo-2 notebook-82c notebook070a85ff37 notebook180970a442 notebook191ae3482b notebook2f4c6f2435 notebook4891fd4182 notebook7ea3068ad4 notebook8 notebook9dd95599ae notebookb85993aa78 notebookc notebookc888d4c48c notebookd02c43afba notebooke notebooke5 notebookff914258b5"
+      confirm:
+        description: "type DELETE to actually delete; anything else is a dry run that only prints"
+        default: "dry-run"
+permissions:
+  contents: read
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six
+      - name: Delete
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          SLUGS: ${{ inputs.slugs }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          for s in $SLUGS; do
+            case "$s" in notebook3-8|notebooka-bshamel|notebook|sham-*|nova1-coder) echo "SKIP protected: $s"; continue;; esac
+            st=$(kaggle kernels status "jonsnowjonsnow/$s" 2>&1 | head -1)
+            case "$st" in *RUNNING*|*QUEUED*) echo "SKIP active: $s ($st)"; continue;; esac
+            if [ "$CONFIRM" = "DELETE" ]; then
+              out=$(kaggle kernels delete "jonsnowjonsnow/$s" -y 2>&1 | tail -2 | tr '\n' ' '); echo "deleted? $s -> $out"
+              sleep 4
+            else
+              echo "dry-run would delete: $s ($st)"
+            fi
+          done

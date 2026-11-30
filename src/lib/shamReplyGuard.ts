@@ -121,8 +121,11 @@ export function stripToolCallMarkup(text: string): string {
     .replace(/<\/?(?:tool_call|function|parameter)\b[^>]*>/gi, " ");
   // The same call, mangled by the Studio: "<tool_ call>", "</ tool_call>", "<tool_callous>" (live 2026-11-26, the second old-Sham
   // answer). From the first such tag on, the rest is the call and its JSON arguments — never words.
-  const mangled = out.search(/<\s*\/?\s*tool[\s_]*c/i);
+  const mangled = out.search(/<\s*\/?\s*tool/i);                          // any «<tool…» tag (live 2026-11-29: the old Sham wrote `<tool_test>{…}}` and `<tool_تب>`, which the narrower «tool_c» pattern let through)
   if (mangled >= 0) out = out.slice(0, mangled);
+  // a tag that only introduces a JSON object is a call too, whatever its name («<_name>{"command": …}», live 2026-11-29): never words
+  const jsonTag = out.search(/<\s*\/?\s*[\w\u0600-\u06FF]*\s*>\s*[{[]\s*"/);
+  if (jsonTag >= 0) out = out.slice(0, jsonTag);
   // …or the arguments with no tag left at all: a call-shaped JSON object is not an answer either.
   if (/^\s*[{[]/.test(out) && /"(?:name|arguments|parameters|path|content|id)"\s*:/.test(out)) return "";
   // a dangling "<tool_c" / "</tool_call" at the very end (the same cut), never a word: only a fragment that starts with '<'

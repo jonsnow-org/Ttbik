@@ -1,0 +1,66 @@
+import { shamChatAuto, shamChatMemory, shamGenerateAny, type ShamReply } from "@/lib/shamStudio";
+import { stripToolCallMarkup } from "@/lib/shamReplyGuard";
+import type { loadChatMemory } from "@/lib/shamThreads";
+
+type MemoryContext = NonNullable<Awaited<ReturnType<typeof loadChatMemory>>>;
+
+/**
+ * Sham 1's answer, in Sham's own code (owner 2026-11-29: memory, thinking, agents, chat and generation are Sham's, not the Telegram bot's or the Mini App's;
+ * those two only receive the message, call this and show the result).
+ *
+ * One short chain: Sham 1's memory-aware chat, then its plain chat, then generate_any. Only words are kept (a bare tool call is never an answer). When no words
+ * come back it says so plainly. Nothing is written for the model and nothing is forced: `text` is exactly what Sham 1 produced.
+ */
+export const SHAM_NO_ANSWER_USER = "لم يخرج من شام رد مفهوم هذه المرة. أرسل رسالتك مرة أخرى.";
+
+/** Debris, not words: the half of a tool call that was cut (`", "path": "abig"}}`), template residue (`{"${"}}">`), or Latin and Arabic letters fused into one word.
+ *  A sample like this is thrown away and Sham is asked again (a different sample at a lower temperature); it is never shown as an answer. */
+export function looksLikeDebris(text: string): boolean {
+  const t = String(text || "").trim();
+  if (t.length < 2) return true;
+  if (/["'][^"'\n]{0,40}["']\s*:\s*["'{\[]/.test(t)) return true;        // "key": "value" / "key": {
+  if (/\}\}|\{\{|\$\{|<\/?[a-z]+[^>]*>/i.test(t)) return true;         // }}  {{  ${  html tags
+  if (/[A-Za-z]{3,}[\u0600-\u06FF]|[\u0600-\u06FF][A-Za-z]{3,}/.test(t)) return true;   // Implementationجاف
+  const letters = (t.match(/[\p{L}\p{N}]/gu) || []).length;
+  return letters < t.replace(/\s/g, "").length * 0.5;                      // mostly symbols
+}
+
+/** `owner`: the chat belongs to the bot owner (decided by the caller; Sham's code does not import Nova's auth). */
+export async function shamV1Reply(text: string, mem: MemoryContext | null, owner: boolean, budgetMs = 52000, trace?: (step: string) => void): Promise<{ text: string; said: boolean }> {
+  const t0 = Date.now();
+  const rawTest = owner && process.env.MODEL_RAW_TEST_MODE !== "0";
+  const words = (reply: ShamReply | null): string => {
+    if (!reply || reply.type !== "text") return "";
+    return stripToolCallMarkup(String(reply.text || "")).trim();
+  };
+  const memArgs = mem ? { userId: mem.chatKey, history: mem.history, summary: mem.summary, facts: mem.facts } : null;
+  const left = () => budgetMs - (Date.now() - t0);
+  // `trace` (optional, given by the caller) gets one short line per step: what came back or why it did not, so a silent null is never the only evidence
+  const step = async (name: string, call: () => Promise<ShamReply | null>): Promise<string> => {
+    try {
+      const r = await call();
+      const w = words(r);
+      trace?.(`${name}: ${r ? r.type : "null"} ${w ? `${w.length} chars` : "no words"} ${Date.now() - t0}ms`);
+      return w;
+    } catch (e) {
+      trace?.(`${name}: threw ${String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 90)}`);
+      return "";
+    }
+  };
+  // Sham is asked up to three times; a sample that is debris (looksLikeDebris) or empty is discarded and the next call is a new, calmer sample (temperature header the Studio understands).
+  const calm = (temp: number) => `[[sham temp=${temp.toFixed(2)} text=1]]\n${text}`;
+  const good = async (name: string, call: () => Promise<ShamReply | null>): Promise<string> => {
+    const w = await step(name, call);
+    if (w && looksLikeDebris(w)) { trace?.(`${name}: debris discarded (${w.length} chars)`); return ""; }
+    return w;
+  };
+  // Evidence from the live traces (2026-11-30): chat_memory answers null on this Studio (no such endpoint); a plain chat_auto sample often came back as a bare tool call or debris,
+  // while the calm samples (temp header + text=1, no tools) gave words. So the calm samples go first and the plain call is the last try.
+  let out = "";
+  if (memArgs && process.env.SHAM_V1_CHAT_MEMORY === "1") out = await good("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }));
+  if (!out && left() > 6000) out = await good("chat_auto calm 0.30", () => shamChatAuto(calm(0.3), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
+  if (!out && left() > 6000) out = await good("generate_any calm 0.20", () => shamGenerateAny(calm(0.2), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
+  if (!out && left() > 6000) out = await good("chat_auto plain", () => shamChatAuto(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));
+  if (out && owner) trace?.(`words: ${out.slice(0, 40).replace(/\s+/g, " ")}`);
+  return out ? { text: out, said: true } : { text: SHAM_NO_ANSWER_USER, said: false };
+}

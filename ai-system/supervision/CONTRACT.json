@@ -789,6 +789,102 @@
       "reads": [],
       "writes": []
     },
+    "kaggle_kernel_outputs": {
+      "file": ".github/workflows/kaggle-kernel-outputs.yml",
+      "title": "مخرجات دفاتر كاكل المذكورة (قراءة فقط): أسماء الملفات وأحجامها قبل أي حذف حتى لا تضيع نقاط الحفظ",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_repair_state": {
+      "file": ".github/workflows/sham-repair-state.yml",
+      "title": "حالة أداة الاسترجاع والإصلاح وإعادة الدمج (قراءة فقط): لكل مصدر الخطوة المقاسة ودرجاته وهل دُمج ولماذا",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_weights_probe": {
+      "file": ".github/workflows/sham-weights-probe.yml",
+      "title": "تفكيك وقياس أوزان جاهزة (قراءة فقط): هل تُدمج (نفس البنية) أم تُدمج طبقاتها أم تُقطَّر فقط، وخسارة النص المحجوز لكل منها",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_transplant_trial": {
+      "file": ".github/workflows/sham-transplant-trial.yml",
+      "title": "تجربة التفكيك (قراءة فقط): جسم نموذج مجاني يُفكَّك ويُعاد بناؤه على مرمّز شام ويُقاس مقابل شام 1 على النص المحجوز نفسه",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": ["sham-merged-checkpoint"],
+      "writes": []
+    },
+    "chat_probe_read": {
+      "file": ".github/workflows/chat-probe-read.yml",
+      "title": "قراءة محادثة المالك (قراءة فقط): آخر الردود المحفوظة والمهام وما سجّلته تلجرام عن إرسالات البوت وعنوان الـwebhook، دون حقن أي رسالة",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_pro_tldm_check": {
+      "file": ".github/workflows/sham-pro-tldm-check.yml",
+      "title": "نداء T-LDM لشام برو كما يرسله البوت (قراءة فقط): جواب الاستوديو وزمنه وحالته لفصل عطل المسار عن عطل النموذج",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_v1_latency_probe": {
+      "file": ".github/workflows/sham-v1-latency-probe.yml",
+      "title": "زمن شام v1 على استوديوه (قراءة فقط): حالة الاستوديو وثلاثة نداءات «مرحبا» مباشرة لفصل بطء الاستوديو عن بطء البوت",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_v1_fastdecode_check": {
+      "file": ".github/workflows/sham-v1-fastdecode-check.yml",
+      "title": "فحص فك التوليد السريع لشام v1 (قراءة فقط): لماذا تُرفض نسخة llama.cpp، ومقارنة زمن PyTorch وllama.cpp",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "tldm_nova_minilm_head": {
+      "file": ".github/workflows/tldm-nova-minilm-head.yml",
+      "title": "رأس T-LDM لنوفا على قارئ MiniLM الصغير المجمَّد (تدريب وقياس فقط، بلا نشر): استعادة المسار السريع",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "kaggle_full_inventory": {
+      "file": ".github/workflows/kaggle-full-inventory.yml",
+      "title": "جرد كل ما في حساب كاكل (قراءة فقط): الدفاتر والمجموعات والنماذج، مصنَّفة مقابل المستودع: مستعمل / في الوثائق فقط / يتيم",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "kaggle_delete_notebooks": {
+      "file": ".github/workflows/kaggle-delete-notebooks.yml",
+      "title": "حذف دفاتر كاكل القديمة بأمر المالك (21 دفترًا تجريبيًا لا يذكرها أي كود)؛ لا يحذف إلا بكلمة DELETE وبقائمة صريحة، ولا يمس مجموعات البيانات ولا دفاتر المراقب",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "kaggle_kernel_logs": {
+      "file": ".github/workflows/kaggle-kernel-logs.yml",
+      "title": "آخر أسطر سجل تشغيل دفاتر كاكل المعطلة (قراءة فقط) بأمر kernels logs: تشخيص لا تخمين",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_sanity_check": {
       "file": ".github/workflows/sham-sanity-check.yml",
       "title": "فحص سلامة رأس شام v1 المنشور (قراءة فقط): المُرمِّز، الردود بقالب التدريب، مهمة من بيانات التدريب، نهاية النص",

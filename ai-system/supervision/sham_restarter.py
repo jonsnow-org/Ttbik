@@ -38,7 +38,7 @@ RUNNING = {"RUNNING", "QUEUED"}
 def _key(slug: str) -> str:
     return hashlib.sha1(slug.encode()).hexdigest()[:10]
 
-FIX_EPOCH = "all-in-one-cell-sync-fix-2026-11-23"   # 2026-11-08: repair round (Nova 1 stopped so the whole account goes back to Sham; the notebooks are checked statically, inspect shows the HTTP status) — one-time reset of every circuit breaker; a notebook that fails fast again trips it again
+FIX_EPOCH = "disk-guard-arabic-sft-repair-remerge-fix-2026-11-29"   # 2026-11-08: repair round (Nova 1 stopped so the whole account goes back to Sham; the notebooks are checked statically, inspect shows the HTTP status) — one-time reset of every circuit breaker; a notebook that fails fast again trips it again
 
 
 class HashedState(dict):
@@ -157,7 +157,11 @@ EXTRA_KERNELS = {
     "jonsnowjonsnow/sham-arabic-sft": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "arabic_sft",
     # 5th notebook (2026-10-16, additive): the separate repair + re-merge tool (own dataset sham-repair-remerge-checkpoint)
     "jonsnowjonsnow/sham-repair-remerge": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "repair_remerge",
-    # (2026-11-23, owner: Kaggle is only for the original Sham; Sham Pro and Nova train on the Chinese ModelScope) the Sham v2 notebook is no longer watched or pushed.
+    # (2026-11-23, owner: Kaggle is only for the original Sham; Sham Pro and Nova train on the Chinese ModelScope) the Sham v2 base notebook is no longer watched or pushed.
+    # 2026-11-29 (owner: "the monitor cycles the notebooks, add them"): Sham Pro's focused stages join the cycle, last in the list so the original Sham's notebooks keep their slots first
+    # (the cap below holds a push back while MAX_RUNNING notebooks run). Both are CPU only (kernel-metadata enable_gpu false) and resume from their own lineage dataset.
+    "jonsnowjonsnow/sham-v2-tools-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_tools",
+    "jonsnowjonsnow/sham-v2-media-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_media",
 }
 
 

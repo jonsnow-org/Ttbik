@@ -2,3 +2,6 @@
 # EMPTY on purpose (2026-11-23 live measurement): on coder-inference-server-16 (15.35 GB; the 35B IQ3_XXS takes 13 GB) the head stayed "loading" for 25 minutes,
 # free memory fell 0.91 -> 0.28 GB and llama-server major page faults rose 336 -> 1459 (the model was being re-read from disk). The head needs its own Studio or a smaller body;
 # add a Studio name here only after its status shows mem_available_gb of at least 3 with nova_tldm "ready".
+
+# 2026-11-29: Nova's body is the 9B Q4_K_M (5.7 GB) in this Studio, so the head fits (the 35B did not: see the 2026-11-23 note above). Head heldout 0.806 / heldout2 0.690.
+coder-inference-server-16

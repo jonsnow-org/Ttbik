@@ -13,6 +13,7 @@ import { requiresProgressCard } from "@/lib/modes";
 import { shamGenerate, shamGenerateAny, shamChatAuto, shamChatMemory, shamGenerateMedia, shamGenerateTldm, shamStudioEnabled, shamThink, shamThinkPatient, shamReplyTokens, shamThinkUnavailable, shamJobResult, shamStatusText, shamPendingText, shamTldmCtx, shamTldmSession, type ShamReply } from "@/lib/shamStudio";
 import { modelMemoryKey, type loadMemory } from "@/lib/shamMemory";
 import { loadChatMemory, saveChatTurn } from "@/lib/shamThreads";
+import { traceStage } from "@/lib/tgSendLog";
 import { shamAgentOn, shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
 import { shamClaimUpdate, shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, shamTakeRun, type ShamRun, type ShamMediaJob } from "@/lib/shamExec";
 import { later } from "@/lib/coderRuntime";
@@ -23,7 +24,7 @@ import { clearStopped, draftStopped } from "@/lib/liveReply";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamTaskSlot, taskEvent, taskIsActive, taskStart, taskStatus, taskTouch } from "@/lib/coderTasks";
 import { selfUrl, signContinue } from "@/lib/coderSections";
-import { shamLastFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
+import { shamLastFailure, shamNoteFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
 import { mediaRouteNeeded as shamMediaProbe } from "@/lib/coderMediaFast";
 setShamMediaProbe(shamMediaProbe);      // the control plane hands Sham the cheap "is this a media request?" pre-check (Sham modules never import Nova's)
 import { coderChatKey, prismaDb, tierFor } from "@/lib/coderAuth";
@@ -779,6 +780,10 @@ async function handleManualPhotoOp(bot: TelegramBot, chatId: number, fileId: str
 
 // Sham's answer as the Telegram message it is: words, a picture or a sound (from the model's own tokens). A notice is plain text; nothing is added or retouched.
 
+/** What the user is told when the model's whole answer was tool-call markup or empty (it is never shown, and the chat is never left silent). */
+export { SHAM_NO_ANSWER_USER } from "@/lib/shamV1Reply";
+import { SHAM_NO_ANSWER_USER, shamV1Reply } from "@/lib/shamV1Reply";
+
 export async function sendShamReply(bot: TelegramBot, chatId: number, reply: ShamReply | null) {
   if (!reply) {
     // REVIEW (2026-10-14): was always "⏳ شام يتهيأ الآن…" for ANY missing answer (timeout, error, old Studio). Now an honest status line.
@@ -788,6 +793,12 @@ export async function sendShamReply(bot: TelegramBot, chatId: number, reply: Sha
   }
   if (reply.type === "loading" || reply.type === "busy" || reply.type === "gone") {
     await bot.api.sendMessage(chatId, shamStatusText({ reply })).catch(() => null);
+    return;
+  }
+  // Sham's answer that is only tool-call markup (or nothing) used to be dropped silently («if (!full) return»): the chat got NO reply at all. Live 2026-11-29 (chat-live-proof): the old
+  // Sham answered «مرحبا، من أنت؟» with `<tool_test>{"path": …}}`, which the guard (rightly) hides, and the owner saw nothing: «شام 1 لا يرد». A reply must always be a message.
+  if (reply.type === "text" && !stripToolCallMarkup(String(reply.text || "")).trim()) {
+    await bot.api.sendMessage(chatId, SHAM_NO_ANSWER_USER).catch(() => null);
     return;
   }
   if (reply.type === "image" && reply.b64) {
@@ -969,7 +980,7 @@ async function shamDeliver(bot: TelegramBot, chatId: number, r: Awaited<ReturnTy
     if (r.reply?.type === "text" && r.reply.text) {
       const vis = visibleShamReply(r.reply.text, history);
       if (vis.blocked === "report") void shamAdminNotice(r.reply.text, chatId).catch(() => null);
-      if (vis.blocked) r = { ...r, reply: { ...r.reply, text: vis.text } };
+      if (vis.blocked || !vis.text) r = { ...r, reply: { ...r.reply, text: vis.text } };       // an empty visible text reaches sendShamReply, which says so instead of staying silent
     }
     if (appOnly) { await cardDrop(bot, chatId, card); if (r.reply?.type === "text" && r.reply.text) await saveChatTurn(chatId, request, r.reply.text); }
     else {
@@ -1317,6 +1328,18 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
         let streamed = false;
         const onDelta = (t: string) => { streamed = true; void taskEvent(runId, "text", t).catch(() => null); };
         const onReplace = (t: string) => { streamed = true; void taskEvent(runId, "replace", t).catch(() => null); };
+        if (variant === "v1") {
+          // Sham 1's rebuilt path (2026-11-29), the same one Telegram uses: its own words, no agent loop, no tools
+          stage = "generate with Sham 1 (direct path)";
+          await taskEvent(runId, "info", "جاري التوليد عبر استوديو شام فقط.").catch(() => null);
+          const one = await shamV1Reply(text, mem, tierFor(chatId) === "owner", 52000, (t) => { void taskEvent(runId, "info", `شام 1 — ${t}`).catch(() => null); });
+          if (!(await taskIsActive(runId))) return;
+          await taskEvent(runId, "text", one.text).catch(() => null);
+          await taskEvent(runId, "done", "").catch(() => null);
+          await taskStatus(runId, "done", 1).catch(() => null);
+          if (one.said) await saveChatTurn(chatId, text, one.text);
+          return;
+        }
         stage = "generate with selected Sham variant";
         await taskEvent(runId, "info", `جاري التوليد عبر ${variant === "v2" ? "استوديو شام برو" : "استوديو شام"} فقط.`).catch(() => null);
         const r = await shamAgentRun({ mediaAsked: (t) => Boolean(detectMediaIntent(t)), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 170000 : 50000, askMs: variant === "v2" ? 150000 : 44000, maxNew: Math.min(shamReplyTokens(), variant === "v2" ? 768 : 160), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await taskIsActive(runId)) });
@@ -1336,6 +1359,39 @@ export async function runShamMiniAppTask(bot: TelegramBot, chatId: number, text:
 }
 // true = handled. false = this Studio has no `think` yet: the caller uses the older path (no dead "older version" reply to the user).
 // The webhook has 60 s (maxDuration): think waits up to ~28 s on the Studio, then job_result is polled with short calls until ~50 s.
+/** Sends one answer to a Telegram chat and does not let a failed send pass unnoticed: long text in chunks, one retry per chunk, and the failure is recorded (tg_send_log) with Telegram's own reason. */
+export async function sendCheckedText(bot: TelegramBot, chatId: number, text: string): Promise<boolean> {
+  let ok = true;
+  for (let i = 0; i < text.length;) {
+    let end = Math.min(text.length, i + 3800);
+    if (end < text.length) { const nl = text.lastIndexOf("\n", end - 1); if (nl > i + 1500) end = nl + 1; }
+    const piece = text.slice(i, end);
+    let sent = false;
+    for (let attempt = 0; attempt < 2 && !sent; attempt++) {
+      try { await bot.api.sendMessage(chatId, piece); sent = true; }
+      catch (e) {
+        shamNoteFailure(`telegram sendMessage failed (attempt ${attempt + 1}): ${String((e as Error)?.message || e).slice(0, 160)}`);
+        { const g = e as { error_code?: unknown; description?: unknown; method?: unknown; error?: { message?: unknown; code?: unknown } }; traceStage(chatId, `send-error[${attempt + 1}] code=${String(g?.error_code)} desc=${String(g?.description || g?.error?.message || g?.error?.code || "").replace(/\s+/g, " ").slice(0, 40)} stack=${String((e as Error)?.stack || "").split("\n").slice(1, 3).join("|").replace(/\s+/g, " ").slice(0, 60)}`); }
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+    ok = ok && sent;
+    i = end;
+  }
+  return ok;
+}
+
+/** Telegram: Sham 1 answers through shamV1Reply and the answer is sent with sendCheckedText, then saved as the turn. */
+async function shamV1AndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<void> {
+  traceStage(chatId, "v1-direct:start");
+  await bot.api.sendChatAction(chatId, "typing").catch((e) => { traceStage(chatId, `typing-error ${(e as Error)?.name || "Error"}: ${String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 150)}`); });
+  const r = await shamV1Reply(text, mem, tierFor(chatId) === "owner", 52000, (t) => traceStage(chatId, `v1 ${t}`));
+  traceStage(chatId, `v1-direct:reply said=${r.said} len=${r.text.length}`);
+  const sentOk = await sendCheckedText(bot, chatId, r.text);
+  traceStage(chatId, `v1-direct:sent ok=${sentOk}`);
+  if (r.said) await saveChatTurn(chatId, text, r.text);
+}
+
 async function shamThinkAndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<boolean> {
   const t0 = Date.now();
   const variant = shamVariant.getStore();
@@ -1395,6 +1451,7 @@ async function shamThinkAndSend(bot: TelegramBot, chatId: number, text: string, 
 }
 
 export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, update: any) {
+  traceStage(update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id, `handleNova entry kind=${Object.keys(update || {}).find((k) => k !== "update_id") || "?"} variant=${shamVariant.getStore()}`);
   // The AI agent (a free model through OpenRouter, run by a GitHub workflow): its own path, before and apart from every model (owner only; /ai /build /fix /full). See src/lib/aiAgentBridge.ts.
   if (await handleAiAgentUpdate(bot as never, update, fetch, async (chatId) => { const st = await (await import("@/lib/coderSections")).loadState(chatId); return st.freei ? "freei" : st.model; })) return;
   // A call made inside shamVariant.run (the bot route always does) is a Sham chat: it takes Sham's path whatever the legacy-backend flag says (B-09).
@@ -1483,6 +1540,7 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
           // router, no fallback chain. A Studio without `think` yet (500 / unknown endpoint) falls through to the older path below at once.
           // REVIEW: the chat_memory / chat_auto / generate_any / generate_text chain below is superseded; kept for SHAM_THINK=0 and for old Studios.
           if (shamAgentOn()) {
+            traceStage(chatId, "agent-on path (durable task)");
             if (!(await shamClaimUpdate(chatId, update.update_id))) return;       // Telegram re-delivered this very message (same update id): it is already being handled
             // Telegram gets its answer at once and the work goes on in the background (as the coder does): a slow Studio can no longer make Telegram resend
             const variant = shamVariant.getStore() || "v1", mode = shamModeCtx.getStore() || {};
@@ -1492,7 +1550,9 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
           }
           // The Studio's own one-step `think` holds a real chat turn (tools run inside it), so the old Sham asks it too: its plain chain
           // answers a tool call with another tool call. A Studio without `think` returns false and the chain below runs as before.
-          if (process.env.SHAM_THINK !== "0" && (requiresProgressCard(text) || shamVariant.getStore() === "v1") && (await shamThinkAndSend(bot, chatId, text, mem))) return;
+          traceStage(chatId, `sham-text variant=${shamVariant.getStore()} agentOn=${shamAgentOn()}`);
+          if (shamVariant.getStore() === "v1") { await shamV1AndSend(bot, chatId, text, mem); return; }      // Sham 1 answers only through shamV1Reply (proven live 2026-11-30); the old v1 chain below is for Sham Pro / old Studios
+          if (process.env.SHAM_THINK !== "0" && requiresProgressCard(text) && (await shamThinkAndSend(bot, chatId, text, mem))) return;
           const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
           // The Studio sometimes answers with a tool call instead of words. This plain path runs no tools, so a bare call is NOT an
           // answer: it is dropped and the next step asks again (live 2026-11-26: <tool_call>{"name": "computer_search"…} was sent and

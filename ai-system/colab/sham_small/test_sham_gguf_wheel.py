@@ -34,6 +34,27 @@ class HubWheel(unittest.TestCase):
         self.assertTrue(got and got.endswith(".whl") and os.path.isfile(got))
         self.assertEqual(asked, [("novaai2026/sham-v2", os.environ["SHAM_GGUF_WHEEL"])])
 
+    def test_a_studio_whose_own_repo_lacks_the_wheel_reads_it_from_the_wheel_home(self):
+        """Sham v1 (live 2026-11-29): its repo never held the wheel; the account's wheel home does."""
+        d = tempfile.mkdtemp()
+        asked = []
+
+        def dl(repo, name):
+            asked.append(repo)
+            if repo != "novaai2026/sham-v2":
+                raise FileNotFoundError(name)
+            p = os.path.join(d, os.path.basename(name))
+            open(p, "wb").write(b"w")
+            return p
+        old = os.environ.get("SHAM_MS_MODEL")
+        os.environ["SHAM_MS_MODEL"] = "novaai2026/sham-merged"
+        try:
+            got = sham_gguf.hub_wheel(download=dl)
+        finally:
+            os.environ.pop("SHAM_MS_MODEL", None) if old is None else os.environ.__setitem__("SHAM_MS_MODEL", old)
+        self.assertTrue(got and got.endswith(".whl"))
+        self.assertEqual(asked, ["novaai2026/sham-merged", "novaai2026/sham-v2"])
+
     def test_missing_wheel_or_repo_falls_back(self):
         def dl(repo, name):
             raise FileNotFoundError(name)

@@ -4,3 +4,7 @@
 # Its hardware cannot fit the one remaining Nova model either (13.8 GB peak; the GGUF alone is ~12.3 GB), so clearing its stale model.override alone would
 # only trade one bug for another: a doomed multi-GB download retried every ~60s forever instead of an honest, quiet "retired".
 coder-inference-server
+# Owner order 2026-11-29: one Nova only. nova-tldm-reader (ai) never had a published head (Jonjithup/nova2-tldm-head 404s: the only mode
+# that fits its 16 GB, gguf-embd, scored heldout2 0.571 against the 0.6 gate) and only ever loops "no head file" every ~70s; retiring it
+# stops that loop instead of leaving it to retry forever. coder-inference-server-16 is the sole surviving Nova; nothing else answers in its name.
+nova-tldm-reader

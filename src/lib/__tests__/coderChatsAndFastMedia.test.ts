@@ -240,6 +240,18 @@ describe("the background executor (terminal): the chat and the app are front-end
     await wait(100);
     expect((await loadState(OWNER, db())).run).toBeNull();
   });
+  it("a reply that is only tool-call markup (or empty) is never silence: the chat is told (live 2026-11-29, «شام 1 لا يرد»)", async () => {
+    const { sendShamReply, SHAM_NO_ANSWER_USER } = await import("@/lib/novaBotLogic");
+    for (const text of ['<tool_test>{"path": "computers/test.py"}}', '<tool_call>{"name":"x"}</tool_call>', "", "   "]) {
+      const calls: string[] = [];
+      const tg: any = { api: { sendMessage: async (_c: number, t: string) => void calls.push(t) } };
+      await sendShamReply(tg, 1, { type: "text", text });
+      expect(calls).toEqual([SHAM_NO_ANSWER_USER]);
+    }
+    const calls: string[] = [];
+    await sendShamReply({ api: { sendMessage: async (_c: number, t: string) => void calls.push(t) } } as any, 1, { type: "text", text: "أهلا بك" });
+    expect(calls).toEqual(["أهلا بك"]);                                                 // a real answer is still sent as it is
+  });
   it("a long report is delivered in chunks that respect Telegram's 4096 limit, in order, nothing cut (Sham's delivery)", async () => {
     const { sendShamReply } = await import("@/lib/novaBotLogic");
     const calls: string[] = [];

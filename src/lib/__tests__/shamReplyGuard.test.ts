@@ -108,3 +108,11 @@ describe("Sham 2 does not deliver a copied or training-report reply", () => {
     expect(String((r as any).text || "")).not.toMatch(/sham-checkpoint|تقرير جلسة شام/);
   });
 });
+
+describe("Sham 1: call-shaped junk is never shown (live 2026-11-29)", () => {
+  it("a tag that only introduces a JSON object is call markup, whatever its name", () => {
+    expect(visibleShamReply('<_name>{"command": "python3 -m pytest -q", "arguments"]').text).toBe("");
+    expect(visibleShamReply('<tool_test>{"path": "computers/test.py"}}').text).toBe("");
+    expect(visibleShamReply("مرحباً بك <b>أهلاً</b>").text).toContain("مرحباً");
+  });
+});

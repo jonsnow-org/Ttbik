@@ -4,6 +4,24 @@
 > **اقرأ [`docs/START_HERE.md`](./docs/START_HERE.md) أولًا** (محدَّث 2026-11-17): كيف يعمل كل شيء، حالة نوفا وشام والاستوديوهات، **الحوسبة المجانية الجديدة ودفتر GPU وقرار نوفا ([`docs/FREE_COMPUTE.md`](./docs/FREE_COMPUTE.md))**، الأسرار، ما ينتظر المالك، ودروس تعلّمناها. ثم [`docs/WORK_BOARD.md`](./docs/WORK_BOARD.md) (الحالة وقائمة العمل). ثم هذا الملف (أوامر المالك الثابتة).
 > قواعد قصيرة: **أثر ممنوع اللمس** · لا أسرار في المستودع ولا في الرسائل · CPU فقط ومجاني · ردود عربية قصيرة وصادقة ولا «تم» قبل التحقق. · **مرحلة القياس والاختبار أُغلقت (أمر المالك 2026-11-17): نفّذ** · **لا دمج ولا نشر أثناء مهمة نوفا حية** · لا تلمس مركز الحاسوب 16 GB (`nova-inference-server`).
 
+## ⛔ RED LINE: Sham 1 and its training notebooks come first (owner's standing order, 2026-11-29)
+- **Sham 1 (the model built from scratch) and its Kaggle training notebooks are the top priority.** Every notebook that is stopped, failed, cancelled or blocked by the restarter's circuit breaker is read (`kaggle-kernel-logs`, `kaggle-full-inventory`, `sham-restarter` log), fixed and brought back to the cycle, by name, without being asked.
+- **Never answer «I don't know» about a notebook, a model, a log or a state that can be fetched.** Fetch it (the workflows above print real names; the logs are private), then act. If a tool truly cannot reach it, say exactly which call failed and what you did instead.
+- Nothing foreign goes into Sham 1: no head, donor or component that is not the owner's own work. CPU only, free (no GPU).
+
+## ⛔ خط أحمر: شام 1 ودفاتر تدريبه أولًا (أمر المالك الدائم، 2026-11-29)
+- **شام 1 (النموذج المبني من الصفر) ودفاتر تدريبه على كاكل هي الأولوية القصوى.** كل دفتر متوقف أو فاشل أو ملغى أو أوقفه قاطع حماية المراقب يُقرأ سجله ويُصلح ويُعاد إلى التناوب، باسمه، دون انتظار طلب.
+- **ممنوع قول «لا أعلم» عن دفتر أو نموذج أو سجل أو حالة يمكن جلبها.** اجلبها (السجلات خاصة وتطبع الأسماء الحقيقية) ثم تصرّف. وإن تعذّر الوصول فعلًا فاذكر النداء الذي فشل بالضبط وما فعلته بدلًا منه.
+- لا يدخل شام 1 شيء ليس من صنعنا: لا رأس ولا مانح ولا مكوّن غريب. CPU فقط ومجاني (لا GPU).
+
+## ⛔ RED LINE: model logic lives in the model's own code, never in the bot or the Mini App (owner's standing order, 2026-11-29)
+- The Telegram bot and the Mini App are **transports**: they receive the message, call the model, show the result. Memory, thinking, agents, tools, chat, generation, media routing, T-LDM, speed lanes and the computer are **the model's own code** — for **every** model (Sham 1, Sham Pro, Nova). Plan and inventory: `docs/MODEL_CODE_BOUNDARY.md`.
+- A new line that decides what a model says goes in that model's code; a line that decides where it is shown goes in a transport. Never the other way round.
+
+## ⛔ خط أحمر: منطق النموذج في كود النموذج نفسه لا في البوت ولا في التطبيق المصغر (أمر المالك الدائم، 2026-11-29)
+- البوت والتطبيق المصغر **ناقلان فقط**: يستلمان الرسالة ويستدعيان النموذج ويعرضان النتيجة. الذاكرة والتفكير والوكلاء والأدوات والدردشة والتوليد وتوجيه الوسائط وT-LDM والمسارات السريعة والحاسوب هي **كود النموذج نفسه**، وينطبق ذلك على **كل** النماذج (شام 1 وشام برو ونوفا). الخطة والجرد في `docs/MODEL_CODE_BOUNDARY.md`.
+- سطر يقرر ما يقوله النموذج يوضع في كود النموذج، وسطر يقرر أين يُعرض يوضع في الناقل. لا العكس.
+
 ## Branch model (owner's order, 2026-11-09: this replaces every older statement below about `main` and sync PRs)
 - The protected default branch `claude/free-services-marketplace-h6rwk2` is the **canonical code branch**: every PR (any session) targets it and is squash-merged there after green CI.
 - `main` is an **automatic deployment mirror** (Oracle's updater and the gate follow it). `.github/workflows/sync-main.yml` fast-forwards it to the same commit after CI passes on the canonical branch. Nobody pushes to `main`, nobody opens a routine `main → canonical` sync PR. If `main` ever holds a commit the canonical branch lacks, the workflow fails without changing anything: recover with one reviewed PR from `main` into the canonical branch.
