@@ -185,8 +185,8 @@ describe("the Sham v2 Studio exposes native chat and structured agent APIs", () 
     expect(agentSource).not.toContain("لا تكرر السؤال");
     expect(agentSource).not.toContain("isQuestionEcho");
     expect(agentSource).not.toContain("SHAM_QWEN3_SYSTEM");
-    expect(botLogic).toMatch(/const SHAM_V2_LEGS = 12/);
-    expect(botLogic).toMatch(/run\.variant === "v2" \? SHAM_V2_LEGS : SHAM_LEGS/);
+    expect(shamRun).toMatch(/const SHAM_V2_LEGS = 12/);
+    expect(shamRun).toMatch(/run\.variant === "v2" \? SHAM_V2_LEGS : SHAM_LEGS/);
     expect(shamRun).toContain("budgetMs: v2 ? (detailedReply ? 170000 : 125000)");
   });
   it("publishes native generate_chat independently of the structured tools flag", () => {
