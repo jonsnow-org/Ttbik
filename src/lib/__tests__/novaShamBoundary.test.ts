@@ -30,7 +30,7 @@ describe("Nova <-> Sham boundary", () => {
 
   it("a model's own run never imports Telegram: Nova's loop and Sham's run only call the surface they are given", () => {
     const bad: string[] = [];
-    for (const f of ["coderDrive.ts", "coderSurface.ts", "shamRun.ts", "shamOutput.ts", "shamV1Reply.ts"].filter((x) => files.includes(x)))
+    for (const f of ["coderDrive.ts", "coderSurface.ts", "coderMediaJob.ts", "shamRun.ts", "shamOutput.ts", "shamV1Reply.ts"].filter((x) => files.includes(x)))
       for (const i of importsOf(f)) if (/^grammy(\/|$)/.test(i)) bad.push(`${f} -> ${i}`);
     expect(bad).toEqual([]);
   });
@@ -53,5 +53,9 @@ describe("Nova <-> Sham boundary", () => {
   it("Nova's engine has no Sham model branch (no sham_loop / sham_probe / shamAsModel / role sham)", () => {
     const text = ["openCoderStudio.ts", "coderAgents.ts", "coderAgent.ts"].map((f) => fs.readFileSync(path.join(LIB, f), "utf8")).join("\n");
     expect(text).not.toMatch(/sham_loop|sham_probe|shamAsModel|role === "sham"/);
+  });
+  it("the Mini App's control plane (coderApp.ts) only routes: it never calls a model to generate or decide a reply", () => {
+    const src = fs.readFileSync(path.join(LIB, "coderApp.ts"), "utf8");
+    for (const banned of ["shamV1Reply", "shamChatTurn", "driveLoop", "coderChat(", "coderJobResult", "chat_auto", "generate_any"]) expect(src).not.toContain(banned);
   });
 });
