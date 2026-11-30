@@ -355,6 +355,7 @@ jobs:
       - name: Live text and media smoke tests
         env:
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
+          SMOKE_KINDS: image,audio          # NOT video here: a real clip (~3000 motion tokens on 2 CPUs) holds the Studio's single lock for an hour or more after the client gives up, and every chat / T-LDM call answers "busy" meanwhile (found 2026-11-30). Video: sham-v2-media-check.yml, on request.
           SHAM_V2_URL: https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai
           SHAM_V2_EXPECTED_MODEL: Jonjithup/sham-v2
         run: |
