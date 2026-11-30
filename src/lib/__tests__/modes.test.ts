@@ -175,6 +175,19 @@ describe("Nova's real loop uses the profile", () => {
     expect((await loadState(CHAT, db)).messages[0].content).toBe("مرحبا");                              // the saved conversation is unchanged
     expect(sent.map((s) => s.text)).toContain("أهلاً بك!");
   });
+  it("the short path keeps the WHOLE conversation and the same note on every Arabic turn, so the Studio's cached start stays valid between messages", async () => {
+    const calls = studio([{ type: "done", job: "j1", text: "تمام.", tool_calls: [] }]);
+    const db = memDb(); const { bot } = fakeBot();
+    const turns: any[] = [];
+    for (let i = 0; i < 5; i++) turns.push({ role: "user", content: "مرحبا " + i }, { role: "assistant", content: "أهلاً " + i });
+    turns.push({ role: "user", content: "كيف حالك" });
+    await saveState(CHAT, { mode: "coder", think: false, messages: turns, notes: "", inbox: [], run: { id: "r1", chain: "c", sent: 0, step: 0, lease: Date.now() } } as any, db);
+    await drive(bot, botRow, CHAT, "c", db, 40000);
+    const wire = JSON.parse(chats(calls)[0].body.messages);
+    expect(wire.length).toBe(1 + turns.length);                                                             // system + every turn (no sliding last-6 window)
+    for (const m of wire.filter((x: any) => x.role === "user")) expect(m.content.endsWith("\n\n" + LITE_ARABIC_NOTE)).toBe(true);
+    expect(wire.filter((x: any) => x.role === "assistant").every((x: any) => !x.content.includes(LITE_ARABIC_NOTE))).toBe(true);
+  });
   it("a greeting right after a question or a tool call keeps the full path (it may be the answer to it)", async () => {
     const calls = studio([{ type: "done", job: "j1", text: "تمام.", tool_calls: [] }]);
     const db = memDb(); const { bot } = fakeBot();

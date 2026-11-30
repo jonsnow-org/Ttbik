@@ -980,7 +980,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
     // Only on the first step of a task, never while a question is pending, and never when the last assistant turn was a tool call or a question.
     const lite = prof.lite && run.step === 0 && !run.agent && !run.asking && !run.pending && !isTaskContinuation(st.messages as never);
     if (lite) {
-      const plain = messages.slice(1).filter((m) => (m.role === "user" || m.role === "assistant") && !((m as { tool_calls?: unknown[] }).tool_calls || []).length && String(m.content || "").trim() && !String(m.content).startsWith("[harness]")).slice(-6);
+      const plain = messages.slice(1).filter((m) => (m.role === "user" || m.role === "assistant") && !((m as { tool_calls?: unknown[] }).tool_calls || []).length && String(m.content || "").trim() && !String(m.content).startsWith("[harness]"));  // the WHOLE (stably windowed) conversation: a sliding last-6 window changed the start of the prompt every turn, so the Studio re-read the entire history each time (live 2026-11-30: 1231 of 1461 tokens re-read at ~4 tokens/s)
       // one fixed example pair (same text every time, so the Studio caches it): a small model answered «من انت» by repeating the question (live, 2026-11-04)
       const who = modelDisplayName(novaModelOf(st.model));
       // the one-shot example is ONLY for a greeting / "who are you": a small model copied its identity answer to "capital of Egypt" and "capital of Syria" (live task suite 2026-11-12)
@@ -993,7 +993,8 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
       // the rule in the system text alone was not enough: a live small model still greeted «مرحبا» in English (2026-11-11). The same short note on the user's own turn
       // (a copy for this call only; the saved conversation is not changed) is the last thing the model reads.
       const lastUserIdx = plain.map((m) => m.role).lastIndexOf("user");
-      const turns = arabic && lastUserIdx >= 0 ? plain.map((m, i) => (i === lastUserIdx ? { ...m, content: `${m.content}\n\n${LITE_ARABIC_NOTE}` } : m)) : plain;
+      // the note rides on EVERY Arabic user turn, not only the newest: otherwise the previous turn loses it on the next call and the prompt differs from the cached one at that message.
+      const turns = arabic && lastUserIdx >= 0 ? plain.map((m) => (m.role === "user" && /[\u0600-\u06FF]/.test(String(m.content)) ? { ...m, content: `${m.content}\n\n${LITE_ARABIC_NOTE}` } : m)) : plain;
       messages.splice(0, messages.length, { role: "system", content: withModelIdentity(prof.liteSystem, novaModelOf(st.model)) + langRule }, ...example, ...turns);
     }
     const waitS = novaFirstByteWaitS(left());   // the first-byte policy above: capped at CODER_FIRST_BYTE_WAIT_S (default 4 s)
