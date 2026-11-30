@@ -37,6 +37,7 @@ model's memory, call a Studio, run a tool loop, strip or rewrite the model's wor
 4. The shared `ModelEvent` type and the two renderers replace the per-model delivery code.
 
 Rule for every future change: if a line decides what a model says or how it reaches it, it goes in the model's folder; if it decides where it is shown, it goes in a transport.
+- **Nova — the loop moved (2026-11-30).** `driveLoop` is `src/lib/coderDrive.ts` (never imports Telegram); everything it shows goes through `NovaSurface` (`src/lib/coderSurface.ts`), implemented for Telegram by `telegramNovaSurface` in `coderSections.ts` (`io` = the run's own surface, quiet for a Mini App task; `real` = the user's chat). A boundary test fails if either model's run imports grammy. Still to move from `coderSections.ts`: `startSegment`, `drive`, `continueRun`, `mediaFastLane`/`mediaJobStep`, `novaMemoryPrompt` and small talk.
 
 ## Progress (2026-11-30)
 - **Sham 1 — done.** The answer is `shamV1Reply.ts`; the old chain and its flags (`SHAM_V1_DIRECT`, `SHAM_THINK`) are deleted; proven live on Telegram and the Mini App.

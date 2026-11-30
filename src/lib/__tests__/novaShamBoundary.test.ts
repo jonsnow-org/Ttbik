@@ -28,6 +28,13 @@ describe("Nova <-> Sham boundary", () => {
     expect(bad).toEqual([]);
   });
 
+  it("a model's own run never imports Telegram: Nova's loop and Sham's run only call the surface they are given", () => {
+    const bad: string[] = [];
+    for (const f of ["coderDrive.ts", "coderSurface.ts", "shamRun.ts", "shamOutput.ts", "shamV1Reply.ts"].filter((x) => files.includes(x)))
+      for (const i of importsOf(f)) if (/^grammy(\/|$)/.test(i)) bad.push(`${f} -> ${i}`);
+    expect(bad).toEqual([]);
+  });
+
   it("no Nova module imports a Sham module (the Mini App control plane is the one allowed exception)", () => {
     const bad: string[] = [];
     // The one shared service: the central knowledge bank (shamBank.ts, #765) is read-only shared data with sources, not Sham's model,
