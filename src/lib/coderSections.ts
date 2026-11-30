@@ -1929,24 +1929,6 @@ export async function cancelAgents(chatId: number, slots: string[], db: Db = pri
 }
 
 
-/** What Sham's own path needs to know about this chat: which Sham (old / new) and the user's thinking / accuracy settings. */
-export async function shamContextFor(update: any, db: Db = prismaDb, modelOverride?: "sham" | "sham_v2"): Promise<{ variant: "v1" | "v2"; tldm: boolean; mode: { memory?: MemorySettings; accuracy?: "fast" | "balanced" | "precise"; auto?: boolean; policy?: "adaptive" | "always" | "never"; think?: boolean; thinkCap?: number; media?: boolean; tldm?: boolean } } | null> {
-  const chatId: number | undefined = update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id;
-  if (!chatId) return null;
-  // State selection is routing-critical. Do not use the forgiving reader here: a transient read failure must never silently pick another model.
-  const st = await loadStateStrict(chatId, db);
-  // The previous release copied Nova's transcript into Sham when switching. Quarantine that legacy thread before it can become model input.
-  if (await isolateLegacyCarryState(chatId, st, db)) await saveStateStrict(chatId, st, db);
-  // A Mini App task or Telegram dispatch passes the model captured at submission/routing time.
-  const selected = modelOverride || (st.model === "sham_v2" ? "sham_v2" : st.model === "sham" || st.model === "sham_loop" || st.mode === "sham" ? "sham" : null);
-  if (!selected) return null;
-  const set = modelSettings(st, selected);
-  await refreshTldmPolicy(db, selected).catch(() => null);
-  // T-LDM is Sham Pro's own architecture (owner 2026-11-22): no switch, no audience gate. Every Sham Pro request goes through it; Nova 1 / Nova 2 keep their own per-model switches.
-  const tldm = selected === "sham_v2";
-  return { variant: selected === "sham_v2" ? "v2" : "v1", tldm, mode: { accuracy: set.accuracy, auto: set.auto, policy: set.policy, think: set.think, thinkCap: thinkCapFor(set.accuracy), media: set.media, memory: memorySettings(st, selected), tldm } };
-}
-
 /** Telegram's surface for Nova's run (src/lib/coderSurface.ts): cards, live drafts and keyboards. The loop that decides what to show is coderDrive.ts. */
 export function telegramNovaSurface(bot: TelegramBot): NovaSurface {
   const realB = realBot(bot);

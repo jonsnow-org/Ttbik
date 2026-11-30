@@ -110,8 +110,7 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
     const known = await listModels(real);
     const selected = known.find((m) => m.id === (modelId === "sham_loop" ? "sham" : modelId));
     if (!selected || !modelUsableBy(selected, tierFor(chatId) === "owner")) throw new Error("model not available");
-    const { shamContextFor } = await import("@/lib/coderSections");
-    const { defaultTz } = await import("@/lib/coderCron");
+        const { defaultTz } = await import("@/lib/coderCron");
     const sham = await shamContextFor({ message: { chat: { id: chatId } } }, real, modelId === "sham_v2" ? "sham_v2" : "sham");
     if (!sham) throw new Error("Could not load Sham settings.");
     const { limitMessage } = await import("@/lib/coderPlans");
@@ -147,3 +146,26 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
     return { url: `${selfUrl()}/api/sham/continue`, body: JSON.stringify({ botId, chatId: who, chain, sig: signContinue(row.webhookSecret || "", botId, who, chain) }) };
   },
 };
+
+/** (Sham's host adapter: the only place that reads the shared chat state for Sham.) What Sham's own path needs to know about this chat: which Sham (old / new) and the user's thinking / accuracy settings. */
+export async function shamContextFor(update: any, db: PlatformDb = platformDb, modelOverride?: "sham" | "sham_v2"): Promise<{ variant: "v1" | "v2"; tldm: boolean; mode: { memory?: import("@/lib/coderModels").MemorySettings; accuracy?: "fast" | "balanced" | "precise"; auto?: boolean; policy?: "adaptive" | "always" | "never"; think?: boolean; thinkCap?: number; media?: boolean; tldm?: boolean } } | null> {
+  const chatId: number | undefined = update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id;
+  if (!chatId) return null;
+  // State selection is routing-critical. Do not use the forgiving reader here: a transient read failure must never silently pick another model.
+  const { loadStateStrict, saveStateStrict, thinkCapFor } = await import("@/lib/coderSections");
+  const { modelSettings, memorySettings } = await import("@/lib/coderModels");
+  const { refreshTldmPolicy } = await import("@/lib/tldmPolicy");
+  const { isolateLegacyCarryState } = await import("@/lib/coderChats");
+  const st = await loadStateStrict(chatId, db);
+  // The previous release copied Nova's transcript into Sham when switching. Quarantine that legacy thread before it can become model input.
+  if (await isolateLegacyCarryState(chatId, st, db)) await saveStateStrict(chatId, st, db);
+  // A Mini App task or Telegram dispatch passes the model captured at submission/routing time.
+  const selected = modelOverride || (st.model === "sham_v2" ? "sham_v2" : st.model === "sham" || st.model === "sham_loop" || st.mode === "sham" ? "sham" : null);
+  if (!selected) return null;
+  const set = modelSettings(st, selected);
+  await refreshTldmPolicy(db, selected).catch(() => null);
+  // T-LDM is Sham Pro's own architecture (owner 2026-11-22): no switch, no audience gate. Every Sham Pro request goes through it; Nova 1 / Nova 2 keep their own per-model switches.
+  const tldm = selected === "sham_v2";
+  return { variant: selected === "sham_v2" ? "v2" : "v1", tldm, mode: { accuracy: set.accuracy, auto: set.auto, policy: set.policy, think: set.think, thinkCap: thinkCapFor(set.accuracy), media: set.media, memory: memorySettings(st, selected), tldm } };
+}
+
