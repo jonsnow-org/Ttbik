@@ -48,7 +48,7 @@ def training_windows(tok, per_lang_docs: int = 40, length: int = 256) -> dict[st
     return out
 
 
-def repair_embeddings(m, tok, per_lang: dict, base_lang: dict, minutes: float, lr: float = 3e-3) -> None:
+def repair_embeddings(m, tok, per_lang: dict, base_lang: dict, minutes: float, lr: float | None = None, warmup: int = 15) -> None:
     """The repair stage's first measurement: the donor body stays FROZEN and only the (tied) embedding table learns, on Arabic and English text, for `minutes` of CPU time; then the held-out loss
     per language is printed again, next to Sham 1's. A body that is good needs only its new embeddings to speak the new tokenizer."""
     import torch
@@ -60,7 +60,9 @@ def repair_embeddings(m, tok, per_lang: dict, base_lang: dict, minutes: float, l
     m.cfg.use_gradient_checkpointing = True
     data = training_windows(tok)
     print(f"   repair: {len(data['ar'])} Arabic and {len(data['en'])} English training windows; body frozen, embeddings train for {minutes:.0f} min")
+    lr = float(os.environ.get("REPAIR_LR", "3e-4")) if lr is None else lr      # 3e-3 (first run, 2026-11-30) blew the embeddings up: loss 6.4 -> 10.1, held-out ar 6.08 -> 7.58
     opt = torch.optim.AdamW([w], lr=lr, weight_decay=0.0, betas=(0.9, 0.95))
+    print(f"   repair lr {lr:g} with {warmup} warm-up steps")
     m.train(True)
     deadline = time.time() + minutes * 60
     step = 0
@@ -71,6 +73,8 @@ def repair_embeddings(m, tok, per_lang: dict, base_lang: dict, minutes: float, l
         batch = torch.tensor([pool[(step * 4 + j) % len(pool)] for j in range(4)])
         loss = m(batch, labels=batch)[1]
         loss.backward()
+        for g in opt.param_groups:
+            g["lr"] = lr * min(1.0, (step + 1) / warmup)
         opt.step()
         opt.zero_grad(set_to_none=True)
         step += 1
