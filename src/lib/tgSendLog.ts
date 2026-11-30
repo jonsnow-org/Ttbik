@@ -82,3 +82,8 @@ export function noteInbound(update: unknown): void {
     note({ at: new Date().toISOString(), chat, method: "inbound:" + kind, ok: true });
   } catch { /* tracing must never break the webhook */ }
 }
+
+/** A named point in a handler (the bot's reply path): one row `stage:<label>` for the chat, so the log shows which path ran and where it stopped. Never throws. */
+export function traceStage(chatId: number | string | undefined, label: string): void {
+  try { note({ at: new Date().toISOString(), chat: String(chatId ?? ""), method: "stage:" + label.slice(0, 80), ok: true }); } catch { /* tracing must never break the bot */ }
+}
