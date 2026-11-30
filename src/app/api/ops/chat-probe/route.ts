@@ -193,6 +193,28 @@ export async function POST(req: NextRequest) {
   }
 
   const started = Date.now();
+  // via=app: the Mini App's own entry (startAppTask, the call its /api/.../tasks route makes) with the chat's selected model, then the events of that run
+  // are read back, so the Mini App path is proven by what it wrote and not by Telegram.
+  if (String(body?.via || "") === "app") {
+    try {
+      const full = await prisma.bot.findFirst({ where: { template: "NOVA_BOT", isActive: true } });
+      if (!full) return NextResponse.json({ error: "no active NOVA_BOT row" }, { status: 503 });
+      const { Bot } = await import("grammy");
+      const { startAppTask } = await import("@/lib/coderSections");
+      const { taskEvents } = await import("@/lib/coderTasks");
+      const appBot = new Bot(full.token);
+      const { runId } = await startAppTask(appBot as never, full as never, Number(chat), text);
+      let events: Array<{ kind: string; text: string }> = [];
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 2500));
+        events = (await taskEvents(chat, runId)).map((e) => ({ kind: e.kind, text: String(e.text || "").slice(0, 160) }));
+        if (events.some((e) => e.kind === "done" || e.kind === "failed")) break;
+      }
+      return NextResponse.json({ chat: mask(chat), text, selected, via: "app", runId, events, ms: Date.now() - started }, { headers: { "Cache-Control": "no-store" } });
+    } catch (e) {
+      return NextResponse.json({ via: "app", error: String((e as Error)?.message || e).slice(0, 300) }, { status: 500 });
+    }
+  }
   const update = {
     update_id: started,
     message: {
