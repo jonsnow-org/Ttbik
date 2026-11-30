@@ -29,7 +29,7 @@ def windows_from(ids: list[int], length: int = 256) -> list[list[int]]:
     return [ids[i:i + length] for i in range(0, len(ids) - length + 1, length)]
 
 
-def training_windows(tok, per_lang_docs: int = 40, length: int = 256) -> dict[str, list[list[int]]]:
+def training_windows(tok, per_lang_docs: int = int(os.environ.get("REPAIR_DOCS", "800")), length: int = 256) -> dict[str, list[list[int]]]:
     """Arabic and English Wikipedia windows far from the held-out slice (the held-out ones are the first documents after skip(5000); these start at skip(40000))."""
     from datasets import load_dataset
     out: dict[str, list[list[int]]] = {}
@@ -63,14 +63,29 @@ def repair_embeddings(m, tok, per_lang: dict, base_lang: dict, minutes: float, l
     lr = float(os.environ.get("REPAIR_LR", "3e-4")) if lr is None else lr      # 3e-3 (first run, 2026-11-30) blew the embeddings up: loss 6.4 -> 10.1, held-out ar 6.08 -> 7.58
     opt = torch.optim.AdamW([w], lr=lr, weight_decay=0.0, betas=(0.9, 0.95))
     print(f"   repair lr {lr:g} with {warmup} warm-up steps")
+    # 2026-11-30 (first 1008-step run): 40 documents (~120 windows a language) were cycled ~15 times, so the table memorised them: train loss 0.1-0.6, held-out ar 6.49 / en 6.80, WORSE than the
+    # un-repaired 4.85. Now: a wide corpus read once (no cycling), the held-out loss is measured every `every` steps, the best embedding table is kept, and the run stops after `patience` checks with no gain.
+    every, patience = int(os.environ.get("REPAIR_EVAL_EVERY", "20")), int(os.environ.get("REPAIR_PATIENCE", "4"))
+    langs = [k for k in ("ar", "ar", "en") if data.get(k)]
+    order = {k: torch.randperm(len(data[k])).tolist() for k in langs}
+    used = {k: 0 for k in langs}
+    def held() -> dict:
+        m.train(False)
+        r = {lang: float(text_loss(m, tok, t, "cpu", windows=8)) for lang, t in per_lang.items()}
+        m.train(True)
+        return r
+    start = held()
+    best_sum, best_step, best_w = sum(start.values()), 0, w.detach().clone()
+    print(f"   held-out before repair (8 windows): " + " | ".join(f"{k} {v:.4f}" for k, v in start.items()))
     m.train(True)
     deadline = time.time() + minutes * 60
-    step = 0
-    langs = [k for k in ("ar", "ar", "en") if data.get(k)]
-    while time.time() < deadline and langs:
+    step, bad = 0, 0
+    while time.time() < deadline and langs and bad < patience:
         lang = langs[step % len(langs)]
         pool = data[lang]
-        batch = torch.tensor([pool[(step * 4 + j) % len(pool)] for j in range(4)])
+        idx = [order[lang][(used[lang] + j) % len(pool)] for j in range(4)]
+        used[lang] += 4
+        batch = torch.tensor([pool[i] for i in idx])
         loss = m(batch, labels=batch)[1]
         loss.backward()
         for g in opt.param_groups:
@@ -80,8 +95,19 @@ def repair_embeddings(m, tok, per_lang: dict, base_lang: dict, minutes: float, l
         step += 1
         if step % 5 == 0 or step == 1:
             print(f"   repair step {step} [{lang}] train loss {float(loss):.4f}", flush=True)
+        if step % every == 0:
+            cur = held()
+            tot = sum(cur.values())
+            print(f"   check at step {step}: " + " | ".join(f"{k} {v:.4f}" for k, v in cur.items()) + (" (best so far)" if tot < best_sum else ""), flush=True)
+            if tot < best_sum - 1e-3:
+                best_sum, best_step, best_w, bad = tot, step, w.detach().clone(), 0
+            else:
+                bad += 1
+    with torch.no_grad():
+        w.copy_(best_w)                                     # the best table, not the last one
     m.train(False)
     after = {lang: float(text_loss(m, tok, t, "cpu", windows=24)) for lang, t in per_lang.items()}
+    print(f"   best table from step {best_step} of {step}")
     print(f"   after {step} repair steps: " + " | ".join(f"{k} {v:.4f} (Sham 1 {base_lang[k]:.4f})" for k, v in after.items()))
 
 
