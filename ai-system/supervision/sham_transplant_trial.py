@@ -52,6 +52,10 @@ def main(argv: list[str]) -> int:
           f"{sum(p.numel() for p in base.parameters()) / 1e6:.0f}M params")
     base_loss = float(text_loss(base, tok, text, "cpu"))
     print(f"Sham 1 base held-out loss: {base_loss:.4f}")
+    docs = V.heldout_docs()
+    per_lang = {lang: "\n".join(d) for lang, d in docs.items() if d}
+    base_lang = {lang: float(text_loss(base, tok, t, "cpu", windows=24)) for lang, t in per_lang.items()}
+    print("Sham 1 base per language: " + " | ".join(f"{k} {v:.4f}" for k, v in base_lang.items()))
     del base
     for donor in donors:
         t0 = time.time()
@@ -61,6 +65,8 @@ def main(argv: list[str]) -> int:
             m, _, _ = load_checkpoint(sorted(out.rglob("step_000000.pt"))[0], map_location="cpu")
             loss = float(text_loss(m, tok, text, "cpu"))
             print(summarize(donor, sum(p.numel() for p in m.parameters()) / 1e6, loss, base_loss) + f" ({time.time() - t0:.0f}s)")
+            lang_loss = {lang: float(text_loss(m, tok, t, "cpu", windows=24)) for lang, t in per_lang.items()}
+            print(f"   per language: " + " | ".join(f"{k} {v:.4f} (Sham 1 {base_lang[k]:.4f})" for k, v in lang_loss.items()))
             del m
         except Exception as exc:  # noqa: BLE001 - one donor must not hide the others
             print(f"{donor}: could not be transplanted ({type(exc).__name__}: {str(exc)[:200]})")
