@@ -1371,6 +1371,7 @@ export async function sendCheckedText(bot: TelegramBot, chatId: number, text: st
       try { await bot.api.sendMessage(chatId, piece); sent = true; }
       catch (e) {
         shamNoteFailure(`telegram sendMessage failed (attempt ${attempt + 1}): ${String((e as Error)?.message || e).slice(0, 160)}`);
+        traceStage(chatId, `send-error[${attempt + 1}] ${(e as Error)?.name || "Error"}: ${String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 150)}`);
         if (attempt === 0) await new Promise((r) => setTimeout(r, 1200));
       }
     }
@@ -1383,7 +1384,7 @@ export async function sendCheckedText(bot: TelegramBot, chatId: number, text: st
 /** Telegram: Sham 1 answers through shamV1Reply and the answer is sent with sendCheckedText, then saved as the turn. */
 async function shamV1AndSend(bot: TelegramBot, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>): Promise<void> {
   traceStage(chatId, "v1-direct:start");
-  await bot.api.sendChatAction(chatId, "typing").catch(() => null);
+  await bot.api.sendChatAction(chatId, "typing").catch((e) => { traceStage(chatId, `typing-error ${(e as Error)?.name || "Error"}: ${String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 150)}`); });
   const r = await shamV1Reply(text, mem, tierFor(chatId) === "owner");
   traceStage(chatId, `v1-direct:reply said=${r.said} len=${r.text.length}`);
   const sentOk = await sendCheckedText(bot, chatId, r.text);
