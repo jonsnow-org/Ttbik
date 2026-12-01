@@ -980,7 +980,12 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
     // Only on the first step of a task, never while a question is pending, and never when the last assistant turn was a tool call or a question.
     const lite = prof.lite && run.step === 0 && !run.agent && !run.asking && !run.pending && !isTaskContinuation(st.messages as never);
     if (lite) {
-      const plain = messages.slice(1).filter((m) => (m.role === "user" || m.role === "assistant") && !((m as { tool_calls?: unknown[] }).tool_calls || []).length && String(m.content || "").trim() && !String(m.content).startsWith("[harness]"));  // the WHOLE (stably windowed) conversation: a sliding last-6 window changed the start of the prompt every turn, so the Studio re-read the entire history each time (live 2026-11-30: 1231 of 1461 tokens re-read at ~4 tokens/s)
+      const plain0 = messages.slice(1).filter((m) => (m.role === "user" || m.role === "assistant") && !((m as { tool_calls?: unknown[] }).tool_calls || []).length && String(m.content || "").trim() && !String(m.content).startsWith("[harness]"));  // the WHOLE (stably windowed) conversation: a sliding last-6 window changed the start of the prompt every turn, so the Studio re-read the entire history each time (live 2026-11-30: 1231 of 1461 tokens re-read at ~4 tokens/s)
+      // A chat answer never needs the whole conversation: a 5,898-token history was read cold at ~4 tokens/s (live 2026-12-01: «كيف تجري الأمور» waited ~25 minutes). The lite window is SMALL and STABLE:
+      // it keeps its start (so the Studio's cache still holds the prefix) until it outgrows CODER_LITE_MAX_CHARS, then jumps forward to the last CODER_LITE_RESET_CHARS (always the latest turn whole).
+      const liteW = windowFrom(plain0, st.liteStart || 0, Number(process.env.CODER_LITE_MAX_CHARS) || 3000, Number(process.env.CODER_LITE_RESET_CHARS) || 1200);
+      st.liteStart = liteW.start;
+      const plain = liteW.msgs;
       // one fixed example pair (same text every time, so the Studio caches it): a small model answered «من انت» by repeating the question (live, 2026-11-04)
       const who = modelDisplayName(novaModelOf(st.model));
       // the one-shot example is ONLY for a greeting / "who are you": a small model copied its identity answer to "capital of Egypt" and "capital of Syria" (live task suite 2026-11-12)
