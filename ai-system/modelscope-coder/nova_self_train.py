@@ -261,6 +261,23 @@ def _save(path: str, state: dict) -> None:
     os.replace(tmp, path)                                        # atomic: a kill never leaves half a state file
 
 
+def sync_reading_pending(state_path: str, experience_file: str, since_marker: str = "read_rows") -> int:
+    """Connects Nova's experience log (nova_mesh_node.py writes one redacted JSON line per finished head turn) to the work chooser: `reading_pending` = verified rows written since the last reading round.
+    The count survives restarts (it lives in the state file) and a missing log simply means nothing is waiting."""
+    state = _load(state_path)
+    total = 0
+    try:
+        with open(experience_file, encoding="utf-8") as f:
+            total = sum(1 for line in f if '"verified": true' in line)
+    except OSError:
+        pass
+    state["reading_pending"] = max(0, total - int(state.get(since_marker, 0)))
+    if state.get("reading_pending", 0) == 0 and total:
+        state[since_marker] = total
+    _save(state_path, state)
+    return state["reading_pending"]
+
+
 def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | None = None, policy: Policy | None = None, env: dict | None = None, now: float | None = None) -> dict:
     """One step of Nova's self-training. Resumes by itself: an interrupted cycle is simply measured again (it changed nothing), so no manual restart is ever needed."""
     order, policy = order or StandingOrder(), policy or Policy()
@@ -289,6 +306,7 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
             state.setdefault("done_donors", []).append(work["donor"])
             state["last_donor_at"] = now
         else:
+            state["read_rows"] = state.get("read_rows", 0) + state.get("reading_pending", 0)
             state["reading_pending"] = 0
     if c.decision == "candidate" and not research:
         go, why = should_promote(c, order, state.get("history", []), now)
