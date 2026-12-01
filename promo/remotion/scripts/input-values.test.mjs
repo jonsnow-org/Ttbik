@@ -32,3 +32,8 @@ test("preserves the two logo generator fields in recorder order", () => {
   const values = ["مقهى الساحة","قهوة مختصة من قلب المدينة"];
   assert.deepEqual(splitInputValues(values.join("\n")), values);
 });
+
+test("preserves the four profit-margin calculator inputs in recorder order", () => {
+  const values = ["40", "100", "1200", "50"];
+  assert.deepEqual(splitInputValues(values.join("\n")), values);
+});

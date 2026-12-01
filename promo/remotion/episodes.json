@@ -300,6 +300,21 @@
    "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
    "lang": "ar",
    "home": false
+  },
+  {
+   "id": 23,
+   "title": "حاسبة هامش الربح ونقطة التعادل",
+   "path": "/free-tools/profit-margin",
+   "channel": "general",
+   "input": "40\n100\n1200\n50",
+   "lang": "ar",
+   "hook": "هل هامشك يكفي لتغطية التكاليف؟",
+   "script": "إذا كان سعر البيع 100 وتكلفة الوحدة 40، فربح الوحدة 60 وهامش الربح 60 بالمئة. لكن هذا لا يعني أن كل المبلغ ربح صافٍ؛ أدخل التكاليف الثابتة والكمية لتقدير نقطة التعادل والنتيجة الإجمالية. حاسبة هامش الربح من شام AI تشرح الفرق بين الهامش ونسبة الإضافة وتعرض النتائج مباشرة داخل المتصفح. الأرقام المعروضة مثال قابل للتعديل وليست توقعاً للمبيعات أو ضماناً للربح.",
+   "caption": "احسب هامش الربح ونسبة الإضافة ونقطة التعادل باستخدام تكلفة الوحدة وسعر البيع والتكاليف الثابتة والكمية. المثال قابل للتعديل؛ النتائج تقديرية ولا تضمن المبيعات أو الربح.\nCalculate profit margin, markup and break-even using unit cost, sale price, fixed costs and quantity. The example is editable; results are estimates, not sales or profit guarantees.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/profit-margin",
+   "brand": "شام AI",
+   "ctaTitle": "احسب هامشك",
+   "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
+   "home": false
   }
  ]
 }

@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "1 = post the video to its Telegram channel, 0 = render only; empty = post when promo/PUBLISH_ON exists (scheduled runs)"
+        description: "1 = explicitly publish (including a forced rerender), 0 = render only; empty = publish normal queue runs only when promo/PUBLISH_ON exists"
         required: false
       episode:
-        description: "Force a specific episode id (optional; re-renders and replaces its release)"
+        description: "Force a specific episode id (optional; replaces its release; publication requires explicit publish=1)"
         required: false
   schedule:
     - cron: "0 7 * * 0,2,4" # Sun/Tue/Thu 10:00 Istanbul
@@ -73,15 +73,25 @@ jobs:
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Promo ep $ID: $TITLE" -F notes.md "out/sham-ai-ep-$ID.mp4" "out/sham-ai-ep-$ID.jpg"
 
-      - name: Post the video to its Telegram channel
+      - name: Decide whether this run may publish
+        id: publish-policy
         if: steps.pick.outputs.id != ''
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
           PUBLISH: ${{ inputs.publish }}
+          FORCE_EPISODE: ${{ inputs.episode }}
         run: |
-          # The site fetches the release asset and sends it with the channel's own bot; nothing secret leaves GitHub except the cron secret the other jobs already use.
-          if [ "$PUBLISH" = "0" ]; then echo "publish=0: render only"; exit 0; fi
-          if [ -z "$PUBLISH" ] && [ ! -f ../PUBLISH_ON ]; then echo "publishing is off (no promo/PUBLISH_ON, no publish input): video stays a pre-release"; exit 0; fi
+          set -euo pipefail
+          PUBLISH_SWITCH_EXISTS=0
+          if [ -f ../PUBLISH_ON ]; then PUBLISH_SWITCH_EXISTS=1; fi
+          export PUBLISH_SWITCH_EXISTS
+          node ../../scripts/promo/remotion-publish-policy.mjs | tee -a "$GITHUB_OUTPUT"
+
+      - name: Post the video to its Telegram channel
+        if: steps.pick.outputs.id != '' && steps.publish-policy.outputs.enabled == 'true'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # The site fetches the release asset and sends it with the channel's own bot.
           ID=${{ steps.pick.outputs.id }}
           CH=$(python3 -c "import json;print(json.load(open('episode.json')).get('channel','general'))")
           CAP=$(python3 ../../scripts/promo/remotion_publish.py episode.json)
@@ -91,14 +101,11 @@ jobs:
           echo "HTTP $code"; cat resp.json; echo
           [ "$code" = "200" ] && grep -q '"ok":true' resp.json
       - name: Upload the video to YouTube (Data API v3, through the site)
-        if: steps.pick.outputs.id != ''
+        if: steps.pick.outputs.id != '' && steps.publish-policy.outputs.enabled == 'true'
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          PUBLISH: ${{ inputs.publish }}
         run: |
           # Existing YouTube integration stays locked behind the owner's OAuth consent; it is not an additional automatic channel.
-          if [ "$PUBLISH" = "0" ]; then exit 0; fi
-          if [ -z "$PUBLISH" ] && [ ! -f ../PUBLISH_ON ]; then exit 0; fi
           ID=${{ steps.pick.outputs.id }}
           TITLE=$(python3 -c "import json;e=json.load(open('episode.json'));print(e['title']+' | '+e.get('brand','Sham AI'))")
           LANGC=$(python3 -c "import json;print(json.load(open('episode.json')).get('lang','ar'))")
