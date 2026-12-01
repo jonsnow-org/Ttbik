@@ -39,6 +39,9 @@ describe("promotion strategist: the model chooses", () => {
     expect(system).toMatch(/no promises of profit/);
     expect(user).toMatch(/شام برو/);
     expect(user).toMatch(/نوفا/);
+    const withInstr = strategistPrompt([{ id: 1, title: "بوت الوظائف", link: "https://t.me/JobsBot", pitch: "وظائف", enabled: true }], t, [], "نبرة هادئة بلا وعود ربح");
+    expect(withInstr.system).toMatch(/Follow the owner's instructions/);
+    expect(withInstr.user).toMatch(/نبرة هادئة بلا وعود ربح/);
   });
   it("posts the project the model chose, not the next one in a rotation", async () => {
     const s = await setup();

@@ -257,14 +257,20 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const F = await import("@/lib/tgFeatures");
       const T = await import("@/lib/promoTrack");
       const O = await import("@/lib/promoOutlets");
+      const C = await import("@/lib/promoConnectors");
       const model = body.model === "sham_v2" ? "sham_v2" as const : "coder" as const;
       const store = P.sqlStore(db, model);
       const cur = await F.refreshTgFeatures(db, true);
+      const connectors = C.sqlConnectors(db, model);
       return {
         model, on: model === "sham_v2" ? cur.promoSham : cur.promo,
         projects: await store.projects(), targets: await store.targets(), log: await store.logs(60), limits: P.LIMITS,
         clicks: await T.sqlClicks(db).list({ model, limit: 40 }),
         outlets: await O.sqlOutlets(db, model).list(),
+        instructions: await store.getState("instructions"),
+        connectors: await connectors.list(),
+        drafts: await connectors.listDrafts("pending"),
+        kinds: C.PROMO_KINDS,
       };
     }
     case "promo_set": {
@@ -272,12 +278,15 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const P = await import("@/lib/promoSupervisor");
       const F = await import("@/lib/tgFeatures");
       const O = await import("@/lib/promoOutlets");
+      const C = await import("@/lib/promoConnectors");
       const model = body.model === "sham_v2" ? "sham_v2" as const : "coder" as const;
       const store = P.sqlStore(db, model);
       const outlets = O.sqlOutlets(db, model);
+      const connectors = C.sqlConnectors(db, model);
       const what = String(body.what || "");
       try {
         if (what === "switch") { await F.setTgAudience(model === "sham_v2" ? "tg_promo_sham" : "tg_promo", String(body.value) as never, db); return { ok: true }; }
+        if (what === "instructions") { await store.setState("instructions", P.normInstructions(body.text)); return { ok: true }; }
         if (what === "post_now") {
           const chatId = String(body.chatId || "");
           const r = await P.postNow({
@@ -332,6 +341,42 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
           await store.putTarget(v.t);
           return { ok: v.ok, note: v.note };
         }
+        if (what === "connector_add") {
+          if (!C.isPromoKind(body.kind)) throw new Error("unknown connector");
+          const c = C.newConnector(model, body.kind, String(body.name || body.kind), body.target || body.url || "");
+          if (body.approval) c.approval = C.isApproval(body.approval) ? body.approval : "draft";
+          const secret = String(body.secret || body.token || (c.kind === "webhook" ? c.target : "") || "").trim();
+          if (c.kind !== "webhook" && !secret) throw new Error("a secret is required to link this connector (it is stored encrypted and never shown again)");
+          if (c.kind === "webhook" && !c.target) throw new Error("webhook needs an HTTPS URL");
+          c.linked = Boolean(secret || c.target);
+          await connectors.put(c, secret || undefined);
+          return { ok: true, connector: await connectors.get(c.id) };
+        }
+        if (what === "connector_update") {
+          const c = await connectors.get(String(body.id || ""));
+          if (!c) throw new Error("unknown connector");
+          const n = { ...c };
+          if (body.name != null) n.name = String(body.name).slice(0, 80);
+          if (body.target != null || body.url != null) n.target = C.normTarget(n.kind, body.target != null ? body.target : body.url);
+          if (body.enabled != null) n.enabled = Boolean(body.enabled);
+          if (body.approval != null) { if (!C.isApproval(body.approval)) throw new Error("approval is draft or auto"); n.approval = body.approval; }
+          if (body.label != null) n.label = String(body.label).slice(0, 80);
+          if (body.cadenceH != null) n.cadenceH = P.normTargetSettings({ cadenceH: body.cadenceH }).cadenceH ?? n.cadenceH;
+          const secret = (body.secret != null || body.token != null) ? String(body.secret != null ? body.secret : (body.token || "")).trim() : "";
+          if (secret) n.linked = true;
+          await connectors.put(n, secret || undefined);
+          return { ok: true };
+        }
+        if (what === "connector_delete") { await connectors.remove(String(body.id || "")); return { ok: true }; }
+        if (what === "draft_approve") {
+          const r = await C.approveDraft({
+            draftId: String(body.id || ""), store: connectors, model,
+            log: (row) => store.log(row),
+          });
+          if (r.result !== "sent") throw new Error(r.note || r.result);
+          return { ok: true, ...r };
+        }
+        if (what === "draft_reject") { await C.rejectDraft(connectors, String(body.id || "")); return { ok: true }; }
         if (what === "preview") return { ok: true, ...(await P.preview(store, chatId, Number(body.projectId))) };     // sends nothing
         if (what === "suggest") {
           // our own active bots (the owner's), with their real @username from Telegram: one tap adds one as a project

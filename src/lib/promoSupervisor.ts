@@ -100,6 +100,12 @@ export function inQuiet(now: Date, from: number, to: number): boolean {
 }
 export const textHash = (t: string): string => createHash("sha1").update(String(t).replace(/\s+/g, " ").trim().toLowerCase()).digest("hex").slice(0, 16);
 
+/** Owner instructions for this model's supervisor (tone, content, limits). Stored per model via store.setState("instructions"). */
+export const INSTRUCTIONS_MAX = 2000;
+export function normInstructions(raw: unknown): string {
+  return String(raw ?? "").replace(/\s+$/g, "").slice(0, INSTRUCTIONS_MAX);
+}
+
 // ---------------------------------------------------------------- storage (interface + SQL; tests use the in-memory one)
 export interface Store {
   projects(): Promise<Project[]>;
@@ -328,14 +334,20 @@ export function acceptComposed(text: string | null | undefined, p: Project): str
 
 export type Compose = (p: Project, t: Target) => Promise<string | null>;
 /** Our own Nova Studio writes the post (no external API). Returns null when it does not answer. */
-export const novaCompose: Compose = async (p, t) => {
-  const { coderChat } = await import("@/lib/openCoderStudio");
-  const system = "You write ONE short Telegram promo post in Arabic (3–5 lines). Friendly, honest, no exaggeration, no fake claims, no hashtags spam (max 2), at most 3 emojis. Include the given link exactly once and no other link or @mention. Output only the post.";
-  const user = `Project: ${p.title}\nWhat it does: ${p.pitch || "-"}\nLink: ${p.link}\nGroup: ${t.title || "a public Telegram group"}\nWrite a fresh variation.`;
-  const o = await coderChat([{ role: "system", content: system }, { role: "user", content: user }] as never, { tools: [], maxTokens: 260, think: false, temperature: 0.9, waitS: 15, timeoutMs: 35000, model: "coder", tag: "promo" }).catch(() => null);
-  const text = String((o as any)?.reply?.type === "done" ? (o as any).reply.text || "" : "").trim();
-  return text || null;
-};
+export function novaComposeFor(instructions = ""): Compose {
+  return async (p, t) => {
+    const { coderChat } = await import("@/lib/openCoderStudio");
+    const system = [
+      "You write ONE short Telegram promo post in Arabic (3–5 lines). Friendly, honest, no exaggeration, no fake claims, no hashtags spam (max 2), at most 3 emojis. Include the given link exactly once and no other link or @mention. Output only the post.",
+      instructions.trim() ? "Follow the owner's instructions below for tone, content and limits. Do not violate them." : "",
+    ].filter(Boolean).join("\n");
+    const user = `Project: ${p.title}\nWhat it does: ${p.pitch || "-"}\nLink: ${p.link}\nGroup: ${t.title || "a public Telegram group"}${instructions.trim() ? `\nOwner's instructions:\n${instructions.trim()}` : ""}\nWrite a fresh variation.`;
+    const o = await coderChat([{ role: "system", content: system }, { role: "user", content: user }] as never, { tools: [], maxTokens: 260, think: false, temperature: 0.9, waitS: 15, timeoutMs: 35000, model: "coder", tag: "promo" }).catch(() => null);
+    const text = String((o as any)?.reply?.type === "done" ? (o as any).reply.text || "" : "").trim();
+    return text || null;
+  };
+}
+export const novaCompose: Compose = novaComposeFor("");
 
 export async function composeFor(p: Project, t: Target, logs: PromoLog[], compose: Compose | null, seed: number, writer: "nova" | "sham" = "nova"): Promise<{ text: string; composer: string }> {
   const used = new Set(sentRows(logs).filter((l) => l.chatId === t.chatId).map((l) => l.hash));
@@ -399,7 +411,7 @@ export type TickDeps = {
   /** which model's supervisor this is (default coder = Nova). Sham Pro uses sham_v2 with its own store, switch and composer. */
   model?: PromoModel;
 };
-export type TickResult = { result: "off" | "backoff" | "gap" | "cap" | "idle" | "sent" | "skipped" | "failed"; chatId?: string; projectId?: number; note?: string };
+export type TickResult = { result: "off" | "backoff" | "gap" | "cap" | "idle" | "sent" | "skipped" | "failed" | "draft"; chatId?: string; projectId?: number; note?: string };
 
 async function defaultOn(model: PromoModel = "coder"): Promise<boolean> {
   const F = await import("@/lib/tgFeatures");
@@ -432,8 +444,9 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     if (sent[0] && now.getTime() - Date.parse(sent[0].at) < LIMITS.globalGapMin * 60000) return { result: "gap" };
     if (sent.filter((l) => now.getTime() - Date.parse(l.at) < 86400_000).length >= LIMITS.globalDailyCap) return { result: "cap" };
     const registered = await store.projects();
+    const instructions = normInstructions(await store.getState("instructions"));
     const S = await import("@/lib/promoStrategy");
-    const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (model === "sham_v2" ? S.shamStrategist : S.novaStrategist) : null;
+    const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (model === "sham_v2" ? S.shamStrategistFor(instructions) : S.novaStrategistFor(instructions)) : null;
     const portfolio = strat ? S.fullPortfolio(registered.filter((p) => p.enabled)) : registered;
     const projects = portfolio;
     for (const t of dueTargets(await store.targets(), logs, now)) {
@@ -470,7 +483,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         if (!planned) { p = pickProject(projects, t.chatId, logs, now); if (!p) continue; }       // the model did not answer (or its post failed the checks): the plain rotation below
       }
       if (!checkedDel) { await checkDeletions(a.api, store, now).catch(() => 0); checkedDel = true; }
-      const { text: rawText, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamCompose : novaCompose) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
+      const { text: rawText, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
       if (!rawText) { await log({ chatId: t.chatId, projectId: p.id, status: "skip", text: "", note: "no fresh text left for this group", composer, hash: "" }); continue; }
       let text = rawText;
       const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
@@ -505,10 +518,27 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         const due = O.dueOutlets(await outlets.list(), logs, now).filter((o) => !inQuiet(now, 23, 9));
         if (due[0]) {
           const fake = newTarget(`outlet:${due[0].id}`, "outlet");
-          const { text, composer } = await composeFor(p, fake, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamCompose : novaCompose) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
+          const { text, composer } = await composeFor(p, fake, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
           if (text) {
             const r = await O.postOutlet({ outlet: due[0], project: p, text, composer, now, store: outlets, log, random: rnd, model, post: extra.postOutlet });
             return { result: r, chatId: `outlet:${due[0].id}`, projectId: p.id, note: "outlet" };
+          }
+        }
+      }
+    }
+    const C = await import("@/lib/promoConnectors");
+    const extraC = deps as TickDeps & { connectors?: import("@/lib/promoConnectors").ConnectorStore | null; sendConnector?: import("@/lib/promoConnectors").SendFn };
+    const connectors = extraC.connectors !== undefined ? extraC.connectors : (deps.store ? null : C.sqlConnectors(prismaDb, model));
+    if (connectors) {
+      const p = pickProject(projects, "conn", logs, now);
+      if (p) {
+        const due = C.dueConnectors(await connectors.list(), logs, now).filter(() => !inQuiet(now, 23, 9));
+        if (due[0]) {
+          const fake = newTarget(`conn:${due[0].id}`, "outlet");
+          const { text, composer } = await composeFor(p, fake, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
+          if (text) {
+            const r = await C.applyConnector({ connector: due[0], project: p, text, composer, now, store: connectors, log, random: rnd, model, send: extraC.sendConnector });
+            return { result: r, chatId: `conn:${due[0].id}`, projectId: p.id, note: r === "draft" ? "draft pending approval" : due[0].kind };
           }
         }
       }
@@ -552,7 +582,8 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
     const v = await verifyTarget(a.api, t, a.botUserId);
     await store.putTarget(v.t);
     if (!v.ok) return { result: "skipped", note: v.note };
-    const { text: rawText, composer } = await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamCompose : novaCompose) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
+    const instructions = normInstructions(await store.getState("instructions"));
+    const { text: rawText, composer } = await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
     if (!rawText) return { result: "skipped", note: "no fresh text left for this group" };
     let text = rawText;
     const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
@@ -578,11 +609,12 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
 }
 
 /** A preview for the panel: what the next post for this project in this group would look like. Sends nothing. */
-export async function preview(store: Store, chatId: string, projectId: number, compose: Compose | null = novaCompose): Promise<{ text: string; composer: string }> {
+export async function preview(store: Store, chatId: string, projectId: number, compose?: Compose | null): Promise<{ text: string; composer: string }> {
   const t = await store.target(chatId);
   const p = (await store.projects()).find((x) => x.id === projectId);
   if (!t || !p) throw new Error("unknown group or project");
-  return composeFor(p, t, await store.logs(200, chatId), compose, Math.floor(Math.random() * 1000));
+  const used = compose === undefined ? novaComposeFor(normInstructions(await store.getState("instructions"))) : compose;
+  return composeFor(p, t, await store.logs(200, chatId), used, Math.floor(Math.random() * 1000));
 }
 
 export const _resetPromo = (): void => { for (const k of Object.keys(readyFor)) delete readyFor[k]; };

@@ -24,13 +24,14 @@ export function toolProjects(): Project[] {
   return FREE_TOOLS.map((t, i) => ({ id: -(i + 1), title: String(t.title).replace(/\s+/g, " ").trim().slice(0, 80), link: `${base}${t.href}`, pitch: String(t.desc || "").slice(0, 300), enabled: true }));
 }
 
-export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoLog[]): { system: string; user: string } {
+export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoLog[], instructions = ""): { system: string; user: string } {
   const system = [
     "You are the promotion engineer of our family of free projects (tools, Telegram bots, Nova and Sham Pro). You have read the briefing of our work. You choose, for ONE destination, the single project whose audience really matches it, or none.",
     "If no project fits this group's topic and people, answer project_id null: skipping is better than a post that does not belong there.",
     "Write the post yourself: 3-5 short lines, in the group's language (Arabic unless the group is clearly in another language), friendly and honest, no exaggeration, no promises of profit or returns, at most 2 hashtags and 3 emojis, never copy an earlier post, and speak to what this group cares about. Include ONLY the chosen project's own link and no @mentions.",
+    instructions.trim() ? "Follow the owner's instructions below for tone, content and limits. Do not violate them." : "",
     'Answer with JSON only: {"project_id": <number or null>, "reason": "<one short line>", "text": "<the post, empty when project_id is null>"}',
-  ].join("\n");
+  ].filter(Boolean).join("\n");
   const list = portfolio.map((p) => `${p.id} | ${p.title} | ${p.pitch || "-"} | ${p.link}`).join("\n");
   const prior = recent.filter((l) => l.status === "sent").slice(0, 6).map((l) => `- (${l.at.slice(0, 10)}) ${l.text.replace(/\s+/g, " ").slice(0, 160)}`).join("\n") || "(nothing posted here yet)";
   const user = [
@@ -39,7 +40,8 @@ export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoL
     `Already posted in this group:\n${prior}`,
     `Who we are and what we ship:\n${familyBrief()}`,
     `Portfolio (id | title | what it is | link):\n${list}`,
-  ].join("\n\n");
+    instructions.trim() ? `Owner's instructions:\n${instructions.trim()}` : "",
+  ].filter(Boolean).join("\n\n");
   return { system, user };
 }
 
@@ -57,30 +59,41 @@ export function parsePlan(raw: string | null | undefined): Plan | null {
 }
 
 /** Production strategist: our own Nova Studio (no external API). null = it did not answer in time. */
-export const novaStrategist: Strategist = async ({ portfolio, target, recent }) => {
-  const { coderChat } = await import("@/lib/openCoderStudio");
-  const { system, user } = strategistPrompt(portfolio, target, recent);
-  const o = await coderChat([{ role: "system", content: system }, { role: "user", content: user }] as never, { tools: [], maxTokens: 420, think: false, temperature: 0.7, waitS: 20, timeoutMs: 45000, model: "coder", tag: "promo-strategy" }).catch(() => null);
-  const reply = (o as { reply?: { type?: string; text?: string } } | null)?.reply;
-  return reply?.type === "done" ? parsePlan(String(reply.text || "")) : null;
-};
-
+export function novaStrategistFor(instructions = ""): Strategist {
+  return async ({ portfolio, target, recent }) => {
+    const { coderChat } = await import("@/lib/openCoderStudio");
+    const { system, user } = strategistPrompt(portfolio, target, recent, instructions);
+    const o = await coderChat([{ role: "system", content: system }, { role: "user", content: user }] as never, { tools: [], maxTokens: 420, think: false, temperature: 0.7, waitS: 20, timeoutMs: 45000, model: "coder", tag: "promo-strategy" }).catch(() => null);
+    const reply = (o as { reply?: { type?: string; text?: string } } | null)?.reply;
+    return reply?.type === "done" ? parsePlan(String(reply.text || "")) : null;
+  };
+}
+export const novaStrategist: Strategist = novaStrategistFor("");
 
 /** Sham Pro writes the post itself (its own Studio, never Nova). null = it did not answer. */
-export const shamCompose: Compose = async (p, t) => {
-  const S = await import("@/lib/shamStudio");
-  const system = "اكتب منشوراً ترويجياً واحداً قصيراً في تيليجرام بالعربية (3 إلى 5 أسطر). ودّي وصادق، بلا مبالغة وبلا وعود ربح، وهاشتاغ واحد أو اثنان على الأكثر، و3 رموز تعبيرية على الأكثر. ضع الرابط المعطى مرة واحدة فقط ولا تضع أي رابط أو ذكر آخر. أخرج المنشور فقط.";
-  const user = `المشروع: ${p.title}\nماذا يقدّم: ${p.pitch || "-"}\nالرابط: ${p.link}\nالمجموعة: ${t.title || "مجموعة عامة"}\nاكتب صياغة جديدة.`;
-  const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 260, 35000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
-  const text = r && r.type === "text" ? String(r.text || "").trim() : "";
-  return text || null;
-};
+export function shamComposeFor(instructions = ""): Compose {
+  return async (p, t) => {
+    const S = await import("@/lib/shamStudio");
+    const system = [
+      "اكتب منشوراً ترويجياً واحداً قصيراً في تيليجرام بالعربية (3 إلى 5 أسطر). ودّي وصادق، بلا مبالغة وبلا وعود ربح، وهاشتاغ واحد أو اثنان على الأكثر، و3 رموز تعبيرية على الأكثر. ضع الرابط المعطى مرة واحدة فقط ولا تضع أي رابط أو ذكر آخر. أخرج المنشور فقط.",
+      instructions.trim() ? "التزم بتعليمات المالك أدناه في النبرة والمحتوى والحدود، ولا تخالفها." : "",
+    ].filter(Boolean).join("\n");
+    const user = `المشروع: ${p.title}\nماذا يقدّم: ${p.pitch || "-"}\nالرابط: ${p.link}\nالمجموعة: ${t.title || "مجموعة عامة"}${instructions.trim() ? `\nتعليمات المالك:\n${instructions.trim()}` : ""}\nاكتب صياغة جديدة.`;
+    const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 260, 35000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
+    const text = r && r.type === "text" ? String(r.text || "").trim() : "";
+    return text || null;
+  };
+}
+export const shamCompose: Compose = shamComposeFor("");
 
 /** Sham Pro's own strategist (its Studio only, never Nova). */
-export const shamStrategist: Strategist = async ({ portfolio, target, recent }) => {
-  const S = await import("@/lib/shamStudio");
-  const { system, user } = strategistPrompt(portfolio, target, recent);
-  const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 420, 45000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
-  const text = r && r.type === "text" ? String(r.text || "") : "";
-  return text ? parsePlan(text) : null;
-};
+export function shamStrategistFor(instructions = ""): Strategist {
+  return async ({ portfolio, target, recent }) => {
+    const S = await import("@/lib/shamStudio");
+    const { system, user } = strategistPrompt(portfolio, target, recent, instructions);
+    const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 420, 45000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
+    const text = r && r.type === "text" ? String(r.text || "") : "";
+    return text ? parsePlan(text) : null;
+  };
+}
+export const shamStrategist: Strategist = shamStrategistFor("");
