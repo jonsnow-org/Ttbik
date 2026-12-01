@@ -77,9 +77,10 @@ def one(label: str, messages: list, tools: list, max_tokens: int) -> dict:
            "gen_tokens": tm.get("predicted_n"), "gen_tok_s": round(tm["predicted_per_second"], 2) if tm.get("predicted_per_second") else None,
            "restored": r.get("restored"), "majflt": r.get("majflt"), "text": (r.get("text") or "")[:120]}
     print("== " + json.dumps(res, ensure_ascii=False), flush=True)
+    res["_text"] = r.get("text") or ""            # the full reply, for the next turn of a conversation test (not written to the output file)
     if OUT:
         with open(OUT, "a") as f:
-            f.write(json.dumps(res, ensure_ascii=False) + "\n")
+            f.write(json.dumps({k: v for k, v in res.items() if k != "_text"}, ensure_ascii=False) + "\n")
     return res
 
 
@@ -105,6 +106,13 @@ def main() -> None:
         elif s == "lite2":
             one("lite 'مرحبا' again (warm)", [{"role": "system", "content": lite_sys + "\nThe user writes Arabic: reply in Arabic only (Arabic letters), never in English."}, *example,
                                              {"role": "user", "content": f"مرحبا كيف حالك ({stamp})\n\n(أجب بالعربية فقط.)"}], [], 120)
+        elif s == "conv":
+            # Does the Studio reuse the HISTORY of a conversation? Turn 2 resends turn 1 + its real reply + a new question: a Studio whose cache works reads only the new tokens (prompt_read small, cached large).
+            sysm = {"role": "system", "content": lite_sys + "\nThe user writes Arabic: reply in Arabic only (Arabic letters), never in English."}
+            u1 = {"role": "user", "content": f"ما عاصمة فرنسا؟ ({stamp})\n\n(أجب بالعربية فقط.)"}
+            a = one("conv turn 1", [sysm, u1], [], 40)
+            u2 = {"role": "user", "content": "وماذا عن إيطاليا؟\n\n(أجب بالعربية فقط.)"}
+            one("conv turn 2 (history resent: cached should cover turn 1 + its reply)", [sysm, u1, {"role": "assistant", "content": a["_text"]}, u2], [], 40)
         elif s == "full":
             one("full start, new conversation (system + tools)", [{"role": "system", "content": full_sys}, {"role": "user", "content": f"hello, what can you do? ({stamp})"}], tools, 120)
         elif s == "full2":
