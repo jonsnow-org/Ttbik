@@ -92,7 +92,7 @@ jobs:
           PYTHONPATH: ai-system/colab/sham_small
         run: |
           python ai-system/supervision/sham_decompose_probe.py
-          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; elif [ "$PROBE" = "2" ]; then python ai-system/supervision/sham_decompose_probe.py --contextual $DONORS; elif [ "$PROBE" = "3" ]; then python ai-system/supervision/sham_decompose_layer.py; python ai-system/supervision/sham_decompose_layer.py $DONORS; elif [ "$PROBE" = "4" ]; then python ai-system/supervision/sham_donor_scout.py; python ai-system/supervision/sham_donor_scout.py $DONORS; elif [ "$PROBE" = "5" ]; then python ai-system/supervision/sham_donor_energy.py $DONORS; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
+          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; elif [ "$PROBE" = "2" ]; then python ai-system/supervision/sham_decompose_probe.py --contextual $DONORS; elif [ "$PROBE" = "3" ]; then python ai-system/supervision/sham_decompose_layer.py; python ai-system/supervision/sham_decompose_layer.py $DONORS; elif [ "$PROBE" = "4" ]; then python ai-system/supervision/sham_donor_scout.py; python ai-system/supervision/sham_donor_scout.py $DONORS; elif [ "$PROBE" = "5" ]; then python ai-system/supervision/sham_donor_energy.py $DONORS; elif [ "$PROBE" = "6" ]; then python ai-system/supervision/sham_lines_structure.py; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.compose != '' }}
         with:
