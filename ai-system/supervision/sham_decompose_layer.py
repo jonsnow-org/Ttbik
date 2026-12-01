@@ -287,6 +287,20 @@ def blend_family(model_layer, cand_layer, family: str, alpha: float) -> None:
                 p.copy_((1 - alpha) * p + alpha * cp[n])
 
 
+def head_stamp() -> str:
+    """When the live line (sham-merged-checkpoint) was last updated, as Kaggle reports it ('' if it cannot be read). Compared before and after a cycle: a different stamp means the line moved (training or the merge job
+    published meanwhile), so the measurement no longer describes the head and nothing is applied."""
+    import subprocess
+    try:
+        r = subprocess.run(["kaggle", "datasets", "list", "--mine", "--search", "sham-merged-checkpoint", "--csv"], capture_output=True, text=True, timeout=120)
+        for line in r.stdout.splitlines():
+            if line.startswith("jonsnowjonsnow/sham-merged-checkpoint,"):
+                return line
+    except Exception:                                                       # noqa: BLE001
+        pass
+    return ""
+
+
 def compose_main(base, s_idx, cands, donor_id) -> int:
     """The winners together. COMPOSE = "j:family:alpha,..." (j 0-based Sham layer, family attn|mlp). Applies every blend to ONE copy of Sham 1 and compares it PAIRED with Sham 1 on a slice of the frozen windows
     that no earlier selection used (FROZEN_OFFSET / FROZEN_WINDOWS), one test, no selection left. Saves only the changed layers (a small delta file) as /tmp/sham1_donor_candidate.pt: the live checkpoint is never touched."""
@@ -326,6 +340,27 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         print(f"publishing the candidate as dataset {name}", flush=True)
         slug = publish_dataset(out, name, f"candidate {spec}")
         print(f"candidate dataset: {slug}", flush=True)
+    if os.environ.get("APPLY_LIVE") == "1":
+        # OWNER'S ORDER (2026-12-01: "merge it"): the composed blends become the NEXT VERSION of the live line sham-merged-checkpoint (the same Sham, not a fork). Conditions: the composed copy is BETTER than the
+        # head on windows no selection used, and the line did not move since this cycle loaded it. Kaggle keeps the previous version: that is the rollback.
+        import shutil
+        from checkpoint import save_checkpoint
+        from sham_inputs import publish_dataset
+        final = res["steps"][-1]
+        assert final.get("verdict") == "BETTER", "the composed copy is not BETTER than the head: nothing is applied"
+        before, now = _CTX.get("head_before", ""), head_stamp()
+        assert before and before == now, f"the live line moved or cannot be read (before {before!r}, now {now!r}): nothing is applied, re-run on the new head"
+        out = Path("/tmp/live_dataset")
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.copytree(_CTX["base_dir"], out)
+        target = sorted(out.rglob("final_merged.pt"))[0]
+        extra = dict(_CTX.get("extra") or {})
+        extra["self_update"] = {"donor": donor_id, "compose": spec, "frozen_result": final, "head_before": before, "order": "owner 2026-12-01"}
+        save_checkpoint(target, model, _CTX.get("step", 0), extra=extra)
+        print(f"applying to the live line: {len(spec)} blends, diff {final['mean_diff']:+.5f} (SE {final['se']:.5f}); previous version stays on Kaggle as the rollback", flush=True)
+        slug = publish_dataset(out, "sham-merged-checkpoint", f"self-update: {donor_id} {spec} diff {final['mean_diff']:+.5f}")
+        print(f"live line updated: {slug}", flush=True)
+        Path("/tmp/live_update.json").write_text(json.dumps({"slug": slug, "head_before": before, "spec": spec, "result": final}, ensure_ascii=False, indent=1))
     return 0
 
 
@@ -452,9 +487,10 @@ def main(argv: list[str]) -> int:
     base_dir = fetch_dataset("sham-merged-checkpoint")
     ckpt = sorted(Path(base_dir).rglob("final_merged.pt"))[0]
     tok_json = sorted(ckpt.parent.rglob("sham_small_tokenizer.json"))[0]
-    base, base_step, _ = load_checkpoint(ckpt, map_location="cpu")
+    head_before = head_stamp()
+    base, base_step, base_extra = load_checkpoint(ckpt, map_location="cpu")
     base.train(False)
-    _CTX.update({"step": base_step, "tok_json": tok_json, "ckpt": str(ckpt)})
+    _CTX.update({"step": base_step, "tok_json": tok_json, "ckpt": str(ckpt), "base_dir": str(base_dir), "extra": base_extra, "head_before": head_before})
     tok = ShamTextTokenizer.load(str(tok_json))
     cfg = base.cfg
     ls_end = max(SPAN, round(0.76 * cfg.n_layers) - 1)
