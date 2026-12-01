@@ -521,9 +521,14 @@ def make_feature_writer(body, tok, cfg: dict, heads: dict, reader=None):
     single = build_feature_head(heads["writer"], cfg, reader.d, int(cfg.get("block", 32))) if isinstance(heads.get("writer"), dict) else None
 
     def write(head, ids, n):
+        t0 = time.perf_counter()
         h, pad = reader.feats(ids, n)
-        out, _ = head.generate(h, pad, **head_generate_opts(cfg))
-        return decode_bytes(out[0].tolist())
+        opts = head_generate_opts(cfg)
+        out, _ = head.generate(h, pad, **opts)
+        ms = (time.perf_counter() - t0) * 1000
+        text = decode_bytes(out[0].tolist())
+        print(f"sham_tldm_serve: wrote in {ms:.0f} ms (fast={getattr(head, 'fast_mode', '')} parallel={opts['parallel']})", flush=True)
+        return text
 
     def writer(task, hist):
         pairs = [(str(x[0]), str(x[1])) for x in (hist or []) if isinstance(x, (list, tuple)) and len(x) >= 2]
