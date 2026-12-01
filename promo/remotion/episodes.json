@@ -315,6 +315,43 @@
    "ctaTitle": "احسب هامشك",
    "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
    "home": false
+  },
+  {
+   "id": 24,
+   "path": "/free-tools/sentiment-analyzer",
+   "title": "محلل مشاعر النصوص العربية والإنجليزية",
+   "channel": "general",
+   "input": "الخدمة ممتاز وسريع، لكن الدعم بطيء وصعب.",
+   "lang": "ar",
+   "hook": "هل تعليقات عملائك إيجابية؟",
+   "script": "هل تريد قراءة سريعة لانطباع الناس عن منتجك؟ الصق تعليقاً بالعربية أو الإنجليزية في محلل المشاعر، وستظهر نتيجة إيجابية أو سلبية أو محايدة مع الكلمات التي أثرت في التقدير. الأداة تعتمد على قائمة كلمات وقواعد بسيطة داخل المتصفح، لذلك قد لا تفهم السخرية أو السياق بدقة. استخدم النتيجة كمؤشر أولي وراجع التعليقات بنفسك قبل اتخاذ قرار. لا تُرسل الأداة النص إلى خادم.",
+   "caption": "حلّل تعليقات عربية أو إنجليزية إلى إيجابي أو سلبي أو محايد مع الكلمات المؤثرة. يعتمد التقدير على قائمة كلمات وقد يخطئ مع السخرية والسياق؛ راجع النتائج بنفسك. المعالجة محلية في المتصفح.\nGet a quick positive, negative or neutral estimate for Arabic or English comments. It uses a word list and may miss sarcasm or context; review results yourself. Processing stays in your browser.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/sentiment-analyzer",
+   "brand": "شام AI",
+   "ctaTitle": "حلّل النص",
+   "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
+   "home": false,
+   "rec": true,
+   "voice": "ar-SA-ZariyahNeural",
+   "rate": "-5%"
+  },
+  {
+   "id": 25,
+   "path": "/free-tools/json-workbench",
+   "title": "منسّق JSON ومحوّل CSV إلى JSON",
+   "channel": "general",
+   "input": "{\"name\":\"متجر الندى\",\"orders\":3,\"active\":true}",
+   "lang": "ar",
+   "hook": "هل تريد JSON مرتباً في ثوانٍ؟",
+   "script": "هل وصلتك بيانات JSON مزدحمة وغير سهلة القراءة؟ الصقها في منسّق JSON من شام AI واضغط تحقق ونسّق JSON لتظهر نسخة مرتبة، أو اختر تصغير JSON لتقليل المسافات. ويمكنك أيضاً تحويل جدول CSV إلى JSON. تعرض الأداة رسالة واضحة إذا كان النص غير صالح. كل المعالجة تتم داخل المتصفح ولا يُرفع النص إلى خادم؛ أزل الأسرار من البيانات قبل مشاركتها.",
+   "action": "تحقق ونسّق JSON",
+   "caption": "تحقق من JSON ونسّقه أو صغّره، وحوّل CSV إلى JSON داخل المتصفح. المعالجة محلية ولا تُرفع البيانات إلى خادم؛ أزل الأسرار قبل مشاركة النص.\nValidate, format or minify JSON, and convert CSV to JSON in your browser. Processing stays local; remove secrets before sharing data.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/json-workbench",
+   "brand": "شام AI",
+   "ctaTitle": "نسّق بياناتك",
+   "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
+   "home": false,
+   "rec": true,
+   "voice": "ar-SA-ZariyahNeural",
+   "rate": "-5%"
   }
  ]
 }
