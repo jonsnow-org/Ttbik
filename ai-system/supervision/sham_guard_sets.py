@@ -60,8 +60,9 @@ def main(argv: list) -> int:
     out = build(tok)
     with gzip.open(FILE, "wt", encoding="utf-8") as f:
         json.dump(out, f, separators=(",", ":"))
-    print(f"wrote {FILE.name}: {', '.join(f'{k} {len(v)}' for k, v in out['sets'].items())}")
-    return 0 if out["sets"] else 1
+    print(f"wrote {FILE.name}: {', '.join(f'{k} {len(v)}' for k, v in out['sets'].items())}", flush=True)
+    import os
+    os._exit(0 if out["sets"] else 1)         # datasets' streaming threads abort the interpreter at normal exit (PyGILState_Release, exit 134) after the file is already written
 
 
 if __name__ == "__main__":
