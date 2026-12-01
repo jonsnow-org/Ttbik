@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "nova2 | nova1 (Studio 1) | nova1-2 .. nova1-5"
+        description: "nova2 | cn16 (the cn 16 GB test Studio) | nova1 (Studio 1) | nova1-2 .. nova1-5"
         default: "nova2"
       steps:
         description: "comma list of: lite, lite2, full, full2, gen"
@@ -49,6 +49,7 @@ jobs:
           case "$TARGET" in
             nova2) export BASE="https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai/gradio_api" TOKEN="$T_AI";;
             nova1|nova1-1) export BASE="https://studio-novaai2026-coder-inference-server.api-inference.modelscope.net/gradio_api" TOKEN="$T_CN";;
+            cn16) export BASE="https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net/gradio_api" TOKEN="$T_CN";;
             nova1-[2-5]) export BASE="https://studio-novaai2026-coder-inference-server-${TARGET#nova1-}.api-inference.modelscope.net/gradio_api" TOKEN="$T_CN";;
             *) echo "unknown target"; exit 1;;
           esac

@@ -61,7 +61,8 @@ jobs:
               raise SystemExit("site=ai needs an explicit 'studio' (the STUDIOS list is the cn pool)")
           names = [only] if only else [l.strip() for l in open("ai-system/modelscope-coder/STUDIOS") if l.strip() and not l.startswith("#")]
           # nova-tldm-reader(-<n>): Nova's OWN T-LDM reader Studio (owner 2026-11-25, T-5 option 2; listed in NOVA_TLDM_READER_STUDIOS); it serves generate_tldm only, never chat
-          ok = re.compile(r"^(coder-inference-server(-[0-9]{1,2})?|nova-tldm-reader(-[0-9]{1,2})?)$")
+          # nova-inference-server (cn, 16 GB): the old computer hub, EMPTY since the computer moved to the international hub; the owner allowed trying Nova's model there (2026-12-01). Only by an explicit dispatch with studio=nova-inference-server.
+          ok = re.compile(r"^(coder-inference-server(-[0-9]{1,2})?|nova-tldm-reader(-[0-9]{1,2})?" + (r"|nova-inference-server" if only == "nova-inference-server" and os.environ.get("EVENT") == "workflow_dispatch" and os.environ.get("SITE") == "cn" else "") + r")$")
           bad = [n for n in names if not ok.match(n)]
           if bad:
               raise SystemExit(f"refusing studio names {bad} (only coder-inference-server, coder-inference-server-<n>, nova-tldm-reader(-<n>); never Sham's)")
