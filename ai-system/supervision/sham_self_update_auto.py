@@ -167,7 +167,14 @@ def run_log(run_id: int) -> str:
             return text
     except Exception:                                                       # noqa: BLE001
         pass
-    return gh(f"repos/{REPO}/actions/jobs/{jid}/logs")
+    last = ""
+    for attempt in range(6):                                              # the log store answers 503 "Egress is over the account limit" in bursts: wait and ask again
+        try:
+            return gh(f"repos/{REPO}/actions/jobs/{jid}/logs")           # loud after the last try: a log that cannot be read must never look like "no test beat the head"
+        except RuntimeError as e:
+            last = str(e)
+            time.sleep(45)
+    raise RuntimeError(last)
 
 
 def head_moving() -> bool:
@@ -276,6 +283,12 @@ def main() -> int:
         except Exception as e:                                                       # noqa: BLE001
             msg = f"tick failed: {str(e)[:200]}"
             print(time.strftime("%H:%M:%S"), msg, flush=True)
+            try:                                                              # leave the reason where anyone can read it (state.json), not only in a job log nobody can open
+                state, sha = load_state()
+                state["last_error"] = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "msg": msg}
+                save_state(state, sha)
+            except Exception:                                                  # noqa: BLE001
+                pass
         if time.time() >= end - 300:
             break
         time.sleep(300 if msg.startswith(("waiting", "tick failed", "another compose", "scan logs", "confirm logs")) else 20)
