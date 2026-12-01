@@ -11,4 +11,6 @@ coder-inference-server-16 unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf 32768
 # nova-tldm-reader retired 2026-11-29 (RETIRED_STUDIOS): no model is loaded there any more, so no override line is needed.
 # 2026-12-01 (owner: "the 35B answered in ~5 s, streaming; try the empty 16 GB cn Studio"): TEST of Nova's 35B-A3B on the cn 16 GB Studio (the old computer hub, empty now), alone: no T-LDM head and
 # no second llama-server beside it, so the whole box is the model's. Dispatch-only deploy; the bot does not use this Studio (openCoderStudio filters its name) until the measurement says so.
-nova-inference-server unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf 16384
+# MEASURED on this Studio (nova-speed cn16, 2026-12-01): IQ3_XXS (13 GB) paged — 37,032 major faults in the first request, first token 63-78 s, writing 1.1-1.8 tok/s. A 3B-active model writes fast only when it sits in RAM,
+# so the smaller IQ2_XXS (~10-11 GB) is tried next: the same 35B-A3B, with room left for the page cache.
+nova-inference-server unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf 16384
