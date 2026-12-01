@@ -984,6 +984,12 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const { panel } = await import("@/lib/coderPanel");
       return await panel(db, deps.fetchImpl || globalThis.fetch);
     }
+    // training overview: per-platform working / stalled / stopped trainers and each model's own self-training result (src/lib/trainingCensus.ts, selfTrainStatus.ts)
+    case "owner_training": {
+      if (user.tier !== "owner") throw new AppError(403, "owner only");
+      const { trainingOverview } = await import("@/lib/coderPanel");
+      return await trainingOverview(deps.fetchImpl || globalThis.fetch) as Json;
+    }
     // the owner's media engine view: which engine makes image / speech / video for each model, and whether each Studio behind it is alive (src/lib/mediaEngines.ts)
     case "media_status": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");

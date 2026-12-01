@@ -133,13 +133,20 @@ export async function health() {
   };
 }
 
-/** Owner-only manual steps still open (shown in the panel until they are done). */
+/** Owner-only manual steps still open (shown in the panel until they are done). The Nova 1 / 35B Studio step was removed 2026-12-02: Nova is the 9B line served from the international Studio and that Studio is deployed by workflow, not by hand. */
 export function pendingSteps() {
   const steps: { id: string; ar: string; en: string }[] = [];
-  if (!(process.env.NOVA1_STUDIO_URL || "").trim())
-    steps.push({ id: "nova1_studio", ar: "نشر استوديو نوفا 1 يدوياً على ModelScope بعد رفع ملف GGUF (الرفع يسلّم الملفات فقط)، ثم وضع رابطه في NOVA1_STUDIO_URL",
-                 en: "Deploy the Nova 1 Studio on ModelScope by hand after the GGUF upload (uploads only deliver files), then set NOVA1_STUDIO_URL" });
   return steps;
+}
+
+/** Training overview for the owner panel (Mini App is UI only): every platform's working / stalled / stopped trainers, and each model's own self-training result. Read-only. */
+export async function trainingOverview(f: F = fetch, now = Date.now()) {
+  const t = await training(f, now).catch(() => null);
+  const { census } = await import("@/lib/trainingCensus");
+  const { selfTrainBoth } = await import("@/lib/selfTrainStatus");
+  const lines = (t?.monitorLines || []).filter((l: string) => l.startsWith("دفتر"));
+  const [c, selfTrain] = await Promise.all([census(f, lines, t?.monitor?.at || null, now), selfTrainBoth(f)]);
+  return { census: c, selfTrain, gpu: t?.gpu || null, monitor: t?.monitor || null, logsReadable: Boolean(t?.logsReadable) };
 }
 
 export async function panel(db: Db = prismaDb, f: F = fetch) {
