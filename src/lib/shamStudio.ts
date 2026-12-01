@@ -26,6 +26,10 @@ export function shamStudioToken(base: string): string {
 function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
   return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
 }
+/** International Studio when its token is present; otherwise the existing cn serving Studio. */
+export function shamV2DefaultUrl(): string {
+  return shamStudioToken(DEFAULT_V2_URL) ? DEFAULT_V2_URL : DEFAULT_V2_CN_URL;
+}
 
 /** Which Sham a call goes to: "v1" = the current Sham Studio, "v2" = the new body's Studio. Set around a call with shamVariant.run("v2", fn) (the engine does it for the sham_v2 model). */
 export const shamVariant = new AsyncLocalStorage<"v1" | "v2">();
@@ -68,8 +72,7 @@ export function shamBases(): string[] {
   // A missing async-local selection is not a request for the legacy model. Returning no route prevents silent v2 -> v1 fallback.
   if (selectedVariant !== "v1" && selectedVariant !== "v2") return [];
   const v2 = selectedVariant === "v2";
-  const v2Default = shamStudioToken(DEFAULT_V2_URL) ? DEFAULT_V2_URL : DEFAULT_V2_CN_URL;
-  const configured = (v2 ? process.env.SHAM_V2_URL || v2Default : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+  const configured = (v2 ? process.env.SHAM_V2_URL || shamV2DefaultUrl() : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
   // Primary lists may contain only their assigned model endpoints. The v2 overflow is added separately by orderV2 only after verifying its served checkpoint.
   // Old Nova inference URLs, Nova coder URLs, the other Sham variant and the v2 overflow role are never treated as primary endpoints.
   const raw = configured.filter((x) => !/nova-inference-server|coder-inference|sham-v2-overflow/i.test(x) && !(v2 ? /sham-v1/i : /sham-v2/i).test(x));
@@ -733,7 +736,7 @@ const getFailure = (): string => lastFailureByVariant.get(failureVariant()) || "
 const setFailure = (why: string): void => { lastFailureByVariant.set(failureVariant(), why); };
 export const shamLastFailure = (): string => getFailure();
 export const shamNoteFailure = (why: string): void => { setFailure(why); };
-const note = (base: string, api: string, why: string) => { setFailure(api + " @ " + base.replace(/^https?:\/\/(studio-novaai2026-)?/, "").slice(0, 40) + ": " + why); };
+const note = (base: string, api: string, why: string) => { setFailure(api + " @ " + base.replace(/^https?:\/\//, "").replace(/\.api-inference\.modelscope\.(net|ai)/i, "").replace(/^studio-[^-]+-/, "").slice(0, 40) + ": " + why); };
 
 async function shamCallOnceAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number, bypassContentHeuristics = false): Promise<ShamOutcome> {
   const headers = shamHeaders(base);

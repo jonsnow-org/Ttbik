@@ -48,6 +48,12 @@ describe("per-model media engine", () => {
     expect(by.coder.lines.filter((l) => l.kind !== "image").every((l) => l.studio === "nova-media-server")).toBe(true);
     expect(by.sham_v2.lines.every((l) => l.studio === "sham-v2-server")).toBe(true);                // v2 makes all its media itself, like v1
     expect(by.sham_v2.studios.map((s) => s.id)).toEqual(["sham-v2-server"]);
+    process.env.SHAM_V2_STUDIO_TOKEN = "sham-ai-token";
+    const rAi = await mediaEngineStatus(pgDb() as any, f);
+    const v2ai = Object.fromEntries(rAi.models.map((m) => [m.id, m])).sham_v2;
+    expect(v2ai.lines.every((l) => l.studio === "sham-v2-server")).toBe(true);
+    expect(v2ai.studios.map((s) => s.id)).toEqual(["sham-v2-server"]);
+    delete process.env.SHAM_V2_STUDIO_TOKEN;
     expect(JSON.stringify(by.coder)).not.toMatch(/sham/i);                           // Nova never touches a Sham Studio
     expect(by.sham.engine).toBe("internal");
     expect(by.sham.studios.map((s) => s.id)).toEqual(["sham-v1-server"]);
