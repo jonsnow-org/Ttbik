@@ -764,6 +764,6 @@ test("1 December 2026 Anthropic lattice research keeps the practical-security ca
   assert.match(english.body.join(" "), /ML-KEM.*ML-DSA/);
   assert.match(arabic.paragraphs.join(" "), /ليست عملية/);
   assert.match(english.body.join(" "), /not practical/i);
-  assert.match(arabic.paragraphs.join(" "), /لا يقدم البحث دليلاً على اختراق عملي/);
-  assert.match(english.body.join(" "), /no evidence of a practical break/i);
+  assert.match(arabic.paragraphs.join(" "), /لا يثبت البحث وجود هجوم عملي/);
+  assert.match(english.body.join(" "), /does not demonstrate a practical attack/i);
 });
