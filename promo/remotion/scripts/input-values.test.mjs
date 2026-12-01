@@ -60,3 +60,8 @@ test("record.mjs supports an explicit accessible action button and fails if it i
   assert.ok(build.includes('"$INTV" "$ACTION"'));
   assert.ok(policy.includes("action"));
 });
+
+test("preserves all eight percentage calculator inputs in recorder order", () => {
+  const values = ["15", "200", "30", "120", "100", "130", "250", "20"];
+  assert.deepEqual(splitInputValues(values.join("\\n")), values);
+});
