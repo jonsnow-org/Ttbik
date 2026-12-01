@@ -284,13 +284,25 @@ def _download_mmproj() -> str:
 
 
 
+def _template_args() -> list:
+    """Nova's chat template (nova-chat-template.jinja): the model's own template with ONE change, an assistant turn is rendered the same way it was generated (the empty think block
+    stays in the history). With the stock template the history text differs from what the saved state was built on, so a hybrid (Gated DeltaNet) model re-read the conversation after
+    its first reply every turn (live 2026-12-01: 808 of 1038 tokens re-read at ~3 tok/s). NOVA_CHAT_TEMPLATE=stock turns it off."""
+    f = HERE / "nova-chat-template.jinja"
+    if os.environ.get("NOVA_CHAT_TEMPLATE", "").strip().lower() == "stock" or not f.is_file() or f.stat().st_size < 1000:
+        STATE["chat_template"] = "stock"
+        return []
+    STATE["chat_template"] = "nova-stable-history"
+    return ["--chat-template-file", str(f)]
+
+
 def _start_server(model: Path, bindir: Path) -> None:
     SLOT_DIR.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, LD_LIBRARY_PATH=f"{bindir}:{os.environ.get('LD_LIBRARY_PATH', '')}")
     cache_ram, ckpts = _cache_budget(model)
     STATE.update(cache_ram_mb=int(cache_ram) if cache_ram.isdigit() else cache_ram, ctx_checkpoints=int(ckpts) if ckpts.isdigit() else ckpts)
     cmd = [str(bindir / "llama-server"), "-m", str(model), "-c", str(CTX), "-t", str(THREADS), "-np", "1", "-n", "-1",
-           "--jinja", "--alias", "nova-ai", "--cache-ram", cache_ram, "--slot-save-path", str(SLOT_DIR), "--ctx-checkpoints", ckpts, "--host", "127.0.0.1", "--port", str(LLAMA_PORT)]
+           "--jinja", *_template_args(), "--alias", "nova-ai", "--cache-ram", cache_ram, "--slot-save-path", str(SLOT_DIR), "--ctx-checkpoints", ckpts, "--host", "127.0.0.1", "--port", str(LLAMA_PORT)]
     # Opt-in experiment, OFF unless CODER_SPEC is set (e.g. "--spec-type ngram-simple"): speculative decoding from the prompt's own n-grams, no draft model, no extra RAM.
     # If the server then fails to come up, the supervisor starts it again without these flags (_SPEC["bad"]), so the experiment can never take a Studio down.
     # Measured 2026-11-12 (nova-decode-bench.yml, same llama.cpp build and model, 2 cores): ngram-mod writes a file edit / code at 9.3 tokens/s against 3.6 without it (2.6x), free prose
