@@ -121,6 +121,29 @@ def test_sham_chooses_its_own_work():
     assert S.choose_work(dict(st, last_cycle_at=0, done_donors={"a", "b"}), order, now=10 ** 7) is None
 
 
+def test_gain_that_is_not_on_the_gap_is_not_new_knowledge():
+    gain = {(9, "attn"): 0.0013}
+    base = make_eval(gain)
+
+    def only_known_text(spec, sl):
+        return paired(0.0) if sl == "gap" else base(spec, sl)               # Sham already does well on everything the blend improves; the gap slice shows nothing
+    c = S.run_cycle("dup", [9], only_known_text, ["en"], gap_set="gap")
+    assert c.decision == "no-change" and "duplicate" in c.reason
+
+    def on_the_gap(spec, sl):
+        r = base(spec, sl)
+        return paired(r["mean_diff"] * 3) if sl == "gap" else r
+    c2 = S.run_cycle("new", [9], on_the_gap, ["en"], gap_set="gap")
+    assert c2.decision == "candidate" and c2.novelty["verdict"] == "BETTER" and c2.novelty["share_of_total_gain"] > 1
+
+
+def test_gap_windows_and_surprising_passages():
+    assert S.gap_windows([1.0, 1.0, 1.0], [0.9, 0.99, 1.2]) == [0]
+    losses = [0.5, 3.0, 2.0, 9.9, 1.0, 2.5]                              # 9.9 is garbage (noise tail), 0.5 / 1.0 are already known
+    got = S.surprising(losses, keep_fraction=0.5, noise_cut=0.8)
+    assert 3 not in got and 0 not in got and got[0] == 1 and len(got) == 3
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

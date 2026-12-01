@@ -66,9 +66,10 @@ class Cycle:
     guards: dict = field(default_factory=dict)
     decision: str = "open"
     reason: str = ""
+    novelty: dict = field(default_factory=dict)
 
 
-def run_cycle(donor: str, layers: list, evaluate: Evaluate, guard_sets: list, policy: Policy | None = None) -> Cycle:
+def run_cycle(donor: str, layers: list, evaluate: Evaluate, guard_sets: list, policy: Policy | None = None, gap_set: str | None = None) -> Cycle:
     """`evaluate(spec, slice)` blends `spec` ({layer: {family: alpha}}) into Sham and returns the paired comparison on `slice` ("scan" | "confirm" | "final" | a guard set name).
     Returns the Cycle with its decision: "candidate" (all stages passed) or "no-change" (with the reason)."""
     p = policy or Policy()
@@ -107,7 +108,13 @@ def run_cycle(donor: str, layers: list, evaluate: Evaluate, guard_sets: list, po
         if rg["mean_diff"] > c.guards[g]["limit"]:
             c.decision, c.reason = "no-change", f"guard set {g!r} got worse by {rg['mean_diff']:+.5f} (limit {c.guards[g]['limit']:.5f})"
             return c
-    c.decision, c.reason = "candidate", "scan, confirmation, final and every guard set passed"
+    if gap_set:                                    # NEW knowledge only: the gain must show on the slice where Sham is WEAK (the donor knows it, Sham does not), not just on text Sham already predicts
+        rg = evaluate(spec, gap_set)
+        c.novelty = {**rg, "verdict": verdict(rg, 1, p), "share_of_total_gain": (rg["mean_diff"] / c.final["mean_diff"]) if c.final["mean_diff"] else 0.0}
+        if c.novelty["verdict"] != "BETTER":
+            c.decision, c.reason = "no-change", "the gain is not on what Sham lacked (gap slice not BETTER): it would only duplicate what Sham already has"
+            return c
+    c.decision, c.reason = "candidate", "scan, confirmation, final and every guard set passed" + (" and the gain is on the gap slice" if gap_set else "")
     return c
 
 
@@ -115,7 +122,7 @@ def ledger_line(c: Cycle) -> str:
     """One JSON line per cycle for the append-only ledger (the owner's report is read from it)."""
     d = {"donor": c.donor, "started": c.started, "decision": c.decision, "reason": c.reason,
          "selected": {f"{l}:{f}": a for (l, f), a in c.selected.items()}, "confirmed": {f"{l}:{f}": a for (l, f), a in c.confirmed.items()},
-         "final": c.final, "guards": c.guards, "scan_tests": len(c.scan), "scan_better": sum(1 for t in c.scan if t["verdict"] == "BETTER")}
+         "final": c.final, "guards": c.guards, "novelty": c.novelty, "scan_tests": len(c.scan), "scan_better": sum(1 for t in c.scan if t["verdict"] == "BETTER")}
     return json.dumps(d, ensure_ascii=False, sort_keys=True)
 
 
@@ -194,3 +201,19 @@ def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: b
 def next_donor(candidates: list, done: set) -> str | None:
     """The first listed donor not yet used (the scout orders the list by measured marginal gain; this keeps one donor per cycle)."""
     return next((d for d in candidates if d not in done), None)
+
+
+def gap_windows(sham_bpb: list, donor_bpb: list, margin: float = 0.05) -> list:
+    """Indices of the texts where the DONOR clearly predicts better than Sham (bits per byte, so the two tokenizers compare): this is what Sham lacks. The gap slice is built from them."""
+    return [i for i, (s_, d_) in enumerate(zip(sham_bpb, donor_bpb)) if d_ < s_ - margin]
+
+
+def surprising(passage_losses: list, keep_fraction: float = 0.5, noise_cut: float = 0.98) -> list:
+    """Reading: which passages are worth learning from. Not the ones Sham already predicts well (it knows them: learning them again would only duplicate), and not the extreme tail (noise,
+    garbled or off-language text). Returns the indices of the surprising-but-learnable passages, most surprising first."""
+    order = sorted(range(len(passage_losses)), key=lambda i: -passage_losses[i])
+    if not order:
+        return []
+    cut = sorted(passage_losses)[min(len(passage_losses) - 1, int(noise_cut * len(passage_losses)))]
+    order = [i for i in order if passage_losses[i] <= cut]
+    return order[: max(1, int(keep_fraction * len(passage_losses)))]
