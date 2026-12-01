@@ -392,6 +392,26 @@ def drive(writer, session: str, message: str, hist: list, deny: list, owner: boo
     return ("text", "لم أستطع إكمال المهمة ضمن عدد الخطوات المسموح.", hist)
 
 
+_MESH_UP: dict = {"started": False}
+
+
+def _mesh():
+    """Nova's own mesh node (nova_mesh_node.py), started once; None when it is off or cannot be imported. A mesh failure never touches the head's answer."""
+    if os.environ.get("NOVA_MESH", "1").strip() == "0":
+        return None
+    try:
+        import nova_mesh_node as nm
+    except Exception:  # noqa: BLE001
+        return None
+    if not _MESH_UP["started"]:
+        _MESH_UP["started"] = True
+        try:
+            nm.start_presence()
+        except Exception:  # noqa: BLE001
+            pass
+    return nm
+
+
 def respond(llama_exe: str, model_path: str, session: str, message: str, deny_list: str = "", owner: bool = False,
             resume_tool_name: str = "", resume_tool_arguments_json: str = "", resume_tool_result: str = "", resume_tool_error: bool = False,
             resume_tool_request_id: str = "") -> str:
@@ -400,6 +420,9 @@ def respond(llama_exe: str, model_path: str, session: str, message: str, deny_li
         return error_json(err or missing_message())
     sid = session or "default"
     hist: list = []
+    nm = _mesh()
+    if nm is not None:
+        writer = nm.wrap_writer(writer)                              # a verified lesson answers a repeated task with no head call at all
     if resume_tool_name:
         with _LOCK:
             pending = _PENDING.get(resume_tool_request_id)
@@ -422,6 +445,14 @@ def respond(llama_exe: str, model_path: str, session: str, message: str, deny_li
         message = pending["message"] or message
         call = pending["tool"] + " " + json.dumps(pending["arguments"], ensure_ascii=False, sort_keys=True)
         hist.append((call if pending["tool"] != "computer_run" else pending["arguments"].get("command", call), str(resume_tool_result or "")[:8000], not resume_tool_error))
+        if nm is not None and pending["tool"] == "computer_run":
+            try:                                                     # what really ran: knowledge out (signed lesson, no PII) + Nova's own experience log for its self-training
+                cmd_ran = str(pending["arguments"].get("command", ""))
+                if not resume_tool_error:
+                    nm.publish(pending["message"], cmd_ran)
+                nm.record_experience(pending["message"], cmd_ran, not resume_tool_error, str(resume_tool_result or ""), time.time() - pending.get("at", time.time()), getattr(nm, "_STATE", {}).get("last_via", "model"))
+            except Exception:  # noqa: BLE001
+                pass
     out = drive(writer, sid, message, hist, [] if owner else _parse_deny(deny_list), owner)
     if out[0] == "tool":
         _, name, args, h = out
@@ -441,6 +472,7 @@ def respond(llama_exe: str, model_path: str, session: str, message: str, deny_li
 
 if __name__ == "__main__":
     # self-test: no network, no weights
+    os.environ["NOVA_MESH"] = "0"                                     # the node has its own test (tests/test_nova_mesh_node.py); this one must not join the real relay
     assert enabled() is False
     os.environ["NOVA_TLDM"] = "1"
     assert enabled() is True

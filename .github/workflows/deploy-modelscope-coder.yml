@@ -180,6 +180,13 @@ jobs:
           # the head's argument slots (nova_tldm_serve imports augment from tldm/data): without it a published head loads to
           # "ModuleNotFoundError: No module named 'augment'" and the reader never leaves phase=error (live 2026-11-26)
           mkdir -p ms-studio/tldm/data && cp ai-system/tldm/data/augment.py ms-studio/tldm/data/
+          # Nova's own mesh node (nova_mesh_node.py, owner t116u): joins Nova's own mesh `nova1` with its own key. The mesh library (ai-system/terminal/mesh*.py, vetting in sandbox_terminal +
+          # distill/exec_verify) and the PII scrubber (tldm/evolution) are staged beside it; the node vets lessons and never runs anything. NOVA_MESH=0 turns it off.
+          cp ai-system/modelscope-coder/nova_mesh_node.py ms-studio/
+          rm -rf ms-studio/terminal ms-studio/distill && mkdir -p ms-studio/terminal ms-studio/distill ms-studio/tldm/evolution
+          cp ai-system/terminal/mesh.py ai-system/terminal/mesh_net.py ai-system/terminal/mesh_crypto.py ai-system/terminal/sandbox_terminal.py ms-studio/terminal/
+          cp ai-system/distill/exec_verify.py ms-studio/distill/
+          cp ai-system/tldm/evolution/api.py ai-system/tldm/evolution/experience.py ai-system/tldm/evolution/lessons.py ms-studio/tldm/evolution/
           # a Studio listed in VISION_STUDIOS reads pictures: the marker file next to app.py switches it on (app.py loads the model's vision file); any other Studio has none
           if grep -qxF "${REPO}" ai-system/modelscope-coder/VISION_STUDIOS 2>/dev/null; then echo on > ms-studio/vision.on; else rm -f ms-studio/vision.on; fi
           # a Studio listed in NOVA_TLDM_STUDIOS serves Nova's T-LDM head (nova_tldm_serve.py): the marker file switches it on, any other Studio has none
@@ -201,7 +208,7 @@ jobs:
           cp ../llama-${LLAMA_BUILD}.part* .
           grep -q 'llama-\*.part' .gitattributes 2>/dev/null || printf 'llama-*.part* -filter -diff -merge -text\n' >> .gitattributes
           if [ -f nova_tldm.on ]; then git add nova_tldm.on; else git rm -q --cached --ignore-unmatch nova_tldm.on; fi
-          git add app.py requirements.txt nova_tldm_serve.py nova-chat-template.jinja tldm .gitattributes llama-${LLAMA_BUILD}.part*
+          git add app.py requirements.txt nova_tldm_serve.py nova_mesh_node.py nova-chat-template.jinja tldm terminal distill .gitattributes llama-${LLAMA_BUILD}.part*
           if [ -f tldm_reader.on ]; then git add tldm_reader.on; else git rm -q --cached --ignore-unmatch tldm_reader.on; fi
           if [ -f retired.flag ]; then git add retired.flag; else git rm -q --cached --ignore-unmatch retired.flag; fi
           if [ -f vision.on ]; then git add vision.on; else git rm -q --cached --ignore-unmatch vision.on; fi
