@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as d:
     k1, k2 = app._conv_key(m1), app._conv_key(m2)
     app._slot_after({"conv": k1, "prefill": {"total": 2000}, "status": "done"})
     assert ("save", k1 + ".bin") in slot_calls and app._LAST["conv"] == k1
-    app._slot_after({"conv": k2, "prefill": {"total": 300}, "status": "done"})
+    app._slot_after({"conv": k2, "prefill": {"total": 260}, "status": "done"})
     assert not (app.SLOT_DIR / (k2 + ".bin")).exists(), "a short prompt is cheap to read again: not kept"
     slot_calls.clear(); app._LAST["conv"] = k1; app._slot_before({"conv": k1}); assert slot_calls == [], "the slot already holds this conversation"
     app._LAST["conv"] = k2; job = {"conv": k1}; app._slot_before(job)
