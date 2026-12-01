@@ -19,7 +19,7 @@ export const EN_NEWS: DeskItem[] = [
   "slug": "un-ohchr-lebanon-assessment-war-crimes-2026-12-01",
   "title": "UN report finds reasonable grounds to believe war crimes occurred in Lebanon conflict",
   "date": "1 December 2026",
-  "contextDateLabel": "Events assessed: 2 March–15 June 2026, with Israeli attacks in southern Lebanon continuing afterwards. Publication: OHCHR's release is dated 1 December 2026 without a stated time; Reuters published at 09:02 UTC (12:02 Istanbul), while AP's report is dated the same day without a visible time.",
+  "contextDateLabel": "Events assessed: 2 March–15 June 2026, with Israeli attacks in southern Lebanon continuing afterwards. Publication: OHCHR's release is dated 1 December 2026 without a stated time; Reuters published on 1 December at 09:02 UTC (12:02 Istanbul), while AP's report is dated the same day without a visible time.",
   "dek": "The UN human rights office says some Israeli conduct may also amount to crimes against humanity, while its report documents Hezbollah attacks on civilians in northern Israel. The assessment is not a court judgment.",
   "category": "World & Human Rights",
   "body": [
