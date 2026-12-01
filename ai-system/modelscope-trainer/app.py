@@ -844,6 +844,9 @@ def run_nova(hours: float = 10.0, name: str = "nova2", runner=None, fetch=None, 
 # for final-layer features; it trains Nova's head on Nova's OWN token embeddings read straight from the GGUF (training/train_gguf_head.py --reader gguf-embd: memmap,
 # no server, no forward pass). Each cycle tries the next step budget; the best report is kept; a head is published to Nova's own repo ONLY above the gate.
 # Name nova2-gguf*: its own work folder (tldm/nova2_gguf), never Sham's files or repos.
+# LEGACY (2026-12-02): this route trains on the 35B's token embeddings. Nova's body is Qwen3.5-9B Q4_K_M now and the LIVE head reads with a small frozen MiniLM (reader "minilm", body-independent;
+# Jonjithup/nova2-tldm-head, heldout 0.806 / heldout2 0.690), so a head from this route must never replace it: it publishes to its own repo (NOVA_GGUF_HEAD_REPO) that no Studio reads.
+NOVA_GGUF_HEAD_REPO = "nova2-tldm-head-35b-legacy"
 NOVA_GGUF_REPO = "unsloth/Qwen3.6-35B-A3B-GGUF"
 NOVA_GGUF_PATTERN = "*Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf"
 NOVA_GGUF_STEPS = (350, 500, 800, 1200, 1600)
@@ -913,7 +916,7 @@ def run_nova_gguf(hours: float = 5.0, name: str = "nova2-gguf", runner=None, fet
                 sys.path.insert(0, str(SHAM))
                 import sham_inputs
                 publish = sham_inputs.publish_modelscope
-            out["published"] = bool(publish(snap, os.environ.get("NOVA2_HEAD_REPO") or NOVA_HEAD_REPO["nova2"], "nova2 T-LDM heads (gguf-embd reader, head only)"))
+            out["published"] = bool(publish(snap, os.environ.get("NOVA2_GGUF_HEAD_REPO") or NOVA_GGUF_HEAD_REPO, "nova2 T-LDM heads (gguf-embd reader on the 35B, legacy, head only)"))
             shutil.rmtree(snap, ignore_errors=True)
         except Exception as exc:  # noqa: BLE001
             print(f"nova2-gguf publish failed: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
@@ -1846,7 +1849,7 @@ if __name__ == "__main__":
             (dest / "tokenizer.json").write_text("{}")
         g1 = run_nova_gguf(name="nova2-gguf-cn1", runner=fake_gguf, fetch=fake_body, publish=lambda d, n, m: gsent.append(n) or "ok")
         g2 = run_nova_gguf(name="nova2-gguf-cn1", runner=fake_gguf, fetch=fake_body, publish=lambda d, n, m: gsent.append(n) or "ok")
-        assert gs == [350, 500] and not g1["published"] and g2["published"] and gsent == ["nova2-tldm-head"], (gs, g1, g2, gsent)
+        assert gs == [350, 500] and not g1["published"] and g2["published"] and gsent == ["nova2-tldm-head-35b-legacy"], (gs, g1, g2, gsent)
         for bad in ("nova2", "sham2-gguf"):
             try:
                 run_nova_gguf(name=bad, runner=fake_gguf, fetch=fake_body)
