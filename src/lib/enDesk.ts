@@ -52,7 +52,7 @@ export const EN_NEWS: DeskItem[] = [
   "slug": "anthropic-lattice-cryptography-ai-quantum-2026-12-01",
   "title": "Anthropic’s quantum lattice research does not mean post-quantum encryption has been broken",
   "date": "1 December 2026",
-  "contextDateLabel": "Research publication: the four papers were added to Anthropic's repository on 30 November 2026; the merge was recorded at 22:47 UTC (01:47 Istanbul on 1 December). CIRG's assessment is dated 30 November, and Cloudflare published its analysis on 1 December 2026. Sham AI publication: 1 December 2026.",
+  "contextDateLabel": "Research publication: the four papers were added to Anthropic's repository on 30 November 2026; the commit adding the lattices folder was recorded at 20:54 UTC (23:54 Istanbul on 30 November). CIRG's assessment is dated 30 November, and Cloudflare published its analysis on 1 December 2026. Sham AI publication: 1 December 2026.",
   "dek": "Four mathematical papers describe asymptotic algorithms for structured lattice problems related to ML-KEM and ML-DSA, but independent cryptographers say the findings do not amount to a practical attack on current standards.",
   "category": "Technology & Cybersecurity",
   "body": [
