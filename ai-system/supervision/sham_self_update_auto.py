@@ -170,7 +170,12 @@ def run_log(run_id: int) -> str:
     last = ""
     for attempt in range(6):                                              # the log store answers 503 "Egress is over the account limit" in bursts: wait and ask again
         try:
-            return gh(f"repos/{REPO}/actions/jobs/{jid}/logs")           # loud after the last try: a log that cannot be read must never look like "no test beat the head"
+            try:
+                return gh("--allow-escape-sequences", f"repos/{REPO}/actions/jobs/{jid}/logs")   # the runner's newer gh refuses output holding terminal escape sequences (job logs carry colour codes) unless told
+            except RuntimeError as e1:
+                if "unknown flag" not in str(e1):
+                    raise
+                return gh(f"repos/{REPO}/actions/jobs/{jid}/logs")                                 # an older gh has no such flag and no such refusal
         except RuntimeError as e:
             last = str(e)
             time.sleep(45)
