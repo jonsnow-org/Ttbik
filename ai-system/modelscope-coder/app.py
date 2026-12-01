@@ -253,12 +253,18 @@ def _cache_budget(model: Path) -> "tuple[str, str]":
 # Vision (opt-in per Studio): the model's own vision file (mmproj) next to the GGUF lets this Studio read pictures (measured: ~38 s per 448 px picture on 2 cores, +0.7 GB of memory).
 # A Studio is a vision Studio when the deploy put a `vision.on` file next to app.py (deploy-modelscope-coder.yml, from ai-system/modelscope-coder/VISION_STUDIOS) or CODER_VISION=on.
 # If the server does not come up with it, or it dies while it is on (memory), the next start goes without it (_VIS["bad"]) so a picture never takes a Studio down for good.
-MMPROJ_REPO, MMPROJ_FILE = "unsloth/Qwen3.6-35B-A3B-GGUF", "mmproj-F16.gguf"
+MMPROJ_FILE = "mmproj-F16.gguf"
+MMPROJ_REPO = "unsloth/Qwen3.5-9B-GGUF"        # the vision file of THE body the Studio serves (Nova = Qwen3.5-9B since 2026-11-29); _mmproj_repo() follows the model repo actually loaded
 _VIS = {"on": False, "bad": False, "path": ""}
 
 
 def _vision_wanted() -> bool:
     return not _VIS["bad"] and ((HERE / "vision.on").exists() or os.environ.get("CODER_VISION", "").strip().lower() in ("1", "on", "true", "yes"))
+
+
+def _mmproj_repo() -> str:
+    repo = str(STATE.get("model_repo") or "")
+    return repo if "/" in repo and repo != "local" else MMPROJ_REPO
 
 
 def _download_mmproj() -> str:
@@ -272,9 +278,9 @@ def _download_mmproj() -> str:
             os.environ.pop("MODELSCOPE_TOKEN", None)
         try:
             try:
-                d = snapshot_download(MMPROJ_REPO, allow_patterns=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
+                d = snapshot_download(_mmproj_repo(), allow_patterns=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
             except TypeError:
-                d = snapshot_download(MMPROJ_REPO, allow_file_pattern=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
+                d = snapshot_download(_mmproj_repo(), allow_file_pattern=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
             p = next(iter(Path(d).rglob(MMPROJ_FILE)), None)
             if p and p.stat().st_size > 100_000_000:
                 return str(p)
@@ -284,19 +290,31 @@ def _download_mmproj() -> str:
 
 
 
+def _template_args() -> list:
+    """Nova's chat template (nova-chat-template.jinja): the model's own template with ONE change, an assistant turn is rendered the same way it was generated (the empty think block
+    stays in the history). With the stock template the history text differs from what the saved state was built on, so a hybrid (Gated DeltaNet) model re-read the conversation after
+    its first reply every turn (live 2026-12-01: 808 of 1038 tokens re-read at ~3 tok/s). NOVA_CHAT_TEMPLATE=stock turns it off."""
+    f = HERE / "nova-chat-template.jinja"
+    if os.environ.get("NOVA_CHAT_TEMPLATE", "").strip().lower() == "stock" or not f.is_file() or f.stat().st_size < 1000:
+        STATE["chat_template"] = "stock"
+        return []
+    STATE["chat_template"] = "nova-stable-history"
+    return ["--chat-template-file", str(f)]
+
+
 def _start_server(model: Path, bindir: Path) -> None:
     SLOT_DIR.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, LD_LIBRARY_PATH=f"{bindir}:{os.environ.get('LD_LIBRARY_PATH', '')}")
     cache_ram, ckpts = _cache_budget(model)
     STATE.update(cache_ram_mb=int(cache_ram) if cache_ram.isdigit() else cache_ram, ctx_checkpoints=int(ckpts) if ckpts.isdigit() else ckpts)
     cmd = [str(bindir / "llama-server"), "-m", str(model), "-c", str(CTX), "-t", str(THREADS), "-np", "1", "-n", "-1",
-           "--jinja", "--alias", "nova-ai", "--cache-ram", cache_ram, "--slot-save-path", str(SLOT_DIR), "--ctx-checkpoints", ckpts, "--host", "127.0.0.1", "--port", str(LLAMA_PORT)]
+           "--jinja", *_template_args(), "--alias", "nova-ai", "--cache-ram", cache_ram, "--slot-save-path", str(SLOT_DIR), "--ctx-checkpoints", ckpts, "--host", "127.0.0.1", "--port", str(LLAMA_PORT)]
     # Opt-in experiment, OFF unless CODER_SPEC is set (e.g. "--spec-type ngram-simple"): speculative decoding from the prompt's own n-grams, no draft model, no extra RAM.
     # If the server then fails to come up, the supervisor starts it again without these flags (_SPEC["bad"]), so the experiment can never take a Studio down.
     # Measured 2026-11-12 (nova-decode-bench.yml, same llama.cpp build and model, 2 cores): ngram-mod writes a file edit / code at 9.3 tokens/s against 3.6 without it (2.6x), free prose
     # is unchanged (3.9), no extra RAM, no draft model; flash attention, a q8 KV cache and bigger batches gave nothing. So it is ON by default, except for a Studio that loads the vision file. CODER_SPEC overrides it ("off" turns it off); a server that does not start with it is restarted without it (the _SPEC["bad"] path below).
     spec = os.environ.get("CODER_SPEC", "").strip()
-    if not spec and not _vision_wanted():
+    if not spec:       # on for a vision Studio too: measured 2026-12-02 (llama.cpp b11757, Qwen3.5-9B Q4_K_M + mmproj-F16, 2 cores): the server starts with both and reads a 448 px picture correctly in 19.7 s
         spec = "--spec-type ngram-mod"
     if spec.lower() == "off":
         spec = ""
@@ -467,7 +485,10 @@ def _supervisor() -> None:
 SLOT_DIR = HERE / "_slots"
 SLOTS_ON = os.environ.get("CODER_SLOTS", "on").strip().lower() not in ("0", "off", "false", "no")
 SLOT_KEEP = max(1, int(os.environ.get("CODER_SLOT_KEEP", "3") or 3))                 # conversations kept on disk
-SLOT_MIN_TOKENS = max(200, int(os.environ.get("CODER_SLOT_MIN_TOKENS", "1500") or 1500))     # shorter ones are cheap to read again
+# A conversation shorter than this is not kept. 1500 was right for the 4B (reads 30-40 tokens/s: 1,500 tokens = 40 s). Nova is the 9B now: it reads 2.6-5 tokens/s on this Studio, so a 560-token chat
+# costs 2-3 minutes to read again, and every chat of the lite path (window <= ~900 tokens) was below the gate: nothing was saved, any other job that took the single slot (a probe, a keep-warm,
+# a summary) made the owner's next message re-read the whole history (live 2026-12-01 20:27: 808 of 1038 tokens read, only the 230-token start remembered). Default 300 (just above the shared start).
+SLOT_MIN_TOKENS = max(200, int(os.environ.get("CODER_SLOT_MIN_TOKENS", "300") or 300))
 SLOT_MAX_MB = max(100, int(os.environ.get("CODER_SLOT_MAX_MB", "1500") or 1500))     # a state bigger than this is not kept (disk)
 _LAST = {"conv": "", "start": ""}                                                    # whose state is in the slot now, and the start it begins with
 # 2026-11-16 (nova-base-state-probe.yml, this model, 2 cores): the SHARED START (system + tools, 4.2k tokens in the probe) read from zero takes 346 s; the state saved once (349 MB, 0.1 s) and

@@ -1,4 +1,6 @@
-name: "T-LDM head on a GGUF reader (Nova route, CPU, no secrets)"
+name: "T-LDM head on a GGUF reader (LEGACY 35B route; the live head is the MiniLM one)"
+# LEGACY since 2026-12-02: Nova's body is Qwen3.5-9B and the live head (tldm-nova-minilm-head.yml) reads with a frozen MiniLM, so it does not depend on the body. This route (35B final-layer features)
+# publishes to its OWN repo Jonjithup/nova2-tldm-head-35b-legacy, never over the live head.
 # Question answered with numbers: can a T-LDM head sit on Nova's quantised GGUF (llama.cpp, no PyTorch body) and pass the held-out gate?
 # llama-server runs in embedding mode (--embeddings --pooling none) on the same Q4_K_M file Nova serves; its per-token final-layer vectors are the head's features;
 # the same recipe/tasks/seeds as Sham 2 train and score the head. Manual, or on the first push of this file. Touches no Studio, no model, no Nova/Sham deployment.
@@ -36,7 +38,7 @@ on:
         description: "publish only when the 95% Wilson verdict is PASS on both held-out sets (review note #1198 §5.3); off = the same 0.6-mean gate Sham Pro used"
         default: "false"
       publish:
-        description: "publish the best head to the international ModelScope site (Jonjithup/nova2-tldm-head), where Nova's Studio reads it (needs the gate: heldout and heldout2 mean >= 0.6)"
+        description: "publish the best head to the international ModelScope site (Jonjithup/nova2-tldm-head-35b-legacy: no Studio reads it), where Nova's Studio reads it (needs the gate: heldout and heldout2 mean >= 0.6)"
         default: "false"
 permissions:
   contents: read
@@ -130,7 +132,7 @@ jobs:
               sys.exit("head below the gate: not published")
           from modelscope.hub.api import HubApi
           api = HubApi(); api.login(os.environ["MS_TOKEN"])
-          repo = "Jonjithup/nova2-tldm-head"
+          repo = "Jonjithup/nova2-tldm-head-35b-legacy"
           try:
               api.create_model(repo, visibility=1, chinese_name="nova2 tldm head")
           except Exception as e:

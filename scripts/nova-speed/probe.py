@@ -77,9 +77,10 @@ def one(label: str, messages: list, tools: list, max_tokens: int) -> dict:
            "gen_tokens": tm.get("predicted_n"), "gen_tok_s": round(tm["predicted_per_second"], 2) if tm.get("predicted_per_second") else None,
            "restored": r.get("restored"), "majflt": r.get("majflt"), "text": (r.get("text") or "")[:120]}
     print("== " + json.dumps(res, ensure_ascii=False), flush=True)
+    res["_text"] = r.get("text") or ""            # the full reply, for the next turn of a conversation test (not written to the output file)
     if OUT:
         with open(OUT, "a") as f:
-            f.write(json.dumps(res, ensure_ascii=False) + "\n")
+            f.write(json.dumps({k: v for k, v in res.items() if k != "_text"}, ensure_ascii=False) + "\n")
     return res
 
 
@@ -105,6 +106,30 @@ def main() -> None:
         elif s == "lite2":
             one("lite 'مرحبا' again (warm)", [{"role": "system", "content": lite_sys + "\nThe user writes Arabic: reply in Arabic only (Arabic letters), never in English."}, *example,
                                              {"role": "user", "content": f"مرحبا كيف حالك ({stamp})\n\n(أجب بالعربية فقط.)"}], [], 120)
+        elif s == "conv":
+            # Does the Studio reuse the HISTORY of a conversation? Turn 2 resends turn 1 + its real reply + a new question: a Studio whose cache works reads only the new tokens (prompt_read small, cached large).
+            sysm = {"role": "system", "content": lite_sys + "\nThe user writes Arabic: reply in Arabic only (Arabic letters), never in English."}
+            u1 = {"role": "user", "content": f"ما عاصمة فرنسا؟ ({stamp})\n\n(أجب بالعربية فقط.)"}
+            a = one("conv turn 1", [sysm, u1], [], 40)
+            u2 = {"role": "user", "content": "وماذا عن إيطاليا؟\n\n(أجب بالعربية فقط.)"}
+            one("conv turn 2 (history resent: cached should cover turn 1 + its reply)", [sysm, u1, {"role": "assistant", "content": a["_text"]}, u2], [], 40)
+        elif s in ("conv5", "convx"):
+            # A realistic chat: 5 turns with ~150-token user messages and short replies (history reaches ~1000 tokens, like the owner's real chat). Every turn resends the whole history.
+            # convx: after turn 3 a DIFFERENT conversation takes the Studio's single slot (the owner's other chats, a keep-warm, a second user), then turn 4 and 5 of the first come back.
+            sysm = {"role": "system", "content": lite_sys + "\nThe user writes Arabic: reply in Arabic only (Arabic letters), never in English."}
+            para = " ".join(["أريد أن أفهم موضوعاً جديداً بالتفصيل وأقارنه بما ناقشناه سابقاً مع ذكر الأمثلة والأسباب"] * 6)
+            def user(i: int, tag: str) -> dict:
+                return {"role": "user", "content": f"({tag}{i} {stamp}) السؤال رقم {i}: {para}\n\n(أجب بجملة واحدة قصيرة بالعربية فقط.)"}
+            def run_conv(tag: str, turns: range, hist: list) -> list:
+                for i in turns:
+                    hist.append(user(i, tag))
+                    r = one(f"{s} {tag} turn {i} (history {len(hist) - 1} msgs)", [sysm, *hist], [], 14)
+                    hist.append({"role": "assistant", "content": r["_text"] or "حسناً"})
+                return hist
+            hist = run_conv("A", range(1, 4), [])
+            if s == "convx":
+                run_conv("B", range(1, 2), [])
+            run_conv("A", range(4, 6), hist)
         elif s == "full":
             one("full start, new conversation (system + tools)", [{"role": "system", "content": full_sys}, {"role": "user", "content": f"hello, what can you do? ({stamp})"}], tools, 120)
         elif s == "full2":

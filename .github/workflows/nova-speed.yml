@@ -10,7 +10,7 @@ on:
         description: "nova2 | cn16 (the cn 16 GB test Studio) | nova1 (Studio 1) | nova1-2 .. nova1-5"
         default: "nova2"
       steps:
-        description: "comma list of: lite, lite2, full, full2, gen"
+        description: "comma list of: lite, lite2, conv, conv5, convx, full, full2, gen"
         default: "lite,lite2,full,full2,gen"
       github:
         description: "1 = the start with the GitHub tools (the owner's chats have GitHub connected)"

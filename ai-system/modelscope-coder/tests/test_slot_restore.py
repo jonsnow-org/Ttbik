@@ -35,7 +35,7 @@ class SlotRestore(unittest.TestCase):
     def test_full_start_is_restored_after_a_greeting_took_the_slot(self):
         app._slot_after(self.job("c1", "FULL"))                     # a full request: its start is kept
         self.assertTrue(app._start_file("FULL").is_file())
-        app._slot_after(self.job("lite", "LITE", total=300))        # a greeting on the short text takes the slot
+        app._slot_after(self.job("lite", "LITE", total=260))        # a greeting on the short text takes the slot
         self.calls.clear()
         j = self.job("c2", "FULL")
         app._slot_before(j)
@@ -65,7 +65,7 @@ class SlotRestore(unittest.TestCase):
         self.assertNotEqual(j.get("slot_restored"), True)
 
     def test_the_short_greeting_start_is_kept(self):
-        app._slot_after(self.job("lite", "LITE", total=300))
+        app._slot_after(self.job("lite", "LITE", total=260))
         self.assertTrue(app._start_file("LITE").is_file())
         self.assertFalse((app.SLOT_DIR / "lite-LITE.bin").is_file())   # the short conversation itself is not kept, only its start
         app._slot_after(self.job("c1", "FULL"))
