@@ -73,6 +73,7 @@ jobs:
           python -m unittest ai-system/modelscope-coder/tests/test_priority_queue.py -v
           python -m unittest ai-system/modelscope-coder/tests/test_slot_restore.py -v
           python -m unittest ai-system/modelscope-coder/tests/test_nova_chat_cache.py -v
+          python -m unittest ai-system/modelscope-coder/tests/test_slot_lazy.py -v
           python -m unittest ai-system/modelscope-coder/tests/test_view_type.py -v
           python -m unittest ai-system/modelscope-coder/tests/test_load_mode.py -v
           python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_role.py -v       # the reader Studio role (generate_tldm only, no chat): added 2026-11-25, never in CI until now
