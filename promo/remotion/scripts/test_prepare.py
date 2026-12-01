@@ -48,7 +48,9 @@ class EpisodeQueueTests(unittest.TestCase):
         analytics = by_id[21]
         logo = by_id[22]
         margin = by_id[23]
-        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin)))
+        sentiment = by_id[24]
+        json_workbench = by_id[25]
+        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin, sentiment, json_workbench)))
         self.assertEqual(invoice["path"], "/free-tools/invoice-generator")
         self.assertEqual(len(invoice["input"].splitlines()), 11)
         self.assertEqual(analytics["path"], "/free-tools/behavior-analytics")
@@ -64,22 +66,52 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(margin["ctaTitle"], "احسب هامشك")
         self.assertFalse(margin["home"])
 
+        self.assertEqual(sentiment["path"], "/free-tools/sentiment-analyzer")
+        self.assertEqual(sentiment["input"], "الخدمة ممتاز وسريع، لكن الدعم بطيء وصعب.")
+        self.assertIn("قائمة كلمات", sentiment["script"])
+        self.assertIn("راجع التعليقات", sentiment["script"])
+        self.assertEqual(json_workbench["path"], "/free-tools/json-workbench")
+        self.assertEqual(json.loads(json_workbench["input"])["name"], "متجر الندى")
+        self.assertEqual(json_workbench["action"], "تحقق ونسّق JSON")
+        self.assertIn("داخل المتصفح", json_workbench["script"])
+        self.assertFalse(json_workbench["home"])
+
         repo_root = Path(__file__).resolve().parents[3]
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
-        page = (repo_root / "src/app/free-tools/profit-margin/page.tsx").read_text(encoding="utf-8")
+        margin_page = (repo_root / "src/app/free-tools/profit-margin/page.tsx").read_text(encoding="utf-8")
         calculator = (repo_root / "src/app/free-tools/profit-margin/ProfitMarginCalculator.tsx").read_text(encoding="utf-8")
+        sentiment_page = (repo_root / "src/app/free-tools/sentiment-analyzer/page.tsx").read_text(encoding="utf-8")
+        sentiment_component = (repo_root / "src/app/free-tools/sentiment-analyzer/SentimentAnalyzer.tsx").read_text(encoding="utf-8")
+        json_page = (repo_root / "src/app/free-tools/json-workbench/page.tsx").read_text(encoding="utf-8")
+        json_component = (repo_root / "src/app/free-tools/json-workbench/JsonWorkbench.tsx").read_text(encoding="utf-8")
         self.assertIn('href: "/free-tools/profit-margin"', free_tools)
-        self.assertIn('toolMeta("profit-margin"', page)
-        self.assertIn('import ProfitMarginCalculator from "./ProfitMarginCalculator";', page)
+        self.assertIn('href: "/free-tools/sentiment-analyzer"', free_tools)
+        self.assertIn('href: "/free-tools/json-workbench"', free_tools)
+        self.assertIn('toolMeta("profit-margin"', margin_page)
+        self.assertIn('import ProfitMarginCalculator from "./ProfitMarginCalculator";', margin_page)
         self.assertIn("marginPct", calculator)
         self.assertIn("markupPct", calculator)
         self.assertIn("breakEvenUnits", calculator)
         self.assertIn("النتائج تقريبية ولا تغني عن محاسبة مهنية", calculator)
+        self.assertIn('toolMeta("sentiment-analyzer"', sentiment_page)
+        self.assertIn('import SentimentAnalyzer from "./SentimentAnalyzer";', sentiment_page)
+        self.assertIn("POS_AR", sentiment_component)
+        self.assertIn("NEG_AR", sentiment_component)
+        self.assertIn("scoreText", sentiment_component)
+        self.assertIn("useMemo", sentiment_component)
+        self.assertIn('toolMeta("json-workbench"', json_page)
+        self.assertIn('import JsonWorkbench from "./JsonWorkbench";', json_page)
+        self.assertIn("JSON.parse(input)", json_component)
+        self.assertIn("csvToJson", json_component)
+        self.assertIn("تحقق ونسّق JSON", json_component)
+        self.assertIn("لا نرفع النص إلى خادم", json_component)
 
-        done = set(range(1, 21))
-        self.assertEqual(select_episode(episodes, done)["id"], 21)
-        self.assertEqual(select_episode(episodes, done | {21})["id"], 22)
-        self.assertEqual(select_episode(episodes, done | {21, 22})["id"], 23)
+        done = set(range(1, 23))
+        ready_after_22 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
+        self.assertEqual([int(item["id"]) for item in ready_after_22], [23, 24, 25])
+        self.assertEqual(select_episode(episodes, done)["id"], 23)
+        self.assertEqual(select_episode(episodes, done | {23})["id"], 24)
+        self.assertEqual(select_episode(episodes, done | {23, 24})["id"], 25)
 
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
