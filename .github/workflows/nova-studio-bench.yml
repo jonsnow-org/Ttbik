@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       studio:
-        description: "Studio number 1-5 (use one the owner is not using)"
+        description: "Studio number 1-5 (use one the owner is not using), or 16 = the international Nova Studio (coder-inference-server-16)"
         default: "2"
 permissions:
   contents: read
@@ -20,5 +20,5 @@ jobs:
           sparse-checkout-cone-mode: false
       - run: python3 scripts/nova-eval/studio_bench.py "$N"
         env:
-          T: ${{ secrets.MODELSCOPE_TOKEN }}
+          T: ${{ inputs.studio == '16' && secrets.MODELSCOPE_AI_TOKEN || secrets.MODELSCOPE_TOKEN }}
           N: ${{ inputs.studio }}

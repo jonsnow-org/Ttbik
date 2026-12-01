@@ -4,7 +4,7 @@ Starts the measurement with the Studio's `bench` call, then polls `status` until
 import json, os, sys, time, urllib.error, urllib.request
 
 n = sys.argv[1] if len(sys.argv) > 1 else "2"
-base = f"https://studio-novaai2026-coder-inference-server{'' if n == '1' else '-' + n}.api-inference.modelscope.net/gradio_api"
+base = ("https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai/gradio_api" if n == "16" else f"https://studio-novaai2026-coder-inference-server{'' if n == '1' else '-' + n}.api-inference.modelscope.net/gradio_api")
 H = {"Authorization": "Bearer " + os.environ["T"], "content-type": "application/json"}
 
 def op(req, t):
