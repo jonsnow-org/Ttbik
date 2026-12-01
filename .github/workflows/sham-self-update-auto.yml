@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "11,41 * * * *"
   workflow_dispatch: {}
+  # GitHub's cron is best effort (this workflow's first scheduled tick had not fired 2.5 h after the merge): every finished trial run also advances the state machine at once.
+  workflow_run:
+    workflows: ["Sham transplant trial (read-only; take a free model apart, measure it against Sham 1)"]
+    types: [completed]
 
 concurrency:
   group: sham-self-update-auto
