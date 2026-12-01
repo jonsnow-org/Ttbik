@@ -9,3 +9,6 @@
 # The 9B fits whole in memory with the T-LDM embedding server (same mmap'd file). T-LDM head trained on it: heldout 0.806 / heldout2 0.690 (gate 0.6), published to Jonjithup/nova2-tldm-head.
 coder-inference-server-16 unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf 32768
 # nova-tldm-reader retired 2026-11-29 (RETIRED_STUDIOS): no model is loaded there any more, so no override line is needed.
+# 2026-12-01 (owner: "the 35B answered in ~5 s, streaming; try the empty 16 GB cn Studio"): TEST of Nova's 35B-A3B on the cn 16 GB Studio (the old computer hub, empty now), alone: no T-LDM head and
+# no second llama-server beside it, so the whole box is the model's. Dispatch-only deploy; the bot does not use this Studio (openCoderStudio filters its name) until the measurement says so.
+nova-inference-server unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf 16384
