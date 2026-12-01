@@ -155,7 +155,7 @@ def runs_with_tag(workflow: str, tag: str) -> list:
 
 def run_log(run_id: int) -> str:
     jobs = json.loads(gh(f"repos/{REPO}/actions/runs/{run_id}/jobs"))["jobs"]
-    return gh(f"repos/{REPO}/actions/jobs/{jobs[0]['id']}/logs", check=False) if jobs else ""
+    return gh(f"repos/{REPO}/actions/jobs/{jobs[0]['id']}/logs") if jobs else ""          # loud: a log that cannot be read must never look like "no test beat the head"
 
 
 def head_moving() -> bool:
@@ -204,6 +204,12 @@ def tick(state: dict) -> str:
     donor = cur["donor"]
     if cur["stage"] == "scan":
         tests = [t for r in runs for t in parse_tests(run_log(r["id"]))]
+        if not tests:                                           # nothing parsed is a failure to read, not a result
+            cur["empty"] = cur.get("empty", 0) + 1
+            if cur["empty"] < 3:
+                return f"scan logs held no test lines (attempt {cur['empty']}); will read again"
+            finish(state, "scan logs held no test lines three times")
+            return "scan unreadable; donor skipped"
         sel = select(tests)
         cur["scanned"] = len(tests)
         if not sel:
@@ -217,6 +223,12 @@ def tick(state: dict) -> str:
         return f"selected {len(sel)}; confirming"
     if cur["stage"] == "confirm":
         tests = [t for r in runs for t in parse_tests(run_log(r["id"]))]
+        if not tests:
+            cur["empty"] = cur.get("empty", 0) + 1
+            if cur["empty"] < 3:
+                return f"confirm logs held no test lines (attempt {cur['empty']}); will read again"
+            finish(state, "confirm logs held no test lines three times")
+            return "confirm unreadable; donor skipped"
         keep = survivors(cur["selected"], tests)
         if not keep:
             finish(state, f"selection did not replicate ({len(cur['selected'])} selected)")
