@@ -17,7 +17,7 @@ import { coderWarmStart, nova2WarmStartReady, coderStudioUrls, agentsAllowedFor,
 import { claimTelegramUpdate } from "@/lib/telegramDedupe";
 import { toModelImage, dropShownImages } from "@/lib/coderVision";
 import { bankAdd } from "@/lib/coderBank";
-import { resolveProfile, requiresProgressCard, isTaskContinuation, NOVA_LITE_SYSTEM, type ReqClass } from "@/lib/modes";
+import { resolveProfile, requiresProgressCard, isTaskContinuation, NOVA_LITE_SYSTEM, NOVA_CHAT_SYSTEM, type ReqClass } from "@/lib/modes";
 import { dropStaleHarness } from "@/lib/coderFinishGate";
 import { richOnFor, richSend, richDraft, wantsRich, RICH_MAX, RICH_LONG } from "@/lib/telegramRich";
 import { forcedMode, refreshForced } from "@/lib/modeForce";
@@ -885,6 +885,10 @@ export async function novaStarts(chatId: number, model: "coder" | "nova2", db: D
     const lite = withModelIdentity(NOVA_LITE_SYSTEM, model);
     out.push({ label: "greeting", messages: [{ role: "system", content: lite }, ...example, { role: "user", content: "." }], tools: [] });
     out.push({ label: "greeting-ar", messages: [{ role: "system", content: lite + "\nThe user writes Arabic: reply in Arabic only (Arabic letters), never in English." }, ...example, { role: "user", content: "." }], tools: [] });
+    // ordinary chat ("مرحبا كيف حالك", general questions) uses NOVA_CHAT_SYSTEM with no example pair (coderDrive lite path): without these starts its first message read the whole system text cold (~100 s, measured 2026-12-01)
+    const chat = withModelIdentity(NOVA_CHAT_SYSTEM, model);
+    out.push({ label: "chat", messages: [{ role: "system", content: chat }, { role: "user", content: "." }], tools: [] });
+    out.push({ label: "chat-ar", messages: [{ role: "system", content: chat + "\nThe user writes Arabic: reply in Arabic only (Arabic letters), never in English." }, { role: "user", content: "." }], tools: [] });
     return out;
   });
 }
