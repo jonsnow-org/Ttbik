@@ -82,6 +82,39 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
+  "slug": "estonia-russia-road-border-closure-2026-12-01",
+  "title": "Estonia suspends road crossings with Russia for at least six months",
+  "date": "1 December 2026",
+  "contextDateLabel": "Event: gates closed at 19:00 EET (17:00 UTC) on 30 November and did not reopen at 07:00 EET on 1 December; the suspension took effect on 1 December and is subject to review after six months. Publication: Estonian Tax and Customs Board notice dated 30 November at 17:17 (the page does not state a time zone); ERR on 1 December at 08:54 UTC (11:54 Istanbul); Reuters on 1 December at 10:53 UTC (13:53 Istanbul).",
+  "dek": "Estonia suspended passenger and road-vehicle crossings at its five land checkpoints with Russia from 1 December for at least six months, with a review planned afterwards. Rail freight through Narva continues for now. Tallinn cites security risks; Moscow denies involvement in the sabotage allegations behind the decision.",
+  "category": "World & Europe",
+  "body": [
+    "Estonia's five road border checkpoints with Russia were suspended from 1 December 2026: Narva-1, Narva-2, Koidula, Luhamaa and Saatse. Estonian Public Broadcasting (ERR) reported that the gates closed at 19:00 EET (17:00 UTC) on 30 November and were not reopened at the usual 07:00 EET time on 1 December.",
+    "The suspension stops passenger and road-goods traffic through those points. The Estonian Tax and Customs Board says rail freight through the Narva customs office will continue for now. The government will review the measure after six months.",
+    "The Estonian government says the measure is intended to reduce security risks linked to Russia after arson attacks on defence companies. Estonia's security service attributes the incidents to Russian intelligence; Moscow denies involvement. The closure itself does not independently establish those allegations.",
+    "Travelers who used the crossings will need alternative routes through Latvia, Lithuania or Poland; Reuters reported that journeys may become longer and more expensive. The road closure does not mean rail freight has stopped.",
+    "Event date: the suspension took effect on 1 December 2026, after gates closed on 30 November at 19:00 EET (17:00 UTC). Publication: the Estonian Tax and Customs Board notice is dated 30 November at 17:17 (the page does not state a time zone); ERR on 1 December at 08:54 UTC (11:54 Istanbul); Reuters on 1 December at 10:53 UTC (13:53 Istanbul). The measure is expected to last at least six months, subject to government review."
+  ],
+  "sources": [
+    {
+      "href": "https://www.kriis.ee/en/suspension-border-crossings",
+      "label": "Estonian Government — suspension of road crossings from 1 December, with a six-month review"
+    },
+    {
+      "href": "https://www.emta.ee/en/news/estonian-russian-road-border-crossing-points-will-be-closed-1-december-2026",
+      "label": "Estonian Tax and Customs Board — road closure and continuing rail freight, 30 November 2026"
+    },
+    {
+      "href": "https://news.err.ee/1610211952/estonia-closes-land-border-crossing-points-with-russia",
+      "label": "ERR News — border crossings closed, 1 December 2026, 08:54 UTC"
+    },
+    {
+      "href": "https://www.reuters.com/world/estonia-seals-russia-border-with-concrete-blocks-razor-wire-amid-sabotage-fears-2026-12-01/",
+      "label": "Reuters — border closure and new barriers, 1 December 2026, 10:53 UTC"
+    }
+  ]
+},
+{
   "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "Cyberattack disrupts online services at Britain’s Department for Work and Pensions",
   "date": "28 November 2026",
