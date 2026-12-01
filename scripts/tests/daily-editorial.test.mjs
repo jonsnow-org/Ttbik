@@ -787,8 +787,8 @@ test("1 December Estonia border closure is bilingual and distinguishes road traf
   assert.ok(arabic.sources.some((source) => source.href.includes("emta.ee")));
   assert.ok(arabic.sources.some((source) => source.href.includes("news.err.ee")));
   assert.ok(arabic.sources.some((source) => source.href.includes("reuters.com")));
-  assert.match(arabic.contextDateLabel, /19:00 EET/);
-  assert.match(english.contextDateLabel, /19:00 EET/);
+  assert.match(arabic.contextDateLabel, /19:00 EET \(UTC\+2/);
+  assert.match(english.contextDateLabel, /19:00 EET \(UTC\+2/);
   assert.match(arabic.contextDateLabel, /08:54 UTC/);
   assert.match(english.contextDateLabel, /08:54 UTC/);
   assert.match(arabic.paragraphs.join(" "), /Narva-1/);
