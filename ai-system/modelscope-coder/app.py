@@ -253,12 +253,18 @@ def _cache_budget(model: Path) -> "tuple[str, str]":
 # Vision (opt-in per Studio): the model's own vision file (mmproj) next to the GGUF lets this Studio read pictures (measured: ~38 s per 448 px picture on 2 cores, +0.7 GB of memory).
 # A Studio is a vision Studio when the deploy put a `vision.on` file next to app.py (deploy-modelscope-coder.yml, from ai-system/modelscope-coder/VISION_STUDIOS) or CODER_VISION=on.
 # If the server does not come up with it, or it dies while it is on (memory), the next start goes without it (_VIS["bad"]) so a picture never takes a Studio down for good.
-MMPROJ_REPO, MMPROJ_FILE = "unsloth/Qwen3.6-35B-A3B-GGUF", "mmproj-F16.gguf"
+MMPROJ_FILE = "mmproj-F16.gguf"
+MMPROJ_REPO = "unsloth/Qwen3.5-9B-GGUF"        # the vision file of THE body the Studio serves (Nova = Qwen3.5-9B since 2026-11-29); _mmproj_repo() follows the model repo actually loaded
 _VIS = {"on": False, "bad": False, "path": ""}
 
 
 def _vision_wanted() -> bool:
     return not _VIS["bad"] and ((HERE / "vision.on").exists() or os.environ.get("CODER_VISION", "").strip().lower() in ("1", "on", "true", "yes"))
+
+
+def _mmproj_repo() -> str:
+    repo = str(STATE.get("model_repo") or "")
+    return repo if "/" in repo and repo != "local" else MMPROJ_REPO
 
 
 def _download_mmproj() -> str:
@@ -272,9 +278,9 @@ def _download_mmproj() -> str:
             os.environ.pop("MODELSCOPE_TOKEN", None)
         try:
             try:
-                d = snapshot_download(MMPROJ_REPO, allow_patterns=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
+                d = snapshot_download(_mmproj_repo(), allow_patterns=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
             except TypeError:
-                d = snapshot_download(MMPROJ_REPO, allow_file_pattern=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
+                d = snapshot_download(_mmproj_repo(), allow_file_pattern=[MMPROJ_FILE], cache_dir=str(HERE / "_models"))
             p = next(iter(Path(d).rglob(MMPROJ_FILE)), None)
             if p and p.stat().st_size > 100_000_000:
                 return str(p)
@@ -479,7 +485,10 @@ def _supervisor() -> None:
 SLOT_DIR = HERE / "_slots"
 SLOTS_ON = os.environ.get("CODER_SLOTS", "on").strip().lower() not in ("0", "off", "false", "no")
 SLOT_KEEP = max(1, int(os.environ.get("CODER_SLOT_KEEP", "3") or 3))                 # conversations kept on disk
-SLOT_MIN_TOKENS = max(200, int(os.environ.get("CODER_SLOT_MIN_TOKENS", "1500") or 1500))     # shorter ones are cheap to read again
+# A conversation shorter than this is not kept. 1500 was right for the 4B (reads 30-40 tokens/s: 1,500 tokens = 40 s). Nova is the 9B now: it reads 2.6-5 tokens/s on this Studio, so a 560-token chat
+# costs 2-3 minutes to read again, and every chat of the lite path (window <= ~900 tokens) was below the gate: nothing was saved, any other job that took the single slot (a probe, a keep-warm,
+# a summary) made the owner's next message re-read the whole history (live 2026-12-01 20:27: 808 of 1038 tokens read, only the 230-token start remembered). Default 300 (just above the shared start).
+SLOT_MIN_TOKENS = max(200, int(os.environ.get("CODER_SLOT_MIN_TOKENS", "300") or 300))
 SLOT_MAX_MB = max(100, int(os.environ.get("CODER_SLOT_MAX_MB", "1500") or 1500))     # a state bigger than this is not kept (disk)
 _LAST = {"conv": "", "start": ""}                                                    # whose state is in the slot now, and the start it begins with
 # 2026-11-16 (nova-base-state-probe.yml, this model, 2 cores): the SHARED START (system + tools, 4.2k tokens in the probe) read from zero takes 346 s; the state saved once (349 MB, 0.1 s) and
