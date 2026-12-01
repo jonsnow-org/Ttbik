@@ -9,10 +9,27 @@ import { orderV2, tracked } from "@/lib/shamPool";
 import { isRetryableStreamError } from "@/lib/shamLiveReply";
 // Calls Sham, the owner's own model hosted on a ModelScope Studio (ai-system/modelscope-sham/app.py), with the Gradio call protocol: (a chat here is answered by the model itself)
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
-// The Studio is private: every call carries the account token (env MODELSCOPE_API_TOKEN, never logged). No token -> null.
+// The Studio is private: every call carries the account token (never logged). No token -> null.
+// Sham Pro is SERVED on the international site (modelscope.ai / Jonjithup); the cn Studio stays for training. v1 stays on cn.
 
 export const DEFAULT_URL = "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net";
-export const DEFAULT_V2_URL = "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net";
+export const DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai";
+export const DEFAULT_V2_CN_URL = "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net";
+
+/** Token for one Studio. International (.modelscope.ai) uses Sham Pro's own token, never Nova's. cn uses the usual ModelScope token. */
+export function shamStudioToken(base: string): string {
+  if (/\.modelscope\.ai(\/|$)/i.test(base)) {
+    return (process.env.SHAM_V2_STUDIO_TOKEN || process.env.MODELSCOPE_AI_TOKEN || "").trim();
+  }
+  return (process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
+}
+function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
+  return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
+}
+/** International Studio when its token is present; otherwise the existing cn serving Studio. */
+export function shamV2DefaultUrl(): string {
+  return shamStudioToken(DEFAULT_V2_URL) ? DEFAULT_V2_URL : DEFAULT_V2_CN_URL;
+}
 
 /** Which Sham a call goes to: "v1" = the current Sham Studio, "v2" = the new body's Studio. Set around a call with shamVariant.run("v2", fn) (the engine does it for the sham_v2 model). */
 export const shamVariant = new AsyncLocalStorage<"v1" | "v2">();
@@ -55,7 +72,7 @@ export function shamBases(): string[] {
   // A missing async-local selection is not a request for the legacy model. Returning no route prevents silent v2 -> v1 fallback.
   if (selectedVariant !== "v1" && selectedVariant !== "v2") return [];
   const v2 = selectedVariant === "v2";
-  const configured = (v2 ? process.env.SHAM_V2_URL || DEFAULT_V2_URL : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+  const configured = (v2 ? process.env.SHAM_V2_URL || shamV2DefaultUrl() : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
   // Primary lists may contain only their assigned model endpoints. The v2 overflow is added separately by orderV2 only after verifying its served checkpoint.
   // Old Nova inference URLs, Nova coder URLs, the other Sham variant and the v2 overflow role are never treated as primary endpoints.
   const raw = configured.filter((x) => !/nova-inference-server|coder-inference|sham-v2-overflow/i.test(x) && !(v2 ? /sham-v1/i : /sham-v2/i).test(x));
@@ -66,7 +83,7 @@ export function shamBases(): string[] {
 }
 
 export function shamStudioEnabled(): boolean {
-  return Boolean((process.env.MODELSCOPE_API_TOKEN || "").trim());
+  return Boolean(shamStudioToken(DEFAULT_V2_URL) || shamStudioToken(DEFAULT_V2_CN_URL) || (process.env.MODELSCOPE_API_TOKEN || "").trim());
 }
 
 export function parseShamSse(body: string): string | null {
@@ -127,7 +144,7 @@ export async function shamGenerate(prompt: string, maxNewTokens = 60, timeoutMs 
   if (!shamStudioEnabled()) return null;
   const base = shamBases()[0];
   if (!base) { setFailure("generate_text: no selected Sham variant; refusing model fallback"); return null; }
-  const headers = { Authorization: `Bearer ${(process.env.MODELSCOPE_API_TOKEN || "").trim()}`, "Content-Type": "application/json" };
+  const headers = shamHeaders(base);
   const deadline = Date.now() + timeoutMs;                      // ONE limit for submit + result together
   try {
     const sub = await fetch(`${base}/gradio_api/call/v2/generate_text`, {
@@ -199,7 +216,7 @@ export async function vetShamReply(reply: ShamReply | null, opts: { bypassConten
 }
 
 async function shamCallAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number): Promise<string | null> {
-  const headers = { Authorization: `Bearer ${(process.env.MODELSCOPE_API_TOKEN || "").trim()}`, "Content-Type": "application/json" };
+  const headers = shamHeaders(base);
   const deadline = Date.now() + timeoutMs;                      // submit + result share one limit
   try {
     const sub = await fetch(`${base}/gradio_api/call/v2/${api}`, { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
@@ -225,7 +242,7 @@ async function shamCall(
   timeoutMs: number,
   route: { preferredBase?: string; onUsedBase?: (base: string) => void } = {},
 ): Promise<string | null> {
-  if (!shamStudioEnabled()) { setFailure(api + ": MODELSCOPE_API_TOKEN is empty in this environment"); return null; }
+  if (!shamStudioEnabled()) { setFailure(api + ": the Sham Studio token is empty in this environment"); return null; }
   const variant = shamVariant.getStore();
   if (variant !== "v1" && variant !== "v2") { setFailure(api + ": no selected Sham variant; refusing model fallback"); return null; }
   const payload = api === "generate_media_from_panel" ? payload0 : withMode(payload0, variant);
@@ -507,11 +524,11 @@ export async function shamGenerateChatStream(
     setFailure("generate_chat_stream requires a final user turn");
     return null;
   }
-  if (!shamStudioEnabled()) { setFailure("generate_chat_stream: MODELSCOPE_API_TOKEN is empty in this environment"); return null; }
+  if (!shamStudioEnabled()) { setFailure("generate_chat_stream: the Sham Studio token is empty in this environment"); return null; }
   const base = shamBases()[0];
   if (!base) { setFailure("generate_chat_stream: no dedicated Studio endpoint for the selected variant"); return null; }
   const knobs = shamKnobs(shamModeCtx.getStore(), "v2");
-  const headers = { Authorization: `Bearer ${(process.env.MODELSCOPE_API_TOKEN || "").trim()}`, "Content-Type": "application/json" };
+  const headers = shamHeaders(base);
   const payload = { messages_json: JSON.stringify(valid.slice(-12)), max_new_tokens: maxNewTokens, temperature: knobs.temperature, think_tokens: knobs.thinkTokens };
   const deadline = Date.now() + timeoutMs;
   let seen = 0;
@@ -719,10 +736,10 @@ const getFailure = (): string => lastFailureByVariant.get(failureVariant()) || "
 const setFailure = (why: string): void => { lastFailureByVariant.set(failureVariant(), why); };
 export const shamLastFailure = (): string => getFailure();
 export const shamNoteFailure = (why: string): void => { setFailure(why); };
-const note = (base: string, api: string, why: string) => { setFailure(api + " @ " + base.replace(/^https?:\/\/(studio-novaai2026-)?/, "").slice(0, 40) + ": " + why); };
+const note = (base: string, api: string, why: string) => { setFailure(api + " @ " + base.replace(/^https?:\/\//, "").replace(/\.api-inference\.modelscope\.(net|ai)/i, "").replace(/^studio-[^-]+-/, "").slice(0, 40) + ": " + why); };
 
 async function shamCallOnceAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number, bypassContentHeuristics = false): Promise<ShamOutcome> {
-  const headers = { Authorization: `Bearer ${(process.env.MODELSCOPE_API_TOKEN || "").trim()}`, "Content-Type": "application/json" };
+  const headers = shamHeaders(base);
   const deadline = Date.now() + timeoutMs;
   try {
     const sub = await fetch(`${base}/gradio_api/call/v2/${api}`, { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
@@ -743,7 +760,7 @@ async function shamCallOnceAt(base: string, api: string, payload: Record<string,
 }
 
 async function shamCallOnce(api: string, payload0: Record<string, unknown>, timeoutMs: number, bypassContentHeuristics = false): Promise<ShamOutcome> {
-  if (!shamStudioEnabled()) { setFailure(`${api}: MODELSCOPE_API_TOKEN is empty in this environment`); return { reply: null, failure: "off" }; }
+  if (!shamStudioEnabled()) { setFailure(`${api}: the Sham Studio token is empty in this environment`); return { reply: null, failure: "off" }; }
   const variant = shamVariant.getStore();
   if (variant !== "v1" && variant !== "v2") {
     setFailure(`${api}: no selected Sham variant; refusing model fallback`);

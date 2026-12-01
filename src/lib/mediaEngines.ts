@@ -3,7 +3,7 @@
 // Owner-only (the caller checks). The probes are the Studios' own `status` call, a few seconds each, all in parallel.
 import type { Db } from "@/lib/coderAuth";
 import { novaMediaUrl } from "@/lib/novaMedia";
-import { DEFAULT_URL, DEFAULT_V2_URL } from "@/lib/shamStudio";
+import { DEFAULT_URL, shamStudioToken, shamV2DefaultUrl } from "@/lib/shamStudio";
 import { overflowConfigured, overflowVerdict } from "@/lib/shamPool";
 import { SHAM_ENGINE_OPTIONS, shamEngine, type ShamEngine, type ShamModelId } from "@/lib/shamMediaEngine";
 import { photoWeightStatus } from "@/lib/photoWeightMedia";
@@ -25,7 +25,7 @@ const OPTION_TEXT: Record<ShamEngine, EngineOption> = {
 };
 const opts = (m: ShamModelId): EngineOption[] => SHAM_ENGINE_OPTIONS[m].map((e) => (e === "internal" && m === "sham" ? { ...OPTION_TEXT.internal, ar: "استوديو شام القديم الأصلي (تجريبي)", en: "Old Sham's own Studio (experimental)" } : OPTION_TEXT[e]));
 
-const hostOf = (u: string) => u.replace(/^https?:\/\/(studio-novaai2026-)?/, "").replace(/\.api-inference\.modelscope\.net.*$/, "");
+const hostOf = (u: string) => u.replace(/^https?:\/\//, "").replace(/\.api-inference\.modelscope\.(net|ai).*$/i, "").replace(/^studio-[^-]+-/, "");
 
 /** One Studio's own `status` answer (POST call/v2/status, then the event). Never throws. */
 async function fetchStudioResponse(url: string, init: RequestInit, f: typeof fetch, timeoutMs: number): Promise<Response> {
@@ -81,10 +81,10 @@ export async function mediaEngineStatus(db?: Db, f: typeof fetch = fetch): Promi
   const msToken = (process.env.MODELSCOPE_API_TOKEN || "").trim();
   const novaToken = (process.env.OPEN_CODER_STUDIO_TOKEN || msToken).trim();
   const novaUrl = novaMediaUrl();
-  const v2 = clean(process.env.SHAM_V2_URL, DEFAULT_V2_URL), v1 = clean(process.env.SHAM_MODELSCOPE_URL, DEFAULT_URL);
+  const v2 = clean(process.env.SHAM_V2_URL, shamV2DefaultUrl()), v1 = clean(process.env.SHAM_MODELSCOPE_URL, DEFAULT_URL);
   const over = overflowConfigured();
   const [pNova, pV2, pV1, photoWeights] = await Promise.all([
-    probeStudio(novaUrl, novaToken, f, 7000, true), probeStudio(v2, msToken, f), probeStudio(v1, msToken, f), photoWeightStatus(f),
+    probeStudio(novaUrl, novaToken, f, 7000, true), probeStudio(v2, shamStudioToken(v2) || msToken, f), probeStudio(v1, msToken, f), photoWeightStatus(f),
   ]);
   const S = (id: string, role: { ar: string; en: string }, p: Pick<StudioProbe, "ok" | "phase" | "detail" | "media">): StudioProbe => ({ id, role, ...p });
   const ov = overflowVerdict();

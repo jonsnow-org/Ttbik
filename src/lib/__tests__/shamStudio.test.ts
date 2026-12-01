@@ -1,4 +1,4 @@
-import { parseShamReply, parseShamSse, readShamSse, readShamSseDeltas, shamBases, shamChatAuto, shamGenerate, shamGenerateAny, shamGenerateChatStream, shamGenerateMedia, shamJobResult, shamPendingText, shamStatusText, shamThink, shamThinkPatient, shamThinkUnavailable, shamVariant } from "@/lib/shamStudio";
+import { DEFAULT_V2_CN_URL, DEFAULT_V2_URL, parseShamReply, parseShamSse, readShamSse, readShamSseDeltas, shamBases, shamStudioToken, shamChatAuto, shamGenerate, shamGenerateAny, shamGenerateChatStream, shamGenerateMedia, shamJobResult, shamPendingText, shamStatusText, shamThink, shamThinkPatient, shamThinkUnavailable, shamVariant } from "@/lib/shamStudio";
 
 describe("shamStudio", () => {
   it("refuses inference without an explicit selected variant instead of choosing a default model", async () => {
@@ -339,6 +339,22 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     process.env.SHAM_V2_OVERFLOW_URL = "off";                       // (the overflow Studio of Sham v2 has its own tests: shamPool.test.ts)
     expect(shamVariant.run("v2", () => shamBases()).sort()).toEqual(["https://v2a.example", "https://v2b.example"]);
     delete process.env.SHAM_MODELSCOPE_URL; delete process.env.SHAM_V2_URL; delete process.env.SHAM_V2_OVERFLOW_URL;
+  });
+  it("Sham Pro is served on the international Studio when its own token is set, never with Nova's token", () => {
+    delete process.env.SHAM_V2_URL;
+    delete process.env.SHAM_V2_STUDIO_TOKEN;
+    delete process.env.MODELSCOPE_AI_TOKEN;
+    const prevNova = process.env.NOVA2_STUDIO_TOKEN;
+    process.env.MODELSCOPE_API_TOKEN = "cn-token";
+    process.env.NOVA2_STUDIO_TOKEN = "nova-must-not-be-used";
+    expect(shamStudioToken(DEFAULT_V2_URL)).toBe("");
+    expect(shamVariant.run("v2", () => shamBases())[0]).toBe(DEFAULT_V2_CN_URL);
+    process.env.SHAM_V2_STUDIO_TOKEN = "sham-ai-token";
+    expect(shamStudioToken(DEFAULT_V2_URL)).toBe("sham-ai-token");
+    expect(shamVariant.run("v2", () => shamBases())[0]).toBe(DEFAULT_V2_URL);
+    expect(DEFAULT_V2_URL).toContain(".modelscope.ai");
+    delete process.env.SHAM_V2_STUDIO_TOKEN;
+    if (prevNova === undefined) delete process.env.NOVA2_STUDIO_TOKEN; else process.env.NOVA2_STUDIO_TOKEN = prevNova;
   });
   it("a busy Studio hands the call to the next one at once", async () => {
     process.env.MODELSCOPE_API_TOKEN = "t"; process.env.SHAM_MODELSCOPE_URL = "https://a.example,https://b.example";
