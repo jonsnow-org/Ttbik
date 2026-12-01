@@ -1,0 +1,215 @@
+{
+ "setup": "Qwen3.5-9B Q4_K_M target, llama.cpp b11757, 2 pinned cores (taskset), ctx 4096, greedy, thinking off, 80 new tokens, 4 prompts (EN prose, AR prose, code, list). The box CPU has AVX512-VNNI+AMX and decodes 2.3 tok/s; the Studio (2 vCPU, no AMX) decodes 1.1, so absolute numbers are higher here, the ratios are what is compared.",
+ "runs": {
+  "base": {
+   "mean_gen_tps": 2.34,
+   "mean_wall_s": 35.3,
+   "mean_prompt_ms": 1522,
+   "per_prompt_gen_tps": [
+    2.36,
+    2.32,
+    2.26,
+    2.44
+   ],
+   "identical_to_base": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "draft_accept": [
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ]
+   ]
+  },
+  "base2": {
+   "mean_gen_tps": 2.38,
+   "mean_wall_s": 34.6,
+   "mean_prompt_ms": 1396,
+   "per_prompt_gen_tps": [
+    2.37,
+    2.43,
+    2.32,
+    2.42
+   ],
+   "identical_to_base": [
+    false,
+    false,
+    true,
+    true
+   ],
+   "draft_accept": [
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ]
+   ]
+  },
+  "draft08": {
+   "mean_gen_tps": 2.56,
+   "mean_wall_s": 34.7,
+   "mean_prompt_ms": 1678,
+   "per_prompt_gen_tps": [
+    2.24,
+    1.96,
+    4.07,
+    1.95
+   ],
+   "identical_to_base": [
+    false,
+    false,
+    true,
+    false
+   ],
+   "draft_accept": [
+    [
+     34,
+     98
+    ],
+    [
+     27,
+     104
+    ],
+    [
+     55,
+     70
+    ],
+    [
+     26,
+     96
+    ]
+   ]
+  },
+  "d08n2": {
+   "mean_gen_tps": 2.48,
+   "mean_wall_s": 34.5,
+   "mean_prompt_ms": 1529,
+   "per_prompt_gen_tps": [
+    2.52,
+    1.95,
+    3.22,
+    2.23
+   ],
+   "identical_to_base": [
+    false,
+    false,
+    true,
+    false
+   ],
+   "draft_accept": [
+    [
+     35,
+     57
+    ],
+    [
+     22,
+     64
+    ],
+    [
+     46,
+     53
+    ],
+    [
+     29,
+     62
+    ]
+   ]
+  },
+  "ngrammod": {
+   "mean_gen_tps": 2.4,
+   "mean_wall_s": 34.5,
+   "mean_prompt_ms": 1508,
+   "per_prompt_gen_tps": [
+    2.42,
+    2.4,
+    2.38,
+    2.39
+   ],
+   "identical_to_base": [
+    false,
+    false,
+    true,
+    true
+   ],
+   "draft_accept": [
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ]
+   ]
+  },
+  "ngramsimple": {
+   "mean_gen_tps": 2.39,
+   "mean_wall_s": 60.2,
+   "mean_prompt_ms": 1416,
+   "per_prompt_gen_tps": [
+    2.36,
+    2.43,
+    2.39,
+    2.39
+   ],
+   "identical_to_base": [
+    false,
+    true,
+    true,
+    true
+   ],
+   "draft_accept": [
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ],
+    [
+     null,
+     null
+    ]
+   ]
+  }
+ }
+}

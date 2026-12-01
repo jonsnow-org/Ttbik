@@ -93,6 +93,18 @@ class Rules(unittest.TestCase):
         self.assertIsNone(S.choose_work({"donors": ["a"], "last_donor_at": 1e9 - 3600}, o, 1e9))
 
 
+class Sync(unittest.TestCase):
+    def test_experience_rows_become_reading_work(self):
+        d = tempfile.mkdtemp()
+        exp, st = os.path.join(d, "e.jsonl"), os.path.join(d, "s.json")
+        self.assertEqual(S.sync_reading_pending(st, exp), 0)                                    # no log: nothing waits
+        with open(exp, "w") as f:
+            for i in range(30):
+                f.write(json.dumps({"verified": i % 5 != 0, "task": "t%d" % i}) + "\n")
+        self.assertEqual(S.sync_reading_pending(st, exp), 24)                                   # 24 verified rows
+        self.assertEqual(S.choose_work(json.load(open(st)), S.StandingOrder(), 1e9)["kind"], "text")
+
+
 class Tick(unittest.TestCase):
     def host(self, ev=good, after=-0.001, comp=0.0005, live=lambda: 7, log=None):
         calls = log if log is not None else []

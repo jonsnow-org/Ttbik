@@ -1,0 +1,15 @@
+name: Nova mesh check (read-only)
+# Reads the relay's public health for Nova's own mesh (nova1) and Sham Pro's (sham2): nodes online and lessons held. Nothing is written, no secret is used.
+# After Nova's Studio is deployed with nova_mesh_node.py, nova1 must show nodes_online >= 1 (the Studio itself); lessons grow when real tasks finish.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Relay health per mesh
+        run: |
+          for m in nova1 sham2; do echo "== $m: $(curl -sS -m 20 -A 'sham-mesh-client/1' https://sham-mesh.jonsnowx1r.workers.dev/m/$m/health)"; done
