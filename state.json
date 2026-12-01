@@ -37,5 +37,9 @@
    "at": 1796134988,
    "stage": "scan"
   }
- ]
+ ],
+ "last_error": {
+  "at": "2026-12-01 19:29:33",
+  "msg": "tick failed: gh api repos/jonsnow-org/Ttbik/actions/jobs/142746581735/logs failed: the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway"
+ }
 }
