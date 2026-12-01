@@ -154,8 +154,20 @@ def runs_with_tag(workflow: str, tag: str) -> list:
 
 
 def run_log(run_id: int) -> str:
+    """The run's result text: the `sham-result` annotation (REST, small) first; the job log is only a fallback, because downloading logs hit 503 'Egress is over the account limit' (2026-12-01).
+    Raises when neither can be read: an unreadable run must never look like 'nothing beat the head'."""
     jobs = json.loads(gh(f"repos/{REPO}/actions/runs/{run_id}/jobs"))["jobs"]
-    return gh(f"repos/{REPO}/actions/jobs/{jobs[0]['id']}/logs") if jobs else ""          # loud: a log that cannot be read must never look like "no test beat the head"
+    if not jobs:
+        return ""
+    jid = jobs[0]["id"]
+    try:
+        notes = json.loads(gh(f"repos/{REPO}/check-runs/{jid}/annotations?per_page=50"))
+        text = "\n".join(n.get("message", "") for n in notes if "sham-result" in (n.get("title") or ""))
+        if text.strip():
+            return text
+    except Exception:                                                       # noqa: BLE001
+        pass
+    return gh(f"repos/{REPO}/actions/jobs/{jid}/logs")
 
 
 def head_moving() -> bool:

@@ -288,6 +288,26 @@ def blend_family(model_layer, cand_layer, family: str, alpha: float) -> None:
                 p.copy_((1 - alpha) * p + alpha * cp[n])
 
 
+_RESULT: list = []
+
+
+def say(line: str, **_kw) -> None:
+    """Print a key result line and remember it: at exit all of them are also written as ONE workflow annotation (title sham-result), which the self-update coordinator reads through the REST API.
+    (Reading job logs failed with 503 'Egress is over the account limit' on 2026-12-01; annotations do not go through that storage.)"""
+    print(line, flush=True)
+    _RESULT.append(line)
+
+
+def _emit_result() -> None:
+    if _RESULT:
+        text = "\n".join(_RESULT).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::notice title=sham-result::{text}", flush=True)
+
+
+import atexit  # noqa: E402
+atexit.register(_emit_result)
+
+
 def head_stamp() -> str:
     """When the live line (sham-merged-checkpoint) was last updated, as Kaggle reports it ('' if it cannot be read). Compared before and after a cycle: a different stamp means the line moved (training or the merge job
     published meanwhile), so the measurement no longer describes the head and nothing is applied."""
@@ -329,15 +349,15 @@ def verify_or_rollback(expected_model, wins, base, slug: str, base_dir, why: str
             seen = True
             break
     if not seen:
-        print(f"POST-APPLY CHECK: UNVERIFIED ({note}); no rollback on an unserved version, the next tick re-checks", flush=True)
+        say(f"POST-APPLY CHECK: UNVERIFIED ({note}); no rollback on an unserved version, the next tick re-checks", flush=True)
         return True
-    print(f"POST-APPLY CHECK: {'OK' if good else 'FAILED'} ({note})", flush=True)
+    say(f"POST-APPLY CHECK: {'OK' if good else 'FAILED'} ({note})", flush=True)
     if not good:
         out = Path("/tmp/rollback_dataset")
         shutil.rmtree(out, ignore_errors=True)
         shutil.copytree(base_dir, out)
         slug2 = publish_dataset(out, "sham-merged-checkpoint", why)
-        print(f"ROLLED BACK automatically: {slug2}", flush=True)
+        say(f"ROLLED BACK automatically: {slug2}", flush=True)
     return good
 
 
@@ -396,18 +416,18 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         print(f"  + layer {j + 1} {fam} alpha {a}: cumulative diff {r['mean_diff']:+.5f} (SE {r['se']:.5f}, 95% detectable {r['detectable_95']:.5f})", flush=True)
     final = res["steps"][-1]
     final["verdict"] = "BETTER" if final["mean_diff"] < -1.96 * final["se"] else ("WORSE" if final["mean_diff"] > 1.96 * final["se"] else "no detectable change")
-    print(f"COMPOSE verdict on windows never used for selection: {final['verdict']} (diff {final['mean_diff']:+.5f}, SE {final['se']:.5f})", flush=True)
+    say(f"COMPOSE verdict on windows never used for selection: {final['verdict']} (diff {final['mean_diff']:+.5f}, SE {final['se']:.5f})", flush=True)
     # GUARDS (no gain elsewhere may be bought by a loss here): the composed copy may not be WORSE than the head, beyond that set's own 95% band, on Arabic alone, English alone, and every extra guard set that exists
     # (frozen_guard.json.gz: code, math, Arabic web). A guard that is WORSE turns the verdict into GUARD-FAILED and nothing is applied.
     nl = FE.window_losses(model, wins)
     guards = guard_report(bl, nl, off)
     guards.update(extra_guards(base, model))
     for name, g in guards.items():
-        print(f"  GUARD {name}: diff {g['mean_diff']:+.5f} (SE {g['se']:.5f}, windows {g['windows']}) -> {g['verdict']}", flush=True)
+        say(f"  GUARD {name}: diff {g['mean_diff']:+.5f} (SE {g['se']:.5f}, windows {g['windows']}) -> {g['verdict']}", flush=True)
     res["guards"] = guards
     if final["verdict"] == "BETTER" and any(g["verdict"] == "WORSE" for g in guards.values()):
         final["verdict"] = "GUARD-FAILED"
-        print("COMPOSE verdict on windows never used for selection: GUARD-FAILED (a guard set got worse; nothing will be applied)", flush=True)
+        say("COMPOSE verdict on windows never used for selection: GUARD-FAILED (a guard set got worse; nothing will be applied)", flush=True)
     delta = {f"layers.{j}": {n: p.detach().clone() for n, p in model.layers[j].named_parameters()} for j in sorted({j for j, _, _ in spec})}
     torch.save({"delta": delta, "spec": spec, "donor": donor_id, "result": res}, "/tmp/sham1_donor_candidate.pt")
     Path("/tmp/decompose_compose.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
@@ -436,11 +456,11 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         from sham_inputs import publish_dataset
         final = res["steps"][-1]
         if final.get("verdict") != "BETTER":
-            print(f"nothing applied: the composed copy's verdict is {final.get('verdict')}, not BETTER", flush=True)
+            say(f"nothing applied: the composed copy's verdict is {final.get('verdict')}, not BETTER", flush=True)
             return 0
         before, now = _CTX.get("head_before", ""), head_stamp()
         if not (before and before == now):
-            print(f"nothing applied: the live line moved or cannot be read (before {before!r}, now {now!r}); the next cycle re-measures on the new head", flush=True)
+            say(f"nothing applied: the live line moved or cannot be read (before {before!r}, now {now!r}); the next cycle re-measures on the new head", flush=True)
             return 0
         out = Path("/tmp/live_dataset")
         shutil.rmtree(out, ignore_errors=True)
@@ -451,7 +471,7 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         save_checkpoint(target, model, _CTX.get("step", 0), extra=extra)
         print(f"applying to the live line: {len(spec)} blends, diff {final['mean_diff']:+.5f} (SE {final['se']:.5f}); previous version stays on Kaggle as the rollback", flush=True)
         slug = publish_dataset(out, "sham-merged-checkpoint", f"self-update: {donor_id} {spec} diff {final['mean_diff']:+.5f}")
-        print(f"live line updated: {slug}", flush=True)
+        say(f"live line updated: {slug}", flush=True)
         verify_or_rollback(model, wins, base, slug, _CTX["base_dir"], f"rollback of {donor_id} {spec}")
         Path("/tmp/live_update.json").write_text(json.dumps({"slug": slug, "head_before": before, "spec": spec, "result": final}, ensure_ascii=False, indent=1))
     return 0
@@ -481,7 +501,7 @@ def frozen_main(base, s_idx, cands, donor_id) -> int:
                 verdict = "BETTER" if r["mean_diff"] < -band else ("WORSE" if r["mean_diff"] > band else "no detectable change")
                 r.update({"layer": j + 1, "family": which, "alpha": a, "bonferroni_band": round(band, 5), "verdict": verdict})
                 res["tests"].append(r)
-                print(f"  layer {j + 1:2d} {which:4s} alpha {a:<5}: diff {r['mean_diff']:+.5f} (SE {r['se']:.5f}, sigma {r['sigma_diff']:.4f}, band {band:.5f}) -> {verdict}", flush=True)
+                say(f"  layer {j + 1:2d} {which:4s} alpha {a:<5}: diff {r['mean_diff']:+.5f} (SE {r['se']:.5f}, sigma {r['sigma_diff']:.4f}, band {band:.5f}) -> {verdict}", flush=True)
                 del m
     better = [t for t in res["tests"] if t["verdict"] == "BETTER"]
     print(f"FROZEN verdict: {len(better)} of {n_tests} tests BETTER than Sham 1 beyond the corrected band; {sum(1 for t in res['tests'] if t['verdict'] == 'WORSE')} WORSE", flush=True)
