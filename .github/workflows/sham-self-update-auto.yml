@@ -1,0 +1,34 @@
+name: "Sham self-update (automatic coordinator)"
+# Owner 2026-12-01: the self-update cycle must continue with nobody watching. Every 30 minutes one TICK moves one donor one stage (scan -> select -> confirm -> compose -> apply to the live line
+# only if BETTER on windows never used for selection -> sync the Studio). State lives on the branch sham-self-update-state. It only calls the GitHub REST API (dispatching
+# sham-transplant-trial and sham-modelscope) and prints no secret. Turn it off: disable this workflow. Rollback of an applied update = the previous version of the Kaggle dataset sham-merged-checkpoint.
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: sham-self-update-auto
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - name: Decisions are tested before every tick
+        run: |
+          python -m pip install -q pytest
+          cd ai-system/supervision && python -m pytest -q test_sham_self_update_auto.py
+      - name: One tick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python ai-system/supervision/sham_self_update_auto.py

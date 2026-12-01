@@ -2,9 +2,14 @@ name: "Sham transplant trial (read-only; take a free model apart, measure it aga
 # Owner 2026-11-29: bring the weights of a free model, take them apart (never add them as they are), repair, measure, merge into Sham 1, and skip a large part of the training. This is step one:
 # the body transplant (sham_transplant.run: weights taken apart and rebuilt for Sham's own tokenizer) of each donor, measured on the same fixed held-out text as Sham 1's current base.
 # Reads Sham 1's base from the Kaggle dataset sham-merged-checkpoint (790 MB). Publishes nothing, writes only to the runner's temp disk, prints no secret. Manual only.
+run-name: "Sham transplant trial ${{ inputs.tag }}"
 on:
   workflow_dispatch:
     inputs:
+      tag:
+        description: "free label shown in the run name (the automatic self-update coordinator finds its runs by it)"
+        required: false
+        default: ""
       donors:
         description: "space-separated Hugging Face donor ids (small, Llama-style: attention + SwiGLU + RMSNorm)"
         default: "HuggingFaceTB/SmolLM2-135M HuggingFaceTB/SmolLM2-360M Qwen/Qwen3-0.6B"
