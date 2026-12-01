@@ -396,6 +396,39 @@ def frozen_main(base, s_idx, cands, donor_id) -> int:
     return 0
 
 
+def line_candidates(base, name: str, s_idx: list):
+    """A donor from Sham's own family (owner 2026-12-01: treat the other training lines as donors). Same structure -> the source's layer parameters ARE in the head's coordinates, no alignment: the
+    candidate for (layer, family) is the head's layer with that family's parameters replaced by the source's. A layer whose names or shapes differ is reported and skipped (that line then needs the
+    decomposition route). -> ({"mlp": [layers], "attn": [layers]}, usable layer indices, the source's step)."""
+    from sham_inputs import fetch_dataset
+    from checkpoint import load_checkpoint
+    files = {"sham-chat-checkpoint": "final_chat.pt", "sham-multimodal-checkpoint": "final_multimodal.pt", "sham-merged-checkpoint": "final_merged.pt"}
+    d = Path(fetch_dataset(name))
+    f = (sorted(d.rglob(files[name])) if name in files else []) or sorted(d.rglob("final*.pt")) or sorted(d.rglob("*.pt"))
+    src, step, _ = load_checkpoint(f[0], map_location="cpu")
+    print(f"line {name}: {f[0].name}, step {step}, layers {len(src.layers)} (head {len(base.layers)}), d_model {src.cfg.d_model} (head {base.cfg.d_model})", flush=True)
+    cands = {"mlp": [], "attn": []}
+    usable = []
+    for j in s_idx:
+        if j >= len(src.layers):
+            print(f"  layer {j + 1}: the line has no such layer", flush=True)
+            continue
+        sp, bp = dict(src.layers[j].named_parameters()), dict(base.layers[j].named_parameters())
+        bad = [n for n in bp if n not in sp or tuple(sp[n].shape) != tuple(bp[n].shape)]
+        if bad:
+            print(f"  layer {j + 1}: different structure ({bad[:3]}...): needs the decomposition route", flush=True)
+            continue
+        usable.append(j)
+        for fam, pre in (("attn", "attention."), ("mlp", "mlp.")):
+            c = copy.deepcopy(base.layers[j])
+            with torch.no_grad():
+                for n, p_ in c.named_parameters():
+                    if n.startswith(pre):
+                        p_.copy_(sp[n])
+            cands[fam].append(c)
+    return cands, usable, step
+
+
 def graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id) -> int:
     """The function-preserving graft (see sham_graft.py): donor neurons as a feature dictionary, closed-form output weights fitted to the functional gradient, boosting rounds accepted only when the
     validation loss falls; the control is the same procedure with random features. Reports the held-out loss of Sham 1 before and after, for the donor and for the control."""
@@ -495,6 +528,16 @@ def main(argv: list[str]) -> int:
     cfg = base.cfg
     ls_end = max(SPAN, round(0.76 * cfg.n_layers) - 1)
     s_idx = list(range(ls_end - SPAN + 1, ls_end + 1))                             # Sham layers (0-based)
+    if os.environ.get("DONOR_DATASET"):                                              # a donor from Sham's own family: no Hugging Face model, no alignment
+        s_idx = [int(x) for x in os.environ["LAYERS"].split(",")] if os.environ.get("LAYERS") else list(range(cfg.n_layers))
+        cands, usable, _ = line_candidates(base, os.environ["DONOR_DATASET"], s_idx)
+        if not usable:
+            print("no layer of this line has the head's structure: use the decomposition route", flush=True)
+            return 0
+        s_idx = usable
+        if os.environ.get("COMPOSE"):
+            return compose_main(base, s_idx, cands, os.environ["DONOR_DATASET"])
+        return frozen_main(base, s_idx, cands, os.environ["DONOR_DATASET"])
     dm = AutoModelForCausalLM.from_pretrained(donor_id, dtype=torch.float32).train(False)
     dcfg = dm.config
     nl_d = dcfg.num_hidden_layers
