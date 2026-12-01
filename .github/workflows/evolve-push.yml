@@ -1,0 +1,46 @@
+name: Self-evolution kernels (Nova and Sham Pro, each its own kernel, own state, own lock)
+# Starts the Kaggle kernel that runs a model's OWN coordinator (nova_evolve.py / sham_pro_evolve.py) in a loop: donor / reading cycles, measured gate, automatic rollback, version registry.
+# Nothing is trained or promoted by this workflow itself; it only pushes the kernel. Config (seed weights, donors, corpus) comes from repository VARIABLES NOVA_EVOLVE_* / SHAM_PRO_EVOLVE_*; no secret is printed.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "nova | sham_pro"
+        required: true
+        default: nova
+  schedule:
+    - cron: "17 3 * * 1"      # weekly: a kernel that ended (8 h loop) is started again; a running one is left alone by Kaggle's own queue
+permissions:
+  contents: read
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [nova, sham_pro]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install --upgrade kaggle six
+      - name: Unit tests of the coordinator before it is pushed
+        if: ${{ github.event_name == 'schedule' || inputs.model == matrix.model }}
+        run: |
+          if [ "${{ matrix.model }}" = nova ]; then python -m unittest ai-system/modelscope-coder/tests/test_nova_evolve.py; else (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py); fi
+      - name: Push and start this model's kernel
+        if: ${{ github.event_name == 'schedule' || inputs.model == matrix.model }}
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          M: ${{ matrix.model }}
+          CFG_SEED: ${{ matrix.model == 'nova' && vars.NOVA_EVOLVE_SEED || vars.SHAM_PRO_EVOLVE_SEED }}
+          CFG_DONORS: ${{ matrix.model == 'nova' && vars.NOVA_EVOLVE_DONORS || vars.SHAM_PRO_EVOLVE_DONORS }}
+          CFG_CORPUS: ${{ matrix.model == 'nova' && vars.NOVA_EVOLVE_CORPUS || vars.SHAM_PRO_EVOLVE_CORPUS }}
+        run: |
+          if [ -z "$CFG_SEED" ] || [ -z "$CFG_CORPUS" ]; then echo "::warning::$M: the repository variables for seed weights / corpus are not set; nothing pushed"; exit 0; fi
+          mkdir -p /tmp/k && cp ai-system/kaggle-evolve/evolve_kernel.py /tmp/k/ && cp ai-system/kaggle-evolve/kernel-metadata.$M.json /tmp/k/kernel-metadata.json
+          # the kernel reads its config from the first lines of the script (Kaggle gives a script kernel no env): written here, never echoed
+          { echo "import os"; echo "os.environ.update(EVOLVE_MODEL='$M', EVOLVE_SEED='$CFG_SEED', EVOLVE_DONORS='$CFG_DONORS', EVOLVE_CORPUS='$CFG_CORPUS')"; cat /tmp/k/evolve_kernel.py; } > /tmp/k/k.py && mv /tmp/k/k.py /tmp/k/evolve_kernel.py
+          kaggle kernels push -p /tmp/k

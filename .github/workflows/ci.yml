@@ -79,6 +79,8 @@ jobs:
           python -m unittest ai-system/modelscope-coder/tests/test_nova_mesh_node.py -v        # Nova's own mesh node: recall with zero head calls, peer lessons re-vetted, nothing personal leaves
           python -m unittest ai-system/modelscope-coder/tests/test_nova_self_train.py -v       # Nova's own self-training decisions (full weights trained, compressed copy regenerated + checked, rollback)
           python -m unittest ai-system/modelscope-sham/test_sham_pro_self_train.py -v          # Sham Pro's own self-training decisions (T-LDM head gate, rollback)
+          python -m unittest ai-system/modelscope-coder/tests/test_nova_evolve.py -v          # Nova coordinator: one slot, version registry, automatic rollback
+          (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py -v)    # Sham Pro coordinator (its own copy)
           python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_role.py -v       # the reader Studio role (generate_tldm only, no chat): added 2026-11-25, never in CI until now
           python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_recovery.py -v  # a dead feature reader must not take the loaded head down
           python ai-system/modelscope-coder/tests/test_think_cap.py
