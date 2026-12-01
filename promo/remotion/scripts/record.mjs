@@ -2,7 +2,7 @@
 import { chromium, devices } from "playwright";
 import fs from "node:fs";
 import { splitInputValues } from "./input-values.mjs";
-const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1"] = process.argv.slice(2);
+const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1", action = ""] = process.argv.slice(2);
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
   viewport: { width: 540, height: 960 },
@@ -28,6 +28,16 @@ await wait(rec === "1" ? 7000 : 2500);
 await smooth(250, 15);
 const fieldSelector = "input:visible:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea:visible";
 const values = splitInputValues(input);
+const clickAction = async () => {
+  if (action) {
+    const btn = page.getByRole("button", { name: action, exact: true }).first();
+    if (!(await btn.count())) throw new Error("Required action button not found: " + action);
+    await btn.click({ timeout: 5000 });
+    return;
+  }
+  const btn = page.locator("main button:visible").first();
+  if (await btn.count()) await btn.click({ timeout: 3000 }).catch(() => {});
+};
 try {
   if (interact === "0") {
     // Project videos only scroll; the first button on those pages is usually "Connect Wallet".
@@ -42,16 +52,17 @@ try {
       await target.pressSequentially(values[index], { delay: 90 });
       await wait(400);
     }
-    if (fieldCount) {
+    if (fieldCount || action) {
       await wait(800);
-      const btn = page.locator("main button:visible").first();
-      if (await btn.count()) await btn.click({ timeout: 3000 }).catch(() => {});
+      await clickAction();
     }
   } else {
-    const btn = page.locator("main button:visible").first();
-    if (await btn.count()) await btn.click({ timeout: 3000 }).catch(() => {});
+    await clickAction();
   }
-} catch (e) { console.log("interaction skipped:", e.message); }
+} catch (e) {
+  if (action) throw e;
+  console.log("interaction skipped:", e.message);
+}
 await wait(2000);
 await smooth(700); await wait(1600); await smooth(500); await wait(1400);
 const v = page.video();
