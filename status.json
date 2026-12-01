@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-30 14:02 UTC",
+ "generated_at": "2026-12-01 05:56 UTC",
  "errors": [],
  "restarter": {
   "live": true,
@@ -8,15 +8,6 @@
  },
  "repairs": [],
  "kernels": [
-  {
-   "alias": "المرحلة الأولى 3",
-   "track": "text_stage1",
-   "status": "cancelAcknowledged",
-   "role": "duplicate",
-   "last_run": "2026-11-23",
-   "gpu": false,
-   "failure": ""
-  },
   {
    "alias": "المرحلة الأولى 2",
    "track": "text_stage1",
@@ -27,20 +18,11 @@
    "failure": ""
   },
   {
-   "alias": "المرحلة الأولى 5",
-   "track": "text_stage1",
-   "status": "error",
-   "role": "primary",
-   "last_run": "2026-11-29",
-   "gpu": false,
-   "failure": "(بلا رسالة فشل من Kaggle) الحالة الخام: <notebook> has status \"KernelWorkerStatus.ERROR\""
-  },
-  {
    "alias": "المرحلة الأولى 1",
    "track": "text_stage1",
-   "status": "error",
+   "status": "cancelAcknowledged",
    "role": "duplicate",
-   "last_run": "2026-11-22",
+   "last_run": "2026-11-23",
    "gpu": false,
    "failure": ""
   },
@@ -54,11 +36,29 @@
    "failure": ""
   },
   {
+   "alias": "المرحلة الأولى 5",
+   "track": "text_stage1",
+   "status": "running",
+   "role": "primary",
+   "last_run": "2026-11-30",
+   "gpu": false,
+   "failure": ""
+  },
+  {
+   "alias": "المرحلة الأولى 3",
+   "track": "text_stage1",
+   "status": "error",
+   "role": "duplicate",
+   "last_run": "2026-11-29",
+   "gpu": false,
+   "failure": ""
+  },
+  {
    "alias": "المرحلة الثالثة 1",
    "track": "chat_stage",
    "status": "running",
    "role": "primary",
-   "last_run": "2026-11-30",
+   "last_run": "2026-12-01",
    "gpu": false,
    "failure": ""
   },
@@ -76,16 +76,16 @@
    "track": "chat_image_in_one",
    "status": "running",
    "role": "primary",
-   "last_run": "2026-11-30",
+   "last_run": "2026-12-01",
    "gpu": false,
    "failure": ""
   },
   {
    "alias": "دفتر المسارين A وB 1",
    "track": "ab_in_one",
-   "status": "complete",
+   "status": "running",
    "role": "primary",
-   "last_run": "2026-11-30",
+   "last_run": "2026-12-01",
    "gpu": false,
    "failure": ""
   },
@@ -109,7 +109,7 @@
    "text_stage1": {
     "name": "المرحلة الأولى — تدريب النص الأساسي (GPU)",
     "ready": true,
-    "kernel_status": "error",
+    "kernel_status": "running",
     "progress": {},
     "dataset": "نتائج المرحلة الأولى 1"
    },
@@ -177,255 +177,315 @@
  "datasets": [
   {
    "name": "sham-keeper-state",
-   "size": "817",
-   "updated": "2026-11-30 12:34:34.880000",
-   "downloads": "990"
+   "size": "826",
+   "updated": "2026-12-01 05:56:12.697000",
+   "downloads": "998"
   },
   {
    "name": "sham-reports",
-   "size": "11329",
-   "updated": "2026-11-30 13:53:43.087000",
-   "downloads": "927"
+   "size": "10927",
+   "updated": "2026-11-30 23:16:08.260000",
+   "downloads": "930"
   },
   {
    "name": "sham-crawl-gh",
-   "size": "792171939",
-   "updated": "2026-11-30 01:17:45.883000",
-   "downloads": "1531"
-  },
-  {
-   "name": "sham-merged-checkpoint",
-   "size": "790875666",
-   "updated": "2026-11-30 07:05:48.297000",
-   "downloads": "7909"
+   "size": "792124131",
+   "updated": "2026-12-01 04:54:02.903000",
+   "downloads": "1535"
   },
   {
    "name": "sham-cpu-track-checkpoint-v2",
-   "size": "4242292308",
-   "updated": "2026-11-30 12:30:51.863000",
-   "downloads": "599"
+   "size": "4239687271",
+   "updated": "2026-11-30 23:16:01.287000",
+   "downloads": "601"
+  },
+  {
+   "name": "sham-merged-checkpoint",
+   "size": "790870098",
+   "updated": "2026-11-30 22:28:31.510000",
+   "downloads": "8063"
   },
   {
    "name": "sham-crawl-checkpoint",
-   "size": "794540078",
-   "updated": "2026-11-30 11:30:03.690000",
-   "downloads": "1310"
-  },
-  {
-   "name": "sham-crawl-gh-collect-corpus",
-   "size": "730625165",
-   "updated": "2026-11-30 13:53:39.063000",
-   "downloads": "1293"
+   "size": "794573115",
+   "updated": "2026-12-01 04:23:38.063000",
+   "downloads": "1315"
   },
   {
    "name": "sham-checkpoint",
    "size": "2424028220",
    "updated": "2026-11-28 12:16:07.220000",
-   "downloads": "936"
+   "downloads": "939"
+  },
+  {
+   "name": "sham-crawl-gh-collect-corpus",
+   "size": "755976983",
+   "updated": "2026-12-01 05:37:44.050000",
+   "downloads": "1298"
   },
   {
    "name": "sham-crawl-ms3",
    "size": "792160056",
    "updated": "2026-11-25 19:05:36.500000",
-   "downloads": "183"
-  },
-  {
-   "name": "sham-crawl-gh-corpus",
-   "size": "638294",
-   "updated": "2026-11-30 01:17:49.567000",
-   "downloads": "330"
-  },
-  {
-   "name": "sham-text-shards",
-   "size": "531143927",
-   "updated": "2026-11-30 10:19:33.483000",
-   "downloads": "2943"
+   "downloads": "186"
   },
   {
    "name": "sham-image-tokenizer-checkpoint",
    "size": "145722541",
    "updated": "2026-11-28 12:26:24.227000",
-   "downloads": "1019"
-  },
-  {
-   "name": "sham-chat-checkpoint",
-   "size": "581084182",
-   "updated": "2026-11-28 12:11:59.397000",
-   "downloads": "1226"
-  },
-  {
-   "name": "distill-teacher-records",
-   "size": "39623",
-   "updated": "2026-11-30 08:25:10.803000",
-   "downloads": "123"
-  },
-  {
-   "name": "sham-crawl-corpus",
-   "size": "523115",
-   "updated": "2026-11-28 03:50:07.003000",
-   "downloads": "333"
+   "downloads": "1028"
   },
   {
    "name": "sham-crawl-nb1",
    "size": "791934456",
    "updated": "2026-11-22 07:51:01.650000",
-   "downloads": "125"
+   "downloads": "128"
+  },
+  {
+   "name": "sham-chat-checkpoint",
+   "size": "581084182",
+   "updated": "2026-11-28 12:11:59.397000",
+   "downloads": "1229"
   },
   {
    "name": "sham-research-track-checkpoint-v2",
    "size": "4235480535",
    "updated": "2026-11-15 09:07:29.757000",
-   "downloads": "2195"
+   "downloads": "2196"
+  },
+  {
+   "name": "sham-crawl-gh-corpus",
+   "size": "638294",
+   "updated": "2026-11-30 01:17:49.567000",
+   "downloads": "334"
+  },
+  {
+   "name": "sham-text-shards",
+   "size": "529547186",
+   "updated": "2026-12-01 04:24:38.303000",
+   "downloads": "2950"
+  },
+  {
+   "name": "distill-teacher-records",
+   "size": "41257",
+   "updated": "2026-12-01 02:06:27.353000",
+   "downloads": "129"
+  },
+  {
+   "name": "sham-crawl-corpus",
+   "size": "462542",
+   "updated": "2026-11-30 19:03:26.643000",
+   "downloads": "337"
   },
   {
    "name": "sham-audio-tokenizer-checkpoint",
    "size": "35875133",
    "updated": "2026-11-07 19:00:09.823000",
-   "downloads": "989"
+   "downloads": "997"
+  },
+  {
+   "name": "sham-repair-remerge-checkpoint",
+   "size": "3845759411",
+   "updated": "2026-12-01 02:26:10.013000",
+   "downloads": "2930"
   },
   {
    "name": "sham-crawl-ms3-corpus",
    "size": "23812631",
    "updated": "2026-11-25 15:38:19.997000",
-   "downloads": "220"
-  },
-  {
-   "name": "sham-repair-remerge-checkpoint",
-   "size": "3845874892",
-   "updated": "2026-11-30 11:43:12.833000",
-   "downloads": "2917"
+   "downloads": "224"
   },
   {
    "name": "sham-crawl-ms2",
    "size": "792605661",
    "updated": "2026-11-13 15:40:22.860000",
-   "downloads": "192"
+   "downloads": "195"
   },
   {
    "name": "sham-multimodal-checkpoint",
    "size": "582049080",
    "updated": "2026-11-05 11:47:54.423000",
-   "downloads": "1233"
-  },
-  {
-   "name": "sham-chat-arabic-sft-checkpoint",
-   "size": "579332252",
-   "updated": "2026-11-30 06:12:03.673000",
-   "downloads": "499"
+   "downloads": "1236"
   },
   {
    "name": "sham-crawl-lightning-corpus",
    "size": "528314",
    "updated": "2026-10-15 19:31:52.083000",
-   "downloads": "326"
+   "downloads": "330"
   },
   {
    "name": "sham-crawl-ms2-corpus",
    "size": "723815",
    "updated": "2026-11-13 12:20:02.433000",
-   "downloads": "230"
+   "downloads": "234"
+  },
+  {
+   "name": "sham-chat-arabic-sft-checkpoint",
+   "size": "579164224",
+   "updated": "2026-12-01 00:55:07.070000",
+   "downloads": "501"
   },
   {
    "name": "sham-crawl-nb1-corpus",
    "size": "6863812",
    "updated": "2026-11-22 04:12:34.820000",
-   "downloads": "147"
+   "downloads": "151"
   },
   {
    "name": "sham-media-refined",
    "size": "35091277",
    "updated": "2026-11-11 15:30:58.847000",
-   "downloads": "218"
+   "downloads": "220"
   },
   {
    "name": "sham-audio-tokenizer-adult-synth",
    "size": "34872718",
    "updated": "2026-09-24 00:46:59.817000",
-   "downloads": "481"
+   "downloads": "484"
   },
   {
    "name": "sham-image-tokenizer-v2-checkpoint",
    "size": "144015040",
    "updated": "2026-10-15 01:25:48.813000",
-   "downloads": "721"
+   "downloads": "725"
   },
   {
    "name": "sham-crawl-agent",
    "size": "1370230289",
    "updated": "2026-10-01 15:31:00.620000",
-   "downloads": "371"
+   "downloads": "376"
   },
   {
    "name": "sham-audio-tokenizer-adult-synth-v2",
    "size": "34872673",
    "updated": "2026-09-21 16:13:15.337000",
-   "downloads": "457"
+   "downloads": "460"
   },
   {
    "name": "sham-crawl-lightning",
    "size": "791545617",
    "updated": "2026-10-15 19:31:48.873000",
-   "downloads": "458"
+   "downloads": "461"
   },
   {
    "name": "sham-audio-tokenizer-v2-checkpoint",
    "size": "34972869",
    "updated": "2026-10-15 01:47:34.043000",
-   "downloads": "480"
+   "downloads": "483"
   },
   {
    "name": "sham-crawl-xlive",
    "size": "1373973598",
    "updated": "2026-10-03 02:42:30.113000",
-   "downloads": "371"
+   "downloads": "374"
   },
   {
    "name": "sham-grown-checkpoint",
    "size": "718122048",
    "updated": "2026-10-11 05:31:45.687000",
-   "downloads": "523"
+   "downloads": "526"
   },
   {
    "name": "sham-video-frames-audio-tokenizers",
    "size": "178421614",
    "updated": "2026-09-23 12:22:00.930000",
-   "downloads": "467"
+   "downloads": "470"
   },
   {
    "name": "sham-crawl-agent-corpus",
    "size": "65727",
    "updated": "2026-10-01 00:35:55.173000",
-   "downloads": "334"
+   "downloads": "338"
   },
   {
    "name": "sham-curated-ar-books",
    "size": "176853496",
    "updated": "2026-11-12 02:57:47.377000",
-   "downloads": "182"
+   "downloads": "184"
   },
   {
    "name": "sham-media-image-202610111111",
    "size": "0",
    "updated": "2026-10-11 11:17:09.350000",
-   "downloads": "9757"
+   "downloads": "9837"
   },
   {
    "name": "sham-media-audio-202610111018",
    "size": "1060576070",
    "updated": "2026-10-11 10:21:33.570000",
-   "downloads": "951"
+   "downloads": "955"
   },
   {
    "name": "sham-crawl-xlive-corpus",
    "size": "251624",
    "updated": "2026-10-03 02:42:33.993000",
-   "downloads": "327"
+   "downloads": "331"
+  },
+  {
+   "name": "sham-media-audio-202610110813",
+   "size": "404805261",
+   "updated": "2026-10-11 08:15:10.117000",
+   "downloads": "56"
+  },
+  {
+   "name": "sham-media-audio-202610110732",
+   "size": "378321201",
+   "updated": "2026-10-11 07:33:53.950000",
+   "downloads": "66"
+  },
+  {
+   "name": "sham-media-image-202610111034",
+   "size": "128313062",
+   "updated": "2026-10-11 10:37:31.223000",
+   "downloads": "41"
+  },
+  {
+   "name": "sham-publish-probe-kernel",
+   "size": "203",
+   "updated": "2026-11-28 12:26:42.290000",
+   "downloads": "9"
+  },
+  {
+   "name": "sham-media-audio-202610110940",
+   "size": "393669296",
+   "updated": "2026-10-11 09:41:32.233000",
+   "downloads": "62"
+  },
+  {
+   "name": "sham-video-corpus",
+   "size": "26332462",
+   "updated": "2026-11-08 09:57:13.350000",
+   "downloads": "407"
+  },
+  {
+   "name": "sham-cpu-track-checkpoint",
+   "size": "175",
+   "updated": "2026-09-20 11:58:06.133000",
+   "downloads": "160"
   },
   {
    "name": "sham-runtime-creds",
    "size": "493",
    "updated": "2026-10-16 17:45:19.743000",
    "downloads": "14"
+  },
+  {
+   "name": "sham-media-audio-202610110610",
+   "size": "377640881",
+   "updated": "2026-10-11 06:11:29.953000",
+   "downloads": "60"
+  },
+  {
+   "name": "sham-media-image-202610111052",
+   "size": "128920140",
+   "updated": "2026-10-11 10:56:06.557000",
+   "downloads": "74"
+  },
+  {
+   "name": "sham-media-image-202610110631",
+   "size": "134794961",
+   "updated": "2026-10-11 06:50:54.603000",
+   "downloads": "43"
   },
   {
    "name": "sham-media-audio-202610110958",
@@ -437,12 +497,6 @@
    "name": "sham-media-audio-202610110752",
    "size": "398679047",
    "updated": "2026-10-11 07:54:22.840000",
-   "downloads": "56"
-  },
-  {
-   "name": "sham-media-audio-202610110813",
-   "size": "404805261",
-   "updated": "2026-10-11 08:15:10.117000",
    "downloads": "56"
   },
   {
@@ -470,12 +524,6 @@
    "downloads": "37"
   },
   {
-   "name": "sham-media-audio-202610110732",
-   "size": "378321201",
-   "updated": "2026-10-11 07:33:53.950000",
-   "downloads": "64"
-  },
-  {
    "name": "sham-media-image-202610110921",
    "size": "136080898",
    "updated": "2026-10-11 09:40:05.960000",
@@ -485,13 +533,7 @@
    "name": "sham-media-audio-202610110711",
    "size": "379620779",
    "updated": "2026-10-11 07:12:53.573000",
-   "downloads": "58"
-  },
-  {
-   "name": "sham-media-image-202610111034",
-   "size": "128313062",
-   "updated": "2026-10-11 10:37:31.223000",
-   "downloads": "41"
+   "downloads": "59"
   },
   {
    "name": "sham-media-image-202610111106",
@@ -500,34 +542,16 @@
    "downloads": "757"
   },
   {
-   "name": "sham-publish-probe-kernel",
-   "size": "203",
-   "updated": "2026-11-28 12:26:42.290000",
-   "downloads": "7"
-  },
-  {
    "name": "sham-media-audio-202610111031",
    "size": "0",
    "updated": "2026-10-11 10:34:28.790000",
    "downloads": "1960"
   },
   {
-   "name": "sham-media-audio-202610110940",
-   "size": "393669296",
-   "updated": "2026-10-11 09:41:32.233000",
-   "downloads": "62"
-  },
-  {
-   "name": "sham-video-corpus",
-   "size": "26332462",
-   "updated": "2026-11-08 09:57:13.350000",
-   "downloads": "407"
-  },
-  {
    "name": "sham-media-audio-202610110919",
    "size": "394928871",
    "updated": "2026-10-11 09:21:16.737000",
-   "downloads": "57"
+   "downloads": "58"
   },
   {
    "name": "sham-media-audio-202610110604",
@@ -540,12 +564,6 @@
    "size": "379823987",
    "updated": "2026-10-11 06:52:13.243000",
    "downloads": "63"
-  },
-  {
-   "name": "sham-cpu-track-checkpoint",
-   "size": "175",
-   "updated": "2026-09-20 11:58:06.133000",
-   "downloads": "160"
   },
   {
    "name": "sham-media-image-202610111021",
@@ -566,16 +584,16 @@
    "downloads": "39"
   },
   {
-   "name": "sham-media-image-202610111154",
-   "size": "0",
-   "updated": "2026-10-11 12:01:41.567000",
-   "downloads": "740"
-  },
-  {
    "name": "sham-media-image-202610111117",
    "size": "128929395",
    "updated": "2026-10-11 11:23:54.483000",
    "downloads": "39"
+  },
+  {
+   "name": "sham-media-image-202610111154",
+   "size": "0",
+   "updated": "2026-10-11 12:01:41.567000",
+   "downloads": "740"
   },
   {
    "name": "sham-media-image-202610110602",
@@ -612,12 +630,6 @@
    "size": "129393589",
    "updated": "2026-10-11 12:15:24.800000",
    "downloads": "75"
-  },
-  {
-   "name": "sham-media-audio-202610110610",
-   "size": "377640881",
-   "updated": "2026-10-11 06:11:29.953000",
-   "downloads": "60"
   },
   {
    "name": "sham-media-image-202610110605",
@@ -674,16 +686,16 @@
    "downloads": "61"
   },
   {
+   "name": "sham-media-image-202610111048",
+   "size": "128940003",
+   "updated": "2026-10-11 10:52:33.297000",
+   "downloads": "43"
+  },
+  {
    "name": "sham-media-image-202610110652",
    "size": "133484773",
    "updated": "2026-10-11 07:11:34.127000",
    "downloads": "38"
-  },
-  {
-   "name": "sham-media-image-202610111048",
-   "size": "128940003",
-   "updated": "2026-10-11 10:52:33.297000",
-   "downloads": "42"
   },
   {
    "name": "sham-media-image-202610110712",
@@ -698,36 +710,6 @@
    "downloads": "76"
   },
   {
-   "name": "sham-media-image-202610111527",
-   "size": "129560681",
-   "updated": "2026-10-11 15:36:25.410000",
-   "downloads": "72"
-  },
-  {
-   "name": "sham-media-image-202610111142",
-   "size": "128936589",
-   "updated": "2026-10-11 11:47:55.963000",
-   "downloads": "76"
-  },
-  {
-   "name": "sham-media-image-202610111123",
-   "size": "0",
-   "updated": "2026-10-11 11:30:14.560000",
-   "downloads": "740"
-  },
-  {
-   "name": "sham-media-image-202610111044",
-   "size": "129023022",
-   "updated": "2026-10-11 10:48:38.517000",
-   "downloads": "33"
-  },
-  {
-   "name": "sham-media-image-202610110631",
-   "size": "134794961",
-   "updated": "2026-10-11 06:50:54.603000",
-   "downloads": "43"
-  },
-  {
    "name": "nova-small-checkpoint",
    "size": "2444237366",
    "updated": "2026-09-19 09:08:27.937000",
@@ -738,6 +720,12 @@
    "size": "0",
    "updated": "2026-10-11 15:47:24.017000",
    "downloads": "720"
+  },
+  {
+   "name": "sham-media-image-202610111527",
+   "size": "129560681",
+   "updated": "2026-10-11 15:36:25.410000",
+   "downloads": "72"
   },
   {
    "name": "sham-media-image-202610111453",
@@ -752,22 +740,34 @@
    "downloads": "52"
   },
   {
+   "name": "sham-media-image-202610111142",
+   "size": "128936589",
+   "updated": "2026-10-11 11:47:55.963000",
+   "downloads": "76"
+  },
+  {
+   "name": "sham-media-image-202610111123",
+   "size": "0",
+   "updated": "2026-10-11 11:30:14.560000",
+   "downloads": "740"
+  },
+  {
    "name": "sham-media-image-202610111100",
    "size": "129039677",
    "updated": "2026-10-11 11:05:58.793000",
    "downloads": "34"
   },
   {
-   "name": "sham-media-image-202610111052",
-   "size": "128920140",
-   "updated": "2026-10-11 10:56:06.557000",
-   "downloads": "74"
+   "name": "sham-media-image-202610111044",
+   "size": "129023022",
+   "updated": "2026-10-11 10:48:38.517000",
+   "downloads": "33"
   },
   {
    "name": "sham-media-image-202610110941",
    "size": "136392138",
    "updated": "2026-10-11 09:58:50.867000",
-   "downloads": "33"
+   "downloads": "34"
   },
   {
    "name": "sham-media-image-202610110900",
@@ -828,6 +828,12 @@
    "size": "0",
    "updated": "2026-10-11 06:10:17.233000",
    "downloads": "800"
+  },
+  {
+   "name": "sham1-donor-candidate",
+   "size": "611708529",
+   "updated": "2026-12-01 05:32:52.377000",
+   "downloads": "0"
   }
  ],
  "dataset_diag": {
@@ -934,6 +940,115 @@
    ],
    "documented": false
   },
+  "sham-media-audio-202610110813": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "audio": 200
+   },
+   "sample": [
+    "audio/000000.wav",
+    "audio/000001.wav",
+    "audio/000002.wav",
+    "audio/000003.wav"
+   ],
+   "documented": false
+  },
+  "sham-media-audio-202610110732": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "audio": 200
+   },
+   "sample": [
+    "audio/000000.wav",
+    "audio/000001.wav",
+    "audio/000002.wav",
+    "audio/000003.wav"
+   ],
+   "documented": false
+  },
+  "sham-media-image-202610111034": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "image": 200
+   },
+   "sample": [
+    "images/000000.jpg",
+    "images/000001.jpg",
+    "images/000002.jpg",
+    "images/000003.jpg"
+   ],
+   "documented": false
+  },
+  "sham-publish-probe-kernel": {
+   "status": "",
+   "files": 1,
+   "kinds": {
+    "text": 1
+   },
+   "sample": [
+    "probe.txt"
+   ],
+   "documented": false
+  },
+  "sham-media-audio-202610110940": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "audio": 200
+   },
+   "sample": [
+    "audio/000000.wav",
+    "audio/000001.wav",
+    "audio/000002.wav",
+    "audio/000003.wav"
+   ],
+   "documented": false
+  },
+  "sham-media-audio-202610110610": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "audio": 200
+   },
+   "sample": [
+    "audio/000000.wav",
+    "audio/000001.wav",
+    "audio/000002.wav",
+    "audio/000003.wav"
+   ],
+   "documented": false
+  },
+  "sham-media-image-202610111052": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "image": 200
+   },
+   "sample": [
+    "images/000000.jpg",
+    "images/000001.jpg",
+    "images/000002.jpg",
+    "images/000003.jpg"
+   ],
+   "documented": false
+  },
+  "sham-media-image-202610110631": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "image": 200
+   },
+   "sample": [
+    "images/000000.jpg",
+    "images/000001.jpg",
+    "images/000002.jpg",
+    "images/000003.jpg"
+   ],
+   "documented": false
+  },
   "sham-media-audio-202610110958": {
    "status": "ready",
    "files": 200,
@@ -949,20 +1064,6 @@
    "documented": false
   },
   "sham-media-audio-202610110752": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "audio": 200
-   },
-   "sample": [
-    "audio/000000.wav",
-    "audio/000001.wav",
-    "audio/000002.wav",
-    "audio/000003.wav"
-   ],
-   "documented": false
-  },
-  "sham-media-audio-202610110813": {
    "status": "",
    "files": 200,
    "kinds": {
@@ -1032,20 +1133,6 @@
    ],
    "documented": false
   },
-  "sham-media-audio-202610110732": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "audio": 200
-   },
-   "sample": [
-    "audio/000000.wav",
-    "audio/000001.wav",
-    "audio/000002.wav",
-    "audio/000003.wav"
-   ],
-   "documented": false
-  },
   "sham-media-image-202610110921": {
    "status": "",
    "files": 200,
@@ -1074,20 +1161,6 @@
    ],
    "documented": false
   },
-  "sham-media-image-202610111034": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "image": 200
-   },
-   "sample": [
-    "images/000000.jpg",
-    "images/000001.jpg",
-    "images/000002.jpg",
-    "images/000003.jpg"
-   ],
-   "documented": false
-  },
   "sham-media-image-202610111106": {
    "status": "ready",
    "files": 200,
@@ -1102,33 +1175,8 @@
    ],
    "documented": false
   },
-  "sham-publish-probe-kernel": {
-   "status": "",
-   "files": 1,
-   "kinds": {
-    "text": 1
-   },
-   "sample": [
-    "probe.txt"
-   ],
-   "documented": false
-  },
   "sham-media-audio-202610111031": {
    "status": "ready",
-   "files": 200,
-   "kinds": {
-    "audio": 200
-   },
-   "sample": [
-    "audio/000000.wav",
-    "audio/000001.wav",
-    "audio/000002.wav",
-    "audio/000003.wav"
-   ],
-   "documented": false
-  },
-  "sham-media-audio-202610110940": {
-   "status": "",
    "files": 200,
    "kinds": {
     "audio": 200
@@ -1225,8 +1273,8 @@
    ],
    "documented": false
   },
-  "sham-media-image-202610111154": {
-   "status": "ready",
+  "sham-media-image-202610111117": {
+   "status": "",
    "files": 200,
    "kinds": {
     "image": 200
@@ -1239,8 +1287,8 @@
    ],
    "documented": false
   },
-  "sham-media-image-202610111117": {
-   "status": "",
+  "sham-media-image-202610111154": {
+   "status": "ready",
    "files": 200,
    "kinds": {
     "image": 200
@@ -1334,20 +1382,6 @@
     "images/000001.jpg",
     "images/000002.jpg",
     "images/000003.jpg"
-   ],
-   "documented": false
-  },
-  "sham-media-audio-202610110610": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "audio": 200
-   },
-   "sample": [
-    "audio/000000.wav",
-    "audio/000001.wav",
-    "audio/000002.wav",
-    "audio/000003.wav"
    ],
    "documented": false
   },
@@ -1477,7 +1511,7 @@
    ],
    "documented": false
   },
-  "sham-media-image-202610110652": {
+  "sham-media-image-202610111048": {
    "status": "",
    "files": 200,
    "kinds": {
@@ -1491,7 +1525,7 @@
    ],
    "documented": false
   },
-  "sham-media-image-202610111048": {
+  "sham-media-image-202610110652": {
    "status": "",
    "files": 200,
    "kinds": {
@@ -1533,7 +1567,49 @@
    ],
    "documented": false
   },
+  "sham-media-image-202610111536": {
+   "status": "ready",
+   "files": 200,
+   "kinds": {
+    "image": 200
+   },
+   "sample": [
+    "images/000000.jpg",
+    "images/000001.jpg",
+    "images/000002.jpg",
+    "images/000003.jpg"
+   ],
+   "documented": false
+  },
   "sham-media-image-202610111527": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "image": 200
+   },
+   "sample": [
+    "images/000000.jpg",
+    "images/000001.jpg",
+    "images/000002.jpg",
+    "images/000003.jpg"
+   ],
+   "documented": false
+  },
+  "sham-media-image-202610111453": {
+   "status": "",
+   "files": 200,
+   "kinds": {
+    "image": 200
+   },
+   "sample": [
+    "images/000000.jpg",
+    "images/000001.jpg",
+    "images/000002.jpg",
+    "images/000003.jpg"
+   ],
+   "documented": false
+  },
+  "sham-media-image-202610111446": {
    "status": "",
    "files": 200,
    "kinds": {
@@ -1575,76 +1651,6 @@
    ],
    "documented": false
   },
-  "sham-media-image-202610111044": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "image": 200
-   },
-   "sample": [
-    "images/000000.jpg",
-    "images/000001.jpg",
-    "images/000002.jpg",
-    "images/000003.jpg"
-   ],
-   "documented": false
-  },
-  "sham-media-image-202610110631": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "image": 200
-   },
-   "sample": [
-    "images/000000.jpg",
-    "images/000001.jpg",
-    "images/000002.jpg",
-    "images/000003.jpg"
-   ],
-   "documented": false
-  },
-  "sham-media-image-202610111536": {
-   "status": "ready",
-   "files": 200,
-   "kinds": {
-    "image": 200
-   },
-   "sample": [
-    "images/000000.jpg",
-    "images/000001.jpg",
-    "images/000002.jpg",
-    "images/000003.jpg"
-   ],
-   "documented": false
-  },
-  "sham-media-image-202610111453": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "image": 200
-   },
-   "sample": [
-    "images/000000.jpg",
-    "images/000001.jpg",
-    "images/000002.jpg",
-    "images/000003.jpg"
-   ],
-   "documented": false
-  },
-  "sham-media-image-202610111446": {
-   "status": "",
-   "files": 200,
-   "kinds": {
-    "image": 200
-   },
-   "sample": [
-    "images/000000.jpg",
-    "images/000001.jpg",
-    "images/000002.jpg",
-    "images/000003.jpg"
-   ],
-   "documented": false
-  },
   "sham-media-image-202610111100": {
    "status": "",
    "files": 200,
@@ -1659,7 +1665,7 @@
    ],
    "documented": false
   },
-  "sham-media-image-202610111052": {
+  "sham-media-image-202610111044": {
    "status": "",
    "files": 200,
    "kinds": {
@@ -1815,234 +1821,276 @@
   }
  },
  "workflows": {
+  "Sham CI (contract + self-tests, read-only)": [
+   {
+    "id": 46586573847,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46586573847",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-12-01T05:55",
+    "minutes": null,
+    "event": "pull_request"
+   },
+   {
+    "id": 46578682187,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46578682187",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-12-01T04:50",
+    "minutes": null,
+    "event": "pull_request"
+   },
+   {
+    "id": 46567673849,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46567673849",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-12-01T03:19",
+    "minutes": null,
+    "event": "pull_request"
+   },
+   {
+    "id": 46566363233,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46566363233",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-12-01T03:08",
+    "minutes": null,
+    "event": "pull_request"
+   }
+  ],
   "Sham Status (supervision snapshot)": [
    {
-    "id": 46434398911,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46434398911",
+    "id": 46586523551,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46586523551",
     "status": "in_progress",
     "conclusion": null,
-    "started": "2026-11-30T14:01",
+    "started": "2026-12-01T05:55",
     "minutes": null,
     "event": "schedule"
    }
   ],
-  "Sham CI (contract + self-tests, read-only)": [
+  "Sham Restarter (keeps the Kaggle notebooks in a continuous cycle)": [
    {
-    "id": 46433767203,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46433767203",
+    "id": 46586069521,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46586069521",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T13:57",
+    "started": "2026-12-01T05:51",
     "minutes": null,
-    "event": "pull_request"
+    "event": "workflow_dispatch"
    },
    {
-    "id": 46425796049,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46425796049",
+    "id": 46561047290,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46561047290",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T13:10",
+    "started": "2026-12-01T02:26",
     "minutes": null,
-    "event": "pull_request"
+    "event": "workflow_dispatch"
    },
    {
-    "id": 46423936121,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46423936121",
+    "id": 46549120601,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46549120601",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T12:59",
+    "started": "2026-12-01T00:55",
     "minutes": null,
-    "event": "pull_request"
+    "event": "workflow_dispatch"
    },
    {
-    "id": 46423856825,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46423856825",
+    "id": 46537366754,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46537366754",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T12:59",
-    "minutes": null,
-    "event": "pull_request"
-   }
-  ],
-  "Sham Pro T-LDM call check (read-only)": [
-   {
-    "id": 46433483004,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46433483004",
-    "status": "completed",
-    "conclusion": "success",
-    "started": "2026-11-30T13:56",
+    "started": "2026-11-30T23:31",
     "minutes": null,
     "event": "workflow_dispatch"
    }
   ],
-  "Sham v2 live capability smoke test": [
+  "Sham transplant trial (read-only; take a free model apart, measure it against Sham 1)": [
    {
-    "id": 46433351593,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46433351593",
-    "status": "completed",
-    "conclusion": "skipped",
-    "started": "2026-11-30T13:55",
+    "id": 46582099824,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46582099824",
+    "status": "in_progress",
+    "conclusion": null,
+    "started": "2026-12-01T05:19",
     "minutes": null,
-    "event": "workflow_run"
+    "event": "workflow_dispatch"
    },
    {
-    "id": 46424900590,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46424900590",
-    "status": "completed",
-    "conclusion": "skipped",
-    "started": "2026-11-30T13:05",
-    "minutes": null,
-    "event": "workflow_run"
-   },
-   {
-    "id": 46422155611,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46422155611",
-    "status": "completed",
-    "conclusion": "skipped",
-    "started": "2026-11-30T12:48",
-    "minutes": null,
-    "event": "workflow_run"
-   }
-  ],
-  "Sham v2 mirror to the international site (model + T-LDM head, cn -> ai)": [
-   {
-    "id": 46429215600,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46429215600",
+    "id": 46580307718,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46580307718",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T13:31",
+    "started": "2026-12-01T05:04",
+    "minutes": null,
+    "event": "workflow_dispatch"
+   },
+   {
+    "id": 46573464121,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46573464121",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-12-01T04:07",
+    "minutes": null,
+    "event": "workflow_dispatch"
+   },
+   {
+    "id": 46573460447,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46573460447",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-12-01T04:07",
     "minutes": null,
     "event": "workflow_dispatch"
    }
   ],
   "Sham Pro live repeat probe (read-only)": [
    {
-    "id": 46425796113,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46425796113",
+    "id": 46567673892,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46567673892",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T13:10",
+    "started": "2026-12-01T03:19",
+    "minutes": null,
+    "event": "pull_request"
+   },
+   {
+    "id": 46537161581,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46537161581",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-11-30T23:30",
+    "minutes": null,
+    "event": "pull_request"
+   },
+   {
+    "id": 46515981171,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46515981171",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-11-30T21:22",
     "minutes": null,
     "event": "pull_request"
    }
   ],
   "Sham v2 host image: build check (CPU container for a second free host; no push, no secrets)": [
    {
-    "id": 46425795993,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46425795993",
+    "id": 46567673847,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46567673847",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T13:10",
+    "started": "2026-12-01T03:19",
     "minutes": null,
     "event": "pull_request"
    },
    {
-    "id": 46416501727,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46416501727",
+    "id": 46537161950,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46537161950",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T12:13",
+    "started": "2026-11-30T23:30",
     "minutes": null,
     "event": "pull_request"
    },
    {
-    "id": 46415776504,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46415776504",
+    "id": 46515980832,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46515980832",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T12:08",
+    "started": "2026-11-30T21:22",
     "minutes": null,
     "event": "pull_request"
    }
   ],
-  "Sham Restarter (keeps the Kaggle notebooks in a continuous cycle)": [
+  "Sham Token Shards (free CPU runner)": [
    {
-    "id": 46419901591,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46419901591",
+    "id": 46567050097,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46567050097",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-30T12:34",
+    "started": "2026-12-01T03:14",
     "minutes": null,
-    "event": "workflow_dispatch"
+    "event": "schedule"
    }
   ],
   "Sham Collector (free CPU runner)": [
    {
-    "id": 46383768131,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46383768131",
-    "status": "completed",
-    "conclusion": "success",
-    "started": "2026-11-30T08:40",
+    "id": 46561891602,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46561891602",
+    "status": "in_progress",
+    "conclusion": null,
+    "started": "2026-12-01T02:32",
     "minutes": null,
     "event": "schedule"
-   },
+   }
+  ],
+  "Sham v2 mirror to the international site (model + T-LDM head, cn -> ai)": [
    {
-    "id": 46307857859,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46307857859",
+    "id": 46561569242,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46561569242",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-29T20:40",
+    "started": "2026-12-01T02:30",
     "minutes": null,
     "event": "schedule"
-   },
+   }
+  ],
+  "Sham distillation network (teachers -> verified records -> the Kaggle pool every trainer reads)": [
    {
-    "id": 46183792474,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46183792474",
-    "status": "completed",
-    "conclusion": "cancelled",
-    "started": "2026-11-28T19:56",
-    "minutes": null,
-    "event": "schedule"
-   },
-   {
-    "id": 46122274139,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46122274139",
+    "id": 46558407400,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46558407400",
     "status": "completed",
     "conclusion": "success",
-    "started": "2026-11-28T07:40",
+    "started": "2026-12-01T02:05",
     "minutes": null,
     "event": "schedule"
    }
   ],
   "Sham CPU Trainer (free CPU runner, slow and continuous)": [
    {
-    "id": 46375260684,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46375260684",
-    "status": "completed",
-    "conclusion": "failure",
-    "started": "2026-11-30T07:38",
-    "minutes": null,
-    "event": "schedule"
-   },
-   {
-    "id": 46305678640,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46305678640",
-    "status": "completed",
-    "conclusion": "success",
-    "started": "2026-11-29T20:17",
-    "minutes": null,
-    "event": "schedule"
-   },
-   {
-    "id": 46183563039,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46183563039",
-    "status": "completed",
-    "conclusion": "cancelled",
-    "started": "2026-11-28T19:54",
-    "minutes": null,
-    "event": "schedule"
-   },
-   {
-    "id": 46121701889,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46121701889",
-    "status": "completed",
-    "conclusion": "success",
-    "started": "2026-11-28T07:32",
+    "id": 46555107409,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46555107409",
+    "status": "in_progress",
+    "conclusion": null,
+    "started": "2026-12-01T01:39",
     "minutes": null,
     "event": "schedule"
    }
   ],
+  "Sham v2 stage queue (the four focused notebooks, one after another)": [
+   {
+    "id": 46535612256,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46535612256",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-11-30T23:19",
+    "minutes": null,
+    "event": "schedule"
+   }
+  ],
+  "Sham frozen held-out metric (build once / measure sigma_diff)": [
+   {
+    "id": 46516458004,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46516458004",
+    "status": "completed",
+    "conclusion": "success",
+    "started": "2026-11-30T21:24",
+    "minutes": null,
+    "event": "workflow_dispatch"
+   }
+  ],
   "Sham Merge + Repair + Eval (free CPU runner)": [
+   {
+    "id": 46473710316,
+    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46473710316",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "started": "2026-11-30T17:28",
+    "minutes": null,
+    "event": "schedule"
+   },
    {
     "id": 46353855419,
     "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46353855419",
@@ -2069,27 +2117,16 @@
     "started": "2026-11-28T14:34",
     "minutes": null,
     "event": "schedule"
-   },
-   {
-    "id": 46089321826,
-    "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46089321826",
-    "status": "completed",
-    "conclusion": "success",
-    "started": "2026-11-28T00:42",
-    "minutes": null,
-    "event": "schedule"
    }
   ]
  },
- "failures": [
-  {
-   "workflow": "Sham CPU Trainer (free CPU runner, slow and continuous)",
-   "started": "2026-11-30T07:38",
-   "url": "https://github.com/jonsnow-org/Ttbik/actions/runs/46375260684",
-   "failed_steps": []
-  }
- ],
+ "failures": [],
  "reports": [
+  {
+   "time": "2026-11-30 23:16 UTC",
+   "source": "🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)",
+   "text": "🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)\nخطوات تدريب حقيقية هذه الجلسة: 256 (الخطوة النهائية: 96,783)\nمتوسط الخسارة أول 10 خطوات: 4.4031\nمتوسط الخسارة آخر 10 خطوات: 3.5812\n(كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)\n📏 على نص لم يُدرَّب عليه: قبل 2.067 → بعد 1.642 (-0.425)\n🛡 الحارس: نهاية الجلسة كانت أسوأ على النص غير المرئي (1.650) فاستُعيدت أفضل أوزان وُجدت (بعد 400 دفعة، 1.642) ولم تُنشر الأوزان الأسوأ.\nخسارة التدريب في آخر 50 خطوة: 3.699\nنُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2"
+  },
   {
    "time": "2026-11-30 13:53 UTC",
    "source": "🕸 الزاحف العام (GitHub): 80,787 وثيقة، 103.6 مليون حرف في 5.2 ساعة | crossref:51747 hacker",
@@ -2134,16 +2171,10 @@
    "time": "2026-11-28 17:07 UTC",
    "source": "🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)",
    "text": "🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)\nخطوات تدريب حقيقية هذه الجلسة: 230 (الخطوة النهائية: 95,959)\nمتوسط الخسارة أول 10 خطوات: 4.1696\nمتوسط الخسارة آخر 10 خطوات: 4.1901\n(كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)\n📏 على نص لم يُدرَّب عليه: قبل 3.024 → بعد 2.963 (-0.061)\n🛡 الحارس: نهاية الجلسة كانت أسوأ على النص غير المرئي (3.054) فاستُعيدت أفضل أوزان وُجدت (بعد 100 دفعة، 2.963) ولم تُنشر الأوزان الأسوأ.\nخسارة التدريب في آخر 50 خطوة: 4.055\nنُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2"
-  },
-  {
-   "time": "2026-11-28 12:52 UTC",
-   "source": "🕸 الزاحف العام (GitHub): 81,575 وثيقة، 104.0 مليون حرف في 5.2 ساعة | crossref:52572 hacker",
-   "text": "🕸 الزاحف العام (GitHub): 81,575 وثيقة، 104.0 مليون حرف في 5.2 ساعة | crossref:52572 hackernews:27844 github:418 ia_books:370 arxiv:335 verified_tests:17 stackexchange:15 europepmc:4 | نُشر إلى jonsnowjonsnow/sham-crawl-gh-collect-corpus"
   }
  ],
  "alerts": [
-  "❌ دفتر أساسي فشل: المرحلة الأولى 5 (text_stage1) — (بلا رسالة فشل من Kaggle) الحالة الخام: <notebook> has status \"KernelWorkerStatus.ERROR\"",
   "⚠ sham-multimodal-checkpoint لم تُحدَّث منذ 25 أيام (يكتبها: المرحلة الثانية: إضافة الصورة والصوت)",
-  "⚠ sham-audio-tokenizer-checkpoint لم تُحدَّث منذ 22 أيام (يكتبها: مسار ترميز الصوت)"
+  "⚠ sham-audio-tokenizer-checkpoint لم تُحدَّث منذ 23 أيام (يكتبها: مسار ترميز الصوت)"
  ]
 }
