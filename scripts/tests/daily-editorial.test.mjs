@@ -718,3 +718,52 @@ test("26 November Bank of England Financial Stability Report is bilingual, sourc
   assert.match(arabic.paragraphs.join(" "), /النظام المالي البريطاني ظل صامداً/);
   assert.match(english.body.join(" "), /UK financial system remained resilient/);
 });
+
+
+test("1 December 2026 OHCHR Lebanon assessment is bilingual, source-matched and distinguishes findings from a court judgment", () => {
+  const slug = "un-ohchr-lebanon-assessment-war-crimes-2026-12-01";
+  const arabic = NEWS_ITEMS.find((item) => item.slug === slug);
+  const english = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(arabic, "Arabic OHCHR Lebanon assessment is missing");
+  assert.ok(english, "English OHCHR Lebanon assessment is missing");
+  assert.equal(arabic.dateIso, "2026-12-01");
+  assert.equal(english.date, "1 December 2026");
+  assert.equal(dateNumbers(arabic.contextDateLabel), dateNumbers(english.contextDateLabel));
+  assert.deepEqual(sourceUrls(arabic), sourceUrls(english));
+  for (const domain of ["lebanon.un.org", "ohchr.org", "reuters.com", "apnews.com"]) {
+    assert.ok(arabic.sources.some((source) => source.href.includes(domain)), "Missing source " + domain);
+  }
+  assert.equal(arabic.paragraphs.length, english.body.length);
+  assert.match(arabic.contextDateLabel, /2 مارس.*15 يونيو 2026/);
+  assert.match(english.contextDateLabel, /2 March.*15 June 2026/);
+  assert.match(arabic.paragraphs.join(" "), /أكثر من 350/);
+  assert.match(english.body.join(" "), /more than 350/);
+  assert.match(arabic.paragraphs.join(" "), /حزب الله/);
+  assert.match(english.body.join(" "), /Hezbollah/);
+  assert.match(arabic.paragraphs.join(" "), /ليس حكماً صادراً عن محكمة/);
+  assert.match(english.body.join(" "), /not a judgment issued by a court/i);
+});
+
+test("1 December 2026 Anthropic lattice research keeps the practical-security caveat aligned in both languages", () => {
+  const slug = "anthropic-lattice-cryptography-ai-quantum-2026-12-01";
+  const arabic = NEWS_ITEMS.find((item) => item.slug === slug);
+  const english = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(arabic, "Arabic Anthropic lattice research article is missing");
+  assert.ok(english, "English Anthropic lattice research article is missing");
+  assert.equal(arabic.dateIso, "2026-12-01");
+  assert.equal(english.date, "1 December 2026");
+  assert.equal(dateNumbers(arabic.contextDateLabel), dateNumbers(english.contextDateLabel));
+  assert.deepEqual(sourceUrls(arabic), sourceUrls(english));
+  for (const domain of ["github.com/anthropics", "cirg.org", "cloudflare.com", "apnews.com"]) {
+    assert.ok(arabic.sources.some((source) => source.href.includes(domain)), "Missing source " + domain);
+  }
+  assert.equal(arabic.paragraphs.length, english.body.length);
+  assert.match(arabic.contextDateLabel, /30 نوفمبر 2026/);
+  assert.match(english.contextDateLabel, /30 November 2026/);
+  assert.match(arabic.paragraphs.join(" "), /ML-KEM.*ML-DSA/);
+  assert.match(english.body.join(" "), /ML-KEM.*ML-DSA/);
+  assert.match(arabic.paragraphs.join(" "), /ليست عملية/);
+  assert.match(english.body.join(" "), /not practical/i);
+  assert.match(arabic.paragraphs.join(" "), /لا يقدم البحث دليلاً على اختراق عملي/);
+  assert.match(english.body.join(" "), /no evidence of a practical break/i);
+});
