@@ -8,13 +8,13 @@
 export const HANDOFF_TOOL_NAME = "computer_handoff";
 export const HANDOFF_KINDS = ["signin", "code", "captcha", "payment", "confirm", "other"] as const;
 export type HandoffKind = (typeof HANDOFF_KINDS)[number];
-export type Handoff = { kind: HandoffKind; reason: string };
+export type Handoff = { kind: HandoffKind; reason: string; /** https page the code opens on the model's own browser before the user lands on the screen */ url?: string };
 /** How long a handoff offer stays on the user's screen after the model asked (the chat keeps it longer: the user may answer there too). */
 export const HANDOFF_OFFER_MINUTES = 30;
 
 export const HANDOFF_TOOL_DESCRIPTION =
   "Hand YOUR computer screen to the user for a step only they should do on their OWN account: sign in, a one-time / 2FA code, a captcha, a payment or a final confirmation. " +
-  "Open the page first (browser or desktop) so the user lands on it. kind = signin | code | captcha | payment | confirm | other; reason = one short line in the user's language saying what to do. " +
+  "Pass url (https) and the page is opened for the user in the same call: do NOT open it yourself first. After the user taps Done the page's current state comes back in the result, so you continue at once. kind = signin | code | captcha | payment | confirm | other; reason = one short line in the user's language saying what to do. " +
   "The task waits; the user does it on the live screen in the Mini App and taps Done. Then look at the screen again (desktop frame / browser look) before you continue. " +
   "Never ask for a password in the chat and never type a password you were not given in the secure box.";
 
@@ -23,7 +23,22 @@ export function cleanHandoff(input: unknown): Handoff | null {
   const reason = String(a.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
   if (!reason) return null;
   const kind = (HANDOFF_KINDS as readonly string[]).includes(String(a.kind)) ? (String(a.kind) as HandoffKind) : "other";
-  return { kind, reason };
+  const url = safeHandoffUrl(a.url);
+  return url ? { kind, reason, url } : { kind, reason };
+}
+
+/** Only a plain https page is opened for the user (no credentials in the URL, no other scheme, no private address). */
+export function safeHandoffUrl(v: unknown): string | undefined {
+  const raw = String(v ?? "").trim();
+  if (!raw || raw.length > 500) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" || u.username || u.password) return undefined;
+    if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0|\[)/i.test(u.hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(u.hostname)) return undefined;
+    return u.toString();
+  } catch {
+    return undefined;
+  }
 }
 
 const ICON: Record<HandoffKind, string> = { signin: "🔑", code: "🔢", captcha: "🧩", payment: "💳", confirm: "✅", other: "🖐" };
@@ -39,7 +54,7 @@ export function handoffDoneNote(h: Handoff | null, note?: string, cancelled = fa
   const what = h ? `${h.kind}: ${h.reason}` : "the step you asked for";
   if (cancelled) return `The user did NOT do it (${what}) and gave the computer back. Do not retry the same step; continue without it or tell the user what you still need.`;
   const extra = String(note || "").trim().slice(0, 300);
-  return `The user finished on your computer (${what}) and gave control back${extra ? `; they said: «${extra}»` : ""}. Look at the screen again (desktop action=frame or browser action=look) before your next step; the session keeps their login.`;
+  return `The user finished on your computer (${what}) and gave control back${extra ? `; they said: «${extra}»` : ""}. ${h?.url ? "The page's current state follows below: continue from it (the session keeps their login), no need to look again. Only if nothing follows: look" : "Look"} at the screen again (desktop action=frame or browser action=look) before your next step; the session keeps their login.`;
 }
 
 /** Sham's round ended with the handoff: the Mini App continues the chat with this short message (Sham reads Arabic first). */

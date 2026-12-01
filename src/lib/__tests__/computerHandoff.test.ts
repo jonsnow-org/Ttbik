@@ -1,5 +1,5 @@
 // Every model can hand ITS OWN computer screen to the user (sign-in, code, captcha) and get it back. Proven on a real SQL engine and the real app dispatcher.
-import { cleanHandoff, handoffDoneNote, handoffEvent, parseScreenEvent, shamHandoffFollowup, HANDOFF_TOOL_NAME } from "@/lib/computerHandoff";
+import { cleanHandoff, safeHandoffUrl, handoffDoneNote, handoffEvent, parseScreenEvent, shamHandoffFollowup, HANDOFF_TOOL_NAME } from "@/lib/computerHandoff";
 import { taskStart, taskEvent, latestScreenOffer } from "@/lib/coderTasks";
 import { DESKTOP_TOOL_DEFS } from "@/lib/coderAgent";
 import { SHAM_TOOLS } from "@/lib/shamExec";
@@ -16,6 +16,13 @@ describe("computer handoff", () => {
     expect(cleanHandoff({ kind: "hack", reason: "x" })?.kind).toBe("other");
     expect(cleanHandoff({ kind: "code" })).toBeNull();
     expect(cleanHandoff({ reason: "y".repeat(999) })?.reason.length).toBe(240);
+  });
+
+  test("a handoff may carry the https page to open for the user; anything else is dropped", () => {
+    expect(cleanHandoff({ kind: "signin", reason: "r", url: "https://github.com/login" })).toEqual({ kind: "signin", reason: "r", url: "https://github.com/login" });
+    for (const bad of ["http://github.com/login", "javascript:alert(1)", "https://user:pw@x.com/", "https://localhost/x", "https://127.0.0.1/", "https://192.168.1.5/", "https://172.20.0.1/", "file:///etc/passwd", "", "https://" + "a".repeat(600) + ".com"]) expect(safeHandoffUrl(bad)).toBeUndefined();
+    expect(cleanHandoff({ kind: "signin", reason: "r", url: "http://x.com" })).toEqual({ kind: "signin", reason: "r" });
+    expect(handoffDoneNote({ kind: "signin", reason: "r", url: "https://x.com/" })).toMatch(/state follows below/);
   });
 
   test("the model is told to look at the screen again; a cancel says not to retry", () => {

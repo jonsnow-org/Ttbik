@@ -102,7 +102,7 @@ export const DESKTOP_TOOL_DEFS: CoderTool[] = [
       amount: n("scroll amount, 1-8"),
     }, ["action"])),
   // the user takes over this model's own screen for a step only they should do (their sign-in, a code, a captcha); the task waits for "Done"
-  tool(HANDOFF_TOOL_NAME, HANDOFF_TOOL_DESCRIPTION, obj({ kind: { type: "string", enum: [...HANDOFF_KINDS] }, reason: s("one short line: what the user should do on the screen, in the user's language") }, ["kind", "reason"])),
+  tool(HANDOFF_TOOL_NAME, HANDOFF_TOOL_DESCRIPTION, obj({ kind: { type: "string", enum: [...HANDOFF_KINDS] }, reason: s("one short line: what the user should do on the screen, in the user's language"), url: s("optional https page to open for the user (the sign-in page); it is opened for you in this call") }, ["kind", "reason"])),
 ];
 
 /** Persistent Linux computer tools on the shared 16 GB hub; every user+model session has its own unprivileged home and job scope. */
