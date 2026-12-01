@@ -179,7 +179,7 @@ test("promo-projects artifact API failures warn rather than implying review asse
 });
 
 
-test("monitor excludes its own active run when measuring monitor freshness", () => {
+test("monitor reports its own in-progress run as active instead of stale", () => {
   const monitorDef = ["monitor.yml", "Monitor (this report)", 4];
   const self = {
     id: 987654,
@@ -190,9 +190,9 @@ test("monitor excludes its own active run when measuring monitor freshness", () 
   const previous = run("success", 10);
   const check = evaluate({ workflows: [{ def: monitorDef, runs: [self, previous] }] }, NOW, "987654")
     .find((item) => item.name === "Workflow: Monitor (this report)");
-  assert.equal(check.level, "fail");
-  assert.match(check.detail, /no successful run for 10h \(limit 4h\)/);
-  assert.doesNotMatch(check.detail, /current-monitor-run|in_progress/);
+  assert.equal(check.level, "ok");
+  assert.match(check.detail, /in_progress/);
+  assert.match(check.detail, /current-monitor-run/);
 });
 
 test("monitor continues to report active runs belonging to other workflows", () => {
