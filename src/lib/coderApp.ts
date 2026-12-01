@@ -211,7 +211,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       let error = "";
       try { info = await F.readBotInfo(deps.bot.api as never); } catch (e) { error = String((e as Error)?.message || e).slice(0, 200); }
       const R = await import("@/lib/telegramRich");
-      return { rich: cur.rich || R.richMode(), guestMode: cur.guest, businessMode: cur.business, info, invite: F.inviteLink(info?.username || ""), error };
+      return { rich: cur.rich || R.richMode(), guestMode: cur.guest, businessMode: cur.business, businessScope: cur.businessScope || "instructions", info, invite: F.inviteLink(info?.username || ""), error };
     }
     case "tg_set": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");
@@ -221,6 +221,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
         if (key === "rich") await F.setTgAudience("tg_rich", String(body.value) as never, db);
         else if (key === "guest") await F.setGuestMode(deps.bot.api as never, String(body.value) as never, db);
         else if (key === "business") await F.setTgAudience("tg_business", String(body.value) as never, db);
+        else if (key === "business_scope") await F.setBusinessScope(String(body.value) as never, db);
         else await F.setTelegramSetting(deps.bot.api as never, key, Boolean(body.value));
       } catch (e) { throw new AppError(400, String((e as Error)?.message || e).slice(0, 200)); }
       return { ok: true };
