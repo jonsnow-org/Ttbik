@@ -9,12 +9,16 @@
  */
 import { FREE_TOOLS } from "@/lib/freeTools";
 import { publicSiteUrl } from "@/lib/siteUrl";
+import { familyBrief, mergePortfolio } from "@/lib/promoKnowledge";
 import type { Project, PromoLog, Target } from "@/lib/promoSupervisor";
 
 export type Plan = { projectId: number | null; text: string; reason: string };
 export type Strategist = (ctx: { portfolio: Project[]; target: Target; recent: PromoLog[] }) => Promise<Plan | null>;
 
 /** The site's free tools as projects of the portfolio (negative ids: stable by position in the tools list, never clashing with the owner's registered ids). */
+/** Registered projects plus the catalog and the free tools, de-duplicated. */
+export const fullPortfolio = (owner: Project[]): Project[] => mergePortfolio(owner);
+
 export function toolProjects(): Project[] {
   const base = publicSiteUrl().replace(/\/$/, "");
   return FREE_TOOLS.map((t, i) => ({ id: -(i + 1), title: String(t.title).replace(/\s+/g, " ").trim().slice(0, 80), link: `${base}${t.href}`, pitch: String(t.desc || "").slice(0, 300), enabled: true }));
@@ -22,7 +26,7 @@ export function toolProjects(): Project[] {
 
 export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoLog[]): { system: string; user: string } {
   const system = [
-    "You are the promotion engineer of a small family of free projects (tools, Telegram bots, an AI assistant). You know every project in the portfolio and you choose, for ONE Telegram group, the single project whose audience really matches that group, or none.",
+    "You are the promotion engineer of our family of free projects (tools, Telegram bots, Nova and Sham Pro). You have read the briefing of our work. You choose, for ONE destination, the single project whose audience really matches it, or none.",
     "If no project fits this group's topic and people, answer project_id null: skipping is better than a post that does not belong there.",
     "Write the post yourself: 3-5 short lines, in the group's language (Arabic unless the group is clearly in another language), friendly and honest, no exaggeration, no promises of profit or returns, at most 2 hashtags and 3 emojis, never copy an earlier post, and speak to what this group cares about. Include ONLY the chosen project's own link and no @mentions.",
     'Answer with JSON only: {"project_id": <number or null>, "reason": "<one short line>", "text": "<the post, empty when project_id is null>"}',
@@ -33,6 +37,7 @@ export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoL
     `Group: ${t.title || "(untitled)"}${t.username ? ` @${t.username}` : ""} · type ${t.type || "?"}`,
     `Group description: ${(t as Target & { about?: string }).about || "(none)"}`,
     `Already posted in this group:\n${prior}`,
+    `Who we are and what we ship:\n${familyBrief()}`,
     `Portfolio (id | title | what it is | link):\n${list}`,
   ].join("\n\n");
   return { system, user };

@@ -363,7 +363,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     if (sent.filter((l) => now.getTime() - Date.parse(l.at) < 86400_000).length >= LIMITS.globalDailyCap) return { result: "cap" };
     const registered = await store.projects();
     const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (await import("@/lib/promoStrategy")).novaStrategist : null;
-    const portfolio = strat ? [...registered.filter((p) => p.enabled), ...(await import("@/lib/promoStrategy")).toolProjects()] : registered;
+    const portfolio = strat ? (await import("@/lib/promoStrategy")).fullPortfolio(registered.filter((p) => p.enabled)) : registered;
     const projects = portfolio;
     for (const t of dueTargets(await store.targets(), logs, now)) {
       let p = strat ? (portfolio[0] || null) : pickProject(projects, t.chatId, logs, now);
