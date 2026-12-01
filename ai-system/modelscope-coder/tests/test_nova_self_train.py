@@ -166,5 +166,29 @@ class Tick(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+class StatusForPanel(Tick):
+    def test_status_reads_rounds_version_and_acceptance_after_a_promotion_and_a_rollback(self):
+        h, _ = self.host()
+        out, sp, lp = self.run_tick(h, {"donors": ["a", "b"], "done_donors": []})
+        self.assertTrue(out["promoted"])
+        self.assertTrue(os.path.exists(os.path.join(os.path.dirname(sp), "status.json")))          # tick publishes it beside the state
+        s = S.status_summary(sp, lp)
+        self.assertEqual((s["model"], s["version"], s["rounds"], s["promoted"], s["rolled_back"]), (S.MODEL, 1, 1, 1, 0))
+        self.assertEqual(s["last_round"]["verdict"], "BETTER")
+        self.assertTrue(s["last_round"]["guards_ok"])
+        self.assertEqual(s["donors_queued"], 1)
+        h2, _ = self.host(after=0.05)                                                               # the next round regresses and is rolled back
+        S.tick(sp, lp, h2, S.StandingOrder(min_hours_between=0, min_days_between_donors=0), env=KAGGLE, now=2e9 + 10)
+        s2 = S.status_summary(sp, lp)
+        self.assertEqual((s2["rounds"], s2["promoted"], s2["rolled_back"], s2["version"]), (2, 1, 1, 1))
+        self.assertEqual(s2["last_round"]["decision"], "rolled-back")
+
+    def test_status_of_a_model_that_never_ran_is_empty_not_an_error(self):
+        d = tempfile.mkdtemp()
+        s = S.status_summary(os.path.join(d, "none.json"), os.path.join(d, "none.jsonl"))
+        self.assertEqual((s["rounds"], s["version"], s["last_round"]), (0, 0, None))
+        S.publish_status(os.path.join(d, "x", "no", "state.json"), os.path.join(d, "none.jsonl"))   # never raises
+
+
 if __name__ == "__main__":
     unittest.main()
