@@ -30,7 +30,7 @@ jobs:
           MODE: ${{ inputs.mode }}
           PYTHONPATH: ai-system/colab/sham_small
         run: python ai-system/supervision/sham_frozen_eval.py "$MODE"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ inputs.mode == 'build' }}
         with:
           name: frozen_heldout
