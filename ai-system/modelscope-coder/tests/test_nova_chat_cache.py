@@ -43,6 +43,12 @@ class NovaChatCache(unittest.TestCase):
         self.assertEqual(app._mmproj_repo(), app.MMPROJ_REPO)
         self.assertNotIn("35B", app.MMPROJ_REPO)
 
+    def test_speculative_decoding_stays_on_with_vision_and_studio_16_reads_pictures(self):
+        src = (Path(HERE) / ".." / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("not _vision_wanted():\n        spec", src)
+        vs = (Path(HERE) / ".." / "VISION_STUDIOS").read_text(encoding="utf-8").split()
+        self.assertIn("coder-inference-server-16", [l for l in vs if not l.startswith("#")])
+
 
 if __name__ == "__main__":
     unittest.main()

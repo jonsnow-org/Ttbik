@@ -314,7 +314,7 @@ def _start_server(model: Path, bindir: Path) -> None:
     # Measured 2026-11-12 (nova-decode-bench.yml, same llama.cpp build and model, 2 cores): ngram-mod writes a file edit / code at 9.3 tokens/s against 3.6 without it (2.6x), free prose
     # is unchanged (3.9), no extra RAM, no draft model; flash attention, a q8 KV cache and bigger batches gave nothing. So it is ON by default, except for a Studio that loads the vision file. CODER_SPEC overrides it ("off" turns it off); a server that does not start with it is restarted without it (the _SPEC["bad"] path below).
     spec = os.environ.get("CODER_SPEC", "").strip()
-    if not spec and not _vision_wanted():
+    if not spec:       # on for a vision Studio too: measured 2026-12-02 (llama.cpp b11757, Qwen3.5-9B Q4_K_M + mmproj-F16, 2 cores): the server starts with both and reads a 448 px picture correctly in 19.7 s
         spec = "--spec-type ngram-mod"
     if spec.lower() == "off":
         spec = ""

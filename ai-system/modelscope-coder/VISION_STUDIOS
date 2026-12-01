@@ -3,3 +3,5 @@
 # then check its `mem_available_gb` in the Studio status (nova-studio-probe.yml). If memory is tight, set CODER_VISION_CTX lower on that Studio.
 # Example (switch on for the fifth Studio):
 coder-inference-server-5
+# 2026-12-02: Nova (Qwen3.5-9B on the international Studio 16) reads pictures: mmproj-F16 of the SAME body (unsloth/Qwen3.5-9B-GGUF, +0.9 GB, local test: a 448 px picture in 19.7 s on 2 cores, ngram-mod still on).
+coder-inference-server-16
