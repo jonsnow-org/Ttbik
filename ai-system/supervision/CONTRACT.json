@@ -819,7 +819,7 @@
     },
     "sham_transplant_trial": {
       "file": ".github/workflows/sham-transplant-trial.yml",
-      "title": "تجربة التفكيك (قراءة فقط): جسم نموذج مجاني يُفكَّك ويُعاد بناؤه على مرمّز شام ويُقاس مقابل شام 1 على النص المحجوز نفسه",
+      "title": "تجربة التفكيك: جسم نموذج مجاني يُفكَّك ويُعاد بناؤه على مرمّز شام ويُقاس مقابل شام 1 على النص المحجوز نفسه (تقرأ فقط؛ استثناء بأمر المالك 2026-12-01: apply_live=1 ينشر النسخة التالية من sham-merged-checkpoint بعد نجاح المقارنة المزدوجة، وهي الكتابة الوحيدة خارج gh_merge_eval ولا تعمل بلا هذا المدخل)",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
       "reads": ["sham-merged-checkpoint"],

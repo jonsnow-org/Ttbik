@@ -7,7 +7,8 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({
   viewport: { width: 540, height: 960 },
   deviceScaleFactor: 2,
-  recordVideo: { dir: out, size: { width: 1080, height: 1920 } },
+  // Playwright never upscales: the video size MUST equal the viewport, otherwise the page is drawn in the top-left corner of a bigger black frame (picture-in-picture).
+  recordVideo: { dir: out, size: { width: 540, height: 960 } },
   locale: lang === "en" ? "en-US" : "ar",
   isMobile: true,
   hasTouch: true,

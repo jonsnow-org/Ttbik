@@ -29,9 +29,15 @@ on:
       alphas:
         description: "probe=3 frozen: comma-separated blend alphas"
         default: "0.02,0.05"
+      donor_dataset:
+        description: "probe=3: a Kaggle dataset of Sham's OWN family used as a donor (sham-chat-checkpoint, sham-multimodal-checkpoint, ...): layers with the head's structure are blended directly; the others are reported"
+        default: ""
       compose:
         description: "probe=3: j:family:alpha,... (j 0-based Sham layer, family attn|mlp) applied TOGETHER to one copy of Sham 1 and compared paired on frozen windows from frozen_offset; saves the changed layers as an artifact"
         default: ""
+      apply_live:
+        description: "probe=3 compose: 1 = after the composed copy is BETTER than the head on unseen windows, publish it as the NEXT VERSION of the live line sham-merged-checkpoint (owner's order 2026-12-01); refused if the line moved meanwhile"
+        default: "0"
       publish_candidate:
         description: "probe=3 compose: a NEW dataset name (must start with sham1-donor-candidate) to publish the composed full checkpoint under, for comparison only; the live sham-merged-checkpoint is never written"
         default: ""
@@ -83,12 +89,14 @@ jobs:
           FROZEN_WINDOWS: ${{ inputs.frozen_windows }}
           FROZEN_OFFSET: ${{ inputs.frozen_offset }}
           COMPOSE: ${{ inputs.compose }}
+          DONOR_DATASET: ${{ inputs.donor_dataset }}
           PUBLISH_CANDIDATE: ${{ inputs.publish_candidate }}
+          APPLY_LIVE: ${{ inputs.apply_live }}
           REPAIR_STEPS: ${{ inputs.repair_steps }}
           PYTHONPATH: ai-system/colab/sham_small
         run: |
           python ai-system/supervision/sham_decompose_probe.py
-          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; elif [ "$PROBE" = "2" ]; then python ai-system/supervision/sham_decompose_probe.py --contextual $DONORS; elif [ "$PROBE" = "3" ]; then python ai-system/supervision/sham_decompose_layer.py; python ai-system/supervision/sham_decompose_layer.py $DONORS; elif [ "$PROBE" = "4" ]; then python ai-system/supervision/sham_donor_scout.py; python ai-system/supervision/sham_donor_scout.py $DONORS; elif [ "$PROBE" = "5" ]; then python ai-system/supervision/sham_donor_energy.py $DONORS; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
+          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; elif [ "$PROBE" = "2" ]; then python ai-system/supervision/sham_decompose_probe.py --contextual $DONORS; elif [ "$PROBE" = "3" ]; then python ai-system/supervision/sham_decompose_layer.py; python ai-system/supervision/sham_decompose_layer.py $DONORS; elif [ "$PROBE" = "4" ]; then python ai-system/supervision/sham_donor_scout.py; python ai-system/supervision/sham_donor_scout.py $DONORS; elif [ "$PROBE" = "5" ]; then python ai-system/supervision/sham_donor_energy.py $DONORS; elif [ "$PROBE" = "6" ]; then python ai-system/supervision/sham_lines_structure.py; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
       - uses: actions/upload-artifact@v7
         if: ${{ inputs.compose != '' }}
         with:

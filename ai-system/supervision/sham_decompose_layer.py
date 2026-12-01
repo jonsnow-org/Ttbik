@@ -287,6 +287,20 @@ def blend_family(model_layer, cand_layer, family: str, alpha: float) -> None:
                 p.copy_((1 - alpha) * p + alpha * cp[n])
 
 
+def head_stamp() -> str:
+    """When the live line (sham-merged-checkpoint) was last updated, as Kaggle reports it ('' if it cannot be read). Compared before and after a cycle: a different stamp means the line moved (training or the merge job
+    published meanwhile), so the measurement no longer describes the head and nothing is applied."""
+    import subprocess
+    try:
+        r = subprocess.run(["kaggle", "datasets", "list", "--mine", "--search", "sham-merged-checkpoint", "--csv"], capture_output=True, text=True, timeout=120)
+        for line in r.stdout.splitlines():
+            if line.startswith("jonsnowjonsnow/sham-merged-checkpoint,"):
+                return ",".join(line.split(",")[:4])          # ref, title, size, lastUpdated only: the download / view counters change on their own (8118 -> 8130 in 15 minutes) and made the guard refuse a line that had not moved
+    except Exception:                                                       # noqa: BLE001
+        pass
+    return ""
+
+
 def compose_main(base, s_idx, cands, donor_id) -> int:
     """The winners together. COMPOSE = "j:family:alpha,..." (j 0-based Sham layer, family attn|mlp). Applies every blend to ONE copy of Sham 1 and compares it PAIRED with Sham 1 on a slice of the frozen windows
     that no earlier selection used (FROZEN_OFFSET / FROZEN_WINDOWS), one test, no selection left. Saves only the changed layers (a small delta file) as /tmp/sham1_donor_candidate.pt: the live checkpoint is never touched."""
@@ -326,6 +340,27 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         print(f"publishing the candidate as dataset {name}", flush=True)
         slug = publish_dataset(out, name, f"candidate {spec}")
         print(f"candidate dataset: {slug}", flush=True)
+    if os.environ.get("APPLY_LIVE") == "1":
+        # OWNER'S ORDER (2026-12-01: "merge it"): the composed blends become the NEXT VERSION of the live line sham-merged-checkpoint (the same Sham, not a fork). Conditions: the composed copy is BETTER than the
+        # head on windows no selection used, and the line did not move since this cycle loaded it. Kaggle keeps the previous version: that is the rollback.
+        import shutil
+        from checkpoint import save_checkpoint
+        from sham_inputs import publish_dataset
+        final = res["steps"][-1]
+        assert final.get("verdict") == "BETTER", "the composed copy is not BETTER than the head: nothing is applied"
+        before, now = _CTX.get("head_before", ""), head_stamp()
+        assert before and before == now, f"the live line moved or cannot be read (before {before!r}, now {now!r}): nothing is applied, re-run on the new head"
+        out = Path("/tmp/live_dataset")
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.copytree(_CTX["base_dir"], out)
+        target = sorted(out.rglob("final_merged.pt"))[0]
+        extra = dict(_CTX.get("extra") or {})
+        extra["self_update"] = {"donor": donor_id, "compose": spec, "frozen_result": final, "head_before": before, "order": "owner 2026-12-01"}
+        save_checkpoint(target, model, _CTX.get("step", 0), extra=extra)
+        print(f"applying to the live line: {len(spec)} blends, diff {final['mean_diff']:+.5f} (SE {final['se']:.5f}); previous version stays on Kaggle as the rollback", flush=True)
+        slug = publish_dataset(out, "sham-merged-checkpoint", f"self-update: {donor_id} {spec} diff {final['mean_diff']:+.5f}")
+        print(f"live line updated: {slug}", flush=True)
+        Path("/tmp/live_update.json").write_text(json.dumps({"slug": slug, "head_before": before, "spec": spec, "result": final}, ensure_ascii=False, indent=1))
     return 0
 
 
@@ -359,6 +394,39 @@ def frozen_main(base, s_idx, cands, donor_id) -> int:
     print(f"FROZEN verdict: {len(better)} of {n_tests} tests BETTER than Sham 1 beyond the corrected band; {sum(1 for t in res['tests'] if t['verdict'] == 'WORSE')} WORSE", flush=True)
     Path("/tmp/decompose_frozen.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return 0
+
+
+def line_candidates(base, name: str, s_idx: list):
+    """A donor from Sham's own family (owner 2026-12-01: treat the other training lines as donors). Same structure -> the source's layer parameters ARE in the head's coordinates, no alignment: the
+    candidate for (layer, family) is the head's layer with that family's parameters replaced by the source's. A layer whose names or shapes differ is reported and skipped (that line then needs the
+    decomposition route). -> ({"mlp": [layers], "attn": [layers]}, usable layer indices, the source's step)."""
+    from sham_inputs import fetch_dataset
+    from checkpoint import load_checkpoint
+    files = {"sham-chat-checkpoint": "final_chat.pt", "sham-multimodal-checkpoint": "final_multimodal.pt", "sham-merged-checkpoint": "final_merged.pt"}
+    d = Path(fetch_dataset(name))
+    f = (sorted(d.rglob(files[name])) if name in files else []) or sorted(d.rglob("final*.pt")) or sorted(d.rglob("*.pt"))
+    src, step, _ = load_checkpoint(f[0], map_location="cpu")
+    print(f"line {name}: {f[0].name}, step {step}, layers {len(src.layers)} (head {len(base.layers)}), d_model {src.cfg.d_model} (head {base.cfg.d_model})", flush=True)
+    cands = {"mlp": [], "attn": []}
+    usable = []
+    for j in s_idx:
+        if j >= len(src.layers):
+            print(f"  layer {j + 1}: the line has no such layer", flush=True)
+            continue
+        sp, bp = dict(src.layers[j].named_parameters()), dict(base.layers[j].named_parameters())
+        bad = [n for n in bp if n not in sp or tuple(sp[n].shape) != tuple(bp[n].shape)]
+        if bad:
+            print(f"  layer {j + 1}: different structure ({bad[:3]}...): needs the decomposition route", flush=True)
+            continue
+        usable.append(j)
+        for fam, pre in (("attn", "attention."), ("mlp", "mlp.")):
+            c = copy.deepcopy(base.layers[j])
+            with torch.no_grad():
+                for n, p_ in c.named_parameters():
+                    if n.startswith(pre):
+                        p_.copy_(sp[n])
+            cands[fam].append(c)
+    return cands, usable, step
 
 
 def graft_main(base, tok, text, base_loss, s_idx, graft_in, donor_id) -> int:
@@ -452,13 +520,24 @@ def main(argv: list[str]) -> int:
     base_dir = fetch_dataset("sham-merged-checkpoint")
     ckpt = sorted(Path(base_dir).rglob("final_merged.pt"))[0]
     tok_json = sorted(ckpt.parent.rglob("sham_small_tokenizer.json"))[0]
-    base, base_step, _ = load_checkpoint(ckpt, map_location="cpu")
+    head_before = head_stamp()
+    base, base_step, base_extra = load_checkpoint(ckpt, map_location="cpu")
     base.train(False)
-    _CTX.update({"step": base_step, "tok_json": tok_json, "ckpt": str(ckpt)})
+    _CTX.update({"step": base_step, "tok_json": tok_json, "ckpt": str(ckpt), "base_dir": str(base_dir), "extra": base_extra, "head_before": head_before})
     tok = ShamTextTokenizer.load(str(tok_json))
     cfg = base.cfg
     ls_end = max(SPAN, round(0.76 * cfg.n_layers) - 1)
     s_idx = list(range(ls_end - SPAN + 1, ls_end + 1))                             # Sham layers (0-based)
+    if os.environ.get("DONOR_DATASET"):                                              # a donor from Sham's own family: no Hugging Face model, no alignment
+        s_idx = [int(x) for x in os.environ["LAYERS"].split(",")] if os.environ.get("LAYERS") else list(range(cfg.n_layers))
+        cands, usable, _ = line_candidates(base, os.environ["DONOR_DATASET"], s_idx)
+        if not usable:
+            print("no layer of this line has the head's structure: use the decomposition route", flush=True)
+            return 0
+        s_idx = usable
+        if os.environ.get("COMPOSE"):
+            return compose_main(base, s_idx, cands, os.environ["DONOR_DATASET"])
+        return frozen_main(base, s_idx, cands, os.environ["DONOR_DATASET"])
     dm = AutoModelForCausalLM.from_pretrained(donor_id, dtype=torch.float32).train(False)
     dcfg = dm.config
     nl_d = dcfg.num_hidden_layers
