@@ -250,22 +250,55 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       return { ok: true };
     }
     case "promo": {
-      // owner panel → Promotion: our projects, the groups the bot is a member of (with the owner's per-group settings), the switch and the log
+      // owner panel → Promotion. `model` selects whose supervisor (coder = Nova, sham_v2 = Sham Pro); each has its own switch, store and log.
       if (user.tier !== "owner") throw new AppError(403, "owner only");
       const P = await import("@/lib/promoSupervisor");
       const F = await import("@/lib/tgFeatures");
-      const store = P.sqlStore(db);
+      const T = await import("@/lib/promoTrack");
+      const O = await import("@/lib/promoOutlets");
+      const model = body.model === "sham_v2" ? "sham_v2" as const : "coder" as const;
+      const store = P.sqlStore(db, model);
       const cur = await F.refreshTgFeatures(db, true);
-      return { on: cur.promo, projects: await store.projects(), targets: await store.targets(), log: await store.logs(60), limits: P.LIMITS };
+      return {
+        model, on: model === "sham_v2" ? cur.promoSham : cur.promo,
+        projects: await store.projects(), targets: await store.targets(), log: await store.logs(60), limits: P.LIMITS,
+        clicks: await T.sqlClicks(db).list({ model, limit: 40 }),
+        outlets: await O.sqlOutlets(db, model).list(),
+      };
     }
     case "promo_set": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");
       const P = await import("@/lib/promoSupervisor");
       const F = await import("@/lib/tgFeatures");
-      const store = P.sqlStore(db);
+      const O = await import("@/lib/promoOutlets");
+      const model = body.model === "sham_v2" ? "sham_v2" as const : "coder" as const;
+      const store = P.sqlStore(db, model);
+      const outlets = O.sqlOutlets(db, model);
       const what = String(body.what || "");
       try {
-        if (what === "switch") { await F.setTgAudience("tg_promo", String(body.value) as never, db); return { ok: true }; }
+        if (what === "switch") { await F.setTgAudience(model === "sham_v2" ? "tg_promo_sham" : "tg_promo", String(body.value) as never, db); return { ok: true }; }
+        if (what === "post_now") {
+          const chatId = String(body.chatId || "");
+          const r = await P.postNow({
+            store, model, chatId, projectId: body.projectId != null ? Number(body.projectId) : undefined,
+            apiFor: async () => ({ api: deps.bot.api as never, botUserId: Number(String(deps.botRow.token).split(":")[0]) }),
+          });
+          if (r.result !== "sent") throw new Error(r.note || r.result);
+          return { ok: true, ...r };
+        }
+        if (what === "outlet_add") { const o = O.newOutlet(model, String(body.name || "webhook"), body.url); await outlets.put(o); return { ok: true, outlet: o }; }
+        if (what === "outlet_update") {
+          const o = await outlets.get(String(body.id || ""));
+          if (!o) throw new Error("unknown outlet");
+          const n = { ...o };
+          if (body.name != null) n.name = String(body.name).slice(0, 80);
+          if (body.url != null) n.url = O.normWebhook(body.url);
+          if (body.enabled != null) n.enabled = Boolean(body.enabled);
+          if (body.cadenceH != null) n.cadenceH = P.normTargetSettings({ cadenceH: body.cadenceH }).cadenceH ?? n.cadenceH;
+          await outlets.put(n);
+          return { ok: true };
+        }
+        if (what === "outlet_delete") { await outlets.remove(String(body.id || "")); return { ok: true }; }
         if (what === "project_add") return { ok: true, project: await store.addProject(P.normProject(body)) };
         if (what === "project_update") {
           const id = Number(body.id);

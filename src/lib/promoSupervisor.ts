@@ -139,53 +139,55 @@ export function memoryStore(): Store & { _logs: PromoLog[] } {
   };
 }
 
-let ready = false;
-export function sqlStore(db: Db = prismaDb): Store {
+const readyFor: Record<string, boolean> = {};
+export function sqlStore(db: Db = prismaDb, model: PromoModel = "coder"): Store {
+  const pfx = model === "sham_v2" ? "promo_sham" : "promo";
+  const flag = model === "sham_v2" ? "promo_sham" : "promo";
   const tables = async () => {
-    if (db === prismaDb && ready) return;
-    await db.exec(`CREATE TABLE IF NOT EXISTS promo_projects (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, link TEXT NOT NULL, pitch TEXT NOT NULL DEFAULT '', enabled BOOLEAN NOT NULL DEFAULT true, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
-    await db.exec(`CREATE TABLE IF NOT EXISTS promo_targets (chat_id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
-    await db.exec(`CREATE TABLE IF NOT EXISTS promo_log (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now(), chat_id TEXT NOT NULL, project_id BIGINT, status TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', composer TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL DEFAULT '', message_id BIGINT NOT NULL DEFAULT 0)`);
-    await db.exec(`ALTER TABLE promo_log ADD COLUMN IF NOT EXISTS message_id BIGINT NOT NULL DEFAULT 0`);
-    await db.exec(`CREATE INDEX IF NOT EXISTS promo_log_chat ON promo_log (chat_id, at DESC)`);
+    if (db === prismaDb && readyFor[pfx]) return;
+    await db.exec(`CREATE TABLE IF NOT EXISTS ${pfx}_projects (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, link TEXT NOT NULL, pitch TEXT NOT NULL DEFAULT '', enabled BOOLEAN NOT NULL DEFAULT true, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+    await db.exec(`CREATE TABLE IF NOT EXISTS ${pfx}_targets (chat_id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+    await db.exec(`CREATE TABLE IF NOT EXISTS ${pfx}_log (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now(), chat_id TEXT NOT NULL, project_id BIGINT, status TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', composer TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL DEFAULT '', message_id BIGINT NOT NULL DEFAULT 0)`);
+    await db.exec(`ALTER TABLE ${pfx}_log ADD COLUMN IF NOT EXISTS message_id BIGINT NOT NULL DEFAULT 0`);
+    await db.exec(`CREATE INDEX IF NOT EXISTS ${pfx}_log_chat ON ${pfx}_log (chat_id, at DESC)`);
     await db.exec(`CREATE TABLE IF NOT EXISTS coder_flags (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
-    if (db === prismaDb) ready = true;
+    if (db === prismaDb) readyFor[pfx] = true;
   };
   const proj = (r: any): Project => ({ id: Number(r.id), title: String(r.title), link: String(r.link), pitch: String(r.pitch || ""), enabled: Boolean(r.enabled) });
   const tgt = (r: any): Target => ({ ...(typeof r.data === "string" ? JSON.parse(r.data) : r.data), chatId: String(r.chat_id) });
   return {
-    async projects() { await tables(); return (await db.query<any>(`SELECT * FROM promo_projects ORDER BY id`)).map(proj); },
-    async addProject(p) { await tables(); const r = await db.query<any>(`INSERT INTO promo_projects (title, link, pitch, enabled) VALUES ($1, $2, $3, $4) RETURNING *`, p.title, p.link, p.pitch, p.enabled); return proj(r[0]); },
+    async projects() { await tables(); return (await db.query<any>(`SELECT * FROM ${pfx}_projects ORDER BY id`)).map(proj); },
+    async addProject(p) { await tables(); const r = await db.query<any>(`INSERT INTO ${pfx}_projects (title, link, pitch, enabled) VALUES ($1, $2, $3, $4) RETURNING *`, p.title, p.link, p.pitch, p.enabled); return proj(r[0]); },
     async updateProject(id, p) {
       await tables();
-      const cur = (await db.query<any>(`SELECT * FROM promo_projects WHERE id = $1`, id))[0];
+      const cur = (await db.query<any>(`SELECT * FROM ${pfx}_projects WHERE id = $1`, id))[0];
       if (!cur) throw new Error("no such project");
       const n = { ...proj(cur), ...p };
-      await db.exec(`UPDATE promo_projects SET title = $1, link = $2, pitch = $3, enabled = $4 WHERE id = $5`, n.title, n.link, n.pitch, n.enabled, id);
+      await db.exec(`UPDATE ${pfx}_projects SET title = $1, link = $2, pitch = $3, enabled = $4 WHERE id = $5`, n.title, n.link, n.pitch, n.enabled, id);
     },
-    async deleteProject(id) { await tables(); await db.exec(`DELETE FROM promo_projects WHERE id = $1`, id); },
-    async targets() { await tables(); return (await db.query<any>(`SELECT chat_id, data FROM promo_targets ORDER BY updated_at DESC`)).map(tgt); },
-    async target(id) { await tables(); const r = await db.query<any>(`SELECT chat_id, data FROM promo_targets WHERE chat_id = $1`, id); return r[0] ? tgt(r[0]) : null; },
-    async putTarget(t) { await tables(); await db.exec(`INSERT INTO promo_targets (chat_id, data, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (chat_id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`, t.chatId, JSON.stringify(t)); },
-    async deleteTarget(id) { await tables(); await db.exec(`DELETE FROM promo_targets WHERE chat_id = $1`, id); },
+    async deleteProject(id) { await tables(); await db.exec(`DELETE FROM ${pfx}_projects WHERE id = $1`, id); },
+    async targets() { await tables(); return (await db.query<any>(`SELECT chat_id, data FROM ${pfx}_targets ORDER BY updated_at DESC`)).map(tgt); },
+    async target(id) { await tables(); const r = await db.query<any>(`SELECT chat_id, data FROM ${pfx}_targets WHERE chat_id = $1`, id); return r[0] ? tgt(r[0]) : null; },
+    async putTarget(t) { await tables(); await db.exec(`INSERT INTO ${pfx}_targets (chat_id, data, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (chat_id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`, t.chatId, JSON.stringify(t)); },
+    async deleteTarget(id) { await tables(); await db.exec(`DELETE FROM ${pfx}_targets WHERE chat_id = $1`, id); },
     async log(r) {
       await tables();
-      await db.exec(`INSERT INTO promo_log (chat_id, project_id, status, text, note, composer, hash, message_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      await db.exec(`INSERT INTO ${pfx}_log (chat_id, project_id, status, text, note, composer, hash, message_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         r.chatId, r.projectId, r.status, String(r.text || "").slice(0, 2000), String(r.note || "").slice(0, 300), r.composer, r.hash, r.messageId || 0);
     },
     async logs(limit, chatId) {
       await tables();
       const rows = chatId
-        ? await db.query<any>(`SELECT * FROM promo_log WHERE chat_id = $1 ORDER BY at DESC, id DESC LIMIT $2`, chatId, limit)
-        : await db.query<any>(`SELECT * FROM promo_log ORDER BY at DESC, id DESC LIMIT $1`, limit);
+        ? await db.query<any>(`SELECT * FROM ${pfx}_log WHERE chat_id = $1 ORDER BY at DESC, id DESC LIMIT $2`, chatId, limit)
+        : await db.query<any>(`SELECT * FROM ${pfx}_log ORDER BY at DESC, id DESC LIMIT $1`, limit);
       return rows.map((r) => ({ at: new Date(r.at).toISOString(), chatId: String(r.chat_id), projectId: r.project_id == null ? null : Number(r.project_id), status: r.status, text: String(r.text || ""), note: String(r.note || ""), composer: String(r.composer || ""), hash: String(r.hash || ""), messageId: Number(r.message_id || 0) }));
     },
-    async getState(k) { await tables(); const r = await db.query<{ value: string }>(`SELECT value FROM coder_flags WHERE key = $1`, `promo:${k}`); return r[0]?.value || ""; },
-    async setState(k, v) { await tables(); await db.exec(`INSERT INTO coder_flags (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, `promo:${k}`, v); },
+    async getState(k) { await tables(); const r = await db.query<{ value: string }>(`SELECT value FROM coder_flags WHERE key = $1`, `${flag}:${k}`); return r[0]?.value || ""; },
+    async setState(k, v) { await tables(); await db.exec(`INSERT INTO coder_flags (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, `${flag}:${k}`, v); },
     async claimTick(nowMs, holdMs) {
       await tables();
       const r = await db.query<{ key: string }>(
-        `INSERT INTO coder_flags (key, value, updated_at) VALUES ('promo:lock', $1, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+        `INSERT INTO coder_flags (key, value, updated_at) VALUES ('${flag}:lock', $1, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
          WHERE coder_flags.value ~ '^[0-9]+$' AND (coder_flags.value::bigint < $2 OR coder_flags.value::bigint > $3) RETURNING key`,
         String(nowMs), nowMs - holdMs, nowMs,
       );
@@ -208,7 +210,15 @@ type RawApi = { raw: Record<string, (p?: Record<string, unknown>) => Promise<unk
  * `my_chat_member` for a group / supergroup / channel. Joining registers the group (disabled, links not allowed); leaving or being removed
  * disables it. The owner is told only when HE added or removed the bot (anyone else adding it never reaches his chat). Never throws.
  */
-export async function handleMyChatMember(api: RawApi, upd: any, botId: string, store: Store = sqlStore()): Promise<"registered" | "updated" | "ignored"> {
+export async function handleMyChatMember(api: RawApi, upd: any, botId: string, store?: Store): Promise<"registered" | "updated" | "ignored"> {
+  if (!store) {
+    const a = await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "coder"), true);
+    await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "sham_v2"), false);
+    return a;
+  }
+  return handleMyChatMemberOn(api, upd, botId, store, true);
+}
+async function handleMyChatMemberOn(api: RawApi, upd: any, botId: string, store: Store, notify: boolean): Promise<"registered" | "updated" | "ignored"> {
   try {
     const chat = upd?.chat;
     const type = String(chat?.type || "");
@@ -225,7 +235,7 @@ export async function handleMyChatMember(api: RawApi, upd: any, botId: string, s
     else if (!old) t.note = "new: confirm that the group's rules allow links, then enable";
     await store.putTarget(t);
     await store.log({ chatId, projectId: null, status: "info", text: "", note: `bot status: ${status} (by ${by || "?"})`, composer: "", hash: "" });
-    if (by && tierFor(by) === "owner") {
+    if (notify && by && tierFor(by) === "owner") {
       const name = t.title || chatId;
       const text = canWrite(status)
         ? `📣 أُضيف البوت إلى «${name}». سُجِّلت مجموعة ترويج مُعطّلة.\nافتح التطبيق المصغّر ← لوحة المالك ← الترويج، وأكّد أن قوانين المجموعة تسمح بالروابط ثم فعّلها.`
@@ -327,11 +337,11 @@ export const novaCompose: Compose = async (p, t) => {
   return text || null;
 };
 
-export async function composeFor(p: Project, t: Target, logs: PromoLog[], compose: Compose | null, seed: number): Promise<{ text: string; composer: string }> {
+export async function composeFor(p: Project, t: Target, logs: PromoLog[], compose: Compose | null, seed: number, writer: "nova" | "sham" = "nova"): Promise<{ text: string; composer: string }> {
   const used = new Set(sentRows(logs).filter((l) => l.chatId === t.chatId).map((l) => l.hash));
   if (compose) {
     const m = acceptComposed(await compose(p, t).catch(() => null), p);
-    if (m && !used.has(textHash(m))) return { text: m, composer: "nova" };
+    if (m && !used.has(textHash(m))) return { text: m, composer: writer };
   }
   return { text: templateText(p, used, seed), composer: "template" };
 }
@@ -391,9 +401,10 @@ export type TickDeps = {
 };
 export type TickResult = { result: "off" | "backoff" | "gap" | "cap" | "idle" | "sent" | "skipped" | "failed"; chatId?: string; projectId?: number; note?: string };
 
-async function defaultOn(): Promise<boolean> {
+async function defaultOn(model: PromoModel = "coder"): Promise<boolean> {
   const F = await import("@/lib/tgFeatures");
-  return (await F.promoAudience()) !== "off";
+  const aud = model === "sham_v2" ? await F.promoShamAudience() : await F.promoAudience();
+  return aud !== "off";
 }
 async function defaultApiFor(botId: string): Promise<{ api: RawApi; botUserId: number } | null> {
   const { prisma } = await import("@/lib/prisma");
@@ -405,13 +416,14 @@ async function defaultApiFor(botId: string): Promise<{ api: RawApi; botUserId: n
 
 /** One step of the supervisor: at most ONE post, after every check. Called every minute from the coder tick. Never throws. */
 export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
-  const store = deps.store || sqlStore();
+  const model: PromoModel = deps.model || "coder";
+  const store = deps.store || sqlStore(prismaDb, model);
   const now = deps.now || new Date();
   const rnd = deps.random || Math.random;
   const log = (r: Omit<PromoLog, "at">) => store.log({ ...r, at: now.toISOString() });
   let checkedDel = false;
   try {
-    if (!(await (deps.on || defaultOn)().catch(() => false))) return { result: "off" };
+    if (!(await (deps.on || (() => defaultOn(model)))().catch(() => false))) return { result: "off" };
     if (!(await store.claimTick(now.getTime(), 50000))) return { result: "gap", note: "another tick is running" };
     const backoff = Number(await store.getState("backoff_until")) || 0;
     if (backoff > now.getTime()) return { result: "backoff" };
@@ -420,8 +432,9 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     if (sent[0] && now.getTime() - Date.parse(sent[0].at) < LIMITS.globalGapMin * 60000) return { result: "gap" };
     if (sent.filter((l) => now.getTime() - Date.parse(l.at) < 86400_000).length >= LIMITS.globalDailyCap) return { result: "cap" };
     const registered = await store.projects();
-    const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (await import("@/lib/promoStrategy")).novaStrategist : null;
-    const portfolio = strat ? (await import("@/lib/promoStrategy")).fullPortfolio(registered.filter((p) => p.enabled)) : registered;
+    const S = await import("@/lib/promoStrategy");
+    const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (model === "sham_v2" ? S.shamStrategist : S.novaStrategist) : null;
+    const portfolio = strat ? S.fullPortfolio(registered.filter((p) => p.enabled)) : registered;
     const projects = portfolio;
     for (const t of dueTargets(await store.targets(), logs, now)) {
       let p = strat ? (portfolio[0] || null) : pickProject(projects, t.chatId, logs, now);
@@ -457,7 +470,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         if (!planned) { p = pickProject(projects, t.chatId, logs, now); if (!p) continue; }       // the model did not answer (or its post failed the checks): the plain rotation below
       }
       if (!checkedDel) { await checkDeletions(a.api, store, now).catch(() => 0); checkedDel = true; }
-      const { text: rawText, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? novaCompose : deps.compose, Math.floor(rnd() * 1000));
+      const { text: rawText, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamCompose : novaCompose) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
       if (!rawText) { await log({ chatId: t.chatId, projectId: p.id, status: "skip", text: "", note: "no fresh text left for this group", composer, hash: "" }); continue; }
       let text = rawText;
       const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
@@ -483,6 +496,23 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
       await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: p.title, composer, hash: textHash(text), messageId });
       return { result: "sent", chatId: t.chatId, projectId: p.id, note: messageId ? `message_id=${messageId}` : undefined };
     }
+    const O = await import("@/lib/promoOutlets");
+    const extra = deps as TickDeps & { outlets?: import("@/lib/promoOutlets").OutletStore | null; postOutlet?: import("@/lib/promoOutlets").PostFn };
+    const outlets = extra.outlets !== undefined ? extra.outlets : (deps.store ? null : O.sqlOutlets(prismaDb, model));
+    if (outlets) {
+      const p = pickProject(projects, "outlet", logs, now);
+      if (p) {
+        const due = O.dueOutlets(await outlets.list(), logs, now).filter((o) => !inQuiet(now, 23, 9));
+        if (due[0]) {
+          const fake = newTarget(`outlet:${due[0].id}`, "outlet");
+          const { text, composer } = await composeFor(p, fake, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamCompose : novaCompose) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
+          if (text) {
+            const r = await O.postOutlet({ outlet: due[0], project: p, text, composer, now, store: outlets, log, random: rnd, model, post: extra.postOutlet });
+            return { result: r, chatId: `outlet:${due[0].id}`, projectId: p.id, note: "outlet" };
+          }
+        }
+      }
+    }
     return { result: "idle" };
   } catch (e) { return { result: "failed", note: String((e as Error)?.message || e).slice(0, 200) }; }
 }
@@ -498,12 +528,13 @@ async function notifyOwner(api: RawApi, text: string): Promise<void> {
  * (the owner asked for this post). Never posts as the user's account. Never throws past a TickResult.
  */
 export async function postNow(deps: TickDeps & { chatId: string; projectId?: number }): Promise<TickResult> {
-  const store = deps.store || sqlStore();
+  const model: PromoModel = deps.model || "coder";
+  const store = deps.store || sqlStore(prismaDb, model);
   const now = deps.now || new Date();
   const rnd = deps.random || Math.random;
   const log = (r: Omit<PromoLog, "at">) => store.log({ ...r, at: now.toISOString() });
   try {
-    if (!(await (deps.on || defaultOn)().catch(() => false))) return { result: "off" };
+    if (!(await (deps.on || (() => defaultOn(model)))().catch(() => false))) return { result: "off" };
     const backoff = Number(await store.getState("backoff_until")) || 0;
     if (backoff > now.getTime()) return { result: "backoff" };
     const logs = await store.logs(200);
@@ -521,7 +552,7 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
     const v = await verifyTarget(a.api, t, a.botUserId);
     await store.putTarget(v.t);
     if (!v.ok) return { result: "skipped", note: v.note };
-    const { text: rawText, composer } = await composeFor(p, v.t, logs, deps.compose === undefined ? novaCompose : deps.compose, Math.floor(rnd() * 1000));
+    const { text: rawText, composer } = await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamCompose : novaCompose) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
     if (!rawText) return { result: "skipped", note: "no fresh text left for this group" };
     let text = rawText;
     const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
@@ -554,4 +585,4 @@ export async function preview(store: Store, chatId: string, projectId: number, c
   return composeFor(p, t, await store.logs(200, chatId), compose, Math.floor(Math.random() * 1000));
 }
 
-export const _resetPromo = (): void => { ready = false; };
+export const _resetPromo = (): void => { for (const k of Object.keys(readyFor)) delete readyFor[k]; };
