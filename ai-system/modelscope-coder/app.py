@@ -491,6 +491,17 @@ SLOT_KEEP = max(1, int(os.environ.get("CODER_SLOT_KEEP", "3") or 3))            
 SLOT_MIN_TOKENS = max(200, int(os.environ.get("CODER_SLOT_MIN_TOKENS", "300") or 300))
 SLOT_MAX_MB = max(100, int(os.environ.get("CODER_SLOT_MAX_MB", "1500") or 1500))     # a state bigger than this is not kept (disk)
 _LAST = {"conv": "", "start": ""}                                                    # whose state is in the slot now, and the start it begins with
+# 2026-12-02 (live: nova-speed convx + nova-task-live on the 9B Studio): after EVERY job the single worker saved the slot (a 9B state is 170-460 MB, plus a second copy for the shared start)
+# before it took the next job, and the next request of the same conversation sat 380-430 s with "queue 0" and no prompt progress (turn 2 of 5: ttft 477 s, of which 57 s were reading).
+# A save only pays when ANOTHER conversation is about to take the slot, so it is lazy now: the finished job just marks the live slot dirty; the state is written (a) when a different
+# conversation arrives, or (b) after SLOT_IDLE_S of quiet, and only if writing it is expected to cost less than reading it again (measured MB/s of this disk vs measured read tokens/s).
+# CODER_SLOT_LAZY=off brings the earlier way back (save after every job).
+SLOT_LAZY = os.environ.get("CODER_SLOT_LAZY", "on").strip().lower() not in ("0", "off", "false", "no")
+SLOT_IDLE_S = max(5.0, float(os.environ.get("CODER_SLOT_IDLE_S", "30") or 30))
+SLOT_FIT = float(os.environ.get("CODER_SLOT_FIT", "0.7") or 0.7)                      # save only if the estimated write time <= this x the estimated re-read time
+_IO = {"save_mbps": 0.0, "read_tps": 0.0, "saves": 0, "skipped": 0, "last_save_s": 0.0, "last_mb": 0.0, "last_reason": ""}
+_DIRTY: dict = {}                                                                    # the live slot's state that is not on disk yet
+_SLOT_LOCK = threading.Lock()
 # 2026-11-16 (nova-base-state-probe.yml, this model, 2 cores): the SHARED START (system + tools, 4.2k tokens in the probe) read from zero takes 346 s; the state saved once (349 MB, 0.1 s) and
 # restored into a NEW process lets a DIFFERENT conversation read only its own 19 tokens (2.9 s). So the shared start is kept in its own file, keyed by the hash of the system text + the tool list
 # (a different tool list is a different file, never a stale one), and restored first when a fresh server gets a conversation that has no file of its own.
@@ -556,6 +567,8 @@ def _slot_before(job: dict) -> None:
     conv = job.get("conv") or ""
     if not (SLOTS_ON and conv) or _LAST["conv"] == conv:
         return
+    if _DIRTY:
+        _slot_flush("another conversation")                 # the live slot is about to be overwritten: write what it holds first (if that is cheaper than reading it again)
     start = job.get("start") or ""
     # The live slot already begins with this job's start (system + tools): llama-server's prompt cache reuses it, nothing to restore.
     # Before 2026-11-18 a saved state came back ONLY on a fresh server. Measured that day (nova-speed.yml, Nova 1 Studio 2, 38 h up): once the slot held a DIFFERENT
@@ -581,9 +594,59 @@ def _slot_after(job: dict) -> None:
     if not (SLOTS_ON and conv):
         return
     _LAST.update(conv=conv, start=job.get("start") or "")
-    total = int((job.get("prefill") or {}).get("total") or 0)
+    pf = job.get("prefill") or {}
+    total = int(pf.get("total") or 0)
+    done_now = int(pf.get("processed") or 0) - int(pf.get("cache") or 0)
+    if done_now >= 100 and (pf.get("time_ms") or 0) > 0:                       # measured reading speed of this box (tokens/s), smoothed
+        tps = done_now / (float(pf["time_ms"]) / 1000.0)
+        _IO["read_tps"] = tps if not _IO["read_tps"] else 0.6 * _IO["read_tps"] + 0.4 * tps
     if job.get("cancel") or job.get("status") == "error" or total < min(SLOT_MIN_TOKENS, START_MIN_TOKENS):
+        _DIRTY.clear()
         return
+    if not SLOT_LAZY:
+        _slot_save(job)
+        return
+    with _SLOT_LOCK:
+        _DIRTY.clear()
+        _DIRTY.update(conv=conv, start=job.get("start") or "", prefill={"total": total}, status="done", at=time.time())
+
+
+def _slot_worth_saving(total: int) -> bool:
+    """Writing the state must cost less than reading the conversation again (both measured on this box). Unknown speeds: save (that is how they get measured)."""
+    if _IO["save_mbps"] <= 0 or _IO["last_mb"] <= 0:
+        return True
+    read_tps = _IO["read_tps"] or 4.0
+    return (_IO["last_mb"] / _IO["save_mbps"]) <= SLOT_FIT * (total / read_tps)
+
+
+def _slot_flush(reason: str) -> None:
+    """Writes the live slot's state to disk if it is dirty and worth it. Called when another conversation arrives and when the Studio has been quiet for SLOT_IDLE_S."""
+    with _SLOT_LOCK:
+        if not _DIRTY:
+            return
+        job = {k: v for k, v in _DIRTY.items() if k != "at"}
+        _DIRTY.clear()
+        total = int((job.get("prefill") or {}).get("total") or 0)
+        if not _slot_worth_saving(total):
+            _IO["skipped"] += 1
+            _IO["last_reason"] = f"{reason}: skipped (write {_IO['last_mb'] / max(_IO['save_mbps'], 1e-6):.0f}s > read {total / (_IO['read_tps'] or 4.0):.0f}s)"
+            _log("slot save skipped", job.get("conv"), _IO["last_reason"])
+            return
+        t0 = time.time()
+        _slot_save(job)
+        dt = max(time.time() - t0, 1e-3)
+        f = _conv_file(job)
+        mb = (f.stat().st_size / 1048576) if f.is_file() else 0.0
+        if mb > 0:
+            mbps = mb / dt
+            _IO.update(last_save_s=round(dt, 2), last_mb=round(mb, 1), saves=_IO["saves"] + 1, last_reason=reason)
+            _IO["save_mbps"] = mbps if not _IO["save_mbps"] else 0.5 * _IO["save_mbps"] + 0.5 * mbps
+        _log("slot saved", reason, f"{mb:.0f} MB in {dt:.1f}s")
+
+
+def _slot_save(job: dict) -> None:
+    conv = job.get("conv") or ""
+    total = int((job.get("prefill") or {}).get("total") or 0)
     SLOT_DIR.mkdir(parents=True, exist_ok=True)
     f = _conv_file(job)
     if _slot_call("save", f.name):
@@ -601,6 +664,21 @@ def _slot_after(job: dict) -> None:
             if total < SLOT_MIN_TOKENS:
                 f.unlink(missing_ok=True)                 # a short conversation is cheap to read again: only its start is kept
             _slot_prune()
+
+
+def _slot_idle_saver() -> None:
+    while True:
+        time.sleep(5)
+        try:
+            at = _DIRTY.get("at")
+            if not (SLOT_LAZY and SLOTS_ON and at) or time.time() - at < SLOT_IDLE_S or STATE["phase"] != "ready":
+                continue
+            with JOBS_LOCK:
+                busy = any(j["status"] in ("queued", "running") for j in JOBS.values())
+            if not busy:
+                _slot_flush("idle")
+        except Exception as exc:
+            _log("slot idle saver:", type(exc).__name__, str(exc)[:100])
 
 
 # ---------------------------------------------------------------- jobs (shared queue, one generation at a time; FIFO, with a bounded boost for Pro / owner)
@@ -991,6 +1069,7 @@ def status() -> str:
     except Exception:
         mem["starts"] = []
     mem["slot_start"] = _LAST.get("start", "")
+    mem["slot_io"] = dict(_IO, lazy=SLOT_LAZY, dirty=bool(_DIRTY), idle_s=SLOT_IDLE_S)
     mem["llama"] = _llama_faults()
     try:      # Nova's own T-LDM head: the app reads this to know the head is served (no flag on the app server)
         import nova_tldm_serve as _nt
@@ -1005,6 +1084,7 @@ def status() -> str:
 def start_background() -> None:
     threading.Thread(target=_supervisor, daemon=True).start()
     if not _reader_only() and not _retired():
+        threading.Thread(target=_slot_idle_saver, daemon=True).start()
         threading.Thread(target=_runner, daemon=True).start()
 
 

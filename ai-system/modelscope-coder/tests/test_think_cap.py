@@ -84,7 +84,7 @@ class SH(http.server.BaseHTTPRequestHandler):
 srv4 = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SH); threading.Thread(target=srv4.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory() as d:
     _port, _dir, _keep = app.LLAMA_PORT, app.SLOT_DIR, app.SLOT_KEEP
-    app.LLAMA_PORT = srv4.server_address[1]; app.SLOT_DIR = pathlib.Path(d); app.SLOT_KEEP = 2; app._LAST["conv"] = ""
+    app.LLAMA_PORT = srv4.server_address[1]; app.SLOT_DIR = pathlib.Path(d); app.SLOT_KEEP = 2; app.SLOT_LAZY = False; app._LAST["conv"] = ""
     m1 = [{"role": "system", "content": "sys"}, {"role": "user", "content": "task A"}]
     m1b = m1 + [{"role": "assistant", "content": "a"}, {"role": "tool", "content": "r"}]
     m2 = [{"role": "system", "content": "sys"}, {"role": "user", "content": [{"type": "text", "text": "task B"}]}]

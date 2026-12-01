@@ -16,7 +16,7 @@ class SlotRestore(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         app.SLOT_DIR = Path(self.tmp.name)
-        app._LAST.update(conv="", start="")
+        app._LAST.update(conv="", start=""); app.SLOT_LAZY = False
         self.calls = []
 
         def fake(action, filename):
@@ -78,7 +78,7 @@ class WarmUp(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         app.SLOT_DIR = Path(self.tmp.name)
-        app._LAST.update(conv="", start="")
+        app._LAST.update(conv="", start=""); app.SLOT_LAZY = False
         app.JOBS.clear()
         while not app.QUEUE.empty():
             app.QUEUE.get()

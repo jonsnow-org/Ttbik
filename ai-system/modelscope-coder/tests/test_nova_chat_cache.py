@@ -22,6 +22,7 @@ class NovaChatCache(unittest.TestCase):
             app._slot_call = lambda action, filename: (app.SLOT_DIR / filename).write_bytes(b"x" * 10) is not None if action == "save" else True
             job = {"conv": "c" * 20, "start": "s" * 20, "prefill": {"total": 562}, "status": "done"}
             app._slot_after(job)
+            app._slot_flush("test")                       # the state is written lazily (idle / another conversation)
             self.assertTrue(app._conv_file(job).is_file(), "the 562-token conversation's state was thrown away")
 
     def test_template_file_is_used_and_marks_status(self):
