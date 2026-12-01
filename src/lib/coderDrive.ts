@@ -518,7 +518,8 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
           // only states the Studio itself reported: its model phase, its queue position, its reasoning counter, its prompt-reading progress, whether text is coming
           const [pkey, phase] = r.phase && r.phase !== "ready" ? ["prep", `جاري تجهيز النموذج (${r.phase})`] : r.queue_pos && r.queue_pos > 0 ? ["queue", `في الطابور، الترتيب ${r.queue_pos}`] : Number(r.reasoning_len || 0) > 0 && !r.total ? ["think", "جاري التفكير"] : Number(r.total || 0) > 0 || readDone ? ["write", "جاري الكتابة"] : pf >= 0 ? ["read", `جاري قراءة المهمة ${pf}%`] : ["wait", "في انتظار أول مخرجات النموذج"];
           if (run.surface === "app") await taskEvent(run.id, "info", `⏳ ${phase}`, db);
-          if (!run.progress?.msgId) await io.draftPhase(chatId, run, phase);
+          // A plain chat answer shows NO status text («في الطابور…», «جاري قراءة المهمة…»): owner 2026-12-01, it answers by streaming only, like Sham Pro. The typing indicator stays; tasks (code, agents, media, fresh facts) keep their card.
+          if (!run.progress?.msgId && requiresProgressCard(run.goal || "")) await io.draftPhase(chatId, run, phase);
           if (requiresProgressCard(run.goal || "") || run.progress?.msgId) {
             await io.refreshCard(chatId, run, pkey, phase);
           }
