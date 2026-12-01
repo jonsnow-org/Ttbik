@@ -78,6 +78,49 @@ def test_one_donor_per_cycle():
     assert S.next_donor(["a", "b", "c"], {"a"}) == "b" and S.next_donor(["a"], {"a"}) is None
 
 
+def _passed_cycle(gain=None):
+    return S.run_cycle("d", [9], make_eval(gain or {(9, "attn"): 0.0013}), ["en"])
+
+
+def test_standing_order_promotes_by_itself_under_limits():
+    c = _passed_cycle()
+    order = S.StandingOrder()
+    ok, _ = S.should_promote(c, order, [], now=1000.0)
+    assert ok
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "l.jsonl")
+        r = S.promote("cand1", "live0", path, cycle=c, order=order, history=[])
+        assert r["promoted"] and r["rollback_to"] == "live0" and r["confirmed"] == {"9:attn": 0.03}
+    # too soon, weekly cap, cumulative alpha cap
+    hist = [dict(r, at=1000.0)]
+    assert not S.should_promote(c, order, hist, now=1000.0 + 3600)[0]
+    hist2 = [dict(r, at=1000.0), dict(r, at=1000.0 + 90000)]
+    assert "weekly" in S.should_promote(c, order, hist2, now=1000.0 + 180000)[1]
+    big = [dict(r, at=1.0, confirmed={"9:attn": 0.09})]
+    assert "cap" in S.should_promote(c, order, big, now=10 ** 7)[1]
+    # no promotion when the cycle did not pass, or the order forbids it
+    bad = S.run_cycle("d", [9], make_eval({}), ["en"])
+    assert not S.should_promote(bad, order, [], now=1000.0)[0]
+    assert not S.should_promote(c, S.StandingOrder(auto_promote=False), [], now=1000.0)[0]
+
+
+def test_rollback_after_a_live_regression():
+    assert S.rollback_needed(paired(0.002, se=0.0003))[0] is True
+    assert S.rollback_needed(paired(-0.001, se=0.0003))[0] is False
+    assert S.rollback_needed(paired(0.0001, se=0.0003))[0] is False
+
+
+def test_sham_chooses_its_own_work():
+    order = S.StandingOrder()
+    st = {"donors": ["a", "b"], "done_donors": {"a"}, "reading_pending": 30, "reading_threshold": 24, "last_cycle_at": 0, "min_days": 7}
+    assert S.choose_work(st, order, now=10 ** 7) == {"kind": "text", "pending": 30}            # enough reading waits: learn from it first
+    st["reading_pending"] = 3
+    assert S.choose_work(st, order, now=10 ** 7) == {"kind": "donor", "donor": "b"}           # else the next donor
+    st["last_cycle_at"] = 10 ** 7 - 3600
+    assert S.choose_work(st, order, now=10 ** 7) is None                                       # not before the interval
+    assert S.choose_work(dict(st, last_cycle_at=0, done_donors={"a", "b"}), order, now=10 ** 7) is None
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
