@@ -156,6 +156,15 @@ def ledger_line(c: Cycle) -> str:
     return json.dumps(d, ensure_ascii=False, sort_keys=True)
 
 
+LINEAGE = "sham-merged-checkpoint"      # THE one Sham: an update becomes the next version of this same line (owner 2026-12-01: the current Sham IS the old Sham, no separate model, no fork)
+
+
+def is_stale(cycle_base_step: int, live_step: int) -> bool:
+    """A cycle measured its candidate against the line's head at `cycle_base_step`. If the line moved on since (training or another merge advanced it), the result no longer describes the head:
+    it is NOT applied, the cycle is re-run on the new head (cheap). This keeps one line, never a fork."""
+    return live_step != cycle_base_step
+
+
 @dataclass
 class StandingOrder:
     """The owner's standing order of 2026-12-01: Sham promotes a passing candidate to the live checkpoint ON ITS OWN, without asking each time, under these conditions. Every limit below is a brake
@@ -225,7 +234,7 @@ def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: b
         ok, why = should_promote(cycle, order, history or [])
         if not ok:
             return {"promoted": False, "why": why}
-    rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "at": time.time(), "confirmed": {f"{l}:{f}": a for (l, f), a in (cycle.confirmed.items() if cycle else [])}}
+    rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "lineage": LINEAGE, "at": time.time(), "confirmed": {f"{l}:{f}": a for (l, f), a in (cycle.confirmed.items() if cycle else [])}}
     with open(ledger_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec

@@ -175,6 +175,15 @@ def test_promotion_is_refused_on_github_and_in_research():
                 os.environ[k] = v
 
 
+def test_one_line_never_a_fork():
+    assert S.LINEAGE == "sham-merged-checkpoint"
+    assert S.is_stale(61555, 61555) is False and S.is_stale(61555, 61800) is True       # the head moved: re-run, never apply an old measurement
+    c = _passed_cycle()
+    with tempfile.TemporaryDirectory() as d:
+        r = S.promote("c", "l", os.path.join(d, "x"), cycle=c, order=S.StandingOrder(), history=[])
+        assert r["promoted"] and r["lineage"] == "sham-merged-checkpoint"
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
