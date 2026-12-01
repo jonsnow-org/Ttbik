@@ -36,7 +36,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("2, 3", reason)
 
 
-    def test_daily_queue_refill_keeps_three_ready_existing_tools(self):
+    def test_daily_queue_refill_keeps_at_least_three_ready_existing_tools(self):
         catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         episodes = catalog["episodes"]
@@ -50,7 +50,8 @@ class EpisodeQueueTests(unittest.TestCase):
         margin = by_id[23]
         sentiment = by_id[24]
         json_workbench = by_id[25]
-        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin, sentiment, json_workbench)))
+        percentage = by_id[26]
+        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin, sentiment, json_workbench, percentage)))
         self.assertEqual(invoice["path"], "/free-tools/invoice-generator")
         self.assertEqual(len(invoice["input"].splitlines()), 11)
         self.assertEqual(analytics["path"], "/free-tools/behavior-analytics")
@@ -75,6 +76,15 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(json_workbench["action"], "تحقق ونسّق JSON")
         self.assertIn("داخل المتصفح", json_workbench["script"])
         self.assertFalse(json_workbench["home"])
+        self.assertEqual(percentage["path"], "/free-tools/percentage-calculator")
+        self.assertEqual(percentage["input"].splitlines(), ["15", "200", "30", "120", "100", "130", "250", "20"])
+        self.assertTrue(percentage["hook"].strip())
+        self.assertTrue(percentage["script"].strip())
+        self.assertIn("ليست نصيحة مالية", percentage["script"])
+        self.assertIn("not financial advice", percentage["caption"])
+        self.assertEqual(percentage["brand"], "شام AI")
+        self.assertEqual(percentage["ctaTitle"], "احسب النسبة")
+        self.assertFalse(percentage["home"])
 
         repo_root = Path(__file__).resolve().parents[3]
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
@@ -84,6 +94,8 @@ class EpisodeQueueTests(unittest.TestCase):
         sentiment_component = (repo_root / "src/app/free-tools/sentiment-analyzer/SentimentAnalyzer.tsx").read_text(encoding="utf-8")
         json_page = (repo_root / "src/app/free-tools/json-workbench/page.tsx").read_text(encoding="utf-8")
         json_component = (repo_root / "src/app/free-tools/json-workbench/JsonWorkbench.tsx").read_text(encoding="utf-8")
+        percentage_page = (repo_root / "src/app/free-tools/percentage-calculator/page.tsx").read_text(encoding="utf-8")
+        percentage_component = (repo_root / "src/app/free-tools/percentage-calculator/PercentageCalculator.tsx").read_text(encoding="utf-8")
         self.assertIn('href: "/free-tools/profit-margin"', free_tools)
         self.assertIn('href: "/free-tools/sentiment-analyzer"', free_tools)
         self.assertIn('href: "/free-tools/json-workbench"', free_tools)
@@ -105,13 +117,21 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("csvToJson", json_component)
         self.assertIn("تحقق ونسّق JSON", json_component)
         self.assertIn("لا نرفع النص إلى خادم", json_component)
+        self.assertIn('href: "/free-tools/percentage-calculator"', free_tools)
+        self.assertIn('toolMeta("percentage-calculator"', percentage_page)
+        self.assertIn('import PercentageCalculator from "./PercentageCalculator";', percentage_page)
+        self.assertIn("parseLocalizedNumber", percentage_component)
+        self.assertIn("calculatePercentageChange", percentage_component)
+        self.assertIn("whole === 0", percentage_component)
+        self.assertIn("oldValue === 0", percentage_component)
 
         done = set(range(1, 23))
         ready_after_22 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
-        self.assertEqual([int(item["id"]) for item in ready_after_22], [23, 24, 25])
+        self.assertEqual([int(item["id"]) for item in ready_after_22], [23, 24, 25, 26])
         self.assertEqual(select_episode(episodes, done)["id"], 23)
         self.assertEqual(select_episode(episodes, done | {23})["id"], 24)
         self.assertEqual(select_episode(episodes, done | {23, 24})["id"], 25)
+        self.assertEqual(select_episode(episodes, done | {23, 24, 25})["id"], 26)
 
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
