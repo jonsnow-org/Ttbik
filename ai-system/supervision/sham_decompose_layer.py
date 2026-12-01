@@ -295,7 +295,7 @@ def head_stamp() -> str:
         r = subprocess.run(["kaggle", "datasets", "list", "--mine", "--search", "sham-merged-checkpoint", "--csv"], capture_output=True, text=True, timeout=120)
         for line in r.stdout.splitlines():
             if line.startswith("jonsnowjonsnow/sham-merged-checkpoint,"):
-                return line
+                return ",".join(line.split(",")[:4])          # ref, title, size, lastUpdated only: the download / view counters change on their own (8118 -> 8130 in 15 minutes) and made the guard refuse a line that had not moved
     except Exception:                                                       # noqa: BLE001
         pass
     return ""
