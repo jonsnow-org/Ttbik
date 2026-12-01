@@ -176,3 +176,18 @@ test("the owner panel has a Telegram tab with a real switch for every new Telegr
   for (const k of ['set("rich"', 'set("guest"', "has_topics_enabled", "allows_users_to_create_topics", "has_topic_sidebar"]) expect(tg).toContain(k);
   expect(tg).toContain("invite");
 });
+
+test("owner panel (t126u): one tab per model with its own self-training result, a training tab per platform, promotion inside Telegram, users inside pricing, no stale Nova 35B / Nova 1 leftovers", () => {
+  const fs = require("fs") as typeof import("fs");
+  const read = (f: string) => fs.readFileSync(require.resolve(`../../app/coder-app/_nova/${f}`), "utf8");
+  const parts = read("parts.tsx"), sec = read("OwnerModelSection.tsx"), tr = read("OwnerTraining.tsx");
+  for (const t of ['["models", "🤖"', '["nova", "🔵"', '["sham_pro", "🟣"', '["training", "🏋️"', '["telegram", "✈️"', '["pricing", "🏷️"', '["health", "🩺"']) expect(parts).toContain(t);
+  expect(parts).not.toMatch(/\["promo", "📣"|\["users", "👥"/);                         // promotion lives inside Telegram, users inside pricing
+  expect(parts).toMatch(/owner_training/);
+  expect(parts).toMatch(/<OwnerModelSection model=\{tab\}/);                              // each model reads only its own view
+  expect(parts).not.toMatch(/inspectorLines|Nova Studio \(35B\)/);                        // the duplicate raw inspector rows and the stale 35B label are gone
+  expect(sec).toMatch(/ov\.selfTrain\[model\]/);
+  expect(sec).not.toMatch(/selfTrain\.(nova|sham_pro)/);                                  // never one model's numbers inside the other's section
+  expect(tr).toMatch(/c\.platforms\.map/);
+  for (const w of ["working", "stalled", "stopped"]) expect(tr + read("ownerTrainingView.ts")).toContain(w);
+});
