@@ -14,13 +14,15 @@ ap.add_argument("--server", required=True); ap.add_argument("--model", required=
 ap.add_argument("--threads", type=int, default=2); ap.add_argument("--template", default="stock")
 ap.add_argument("--restore", action="store_true"); ap.add_argument("--out", default="")
 ap.add_argument("--port", type=int, default=8123); ap.add_argument("--max-tokens", type=int, default=14)
-ap.add_argument("--ctx", type=int, default=8192); ap.add_argument("--turns", type=int, default=5)
+ap.add_argument("--ctx", type=int, default=8192); ap.add_argument("--extra", default=""); ap.add_argument("--turns", type=int, default=5)
 a = ap.parse_args()
 HERE = os.path.dirname(os.path.abspath(__file__))
 TPL = os.path.join(HERE, "..", "..", "ai-system", "modelscope-coder", "nova-chat-template.jinja")
 slots = "/tmp/nova_cache_probe_slots"; os.makedirs(slots, exist_ok=True)
 cmd = [a.server, "-m", a.model, "-c", str(a.ctx), "-t", str(a.threads), "-np", "1", "-n", "-1", "--jinja", "--cache-ram", "1024", "--ctx-checkpoints", "8",
        "--slot-save-path", slots, "--host", "127.0.0.1", "--port", str(a.port)]
+import shlex
+cmd += shlex.split(a.extra)
 if a.template == "nova":
     cmd += ["--chat-template-file", TPL]
 env = dict(os.environ, LD_LIBRARY_PATH=os.path.dirname(a.server))
