@@ -280,11 +280,12 @@ def frozen_main(base, s_idx, cands, donor_id) -> int:
     from statistics import NormalDist
     W = int(os.environ.get("FROZEN_WINDOWS", "512"))
     alphas = [float(a) for a in os.environ.get("ALPHAS", "0.02,0.05").split(",")]
-    wins = FE.load(W)
+    off = int(os.environ.get("FROZEN_OFFSET", "0"))
+    wins = FE.load(W, off)
     bl = FE.window_losses(base, wins)
     n_tests = len(s_idx) * 2 * len(alphas)
     z = NormalDist().inv_cdf(1 - 0.05 / (2 * n_tests))
-    print(f"FROZEN: Sham 1 on {len(wins)} windows ({len(wins) * 256:,} tokens): mean {float(bl.mean()):.4f}, per-window std {float(bl.std()):.4f}; {n_tests} tests, Bonferroni z = {z:.2f}", flush=True)
+    print(f"FROZEN: Sham 1 on {len(wins)} windows from offset {off} ({len(wins) * 256:,} tokens): mean {float(bl.mean()):.4f}, per-window std {float(bl.std()):.4f}; {n_tests} tests, Bonferroni z = {z:.2f}", flush=True)
     res = {"donor": donor_id, "base": round(float(bl.mean()), 4), "tests": []}
     for k, j in enumerate(s_idx):
         for which in ("mlp", "attn"):

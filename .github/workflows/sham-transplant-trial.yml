@@ -29,6 +29,9 @@ on:
       alphas:
         description: "probe=3 frozen: comma-separated blend alphas"
         default: "0.02,0.05"
+      frozen_offset:
+        description: "probe=3 frozen: skip this many of the frozen windows first (a selection made on windows 0..511 is confirmed on offset 512+)"
+        default: "0"
       frozen_windows:
         description: "probe=3 frozen: how many of the 2,048 frozen windows to use (512 = 131k tokens)"
         default: "512"
@@ -72,6 +75,7 @@ jobs:
           DLAYERS: ${{ inputs.dlayers }}
           ALPHAS: ${{ inputs.alphas }}
           FROZEN_WINDOWS: ${{ inputs.frozen_windows }}
+          FROZEN_OFFSET: ${{ inputs.frozen_offset }}
           REPAIR_STEPS: ${{ inputs.repair_steps }}
           PYTHONPATH: ai-system/colab/sham_small
         run: |

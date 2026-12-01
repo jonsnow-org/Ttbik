@@ -55,14 +55,14 @@ def build(tok, per_lang_docs: int = 256, length: int = 1024) -> dict:
     return out
 
 
-def load(limit_windows: int | None = None) -> torch.Tensor:
-    """-> (W, 256) token ids, the frozen windows in a fixed order (document by document); `limit_windows` takes the first W (an evenly interleaved en/ar subset when it is smaller than all)."""
+def load(limit_windows: int | None = None, offset: int = 0) -> torch.Tensor:
+    """-> (W, 256) token ids, the frozen windows in a fixed order (document by document); `limit_windows` takes the first W (an evenly interleaved en/ar subset when it is smaller than all); `offset` skips the first windows: a selection made on windows 0..W is CONFIRMED on a disjoint slice, never on the windows it was chosen on."""
     data = json.loads(gzip.open(FILE, "rt", encoding="utf-8").read())
     assert _sha(data["docs"]) == data["sha256"], "the frozen held-out file was changed"
     docs = data["docs"]
     order = [i for pair in zip(range(len(docs) // 2), range(len(docs) // 2, len(docs))) for i in pair]   # en, ar, en, ar ...
     rows = [docs[i][k * WIN:(k + 1) * WIN] for i in order for k in range(len(docs[i]) // WIN)]
-    t = torch.tensor(rows)
+    t = torch.tensor(rows)[offset:]
     return t if not limit_windows else t[:limit_windows]
 
 
