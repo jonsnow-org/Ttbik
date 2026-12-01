@@ -78,8 +78,9 @@ def compose_spec(items: list) -> str:
 def compose_outcome(log: str) -> dict:
     """What a compose run did: the verdict on unseen windows and whether the live line was updated."""
     v = re.search(r"COMPOSE verdict[^:]*: (BETTER|WORSE|no detectable change) \(diff ([+-][0-9.]+)", log)
-    return {"verdict": v.group(1) if v else "", "diff": float(v.group(2)) if v else None, "applied": "live line updated:" in log,
-            "moved": "the live line moved" in log}
+    g = "GUARD-FAILED" in log
+    return {"verdict": "GUARD-FAILED" if g else (v.group(1) if v else ""), "diff": float(v.group(2)) if v else None, "applied": "live line updated:" in log and "ROLLED BACK automatically" not in log,
+            "moved": "the live line moved" in log, "rolled_back": "ROLLED BACK automatically" in log}
 
 
 def layer_chunks(n_layers: int = N_LAYERS, size: int = CHUNK) -> list:

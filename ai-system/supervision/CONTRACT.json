@@ -833,6 +833,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_frozen_guard": {
+      "file": ".github/workflows/sham-frozen-guard.yml",
+      "title": "مجموعات الحماية لبوابة التحديث الذاتي (أمر المالك 2026-12-01): نوافذ كود ورياضيات وعربية ويب بمرمّز شام تُبنى مرة واحدة (تقرأ فقط)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": ["sham-merged-checkpoint"],
+      "writes": []
+    },
     "sham_frozen_heldout": {
       "file": ".github/workflows/sham-frozen-heldout.yml",
       "title": "المقياس المحجوز المجمّد لقرارات الزرع (قراءة فقط): بناء ملف ثابت من 2048 نافذة مرة واحدة، وقياس شام 1 عليه والانحراف المزدوج لتغييرات صغيرة",

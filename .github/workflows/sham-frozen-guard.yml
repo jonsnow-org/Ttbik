@@ -1,0 +1,31 @@
+name: "Sham guard sets (build once: code, math, Arabic web)"
+# Owner 2026-12-01 (self-update gate): the composed copy must not get worse on code, math or web Arabic. This builds ai-system/supervision/frozen_guard.json.gz as an artifact (committed afterwards
+# by the coordinator's PR). Read-only: reads open text datasets and Sham's tokenizer from the Kaggle dataset sham-merged-checkpoint; publishes nothing.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: |
+          python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install -q tokenizers huggingface_hub kaggle six requests numpy datasets
+      - name: Build guard sets
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          PYTHONPATH: ai-system/colab/sham_small
+        run: python ai-system/supervision/sham_guard_sets.py build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frozen_guard
+          path: ai-system/supervision/frozen_guard.json.gz
