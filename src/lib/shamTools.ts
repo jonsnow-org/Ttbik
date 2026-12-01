@@ -114,13 +114,13 @@ export function parseShamToolCalls(text: string, tools: CoderTool[]): { text: st
 }
 
 /** The conversation as Sham reads it, with the tool block first and earlier calls / results as plain lines. Bounded by `maxChars` (the END is kept). */
-export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number }): string {
+export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number; toolChars?: number }): string {
   const lines: string[] = [];
   for (const m of messages.filter((x) => x.role !== "system").slice(-(opts.turns * 2 + 4))) {
     const c = String((m as { content?: string }).content || "").trim();
     if (m.role === "user" && c.startsWith("[harness]")) continue;
     if (m.role === "user") lines.push(`المستخدم: ${c.slice(0, opts.turnChars)}`);
-    else if (m.role === "tool") lines.push(`نتيجة الأداة ${(m as { name?: string }).name || ""}:\n${c.slice(0, Math.max(opts.turnChars, 1200))}`);
+    else if (m.role === "tool") lines.push(`نتيجة الأداة ${(m as { name?: string }).name || ""}:\n${c.slice(0, Math.max(opts.toolChars || 0, opts.turnChars, 1200))}`);
     else if (m.role === "assistant") {
       const calls = ((m as { tool_calls?: CoderToolCall[] }).tool_calls || []).map((k) => `<tool_call>{"name": "${k.function.name}", "arguments": ${k.function.arguments || "{}"}}</tool_call>`);
       if (c || calls.length) lines.push(`شام: ${[c.slice(0, opts.turnChars), ...calls].filter(Boolean).join(" ")}`);

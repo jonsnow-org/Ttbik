@@ -8,8 +8,8 @@
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
-import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
-import { historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
+import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
+import { historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { isPlainQuestion, needsFreshFacts, requiresProgressCard, resolveProfile } from "@/lib/modes";
 import { forcedMode } from "@/lib/modeForce";
@@ -106,7 +106,7 @@ async function shamAgentRunInner(opts: {
   const prof = resolveProfile({ model: variant === "v2" ? "sham_v2" : "sham", pref: opts.mode?.accuracy, auto: opts.mode?.auto, thinkSwitch: opts.mode?.think, policy: opts.mode?.policy, text: opts.text, force: forcedMode(variant === "v2" ? "sham_v2" : "sham"), canThink: variant === "v2" });
   const effMode: ShamMode = { ...(opts.mode || {}), accuracy: prof.mode, think: prof.think || prof.thinkAct, thinkCap: prof.thinkTokens * 3 || undefined, temperature: opts.mode?.temperature };
   const k = shamKnobs(effMode, variant);
-  const maxNew = Math.max(20, opts.maxNew ?? (variant === "v2" ? 512 : 160));
+  const maxNew = Math.max(20, opts.maxNew ?? (variant === "v2" ? 4096 : 160));
   const v2 = variant === "v2";
   const rawAsk: ShamAsk = opts.ask || ((p, n, t) => shamModeCtx.run(effMode, () => shamGenerateAny(p, n, t, { bypassContentHeuristics: Boolean(opts.ctx.owner) })));
   // A real thought only when the profile allows it (Sham v2 was never trained to think). Any request that is actual work still
@@ -203,11 +203,10 @@ async function shamAgentRunInner(opts: {
   tldmHead: if (v2 && shamTldmOn() && !tldmPlainTurn && !selfDev) {
     const session = shamTldmSessionId(opts.ctx.chatId);
     const timeout = Math.min(opts.askMs ?? 180000, Math.max(1000, left() - 1000));
-    const chatMessages = messages
+    const rawChat = messages
       .filter((message): message is CoderMessage & { role: "user" | "assistant"; content: string } =>
-        (message.role === "user" || message.role === "assistant") && typeof message.content === "string")
-      .slice(-12)
-      .map((message) => ({ role: message.role, content: message.content }));
+        (message.role === "user" || message.role === "assistant") && typeof message.content === "string");
+    const chatMessages = shamRecentChatTurns(rawChat).map((message) => ({ role: message.role, content: message.content }));
     if (await isStopped()) return { kind: "stopped", used, steps: 0 };
     let direct = await shamTldmSession.run(session, () => shamGenerateTldm(chatMessages, session, timeout, { bypassContentHeuristics: Boolean(opts.ctx.owner), owner: Boolean(opts.ctx.owner) }));
     let tldmSteps = 1;
@@ -331,8 +330,8 @@ async function shamAgentRunInner(opts: {
           : chatMessages;
         const budget = Math.max(1000, Math.min(timeout, left() - 1000));
         const spoken = opts.onDelta
-          ? await shamGenerateChatStream(turns, 2048, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
-          : await shamGenerateChat(turns, 2048, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+          ? await shamGenerateChatStream(turns, Math.max(maxNew, 4096), budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+          : await shamGenerateChat(turns, Math.max(maxNew, 4096), budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
         const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
         if (said) return { kind: "text", text: said, used, steps: tldmSteps + 1 };
       }
@@ -421,9 +420,9 @@ async function shamAgentRunInner(opts: {
     return { kind: "none", used, steps: waited };
   }
 
-  // the old body has a ~384-token window; the new body (Qwen3, Studio with SHAM_LIMITS=open) holds ~1200 prompt tokens (~3.6 chars/token): a longer conversation, longer tool results
-  const lim = v2 ? { turns: 10, turnChars: 1400, maxChars: 10000 } : { turns: 6, turnChars: 400, maxChars: 3600 };
-  const toolClip = v2 ? 5000 : 1800;
+  // Sham Pro's Studio window is 16,384 (native 32,768). These limits fill that window; they are not a second, tighter cap.
+  const lim = v2 ? { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 16000 } : { turns: 6, turnChars: 400, maxChars: 3600 };
+  const toolClip = v2 ? 16000 : 1800;
   let recoveries = 0;
   let mediaRefused = false;
   let steps = 0;
@@ -542,6 +541,24 @@ async function shamAgentRunInner(opts: {
       if (retry) reply = retry;
     }
     if (reply.type === "tool_call_error") return { kind: "text", text: "تعذّر إنشاء استدعاء أداة صالح بعد إعادة المحاولة؛ لم تُنفّذ أي أداة. أعد المحاولة أو اطلب المهمة بصياغة أوضح.", used, steps: steps + 1 };
+    if (reply.type === "handoff") {
+      const H = await import("@/lib/computerHandoff");
+      const raw = reply.handoff || (() => { try { return JSON.parse(String(reply.result || "{}")); } catch { return {}; } })();
+      const h = H.cleanHandoff(raw);
+      if (!h || reply.ok === false) {
+        const c = reply.tool_call as CoderToolCall | undefined;
+        const err = String(reply.result || "error: the page could not be opened");
+        if (c) {
+          used.push("computer_handoff");
+          messages.push({ role: "assistant", content: String(reply.text || ""), tool_calls: [c] } as CoderMessage);
+          messages.push({ role: "tool", name: "computer_handoff", tool_call_id: c.id, content: clip(/^error/i.test(err) ? err : `error: ${err}`, toolClip) } as CoderMessage);
+        }
+        continue;
+      }
+      if (reply.desktop) opts.onEvent?.("info", "🖥 شام فتح الصفحة على شاشته؛ التحكم معك.");
+      opts.onEvent?.("screen", H.handoffEvent(opts.ctx.modelId, h, "chat"));
+      return { kind: "ask", question: H.handoffChatText(h, opts.ctx.modelId === "sham_v2" ? "شام برو" : "شام"), used: [...used, "computer_handoff"], steps: steps + 1 };
+    }
     if (reply.type === "embedded_step" && reply.tool_call) {
       // The model ran its OWN computer/browser call inside its loop: the app records it exactly like a tool it ran itself (progress card, streamed report line, the
       // step counted, the task carried on across legs), then asks again. One short Studio call per step, so the connection is never held open.
@@ -596,7 +613,7 @@ async function shamAgentRunInner(opts: {
         messages.push({ role: "assistant", content: text, tool_calls: [call] } as CoderMessage);
         messages.push({ role: "tool", name: "self_review", tool_call_id: call.id, content: clip(report, toolClip) } as CoderMessage);
         if (left() > 8000) {
-          const again = await stepAsk(`${shamToolConversation(messages, [], lim).replace(/\nشام:$/, "")}\n[من سجلّك الحقيقي أعلاه — اكتب تقريرك النهائي بأرقامه كما هي، بلا استدعاء أدوات.]\nشام:`, Math.min(maxNew, 250), Math.min(30000, left() - 500), []);
+          const again = await stepAsk(`${shamToolConversation(messages, [], lim).replace(/\nشام:$/, "")}\n[من سجلّك الحقيقي أعلاه — اكتب تقريرك النهائي بأرقامه كما هي، بلا استدعاء أدوات.]\nشام:`, maxNew, Math.min(30000, left() - 500), []);
           const said = again && again.type === "text" ? String(again.text || "").trim() : "";
           if (said) return { kind: "text", text: answer(said), used, steps: steps + 1 };
         }
@@ -619,7 +636,7 @@ async function shamAgentRunInner(opts: {
             "لم يُنفَّذ الاستدعاء الأخير لأنه غير صالح. اكتب الآن الجواب النهائي للمستخدم من نتائج الأدوات المسجلة أعلاه فقط، بلا أي أداة وبلا خطة.",
           ].join("\n\n");
           try {
-            const saved = await salvage(salvagePrompt, Math.min(maxNew, 200), Math.min(25000, left() - 500));
+            const saved = await salvage(salvagePrompt, maxNew, Math.min(25000, left() - 500));
             const savedText = saved?.type === "text" ? String(saved.text || "").trim() : "";
             if (savedText && !brokenCallAttempt(savedText)) return { kind: "text", text: savedText, used, steps: steps + 1 };
           } catch { /* keep the honest error line below rather than lose the turn */ }
@@ -641,7 +658,7 @@ async function shamAgentRunInner(opts: {
           "الإجابة المقترحة: " + final.slice(0, 1800),
         ].join("\n\n");
         try {
-          const checked = await verifier(verifyPrompt, Math.min(maxNew, 180), Math.min(25000, left() - 500));
+          const checked = await verifier(verifyPrompt, maxNew, Math.min(25000, left() - 500));
           if (checked?.type === "text" && String(checked.text || "").trim()) {
             return { kind: "text", text: answer(String(checked.text).trim()), used, steps: steps + 1 };
           }
@@ -694,6 +711,14 @@ async function shamAgentRunInner(opts: {
         messages.push({ role: "assistant", content: p.text, tool_calls: [handed] } as CoderMessage);
         messages.push({ role: "tool", name: "computer_handoff", tool_call_id: handed.id, content: "error: give kind and a short reason (what the user should do on the screen)" } as CoderMessage);
         continue;
+      }
+      if (h.url) {
+        const opened = await shamOpenUserPage(h.url, `${opts.ctx.chatId}:${opts.ctx.modelId}`, Math.min(60000, Math.max(3000, left() - 500)));
+        if (!opened.ok) {
+          messages.push({ role: "assistant", content: p.text, tool_calls: [handed] } as CoderMessage);
+          messages.push({ role: "tool", name: "computer_handoff", tool_call_id: handed.id, content: `error: could not open the page (${opened.error || "unknown"}). Give a reachable http(s) url, or hand off without url.` } as CoderMessage);
+          continue;
+        }
       }
       opts.onEvent?.("screen", H.handoffEvent(opts.ctx.modelId, h, "chat"));
       return { kind: "ask", question: H.handoffChatText(h, opts.ctx.modelId === "sham_v2" ? "شام برو" : "شام"), used: [...used, "computer_handoff"], steps: steps + 1 };
@@ -762,7 +787,7 @@ async function shamAgentRunInner(opts: {
           "الإجابة المقترحة: " + final.slice(0, 1800),
         ].join("\n\n");
         try {
-          const checked = await verifier(verifyPrompt, Math.min(maxNew, 180), Math.min(25000, left() - 500));
+          const checked = await verifier(verifyPrompt, maxNew, Math.min(25000, left() - 500));
           if (checked?.type === "text" && String(checked.text || "").trim()) final = String(checked.text).trim();
         } catch { /* retain the best available final response */ }
       }

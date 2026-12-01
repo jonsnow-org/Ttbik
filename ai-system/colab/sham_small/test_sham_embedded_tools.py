@@ -37,5 +37,87 @@ class EmbeddedTools(unittest.TestCase):
             self.assertIn(tool, env["tools"])
 
 
+class FakeDesktop:
+    def __init__(self, running=False, fail_launch=False, fail_start=False):
+        self.running = running
+        self.fail_launch = fail_launch
+        self.fail_start = fail_start
+        self.calls = []
+
+    def run_tool(self, args, session):
+        self.calls.append((dict(args), session))
+        action = args.get("action")
+        if action == "status":
+            return "error: the desktop is not running; call desktop with action=start" if not self.running else "phase=running"
+        if action == "start":
+            if self.fail_start:
+                return "error: no display"
+            self.running = True
+            return "phase=running"
+        if action == "launch":
+            if self.fail_launch:
+                return "error: browser missing"
+            return f"phase=running app=browser url={args.get('url')}"
+        if action == "show":
+            return "phase=running note=the screen was offered to the user"
+        return "ok"
+
+
+class HandoffPage(unittest.TestCase):
+    def test_safe_page_url_accepts_http_and_rejects_scripts_and_credentials(self):
+        self.assertEqual(E.safe_page_url("https://github.com/login"), "https://github.com/login")
+        self.assertIsNone(E.safe_page_url("http://example.com/a"))
+        self.assertIsNone(E.safe_page_url("javascript:alert(1)"))
+        self.assertIsNone(E.safe_page_url("file:///etc/passwd"))
+        self.assertIsNone(E.safe_page_url("https://user:pass@example.com/"))
+        self.assertIsNone(E.safe_page_url("https://localhost/x"))
+        self.assertIsNone(E.safe_page_url("https://192.168.1.5/"))
+        self.assertIsNone(E.safe_page_url(""))
+        self.assertIsNone(E.safe_page_url("not a url"))
+
+    def test_one_handoff_call_starts_the_desktop_opens_the_page_and_offers_the_screen(self):
+        fake = FakeDesktop(running=False)
+        out = E.run_handoff(
+            {"kind": "signin", "reason": "سجّل دخولك إلى GitHub", "url": "https://github.com/login"},
+            "user:sham_v2",
+            desktop_mod=fake,
+        )
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["url"], "https://github.com/login")
+        self.assertTrue(out["opened"])
+        actions = [a["action"] for a, _ in fake.calls]
+        self.assertEqual(actions, ["status", "start", "launch", "show"])
+        self.assertEqual(fake.calls[2][0]["url"], "https://github.com/login")
+        self.assertEqual(fake.calls[2][0]["app"], "browser")
+        self.assertTrue(all(s == "user:sham_v2" for _, s in fake.calls))
+
+    def test_a_running_desktop_is_not_restarted(self):
+        fake = FakeDesktop(running=True)
+        out = E.open_user_page("s", "https://example.com/login", desktop_mod=fake)
+        self.assertTrue(out["ok"])
+        self.assertEqual([a["action"] for a, _ in fake.calls], ["status", "launch", "show"])
+
+    def test_an_unreachable_page_returns_an_error_and_does_not_hand_off(self):
+        fake = FakeDesktop(running=True, fail_launch=True)
+        out = E.run_handoff({"kind": "signin", "reason": "ادخل", "url": "https://example.com/login"}, "s", desktop_mod=fake)
+        self.assertFalse(out["ok"])
+        self.assertIn("browser missing", out["error"])
+
+    def test_a_missing_reason_is_refused(self):
+        out = E.run_handoff({"kind": "signin", "url": "https://example.com/login"}, "s")
+        self.assertFalse(out["ok"])
+
+    def test_step_returns_handoff_and_does_not_keep_looping(self):
+        call = {"name": "computer_handoff", "arguments": {"kind": "signin", "reason": "ادخل", "url": "https://github.com/login"}, "text": ""}
+        fake = FakeDesktop(running=True)
+        kind, first, result = E.step(lambda p: '<tool_call>{"name": "computer_handoff", "arguments": {"kind": "signin", "reason": "ادخل"}}</tool_call>',
+                                     lambda raw, prompt, names: {"name": "computer_handoff", "arguments": {"kind": "signin", "reason": "ادخل"}, "text": ""},
+                                     "شام:", ["computer_handoff"], "s")
+        self.assertEqual(kind, "handoff")
+        self.assertEqual(first["name"], "computer_handoff")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["kind"], "signin")
+
+
 if __name__ == "__main__":
     unittest.main()

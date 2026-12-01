@@ -215,6 +215,24 @@ def _qwen3_prompt_ids(tokenizer, prompt: str, think: bool = False, max_context_t
     return ids
 
 
+def qwen3_prompt_budget(context: int, max_new_tokens: int, think_tokens: int = 0, rolling: bool = False) -> int:
+    """How many prompt tokens we keep inside the body's max_seq_len.
+
+    On the rolling-window path (plain answers) a large write request must not starve the
+    prompt: reserve only a modest floor so a short reply always fits, and let the rolling
+    loop write the rest. The non-rolling path (thinking or a tool-call guard) still
+    reserves the whole answer because generate_tokens cannot wrap.
+    """
+    context = max(16, int(context))
+    think = max(0, int(think_tokens or 0))
+    n = max(1, int(max_new_tokens))
+    if rolling and not think:
+        reserve = min(n, max(256, context // 16))
+        return max(1, context - reserve - 8)
+    n = min(n, max(1, context - think - 16))
+    return max(1, context - n - think - 8)
+
+
 def qwen3_chat_messages(model, tokenizer, messages: list[dict], max_new_tokens: int,
                         temperature: float = 0.0, think_tokens: int = 0, tool_prompt: str | None = None) -> str:
     """Generate from native role messages; plain chat adds no identity or answer instructions."""
@@ -224,11 +242,16 @@ def qwen3_chat_messages(model, tokenizer, messages: list[dict], max_new_tokens: 
     n = max(1, min(int(max_new_tokens), context - 16))
     close = tokenizer.encode("</think>")
     think = max(0, min(int(think_tokens or 0), context - n - 16)) if len(close) == 1 else 0
-    prompt_budget = max(1, context - n - think - 8)
+    prompt_budget = qwen3_prompt_budget(context, max_new_tokens, think, rolling=True)
+    # thinking uses generate_tokens (no wrap): reserve the thought + answer in the window
+    if think:
+        prompt_budget = qwen3_prompt_budget(context, n, think, rolling=False)
     prompt_ids = _qwen3_messages_prompt_ids(tokenizer, messages, prompt_budget)
     if not think:
         prompt_ids.extend(tokenizer.encode("<think>\n\n</think>\n\n"))
-    if len(prompt_ids) + think + n > context:
+    # Only the non-rolling path (thinking) must fit prompt + thought + answer in the window.
+    # A plain rolling answer may fill the window with prompt and write past it in _roll_tokens.
+    if think and len(prompt_ids) + think + n > context:
         raise ValueError("Qwen3 prompt + thinking + answer exceeds model context")
     ids = torch.tensor([prompt_ids], dtype=torch.long)
     end = tokenizer.encode("<|im_end|>")[-1]
@@ -243,6 +266,12 @@ def qwen3_chat_messages(model, tokenizer, messages: list[dict], max_new_tokens: 
     from sham_toolcall import ToolCallGuard, repair_call, tool_names_from_prompt
     guard = ToolCallGuard(tokenizer, tool_names_from_prompt(tool_prompt)) if tool_prompt and _on("SHAM_TOOLCALL_GUARD") else None
     use = bool(guard and guard.usable)
+    if use and not think and len(prompt_ids) + n + 8 > context:
+        # tool-call path cannot wrap: rebuild the prompt so the answer still fits
+        prompt_ids = _qwen3_messages_prompt_ids(tokenizer, messages, qwen3_prompt_budget(context, n, 0, rolling=False))
+        if not think:
+            prompt_ids.extend(tokenizer.encode("<think>\n\n</think>\n\n"))
+        ids = torch.tensor([prompt_ids], dtype=torch.long)
     if not use and not think:           # a plain answer: Sham v1's rolling-window loop (length not capped by the context); tool prompts keep the guarded loop below
         plain = [t for t in _roll_tokens(model, ids[0].tolist(), tokenizer, max(1, int(max_new_tokens)), end, temperature,
                                          script_banned_ids(tokenizer, _message_texts(messages))) if t != end and t < tokenizer.vocab_size]
@@ -341,7 +370,7 @@ def qwen3_chat_stream(model, tokenizer, messages: list[dict], max_new_tokens: in
     by max_new_tokens, not by the 2048-token context."""
     context = int(getattr(getattr(model, "cfg", None), "max_seq_len", MAX_PROMPT_TOKENS))
     n = max(1, int(max_new_tokens))
-    prompt_ids = _qwen3_messages_prompt_ids(tokenizer, messages, max(1, context - min(n, context // 2) - 8))
+    prompt_ids = _qwen3_messages_prompt_ids(tokenizer, messages, qwen3_prompt_budget(context, n, rolling=True))
     # 2026-11-11: this read " thinking\n\n</think>" (no "<think>"), unlike the non-streamed path — a malformed empty-thinking span in front of
     # every streamed answer. Both paths now give the model the same "<think>\n\n</think>\n\n".
     prompt_ids.extend(tokenizer.encode("<think>\n\n</think>\n\n"))

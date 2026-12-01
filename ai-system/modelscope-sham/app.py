@@ -499,8 +499,12 @@ def _chat_params(messages_json: str, max_new_tokens: float, temperature: float, 
     """Validate one native role-chat request and clamp it to the loaded body's limits.
     Returns (clean_messages, n, temperature, think_tokens); raises ValueError on a malformed request."""
     messages = json.loads(messages_json or "[]")
-    if not isinstance(messages, list) or not messages or len(messages) > 24:
-        raise ValueError("messages_json must be a non-empty list of at most 24 turns")
+    if not isinstance(messages, list) or not messages:
+        raise ValueError("messages_json must be a non-empty list of role turns")
+    # No turn-count cap that fails a long conversation. A huge payload is trimmed to
+    # the most recent turns; the body's max_seq_len then drops the oldest that still do not fit.
+    if len(messages) > 256:
+        messages = messages[-256:]
     clean = []
     for item in messages:
         if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
@@ -709,6 +713,19 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         # to cut the connection. Every other tool is returned to the web app as before.
         kind, first, result = embedded.step(lambda p: _studio_chat().studio_generate(model, tok, p, n, search_fn=None), extract_tool_call, str(prompt or ""), active_names,
                                             str(session or "default"))
+        if kind == "handoff":
+            import sham_desktop
+            offer = sham_desktop.pop_show(str(session or "default"))
+            h = result if isinstance(result, dict) else {}
+            payload = {"type": "handoff", "text": first.get("text", ""),
+                       "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                     "function": {"name": first["name"], "arguments": json.dumps(first.get("arguments") or {}, ensure_ascii=False, separators=(",", ":"))}},
+                       "handoff": {k: h[k] for k in ("kind", "reason", "url") if h.get(k)},
+                       "result": json.dumps(h, ensure_ascii=False)[:3500],
+                       "ok": bool(h.get("ok", True))}
+            if offer:
+                payload["desktop"] = offer
+            return json.dumps(payload, ensure_ascii=False)
         if kind == "embedded":
             import sham_desktop
             offer = sham_desktop.pop_show(str(session or "default")) if first.get("name") == "desktop" else None      # the model chose to show its screen: the offer travels IN its reply
@@ -787,6 +804,19 @@ def _desktop_body(body: str) -> dict:
     if text.startswith("b64:"):
         text = base64.b64decode(text[4:].encode("ascii"), validate=True).decode("utf-8")
     return json.loads(text or "{}")
+
+
+def open_user_page(body: str = "") -> str:
+    """Open a page on Sham's own visible desktop so the user can sign in themselves. Logic lives in sham_embedded_tools; this is only the Studio door."""
+    try:
+        import sham_embedded_tools as embedded
+        job = _desktop_body(body)
+        url = embedded.safe_page_url(job.get("url"))
+        if not url:
+            return json.dumps({"ok": False, "error": "give an http(s) url for the page the user should sign in on"})
+        return json.dumps(embedded.open_user_page(str(job.get("session") or "default"), url), ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
 
 
 def desktop_do(body: str = "") -> str:
@@ -1108,6 +1138,7 @@ def build_ui():
                                    api_name="computer_changes", flagging_mode="never"))
     labels.append("تغييرات الحاسوب المدمج (قراءة فقط)")
     interfaces.append(gr.Interface(computer_view, gr.Textbox(label="body"), gr.Textbox(label="view"), api_name="computer_view", flagging_mode="never"))
+    interfaces.append(gr.Interface(open_user_page, gr.Textbox(label="body"), gr.Textbox(label="page"), api_name="open_user_page", flagging_mode="never"))
     interfaces.append(gr.Interface(desktop_do, gr.Textbox(label="body"), gr.Textbox(label="desktop"), api_name="desktop_do", flagging_mode="never"))
     interfaces.append(gr.Interface(desktop_live, gr.Textbox(label="body"), gr.Textbox(label="live"), api_name="desktop_live", flagging_mode="never"))
     interfaces.append(gr.Interface(bank_search, [gr.Textbox(label="query"), gr.Number(label="k", value=4)], gr.Textbox(label="results"), api_name="bank_search", flagging_mode="never"))
