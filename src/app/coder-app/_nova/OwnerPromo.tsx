@@ -7,9 +7,11 @@ import { Button, Caption, Cell, Input, Section, Select, Spinner, Switch, Textare
 
 type Api = <T = any>(op: string, body?: Record<string, unknown>) => Promise<T>;
 type Project = { id: number; title: string; link: string; pitch: string; enabled: boolean };
-type Target = { chatId: string; title: string; username: string; type: string; status: string; allowLinks: boolean; enabled: boolean; cadenceH: number; maxPerDay: number; quietFrom: number; quietTo: number; lastPostAt: string | null; nextAt: string | null; note: string; addedBy: string };
+type Target = { chatId: string; title: string; username: string; type: string; status: string; allowLinks: boolean; enabled: boolean; cadenceH: number; maxPerDay: number; quietFrom: number; quietTo: number; lastPostAt: string | null; nextAt: string | null; note: string; addedBy: string; pinnedRules?: string; deletions?: number };
 type Log = { at: string; chatId: string; projectId: number | null; status: string; text: string; note: string; composer: string };
-type Data = { on: string; projects: Project[]; targets: Target[]; log: Log[]; limits: { minCadenceH: number; maxCadenceH: number; maxPerDayCap: number } };
+type Click = { code: string; projectId: number; chatId: string; targetUrl: string; clicks: number };
+type Outlet = { id: string; name: string; url: string; enabled: boolean; cadenceH: number; lastPostAt: string | null; nextAt: string | null; note: string };
+type Data = { model: string; on: string; projects: Project[]; targets: Target[]; log: Log[]; limits: { minCadenceH: number; maxCadenceH: number; maxPerDayCap: number }; clicks?: Click[]; outlets?: Outlet[] };
 
 export default function OwnerPromo({ ar, api, haptic }: { ar: boolean; api: Api; haptic: (k: "success" | "error") => void }) {
   const [d, setD] = useState<Data | null>(null);
@@ -18,13 +20,15 @@ export default function OwnerPromo({ ar, api, haptic }: { ar: boolean; api: Api;
   const [np, setNp] = useState({ title: "", link: "", pitch: "" });
   const [sugg, setSugg] = useState<{ title: string; link: string; template: string }[] | null>(null);
   const [prev, setPrev] = useState<{ chatId: string; text: string; composer: string } | null>(null);
+  const [model, setModel] = useState<"coder" | "sham_v2">("coder");
+  const [wh, setWh] = useState({ name: "", url: "" });
   const load = useCallback(async () => {
-    try { setD(await api<Data>("promo")); setErr(""); } catch (e: any) { setErr(String(e?.message || e)); }
-  }, [api]);
+    try { setD(await api<Data>("promo", { model })); setErr(""); } catch (e: any) { setErr(String(e?.message || e)); }
+  }, [api, model]);
   useEffect(() => { void load(); }, [load]);
   const act = async (key: string, body: Record<string, unknown>, after?: (r: any) => void) => {
     setBusy(key); setErr("");
-    try { const r = await api("promo_set", body); haptic("success"); after?.(r); await load(); } catch (e: any) { setErr(String(e?.message || e)); haptic("error"); }
+    try { const r = await api("promo_set", { model, ...body }); haptic("success"); after?.(r); await load(); } catch (e: any) { setErr(String(e?.message || e)); haptic("error"); }
     setBusy("");
   };
   const when = (iso: string | null) => (iso ? new Intl.DateTimeFormat(ar ? "ar-SY" : "en-GB", { timeZone: "Europe/Istanbul", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) + " TRT" : "—");
@@ -37,8 +41,12 @@ export default function OwnerPromo({ ar, api, haptic }: { ar: boolean; api: Api;
     <>
       {err && <Section><Cell multiline before="⚠️">{err}</Cell></Section>}
       <Section header={ar ? "📣 مشرف الترويج" : "📣 Promotion supervisor"}
-        footer={ar ? "ينشر البوت نفسه (لا حسابك الشخصي) رسائل ترويج قصيرة متنوعة لمشاريعنا في المجموعات التي هو عضو فيها فقط، وبعد تأكيدك أن قوانين كل مجموعة تسمح بالروابط. رسالة واحدة كل دورة على الأكثر، وفاصل 15 دقيقة بين أي منشورين، وحدّ يومي، وساعات هدوء، ولا يتكرر المشروع في المجموعة نفسها خلال 7 أيام. ربط Telegram Business لا يصل إلى المجموعات أصلًا."
-          : "The bot itself (never your personal account) posts short, varied promos for our projects ONLY in groups it is a member of, after you confirm each group's rules allow links. At most one post per tick, 15 min between any two posts, a daily cap, quiet hours, and no project repeated in the same group within 7 days. Telegram Business cannot reach groups at all."}>
+        footer={ar ? "لكل نموذج مشرفه الخاص (مفتاحه وسجله وصياغته). ينشر البوت نفسه — لا حسابك الشخصي — في المجموعات التي هو عضو فيها، وبعد تأكيدك أن قوانينها (بما فيها الرسالة المثبتة) تسمح بالروابط. يمكنك أيضاً إضافة بوابة HTTPS إلى منصة نشر صرّحت بها (مثل Postiz أو Buffer). المفتاح مغلق افتراضياً وللمالك فقط."
+          : "Each model has its own supervisor (switch, log, composer). The bot itself — never your personal account — posts in groups it belongs to, after you confirm their rules (including the pinned message) allow links. You may also add an HTTPS webhook to a publishing tool you already authorised (Postiz, Buffer…). Default off, owner only."}>
+        <Select header={ar ? "المشرف" : "Supervisor"} value={model} disabled={!!busy} onChange={(e) => setModel(e.target.value as "coder" | "sham_v2")}>
+          <option value="coder">{ar ? "نوفا" : "Nova"}</option>
+          <option value="sham_v2">{ar ? "شام برو" : "Sham Pro"}</option>
+        </Select>
         <Select header={ar ? "الحالة" : "Status"} value={d.on} disabled={busy === "switch"} onChange={(e) => void act("switch", { what: "switch", value: e.target.value })}>
           <option value="off">{ar ? "مُطفأ" : "Off"}</option>
           <option value="owner">{ar ? "مُفعّل (للمالك فقط)" : "On (owner only)"}</option>
@@ -75,7 +83,7 @@ export default function OwnerPromo({ ar, api, haptic }: { ar: boolean; api: Api;
         {d.targets.length === 0 && <Cell multiline>{ar ? "لا مجموعات بعد. أضف البوت إلى مجموعة عامة تسمح بالروابط (عضوًا أو مشرفًا)." : "No groups yet. Add the bot to a public group that allows links (as a member or admin)."}</Cell>}
         {d.targets.map((t) => (
           <div key={t.chatId}>
-            <Cell multiline subtitle={`${t.username ? "@" + t.username + " · " : ""}${t.type} · ${t.status}`} description={t.note || (ar ? `آخر نشر: ${when(t.lastPostAt)} · التالي: ${when(t.nextAt)}` : `Last: ${when(t.lastPostAt)} · Next: ${when(t.nextAt)}`)}>{t.title || t.chatId}</Cell>
+            <Cell multiline subtitle={`${t.username ? "@" + t.username + " · " : ""}${t.type} · ${t.status}${t.deletions ? (ar ? ` · حُذف ${t.deletions}` : ` · ${t.deletions} deleted`) : ""}`} description={t.pinnedRules ? (ar ? `القواعد المثبتة: ${t.pinnedRules.slice(0, 140)}` : `Pinned rules: ${t.pinnedRules.slice(0, 140)}`) : (t.note || (ar ? `آخر نشر: ${when(t.lastPostAt)} · التالي: ${when(t.nextAt)}` : `Last: ${when(t.lastPostAt)} · Next: ${when(t.nextAt)}`))}>{t.title || t.chatId}</Cell>
             <Cell Component="label" after={<Switch checked={t.allowLinks} disabled={busy === `l${t.chatId}`} onChange={(e) => void act(`l${t.chatId}`, { what: "target_update", chatId: t.chatId, allowLinks: e.currentTarget.checked, ...(e.currentTarget.checked ? {} : { enabled: false }) })} />}>{ar ? "أكّدتُ أن قوانينها تسمح بالروابط" : "I confirmed its rules allow links"}</Cell>
             <Cell Component="label" after={<Switch checked={t.enabled} disabled={!t.allowLinks || busy === `e${t.chatId}`} onChange={(e) => void act(`e${t.chatId}`, { what: "target_update", chatId: t.chatId, enabled: e.currentTarget.checked })} />}>{ar ? "النشر فيها مُفعّل" : "Posting enabled"}</Cell>
             <Select header={ar ? "كل كم ساعة" : "Every (hours)"} value={String(t.cadenceH)} onChange={(e) => void act(`c${t.chatId}`, { what: "target_update", chatId: t.chatId, cadenceH: Number(e.target.value) })}>
@@ -94,12 +102,29 @@ export default function OwnerPromo({ ar, api, haptic }: { ar: boolean; api: Api;
               <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <Button size="s" mode="bezeled" loading={busy === `v${t.chatId}`} onClick={() => void act(`v${t.chatId}`, { what: "verify", chatId: t.chatId }, (r) => setErr(r.ok ? "" : String(r.note || "")))}>{ar ? "🔎 تحقّق من تيليجرام" : "🔎 Check with Telegram"}</Button>
                 {d.projects[0] && <Button size="s" mode="bezeled" loading={busy === `pv${t.chatId}`} onClick={() => void act(`pv${t.chatId}`, { what: "preview", chatId: t.chatId, projectId: d.projects.find((p) => p.enabled)?.id ?? d.projects[0].id }, (r) => setPrev({ chatId: t.chatId, text: r.text, composer: r.composer }))}>{ar ? "👁 معاينة (لا تُرسل)" : "👁 Preview (not sent)"}</Button>}
+                {t.enabled && t.allowLinks && <Button size="s" loading={busy === `now${t.chatId}`} onClick={() => void act(`now${t.chatId}`, { what: "post_now", chatId: t.chatId, projectId: d.projects.find((p) => p.enabled)?.id })}>{ar ? "🚀 انشر الآن" : "🚀 Post now"}</Button>}
                 <Button size="s" mode="plain" loading={busy === `d${t.chatId}`} onClick={() => void act(`d${t.chatId}`, { what: "target_delete", chatId: t.chatId })}>🗑</Button>
               </span>
             </Cell>
             {prev?.chatId === t.chatId && <Cell multiline subtitle={prev.composer === "nova" ? (ar ? "كتبها نوفا" : "Written by Nova") : (ar ? "قالب جاهز" : "Template")}><span style={{ whiteSpace: "pre-wrap" }}>{prev.text || (ar ? "لا نص جديد متاح" : "No fresh text")}</span></Cell>}
           </div>
         ))}
+      </Section>
+
+      <Section header={ar ? "🔗 بوابات النشر المصرّح بها" : "🔗 Authorised publishing webhooks"}
+        footer={ar ? "رابط HTTPS تستلمه أداتك (Postiz أو Buffer أو غيرها). تبقى مغلقة حتى تفعّلها. موصلات سلاك وديسكورد هنا للقراءة فقط، فلا يُنشر عبرها." : "An HTTPS URL your tool (Postiz, Buffer, …) accepts. Stays off until you enable it. Slack/Discord connectors in this app are read-only, so nothing is posted through them."}>
+        {(d.outlets || []).map((o) => (
+          <Cell key={o.id} multiline subtitle={<span dir="ltr">{o.url}</span>} description={o.note || (ar ? `آخر نشر: ${when(o.lastPostAt)}` : `Last: ${when(o.lastPostAt)}`)}
+            after={<span style={{ display: "flex", gap: 6 }}><Switch checked={o.enabled} disabled={busy === `oe${o.id}`} onChange={(e) => void act(`oe${o.id}`, { what: "outlet_update", id: o.id, enabled: e.currentTarget.checked })} /><Button size="s" mode="plain" onClick={() => void act(`od${o.id}`, { what: "outlet_delete", id: o.id })}>🗑</Button></span>}>{o.name}</Cell>
+        ))}
+        <Input header={ar ? "الاسم" : "Name"} value={wh.name} onChange={(e) => setWh({ ...wh, name: e.target.value })} />
+        <Input header="HTTPS" placeholder="https://…" value={wh.url} onChange={(e) => setWh({ ...wh, url: e.target.value })} />
+        <Cell><Button size="s" loading={busy === "wh"} disabled={!wh.url} onClick={() => void act("wh", { what: "outlet_add", ...wh }, () => setWh({ name: "", url: "" }))}>{ar ? "➕ إضافة بوابة" : "➕ Add webhook"}</Button></Cell>
+      </Section>
+
+      <Section header={ar ? "🖱 النقرات" : "🖱 Clicks"}>
+        {!(d.clicks || []).length && <Cell>{ar ? "لا نقرات بعد. كل منشور يُرسل برابط تتبّع /p/… على موقعنا." : "No clicks yet. Each post uses a /p/… tracking link on our site."}</Cell>}
+        {(d.clicks || []).map((c) => <Cell key={c.code} multiline subtitle={<span dir="ltr">{c.targetUrl}</span>}>{`/p/${c.code} · ${c.clicks}`}</Cell>)}
       </Section>
 
       <Section header={ar ? "🧾 السجل" : "🧾 Log"}>

@@ -37,6 +37,8 @@ describe("promotion strategist: the model chooses", () => {
     expect(user).toContain(String(tools[0].id));
     expect(system).toMatch(/project_id null/);
     expect(system).toMatch(/no promises of profit/);
+    expect(user).toMatch(/شام برو/);
+    expect(user).toMatch(/نوفا/);
   });
   it("posts the project the model chose, not the next one in a rotation", async () => {
     const s = await setup();

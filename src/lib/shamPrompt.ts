@@ -23,10 +23,11 @@ export function shamConversationPrompt(messages: CoderMessage[]): string {
   const turns = messages.filter((m) => (m.role === "user" || m.role === "assistant") && String(m.content || "").trim() && !String(m.content).startsWith("[harness]"));
   const tool = [...messages].reverse().find((m) => m.role === "tool" && String(m.content || "").trim().length > 40);
   const last = [...turns].reverse().find((m) => m.role === "user");
-  const history = turns.slice(-(SHAM_LIM.turns + 1), -1).map((m) => `${m.role === "user" ? "المستخدم" : "شام"}: ${String(m.content).trim().slice(0, SHAM_LIM.turnChars)}`);
+  const me = shamVariant.getStore() === "v2" ? "شام برو" : "شام";
+  const history = turns.slice(-(SHAM_LIM.turns + 1), -1).map((m) => `${m.role === "user" ? "المستخدم" : me}: ${String(m.content).trim().slice(0, SHAM_LIM.turnChars)}`);
   const parts: string[] = [];
   if (tool) parts.push(`المصادر:\n${String(tool.content).trim().slice(0, SHAM_LIM.sources)}`);
   if (history.length) parts.push(history.join("\n"));
-  parts.push(`${tool ? "السؤال" : "المستخدم"}: ${String(last?.content || "").trim().slice(0, 700)}\nشام:`);
+  parts.push(`${tool ? "السؤال" : "المستخدم"}: ${String(last?.content || "").trim().slice(0, 700)}\n${me}:`);
   return parts.join("\n\n").slice(0, SHAM_LIM.promptChars);
 }

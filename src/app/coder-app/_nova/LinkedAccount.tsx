@@ -8,7 +8,7 @@ import { api } from "./parts";
 import { haptic } from "../_tma/sdk";
 
 type Name = { ar: string; en: string };
-type Act = { at: string; chatId: string; model: string; dir: "in" | "own" | "out" | "skip" | "fail"; text: string; note: string };
+type Act = { at: string; chatId: string; model: string; dir: "in" | "own" | "out" | "sent" | "skip" | "fail"; text: string; note: string };
 type Conn = { id: string; enabled: boolean; model: string; rights: Record<string, boolean>; instructions: string; since: string | null; activity: Act[] };
 type Data = { available: boolean; models: { id: string; name: Name }[]; rights: string[]; connections: Conn[] };
 
@@ -83,7 +83,7 @@ export default function LinkedAccount({ ar }: { ar: boolean }) {
           <Section header={ar ? "🧾 سجل النشاط" : "🧾 Activity log"}>
             {c.activity.length === 0 && <Cell>{ar ? "لا نشاط بعد." : "No activity yet."}</Cell>}
             {c.activity.map((a, i) => (
-              <Cell key={i} multiline before={{ in: "📩", own: "👤", out: "📤", skip: "⏭", fail: "⚠️" }[a.dir]}
+              <Cell key={i} multiline before={{ in: "📩", own: "👤", out: "📤", sent: "📤", skip: "⏭", fail: "⚠️" }[a.dir]}
                 subtitle={`${when(a.at)} · ${name(a.model)}${a.note ? " · " + a.note : ""}`}>
                 {a.text || (ar ? "—" : "—")}
               </Cell>
