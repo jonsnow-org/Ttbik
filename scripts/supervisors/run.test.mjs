@@ -208,3 +208,37 @@ test("monitor continues to report active runs belonging to other workflows", () 
   assert.match(check.detail, /in_progress/);
   assert.match(check.detail, /other-active-run/);
 });
+
+
+
+test("the current monitor run stays visible as active but is never counted as a completed success", () => {
+  const current = {
+    id: 42,
+    status: "in_progress",
+    created_at: new Date(NOW - 5 * 60000).toISOString(),
+    html_url: "current-monitor-run",
+  };
+  const active = evaluate({ workflows: [{ def, runs: [current, run("success", 18)] }] }, NOW, 42)
+    .find((c) => c.name === "Workflow: A");
+  assert.equal(active.level, "ok");
+  assert.match(active.detail, /in_progress/);
+  assert.match(active.detail, /current-monitor-run/);
+
+  const oldCurrent = { ...current, created_at: new Date(NOW - 8 * 3600_000).toISOString() };
+  const overdue = evaluate({ workflows: [{ def, runs: [oldCurrent, run("success", 18)] }] }, NOW, 42)
+    .find((c) => c.name === "Workflow: A");
+  assert.equal(overdue.level, "warn");
+  assert.match(overdue.detail, /in_progress/);
+
+  const completedSelf = {
+    id: 42,
+    status: "completed",
+    conclusion: "success",
+    updated_at: new Date(NOW).toISOString(),
+    html_url: "current-monitor-run",
+  };
+  const notCounted = evaluate({ workflows: [{ def, runs: [completedSelf, run("success", 8)] }] }, NOW, 42)
+    .find((c) => c.name === "Workflow: A");
+  assert.equal(notCounted.level, "fail");
+  assert.match(notCounted.detail, /no successful run for 8h/);
+});
