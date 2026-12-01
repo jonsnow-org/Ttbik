@@ -825,6 +825,14 @@
       "reads": ["sham-merged-checkpoint"],
       "writes": ["sham1-donor-candidate"]
     },
+    "sham_self_update_auto": {
+      "file": ".github/workflows/sham-self-update-auto.yml",
+      "title": "منسّق التحديث الذاتي الآلي لشام (أمر المالك 2026-12-01): كل 30 دقيقة خطوة واحدة (مسح، اختيار، تأكيد، تركيب، تطبيق على الخط الحيّ فقط إن كان أفضل على نوافذ لم تُستعمل في الاختيار، مزامنة الاستوديو) بإطلاق sham-transplant-trial وsham-modelscope؛ لا يكتب أي مجموعة بنفسه، حالته في فرع sham-self-update-state",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_frozen_heldout": {
       "file": ".github/workflows/sham-frozen-heldout.yml",
       "title": "المقياس المحجوز المجمّد لقرارات الزرع (قراءة فقط): بناء ملف ثابت من 2048 نافذة مرة واحدة، وقياس شام 1 عليه والانحراف المزدوج لتغييرات صغيرة",
