@@ -797,4 +797,6 @@ test("1 December Estonia border closure is bilingual and distinguishes road traf
   assert.match(english.body.join(" "), /rail freight/);
   assert.match(arabic.paragraphs.join(" "), /بعد ستة أشهر/);
   assert.match(english.body.join(" "), /after six months/);
+  assert.match(arabic.paragraphs.join(" "), /تنفي روسيا/);
+  assert.match(english.body.join(" "), /Russia denies involvement/);
 });
