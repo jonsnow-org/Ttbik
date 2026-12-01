@@ -1083,8 +1083,8 @@ def status() -> str:
 
 def start_background() -> None:
     threading.Thread(target=_supervisor, daemon=True).start()
-    threading.Thread(target=_slot_idle_saver, daemon=True).start()
     if not _reader_only() and not _retired():
+        threading.Thread(target=_slot_idle_saver, daemon=True).start()
         threading.Thread(target=_runner, daemon=True).start()
 
 
