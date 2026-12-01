@@ -85,7 +85,7 @@ export const EN_NEWS: DeskItem[] = [
   "slug": "estonia-russia-road-border-closure-2026-12-01",
   "title": "Estonia suspends road crossings with Russia for at least six months",
   "date": "1 December 2026",
-  "contextDateLabel": "Event: gates closed at 19:00 EET (17:00 UTC) on 30 November and did not reopen at 07:00 EET on 1 December; the suspension took effect on 1 December and is subject to review after six months. Publication: Estonian Tax and Customs Board notice dated 30 November at 17:17 (the page does not state a time zone); ERR on 1 December at 08:54 UTC (11:54 Istanbul); Reuters on 1 December at 10:53 UTC (13:53 Istanbul).",
+  "contextDateLabel": "Event: gates closed at 19:00 EET (UTC+2; 17:00 UTC) on 30 November and did not reopen at 07:00 EET (UTC+2) on 1 December; the suspension took effect on 1 December and is subject to review after six months. Publication: Estonian Tax and Customs Board notice dated 30 November at 17:17 (the page does not state a time zone); ERR on 1 December at 08:54 UTC (11:54 Istanbul); Reuters on 1 December at 10:53 UTC (13:53 Istanbul).",
   "dek": "Estonia suspended passenger and road-vehicle crossings at its five land checkpoints with Russia from 1 December for at least six months, with a review planned afterwards. Rail freight through Narva continues for now. Tallinn cites security risks; Moscow denies involvement in the sabotage allegations behind the decision.",
   "category": "World & Europe",
   "body": [
