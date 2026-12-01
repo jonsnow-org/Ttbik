@@ -29,6 +29,9 @@ on:
       alphas:
         description: "probe=3 frozen: comma-separated blend alphas"
         default: "0.02,0.05"
+      compose:
+        description: "probe=3: j:family:alpha,... (j 0-based Sham layer, family attn|mlp) applied TOGETHER to one copy of Sham 1 and compared paired on frozen windows from frozen_offset; saves the changed layers as an artifact"
+        default: ""
       frozen_offset:
         description: "probe=3 frozen: skip this many of the frozen windows first (a selection made on windows 0..511 is confirmed on offset 512+)"
         default: "0"
@@ -76,8 +79,14 @@ jobs:
           ALPHAS: ${{ inputs.alphas }}
           FROZEN_WINDOWS: ${{ inputs.frozen_windows }}
           FROZEN_OFFSET: ${{ inputs.frozen_offset }}
+          COMPOSE: ${{ inputs.compose }}
           REPAIR_STEPS: ${{ inputs.repair_steps }}
           PYTHONPATH: ai-system/colab/sham_small
         run: |
           python ai-system/supervision/sham_decompose_probe.py
           if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_decompose_probe.py $DONORS; elif [ "$PROBE" = "2" ]; then python ai-system/supervision/sham_decompose_probe.py --contextual $DONORS; elif [ "$PROBE" = "3" ]; then python ai-system/supervision/sham_decompose_layer.py; python ai-system/supervision/sham_decompose_layer.py $DONORS; elif [ "$PROBE" = "4" ]; then python ai-system/supervision/sham_donor_scout.py; python ai-system/supervision/sham_donor_scout.py $DONORS; elif [ "$PROBE" = "5" ]; then python ai-system/supervision/sham_donor_energy.py $DONORS; else python ai-system/supervision/sham_transplant_trial.py $DONORS; fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.compose != '' }}
+        with:
+          name: sham1_donor_candidate
+          path: /tmp/sham1_donor_candidate.pt

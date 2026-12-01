@@ -273,6 +273,42 @@ def _self_test() -> None:
     print("sham_decompose_layer self-test OK")
 
 
+def blend_family(model_layer, cand_layer, family: str, alpha: float) -> None:
+    """In place: theta_family = (1 - alpha) * theta_family + alpha * candidate, for ONE family only ('attn' = the attention block, 'mlp' = the MLP); the norms and the other family are untouched, so the
+    blends of several layers and families compose without shrinking each other."""
+    prefix = "attention." if family == "attn" else "mlp."
+    cp = dict(cand_layer.named_parameters())
+    with torch.no_grad():
+        for n, p in model_layer.named_parameters():
+            if n.startswith(prefix):
+                p.copy_((1 - alpha) * p + alpha * cp[n])
+
+
+def compose_main(base, s_idx, cands, donor_id) -> int:
+    """The winners together. COMPOSE = "j:family:alpha,..." (j 0-based Sham layer, family attn|mlp). Applies every blend to ONE copy of Sham 1 and compares it PAIRED with Sham 1 on a slice of the frozen windows
+    that no earlier selection used (FROZEN_OFFSET / FROZEN_WINDOWS), one test, no selection left. Saves only the changed layers (a small delta file) as /tmp/sham1_donor_candidate.pt: the live checkpoint is never touched."""
+    import sham_frozen_eval as FE
+    spec = [(int(a.split(":")[0]), a.split(":")[1], float(a.split(":")[2])) for a in os.environ["COMPOSE"].split(",")]
+    off, W = int(os.environ.get("FROZEN_OFFSET", "1536")), int(os.environ.get("FROZEN_WINDOWS", "512"))
+    wins = FE.load(W, off)
+    bl = FE.window_losses(base, wins)
+    print(f"COMPOSE {spec} on {len(wins)} windows from offset {off}: Sham 1 mean {float(bl.mean()):.4f}", flush=True)
+    res = {"donor": donor_id, "compose": spec, "offset": off, "windows": len(wins), "steps": []}
+    model = copy.deepcopy(base)
+    for j, fam, a in spec:
+        blend_family(model.layers[j], cands["mlp" if fam == "mlp" else "attn"][s_idx.index(j)], fam, a)
+        r = FE.paired(bl, FE.window_losses(model, wins))
+        res["steps"].append({"added": f"layer {j + 1} {fam} {a}", **r})
+        print(f"  + layer {j + 1} {fam} alpha {a}: cumulative diff {r['mean_diff']:+.5f} (SE {r['se']:.5f}, 95% detectable {r['detectable_95']:.5f})", flush=True)
+    final = res["steps"][-1]
+    final["verdict"] = "BETTER" if final["mean_diff"] < -1.96 * final["se"] else ("WORSE" if final["mean_diff"] > 1.96 * final["se"] else "no detectable change")
+    print(f"COMPOSE verdict on windows never used for selection: {final['verdict']} (diff {final['mean_diff']:+.5f}, SE {final['se']:.5f})", flush=True)
+    delta = {f"layers.{j}": {n: p.detach().clone() for n, p in model.layers[j].named_parameters()} for j in sorted({j for j, _, _ in spec})}
+    torch.save({"delta": delta, "spec": spec, "donor": donor_id, "result": res}, "/tmp/sham1_donor_candidate.pt")
+    Path("/tmp/decompose_compose.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
+
+
 def frozen_main(base, s_idx, cands, donor_id) -> int:
     """The brief's gates on the FROZEN metric: for every chosen layer and each tensor family (MLP, attention) blend the donor's repaired layer in at small alpha and compare PAIRED, window by window, with Sham 1.
     A difference counts only when it is beyond the Bonferroni-corrected 95% interval of the paired differences (z for 0.05 / number of tests, two-sided); anything else is `no detectable change`."""
@@ -494,6 +530,8 @@ def main(argv: list[str]) -> int:
                 slot_masks[j] = mk
     print("per layer pair (Sham state -> donor state R2, donor contribution -> Sham contribution R2):", maps, flush=True)
 
+    if os.environ.get("COMPOSE"):
+        return compose_main(base, s_idx, cands, donor_id)
     if os.environ.get("FROZEN") == "1":
         return frozen_main(base, s_idx, cands, donor_id)
     text = V.heldout_text()
