@@ -1,4 +1,5 @@
 name: "Sham self-update (automatic coordinator)"
+# One job loops for 5.5 h (a tick every few minutes) and starts its own successor, so the cycle does not depend on cron or workflow_run (both came hours late / not at all on 2026-12-01).
 # Owner 2026-12-01: the self-update cycle must continue with nobody watching. Every 30 minutes one TICK moves one donor one stage (scan -> select -> confirm -> compose -> apply to the live line
 # only if BETTER on windows never used for selection -> sync the Studio). State lives on the branch sham-self-update-state. It only calls the GitHub REST API (dispatching
 # sham-transplant-trial and sham-modelscope) and prints no secret. Turn it off: disable this workflow. Rollback of an applied update = the previous version of the Kaggle dataset sham-merged-checkpoint.
@@ -22,7 +23,7 @@ permissions:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,4 +36,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          LOOP_MINUTES: "330"
         run: python ai-system/supervision/sham_self_update_auto.py

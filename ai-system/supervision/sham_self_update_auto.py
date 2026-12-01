@@ -264,10 +264,27 @@ def tick(state: dict) -> str:
 
 
 def main() -> int:
-    state, sha = load_state()
-    msg = tick(state)
-    save_state(state, sha)
-    print(msg)
+    """One job stays alive for LOOP_MINUTES (default 330) and ticks every few minutes, then starts its own successor (workflow_dispatch by the job's token is allowed): the cycle never depends on GitHub's
+    best-effort cron (its ticks came hours late on 2026-12-01) or on workflow_run. A failed tick is logged and retried after a pause; it never stops the loop."""
+    end = time.time() + float(os.environ.get("LOOP_MINUTES", "0") or 0) * 60
+    while True:
+        try:
+            state, sha = load_state()
+            msg = tick(state)
+            save_state(state, sha)
+            print(time.strftime("%H:%M:%S"), msg, flush=True)
+        except Exception as e:                                                       # noqa: BLE001
+            msg = f"tick failed: {str(e)[:200]}"
+            print(time.strftime("%H:%M:%S"), msg, flush=True)
+        if time.time() >= end - 300:
+            break
+        time.sleep(300 if msg.startswith(("waiting", "tick failed", "another compose", "scan logs", "confirm logs")) else 20)
+    if end > time.time() - 600 and float(os.environ.get("LOOP_MINUTES", "0") or 0) > 0:
+        try:
+            dispatch("sham-self-update-auto.yml", {})
+            print("successor started", flush=True)
+        except Exception as e:                                                       # noqa: BLE001
+            print(f"successor not started: {str(e)[:200]}", flush=True)
     return 0
 
 
