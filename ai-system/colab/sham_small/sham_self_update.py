@@ -52,6 +52,36 @@ def verdict(r: Paired, n_tests: int, policy: Policy) -> str:
     return "no detectable change"
 
 
+# WHERE the cycle runs (owner 2026-12-01): ONLY on Kaggle or on a cn ModelScope Studio. Never as a recurring job on GitHub runners (those stay for one-off research experiments, which set
+# SHAM_SELF_UPDATE_RESEARCH=1 and never promote anything).
+ALLOWED_PLACES = ("kaggle", "modelscope-cn")
+
+
+def where_am_i(env: dict | None = None) -> str:
+    """"kaggle" | "modelscope-cn" | "github" | "other", from the environment the platforms set."""
+    import os
+    e = env if env is not None else os.environ
+    if e.get("KAGGLE_KERNEL_RUN_TYPE") or e.get("KAGGLE_URL_BASE") or e.get("KAGGLE_DATA_PROXY_TOKEN"):
+        return "kaggle"
+    if e.get("MODELSCOPE_ENVIRONMENT") or e.get("SHAM_ON_MODELSCOPE") or e.get("MODELSCOPE_DOMAIN") or e.get("MS_STUDIO"):
+        return "modelscope-cn"
+    if e.get("GITHUB_ACTIONS") == "true":
+        return "github"
+    return "other"
+
+
+def cycle_allowed(env: dict | None = None) -> tuple:
+    """-> (allowed, why). The cycle (and above all a promotion) runs on Kaggle or a cn Studio; anywhere else only as a research experiment that cannot promote."""
+    import os
+    e = env if env is not None else os.environ
+    place = where_am_i(e)
+    if place in ALLOWED_PLACES:
+        return True, place
+    if e.get("SHAM_SELF_UPDATE_RESEARCH") == "1":
+        return True, f"research experiment on {place} (no promotion)"
+    return False, f"the self-update cycle runs only on Kaggle or a cn Studio, not on {place}"
+
+
 Evaluate = Callable[[dict, str], Paired]       # (spec {layer: {family: alpha}}, slice name) -> paired comparison with Sham on that slice
 
 
@@ -186,6 +216,9 @@ def choose_work(state: dict, order: StandingOrder, now: float | None = None) -> 
 def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: bool = False, cycle: Cycle | None = None, order: StandingOrder | None = None, history: list | None = None) -> dict:
     """Promoting a candidate to the live checkpoint is its own logged step. Allowed when the owner approves this one (owner_approved) OR the standing order's conditions hold (should_promote);
     it records the checkpoint it replaces as the rollback target; this function only decides and logs, the caller moves files."""
+    ok_place, place_why = cycle_allowed()
+    if not ok_place or place_why.startswith("research"):
+        return {"promoted": False, "why": place_why if not ok_place else "a research experiment never promotes"}
     if not owner_approved:
         if cycle is None or order is None:
             return {"promoted": False, "why": "no approval and no standing order given"}

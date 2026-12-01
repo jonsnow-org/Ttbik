@@ -5,6 +5,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(__file__))
+os.environ.setdefault('KAGGLE_KERNEL_RUN_TYPE', 'Batch')                  # the promotion tests run as if on Kaggle
 import sham_self_update as S
 
 
@@ -142,6 +143,36 @@ def test_gap_windows_and_surprising_passages():
     losses = [0.5, 3.0, 2.0, 9.9, 1.0, 2.5]                              # 9.9 is garbage (noise tail), 0.5 / 1.0 are already known
     got = S.surprising(losses, keep_fraction=0.5, noise_cut=0.8)
     assert 3 not in got and 0 not in got and got[0] == 1 and len(got) == 3
+
+
+def test_the_cycle_runs_only_on_kaggle_or_a_cn_studio():
+    assert S.where_am_i({"KAGGLE_KERNEL_RUN_TYPE": "Batch"}) == "kaggle"
+    assert S.where_am_i({"MODELSCOPE_ENVIRONMENT": "studio"}) == "modelscope-cn"
+    assert S.where_am_i({"GITHUB_ACTIONS": "true"}) == "github"
+    assert S.cycle_allowed({"KAGGLE_KERNEL_RUN_TYPE": "Batch"})[0] is True
+    ok, why = S.cycle_allowed({"GITHUB_ACTIONS": "true"})
+    assert not ok and "Kaggle or a cn Studio" in why
+    ok, why = S.cycle_allowed({"GITHUB_ACTIONS": "true", "SHAM_SELF_UPDATE_RESEARCH": "1"})
+    assert ok and why.startswith("research")
+
+
+def test_promotion_is_refused_on_github_and_in_research():
+    c = _passed_cycle()
+    saved = {k: os.environ.pop(k, None) for k in ("KAGGLE_KERNEL_RUN_TYPE",)}
+    try:
+        os.environ["GITHUB_ACTIONS"] = "true"
+        with tempfile.TemporaryDirectory() as d:
+            r = S.promote("c", "l", os.path.join(d, "x"), cycle=c, order=S.StandingOrder(), history=[])
+            assert r["promoted"] is False and "Kaggle or a cn Studio" in r["why"]
+            os.environ["SHAM_SELF_UPDATE_RESEARCH"] = "1"
+            r = S.promote("c", "l", os.path.join(d, "x"), cycle=c, order=S.StandingOrder(), history=[])
+            assert r["promoted"] is False and "research" in r["why"]
+    finally:
+        os.environ.pop("GITHUB_ACTIONS", None)
+        os.environ.pop("SHAM_SELF_UPDATE_RESEARCH", None)
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
 
 
 if __name__ == "__main__":
