@@ -769,3 +769,32 @@ test("1 December 2026 Anthropic lattice research keeps the practical-security ca
   assert.match(arabic.paragraphs.join(" "), /لا يثبت البحث وجود هجوم عملي/);
   assert.match(english.body.join(" "), /does not demonstrate a practical attack/i);
 });
+
+
+
+test("1 December Estonia border closure is bilingual and distinguishes road traffic from continuing rail freight", () => {
+  const slug = "estonia-russia-road-border-closure-2026-12-01";
+  const arabic = NEWS_ITEMS.find((item) => item.slug === slug);
+  const english = EN_NEWS.find((item) => item.slug === slug);
+
+  assert.ok(arabic, "Arabic Estonia briefing is missing");
+  assert.ok(english, "English Estonia briefing is missing");
+  assert.equal(arabic.dateIso, "2026-12-01");
+  assert.equal(english.date, "1 December 2026");
+  assert.equal(dateNumbers(arabic.contextDateLabel), dateNumbers(english.contextDateLabel));
+  assert.deepEqual(sourceUrls(arabic), sourceUrls(english));
+  assert.ok(arabic.sources.some((source) => source.href.includes("kriis.ee")));
+  assert.ok(arabic.sources.some((source) => source.href.includes("emta.ee")));
+  assert.ok(arabic.sources.some((source) => source.href.includes("news.err.ee")));
+  assert.ok(arabic.sources.some((source) => source.href.includes("reuters.com")));
+  assert.match(arabic.contextDateLabel, /19:00 EET/);
+  assert.match(english.contextDateLabel, /19:00 EET/);
+  assert.match(arabic.contextDateLabel, /08:54 UTC/);
+  assert.match(english.contextDateLabel, /08:54 UTC/);
+  assert.match(arabic.paragraphs.join(" "), /Narva-1/);
+  assert.match(english.body.join(" "), /Narva-1/);
+  assert.match(arabic.paragraphs.join(" "), /السكك الحديدية/);
+  assert.match(english.body.join(" "), /rail freight/);
+  assert.match(arabic.paragraphs.join(" "), /بعد ستة أشهر/);
+  assert.match(english.body.join(" "), /after six months/);
+});
