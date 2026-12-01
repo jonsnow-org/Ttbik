@@ -1,6 +1,6 @@
 import {
   memoryStore, normLink, normProject, normTargetSettings, forbidsLinks, inQuiet, handleMyChatMember, runPromoTick, pickProject, dueTargets,
-  acceptComposed, templateText, textHash, newTarget, verifyTarget, LIMITS, type Target,
+  acceptComposed, templateText, textHash, newTarget, verifyTarget, LIMITS, postNow, checkDeletions, looksDeleted, type Target,
 } from "@/lib/promoSupervisor";
 import { refreshTgFeatures, setTgAudience, _resetTgFeatures } from "@/lib/tgFeatures";
 
@@ -184,5 +184,81 @@ describe("promotion supervisor: Mini App operations", () => {
     const deps: any = { db: { exec: async () => undefined, query: async () => [] }, bot: { api: {} }, botRow: { id: "b", token: "1:x" } };
     await expect(appOp({ chatId: 1, tier: "user" }, "promo", {}, deps)).rejects.toThrow("owner only");
     await expect(appOp({ chatId: 1, tier: "user" }, "promo_set", { what: "switch", value: "owner" }, deps)).rejects.toThrow("owner only");
+  });
+});
+
+describe("promotion supervisor: pinned rules, deletion, post-now, clicks", () => {
+  const on = async () => true;
+  const readyT = (over: Partial<Target> = {}): Target => ({ ...newTarget("-1001", "bot1"), title: "Group", type: "supergroup", status: "member", allowLinks: true, enabled: true, ...over });
+  function apiOf(over: Partial<Record<string, (p: any) => any>> = {}) {
+    const calls: { m: string; p: any }[] = [];
+    const handler = (m: string) => async (p: any) => { calls.push({ m, p }); if (over[m]) return over[m]!(p); return m === "getChat" ? { id: p.chat_id, type: "supergroup", title: "Group", description: "", pinned_message: null } : m === "getChatMember" ? { status: "member" } : { message_id: 77 }; };
+    return { api: { raw: new Proxy({}, { get: (_t, m: string) => handler(m) }) } as any, calls };
+  }
+
+  it("blocks a group whose pinned rules forbid links, even when the description is clean", async () => {
+    const t = readyT();
+    const { api } = apiOf({ getChat: () => ({ type: "supergroup", description: "مجموعة للبرمجة", pinned_message: { text: "يمنع نشر الروابط والإعلانات" } }) });
+    const v = await verifyTarget(api, t, 42);
+    expect(v.ok).toBe(false);
+    expect(v.note).toMatch(/pinned/);
+    expect(v.t.pinnedRules).toMatch(/الروابط/);
+  });
+
+  it("records a deletion and pauses the group after three deleted posts", async () => {
+    const store = memoryStore();
+    const t = readyT();
+    await store.putTarget(t);
+    for (let i = 1; i <= 3; i++) {
+      await store.log({ at: new Date().toISOString(), chatId: t.chatId, projectId: 1, status: "sent", text: "x", note: "", composer: "t", hash: `h${i}`, messageId: 100 + i });
+    }
+    const notices: string[] = [];
+    const { api } = apiOf({
+      editMessageReplyMarkup: () => { throw new Error("Bad Request: message to edit not found"); },
+      sendMessage: (p: any) => { notices.push(p.text); return { message_id: 1 }; },
+    });
+    // checkDeletions notifies via ownerIds; fake api still records sendMessage
+    expect(looksDeleted("Bad Request: message to edit not found")).toBe(true);
+    expect(looksDeleted("Bad Request: message can't be edited")).toBe(false);
+    const n = await checkDeletions(api, store, new Date());
+    expect(n).toBe(3);
+    expect((await store.target(t.chatId))!.enabled).toBe(false);
+    expect((await store.target(t.chatId))!.note).toMatch(/deleted/);
+  });
+
+  it("post-now skips quiet hours but still refuses a group that is not enabled, and respects the short flood gap", async () => {
+    const store = memoryStore();
+    await store.addProject({ title: "P", link: "https://t.me/P1", pitch: "", enabled: true });
+    const { api, calls } = apiOf();
+    const apiFor = async () => ({ api, botUserId: 42 });
+    await store.putTarget(readyT({ enabled: false }));
+    expect((await postNow({ store, chatId: "-1001", now: NOON, on, apiFor, compose: null })).result).toBe("skipped");
+    await store.putTarget(readyT({ quietFrom: 0, quietTo: 23 })); // quiet all day — post-now still allowed
+    const r = await postNow({ store, chatId: "-1001", now: NOON, on, apiFor, compose: null, random: () => 0 });
+    expect(r.result).toBe("sent");
+    expect(r.note).toBe("post-now");
+    expect(calls.some((c) => c.m === "sendMessage" && c.p.text.includes("https://t.me/P1"))).toBe(true);
+    expect((await postNow({ store, chatId: "-1001", now: new Date(NOON.getTime() + 30_000), on, apiFor, compose: null })).result).toBe("gap");
+  });
+
+  it("wraps the project link in a tracked /p/<code> URL and counts a click", async () => {
+    const { memoryClicks, applyTrackedLink, trackUrl } = await import("@/lib/promoTrack");
+    const clicks = memoryClicks();
+    const store = memoryStore();
+    await store.addProject({ title: "P", link: "https://t.me/P1", pitch: "", enabled: true });
+    await store.putTarget(readyT());
+    const { api, calls } = apiOf();
+    const r = await runPromoTick({ store, now: NOON, on, apiFor: async () => ({ api, botUserId: 42 }), compose: null, clicks, random: () => 0 });
+    expect(r.result).toBe("sent");
+    const text = calls.find((c) => c.m === "sendMessage")!.p.text as string;
+    expect(text).toMatch(/\/p\/[A-Za-z0-9]+/);
+    expect(text).not.toContain("https://t.me/P1");
+    const code = (text.match(/\/p\/([A-Za-z0-9]+)/) || [])[1];
+    const before = await clicks.peek(code);
+    expect(before?.clicks).toBe(0);
+    const after = await clicks.resolve(code);
+    expect(after?.clicks).toBe(1);
+    expect(after?.targetUrl).toBe("https://t.me/P1");
+    expect(applyTrackedLink("x https://t.me/P1", "https://t.me/P1", trackUrl("abc"))).toContain("/p/abc");
   });
 });

@@ -18,6 +18,7 @@ import { createHash } from "crypto";
 import { prismaDb, ownerIds, tierFor, type Db } from "@/lib/coderAuth";
 
 export type Project = { id: number; title: string; link: string; pitch: string; enabled: boolean };
+export type PromoModel = "coder" | "sham_v2";
 export type MemberStatus = "member" | "administrator" | "restricted" | "left" | "kicked" | "unknown";
 export type Target = {
   chatId: string; botId: string; title: string; username: string; type: string; status: MemberStatus; addedBy: string;
@@ -25,9 +26,13 @@ export type Target = {
   lastPostAt: string | null; nextAt: string | null; note: string;
   /** the group's own description (for the strategist; refreshed by verifyTarget) */
   about?: string;
+  /** pinned message text (rules often live here); refreshed by verifyTarget */
+  pinnedRules?: string;
+  /** how many of our promo posts were deleted in this group (7-day window, updated by checkDeletions) */
+  deletions?: number;
 };
 export type LogStatus = "sent" | "skip" | "fail" | "info";
-export type PromoLog = { at: string; chatId: string; projectId: number | null; status: LogStatus; text: string; note: string; composer: string; hash: string };
+export type PromoLog = { at: string; chatId: string; projectId: number | null; status: LogStatus; text: string; note: string; composer: string; hash: string; messageId?: number };
 
 export const LIMITS = {
   minCadenceH: 6, maxCadenceH: 168, defCadenceH: 24,
@@ -38,6 +43,9 @@ export const LIMITS = {
   jitter: 0.25,                // next post = cadence × (1 + random 0..25 %)
   defQuietFrom: 23, defQuietTo: 9,
   maxText: 700,
+  postNowGapMin: 2,        // even an owner "post now" waits this long after the last post (Telegram flood)
+  deleteWindowH: 48,       // only messages this recent can be checked for deletion via the Bot API
+  deletePauseAt: 3,        // this many deleted posts in 7 days pauses the group
 };
 export const TZ = "Europe/Istanbul";
 
@@ -123,7 +131,7 @@ export function memoryStore(): Store & { _logs: PromoLog[] } {
     async target(id) { const t = T.get(id); return t ? { ...t } : null; },
     async putTarget(t) { T.set(t.chatId, { ...t }); },
     async deleteTarget(id) { T.delete(id); },
-    async log(r) { L.push({ at: r.at || new Date().toISOString(), chatId: r.chatId, projectId: r.projectId, status: r.status, text: r.text, note: r.note, composer: r.composer, hash: r.hash }); },
+    async log(r) { L.push({ at: r.at || new Date().toISOString(), chatId: r.chatId, projectId: r.projectId, status: r.status, text: r.text, note: r.note, composer: r.composer, hash: r.hash, messageId: r.messageId || 0 }); },
     async logs(limit, chatId) { return L.filter((r) => !chatId || r.chatId === chatId).slice().sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit); },
     async getState(k) { return S.get(k) || ""; },
     async setState(k, v) { S.set(k, v); },
@@ -137,7 +145,8 @@ export function sqlStore(db: Db = prismaDb): Store {
     if (db === prismaDb && ready) return;
     await db.exec(`CREATE TABLE IF NOT EXISTS promo_projects (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, link TEXT NOT NULL, pitch TEXT NOT NULL DEFAULT '', enabled BOOLEAN NOT NULL DEFAULT true, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     await db.exec(`CREATE TABLE IF NOT EXISTS promo_targets (chat_id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
-    await db.exec(`CREATE TABLE IF NOT EXISTS promo_log (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now(), chat_id TEXT NOT NULL, project_id BIGINT, status TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', composer TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL DEFAULT '')`);
+    await db.exec(`CREATE TABLE IF NOT EXISTS promo_log (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now(), chat_id TEXT NOT NULL, project_id BIGINT, status TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', composer TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL DEFAULT '', message_id BIGINT NOT NULL DEFAULT 0)`);
+    await db.exec(`ALTER TABLE promo_log ADD COLUMN IF NOT EXISTS message_id BIGINT NOT NULL DEFAULT 0`);
     await db.exec(`CREATE INDEX IF NOT EXISTS promo_log_chat ON promo_log (chat_id, at DESC)`);
     await db.exec(`CREATE TABLE IF NOT EXISTS coder_flags (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     if (db === prismaDb) ready = true;
@@ -161,15 +170,15 @@ export function sqlStore(db: Db = prismaDb): Store {
     async deleteTarget(id) { await tables(); await db.exec(`DELETE FROM promo_targets WHERE chat_id = $1`, id); },
     async log(r) {
       await tables();
-      await db.exec(`INSERT INTO promo_log (chat_id, project_id, status, text, note, composer, hash) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        r.chatId, r.projectId, r.status, String(r.text || "").slice(0, 2000), String(r.note || "").slice(0, 300), r.composer, r.hash);
+      await db.exec(`INSERT INTO promo_log (chat_id, project_id, status, text, note, composer, hash, message_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        r.chatId, r.projectId, r.status, String(r.text || "").slice(0, 2000), String(r.note || "").slice(0, 300), r.composer, r.hash, r.messageId || 0);
     },
     async logs(limit, chatId) {
       await tables();
       const rows = chatId
         ? await db.query<any>(`SELECT * FROM promo_log WHERE chat_id = $1 ORDER BY at DESC, id DESC LIMIT $2`, chatId, limit)
         : await db.query<any>(`SELECT * FROM promo_log ORDER BY at DESC, id DESC LIMIT $1`, limit);
-      return rows.map((r) => ({ at: new Date(r.at).toISOString(), chatId: String(r.chat_id), projectId: r.project_id == null ? null : Number(r.project_id), status: r.status, text: String(r.text || ""), note: String(r.note || ""), composer: String(r.composer || ""), hash: String(r.hash || "") }));
+      return rows.map((r) => ({ at: new Date(r.at).toISOString(), chatId: String(r.chat_id), projectId: r.project_id == null ? null : Number(r.project_id), status: r.status, text: String(r.text || ""), note: String(r.note || ""), composer: String(r.composer || ""), hash: String(r.hash || ""), messageId: Number(r.message_id || 0) }));
     },
     async getState(k) { await tables(); const r = await db.query<{ value: string }>(`SELECT value FROM coder_flags WHERE key = $1`, `promo:${k}`); return r[0]?.value || ""; },
     async setState(k, v) { await tables(); await db.exec(`INSERT INTO coder_flags (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, `promo:${k}`, v); },
@@ -234,7 +243,9 @@ export async function verifyTarget(api: RawApi, t: Target, botUserId: number): P
     const chat = (await api.raw.getChat({ chat_id: Number(t.chatId) || t.chatId })) as any;
     n.title = String(chat?.title || n.title || "").slice(0, 120); n.username = String(chat?.username || n.username || ""); n.type = String(chat?.type || n.type);
     n.about = String(chat?.description || n.about || "").slice(0, 400);
-    if (forbidsLinks(String(chat?.description || ""))) { n.allowLinks = false; n.enabled = false; n.note = "the group's description forbids links/ads"; return { ok: false, note: n.note, t: n }; }
+    n.pinnedRules = String(chat?.pinned_message?.text || chat?.pinned_message?.caption || n.pinnedRules || "").slice(0, 800);
+    const rules = `${n.about}\n${n.pinnedRules}`;
+    if (forbidsLinks(rules)) { n.allowLinks = false; n.enabled = false; n.note = n.pinnedRules && forbidsLinks(n.pinnedRules) ? "the group's pinned rules forbid links/ads" : "the group's description forbids links/ads"; return { ok: false, note: n.note, t: n }; }
     const m = (await api.raw.getChatMember({ chat_id: Number(t.chatId) || t.chatId, user_id: botUserId })) as any;
     n.status = statusOf(m?.status);
     if (!canWrite(n.status)) { n.enabled = false; n.note = "the bot is not a member"; return { ok: false, note: n.note, t: n }; }
@@ -325,12 +336,58 @@ export async function composeFor(p: Project, t: Target, logs: PromoLog[], compos
   return { text: templateText(p, used, seed), composer: "template" };
 }
 
+
+/** A Telegram error that means the message is gone (as opposed to "too old to edit" or "no rights"). */
+export const looksDeleted = (err: string): boolean => /message to (edit|forward|copy) not found|message can't be found|MESSAGE_ID_INVALID|message not found/i.test(String(err || ""));
+
+/**
+ * Re-check recent sent posts. The Bot API has no getMessage, so we try a no-op edit of the reply markup.
+ * A "message to edit not found" means the group deleted our post. Three such deletions in 7 days pauses the group.
+ * Messages older than 48 hours are not checked (edits are refused for other reasons). Never throws.
+ */
+export async function checkDeletions(api: RawApi, store: Store, now = new Date()): Promise<number> {
+  const cut = now.getTime() - LIMITS.deleteWindowH * 3600_000;
+  const week = now.getTime() - 7 * 86400_000;
+  let found = 0;
+  for (const l of sentRows(await store.logs(200))) {
+    if (!l.messageId || Date.parse(l.at) < cut) continue;
+    const key = `seen:${l.chatId}:${l.messageId}`;
+    if (await store.getState(key)) continue;
+    try {
+      await api.raw.editMessageReplyMarkup({ chat_id: Number(l.chatId) || l.chatId, message_id: l.messageId, reply_markup: { inline_keyboard: [] } });
+      await store.setState(key, "alive");
+    } catch (e) {
+      const msg = String((e as Error)?.message || e);
+      if (!looksDeleted(msg)) { await store.setState(key, "alive"); continue; }
+      await store.setState(key, "deleted");
+      await store.log({ at: now.toISOString(), chatId: l.chatId, projectId: l.projectId, status: "info", text: "", note: `post ${l.messageId} was deleted in the group`, composer: "", hash: "", messageId: l.messageId });
+      found += 1;
+      const dels = (await store.logs(200, l.chatId)).filter((x) => /was deleted in the group/.test(x.note) && Date.parse(x.at) >= week).length;
+      const t = await store.target(l.chatId);
+      if (t) {
+        const n = { ...t, deletions: dels };
+        if (t.enabled && dels >= LIMITS.deletePauseAt) {
+          n.enabled = false;
+          n.note = "paused: several promo posts were deleted in this group";
+          await notifyOwner(api, `⚠️ أُوقف الترويج في «${t.title || l.chatId}»: حُذف أكثر من منشور ترويج هناك.`);
+        }
+        await store.putTarget(n);
+      }
+    }
+  }
+  return found;
+}
+
 // ---------------------------------------------------------------- the tick
 export type TickDeps = {
   store?: Store; now?: Date; on?: () => Promise<boolean>; compose?: Compose | null; random?: () => number;
   /** the model that decides what to promote where (default: Nova's strategist when `compose` is not overridden; null = off, the plain rotation) */
   strategist?: import("@/lib/promoStrategy").Strategist | null;
   apiFor?: (botId: string) => Promise<{ api: RawApi; botUserId: number } | null>;
+  /** click tracking; omitted in tests (no wrapping); production tick (no store passed) uses our /p/<code> counter */
+  clicks?: import("@/lib/promoTrack").ClickStore | null;
+  /** which model's supervisor this is (default coder = Nova). Sham Pro uses sham_v2 with its own store, switch and composer. */
+  model?: PromoModel;
 };
 export type TickResult = { result: "off" | "backoff" | "gap" | "cap" | "idle" | "sent" | "skipped" | "failed"; chatId?: string; projectId?: number; note?: string };
 
@@ -352,6 +409,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
   const now = deps.now || new Date();
   const rnd = deps.random || Math.random;
   const log = (r: Omit<PromoLog, "at">) => store.log({ ...r, at: now.toISOString() });
+  let checkedDel = false;
   try {
     if (!(await (deps.on || defaultOn)().catch(() => false))) return { result: "off" };
     if (!(await store.claimTick(now.getTime(), 50000))) return { result: "gap", note: "another tick is running" };
@@ -398,10 +456,17 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         }
         if (!planned) { p = pickProject(projects, t.chatId, logs, now); if (!p) continue; }       // the model did not answer (or its post failed the checks): the plain rotation below
       }
-      const { text, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? novaCompose : deps.compose, Math.floor(rnd() * 1000));
-      if (!text) { await log({ chatId: t.chatId, projectId: p.id, status: "skip", text: "", note: "no fresh text left for this group", composer, hash: "" }); continue; }
+      if (!checkedDel) { await checkDeletions(a.api, store, now).catch(() => 0); checkedDel = true; }
+      const { text: rawText, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? novaCompose : deps.compose, Math.floor(rnd() * 1000));
+      if (!rawText) { await log({ chatId: t.chatId, projectId: p.id, status: "skip", text: "", note: "no fresh text left for this group", composer, hash: "" }); continue; }
+      let text = rawText;
+      const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
+      if (clicks) {
+        const row = await clicks.issue({ model: deps.model || "coder", projectId: p.id, chatId: t.chatId, targetUrl: p.link }).catch(() => null);
+        if (row) text = (await import("@/lib/promoTrack")).applyTrackedLink(text, p.link, (await import("@/lib/promoTrack")).trackUrl(row.code));
+      }
       try {
-        await a.api.raw.sendMessage({ chat_id: Number(t.chatId) || t.chatId, text, link_preview_options: { url: p.link, prefer_small_media: true } });
+        var sentRes: any = await a.api.raw.sendMessage({ chat_id: Number(t.chatId) || t.chatId, text, link_preview_options: { url: p.link, prefer_small_media: true } });
       } catch (e) {
         const msg = String((e as Error)?.message || e).slice(0, 200);
         const retry = Number((e as any)?.parameters?.retry_after ?? (msg.match(/retry after (\d+)/i) || [])[1]);
@@ -414,8 +479,9 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
       }
       const next = new Date(now.getTime() + t.cadenceH * 3600_000 * (1 + LIMITS.jitter * rnd()));
       await store.putTarget({ ...v.t, lastPostAt: now.toISOString(), nextAt: next.toISOString(), note: "" });
-      await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: p.title, composer, hash: textHash(text) });
-      return { result: "sent", chatId: t.chatId, projectId: p.id };
+      const messageId = Number(sentRes?.message_id) || 0;
+      await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: p.title, composer, hash: textHash(text), messageId });
+      return { result: "sent", chatId: t.chatId, projectId: p.id, note: messageId ? `message_id=${messageId}` : undefined };
     }
     return { result: "idle" };
   } catch (e) { return { result: "failed", note: String((e as Error)?.message || e).slice(0, 200) }; }
@@ -423,6 +489,61 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
 
 async function notifyOwner(api: RawApi, text: string): Promise<void> {
   for (const id of ownerIds().slice(0, 1)) await api.raw.sendMessage({ chat_id: Number(id), text }).catch(() => null);
+}
+
+
+/**
+ * Owner-triggered "post now" for one already-approved group. Still requires the switch on, the group enabled
+ * with links confirmed, a passing rules/membership check, and a short flood gap. Skips quiet hours and cadence
+ * (the owner asked for this post). Never posts as the user's account. Never throws past a TickResult.
+ */
+export async function postNow(deps: TickDeps & { chatId: string; projectId?: number }): Promise<TickResult> {
+  const store = deps.store || sqlStore();
+  const now = deps.now || new Date();
+  const rnd = deps.random || Math.random;
+  const log = (r: Omit<PromoLog, "at">) => store.log({ ...r, at: now.toISOString() });
+  try {
+    if (!(await (deps.on || defaultOn)().catch(() => false))) return { result: "off" };
+    const backoff = Number(await store.getState("backoff_until")) || 0;
+    if (backoff > now.getTime()) return { result: "backoff" };
+    const logs = await store.logs(200);
+    const last = sentRows(logs)[0];
+    if (last && now.getTime() - Date.parse(last.at) < LIMITS.postNowGapMin * 60000) return { result: "gap", note: "too soon after the last post" };
+    const t = await store.target(deps.chatId);
+    if (!t) return { result: "idle", note: "unknown group" };
+    if (!t.enabled || !t.allowLinks) return { result: "skipped", note: "group is not enabled or links are not confirmed" };
+    const registered = await store.projects();
+    const portfolio = (deps.strategist !== undefined || deps.compose === undefined) ? (await import("@/lib/promoStrategy")).fullPortfolio(registered.filter((p) => p.enabled)) : registered.filter((p) => p.enabled);
+    const p = deps.projectId != null ? (portfolio.find((x) => x.id === deps.projectId) || registered.find((x) => x.id === deps.projectId) || null) : pickProject(portfolio.length ? portfolio : registered, t.chatId, logs, now);
+    if (!p || !p.enabled && deps.projectId == null) return { result: "idle", note: "no project to post" };
+    const a = await (deps.apiFor || defaultApiFor)(t.botId).catch(() => null);
+    if (!a) return { result: "failed", note: "bot unavailable" };
+    const v = await verifyTarget(a.api, t, a.botUserId);
+    await store.putTarget(v.t);
+    if (!v.ok) return { result: "skipped", note: v.note };
+    const { text: rawText, composer } = await composeFor(p, v.t, logs, deps.compose === undefined ? novaCompose : deps.compose, Math.floor(rnd() * 1000));
+    if (!rawText) return { result: "skipped", note: "no fresh text left for this group" };
+    let text = rawText;
+    const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
+    if (clicks) {
+      const row = await clicks.issue({ model: deps.model || "coder", projectId: p.id, chatId: t.chatId, targetUrl: p.link }).catch(() => null);
+      if (row) text = (await import("@/lib/promoTrack")).applyTrackedLink(text, p.link, (await import("@/lib/promoTrack")).trackUrl(row.code));
+    }
+    try {
+      const sentRes: any = await a.api.raw.sendMessage({ chat_id: Number(t.chatId) || t.chatId, text, link_preview_options: { url: p.link, prefer_small_media: true } });
+      const messageId = Number(sentRes?.message_id) || 0;
+      const next = new Date(now.getTime() + t.cadenceH * 3600_000 * (1 + LIMITS.jitter * rnd()));
+      await store.putTarget({ ...v.t, lastPostAt: now.toISOString(), nextAt: next.toISOString(), note: "" });
+      await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: `post-now · ${p.title}`, composer, hash: textHash(text), messageId });
+      return { result: "sent", chatId: t.chatId, projectId: p.id, note: "post-now" };
+    } catch (e) {
+      const msg = String((e as Error)?.message || e).slice(0, 200);
+      const retry = Number((e as any)?.parameters?.retry_after ?? (msg.match(/retry after (\d+)/i) || [])[1]);
+      if (retry > 0) await store.setState("backoff_until", String(now.getTime() + retry * 1000));
+      await log({ chatId: t.chatId, projectId: p.id, status: "fail", text, note: msg, composer, hash: textHash(text) });
+      return { result: "failed", chatId: t.chatId, projectId: p.id, note: msg };
+    }
+  } catch (e) { return { result: "failed", note: String((e as Error)?.message || e).slice(0, 200) }; }
 }
 
 /** A preview for the panel: what the next post for this project in this group would look like. Sends nothing. */
