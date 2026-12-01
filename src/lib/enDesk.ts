@@ -16,6 +16,105 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "un-ohchr-lebanon-assessment-war-crimes-2026-12-01",
+  "title": "UN report finds reasonable grounds to believe war crimes occurred in Lebanon conflict",
+  "date": "1 December 2026",
+  "contextDateLabel": "Events assessed: 2 March–15 June 2026, with Israeli attacks in southern Lebanon continuing afterwards. Publication: OHCHR's release is dated 1 December 2026 without a stated time; Reuters published on 1 December at 09:02 UTC (12:02 Istanbul), while AP's report is dated the same day without a visible time.",
+  "dek": "The UN human rights office says some Israeli conduct may also amount to crimes against humanity, while its report documents Hezbollah attacks on civilians in northern Israel. The assessment is not a court judgment.",
+  "category": "World & Human Rights",
+  "body": [
+    "In a Geneva release dated 1 December 2026, the UN Office of the High Commissioner for Human Rights (OHCHR) said its report found reasonable grounds to believe that Israel committed war crimes and that some conduct may have amounted to specific crimes against humanity in the conflict in Lebanon since March 2026. It also documented indiscriminate and targeted Hezbollah attacks on civilian population centres in northern Israel, which the report said amounted to war crimes.",
+    "The assessment covers violations between 2 March and 15 June 2026, as well as Israeli attacks on southern Lebanon that continued afterwards. OHCHR said its team carried out a three-month assessment and interviewed more than 350 victims, witnesses, officials, civil-society representatives and representatives of UN entities.",
+    "The report describes attacks on clearly identifiable civilians, including paramedics, health workers and journalists, as well as forcible transfer and destruction of villages and cultural heritage. The UN release says Hezbollah's military presence did not provide military necessity for the destruction of 60 villages and 23,000 homes. The report also says Hezbollah attacks on population centres in Israel during the period examined amounted to war crimes.",
+    "Israel rejected the report. Its envoy to the UN in Geneva called the findings biased, while the Israeli military said the destruction of village infrastructure was intended to remove Hezbollah military installations and that it would study the report. OHCHR said it repeatedly sought cooperation and access to northern Israel but received no response. These are attributed positions, not independent findings of the investigation.",
+    "This is an assessment by the UN human rights office, not a judgment issued by a court. The Associated Press reported that the report is not legally binding, although it could be considered in current or future investigations or trials. The published findings should therefore be distinguished from any final criminal responsibility that a court has not yet determined."
+  ],
+  "sources": [
+    {
+      "href": "https://lebanon.un.org/en/326881-lebanon-un-human-rights-report-charges-war-crimes-and-crimes-against-humanity-israel%E2%80%99s",
+      "label": "United Nations in Lebanon / OHCHR — release dated 1 December 2026"
+    },
+    {
+      "href": "https://www.ohchr.org/en/documents/country-reports/united-nations-human-rights-lebanon-assessment-report",
+      "label": "UN Office of the High Commissioner for Human Rights — full assessment report"
+    },
+    {
+      "href": "https://www.reuters.com/world/middle-east/israel-committed-war-crimes-murder-forcible-transfer-lebanon-un-investigation-2026-12-01/",
+      "label": "Reuters — 1 December 2026, 09:02 UTC"
+    },
+    {
+      "href": "https://apnews.com/article/d0929ea4a3ae6535abea25f3bd1d3b8c",
+      "label": "Associated Press — 1 December 2026"
+    }
+  ]
+},
+{
+  "slug": "anthropic-lattice-cryptography-ai-quantum-2026-12-01",
+  "title": "Anthropic’s quantum lattice research does not mean post-quantum encryption has been broken",
+  "date": "1 December 2026",
+  "contextDateLabel": "Research publication: the four papers were added to Anthropic's repository on 30 November 2026; the commit adding the lattices folder was recorded at 20:54 UTC (23:54 Istanbul on 30 November). CIRG's assessment is dated 30 November, and Cloudflare published its analysis on 1 December 2026. Sham AI publication: 1 December 2026.",
+  "dek": "Four mathematical papers describe asymptotic algorithms for structured lattice problems related to ML-KEM and ML-DSA, but independent cryptographers say the findings do not amount to a practical attack on current standards.",
+  "category": "Technology & Cybersecurity",
+  "body": [
+    "On 30 November 2026, Anthropic published four mathematical papers on lattice problems and lattice-based cryptography, together with a Lean 4 formalization of the results. The main paper describes quantum algorithms for structured lattice problems related to the mathematical foundations of the ML-KEM and ML-DSA standards.",
+    "Anthropic's research repository says the results are asymptotic and that the algorithms are not practical for the parameter sets used by ML-KEM and ML-DSA. The announcement therefore does not mean that either standard, or today's encrypted communications, has been broken.",
+    "In an assessment dated 30 November, the Cryptography Incident Review Group (CIRG) said the reported attack requires vastly more computation than the best previously known attacks and falls far short of compromising current standards. The group also said the work did not improve classical attacks on mainstream lattice cryptosystems, while other results strengthen the theoretical basis for some unstructured-lattice systems.",
+    "In an analysis published on 1 December, Cloudflare said the results are theoretical and do not pose a practical threat to deployed systems. It said carrying out the attack would require large-scale quantum computing and impractical runtime at deployed parameters. CIRG recommends continuing the transition to post-quantum cryptography, not stopping it.",
+    "The open research question is whether future improvements could reduce the cost of attacks on structured-lattice systems. So far, the work does not demonstrate a practical attack on ML-KEM, ML-DSA or today's deployed encrypted communications; headlines claiming that the internet's encryption has been cracked are misleading."
+  ],
+  "sources": [
+    {
+      "href": "https://github.com/anthropics/formal-math/tree/main/lattices",
+      "label": "Anthropic — four papers on lattices and Lean 4 formalization, 30 November 2026"
+    },
+    {
+      "href": "https://cirg.org/statements/1/",
+      "label": "Cryptography Incident Review Group — initial assessment, 30 November 2026"
+    },
+    {
+      "href": "https://blog.cloudflare.com/pq-is-still-safe",
+      "label": "Cloudflare Blog — 1 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/anthropic-encryption-cryptography-lattice-88c9148acb39fb23fc344f0f53cd1596",
+      "label": "Associated Press — 30 November 2026"
+    }
+  ]
+},
+{
+  "slug": "estonia-russia-road-border-closure-2026-12-01",
+  "title": "Estonia suspends road crossings with Russia for at least six months",
+  "date": "1 December 2026",
+  "contextDateLabel": "Event: gates closed at 19:00 EET (UTC+2; 17:00 UTC) on 30 November and did not reopen at 07:00 EET (UTC+2) on 1 December; the suspension took effect on 1 December and is subject to review after six months. Publication: Estonian Tax and Customs Board notice dated 30 November at 17:17 (the page does not state a time zone); ERR on 1 December at 08:54 UTC (11:54 Istanbul); Reuters on 1 December at 10:53 UTC (13:53 Istanbul).",
+  "dek": "Estonia suspended passenger and road-vehicle crossings at its five land checkpoints with Russia from 1 December for at least six months, with a review planned afterwards. Rail freight through Narva continues for now. Tallinn cites security risks; Moscow denies involvement in the sabotage allegations behind the decision.",
+  "category": "World & Europe",
+  "body": [
+    "Estonia's five road border checkpoints with Russia were suspended from 1 December 2026: Narva-1, Narva-2, Koidula, Luhamaa and Saatse. Estonian Public Broadcasting (ERR) reported that the gates closed at 19:00 EET (17:00 UTC) on 30 November and were not reopened at the usual 07:00 EET time on 1 December.",
+    "The suspension stops passenger and road-goods traffic through those points. The Estonian Tax and Customs Board says rail freight through the Narva customs office will continue for now. The government will review the measure after six months.",
+    "The Estonian government says the measure is intended to reduce security risks linked to Russia after suspected arson attempts targeting a defence company. Tallinn blames Moscow for the suspected sabotage; Russia denies involvement. The closure itself does not independently establish the allegation.",
+    "Travelers who used the crossings will need alternative routes through Latvia, Lithuania or Poland; Reuters reported that journeys may become longer and more expensive. The road closure does not mean rail freight has stopped.",
+    "Event date: the suspension took effect on 1 December 2026, after gates closed on 30 November at 19:00 EET (17:00 UTC). Publication: the Estonian Tax and Customs Board notice is dated 30 November at 17:17 (the page does not state a time zone); ERR on 1 December at 08:54 UTC (11:54 Istanbul); Reuters on 1 December at 10:53 UTC (13:53 Istanbul). The measure is expected to last at least six months, subject to government review."
+  ],
+  "sources": [
+    {
+      "href": "https://www.kriis.ee/en/suspension-border-crossings",
+      "label": "Estonian Government — suspension of road crossings from 1 December, with a six-month review"
+    },
+    {
+      "href": "https://www.emta.ee/en/news/estonian-russian-road-border-crossing-points-will-be-closed-1-december-2026",
+      "label": "Estonian Tax and Customs Board — road closure and continuing rail freight, 30 November 2026"
+    },
+    {
+      "href": "https://news.err.ee/1610211952/estonia-closes-land-border-crossing-points-with-russia",
+      "label": "ERR News — border crossings closed, 1 December 2026, 08:54 UTC"
+    },
+    {
+      "href": "https://www.reuters.com/world/estonia-seals-russia-border-with-concrete-blocks-razor-wire-amid-sabotage-fears-2026-12-01/",
+      "label": "Reuters — border closure and new barriers, 1 December 2026, 10:53 UTC"
+    }
+  ]
+},
+{
   "slug": "uk-dwp-cyberattack-services-outage-2026-11-28",
   "title": "Cyberattack disrupts online services at Britain’s Department for Work and Pensions",
   "date": "28 November 2026",

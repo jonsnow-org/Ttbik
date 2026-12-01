@@ -47,3 +47,21 @@ test("record.mjs: recordVideo size equals the viewport (no picture-in-picture)",
   assert.ok(vp && rv);
   assert.deepEqual(rv.slice(1), vp.slice(1));
 });
+
+
+test("record.mjs supports an explicit accessible action button and fails if it is missing", () => {
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
+  const build = readFileSync(new URL("./build-episode.sh", import.meta.url), "utf8");
+  const policy = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+  assert.ok(src.includes('action = ""'));
+  assert.ok(src.includes('page.getByRole("button", { name: action, exact: true })'));
+  assert.ok(src.includes("Required action button not found"));
+  assert.ok(src.includes("if (action) throw e;"));
+  assert.ok(build.includes('"$INTV" "$ACTION"'));
+  assert.ok(policy.includes("action"));
+});
+
+test("preserves all eight percentage calculator inputs in recorder order", () => {
+  const values = ["15", "200", "30", "120", "100", "130", "250", "20"];
+  assert.deepEqual(splitInputValues(values.join("\n")), values);
+});

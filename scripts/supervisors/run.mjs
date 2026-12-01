@@ -64,10 +64,9 @@ export function evaluate(d, now = Date.now(), currentRunId = null) {
     if (w.error) { add(`Workflow: ${name}`, "warn", `could not read runs (${w.error})`); continue; }
     // A PR validation for promo-projects only checks generator code; it does not create review assets.
     // Optional allowed events in def[3] keep validation-only runs out of the generation freshness signal.
-    // GitHub includes the monitor's own in-progress run in this list. Exclude it so the
-    // report measures the previous completed monitor run instead of reporting itself as fresh.
+    // Keep the current monitor run visible to the active-run check below. Exclude it
+    // only from completed-run freshness so an in-progress monitor is not mistaken for a success.
     const runs = (w.runs || []).filter((r) =>
-      (!currentRunId || String(r.id) !== String(currentRunId)) &&
       (!w.def[3] || w.def[3].includes(r.event)) &&
       (!w.def[4] || w.def[4].includes(r.head_branch))
     );
@@ -79,7 +78,10 @@ export function evaluate(d, now = Date.now(), currentRunId = null) {
       add(`Workflow: ${name}`, activeAge > maxH ? "warn" : "ok", `run ${active.status} for ${elapsed}: ${active.html_url || "GitHub Actions"}`);
       continue;
     }
-    const completed = runs.filter((r) => r.status === "completed" || r.conclusion);
+    const completed = runs.filter((r) =>
+      (r.status === "completed" || r.conclusion) &&
+      (!currentRunId || String(r.id) !== String(currentRunId))
+    );
     const last = completed[0], good = completed.find((r) => r.conclusion === "success");
     if (!last) { add(`Workflow: ${name}`, "warn", "no completed run yet"); continue; }
     const age = good ? hours(good.updated_at, now) : Infinity;

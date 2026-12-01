@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { parseLocalizedNumber } from "@/lib/numberInput";
-import { calculatePercentageChange } from "@/lib/percentageChange";
+import { calculateDiscountedPrice, calculatePercentageChange } from "@/lib/percentageChange";
 
 const num = (v: string) => parseLocalizedNumber(v, { fallback: NaN });
 const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString("ar-SA", { maximumFractionDigits: 4 }) : "—");
@@ -16,6 +16,15 @@ function In({ value, set, label }: { value: string; set: (v: string) => void; la
   );
 }
 const Out = ({ v }: { v: string }) => <div className="rounded-xl bg-emerald-50 px-4 py-2 text-lg font-extrabold text-emerald-900">{v}</div>;
+
+function discountLabel(price: number, off: number): string {
+  if (!Number.isFinite(price) || !Number.isFinite(off)) return "—";
+  if (price < 0) return "السعر لا يمكن أن يكون سالباً";
+  if (off < 0 || off > 100) return "أدخل خصماً بين 0 و100٪";
+  const result = calculateDiscountedPrice(price, off);
+  if (!result) return "—";
+  return `${fmt(result.finalPrice)}  (وفّرت ${fmt(result.savings)})`;
+}
 
 function changeLabel(oldValue: number, newValue: number): string {
   if (!Number.isFinite(oldValue) || !Number.isFinite(newValue)) return "—";
@@ -51,7 +60,7 @@ export default function PercentageCalculator() {
       </Row>
       <Row>
         <p className="font-bold leading-9 text-slate-800">سعر <In value={a4} set={setA4} label="السعر" /> بعد خصم <In value={b4} set={setB4} label="الخصم" />٪</p>
-        <Out v={(() => { const price = num(a4); const off = num(b4); if (!Number.isFinite(price) || !Number.isFinite(off)) return "—"; return `${fmt(price * (1 - off / 100))}  (وفّرت ${fmt((price * off) / 100)})`; })()} />
+        <Out v={discountLabel(num(a4), num(b4))} />
       </Row>
     </div>
   );
