@@ -47,7 +47,7 @@ jobs:
           cd ai-system/tldm
           python training/train_gguf_head.py --config "configs/${{ inputs.config || 'nova2.yaml' }}" --reader minilm --donor /tmp/minilm --tokenizer /tmp/minilm/tokenizer.json \
             --seeds "${{ inputs.seeds || '3' }}" $([ "${{ inputs.loop }}" = "true" ] && echo --loop) --json /tmp/minilm_head.json --out /tmp/nova2_heads_minilm.pt 2>&1 | tee /tmp/minilm_head.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: minilm-head
