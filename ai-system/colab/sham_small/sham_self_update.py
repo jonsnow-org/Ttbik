@@ -119,12 +119,73 @@ def ledger_line(c: Cycle) -> str:
     return json.dumps(d, ensure_ascii=False, sort_keys=True)
 
 
-def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: bool) -> dict:
-    """Promoting a candidate to the live checkpoint is its own logged step. It needs the owner's approval flag (until the owner turns this into a standing order), and it records the checkpoint
-    it replaces as the rollback target; this function only decides and logs, the caller moves files."""
+@dataclass
+class StandingOrder:
+    """The owner's standing order of 2026-12-01: Sham promotes a passing candidate to the live checkpoint ON ITS OWN, without asking each time, under these conditions. Every limit below is a brake
+    the owner can tighten; none of them needs a person to be present."""
+    auto_promote: bool = True
+    max_promotions_per_week: int = 2
+    min_hours_between: float = 24.0
+    max_total_alpha: float = 0.10          # the blend weights of ONE (layer, family) never add up beyond this across cycles: knowledge accumulates, the model is never replaced
+    rollback_band_windows: int = 512       # live paired check after a promotion, on this many frozen windows
+    sources: tuple = ("donor", "text")     # where Sham looks for something to learn: a donor's decomposed weights, or text it read
+
+
+def cumulative_alpha(history: list, layer, family: str) -> float:
+    """Sum of the alphas already promoted into this (layer, family), from the ledger's promotion records."""
+    return sum(h.get("confirmed", {}).get(f"{layer}:{family}", 0.0) for h in history if h.get("promoted"))
+
+
+def should_promote(c: Cycle, order: StandingOrder, history: list, now: float | None = None) -> tuple:
+    """-> (bool, reason). A candidate is promoted only if the cycle passed every stage, the order allows it, the weekly and spacing limits hold, and no (layer, family) would exceed max_total_alpha."""
+    now = now or time.time()
+    if not order.auto_promote:
+        return False, "the standing order does not allow automatic promotion"
+    if c.decision != "candidate":
+        return False, f"the cycle did not pass ({c.reason})"
+    promos = [h for h in history if h.get("promoted")]
+    if promos and now - max(h["at"] for h in promos) < order.min_hours_between * 3600:
+        return False, "too soon after the last promotion"
+    if sum(1 for h in promos if now - h["at"] < 7 * 86400) >= order.max_promotions_per_week:
+        return False, "the weekly promotion limit is reached"
+    for (l, f), a in c.confirmed.items():
+        if cumulative_alpha(history, l, f) + a > order.max_total_alpha + 1e-12:
+            return False, f"({l}, {f}) would exceed the total alpha cap {order.max_total_alpha}"
+    return True, "all conditions of the standing order hold"
+
+
+def rollback_needed(after_vs_before: Paired, policy: Policy | None = None) -> tuple:
+    """The live check after a promotion: the promoted checkpoint compared PAIRED with the one it replaced on frozen windows. WORSE beyond its own 95% band -> roll back automatically."""
+    p = policy or Policy()
+    b = band(after_vs_before["se"], 1, p.family_wise)
+    if after_vs_before["mean_diff"] > b:
+        return True, f"the promoted checkpoint is worse by {after_vs_before['mean_diff']:+.5f} (band {b:.5f}): roll back"
+    return False, "no regression beyond the band"
+
+
+def choose_work(state: dict, order: StandingOrder, now: float | None = None) -> dict | None:
+    """What Sham does next, by itself. state = {"donors": [...ordered by the scout], "done_donors": set, "reading_pending": int, "reading_threshold": int, "last_cycle_at": ts, "min_days": float}.
+    Reading comes first when enough text waits (it is Sham's own knowledge); otherwise the next donor when the interval since the last cycle has passed. None = nothing to do now."""
+    now = now or time.time()
+    if "text" in order.sources and state.get("reading_pending", 0) >= state.get("reading_threshold", 24):
+        return {"kind": "text", "pending": state["reading_pending"]}
+    if "donor" in order.sources and now - state.get("last_cycle_at", 0) >= state.get("min_days", 7) * 86400:
+        d = next_donor(state.get("donors", []), state.get("done_donors", set()))
+        if d:
+            return {"kind": "donor", "donor": d}
+    return None
+
+
+def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: bool = False, cycle: Cycle | None = None, order: StandingOrder | None = None, history: list | None = None) -> dict:
+    """Promoting a candidate to the live checkpoint is its own logged step. Allowed when the owner approves this one (owner_approved) OR the standing order's conditions hold (should_promote);
+    it records the checkpoint it replaces as the rollback target; this function only decides and logs, the caller moves files."""
     if not owner_approved:
-        return {"promoted": False, "why": "the owner's approval is required before a candidate replaces the live checkpoint"}
-    rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "at": time.time()}
+        if cycle is None or order is None:
+            return {"promoted": False, "why": "no approval and no standing order given"}
+        ok, why = should_promote(cycle, order, history or [])
+        if not ok:
+            return {"promoted": False, "why": why}
+    rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "at": time.time(), "confirmed": {f"{l}:{f}": a for (l, f), a in (cycle.confirmed.items() if cycle else [])}}
     with open(ledger_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec
