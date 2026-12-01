@@ -14,6 +14,9 @@ import OwnerModelsPanel from "./OwnerModelsPanel";
 import OwnerPricing from "./OwnerPricing";
 import OwnerTelegram from "./OwnerTelegram";
 import OwnerPromo from "./OwnerPromo";
+import OwnerModelSection from "./OwnerModelSection";
+import OwnerTraining from "./OwnerTraining";
+import type { Overview as OwnerTrainingOverview } from "./ownerTrainingView";
 import { bindBack, bindMain, getLaunch, guard, haptic, openExternal, payInvoice, rawInitData } from "../_tma/sdk";
 
 export type Mem = { id: number; scope: string; kind: "preference" | "fact" | "decision"; text: string; source_run: string | null; created_at: string; updated_at: string };
@@ -541,14 +544,20 @@ export function PolicySection({ t, me, lang }: { t: Str; me: Me; lang: Lang }) {
 }
 
 // ---------------------------------------------------------------- owner control panel (sub-page; the server answers 403 to anyone else)
+// Order (owner 2026-12-02): models · Nova · Sham Pro (each model's own self-training result and training places, kept apart) · training per platform · Telegram (+ promotion) · pricing (+ users) · health.
+// Everything here is UI: every number comes from the server (coderApp ops panel / owner_training), nothing is decided or trained from the Mini App.
+type PanelTab = "models" | "nova" | "sham_pro" | "training" | "telegram" | "pricing" | "health";
 export function PanelPage({ lang }: { lang: Lang }) {
   const ar = lang === "ar";
   const [d, setD] = useState<any>(null);
   const [models, setModels] = useState<any[]>([]);
   const [stalls, setStalls] = useState<any[] | null>(null);
+  const [ov, setOv] = useState<OwnerTrainingOverview | null>(null);
+  const [ovErr, setOvErr] = useState("");
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
-  const [tab, setTab] = useState<"models" | "pricing" | "telegram" | "promo" | "training" | "users" | "health">("models");
+  const [tab, setTab] = useState<PanelTab>("models");
+  const [tgPart, setTgPart] = useState<"settings" | "promo">("settings");
   const [fail, setFail] = useState("");
   const load = useCallback(async () => {
     setFail("");
@@ -561,7 +570,12 @@ export function PanelPage({ lang }: { lang: Lang }) {
       setFail(String(e?.message || e));
     }
   }, []);
+  const loadOv = useCallback(async () => {
+    setOvErr("");
+    try { setOv(await api<OwnerTrainingOverview>("owner_training", {}, 60000)); } catch (e: any) { setOvErr(String(e?.message || e)); }
+  }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if ((tab === "nova" || tab === "sham_pro" || tab === "training") && !ov && !ovErr) void loadOv(); }, [tab, ov, ovErr, loadOv]);
   const act = async (action: string) => {
     setBusy(action);
     try {
@@ -569,6 +583,7 @@ export function PanelPage({ lang }: { lang: Lang }) {
       setMsg(r.message);
       haptic(r.ok ? "success" : "error");
       await load();
+      setOv(null);
     } catch (e: any) {
       setMsg(String(e?.message || e));
     }
@@ -577,13 +592,14 @@ export function PanelPage({ lang }: { lang: Lang }) {
   const trt = (iso?: string) => (iso ? new Intl.DateTimeFormat(ar ? "ar-SY" : "en-GB", { timeZone: "Europe/Istanbul", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)) + " TRT" : "—");
   if (fail) return <Fail t={STR[lang]} msg={fail} retry={load} />;
   if (!d) return <Loading />;
-  const tr = d.training, g = tr?.gpu, nova = tr?.nova;
-  const name = (x: any) => (x.name && (ar ? x.name.ar : x.name.en)) || x.id;
+  const reloadOv = () => { setOv(null); setOvErr(""); };
+  const TABS: [PanelTab, string, string][] = [["models", "🤖", ar ? "النماذج" : "Models"], ["nova", "🔵", ar ? "نوفا" : "Nova"], ["sham_pro", "🟣", ar ? "شام برو" : "Sham Pro"], ["training", "🏋️", ar ? "التدريب" : "Training"],
+    ["telegram", "✈️", ar ? "تيليجرام" : "Telegram"], ["pricing", "🏷️", ar ? "التسعير" : "Pricing"], ["health", "🩺", ar ? "الصحة" : "Health"]];
   return (
     <List>
       <Section>
         <SegmentedControl>
-          {([["models", "🤖", ar ? "النماذج" : "Models"], ["pricing", "🏷️", ar ? "التسعير" : "Pricing"], ["telegram", "✈️", ar ? "تيليجرام" : "Telegram"], ["promo", "📣", ar ? "الترويج" : "Promotion"], ["training", "🏋️", ar ? "التدريب" : "Training"], ["users", "👥", ar ? "المستخدمون" : "Users"], ["health", "🩺", ar ? "الصحة" : "Health"]] as const).map(([id, ic, lb]) => (
+          {TABS.map(([id, ic, lb]) => (
             <SegmentedControl.Item key={id} selected={tab === id} onClick={() => { haptic("light"); setTab(id); }}>{ic} {lb}</SegmentedControl.Item>
           ))}
         </SegmentedControl>
@@ -594,27 +610,24 @@ export function PanelPage({ lang }: { lang: Lang }) {
         </Section>
       )}
       {tab === "models" && <OwnerModelsPanel ar={ar} api={api} haptic={haptic} models={models} reload={load} />}
-      {tab === "telegram" && <OwnerTelegram ar={ar} api={api} haptic={haptic} />}
-      {tab === "promo" && <OwnerPromo ar={ar} api={api} haptic={haptic} />}
-      {tab === "pricing" && <OwnerPricing lang={lang} api={api} haptic={haptic} models={models} reload={load} />}
-      {tab === "training" && (<>
-      <Section header={ar ? "التدريب" : "Training"} footer={tr?.logsReadable === false ? (ar ? "سجلات المراقب تحتاج PANEL_GITHUB_TOKEN على الموقع." : "Monitor logs need PANEL_GITHUB_TOKEN on the site.") : undefined}>
-        {g && <Cell multiline subtitle={`${ar ? "إعادة الضبط" : "Reset"}: ${trt(g.nextReset)} · ${g.rule}`}>{`GPU: ${ar ? "شام" : "Sham"} ${g.shamHours}h · ${ar ? "الباقي" : "left"} ~${g.leftHours}h / ${g.quotaHours}h`}</Cell>}
-        <Cell multiline subtitle={tr?.monitor ? `${trt(tr.monitor.at)} · ${tr.monitor.conclusion}` : "—"}
-          after={<Button size="s" mode="bezeled" loading={busy === "monitor_run"} onClick={() => act("monitor_run")}>🛰</Button>}>
-          {ar ? "مراقب كاكل" : "Kaggle monitor"}
-        </Cell>
-        {(tr?.monitorLines || []).filter((l: string) => l.startsWith("دفتر")).slice(0, 8).map((l: string, i: number) => <Cell key={i} multiline>{l}</Cell>)}
-        {(tr?.inspectorLines || []).filter((l: string) => l.startsWith("status:") || l.startsWith("=====")).slice(0, 10).map((l: string, i: number) => <Cell key={"i" + i} multiline>{l}</Cell>)}
-        {msg && <Cell multiline before="ℹ️">{msg}</Cell>}
-      </Section>
+      {(tab === "nova" || tab === "sham_pro") && <OwnerModelSection model={tab} ar={ar} ov={ov} err={ovErr} reload={reloadOv} />}
+      {tab === "training" && <OwnerTraining ar={ar} ov={ov} err={ovErr} busy={busy} msg={msg} act={(a) => void act(a)} reload={reloadOv} />}
+      {tab === "telegram" && (<>
+        <Section>
+          <SegmentedControl>
+            <SegmentedControl.Item selected={tgPart === "settings"} onClick={() => setTgPart("settings")}>{ar ? "إعدادات البوت" : "Bot settings"}</SegmentedControl.Item>
+            <SegmentedControl.Item selected={tgPart === "promo"} onClick={() => setTgPart("promo")}>📣 {ar ? "الترويج" : "Promotion"}</SegmentedControl.Item>
+          </SegmentedControl>
+        </Section>
+        {tgPart === "settings" ? <OwnerTelegram ar={ar} api={api} haptic={haptic} /> : <OwnerPromo ar={ar} api={api} haptic={haptic} />}
       </>)}
-      {tab === "users" && (<>
-      <Section header={ar ? "المستخدمون والاشتراكات" : "Users & subscriptions"}>
-        <Cell after={String(d.users?.chats ?? 0)}>{ar ? "المستخدمون" : "Users"}</Cell>
-        <Cell after={String(d.users?.active7d ?? 0)}>{ar ? "نشطون خلال 7 أيام" : "Active in 7 days"}</Cell>
-        {Object.entries(d.users?.subscriptions || {}).map(([k, v]) => <Cell key={k} after={String(v)}>{`${ar ? "اشتراك" : "Plan"} ${k}`}</Cell>)}
-      </Section>
+      {tab === "pricing" && (<>
+        <OwnerPricing lang={lang} api={api} haptic={haptic} models={models} reload={load} />
+        <Section header={ar ? "👥 المستخدمون والاشتراكات" : "👥 Users & subscriptions"}>
+          <Cell after={String(d.users?.chats ?? 0)}>{ar ? "المستخدمون" : "Users"}</Cell>
+          <Cell after={String(d.users?.active7d ?? 0)}>{ar ? "نشطون خلال 7 أيام" : "Active in 7 days"}</Cell>
+          {Object.entries(d.users?.subscriptions || {}).map(([k, v]) => <Cell key={k} after={String(v)}>{`${ar ? "اشتراك" : "Plan"} ${k}`}</Cell>)}
+        </Section>
       </>)}
       {tab === "health" && (<>
       <Section header={`${ar ? "الاستوديوهات" : "Studios"} (${d.health?.studio?.ready ?? 0}/${d.health?.studio?.count ?? 0} ${ar ? "جاهز" : "ready"})`}
@@ -630,19 +643,19 @@ export function PanelPage({ lang }: { lang: Lang }) {
         <Cell after={String(d.health?.live?.ctx ?? "—")}>{ar ? "سياق النموذج (رمز)" : "Model context (tokens)"}</Cell>
         <Cell after={String(d.health?.live?.historyChars ?? "—")}>{ar ? "نافذة المحادثة (حرف)" : "History window (chars)"}</Cell>
         <Cell after={d.health?.live?.quickLane ? "✅" : "—"}>{ar ? "الرد السريع بسطر واحد" : "Quick one-line reply"}</Cell>
-        <Cell after={d.health?.nova1Studio ? "✅" : "—"}>{ar ? "استوديو نوفا (35B)" : "Nova Studio (35B)"}</Cell>
+        <Cell after={d.health?.nova1Studio ? "✅" : "—"}>{ar ? "استوديو نوفا" : "Nova Studio"}</Cell>
       </Section>
       <Section header={ar ? "التنفيذ والبحث (بدائل)" : "Sandbox & search (fallbacks)"}>
         <Cell after={d.health?.oracle ? "✅" : "—"}>{ar ? "خادم Oracle (تشغيل الكود)" : "Oracle host (code runner)"}</Cell>
         {(d.health?.sandbox || []).filter((b: any) => b.configured && String(b.id).toLowerCase() !== "oracle").map((b: any) => <Cell key={b.id} after={b.ok ? "✅" : "⏳"}>{b.id}</Cell>)}
         {(d.health?.search || []).map((x: any) => <Cell key={x.name} after={x.ok ? "✅" : "⏳"}>{x.name}</Cell>)}
       </Section>
-      </>)}
-      {tab === "health" && <Section header={`🔁 ${STR[lang].stalls}`}>
+      <Section header={`🔁 ${STR[lang].stalls}`}>
         {stalls === null ? <Loading /> : !stalls.length ? <Cell><Caption>{STR[lang].noStalls}</Caption></Cell>
           : stalls.slice(0, 15).map((x: any, i: number) => <Cell key={i} multiline><span dir="ltr" style={{ fontFamily: "monospace", fontSize: 11 }}>{trt(x.created_at)} {x.run_id} #{x.step} {x.pattern} L{x.level} — {String(x.detail || "").slice(0, 140)}</span></Cell>)}
-      </Section>}
-      <Section><ButtonCell onClick={() => { haptic("light"); void load(); }}>🔄 {ar ? "تحديث" : "Refresh"}</ButtonCell></Section>
+      </Section>
+      </>)}
+      <Section><ButtonCell onClick={() => { haptic("light"); void load(); reloadOv(); }}>🔄 {ar ? "تحديث" : "Refresh"}</ButtonCell></Section>
     </List>
   );
 }

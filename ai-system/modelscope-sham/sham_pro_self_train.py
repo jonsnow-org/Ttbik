@@ -344,4 +344,55 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
     with open(ledger_path, "a", encoding="utf-8") as f:
         f.write(ledger_line(c, extra) + "\n")
     _save(state_path, state)
+    publish_status(state_path, ledger_path)
+    return out
+
+
+# ---------------------------------------------------------------- read-only status for the owner panel (Mini App is UI only: this is where the numbers come from)
+def _read_ledger(ledger_path: str, limit: int = 200) -> list:
+    rows: list = []
+    try:
+        with open(ledger_path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    continue
+    except OSError:
+        return []
+    return rows[-limit:]
+
+
+def status_summary(state_path: str, ledger_path: str, now: float | None = None) -> dict:
+    """What the owner panel shows for THIS model: the current version of its line, the last round, the acceptance numbers and the round history. Read-only; changes nothing."""
+    now = now or time.time()
+    state = _load(state_path)
+    rows = _read_ledger(ledger_path)
+    history = [h for h in state.get("history", []) if h.get("promoted")]
+
+    def row(r: dict) -> dict:
+        fin = r.get("final") or {}
+        return {"at": r.get("started"), "source": r.get("source"), "decision": "rolled-back" if r.get("rolled_back") else r.get("decision"),
+                "reason": str(r.get("rollback_reason") or r.get("reason") or "")[:240], "promoted": bool(r.get("promoted")),
+                "mean_diff": fin.get("mean_diff"), "se": fin.get("se"), "verdict": fin.get("verdict"),
+                "guards_ok": all(g.get("mean_diff", 0) <= g.get("limit", 0) for g in (r.get("guards") or {}).values()) if r.get("guards") else None,
+                "novelty": (r.get("novelty") or {}).get("verdict"),
+                "serving_published": (r.get("serving") or {}).get("published")}
+
+    rounds = [row(r) for r in rows]
+    return {"model": MODEL, "lineage": LINEAGE, "version": len(history), "generated_at": now,
+            "rounds": len(rows), "promoted": sum(1 for r in rounds if r["promoted"]), "rolled_back": sum(1 for r in rounds if r["decision"] == "rolled-back"),
+            "no_change": sum(1 for r in rounds if r["decision"] == "no-change"),
+            "last_round": rounds[-1] if rounds else None, "last_promotion_at": max((h["at"] for h in history), default=None),
+            "history": rounds[-20:], "in_flight": bool(state.get("in_flight")), "reading_pending": state.get("reading_pending", 0),
+            "donors_done": len(state.get("done_donors", [])), "donors_queued": max(0, len(state.get("donors", [])) - len(state.get("done_donors", [])))}
+
+
+def publish_status(state_path: str, ledger_path: str, out_path: str | None = None) -> str:
+    """Writes `status.json` beside the state file (atomic). Never raises: the panel's number must not be able to break a training round."""
+    out = out_path or os.path.join(os.path.dirname(state_path) or ".", "status.json")
+    try:
+        _save(out, status_summary(state_path, ledger_path))
+    except Exception:
+        pass
     return out
