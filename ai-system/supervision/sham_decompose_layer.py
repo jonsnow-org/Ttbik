@@ -273,6 +273,9 @@ def _self_test() -> None:
     print("sham_decompose_layer self-test OK")
 
 
+_CTX: dict = {}                                                                    # the base checkpoint's step / tokenizer / path, set by main for compose_main
+
+
 def blend_family(model_layer, cand_layer, family: str, alpha: float) -> None:
     """In place: theta_family = (1 - alpha) * theta_family + alpha * candidate, for ONE family only ('attn' = the attention block, 'mlp' = the MLP); the norms and the other family are untouched, so the
     blends of several layers and families compose without shrinking each other."""
@@ -306,6 +309,23 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
     delta = {f"layers.{j}": {n: p.detach().clone() for n, p in model.layers[j].named_parameters()} for j in sorted({j for j, _, _ in spec})}
     torch.save({"delta": delta, "spec": spec, "donor": donor_id, "result": res}, "/tmp/sham1_donor_candidate.pt")
     Path("/tmp/decompose_compose.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    name = os.environ.get("PUBLISH_CANDIDATE", "").strip()
+    if name:
+        # a SEPARATE dataset for comparison only (owner 2026-12-01: "save the candidate as a separate model"): the full Sham 1 checkpoint with the composed layers, under its own name.
+        # It never touches sham-merged-checkpoint and no notebook or merge reads it.
+        assert name != "sham-merged-checkpoint" and name.startswith("sham1-donor-candidate"), "the candidate must have its own dataset name"
+        import shutil
+        from checkpoint import save_checkpoint
+        from sham_inputs import publish_dataset
+        out = Path("/tmp/candidate_dataset")
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        save_checkpoint(out / "final_donor_candidate.pt", model, _CTX.get("step", 0), extra={"candidate_of": "sham-merged-checkpoint", "donor": donor_id, "compose": spec, "frozen_result": res["steps"][-1], "note": "comparison only, not the live checkpoint"})
+        shutil.copy(_CTX["tok_json"], out / "sham_small_tokenizer.json")
+        (out / "README.json").write_text(json.dumps({"what": "Sham 1 + SmolLM2-360M blends (decompose -> repair -> measure -> merge), comparison candidate", "compose": spec, "result": res["steps"], "base": _CTX.get("ckpt")}, ensure_ascii=False, indent=1))
+        print(f"publishing the candidate as dataset {name}", flush=True)
+        slug = publish_dataset(out, name, f"candidate {spec}")
+        print(f"candidate dataset: {slug}", flush=True)
     return 0
 
 
@@ -432,8 +452,9 @@ def main(argv: list[str]) -> int:
     base_dir = fetch_dataset("sham-merged-checkpoint")
     ckpt = sorted(Path(base_dir).rglob("final_merged.pt"))[0]
     tok_json = sorted(ckpt.parent.rglob("sham_small_tokenizer.json"))[0]
-    base, _, _ = load_checkpoint(ckpt, map_location="cpu")
+    base, base_step, _ = load_checkpoint(ckpt, map_location="cpu")
     base.train(False)
+    _CTX.update({"step": base_step, "tok_json": tok_json, "ckpt": str(ckpt)})
     tok = ShamTextTokenizer.load(str(tok_json))
     cfg = base.cfg
     ls_end = max(SPAN, round(0.76 * cfg.n_layers) - 1)
