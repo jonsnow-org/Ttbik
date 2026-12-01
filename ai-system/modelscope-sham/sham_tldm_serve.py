@@ -462,6 +462,33 @@ class BodyFeatures:
         return out, pad
 
 
+def head_generate_opts(cfg: dict) -> dict:
+    """The inference options that recovered 1139 tok/s on the small writer (docs/experiments/TLDM_WRITER_SPEED_NOTES.md, #1125):
+    int8 is applied in build_feature_head; here we use the same early-exit schedule the held-out gate accepted with identical text
+    (parallel 0.7, end_exit, mean ~2 passes instead of the default 10). cfg / SHAM_TLDM_PARALLEL may override; 0 turns parallel off."""
+    par = os.environ.get("SHAM_TLDM_PARALLEL", "")
+    return {
+        "steps": int(cfg.get("diffusion_steps", 10)),
+        "confident": float(cfg.get("confident", 0.0)),
+        "end_exit": bool(cfg.get("end_exit", True)),
+        "parallel": float(par if par != "" else cfg.get("parallel", 0.7)),
+    }
+
+
+def _fast_head(head, cfg: dict | None = None):
+    """Quantise the T-LDM head for inference (int8 of every Linear, cached latent K/V): this is what made the writer jump from 67 to 1139 tok/s.
+    Off with SHAM_TLDM_FAST=0 or cfg fast=0. The frozen reader (MiniLM or the live body) is left in its own format."""
+    flag = os.environ.get("SHAM_TLDM_FAST", "")
+    if str((cfg or {}).get("fast", flag if flag != "" else "int8")).strip().lower() in ("0", "off", "false", "no", "fp32"):
+        return head
+    try:
+        from sham_tldm.fast import fast_inference
+        return fast_inference(head, "int8")
+    except Exception as exc:  # noqa: BLE001 - keep serving in fp32; status / the log say why
+        print(f"sham_tldm_serve: int8 fast path not applied ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return head
+
+
 def build_feature_head(state: dict, cfg: dict, d_in: int, block: int):
     """Rebuild a FeatureTLDM(d_in=body width, d=head_d) from its state dict; every tensor must match (strict)."""
     from sham_tldm.donor import FeatureTLDM
@@ -474,7 +501,7 @@ def build_feature_head(state: dict, cfg: dict, d_in: int, block: int):
                        writer_layers=int(cfg.get("writer_layers", 3)), heads=int(cfg.get("heads", 4)))
     head.load_state_dict(state, strict=True)
     head.eval()
-    return head
+    return _fast_head(head, cfg)
 
 
 UNFILLED_SLOT = re.compile(r"@[A-Z]\d")
@@ -489,15 +516,13 @@ def make_feature_writer(body, tok, cfg: dict, heads: dict, reader=None):
     import augment as AUG
     from sham_tldm.model import decode_bytes
     reader = reader or BodyFeatures(body)          # reader: a small frozen reader (MiniLM) instead of the live body, when the head was trained on its features
-    steps = int(cfg.get("diffusion_steps", 10))
-    confident = float(cfg.get("confident", 0.0))
     lk = loop_key(heads)
     loop = build_feature_head(heads[lk], cfg, reader.d, int(cfg.get("loop_block", 64))) if lk else None
     single = build_feature_head(heads["writer"], cfg, reader.d, int(cfg.get("block", 32))) if isinstance(heads.get("writer"), dict) else None
 
     def write(head, ids, n):
         h, pad = reader.feats(ids, n)
-        out, _ = head.generate(h, pad, steps=steps, confident=confident)
+        out, _ = head.generate(h, pad, **head_generate_opts(cfg))
         return decode_bytes(out[0].tolist())
 
     def writer(task, hist):

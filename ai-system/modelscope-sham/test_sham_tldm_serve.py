@@ -14,6 +14,8 @@ class Sham2TldmServe(unittest.TestCase):
         os.environ.pop("SHAM_TLDM", None)
         os.environ.pop("SHAM_TLDM_REPO", None)
         os.environ.pop("SHAM_TLDM_CKPT", None)
+        os.environ.pop("SHAM_TLDM_FAST", None)
+        os.environ.pop("SHAM_TLDM_PARALLEL", None)
         S._LOADED.clear()
         S._PENDING.clear()
 
@@ -308,7 +310,9 @@ class Sham2HeadsFromTrainer(unittest.TestCase):
         body, enc = self.body(adapters=True), self.enc()
         S._on_path()
         loop = S.build_feature_head(heads["loop_seed0"], cfg, 64, int(cfg["loop_block"]))
-        self.assertEqual(loop.proj.weight.shape, (int(cfg["head_d"]), 64))
+        pw = loop.proj.weight
+        pw = pw() if callable(pw) else pw
+        self.assertEqual(tuple(pw.shape), (int(cfg["head_d"]), 64))
         task = "count the files here and write the number in summary.txt"
         hist = [("ls | wc -l", "7")]
         import augment as AUG
@@ -320,7 +324,7 @@ class Sham2HeadsFromTrainer(unittest.TestCase):
         h_ref, pad_ref = reader.feats([self.TS.loop_ids(enc, dt, dh, n)], n)
         h, pad = S.BodyFeatures(body).feats(S.loop_ids(enc, dt, dh, n), n)
         self.assertTrue(torch.allclose(h, h_ref, atol=1e-5) and torch.equal(pad, pad_ref))
-        out_ref, _ = loop.generate(h_ref, pad_ref, steps=int(cfg["diffusion_steps"]), confident=float(cfg["confident"]))
+        out_ref, _ = loop.generate(h_ref, pad_ref, **S.head_generate_opts(cfg))
         from sham_tldm.model import decode_bytes
         ref_text = AUG.relex(decode_bytes(out_ref[0].tolist()), slots)
         w = S.make_feature_writer(body, enc, cfg, heads)
@@ -423,6 +427,33 @@ class Sham2HeadsFromTrainer(unittest.TestCase):
             out = json.loads(S.respond(body, enc, "s-real", "count the files here and write the number in out.txt"))
         self.assertIn(out["type"], ("text", "confirm"))
         self.assertTrue(out["tldm"])
+
+
+
+    def test_the_live_writer_uses_the_measured_int8_and_parallel_schedule(self):
+        """#1125 measured 1139 tok/s with int8 + parallel 0.7; the live writer used 10 fp32 passes and never reached it."""
+        p = S.read_payload(self.path)
+        cfg, heads = p["cfg"], p["heads"]
+        S._on_path()
+        head = S.build_feature_head(heads["writer"], cfg, 64, int(cfg.get("block", 32)))
+        self.assertEqual(getattr(head, "fast_mode", ""), "int8")
+        opts = S.head_generate_opts(cfg)
+        self.assertEqual(opts["parallel"], 0.7)
+        self.assertTrue(opts["end_exit"])
+
+    def test_the_fast_path_turns_off_when_asked(self):
+        p = S.read_payload(self.path)
+        cfg, heads = p["cfg"], p["heads"]
+        S._on_path()
+        os.environ["SHAM_TLDM_FAST"] = "0"
+        os.environ["SHAM_TLDM_PARALLEL"] = "0"
+        try:
+            head = S.build_feature_head(heads["writer"], cfg, 64, int(cfg.get("block", 32)))
+            self.assertNotEqual(getattr(head, "fast_mode", None), "int8")
+            self.assertEqual(S.head_generate_opts(cfg)["parallel"], 0.0)
+        finally:
+            os.environ.pop("SHAM_TLDM_FAST", None)
+            os.environ.pop("SHAM_TLDM_PARALLEL", None)
 
 
 class IdentityGate(unittest.TestCase):
@@ -570,6 +601,8 @@ class MiniLMReaderHead(unittest.TestCase):
         f = S._MiniFeatures(R())
         self.assertEqual(f.d, 384)
         self.assertEqual(f.feats([1, 2, 3], 64), ([[1, 2, 3]], 64))
+
+
 
 
 if __name__ == "__main__":
