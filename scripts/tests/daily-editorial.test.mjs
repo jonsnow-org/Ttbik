@@ -760,6 +760,8 @@ test("1 December 2026 Anthropic lattice research keeps the practical-security ca
   assert.equal(arabic.paragraphs.length, english.body.length);
   assert.match(arabic.contextDateLabel, /30 نوفمبر 2026/);
   assert.match(english.contextDateLabel, /30 November 2026/);
+  assert.match(arabic.contextDateLabel, /20:54 UTC \(23:54 إسطنبول في 30 نوفمبر\)/);
+  assert.match(english.contextDateLabel, /20:54 UTC \(23:54 Istanbul on 30 November\)/);
   assert.match(arabic.paragraphs.join(" "), /ML-KEM.*ML-DSA/);
   assert.match(english.body.join(" "), /ML-KEM.*ML-DSA/);
   assert.match(arabic.paragraphs.join(" "), /ليست عملية/);
