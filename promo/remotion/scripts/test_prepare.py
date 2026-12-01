@@ -124,6 +124,10 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("calculatePercentageChange", percentage_component)
         self.assertIn("whole === 0", percentage_component)
         self.assertIn("oldValue === 0", percentage_component)
+        self.assertIn("calculateDiscountedPrice", percentage_component)
+        self.assertIn("discountLabel", percentage_component)
+        self.assertIn("أدخل خصماً بين 0 و100٪", percentage_component)
+        self.assertIn("السعر لا يمكن أن يكون سالباً", percentage_component)
 
         done = set(range(1, 23))
         ready_after_22 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
