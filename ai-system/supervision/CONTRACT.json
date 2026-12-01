@@ -90,6 +90,10 @@
       "role": "ناتج الدمج والإصلاح على CPU (يُدمج في مرحلة المحادثة كمصدر)",
       "writer": "gh_merge_eval"
     },
+    "sham1-donor-candidate": {
+      "role": "نقطة مرشحة للمقارنة فقط: شام 1 مع مزج صغير لطبقات مانح (تفكيك ثم قياس ثم دمج)؛ لا يقرؤها أي دفتر ولا يستبدلها الرأس الحي",
+      "writer": "sham_transplant_trial (compose + publish_candidate)"
+    },
     "sham-reports": {
       "role": "نسخة من تقارير الجلسات (للإشراف)",
       "writer": "any (عبر sham_reports.py من كل دفتر)"
@@ -819,7 +823,7 @@
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
       "reads": ["sham-merged-checkpoint"],
-      "writes": []
+      "writes": ["sham1-donor-candidate"]
     },
     "sham_frozen_heldout": {
       "file": ".github/workflows/sham-frozen-heldout.yml",
