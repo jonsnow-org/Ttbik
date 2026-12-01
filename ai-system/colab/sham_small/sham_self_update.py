@@ -1,0 +1,135 @@
+"""Sham keeps itself up to date from donor models (owner's order 2026-12-01): the cycle that was run by hand on 2026-11-30/12-01, as Sham's own code.
+
+The cycle (one donor per cycle; many cycles accumulate, never one big transplant):
+  1. SCAN     every (layer, family, alpha) of the donor's decomposed layers is blended into Sham at a tiny alpha and compared PAIRED, window by window, with Sham on a frozen held-out slice.
+  2. SELECT   per (layer, family) the best alpha that is BETTER beyond the Bonferroni-corrected band.
+  3. CONFIRM  the selection is re-measured on windows it never saw; only what replicates in the same direction survives (a winner's-curse guard).
+  4. COMPOSE  the survivors are applied together to one copy of Sham and tested ONCE on a third, untouched slice. No gain there -> the cycle ends with nothing changed.
+  5. GUARD    the composed copy may not be worse than Sham on any guard set (languages / domains) beyond that set's own band.
+  6. RECORD   one ledger line per cycle: donor, spec, every number, the decision. A pass produces a CANDIDATE (a separate artifact); promoting a candidate to the live checkpoint is a separate, logged step
+              (`promote`) that keeps the previous checkpoint as the rollback target. Nothing foreign enters as it is: only blends of repaired donor components at small alpha.
+
+This file holds the DECISIONS (pure python, tested with stubs). The heavy parts (decomposition, windows, forward passes) are injected as callables, so the same logic runs on a CPU runner,
+a Kaggle notebook or a Studio. Owner constraints kept here: no distillation, no training on another model's outputs, CPU and free, no secrets, one donor per cycle.
+"""
+from __future__ import annotations
+
+import json
+import math
+import time
+from dataclasses import dataclass, field
+from statistics import NormalDist
+from typing import Callable
+
+Paired = dict            # {"mean_diff", "se", "sigma_diff", "windows"}; mean_diff < 0 means the candidate is BETTER than Sham
+
+
+@dataclass
+class Policy:
+    alphas: tuple = (0.01, 0.02, 0.03, 0.04)
+    families: tuple = ("attn", "mlp")
+    family_wise: float = 0.05            # Bonferroni over every test of a stage
+    min_gain: float = 1e-4               # a "win" must also be at least this much lower loss (not just detectable)
+    max_components: int = 12             # never compose more than this many (layer, family) pairs in one cycle
+    guard_slack: float = 0.0             # a guard set may rise by at most guard_slack + its own 95% band
+    scan_windows: int = 512
+    confirm_windows: int = 1024
+    final_windows: int = 512
+
+
+def band(se: float, n_tests: int, family_wise: float = 0.05) -> float:
+    """Half-width of the two-sided interval that is correct for all `n_tests` at once (Bonferroni)."""
+    z = NormalDist().inv_cdf(1 - family_wise / (2 * max(1, n_tests)))
+    return z * se
+
+
+def verdict(r: Paired, n_tests: int, policy: Policy) -> str:
+    b = band(r["se"], n_tests, policy.family_wise)
+    if r["mean_diff"] < -max(b, policy.min_gain):
+        return "BETTER"
+    if r["mean_diff"] > b:
+        return "WORSE"
+    return "no detectable change"
+
+
+Evaluate = Callable[[dict, str], Paired]       # (spec {layer: {family: alpha}}, slice name) -> paired comparison with Sham on that slice
+
+
+@dataclass
+class Cycle:
+    donor: str
+    started: float = field(default_factory=time.time)
+    scan: list = field(default_factory=list)
+    selected: dict = field(default_factory=dict)       # {(layer, family): alpha}
+    confirmed: dict = field(default_factory=dict)
+    final: dict = field(default_factory=dict)
+    guards: dict = field(default_factory=dict)
+    decision: str = "open"
+    reason: str = ""
+
+
+def run_cycle(donor: str, layers: list, evaluate: Evaluate, guard_sets: list, policy: Policy | None = None) -> Cycle:
+    """`evaluate(spec, slice)` blends `spec` ({layer: {family: alpha}}) into Sham and returns the paired comparison on `slice` ("scan" | "confirm" | "final" | a guard set name).
+    Returns the Cycle with its decision: "candidate" (all stages passed) or "no-change" (with the reason)."""
+    p = policy or Policy()
+    c = Cycle(donor)
+    tests = [(l, f, a) for l in layers for f in p.families for a in p.alphas]
+    for l, f, a in tests:
+        r = evaluate({l: {f: a}}, "scan")
+        c.scan.append({"layer": l, "family": f, "alpha": a, **r, "verdict": verdict(r, len(tests), p)})
+    best: dict = {}
+    for t in c.scan:
+        if t["verdict"] == "BETTER" and (t["layer"], t["family"]) not in best or (t["verdict"] == "BETTER" and t["mean_diff"] < best[(t["layer"], t["family"])]["mean_diff"]):
+            best[(t["layer"], t["family"])] = t
+    ranked = sorted(best.items(), key=lambda kv: kv[1]["mean_diff"])[: p.max_components]
+    c.selected = {k: v["alpha"] for k, v in ranked}
+    if not c.selected:
+        c.decision, c.reason = "no-change", "no (layer, family, alpha) was BETTER on the scan slice"
+        return c
+    for (l, f), a in c.selected.items():                      # confirmation: each survivor again, alone, on windows the selection never saw
+        r = evaluate({l: {f: a}}, "confirm")
+        if verdict(r, len(c.selected), p) == "BETTER":
+            c.confirmed[(l, f)] = a
+    if not c.confirmed:
+        c.decision, c.reason = "no-change", "nothing replicated on the confirmation slice (the scan wins were selection noise)"
+        return c
+    spec: dict = {}
+    for (l, f), a in c.confirmed.items():
+        spec.setdefault(l, {})[f] = a
+    r = evaluate(spec, "final")
+    c.final = {"spec": {str(k): v for k, v in spec.items()}, **r, "verdict": verdict(r, 1, p)}
+    if c.final["verdict"] != "BETTER":
+        c.decision, c.reason = "no-change", "the composed copy is not BETTER on the untouched final slice"
+        return c
+    for g in guard_sets:
+        rg = evaluate(spec, g)
+        c.guards[g] = {**rg, "limit": p.guard_slack + band(rg["se"], len(guard_sets), p.family_wise)}
+        if rg["mean_diff"] > c.guards[g]["limit"]:
+            c.decision, c.reason = "no-change", f"guard set {g!r} got worse by {rg['mean_diff']:+.5f} (limit {c.guards[g]['limit']:.5f})"
+            return c
+    c.decision, c.reason = "candidate", "scan, confirmation, final and every guard set passed"
+    return c
+
+
+def ledger_line(c: Cycle) -> str:
+    """One JSON line per cycle for the append-only ledger (the owner's report is read from it)."""
+    d = {"donor": c.donor, "started": c.started, "decision": c.decision, "reason": c.reason,
+         "selected": {f"{l}:{f}": a for (l, f), a in c.selected.items()}, "confirmed": {f"{l}:{f}": a for (l, f), a in c.confirmed.items()},
+         "final": c.final, "guards": c.guards, "scan_tests": len(c.scan), "scan_better": sum(1 for t in c.scan if t["verdict"] == "BETTER")}
+    return json.dumps(d, ensure_ascii=False, sort_keys=True)
+
+
+def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: bool) -> dict:
+    """Promoting a candidate to the live checkpoint is its own logged step. It needs the owner's approval flag (until the owner turns this into a standing order), and it records the checkpoint
+    it replaces as the rollback target; this function only decides and logs, the caller moves files."""
+    if not owner_approved:
+        return {"promoted": False, "why": "the owner's approval is required before a candidate replaces the live checkpoint"}
+    rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "at": time.time()}
+    with open(ledger_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return rec
+
+
+def next_donor(candidates: list, done: set) -> str | None:
+    """The first listed donor not yet used (the scout orders the list by measured marginal gain; this keeps one donor per cycle)."""
+    return next((d for d in candidates if d not in done), None)
