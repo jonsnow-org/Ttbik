@@ -197,37 +197,52 @@ describe("Business replies are written as the account owner, not as a chat sessi
   beforeEach(() => _resetBusiness());
   const all = async () => "all" as const;
   const noDeny = async () => [] as string[];
-  it("the instruction speaks as the owner, forbids general answers, and asks for the three-line format", () => {
-    const sys = systemFor({ id: "c", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "coder", instructions: "" }, "Ali", "Sara");
+  it("the instruction speaks as the owner, does useful local work, forbids external APIs, and asks for the three-line format", () => {
+    const when = new Date("2026-12-02T10:00:00Z");
+    const sys = systemFor({ id: "c", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "coder", instructions: "ساعات العمل: 9–17" }, "Ali", "Sara", when);
     expect(sys).toContain("You write as Ali");
-    expect(sys).toMatch(/NOT a general assistant/);
-    expect(sys).toMatch(/time or date/);
+    expect(sys).toMatch(/answer questions accurately/);
+    expect(sys).toMatch(/calculate, convert, translate/);
+    expect(sys).toMatch(/Never call an external service/);
+    expect(sys).toMatch(/ساعات العمل: 9–17/);
+    expect(sys).toMatch(/Europe\/Istanbul/);
+    expect(sys).toMatch(/13:00/); // 10:00Z is 13:00 in Istanbul (UTC+3)
     expect(sys).toMatch(/REPLY:[\s\S]*NOTIFY:[\s\S]*SUMMARY:/);
     expect(sys).not.toMatch(/as their assistant/);
+    expect(sys).not.toMatch(/Never answer general questions/);
   });
   it("parses the three lines; a plain answer is the reply itself; NONE means nothing to send", () => {
     expect(parseBusinessReply("REPLY: أنا بعيد الآن وسأعود إليك.\nNOTIFY: yes\nSUMMARY: سارة تسأل عن الموعد")).toEqual({ reply: "أنا بعيد الآن وسأعود إليك.", notify: true, summary: "سارة تسأل عن الموعد" });
     expect(parseBusinessReply("حسنًا")).toEqual({ reply: "حسنًا", notify: false, summary: "" });
     expect(parseBusinessReply("REPLY: NONE\nNOTIFY: no\nSUMMARY: شكر").reply).toBeNull();
+    expect(parseBusinessReply("```\nرد: الساعة الواحدة ظهرًا.\nتنبيه: no\nملخص: سأل عن الوقت\n```")).toEqual({ reply: "الساعة الواحدة ظهرًا.", notify: false, summary: "سأل عن الوقت" });
   });
-  it("sends only the REPLY part, tells the owner when asked to, and does not answer the same chat twice within minutes", async () => {
+  it("sends only the REPLY part, tells the owner when asked to, answers a follow-up, and ignores a repeat delivery", async () => {
     const db = fakeDb(); const { api, calls } = fakeApi();
     await handleBusinessConnection(api, BC({ user: { id: 5001, first_name: "Ali" } }), { db, audience: all, activeModel: async () => "coder" });
     const systems: string[] = [];
-    const generate = async (_m: string, system: string) => { systems.push(system); return "REPLY: أنا بعيد الآن وسأعود إليك قريبًا.\nNOTIFY: yes\nSUMMARY: يسأل عن الساعة"; };
+    const generate = async (_m: string, system: string, _h: unknown, incoming: string) => {
+      systems.push(system);
+      return incoming.includes("موعد") ? "REPLY: سجّلت طلب الموعد وسيتواصل معك علي.\nNOTIFY: yes\nSUMMARY: سارة تريد موعدًا" : "REPLY: الساعة الواحدة ظهرًا بتوقيت إسطنبول.\nNOTIFY: no\nSUMMARY: سألت عن الساعة";
+    };
     const r1 = await handleBusinessMessage(api, MSG("كم الساعة الآن", { from: { id: 9001, is_bot: false, first_name: "Sara" } }), { db, audience: all, deny: noDeny, generate });
     expect(r1.result).toBe("replied");
     expect(systems[0]).toContain("You write as Ali");
+    expect(systems[0]).toMatch(/Local date and time/);
     const toContact = calls.filter((c) => c.m === "sendMessage" && c.p.business_connection_id);
     expect(toContact).toHaveLength(1);
-    expect(toContact[0].p.text).toBe("أنا بعيد الآن وسأعود إليك قريبًا.");
+    expect(toContact[0].p.text).toContain("الساعة الواحدة");
+    const rRepeat = await handleBusinessMessage(api, MSG("كم الساعة الآن", { from: { id: 9001, is_bot: false, first_name: "Sara" } }), { db, audience: all, deny: noDeny, generate });
+    expect(rRepeat).toEqual({ result: "skipped", note: "repeat delivery" });
+    const r2 = await handleBusinessMessage(api, MSG("أريد موعدًا غدًا", { from: { id: 9001, is_bot: false, first_name: "Sara" } }), { db, audience: all, deny: noDeny, generate });
+    expect(r2.result).toBe("replied");
+    expect(systems).toHaveLength(2);
+    const toContact2 = calls.filter((c) => c.m === "sendMessage" && c.p.business_connection_id);
+    expect(toContact2).toHaveLength(2);
+    expect(toContact2[1].p.text).toContain("الموعد");
     const toOwner = calls.filter((c) => c.m === "sendMessage" && c.p.chat_id === 5001 && !c.p.business_connection_id && String(c.p.text).startsWith("📨"));
     expect(toOwner).toHaveLength(1);
-    expect(toOwner[0].p.text).toContain("Sara");
-    expect(toOwner[0].p.text).toContain("يسأل عن الساعة");
-    const r2 = await handleBusinessMessage(api, MSG("وين رحت", { from: { id: 9001, is_bot: false, first_name: "Sara" } }), { db, audience: all, deny: noDeny, generate });
-    expect(r2).toEqual({ result: "skipped", note: "recent auto-reply" });
-    expect(systems).toHaveLength(1);
+    expect(toOwner[0].p.text).toContain("سارة تريد موعدًا");
   });
   it("REPLY: NONE sends nothing to the contact", async () => {
     const db = fakeDb(); const { api, calls } = fakeApi();
