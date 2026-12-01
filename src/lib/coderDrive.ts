@@ -171,6 +171,11 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
           continue;
         }
         const modelId = st.model || "coder";
+        // the page is opened for the user by the code (one call instead of open + hand over): a failure is only noted, the user can still use the screen
+        if (h.url) {
+          const opened = await runTool({ id: `${call.id || "handoff"}_open`, type: "function", function: { name: "browser", arguments: JSON.stringify({ action: "open", url: h.url }) } }, ctx).catch((e) => `error: ${String((e as Error)?.message || e).slice(0, 120)}`);
+          if (/^error/i.test(String(opened))) await taskEvent(run.id, "info", `⚠️ تعذّر فتح الصفحة للمستخدم: ${String(opened).slice(0, 160)}`, db);
+        }
         run.queued = rest;
         run.asking = { id: call.id || "handoff", name: "computer_handoff", question: h.reason, at: Date.now(), kind: "handoff", handoff: h, model: modelId };
         await io.closeCard(chatId, run, `${H.handoffIcon(h.kind)} التحكم معك على الحاسوب.`);

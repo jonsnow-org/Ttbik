@@ -59,7 +59,7 @@ export type Run = {
   id: string; chain: string; job?: string; sent: number; logged?: number; step: number; lease: number; surface?: "telegram" | "app"; pending?: Pending; queued?: CoderToolCall[]; approved?: string[];
   stall?: StallState; recovery?: string; waitUntil?: number; retries?: number; nudges?: number; histChars?: number; cutTurn?: number; cutNotice?: boolean; ctxStamped?: boolean; coldReset?: boolean; thinkOff?: boolean; outageSaid?: boolean; queueMoves?: number; avoidHome?: boolean; pfLogged?: string; startedAt?: number;
   // a run's "slot": "" = the chat itself, "s:<scheduleId>" = a scheduled/event task with its own state and its own fresh step counter
-  slot?: string; source?: TaskSource; scheduleId?: string; title?: string; appReplySent?: boolean; botSent?: number; botProgressAt?: number; origin?: "chat"; asking?: { id: string; name: string; question: string; at: number; kind?: "secret" | "handoff"; secretName?: string; handoff?: { kind: string; reason: string }; model?: string };
+  slot?: string; source?: TaskSource; scheduleId?: string; title?: string; appReplySent?: boolean; botSent?: number; botProgressAt?: number; origin?: "chat"; asking?: { id: string; name: string; question: string; at: number; kind?: "secret" | "handoff"; secretName?: string; handoff?: { kind: string; reason: string; url?: string }; model?: string };
   prefetched?: boolean; ctxOverBy?: number; softSteps?: number; dropToolsOnce?: boolean; softWarned?: boolean; keepGroups?: string[]; announceNudges?: number; lastAnnouncement?: string; replyGuardRecoveries?: number; readDrift?: number; outageSince?: number; outageNoted?: boolean; stallRetries?: number; goneRetries?: number; pollFailSince?: number;   // model-server patience
   agent?: boolean; agentRole?: AgentRole; agentDepth?: number; parentCtx?: Context; parentRunId?: string; agentWarned?: boolean; delegating?: { id: string; slots: string[]; titles: string[]; omitted?: string[]; at: number; noted?: number }; draftId?: number; draftAt?: number; draftText?: string; noDraft?: boolean; draftPhaseText?: string; noRichDraft?: boolean;   // agent/delegating: sub-agents (coderAgents.ts)
   allowCats?: Category[];                                             // "allow for the rest of this task"
@@ -372,7 +372,17 @@ export async function answerHandoffAsk(bot: TelegramBot, botRow: BotRow, chatId:
   const ask = st.run?.asking;
   if (!ask || ask.kind !== "handoff") throw new Error("no computer handoff is awaited");
   const { handoffDoneNote } = await import("@/lib/computerHandoff");
-  await answerAsk(bot, botRow, chatId, st, handoffDoneNote(ask.handoff ? { kind: ask.handoff.kind as never, reason: ask.handoff.reason } : null, opts.note, Boolean(opts.cancelled)), db, slot);
+  const h = ask.handoff ? { kind: ask.handoff.kind as never, reason: ask.handoff.reason, ...(ask.handoff.url ? { url: ask.handoff.url } : {}) } : null;
+  let note = handoffDoneNote(h, opts.note, Boolean(opts.cancelled));
+  // the page the user worked on comes back with the answer: the model continues at once instead of spending a step to look
+  if (h?.url && !opts.cancelled) {
+    try {
+      const ctx = await toolCtx(chatId, st, db, st.run, botRow.id);
+      const look = await runTool({ id: `${ask.id}_look`, type: "function", function: { name: "browser", arguments: JSON.stringify({ action: "look" }) } }, ctx);
+      if (look && !/^error/i.test(String(look))) note += `\n\nThe page now (browser look):\n${String(look).slice(0, 2500)}`;
+    } catch { /* the model can still look itself */ }
+  }
+  await answerAsk(bot, botRow, chatId, st, note, db, slot);
 }
 
 /** The app's secure box was filled (or cancelled): the value is already in the vault; the model gets only "stored" and the name. */
