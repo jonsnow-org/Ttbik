@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import time
 import sys
 from pathlib import Path
 
@@ -301,6 +302,82 @@ def head_stamp() -> str:
     return ""
 
 
+def verify_or_rollback(expected_model, wins, base, slug: str, base_dir, why: str) -> bool:
+    """After publishing: download the line again as the Studio will, load it and measure it on the same windows. If it cannot be loaded, or its loss differs from the model that was tested by more than
+    ROLLBACK_TOL, the previous contents are published as the NEXT version (the automatic rollback). -> True when the published version is good."""
+    import shutil
+    import sham_frozen_eval as FE
+    from checkpoint import load_checkpoint
+    from sham_inputs import fetch_dataset, publish_dataset
+    tol = float(os.environ.get("ROLLBACK_TOL", "0.0005"))
+    good, note, seen = False, "", False
+    for attempt in range(7):                                                        # Kaggle needs a few minutes to serve a new version: a stale download is NOT judged (it would look like a failure)
+        try:
+            d = Path(fetch_dataset("sham-merged-checkpoint", fresh=True))
+            again, _, extra = load_checkpoint(sorted(d.rglob("final_merged.pt"))[0], map_location="cpu")
+            if not (extra or {}).get("self_update"):
+                note = "the new version is not served yet"
+                time.sleep(100)
+                continue
+            seen = True
+            want, got = float(FE.window_losses(expected_model, wins).mean()), float(FE.window_losses(again, wins).mean())
+            good = abs(want - got) <= tol and got == got
+            note = f"tested {want:.5f}, published {got:.5f}, tolerance {tol}"
+            break
+        except Exception as e:                                                       # noqa: BLE001
+            note = f"the published version could not be loaded: {str(e)[:200]}"
+            seen = True
+            break
+    if not seen:
+        print(f"POST-APPLY CHECK: UNVERIFIED ({note}); no rollback on an unserved version, the next tick re-checks", flush=True)
+        return True
+    print(f"POST-APPLY CHECK: {'OK' if good else 'FAILED'} ({note})", flush=True)
+    if not good:
+        out = Path("/tmp/rollback_dataset")
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.copytree(base_dir, out)
+        slug2 = publish_dataset(out, "sham-merged-checkpoint", why)
+        print(f"ROLLED BACK automatically: {slug2}", flush=True)
+    return good
+
+
+def guard_report(base_losses, cand_losses, offset: int) -> dict:
+    """Paired comparison per guard set. Arabic / English come from the frozen windows themselves (document by document: 4 windows of English, 4 of Arabic, ...); the extra sets (code, math, Arabic web) from
+    frozen_guard.json.gz when it exists. verdict WORSE = the candidate's loss is higher beyond the set's own 95% band."""
+    import sham_frozen_eval as FE
+    out = {}
+    lang = torch.tensor([((offset + i) // 4) % 2 for i in range(len(base_losses))])
+    for k, nm in ((0, "english"), (1, "arabic")):
+        m = lang == k
+        if int(m.sum()) >= 16:
+            out[nm] = _guard_row(FE.paired(base_losses[m], cand_losses[m]))
+    return out
+
+
+def extra_guards(base, model) -> dict:
+    """Code / math / Arabic-web windows (frozen_guard.json.gz, built once by sham-frozen-guard.yml). Missing file -> no extra guard (printed, never silent)."""
+    import gzip
+    import sham_frozen_eval as FE
+    f = Path(__file__).resolve().parent / "frozen_guard.json.gz"
+    if not f.exists():
+        print("  GUARD: frozen_guard.json.gz is not built yet: only Arabic / English guards are active", flush=True)
+        return {}
+    data = json.loads(gzip.open(f, "rt", encoding="utf-8").read())
+    out = {}
+    for name, rows in data.get("sets", {}).items():
+        if len(rows) < 16:
+            continue
+        w = torch.tensor(rows)
+        out[name] = _guard_row(FE.paired(FE.window_losses(base, w), FE.window_losses(model, w)))
+    return out
+
+
+def _guard_row(r: dict) -> dict:
+    r = dict(r)
+    r["verdict"] = "WORSE" if r["mean_diff"] > 1.96 * r["se"] else ("BETTER" if r["mean_diff"] < -1.96 * r["se"] else "no detectable change")
+    return r
+
+
 def compose_main(base, s_idx, cands, donor_id) -> int:
     """The winners together. COMPOSE = "j:family:alpha,..." (j 0-based Sham layer, family attn|mlp). Applies every blend to ONE copy of Sham 1 and compares it PAIRED with Sham 1 on a slice of the frozen windows
     that no earlier selection used (FROZEN_OFFSET / FROZEN_WINDOWS), one test, no selection left. Saves only the changed layers (a small delta file) as /tmp/sham1_donor_candidate.pt: the live checkpoint is never touched."""
@@ -320,6 +397,17 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
     final = res["steps"][-1]
     final["verdict"] = "BETTER" if final["mean_diff"] < -1.96 * final["se"] else ("WORSE" if final["mean_diff"] > 1.96 * final["se"] else "no detectable change")
     print(f"COMPOSE verdict on windows never used for selection: {final['verdict']} (diff {final['mean_diff']:+.5f}, SE {final['se']:.5f})", flush=True)
+    # GUARDS (no gain elsewhere may be bought by a loss here): the composed copy may not be WORSE than the head, beyond that set's own 95% band, on Arabic alone, English alone, and every extra guard set that exists
+    # (frozen_guard.json.gz: code, math, Arabic web). A guard that is WORSE turns the verdict into GUARD-FAILED and nothing is applied.
+    nl = FE.window_losses(model, wins)
+    guards = guard_report(bl, nl, off)
+    guards.update(extra_guards(base, model))
+    for name, g in guards.items():
+        print(f"  GUARD {name}: diff {g['mean_diff']:+.5f} (SE {g['se']:.5f}, windows {g['windows']}) -> {g['verdict']}", flush=True)
+    res["guards"] = guards
+    if final["verdict"] == "BETTER" and any(g["verdict"] == "WORSE" for g in guards.values()):
+        final["verdict"] = "GUARD-FAILED"
+        print("COMPOSE verdict on windows never used for selection: GUARD-FAILED (a guard set got worse; nothing will be applied)", flush=True)
     delta = {f"layers.{j}": {n: p.detach().clone() for n, p in model.layers[j].named_parameters()} for j in sorted({j for j, _, _ in spec})}
     torch.save({"delta": delta, "spec": spec, "donor": donor_id, "result": res}, "/tmp/sham1_donor_candidate.pt")
     Path("/tmp/decompose_compose.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
@@ -347,9 +435,13 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         from checkpoint import save_checkpoint
         from sham_inputs import publish_dataset
         final = res["steps"][-1]
-        assert final.get("verdict") == "BETTER", "the composed copy is not BETTER than the head: nothing is applied"
+        if final.get("verdict") != "BETTER":
+            print(f"nothing applied: the composed copy's verdict is {final.get('verdict')}, not BETTER", flush=True)
+            return 0
         before, now = _CTX.get("head_before", ""), head_stamp()
-        assert before and before == now, f"the live line moved or cannot be read (before {before!r}, now {now!r}): nothing is applied, re-run on the new head"
+        if not (before and before == now):
+            print(f"nothing applied: the live line moved or cannot be read (before {before!r}, now {now!r}); the next cycle re-measures on the new head", flush=True)
+            return 0
         out = Path("/tmp/live_dataset")
         shutil.rmtree(out, ignore_errors=True)
         shutil.copytree(_CTX["base_dir"], out)
@@ -360,6 +452,7 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         print(f"applying to the live line: {len(spec)} blends, diff {final['mean_diff']:+.5f} (SE {final['se']:.5f}); previous version stays on Kaggle as the rollback", flush=True)
         slug = publish_dataset(out, "sham-merged-checkpoint", f"self-update: {donor_id} {spec} diff {final['mean_diff']:+.5f}")
         print(f"live line updated: {slug}", flush=True)
+        verify_or_rollback(model, wins, base, slug, _CTX["base_dir"], f"rollback of {donor_id} {spec}")
         Path("/tmp/live_update.json").write_text(json.dumps({"slug": slug, "head_before": before, "spec": spec, "result": final}, ensure_ascii=False, indent=1))
     return 0
 

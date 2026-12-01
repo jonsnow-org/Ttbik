@@ -28,7 +28,11 @@ def test_survivors_need_same_component_better_again():
 
 def test_compose_outcome():
     ok = A.compose_outcome("COMPOSE verdict on windows never used for selection: BETTER (diff -0.00319, SE 0.00041)\nlive line updated: x/y")
-    assert ok == {"verdict": "BETTER", "diff": -0.00319, "applied": True, "moved": False}
+    assert ok == {"verdict": "BETTER", "diff": -0.00319, "applied": True, "moved": False, "rolled_back": False}
+    g = A.compose_outcome("COMPOSE verdict on windows never used for selection: GUARD-FAILED (a guard set got worse)\nCOMPOSE verdict on windows never used for selection: BETTER (diff -0.001, SE 0.0004)")
+    assert g["verdict"] == "GUARD-FAILED" and not g["applied"]
+    rb = A.compose_outcome("live line updated: x\nROLLED BACK automatically: y")
+    assert not rb["applied"] and rb["rolled_back"]
     assert not A.compose_outcome("COMPOSE verdict on windows never used for selection: WORSE (diff +0.001, SE 0.0004)")["applied"]
 
 
