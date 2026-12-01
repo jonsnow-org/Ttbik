@@ -1,5 +1,5 @@
 // Every model can hand ITS OWN computer screen to the user (sign-in, code, captcha) and get it back. Proven on a real SQL engine and the real app dispatcher.
-import { cleanHandoff, safeHandoffUrl, handoffDoneNote, handoffEvent, parseScreenEvent, shamHandoffFollowup, HANDOFF_TOOL_NAME } from "@/lib/computerHandoff";
+import { cleanHandoff, safeHandoffUrl, handoffChatText, handoffDoneNote, handoffEvent, parseScreenEvent, shamHandoffFollowup, HANDOFF_TOOL_DESCRIPTION, HANDOFF_TOOL_NAME } from "@/lib/computerHandoff";
 import { taskStart, taskEvent, latestScreenOffer } from "@/lib/coderTasks";
 import { DESKTOP_TOOL_DEFS } from "@/lib/coderAgent";
 import { SHAM_TOOLS } from "@/lib/shamExec";
@@ -16,6 +16,15 @@ describe("computer handoff", () => {
     expect(cleanHandoff({ kind: "hack", reason: "x" })?.kind).toBe("other");
     expect(cleanHandoff({ kind: "code" })).toBeNull();
     expect(cleanHandoff({ reason: "y".repeat(999) })?.reason.length).toBe(240);
+    expect(safeHandoffUrl("https://github.com/login")).toBe("https://github.com/login");
+    expect(safeHandoffUrl("javascript:alert(1)")).toBeUndefined();
+    expect(safeHandoffUrl("https://user:pass@example.com/")).toBeUndefined();
+    expect(cleanHandoff({ kind: "signin", reason: "سجّل دخولك", url: "https://github.com/login" })).toEqual({
+      kind: "signin", reason: "سجّل دخولك", url: "https://github.com/login",
+    });
+    expect(cleanHandoff({ kind: "signin", reason: "سجّل دخولك", url: "javascript:x" })).toEqual({ kind: "signin", reason: "سجّل دخولك" });
+    expect(handoffChatText({ kind: "signin", reason: "سجّل دخولك", url: "https://github.com/login" }, "شام برو")).toContain("https://github.com/login");
+    expect(HANDOFF_TOOL_DESCRIPTION).toMatch(/SAME call/);
   });
 
   test("a handoff may carry the https page to open for the user; anything else is dropped", () => {

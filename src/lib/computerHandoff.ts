@@ -8,13 +8,13 @@
 export const HANDOFF_TOOL_NAME = "computer_handoff";
 export const HANDOFF_KINDS = ["signin", "code", "captcha", "payment", "confirm", "other"] as const;
 export type HandoffKind = (typeof HANDOFF_KINDS)[number];
-export type Handoff = { kind: HandoffKind; reason: string; /** https page the code opens on the model's own browser before the user lands on the screen */ url?: string };
+export type Handoff = { kind: HandoffKind; reason: string; /** https page the code opens on the model's own browser/desktop before the user lands on the screen */ url?: string };
 /** How long a handoff offer stays on the user's screen after the model asked (the chat keeps it longer: the user may answer there too). */
 export const HANDOFF_OFFER_MINUTES = 30;
 
 export const HANDOFF_TOOL_DESCRIPTION =
   "Hand YOUR computer screen to the user for a step only they should do on their OWN account: sign in, a one-time / 2FA code, a captcha, a payment or a final confirmation. " +
-  "Pass url (https) and the page is opened for the user in the same call: do NOT open it yourself first. After the user taps Done the page's current state comes back in the result, so you continue at once. kind = signin | code | captcha | payment | confirm | other; reason = one short line in the user's language saying what to do. " +
+"Pass url (https) in the SAME call to open that page for the user — do not also call browser or desktop first; the user logs in themselves. After the user taps Done the page's current state comes back in the result, so you continue at once. kind = signin | code | captcha | payment | confirm | other; reason = one short line in the user's language saying what to do. " +
   "The task waits; the user does it on the live screen in the Mini App and taps Done. Then look at the screen again (desktop frame / browser look) before you continue. " +
   "Never ask for a password in the chat and never type a password you were not given in the secure box.";
 
@@ -46,7 +46,8 @@ export const handoffIcon = (kind: HandoffKind | string | undefined): string => I
 
 /** The chat line the user receives (the Mini App opens the screen by itself as well). */
 export function handoffChatText(h: Handoff, modelLabel: string): string {
-  return `${handoffIcon(h.kind)} ${modelLabel} يحتاجك على حاسوبه: ${h.reason}\n\nافتح التطبيق المصغّر: الشاشة تفتح وحدها والتحكم معك. نفّذ الخطوة على الشاشة ثم اضغط «تم، أكمل». أو اكتب هنا «تم» عندما تنتهي.`;
+  const page = h.url ? `\nالصفحة: ${h.url}` : "";
+  return `${handoffIcon(h.kind)} ${modelLabel} يحتاجك على حاسوبه: ${h.reason}${page}\n\nافتح التطبيق المصغّر: الشاشة تفتح وحدها والتحكم معك. سجّل الدخول بنفسك على الصفحة ثم اضغط «تم، أكمل». أو اكتب هنا «تم» عندما تنتهي.`;
 }
 
 /** What the model is told when the user gives the computer back. Free text the user typed is clipped and marked as theirs. */

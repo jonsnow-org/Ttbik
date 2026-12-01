@@ -8,7 +8,7 @@
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
-import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
+import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
 import { historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { isPlainQuestion, needsFreshFacts, requiresProgressCard, resolveProfile } from "@/lib/modes";
@@ -541,6 +541,24 @@ async function shamAgentRunInner(opts: {
       if (retry) reply = retry;
     }
     if (reply.type === "tool_call_error") return { kind: "text", text: "تعذّر إنشاء استدعاء أداة صالح بعد إعادة المحاولة؛ لم تُنفّذ أي أداة. أعد المحاولة أو اطلب المهمة بصياغة أوضح.", used, steps: steps + 1 };
+    if (reply.type === "handoff") {
+      const H = await import("@/lib/computerHandoff");
+      const raw = reply.handoff || (() => { try { return JSON.parse(String(reply.result || "{}")); } catch { return {}; } })();
+      const h = H.cleanHandoff(raw);
+      if (!h || reply.ok === false) {
+        const c = reply.tool_call as CoderToolCall | undefined;
+        const err = String(reply.result || "error: the page could not be opened");
+        if (c) {
+          used.push("computer_handoff");
+          messages.push({ role: "assistant", content: String(reply.text || ""), tool_calls: [c] } as CoderMessage);
+          messages.push({ role: "tool", name: "computer_handoff", tool_call_id: c.id, content: clip(/^error/i.test(err) ? err : `error: ${err}`, toolClip) } as CoderMessage);
+        }
+        continue;
+      }
+      if (reply.desktop) opts.onEvent?.("info", "🖥 شام فتح الصفحة على شاشته؛ التحكم معك.");
+      opts.onEvent?.("screen", H.handoffEvent(opts.ctx.modelId, h, "chat"));
+      return { kind: "ask", question: H.handoffChatText(h, opts.ctx.modelId === "sham_v2" ? "شام برو" : "شام"), used: [...used, "computer_handoff"], steps: steps + 1 };
+    }
     if (reply.type === "embedded_step" && reply.tool_call) {
       // The model ran its OWN computer/browser call inside its loop: the app records it exactly like a tool it ran itself (progress card, streamed report line, the
       // step counted, the task carried on across legs), then asks again. One short Studio call per step, so the connection is never held open.
@@ -693,6 +711,14 @@ async function shamAgentRunInner(opts: {
         messages.push({ role: "assistant", content: p.text, tool_calls: [handed] } as CoderMessage);
         messages.push({ role: "tool", name: "computer_handoff", tool_call_id: handed.id, content: "error: give kind and a short reason (what the user should do on the screen)" } as CoderMessage);
         continue;
+      }
+      if (h.url) {
+        const opened = await shamOpenUserPage(h.url, `${opts.ctx.chatId}:${opts.ctx.modelId}`, Math.min(60000, Math.max(3000, left() - 500)));
+        if (!opened.ok) {
+          messages.push({ role: "assistant", content: p.text, tool_calls: [handed] } as CoderMessage);
+          messages.push({ role: "tool", name: "computer_handoff", tool_call_id: handed.id, content: `error: could not open the page (${opened.error || "unknown"}). Give a reachable http(s) url, or hand off without url.` } as CoderMessage);
+          continue;
+        }
       }
       opts.onEvent?.("screen", H.handoffEvent(opts.ctx.modelId, h, "chat"));
       return { kind: "ask", question: H.handoffChatText(h, opts.ctx.modelId === "sham_v2" ? "شام برو" : "شام"), used: [...used, "computer_handoff"], steps: steps + 1 };

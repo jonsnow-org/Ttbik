@@ -124,7 +124,7 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("request_secret", "Ask the user for a password, token, API key or login in the secure box of the app (NEVER ask for these in the chat, never repeat one). Give a short name (letters, digits, - and _) and what it is for. Afterwards write {{secret:name}} where the value belongs in a tool argument; the system fills it in and you never see it. The round ends after you ask.", obj({ name: s("short secret name, e.g. github_password"), purpose: s("what it is for") }, ["name", "purpose"])),
   tool("ask_user", "Ask the user a short question when something needed is unclear or missing. The round ends with the question.", obj({ question: s("the question") }, ["question"])),
   // the user takes over Sham's OWN screen (its embedded desktop / browser) for their sign-in, a code or a captcha; the round ends with the handoff
-  tool(HANDOFF_TOOL_NAME, HANDOFF_TOOL_DESCRIPTION + " The round ends after you hand over.", obj({ kind: { type: "string", enum: [...HANDOFF_KINDS] }, reason: s("what the user should do on the screen") }, ["kind", "reason"])),
+  tool(HANDOFF_TOOL_NAME, HANDOFF_TOOL_DESCRIPTION + " The round ends after you hand over.", obj({ kind: { type: "string", enum: [...HANDOFF_KINDS] }, reason: s("what the user should do on the screen"), url: s("https page to open on YOUR screen so the user can sign in themselves") }, ["kind", "reason"])),
 ];
 
 /** Calls that change the user's repositories: they wait for the user's tap. */

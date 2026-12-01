@@ -169,7 +169,7 @@ export async function shamGenerate(prompt: string, maxNewTokens = 60, timeoutMs 
 // {"type": "text" | "image" | "audio" | "notice", "text"?, "mime"?, "b64"?}. generate_any: the MODEL decides what its answer is; generate_media: the user chose
 // the kind with a command. Nothing here decides for the model or edits what comes back.
 export type ShamReply = {
-  type: "text" | "tool_calls" | "embedded_step" | "tool_call_error" | "tool_request" | "image" | "audio" | "video" | "notice" | "busy" | "loading" | "pending" | "gone" | "error" | "confirm";
+  type: "text" | "tool_calls" | "embedded_step" | "handoff" | "tool_call_error" | "tool_request" | "image" | "audio" | "video" | "notice" | "busy" | "loading" | "pending" | "gone" | "error" | "confirm";
   reason?: string; text?: string; mime?: string; b64?: string; route?: string;
   /** Structured assistant function calls returned by Sham v2's own agent_step endpoint. */
   tool_calls?: Array<{ id?: string; type?: "function"; function: { name: string; arguments: string } }>;
@@ -179,6 +179,9 @@ export type ShamReply = {
   result?: string;
   /** The model chose to show its screen (desktop action=show): the offer rides in its own reply (a picture, its size, the session) for ANY client to display. */
   desktop?: { session?: string; width?: number; height?: number; screenshot_b64?: string };
+  /** The model's own computer opened a page (optional) and is handing the screen to the user. */
+  handoff?: { kind?: string; reason?: string; url?: string };
+  ok?: boolean;
   raw?: string;
   /** T-LDM paused a sensitive command for this chat's allow/deny (existing shamok/shamno flow). */
   command?: string; session?: string; computer?: string; tldm?: boolean;
@@ -609,6 +612,19 @@ export async function shamGenerateChatStream(
 /** Ask Sham v2's dedicated Studio for one structured agent step. The Studio turns the model's
  * constrained call into a typed {type:"tool_calls", tool_calls:[...]} response; the app executor
  * still validates every argument and permission. This never routes to Sham v1 or Nova. */
+export async function shamOpenUserPage(url: string, session = "", timeoutMs = 60000): Promise<{ ok: boolean; error?: string }> {
+  const bases = shamBases();
+  if (!bases[0]) return { ok: false, error: "no Sham Studio" };
+  const { studioCall } = await import("@/lib/browserComputer");
+  try {
+    const reply = await studioCall(bases[0], "open_user_page", { url, session: session || "default" }, globalThis.fetch, timeoutMs);
+    if (reply && reply.ok === false) return { ok: false, error: String(reply.error || "the page could not be opened").slice(0, 200) };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message || e).slice(0, 200) };
+  }
+}
+
 export async function shamGenerateAgentStep(prompt: string, tools: ShamTool[], maxNewTokens = 160, timeoutMs = 90000, session = ""): Promise<ShamReply | null> {
   if (shamVariant.getStore() !== "v2") {
     setFailure("agent_step refused outside the Sham v2 variant");

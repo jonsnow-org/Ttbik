@@ -17,6 +17,7 @@ import sham_computer
 
 BROWSER = "browser"
 DESKTOP = "desktop"          # the graphical desktop (sham_desktop.py), part of the model's own code like the browser
+HANDOFF = "computer_handoff"  # open a page on the visible desktop (optional url) and hand the screen to the user
 def _p(a: dict) -> str:
     return f"{str(a['cwd']).rstrip('/')}/{a.get('path', '')}" if a.get("cwd") else a.get("path", "")
 
@@ -52,6 +53,82 @@ def computer_for(session: str) -> "sham_computer.Computer":
                 _COMPUTERS.pop(next(iter(_COMPUTERS)))
             _COMPUTERS[key] = sham_computer.Computer(key)
         return _COMPUTERS[key]
+
+
+
+def safe_page_url(raw) -> str | None:
+    """A plain https page the user can sign in on (same rules as computerHandoff.safeHandoffUrl)."""
+    import re
+    from urllib.parse import urlparse
+    text = str(raw or "").strip()
+    if not text or len(text) > 500:
+        return None
+    try:
+        parsed = urlparse(text)
+    except ValueError:
+        return None
+    host = parsed.hostname or ""
+    private = (
+        host in ("localhost", "0.0.0.0")
+        or host.startswith(("127.", "10.", "192.168.", "169.254."))
+        or host.startswith("[")
+        or bool(re.match(r"172\.(1[6-9]|2\d|3[01])\.", host))
+    )
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or private:
+        return None
+    return text
+
+
+def open_user_page(session: str, url: str, desktop_mod=None) -> dict:
+    """Open `url` on this session's visible desktop so the user can log in themselves.
+
+    Starts the desktop if it is not running, launches the graphical browser at the page,
+    and offers the screen (desktop action=show). The Mini App only displays it.
+    """
+    try:
+        import sham_desktop as desktop
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}", "url": url}
+    desktop = desktop_mod or desktop
+    sid = (session or "default").strip() or "default"
+    status = str(desktop.run_tool({"action": "status"}, sid) or "")
+    if "not running" in status.lower() or status.lower().startswith("error"):
+        started = str(desktop.run_tool({"action": "start"}, sid) or "")
+        if started.lower().startswith("error"):
+            return {"ok": False, "error": started, "url": url}
+    launched = str(desktop.run_tool({"action": "launch", "app": "browser", "url": url}, sid) or "")
+    if launched.lower().startswith("error"):
+        return {"ok": False, "error": launched, "url": url}
+    desktop.run_tool({"action": "show"}, sid)
+    return {"ok": True, "opened": url, "desktop": launched}
+
+
+def run_handoff(args: dict, session: str, desktop_mod=None) -> dict:
+    """One tool the model writes: optional url is opened here, then the app pauses for the user."""
+    reason = " ".join(str((args or {}).get("reason") or "").split()).strip()[:240]
+    kind = str((args or {}).get("kind") or "other").strip() or "other"
+    if kind not in ("signin", "code", "captcha", "payment", "confirm", "other"):
+        kind = "other"
+    out: dict = {"kind": kind, "reason": reason, "ok": True}
+    if not reason:
+        return {"ok": False, "error": "give kind and a short reason (what the user should do on the screen)"}
+    url = safe_page_url((args or {}).get("url"))
+    if url:
+        page = open_user_page(session, url, desktop_mod=desktop_mod)
+        out["url"] = url
+        out["opened"] = bool(page.get("ok"))
+        if not page.get("ok"):
+            out["ok"] = False
+            out["error"] = page.get("error") or "the page could not be opened"
+            return out
+        return out
+    # no url: still offer the current screen if a desktop is already running
+    try:
+        import sham_desktop as desktop
+        (desktop_mod or desktop).run_tool({"action": "show"}, session or "default")
+    except Exception:
+        pass
+    return out
 
 
 def run_embedded(name: str, args: dict, session: str) -> str:
@@ -145,6 +222,8 @@ def step(generate, extract, prompt: str, tool_names: list[str], session: str):
     returns ("embedded", call, result) when the model wrote a call to an embedded tool and it ran here, else ("raw", raw_text, None)."""
     raw = generate(prompt)
     call = extract(raw, prompt, tool_names) if enabled() else None
+    if call and call["name"] == HANDOFF:
+        return "handoff", call, run_handoff(call.get("arguments") or {}, session)
     if call and call["name"] in EMBEDDED:
         return "embedded", call, run_call(call, session)
     return "raw", raw, None
@@ -159,8 +238,12 @@ def loop(generate, extract, prompt: str, tool_names: list[str], session: str, ma
     raw = generate(prompt)
     while enabled() and len(trace) < max_calls:
         call = extract(raw, prompt, tool_names)
-        if not call or call["name"] not in EMBEDDED:
+        if not call or (call["name"] not in EMBEDDED and call["name"] != HANDOFF):
             break
+        if call["name"] == HANDOFF:
+            result = run_handoff(call.get("arguments") or {}, session)
+            trace.append({"name": call["name"], "arguments": call.get("arguments") or {}, "result": result, "handoff": True})
+            return raw, trace, prompt
         args = call.get("arguments") or {}
         result = run_call(call, session)
         trace.append({"name": call["name"], "arguments": args, "result": str(result)[:RESULT_CHARS]})
