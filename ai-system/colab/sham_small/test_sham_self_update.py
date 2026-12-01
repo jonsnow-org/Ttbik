@@ -5,6 +5,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(__file__))
+os.environ.setdefault('KAGGLE_KERNEL_RUN_TYPE', 'Batch')                  # the promotion tests run as if on Kaggle
 import sham_self_update as S
 
 
@@ -119,6 +120,68 @@ def test_sham_chooses_its_own_work():
     st["last_cycle_at"] = 10 ** 7 - 3600
     assert S.choose_work(st, order, now=10 ** 7) is None                                       # not before the interval
     assert S.choose_work(dict(st, last_cycle_at=0, done_donors={"a", "b"}), order, now=10 ** 7) is None
+
+
+def test_gain_that_is_not_on_the_gap_is_not_new_knowledge():
+    gain = {(9, "attn"): 0.0013}
+    base = make_eval(gain)
+
+    def only_known_text(spec, sl):
+        return paired(0.0) if sl == "gap" else base(spec, sl)               # Sham already does well on everything the blend improves; the gap slice shows nothing
+    c = S.run_cycle("dup", [9], only_known_text, ["en"], gap_set="gap")
+    assert c.decision == "no-change" and "duplicate" in c.reason
+
+    def on_the_gap(spec, sl):
+        r = base(spec, sl)
+        return paired(r["mean_diff"] * 3) if sl == "gap" else r
+    c2 = S.run_cycle("new", [9], on_the_gap, ["en"], gap_set="gap")
+    assert c2.decision == "candidate" and c2.novelty["verdict"] == "BETTER" and c2.novelty["share_of_total_gain"] > 1
+
+
+def test_gap_windows_and_surprising_passages():
+    assert S.gap_windows([1.0, 1.0, 1.0], [0.9, 0.99, 1.2]) == [0]
+    losses = [0.5, 3.0, 2.0, 9.9, 1.0, 2.5]                              # 9.9 is garbage (noise tail), 0.5 / 1.0 are already known
+    got = S.surprising(losses, keep_fraction=0.5, noise_cut=0.8)
+    assert 3 not in got and 0 not in got and got[0] == 1 and len(got) == 3
+
+
+def test_the_cycle_runs_only_on_kaggle_or_a_cn_studio():
+    assert S.where_am_i({"KAGGLE_KERNEL_RUN_TYPE": "Batch"}) == "kaggle"
+    assert S.where_am_i({"MODELSCOPE_ENVIRONMENT": "studio"}) == "modelscope-cn"
+    assert S.where_am_i({"GITHUB_ACTIONS": "true"}) == "github"
+    assert S.cycle_allowed({"KAGGLE_KERNEL_RUN_TYPE": "Batch"})[0] is True
+    ok, why = S.cycle_allowed({"GITHUB_ACTIONS": "true"})
+    assert not ok and "Kaggle or a cn Studio" in why
+    ok, why = S.cycle_allowed({"GITHUB_ACTIONS": "true", "SHAM_SELF_UPDATE_RESEARCH": "1"})
+    assert ok and why.startswith("research")
+
+
+def test_promotion_is_refused_on_github_and_in_research():
+    c = _passed_cycle()
+    saved = {k: os.environ.pop(k, None) for k in ("KAGGLE_KERNEL_RUN_TYPE",)}
+    try:
+        os.environ["GITHUB_ACTIONS"] = "true"
+        with tempfile.TemporaryDirectory() as d:
+            r = S.promote("c", "l", os.path.join(d, "x"), cycle=c, order=S.StandingOrder(), history=[])
+            assert r["promoted"] is False and "Kaggle or a cn Studio" in r["why"]
+            os.environ["SHAM_SELF_UPDATE_RESEARCH"] = "1"
+            r = S.promote("c", "l", os.path.join(d, "x"), cycle=c, order=S.StandingOrder(), history=[])
+            assert r["promoted"] is False and "research" in r["why"]
+    finally:
+        os.environ.pop("GITHUB_ACTIONS", None)
+        os.environ.pop("SHAM_SELF_UPDATE_RESEARCH", None)
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
+
+def test_one_line_never_a_fork():
+    assert S.LINEAGE == "sham-merged-checkpoint"
+    assert S.is_stale(61555, 61555) is False and S.is_stale(61555, 61800) is True       # the head moved: re-run, never apply an old measurement
+    c = _passed_cycle()
+    with tempfile.TemporaryDirectory() as d:
+        r = S.promote("c", "l", os.path.join(d, "x"), cycle=c, order=S.StandingOrder(), history=[])
+        assert r["promoted"] and r["lineage"] == "sham-merged-checkpoint"
 
 
 if __name__ == "__main__":

@@ -52,6 +52,36 @@ def verdict(r: Paired, n_tests: int, policy: Policy) -> str:
     return "no detectable change"
 
 
+# WHERE the cycle runs (owner 2026-12-01): ONLY on Kaggle or on a cn ModelScope Studio. Never as a recurring job on GitHub runners (those stay for one-off research experiments, which set
+# SHAM_SELF_UPDATE_RESEARCH=1 and never promote anything).
+ALLOWED_PLACES = ("kaggle", "modelscope-cn")
+
+
+def where_am_i(env: dict | None = None) -> str:
+    """"kaggle" | "modelscope-cn" | "github" | "other", from the environment the platforms set."""
+    import os
+    e = env if env is not None else os.environ
+    if e.get("KAGGLE_KERNEL_RUN_TYPE") or e.get("KAGGLE_URL_BASE") or e.get("KAGGLE_DATA_PROXY_TOKEN"):
+        return "kaggle"
+    if e.get("MODELSCOPE_ENVIRONMENT") or e.get("SHAM_ON_MODELSCOPE") or e.get("MODELSCOPE_DOMAIN") or e.get("MS_STUDIO"):
+        return "modelscope-cn"
+    if e.get("GITHUB_ACTIONS") == "true":
+        return "github"
+    return "other"
+
+
+def cycle_allowed(env: dict | None = None) -> tuple:
+    """-> (allowed, why). The cycle (and above all a promotion) runs on Kaggle or a cn Studio; anywhere else only as a research experiment that cannot promote."""
+    import os
+    e = env if env is not None else os.environ
+    place = where_am_i(e)
+    if place in ALLOWED_PLACES:
+        return True, place
+    if e.get("SHAM_SELF_UPDATE_RESEARCH") == "1":
+        return True, f"research experiment on {place} (no promotion)"
+    return False, f"the self-update cycle runs only on Kaggle or a cn Studio, not on {place}"
+
+
 Evaluate = Callable[[dict, str], Paired]       # (spec {layer: {family: alpha}}, slice name) -> paired comparison with Sham on that slice
 
 
@@ -66,9 +96,10 @@ class Cycle:
     guards: dict = field(default_factory=dict)
     decision: str = "open"
     reason: str = ""
+    novelty: dict = field(default_factory=dict)
 
 
-def run_cycle(donor: str, layers: list, evaluate: Evaluate, guard_sets: list, policy: Policy | None = None) -> Cycle:
+def run_cycle(donor: str, layers: list, evaluate: Evaluate, guard_sets: list, policy: Policy | None = None, gap_set: str | None = None) -> Cycle:
     """`evaluate(spec, slice)` blends `spec` ({layer: {family: alpha}}) into Sham and returns the paired comparison on `slice` ("scan" | "confirm" | "final" | a guard set name).
     Returns the Cycle with its decision: "candidate" (all stages passed) or "no-change" (with the reason)."""
     p = policy or Policy()
@@ -107,7 +138,13 @@ def run_cycle(donor: str, layers: list, evaluate: Evaluate, guard_sets: list, po
         if rg["mean_diff"] > c.guards[g]["limit"]:
             c.decision, c.reason = "no-change", f"guard set {g!r} got worse by {rg['mean_diff']:+.5f} (limit {c.guards[g]['limit']:.5f})"
             return c
-    c.decision, c.reason = "candidate", "scan, confirmation, final and every guard set passed"
+    if gap_set:                                    # NEW knowledge only: the gain must show on the slice where Sham is WEAK (the donor knows it, Sham does not), not just on text Sham already predicts
+        rg = evaluate(spec, gap_set)
+        c.novelty = {**rg, "verdict": verdict(rg, 1, p), "share_of_total_gain": (rg["mean_diff"] / c.final["mean_diff"]) if c.final["mean_diff"] else 0.0}
+        if c.novelty["verdict"] != "BETTER":
+            c.decision, c.reason = "no-change", "the gain is not on what Sham lacked (gap slice not BETTER): it would only duplicate what Sham already has"
+            return c
+    c.decision, c.reason = "candidate", "scan, confirmation, final and every guard set passed" + (" and the gain is on the gap slice" if gap_set else "")
     return c
 
 
@@ -115,8 +152,17 @@ def ledger_line(c: Cycle) -> str:
     """One JSON line per cycle for the append-only ledger (the owner's report is read from it)."""
     d = {"donor": c.donor, "started": c.started, "decision": c.decision, "reason": c.reason,
          "selected": {f"{l}:{f}": a for (l, f), a in c.selected.items()}, "confirmed": {f"{l}:{f}": a for (l, f), a in c.confirmed.items()},
-         "final": c.final, "guards": c.guards, "scan_tests": len(c.scan), "scan_better": sum(1 for t in c.scan if t["verdict"] == "BETTER")}
+         "final": c.final, "guards": c.guards, "novelty": c.novelty, "scan_tests": len(c.scan), "scan_better": sum(1 for t in c.scan if t["verdict"] == "BETTER")}
     return json.dumps(d, ensure_ascii=False, sort_keys=True)
+
+
+LINEAGE = "sham-merged-checkpoint"      # THE one Sham: an update becomes the next version of this same line (owner 2026-12-01: the current Sham IS the old Sham, no separate model, no fork)
+
+
+def is_stale(cycle_base_step: int, live_step: int) -> bool:
+    """A cycle measured its candidate against the line's head at `cycle_base_step`. If the line moved on since (training or another merge advanced it), the result no longer describes the head:
+    it is NOT applied, the cycle is re-run on the new head (cheap). This keeps one line, never a fork."""
+    return live_step != cycle_base_step
 
 
 @dataclass
@@ -179,13 +225,16 @@ def choose_work(state: dict, order: StandingOrder, now: float | None = None) -> 
 def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: bool = False, cycle: Cycle | None = None, order: StandingOrder | None = None, history: list | None = None) -> dict:
     """Promoting a candidate to the live checkpoint is its own logged step. Allowed when the owner approves this one (owner_approved) OR the standing order's conditions hold (should_promote);
     it records the checkpoint it replaces as the rollback target; this function only decides and logs, the caller moves files."""
+    ok_place, place_why = cycle_allowed()
+    if not ok_place or place_why.startswith("research"):
+        return {"promoted": False, "why": place_why if not ok_place else "a research experiment never promotes"}
     if not owner_approved:
         if cycle is None or order is None:
             return {"promoted": False, "why": "no approval and no standing order given"}
         ok, why = should_promote(cycle, order, history or [])
         if not ok:
             return {"promoted": False, "why": why}
-    rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "at": time.time(), "confirmed": {f"{l}:{f}": a for (l, f), a in (cycle.confirmed.items() if cycle else [])}}
+    rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "lineage": LINEAGE, "at": time.time(), "confirmed": {f"{l}:{f}": a for (l, f), a in (cycle.confirmed.items() if cycle else [])}}
     with open(ledger_path, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec
@@ -194,3 +243,19 @@ def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: b
 def next_donor(candidates: list, done: set) -> str | None:
     """The first listed donor not yet used (the scout orders the list by measured marginal gain; this keeps one donor per cycle)."""
     return next((d for d in candidates if d not in done), None)
+
+
+def gap_windows(sham_bpb: list, donor_bpb: list, margin: float = 0.05) -> list:
+    """Indices of the texts where the DONOR clearly predicts better than Sham (bits per byte, so the two tokenizers compare): this is what Sham lacks. The gap slice is built from them."""
+    return [i for i, (s_, d_) in enumerate(zip(sham_bpb, donor_bpb)) if d_ < s_ - margin]
+
+
+def surprising(passage_losses: list, keep_fraction: float = 0.5, noise_cut: float = 0.98) -> list:
+    """Reading: which passages are worth learning from. Not the ones Sham already predicts well (it knows them: learning them again would only duplicate), and not the extreme tail (noise,
+    garbled or off-language text). Returns the indices of the surprising-but-learnable passages, most surprising first."""
+    order = sorted(range(len(passage_losses)), key=lambda i: -passage_losses[i])
+    if not order:
+        return []
+    cut = sorted(passage_losses)[min(len(passage_losses) - 1, int(noise_cut * len(passage_losses)))]
+    order = [i for i in order if passage_losses[i] <= cut]
+    return order[: max(1, int(keep_fraction * len(passage_losses)))]
