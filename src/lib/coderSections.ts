@@ -836,7 +836,9 @@ export async function prewarmChat(chatId: number, db: Db = prismaDb): Promise<vo
   });
 }
 async function prewarmChatInner(chatId: number, db: Db = prismaDb): Promise<void> {
-  if ((process.env.NODE_ENV === "test" && process.env.CODER_PREWARM !== "1") || process.env.CODER_PREWARM === "0" || !coderEnabled()) return;
+  // 2026-12-01: OFF unless CODER_PREWARM=1. Measured on the live Studio: a conversation read-ahead (prompt_chars 11,392, not flagged warm) ran for 396 s at ~2-4 tokens/s while the owner's real message
+  // waited behind it in the queue («في الطابور، الترتيب 1»). At this reading speed a read-ahead is longer than the pause it hides; the shared starts are still kept ready by warmNovaStarts (flagged warm: a real request cancels it).
+  if (process.env.CODER_PREWARM !== "1" || !coderEnabled()) return;
   const warmKey = modelSessionChatKey(chatId);
   if (Date.now() - (warmedAt.get(warmKey) || 0) < 8 * 60000) return;
   warmedAt.set(warmKey, Date.now());
