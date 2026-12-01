@@ -8,6 +8,18 @@ import { nearSameReply } from "@/lib/shamMemory";
 
 export type ShamChatTurn = { role: "user" | "assistant"; content: string };
 
+/** How many native role turns we send to the Studio. The body's max_seq_len trims what does not fit;
+ *  this is only a payload ceiling. 12 turns was dropping ~6k tokens of a 16,384 window. */
+export function shamChatHistoryTurns(): number {
+  const n = Number(process.env.SHAM_CHAT_TURNS);
+  if (Number.isFinite(n) && n > 0) return Math.min(256, Math.floor(n));
+  return 80;
+}
+
+export function shamRecentChatTurns<T>(messages: T[]): T[] {
+  return messages.slice(-shamChatHistoryTurns());
+}
+
 const REPORT_MARKERS = [
   /تقرير جلسة شام/,
   /جرد أوزان شام/,
@@ -77,10 +89,10 @@ export function shamDirectChatMessages(history: Array<{ q?: string; a?: string }
     if (a.trim()) out.push({ role: "assistant", content: a });
   }
   if (out.length && out[out.length - 1].role === "user" && out[out.length - 1].content === current) {
-    return out.slice(-12);
+    return shamRecentChatTurns(out);
   }
   out.push({ role: "user", content: current });
-  return out.slice(-12);
+  return shamRecentChatTurns(out);
 }
 
 export function historyFromTurns(turns: ShamChatTurn[]): Array<{ q: string; a: string }> {

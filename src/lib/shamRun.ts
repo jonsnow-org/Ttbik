@@ -242,7 +242,7 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
         }
         stage = "generate with selected Sham variant";
         await ev(runId, "info", `جاري التوليد عبر ${variant === "v2" ? "استوديو شام برو" : "استوديو شام"} فقط.`);
-        const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 170000 : 50000, askMs: variant === "v2" ? 150000 : 44000, maxNew: Math.min(shamReplyTokens(), variant === "v2" ? 768 : 160), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await P.task.isActive(runId)) });
+        const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 170000 : 50000, askMs: variant === "v2" ? 150000 : 44000, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await P.task.isActive(runId)) });
         if (!(await P.task.isActive(runId))) return;
         stage = "deliver model result";
         await shamDeliver(s, chatId, r, text, botId, 0, runId, streamed, mem?.history);
@@ -292,7 +292,7 @@ export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: str
     void s.typing();
   }, 4000);
   try {
-    const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: steps.onStep, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? (detailedReply ? 170000 : 125000) : (detailedReply ? 95000 : 50000), askMs: v2 ? (detailedReply ? 150000 : 110000) : (detailedReply ? 85000 : 44000), maxNew: Math.min(shamReplyTokens(), v2 ? (detailedReply ? 768 : 512) : (detailedReply ? 320 : 160)), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
+    const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: steps.onStep, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? (detailedReply ? 170000 : 125000) : (detailedReply ? 95000 : 50000), askMs: v2 ? (detailedReply ? 150000 : 110000) : (detailedReply ? 85000 : 44000), maxNew: shamReplyTokens(), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
     if (steps.flush) await steps.flush();
     return shamDeliver(s, chatId, r, text, botId, opts.leg ?? 0, runId, streamed, mem?.history);
   } finally {

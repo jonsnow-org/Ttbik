@@ -499,8 +499,12 @@ def _chat_params(messages_json: str, max_new_tokens: float, temperature: float, 
     """Validate one native role-chat request and clamp it to the loaded body's limits.
     Returns (clean_messages, n, temperature, think_tokens); raises ValueError on a malformed request."""
     messages = json.loads(messages_json or "[]")
-    if not isinstance(messages, list) or not messages or len(messages) > 24:
-        raise ValueError("messages_json must be a non-empty list of at most 24 turns")
+    if not isinstance(messages, list) or not messages:
+        raise ValueError("messages_json must be a non-empty list of role turns")
+    # No turn-count cap that fails a long conversation. A huge payload is trimmed to
+    # the most recent turns; the body's max_seq_len then drops the oldest that still do not fit.
+    if len(messages) > 256:
+        messages = messages[-256:]
     clean = []
     for item in messages:
         if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("content"), str):
