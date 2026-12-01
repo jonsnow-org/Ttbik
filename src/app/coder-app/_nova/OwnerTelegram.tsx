@@ -6,7 +6,7 @@ import { Button, Caption, Cell, Section, Select, Spinner, Switch } from "@telegr
 
 type Api = <T = any>(op: string, body?: Record<string, unknown>) => Promise<T>;
 type Info = { username: string; guest: boolean; topics: boolean; usersCreateTopics: boolean; sidebar: boolean; business?: boolean };
-type State = { rich: string; guestMode: string; businessMode?: string; info: Info | null; invite: string; error: string };
+type State = { rich: string; guestMode: string; businessMode?: string; businessScope?: string; info: Info | null; invite: string; error: string };
 
 export default function OwnerTelegram({ ar, api, haptic }: { ar: boolean; api: Api; haptic: (k: "success" | "error") => void }) {
   const [s, setS] = useState<State | null>(null);
@@ -55,6 +55,11 @@ export default function OwnerTelegram({ ar, api, haptic }: { ar: boolean; api: A
         <Select header={ar ? "من يُسمح له" : "Who may use it"} value={s.businessMode || "off"} disabled={busy === "business"} onChange={(e) => void set("business", e.target.value)}>
           {["off", "owner", "all"].map((v) => <option key={v} value={v}>{aud(v)}</option>)}
         </Select>
+        <Select header={ar ? "نطاق الرد" : "Reply scope"} value={s.businessScope || "instructions"} disabled={busy === "business_scope"} onChange={(e) => void set("business_scope", e.target.value)}>
+          <option value="instructions">{ar ? "التعليمات فقط (افتراضي)" : "Instructions only (default)"}</option>
+          <option value="assist">{ar ? "مهام محلية موسّعة" : "Expanded local tasks"}</option>
+        </Select>
+        <Cell><Caption>{ar ? (s.businessScope === "assist" ? "الوضع الموسّع: يجوز الحساب والترجمة والصياغة من المعرفة المحلية فقط، بلا خدمات خارجية، ومع الالتزام بحدود التعليمات." : "الوضع الافتراضي: يردّ بما تسمح به تعليمات صاحب الحساب فقط (الموضوعات والنبرة والحدود). أي طلب خارجها يُعتذر عنه أو يُحال لانتظار المالك، ولا يُحسب أو يُترجم أو يُصاغ طلب عام ما لم تنص التعليمات على ذلك صراحة.") : (s.businessScope === "assist" ? "Expanded: local calculations, translations and drafts are allowed, still with no external service, and still within the written limits." : "Default: replies stay inside the account owner's written instructions (topics, tone, limits). An out-of-scope request is not done: a short apology or a deferral to the owner. No general calculating, translating or drafting unless the instructions explicitly allow it.")}</Caption></Cell>
         <Cell><Caption>{ar ? `عند تيليجرام الآن (Secretary Mode): ${i?.business ? "مفعّل" : "غير مفعّل — فعّله من @BotFather"}` : `On Telegram now (Secretary Mode): ${i?.business ? "enabled" : "disabled — enable it in @BotFather"}`}</Caption></Cell>
       </Section>
       <Section header={ar ? "🎟 دعوة 10 أشخاص دفعة واحدة" : "🎟 Invite up to 10 people at once"}

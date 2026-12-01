@@ -1,5 +1,5 @@
 import { setRichOverride, richMode } from "@/lib/telegramRich";
-import { refreshTgFeatures, setTgAudience, setGuestMode, setTelegramSetting, readBotInfo, inviteLink, TG_SETTINGS, _resetTgFeatures } from "@/lib/tgFeatures";
+import { refreshTgFeatures, setTgAudience, setGuestMode, setBusinessScope, setTelegramSetting, readBotInfo, inviteLink, TG_SETTINGS, _resetTgFeatures } from "@/lib/tgFeatures";
 import { guestQuestion, handleGuestMessage, _resetGuest } from "@/lib/tgGuest";
 import { threadStore, threadTransformer, rememberThread } from "@/lib/tgThread";
 
@@ -56,6 +56,16 @@ describe("Telegram feature switches (panel)", () => {
     await setTgAudience("tg_business", "owner", db);
     expect((await refreshTgFeatures(db, true)).business).toBe("owner");
     await expect(setTgAudience("tg_business", "bogus" as any, db)).rejects.toThrow();
+  });
+
+  it("Business reply scope defaults to instructions only and can be widened by the owner to assist", async () => {
+    const db = fakeDb();
+    expect((await refreshTgFeatures(db, true)).businessScope).toBe("instructions");
+    await setBusinessScope("assist", db);
+    expect((await refreshTgFeatures(db, true)).businessScope).toBe("assist");
+    await setBusinessScope("instructions", db);
+    expect((await refreshTgFeatures(db, true)).businessScope).toBe("instructions");
+    await expect(setBusinessScope("bogus" as any, db)).rejects.toThrow();
   });
 
   it("reads the bot's real state and builds the invite link", async () => {

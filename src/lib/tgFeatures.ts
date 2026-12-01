@@ -11,6 +11,7 @@
  *  - The invite link: the owner can invite up to 10 people at once into a private chat with the bot (t.me/botinvite/<bot>).
  *
  *  - Promotion supervisor (`tg_promo`: off | owner) — Nova's supervisor. Sham Pro has its own (`tg_promo_sham`: off | owner). Both default off, owner only; one never drives the other.
+ *  - Business reply scope (`tg_business_scope`: instructions | assist, default instructions) — the secretary follows only the account owner's written instructions unless the owner widens this in the panel.
  *
  * Every default is OFF except rich messages for the owner's own chats. A refusal from Telegram is returned to the panel as the real error, never hidden.
  */
@@ -26,23 +27,27 @@ export const TG_SETTINGS = ["has_topics_enabled", "allows_users_to_create_topics
 export type TgSetting = (typeof TG_SETTINGS)[number];
 
 const TTL = 20000;
-let cache: { at: number; rich: Audience | null; guest: Audience; business: Audience; promo: Audience; promoSham: Audience } = { at: 0, rich: null, guest: "off", business: "off", promo: "off", promoSham: "off" };
+export type BusinessScope = "instructions" | "assist";
+const isBusinessScope = (v: unknown): v is BusinessScope => v === "instructions" || v === "assist";
+
+let cache: { at: number; rich: Audience | null; guest: Audience; business: Audience; promo: Audience; promoSham: Audience; businessScope: BusinessScope } = { at: 0, rich: null, guest: "off", business: "off", promo: "off", promoSham: "off", businessScope: "instructions" };
 
 async function table(db: Db): Promise<void> {
   await db.exec(`CREATE TABLE IF NOT EXISTS coder_flags (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
 }
 
 /** Reads the stored switches (cached 20 s) and pushes the rich-message mode into the sender. Never throws. */
-export async function refreshTgFeatures(db: Db = prismaDb, force = false): Promise<{ rich: Audience | null; guest: Audience; business: Audience; promo: Audience; promoSham: Audience }> {
-  if (!force && Date.now() - cache.at < TTL) return { rich: cache.rich, guest: cache.guest, business: cache.business, promo: cache.promo, promoSham: cache.promoSham };
+export async function refreshTgFeatures(db: Db = prismaDb, force = false): Promise<{ rich: Audience | null; guest: Audience; business: Audience; promo: Audience; promoSham: Audience; businessScope: BusinessScope }> {
+  if (!force && Date.now() - cache.at < TTL) return { rich: cache.rich, guest: cache.guest, business: cache.business, promo: cache.promo, promoSham: cache.promoSham, businessScope: cache.businessScope };
   try {
     await table(db);
-    const rows = await db.query<{ key: string; value: string }>(`SELECT key, value FROM coder_flags WHERE key IN ($1, $2, $3, $4, $5)`, "tg_rich", "tg_guest", "tg_business", "tg_promo", "tg_promo_sham");
+    const rows = await db.query<{ key: string; value: string }>(`SELECT key, value FROM coder_flags WHERE key IN ($1, $2, $3, $4, $5, $6)`, "tg_rich", "tg_guest", "tg_business", "tg_promo", "tg_promo_sham", "tg_business_scope");
     let rich: Audience | null = null;
     let guest: Audience = "off";
     let business: Audience = "off";
     let promo: Audience = "off";
     let promoSham: Audience = "off";
+    let businessScope: BusinessScope = "instructions";
     for (const r of rows) {
       const v = String(r.value || "").trim();
       if (r.key === "tg_rich" && isAudience(v)) rich = v;
@@ -50,11 +55,12 @@ export async function refreshTgFeatures(db: Db = prismaDb, force = false): Promi
       if (r.key === "tg_business" && isAudience(v)) business = v;
       if (r.key === "tg_promo" && (v === "off" || v === "owner")) promo = v;
       if (r.key === "tg_promo_sham" && (v === "off" || v === "owner")) promoSham = v;
+      if (r.key === "tg_business_scope" && isBusinessScope(v)) businessScope = v;
     }
-    cache = { at: Date.now(), rich, guest, business, promo, promoSham };
+    cache = { at: Date.now(), rich, guest, business, promo, promoSham, businessScope };
   } catch { cache = { ...cache, at: Date.now() }; }               // keep the last known values
   setRichOverride(cache.rich as RichMode | null);
-  return { rich: cache.rich, guest: cache.guest, business: cache.business, promo: cache.promo, promoSham: cache.promoSham };
+  return { rich: cache.rich, guest: cache.guest, business: cache.business, promo: cache.promo, promoSham: cache.promoSham, businessScope: cache.businessScope };
 }
 
 export async function setTgAudience(key: "tg_rich" | "tg_guest" | "tg_business" | "tg_promo" | "tg_promo_sham", value: Audience, db: Db = prismaDb): Promise<void> {
@@ -73,6 +79,15 @@ export const businessAudience = async (db: Db = prismaDb): Promise<Audience> => 
 export const promoAudience = async (db: Db = prismaDb): Promise<Audience> => (await refreshTgFeatures(db)).promo;
 /** Sham Pro's own promotion supervisor: off | owner. Default off. Independent of Nova's. */
 export const promoShamAudience = async (db: Db = prismaDb): Promise<Audience> => (await refreshTgFeatures(db)).promoSham;
+/** Business secretary scope: instructions (default, mandate) | assist (owner-widened local tasks). */
+export const businessScope = async (db: Db = prismaDb): Promise<BusinessScope> => (await refreshTgFeatures(db)).businessScope;
+
+export async function setBusinessScope(value: BusinessScope, db: Db = prismaDb): Promise<void> {
+  if (!isBusinessScope(value)) throw new Error("bad value");
+  await table(db);
+  await db.exec(`INSERT INTO coder_flags (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, "tg_business_scope", value);
+  await refreshTgFeatures(db, true);
+}
 
 type RawApi = { raw: Record<string, (p?: Record<string, unknown>) => Promise<unknown>> };
 
@@ -105,4 +120,4 @@ export async function setGuestMode(api: RawApi, mode: Audience, db: Db = prismaD
   await setTgAudience("tg_guest", mode, db);
 }
 
-export const _resetTgFeatures = (): void => { cache = { at: 0, rich: null, guest: "off", business: "off", promo: "off", promoSham: "off" }; setRichOverride(null); };
+export const _resetTgFeatures = (): void => { cache = { at: 0, rich: null, guest: "off", business: "off", promo: "off", promoSham: "off", businessScope: "instructions" }; setRichOverride(null); };
