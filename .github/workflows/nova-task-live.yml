@@ -17,6 +17,11 @@ on:
         required: false
         default: "0"
 
+      limit_s:
+        description: "seconds the test waits for the task (a cold start of the tools prompt alone reads ~13 min on the CPU Studio)"
+        required: false
+        default: "2400"
+
 permissions:
   contents: read
 
@@ -46,8 +51,10 @@ jobs:
           PROBE_TEXT: ${{ inputs.text }}
           PROBE_MODEL: ${{ inputs.model }}
           PROBE_DROP_CONTINUE: ${{ inputs.drop_continue }}
+          PROBE_LIMIT_S: ${{ inputs.limit_s }}
           PROBE_OUT: ${{ runner.temp }}
         run: |
           cd athar
           set -o pipefail
-          npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/novaTask.live.ts' 2>&1 | grep -v "^\s*at " | cut -c1-500 | head -400
+          # --forceExit: the background drive keeps handles open after the timeline, so jest never returned (run 46804098800 sat 60 min and lost every line); line-buffered pipe so the timeline streams while the task runs
+          npx jest --forceExit --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/novaTask.live.ts' 2>&1 | grep --line-buffered -v -E "^\s*at |جاري قراءة المهمة|العامل الخلفي حيّ" | stdbuf -oL cut -c1-500 | head -600
