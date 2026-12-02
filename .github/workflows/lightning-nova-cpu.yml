@@ -56,6 +56,7 @@ jobs:
           # Lightning's current CI/cloud-agent docs use the Programmatic Login key + user ID.
           # Do not set LIGHTNING_AUTH_TOKEN: a stale browser token can shadow this pair.
           LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
+          LIGHTNING_AUTH_TOKEN: ${{ secrets.LIGHTNING_AUTH_TOKEN }}
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
           # Used only as the app's private Bearer credential. The deployer never calls ModelScope.
           NOVA_LIGHTNING_API_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
