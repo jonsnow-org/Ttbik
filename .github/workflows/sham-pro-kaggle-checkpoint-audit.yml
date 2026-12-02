@@ -23,61 +23,118 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - name: Inspect Kaggle datasets and model-stage kernels (read-only)
+      - name: Inspect Kaggle datasets and model-stage kernels (read-only, current API token)
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "${KAGGLE_API_TOKEN:-}" ]; then
-            echo "::error::KAGGLE_API_TOKEN secret is not configured."
-            exit 1
-          fi
-          mkdir -p "$HOME/.kaggle"
           python - <<'PY'
-          import json, os
-          p=os.path.expanduser("~/.kaggle/kaggle.json")
-          with open(p,"w") as f:
-              json.dump({"username":os.environ["KAGGLE_USERNAME"],"key":os.environ["KAGGLE_API_TOKEN"]},f)
-          os.chmod(p,0o600)
-          PY
-          # Kaggle 2.2.5 imports six but does not declare it in every install path.
-          python -m pip install -q --disable-pip-version-check kaggle six
-          python - <<'PY'
-          from kaggle.api.kaggle_api_extended import KaggleApi
-          print("KAGGLE_CLI_IMPORT_OK", flush=True)
-          PY
-          python - <<'PY'
-          import csv, io, subprocess, sys
-          datasets = [
-              "jonsnowjonsnow/sham-v2-checkpoint",
-              "jonsnowjonsnow/sham-v2-candidate-checkpoint",
-              "jonsnowjonsnow/sham-v2-motion-tokenizer-checkpoint",
-              "jonsnowjonsnow/sham-merged-checkpoint",
-          ]
-          for ds in datasets:
-              print(f"\n=== DATASET {ds} ===", flush=True)
-              p=subprocess.run(["kaggle","datasets","files","-d",ds,"--csv"],text=True,capture_output=True,timeout=120)
-              if p.returncode:
-                  reason=(p.stderr or p.stdout).strip().replace("\n"," ")[:260]
-                  print(f"DATASET_UNAVAILABLE exit={p.returncode} detail={reason}",flush=True)
-                  continue
-              rows=list(csv.DictReader(io.StringIO(p.stdout)))
-              print(f"FILE_COUNT={len(rows)}",flush=True)
+          import json, os, sys, urllib.error, urllib.parse, urllib.request
+
+          token = os.environ.get("KAGGLE_API_TOKEN", "").strip()
+          username = os.environ.get("KAGGLE_USERNAME", "").strip()
+          if not token or not username:
+              print("FATAL: Kaggle API token or username is missing.", flush=True)
+              sys.exit(2)
+
+          BASE = "https://www.kaggle.com/api/v1"
+          def get(path):
+              req = urllib.request.Request(
+                  BASE + path,
+                  headers={
+                      "Authorization": "Bearer " + token,
+                      "Accept": "application/json",
+                      "User-Agent": "Ttbik-ShamPro-Checkpoint-Audit/1.0",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as response:
+                      raw = response.read().decode("utf-8", "replace")
+                      try:
+                          return response.status, json.loads(raw)
+                      except Exception:
+                          return response.status, {"raw_preview": raw[:500]}
+              except urllib.error.HTTPError as exc:
+                  body = exc.read().decode("utf-8", "replace")
+                  try:
+                      payload = json.loads(body)
+                  except Exception:
+                      payload = {"message": body[:300]}
+                  return exc.code, payload
+              except Exception as exc:
+                  return 0, {"error": type(exc).__name__, "message": str(exc)[:240]}
+
+          def compact_files(payload):
+              if isinstance(payload, list):
+                  rows = payload
+              elif isinstance(payload, dict):
+                  rows = payload.get("files") or payload.get("datasetFiles") or payload.get("data") or []
+                  if isinstance(rows, dict):
+                      rows = rows.get("files", [])
+              else:
+                  rows = []
+              if not isinstance(rows, list):
+                  return []
+              out = []
               for row in rows:
-                  name=row.get("name") or row.get("Name") or ""
-                  size=row.get("size") or row.get("Size") or row.get("totalBytes") or ""
-                  print(f"FILE name={name} size={size}",flush=True)
-          kernels = [
-              "jonsnowjonsnow/sham-v2-train",
-              "jonsnowjonsnow/sham-v2-tools-train",
-              "jonsnowjonsnow/sham-v2-media-train",
-              "jonsnowjonsnow/sham-v2-candidate-train",
+                  if not isinstance(row, dict):
+                      continue
+                  out.append({
+                      "name": row.get("name") or row.get("fileName") or row.get("file_name"),
+                      "size": row.get("totalBytes") or row.get("total_bytes") or row.get("size"),
+                      "lastUpdated": row.get("lastUpdated") or row.get("last_updated"),
+                  })
+              return out
+
+          failures = []
+          datasets = [
+              "sham-v2-checkpoint",
+              "sham-v2-candidate-checkpoint",
+              "sham-v2-motion-tokenizer-checkpoint",
+              "sham-merged-checkpoint",
           ]
-          for kernel in kernels:
-              print(f"\n=== KERNEL {kernel} ===",flush=True)
-              p=subprocess.run(["kaggle","kernels","status",kernel],text=True,capture_output=True,timeout=90)
-              out=(p.stdout or p.stderr or "").strip().replace("\n"," ")
-              print(f"KERNEL_STATUS exit={p.returncode} result={out[:400]}",flush=True)
+          for slug in datasets:
+              path = "/datasets/list/" + urllib.parse.quote(username, safe="") + "/" + urllib.parse.quote(slug, safe="")
+              status, payload = get(path)
+              print(f"\n=== DATASET {username}/{slug} HTTP={status} ===", flush=True)
+              if status == 200:
+                  rows = compact_files(payload)
+                  print("FILE_COUNT=" + str(len(rows)), flush=True)
+                  for row in rows:
+                      print("FILE " + json.dumps(row, ensure_ascii=False), flush=True)
+                  if not rows:
+                      print("PAYLOAD_KEYS=" + ",".join(payload.keys()) if isinstance(payload, dict) else "PAYLOAD_TYPE=" + type(payload).__name__, flush=True)
+              elif status == 404:
+                  print("DATASET_NOT_FOUND", flush=True)
+              else:
+                  print("DATASET_API_ERROR=" + json.dumps(payload, ensure_ascii=False)[:800], flush=True)
+                  failures.append(f"dataset {slug}: HTTP {status}")
+
+          kernels = [
+              "sham-v2-train",
+              "sham-v2-tools-train",
+              "sham-v2-media-train",
+              "sham-v2-candidate-train",
+          ]
+          for slug in kernels:
+              path = "/kernels/status/" + urllib.parse.quote(username, safe="") + "/" + urllib.parse.quote(slug, safe="")
+              status, payload = get(path)
+              print(f"\n=== KERNEL {username}/{slug} HTTP={status} ===", flush=True)
+              if status == 200:
+                  if isinstance(payload, dict):
+                      safe = {k: payload.get(k) for k in ("status", "hasBeenRun", "lastRunTime", "language", "kernelType") if k in payload}
+                      print("KERNEL_STATUS=" + json.dumps(safe or payload, ensure_ascii=False)[:1000], flush=True)
+                  else:
+                      print("KERNEL_STATUS=" + json.dumps(payload, ensure_ascii=False)[:1000], flush=True)
+              elif status == 404:
+                  print("KERNEL_NOT_FOUND", flush=True)
+              else:
+                  print("KERNEL_API_ERROR=" + json.dumps(payload, ensure_ascii=False)[:800], flush=True)
+                  failures.append(f"kernel {slug}: HTTP {status}")
+
+          if failures:
+              print("\nAUDIT_INCOMPLETE=" + "; ".join(failures), flush=True)
+              sys.exit(1)
+          print("\nAUDIT_COMPLETE: all Kaggle API endpoints answered; no assets were downloaded or changed.", flush=True)
           PY
-          rm -f "$HOME/.kaggle/kaggle.json"
