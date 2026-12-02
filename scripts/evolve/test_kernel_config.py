@@ -25,8 +25,8 @@ class RenderKernelTests(unittest.TestCase):
 
     def test_sham_pro_true_is_emitted_as_python_true_and_bundle_round_trips(self):
         config = self.config("sham_pro", "sham-v2-live", True)
-        bundle = b"sham-pro bundle\\x00\\xff"
-        script = render_kernel(config, bundle, "RUN_BODY = True\\n")
+        bundle = b"sham-pro bundle\x00\xff"
+        script = render_kernel(config, bundle, "RUN_BODY = True\n")
         self.assertIn("'dry_run': True", script)
         ns = {}
         exec(compile(script, "test-kernel.py", "exec"), ns)
@@ -35,7 +35,7 @@ class RenderKernelTests(unittest.TestCase):
 
     def test_false_is_emitted_as_python_false(self):
         config = self.config("nova", "nova-9b-live", False)
-        script = render_kernel(config, b"", "RUN_BODY = False\\n")
+        script = render_kernel(config, b"", "RUN_BODY = False\n")
         self.assertIn("'dry_run': False", script)
         ns = {}
         exec(compile(script, "test-kernel.py", "exec"), ns)

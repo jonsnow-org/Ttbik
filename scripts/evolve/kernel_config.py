@@ -39,6 +39,6 @@ def render_kernel(config: dict[str, Any], bundle: bytes, body: str) -> str:
     if ast.literal_eval(bundle_literal) != bundle_b64:
         raise ValueError("kernel bundle literal does not round-trip")
 
-    script = f"CFG = {cfg_literal}\\nBUNDLE = {bundle_literal}\\n" + body
+    script = f"CFG = {cfg_literal}\nBUNDLE = {bundle_literal}\n" + body
     compile(script, "evolve_kernel.py", "exec")
     return script
