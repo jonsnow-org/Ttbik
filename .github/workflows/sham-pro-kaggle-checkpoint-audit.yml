@@ -41,7 +41,12 @@ jobs:
               json.dump({"username":os.environ["KAGGLE_USERNAME"],"key":os.environ["KAGGLE_API_TOKEN"]},f)
           os.chmod(p,0o600)
           PY
-          python -m pip install -q --disable-pip-version-check kaggle
+          # Kaggle 2.2.5 imports six but does not declare it in every install path.
+          python -m pip install -q --disable-pip-version-check kaggle six
+          python - <<'PY'
+          from kaggle.api.kaggle_api_extended import KaggleApi
+          print("KAGGLE_CLI_IMPORT_OK", flush=True)
+          PY
           python - <<'PY'
           import csv, io, subprocess, sys
           datasets = [
