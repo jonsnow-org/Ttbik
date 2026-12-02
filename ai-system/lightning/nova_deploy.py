@@ -2,7 +2,6 @@
 """Start and verify Nova on the owner's existing free CPU Lightning Studio."""
 from __future__ import annotations
 
-import base64
 import json
 import os
 import shlex
@@ -27,16 +26,15 @@ def say(message: str) -> None:
     print(message, flush=True)
 
 
-def upload_transient_token(studio, token: str) -> None:
+def upload_transient_token(studio, token: str, remote_token: str) -> None:
     """Transfer the existing app bearer key through the SDK; remove the local tempfile immediately."""
     fd, path = tempfile.mkstemp(prefix="nova-lightning-token-")
     try:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(token)
-        studio.run("mkdir -p ~/.cache && chmod 700 ~/.cache")
-        studio.upload_file(path, remote_path=REMOTE_TOKEN, progress_bar=False)
-        studio.run(f"chmod 600 {REMOTE_TOKEN}")
+        studio.upload_file(path, remote_path=remote_token, progress_bar=False)
+        studio.run(f"chmod 600 {shlex.quote(remote_token)}")
     finally:
         try:
             os.unlink(path)
@@ -44,13 +42,14 @@ def upload_transient_token(studio, token: str) -> None:
             pass
 
 
-def remote_with_token(studio, token: str, command: str) -> str:
-    upload_transient_token(studio, token)
+def remote_with_token(studio, token: str, remote_token: str, command: str) -> str:
+    upload_transient_token(studio, token, remote_token)
+    quoted = shlex.quote(remote_token)
     wrapper = (
         "set -e; "
-        f"test -s {REMOTE_TOKEN}; "
-        f"export CODER_API_TOKEN=\"$(cat {REMOTE_TOKEN})\"; "
-        f"rm -f {REMOTE_TOKEN}; "
+        f"test -s {quoted}; "
+        f"export CODER_API_TOKEN=\"$(cat {quoted})\"; "
+        f"rm -f {quoted}; "
         + command
     )
     return str(studio.run(wrapper))
