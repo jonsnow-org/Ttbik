@@ -16,7 +16,7 @@ import { windowFrom, researchQuestion, fallbackQueries, parseQueries, queryDraft
 import { afterCall, afterText, beforeCall, HARD_MAX_STEPS, logStall, stepsSinceProgress, newStallState, recoveryKnobs } from "@/lib/coderStall";
 import { categoriesOf, evaluateCall, loadPrefs } from "@/lib/coderPrefs";
 import { novaModelOf, modelSettings, tldmEnabled, isTldmModel } from "@/lib/coderModels";
-import { looksLikeTerminalTask, novaGenerateTldm, novaTldmSessionId, tldmTurnFrom, withNovaTldmModel } from "@/lib/novaTldm";
+import { bodyWorkedSinceUser, looksLikeTerminalTask, novaGenerateTldm, novaTldmSessionId, tldmTurnFrom, withNovaTldmModel } from "@/lib/novaTldm";
 import { SECTIONS_MAX, parallelEnabled, parallelReport, studioWriter } from "@/lib/coderParallel";
 import { ctxTokens, historyChars, noteStudioCtx } from "@/lib/coderContext";
 import { fitReports, toolGroupsLazy, agentMaxSteps, maxParallelAgentsForStudios, AGENT_TIMEOUT_MS, agentsEnabled, agentToolAllowed, composeResults, normalizeTasks } from "@/lib/coderAgents";
@@ -1036,7 +1036,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
       const turn = tldmTurnFrom(messages);
       // The head is a terminal-task writer (fast: 3-4 s on Studio 16): only a terminal / file request, or the next step of one it already started, goes to it. A greeting or a question
       // would get a made-up command from it (live 2026-11-29), so the same Nova's own body answers those.
-      if (!turn.resumeTool && !looksLikeTerminalTask(turn.messages[turn.messages.length - 1]?.content || "")) return plainChat();
+      if (!turn.resumeTool && (bodyWorkedSinceUser(messages) || !looksLikeTerminalTask(turn.messages[turn.messages.length - 1]?.content || ""))) return plainChat();
       usedHead = true;
       const r = await withNovaTldmModel(tldmModel, () => novaGenerateTldm(turn.messages, novaTldmSessionId(chatId, tldmModel), novaSubmitTimeoutMs(waitS), { owner: tierFor(chatId) === "owner", resumeTool: turn.resumeTool }));
       if ((r as { error?: string }).error === "body") return plainChat();          // the head has nothing for this task: the same model's own body answers

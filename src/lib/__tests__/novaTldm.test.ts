@@ -304,9 +304,17 @@ describe("Nova T-LDM wiring (live 2026-11-29)", () => {
     const { tldmData } = await import("@/lib/openCoderStudio");
     expect(tldmData({ messages_json: "[]", session: "s", owner: 1, resume_tool_request_id: "r" })).toEqual(["[]", "s", 512, 1, "", 0, "", 1, "", "", "", 0, "r"]);
   });
+  it("once the body has used a tool of its own in a task, the head is not asked again", async () => {
+    const { bodyWorkedSinceUser, TLDM_CALL_PREFIX } = await import("@/lib/novaTldm");
+    const u = { role: "user", content: "x" } as any;
+    expect(bodyWorkedSinceUser([u])).toBe(false);
+    expect(bodyWorkedSinceUser([u, { role: "assistant", content: "", tool_calls: [{ id: TLDM_CALL_PREFIX + "1", type: "function", function: { name: "computer_run", arguments: "{}" } }] }, { role: "tool", content: "ok", tool_call_id: TLDM_CALL_PREFIX + "1" }] as any)).toBe(false);
+    expect(bodyWorkedSinceUser([u, { role: "assistant", content: "", tool_calls: [{ id: "abc", type: "function", function: { name: "delegate", arguments: "{}" } }] }, { role: "tool", content: "r", tool_call_id: "abc" }] as any)).toBe(true);
+  });
   it("only a terminal or file request goes to the head; a greeting or a question stays with Nova's body", async () => {
     const { looksLikeTerminalTask } = await import("@/lib/novaTldm");
     for (const t of ["list the files in this folder", "ls -la", "اعرض الملفات في المجلد", "شغّل الأمر pwd", "read the file package.json", "git status"]) expect(looksLikeTerminalTask(t)).toBe(true);
+    for (const t of ["اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته في فقرة قصيرة", "read the repository acme/site and explain it", "لخّص الملف README"]) expect(looksLikeTerminalTask(t)).toBe(false);
     for (const t of ["مرحبا", "من أنت؟", "ما عاصمة مصر؟", "17 × 23", "hello how are you", ""]) expect(looksLikeTerminalTask(t)).toBe(false);
   });
 });

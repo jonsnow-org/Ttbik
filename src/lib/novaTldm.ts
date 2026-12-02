@@ -80,11 +80,25 @@ export function tldmTurnFrom(messages: CoderMessage[]): { messages: NovaTldmMess
   return out;
 }
 
+/** The body (not the head) already called a tool of its own in this task (github_*, delegate, load_tools…): the task is the body's, every later step stays with it. */
+export function bodyWorkedSinceUser(messages: CoderMessage[]): boolean {
+  let lastUser = -1;
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") { lastUser = i; break; }
+  for (let i = lastUser + 1; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.role === "tool" && !String(m.tool_call_id || "").startsWith(TLDM_CALL_PREFIX)) return true;
+    if (m.role === "assistant" && (m.tool_calls || []).some((c) => !String(c.id || "").startsWith(TLDM_CALL_PREFIX))) return true;
+  }
+  return false;
+}
+
 /** Does this request ask for a terminal / file action? Nova's head is trained on terminal tasks only (heldout tasks: a command, a file read): asked a greeting or a question it still
  *  writes a command («eoho nalla t t l o.iq» for «مرحبا», live 2026-11-29), so only a task of that kind goes to it; everything else is answered by Nova's own body. */
 export function looksLikeTerminalTask(text: string): boolean {
   const t = String(text || "").slice(0, 600);
   if (!t.trim()) return false;
+  // a GitHub / explain / summarise request is the body's work (its github tools, its own words): the head writes a shell command and nothing else (live 2026-12-02: «اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته» got the command `dateR`)
+  if (/github|غيت ?هاب|(?:المستودع|مستودع|repo(?:sitory)?)\s+[\w.-]+\/[\w.-]+|اشرح|\bexplain\b|لخّص|لخص|\bsummari[sz]e\b|حلّل|حلل\b|\banaly[sz]e\b/i.test(t)) return false;
   if (/(^|[\s`$])(ls|cat|pwd|grep|echo|mkdir|rmdir|touch|chmod|cp|mv|cd|git|npm|pip|python3?|node|curl|wget|head|tail|find|df|du|ps|kill|docker)(\s|$)/i.test(t)) return true;
   if (/\b(list|show|read|open|run|execute|delete|remove|create|write|print|count|find|search)\b[^.?!]{0,60}\b(files?|folders?|director(y|ies)|commands?|terminal|shell|scripts?|repo|repository)\b/i.test(t)) return true;
   if (/(اعرض|أظهر|اظهر|اقرأ|افتح|شغّل|شغل|نفّذ|نفذ|احذف|أنشئ|انشئ|اكتب|اطبع|عدّ|ابحث)[^.؟!]{0,60}(ملف|ملفات|مجلد|المجلد|أمر|الأمر|طرفية|الطرفية|سكربت|المستودع)/.test(t)) return true;
