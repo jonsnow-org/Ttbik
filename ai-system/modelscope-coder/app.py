@@ -67,6 +67,10 @@ if _OVR.is_file():
 # 16,384: measured peak memory of the 35B IQ3_XXS file on the 16 GB tier is 13.8 GB at this context (ai-system/modelscope-coder/MODEL_OVERRIDES); 32k risks OOM.
 CTX = max(8192, int(os.environ.get("CODER_CTX", "16384")))
 THREADS = int(os.environ.get("CODER_THREADS", "0")) or (os.cpu_count() or 2)
+# llama-server looks at a cancelled / disconnected request only BETWEEN micro-batches. The default (512 tokens) at the 9B's 4.7 tokens/s on this Studio is ~109 s per micro-batch: after a warm-up or an abandoned
+# job was cancelled the server stayed busy that long, so the NEXT request (and the slot restore, 60 s timeout, tried twice) waited 120-480 s (live 2026-12-02: slotbefore 120 s, "slot restore failed:
+# TimeoutError" in the Studio log). Measured locally, same build/model/2 cores: -ub 512 30.3 tok/s, -ub 128 30.0 (-0.8%), -ub 64 29.3 (-3%). 64 => a cancel is honoured within ~14 s. CODER_UBATCH overrides.
+UBATCH = max(16, int(os.environ.get("CODER_UBATCH", "64") or 64))
 PREFIX = os.environ.get("CODER_API_PREFIX", "")
 LLAMA_PORT = int(os.environ.get("CODER_LLAMA_PORT", "8081"))
 JOB_TTL = 6 * 3600
@@ -315,7 +319,7 @@ def _start_server(model: Path, bindir: Path) -> None:
     env = dict(os.environ, LD_LIBRARY_PATH=f"{bindir}:{os.environ.get('LD_LIBRARY_PATH', '')}")
     cache_ram, ckpts = _cache_budget(model)
     STATE.update(cache_ram_mb=int(cache_ram) if cache_ram.isdigit() else cache_ram, ctx_checkpoints=int(ckpts) if ckpts.isdigit() else ckpts)
-    cmd = [str(bindir / "llama-server"), "-m", str(model), "-c", str(CTX), "-t", str(THREADS), "-np", "1", "-n", "-1",
+    cmd = [str(bindir / "llama-server"), "-m", str(model), "-c", str(CTX), "-t", str(THREADS), "-np", "1", "-n", "-1", "-ub", str(UBATCH),
            "--jinja", *_template_args(), "--alias", "nova-ai", "--cache-ram", cache_ram, "--slot-save-path", str(SLOT_DIR), "--ctx-checkpoints", ckpts, "--host", "127.0.0.1", "--port", str(LLAMA_PORT)]
     # Opt-in experiment, OFF unless CODER_SPEC is set (e.g. "--spec-type ngram-simple"): speculative decoding from the prompt's own n-grams, no draft model, no extra RAM.
     # If the server then fails to come up, the supervisor starts it again without these flags (_SPEC["bad"]), so the experiment can never take a Studio down.
@@ -541,14 +545,41 @@ def _conv_key(msgs) -> str:
     return hashlib.sha1((sysm[:3000] + "\n" + usr[:3000]).encode("utf-8", "ignore")).hexdigest()[:20]
 
 
+_SLOT_TIMEOUT = {"t": 0.0}
+
+
+def _slot_wait_idle(max_s: float = 45.0) -> bool:
+    """llama-server runs a slot save / restore only when the slot is idle; a request that was cancelled a moment ago may still be finishing its micro-batch. Waiting here (cheap polling)
+    instead of inside the 60 s POST keeps the wait visible and bounded. True = idle."""
+    import urllib.request
+    t0 = time.time()
+    while time.time() - t0 < max_s:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{LLAMA_PORT}/slots", timeout=5) as r:
+                slots = json.loads(r.read() or b"[]")
+            if not any(isinstance(x, dict) and x.get("is_processing") for x in (slots if isinstance(slots, list) else [])):
+                return True
+        except Exception:
+            return True                                     # cannot tell: let the call itself decide
+        time.sleep(1.0)
+    return False
+
+
 def _slot_call(action: str, filename: str) -> bool:
     import urllib.request
+    t0 = time.time()
+    if action == "restore" and not _slot_wait_idle():
+        _log("slot restore skipped: the server is still busy after", f"{time.time() - t0:.0f}s")
+        _SLOT_TIMEOUT["t"] = time.time()
+        return False
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{LLAMA_PORT}/slots/0?action={action}", data=json.dumps({"filename": filename}).encode(), headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=45) as r:
             return r.status == 200
     except Exception as exc:
-        _log("slot", action, "failed:", type(exc).__name__, str(exc)[:100])
+        _log("slot", action, "failed:", type(exc).__name__, str(exc)[:100], f"after {time.time() - t0:.0f}s")
+        if isinstance(exc, TimeoutError) or "timed out" in str(exc):
+            _SLOT_TIMEOUT["t"] = time.time()
         return False
 
 
@@ -590,6 +621,8 @@ def _slot_before(job: dict) -> None:
         _log("slot restored", conv)
         return
     if _LAST["conv"] and _LAST.get("start") == start:
+        return
+    if time.time() - _SLOT_TIMEOUT["t"] < 2:                # the server did not answer the first restore: a second one would only double the wait
         return
     if start and _start_file(start).is_file() and _slot_call("restore", _start_file(start).name):       # a conversation never seen here: it still begins with the shared start
         job["slot_restored"] = "start"

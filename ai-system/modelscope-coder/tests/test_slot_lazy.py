@@ -86,5 +86,31 @@ class Lazy(unittest.TestCase):
         self.assertEqual(len(self.saves()), 1)
 
 
+class Busy(unittest.TestCase):
+    def test_wait_idle_polls_until_the_slot_is_free(self):
+        import http.server, threading, json as _j
+        seq = [True, True, False]
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                busy = seq.pop(0) if seq else False
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+                self.wfile.write(_j.dumps([{"id": 0, "is_processing": busy}]).encode())
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        port = app.LLAMA_PORT
+        app.LLAMA_PORT = srv.server_address[1]
+        try:
+            self.assertTrue(app._slot_wait_idle(10))
+            self.assertEqual(seq, [])
+        finally:
+            app.LLAMA_PORT = port
+            srv.shutdown()
+
+    def test_ubatch_is_small_enough_to_honour_a_cancel_quickly(self):
+        self.assertLessEqual(app.UBATCH, 128)
+
+
 if __name__ == "__main__":
     unittest.main()
