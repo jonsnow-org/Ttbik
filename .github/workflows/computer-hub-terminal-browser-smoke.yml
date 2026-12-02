@@ -1,15 +1,8 @@
 name: Live terminal and Chromium smoke for computer hub
 
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows:
-      - "Deploy the dedicated computer and full developer toolchain to the reserved 16 GB ModelScope Studio"
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    types:
-      - completed
-
 permissions:
   contents: read
 

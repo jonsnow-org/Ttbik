@@ -3,16 +3,9 @@ name: Live model-owned computer smoke tests
 # Exercise the existing running ModelScope Studios before merge. This checks the
 # real per-model Bash/files/jobs route (not a mock); the deployment workflows
 # run the additional graphical/X11 test after they deploy the new desktop code.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
-  push:
-    branches:
-      - fix/graphical-desktop-xauthority-local-tmp
-    paths:
-      - scripts/ops/modelscope_computer_smoke.py
-      - ai-system/modelscope-media/computer_box.py
-      - ai-system/modelscope-media/desktop_computer.py
-      - .github/workflows/modelscope-computer-live-smoke.yml
-
+  workflow_dispatch:
 permissions:
   contents: read
 

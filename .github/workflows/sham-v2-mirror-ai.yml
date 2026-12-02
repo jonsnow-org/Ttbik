@@ -5,21 +5,9 @@ name: "Sham v2 mirror to the international site (model + T-LDM head, cn -> ai)"
 # Only changed files are copied, nothing is deleted, tokens are never printed. After a successful copy the international Studio redeploys
 # (deploy-modelscope-sham-v2-ai.yml follows this workflow).
 
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
   workflow_dispatch: {}
-  schedule:
-    - cron: "17 */2 * * *"            # a head the cn trainer published reaches the served copy within ~2 h
-  workflow_run:
-    workflows:
-      - "Sham v2 signed runtime code sync"
-      - "Sham v2 media weights (ready picture model + Arabic voice into Sham's own model repo)"
-      - "Sham v2 runtime wheels (mirror llama-cpp-python into Sham's own model repo)"
-      - "Sham v2 motion tokenizer (train on real clips, publish next to the checkpoint)"
-      - "Sham v2 motion rows (train Sham's own motion tokens on real clips, publish next to the checkpoint)"
-    types: [completed]
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-
 concurrency:
   group: sham-v2-mirror-ai
   cancel-in-progress: false

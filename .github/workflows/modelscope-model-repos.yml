@@ -1,10 +1,7 @@
 name: ModelScope model repos inventory (read-only)
 # Lists the account's ModelScope MODEL repos with sizes and weight file names (no contents, no token).
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
-  pull_request:
-    paths:
-      - "scripts/ops/model_repo_inventory.py"
-      - ".github/workflows/modelscope-model-repos.yml"
   workflow_dispatch:
 permissions:
   contents: read

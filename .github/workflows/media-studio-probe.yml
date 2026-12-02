@@ -5,6 +5,7 @@ name: Nova Media Studio Smoke Test
 # It runs AFTER the deploy workflow of the Nova media Studio has finished (workflow_run), never on the same push: a probe that races the deploy hits the
 # previous container (the failed runs 40611229256 / 40613962929: "no 'video' API: still OLD code" while the Studio was being rebuilt). It still WAITS until
 # the Studio reports phase=ready and the AnimateDiff video engine, then checks the CONTENT of each result.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
   workflow_dispatch:
     inputs:
@@ -16,13 +17,6 @@ on:
         description: "image seed"
         required: false
         default: "17"
-  workflow_run:
-    workflows:
-      - "Deploy the Nova media Studio (image, Arabic speech, real AnimateDiff-Lightning video on a free CPU Studio)"
-    types: [completed]
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-
 permissions:
   contents: read
 

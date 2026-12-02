@@ -2,14 +2,9 @@ name: Live verify the dedicated 16 GB computer Studio
 
 # Read-only app inspection plus an isolated smoke session. This can verify the
 # current deployment independently of the deployment workflow's long poll.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    paths:
-      - "scripts/ops/modelscope_computer_hub_preflight.py"
-      - ".github/workflows/computer-hub-live-verify.yml"
-
+  workflow_dispatch:
 permissions:
   contents: read
 
