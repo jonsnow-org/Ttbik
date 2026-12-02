@@ -16,6 +16,47 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "nice-cari-heart-htg788-ai-cardiac-risk-2026-12-02",
+  "title": "NICE backs AI heart-risk analysis for eligible cardiac CT patients in England",
+  "date": "2 December 2026",
+  "contextDateLabel": "Decision date: NICE published guidance HTG788 on 2 December 2026; the guidance page does not state an exact publication time. Coverage publication: ITV on 2 December at 00:01 GMT (03:01 Istanbul), and The Guardian on 2 December at 07:00 CET (09:00 Istanbul). Sham AI publication date: 2 December 2026.",
+  "dek": "NICE supports routine NHS-funded use of CaRi-Heart for a defined group of adults whose coronary CT angiogram shows no obstructive disease. Use when obstructive disease is present is conditional on three years of evidence generation; the recommendation does not itself prove fewer heart attacks.",
+  "category": "Health & Science",
+  "body": [
+    "The UK's National Institute for Health and Care Excellence (NICE) published guidance HTG788 on 2 December 2026 for CaRi-Heart, an AI tool that analyses CT coronary angiography (CTCA) images. It supports routine NHS-funded use for adults aged 30 to 80 with suspected coronary artery disease when the scan shows no obstructive narrowing, defined as stenosis below 50%. The guidance updates the earlier HTG663 assessment, which had limited use to research.",
+    "When the scan shows obstructive disease — narrowing of 50% or more — the recommendation is not unconditional routine adoption. NICE permits use during a conditional three-year evidence-generation period, with NHS funding, additional data collection and later review. In both groups, appropriate regulatory approval and compliance with NHS England's Digital Technology Assessment Criteria are required. Publication of the guidance does not mean the service is immediately available at every hospital.",
+    "The software analyses an existing scan, focusing on inflammatory changes in the fat surrounding coronary arteries, and produces information to help clinicians assess risk. It is an addition to standard CTCA reporting and clinical assessment of risk factors, not a replacement for either. The company and research sources describe it as using the scan already taken rather than requiring a separate scan.",
+    "NICE includes an important limitation: there is no direct evidence that management guided by CaRi-Heart improves cardiovascular outcomes. A low result must not be used to stop or reduce preventive treatment that is otherwise indicated. University of Oxford modelling cited in coverage estimates fewer events per 5,000 analysed scans, but those figures are projections from a model, not proven clinical outcomes.",
+    "The decision therefore opens a defined route for routine use in one eligible group while keeping another group within a three-year evidence programme. It does not mean AI diagnoses heart disease on its own or guarantees that heart attacks will be prevented; image interpretation and treatment decisions remain part of ordinary clinical care."
+  ],
+  "sources": [
+    {
+      "href": "https://www.nice.org.uk/guidance/htg788",
+      "label": "NICE — HTG788 guidance on CaRi-Heart, published 2 December 2026"
+    },
+    {
+      "href": "https://www.nice.org.uk/guidance/htg788/chapter/1-Recommendations",
+      "label": "NICE — recommendations, clinical scope and conditions"
+    },
+    {
+      "href": "https://www.bhf.org.uk/what-we-do/news-from-the-bhf/news-archive/2026/december/ai-technology-that-predicts-heart-attacks-approved-for-nhs-use",
+      "label": "British Heart Foundation — research background and NHS pilot context"
+    },
+    {
+      "href": "https://www.theguardian.com/society/2026/dec/02/nhs-patients-england-ai-test-predict-heart-attack-risk",
+      "label": "The Guardian — coverage, 2 December 2026, 07:00 CET"
+    },
+    {
+      "href": "https://www.itv.com/news/2026-12-01/nhs-approves-ai-tool-that-predicts-heart-attacks-a-decade-in-advance",
+      "label": "ITV News — coverage, 2 December 2026, 00:01 GMT"
+    },
+    {
+      "href": "https://casrai.org/news/nice-recommends-cari-heart-ai-nhs-coronary-inflammation-2026",
+      "label": "CASRAI — HTG788 scope, use conditions and evidence pathway, 2 December 2026"
+    }
+  ]
+},
+{
   "slug": "uae-quad-sudan-withdrawal-2026-12-02",
   "title": "UAE withdraws immediately from Quad group on Sudan",
   "date": "2 December 2026",
