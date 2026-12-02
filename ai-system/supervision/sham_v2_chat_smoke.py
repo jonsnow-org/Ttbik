@@ -18,6 +18,18 @@ DEFAULT_V2_MODEL = "Jonjithup/sham-v2"
 BASE = (os.environ.get("SHAM_V2_URL") or DEFAULT_V2_URL).strip().rstrip("/")
 TOKEN = (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or os.environ.get("MODELSCOPE_AI_TOKEN") or "").strip()
 EXPECTED_MODEL = (os.environ.get("SHAM_V2_EXPECTED_MODEL") or DEFAULT_V2_MODEL).strip() or DEFAULT_V2_MODEL
+def _http_error_text(exc: HTTPError) -> str:
+    """Status and a short body for diagnosis. Never include tokens or Authorization values."""
+    raw = ""
+    try:
+        raw = exc.read().decode("utf-8", errors="replace")[:200]
+    except Exception:
+        raw = ""
+    raw = re.sub(r"(?i)bearer\s+\S+", "Bearer ***", raw)
+    raw = re.sub(r"(?i)(authorization|api[_-]?key|token)\s*[:=]\s*\S+", r"\1=***", raw)
+    return f"HTTP {exc.code} {exc.reason}" + (f": {raw}" if raw else "")
+
+
 def request_json(url: str, method: str = "GET", payload: dict | None = None, timeout: int = 45):
     headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
     data = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8") if payload is not None else None
@@ -33,7 +45,8 @@ def request_json(url: str, method: str = "GET", payload: dict | None = None, tim
             # or gateway is coming back. A live run showed exactly that: two checks passed, then 500 and three 404s while the
             # Studio restarted -- reported as "the model failed" though nothing was wrong with the model. Still bounded.
             if exc.code not in (404, 429, 500, 502, 503, 504) or attempt == len(waits):
-                raise
+                path = url.split("?", 1)[0]
+                raise RuntimeError(f"{path}: {_http_error_text(exc)}") from exc
             time.sleep(waits[attempt])
 
 
@@ -58,8 +71,32 @@ class StudioBusy(RuntimeError):
     every check fail at once and the run looked like a broken model. That is a wait, not a failure."""
 
 
+# generate_tldm Interface inputs, in order (app.py). Named POST to /call/v2/generate_tldm fails on
+# modelscope.ai (Nova live 2026-11-29 HTTP 500; Sham Pro deploy 46864728392 HTTP 401).
+def tldm_data(payload: dict) -> list:
+    def s(key: str, default: str = "") -> str:
+        v = payload.get(key, default)
+        return "" if v is None else str(v)
+    def n(key: str, default: float) -> float:
+        v = payload.get(key, default)
+        try:
+            return float(v) if v is not None and v != "" else float(default)
+        except (TypeError, ValueError):
+            return float(default)
+    return [
+        s("messages_json"), s("session"), n("max_new_tokens", 512), n("tldm_flag", 1),
+        s("confirm_cmd"), n("confirm_ok", 0), s("deny_list"), n("owner", 0),
+        s("resume_tool_name"), s("resume_tool_arguments_json"), s("resume_tool_result"),
+        n("resume_tool_error", 0), s("resume_tool_request_id"),
+    ]
+
+
 def call(api: str, payload: dict, timeout: int = 180):
-    submitted = request_json(f"{BASE}/gradio_api/call/v2/{api}", "POST", payload, timeout=40)
+    # generate_tldm: positional list on the plain endpoint. Other APIs keep the named /v2/ route.
+    if api == "generate_tldm":
+        submitted = request_json(f"{BASE}/gradio_api/call/generate_tldm", "POST", {"data": tldm_data(payload)}, timeout=40)
+    else:
+        submitted = request_json(f"{BASE}/gradio_api/call/v2/{api}", "POST", payload, timeout=40)
     event_id = submitted.get("event_id")
     if not event_id:
         raise RuntimeError(f"{api}: no event_id returned")

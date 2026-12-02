@@ -27,6 +27,35 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         self.assertIn('context >= 4096', source)
         self.assertIn("before the 300s deadline", source)
 
+    def test_generate_tldm_is_posted_positionally_to_the_plain_endpoint(self):
+        source = SMOKE.read_text(encoding="utf-8")
+        self.assertIn('if api == "generate_tldm":', source)
+        self.assertIn('f"{BASE}/gradio_api/call/generate_tldm"', source)
+        self.assertIn('{"data": tldm_data(payload)}', source)
+        self.assertNotRegex(
+            source,
+            r'call/v2/\{api\}".*generate_tldm|generate_tldm.*"call/v2',
+        )
+        # 13 Interface inputs, same order as app.py
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sham_v2_chat_smoke", SMOKE)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        data = m.tldm_data({
+            "messages_json": "[]", "session": "s", "max_new_tokens": 256, "tldm_flag": 1,
+            "confirm_cmd": "", "confirm_ok": 0, "deny_list": "", "owner": 0,
+            "resume_tool_name": "web_search", "resume_tool_arguments_json": "{}",
+            "resume_tool_result": "ok", "resume_tool_error": 0, "resume_tool_request_id": "req-1",
+        })
+        self.assertEqual(len(data), 13)
+        self.assertEqual(data[0], "[]")
+        self.assertEqual(data[1], "s")
+        self.assertEqual(data[2], 256)
+        self.assertEqual(data[8], "web_search")
+        self.assertEqual(data[12], "req-1")
+        app = (ROOT / "ai-system" / "modelscope-sham" / "app.py").read_text(encoding="utf-8")
+        self.assertIn('api_name="generate_tldm"', app)
+
     def test_official_deploy_smoke_uses_the_international_studio(self):
         source = SMOKE.read_text(encoding="utf-8")
         self.assertIn("https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", source)

@@ -10,6 +10,7 @@ import { orderV2, tracked } from "@/lib/shamPool";
 import { isRetryableStreamError } from "@/lib/shamLiveReply";
 // Calls Sham, the owner's own model hosted on a ModelScope Studio (ai-system/modelscope-sham/app.py), with the Gradio call protocol: (a chat here is answered by the model itself)
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
+// Exception: generate_tldm is posted positionally to /gradio_api/call/generate_tldm (not the named /v2/ route).
 // The Studio is private: every call carries the account token (never logged). No token -> null.
 // Sham Pro is SERVED on the international site (modelscope.ai / Jonjithup). The cn Studio is for training
 // and necessity only (owner 2026-12-02): it is never chosen silently. v1 stays on cn.
@@ -58,6 +59,24 @@ export function shamTldmSessionId(chatId?: number | string | null): string {
   if (fromCtx && fromCtx.trim()) return fromCtx.trim();
   if (chatId !== undefined && chatId !== null && String(chatId).trim()) return `tldm-sham_v2-${chatId}`;
   return "default";
+}
+
+/** Positional arguments of Sham Pro generate_tldm (app.py Interface inputs, in order). */
+export function shamTldmData(p: Record<string, unknown>): unknown[] {
+  const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
+  const num = (v: unknown, d: number) => (Number.isFinite(Number(v)) && v !== "" && v !== undefined && v !== null ? Number(v) : d);
+  return [str(p.messages_json), str(p.session), num(p.max_new_tokens, 512), num(p.tldm_flag, 1),
+          str(p.confirm_cmd), num(p.confirm_ok, 0), str(p.deny_list), num(p.owner, 0),
+          str(p.resume_tool_name), str(p.resume_tool_arguments_json), str(p.resume_tool_result),
+          num(p.resume_tool_error, 0), str(p.resume_tool_request_id)];
+}
+
+/** Submit URL and body. Named POST to /call/v2/generate_tldm fails on modelscope.ai (Nova live 2026-11-29 HTTP 500; Sham Pro deploy 46864728392 HTTP 401). Other APIs keep /v2/. Sham 1 is unchanged. */
+export function shamGradioSubmit(base: string, api: string, payload: Record<string, unknown>): { url: string; body: string } {
+  if (api === "generate_tldm") {
+    return { url: `${base}/gradio_api/call/generate_tldm`, body: JSON.stringify({ data: shamTldmData(payload) }) };
+  }
+  return { url: `${base}/gradio_api/call/v2/${api}`, body: JSON.stringify(payload) };
 }
 
 /** Applies the settings to one call: the answer budget scales with accuracy, and the sampling / thought header goes at the start of the prompt (src/lib/shamModes.ts). */
@@ -235,7 +254,8 @@ async function shamCallAt(base: string, api: string, payload: Record<string, unk
   const headers = shamHeaders(base);
   const deadline = Date.now() + timeoutMs;                      // submit + result share one limit
   try {
-    const sub = await fetch(`${base}/gradio_api/call/v2/${api}`, { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
+    const submit = shamGradioSubmit(base, api, payload);
+    const sub = await fetch(submit.url, { method: "POST", headers, body: submit.body, signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
     if (!sub.ok) { note(base, api, `HTTP ${sub.status} on submit`); return null; }
     const { event_id } = (await sub.json()) as { event_id?: string };
     if (!event_id) { note(base, api, "no event id"); return null; }
@@ -771,7 +791,8 @@ async function shamCallOnceAt(base: string, api: string, payload: Record<string,
   const headers = shamHeaders(base);
   const deadline = Date.now() + timeoutMs;
   try {
-    const sub = await fetch(`${base}/gradio_api/call/v2/${api}`, { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
+    const submit = shamGradioSubmit(base, api, payload);
+    const sub = await fetch(submit.url, { method: "POST", headers, body: submit.body, signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
     if (!sub.ok) { note(base, api, `HTTP ${sub.status} on submit`); return { reply: null, failure: "http" }; }
     const { event_id } = (await sub.json()) as { event_id?: string };
     if (!event_id) { note(base, api, "no event id"); return { reply: null, failure: "http" }; }

@@ -2,6 +2,23 @@ import { setTldmEnabled, tldmAllowedFor, tldmEnabled, tldmOpenToAll } from "@/li
 import { shamConfirmText } from "@/lib/shamExec";
 import { shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, tldmHeadOnlyText, shamModeCtx, shamTldmCtx, shamTldmOn, shamTldmSessionId, shamVariant } from "@/lib/shamStudio";
 
+/** Gradio submit: named /call/v2/<api> or the plain /call/generate_tldm (no extra path segment). */
+function submitApi(u: string): string | null {
+  const s = String(u).split("?")[0];
+  const v2 = s.split("/call/v2/")[1];
+  if (v2) return v2.split("/")[0] || null;
+  const m = s.match(/\/gradio_api\/call\/([A-Za-z0-9_]+)$/);
+  return m ? m[1] : null;
+}
+
+function tldmFields(p: any) {
+  if (Array.isArray(p?.data)) {
+    const d = p.data;
+    return { session: d[1], confirm_cmd: d[4], confirm_ok: d[5], deny_list: d[6], owner: d[7], resume_tool_request_id: d[12] };
+  }
+  return p;
+}
+
 function sseFetch(data: string) {
   const chunk = new TextEncoder().encode(data.endsWith("\n") ? data : data + "\n");
   let sent = false;
@@ -43,13 +60,24 @@ describe("Sham 2 T-LDM owner path", () => {
     expect(shamVariant.run("v2", () => shamModeCtx.run({} as never, () => shamTldmOn()))).toBe(false);
   });
 
+  it("posts generate_tldm positionally to the plain endpoint, never the named /v2/ route", async () => {
+    const { shamTldmData, shamGradioSubmit, DEFAULT_V2_URL } = await import("@/lib/shamStudio");
+    const data = shamTldmData({ messages_json: "[]", session: "s", owner: 1, resume_tool_request_id: "r" });
+    expect(data).toEqual(["[]", "s", 512, 1, "", 0, "", 1, "", "", "", 0, "r"]);
+    const sub = shamGradioSubmit(DEFAULT_V2_URL, "generate_tldm", { messages_json: "[]", session: "s" });
+    expect(sub.url).toBe(`${DEFAULT_V2_URL}/gradio_api/call/generate_tldm`);
+    expect(JSON.parse(sub.body).data).toHaveLength(13);
+    const chat = shamGradioSubmit(DEFAULT_V2_URL, "generate_chat", { messages_json: "[]" });
+    expect(chat.url).toBe(`${DEFAULT_V2_URL}/gradio_api/call/v2/generate_chat`);
+  });
+
   it("calls generate_tldm for Sham 2 and never Sham 1 when the switch is on", async () => {
     process.env.MODELSCOPE_API_TOKEN = "t";
     const urls: string[] = [];
     const real = global.fetch;
     global.fetch = (async (input: any, init?: any) => {
       urls.push(String(input));
-      if (String(input).includes("/call/v2/")) {
+      if (submitApi(String(input))) {
         return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
       }
       return sseFetch('data: [{"type":"error","text":"مسار T-LDM لشام 2 غير جاهز: لم يُعثر على رأس التدريب. لم يُستخدم شام 1.","fallback":"none"}]\n');
@@ -73,8 +101,8 @@ describe("Sham 2 T-LDM owner path", () => {
     global.fetch = (async (input: any, init?: any) => {
       urls.push(String(input));
       if (init?.body) payloads.push(JSON.parse(String(init.body)));
-      if (String(input).includes("/call/v2/")) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
-      const body = payloads.some((p) => p.resume_tool_request_id === "req-9")
+      if (submitApi(String(input))) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
+      const body = payloads.some((p) => p.data?.[12] === "req-9" || p.resume_tool_request_id === "req-9")
         ? 'data: [{"type":"text","text":"تم البحث والتلخيص","tldm":true}]\n'
         : 'data: [{"type":"tool_request","tool_name":"web_search","tool_arguments":{"query":"test"},"tool_request_id":"req-9","tldm":true}]\n';
       return sseFetch(body);
@@ -88,8 +116,12 @@ describe("Sham 2 T-LDM owner path", () => {
         resumeTool: { requestId: "req-9", name: "web_search", arguments: { query: "test" }, result: "result: test page", routeBase: first?.tldmBase },
       }));
       expect(second).toMatchObject({ type: "text", text: "تم البحث والتلخيص" });
-      expect(payloads[1]).toMatchObject({ resume_tool_name: "web_search", resume_tool_request_id: "req-9", resume_tool_arguments_json: JSON.stringify({ query: "test" }), resume_tool_result: "result: test page" });
-      const resultUrls = urls.filter((u) => !u.includes("/call/v2/"));
+      expect(payloads[1]).toMatchObject({ data: expect.arrayContaining([]) });
+      expect(payloads[1].data[8]).toBe("web_search");
+      expect(payloads[1].data[12]).toBe("req-9");
+      expect(payloads[1].data[9]).toBe(JSON.stringify({ query: "test" }));
+      expect(payloads[1].data[10]).toBe("result: test page");
+      const resultUrls = urls.filter((u) => /\/call\/generate_tldm\//.test(u));
       expect(resultUrls).toHaveLength(2);
       expect(resultUrls[0].split("/gradio_api/")[0]).toBe(resultUrls[1].split("/gradio_api/")[0]);
     } finally {
@@ -120,7 +152,8 @@ describe("Sham 2 T-LDM owner path", () => {
     global.fetch = (async (input: any) => {
       const u = String(input);
       urls.push(u);
-      if (u.includes("/call/v2/")) { lastApi = u.split("/call/v2/")[1]; return { ok: true, json: async () => ({ event_id: "e1" }) } as any; }
+      const api = submitApi(u);
+      if (api) { lastApi = api; return { ok: true, json: async () => ({ event_id: "e1" }) } as any; }
       return sseFetch(lastApi === "generate_tldm"
         ? 'data: [{"type":"text","text":"تعذّر عليّ تحديد أمر مناسب لهذا الطلب.","tldm":true,"computer":"model_computer"}]\n'
         : 'data: [{"type":"text","text":"العاصمة الفرنسية هي باريس."}]\n');
@@ -128,7 +161,8 @@ describe("Sham 2 T-LDM owner path", () => {
     try {
       const reply = await shamVariant.run("v2", () => shamTldmCtx.run(true, () => shamGenerateChat([{ role: "user", content: "ما عاصمة فرنسا؟" }])));
       expect(reply).toMatchObject({ type: "text", text: "العاصمة الفرنسية هي باريس." });
-      expect(urls.some((u) => u.includes("/call/v2/generate_tldm"))).toBe(true);
+      expect(urls.some((u) => u.endsWith("/call/generate_tldm"))).toBe(true);
+      expect(urls.every((u) => !u.includes("/call/v2/generate_tldm"))).toBe(true);
       expect(urls.some((u) => u.includes("/call/v2/generate_chat"))).toBe(true);
       expect(urls.every((u) => u.includes("sham-v2"))).toBe(true);
     } finally {
@@ -143,7 +177,8 @@ describe("Sham 2 T-LDM owner path", () => {
     let lastApi = "";
     global.fetch = (async (input: any) => {
       const u = String(input);
-      if (u.includes("/call/v2/")) { lastApi = u.split("/call/v2/")[1]; return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any; }
+      const api = submitApi(u);
+      if (api) { lastApi = api; return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any; }
       return sseFetch(lastApi === "generate_tldm"
         ? 'data: [{"type":"text","text":"تعذّر عليّ تحديد أمر مناسب لهذا الطلب.","tldm":true}]\n'
         : 'event: generating\ndata: ["باريس"]\n\nevent: complete\ndata: ["باريس"]\n');
@@ -201,13 +236,13 @@ describe("Sham 2 T-LDM owner path", () => {
     const real = global.fetch;
     global.fetch = (async (input: any, init?: any) => {
       if (init?.body) payloads.push(JSON.parse(String(init.body)));
-      if (String(input).includes("/call/v2/")) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
+      if (submitApi(String(input))) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
       return sseFetch('data: [{"type":"text","text":"ok","tldm":true}]\n');
     }) as any;
     try {
       const { shamGenerateTldm, shamVariant } = await import("@/lib/shamStudio");
       await shamVariant.run("v2", () => shamGenerateTldm([{ role: "user", content: "مرحبًا" }], "tldm-sham_v2-1"));
-      expect(payloads.some((p) => String(p.deny_list || "").includes("rm -rf"))).toBe(true);
+      expect(payloads.some((p) => String(tldmFields(p).deny_list || "").includes("rm -rf"))).toBe(true);
     } finally {
       global.fetch = real;
       delete process.env.MODELSCOPE_API_TOKEN;
@@ -221,10 +256,10 @@ describe("Sham 2 T-LDM owner path", () => {
     const real = global.fetch;
     global.fetch = (async (input: any, init?: any) => {
       if (init?.body) payloads.push(JSON.parse(String(init.body)));
-      if (String(input).includes("/call/v2/")) {
+      if (submitApi(String(input))) {
         return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
       }
-      const body = payloads.some((p) => p.confirm_ok === 1)
+      const body = payloads.some((p) => tldmFields(p).confirm_ok === 1)
         ? 'data: [{"type":"text","text":"تم","tldm":true,"computer":"model_computer"}]\n'
         : 'data: [{"type":"confirm","text":"اسمح؟","command":"rm x","session":"tldm-sham_v2-7","tldm":true,"computer":"model_computer"}]\n';
       return sseFetch(body);
@@ -235,7 +270,7 @@ describe("Sham 2 T-LDM owner path", () => {
       expect(shamConfirmText({ function: { name: "tldm_confirm", arguments: JSON.stringify({ command: "rm x" }) } } as any)).toContain("حاسوب شام برو");
       const done = await shamVariant.run("v2", () => shamGenerateTldm([{ role: "user", content: "افعل" }], "tldm-sham_v2-7", 180000, { resume: { command: "rm x", approved: true } }));
       expect(done).toMatchObject({ type: "text", text: "تم" });
-      expect(payloads.some((p) => p.session === "tldm-sham_v2-7" && p.confirm_cmd === "rm x" && p.confirm_ok === 1)).toBe(true);
+      expect(payloads.some((p) => { const f = tldmFields(p); return f.session === "tldm-sham_v2-7" && f.confirm_cmd === "rm x" && f.confirm_ok === 1; })).toBe(true);
     } finally {
       global.fetch = real;
       delete process.env.MODELSCOPE_API_TOKEN;
@@ -250,13 +285,13 @@ describe("Sham 2 T-LDM owner path", () => {
     const real = global.fetch;
     global.fetch = (async (input: any, init?: any) => {
       if (init?.body) payloads.push(JSON.parse(String(init.body)));
-      if (String(input).includes("/call/v2/")) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
+      if (submitApi(String(input))) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
       return sseFetch('data: [{"type":"text","text":"ok","tldm":true}]\n');
     }) as any;
     try {
       const { shamGenerateTldm, shamVariant } = await import("@/lib/shamStudio");
       await shamVariant.run("v2", () => shamGenerateTldm([{ role: "user", content: "مرحبًا" }], "tldm-sham_v2-1", 180000, { owner: true }));
-      expect(payloads.some((p) => p.owner === 1 && !p.deny_list)).toBe(true);
+      expect(payloads.some((p) => { const f = tldmFields(p); return f.owner === 1 && !f.deny_list; })).toBe(true);
     } finally {
       global.fetch = real;
       delete process.env.MODELSCOPE_API_TOKEN;
