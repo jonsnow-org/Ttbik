@@ -19,12 +19,15 @@ export const DEFAULT_URL = "https://studio-novaai2026-sham-v1-server.api-inferen
 export const DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai";
 export const DEFAULT_V2_CN_URL = "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net";
 
-/** Token for one Studio. International (.modelscope.ai) uses Sham Pro's own token, never Nova's. cn uses the usual ModelScope token. */
+/** Token for one Studio. Local/custom hosts use a dedicated secret and never receive a ModelScope account token. */
 export function shamStudioToken(base: string): string {
   if (/\.modelscope\.ai(\/|$)/i.test(base)) {
     return (process.env.SHAM_V2_STUDIO_TOKEN || process.env.MODELSCOPE_AI_TOKEN || "").trim();
   }
-  return (process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
+  if (/\.modelscope\.net(\/|$)/i.test(base)) {
+    return (process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
+  }
+  return (process.env.SHAM_LOCAL_STUDIO_TOKEN || "").trim();
 }
 function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
   return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
@@ -115,7 +118,8 @@ export function shamBases(): string[] {
 }
 
 export function shamStudioEnabled(): boolean {
-  return Boolean(shamStudioToken(DEFAULT_V2_URL) || shamStudioToken(DEFAULT_V2_CN_URL) || (process.env.MODELSCOPE_API_TOKEN || "").trim());
+  return Boolean(shamStudioToken(DEFAULT_V2_URL) || shamStudioToken(DEFAULT_V2_CN_URL) ||
+    (process.env.SHAM_LOCAL_STUDIO_TOKEN || "").trim() || (process.env.MODELSCOPE_API_TOKEN || "").trim());
 }
 
 export function parseShamSse(body: string): string | null {
