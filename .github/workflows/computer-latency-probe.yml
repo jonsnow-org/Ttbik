@@ -2,19 +2,13 @@ name: Computer hub latency probe (read-only, throw-away session)
 
 # Times each kind of call on the live computer hub on its own, to tell a slow persistent mount from a wall-clock limit from throttling.
 # Publishes nothing. Manual, or on a push of the probe itself.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
   workflow_dispatch:
     inputs:
       studio:
         description: "hub Studio name under novaai2026"
         default: "nova-inference-server"
-  push:
-    branches:
-      - claude/computer-latency-probe
-    paths:
-      - "scripts/ops/computer_latency_probe.py"
-      - ".github/workflows/computer-latency-probe.yml"
-
 permissions:
   contents: read
 

@@ -1,13 +1,8 @@
 name: ModelScope Studios inventory (read-only)
 # Read-only inventory of every Studio on the account, including Studios not declared in this repository.
 # It never deploys, restarts, changes secrets, or reads user conversations.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
-  push:
-    branches: [claude/free-services-marketplace-h6rwk2]
-    paths:
-      - "scripts/ops/studio_inventory.py"
-      - "scripts/ops/test_studio_inventory.py"
-      - ".github/workflows/modelscope-inventory.yml"
   workflow_dispatch:
 permissions:
   contents: read

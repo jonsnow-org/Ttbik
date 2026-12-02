@@ -3,21 +3,9 @@ name: "Computer hub benchmark (read-mostly: times common operations in a throwaw
 # Times the operations models use most on the live 16 GB computer hub (Bash round trip, file write/read, repo clone, search, patch, tools).
 # It runs on a pull request that changes the computer (= BEFORE, against the hub that is live now) and after every hub deploy (= AFTER).
 # Only a fresh ci-bench session is touched; no model or media weight is read or changed. Nothing secret is printed.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
-  pull_request:
-    paths:
-      - ai-system/modelscope-media/computer_box.py
-      - scripts/ops/modelscope_computer_smoke.py
-      - .github/workflows/computer-hub-bench.yml
-  workflow_run:
-    workflows:
-      - "Deploy the dedicated computer and full developer toolchain to the reserved 16 GB ModelScope Studio"
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    types:
-      - completed
   workflow_dispatch: {}
-
 permissions:
   contents: read
 

@@ -2,6 +2,7 @@ name: Sham Pro live repeat probe (read-only)
 
 # The bot's real Sham Pro round (shamAgentRun) against the live sham-v2-server Studio, as the owner (T-LDM) and as a user:
 # different questions must get different, non-empty replies. Read-only: writes are refused inside the probe.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
   workflow_dispatch:
     inputs:
@@ -13,11 +14,6 @@ on:
         description: "owner,user | owner | user"
         required: false
         default: "owner,user"
-  pull_request:
-    paths:
-      - scripts/sham-pro/live-repeat.ts
-      - .github/workflows/sham-pro-live-repeat.yml
-
 concurrency:
   group: sham-pro-live-repeat
   cancel-in-progress: false

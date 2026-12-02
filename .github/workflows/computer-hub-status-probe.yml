@@ -1,13 +1,8 @@
 name: Inspect dedicated computer Studio status
 
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    paths:
-      - ".github/workflows/computer-hub-status-probe.yml"
-
 permissions:
   contents: read
 

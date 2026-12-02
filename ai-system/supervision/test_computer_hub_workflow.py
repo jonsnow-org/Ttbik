@@ -27,15 +27,26 @@ class ComputerHubWorkflowTests(unittest.TestCase):
         self.assertNotIn("Create the Studio if missing", source)
         self.assertNotIn('curl -sS -o create.json', source)
 
-    def test_real_browser_smoke_runs_after_a_successful_computer_deploy(self):
+    def test_real_browser_smoke_is_manual_only(self):
         source = (ROOT / ".github" / "workflows" / "computer-hub-terminal-browser-smoke.yml").read_text(encoding="utf-8")
-        self.assertIn("workflow_run:", source)
-        self.assertIn("workflow_dispatch:", source)
-        self.assertIn("workflow_run.head_sha || github.sha", source)
-        self.assertNotIn("  push:", source)
-        self.assertIn("Deploy the dedicated computer and full developer toolchain to the reserved 16 GB ModelScope Studio", source)
-        self.assertIn("github.event.workflow_run.conclusion == 'success'", source)
+        lines = []
+        seen_on = False
+        for line in source.splitlines():
+            if line.startswith("on:"):
+                seen_on = True
+                lines.append(line)
+                continue
+            if seen_on:
+                if line and not line.startswith((" ", "\t", "#")):
+                    break
+                lines.append(line)
+        on_block = "\n".join(lines)
+        self.assertIn("workflow_dispatch:", on_block)
+        self.assertNotIn("schedule:", on_block)
+        self.assertNotIn("workflow_run:", on_block)
+        self.assertNotIn("push:", on_block)
         self.assertIn("--browser", source)
+
 
 
 if __name__ == "__main__":

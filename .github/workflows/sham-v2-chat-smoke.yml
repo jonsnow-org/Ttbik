@@ -7,16 +7,9 @@ name: Sham v2 live capability smoke test
 # the probe succeeds and the official check returns to international automatically.
 # Also runs after the cn deploy, which is the necessity path during the ban.
 # Do not run this live smoke on push: push would probe the previous Studio version.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
 on:
   workflow_dispatch: {}
-  workflow_run:
-    workflows:
-      - "Deploy the Sham Pro Studio on the INTERNATIONAL site (modelscope.ai, Jonjithup): serving copy of Sham v2; the cn Studio keeps training and stays as it is"
-      - "Deploy the Sham v2 Studio (Sham on the body of a trained donor, own chat, own media tokens; a NEW Studio, the current Sham Studio is not touched)"
-    types: [completed]
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-
 permissions:
   contents: read
 

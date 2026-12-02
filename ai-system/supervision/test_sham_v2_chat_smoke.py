@@ -71,7 +71,6 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         self.assertIn("novaai2026/sham-v2", source)
         workflow = (ROOT / ".github" / "workflows" / "sham-v2-chat-smoke.yml").read_text(encoding="utf-8")
         self.assertIn("SHAM_V2_CN_FALLBACK", workflow)
-        self.assertIn("Deploy the Sham v2 Studio (Sham on the body of a trained donor", workflow)
         self.assertIn("MODELSCOPE_AI_TOKEN", workflow)
         self.assertIn("studio-novaai2026-sham-v2-server", source)
 
@@ -98,10 +97,50 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         self.assertIn("studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", workflow)
         self.assertIn("MODELSCOPE_AI_TOKEN", workflow)
         self.assertIn("Jonjithup/sham-v2", workflow)
-        self.assertIn("Deploy the Sham Pro Studio on the INTERNATIONAL site", workflow)
         cn = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2.yml").read_text(encoding="utf-8")
         self.assertIn("SHAM_V2_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net", cn)
         self.assertIn("SHAM_V2_EXPECTED_MODEL: novaai2026/sham-v2", cn)
+
+    def _on_block(self, relative):
+        source = (ROOT / relative).read_text(encoding="utf-8")
+        lines, seen = [], False
+        for line in source.splitlines():
+            if line.startswith("on:"):
+                seen = True
+                lines.append(line)
+                continue
+            if seen:
+                if line and not line.startswith((" ", "	", "#")):
+                    break
+                lines.append(line)
+        return "\n".join(lines)
+
+    def test_modelscope_probe_mirror_and_warm_workflows_are_manual_only(self):
+        # Both ModelScope accounts are blacklisted: these must not run on schedule, push, or workflow_run.
+        paths = [
+            ".github/workflows/keep-warm-chat-studios.yml",
+            ".github/workflows/sham-v2-mirror-ai.yml",
+            ".github/workflows/media-studio-probe.yml",
+            ".github/workflows/computer-hub-status-probe.yml",
+            ".github/workflows/computer-hub-tap-probe.yml",
+            ".github/workflows/computer-latency-probe.yml",
+            ".github/workflows/computer-hub-live-verify.yml",
+            ".github/workflows/modelscope-computer-live-smoke.yml",
+            ".github/workflows/computer-hub-bench.yml",
+            ".github/workflows/computer-hub-terminal-browser-smoke.yml",
+            ".github/workflows/sham-v2-chat-smoke.yml",
+            ".github/workflows/modelscope-inventory.yml",
+            ".github/workflows/modelscope-model-repos.yml",
+            ".github/workflows/sham-pro-live-repeat.yml",
+        ]
+        for rel in paths:
+            on_block = self._on_block(rel)
+            with self.subTest(rel):
+                self.assertIn("workflow_dispatch", on_block)
+                self.assertNotIn("schedule:", on_block)
+                self.assertNotIn("workflow_run:", on_block)
+                self.assertNotIn("push:", on_block)
+                self.assertNotIn("pull_request:", on_block)
 
     def test_deploy_enables_native_tool_calls_in_the_private_sham_v2_studio(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2.yml").read_text(encoding="utf-8")
