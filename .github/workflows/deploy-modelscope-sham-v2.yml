@@ -337,6 +337,7 @@ jobs:
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
           SMOKE_KINDS: image,audio          # NOT video here: a real clip (~3000 motion tokens on 2 CPUs) holds the Studio's single lock for an hour or more after the client gives up, and every chat / T-LDM call answers "busy" meanwhile (found 2026-11-30). Video: sham-v2-media-check.yml, on request.
           SHAM_V2_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net
+          SHAM_V2_EXPECTED_MODEL: novaai2026/sham-v2
         run: |
           set +e
           python ai-system/supervision/sham_v2_chat_smoke.py
