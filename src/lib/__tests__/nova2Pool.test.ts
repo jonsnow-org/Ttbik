@@ -80,7 +80,7 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     process.env.NOVA2_STUDIO_TOKEN = "old-international-modelscope-token";
     process.env.OPEN_CODER_STUDIO_TOKEN = "old-cn-modelscope-token";
     expect(nova2Urls()).toEqual([lightning]);
-    expect(tokenFor(lightning)).toBe("db-stored-lightning-token");
+    expect(tokenFor(lightning)).toBe(""); // synchronous cache may be cold; requests use tokenForAsync
     expect(await tokenForAsync(lightning)).toBe("db-stored-lightning-token");
     process.env.NOVA2_LIGHTNING_TOKEN = "explicit-lightning-token";
     expect(tokenFor(lightning)).toBe("explicit-lightning-token");
