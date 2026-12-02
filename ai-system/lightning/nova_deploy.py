@@ -154,24 +154,16 @@ def show_bootstrap_tail(studio) -> None:
 def main() -> int:
     token = (os.environ.get("NOVA_LIGHTNING_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
-    auth_token = os.environ.get("LIGHTNING_AUTH_TOKEN", "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
 
-    # Since the platform's auth transition, the existing Studios use the
-    # browser/CLI login token together with the account user ID. Prefer that
-    # documented session path when present; the legacy Programmatic Login key
-    # stored in older workflows is rejected by the current SDK as non-service.
-    if auth_token:
-        if not user_id:
-            say("LIGHTNING_USER_ID secret is missing for the saved Lightning login token.")
-            return 2
-        os.environ.pop("LIGHTNING_API_KEY", None)
-        say("Lightning authentication mode: saved CLI login token + user ID")
-    elif api_key:
-        say("Lightning authentication mode: API key")
-    else:
-        say("No Lightning credentials: configure LIGHTNING_AUTH_TOKEN + LIGHTNING_USER_ID or a valid LIGHTNING_API_KEY.")
+    # External SDK / GitHub Actions authentication uses the Programmatic Login
+    # pair from Lightning Global Settings -> Keys. The browser/CLI session token
+    # is not a substitute for this pair in a clean CI runner.
+    os.environ.pop("LIGHTNING_AUTH_TOKEN", None)
+    if not api_key or not user_id:
+        say("Lightning credentials are incomplete: configure LIGHTNING_API_KEY and LIGHTNING_USER_ID from Programmatic Login.")
         return 2
+    say("Lightning authentication mode: Programmatic Login API key + user ID")
 
     try:
         from lightning_sdk import Machine, Studio
