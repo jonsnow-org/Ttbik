@@ -522,7 +522,7 @@ class TorchHost:
             return []
         oth = donor_bpb(self._donor_dir(self._prepared_donor), pool, self.max_len, self.torch.bfloat16 if self.device_map or self.dtype == self.torch.bfloat16 else self.dtype, os.path.join(self.root, "cache"))
         own = self._losses(self.model, pool)
-        bpb = lambda loss, t: loss * max(1, min(self.max_len, len(self.tok(t)["input_ids"])) - 1) / (max(1, len(self.tok.decode(self.tok(t, truncation=True, max_length=self.max_len)["input_ids"]).encode())) * math.log(2))
+        bpb = lambda loss, t: loss * max(1, min(self.max_len, len(self.tok(t)["input_ids"])) - 1) / (max(1, len(self.tok.decode(self.tok(t, truncation=True, max_length=self.max_len)["input_ids"], skip_special_tokens=True).encode())) * math.log(2))
         idx = S.gap_windows([bpb(a, t) for a, t in zip(own, pool)], oth, self.gap_margin)
         self.log(f"gap windows: {len(idx)} of {len(pool)}")
         return [pool[i] for i in idx]
