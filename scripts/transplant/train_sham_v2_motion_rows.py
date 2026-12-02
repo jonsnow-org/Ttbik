@@ -175,22 +175,34 @@ def train_rows(model, seqs_tr, seqs_ho, rounds: int = 2, epochs: int = 30, lr: f
     return rows, rep
 
 
+def _retry(fn, tries=6, wait=20):
+    """ModelScope times out now and then (run 46889079802): retry with backoff instead of failing the whole run."""
+    for i in range(tries):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            if i == tries - 1:
+                raise
+            print(f"modelscope call failed ({type(e).__name__}); retry {i + 1}/{tries - 1}", flush=True)
+            time.sleep(wait * (i + 1))
+
+
 def fetch(dest: Path) -> Path:
     from modelscope import snapshot_download
     from modelscope.hub.api import HubApi
-    HubApi().login(os.environ["MODELSCOPE_TOKEN"])
-    p = snapshot_download(MODEL_REPO, cache_dir=str(dest),
-                          allow_patterns=["final_merged.pt", "sham_small_tokenizer.json", "*image_tokenizer*.pt", "motion_tokenizer.pt", "**/image_tokenizer*.pt"])
+    _retry(lambda: HubApi().login(os.environ["MODELSCOPE_TOKEN"]))
+    p = _retry(lambda: snapshot_download(MODEL_REPO, cache_dir=str(dest),
+                          allow_patterns=["final_merged.pt", "sham_small_tokenizer.json", "*image_tokenizer*.pt", "motion_tokenizer.pt", "**/image_tokenizer*.pt"]))
     return Path(p)
 
 
 def publish(folder: Path) -> None:
     from modelscope.hub.api import HubApi
     api = HubApi()
-    api.login(os.environ["MODELSCOPE_TOKEN"])
+    _retry(lambda: api.login(os.environ["MODELSCOPE_TOKEN"]))
     for name in ("motion_rows.pt", "motion_rows_progress.json"):
-        api.upload_file(path_or_fileobj=str(folder / name), path_in_repo=name, repo_id=MODEL_REPO, repo_type="model",
-                        commit_message=f"Sham Pro: trained motion rows ({name})")
+        _retry(lambda: api.upload_file(path_or_fileobj=str(folder / name), path_in_repo=name, repo_id=MODEL_REPO, repo_type="model",
+                        commit_message=f"Sham Pro: trained motion rows ({name})"))
         print(f"uploaded {name} -> {MODEL_REPO}", flush=True)
 
 
