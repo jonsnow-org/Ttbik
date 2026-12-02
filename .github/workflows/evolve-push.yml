@@ -55,11 +55,15 @@ jobs:
           cp $SRC/${M}_self_train.py $SRC/${M}_evolve.py /tmp/b/
           tar -C /tmp/b -czf /tmp/bundle.tgz .
           python - <<PY
-          import base64, json
+          import sys
+          sys.path.insert(0, "scripts/evolve")
+          from kernel_config import render_kernel
           cfg = {"model": "$M", "lineage": "$LIN", "seed": "$SEED", "donors": [d for d in "$DONORS".split(",") if d], "dry_run": "$DRY" != "0", "layer_stride": int("$STRIDE"),
                  "max_len": int("$MAXLEN"), "alphas": [$ALPHAS], "max_components": 6, "hours": 7.0, "max_cycles": 1}
           body = open("ai-system/kaggle-evolve/evolve_kernel.py", encoding="utf-8").read()
-          open("/tmp/k/evolve_kernel.py", "w", encoding="utf-8").write("CFG = " + json.dumps(cfg) + "\nBUNDLE = " + json.dumps(base64.b64encode(open("/tmp/bundle.tgz", "rb").read()).decode()) + "\n" + body)
+          bundle = open("/tmp/bundle.tgz", "rb").read()
+          script = render_kernel(cfg, bundle, body)
+          open("/tmp/k/evolve_kernel.py", "w", encoding="utf-8").write(script)
           PY
           # GPU only when the variable says so (the weekly Kaggle GPU quota is shared with other jobs; on 2026-12-02 it was used up): default is the CPU machine
           python - <<PY
