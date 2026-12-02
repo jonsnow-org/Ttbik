@@ -1,4 +1,6 @@
-# Nova 2 on T-LDM — Sham 2's technique on Nova 2's OWN body (Qwen3.6-35B-A3B), never Sham's and never Nova 1's.
+# Nova on T-LDM — Sham 2's technique with Nova's OWN head, never Sham's. Since 2026-11-29 Nova's body is Qwen3.5-9B Q4_K_M (the 35B-A3B was dropped: it did not fit 16 GB with the head).
+# The LIVE head is the one trained on the frozen MiniLM reader (workflows/tldm-nova-minilm-head.yml): body-independent, so it serves the 9B (and any later body) unchanged.
+# The 35B-donor recipe below is LEGACY (head repo nova2-tldm-head-35b-legacy; never over the live head).
 #
 # Same code path as Nova 1 (`training/train_sham2.py --cached`) and the same recipe, but a SEPARATE config, head file, work folder
 # and head repo (`nova2-tldm-head`). A Nova 2 cycle can never read, train or publish Nova 1's head, and the reverse.
@@ -8,7 +10,7 @@
 #          --out <nova2_heads.pt> --json <nova2_results.json>
 #   (the trainer Studio job does exactly this: SHAM_TRAINER_JOB=tldm SHAM_TRAINER_NAME=nova2-*)
 #
-# Reality note (owner reads Arabic; this is English for the code): Nova 2's body is a 35B MoE. `--cached` reads it once per text
+# Reality note (LEGACY 35B route): the donor was a 35B MoE. `--cached` reads it once per text
 # in bf16, which is the only way this fits a free CPU Studio; the head itself is small (d=256), exactly like Sham 2's. The body
 # stays frozen; only the head trains. `NOVA2_SEEDS`/`NOVA2_DTYPE` override seeds/dtype from the trainer env.
 latents: 16
