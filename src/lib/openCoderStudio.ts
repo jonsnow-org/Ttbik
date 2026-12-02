@@ -80,16 +80,16 @@ export const nova2TokenSet = (): boolean => Boolean(
   (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") ||
    process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim()
 );
-const isLightningStudio = (base: string): boolean => /(?:^|[./])lightning\\.ai(?:[/:?#]|$)/i.test(base);
+const isLightningStudio = (base: string): boolean => /(?:^|[./])lightning\.ai(?:[/:?#]|$)/i.test(base);
 /** Provider-specific credentials never cross hosts: ModelScope AI gets its own token, Lightning gets its own token, and the legacy CN pool gets the coder token. */
 export function tokenFor(base: string): string {
-  if (/\\.modelscope\\.ai(\\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();
+  if (/\\.modelscope\.ai(\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();
   if (isLightningStudio(base)) return (process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim();
   return coderToken();
 }
 /** Same as tokenFor, but waits for the correct provider secret on a cold server instance. */
 export async function tokenForAsync(base: string): Promise<string> {
-  if (/\\.modelscope\\.ai(\\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
+  if (/\\.modelscope\.ai(\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
   if (isLightningStudio(base)) return ((process.env.NOVA2_LIGHTNING_TOKEN || (await getSecret("AI_NOVA2_LIGHTNING_TOKEN")) || "") as string).trim();
   return coderToken();
 }
