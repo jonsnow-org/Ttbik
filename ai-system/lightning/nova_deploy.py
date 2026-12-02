@@ -156,18 +156,15 @@ def main() -> int:
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
 
-    # Lightning's current CI/cloud-agent instructions use the account's
-    # Programmatic Login credentials: LIGHTNING_API_KEY + LIGHTNING_USER_ID.
-    # Do not hard-code a lit_sa_ prefix requirement: it rejects the documented
-    # account keys before the SDK ever contacts Lightning. Never print either.
+    # Lightning's current CLI supports LIGHTNING_API_KEY alone as a Bearer
+    # credential; when LIGHTNING_USER_ID is available, the SDK can use the
+    # account's Programmatic Login pair. Do not impose undocumented key-prefix
+    # checks or make the optional user ID mandatory before contacting Lightning.
     if not api_key:
-        say("LIGHTNING_API_KEY secret is missing; configure the account's Programmatic Login API key.")
+        say("LIGHTNING_API_KEY secret is missing; configure a current Lightning API key.")
         return 2
-    if not user_id:
-        say("LIGHTNING_USER_ID secret is missing; Lightning's documented CI authentication requires the account user ID with its API key.")
-        return 2
-    # Do not allow a stale browser-session token to shadow the explicit CI
-    # Programmatic Login pair.
+    say("Lightning authentication mode: " + ("API key + user ID" if user_id else "API key Bearer token"))
+    # Do not allow a stale browser-session token to shadow the explicit API key.
     os.environ.pop("LIGHTNING_AUTH_TOKEN", None)
 
     try:
