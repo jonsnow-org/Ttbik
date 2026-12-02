@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Start and verify Nova on the owner's existing free CPU Lightning Studio."""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import shlex
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "ai-system" / "lightning"))
+
+from lightning_access import patch_whoami, teamspace, why  # noqa: E402
+
+STUDIO_NAME = os.environ.get("NOVA_LIGHTNING_STUDIO", "fantastic-bronze-a104f")
+TEAMSPACE_NAME = os.environ.get("SHAM_LIGHTNING_TEAMSPACE", "document-intelligence-upgrade-project")
+PORT = 7860
+REMOTE_ROOT = "$HOME/nova-lightning/Ttbik"
+REMOTE_TOKEN = "$HOME/.cache/nova-lightning-api-token"
+BRANCH = "recovery/lightning-cpu-nova"
+
+
+def say(message: str) -> None:
+    print(message, flush=True)
+
+
+def upload_transient_token(studio, token: str) -> None:
+    """Transfer the existing app bearer key through the SDK; remove the local tempfile immediately."""
+    fd, path = tempfile.mkstemp(prefix="nova-lightning-token-")
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(token)
+        studio.run("mkdir -p ~/.cache && chmod 700 ~/.cache")
+        studio.upload_file(path, remote_path=REMOTE_TOKEN, progress_bar=False)
+        studio.run(f"chmod 600 {REMOTE_TOKEN}")
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def remote_with_token(studio, token: str, command: str) -> str:
+    upload_transient_token(studio, token)
+    wrapper = (
+        "set -e; "
+        f"test -s {REMOTE_TOKEN}; "
+        f"export CODER_API_TOKEN=\"$(cat {REMOTE_TOKEN})\"; "
+        f"rm -f {REMOTE_TOKEN}; "
+        + command
+    )
+    return str(studio.run(wrapper))
+
+
+def prepare_repo(studio) -> None:
+    cmd = f"""set -e
+BASE="$HOME/nova-lightning"
+REPO="$BASE/Ttbik"
+mkdir -p "$BASE"
+if [ -e "$REPO" ] && [ ! -d "$REPO/.git" ]; then
+  echo "Refusing to reuse $REPO: it exists but is not a Git checkout"
+  exit 31
+fi
+if [ -d "$REPO/.git" ]; then
+  ORIGIN="$(git -C "$REPO" remote get-url origin)"
+  case "$ORIGIN" in
+    https://github.com/jonsnow-org/Ttbik.git|https://github.com/jonsnow-org/Ttbik) ;;
+    *) echo "Refusing unexpected repository origin"; exit 32 ;;
+  esac
+  git -C "$REPO" fetch --quiet --depth 1 origin {BRANCH}
+  git -C "$REPO" checkout --quiet -B {BRANCH} FETCH_HEAD
+  git -C "$REPO" reset --quiet --hard FETCH_HEAD
+else
+  git clone --quiet --depth 1 --branch {BRANCH} https://github.com/jonsnow-org/Ttbik.git "$REPO"
+fi
+echo "repo_ready"
+"""
+    say("تحضير نسخة الكود على القرص الدائم…")
+    say(str(studio.run(cmd)).strip())
+
+
+def check_other_processes(studio) -> None:
+    # We only inspect process labels; do not print full command lines or environment.
+    script = r'''python3 - <<'PY'
+import glob, os, sys
+blocked = ("media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run")
+found = []
+for path in glob.glob("/proc/[0-9]*/cmdline"):
+    try:
+        pid = int(path.split("/")[2])
+        raw = open(path, "rb").read().replace(b"\0", b" ").decode("utf-8", "ignore")
+        if any(marker in raw for marker in blocked):
+            found.append((pid, next(marker for marker in blocked if marker in raw)))
+    except Exception:
+        pass
+if found:
+    for pid, marker in found:
+        print(f"protected active process: pid={pid} kind={marker}")
+    sys.exit(45)
+print("no protected training/media process")
+PY'''
+    result = str(studio.run(script)).strip()
+    say(result)
+    if "protected active process" in result:
+        raise RuntimeError("A previous Sham training/media process is active in this Studio. It was left untouched; Nova was not started here.")
+
+
+def status(studio, token: str) -> dict:
+    result = remote_with_token(
+        studio,
+        token,
+        f"cd {REMOTE_ROOT} && python3 hosting/lightning-nova/status_probe.py || true",
+    )
+    try:
+        return json.loads(result.strip().splitlines()[-1])
+    except Exception:
+        return {"reachable": False, "error": (result or "empty status response")[-240:]}
+
+
+def start_bootstrap(studio, token: str) -> None:
+    cmd = f"""set -e
+BASE="$HOME/nova-lightning"
+REPO="$BASE/Ttbik"
+mkdir -p "$BASE"
+export NOVA_LIGHTNING_REQUIRE_AUTH=1
+export CODER_THREADS=4
+export CODER_CTX=32768
+nohup bash "$REPO/hosting/lightning-nova/start_nova.sh" >"$BASE/bootstrap.log" 2>&1 </dev/null &
+echo "Nova bootstrap started (pid $!)"
+"""
+    remote_with_token(studio, token, cmd)
+
+
+def show_bootstrap_tail(studio) -> None:
+    try:
+        out = studio.run('tail -n 16 "$HOME/nova-lightning/bootstrap.log" 2>/dev/null | cut -c1-260; echo "--- server ---"; tail -n 10 "$HOME/nova-lightning/server.log" 2>/dev/null | cut -c1-260')
+        if out:
+            say(str(out).strip()[-3500:])
+    except Exception:
+        pass
+
+
+def main() -> int:
+    token = os.environ.get("MODELSCOPE_TOKEN", "").strip()
+    user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
+    auth_token = os.environ.get("LIGHTNING_AUTH_TOKEN", "").strip()
+    if not token:
+        say("MODELSCOPE_TOKEN secret is missing. The host API was not exposed.")
+        return 2
+    if not user_id or not auth_token:
+        say("Lightning credentials are missing (need LIGHTNING_USER_ID and LIGHTNING_AUTH_TOKEN).")
+        return 2
+
+    try:
+        from lightning_sdk import Machine, Studio
+        patch_whoami()
+        ts = teamspace(TEAMSPACE_NAME)
+        studio = Studio(name=STUDIO_NAME, teamspace=ts, create_ok=False)
+        current_status = str(getattr(studio, "status", "unknown"))
+        say(f"Lightning Studio: {STUDIO_NAME} | status={current_status}")
+        if "running" not in current_status.lower():
+            say("Starting the existing Studio on the free CPU machine…")
+            studio.start(Machine.CPU)
+        machine = str(getattr(studio, "machine", "CPU"))
+        say(f"Studio active machine: {machine}")
+        if "cpu" not in machine.lower():
+            raise RuntimeError(f"Studio is active on a non-CPU machine ({machine}); refusing to switch or incur GPU charges.")
+        try:
+            studio.auto_sleep = False
+            say("Inactivity auto-sleep disabled; Lightning's mandatory four-hour restart still applies.")
+        except Exception as exc:
+            say(f"Could not change inactivity auto-sleep: {type(exc).__name__}")
+
+        check_other_processes(studio)
+        prepare_repo(studio)
+        initial = status(studio, token)
+        if initial.get("reachable") and initial.get("phase") == "ready":
+            if initial.get("model") != "Qwen3.5-9B-Q4_K_M.gguf" or not initial.get("vision"):
+                raise RuntimeError("An unexpected Nova model/runtime is already on the port; leaving it untouched.")
+            say("Nova is already READY; no restart performed.")
+        else:
+            say("Starting the pinned public Qwen3.5-9B body and vision adapter (CPU only)…")
+            start_bootstrap(studio, token)
+
+        # Expose the authenticated Gradio endpoint. No port URL is added to Vercel until the model passes this live check.
+        try:
+            ports = studio.add_ports(PORT)
+            url = ports[0].urls[0] if ports and getattr(ports[0], "urls", None) else studio.get_port_url(PORT)
+        except Exception:
+            url = studio.get_port_url(PORT)
+        if not url:
+            raise RuntimeError("Lightning did not return a public URL for port 7860.")
+        say(f"Lightning API URL: {url}")
+
+        deadline = time.time() + int(os.environ.get("NOVA_LIGHTNING_STARTUP_TIMEOUT", "3300"))
+        last_status = {}
+        while time.time() < deadline:
+            last_status = status(studio, token)
+            if last_status.get("reachable") and last_status.get("phase") == "ready":
+                if last_status.get("model") != "Qwen3.5-9B-Q4_K_M.gguf":
+                    raise RuntimeError(f"Unexpected model reported by Nova: {last_status.get('model')}")
+                if not last_status.get("vision"):
+                    raise RuntimeError("Nova chat is up but its vision mmproj did not load; refusing to mark the service ready.")
+                say("NOVA READY: " + json.dumps({k: last_status.get(k) for k in ("phase", "model", "vision", "context", "threads", "cpu", "mem_available_gb")}, ensure_ascii=False))
+                say("NOVA_LIGHTNING_URL=" + str(url).rstrip("/"))
+                return 0
+            if last_status.get("phase") == "error":
+                show_bootstrap_tail(studio)
+                raise RuntimeError("Nova startup failed: " + str(last_status.get("error") or last_status)[:300])
+            say("Nova startup status: " + json.dumps(last_status, ensure_ascii=False)[:500])
+            time.sleep(30)
+
+        show_bootstrap_tail(studio)
+        raise TimeoutError("Nova did not reach phase=ready within the startup window. The Studio and download process were left running for the next health check.")
+
+    except Exception as exc:
+        say(f"Lightning Nova deploy failed: {type(exc).__name__}: {why(exc) if 'why' in globals() else str(exc)[:260]}")
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
