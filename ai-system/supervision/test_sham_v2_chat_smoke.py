@@ -63,6 +63,33 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         # A push must not call modelscope.ai unless the variable is on.
         self.assertIn("github.event_name == 'workflow_dispatch' || vars.SHAM_PRO_AI_DEPLOY == 'on'", workflow)
 
+    def test_official_smoke_falls_back_to_cn_when_the_flag_is_on(self):
+        source = SMOKE.read_text(encoding="utf-8")
+        self.assertIn("def apply_cn_fallback_if_international_is_blocked", source)
+        self.assertIn("SHAM_V2_CN_FALLBACK", source)
+        self.assertIn("DEFAULT_V2_CN_URL = \"https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net\"", source)
+        self.assertIn("novaai2026/sham-v2", source)
+        workflow = (ROOT / ".github" / "workflows" / "sham-v2-chat-smoke.yml").read_text(encoding="utf-8")
+        self.assertIn("SHAM_V2_CN_FALLBACK", workflow)
+        self.assertIn("Deploy the Sham v2 Studio (Sham on the body of a trained donor", workflow)
+        self.assertIn("MODELSCOPE_AI_TOKEN", workflow)
+        self.assertIn("studio-novaai2026-sham-v2-server", source)
+
+    def test_long_tldm_case_has_a_cn_budget(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sham_v2_chat_smoke", SMOKE)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        long = next(c for c in m.TLDM_CASES if c["id"] == "long")
+        self.assertEqual(long.get("max_new_tokens"), 64)
+        self.assertGreaterEqual(int(long.get("timeout") or 0), 420)
+
+    def test_agent_step_follow_up_waits_for_the_single_slot_and_allows_300s(self):
+        source = SMOKE.read_text(encoding="utf-8")
+        self.assertIn("The Studio has one slot", source)
+        self.assertIn('call("agent_step", follow_up, timeout=300)', source)
+        self.assertIn("line_buffering=True", source)
+
     def test_official_deploy_smoke_uses_the_international_studio(self):
         source = SMOKE.read_text(encoding="utf-8")
         self.assertIn("https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", source)
