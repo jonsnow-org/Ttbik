@@ -2,7 +2,7 @@ name: "Sham Pro checkpoint audit (Kaggle read-only)"
 on:
   workflow_dispatch: {}
   # A single-file push trigger lets the owner run this read-only inventory through a normal repository update.
-# 2026-12-03: owner-requested read-only inventory before any Sham Pro copy to Lightning; no weights are downloaded.
+  # 2026-12-03: owner-requested read-only inventory before any Sham Pro copy to Lightning; no weights are downloaded.
   push:
     branches:
       - claude/free-services-marketplace-h6rwk2
