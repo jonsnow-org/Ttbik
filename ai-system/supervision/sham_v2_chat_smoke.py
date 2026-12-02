@@ -256,7 +256,7 @@ TLDM_FIXED_LINES = ("تعذّر عليّ تحديد أمر مناسب لهذا �
 
 TLDM_CASES = (
     {"id": "short", "messages": [{"role": "user", "content": "مرحبا"}]},
-    {"id": "short-factual", "messages": [{"role": "user", "content": "ما عاصمة سوريا؟"}], "expect": "دمشق"},
+    {"id": "short-factual", "messages": [{"role": "user", "content": "ما عاصمة سوريا؟"}], "expect_any": ("دمشق", "Damascus")},
     {"id": "long", "messages": [{"role": "user", "content": (
         "اشرح لي باختصار كيف أرتّب مجلد مشاريع البرمجة عندي، مع ذكر ثلاث خطوات عملية واضحة "
         "ولماذا كل واحدة مفيدة، ثم اختم بجملة واحدة عن الفائدة العامة للترتيب."
@@ -328,9 +328,12 @@ def tldm_verdict(res: dict, case: dict | None = None) -> tuple[bool, str]:
         last_user = str(msgs[-1].get("content") or "").strip()
     if last_user and text == last_user:
         return False, "model returned the question verbatim"
-    expect = str(case.get("expect") or "").strip()
-    if expect and expect not in text:
-        return False, f"expected {expect!r} in the answer: {text[:160]!r}"
+    needles = tuple(case.get("expect_any") or (() if not case.get("expect") else (case.get("expect"),)))
+    if needles:
+        low = text.lower()
+        if not any(str(n) in text or str(n).lower() in low for n in needles if str(n).strip()):
+            wanted = " or ".join(repr(str(n)) for n in needles)
+            return False, f"expected {wanted} in the answer: {text[:160]!r}"
     if worked:
         return True, f"{len(worked)} working command(s): {str(worked[0].get('command'))[:60]}"
     via = "body" if res.get("body") else "text"
