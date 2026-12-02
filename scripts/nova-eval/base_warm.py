@@ -8,7 +8,7 @@ P = json.load(open("scripts/nova-eval/base_payload.json"))
 # Studio 16 is Nova's ONE serving Studio on the international platform (token TAI); 1-5 are the cn Studios (token T). Each model keeps its own Studio and token.
 def hdr(n):
     tok = os.environ["TAI"] if n == 16 else os.environ["T"]
-    return {"Authorization": "Bearer " + tok, "content-type": "application/json"}
+    return {"Authorization": "Bearer " + tok, "content-type": "application/json", "User-Agent": "curl/8.5.0"}   # the international gateway answers 403 to urllib's default agent (run 46868121567)
 OUT = {}
 
 def base(n):
