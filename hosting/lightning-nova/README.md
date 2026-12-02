@@ -19,7 +19,7 @@ The model and vision file are downloaded from Hugging Face at a pinned revision.
 
 - `LIGHTNING_USER_ID`
 - `LIGHTNING_AUTH_TOKEN`
-- `MODELSCOPE_TOKEN`: used only as the shared Bearer credential between the existing Vercel model client and this new endpoint. The deployment script does not send it to ModelScope. It is passed transiently to the Studio and is not written into the repository.
+- Existing GitHub secret `MODELSCOPE_TOKEN`: passed as `NOVA_LIGHTNING_API_TOKEN` and used only as the shared Bearer credential between the existing Vercel model client and this new endpoint. The deployment script does not call ModelScope or expose this credential to the model process as a ModelScope token. It is transferred transiently to the Studio and is deleted immediately after each control command.
 
 The Studio host has no ModelScope account dependency. The public model download requires no Hugging Face token.
 
@@ -27,7 +27,7 @@ The Studio host has no ModelScope account dependency. The public model download 
 
 `ai-system/lightning/nova_deploy.py` starts the existing Studio on CPU when stopped, disables inactivity auto-sleep, exposes port 7860 and starts or checks the server. It refuses to overwrite an active training/media process or terminate another service.
 
-Lightning's free Studio tier forces a restart every four hours. A lightweight GitHub Actions keep-alive on the repository's default branch is therefore required to re-start the host after that reset. The scheduled workflow can be enabled after the first live test; scheduled GitHub workflows run from the default branch, so its checkout explicitly points to `recovery/lightning-cpu-nova`.
+Lightning's free CPU Studio restarts every four hours. The scheduled GitHub Actions keep-alive (15-minute interval) must be merged to the repository's default branch to re-start the host after that reset. The model files remain in the Studio home, which Lightning documents as persistent across sleep/restarts; we do not upload the weights to the separately billed shared Teamspace Drive. The scheduled workflow can be enabled after the first live test; scheduled GitHub workflows run from the default branch, so its checkout explicitly points to `recovery/lightning-cpu-nova`.
 
 ## Rollback
 
