@@ -366,6 +366,13 @@ def _worker() -> None:
             model_dir = _download()
             man = next(iter(sorted(model_dir.rglob("bridge_manifest.json"))), None)
             sha = json.loads(man.read_text(encoding="utf-8")).get("sha") if man else None
+            if sha is None and os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip():
+                # A Kaggle restore may contain only the checkpoint + its tokenizer.
+                # Use stable file metadata (not a 7 GB re-hash every refresh) to avoid reloading RAM every 20 minutes.
+                ck = model_dir / "final_merged.pt"
+                tk = model_dir / "sham_small_tokenizer.json"
+                if ck.is_file() and tk.is_file():
+                    sha = f"local:{ck.stat().st_size}:{ck.stat().st_mtime_ns}:{tk.stat().st_size}:{tk.stat().st_mtime_ns}"
             if sha is None or sha != last_sha or STATE["phase"] != "ready":
                 _load(model_dir)
                 last_sha = sha
