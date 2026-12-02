@@ -61,7 +61,7 @@ for d, dn in zip(donors, CFG["donors"]):                        # donor bits-per
     except Exception as e:
         fail("donor-bpb", e)
 mk = lambda: mod.TorchHost(ROOT, mod.FileCorpus("/tmp/bundle/corpus"), donors, None, max_len=CFG["max_len"], layer_stride=CFG["layer_stride"],
-                           dtype="float16" if gpu else "bfloat16", device_map="auto" if gpu else None, log=say)
+                           dtype="float16" if gpu else "bfloat16", device_map="auto" if gpu else None, gap_margin=CFG.get("gap_margin", 0.02), log=say)
 order = S.StandingOrder(sources=("donor",), min_days_between_donors=0, min_hours_between=0)
 policy = S.Policy(alphas=tuple(CFG["alphas"]), max_components=CFG["max_components"])
 cycles = 0
