@@ -86,7 +86,7 @@ test("preserves all fifteen CV generator demo fields in recorder order", () => {
     "العربية، الإنجليزية",
   ];
   assert.equal(values.length, 15);
-  assert.deepEqual(splitInputValues(values.join("\\n")), values);
+  assert.deepEqual(splitInputValues(values.join("\n")), values);
 });
 
 test("keeps the life-counter birth date as one ISO date field", () => {
