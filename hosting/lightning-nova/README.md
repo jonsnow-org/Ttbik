@@ -17,9 +17,10 @@ The model and vision file are downloaded from Hugging Face at a pinned revision.
 
 ## Required GitHub Actions secrets
 
-- `LIGHTNING_USER_ID`
-- `LIGHTNING_AUTH_TOKEN`
+- `LIGHTNING_API_KEY`: a current Lightning Service Account key beginning with `lit_sa_`. Legacy user UUID keys, legacy organization `sk-lit-` keys, and older session tokens are not accepted by the current SDK.
 - Existing GitHub secret `MODELSCOPE_TOKEN`: passed as `NOVA_LIGHTNING_API_TOKEN` and used only as the shared Bearer credential between the existing Vercel model client and this new endpoint. The deployment script does not call ModelScope or expose this credential to the model process as a ModelScope token. It is transferred transiently to the Studio and is deleted immediately after each control command.
+
+Do not pass `LIGHTNING_AUTH_TOKEN` alongside the service-account key: current SDK credential precedence prefers the session token and an expired token can shadow a valid key.
 
 The Studio host has no ModelScope account dependency. The public model download requires no Hugging Face token.
 
