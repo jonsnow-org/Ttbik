@@ -363,6 +363,20 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     delete process.env.SHAM_V2_STUDIO_TOKEN;
     if (prevNova === undefined) delete process.env.NOVA2_STUDIO_TOKEN; else process.env.NOVA2_STUDIO_TOKEN = prevNova;
   });
+  it("a custom CPU host receives only the dedicated local token, never ModelScope or Nova credentials", () => {
+    const keys = ["SHAM_LOCAL_STUDIO_TOKEN", "MODELSCOPE_API_TOKEN", "MODELSCOPE_TOKEN", "MODELSCOPE_AI_TOKEN", "SHAM_V2_STUDIO_TOKEN", "NOVA2_STUDIO_TOKEN"];
+    const saved = keys.map((k) => process.env[k]);
+    keys.forEach((k) => delete process.env[k]);
+    process.env.MODELSCOPE_API_TOKEN = "cn-secret";
+    process.env.MODELSCOPE_AI_TOKEN = "sham-ai-secret";
+    process.env.NOVA2_STUDIO_TOKEN = "nova-secret";
+    expect(shamStudioToken("https://sham-cpu.example")).toBe("");
+    process.env.SHAM_LOCAL_STUDIO_TOKEN = "dedicated-local-secret";
+    expect(shamStudioToken("https://sham-cpu.example")).toBe("dedicated-local-secret");
+    expect(shamStudioToken(DEFAULT_V2_CN_URL)).toBe("cn-secret");
+    expect(shamStudioToken(DEFAULT_V2_URL)).toBe("sham-ai-secret");
+    keys.forEach((k, i) => (saved[i] === undefined ? delete process.env[k] : (process.env[k] = saved[i])));
+  });
   it("a busy Studio hands the call to the next one at once", async () => {
     process.env.MODELSCOPE_API_TOKEN = "t"; process.env.SHAM_MODELSCOPE_URL = "https://a.example,https://b.example";
     const real = global.fetch; const seen: string[] = [];
