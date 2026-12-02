@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 export function classifyPublishResponse(raw, { dry = false } = {}) {
   let payload;
@@ -27,7 +28,7 @@ export function classifyPublishResponse(raw, { dry = false } = {}) {
   return { status: "posted" };
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const file = process.argv[2];
   const dry = process.argv[3] === "1";
   if (!file) {
