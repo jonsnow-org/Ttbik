@@ -59,7 +59,8 @@ describe("fixed tool list (default)", () => {
     expect(names(a).slice(0, 2)).toEqual(["ask_user", "delegate"]);
     expect(names(a)).toContain("github_repo_audit");
     expect(names(a)).not.toContain("load_tools");
-    expect(names(a)).toEqual(expect.arrayContaining(["github_write_files", "sandbox_exec", "web_search", "memory_note", "schedule_create", "make_media"]));
+    expect(names(a)).not.toContain("sandbox_exec");        // one terminal: computer_run (the 9B picked the disposable sandbox over the computer 3 of 3 times when both were listed)
+    expect(names(a)).toEqual(expect.arrayContaining(["github_write_files", "computer_run", "web_search", "memory_note", "schedule_create", "make_media"]));
   });
   it("compact: shorter texts, the same tools, parameters, types, enums and required lists", () => {
     const whole = coderToolsFor(true, true, []);
