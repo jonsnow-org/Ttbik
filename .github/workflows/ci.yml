@@ -41,6 +41,7 @@ jobs:
           python -m unittest discover -s ai-system/modelscope-sham -p 'test_media_backend_selection.py' -v
           python -m unittest discover -s ai-system/modelscope-sham -p 'test_local_checkpoint_mode.py' -v       # local CPU restore path; explicitly fails if it imports ModelScope
           python -m unittest discover -s ai-system/colab/sham_small -p 'test_text_only_service.py' -v       # verified body-only restore; missing media must never become random tokenizers
+          python -m unittest discover -s hosting/sham-v2 -p 'test_*.py' -v       # Kaggle ZIP/range restore path, tested entirely offline
           python -m unittest discover -s ai-system/modelscope-sham -p 'test_sham_tldm_serve.py' -v
           python -m unittest discover -s ai-system/modelscope-sham -p 'test_sham_pro_coordinator.py' -v
           python ai-system/tldm/data/sham2_snapshots.py --selftest       # fixed Arabic / tools snapshots: split before cutting, provenance fields (no network)
