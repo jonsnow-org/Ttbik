@@ -49,7 +49,7 @@ chmod 700 "$BASE_DIR" "$MODEL_DIR"
 
 # Persistent model cache: download exact upstream public files, pinned to one immutable Hub revision.
 if ! python3 -c 'import gradio, huggingface_hub' >/dev/null 2>&1; then
-  python3 -m pip install --disable-pip-version-check --no-warn-script-location --user "gradio==6.29.1" "huggingface_hub>=0.34,<2"
+  python3 -m pip install --disable-pip-version-check --no-warn-script-location "gradio==6.29.1" "huggingface_hub>=0.34,<2"
 fi
 
 python3 - "$MODEL_DIR" "$MODEL_ID" "$MODEL_REVISION" "$MODEL_FILE" "$MMPROJ_FILE" <<'PY'
