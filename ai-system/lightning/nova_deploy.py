@@ -170,7 +170,7 @@ def show_bootstrap_tail(studio) -> None:
 
 
 def main() -> int:
-    token = os.environ.get("MODELSCOPE_TOKEN", "").strip()
+    token = (os.environ.get("NOVA_LIGHTNING_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
     auth_token = os.environ.get("LIGHTNING_AUTH_TOKEN", "").strip()
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
