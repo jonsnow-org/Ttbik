@@ -76,15 +76,21 @@ export function novaTldmReaderUrl(): string {
   if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || /nova-inference-server|sham/i.test(raw)) return "";
   return raw;
 }
-export const nova2TokenSet = (): boolean => Boolean((process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim());
-/** The token a Studio wants: the international Studios (modelscope.ai) take the international account's token, every other Studio the usual one. */
+export const nova2TokenSet = (): boolean => Boolean(
+  (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") ||
+   process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim()
+);
+const isLightningStudio = (base: string): boolean => /(?:^|[./])lightning\\.ai(?:[/:?#]|$)/i.test(base);
+/** Provider-specific credentials never cross hosts: ModelScope AI gets its own token, Lightning gets its own token, and the legacy CN pool gets the coder token. */
 export function tokenFor(base: string): string {
-  if (/\.modelscope\.ai(\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();   // never the cn (Nova) token on an international Studio
+  if (/\\.modelscope\\.ai(\\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();
+  if (isLightningStudio(base)) return (process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim();
   return coderToken();
 }
-/** Same as tokenFor, but WAITS for the stored secret: the first call in a cold server instance used to see "" and sent the cn token to an international Studio (HTTP 401, read 2026-11-17). */
+/** Same as tokenFor, but waits for the correct provider secret on a cold server instance. */
 export async function tokenForAsync(base: string): Promise<string> {
-  if (/\.modelscope\.ai(\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
+  if (/\\.modelscope\\.ai(\\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
+  if (isLightningStudio(base)) return ((process.env.NOVA2_LIGHTNING_TOKEN || (await getSecret("AI_NOVA2_LIGHTNING_TOKEN")) || "") as string).trim();
   return coderToken();
 }
 /** A cold server must wait for the encrypted international account token before deciding Nova 2 cannot be warmed. */
