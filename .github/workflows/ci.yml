@@ -39,6 +39,7 @@ jobs:
           python ai-system/terminal/test_mesh.py && python ai-system/terminal/test_mesh_net.py && python -m unittest discover -s ai-system/modelscope-sham -p 'test_sham_mesh_node.py' -v       # terminal mesh: in-process logic, networked client over the in-process hub (signatures, race, poisoned lessons, forged jobs, adapters, offline), Sham 2 node; the multi-process run over the real Worker is terminal-mesh.yml
           PYTHONPATH=ai-agent python -m unittest discover -s ai-agent -p 'test_agent_loop.py' -v
           python -m unittest discover -s ai-system/modelscope-sham -p 'test_media_backend_selection.py' -v
+          python -m unittest discover -s ai-system/modelscope-sham -p 'test_local_checkpoint_mode.py' -v       # local CPU restore path; explicitly fails if it imports ModelScope
           python -m unittest discover -s ai-system/modelscope-sham -p 'test_sham_tldm_serve.py' -v
           python -m unittest discover -s ai-system/modelscope-sham -p 'test_sham_pro_coordinator.py' -v
           python ai-system/tldm/data/sham2_snapshots.py --selftest       # fixed Arabic / tools snapshots: split before cutting, provenance fields (no network)
