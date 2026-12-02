@@ -141,6 +141,11 @@ def save_state(state: dict, sha) -> None:
     gh(*args)
 
 
+def studio_sync_enabled() -> bool:
+    """ModelScope deployment is opt-in only; both owner accounts are blocked (2026-12-02)."""
+    return os.environ.get("MODELSCOPE_DEPLOY_ENABLED", "").strip() == "1"
+
+
 def dispatch(workflow: str, inputs: dict) -> None:
     args = ["-X", "POST", f"repos/{REPO}/actions/workflows/{workflow}/dispatches", "-f", f"ref={BASE_BRANCH}"]
     for k, v in inputs.items():
@@ -267,9 +272,15 @@ def tick(state: dict) -> str:
     if cur["stage"] == "compose":
         res = compose_outcome("\n".join(run_log(r["id"]) for r in runs))
         if res["applied"]:
-            dispatch("sham-modelscope.yml", {})
-            finish(state, f"APPLIED to the live line: {cur.get('spec')} (diff {res['diff']}); synced to the Studio")
-            return "applied live; Studio sync dispatched"
+            if studio_sync_enabled():
+                dispatch("sham-modelscope.yml", {})
+                note = f"APPLIED to the Kaggle live line: {cur.get('spec')} (diff {res['diff']}); Studio sync explicitly enabled"
+                result = "applied to Kaggle; Studio sync dispatched by explicit owner enablement"
+            else:
+                note = f"APPLIED to the Kaggle live line: {cur.get('spec')} (diff {res['diff']}); ModelScope Studio sync deferred because provider accounts are blocked"
+                result = "applied to Kaggle; ModelScope sync deferred (provider blocked)"
+            finish(state, note)
+            return result
         finish(state, f"not applied: verdict {res['verdict'] or 'none'}{' (the line moved)' if res['moved'] else ''}")
         return "compose not applied"
     return "unknown stage"
