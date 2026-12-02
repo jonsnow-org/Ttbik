@@ -36,6 +36,15 @@ def test_compose_outcome():
     assert not A.compose_outcome("COMPOSE verdict on windows never used for selection: WORSE (diff +0.001, SE 0.0004)")["applied"]
 
 
+def test_studio_sync_is_explicit_opt_in(monkeypatch):
+    monkeypatch.delenv("MODELSCOPE_DEPLOY_ENABLED", raising=False)
+    assert not A.studio_sync_enabled()
+    monkeypatch.setenv("MODELSCOPE_DEPLOY_ENABLED", "0")
+    assert not A.studio_sync_enabled()
+    monkeypatch.setenv("MODELSCOPE_DEPLOY_ENABLED", "1")
+    assert A.studio_sync_enabled()
+
+
 def test_next_step_wait_retry_fail():
     done = {"status": "completed", "conclusion": "success"}
     assert A.next_step({}, []) == "advance"
