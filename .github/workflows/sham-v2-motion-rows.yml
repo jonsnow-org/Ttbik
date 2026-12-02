@@ -48,6 +48,7 @@ jobs:
       - name: Train (and publish when it beats the untrained rows and the unigram on held-out clips)
         env:
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+          SHAM_TEXT_VOCAB: "151936"   # Sham v2's text width (Qwen3 donor): without it model.py assumes 32000 and every id above it is out of range
         run: |
           args="--clips ${{ inputs.clips || '200' }} --rounds ${{ inputs.rounds || '2' }} --minutes 290 --out ${{ runner.temp }}/rows"
           if [ "${{ inputs.publish || 'true' }}" = "true" ]; then args="$args --publish"; fi
