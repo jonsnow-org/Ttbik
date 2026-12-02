@@ -111,7 +111,7 @@ def check_other_processes(studio) -> None:
     # We only inspect process labels; do not print full command lines or environment.
     script = r'''python3 - <<'PY'
 import glob, os, sys
-blocked = ("media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run")
+blocked = ("media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run", "sham_v2_train.py", "train_sham_gpu.sh", "modelscope-sham", "sham-trainer")
 found = []
 for path in glob.glob("/proc/[0-9]*/cmdline"):
     try:
@@ -173,11 +173,12 @@ def main() -> int:
     token = os.environ.get("MODELSCOPE_TOKEN", "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
     auth_token = os.environ.get("LIGHTNING_AUTH_TOKEN", "").strip()
+    api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
     if not token:
         say("MODELSCOPE_TOKEN secret is missing. The host API was not exposed.")
         return 2
-    if not user_id or not auth_token:
-        say("Lightning credentials are missing (need LIGHTNING_USER_ID and LIGHTNING_AUTH_TOKEN).")
+    if not auth_token and not (user_id and api_key):
+        say("Lightning credentials are missing (need LIGHTNING_AUTH_TOKEN or LIGHTNING_USER_ID + LIGHTNING_API_KEY).")
         return 2
 
     try:
@@ -203,8 +204,9 @@ def main() -> int:
         remote_home = str(studio.run('printf %s "$HOME"')).strip()
         if not remote_home.startswith("/"):
             raise RuntimeError("Lightning did not report an absolute home directory.")
-        remote_token = remote_home.rstrip("/") + "/.cache/nova-lightning-api-token"
-        studio.run(f"mkdir -p {shlex.quote(remote_home + '/.cache')} && chmod 700 {shlex.quote(remote_home + '/.cache')}")
+        # Lightning SDK upload_file remote_path is relative to the Studio home.
+        remote_token = ".cache/nova-lightning-api-token"
+        studio.run("mkdir -p ~/.cache && chmod 700 ~/.cache")
 
         # If our server is already live, never replace code underneath its running process.
         repo_exists = str(studio.run(f'test -f {REMOTE_ROOT}/hosting/lightning-nova/status_probe.py && echo yes || echo no')).strip() == "yes"
