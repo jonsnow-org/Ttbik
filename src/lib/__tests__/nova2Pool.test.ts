@@ -1,5 +1,5 @@
 import { coderToolsFor } from "@/lib/coderAgent";
-import { agentsAllowedFor, coderChat, coderJobResult, coderStudioUrls, allEngineBases, nova2Urls, nova2TokenSet, nova2WarmStartReady, tokenFor, withEngineModel, isEngineModel, currentEngineModel } from "@/lib/openCoderStudio";
+import { agentsAllowedFor, coderChat, coderJobResult, coderStudioUrls, allEngineBases, nova2Urls, nova2TokenSet, nova2WarmStartReady, tokenFor, tokenForAsync, withEngineModel, isEngineModel, currentEngineModel } from "@/lib/openCoderStudio";
 import { DEFAULT_MODELS, modelReady } from "@/lib/coderModels";
 import { computerModelOf, COMPUTER_MODEL_IDS } from "@/lib/computerModels";
 import { DEFAULT_NOVA2_COMPUTER_STUDIO_URL, browserStudioFor } from "@/lib/browserComputer";
@@ -8,7 +8,7 @@ import { maxParallelAgentsForStudios } from "@/lib/coderAgents";
 
 jest.mock("@/lib/hostedSecrets", () => ({
   secretCached: jest.fn(() => ""),
-  getSecret: jest.fn(async (name: string) => name === "AI_NOVA2_TOKEN" ? "db-stored-ai-token" : ""),
+  getSecret: jest.fn(async (name: string) => name === "AI_NOVA2_TOKEN" ? "db-stored-ai-token" : name === "AI_NOVA2_LIGHTNING_TOKEN" ? "db-stored-lightning-token" : ""),
 }));
 
 const OLD = ["https://studio-novaai2026-coder-inference-server.api-inference.modelscope.net", "https://studio-novaai2026-coder-inference-server-2.api-inference.modelscope.net"];
@@ -70,6 +70,21 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     process.env.NOVA2_STUDIO_TOKEN = "ai-token";
     expect(tokenFor(N2)).toBe("ai-token");
     expect(tokenFor(OLD[0])).toBe("cn-token");
+    expect(nova2TokenSet()).toBe(true);
+  });
+
+  test("Lightning Nova endpoint uses its own encrypted token, never either ModelScope token", async () => {
+    const lightning = "https://nova-cpu-studio.example.lightning.ai";
+    process.env.NOVA2_STUDIO_URLS = lightning;
+    delete process.env.NOVA2_LIGHTNING_TOKEN;
+    process.env.NOVA2_STUDIO_TOKEN = "old-international-modelscope-token";
+    process.env.OPEN_CODER_STUDIO_TOKEN = "old-cn-modelscope-token";
+    expect(nova2Urls()).toEqual([lightning]);
+    expect(tokenFor(lightning)).toBe("db-stored-lightning-token");
+    expect(await tokenForAsync(lightning)).toBe("db-stored-lightning-token");
+    process.env.NOVA2_LIGHTNING_TOKEN = "explicit-lightning-token";
+    expect(tokenFor(lightning)).toBe("explicit-lightning-token");
+    expect(tokenFor(N2)).toBe("old-international-modelscope-token");
     expect(nova2TokenSet()).toBe(true);
   });
 
