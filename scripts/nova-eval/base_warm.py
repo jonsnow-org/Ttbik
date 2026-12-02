@@ -5,10 +5,15 @@ The token comes from the environment (T), never printed."""
 import json, os, sys, threading, time, urllib.error, urllib.request
 
 P = json.load(open("scripts/nova-eval/base_payload.json"))
-HDR = {"Authorization": "Bearer " + os.environ["T"], "content-type": "application/json"}
+# Studio 16 is Nova's ONE serving Studio on the international platform (token TAI); 1-5 are the cn Studios (token T). Each model keeps its own Studio and token.
+def hdr(n):
+    tok = os.environ["TAI"] if n == 16 else os.environ["T"]
+    return {"Authorization": "Bearer " + tok, "content-type": "application/json"}
 OUT = {}
 
 def base(n):
+    if n == 16:
+        return "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai/gradio_api"
     return f"https://studio-novaai2026-coder-inference-server{'' if n == 1 else '-%d' % n}.api-inference.modelscope.net/gradio_api"
 
 def op(req, t):
@@ -22,9 +27,9 @@ def op(req, t):
     raise RuntimeError("still refused")
 
 def call(n, name, data):
-    req = urllib.request.Request(f"{base(n)}/call/v2/{name}", json.dumps(data).encode(), HDR)
+    req = urllib.request.Request(f"{base(n)}/call/v2/{name}", json.dumps(data).encode(), hdr(n))
     ev = json.loads(op(req, 60))["event_id"]
-    raw = op(urllib.request.Request(f"{base(n)}/call/{name}/{ev}", headers=HDR), 120)
+    raw = op(urllib.request.Request(f"{base(n)}/call/{name}/{ev}", headers=hdr(n)), 120)
     line = [l for l in raw.splitlines() if l.startswith("data:")][-1]
     return json.loads(json.loads(line[5:])[0])
 
