@@ -19,7 +19,7 @@ concurrency:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,6 +33,13 @@ jobs:
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-          SLUG: sham-pro-evolve
-          LINES: "200"
-        run: python3 ai-system/supervision/sham_kernel_log.py
+          SLUGS: sham-pro-evolve,sham-v2-media-train,sham-v2-tools-train,sham-v2-train
+          LINES: "100"
+        run: |
+          set -euo pipefail
+          IFS=',' read -r -a slugs <<< "$SLUGS"
+          for slug in "${slugs[@]}"; do
+            echo "::group::Kaggle kernel ${slug}"
+            SLUG="$slug" python3 ai-system/supervision/sham_kernel_log.py
+            echo "::endgroup::"
+          done
