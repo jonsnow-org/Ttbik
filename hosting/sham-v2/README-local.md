@@ -21,7 +21,7 @@ Install the dependencies from `requirements.local.txt` in the Studio environment
 SHAM_LOCAL_DATA_DIR="$HOME/persistent" bash hosting/sham-v2/run-local.sh
 ```
 
-The directory `$HOME/persistent/model` must contain the two required files. The script stages the same Sham v2 Gradio app and starts it with `SHAM_LOCAL_MODEL_DIR`. In this mode the model downloader returns the local directory before importing either ModelScope package. The knowledge bank is disabled, and the GGUF build is off by default until free disk/RAM have been measured.
+The directory `$HOME/persistent/model` must contain the two required files. Set `SHAM_LOCAL_API_TOKEN` in the Studio's secret/environment settings to a random value of at least 32 characters. Keep that value private. The script stages the same Sham v2 Gradio app and starts it with `SHAM_LOCAL_MODEL_DIR`. In this mode the model downloader returns the local directory before importing either ModelScope package. The Gradio API rejects requests without the matching `Authorization: Bearer ...` header. The knowledge bank is disabled, and the GGUF build is off by default until free disk/RAM have been measured.
 
 ## Container
 
@@ -33,7 +33,7 @@ docker run -d --name sham-v2-local --restart unless-stopped \
   --memory 15g --cpus 2 sham-v2:local-cpu
 ```
 
-No ModelScope credential is required or read by this mode.
+No ModelScope credential is required or read by this mode. The local Bearer secret is separate from ModelScope and must also be configured as `SHAM_LOCAL_STUDIO_TOKEN` in the web app's server environment before the endpoint can be added to `SHAM_V2_URL`.
 
 ## Current recovery evidence
 
