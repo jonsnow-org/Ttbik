@@ -20,6 +20,7 @@ Nothing here answers by rule: every reply is the trained model's own generation.
 """
 import json
 import os
+import hmac
 import shutil
 import subprocess
 import sys
@@ -1193,7 +1194,25 @@ def build_ui():
     return gr.TabbedInterface(interfaces, labels, title="شام — Sham")
 
 
+def _local_api_auth(request):
+    """Bearer-token auth for non-ModelScope hosts. Existing ModelScope Studios keep their platform auth."""
+    expected = os.environ.get("SHAM_LOCAL_API_TOKEN", "").strip()
+    supplied = str(request.headers.get("authorization", "") or "")
+    wanted = f"Bearer {expected}"
+    return "sham-v2-client" if expected and hmac.compare_digest(supplied, wanted) else None
+
+
 if __name__ == "__main__":
+    local_mode = bool(os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip())
+    if local_mode and len(os.environ.get("SHAM_LOCAL_API_TOKEN", "").strip()) < 32:
+        raise RuntimeError("SHAM_LOCAL_API_TOKEN must be set to a random secret of at least 32 characters before exposing the local Sham API.")
     threading.Thread(target=_worker, daemon=True).start()
     threading.Thread(target=_bank_worker, daemon=True).start()
-    build_ui().queue().launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+    launch_options = {}
+    if local_mode:
+        launch_options["auth_dependency"] = _local_api_auth
+    build_ui().queue().launch(
+        server_name="0.0.0.0",
+        server_port=int(os.environ.get("PORT", 7860)),
+        **launch_options,
+    )
