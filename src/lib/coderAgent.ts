@@ -258,9 +258,7 @@ export function toolGroups(github: boolean, connectors = false): Record<string, 
   const by = (names: string[]) => COMMON_TOOLS.filter((t) => names.includes(t.function.name));
   const g: Record<string, CoderTool[]> = {
     computer: [...COMPUTER_BOX_TOOL_DEFS, ...BROWSER_TOOL_DEFS, ...DESKTOP_TOOL_DEFS, ...by(["send_file", "request_secret"])],
-    // ONE terminal: the 9B, asked to run something "on your computer", picked sandbox_exec (a separate disposable workspace) over computer_run when both were on the list
-    // (local check 2026-12-02: 3 of 3 runs) and the 8 sandbox tools cost ~1.3k tokens to read on every cold start. They stay for the tester agent (role list) and CODER_SANDBOX_TOOLS=on.
-    ...((process.env.CODER_SANDBOX_TOOLS || "").toLowerCase() === "on" ? { worker: SANDBOX_TOOL_DEFS } : {}),
+    worker: SANDBOX_TOOL_DEFS,
     web: by([...WEB_TOOLS.map((t) => t.function.name), "web_fetch", "http_request"]),
     media: by(["view_image", "view_video", "make_media"]),
     memory: by(["recall", "plan", "skill", "knowledge_search", "memory_note", "memory_save", "memory_search", "conversation_search", "memory_forget"]),
@@ -352,6 +350,9 @@ export function coderToolsFor(github: boolean, connectors: boolean, msgs: CoderM
   const mode = (process.env.CODER_TOOL_GROUPS || "").toLowerCase();
   if (mode === "off" && !toolGroupsLazy()) return coderTools(github, connectors);
   const groups = toolGroups(github, connectors);
+  // ONE terminal: the 9B, asked to run something "on your computer", picked sandbox_exec (a separate disposable workspace) over computer_run when both were on the list
+  // (local check 2026-12-02: 3 of 3 runs) and the 8 sandbox tools cost ~1.3k tokens to read on every cold start. They stay for the tester agent (role list) and CODER_SANDBOX_TOOLS=on.
+  if ((process.env.CODER_SANDBOX_TOOLS || "").toLowerCase() !== "on") delete groups.worker;
   if (!toolGroupsLazy()) {
     const all = [ASK_USER_TOOL, ...(delegateAvailable() ? [DELEGATE_TOOL] : []), ...Object.keys(groups).flatMap((g) => groups[g])];
     return compactOn() ? all.map(compactTool) : all;
