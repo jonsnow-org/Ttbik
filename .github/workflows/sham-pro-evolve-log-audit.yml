@@ -1,0 +1,36 @@
+name: Sham Pro evolve — read-only Kaggle status and log
+
+on:
+  push:
+    branches:
+      - claude/free-services-marketplace-h6rwk2
+    paths:
+      - ".github/workflows/sham-pro-evolve-log-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sham-pro-evolve-readonly-log
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install the known-working Kaggle CLI dependency set
+        run: python -m pip install --disable-pip-version-check "kaggle==2.2.5" six
+      - name: Read the Sham Pro evolve kernel status and its text log only
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          SLUG: sham-pro-evolve
+          LINES: "200"
+        run: python3 ai-system/supervision/sham_kernel_log.py
