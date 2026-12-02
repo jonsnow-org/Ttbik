@@ -574,46 +574,16 @@ def _body_chat(body, tok, messages: list, max_new: int = 512) -> str:
     return str(qwen3_chat_messages(body, tok, messages, max_new, temperature=0.6) or "").strip()
 
 
-def _body_with_tools(body, tok, user: str, session: str) -> tuple[str, list]:
-    """Optional short embedded-computer loop so a computer task the head could not command still
-    gets a real body answer (and any computer_run steps). A greeting or factual question just
-    answers; the body decides whether to call a tool. Failures here fall through to plain chat."""
-    if body is None or tok is None:
-        return "", []
-    try:
-        _studio_body_paths()
-        import sham_embedded_tools as embedded
-        from sham_native_tools import extract_tool_call
-    except Exception:
-        return "", []
-    if not embedded.enabled():
-        return "", []
-    names = ["computer_run", "computer_read", "computer_write", "computer_ls", "computer_handoff"]
-    prompt = (
-        "يمكنك استخدام أدوات الحاسوب عند الحاجة، أو الجواب مباشرة إن لم تكن لازمة.\n"
-        "- computer_run(command, cwd?, timeout?) — نفّذ أمراً على حاسوبي.\n\n"
-        f"{user}"
-    )
-
-    def generate(p: str) -> str:
-        return _body_chat(body, tok, [{"role": "user", "content": p}], 256)
-
-    try:
-        raw, trace, _ = embedded.loop(generate, extract_tool_call, prompt, names, session or "default", max_calls=3)
-    except Exception:
-        return "", []
-    steps = []
-    for item in trace or []:
-        if not isinstance(item, dict):
-            continue
-        args = item.get("arguments") or {}
-        cmd = str(args.get("command") or item.get("name") or "")[:300]
-        steps.append({"command": cmd, "ok": True, "result": str(item.get("result") or "")[:300]})
-    return str(raw or "").strip(), steps
-
-
 def answer_from_body(body, tok, message: str, hist, session: str = "default", messages=None) -> tuple[str, list]:
-    """The Sham Pro body writes the user-facing answer. Head failure lines are never returned."""
+    """The Sham Pro body writes the user-facing answer. Head failure lines are never returned.
+
+    Plain chat only, with the full conversation and any command results. The first live deploy
+    after #1528 hung generate_tldm for 300s when a long «رتّب المجلد» question entered an
+    embedded tool loop (and held the Studio lock, so the next case also timed out). A tool-loop
+    first generate that saw only the last user turn also answered «ما اسمي؟» without «سارة».
+    Computer tasks the head already commanded keep those results in the prompt; the native
+    terminal smoke covers computer_run itself.
+    """
     hook = body_answer_hook
     if callable(hook):
         try:
@@ -644,23 +614,13 @@ def answer_from_body(body, tok, message: str, hist, session: str = "default", me
     else:
         msgs = [{"role": "user", "content": user}]
 
-    extra_steps: list = []
-    text = ""
-    if not _head_took_computer_turn(hist):
-        try:
-            text, extra_steps = _body_with_tools(body, tok, user, session)
-        except Exception:
-            text, extra_steps = "", []
-        if is_head_failure(text):
-            text, extra_steps = "", []
-    if not text:
-        try:
-            text = _body_chat(body, tok, msgs, 512)
-        except Exception:
-            text = ""
+    try:
+        text = _body_chat(body, tok, msgs, 512)
+    except Exception:
+        text = ""
     if is_head_failure(text):
         text = notes  # a dump of what actually ran, never the apology
-    return str(text or "").strip(), extra_steps
+    return str(text or "").strip(), []
 
 
 def make_feature_writer(body, tok, cfg: dict, heads: dict, reader=None):
