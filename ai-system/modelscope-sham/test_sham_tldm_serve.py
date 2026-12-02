@@ -706,6 +706,42 @@ class BodyTakesOverHeadFailure(unittest.TestCase):
         self.assertNotIn("تعذّر عليّ تحديد أمر مناسب", out["text"])
         self.assertNotIn(S.GAVE_UP_REPLY, out["text"])
 
+    def test_conversation_detector_skips_the_computer_question(self):
+        self.assertTrue(S.is_conversation_turn("مرحبا"))
+        self.assertTrue(S.is_conversation_turn("ما عاصمة سوريا؟"))
+        self.assertTrue(S.is_conversation_turn("اشرح لي باختصار كيف أرتّب مجلد مشاريع البرمجة عندي، مع ذكر ثلاث خطوات."))
+        self.assertTrue(S.is_conversation_turn("ما اسمي؟"))
+        self.assertFalse(S.is_conversation_turn("how many files are in this folder?"))
+        self.assertFalse(S.is_conversation_turn("افعل"))
+        self.assertFalse(S.is_conversation_turn("task"))
+
+    def test_conversation_skips_the_head_and_goes_to_the_body(self):
+        written = []
+
+        def writer(task, hist):
+            written.append(task)
+            return S.NO_STEP_REPLY
+
+        S.body_answer_hook = lambda *a, **k: ("دمشق هي العاصمة.", [])
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(writer), "")):
+            out = json.loads(S.respond(None, None, "s-conv", "ما عاصمة سوريا؟"))
+        self.assertEqual(out["text"], "دمشق هي العاصمة.")
+        self.assertTrue(out.get("body"))
+        self.assertEqual(written, [])
+
+    def test_computer_question_still_enters_the_head(self):
+        written = []
+
+        def writer(task, hist):
+            written.append(True)
+            return "$ ls" if not hist else "في المجلد 3 ملفات."
+
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(writer), "")):
+            out = json.loads(S.respond(None, None, "s-files", "how many files are in this folder?"))
+        self.assertTrue(written)
+        self.assertIn("3", out["text"])
+        self.assertTrue(out.get("computer_steps"))
+
 
 if __name__ == "__main__":
     unittest.main()

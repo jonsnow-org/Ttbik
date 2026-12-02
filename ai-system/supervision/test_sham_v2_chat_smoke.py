@@ -106,8 +106,10 @@ class TldmVerdictTests(unittest.TestCase):
         self.assertFalse(self.m.tldm_verdict({"type": "confirm", "command": ""})[0])
 
     def test_factual_and_multiturn_require_the_expected_words(self):
-        capital = {"id": "short-factual", "messages": [{"role": "user", "content": "ما عاصمة سوريا؟"}], "expect": "دمشق"}
+        capital = {"id": "short-factual", "messages": [{"role": "user", "content": "ما عاصمة سوريا؟"}], "expect_any": ("دمشق", "Damascus")}
         ok, why = self.m.tldm_verdict({"type": "text", "text": "عاصمة سوريا هي دمشق.", "tldm": True, "body": True}, capital)
+        self.assertTrue(ok, why)
+        ok, why = self.m.tldm_verdict({"type": "text", "text": "العاصمة of Syria is Damascus.", "tldm": True, "body": True}, capital)
         self.assertTrue(ok, why)
         ok, _ = self.m.tldm_verdict({"type": "text", "text": "لا أعرف.", "tldm": True, "body": True}, capital)
         self.assertFalse(ok)

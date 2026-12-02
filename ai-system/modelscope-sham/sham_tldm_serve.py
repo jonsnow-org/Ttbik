@@ -545,6 +545,28 @@ def needs_body_answer(reply: str, hist=None) -> bool:
     return not _head_took_computer_turn(hist)
 
 
+# Live #1534: CN hung generate_tldm for 300s on «اشرح لي كيف أرتّب مجلد…» because the command-only
+# head still entered drive() and ran (or timed out) shell commands, then held the Studio lock so
+# the following cases also timed out. International finished the same long question as a body
+# answer when the head did not stall. Conversation must not enter the head.
+CONVERSATION_TURN = re.compile(
+    r"(?is)"
+    r"^\s*(?:مرحبا|أهلا|اهلا|السلام\s+عليكم|hi\b|hello\b|hey\b)"
+    r"|(?:^|[\s،,])(?:اشرح|وضّح|وضح|explain)\b"
+    r"|(?:ما\s+اسمي|اسمي\s+\S)"
+    r"|^\s*(?:ما|من|كيف|هل|لماذا|أين|متى)\s"
+    r"|^\s*(?:what|who|why|where|when)\b"
+    r"|^\s*how(?:\s+do|\s+can|\s+to)\b"
+)
+
+
+def is_conversation_turn(message: str) -> bool:
+    """True when the last user turn is ordinary chat (greeting, a question, an explanation),
+    not a request to run a command on the model's computer. «how many files are in this folder?»
+    is not a conversation turn: it goes to the head."""
+    return bool(CONVERSATION_TURN.search(str(message or "")))
+
+
 def _hist_notes(hist) -> str:
     lines = []
     for item in hist or []:
@@ -1079,6 +1101,21 @@ def respond(
         message = pending.get("message") or message
         pending_cmd = confirm_cmd
         approved = bool(confirm_ok)
+    if not pending_cmd and not pending_tool and is_conversation_turn(message):
+        try:
+            body_text, extra_steps = answer_from_body(body, tok, message, [], session=sid, messages=messages)
+        except Exception:
+            body_text, extra_steps = "", []
+        reply = str(body_text or "").strip()
+        if is_head_failure(reply):
+            reply = ""
+        shown = []
+        for item in extra_steps:
+            if isinstance(item, dict) and item.get("command"):
+                shown.append({"command": str(item.get("command") or "")[:300], "ok": item.get("ok", True) is not False, "result": str(item.get("result") or "")[:300]})
+                if len(shown) >= 8:
+                    break
+        return json.dumps({"type": "text", "text": reply, "tldm": True, "computer": "model_computer", **({"computer_steps": shown} if shown else {}), **({"body": True} if reply else {})}, ensure_ascii=False)
     try:
         reply, done_hist = drive(chat, sid, message, hist=hist, pending_cmd=pending_cmd, approved=approved, deny_list=deny, owner=owner, pending_tool=pending_tool)
     except ApprovalNeeded as exc:
