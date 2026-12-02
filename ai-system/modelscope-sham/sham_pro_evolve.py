@@ -174,9 +174,20 @@ class SafeDir:
                 for k in f.keys():
                     self.idx[k] = fn
 
+    ALT = (("model.layers.", "model.language_model.layers."), ("model.language_model.layers.", "model.layers."))
+
+    def resolve(self, name: str):
+        """The donor's own name for a tensor of ours (checkpoints of the same family differ in the prefix: model.layers.N vs model.language_model.layers.N)."""
+        if name in self.idx:
+            return name
+        for a, b in self.ALT:
+            if name.startswith(a) and b + name[len(a):] in self.idx:
+                return b + name[len(a):]
+        return None
+
     def get(self, name: str):
-        fn = self.idx.get(name)
-        return self.h[fn].get_tensor(name) if fn else None
+        key = self.resolve(name)
+        return self.h[self.idx[key]].get_tensor(key) if key else None
 
 
 # ------------------------------------------------------------------ the REAL serving copy: convert -> quantise -> measure paired against the full weights -> start it and ask it -> publish
@@ -307,7 +318,7 @@ class HeadGate:
         pay = torch.load(self.payload, map_location="cpu", weights_only=False)
         cfg = pay["cfg"]
         tok = AutoTokenizer.from_pretrained(live["path"])
-        body = AutoModelForCausalLM.from_pretrained(live["path"], torch_dtype=torch.float32).eval()
+        body = AutoModelForCausalLM.from_pretrained(live["path"], dtype=torch.float32).eval()
         reader = HFReader(body)
         head = t2.FeatureTLDM(**t2.head_args(cfg, reader.d, int(cfg["block"])))
         head.load_state_dict(pay["heads"]["writer"])
@@ -364,14 +375,16 @@ class FileCorpus:
 
 class TorchHost:
     def __init__(self, root: str, corpus: FileCorpus, donors: list, experience_file: str | None = None, max_len: int = 192, train_steps: int = 30, lr: float = 2e-5,
-                 serving: dict | None = None, heads: dict | None = None, layer_stride: int = 1, log=print):
+                 serving: dict | None = None, heads: dict | None = None, layer_stride: int = 1, dtype: str = "float32", device_map: str | None = None, donor_on_cpu: bool = True, log=print):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch, self.AM, self.root, self.corpus, self.max_len, self.train_steps, self.lr, self.serving, self.heads, self.log = torch, AutoModelForCausalLM, root, corpus, max_len, train_steps, lr, serving or {}, heads or {}, log
         self.reg = Registry(root)
         self.live_ptr = self.reg.live()
         self.tok = AutoTokenizer.from_pretrained(self.live_ptr["path"])
-        self.model = AutoModelForCausalLM.from_pretrained(self.live_ptr["path"], torch_dtype=torch.float32).eval()
+        self.dtype, self.device_map, self.donor_on_cpu = getattr(torch, dtype), device_map, donor_on_cpu
+        kw = {"device_map": device_map} if device_map else {}
+        self.model = AutoModelForCausalLM.from_pretrained(self.live_ptr["path"], dtype=self.dtype, **kw).eval()
         self.donors, self.experience, self.layer_stride = donors, experience_file, layer_stride
         self.src: SafeDir | None = None
         self.base_loss: dict = {}
@@ -384,7 +397,7 @@ class TorchHost:
         torch, out = self.torch, []
         with torch.no_grad():
             for t in texts:
-                ids = self.tok(t, return_tensors="pt", truncation=True, max_length=self.max_len)["input_ids"]
+                ids = self.tok(t, return_tensors="pt", truncation=True, max_length=self.max_len)["input_ids"].to(model.device)
                 if ids.shape[1] < 2:
                     out.append(0.0)
                     continue
@@ -419,7 +432,7 @@ class TorchHost:
                     if src is None or tuple(src.shape) != tuple(sd[n].shape):
                         continue
                     self.saved.setdefault(n, sd[n].data.clone())
-                    sd[n].data.add_(alpha * (src.to(sd[n].dtype) - sd[n].data))
+                    sd[n].data.add_(alpha * (src.to(device=sd[n].device, dtype=sd[n].dtype) - sd[n].data))
 
     def _restore(self) -> None:
         sd = dict(self.model.named_parameters())
@@ -456,6 +469,11 @@ class TorchHost:
         if work["kind"] == "donor":
             self._prepared_donor = work["donor"]
             self.src = SafeDir(self._donor_dir(work["donor"]))
+            names = [n for fam in FAMILY_KEYS for ls in _components(dict(self.model.named_parameters()), fam).values() for n in ls]
+            hit = sum(1 for n in names if self.src.resolve(n))
+            self.log(f"donor tensors matching this model: {hit} of {len(names)}")
+            if not hit:
+                raise RuntimeError("no tensor of the donor matches this model's names: the donor is not of this model's family")
             self._gap = self._find_gap()
         else:
             self.src = SafeDir(self._read_and_train())
@@ -473,7 +491,7 @@ class TorchHost:
         pool = self.corpus.texts("gap_pool")
         if not pool:
             return []
-        donor = self.AM.from_pretrained(self._donor_dir(self._prepared_donor), torch_dtype=self.torch.float32).eval()
+        donor = self.AM.from_pretrained(self._donor_dir(self._prepared_donor), dtype=self.torch.bfloat16 if self.device_map else self.dtype).eval()                 # on the CPU: the live body already fills the GPUs
         own, oth = self._losses(self.model, pool), self._losses(donor, pool)
         del donor
         bpb = lambda loss, t: loss * max(1, len(self.tok(t)["input_ids"])) / (max(1, len(t.encode())) * math.log(2))
@@ -495,7 +513,7 @@ class TorchHost:
         keep = [passages[i] for i in S.surprising(losses)]
         self.log(f"reading: {len(passages)} passages, {len(keep)} worth learning")
         torch = self.torch
-        copy = self.AM.from_pretrained(self.live_ptr["path"], torch_dtype=torch.float32)
+        copy = self.AM.from_pretrained(self.live_ptr["path"], dtype=torch.float32)
         copy.train()
         opt = torch.optim.AdamW(copy.parameters(), lr=self.lr)
         for step in range(self.train_steps):
@@ -531,7 +549,7 @@ class TorchHost:
 
     def after_vs_before(self) -> dict:
         vid, parent, method, path, metrics = self._pending
-        new = self.AM.from_pretrained(path, torch_dtype=self.torch.float32).eval()         # the artifact as WRITTEN, not the in-memory blend
+        new = self.AM.from_pretrained(path, dtype=self.dtype, **({"device_map": self.device_map} if self.device_map else {})).eval()         # the artifact as WRITTEN, not the in-memory blend
         name = "audit" if self.corpus.texts("audit") else "final"
         r = self._paired(self._losses(new, self._slice(name)), self._base(name))
         del new
