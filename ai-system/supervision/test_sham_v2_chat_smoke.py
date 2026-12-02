@@ -99,6 +99,13 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         self.assertIn("Sham v2 itself selected computer_run", source)
         self.assertIn("generated_command", source)
 
+    def test_agent_step_follow_up_waits_for_the_single_slot_and_allows_300s(self):
+        source = SMOKE.read_text(encoding="utf-8")
+        self.assertIn("The Studio has one slot", source)
+        self.assertIn('call("agent_step", follow_up, timeout=300)', source)
+        self.assertIn("agent_step follow-up timed out", source)
+        self.assertIn("line_buffering=True", source)
+
 
 
 

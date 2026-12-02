@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import re
+import sys
 import time
 import uuid
 from urllib.error import HTTPError, URLError
@@ -18,6 +19,8 @@ DEFAULT_V2_MODEL = "Jonjithup/sham-v2"
 BASE = (os.environ.get("SHAM_V2_URL") or DEFAULT_V2_URL).strip().rstrip("/")
 TOKEN = (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or os.environ.get("MODELSCOPE_AI_TOKEN") or "").strip()
 EXPECTED_MODEL = (os.environ.get("SHAM_V2_EXPECTED_MODEL") or DEFAULT_V2_MODEL).strip() or DEFAULT_V2_MODEL
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(line_buffering=True)
 def _http_error_text(exc: HTTPError) -> str:
     """Status and a short body for diagnosis. Never include tokens or Authorization values."""
     raw = ""
@@ -212,16 +215,36 @@ def native_model_terminal_smoke() -> None:
     uid = output.splitlines()[-1].strip() if output.splitlines() else ""
     if uid == "0":
         raise RuntimeError("Sham v2 computer terminal unexpectedly executed as root")
-    print(f"PASS Sham v2 itself selected computer_run and its own embedded computer ran it inside the model's loop (uid={uid})")
+    print(f"PASS Sham v2 itself selected computer_run and its own embedded computer ran it inside the model's loop (uid={uid})", flush=True)
 
-    final = call("agent_step", {
+    # The Studio has one slot. Live 46864728392: the computer_run step passed, then the follow-up
+    # agent_step (96 tokens, no tools) timed out at 180s because the previous call had just released
+    # the lock. Wait for the slot to settle, give the follow-up the same 300s budget as generate_tldm,
+    # and retry once after another short wait if it still times out.
+    time.sleep(20)
+    follow_up = {
         "prompt": (
             "نتيجة أداة computer_run التي استدعيتها: " + output[:240] +
             "\\nأخبر المستخدم باختصار أن الأمر نُفّذ بالفعل، واذكر الرمز " + marker + ". لا تستدع أي أداة."
         ),
         "tools_json": "[]",
         "max_new_tokens": 96,
-    }, timeout=180)
+        "session": session,
+    }
+    final = None
+    last_timeout = None
+    for attempt in (1, 2):
+        try:
+            final = call("agent_step", follow_up, timeout=300)
+            break
+        except TimeoutError as exc:
+            last_timeout = exc
+            if attempt == 2:
+                raise
+            print(f"   agent_step follow-up timed out — waiting 20s, attempt {attempt + 1}/2", flush=True)
+            time.sleep(20)
+    if last_timeout and final is None:
+        raise last_timeout
     if isinstance(final, str):
         try:
             final = json.loads(final)
@@ -229,7 +252,7 @@ def native_model_terminal_smoke() -> None:
             raise RuntimeError("Sham v2 did not return a final tool-result response")
     if not isinstance(final, dict) or final.get("type") != "text" or marker not in str(final.get("text") or ""):
         raise RuntimeError("Sham v2 did not correctly read the computer tool result")
-    print("PASS Sham v2 read the real terminal result and answered from it")
+    print("PASS Sham v2 read the real terminal result and answered from it", flush=True)
 
 
 def stream_pieces(messages: list[dict], max_new_tokens: int = 96, timeout: int = 240) -> list[str]:
