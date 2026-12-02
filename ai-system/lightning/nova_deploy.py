@@ -20,7 +20,6 @@ STUDIO_NAME = os.environ.get("NOVA_LIGHTNING_STUDIO", "fantastic-bronze-a104f")
 TEAMSPACE_NAME = os.environ.get("SHAM_LIGHTNING_TEAMSPACE", "document-intelligence-upgrade-project")
 PORT = 7860
 REMOTE_ROOT = "$HOME/nova-lightning/Ttbik"
-REMOTE_TOKEN = "$HOME/.cache/nova-lightning-api-token"
 BRANCH = "recovery/lightning-cpu-nova"
 
 
@@ -110,10 +109,11 @@ PY'''
         raise RuntimeError("A previous Sham training/media process is active in this Studio. It was left untouched; Nova was not started here.")
 
 
-def status(studio, token: str) -> dict:
+def status(studio, token: str, remote_token: str) -> dict:
     result = remote_with_token(
         studio,
         token,
+        remote_token,
         f"cd {REMOTE_ROOT} && python3 hosting/lightning-nova/status_probe.py || true",
     )
     try:
@@ -122,7 +122,7 @@ def status(studio, token: str) -> dict:
         return {"reachable": False, "error": (result or "empty status response")[-240:]}
 
 
-def start_bootstrap(studio, token: str) -> None:
+def start_bootstrap(studio, token: str, remote_token: str) -> None:
     cmd = f"""set -e
 BASE="$HOME/nova-lightning"
 REPO="$BASE/Ttbik"
@@ -133,7 +133,7 @@ export CODER_CTX=32768
 nohup bash "$REPO/hosting/lightning-nova/start_nova.sh" >"$BASE/bootstrap.log" 2>&1 </dev/null &
 echo "Nova bootstrap started (pid $!)"
 """
-    remote_with_token(studio, token, cmd)
+    remote_with_token(studio, token, remote_token, cmd)
 
 
 def show_bootstrap_tail(studio) -> None:
@@ -177,15 +177,27 @@ def main() -> int:
             say(f"Could not change inactivity auto-sleep: {type(exc).__name__}")
 
         check_other_processes(studio)
-        prepare_repo(studio)
-        initial = status(studio, token)
+        remote_home = str(studio.run('printf %s "$HOME"')).strip()
+        if not remote_home.startswith("/"):
+            raise RuntimeError("Lightning did not report an absolute home directory.")
+        remote_token = remote_home.rstrip("/") + "/.cache/nova-lightning-api-token"
+        studio.run(f"mkdir -p {shlex.quote(remote_home + '/.cache')} && chmod 700 {shlex.quote(remote_home + '/.cache')}")
+
+        # If our server is already live, never replace code underneath its running process.
+        repo_exists = str(studio.run(f'test -f {REMOTE_ROOT}/hosting/lightning-nova/status_probe.py && echo yes || echo no')).strip() == "yes"
+        initial = status(studio, token, remote_token) if repo_exists else {"reachable": False}
+        already_loading = bool(initial.get("reachable")) and initial.get("phase") != "ready"
         if initial.get("reachable") and initial.get("phase") == "ready":
             if initial.get("model") != "Qwen3.5-9B-Q4_K_M.gguf" or not initial.get("vision"):
                 raise RuntimeError("An unexpected Nova model/runtime is already on the port; leaving it untouched.")
-            say("Nova is already READY; no restart performed.")
+            say("Nova is already READY; code and process left untouched.")
+        elif already_loading:
+            say("An existing Nova process is loading; not replacing its files or launching a duplicate.")
         else:
+            prepare_repo(studio)
+            check_other_processes(studio)
             say("Starting the pinned public Qwen3.5-9B body and vision adapter (CPU only)…")
-            start_bootstrap(studio, token)
+            start_bootstrap(studio, token, remote_token)
 
         # Expose the authenticated Gradio endpoint. No port URL is added to Vercel until the model passes this live check.
         try:
@@ -200,7 +212,7 @@ def main() -> int:
         deadline = time.time() + int(os.environ.get("NOVA_LIGHTNING_STARTUP_TIMEOUT", "3300"))
         last_status = {}
         while time.time() < deadline:
-            last_status = status(studio, token)
+            last_status = status(studio, token, remote_token)
             if last_status.get("reachable") and last_status.get("phase") == "ready":
                 if last_status.get("model") != "Qwen3.5-9B-Q4_K_M.gguf":
                     raise RuntimeError(f"Unexpected model reported by Nova: {last_status.get('model')}")
