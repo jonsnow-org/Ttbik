@@ -579,6 +579,7 @@ def generate_tldm(
                 resume_tool_error=bool(float(resume_tool_error or 0)),
                 resume_tool_request_id=str(resume_tool_request_id or ""),
                 messages=messages,
+                max_new=int(max(16, min(256, float(max_new_tokens or 256)))),
             )
     except Exception as exc:
         print(f"generate_tldm failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)

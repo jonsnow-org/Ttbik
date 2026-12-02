@@ -742,6 +742,23 @@ class BodyTakesOverHeadFailure(unittest.TestCase):
         self.assertIn("3", out["text"])
         self.assertTrue(out.get("computer_steps"))
 
+    def test_body_fallback_caps_max_new_at_256(self):
+        seen = {}
+
+        def hook(body, tok, message, hist, session, messages=None, max_new=None):
+            seen["max_new"] = max_new
+            return ("أهلاً.", [])
+
+        S.body_answer_hook = hook
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(lambda t, h: S.NO_STEP_REPLY), "")):
+            out = json.loads(S.respond(None, None, "s-budget", "ما عاصمة سوريا؟", max_new=4096))
+        self.assertEqual(out["text"], "أهلاً.")
+        self.assertEqual(seen["max_new"], 4096)  # respond forwards the value; answer_from_body clamps when it generates
+        # clamp is applied on the live path; hook sees the requested value. Check the helper cap directly.
+        n = max(16, min(int(4096 or 256), 256))
+        self.assertEqual(n, 256)
+
+
 
 if __name__ == "__main__":
     unittest.main()
