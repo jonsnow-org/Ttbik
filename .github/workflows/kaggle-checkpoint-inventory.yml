@@ -1,0 +1,85 @@
+name: Kaggle checkpoint inventory (read only)
+
+on:
+  push:
+    branches:
+      - claude/free-services-marketplace-h6rwk2
+    paths:
+      - ".github/workflows/kaggle-checkpoint-inventory.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-checkpoint-inventory
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install Kaggle CLI with missing runtime dependency
+        run: python -m pip install --disable-pip-version-check kaggle six
+      - name: Inspect private Sham Pro checkpoint datasets and kernels
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${KAGGLE_API_TOKEN:-}" || { echo "::error::KAGGLE_API_TOKEN missing"; exit 2; }
+          mkdir -p "$HOME/.kaggle"
+          python - <<'PY'
+          import json, os
+          path=os.path.expanduser("~/.kaggle/kaggle.json")
+          with open(path,"w",encoding="utf-8") as f:
+              json.dump({"username":os.environ["KAGGLE_USERNAME"],"key":os.environ["KAGGLE_API_TOKEN"]},f)
+          os.chmod(path,0o600)
+          from kaggle.api.kaggle_api_extended import KaggleApi
+          api=KaggleApi()
+          api.authenticate()
+          print("KAGGLE_AUTH_OK",flush=True)
+          PY
+          python - <<'PY'
+          import csv, io, subprocess
+          datasets = [
+              "jonsnowjonsnow/sham-v2-checkpoint",
+              "jonsnowjonsnow/sham-v2-candidate-checkpoint",
+              "jonsnowjonsnow/sham-v2-motion-tokenizer-checkpoint",
+              "jonsnowjonsnow/sham-merged-checkpoint",
+          ]
+          failed = 0
+          for ds in datasets:
+              print(f"\n=== DATASET {ds} ===", flush=True)
+              p=subprocess.run(["kaggle","datasets","files","-d",ds,"--csv"],text=True,capture_output=True,timeout=120)
+              if p.returncode:
+                  failed += 1
+                  detail=(p.stderr or p.stdout).strip().replace("\n"," ")[:1200]
+                  print(f"DATASET_ERROR exit={p.returncode} detail={detail}",flush=True)
+                  continue
+              rows=list(csv.DictReader(io.StringIO(p.stdout)))
+              print(f"DATASET_OK FILE_COUNT={len(rows)}",flush=True)
+              for row in rows:
+                  name=row.get("name") or row.get("Name") or ""
+                  size=row.get("size") or row.get("Size") or row.get("totalBytes") or ""
+                  print(f"FILE name={name} size={size}",flush=True)
+          kernels = [
+              "jonsnowjonsnow/sham-v2-train",
+              "jonsnowjonsnow/sham-v2-tools-train",
+              "jonsnowjonsnow/sham-v2-media-train",
+              "jonsnowjonsnow/sham-v2-candidate-train",
+          ]
+          for kernel in kernels:
+              print(f"\n=== KERNEL {kernel} ===",flush=True)
+              p=subprocess.run(["kaggle","kernels","status",kernel],text=True,capture_output=True,timeout=90)
+              out=(p.stdout or p.stderr or "").strip().replace("\n"," ")[:800]
+              print(f"KERNEL_STATUS exit={p.returncode} result={out}",flush=True)
+          print(f"DATASET_LOOKUP_FAILURES={failed}",flush=True)
+          PY
+          rm -f "$HOME/.kaggle/kaggle.json"
