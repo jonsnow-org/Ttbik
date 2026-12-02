@@ -605,5 +605,107 @@ class MiniLMReaderHead(unittest.TestCase):
 
 
 
+
+
+class BodyTakesOverHeadFailure(unittest.TestCase):
+    """The command-only head's apology / empty / unfilled output is never a user-facing answer."""
+
+    def setUp(self):
+        S._PENDING.clear()
+        S.body_answer_hook = None
+
+    def tearDown(self):
+        S.body_answer_hook = None
+        S._PENDING.clear()
+
+    def _chat(self, writer_fn, max_steps=5, run_ok=True, run_out="3"):
+        class R:
+            def __init__(self):
+                self.needs_confirmation = False
+                self.out = run_out
+                self.ok = run_ok
+                self.refused = ""
+
+        class Backend:
+            def run(self, cmd, confirm=False):
+                return R()
+
+        class Chat:
+            def backend_factory(self, session):
+                return Backend()
+
+            def writer(self, task, hist):
+                return writer_fn(task, hist)
+
+        Chat.max_steps = max_steps
+        return Chat()
+
+    def test_no_step_reply_is_replaced_by_the_body(self):
+        S.body_answer_hook = lambda *a, **k: ("دمشق هي العاصمة.", [])
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(lambda t, h: S.NO_STEP_REPLY), "")):
+            out = json.loads(S.respond(None, None, "s-apology", "ما عاصمة سوريا؟"))
+        self.assertEqual(out["type"], "text")
+        self.assertEqual(out["text"], "دمشق هي العاصمة.")
+        self.assertNotIn(S.NO_STEP_REPLY, out["text"])
+        self.assertTrue(out.get("body"))
+        self.assertTrue(out["tldm"])
+        self.assertEqual(out["computer"], "model_computer")
+
+    def test_step_limit_is_replaced_by_the_body(self):
+        S.body_answer_hook = lambda *a, **k: ("يوجد 3 ملفات.", [])
+        # one step runs a command, then the loop is exhausted and would have returned GAVE_UP
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(lambda t, h: "$ ls", max_steps=1), "")):
+            out = json.loads(S.respond(None, None, "s-limit", "how many files are in this folder?"))
+        self.assertEqual(out["text"], "يوجد 3 ملفات.")
+        self.assertNotEqual(out["text"], S.GAVE_UP_REPLY)
+        self.assertTrue(out.get("computer_steps"))
+
+    def test_conversation_without_a_command_goes_to_the_body(self):
+        S.body_answer_hook = lambda *a, **k: ("أهلاً، كيف أساعدك؟", [])
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(lambda t, h: "مرحبا بك من الرأس"), "")):
+            out = json.loads(S.respond(None, None, "s-hi", "مرحبا"))
+        self.assertEqual(out["text"], "أهلاً، كيف أساعدك؟")
+        self.assertTrue(out.get("body"))
+        self.assertNotIn("مرحبا بك من الرأس", out["text"])
+
+    def test_working_command_keeps_the_heads_final_line(self):
+        def writer(task, hist):
+            return "$ ls" if not hist else "في المجلد 3 ملفات."
+
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(writer), "")):
+            out = json.loads(S.respond(None, None, "s-ok", "how many files"))
+        self.assertEqual(out["text"], "في المجلد 3 ملفات.")
+        self.assertFalse(out.get("body"))
+        self.assertTrue(out["computer_steps"])
+
+    def test_body_sees_the_full_conversation(self):
+        seen = {}
+
+        def hook(body, tok, message, hist, session, messages=None):
+            seen["messages"] = messages
+            seen["message"] = message
+            return ("اسمك سارة.", [])
+
+        S.body_answer_hook = hook
+        msgs = [
+            {"role": "user", "content": "اسمي سارة."},
+            {"role": "assistant", "content": "مرحباً سارة."},
+            {"role": "user", "content": "ما اسمي؟"},
+        ]
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(lambda t, h: S.NO_STEP_REPLY), "")):
+            out = json.loads(S.respond(None, None, "s-multi", "ما اسمي؟", messages=msgs))
+        self.assertEqual(out["text"], "اسمك سارة.")
+        self.assertEqual(seen["messages"], msgs)
+        self.assertEqual(seen["message"], "ما اسمي؟")
+
+    def test_head_failure_never_leaks_when_the_body_also_fails(self):
+        S.body_answer_hook = lambda *a, **k: ("", [])
+        with mock.patch.object(S, "load_chat", return_value=(self._chat(lambda t, h: S.NO_STEP_REPLY), "")):
+            out = json.loads(S.respond(None, None, "s-empty", "سؤال"))
+        self.assertNotEqual(out["text"], S.NO_STEP_REPLY)
+        self.assertNotIn("تعذّر عليّ تحديد أمر مناسب", out["text"])
+        self.assertNotIn(S.GAVE_UP_REPLY, out["text"])
+
+
 if __name__ == "__main__":
     unittest.main()

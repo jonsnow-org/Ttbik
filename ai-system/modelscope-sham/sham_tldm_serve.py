@@ -506,6 +506,161 @@ def build_feature_head(state: dict, cfg: dict, d_in: int, block: int):
 
 UNFILLED_SLOT = re.compile(r"@[A-Z]\d")
 NO_STEP_REPLY = "تعذّر عليّ تحديد أمر مناسب لهذا الطلب."
+GAVE_UP_REPLY = "I could not finish within the allowed number of steps."
+HEAD_FAILURE_REPLIES = frozenset({NO_STEP_REPLY, GAVE_UP_REPLY})
+
+# Tests may set this to (body, tok, message, hist, session, messages=None) -> (text, extra_steps).
+# The live path leaves it None and answers with the Sham Pro body (qwen3_chat_messages), never the lines above.
+body_answer_hook = None
+
+
+def is_head_failure(reply: str) -> bool:
+    """True when the command-only head produced nothing the user may see.
+
+    Live 2026-11-24/30: on ordinary questions (and some computer tasks) the loop head wrote an unfilled
+    slot or no `$` command, and make_feature_writer / drive returned NO_STEP_REPLY or GAVE_UP_REPLY as
+    the user-facing `text`. That is a head failure, not an answer. It is not a cached user reply: the
+    string is a constant in this file. Public generate_chat never auto-enters T-LDM; generate_tldm and
+    any client that calls it still used to surface the line.
+    """
+    text = str(reply or "").strip()
+    if not text or text in HEAD_FAILURE_REPLIES:
+        return True
+    return bool(UNFILLED_SLOT.search(text))
+
+
+def _head_took_computer_turn(hist) -> bool:
+    """True when this turn already ran (or attempted) a command / tool — not the protocol hint."""
+    for item in hist or []:
+        if isinstance(item, (list, tuple)) and item and not str(item[0]).startswith("@tool protocol"):
+            return True
+    return False
+
+
+def needs_body_answer(reply: str, hist=None) -> bool:
+    """Ordinary conversation and any head failure go to the body. A readable final line after a
+    command or tool the head already ran may stand (the head finished a computer turn)."""
+    if is_head_failure(reply):
+        return True
+    return not _head_took_computer_turn(hist)
+
+
+def _hist_notes(hist) -> str:
+    lines = []
+    for item in hist or []:
+        if not isinstance(item, (list, tuple)) or not item:
+            continue
+        cmd = str(item[0])
+        if cmd.startswith("@tool protocol"):
+            continue
+        result = str(item[1]) if len(item) > 1 else ""
+        lines.append(f"$ {cmd}\n{result}")
+    return "\n".join(lines)[:6000]
+
+
+def _studio_body_paths() -> None:
+    _on_path()
+    for pth in (HERE / "sham_small", HERE.parent / "colab" / "sham_small"):
+        s = str(pth)
+        if pth.is_dir() and s not in sys.path:
+            sys.path.insert(0, s)
+
+
+def _body_chat(body, tok, messages: list, max_new: int = 512) -> str:
+    if body is None or tok is None:
+        return ""
+    _studio_body_paths()
+    from sham_studio_chat import qwen3_chat_messages
+    return str(qwen3_chat_messages(body, tok, messages, max_new, temperature=0.6) or "").strip()
+
+
+def _body_with_tools(body, tok, user: str, session: str) -> tuple[str, list]:
+    """Optional short embedded-computer loop so a computer task the head could not command still
+    gets a real body answer (and any computer_run steps). A greeting or factual question just
+    answers; the body decides whether to call a tool. Failures here fall through to plain chat."""
+    if body is None or tok is None:
+        return "", []
+    try:
+        _studio_body_paths()
+        import sham_embedded_tools as embedded
+        from sham_native_tools import extract_tool_call
+    except Exception:
+        return "", []
+    if not embedded.enabled():
+        return "", []
+    names = ["computer_run", "computer_read", "computer_write", "computer_ls", "computer_handoff"]
+    prompt = (
+        "يمكنك استخدام أدوات الحاسوب عند الحاجة، أو الجواب مباشرة إن لم تكن لازمة.\n"
+        "- computer_run(command, cwd?, timeout?) — نفّذ أمراً على حاسوبي.\n\n"
+        f"{user}"
+    )
+
+    def generate(p: str) -> str:
+        return _body_chat(body, tok, [{"role": "user", "content": p}], 256)
+
+    try:
+        raw, trace, _ = embedded.loop(generate, extract_tool_call, prompt, names, session or "default", max_calls=3)
+    except Exception:
+        return "", []
+    steps = []
+    for item in trace or []:
+        if not isinstance(item, dict):
+            continue
+        args = item.get("arguments") or {}
+        cmd = str(args.get("command") or item.get("name") or "")[:300]
+        steps.append({"command": cmd, "ok": True, "result": str(item.get("result") or "")[:300]})
+    return str(raw or "").strip(), steps
+
+
+def answer_from_body(body, tok, message: str, hist, session: str = "default", messages=None) -> tuple[str, list]:
+    """The Sham Pro body writes the user-facing answer. Head failure lines are never returned."""
+    hook = body_answer_hook
+    if callable(hook):
+        try:
+            out = hook(body, tok, message, hist, session, messages=messages)
+        except TypeError:
+            out = hook(body, tok, message, hist, session)
+        if isinstance(out, tuple) and len(out) == 2:
+            return str(out[0] or "").strip(), list(out[1] or [])
+        return str(out or "").strip(), []
+
+    notes = _hist_notes(hist)
+    user = str(message or "")
+    if notes:
+        user = (
+            f"{user}\n\n"
+            "نتائج أوامر نُفّذت على حاسوبي في هذا الدور (استخدمها في الجواب إن لزم):\n"
+            + notes
+        )
+    msgs = []
+    if isinstance(messages, list) and messages:
+        for item in messages:
+            if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
+                msgs.append({"role": item["role"], "content": item["content"]})
+        if msgs and msgs[-1]["role"] == "user":
+            msgs[-1] = {"role": "user", "content": user}
+        else:
+            msgs.append({"role": "user", "content": user})
+    else:
+        msgs = [{"role": "user", "content": user}]
+
+    extra_steps: list = []
+    text = ""
+    if not _head_took_computer_turn(hist):
+        try:
+            text, extra_steps = _body_with_tools(body, tok, user, session)
+        except Exception:
+            text, extra_steps = "", []
+        if is_head_failure(text):
+            text, extra_steps = "", []
+    if not text:
+        try:
+            text = _body_chat(body, tok, msgs, 512)
+        except Exception:
+            text = ""
+    if is_head_failure(text):
+        text = notes  # a dump of what actually ran, never the apology
+    return str(text or "").strip(), extra_steps
 
 
 def make_feature_writer(body, tok, cfg: dict, heads: dict, reader=None):
@@ -889,6 +1044,10 @@ def drive(chat, session: str, message: str, hist=None, pending_cmd=None, approve
                 hist.append(("@tool " + name, "error: this tool is not available through T-LDM's read-only bridge", False))
                 continue
             raise ToolRequested(name, arguments, hist)
+        # The head writes commands only. A failure line, an unfilled slot, or empty text is not a
+        # user answer: stop the loop so respond() can hand the turn to the body.
+        if is_head_failure(text):
+            return "", hist
         if not text.startswith("$ "):
             return text, hist
         cmd = text[2:].strip()
@@ -901,7 +1060,7 @@ def drive(chat, session: str, message: str, hist=None, pending_cmd=None, approve
             raise ApprovalNeeded(cmd, _approval_question(cmd, reason), hist)
         hist.append((cmd, _flat(r), bool(getattr(r, "ok", False))))
         _record_step(session, message, cmd, r, t0, owner=owner)
-    return "I could not finish within the allowed number of steps.", hist
+    return GAVE_UP_REPLY, hist
 
 
 def _parse_deny(raw) -> list:
@@ -919,9 +1078,15 @@ def respond(
     confirm_cmd: str = "", confirm_ok: bool = False, deny_list=None, owner: bool = False,
     resume_tool_name: str = "", resume_tool_arguments_json: str = "", resume_tool_result: str = "",
     resume_tool_error: bool = False, resume_tool_request_id: str = "",
+    messages=None,
 ) -> str:
     """Run or resume a T-LDM turn. `confirm` is accepted for compatibility but approvals
-    go through confirm_cmd/confirm_ok so THIS chat's allow/deny UI can decide."""
+    go through confirm_cmd/confirm_ok so THIS chat's allow/deny UI can decide.
+
+    The head sees `message` (the last user turn) and writes commands only. `messages` is the
+    full conversation, used when the body writes the user-facing answer (ordinary chat, or
+    any head failure). The apology lines are never returned as `text`.
+    """
     chat, err = load_chat(body, tok, token=token, confirm=confirm)
     if err or chat is None:
         return error_json(err or missing_message())
@@ -981,17 +1146,38 @@ def respond(
     steps = [item for item in (done_hist or []) if isinstance(item, (list, tuple)) and item and not str(item[0]).startswith("@tool")]
     # 2026-11-24 live probe: on ordinary questions the head wrote broken commands («python3 -c "pornt iu…"», "range(@N1,@N2+1)") that failed in bash, and the turn
     # was still logged as a verified success, i.e. as a lesson for self-evolution. A turn is a success only when every command it ran succeeded.
+    # Success is about the HEAD's own work, measured before the body takes over a failure.
     all_ok = all(bool(item[2]) if len(item) > 2 else True for item in steps)
-    success = bool(reply) and reply != "I could not finish within the allowed number of steps." and all_ok
+    head_reply = reply
+    extra_steps: list = []
+    if needs_body_answer(head_reply, done_hist):
+        try:
+            body_text, extra_steps = answer_from_body(body, tok, message, done_hist, session=sid, messages=messages)
+        except Exception:
+            body_text, extra_steps = "", []
+        if str(body_text or "").strip() and not is_head_failure(body_text):
+            reply = body_text
+        elif is_head_failure(head_reply):
+            # Never leak the apology / step-limit line. Prefer a dump of what ran; otherwise empty text.
+            reply = _hist_notes(done_hist)
+        # else: keep readable head prose only as a last resort when the body produced nothing
+    if is_head_failure(reply):
+        reply = _hist_notes(done_hist)
+    success = bool(head_reply) and not is_head_failure(head_reply) and all_ok and _head_took_computer_turn(done_hist)
     if steps:
         try:
             from sham_tldm_experience import log_episode
-            log_episode(message, str(reply or ""), steps, success, time.time() - t0, verified=True, session=sid, source="owner" if owner else "user")
+            log_episode(message, str(head_reply or ""), steps, success, time.time() - t0, verified=True, session=sid, source="owner" if owner else "user")
         except Exception:
             pass
     # what ran on the model's own computer this turn, so the app can show it as tool steps (it ran inside the Studio, the app never saw it): command, ok, a short result
     shown = [{"command": str(item[0])[:300], "ok": bool(item[2]) if len(item) > 2 else True, "result": str(item[1])[:300] if len(item) > 1 else ""} for item in steps[:8]]
-    return json.dumps({"type": "text", "text": str(reply or ""), "tldm": True, "computer": "model_computer", **({"computer_steps": shown} if shown else {})}, ensure_ascii=False)
+    for item in extra_steps:
+        if isinstance(item, dict) and item.get("command"):
+            shown.append({"command": str(item.get("command") or "")[:300], "ok": item.get("ok", True) is not False, "result": str(item.get("result") or "")[:300]})
+            if len(shown) >= 8:
+                break
+    return json.dumps({"type": "text", "text": str(reply or ""), "tldm": True, "computer": "model_computer", **({"computer_steps": shown} if shown else {}), **({"body": True} if needs_body_answer(head_reply, done_hist) and not is_head_failure(reply) and str(reply or "") != str(head_reply or "") else {})}, ensure_ascii=False)
 
 
 def status_fields() -> dict:

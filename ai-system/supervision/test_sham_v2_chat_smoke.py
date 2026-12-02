@@ -73,15 +73,28 @@ class TldmVerdictTests(unittest.TestCase):
         ok, why = self.m.tldm_verdict({"type": "text", "text": "تعذّر عليّ تحديد أمر مناسب لهذا الطلب.", "tldm": True})
         self.assertFalse(ok)
         self.assertIn("fixed line", why)
+        ok, why = self.m.tldm_verdict(
+            {"type": "text", "text": "I could not finish within the allowed number of steps.", "tldm": True},
+            {"id": "short", "messages": [{"role": "user", "content": "مرحبا"}]},
+        )
+        self.assertFalse(ok)
+        self.assertIn("fixed line", why)
 
-    def test_no_working_command_is_not_a_pass(self):
-        ok, _ = self.m.tldm_verdict({"type": "text", "text": "الخرج: 3", "computer_steps": [{"command": "ls |", "ok": False}]})
-        self.assertFalse(ok)
-        ok, _ = self.m.tldm_verdict({"type": "text", "text": "3"})
-        self.assertFalse(ok)
+    def test_a_real_body_answer_passes_without_a_command(self):
+        """Conversation and head-failure fallthrough are body answers; a command is not required."""
+        ok, why = self.m.tldm_verdict(
+            {"type": "text", "text": "أهلاً، كيف أساعدك؟", "tldm": True, "body": True},
+            {"id": "short", "messages": [{"role": "user", "content": "مرحبا"}]},
+        )
+        self.assertTrue(ok, why)
+        ok, why = self.m.tldm_verdict(
+            {"type": "text", "text": "في المجلد عدة ملفات.", "tldm": True, "body": True},
+            {"id": "computer", "messages": [{"role": "user", "content": "how many files are in this folder?"}], "computer": True},
+        )
+        self.assertTrue(ok, why)
 
     def test_garbled_reply_is_not_a_pass(self):
-        ok, _ = self.m.tldm_verdict({"type": "text", "text": "حفظت \ufffd", "computer_steps": [{"command": "ls", "ok": True}]})
+        ok, _ = self.m.tldm_verdict({"type": "text", "text": "حفظت �", "computer_steps": [{"command": "ls", "ok": True}]})
         self.assertFalse(ok)
 
     def test_working_command_with_readable_reply_passes(self):
@@ -91,6 +104,29 @@ class TldmVerdictTests(unittest.TestCase):
     def test_confirmation_with_a_command_passes(self):
         self.assertTrue(self.m.tldm_verdict({"type": "confirm", "command": "rm -rf x"})[0])
         self.assertFalse(self.m.tldm_verdict({"type": "confirm", "command": ""})[0])
+
+    def test_factual_and_multiturn_require_the_expected_words(self):
+        capital = {"id": "short-factual", "messages": [{"role": "user", "content": "ما عاصمة سوريا؟"}], "expect": "دمشق"}
+        ok, why = self.m.tldm_verdict({"type": "text", "text": "عاصمة سوريا هي دمشق.", "tldm": True, "body": True}, capital)
+        self.assertTrue(ok, why)
+        ok, _ = self.m.tldm_verdict({"type": "text", "text": "لا أعرف.", "tldm": True, "body": True}, capital)
+        self.assertFalse(ok)
+        multi = {"id": "multi-turn", "messages": [
+            {"role": "user", "content": "اسمي سارة."},
+            {"role": "assistant", "content": "مرحباً سارة."},
+            {"role": "user", "content": "ما اسمي؟"},
+        ], "expect": "سارة"}
+        ok, why = self.m.tldm_verdict({"type": "text", "text": "اسمك سارة.", "tldm": True, "body": True}, multi)
+        self.assertTrue(ok, why)
+        ok, _ = self.m.tldm_verdict({"type": "text", "text": "ما اسمي؟", "tldm": True}, multi)
+        self.assertFalse(ok)
+
+    def test_deploy_smoke_covers_short_long_and_multiturn_questions(self):
+        ids = [c["id"] for c in self.m.TLDM_CASES]
+        self.assertEqual(ids, ["short", "short-factual", "long", "multi-turn", "computer"])
+        self.assertGreaterEqual(len(self.m.TLDM_CASES), 4)
+        self.assertTrue(any(len(str(c["messages"][-1]["content"])) > 80 for c in self.m.TLDM_CASES))
+        self.assertTrue(any(len(c["messages"]) >= 3 for c in self.m.TLDM_CASES))
 
 if __name__ == "__main__":
     unittest.main()
