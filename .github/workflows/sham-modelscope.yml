@@ -8,7 +8,7 @@ name: Sham ModelScope Studio (host + worker)
 # الكود الذي يسحبه الاستوديو بنفسه (studio_code/) موقَّع بـ HMAC (codesign.py) ولا يُنفَّذ بدون توقيع صحيح.
 # الأسرار: KAGGLE_API_TOKEN، MODELSCOPE_TOKEN (موجودان)، SHAM_CODE_SIGNING_KEY (اختياري، يقوّي التوقيع).
 
-# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
+# 2026-12-02: both ModelScope accounts are blacklisted. This workflow is hard-gated: it does not contact either ModelScope host unless the owner explicitly sets MODELSCOPE_DEPLOY_ENABLED=1 after confirming the ban is lifted. Manual workflow_dispatch alone is NOT authorization.
 on:
   workflow_dispatch: {}
 concurrency:
@@ -25,7 +25,7 @@ env:
 
 jobs:
   sync:
-    if: ${{ vars.SHAM_PAUSE_ALL != '1' && vars.SHAM_PAUSE_MODELSCOPE != '1' }}
+    if: ${{ vars.MODELSCOPE_DEPLOY_ENABLED == '1' && vars.SHAM_PAUSE_ALL != '1' && vars.SHAM_PAUSE_MODELSCOPE != '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
