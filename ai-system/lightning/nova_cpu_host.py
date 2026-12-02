@@ -79,6 +79,19 @@ def ensure_weights(app_dir: Path) -> tuple[Path, Path]:
     cache.mkdir(parents=True, exist_ok=True)
     local_model = cache / MODEL_FILE
     local_mmproj = cache / MMPROJ_FILE
+    missing_bytes = sum(
+        expected for target, expected in (
+            (local_model, MODEL_BYTES),
+            (local_mmproj, MMPROJ_BYTES),
+        ) if not target.is_file() or target.stat().st_size != expected
+    )
+    free_before = shutil.disk_usage(cache).free
+    required_free = missing_bytes + 1_000_000_000
+    if free_before < required_free:
+        raise RuntimeError(
+            f"insufficient persistent disk before download: need {required_free:,} bytes, "
+            f"have {free_before:,}; no model files were downloaded"
+        )
 
     for name, target, expected in (
         (MODEL_FILE, local_model, MODEL_BYTES),
@@ -113,7 +126,6 @@ def memory_preflight(model: Path, mmproj: Path) -> None:
     import shutil
 
     free = shutil.disk_usage(model.parent).free
-    required = 2 * (MODEL_BYTES + MMPROJ_BYTES) // 10  # leave ample room; weights are cached in-place
     if free < 1_000_000_000:
         raise RuntimeError(f"less than 1 GB free disk after model download: {free:,} bytes")
     try:
@@ -133,7 +145,6 @@ def memory_preflight(model: Path, mmproj: Path) -> None:
         f"mmproj={mmproj.stat().st_size:,}, mem_available={available:,} bytes",
         flush=True,
     )
-    del required
 
 
 def run_server(app_dir: Path, model: Path) -> int:
