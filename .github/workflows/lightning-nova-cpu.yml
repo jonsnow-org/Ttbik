@@ -10,6 +10,18 @@ on:
       - "ai-system/modelscope-coder/nova-chat-template.jinja"
       - "hosting/lightning-nova/**"
       - ".github/workflows/lightning-nova-cpu.yml"
+  pull_request:
+    branches:
+      - claude/free-services-marketplace-h6rwk2
+    types: [opened, synchronize, reopened]
+    paths:
+      - "ai-system/lightning/nova_deploy.py"
+      - "ai-system/modelscope-coder/app.py"
+      - "ai-system/modelscope-coder/nova-chat-template.jinja"
+      - "hosting/lightning-nova/**"
+      - "src/lib/openCoderStudio.ts"
+      - "src/lib/__tests__/novaDedicatedHost.test.ts"
+      - ".github/workflows/lightning-nova-cpu.yml"
   workflow_dispatch:
   # GitHub scheduled workflows execute from the repository's default branch.
   # After this workflow is promoted there, it checks out the dedicated recovery branch below.
@@ -25,7 +37,7 @@ permissions:
 
 jobs:
   maintain:
-    if: ${{ vars.NOVA_LIGHTNING_PAUSE != '1' }}
+    if: ${{ vars.NOVA_LIGHTNING_PAUSE != '1' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'recovery/lightning-cpu-nova')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -42,6 +54,7 @@ jobs:
       - name: Start or verify Nova on the free CPU Studio
         env:
           LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
+          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
           LIGHTNING_AUTH_TOKEN: ${{ secrets.LIGHTNING_AUTH_TOKEN }}
           # Used only as the app's private Bearer credential. The deployer never calls ModelScope.
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
