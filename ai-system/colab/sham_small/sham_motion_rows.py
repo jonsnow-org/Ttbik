@@ -25,6 +25,29 @@ def embedding(model) -> torch.Tensor:
     return model.token_embedding.weight
 
 
+def ensure_motion_range(model) -> int:
+    """A checkpoint published before the motion range existed (or with fewer special rows) has a shorter tied embedding: any motion id then raises
+    IndexError (live 2026-12-02, run 46864962634). Append zero rows up to TOTAL_VOCAB_SIZE (deterministic, so the base fingerprint is reproducible
+    at train and serve time); the rows already there are untouched. -> number of rows added."""
+    from model import TOTAL_VOCAB_SIZE
+    w = model.token_embedding.weight
+    have = int(w.shape[0])
+    if have >= TOTAL_VOCAB_SIZE:
+        return 0
+    with torch.no_grad():
+        grown = torch.cat([w.data, torch.zeros(TOTAL_VOCAB_SIZE - have, w.shape[1], dtype=w.dtype, device=w.device)], dim=0)
+    param = torch.nn.Parameter(grown, requires_grad=w.requires_grad)
+    model.token_embedding.weight = param
+    model.token_embedding.num_embeddings = TOTAL_VOCAB_SIZE
+    if getattr(model.cfg, "tie_embeddings", True):
+        model.lm_head.weight = param
+    else:
+        model.lm_head.weight = torch.nn.Parameter(torch.cat([model.lm_head.weight.data, torch.zeros(TOTAL_VOCAB_SIZE - have, w.shape[1], dtype=w.dtype)], dim=0))
+    model.lm_head.out_features = TOTAL_VOCAB_SIZE
+    model.cfg.vocab_size = TOTAL_VOCAB_SIZE
+    return TOTAL_VOCAB_SIZE - have
+
+
 def rows_fingerprint(model) -> str:
     """Hash of the model's current motion rows (identifies the base checkpoint the rows were trained on)."""
     base, n = _range()
@@ -54,6 +77,7 @@ def apply(model, ckpt_dir, motion_tokenizer_path) -> dict:
     try:
         d = torch.load(str(p), map_location="cpu", weights_only=False)
         base, n = _range()
+        ensure_motion_range(model)
         w = embedding(model)
         rows = d["rows"]
         if d.get("base") != base or d.get("n") != n or tuple(rows.shape) != (n, w.shape[1]):

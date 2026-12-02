@@ -134,6 +134,9 @@ def fit(rows: torch.Tensor, h: torch.Tensor, y: torch.Tensor, mult: float, max_n
 def train_rows(model, seqs_tr, seqs_ho, rounds: int = 2, epochs: int = 30, lr: float = 1e-2, log=print, deadline: float | None = None) -> tuple[torch.Tensor, dict]:
     import sham_motion_rows as R
     from model import IMAGE_VOCAB_BASE, IMAGE_VOCAB_SIZE, MOTION_VOCAB_BASE, MOTION_VOCAB_SIZE
+    added = R.ensure_motion_range(model)
+    if added:
+        log(f"the checkpoint's embedding had no motion rows: appended {added} zero rows (same as serving does before applying motion_rows.pt)")
     W = R.embedding(model)
     base_fp = R.rows_fingerprint(model)
     untrained = W[MOTION_VOCAB_BASE:MOTION_VOCAB_BASE + MOTION_VOCAB_SIZE].detach().float().clone()
