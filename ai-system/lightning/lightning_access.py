@@ -17,7 +17,7 @@ TEAMSPACE = os.environ.get("SHAM_LIGHTNING_TEAMSPACE", "document-intelligence-up
 
 
 def has_credentials() -> bool:
-    return bool((os.environ.get("LIGHTNING_USER_ID") and os.environ.get("LIGHTNING_API_KEY")) or os.environ.get("LIGHTNING_AUTH_TOKEN"))
+    return bool(os.environ.get("LIGHTNING_USER_ID") and os.environ.get("LIGHTNING_API_KEY"))
 
 
 def patch_whoami() -> None:
