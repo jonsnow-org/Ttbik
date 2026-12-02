@@ -59,10 +59,20 @@ export const currentEngineModel = (): EngineModel => (engineModel.getStore() as 
 // is the international account's token (AI_NOVA2_TOKEN: a stored secret of the Athar bot, or the env NOVA2_STUDIO_TOKEN). Nova 2 keeps its own thread and memory under
 // its private model chat key; it does not continue or overwrite Nova 1's thread. The Nova 2 Studios come last in the job-index space, so no job of Nova ever changes its number.
 export const NOVA2_DEFAULT = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
+// OWNER DECISION 2026-12-02 (explicit, reversible, NOT a silent fallback): the international account (Jonjithup) is blacklisted by ModelScope (HTTP 403), so Nova's 9B body is served from
+// the EMPTY cn 16 GB Studio novaai2026/nova-inference-server (the old computer hub). NOVA_SERVING_SOURCE=ai puts Nova back on coder-inference-server-16 once the international account is
+// restored; nothing else changes. Documented in docs/coder/NOVA_CN_SERVING_2026-12-02.md. This is the ONLY place where the name nova-inference-server is allowed in Nova's pool.
+export const NOVA_CN_DEFAULT = "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net";
+export type NovaServingSource = "cn" | "ai";
+export function novaServingSource(): NovaServingSource {
+  return (process.env.NOVA_SERVING_SOURCE || secretCached("NOVA_SERVING_SOURCE") || "cn").trim().toLowerCase() === "ai" ? "ai" : "cn";
+}
+export const novaDefaultStudio = (): string => (novaServingSource() === "ai" ? NOVA2_DEFAULT : NOVA_CN_DEFAULT);
 export function nova2Urls(): string[] {
-  const raw = (process.env.NOVA2_STUDIO_URLS || secretCached("AI_NOVA2_URLS") || (process.env.NODE_ENV === "test" ? "" : NOVA2_DEFAULT)).trim();
+  const raw = (process.env.NOVA2_STUDIO_URLS || secretCached("AI_NOVA2_URLS") || (process.env.NODE_ENV === "test" ? "" : novaDefaultStudio())).trim();
   if (/^(off|none|0)$/i.test(raw)) return [];
-  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => /^https:\/\//.test(x) && !/nova-inference-server|sham/i.test(x));
+  const cnOk = novaServingSource() === "cn";
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => /^https:\/\//.test(x) && ((cnOk && x === NOVA_CN_DEFAULT) || !/nova-inference-server|sham/i.test(x)));
 }
 // ── Nova's OWN T-LDM reader Studio (owner decision 2026-11-25, T-5 option 2; runs on the international site, training stays on cn) ─────────────────────────────────
 // The reader + head sat beside the chat server on one 16 GB box and thrashed it (#1225), so they moved to a Studio of their own (ai-system/modelscope-coder/
