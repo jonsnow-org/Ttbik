@@ -14,6 +14,8 @@ The older `sham-merged-checkpoint` (658 MB) is a different Sham lineage and is n
 
 An optional `sham2_heads.pt` or `head_and_adapters.pt` can be placed in the same directory. Those files carry the distinct Sham Pro identity LoRA/T-LDM heads. Those heads have not yet been found in an accessible backup. Until restored, this host serves the recovered v2 body only, reports the missing head, disables T-LDM, and never falls back to Sham v1.
 
+The accessible Kaggle dataset does not contain the image/audio tokenizers. This local recovery therefore uses explicit **text-only** mode: ordinary Qwen3 chat and text/tool calls can run, while image, audio and video endpoints return a clear unavailable result. It does not create random tokenizers or claim that media or the full Pro feature set has been restored.
+
 ## Restore the body directly from Kaggle
 
 Use a persistent drive/directory with at least 7.5 GB free. Put these values in the host's private secret store (never in Git):
@@ -45,7 +47,7 @@ Set `SHAM_LOCAL_API_TOKEN` in the Studio's secret/environment settings to a rand
 SHAM_LOCAL_DATA_DIR="$HOME/persistent" bash hosting/sham-v2/run-local.sh
 ```
 
-The script stages the same Sham v2 Gradio app and starts it with `SHAM_LOCAL_MODEL_DIR`. In this mode the model downloader returns the local directory before importing either ModelScope package. The Gradio API rejects requests without the matching `Authorization: Bearer ...` header. The local secret is distinct from all ModelScope and Nova credentials. The knowledge bank is disabled, and the GGUF build is off until free disk/RAM have been measured.
+The script stages the same Sham v2 Gradio app and starts it with `SHAM_LOCAL_MODEL_DIR` and `SHAM_ALLOW_TEXT_ONLY=1`. In this mode the model downloader returns the local directory before importing either ModelScope package. The Gradio API rejects requests without the matching `Authorization: Bearer ...` header. The local secret is distinct from all ModelScope and Nova credentials. The knowledge bank is disabled, and the GGUF build is off until free disk/RAM have been measured.
 
 ## Container
 
@@ -62,4 +64,4 @@ No ModelScope credential is required or read by this mode. The same local Bearer
 
 ## Current limitations
 
-The separate candidate checkpoint, motion-tokenizer dataset and Sham Pro head have not yet been verified as accessible. Do not enable the T-LDM head path until the real head file is restored and its shapes pass the existing loader validation. This is a recovery package and has not yet been deployed to a live host.
+The separate candidate checkpoint, image/audio media tokenizers, motion-tokenizer dataset and Sham Pro head have not yet been verified as accessible. Do not enable the T-LDM head path until the real head file is restored and its shapes pass the existing loader validation. This is a recovery package and has not yet been deployed to a live host.

@@ -165,14 +165,18 @@ def load_model(checkpoint_path: str | None = None, tokenizer_path: str | None = 
     image_tokenizer = _trained_media_tokenizer("image", checkpoint_path) if real else None
     audio_tokenizer = _trained_media_tokenizer("audio", checkpoint_path) if real else None
     motion_tokenizer = _trained_motion_tokenizer(checkpoint_path) if real else None
-    if (image_tokenizer is None or audio_tokenizer is None) and not diagnostic:
+    # A recovery with only a body checkpoint + text tokenizer may serve text only.
+    # Never instantiate random image/audio tokenizers for a real trained model:
+    # those decoders must match the checkpoint's learned media rows.
+    text_only = os.environ.get("SHAM_ALLOW_TEXT_ONLY", "").strip() == "1"
+    if (image_tokenizer is None or audio_tokenizer is None) and not diagnostic and not text_only:
         missing = [k for k, t in (("image", image_tokenizer), ("audio", audio_tokenizer)) if t is None]
         raise RuntimeError(f"أداة ترميز {'/'.join(missing)} المدرّبة غير موجودة بجانب النقطة — الخادم يعمل بأدوات شام المدرّبة فقط.")
-    if image_tokenizer is None:
+    if image_tokenizer is None and not text_only:
         # num_codes MUST equal model.py's IMAGE_VOCAB_SIZE/AUDIO_VOCAB_SIZE — see model.py.
         image_tokenizer = ImageTokenizer(ImageTokenizerConfig(
             image_size=32, base_channels=16, channel_multipliers=(1, 2, 2, 2), code_dim=32, num_codes=IMAGE_VOCAB_SIZE)).eval()
-    if audio_tokenizer is None:
+    if audio_tokenizer is None and not text_only:
         audio_tokenizer = AudioTokenizer(AudioTokenizerConfig(
             n_mels=16, segment_frames=32, base_channels=16, channel_multipliers=(1, 2, 2, 2), code_dim=32,
             num_codes=AUDIO_VOCAB_SIZE)).eval()
@@ -200,6 +204,12 @@ def load_model(checkpoint_path: str | None = None, tokenizer_path: str | None = 
     _state["image_tokenizer"] = image_tokenizer
     _state["audio_tokenizer"] = audio_tokenizer
     _state["motion_tokenizer"] = motion_tokenizer
+    _state["media_capabilities"] = {
+        "image": image_tokenizer is not None,
+        "audio": audio_tokenizer is not None,
+        "video": image_tokenizer is not None and motion_tokenizer is not None,
+        "text_only": bool(text_only and (image_tokenizer is None or audio_tokenizer is None)),
+    }
     _state["checkpoint_path"] = checkpoint_path
     _state["tokenizer_path"] = tokenizer_path
     _state["train_step"] = step if real else 0

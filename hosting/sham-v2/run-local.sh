@@ -18,6 +18,7 @@ export SHAM_MS_MODEL="Jonjithup/sham-v2"          # keeps v2/Pro routing identit
 export SHAM_LOCAL_MODEL_DIR="$(cd "$MODEL" && pwd)"
 export SHAM_LOCAL_TLDM_HEAD="${SHAM_LOCAL_TLDM_HEAD:-$MODEL/sham2_heads.pt}"
 export SHAM_BANK=0
+export SHAM_ALLOW_TEXT_ONLY=1       # the available Kaggle backup contains no image/audio tokenizers
 export SHAM_GGUF="${SHAM_GGUF:-0}"               # enable only after disk/RAM benchmarking
 export SHAM_GGUF_V2="${SHAM_GGUF_V2:-0}"
 export GRADIO_SERVER_NAME=0.0.0.0

@@ -427,6 +427,12 @@ def status() -> str:
     if os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip():
         msg["hosting_mode"] = "local-cpu"
         msg["model_source"] = "persistent local checkpoint"
+    try:
+        import serve as _serve
+        if _serve._state.get("media_capabilities") is not None:
+            msg["media_capabilities"] = dict(_serve._state["media_capabilities"])
+    except Exception:
+        pass
     if _V2:
         try:
             import sham_tldm_serve as _tldm
@@ -519,6 +525,14 @@ def generate_any(prompt: str, max_new_tokens: float = 60) -> str:
     except (TypeError, ValueError):
         token_cap = 768
     n = int(max(1, min(MAX_NEW_TOKENS, token_cap, max_new_tokens)))
+    # The currently recoverable Kaggle artifact has the v2 body + text tokenizer only.
+    # In explicit text-only mode, route ordinary messages through native Qwen3 chat,
+    # rather than asking the multimodal dispatcher to use absent media tokenizers.
+    if os.environ.get("SHAM_ALLOW_TEXT_ONLY", "").strip() == "1":
+        return generate_chat(
+            json.dumps([{"role": "user", "content": str(prompt or "")}], ensure_ascii=False),
+            n, 0.6, 0,
+        )
     if not _LOCK.acquire(timeout=_busy_wait()):
         return _busy()
     try:
@@ -931,10 +945,24 @@ def _generate_media_with_backend(kind: str, prompt: str, backend: str, scenes: l
         return json.dumps({"type": "error", "text": "مسار الوسائط المحدد غير معروف: لشام مولّده الداخلي فقط."}, ensure_ascii=False)
     if STATE["phase"] != "ready":
         return _json_notice("(شام يتهيأ بعد: " + STATE["phase"] + ")")
+    import serve
+    media_state = serve._state
+    media_kind = kind.strip().lower()
+    missing_media = (
+        (media_kind in ("image", "video") and media_state.get("image_tokenizer") is None)
+        or (media_kind in ("audio", "speech") and media_state.get("audio_tokenizer") is None)
+        or (media_kind == "video" and media_state.get("motion_tokenizer") is None)
+    )
+    if missing_media:
+        return json.dumps({
+            "type": "error",
+            "reason": "media_weights_unavailable",
+            "text": "توليد هذه الوسائط غير متاح في نسخة الاستعادة النصية؛ لم تُستخدم أوزان عشوائية أو نموذج بديل.",
+            "backend": selected,
+        }, ensure_ascii=False)
     if not _LOCK.acquire(timeout=_busy_wait()):
         return _busy()
     try:
-        import serve
         result = _studio_media().make_media(
             serve._state["model"], serve._state["text_tokenizer"],
             serve._state["image_tokenizer"], serve._state["audio_tokenizer"],
@@ -988,6 +1016,15 @@ def understand_media(kind: str, b64: str, question: str = "", teach: str = "", n
     import base64
 
     import serve
+    media_state = serve._state
+    media_kind = str(kind or "").strip().lower()
+    missing_media = (
+        (media_kind in ("image", "picture", "photo", "video") and media_state.get("image_tokenizer") is None)
+        or (media_kind in ("audio", "sound", "speech") and media_state.get("audio_tokenizer") is None)
+        or (media_kind == "video" and media_state.get("motion_tokenizer") is None)
+    )
+    if missing_media:
+        return _json_notice("قراءة هذه الوسائط غير متاحة في نسخة الاستعادة النصية؛ لا يوجد مُرمّز مدرّب لهذه الوسائط.")
     from sham_media_ask import max_upload_bytes, understand
     try:
         raw = base64.b64decode((b64 or "").split(",")[-1], validate=False)
