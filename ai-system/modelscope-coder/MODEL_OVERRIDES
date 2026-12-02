@@ -13,4 +13,9 @@ coder-inference-server-16 unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf 32768
 # no second llama-server beside it, so the whole box is the model's. Dispatch-only deploy; the bot does not use this Studio (openCoderStudio filters its name) until the measurement says so.
 # MEASURED on this Studio (nova-speed cn16, 2026-12-01): IQ3_XXS (13 GB) paged — 37,032 major faults in the first request, first token 63-78 s, writing 1.1-1.8 tok/s. A 3B-active model writes fast only when it sits in RAM,
 # so the smaller IQ2_XXS (~10-11 GB) is tried next: the same 35B-A3B, with room left for the page cache.
-nova-inference-server unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf 16384
+# 2026-12-02 (OWNER DECISION, explicit and reversible): the international ModelScope account (Jonjithup) answers HTTP 403 "blacklisted due to suspicious activities" (probe run 46871564237),
+# so Nova's 9B body is served from this EMPTY cn 16 GB Studio (novaai2026/nova-inference-server, the old computer hub) to keep Nova working. This is NOT a silent fallback: the source is named in
+# src/lib/openCoderStudio.ts (NOVA_SERVING_SOURCE) and docs/coder/NOVA_CN_SERVING_2026-12-02.md; to go back, set NOVA_SERVING_SOURCE=ai once the international account is restored.
+# Same model, same chat template, same flags as coder-inference-server-16. No T-LDM head here yet (the head repo and reader live on the international site); Nova's body answers every task.
+# The 35B IQ2_XXS trial that used this line before (nova-speed cn16 46753342595: first token 63-66 s, 1.0-1.8 tok/s) is closed.
+nova-inference-server unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf 32768
