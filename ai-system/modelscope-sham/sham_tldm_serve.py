@@ -588,7 +588,7 @@ def _studio_body_paths() -> None:
             sys.path.insert(0, s)
 
 
-def _body_chat(body, tok, messages: list, max_new: int = 256) -> str:
+def _body_chat(body, tok, messages: list, max_new: int = 128) -> str:
     if body is None or tok is None:
         return ""
     _studio_body_paths()
@@ -596,7 +596,7 @@ def _body_chat(body, tok, messages: list, max_new: int = 256) -> str:
     return str(qwen3_chat_messages(body, tok, messages, max_new, temperature=0.6) or "").strip()
 
 
-def answer_from_body(body, tok, message: str, hist, session: str = "default", messages=None, max_new: int = 256) -> tuple[str, list]:
+def answer_from_body(body, tok, message: str, hist, session: str = "default", messages=None, max_new: int = 128) -> tuple[str, list]:
     """The Sham Pro body writes the user-facing answer. Head failure lines are never returned.
 
     Plain chat only, with the full conversation and any command results. The first live deploy
@@ -639,7 +639,7 @@ def answer_from_body(body, tok, message: str, hist, session: str = "default", me
     else:
         msgs = [{"role": "user", "content": user}]
 
-    n = max(16, min(int(max_new or 256), 256))
+    n = max(16, min(int(max_new or 128), 128))
     try:
         text = _body_chat(body, tok, msgs, n)
     except Exception:
@@ -1064,7 +1064,7 @@ def respond(
     confirm_cmd: str = "", confirm_ok: bool = False, deny_list=None, owner: bool = False,
     resume_tool_name: str = "", resume_tool_arguments_json: str = "", resume_tool_result: str = "",
     resume_tool_error: bool = False, resume_tool_request_id: str = "",
-    messages=None, max_new: int = 256,
+    messages=None, max_new: int = 128,
 ) -> str:
     """Run or resume a T-LDM turn. `confirm` is accepted for compatibility but approvals
     go through confirm_cmd/confirm_ok so THIS chat's allow/deny UI can decide.

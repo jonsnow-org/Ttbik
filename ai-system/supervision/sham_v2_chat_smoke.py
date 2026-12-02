@@ -300,6 +300,10 @@ def tldm_smoke(status: dict) -> None:
         except Exception as exc:  # noqa: BLE001 - collected so every question is tried
             failures.append(f"{case['id']}: {type(exc).__name__}: {str(exc)[:240]}")
             print("FAIL T-LDM " + failures[-1])
+            # A timed-out generate_tldm may still hold the Studio's one slot; wait before the next case
+            # so a single slow answer does not make the rest time out as well (CN live #1539/#1540).
+            if isinstance(exc, TimeoutError):
+                time.sleep(20)
     if failures:
         raise RuntimeError(f"{len(failures)}/{len(TLDM_CASES)} T-LDM case(s) failed: " + " | ".join(failures))
 
