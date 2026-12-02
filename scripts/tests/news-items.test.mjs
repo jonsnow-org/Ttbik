@@ -260,3 +260,34 @@ test("2 December 2026 NICE CaRi-Heart guidance is bilingual, source-matched and 
   assert.match(en.body.join(" "), /must not be used to stop or reduce preventive treatment/i);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+
+test("2 December 2026 Gaza winter storm report is bilingual and attributes preliminary shelter estimates", () => {
+  const slug = "gaza-winter-storm-flooding-shelters-hospitals-2026-12-02";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic Gaza storm item");
+  assert.ok(en, "missing English Gaza storm item");
+  assert.equal(ar.dateIso, "2026-12-02");
+  assert.equal(ar.dateLabel, "2 ديسمبر 2026");
+  assert.equal(en.date, "2 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(ar.sources.map((source) => source.href).sort(), (en.sources || []).map((source) => source.href).sort());
+  for (const href of [
+    "https://www.reuters.com/business/environment/heavy-rain-floods-tents-hospitals-war-battered-gaza-2026-12-02/",
+    "https://www.aljazeera.com/news/2026/12/2/winter-storm-exposes-gazas-fragile-shelters-risks-meningitis-outbreak",
+    "https://www.unicef.org/sop/stories/how-unicef-helping-children-gaza-strip-survive-winter",
+  ]) assert.ok(ar.sources.some((source) => source.href === href), "missing source " + href);
+  assert.match(ar.contextDateLabel, /13:41 UTC \(16:41/);
+  assert.match(en.contextDateLabel, /13:41 UTC \(16:41/);
+  assert.match(ar.paragraphs.join(" "), /أكثر من 20 ألف خيمة/);
+  assert.match(en.body.join(" "), /more than 20,000 tents/);
+  assert.match(ar.paragraphs.join(" "), /المكتب الإعلامي الحكومي/);
+  assert.match(en.body.join(" "), /Government Media Office estimated/i);
+  assert.match(ar.paragraphs.join(" "), /ليس تأكيداً لانتشار وبائي جديد/);
+  assert.match(en.body.join(" "), /not confirmation of a new outbreak/i);
+  assert.match(ar.paragraphs.join(" "), /1.4 مليون شخص/);
+  assert.match(en.body.join(" "), /1.4 million people/);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
