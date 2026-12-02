@@ -15,6 +15,7 @@ permissions:
 jobs:
   push:
     runs-on: ubuntu-latest
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,6 +70,12 @@ jobs:
               m.pop("machine_shape", None)
           json.dump(m, open("/tmp/k/kernel-metadata.json", "w"))
           PY
-          kaggle kernels push -p /tmp/k 2>&1 | tee /tmp/push.log
-          if grep -qi "error" /tmp/push.log; then echo "::error::the kernel was not accepted by Kaggle (see above)"; exit 1; fi
+          # Kaggle allows 5 batch CPU sessions per account and a weekly GPU quota, both shared with other jobs: when it answers "Maximum ... reached", wait for a free slot (every 5 min, up to 5 h) instead of giving up
+          ok=0
+          for i in $(seq 1 60); do
+            kaggle kernels push -p /tmp/k 2>&1 | tee /tmp/push.log
+            if ! grep -qi "error" /tmp/push.log; then ok=1; break; fi
+            if grep -qi "Maximum" /tmp/push.log; then echo "no free Kaggle slot (try $i/60), waiting 5 min"; sleep 300; else break; fi
+          done
+          [ "$ok" = 1 ] || { echo "::error::the kernel was not accepted by Kaggle (see above)"; exit 1; }
           sleep 45; kaggle kernels status "$(python -c "import json;print(json.load(open('/tmp/k/kernel-metadata.json'))['id'])")"
