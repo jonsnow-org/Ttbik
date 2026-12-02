@@ -154,24 +154,20 @@ def show_bootstrap_tail(studio) -> None:
 def main() -> int:
     token = (os.environ.get("NOVA_LIGHTNING_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
+    user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
 
-    # Current Lightning SDK requires a Service Account key (lit_sa_...).
-    # Legacy user UUID / organization sk-lit keys and expired CLI session tokens
-    # are not valid service-account credentials. Never log the key itself.
+    # Lightning's current CI/cloud-agent instructions use the account's
+    # Programmatic Login credentials: LIGHTNING_API_KEY + LIGHTNING_USER_ID.
+    # Do not hard-code a lit_sa_ prefix requirement: it rejects the documented
+    # account keys before the SDK ever contacts Lightning. Never print either.
     if not api_key:
-        say("LIGHTNING_API_KEY secret is missing; configure a current Lightning service-account key.")
+        say("LIGHTNING_API_KEY secret is missing; configure the account's Programmatic Login API key.")
         return 2
-    if not api_key.startswith("lit_sa_"):
-        if len(api_key) == 36 and api_key.count("-") == 4:
-            kind = "legacy user UUID key"
-        elif api_key.startswith("sk-lit-"):
-            kind = "legacy organization key"
-        else:
-            kind = "unrecognized/legacy key format"
-        say(f"Configured LIGHTNING_API_KEY is a {kind}; current Lightning SDK requires a service-account key beginning lit_sa_. Key value was not printed.")
+    if not user_id:
+        say("LIGHTNING_USER_ID secret is missing; Lightning's documented CI authentication requires the account user ID with its API key.")
         return 2
-    # The old LIGHTNING_AUTH_TOKEN has higher precedence than the service-account
-    # key in current SDK builds. Remove it defensively to avoid expired-token shadowing.
+    # Do not allow a stale browser-session token to shadow the explicit CI
+    # Programmatic Login pair.
     os.environ.pop("LIGHTNING_AUTH_TOKEN", None)
 
     try:
