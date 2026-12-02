@@ -134,6 +134,23 @@ def _token() -> str:
 
 
 def _download() -> Path:
+    # Local recovery mode: serve an already-restored checkpoint from persistent disk.
+    # This branch intentionally returns before importing/calling the ModelScope SDK.
+    # It is opt-in and does not change the existing ModelScope Studio path.
+    local_dir = os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip()
+    if local_dir:
+        root = Path(local_dir).expanduser().resolve()
+        if not root.is_dir():
+            raise FileNotFoundError(f"SHAM_LOCAL_MODEL_DIR is not a directory: {root}")
+        checkpoint = root / "final_merged.pt"
+        tokenizer = root / "sham_small_tokenizer.json"
+        if not checkpoint.is_file() or checkpoint.stat().st_size < 1024:
+            raise FileNotFoundError(f"local Sham checkpoint is missing or empty: {checkpoint}")
+        if not tokenizer.is_file() or tokenizer.stat().st_size < 1024:
+            raise FileNotFoundError(f"local Sham tokenizer is missing or empty: {tokenizer}")
+        _say(f"using local Sham checkpoint: {checkpoint.name} ({checkpoint.stat().st_size} bytes); no ModelScope access")
+        return root
+
     import contextlib
     cache = HERE / "_models"
     # The media bundle is ~2.16 GiB. Do not start a new multi-gigabyte snapshot
@@ -191,11 +208,23 @@ def _load(model_dir: Path) -> None:
     _say(f"loading the model into memory ({ckpt.stat().st_size // 2**20} MB file)")
     head = None
     if _V2:
-        # Sham 2 only: the published T-LDM head file also carries the identity LoRA (Sham Pro / «شام برو»). Missing head = the body
-        # serves as it is (tldm stays off); this never falls back to Sham 1 and never rewrites an answer.
+        # Sham 2 only: local recovery never tries the blocked ModelScope account.
+        # The body can serve ordinary chat without the Pro identity/T-LDM head; status
+        # keeps the missing head explicit and no Sham v1 fallback is permitted.
+        local_mode = bool(os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip())
+        local_head = os.environ.get("SHAM_LOCAL_TLDM_HEAD", "").strip()
         try:
             import sham_tldm_serve as _tldm
-            head = _tldm.download_head(_token())
+            if local_mode:
+                candidates = ([Path(local_head)] if local_head else []) + [
+                    Path(os.environ["SHAM_LOCAL_MODEL_DIR"]) / name
+                    for name in ("sham2_heads.pt", "head_and_adapters.pt")
+                ]
+                head = next((p for p in candidates if p.is_file()), None)
+                if head is None:
+                    _say("local Sham Pro head is missing; serving the recovered v2 body only, T-LDM disabled")
+            else:
+                head = _tldm.download_head(_token())
         except Exception as exc:
             print(f"Sham 2 head not fetched ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
     with _LOCK:
@@ -385,8 +414,11 @@ def status() -> str:
     if _bank_enabled():
         b = _BANK["bank"]
         msg["bank"] = {"passages": len(b) if b is not None else 0, "sha": _BANK["sha"][:12], "built": (b.manifest.get("built") if b is not None else ""), "error": _BANK["error"], "repo": BANK_ID}
-    if msg["phase"] == "waiting" and not _token():
+    if msg["phase"] == "waiting" and not _token() and not os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip():
         msg["hint"] = "ضعي MODELSCOPE_API_TOKEN في إعدادات الاستوديو (متغيرات البيئة) ليقرأ المستودع الخاص"
+    if os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip():
+        msg["hosting_mode"] = "local-cpu"
+        msg["model_source"] = "persistent local checkpoint"
     if _V2:
         try:
             import sham_tldm_serve as _tldm
