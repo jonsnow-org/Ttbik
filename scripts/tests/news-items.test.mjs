@@ -230,3 +230,29 @@ test("2 December 2026 UAE Quad withdrawal is bilingual, source-matched and separ
   assert.match(en.body.join(" "), /The UAE denies/i);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+test("2 December 2026 NICE CaRi-Heart guidance is bilingual, source-matched and preserves its clinical limits", () => {
+  const slug = "nice-cari-heart-htg788-ai-cardiac-risk-2026-12-02";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic CaRi-Heart item");
+  assert.ok(en, "missing English CaRi-Heart item");
+  assert.equal(ar.dateIso, "2026-12-02");
+  assert.equal(ar.dateLabel, "2 ديسمبر 2026");
+  assert.equal(en.date, "2 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(ar.sources.map((source) => source.href).sort(), (en.sources || []).map((source) => source.href).sort());
+  assert.ok(ar.sources.some((source) => source.href === "https://www.nice.org.uk/guidance/htg788"));
+  assert.match(ar.contextDateLabel, /00:01.*03:01/);
+  assert.match(en.contextDateLabel, /00:01.*03:01/);
+  assert.match(ar.paragraphs.join(" "), /أقل عن 50%|يقل عن 50%/);
+  assert.match(en.body.join(" "), /below 50%/i);
+  assert.match(ar.paragraphs.join(" "), /ثلاث سنوات/);
+  assert.match(en.body.join(" "), /three-year evidence-generation period/i);
+  assert.match(ar.paragraphs.join(" "), /لا يوجد دليل مباشر/);
+  assert.match(en.body.join(" "), /no direct evidence/i);
+  assert.match(ar.paragraphs.join(" "), /لا يجوز استخدام النتيجة المنخفضة/);
+  assert.match(en.body.join(" "), /must not be used to stop or reduce preventive treatment/i);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
