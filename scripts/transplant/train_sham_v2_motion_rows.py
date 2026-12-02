@@ -113,15 +113,17 @@ def fit(rows: torch.Tensor, h: torch.Tensor, y: torch.Tensor, mult: float, max_n
     rows = rows.detach().float().clone().requires_grad_(True)
     opt = torch.optim.Adam([rows], lr=lr)
     n = h.shape[0]
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs * ((n + 2047) // 2048)), eta_min=lr * 0.02)   # run 46870397581: lr 1e-2 constant diverged (train NLL 10.7 > uniform 6.93)
     for ep in range(epochs):
         perm = torch.randperm(n)
         tot = 0.0
-        for i in range(0, n, 512):
-            idx = perm[i:i + 512]
+        for i in range(0, n, 2048):
+            idx = perm[i:i + 2048]
             loss = F.cross_entropy((h[idx].float() @ rows.t()) * mult, y[idx])
             opt.zero_grad()
             loss.backward()
             opt.step()
+            sched.step()
             with torch.no_grad():                               # the same rows are the input embeddings: keep them in the image rows' norm range
                 nrm = rows.norm(dim=1, keepdim=True)
                 rows.mul_(torch.clamp(max_norm / nrm.clamp_min(1e-6), max=1.0))
@@ -131,7 +133,7 @@ def fit(rows: torch.Tensor, h: torch.Tensor, y: torch.Tensor, mult: float, max_n
     return rows.detach()
 
 
-def train_rows(model, seqs_tr, seqs_ho, rounds: int = 2, epochs: int = 30, lr: float = 1e-2, log=print, deadline: float | None = None) -> tuple[torch.Tensor, dict]:
+def train_rows(model, seqs_tr, seqs_ho, rounds: int = 2, epochs: int = 30, lr: float = 1e-3, log=print, deadline: float | None = None) -> tuple[torch.Tensor, dict]:
     import sham_motion_rows as R
     from model import IMAGE_VOCAB_BASE, IMAGE_VOCAB_SIZE, MOTION_VOCAB_BASE, MOTION_VOCAB_SIZE
     added = R.ensure_motion_range(model)
