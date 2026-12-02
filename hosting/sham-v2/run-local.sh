@@ -10,7 +10,8 @@ export SHAM_SITE=ai                     # stage the international Sham v2 identi
 [ -d "$MODEL" ] || { echo "Missing local model directory: $MODEL" >&2; exit 2; }
 [ -s "$MODEL/final_merged.pt" ] || { echo "Missing $MODEL/final_merged.pt" >&2; exit 2; }
 [ -s "$MODEL/sham_small_tokenizer.json" ] || { echo "Missing $MODEL/sham_small_tokenizer.json" >&2; exit 2; }
-[ "${#SHAM_LOCAL_API_TOKEN}" -ge 32 ] 2>/dev/null || { echo "Set SHAM_LOCAL_API_TOKEN to a random secret of at least 32 characters" >&2; exit 2; }
+LOCAL_TOKEN="${SHAM_LOCAL_API_TOKEN:-}"
+[ "${#LOCAL_TOKEN}" -ge 32 ] || { echo "Set SHAM_LOCAL_API_TOKEN to a random secret of at least 32 characters" >&2; exit 2; }
 
 python "$ROOT/scripts/transplant/stage_sham_v2_studio.py" "$RUNTIME"
 export SHAM_MS_MODEL="Jonjithup/sham-v2"          # keeps v2/Pro routing identity; no ModelScope fetch in local mode
