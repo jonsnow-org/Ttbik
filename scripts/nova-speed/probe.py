@@ -75,7 +75,7 @@ def one(label: str, messages: list, tools: list, max_tokens: int) -> dict:
            "prompt_s": round(p_ms / 1000, 1) if p_ms else None,
            "prompt_tok_s": tm.get("prompt_per_second") or (round(read_now / (p_ms / 1000), 1) if read_now and p_ms else None),
            "gen_tokens": tm.get("predicted_n"), "gen_tok_s": round(tm["predicted_per_second"], 2) if tm.get("predicted_per_second") else None,
-           "restored": r.get("restored"), "majflt": r.get("majflt"), "text": (r.get("text") or "")[:120]}
+           "restored": r.get("restored"), "majflt": r.get("majflt"), "wait_s": r.get("wait_s"), "slot_before_s": r.get("slot_before_s"), "text": (r.get("text") or "")[:120]}
     print("== " + json.dumps(res, ensure_ascii=False), flush=True)
     res["_text"] = r.get("text") or ""            # the full reply, for the next turn of a conversation test (not written to the output file)
     if OUT:
@@ -97,6 +97,10 @@ def main() -> None:
         try:
             m = call("status", {})
             print("   memory", json.dumps({k: m.get(k) for k in ("mem_total_gb", "mem_available_gb", "llama", "starts")}, ensure_ascii=False), flush=True)
+            if m.get("slot_io"):
+                print("   slot_io", json.dumps(m.get("slot_io"), ensure_ascii=False), flush=True)
+            for ln in (m.get("log") or [])[-12:]:
+                print("   studio-log", ln, flush=True)
         except SystemExit:
             pass
     mem()

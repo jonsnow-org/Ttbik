@@ -108,8 +108,16 @@ _PATHS = {"model": "", "bindir": ""}
 _BENCH = {"running": False}
 
 
+_LOGBUF: list = []                                            # the last log lines with the time, readable in `status` (what the Studio did between two requests)
+
+
 def _log(*a) -> None:
     print("[coder]", *a, flush=True)
+    try:
+        _LOGBUF.append(time.strftime("%H:%M:%S", time.gmtime()) + " " + " ".join(str(x) for x in a)[:200])
+        del _LOGBUF[:-60]
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------- llama-server binary
@@ -863,6 +871,7 @@ def _runner() -> None:
             continue
         job.update(status="running", started=time.time())
         _slot_before(job)
+        job["slot_before_s"] = round(time.time() - job["started"], 2)       # what the slot work (write the old state / restore the new) cost this job before it was read
         f0 = _llama_faults().get("majflt")
         try:
             _stream(job)
@@ -912,6 +921,8 @@ def _view(jid: str, offset: int = 0) -> dict:
         out["restored"] = job["slot_restored"]
     if job.get("majflt") is not None:
         out["majflt"] = job["majflt"]
+    if job.get("slot_before_s") is not None:
+        out["slot_before_s"] = job["slot_before_s"]
     return out
 
 
@@ -1070,6 +1081,7 @@ def status() -> str:
         mem["starts"] = []
     mem["slot_start"] = _LAST.get("start", "")
     mem["slot_io"] = dict(_IO, lazy=SLOT_LAZY, dirty=bool(_DIRTY), idle_s=SLOT_IDLE_S)
+    mem["log"] = list(_LOGBUF[-30:])
     mem["llama"] = _llama_faults()
     try:      # Nova's own T-LDM head: the app reads this to know the head is served (no flag on the app server)
         import nova_tldm_serve as _nt
