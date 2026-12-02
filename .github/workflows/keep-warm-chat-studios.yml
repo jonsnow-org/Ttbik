@@ -21,14 +21,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Ping each chat Studio
+      - name: Ping the Sham Pro serving Studio (international first; cn is training/necessity only)
         env:
-          T: ${{ secrets.MODELSCOPE_TOKEN }}
+          T_CN: ${{ secrets.MODELSCOPE_TOKEN }}
+          T_AI: ${{ secrets.MODELSCOPE_AI_TOKEN }}
         run: |
-          for n in sham-v2-server; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -m 25 -H "Authorization: Bearer $T" "https://studio-novaai2026-$n.api-inference.modelscope.net/" || echo 000)
-            echo "$n HTTP $code"
-          done
+          echo "::add-mask::$T_CN"; echo "::add-mask::$T_AI"
+          # Serving path (owner 2026-12-02): Jonjithup on modelscope.ai.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 25 -H "Authorization: Bearer $T_AI" "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai/" || echo 000)
+          echo "ai sham-v2-server HTTP $code"
+          # cn standby: kept awake for training and explicit necessity, not used as the default serving path.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -m 25 -H "Authorization: Bearer $T_CN" "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net/" || echo 000)
+          echo "cn sham-v2-server HTTP $code"
       - name: Ping the Sham trainer Studios
         # A Studio nobody calls goes to sleep: the pinged ones stayed Running and the un-pinged ones slept (read 2026-11-17).
         env:

@@ -2,6 +2,8 @@ name: "Deploy the Sham v2 Studio (Sham on the body of a trained donor, own chat,
 
 # A Studio of its own (sham-v2-server), free CPU hardware only, private. It serves the private model repo novaai2026/sham-v2 (built by transplant-build.yml with publish=true).
 # The app is the existing Sham Studio app (ai-system/modelscope-sham) behind a small wrapper that sets the text vocabulary and the model repo. Uses MODELSCOPE_TOKEN; nothing secret is printed; never deletes anything.
+# Owner 2026-12-02: this CN Studio is the training and necessity standby, not the public serving path.
+# Sham Pro is served on modelscope.ai (Jonjithup/sham-v2, workflow deploy-modelscope-sham-v2-ai.yml). Do not make this workflow the default client or smoke path.
 
 on:
   workflow_dispatch: {}

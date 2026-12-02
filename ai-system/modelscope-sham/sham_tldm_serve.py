@@ -57,7 +57,16 @@ def requested(flag: bool = False) -> bool:
 
 
 def repo_id() -> str:
-    return (os.environ.get("SHAM_TLDM_REPO") or DEFAULT_REPO).strip() or DEFAULT_REPO
+    """The published T-LDM head. On the international serving Studio the body is Jonjithup/sham-v2,
+    so the head defaults to Jonjithup/sham2-tldm-head (the cn->ai mirror). cn training/standby
+    Studios keep novaai2026/sham2-tldm-head. SHAM_TLDM_REPO always wins."""
+    env = (os.environ.get("SHAM_TLDM_REPO") or "").strip()
+    if env:
+        return env
+    model = (os.environ.get("SHAM_MS_MODEL") or "").strip()
+    if model.startswith("Jonjithup/"):
+        return "Jonjithup/sham2-tldm-head"
+    return DEFAULT_REPO
 
 
 def ckpt_override() -> str:
