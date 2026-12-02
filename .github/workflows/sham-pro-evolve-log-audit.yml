@@ -1,5 +1,7 @@
 name: Sham Pro evolve — read-only Kaggle status and log
 
+# Owner-requested read-only check before copying Sham Pro to Lightning; no Kaggle job is started or altered.
+
 on:
   push:
     branches:
