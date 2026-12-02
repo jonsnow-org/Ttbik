@@ -15,10 +15,14 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 
 import torch
 import torch.nn as nn
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from legacy_slot import legacy_slot, root_for  # noqa: E402
 
 
 class MultiLoRALinear(nn.Module):
@@ -160,7 +164,14 @@ class AdapterRegistry:
         json.dump(self.m, open(tmp, "w"), indent=1)
         os.replace(tmp, self.path)
 
+    def _slot(self, what: str):
+        return legacy_slot(root_for(os.path.dirname(os.path.abspath(self.root))), "legacy:adapters-" + what)
+
     def propose(self, fam: str, state: list, metrics: dict, parent: str | None = None) -> str:
+        with self._slot("propose"):
+            return self._propose(fam, state, metrics, parent)
+
+    def _propose(self, fam: str, state: list, metrics: dict, parent: str | None = None) -> str:
         c = self.m["clusters"].setdefault(fam, {"active": None, "history": [], "versions": []})
         vid = f"v{len(c['versions']) + 1}"
         os.makedirs(os.path.join(self.root, fam), exist_ok=True)
@@ -175,6 +186,10 @@ class AdapterRegistry:
         return next(v for v in self.m["clusters"][fam]["versions"] if v["id"] == vid)
 
     def accept(self, fam: str, vid: str, why: str = "") -> None:
+        with self._slot("accept"):
+            self._accept(fam, vid, why)
+
+    def _accept(self, fam: str, vid: str, why: str = "") -> None:
         c = self.m["clusters"][fam]
         if c["active"]:
             c["history"].append(c["active"])
@@ -183,10 +198,18 @@ class AdapterRegistry:
         self._save()
 
     def reject(self, fam: str, vid: str, why: str = "") -> None:
+        with self._slot("reject"):
+            self._reject(fam, vid, why)
+
+    def _reject(self, fam: str, vid: str, why: str = "") -> None:
         self._v(fam, vid).update(status="rejected", why=why)
         self._save()
 
     def rollback(self, fam: str) -> str | None:
+        with self._slot("rollback"):
+            return self._rollback(fam)
+
+    def _rollback(self, fam: str) -> str | None:
         c = self.m["clusters"][fam]
         if c["active"]:
             self._v(fam, c["active"])["status"] = "rolled_back"

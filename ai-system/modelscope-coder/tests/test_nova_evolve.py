@@ -115,5 +115,34 @@ class RunTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(d, "evolve.lock")))
 
 
+class LegacyConflict(unittest.TestCase):
+    """The existing methods' slot (tldm/legacy_slot.py) and this coordinator's slot are the SAME lock: neither can run while the other holds it."""
+
+    def test_legacy_and_cycle_exclude_each_other(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "tldm"))
+        import legacy_slot as L
+        with tempfile.TemporaryDirectory() as d:
+            import threading
+            held, done = threading.Event(), threading.Event()
+
+            def legacy():                                           # another thread = another trainer
+                with L.legacy_slot(d, "legacy:head-train"):
+                    held.set()
+                    done.wait(5)
+            t = threading.Thread(target=legacy)
+            t.start()
+            held.wait(5)
+            out = E.run(d, "/m/v0", "", ["d1"], order=RunTests.ORDER, env=KAGGLE, host_factory=lambda: FakeHost(d))
+            self.assertEqual(out["did"], "nothing")
+            self.assertIn("legacy:head-train", out["why"])
+            done.set()
+            t.join()
+            self.assertTrue(E.run(d, "/m/v0", "", ["d1"], order=RunTests.ORDER, env=KAGGLE, host_factory=lambda: FakeHost(d))["promoted"])
+            with E.slot(d, "evolve:cycle"):                         # and the other way round
+                with self.assertRaises(L.SlotBusy):
+                    with L.legacy_slot(d, "legacy:lora"):
+                        pass
+
+
 if __name__ == "__main__":
     unittest.main()
