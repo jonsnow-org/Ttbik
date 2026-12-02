@@ -1,6 +1,6 @@
 """Lightning AI access shared by the probe, the job runner and the limits check (owner's free Studio).
 
-Live 2026-11-11 with a fresh `lightning login` token (the new platform has no API key, only LIGHTNING_USER_ID + an auth token):
+External SDK authentication uses the Programmatic Login pair LIGHTNING_USER_ID + LIGHTNING_API_KEY from Lightning Global Settings -> Keys. A Studio's own environment is authenticated already; CI runners are not.
   * the SDK's whoami endpoint answers 403 (an HTML page) for that token, and Teamspace.studios / Studio() call it first;
   * the account's teamspace «document-intelligence-upgrade-project» belongs to the ORGANISATION jonsnowx1r-lab-org, not the user,
     so Teamspace(name=..., user=User("jonsnowx1r-lab")) says it does not exist.
