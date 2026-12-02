@@ -17,32 +17,7 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-research-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12020059-sham-research-track-chec-compose",
-  "retried": false,
-  "scanned": 119,
-  "selected": [
-   {
-    "layer": 1,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00013,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "1",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "1:attn:0.1"
-  },
-  "spec": "1:attn:0.1"
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -54,6 +29,12 @@
    "donor": "sham-checkpoint",
    "note": "APPLIED to the live line: 10:mlp:0.1,11:mlp:0.1,9:mlp:0.1,8:mlp:0.1,7:mlp:0.1,4:mlp:0.1,5:mlp:0.1,6:mlp:0.1,3:mlp:0.1,2:mlp:0.1,10:attn:0.1,0:attn:0.1 (diff -0.00969); synced to the Studio",
    "at": 1796173162,
+   "stage": "compose"
+  },
+  {
+   "donor": "sham-research-track-checkpoint-v2",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1796188716,
    "stage": "compose"
   }
  ],
