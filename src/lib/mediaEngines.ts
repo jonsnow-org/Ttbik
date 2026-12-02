@@ -84,7 +84,7 @@ export async function mediaEngineStatus(db?: Db, f: typeof fetch = fetch): Promi
   const v2 = clean(process.env.SHAM_V2_URL, shamV2DefaultUrl()), v1 = clean(process.env.SHAM_MODELSCOPE_URL, DEFAULT_URL);
   const over = overflowConfigured();
   const [pNova, pV2, pV1, photoWeights] = await Promise.all([
-    probeStudio(novaUrl, novaToken, f, 7000, true), probeStudio(v2, shamStudioToken(v2) || msToken, f), probeStudio(v1, msToken, f), photoWeightStatus(f),
+    probeStudio(novaUrl, novaToken, f, 7000, true), probeStudio(v2, shamStudioToken(v2), f), probeStudio(v1, msToken, f), photoWeightStatus(f),
   ]);
   const S = (id: string, role: { ar: string; en: string }, p: Pick<StudioProbe, "ok" | "phase" | "detail" | "media">): StudioProbe => ({ id, role, ...p });
   const ov = overflowVerdict();
