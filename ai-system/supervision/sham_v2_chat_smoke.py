@@ -11,9 +11,13 @@ import uuid
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-BASE = (os.environ.get("SHAM_V2_URL") or "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net").strip().rstrip("/")
-TOKEN = (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
-EXPECTED_MODEL = os.environ.get("SHAM_V2_EXPECTED_MODEL", "novaai2026/sham-v2")      # the international serving copy is Jonjithup/sham-v2
+# Owner 2026-12-02: the official serving path is the international Studio. The cn Studio is
+# training/necessity only; a CN smoke must set SHAM_V2_URL and SHAM_V2_EXPECTED_MODEL explicitly.
+DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai"
+DEFAULT_V2_MODEL = "Jonjithup/sham-v2"
+BASE = (os.environ.get("SHAM_V2_URL") or DEFAULT_V2_URL).strip().rstrip("/")
+TOKEN = (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or os.environ.get("MODELSCOPE_AI_TOKEN") or "").strip()
+EXPECTED_MODEL = (os.environ.get("SHAM_V2_EXPECTED_MODEL") or DEFAULT_V2_MODEL).strip() or DEFAULT_V2_MODEL
 def request_json(url: str, method: str = "GET", payload: dict | None = None, timeout: int = 45):
     headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
     data = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8") if payload is not None else None

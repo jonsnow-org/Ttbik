@@ -27,6 +27,19 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         self.assertIn('context >= 4096', source)
         self.assertIn("before the 300s deadline", source)
 
+    def test_official_deploy_smoke_uses_the_international_studio(self):
+        source = SMOKE.read_text(encoding="utf-8")
+        self.assertIn("https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", source)
+        self.assertIn('DEFAULT_V2_MODEL = "Jonjithup/sham-v2"', source)
+        workflow = (ROOT / ".github" / "workflows" / "sham-v2-chat-smoke.yml").read_text(encoding="utf-8")
+        self.assertIn("studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", workflow)
+        self.assertIn("MODELSCOPE_AI_TOKEN", workflow)
+        self.assertIn("Jonjithup/sham-v2", workflow)
+        self.assertIn("Deploy the Sham Pro Studio on the INTERNATIONAL site", workflow)
+        cn = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2.yml").read_text(encoding="utf-8")
+        self.assertIn("SHAM_V2_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net", cn)
+        self.assertIn("SHAM_V2_EXPECTED_MODEL: novaai2026/sham-v2", cn)
+
     def test_deploy_enables_native_tool_calls_in_the_private_sham_v2_studio(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2.yml").read_text(encoding="utf-8")
         self.assertIn('set_secret SHAM_NATIVE_TOOL_CALLS "1"', workflow)

@@ -1,12 +1,13 @@
 name: Sham v2 live capability smoke test
 
+# Official deploy smoke (owner 2026-12-02): the international serving Studio on modelscope.ai.
+# The cn Studio is training/necessity only; its in-deploy smoke stays in deploy-modelscope-sham-v2.yml with an explicit CN URL.
+# Do not run this live smoke on push: push would probe the previous Studio version before the international deploy finishes.
 on:
   workflow_dispatch: {}
-  # The Studio is updated by deploy-modelscope-sham-v2.yml. Do not run this live smoke on push:
-  # push triggers it before deployment completes and probes the previous Studio version.
   workflow_run:
     workflows:
-      - "Deploy the Sham v2 Studio (Sham on the body of a trained donor, own chat, own media tokens; a NEW Studio, the current Sham Studio is not touched)"
+      - "Deploy the Sham Pro Studio on the INTERNATIONAL site (modelscope.ai, Jonjithup): serving copy of Sham v2; the cn Studio keeps training and stays as it is"
     types: [completed]
     branches:
       - claude/free-services-marketplace-h6rwk2
@@ -23,6 +24,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Test a real capability question through Sham v2's dedicated Studio
         env:
-          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          SHAM_V2_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
+          SHAM_V2_URL: https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai
+          SHAM_V2_EXPECTED_MODEL: Jonjithup/sham-v2
         run: python3 ai-system/supervision/sham_v2_chat_smoke.py
