@@ -71,6 +71,9 @@ THREADS = int(os.environ.get("CODER_THREADS", "0")) or (os.cpu_count() or 2)
 # job was cancelled the server stayed busy that long, so the NEXT request (and the slot restore, 60 s timeout, tried twice) waited 120-480 s (live 2026-12-02: slotbefore 120 s, "slot restore failed:
 # TimeoutError" in the Studio log). Measured locally, same build/model/2 cores: -ub 512 30.3 tok/s, -ub 128 30.0 (-0.8%), -ub 64 29.3 (-3%). 64 => a cancel is honoured within ~14 s. CODER_UBATCH overrides.
 UBATCH = max(16, int(os.environ.get("CODER_UBATCH", "64") or 64))
+# MEASURED (local, same build/model/2 cores, a 3k-token prompt cancelled after 8 s, then a 1-token request): -ub 64 alone -> the next request waited 53 s (llama-server checks a cancel once per -b batch, default
+# 2048 tokens = ~455 s at the Studio's 4.5 tok/s: the live 316-578 s dead times); -ub 64 -b 64 -> 3.0 s. Prefill speed with -b 64: 32.8 tok/s vs 30.4 with the default (no loss).
+BATCH = max(UBATCH, int(os.environ.get("CODER_BATCH", str(UBATCH)) or UBATCH))
 PREFIX = os.environ.get("CODER_API_PREFIX", "")
 LLAMA_PORT = int(os.environ.get("CODER_LLAMA_PORT", "8081"))
 JOB_TTL = 6 * 3600
@@ -319,7 +322,7 @@ def _start_server(model: Path, bindir: Path) -> None:
     env = dict(os.environ, LD_LIBRARY_PATH=f"{bindir}:{os.environ.get('LD_LIBRARY_PATH', '')}")
     cache_ram, ckpts = _cache_budget(model)
     STATE.update(cache_ram_mb=int(cache_ram) if cache_ram.isdigit() else cache_ram, ctx_checkpoints=int(ckpts) if ckpts.isdigit() else ckpts)
-    cmd = [str(bindir / "llama-server"), "-m", str(model), "-c", str(CTX), "-t", str(THREADS), "-np", "1", "-n", "-1", "-ub", str(UBATCH),
+    cmd = [str(bindir / "llama-server"), "-m", str(model), "-c", str(CTX), "-t", str(THREADS), "-np", "1", "-n", "-1", "-ub", str(UBATCH), "-b", str(BATCH),
            "--jinja", *_template_args(), "--alias", "nova-ai", "--cache-ram", cache_ram, "--slot-save-path", str(SLOT_DIR), "--ctx-checkpoints", ckpts, "--host", "127.0.0.1", "--port", str(LLAMA_PORT)]
     # Opt-in experiment, OFF unless CODER_SPEC is set (e.g. "--spec-type ngram-simple"): speculative decoding from the prompt's own n-grams, no draft model, no extra RAM.
     # If the server then fails to come up, the supervisor starts it again without these flags (_SPEC["bad"]), so the experiment can never take a Studio down.

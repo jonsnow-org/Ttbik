@@ -110,6 +110,7 @@ class Busy(unittest.TestCase):
 
     def test_ubatch_is_small_enough_to_honour_a_cancel_quickly(self):
         self.assertLessEqual(app.UBATCH, 128)
+        self.assertLessEqual(app.BATCH, 128)           # llama-server looks at a cancel once per -b batch (default 2048 tokens = ~455 s here), not per -ub
 
 
 if __name__ == "__main__":
