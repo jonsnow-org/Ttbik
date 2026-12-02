@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Start a recovered Sham v2 checkpoint from persistent local storage, without ModelScope.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+RUNTIME="${SHAM_LOCAL_RUNTIME_DIR:-$ROOT/.sham-v2-local-runtime}"
+DATA="${SHAM_LOCAL_DATA_DIR:-/data}"
+MODEL="${SHAM_LOCAL_MODEL_DIR:-$DATA/model}"
+
+[ -d "$MODEL" ] || { echo "Missing local model directory: $MODEL" >&2; exit 2; }
+[ -s "$MODEL/final_merged.pt" ] || { echo "Missing $MODEL/final_merged.pt" >&2; exit 2; }
+[ -s "$MODEL/sham_small_tokenizer.json" ] || { echo "Missing $MODEL/sham_small_tokenizer.json" >&2; exit 2; }
+
+python "$ROOT/scripts/transplant/stage_sham_v2_studio.py" "$RUNTIME"
+export SHAM_MS_MODEL="Jonjithup/sham-v2"          # keeps v2/Pro routing identity; no ModelScope fetch in local mode
+export SHAM_LOCAL_MODEL_DIR="$(cd "$MODEL" && pwd)"
+export SHAM_LOCAL_TLDM_HEAD="${SHAM_LOCAL_TLDM_HEAD:-$MODEL/sham2_heads.pt}"
+export SHAM_BANK=0
+export SHAM_GGUF="${SHAM_GGUF:-0}"               # enable only after disk/RAM benchmarking
+export SHAM_GGUF_V2="${SHAM_GGUF_V2:-0}"
+export GRADIO_SERVER_NAME=0.0.0.0
+export GRADIO_SERVER_PORT="${PORT:-7860}"
+cd "$RUNTIME"
+exec python app.py
