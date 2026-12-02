@@ -3,20 +3,9 @@ name: Sham v2 signed runtime code sync
 # The app prefers the HMAC-signed studio_code/ from novaai2026/sham-v2 over the
 # deployed copy. Keep that live copy in sync whenever the exact source modules change.
 # This workflow writes only studio_code/ and bridge_manifest.json: no checkpoint/media weights.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
 on:
   workflow_dispatch: {}
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    paths:
-      - "ai-system/colab/sham_small/*.py"
-      - "ai-system/colab/sham_small/sham_general_tokenizer.json"
-      - "ai-system/modelscope-sham/ms_worker.py"
-      - "ai-system/modelscope-sham/codesign.py"
-      - "ai-system/modelscope-sham/sync_to_modelscope.py"
-      - "scripts/transplant/push_sham_v2_runtime_code.py"
-      - ".github/workflows/sync-sham-v2-runtime-code.yml"
-
 concurrency:
   group: sham-v2-signed-runtime-code
   cancel-in-progress: false

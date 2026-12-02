@@ -1,9 +1,6 @@
 name: "Juggernaut Ragnarok dedicated CPU 8GB image Studio"
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
 on:
-  push:
-    branches: [realistic-vision-v6-isolated-test]
-    paths:
-      - "experiments/juggernaut-ragnarok-test/**"
   workflow_dispatch: {}
 permissions:
   contents: read

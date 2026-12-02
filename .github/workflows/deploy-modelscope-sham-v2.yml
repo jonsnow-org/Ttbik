@@ -5,39 +5,9 @@ name: "Deploy the Sham v2 Studio (Sham on the body of a trained donor, own chat,
 # Owner 2026-12-02: this CN Studio is the training and necessity standby, not the public serving path.
 # Sham Pro is served on modelscope.ai (Jonjithup/sham-v2, workflow deploy-modelscope-sham-v2-ai.yml). Do not make this workflow the default client or smoke path.
 
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
 on:
   workflow_dispatch: {}
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    paths:
-      # app.py and requirements are deployed directly. Runtime modules from sham_small/
-      # must first update the signed studio_code/ in the private model repo, then deploy
-      # through the workflow_run below.
-      - ai-system/modelscope-sham/app.py
-      - ai-system/modelscope-sham/requirements.txt
-      # Sham Pro serving modules staged by stage_sham_v2_studio.py (owner-approved 2026-11-25: deploy automatically, no manual deploy)
-      - ai-system/modelscope-sham/sham_tldm_serve.py
-      - ai-system/modelscope-sham/sham_tldm_experience.py
-      - ai-system/modelscope-sham/sham_pro_coordinator.py
-      - ai-system/modelscope-sham/sham_mesh_node.py
-      # the loop head's serving code: the delex/relex slots must match the head the trainer publishes
-      - ai-system/tldm/data/augment.py
-      - ai-system/tldm/sham_tldm/**
-      - ai-system/supervision/sham_v2_chat_smoke.py
-      - scripts/transplant/stage_sham_v2_studio.py
-  # Also redeploy after the ready media bundle is copied into novaai2026/sham-v2.
-  workflow_run:
-    workflows:
-      - "Sham v2 media weights (ready picture model + Arabic voice into Sham's own model repo)"
-      - "Sham v2 signed runtime code sync"
-      - "Sham v2 runtime wheels (mirror llama-cpp-python into Sham's own model repo)"
-      - "Sham v2 motion tokenizer (train on real clips, publish next to the checkpoint)"
-      - "Sham v2 motion rows (train Sham's own motion tokens on real clips, publish next to the checkpoint)"
-    types: [completed]
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-
 env:
   MS: https://www.modelscope.cn
   OWNER: novaai2026

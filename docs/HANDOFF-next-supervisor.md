@@ -1,5 +1,27 @@
 # ملاحظة تسليم للمشرف القادم — Handoff
 
+## حظر حسابَي ModelScope وإيقاف النشر التلقائي (2026-12-02) — يُعاد فقط بقرار المالك
+كلا الحسابين محظوران: الدولية (Jonjithup على modelscope.ai) وcn (`novaai2026` على modelscope.cn). لا يستدعي أي workflow المنصتين تلقائياً، ولا يُنشر عليهما من دمج أو جدول أو `workflow_run`.
+
+ما أُوقف (بقي `workflow_dispatch` فقط؛ لا تشغّله يدوياً أثناء الحظر):
+- الإحماء/الفحص/المرآة/الدخان الرسمي: PR #1561 (`abe4a63c7`).
+- مسارات النشر والمزامنة إلى ModelScope (هذا PR):
+  - `.github/workflows/deploy-modelscope-sham-v2.yml` (شام برو cn، الاستوديو القائم `novaai2026/sham-v2-server` — ليس استوديو نوفا الفارغ 16GB)
+  - `.github/workflows/deploy-modelscope-sham-v2-ai.yml` (شام برو الدولية)
+  - `.github/workflows/deploy-modelscope-sham-v2-overflow.yml`
+  - `.github/workflows/deploy-modelscope-media.yml` (نوفا ميديا)
+  - `.github/workflows/deploy-modelscope-coder.yml` (نوفا/المبرمج؛ يشمل استوديو 16GB)
+  - `.github/workflows/deploy-minicpmo-big.yml` (حاسوب 16GB)
+  - `.github/workflows/deploy-epicrealism-image-test.yml`
+  - `.github/workflows/deploy-juggernaut-ragnarok-image-test.yml`
+  - `.github/workflows/sham-modelscope.yml` (شام 1 على cn)
+  - `.github/workflows/sync-sham-v2-runtime-code.yml` (مزامنة كود التشغيل إلى مستودع النموذج)
+  - `.github/workflows/tldm-nova-gguf-head.yml` (قد ينشر رأس T-LDM على modelscope.ai)
+
+مسارات نشر ModelScope الأخرى (`deploy-modelscope-studio.yml` وغيرها) كانت يدوياً أصلاً وتبقى كذلك.
+
+**خطة الإرجاع:** عندما يقول المالك صراحة إن الحظر رُفع، تُعاد المشغّلات التلقائية (`push` / `workflow_run` / `schedule` كما كانت في كل ملف) في PR واحد على فرع الإنتاج `claude/free-services-marketplace-h6rwk2` (وليس `main`). المصدر: تاريخ git قبل #1561 وهذا PR (فروقات `on:` في الملفات أعلاه). لا يُضبط `SHAM_PRO_AI_DEPLOY=on` ولا يُستدعَى ModelScope قبل ذلك التصريح. استوديو نوفا الفارغ 16GB يبقى لنوفا فقط.
+
 ## نوفا (الحالة الفعلية 2026-12-02) — هذا القسم يلغي ما يخالفه أدناه
 - الجسم: **Qwen3.5-9B Q4_K_M** على `coder-inference-server-16` (ctx 32768، رؤية مفعّلة، رأس T-LDM بقارئ MiniLM). 35B ليس قيد الاستعمال (خطة الرجوع: `docs/coder/NOVA_9B_FALLBACK_PLAN.md`، التجارب: `docs/coder/NOVA_9B_EXPERIMENTS_2026-12-02.md`). قسم «استديو القارئ nova-tldm-reader» وأرقام 35B/الذاكرة أدناه تاريخية.
 - PR #1514: عتبة حفظ حالة المحادثة 1500→300 + قالب ثابت + ملف الرؤية الصحيح؛ قياس حي (`nova-speed convx`): قراءة الدور 4 من 916/1172 إلى 223/1184، والدور 5 من 1148/1404 إلى 223/1420 رمزًا (ttft 47 ث في الحالة المستقرة).

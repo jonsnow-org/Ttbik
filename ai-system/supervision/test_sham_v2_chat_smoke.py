@@ -58,10 +58,13 @@ class ShamV2ChatRouteTests(unittest.TestCase):
 
     def test_international_deploy_is_held_while_the_ai_account_is_blacklisted(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2-ai.yml").read_text(encoding="utf-8")
-        self.assertIn("vars.SHAM_PRO_AI_DEPLOY == 'on'", workflow)
         self.assertIn("workflow_dispatch", workflow)
-        # A push must not call modelscope.ai unless the variable is on.
-        self.assertIn("github.event_name == 'workflow_dispatch' || vars.SHAM_PRO_AI_DEPLOY == 'on'", workflow)
+        # Automatic push/workflow_run must not call the blacklisted accounts.
+        on_block = self._on_block(".github/workflows/deploy-modelscope-sham-v2-ai.yml")
+        self.assertIn("workflow_dispatch", on_block)
+        self.assertNotIn("push:", on_block)
+        self.assertNotIn("workflow_run:", on_block)
+        self.assertNotIn("schedule:", on_block)
 
     def test_official_smoke_falls_back_to_cn_when_the_flag_is_on(self):
         source = SMOKE.read_text(encoding="utf-8")
@@ -141,6 +144,29 @@ class ShamV2ChatRouteTests(unittest.TestCase):
                 self.assertNotIn("workflow_run:", on_block)
                 self.assertNotIn("push:", on_block)
                 self.assertNotIn("pull_request:", on_block)
+
+    def test_modelscope_deploy_workflows_are_manual_only(self):
+        # Both ModelScope accounts are blacklisted: deploys must not run on push, schedule, or workflow_run.
+        paths = [
+            ".github/workflows/deploy-modelscope-sham-v2.yml",
+            ".github/workflows/deploy-modelscope-sham-v2-ai.yml",
+            ".github/workflows/deploy-modelscope-sham-v2-overflow.yml",
+            ".github/workflows/deploy-modelscope-media.yml",
+            ".github/workflows/deploy-modelscope-coder.yml",
+            ".github/workflows/deploy-minicpmo-big.yml",
+            ".github/workflows/deploy-epicrealism-image-test.yml",
+            ".github/workflows/deploy-juggernaut-ragnarok-image-test.yml",
+            ".github/workflows/sham-modelscope.yml",
+            ".github/workflows/sync-sham-v2-runtime-code.yml",
+            ".github/workflows/tldm-nova-gguf-head.yml",
+        ]
+        for rel in paths:
+            on_block = self._on_block(rel)
+            with self.subTest(rel):
+                self.assertIn("workflow_dispatch", on_block)
+                self.assertNotIn("schedule:", on_block)
+                self.assertNotIn("workflow_run:", on_block)
+                self.assertNotIn("push:", on_block)
 
     def test_deploy_enables_native_tool_calls_in_the_private_sham_v2_studio(self):
         workflow = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2.yml").read_text(encoding="utf-8")
