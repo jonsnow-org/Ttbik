@@ -56,6 +56,13 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         app = (ROOT / "ai-system" / "modelscope-sham" / "app.py").read_text(encoding="utf-8")
         self.assertIn('api_name="generate_tldm"', app)
 
+    def test_international_deploy_is_held_while_the_ai_account_is_blacklisted(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2-ai.yml").read_text(encoding="utf-8")
+        self.assertIn("vars.SHAM_PRO_AI_DEPLOY == 'on'", workflow)
+        self.assertIn("workflow_dispatch", workflow)
+        # A push must not call modelscope.ai unless the variable is on.
+        self.assertIn("github.event_name == 'workflow_dispatch' || vars.SHAM_PRO_AI_DEPLOY == 'on'", workflow)
+
     def test_official_deploy_smoke_uses_the_international_studio(self):
         source = SMOKE.read_text(encoding="utf-8")
         self.assertIn("https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", source)
