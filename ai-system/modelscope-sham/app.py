@@ -528,7 +528,9 @@ def generate_any(prompt: str, max_new_tokens: float = 60) -> str:
     # The currently recoverable Kaggle artifact has the v2 body + text tokenizer only.
     # In explicit text-only mode, route ordinary messages through native Qwen3 chat,
     # rather than asking the multimodal dispatcher to use absent media tokenizers.
-    if os.environ.get("SHAM_ALLOW_TEXT_ONLY", "").strip() == "1":
+    if os.environ.get("SHAM_ALLOW_TEXT_ONLY", "").strip() == "1" and (
+        serve._state.get("image_tokenizer") is None or serve._state.get("audio_tokenizer") is None
+    ):
         return generate_chat(
             json.dumps([{"role": "user", "content": str(prompt or "")}], ensure_ascii=False),
             n, 0.6, 0,
