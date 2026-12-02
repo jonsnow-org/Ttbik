@@ -133,6 +133,46 @@ jobs:
                   print("KERNEL_API_ERROR=" + json.dumps(payload, ensure_ascii=False)[:800], flush=True)
                   failures.append(f"kernel {slug}: HTTP {status}")
 
+          # Search the owner's Kaggle catalog for other Sham checkpoints or a separately-published Pro/T-LDM head.
+          for label, endpoint in (
+              ("DATASET_CATALOG", "/datasets/list?user=" + urllib.parse.quote(username, safe="") + "&page=1"),
+              ("MODEL_CATALOG", "/models/list?owner=" + urllib.parse.quote(username, safe="") + "&pageSize=100"),
+          ):
+              status, payload = get(endpoint)
+              print(f"\n=== {label} HTTP={status} ===", flush=True)
+              if status == 200:
+                  key = "datasets" if label == "DATASET_CATALOG" else "models"
+                  rows = payload.get(key, []) if isinstance(payload, dict) else []
+                  if not isinstance(rows, list):
+                      rows = []
+                  matches = []
+                  for row in rows:
+                      if not isinstance(row, dict):
+                          continue
+                      blob = json.dumps(row, ensure_ascii=False).lower()
+                      if "sham" in blob or "tldm" in blob:
+                          matches.append(row)
+                  print(f"CATALOG_MATCHES={len(matches)}", flush=True)
+                  for row in matches[:80]:
+                      safe = {k: row.get(k) for k in ("ref", "slug", "title", "name", "owner", "lastUpdated", "totalBytes") if k in row}
+                      print("CATALOG_ITEM=" + json.dumps(safe or row, ensure_ascii=False)[:1000], flush=True)
+              else:
+                  print("CATALOG_API_ERROR=" + json.dumps(payload, ensure_ascii=False)[:600], flush=True)
+                  failures.append(f"{label}: HTTP {status}")
+
+          # Read the compact training history file only; the 7 GB checkpoint itself stays untouched.
+          history_url = "/datasets/download/" + urllib.parse.quote(username, safe="") + "/sham-v2-checkpoint/v2_history.json"
+          status, payload = get(history_url)
+          print(f"\n=== SHAM_V2_HISTORY HTTP={status} ===", flush=True)
+          if status == 200:
+              # Some Kaggle dataset-file responses are ZIP archives even for one file.
+              if isinstance(payload, dict):
+                  print("HISTORY=" + json.dumps(payload, ensure_ascii=False)[:2500], flush=True)
+              else:
+                  print("HISTORY_RESPONSE=" + json.dumps(payload, ensure_ascii=False)[:1000], flush=True)
+          else:
+              print("HISTORY_NOT_READ=" + json.dumps(payload, ensure_ascii=False)[:600], flush=True)
+
           if failures:
               print("\nAUDIT_INCOMPLETE=" + "; ".join(failures), flush=True)
               sys.exit(1)
