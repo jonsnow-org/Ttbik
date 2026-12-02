@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     HOME=/data/home SHAM_MS_MODEL=Jonjithup/sham-v2 \
     SHAM_LOCAL_MODEL_DIR=/data/model SHAM_LOCAL_TLDM_HEAD=/data/model/sham2_heads.pt \
     SHAM_ALLOW_TEXT_ONLY=1 SHAM_BANK=0 SHAM_GGUF=0 SHAM_GGUF_V2=0
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 libgomp1 git ca-certificates curl \
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 libgomp1 git ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY app/requirements.local.txt /app/requirements.local.txt

@@ -1,4 +1,7 @@
-# CPU-only local Sham v2 runtime. Deliberately excludes both ModelScope SDK packages.
+# Minimal CPU-only dependencies for the recovered Sham v2 text service.
+# Media codecs, Diffusers, Transformers, Piper and GGUF are deliberately omitted:
+# the accessible checkpoint has no image/audio/motion tokenizers, and text mode
+# must not download unrelated model stacks or exhaust the free persistent disk.
 gradio==6.17.3
 torch
 fastapi
@@ -6,18 +9,8 @@ tokenizers
 numpy
 pillow
 soundfile
-imageio
-imageio-ffmpeg
 ddgs
 beautifulsoup4
 python-multipart
 requests
-av
-gradio_client
-diffusers>=0.33.0
-transformers
-accelerate
-safetensors
-piper-tts
-gguf
 playwright>=1.50,<2
