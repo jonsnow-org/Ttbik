@@ -434,6 +434,10 @@ def _supervisor() -> None:
                     _LOCK["bad"] = True                   # the server died with the weights locked in RAM (most likely memory): start again with the plain loading
                     STATE["load_note"] = f"server exited with --load-mode {_LOCK['mode']} (most likely memory); now plain mmap"
                     _log("server exited with load mode", _LOCK["mode"], "; restarting without it")
+                _rc = _PROC["p"].poll() if _PROC["p"] is not None else None
+                if _PROC["p"] is not None:
+                    STATE["server_exits"] = int(STATE.get("server_exits", 0)) + 1
+                _slot_forget(f"llama-server exited with code {_rc}" if _PROC["p"] is not None else "llama-server starting")
                 STATE.update(phase="loading", error="")
                 bindir = _llama_dir()
                 model = _download_model()
@@ -506,6 +510,15 @@ SLOT_KEEP = max(1, int(os.environ.get("CODER_SLOT_KEEP", "3") or 3))            
 SLOT_MIN_TOKENS = max(200, int(os.environ.get("CODER_SLOT_MIN_TOKENS", "300") or 300))
 SLOT_MAX_MB = max(100, int(os.environ.get("CODER_SLOT_MAX_MB", "1500") or 1500))     # a state bigger than this is not kept (disk)
 _LAST = {"conv": "", "start": ""}                                                    # whose state is in the slot now, and the start it begins with
+
+
+def _slot_forget(why: str) -> None:
+    """llama-server (re)started: its slot is EMPTY, whatever _LAST says. Without this a request of the conversation the Studio believed it still held skipped the restore
+    (_slot_before returns early on `_LAST conv == conv`) and read its whole 3,374-token start again: 2,990 of 3,374 tokens = 655 s live after a restart (run 46859094646, 2026-12-02)."""
+    with _SLOT_LOCK:
+        _LAST.update(conv="", start="")
+        _DIRTY.clear()                                                                   # the unsaved state died with the server
+    _log("slot bookkeeping reset:", why)
 # 2026-12-02 (live: nova-speed convx + nova-task-live on the 9B Studio): after EVERY job the single worker saved the slot (a 9B state is 170-460 MB, plus a second copy for the shared start)
 # before it took the next job, and the next request of the same conversation sat 380-430 s with "queue 0" and no prompt progress (turn 2 of 5: ttft 477 s, of which 57 s were reading).
 # A save only pays when ANOTHER conversation is about to take the slot, so it is lazy now: the finished job just marks the live slot dirty; the state is written (a) when a different
