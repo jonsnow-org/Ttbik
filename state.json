@@ -21,126 +21,19 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-checkpoint",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12011514-sham-checkpoint-compose",
-  "retried": false,
-  "scanned": 126,
-  "selected": [
-   {
-    "layer": 10,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00214,
-    "se": 6e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 11,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00174,
-    "se": 0.0001,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.0012,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00092,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 7,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00077,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 4,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00068,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 5,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00062,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 6,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00062,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 3,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00056,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 2,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00055,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00054,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00042,
-    "se": 8e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "0,2,3,4,5,6,7,8,9,10,11",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "10:mlp:0.1,11:mlp:0.1,9:mlp:0.1,8:mlp:0.1,7:mlp:0.1,4:mlp:0.1,5:mlp:0.1,6:mlp:0.1,3:mlp:0.1,2:mlp:0.1,10:attn:0.1,0:attn:0.1"
-  },
-  "spec": "10:mlp:0.1,11:mlp:0.1,9:mlp:0.1,8:mlp:0.1,7:mlp:0.1,4:mlp:0.1,5:mlp:0.1,6:mlp:0.1,3:mlp:0.1,2:mlp:0.1,10:attn:0.1,0:attn:0.1"
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
    "note": "no component beat the head by >= 0.0001 (0 tests)",
    "at": 1796134988,
    "stage": "scan"
+  },
+  {
+   "donor": "sham-checkpoint",
+   "note": "APPLIED to the live line: 10:mlp:0.1,11:mlp:0.1,9:mlp:0.1,8:mlp:0.1,7:mlp:0.1,4:mlp:0.1,5:mlp:0.1,6:mlp:0.1,3:mlp:0.1,2:mlp:0.1,10:attn:0.1,0:attn:0.1 (diff -0.00969); synced to the Studio",
+   "at": 1796173162,
+   "stage": "compose"
   }
  ],
  "last_error": {
