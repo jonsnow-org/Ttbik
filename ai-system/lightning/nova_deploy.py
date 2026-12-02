@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "ai-system" / "lightning"))
 
-from lightning_access import patch_whoami, teamspace, why  # noqa: E402
+from lightning_access import patch_whoami, why  # noqa: E402
 
 STUDIO_NAME = os.environ.get("NOVA_LIGHTNING_STUDIO", "fantastic-bronze-a104f")
 TEAMSPACE_NAME = os.environ.get("SHAM_LIGHTNING_TEAMSPACE", "document-intelligence-upgrade-project")
@@ -24,6 +24,31 @@ BRANCH = "recovery/lightning-cpu-nova"
 
 def say(message: str) -> None:
     print(message, flush=True)
+
+
+def find_existing_studio(Studio):
+    """Resolve the exact existing Studio from the organization-owned teamspace; never create a new one."""
+    from lightning_sdk import Teamspace
+    from lightning_sdk.api.teamspace_api import TeamspaceApi
+
+    client = TeamspaceApi()._client
+    memberships = client.projects_service_list_memberships().memberships or []
+    for membership in memberships:
+        if membership.name != TEAMSPACE_NAME:
+            continue
+        spaces = client.cloud_space_service_list_cloud_spaces(project_id=membership.project_id).cloudspaces or []
+        matches = [space for space in spaces if space.name == STUDIO_NAME]
+        if len(matches) != 1:
+            continue
+        project = client.projects_service_get_project(membership.project_id)
+        org_name = None
+        for organization in (client.organizations_service_list_organizations().organizations or []):
+            if getattr(organization, "id", None) == getattr(project, "owner_id", None):
+                org_name = organization.name
+                break
+        teamspace = Teamspace(name=f"{org_name}/{membership.name}") if org_name else Teamspace(name=membership.name)
+        return Studio(name=STUDIO_NAME, teamspace=teamspace)
+    raise RuntimeError(f"Existing Lightning Studio '{STUDIO_NAME}' was not found in teamspace '{TEAMSPACE_NAME}'. No Studio was created.")
 
 
 def upload_transient_token(studio, token: str, remote_token: str) -> None:
@@ -158,8 +183,7 @@ def main() -> int:
     try:
         from lightning_sdk import Machine, Studio
         patch_whoami()
-        ts = teamspace(TEAMSPACE_NAME)
-        studio = Studio(name=STUDIO_NAME, teamspace=ts, create_ok=False)
+        studio = find_existing_studio(Studio)
         current_status = str(getattr(studio, "status", "unknown"))
         say(f"Lightning Studio: {STUDIO_NAME} | status={current_status}")
         if "running" not in current_status.lower():
