@@ -65,3 +65,30 @@ test("preserves all eight percentage calculator inputs in recorder order", () =>
   const values = ["15", "200", "30", "120", "100", "130", "250", "20"];
   assert.deepEqual(splitInputValues(values.join("\n")), values);
 });
+
+
+test("preserves all fifteen CV generator demo fields in recorder order", () => {
+  const values = [
+    "مريم أحمد",
+    "مصممة واجهات",
+    "+90 555 000 0000",
+    "mariam@example.com",
+    "إسطنبول، تركيا",
+    "مصممة واجهات تركز على تجربة المستخدم وتصميم واجهات واضحة ومتجاوبة.",
+    "جامعة إسطنبول",
+    "بكالوريوس تصميم",
+    "2021",
+    "استوديو الندى",
+    "مصممة واجهات",
+    "2022–2026",
+    "صممت شاشات متجاوبة وتعاونت مع فرق التطوير لتحسين سهولة الاستخدام.",
+    "Figma، HTML، CSS، إدارة المشاريع",
+    "العربية، الإنجليزية",
+  ];
+  assert.equal(values.length, 15);
+  assert.deepEqual(splitInputValues(values.join("\\n")), values);
+});
+
+test("keeps the life-counter birth date as one ISO date field", () => {
+  assert.deepEqual(splitInputValues("1992-05-18"), ["1992-05-18"]);
+});
