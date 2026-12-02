@@ -226,8 +226,10 @@ test("2 December 2026 UAE Quad withdrawal is bilingual, source-matched and separ
   assert.match(en.contextDateLabel, /08:20 UTC \(11:20/);
   assert.match(ar.paragraphs.join(" "), /بأثر فوري/);
   assert.match(en.body.join(" "), /effective immediately/i);
-  assert.match(ar.paragraphs.join(" "), /تنفي أبوظبي/);
-  assert.match(en.body.join(" "), /The UAE denies/i);
+  assert.match(ar.paragraphs.join(" "), /تنفي أبوظبي الاتهامات بتقديم دعم لقوات الدعم السريع/);
+  assert.match(en.body.join(" "), /The UAE denies the allegations that it has supported the Rapid Support Forces/i);
+  assert.doesNotMatch(ar.paragraphs.join(" "), /لأي طرف/);
+  assert.doesNotMatch(en.body.join(" "), /either side/i);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
 
