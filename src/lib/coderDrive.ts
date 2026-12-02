@@ -31,6 +31,11 @@ import type { NovaSurface } from "@/lib/coderSurface";
 import { BUDGET_MS, BUSY_TEXT, LITE_ARABIC_NOTE, MAX_RETRIES, MODEL_LABEL_AR, PAR_READ, cancelAgents, cancelWarm, ciWaitMs, closeCard, contextOf, draftPhase, draftPulse, encryptionReady, endRun, handOff, jobStallMs, loadState, loadStateStrict, modelDisplayName, modelSessionChatKey, novaFirstByteWaitS, novaMemoryPrompt, novaSubmitTimeoutMs, onStall, outageMs, parentAllowCats, pollMs, pollTransient, prefillPollMs, progressDone, progressLine, progressNote, pushCard, queueMoveAfterMs, readingMs, ready, refreshCard, rememberLater, saveState, send, sendLimit, sendParts, startAgents, startSegment, toolCallKey, toolCtx, typing, userFailureText, withHeartbeat, withModelIdentity } from "@/lib/coderSections";
 import type { ChatState, Run } from "@/lib/coderSections";
 
+/** llama-server's HTTP 500 for a tool call whose arguments are not valid JSON. */
+export const isToolParseError = (e: unknown): boolean => /Failed to parse tool call arguments|tool call arguments.*JSON/i.test(String(e || ""));
+/** Each failed tool-call parse makes the next sampling hotter (+0.25, at most +0.5): the same prompt at the same temperature gave the same broken JSON. */
+export const toolParseTempBump = (fails?: number): number => Math.min(0.5, 0.25 * Math.max(0, fails || 0));
+
 export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, chain: string, db: Db = prismaDb, budgetMs = BUDGET_MS, slot = ""): Promise<void> {
   const t0 = Date.now();
   const left = () => budgetMs - (Date.now() - t0);
@@ -482,6 +487,11 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
         if (r?.type === "error" && (run.retries || 0) < MAX_RETRIES) {
           // e.g. the context overflowed: same step again with a smaller history, the task goes on
           run.retries = (run.retries || 0) + 1;
+          // llama-server answers HTTP 500 "Failed to parse tool call arguments as JSON" when the model writes a broken tool call (live 2026-12-02, run 46859094646: the same step went out 5 times
+          // unchanged and the task died). More context-halving cannot help: the next attempt samples hotter, and from the second failure on this ONE step goes out without tool schemas.
+          const badToolJson = isToolParseError(r.error);
+          if (badToolJson) { run.toolParseFails = (run.toolParseFails || 0) + 1; if (run.toolParseFails >= 2) run.dropToolsOnce = true; }
+          else
           run.histChars = Math.max(12000, Math.floor((run.histChars || historyChars()) / 2));
           const over = /request \((\d+) tokens\) exceeds the available context size \((\d+) tokens\)|exceed_context_size_error/i.test(String(r.error || ""));
           if (over) {
@@ -745,7 +755,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
       run.job = undefined;
       run.sent = 0; run.botSent = 0; run.draftId = undefined; run.draftText = undefined;
         run.logged = 0;
-      run.retries = 0;
+      run.retries = 0; run.toolParseFails = 0;
       run.avoidHome = false; run.queueMoves = 0;          // a finished step: the next one may go back to the Studio that holds the cache
       if (calls.length) {
         run.queued = calls;
@@ -1013,7 +1023,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
     await addUsage(chatId, "steps", 1, db);
     run.promptEst = estimateTokens(messages.map((m) => m.content || "").join("\n"));   // metered when the job is done (with the real counts)
     // the user's model settings (Mini App → settings): deeper thinking and accuracy; a detected loop may still raise both
-    const temperature = run.stall.level >= 2 ? knobs.temperature : prof.temperature;
+    const temperature = Math.min(1, (run.stall.level >= 2 ? knobs.temperature : prof.temperature) + toolParseTempBump(run.toolParseFails));
     await taskEvent(run.id, "info", "🧠 إرسال الخطوة " + (run.step + 1) + " إلى خادم النموذج؛ السياق التقريبي " + run.promptEst + " رمزاً (تعليمات " + estimateTokens(String(messages[0].content || "")) + " + محادثة " + estimateTokens(messages.slice(1).map((m) => m.content || "").join("\n")) + ").", db);
     const modelStartedAt = Date.now();
     // The tool list sits at the very START of the prompt, so any change to it makes the Studio read the whole conversation again. Groups once used in this
