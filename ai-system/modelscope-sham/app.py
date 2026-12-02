@@ -555,6 +555,9 @@ def generate_tldm(
     import serve
     try:
         text = _tldm_user_text(messages_json)
+        messages = json.loads(messages_json or "[]")
+        if not isinstance(messages, list):
+            messages = [{"role": "user", "content": text}]
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         return json.dumps({"type": "error", "text": str(exc)[:240], "tldm": True, "fallback": "none"}, ensure_ascii=False)
     if not _LOCK.acquire(timeout=_busy_wait()):
@@ -575,6 +578,7 @@ def generate_tldm(
                 resume_tool_result=str(resume_tool_result or ""),
                 resume_tool_error=bool(float(resume_tool_error or 0)),
                 resume_tool_request_id=str(resume_tool_request_id or ""),
+                messages=messages,
             )
     except Exception as exc:
         print(f"generate_tldm failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)

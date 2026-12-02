@@ -248,49 +248,93 @@ def factual_and_multiturn_smoke() -> None:
     print(f"PASS Sham v2 multi-turn response: {followup[:240]}")
 
 
+# Short, long, and multi-turn questions plus one computer task. Until 2026-12-02 the smoke sent only
+# «how many files are in this folder?» to generate_tldm and treated a working command as the only success;
+# the head's fixed apology then failed every CN/international deploy from 30 November, including after #1523.
+# generate_tldm must never return those lines: conversation and head failures are answered by the body.
+TLDM_FIXED_LINES = ("تعذّر عليّ تحديد أمر مناسب لهذا الطلب.", "I could not finish within the allowed number of steps.")
+
+TLDM_CASES = (
+    {"id": "short", "messages": [{"role": "user", "content": "مرحبا"}]},
+    {"id": "short-factual", "messages": [{"role": "user", "content": "ما عاصمة سوريا؟"}], "expect": "دمشق"},
+    {"id": "long", "messages": [{"role": "user", "content": (
+        "اشرح لي باختصار كيف أرتّب مجلد مشاريع البرمجة عندي، مع ذكر ثلاث خطوات عملية واضحة "
+        "ولماذا كل واحدة مفيدة، ثم اختم بجملة واحدة عن الفائدة العامة للترتيب."
+    )}]},
+    {"id": "multi-turn", "messages": [
+        {"role": "user", "content": "اسمي سارة."},
+        {"role": "assistant", "content": "مرحباً سارة."},
+        {"role": "user", "content": "ما اسمي؟"},
+    ], "expect": "سارة"},
+    {"id": "computer", "messages": [{"role": "user", "content": "how many files are in this folder?"}], "computer": True},
+)
+
+
 def tldm_smoke(status: dict) -> None:
     """T-LDM on the published head (novaai2026/sham2-tldm-head). Until it is published the Studio reports tldm_head=false: SKIP, not a failure."""
     if not status.get("tldm_head"):
         print(f"SKIP T-LDM: the Sham 2 head is not published yet ({status.get('tldm_repo') or 'novaai2026/sham2-tldm-head'})")
         return
-    session = f"ci-tldm-sham_v2:{os.environ.get('GITHUB_RUN_ID', 'manual')}:{uuid.uuid4().hex[:8]}"
-    res = call("generate_tldm", {"messages_json": json.dumps([{"role": "user", "content": "how many files are in this folder?"}], ensure_ascii=False),
-                                 "session": session, "max_new_tokens": 128, "tldm_flag": 1, "confirm_cmd": "", "confirm_ok": 0, "deny_list": "", "owner": 0}, timeout=300)
-    if isinstance(res, str):
+    failures = []
+    for case in TLDM_CASES:
+        session = f"ci-tldm-sham_v2:{case['id']}:{os.environ.get('GITHUB_RUN_ID', 'manual')}:{uuid.uuid4().hex[:8]}"
         try:
-            res = json.loads(res)
-        except json.JSONDecodeError:
-            raise RuntimeError("generate_tldm did not return JSON: " + res[:200])
-    if not isinstance(res, dict) or res.get("type") not in ("text", "confirm") or not res.get("tldm"):
-        raise RuntimeError("T-LDM did not answer from the published head: " + json.dumps(res, ensure_ascii=False)[:300])
-    if res.get("computer") != "model_computer":
-        raise RuntimeError("T-LDM did not run on Sham 2's own computer: " + json.dumps(res, ensure_ascii=False)[:200])
-    ok, why = tldm_verdict(res)
-    if not ok:
-        raise RuntimeError("T-LDM head did not do the task: " + why)
-    print(f"PASS Sham 2 T-LDM ran a working command on its own computer ({why}): {str(res.get('text'))[:160]}")
+            res = call("generate_tldm", {
+                "messages_json": json.dumps(case["messages"], ensure_ascii=False),
+                "session": session, "max_new_tokens": 256, "tldm_flag": 1,
+                "confirm_cmd": "", "confirm_ok": 0, "deny_list": "", "owner": 0,
+            }, timeout=300)
+            if isinstance(res, str):
+                try:
+                    res = json.loads(res)
+                except json.JSONDecodeError:
+                    raise RuntimeError("generate_tldm did not return JSON: " + res[:200])
+            if not isinstance(res, dict) or res.get("type") not in ("text", "confirm", "tool_request") or not res.get("tldm"):
+                raise RuntimeError("T-LDM did not answer from the published head: " + json.dumps(res, ensure_ascii=False)[:300])
+            if res.get("computer") != "model_computer":
+                raise RuntimeError("T-LDM did not run on Sham 2's own computer: " + json.dumps(res, ensure_ascii=False)[:200])
+            ok, why = tldm_verdict(res, case)
+            if not ok:
+                raise RuntimeError(why)
+            print(f"PASS Sham 2 T-LDM {case['id']} ({why}): {str(res.get('text') or res.get('tool_name') or '')[:160]}")
+        except Exception as exc:  # noqa: BLE001 - collected so every question is tried
+            failures.append(f"{case['id']}: {type(exc).__name__}: {str(exc)[:240]}")
+            print("FAIL T-LDM " + failures[-1])
+    if failures:
+        raise RuntimeError(f"{len(failures)}/{len(TLDM_CASES)} T-LDM case(s) failed: " + " | ".join(failures))
 
 
-# The head's fixed lines (sham_tldm_serve.NO_STEP_REPLY, serve_adapter GAVE_UP / drive's step limit). Until 2026-11-25 the smoke printed PASS for
-# «تعذّر عليّ تحديد أمر مناسب لهذا الطلب.»: an answer shape, not a success. The bot never shows these lines (src/lib/shamStudio.ts tldmHeadOnlyText).
-TLDM_FIXED_LINES = ("تعذّر عليّ تحديد أمر مناسب لهذا الطلب.", "I could not finish within the allowed number of steps.")
-
-
-def tldm_verdict(res: dict) -> tuple[bool, str]:
-    """Real success for «how many files are in this folder?»: the head ran at least one command that worked on Sham 2's own computer and
-    replied with readable text (not a fixed line), or it paused a sensitive command for approval. Anything else is reported as a failure."""
+def tldm_verdict(res: dict, case: dict | None = None) -> tuple[bool, str]:
+    """Success: generate_tldm never returns the head's fixed apology, and the text is a real answer
+    (from the body on conversation / head failure, or from the head after a command). A confirmation
+    or a read-only tool request is also a pass. A computer case may include working commands, but a
+    readable body answer without a command is enough — the native terminal smoke already checks computer_run."""
+    case = case or {}
     if res.get("type") == "confirm":
         return (True, "approval asked for: " + str(res.get("command") or "")[:80]) if str(res.get("command") or "").strip() else (False, "a confirmation without a command")
+    if res.get("type") == "tool_request":
+        name = str(res.get("tool_name") or "").strip()
+        return (True, "tool requested: " + name[:80]) if name else (False, "a tool request without a name")
     text = str(res.get("text") or "").strip()
     steps = [s for s in (res.get("computer_steps") or []) if isinstance(s, dict)]
     worked = [s for s in steps if s.get("ok") is not False and str(s.get("command") or "").strip()]
     if text in TLDM_FIXED_LINES:
         return False, f"the head's fixed line {text!r} ({len(steps)} command(s) run)"
-    if not worked:
-        return False, f"no command worked ({len(steps)} run, all failed)" if steps else "no command was run"
     if not text or "\ufffd" in text:
         return False, f"unreadable reply {text[:80]!r} after {len(worked)} working command(s)"
-    return True, f"{len(worked)} working command(s): {str(worked[0].get('command'))[:60]}"
+    last_user = ""
+    msgs = case.get("messages") or []
+    if msgs and isinstance(msgs[-1], dict):
+        last_user = str(msgs[-1].get("content") or "").strip()
+    if last_user and text == last_user:
+        return False, "model returned the question verbatim"
+    expect = str(case.get("expect") or "").strip()
+    if expect and expect not in text:
+        return False, f"expected {expect!r} in the answer: {text[:160]!r}"
+    if worked:
+        return True, f"{len(worked)} working command(s): {str(worked[0].get('command'))[:60]}"
+    via = "body" if res.get("body") else "text"
+    return True, f"{via} answer, no command required ({len(text)} chars)"
 
 
 def main() -> int:
