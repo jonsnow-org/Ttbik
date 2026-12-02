@@ -338,14 +338,14 @@ class FileCorpus:
 
 class TorchHost:
     def __init__(self, root: str, corpus: FileCorpus, donors: list, experience_file: str | None = None, max_len: int = 192, train_steps: int = 30, lr: float = 2e-5,
-                 serving: dict | None = None, layer_stride: int = 1, dtype: str = "float32", device_map: str | None = None, donor_on_cpu: bool = True, log=print):
+                 serving: dict | None = None, layer_stride: int = 1, dtype: str = "float32", device_map: str | None = None, donor_on_cpu: bool = True, gap_margin: float = 0.05, log=print):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch, self.AM, self.root, self.corpus, self.max_len, self.train_steps, self.lr, self.serving, self.log = torch, AutoModelForCausalLM, root, corpus, max_len, train_steps, lr, serving or {}, log
         self.reg = Registry(root)
         self.live_ptr = self.reg.live()
         self.tok = AutoTokenizer.from_pretrained(self.live_ptr["path"])
-        self.dtype, self.device_map, self.donor_on_cpu = getattr(torch, dtype), device_map, donor_on_cpu
+        self.dtype, self.device_map, self.donor_on_cpu, self.gap_margin = getattr(torch, dtype), device_map, donor_on_cpu, gap_margin
         kw = {"device_map": device_map} if device_map else {}
         self.model = AutoModelForCausalLM.from_pretrained(self.live_ptr["path"], dtype=self.dtype, **kw).eval()
         self.donors, self.experience, self.layer_stride = donors, experience_file, layer_stride
@@ -423,7 +423,7 @@ class TorchHost:
         return self.corpus.guards()
 
     def gap_set_for(self, work: dict):
-        return "gap" if work["kind"] == "donor" and self._gap else None
+        return "gap" if work["kind"] == "donor" and self.corpus.texts("gap_pool") else None          # a donor must win where the model is weak; NO gap windows = the donor is nowhere clearly better = no change
 
     # -- the two sources
     def _prepare(self, work: dict) -> None:
@@ -457,7 +457,7 @@ class TorchHost:
         oth = donor_bpb(self._donor_dir(self._prepared_donor), pool, self.max_len, self.torch.bfloat16 if self.device_map or self.dtype == self.torch.bfloat16 else self.dtype, os.path.join(self.root, "cache"))
         own = self._losses(self.model, pool)
         bpb = lambda loss, t: loss * max(1, min(self.max_len, len(self.tok(t)["input_ids"])) - 1) / (max(1, len(self.tok.decode(self.tok(t, truncation=True, max_length=self.max_len)["input_ids"]).encode())) * math.log(2))
-        idx = S.gap_windows([bpb(a, t) for a, t in zip(own, pool)], oth)
+        idx = S.gap_windows([bpb(a, t) for a, t in zip(own, pool)], oth, self.gap_margin)
         self.log(f"gap windows: {len(idx)} of {len(pool)}")
         return [pool[i] for i in idx]
 
