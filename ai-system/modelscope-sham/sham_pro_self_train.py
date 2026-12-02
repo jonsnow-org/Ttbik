@@ -266,7 +266,8 @@ class Host:
     rollback: Callable[[str], None]
     regenerate_serving_copy: Callable[[], None]                  # rebuild the llama.cpp decode copy of the live weights; serving only
     compressed_vs_full: Callable[[], Paired]
-    publish_serving_copy: Callable[[], None]
+    publish_serving_copy: Callable[[], object]                   # -> (published: bool, why: str) (None = published)
+    serving_works: Callable[[], tuple] = lambda: (False, "no smoke test configured: nothing is published blind")   # the copy must really answer (start it, ask it, check the answer)
     head_accuracy: Callable[[], dict] = lambda: {}               # the head on the LIVE body: {"heldout": (acc, n), "heldout2": (acc, n)}
     log: Callable[[str], None] = lambda s: None
 
@@ -287,13 +288,13 @@ def _save(path: str, state: dict) -> None:
     os.replace(tmp, path)                                        # atomic: a kill never leaves half a state file
 
 
-def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | None = None, policy: Policy | None = None, env: dict | None = None, now: float | None = None) -> dict:
+def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | None = None, policy: Policy | None = None, env: dict | None = None, now: float | None = None, dry_run: bool = False) -> dict:
     """One step of Sham Pro's self-training. Resumes by itself: an interrupted cycle is simply measured again (it changed nothing), so no manual restart is ever needed."""
     order, policy = order or StandingOrder(), policy or Policy()
     ok, place = cycle_allowed(env)
     if not ok:
         return {"did": "nothing", "why": place}
-    research = place.startswith("research")
+    research = place.startswith("research") or dry_run                # dry run: the whole gate runs and is recorded; nothing is applied, nothing promoted
     now = now or time.time()
     state = _load(state_path)
     work = (state.get("in_flight") or {}).get("work") or choose_work(state, order, now)
@@ -316,6 +317,9 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
             state["last_donor_at"] = now
         else:
             state["reading_pending"] = 0
+    if c.decision == "candidate" and research:
+        out["reason"] = "the gate PASSED; not applied (dry run / research: no publish target for the new weights)"
+        extra["gate_passed_not_applied"] = True
     if c.decision == "candidate" and not research:
         go, why = should_promote(c, order, state.get("history", []), now)
         out["reason"] = why if not go else c.reason
@@ -335,11 +339,14 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
                        "confirmed": {f"{l}:{f}": a for (l, f), a in c.confirmed.items()}}
                 host.regenerate_serving_copy()                           # serving export of the NEW full weights, every round
                 sok, swhy = serving_ok(host.compressed_vs_full(), policy)
-                rec["serving"] = {"published": sok, "why": swhy}
-                if sok:
-                    host.publish_serving_copy()
+                works, wwhy = host.serving_works() if sok else (False, "not tried: the compressed copy did not pass its measure")
+                published, pwhy = False, swhy if not sok else wwhy
+                if sok and works:                                         # published ONLY when measured within its limit AND the copy really answers; "published" is never assumed
+                    res = host.publish_serving_copy()
+                    published, pwhy = res if isinstance(res, tuple) else (bool(res) if res is not None else True, "published")
+                rec["serving"] = {"published": published, "why": pwhy, "measured": sok, "works": works}
                 state.setdefault("history", []).append(rec)
-                out.update(promoted=True, serving_published=sok, serving_why=swhy)
+                out.update(promoted=True, serving_published=published, serving_why=pwhy)
                 extra.update(rec)
     with open(ledger_path, "a", encoding="utf-8") as f:
         f.write(ledger_line(c, extra) + "\n")

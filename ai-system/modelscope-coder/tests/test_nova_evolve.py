@@ -82,7 +82,8 @@ class FakeHost:
 
     def regenerate_serving_copy(self): pass
     def compressed_vs_full(self): return {"mean_diff": 0.0, "se": 0.001, "windows": 64}
-    def publish_serving_copy(self): pass
+    def publish_serving_copy(self): return True, "published"
+    def serving_works(self): return True, "answered"
 
 
 class RunTests(unittest.TestCase):
@@ -102,6 +103,15 @@ class RunTests(unittest.TestCase):
             self.assertEqual(E.Registry(d).live()["id"], "v1")
             self.assertFalse(os.path.exists(os.path.join(d, "evolve.lock")))        # the slot is always released
 
+    def test_dry_run_runs_the_gate_but_applies_nothing_and_writes_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = E.run(d, "/m/v0", "", ["d1"], order=self.ORDER, env=KAGGLE, host_factory=lambda: FakeHost(d), dry_run=True)
+            self.assertFalse(out["promoted"])
+            self.assertIn("PASSED", out["reason"])
+            self.assertEqual(E.Registry(d).live()["id"], "v0")
+            st = json.load(open(os.path.join(d, "status.json")))
+            self.assertEqual((st["rounds"], st["promoted"]), (1, 0))
+
     def test_regression_rolls_back_by_itself(self):
         with tempfile.TemporaryDirectory() as d:
             out = E.run(d, "/m/v0", "", ["d1"], order=self.ORDER, env=KAGGLE, host_factory=lambda: FakeHost(d, regress=True))
@@ -113,6 +123,19 @@ class RunTests(unittest.TestCase):
             out = E.run(d, "/m/v0", "", ["d1"], order=self.ORDER, env={}, host_factory=lambda: FakeHost(d))
             self.assertEqual(out["did"], "nothing")
             self.assertFalse(os.path.exists(os.path.join(d, "evolve.lock")))
+
+
+class ServingTests(unittest.TestCase):
+    def test_chunk_nll_from_cumulative_perplexities(self):
+        import stat
+        with tempfile.TemporaryDirectory() as d:
+            exe = os.path.join(d, "llama-perplexity")
+            with open(exe, "w") as f:                                  # a stand-in that prints llama.cpp's cumulative form: ppl_n = exp(mean nll over n chunks)
+                f.write("#!/bin/sh\necho '[1]2.7182818,[2]4.4816891,[3]7.3890561,'\n")
+            os.chmod(exe, os.stat(exe).st_mode | stat.S_IEXEC)
+            g = E.GgufServing(d, d, "convert.py", "x.txt")
+            nll = g._chunk_nll("m.gguf")
+            self.assertEqual([round(x, 3) for x in nll], [1.0, 2.0, 3.0])         # totals 1, 3, 6 -> chunks 1, 2, 3
 
 
 class LegacyConflict(unittest.TestCase):
