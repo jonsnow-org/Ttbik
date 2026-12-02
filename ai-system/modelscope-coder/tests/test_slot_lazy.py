@@ -85,6 +85,16 @@ class Lazy(unittest.TestCase):
         app._slot_after(self.job("a"))
         self.assertEqual(len(self.saves()), 1)
 
+    def test_after_a_server_restart_the_next_request_restores_instead_of_trusting_the_old_slot(self):
+        app._slot_after(self.job("a"))
+        (app.SLOT_DIR / "_start_S.bin").write_bytes(b"x")
+        app._slot_forget("test restart")                      # llama-server exited and came back: its slot is empty
+        self.assertEqual(app._LAST, {"conv": "", "start": ""})
+        self.assertFalse(app._DIRTY)
+        self.calls.clear()
+        app._slot_before({"conv": "a", "start": "S"})          # the same conversation that the Studio thought it still held
+        self.assertIn(("restore", "_start_S.bin"), self.calls)
+
 
 class Busy(unittest.TestCase):
     def test_wait_idle_polls_until_the_slot_is_free(self):
