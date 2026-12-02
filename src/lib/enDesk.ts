@@ -90,6 +90,35 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
+  "slug": "gaza-winter-storm-flooding-shelters-hospitals-2026-12-02",
+  "title": "Heavy rain floods displaced families’ tents and hospital areas in Gaza",
+  "date": "2 December 2026",
+  "contextDateLabel": "Event date: heavy rain and strong winds affected Gaza overnight on 1–2 December 2026, with impacts reported on 2 December. Publication: Reuters, 2 December 2026 at 13:41 UTC (16:41 Istanbul); Al Jazeera, 2 December 2026 (no publication time displayed); UNICEF, 1 December 2026 (background on winter exposure and earlier flooding). Sham AI item date: 2 December 2026.",
+  "dek": "A winter storm flooded displaced families’ tents and parts of hospital facilities in Gaza. Reuters and Al Jazeera attributed the estimate of more than 20,000 affected tents to local authorities; it is a preliminary figure, not an independently audited count.",
+  "category": "Humanitarian",
+  "body": [
+    "Heavy rain and strong winds affected Gaza overnight from Tuesday into Wednesday, flooding tents used by displaced families and parts of hospital facilities. Reuters reported that Gaza’s Health Ministry said rainwater had flooded hospital departments and forced some schools to suspend classes.",
+    "Reuters said Gaza’s Government Media Office estimated that more than 20,000 tents had been flooded or damaged. Al Jazeera reported distress calls to Civil Defence from several areas and cited local officials who said more than 2,000 war-damaged buildings were at risk of collapse. These are attributed local estimates; the reports do not provide an independent audit of every tent or building.",
+    "Health workers warned of additional risks where rainwater mixes with sewage because drainage infrastructure has been damaged. Al Jazeera reported concern about diseases including meningitis; this is a warning about potential risk, not confirmation of a new outbreak.",
+    "In an update published on 1 December, UNICEF said about 1.4 million people were still living in tents and makeshift shelters that offered little protection from cold and rain, and described damage from earlier storms. That report provides context on shelter vulnerability, not a new damage count for the 2 December storm.",
+    "Event date: the rain began overnight on 1–2 December 2026, with impacts reported on 2 December. Publication: Reuters on 2 December 2026 at 13:41 UTC (16:41 Istanbul); Al Jazeera on 2 December without a displayed publication time; UNICEF on 1 December. Sham AI item date: 2 December 2026."
+  ],
+  "sources": [
+    {
+      "href": "https://www.reuters.com/business/environment/heavy-rain-floods-tents-hospitals-war-battered-gaza-2026-12-02/",
+      "label": "Reuters — Heavy rain floods tents and hospital areas in Gaza, 2 December 2026, 13:41 UTC"
+    },
+    {
+      "href": "https://www.aljazeera.com/news/2026/12/2/winter-storm-exposes-gazas-fragile-shelters-risks-meningitis-outbreak",
+      "label": "Al Jazeera — Winter storm exposes Gaza’s fragile shelters, 2 December 2026"
+    },
+    {
+      "href": "https://www.unicef.org/sop/stories/how-unicef-helping-children-gaza-strip-survive-winter",
+      "label": "UNICEF — Helping children in Gaza survive the winter, 1 December 2026"
+    }
+  ]
+},
+{
   "slug": "un-ohchr-lebanon-assessment-war-crimes-2026-12-01",
   "title": "UN report finds reasonable grounds to believe war crimes occurred in Lebanon conflict",
   "date": "1 December 2026",
