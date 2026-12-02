@@ -87,6 +87,33 @@ jobs:
                   })
               return out
 
+          # Inventory every matching asset owned by the Kaggle account, not only known slugs.
+          for kind, route in (
+              ("DATASET_SEARCH", "/datasets/list?search=sham&user=" + urllib.parse.quote(username, safe="") + "&page=1"),
+              ("KERNEL_SEARCH", "/kernels/list?search=sham&user=" + urllib.parse.quote(username, safe="") + "&page=1"),
+          ):
+              status, payload = get(route)
+              print(f"\n=== {kind} HTTP={status} ===", flush=True)
+              if status == 200:
+                  rows = []
+                  if isinstance(payload, dict):
+                      rows = payload.get("datasets") or payload.get("kernels") or payload.get("data") or payload.get("items") or []
+                  elif isinstance(payload, list):
+                      rows = payload
+                  print("MATCH_COUNT=" + str(len(rows) if isinstance(rows, list) else 0), flush=True)
+                  if isinstance(rows, list):
+                      for row in rows:
+                          if isinstance(row, dict):
+                              safe = {k: row.get(k) for k in (
+                                  "ref", "slug", "name", "title", "ownerRef", "ownerName",
+                                  "totalBytes", "lastUpdated", "currentVersionNumber", "status",
+                                  "lastRunTime", "hasBeenRun"
+                              ) if row.get(k) is not None}
+                              print("MATCH " + json.dumps(safe, ensure_ascii=False)[:1000], flush=True)
+              else:
+                  # Account-wide search is an enrichment step; specific inventory continues below.
+                  print("SEARCH_UNAVAILABLE=" + json.dumps(payload, ensure_ascii=False)[:600], flush=True)
+
           failures = []
           datasets = [
               "sham-v2-checkpoint",
