@@ -92,17 +92,16 @@ export async function nova2WarmStartReady(): Promise<boolean> {
   const base = nova2Urls()[0];
   return Boolean(base && (await tokenForAsync(base)));
 }
-/** Nova's dedicated serving pool. This overrides only the `coder` engine; Nova 2 keeps NOVA2_STUDIO_URLS. */
+/** Nova's dedicated serving pool. This overrides only the \`coder\` engine; Nova 2 keeps NOVA2_STUDIO_URLS. */
 function dedicatedNovaUrls(): string[] {
   const raw = (process.env.NOVA_STUDIO_URLS || "").trim();
   if (!raw || /^(off|none|0)$/i.test(raw)) return [];
-  return raw.split(",").map((x) => x.trim().replace(/\\/+$/, "")).filter((x) => /^https:\\/\\//.test(x) && !/nova-inference-server|sham/i.test(x));
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => /^https:\/\//.test(x) && !/nova-inference-server|sham/i.test(x));
 }
 function novaStudioUrls(): string[] {
   return oldNovaStudioUrls();
 }
-/** Owner 2026-11-22: Nova 1 (the 4B model) is deleted for good. The product named Nova (model id "coder", with all its plumbing: GitHub, connectors, schedules, secrets, media,
- *  its computer hub) runs on Nova 2's Studio pool (Qwen3.6-35B-A3B on the international Studio). The old cn Studios are never used for inference any more. */
+/** True when Nova 2's independent 35B Studio pool is configured. Nova's coder pool may be overridden separately with NOVA_STUDIO_URLS. */
 export const novaRunsOnNova2 = (): boolean => nova2Urls().length > 0;
 /** True when this engine model runs on the 35B Studio (Nova 2 itself, or the one Nova since Nova 1 was removed): slow reader, so small tool list, one serial child, long job stall. */
 export const runsOnBigModel = (model: string = currentEngineModel()): boolean =>
@@ -122,7 +121,7 @@ function oldNovaStudioUrls(): string[] {
  *  dedicated Studio; no child is ever routed to Nova 1's cn Studios. */
 export const agentsAllowedFor = (model: EngineModel = currentEngineModel()): boolean =>
   model !== "nova2" || nova2Urls().length > 0;
-/** Every engine Studio, Nova's first then Nova 2's: the index space of job ids ("s<i>~<id>"). */
+/** Every engine Studio; Nova 2's existing entries stay first so old job ids keep their original indexes. */
 export function allEngineBases(): string[] {
   // Preserve the old Nova 2 index space first: existing job IDs (s<i>~<id>) must
   // keep pointing at the same 35B endpoint when the dedicated Nova pool is added.
