@@ -1,4 +1,4 @@
-import { DEFAULT_V2_CN_URL, DEFAULT_V2_URL, parseShamReply, parseShamSse, readShamSse, readShamSseDeltas, shamBases, shamStudioToken, shamChatAuto, shamGenerate, shamGenerateAny, shamGenerateChatStream, shamGenerateMedia, shamJobResult, shamPendingText, shamStatusText, shamThink, shamThinkPatient, shamThinkUnavailable, shamVariant } from "@/lib/shamStudio";
+import { DEFAULT_V2_CN_URL, DEFAULT_V2_URL, parseShamReply, parseShamSse, readShamSse, readShamSseDeltas, shamBases, shamStudioToken, shamChatAuto, shamGenerate, shamGenerateAny, shamGenerateChatStream, shamGenerateMedia, shamJobResult, shamPendingText, shamStatusText, shamThink, shamThinkPatient, shamThinkUnavailable, shamVariant, shamV2CnFallbackOn, shamV2DefaultUrl } from "@/lib/shamStudio";
 
 describe("shamStudio", () => {
   it("refuses inference without an explicit selected variant instead of choosing a default model", async () => {
@@ -340,15 +340,22 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     expect(shamVariant.run("v2", () => shamBases()).sort()).toEqual(["https://v2a.example", "https://v2b.example"]);
     delete process.env.SHAM_MODELSCOPE_URL; delete process.env.SHAM_V2_URL; delete process.env.SHAM_V2_OVERFLOW_URL;
   });
-  it("Sham Pro is served on the international Studio when its own token is set, never with Nova's token", () => {
+  it("Sham Pro is served on the international Studio; a missing token is not a silent switch to cn", () => {
     delete process.env.SHAM_V2_URL;
+    delete process.env.SHAM_V2_CN_FALLBACK;
     delete process.env.SHAM_V2_STUDIO_TOKEN;
     delete process.env.MODELSCOPE_AI_TOKEN;
     const prevNova = process.env.NOVA2_STUDIO_TOKEN;
     process.env.MODELSCOPE_API_TOKEN = "cn-token";
     process.env.NOVA2_STUDIO_TOKEN = "nova-must-not-be-used";
     expect(shamStudioToken(DEFAULT_V2_URL)).toBe("");
-    expect(shamVariant.run("v2", () => shamBases())[0]).toBe(DEFAULT_V2_CN_URL);
+    expect(shamV2DefaultUrl()).toBe(DEFAULT_V2_URL);
+    expect(shamVariant.run("v2", () => shamBases())).toEqual([DEFAULT_V2_URL]);
+    expect(shamV2CnFallbackOn()).toBe(false);
+    process.env.SHAM_V2_CN_FALLBACK = "1";
+    expect(shamV2CnFallbackOn()).toBe(true);
+    expect(shamVariant.run("v2", () => shamBases())).toEqual([DEFAULT_V2_URL, DEFAULT_V2_CN_URL]);
+    delete process.env.SHAM_V2_CN_FALLBACK;
     process.env.SHAM_V2_STUDIO_TOKEN = "sham-ai-token";
     expect(shamStudioToken(DEFAULT_V2_URL)).toBe("sham-ai-token");
     expect(shamVariant.run("v2", () => shamBases())[0]).toBe(DEFAULT_V2_URL);

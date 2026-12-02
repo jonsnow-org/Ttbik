@@ -7,6 +7,8 @@
 //   - failure:   the primary was busy / refused / unreachable in the last SHAM_V2_COOLDOWN_MS (default 60000)
 // The same three apply to the overflow, which is then used only as the last choice.
 
+// The cn overflow Studio exists as a necessity standby. It is not used unless the operator sets
+// SHAM_V2_OVERFLOW_URL or SHAM_V2_CN_FALLBACK=1 (owner 2026-12-02: no silent cn serving).
 export const DEFAULT_V2_OVERFLOW_URL = "https://studio-novaai2026-sham-v2-overflow-server.api-inference.modelscope.net";
 
 type Health = { inflight: number; ewmaMs: number; failUntil: number };
@@ -23,7 +25,8 @@ export const poolConfig = () => ({
 /** The overflow Studio of Sham v2, or null when switched off or pointed at another model's endpoint. */
 const forbiddenOverflow = (base: string): boolean => /(?:nova-inference-server|coder-inference|sham-v1|sham-v2-video)/i.test(base);
 export function overflowConfigured(): string | null {
-  const raw = (process.env.SHAM_V2_OVERFLOW_URL ?? DEFAULT_V2_OVERFLOW_URL).trim();
+  const explicit = (process.env.SHAM_V2_OVERFLOW_URL || "").trim();
+  const raw = explicit || (/^(1|true|yes)$/i.test((process.env.SHAM_V2_CN_FALLBACK || "").trim()) ? DEFAULT_V2_OVERFLOW_URL : "");
   if (!raw || /^(off|none|0)$/i.test(raw)) return null;
   const base = raw.replace(/\/+$/, "");
   // Old deployments may still have Nova's former endpoint in this variable.
@@ -33,7 +36,7 @@ export function overflowConfigured(): string | null {
 
 // The overflow is only used after its status proves it runs Sham v2; a wrong checkpoint must never answer a Sham v2 user.
 // The verdict is refreshed in the background (5 min when good, 1 min when not).
-const V2_MODEL = "novaai2026/sham-v2";
+const V2_MODELS = new Set(["Jonjithup/sham-v2", "novaai2026/sham-v2"]);
 let verdict = { ok: false, at: 0, base: "", why: "not checked yet" };
 export const overflowVerdict = () => ({ ...verdict });
 /** The overflow base, only when it has been verified (and kicks off a background refresh when the verdict is stale). */
@@ -62,7 +65,7 @@ export async function refreshOverflow(base = overflowConfigured() || "", fetchIm
     const line = (await res.text()).split("\n").find((l) => l.startsWith("data:")) || "";
     const arr = JSON.parse(line.slice(5).trim()) as unknown[];
     const st = JSON.parse(String(arr[0])) as { phase?: string; model?: string };
-    const ok = st.phase === "ready" && st.model === V2_MODEL;
+    const ok = st.phase === "ready" && !!st.model && V2_MODELS.has(st.model);
     verdict = { ok, at: Date.now(), base, why: ok ? "ready" : `phase=${st.phase || "?"} model=${st.model || "unreported"}` };
   } catch (e) {
     verdict = { ok: false, at: Date.now(), base, why: `unreachable: ${String((e as Error)?.message || e).slice(0, 60)}` };

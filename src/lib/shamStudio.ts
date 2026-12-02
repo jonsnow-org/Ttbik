@@ -11,7 +11,8 @@ import { isRetryableStreamError } from "@/lib/shamLiveReply";
 // Calls Sham, the owner's own model hosted on a ModelScope Studio (ai-system/modelscope-sham/app.py), with the Gradio call protocol: (a chat here is answered by the model itself)
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
 // The Studio is private: every call carries the account token (never logged). No token -> null.
-// Sham Pro is SERVED on the international site (modelscope.ai / Jonjithup); the cn Studio stays for training. v1 stays on cn.
+// Sham Pro is SERVED on the international site (modelscope.ai / Jonjithup). The cn Studio is for training
+// and necessity only (owner 2026-12-02): it is never chosen silently. v1 stays on cn.
 
 export const DEFAULT_URL = "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net";
 export const DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai";
@@ -27,9 +28,14 @@ export function shamStudioToken(base: string): string {
 function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
   return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
 }
-/** International Studio when its token is present; otherwise the existing cn serving Studio. */
+/** Explicit necessity only: set SHAM_V2_CN_FALLBACK=1 to also try the cn Studio after the international one. */
+export function shamV2CnFallbackOn(): boolean {
+  return /^(1|true|yes)$/i.test((process.env.SHAM_V2_CN_FALLBACK || "").trim());
+}
+
+/** Always the international serving Studio. A missing token is not a silent switch to cn. */
 export function shamV2DefaultUrl(): string {
-  return shamStudioToken(DEFAULT_V2_URL) ? DEFAULT_V2_URL : DEFAULT_V2_CN_URL;
+  return DEFAULT_V2_URL;
 }
 
 /** Which Sham a call goes to: "v1" = the current Sham Studio, "v2" = the new body's Studio. Set around a call with shamVariant.run("v2", fn) (the engine does it for the sham_v2 model). */
@@ -80,7 +86,13 @@ export function shamBases(): string[] {
   const bases = raw.length ? raw : [v2 ? DEFAULT_V2_URL : DEFAULT_URL];
   const k = rotate++ % Math.max(1, bases.length);
   const rotated = [...bases.slice(k), ...bases.slice(0, k)];
-  return v2 ? orderV2(rotated) : rotated;                     // Sham v2 only: the overflow Studio (src/lib/shamPool.ts) takes new calls while the primary is congested
+  const ordered = v2 ? orderV2(rotated) : rotated;             // Sham v2 only: the overflow Studio (src/lib/shamPool.ts) takes new calls while the primary is congested
+  // cn is last-resort necessity only (never rotated into first place) when the operator sets the flag
+  // and did not already name an explicit SHAM_V2_URL list.
+  if (v2 && shamV2CnFallbackOn() && !process.env.SHAM_V2_URL && !ordered.includes(DEFAULT_V2_CN_URL)) {
+    return [...ordered, DEFAULT_V2_CN_URL];
+  }
+  return ordered;
 }
 
 export function shamStudioEnabled(): boolean {

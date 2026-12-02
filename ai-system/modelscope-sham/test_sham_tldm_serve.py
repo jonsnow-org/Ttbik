@@ -13,6 +13,7 @@ class Sham2TldmServe(unittest.TestCase):
     def setUp(self):
         os.environ.pop("SHAM_TLDM", None)
         os.environ.pop("SHAM_TLDM_REPO", None)
+        os.environ.pop("SHAM_MS_MODEL", None)
         os.environ.pop("SHAM_TLDM_CKPT", None)
         os.environ.pop("SHAM_TLDM_FAST", None)
         os.environ.pop("SHAM_TLDM_PARALLEL", None)
@@ -61,6 +62,13 @@ class Sham2TldmServe(unittest.TestCase):
         os.environ["SHAM_TLDM_REPO"] = "Jonjithup/sham2-tldm-head"
         self.assertEqual(S.repo_id(), "Jonjithup/sham2-tldm-head")
         self.assertIn("Jonjithup/sham2-tldm-head", S.missing_message())
+
+    def test_international_body_defaults_to_the_mirrored_international_head(self):
+        os.environ.pop("SHAM_TLDM_REPO", None)
+        os.environ["SHAM_MS_MODEL"] = "Jonjithup/sham-v2"
+        self.assertEqual(S.repo_id(), "Jonjithup/sham2-tldm-head")
+        os.environ["SHAM_MS_MODEL"] = "novaai2026/sham-v2"
+        self.assertEqual(S.repo_id(), "novaai2026/sham2-tldm-head")
 
     def test_local_ckpt_is_preferred_when_the_file_exists(self):
         import tempfile

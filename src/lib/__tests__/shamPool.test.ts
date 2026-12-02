@@ -9,12 +9,36 @@ const v2 = <T,>(f: () => T) => shamVariant.run("v2", f);
 const v1 = <T,>(f: () => T) => shamVariant.run("v1", f);
 beforeEach(() => {
   _resetPoolForTests(); _verifyForTests(OVER);                              // (the verification itself is tested below)
-  delete process.env.SHAM_V2_URL; delete process.env.SHAM_V2_OVERFLOW_URL; delete process.env.SHAM_MODELSCOPE_URL;
+  delete process.env.SHAM_V2_CN_FALLBACK;
+  // Overflow tests name the cn standby explicitly: it is not on the default serving path.
+  process.env.SHAM_V2_URL = PRIMARY;
+  process.env.SHAM_V2_OVERFLOW_URL = OVER;
+  delete process.env.SHAM_MODELSCOPE_URL;
   delete process.env.SHAM_V2_PRIMARY_MAX_INFLIGHT; delete process.env.SHAM_V2_SLOW_MS; delete process.env.SHAM_V2_COOLDOWN_MS;
   process.env.MODELSCOPE_API_TOKEN = "t";
 });
 
+describe("default serving path is international, cn only when asked", () => {
+  it("without SHAM_V2_URL or SHAM_V2_CN_FALLBACK: international Studio only, no cn overflow", () => {
+    delete process.env.SHAM_V2_URL;
+    delete process.env.SHAM_V2_OVERFLOW_URL;
+    delete process.env.SHAM_V2_CN_FALLBACK;
+    expect(overflowConfigured()).toBe(null);
+    expect(v2(() => shamBases())).toEqual(["https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai"]);
+  });
+  it("SHAM_V2_CN_FALLBACK=1 appends the cn Studio and enables the cn overflow standby", () => {
+    delete process.env.SHAM_V2_URL;
+    delete process.env.SHAM_V2_OVERFLOW_URL;
+    process.env.SHAM_V2_CN_FALLBACK = "1";
+    expect(overflowConfigured()).toBe(DEFAULT_V2_OVERFLOW_URL);
+    const bases = v2(() => shamBases());
+    expect(bases[0]).toBe("https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai");
+    expect(bases).toContain(PRIMARY);
+  });
+});
+
 describe("routing order", () => {
+
   it("idle primary: primary first, overflow only as the fallback", () => {
     expect(v2(() => shamBases())).toEqual([PRIMARY, OVER]);
   });
