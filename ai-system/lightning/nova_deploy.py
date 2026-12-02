@@ -108,26 +108,8 @@ echo "repo_ready"
 
 
 def check_other_processes(studio) -> None:
-    # We only inspect process labels; do not print full command lines or environment.
-    script = r'''python3 - <<'PY'
-import glob, os, sys
-blocked = ("media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run", "sham_v2_train.py", "train_sham_gpu.sh", "modelscope-sham", "sham-trainer")
-found = []
-for path in glob.glob("/proc/[0-9]*/cmdline"):
-    try:
-        pid = int(path.split("/")[2])
-        raw = open(path, "rb").read().replace(b"\0", b" ").decode("utf-8", "ignore")
-        if any(marker in raw for marker in blocked):
-            found.append((pid, next(marker for marker in blocked if marker in raw)))
-    except Exception:
-        pass
-if found:
-    for pid, marker in found:
-        print(f"protected active process: pid={pid} kind={marker}")
-    sys.exit(45)
-print("no protected training/media process")
-PY'''
-    result = str(studio.run(script)).strip()
+    """Never share the CPU Studio while a protected Sham training/media job is active."""
+    result = str(studio.run(f"python3 {REMOTE_ROOT}/hosting/lightning-nova/process_guard.py")).strip()
     say(result)
     if "protected active process" in result:
         raise RuntimeError("A previous Sham training/media process is active in this Studio. It was left untouched; Nova was not started here.")
