@@ -19,10 +19,11 @@ The model and vision file are downloaded from Hugging Face at a pinned revision.
 
 Inside the Studio, Lightning documents `lightning login` and says the Studio environment is already authenticated. The same account Studio can also be managed from a browser IDE, JupyterLab or an SSH-connected local IDE.
 
-For GitHub Actions, use a fresh Programmatic Login credential from Lightning Account Settings > Keys:
-- `LIGHTNING_API_KEY`: the current Programmatic Login API key (not the older key currently stored in this repository, which the current SDK rejected).
-- `LIGHTNING_USER_ID`: the account user ID used with Programmatic Login.
-- Alternatively, `LIGHTNING_AUTH_TOKEN` + `LIGHTNING_USER_ID` may be supplied from a fresh `lightning login` session. The deployer prefers this pair when present and removes the old API-key variable to avoid credential shadowing. Never print or commit these values.
+For GitHub Actions, use the Programmatic Login pair from Lightning **Global Settings → Keys → Programmatic access → Login via CLI**:
+- `LIGHTNING_API_KEY`: the Programmatic Login API key.
+- `LIGHTNING_USER_ID`: the account's user ID.
+  
+The external GitHub Actions runner must receive both values. A browser cookie or a local `lightning login` session token is not substituted for this pair. Never print or commit either value.
 
 Existing GitHub secret `MODELSCOPE_TOKEN` is passed as `NOVA_LIGHTNING_API_TOKEN` only for the shared Bearer authentication between the existing Vercel model client and this endpoint. The deployer does not call ModelScope with it; it is transferred transiently to the Studio and deleted after each control command.
 
