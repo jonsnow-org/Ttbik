@@ -92,6 +92,12 @@ export async function nova2WarmStartReady(): Promise<boolean> {
   const base = nova2Urls()[0];
   return Boolean(base && (await tokenForAsync(base)));
 }
+/** Nova's dedicated serving pool. This overrides only the `coder` engine; Nova 2 keeps NOVA2_STUDIO_URLS. */
+function dedicatedNovaUrls(): string[] {
+  const raw = (process.env.NOVA_STUDIO_URLS || "").trim();
+  if (!raw || /^(off|none|0)$/i.test(raw)) return [];
+  return raw.split(",").map((x) => x.trim().replace(/\\/+$/, "")).filter((x) => /^https:\\/\\//.test(x) && !/nova-inference-server|sham/i.test(x));
+}
 function novaStudioUrls(): string[] {
   return oldNovaStudioUrls();
 }
@@ -99,8 +105,12 @@ function novaStudioUrls(): string[] {
  *  its computer hub) runs on Nova 2's Studio pool (Qwen3.6-35B-A3B on the international Studio). The old cn Studios are never used for inference any more. */
 export const novaRunsOnNova2 = (): boolean => nova2Urls().length > 0;
 /** True when this engine model runs on the 35B Studio (Nova 2 itself, or the one Nova since Nova 1 was removed): slow reader, so small tool list, one serial child, long job stall. */
-export const runsOnBigModel = (model: string = currentEngineModel()): boolean => model === "nova2" || (model === "coder" && novaRunsOnNova2());
+export const runsOnBigModel = (model: string = currentEngineModel()): boolean =>
+  model === "nova2" || (model === "coder" && dedicatedNovaUrls().length === 0 && novaRunsOnNova2());
 function oldNovaStudioUrls(): string[] {
+  // Nova's new CPU host is its own pool. It must not overwrite or share Nova 2's 35B Studio.
+  const dedicated = dedicatedNovaUrls();
+  if (dedicated.length) return dedicated;
   if (novaRunsOnNova2()) return nova2Urls();
   // Only when Nova 2's own pool is empty (tests; Nova 2 switched off with NOVA2_STUDIO_URLS=off): the Studio set in OPEN_CODER_STUDIO_URL(S). In production the pool is never empty, so the old cn Studios are never used.
   const mine = (x: string) => !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x);
@@ -114,8 +124,11 @@ export const agentsAllowedFor = (model: EngineModel = currentEngineModel()): boo
   model !== "nova2" || nova2Urls().length > 0;
 /** Every engine Studio, Nova's first then Nova 2's: the index space of job ids ("s<i>~<id>"). */
 export function allEngineBases(): string[] {
+  // Preserve the old Nova 2 index space first: existing job IDs (s<i>~<id>) must
+  // keep pointing at the same 35B endpoint when the dedicated Nova pool is added.
+  const nova2 = nova2Urls();
   const nova = oldNovaStudioUrls();
-  return [...nova, ...nova2Urls().filter((x) => !nova.includes(x))];
+  return [...nova2, ...nova.filter((x) => !nova2.includes(x))];
 }
 /** The Studios a new completion of the CURRENT model may use (Nova: primary + replicas; Nova 2: its own). Never the other model's. */
 export function coderStudioUrls(model: EngineModel = currentEngineModel()): string[] {
