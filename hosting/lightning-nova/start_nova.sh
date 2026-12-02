@@ -21,29 +21,7 @@ fail() { log "ERROR: $*"; exit 1; }
 [[ "$(uname -m)" == "x86_64" ]] || fail "the pinned llama.cpp binary requires x86_64 (found $(uname -m))"
 
 # Never interrupt another engineer's or Sham's work in this shared Studio.
-if ! python3 - <<'PY'
-import glob, os, sys
-blocked = (
-    "media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run",
-    "sham_v2_train.py", "train_sham_gpu.sh", "modelscope-sham", "sham-trainer",
-)
-found = []
-for entry in glob.glob("/proc/[0-9]*/cmdline"):
-    try:
-        pid = int(entry.split("/")[2])
-        if pid == os.getpid():
-            continue
-        raw = open(entry, "rb").read().replace(b"\\0", b" ").decode("utf-8", "ignore").lower()
-        if any(x.lower() in raw for x in blocked):
-            found.append((pid, next(x for x in blocked if x.lower() in raw.lower())))
-    except Exception:
-        pass
-if found:
-    for pid, label in found:
-        print(f"[nova-lightning] protected active process: pid={pid} kind={label}", flush=True)
-    sys.exit(42)
-PY
-then
+if ! python3 "$REPO_ROOT/hosting/lightning-nova/process_guard.py"; then
   fail "a previous Sham training/media process is active; nothing was stopped or overwritten"
 fi
 
