@@ -5,14 +5,8 @@ name: Deploy ModelScope coder Studio
 # pinned llama.cpp release tarball into the Studio repo. Uses the existing MODELSCOPE_TOKEN secret; nothing secret is printed.
 # Creates the Studio (private, FREE CPU hardware only) when it does not exist yet; never selects paid hardware; never deletes anything.
 
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
 on:
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-      - coder-sections
-    paths:
-      - "ai-system/modelscope-coder/**"
-      - ".github/workflows/deploy-modelscope-coder.yml"
   workflow_dispatch:
     inputs:
       redeploy:
@@ -27,7 +21,6 @@ on:
         description: "Deploy only this Studio (coder-inference-server, a replica coder-inference-server-<n>). Empty = every Studio listed in ai-system/modelscope-coder/STUDIOS."
         required: false
         default: ""
-
 concurrency:
   group: deploy-modelscope-coder-${{ inputs.site || 'cn' }}
   cancel-in-progress: false

@@ -2,22 +2,9 @@ name: Deploy the dedicated computer and full developer toolchain to the reserved
 
 # This is the production computer host. Since 2026-11-22 it lives on the international 16 GB Studio Jonjithup/sham-trainer-2 (open internet; the cn hub could not reach GitHub); the cn nova-inference-server is left empty on the owner order; inference and media have their own separate Studios.
 # MiniCPM-o 4.5 remains in its separate candidate Studio; no model/media weights are used here.
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
 on:
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    paths:
-      - ai-system/modelscope-media/computer_studio_app.py
-      - ai-system/modelscope-media/computer_box.py
-      - ai-system/modelscope-media/computer_banks.py
-      - ai-system/modelscope-media/egress_proxy.py
-      - ai-system/modelscope-media/desktop_computer.py
-      - ai-system/modelscope-media/browser_computer.py
-      - ai-system/modelscope-media/requirements-computer.txt
-      - scripts/ops/modelscope_computer_smoke.py
-      - .github/workflows/deploy-minicpmo-big.yml
   workflow_dispatch:
-
 permissions:
   contents: read
 

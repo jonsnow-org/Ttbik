@@ -3,23 +3,14 @@ name: "Deploy the Nova media Studio (image, Arabic speech, real AnimateDiff-Ligh
 # A Studio of its own (nova-media-server), free CPU hardware only, private. Models are copied from Hugging Face into a private ModelScope model repo
 # (the Studio reaches only modelscope.cn). Uses the existing MODELSCOPE_TOKEN secret; nothing secret is printed; never deletes anything.
 
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
 on:
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    paths:
-      - ai-system/modelscope-media/app.py
-      - ai-system/colab/sham_small/cpu_video.py
-      - ai-system/colab/sham_small/media_quality.py
-      - ai-system/modelscope-media/requirements.txt
-      - .github/workflows/deploy-modelscope-media.yml
   workflow_dispatch:
     inputs:
       models:
         description: "true = copy the models into the ModelScope model repo first (once, or when they change)"
         required: false
         default: "true"
-
 concurrency:
   group: deploy-modelscope-media
   cancel-in-progress: false

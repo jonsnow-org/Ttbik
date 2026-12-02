@@ -8,16 +8,9 @@ name: Sham ModelScope Studio (host + worker)
 # الكود الذي يسحبه الاستوديو بنفسه (studio_code/) موقَّع بـ HMAC (codesign.py) ولا يُنفَّذ بدون توقيع صحيح.
 # الأسرار: KAGGLE_API_TOKEN، MODELSCOPE_TOKEN (موجودان)، SHAM_CODE_SIGNING_KEY (اختياري، يقوّي التوقيع).
 
+# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only. Restore automatic triggers only after the owner says the ban is lifted (see docs/HANDOFF-next-supervisor.md).
 on:
-  push:
-    branches:
-      - claude/free-services-marketplace-h6rwk2
-    paths:
-      - ".github/workflows/sham-modelscope.yml"
-  schedule:
-    - cron: "20 2 */2 * *"     # 2026-10-17 (owner): every other day (about 48 h), not after every merge — each sync that changes the Studio's code means a manual redeploy for her
   workflow_dispatch: {}
-
 concurrency:
   group: sham-modelscope
   cancel-in-progress: false
