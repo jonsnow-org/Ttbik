@@ -246,8 +246,10 @@ test("2 December 2026 NICE CaRi-Heart guidance is bilingual, source-matched and 
   assert.ok(ar.sources.some((source) => source.href === "https://www.nice.org.uk/guidance/htg788"));
   assert.match(ar.contextDateLabel, /00:01.*03:01/);
   assert.match(en.contextDateLabel, /00:01.*03:01/);
-  assert.match(ar.paragraphs.join(" "), /أقل عن 50%|يقل عن 50%/);
-  assert.match(en.body.join(" "), /below 50%/i);
+  assert.match(ar.paragraphs.join(" "), /لا يُظهر التصوير مرضاً انسدادياً/);
+  assert.match(en.body.join(" "), /CTCA does not show obstructive CAD/i);
+  assert.doesNotMatch(ar.paragraphs.join(" "), /30 و80|50%/);
+  assert.doesNotMatch(en.body.join(" "), /30 to 80|50%/);
   assert.match(ar.paragraphs.join(" "), /ثلاث سنوات/);
   assert.match(en.body.join(" "), /three-year evidence-generation period/i);
   assert.match(ar.paragraphs.join(" "), /لا يوجد دليل مباشر/);
