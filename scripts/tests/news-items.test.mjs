@@ -204,3 +204,29 @@ test("28 November news has matching Arabic and English facts, source URLs and da
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
   }
 });
+
+
+test("2 December 2026 UAE Quad withdrawal is bilingual, source-matched and separates announcement from publication time", () => {
+  const slug = "uae-quad-sudan-withdrawal-2026-12-02";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic UAE withdrawal item");
+  assert.ok(en, "missing English UAE withdrawal item");
+  assert.equal(ar.dateIso, "2026-12-02");
+  assert.equal(ar.dateLabel, "2 ديسمبر 2026");
+  assert.equal(en.date, "2 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(ar.sources.map((source) => source.href).sort(), (en.sources || []).map((source) => source.href).sort());
+  for (const domain of ["mofa.gov.ae/mediahub/news/2026/12/2/uae-sudan","mofa.gov.ae/en/MediaHub/News/2026/12/2/uae-Sudan","reuters.com/world/middle-east/uae-withdraws-quad-grouping-set-up-end-war-sudan-2026-12-02","apnews.com/article/sudan-war-rsf-united-arab-emirates-us-51875c3eaf00c36b7ec17e75d6cc60e4"]) {
+    assert.ok(ar.sources.some((source) => source.href.includes(domain)), "missing source " + domain);
+  }
+  assert.deepEqual(ar.contextDateLabel.match(/\\d+/g), en.contextDateLabel.match(/\\d+/g));
+  assert.match(ar.contextDateLabel, /08:20 UTC \\(11:20/);
+  assert.match(en.contextDateLabel, /08:20 UTC \\(11:20/);
+  assert.match(ar.paragraphs.join(" "), /بأثر فوري/);
+  assert.match(en.body.join(" "), /effective immediately/i);
+  assert.match(ar.paragraphs.join(" "), /تنفي أبوظبي/);
+  assert.match(en.body.join(" "), /The UAE denies/i);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
