@@ -1,0 +1,34 @@
+name: "Nova Lightning CPU access probe (read-only)"
+on:
+  push:
+    branches:
+      - claude/free-services-marketplace-h6rwk2
+    paths:
+      - ai-system/lightning/nova_access_probe.py
+permissions:
+  contents: read
+concurrency:
+  group: nova-lightning-readonly-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install the Lightning SDK
+        run: python -m pip install -q --disable-pip-version-check lightning-sdk
+      - name: Read-only Lightning account and Studio inventory
+        env:
+          LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
+          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
+          LIGHTNING_AUTH_TOKEN: ${{ secrets.LIGHTNING_AUTH_TOKEN }}
+          SHAM_LIGHTNING_USER: jonsnowx1r-lab
+          SHAM_LIGHTNING_ORG: jonsnowx1r-lab-org
+          SHAM_LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
+        run: python ai-system/lightning/nova_access_probe.py
