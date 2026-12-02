@@ -22,9 +22,24 @@
    "id": "sham-research-track-checkpoint-v2",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12020059-sham-research-track-chec-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12020059-sham-research-track-chec-confirm",
+  "retried": false,
+  "scanned": 119,
+  "selected": [
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00013,
+    "se": 4e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "1",
+   "alphas": "0.1"
+  }
  },
  "history": [
   {
