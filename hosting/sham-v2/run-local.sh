@@ -6,6 +6,7 @@ RUNTIME="${SHAM_LOCAL_RUNTIME_DIR:-$ROOT/.sham-v2-local-runtime}"
 DATA="${SHAM_LOCAL_DATA_DIR:-/data}"
 MODEL="${SHAM_LOCAL_MODEL_DIR:-$DATA/model}"
 
+export SHAM_SITE=ai                     # stage the international Sham v2 identity; never route to Sham v1 or Nova
 [ -d "$MODEL" ] || { echo "Missing local model directory: $MODEL" >&2; exit 2; }
 [ -s "$MODEL/final_merged.pt" ] || { echo "Missing $MODEL/final_merged.pt" >&2; exit 2; }
 [ -s "$MODEL/sham_small_tokenizer.json" ] || { echo "Missing $MODEL/sham_small_tokenizer.json" >&2; exit 2; }
