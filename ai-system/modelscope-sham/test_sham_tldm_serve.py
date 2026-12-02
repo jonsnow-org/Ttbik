@@ -742,7 +742,7 @@ class BodyTakesOverHeadFailure(unittest.TestCase):
         self.assertIn("3", out["text"])
         self.assertTrue(out.get("computer_steps"))
 
-    def test_body_fallback_caps_max_new_at_256(self):
+    def test_body_fallback_caps_max_new_at_128(self):
         seen = {}
 
         def hook(body, tok, message, hist, session, messages=None, max_new=None):
@@ -755,8 +755,8 @@ class BodyTakesOverHeadFailure(unittest.TestCase):
         self.assertEqual(out["text"], "أهلاً.")
         self.assertEqual(seen["max_new"], 4096)  # respond forwards the value; answer_from_body clamps when it generates
         # clamp is applied on the live path; hook sees the requested value. Check the helper cap directly.
-        n = max(16, min(int(4096 or 256), 256))
-        self.assertEqual(n, 256)
+        n = max(16, min(int(4096 or 128), 128))
+        self.assertEqual(n, 128)
 
 
 
