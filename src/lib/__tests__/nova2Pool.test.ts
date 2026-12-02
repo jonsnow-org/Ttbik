@@ -1,5 +1,5 @@
 import { coderToolsFor } from "@/lib/coderAgent";
-import { agentsAllowedFor, coderChat, coderJobResult, coderStudioUrls, allEngineBases, nova2Urls, nova2TokenSet, nova2WarmStartReady, tokenFor, withEngineModel, isEngineModel, currentEngineModel } from "@/lib/openCoderStudio";
+import { NOVA_CN_DEFAULT, novaServingSource, novaDefaultStudio, agentsAllowedFor, coderChat, coderJobResult, coderStudioUrls, allEngineBases, nova2Urls, nova2TokenSet, nova2WarmStartReady, tokenFor, withEngineModel, isEngineModel, currentEngineModel } from "@/lib/openCoderStudio";
 import { DEFAULT_MODELS, modelReady } from "@/lib/coderModels";
 import { computerModelOf, COMPUTER_MODEL_IDS } from "@/lib/computerModels";
 import { DEFAULT_NOVA2_COMPUTER_STUDIO_URL, browserStudioFor } from "@/lib/browserComputer";
@@ -17,6 +17,7 @@ const N2 = "https://studio-jonjithup-coder-inference-server-16.api-inference.mod
 describe("Nova 2: its own model (35B on the international Studio) beside Nova", () => {
   const keep = { ...process.env };
   beforeEach(() => {
+    delete process.env.NOVA_SERVING_SOURCE;
     process.env.OPEN_CODER_STUDIO_URL = OLD[0];
     process.env.OPEN_CODER_STUDIO_URLS = OLD[1];
     process.env.OPEN_CODER_STUDIO_TOKEN = "cn-token";
@@ -62,8 +63,28 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
   });
 
   test("only https addresses of non-Sham, non-hub Studios are accepted", () => {
+    process.env.NOVA_SERVING_SOURCE = "ai";                          // the hub Studio is admitted only while Nova is explicitly served from cn (next tests)
     process.env.NOVA2_STUDIO_URLS = `${N2},http://x.example,https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net,https://studio-x-sham-v2-server.api-inference.modelscope.ai`;
     expect(nova2Urls()).toEqual([N2]);
+  });
+
+  test("owner decision 2026-12-02: Nova is served from the cn 16 GB Studio ONLY by the explicit cn source, and it is reversible", () => {
+    delete process.env.NOVA_SERVING_SOURCE;
+    expect(novaServingSource()).toBe("cn");
+    expect(novaDefaultStudio()).toBe(NOVA_CN_DEFAULT);
+    process.env.NOVA2_STUDIO_URLS = NOVA_CN_DEFAULT;
+    expect(nova2Urls()).toEqual([NOVA_CN_DEFAULT]);
+    expect(tokenFor(NOVA_CN_DEFAULT)).toBe("cn-token");              // the cn account's token, never the international one
+    process.env.NOVA_SERVING_SOURCE = "ai";                          // back to the international Studio: the hub is refused again
+    expect(novaServingSource()).toBe("ai");
+    expect(novaDefaultStudio()).toBe(N2);
+    expect(nova2Urls()).toEqual([]);
+  });
+
+  test("the cn source admits ONLY the one named hub Studio, not another nova-inference-server address or any Sham Studio", () => {
+    delete process.env.NOVA_SERVING_SOURCE;
+    process.env.NOVA2_STUDIO_URLS = `${NOVA_CN_DEFAULT},https://studio-evil-nova-inference-server.api-inference.modelscope.net,https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net`;
+    expect(nova2Urls()).toEqual([NOVA_CN_DEFAULT]);
   });
 
   test("each Studio gets its own account's token", () => {
