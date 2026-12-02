@@ -15,12 +15,16 @@ This is a separate Nova runtime. It does not share a route with Sham Pro, does n
 
 The model and vision file are downloaded from Hugging Face at a pinned revision. Both local paths are passed explicitly to `app.py`; this avoids importing the ModelScope downloader. No training credentials are copied to the Studio.
 
-## Required GitHub Actions secrets
+## Authentication
 
-- `LIGHTNING_API_KEY`: a current Lightning Service Account key beginning with `lit_sa_`. Legacy user UUID keys, legacy organization `sk-lit-` keys, and older session tokens are not accepted by the current SDK.
-- Existing GitHub secret `MODELSCOPE_TOKEN`: passed as `NOVA_LIGHTNING_API_TOKEN` and used only as the shared Bearer credential between the existing Vercel model client and this new endpoint. The deployment script does not call ModelScope or expose this credential to the model process as a ModelScope token. It is transferred transiently to the Studio and is deleted immediately after each control command.
+Inside the Studio, Lightning documents `lightning login` and says the Studio environment is already authenticated. The same account Studio can also be managed from a browser IDE, JupyterLab or an SSH-connected local IDE.
 
-Do not pass `LIGHTNING_AUTH_TOKEN` alongside the service-account key: current SDK credential precedence prefers the session token and an expired token can shadow a valid key.
+For GitHub Actions, use a fresh Programmatic Login credential from Lightning Account Settings > Keys:
+- `LIGHTNING_API_KEY`: the current Programmatic Login API key (not the older key currently stored in this repository, which the current SDK rejected).
+- `LIGHTNING_USER_ID`: the account user ID used with Programmatic Login.
+- Alternatively, `LIGHTNING_AUTH_TOKEN` + `LIGHTNING_USER_ID` may be supplied from a fresh `lightning login` session. The deployer prefers this pair when present and removes the old API-key variable to avoid credential shadowing. Never print or commit these values.
+
+Existing GitHub secret `MODELSCOPE_TOKEN` is passed as `NOVA_LIGHTNING_API_TOKEN` only for the shared Bearer authentication between the existing Vercel model client and this endpoint. The deployer does not call ModelScope with it; it is transferred transiently to the Studio and deleted after each control command.
 
 The Studio host has no ModelScope account dependency. The public model download requires no Hugging Face token.
 
