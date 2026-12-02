@@ -1,31 +1,72 @@
-"""Kaggle kernel body for a model's self-evolution (one kernel per model: MODEL=nova | sham_pro). Runs the model's OWN coordinator in a loop; nothing here knows the other model.
-Config comes from environment variables the push workflow sets (no secret is printed): EVOLVE_MODEL, EVOLVE_SEED (the live weights: a ModelScope / HF id or a mounted dataset dir), EVOLVE_DONORS (comma list of open-licence
-model ids of the model's family), EVOLVE_CORPUS (a mounted dataset dir with scan/confirm/final/audit/gap_pool/reading/guard_*.jsonl), EVOLVE_EXPERIENCE (optional rows file), EVOLVE_ROOT (versions + state; a Kaggle dataset
-mounted read-write copy is published back by the workflow), EVOLVE_HOURS."""
-import json, os, subprocess, sys, time
+# ---- the workflow puts two lines above this body:  CFG = {...}  and  BUNDLE = "<base64 tar.gz of the model's own *_self_train.py, *_evolve.py and its corpus/>"
+"""Kaggle kernel body: runs ONE model's self-evolution coordinator (nova_evolve / sham_pro_evolve) for a bounded time, then ends. Nothing here knows the other model. No secret is used or printed.
+Outputs (small, in /kaggle/working/state): status.json (what the owner panel reads), ledger.jsonl, state.json, versions.jsonl. Weights stay in /tmp (a promoted version is NOT published without a publish target:
+CFG["dry_run"] runs the whole gate and records "passed, not applied")."""
+import base64, io, json, os, shutil, subprocess, sys, tarfile, time, traceback
 
-MODEL = os.environ["EVOLVE_MODEL"]
-ROOT = os.environ.get("EVOLVE_ROOT", "/kaggle/working/evolve")
-REPO = os.environ.get("EVOLVE_REPO", "https://github.com/jonsnow-org/Ttbik.git")
-BRANCH = os.environ.get("EVOLVE_BRANCH", "claude/free-services-marketplace-h6rwk2")
-SRC = {"nova": "ai-system/modelscope-coder", "sham_pro": "ai-system/modelscope-sham"}[MODEL]
-os.environ.setdefault("KAGGLE_KERNEL_RUN_TYPE", "Batch")
+T0 = time.time()
+MODEL = CFG["model"]                                             # noqa: F821
+OUT = "/kaggle/working/state"
+ROOT = "/tmp/evolve"
+os.makedirs(OUT, exist_ok=True)
+os.environ.update(HF_HOME="/tmp/hf", TOKENIZERS_PARALLELISM="false")
 
-subprocess.run(["pip", "install", "-q", "torch", "transformers", "safetensors", "huggingface_hub"], check=False)
-if not os.path.isdir("/kaggle/working/repo"):
-    subprocess.run(["git", "clone", "--depth", "1", "-b", BRANCH, REPO, "/kaggle/working/repo"], check=True)
-sys.path.insert(0, f"/kaggle/working/repo/{SRC}")
-mod = __import__(f"{MODEL}_evolve")
-S = __import__(f"{MODEL}_self_train")
 
-seed = os.environ["EVOLVE_SEED"]
-if not os.path.isdir(seed):
+def say(*a):
+    print(f"[{time.time() - T0:7.0f}s]", *a, flush=True)
+
+
+def mirror():
+    for f in ("status.json", "ledger.jsonl", "state.json", "versions.jsonl", "live.json"):
+        p = os.path.join(ROOT, f)
+        if os.path.exists(p):
+            shutil.copy(p, os.path.join(OUT, f))
+
+
+def fail(stage, e):
+    say("FAILED at", stage, repr(e)[:400])
+    traceback.print_exc()
+    json.dump({"model": MODEL, "lineage": CFG["lineage"], "version": 0, "generated_at": time.time(), "rounds": 1, "promoted": 0, "rolled_back": 0, "no_change": 0,
+               "last_round": {"at": time.time(), "source": CFG["donors"][0] if CFG["donors"] else None, "decision": "error", "reason": f"kernel stopped at {stage}: {repr(e)[:160]}", "promoted": False,
+                              "mean_diff": None, "se": None, "verdict": None, "guards_ok": None, "novelty": None, "serving_published": None},
+               "last_promotion_at": None, "history": [], "in_flight": False, "reading_pending": 0, "donors_done": 0, "donors_queued": len(CFG["donors"])},
+              open(os.path.join(OUT, "status.json"), "w"))
+    sys.exit(0)
+
+
+try:
+    say("pip: transformers / accelerate")
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "accelerate", "safetensors", "huggingface_hub"], check=True)
+    import torch
+    say("torch", torch.__version__, "gpus", torch.cuda.device_count(), [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())])
+    os.makedirs("/tmp/bundle", exist_ok=True)
+    tarfile.open(fileobj=io.BytesIO(base64.b64decode(BUNDLE)), mode="r:gz").extractall("/tmp/bundle")   # noqa: F821
+    sys.path.insert(0, "/tmp/bundle")
+    mod, S = __import__(f"{MODEL}_evolve"), __import__(f"{MODEL}_self_train")
     from huggingface_hub import snapshot_download
-    seed = snapshot_download(seed)
-donors = [d for d in os.environ.get("EVOLVE_DONORS", "").split(",") if d]
-corpus, exp = os.environ["EVOLVE_CORPUS"], os.environ.get("EVOLVE_EXPERIENCE")
-end = time.time() + float(os.environ.get("EVOLVE_HOURS", "8")) * 3600
-while time.time() < end:
-    out = mod.run(ROOT, seed, corpus, donors, exp)
-    print(json.dumps(out, ensure_ascii=False, default=str), flush=True)
-    time.sleep(60 if out.get("did") == "nothing" else 5)      # a finished cycle is followed at once by the next decision; "nothing due" waits a minute
+    pat = ["*.safetensors", "*.json", "*.txt", "tokenizer*", "merges.txt", "vocab.json"]
+    seed = snapshot_download(CFG["seed"], allow_patterns=pat)
+    say("seed", CFG["seed"], "downloaded")
+    donors = [snapshot_download(d, allow_patterns=pat) for d in CFG["donors"]]
+    say("donors", CFG["donors"], "downloaded")
+except Exception as e:
+    fail("setup", e)
+
+gpu = torch.cuda.device_count() > 0
+mk = lambda: mod.TorchHost(ROOT, mod.FileCorpus("/tmp/bundle/corpus"), donors, None, max_len=CFG["max_len"], layer_stride=CFG["layer_stride"],
+                           dtype="float16" if gpu else "bfloat16", device_map="auto" if gpu else None, log=say)
+order = S.StandingOrder(sources=("donor",), min_days_between_donors=0, min_hours_between=0)
+policy = S.Policy(alphas=tuple(CFG["alphas"]), max_components=CFG["max_components"])
+cycles = 0
+while time.time() - T0 < CFG["hours"] * 3600 and cycles < CFG["max_cycles"]:
+    try:
+        out = mod.run(ROOT, seed, "/tmp/bundle/corpus", donors, None, order=order, policy=policy, host_factory=mk, dry_run=CFG["dry_run"], log=say)
+    except Exception as e:
+        mirror()
+        fail("cycle", e)
+    say(json.dumps(out, ensure_ascii=False, default=str))
+    mirror()
+    cycles += 1
+    if out.get("did") == "nothing":
+        break
+say("done: cycles", cycles)

@@ -1,6 +1,8 @@
 name: Self-evolution kernels (Nova and Sham Pro, each its own kernel, own state, own lock)
-# Starts the Kaggle kernel that runs a model's OWN coordinator (nova_evolve.py / sham_pro_evolve.py) in a loop: donor / reading cycles, measured gate, automatic rollback, version registry.
-# Nothing is trained or promoted by this workflow itself; it only pushes the kernel. Config (seed weights, donors, corpus) comes from repository VARIABLES NOVA_EVOLVE_* / SHAM_PRO_EVOLVE_*; no secret is printed.
+# Pushes the Kaggle kernel that runs a model's OWN coordinator (nova_evolve.py / sham_pro_evolve.py): donor cycle, measured gate (+ guards, gap slice), automatic rollback, version registry, status.json.
+# The kernel gets the model's code + its own corpus embedded (built from OUR files by scripts/evolve/build_corpus.py); no secret goes into it. Config = repository VARIABLES NOVA_EVOLVE_* / SHAM_PRO_EVOLVE_* (seed weights,
+# donors = open-licence models of the model's own family, dry_run, layer stride...). A promoted version is not published anywhere without a publish target, so the kernels run with dry_run=1 until one exists:
+# the whole gate runs and the result says "passed, not applied". Results reach the owner panel through evolve-status-sync.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -8,39 +10,54 @@ on:
         description: "nova | sham_pro"
         required: true
         default: nova
-  schedule:
-    - cron: "17 3 * * 1"      # weekly: a kernel that ended (8 h loop) is started again; a running one is left alone by Kaggle's own queue
 permissions:
   contents: read
 jobs:
   push:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [nova, sham_pro]
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: pip install --upgrade kaggle six
       - name: Unit tests of the coordinator before it is pushed
-        if: ${{ github.event_name == 'schedule' || inputs.model == matrix.model }}
         run: |
-          if [ "${{ matrix.model }}" = nova ]; then python -m unittest ai-system/modelscope-coder/tests/test_nova_evolve.py; else (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py); fi
-      - name: Push and start this model's kernel
-        if: ${{ github.event_name == 'schedule' || inputs.model == matrix.model }}
+          if [ "${{ inputs.model }}" = nova ]; then python -m unittest ai-system/modelscope-coder/tests/test_nova_evolve.py; else (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py); fi
+      - name: Build the kernel (code + corpus embedded) and push it
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-          M: ${{ matrix.model }}
-          CFG_SEED: ${{ matrix.model == 'nova' && vars.NOVA_EVOLVE_SEED || vars.SHAM_PRO_EVOLVE_SEED }}
-          CFG_DONORS: ${{ matrix.model == 'nova' && vars.NOVA_EVOLVE_DONORS || vars.SHAM_PRO_EVOLVE_DONORS }}
-          CFG_CORPUS: ${{ matrix.model == 'nova' && vars.NOVA_EVOLVE_CORPUS || vars.SHAM_PRO_EVOLVE_CORPUS }}
+          M: ${{ inputs.model }}
+          NOVA_SEED: ${{ vars.NOVA_EVOLVE_SEED }}
+          NOVA_DONORS: ${{ vars.NOVA_EVOLVE_DONORS }}
+          NOVA_CORPUS: ${{ vars.NOVA_EVOLVE_CORPUS }}
+          NOVA_DRY: ${{ vars.NOVA_EVOLVE_DRY_RUN }}
+          NOVA_STRIDE: ${{ vars.NOVA_EVOLVE_LAYER_STRIDE }}
+          SHAM_SEED: ${{ vars.SHAM_PRO_EVOLVE_SEED }}
+          SHAM_DONORS: ${{ vars.SHAM_PRO_EVOLVE_DONORS }}
+          SHAM_CORPUS: ${{ vars.SHAM_PRO_EVOLVE_CORPUS }}
+          SHAM_DRY: ${{ vars.SHAM_PRO_EVOLVE_DRY_RUN }}
+          SHAM_STRIDE: ${{ vars.SHAM_PRO_EVOLVE_LAYER_STRIDE }}
         run: |
-          if [ -z "$CFG_SEED" ] || [ -z "$CFG_CORPUS" ]; then echo "::warning::$M: the repository variables for seed weights / corpus are not set; nothing pushed"; exit 0; fi
-          mkdir -p /tmp/k && cp ai-system/kaggle-evolve/evolve_kernel.py /tmp/k/ && cp ai-system/kaggle-evolve/kernel-metadata.$M.json /tmp/k/kernel-metadata.json
-          # the kernel reads its config from the first lines of the script (Kaggle gives a script kernel no env): written here, never echoed
-          { echo "import os"; echo "os.environ.update(EVOLVE_MODEL='$M', EVOLVE_SEED='$CFG_SEED', EVOLVE_DONORS='$CFG_DONORS', EVOLVE_CORPUS='$CFG_CORPUS')"; cat /tmp/k/evolve_kernel.py; } > /tmp/k/k.py && mv /tmp/k/k.py /tmp/k/evolve_kernel.py
+          set -e
+          if [ "$M" = nova ]; then SEED="$NOVA_SEED"; DONORS="$NOVA_DONORS"; CORPUS="${NOVA_CORPUS:-repo:nova}"; DRY="${NOVA_DRY:-1}"; STRIDE="${NOVA_STRIDE:-8}"; SRC=ai-system/modelscope-coder; LIN=nova-9b-live
+          else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="${SHAM_DRY:-1}"; STRIDE="${SHAM_STRIDE:-4}"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
+          [ -n "$SEED" ] && [ -n "$DONORS" ] || { echo "::error::$M: seed / donors variables are not set"; exit 1; }
+          [ "$CORPUS" = "repo:$M" ] || { echo "::error::only the repo corpus (repo:$M) is built here"; exit 1; }
+          rm -rf /tmp/b /tmp/k && mkdir -p /tmp/b/corpus /tmp/k
+          python scripts/evolve/build_corpus.py $M /tmp/b/corpus
+          cp $SRC/${M}_self_train.py $SRC/${M}_evolve.py /tmp/b/
+          tar -C /tmp/b -czf /tmp/bundle.tgz .
+          python - <<PY
+          import base64, json
+          cfg = {"model": "$M", "lineage": "$LIN", "seed": "$SEED", "donors": [d for d in "$DONORS".split(",") if d], "dry_run": "$DRY" != "0", "layer_stride": int("$STRIDE"),
+                 "max_len": 128, "alphas": [0.02, 0.05, 0.1], "max_components": 6, "hours": 7.0, "max_cycles": 1}
+          body = open("ai-system/kaggle-evolve/evolve_kernel.py", encoding="utf-8").read()
+          open("/tmp/k/evolve_kernel.py", "w", encoding="utf-8").write("CFG = " + json.dumps(cfg) + "\nBUNDLE = " + json.dumps(base64.b64encode(open("/tmp/bundle.tgz", "rb").read()).decode()) + "\n" + body)
+          PY
+          cp ai-system/kaggle-evolve/kernel-metadata.$M.json /tmp/k/kernel-metadata.json
           kaggle kernels push -p /tmp/k
+          sleep 45; kaggle kernels status "$(python -c "import json;print(json.load(open('/tmp/k/kernel-metadata.json'))['id'])")" || true

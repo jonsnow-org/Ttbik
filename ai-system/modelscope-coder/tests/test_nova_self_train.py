@@ -106,14 +106,14 @@ class Sync(unittest.TestCase):
 
 
 class Tick(unittest.TestCase):
-    def host(self, ev=good, after=-0.001, comp=0.0005, live=lambda: 7, log=None):
+    def host(self, ev=good, works=True, after=-0.001, comp=0.0005, live=lambda: 7, log=None):
         calls = log if log is not None else []
         return S.Host(
             evaluate_for=lambda w: ev, layers_for=lambda w: [3], guard_sets=lambda: ["arabic"], gap_set_for=lambda w: None, live_step=live,
             apply=lambda c: calls.append("apply") or "v7",
             after_vs_before=lambda: {"mean_diff": after, "se": 0.0005}, rollback=lambda to: calls.append("rollback:" + to),
             regenerate_serving_copy=lambda: calls.append("regen"), compressed_vs_full=lambda: {"mean_diff": comp, "se": 0.0005},
-            publish_serving_copy=lambda: calls.append("publish")), calls
+            publish_serving_copy=lambda: calls.append("publish"), serving_works=lambda: (works, "smoke")), calls
 
     def run_tick(self, h, state=None):
         d = tempfile.mkdtemp()
@@ -129,6 +129,27 @@ class Tick(unittest.TestCase):
         self.assertEqual(calls, ["apply", "regen", "publish"])          # full weights first, the compressed copy is regenerated after, never before
         self.assertEqual(json.loads(open(lp).read())["model"], "nova")
         self.assertEqual(json.load(open(sp))["done_donors"], ["Qwen/x"])
+
+    def test_copy_that_does_not_answer_is_not_published(self):
+        h, calls = self.host(works=False)
+        out, _, _ = self.run_tick(h, {"donors": ["Qwen/x"], "done_donors": []})
+        self.assertTrue(out["promoted"] and not out["serving_published"], out)
+        self.assertNotIn("publish", calls)
+        self.assertEqual(out["serving_why"], "smoke")
+
+    def test_no_smoke_test_configured_never_publishes(self):
+        h, calls = self.host()
+        h.serving_works = S.Host.__dataclass_fields__["serving_works"].default
+        out, _, _ = self.run_tick(h, {"donors": ["Qwen/x"], "done_donors": []})
+        self.assertFalse(out["serving_published"])
+        self.assertNotIn("publish", calls)
+
+    def test_publish_refusal_is_reported_not_assumed(self):
+        h, calls = self.host()
+        h.publish_serving_copy = lambda: (False, "no upload target configured")
+        out, _, _ = self.run_tick(h, {"donors": ["Qwen/x"], "done_donors": []})
+        self.assertTrue(out["promoted"] and not out["serving_published"])
+        self.assertEqual(out["serving_why"], "no upload target configured")
 
     def test_bad_compressed_copy_is_not_published(self):
         h, calls = self.host(comp=0.05)

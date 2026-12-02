@@ -174,9 +174,187 @@ class SafeDir:
                 for k in f.keys():
                     self.idx[k] = fn
 
+    ALT = (("model.layers.", "model.language_model.layers."), ("model.language_model.layers.", "model.layers."))
+
+    def resolve(self, name: str):
+        """The donor's own name for a tensor of ours (checkpoints of the same family differ in the prefix: model.layers.N vs model.language_model.layers.N)."""
+        if name in self.idx:
+            return name
+        for a, b in self.ALT:
+            if name.startswith(a) and b + name[len(a):] in self.idx:
+                return b + name[len(a):]
+        return None
+
     def get(self, name: str):
-        fn = self.idx.get(name)
-        return self.h[fn].get_tensor(name) if fn else None
+        key = self.resolve(name)
+        return self.h[self.idx[key]].get_tensor(key) if key else None
+
+
+# ------------------------------------------------------------------ the REAL serving copy: convert -> quantise -> measure paired against the full weights -> start it and ask it -> publish
+class GgufServing:
+    """Hooks for `TorchHost(serving=...)`. The compressed copy is a serving export of a FULL version: f16 GGUF (the reference) + `quant` GGUF made from the same files. `measure` compares them PAIRED per chunk on a frozen
+    text with llama-perplexity (cumulative perplexities -> per-chunk NLL); `works` starts llama-server on the compressed file, asks it, and checks that it answers; `publish` writes a manifest (version, sha256, size,
+    smoke result) and, only if an uploader is configured, hands the file to it. Without an uploader publish says so (False, why): nothing is claimed that did not happen."""
+
+    def __init__(self, root: str, llama_dir: str, convert_script: str, ppl_text: str, quant: str = "Q4_K_M", ctx: int = 256, chunks: int = 32, python: str | None = None,
+                 upload=None, port: int = 8391, threads: int = 0, log=print):
+        self.root, self.llama, self.convert, self.ppl_text, self.quant, self.ctx, self.chunks = root, llama_dir, convert_script, ppl_text, quant, ctx, chunks
+        self.python, self.upload, self.port, self.threads, self.log = python or sys.executable, upload, port, threads, log
+        self.cur: dict | None = None
+
+    def _run(self, cmd: list, timeout: int = 6 * 3600) -> str:
+        import subprocess
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            raise RuntimeError(f"{os.path.basename(cmd[0])} failed: {(r.stderr or r.stdout)[-400:]}")
+        return (r.stdout or "") + (r.stderr or "")
+
+    def regenerate(self, live: dict) -> None:
+        d = os.path.join(self.root, "serving", live["id"])
+        os.makedirs(d, exist_ok=True)
+        full, comp = os.path.join(d, "model-f16.gguf"), os.path.join(d, f"model-{self.quant}.gguf")
+        self._run([self.python, self.convert, live["path"], "--outfile", full, "--outtype", "f16"])
+        self._run([os.path.join(self.llama, "llama-quantize"), full, comp, self.quant])
+        self.cur = {"id": live["id"], "dir": d, "full": full, "comp": comp}
+
+    def _chunk_nll(self, gguf: str) -> list:
+        import re
+        cmd = [os.path.join(self.llama, "llama-perplexity"), "-m", gguf, "-f", self.ppl_text, "-c", str(self.ctx), "--chunks", str(self.chunks), "-b", str(self.ctx)]
+        if self.threads:
+            cmd += ["-t", str(self.threads)]
+        out = self._run(cmd)
+        cum = [(int(n), float(v)) for n, v in re.findall(r"\[(\d+)\]\s*([0-9]+\.[0-9]+)", out)]
+        nll, prev = [], 0.0
+        for n, ppl in sorted(cum):
+            tot = n * math.log(ppl)
+            nll.append(tot - prev)
+            prev = tot
+        if not nll:
+            raise RuntimeError("llama-perplexity printed no chunk perplexities")
+        return nll
+
+    def measure(self) -> dict:
+        a, b = self._chunk_nll(self.cur["full"]), self._chunk_nll(self.cur["comp"])
+        n = min(len(a), len(b))
+        d = [b[i] - a[i] for i in range(n)]
+        m = sum(d) / n
+        var = sum((x - m) ** 2 for x in d) / max(1, n - 1)
+        return {"mean_diff": m, "se": math.sqrt(var / n) or 1e-9, "windows": n}
+
+    def works(self) -> tuple:
+        import subprocess
+        import urllib.request
+        cmd = [os.path.join(self.llama, "llama-server"), "-m", self.cur["comp"], "-c", "512", "--host", "127.0.0.1", "--port", str(self.port), "--no-webui", "-np", "1"]
+        if self.threads:
+            cmd += ["-t", str(self.threads)]
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(180):
+                try:
+                    urllib.request.urlopen(f"http://127.0.0.1:{self.port}/health", timeout=2)
+                    break
+                except Exception:
+                    if p.poll() is not None:
+                        return False, "the compressed copy did not start"
+                    time.sleep(2)
+            else:
+                return False, "the compressed copy did not become healthy"
+            body = {"prompt": "The capital of France is", "n_predict": 16, "temperature": 0, "top_k": 1, "cache_prompt": False}
+            r = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.port}/completion", json.dumps(body).encode(), {"content-type": "application/json"}), timeout=300))
+            txt, tps = (r.get("content") or "").strip(), (r.get("timings") or {}).get("predicted_per_second", 0)
+            if len(txt) < 3 or not any(c.isalpha() for c in txt):
+                return False, f"the compressed copy answered nothing usable ({txt[:40]!r})"
+            self.cur["smoke"] = {"answer": txt[:80], "tok_s": round(tps, 2)}
+            return True, f"started, answered ({txt[:40]!r}, {tps:.1f} tok/s)"
+        finally:
+            p.terminate()
+            try:
+                p.wait(20)
+            except Exception:
+                p.kill()
+
+    def publish(self, live: dict) -> tuple:
+        import hashlib
+        h = hashlib.sha256()
+        with open(self.cur["comp"], "rb") as f:
+            for blk in iter(lambda: f.read(1 << 22), b""):
+                h.update(blk)
+        man = {"version": live["id"], "file": self.cur["comp"], "sha256": h.hexdigest(), "bytes": os.path.getsize(self.cur["comp"]), "quant": self.quant, "smoke": self.cur.get("smoke"), "at": time.time()}
+        with open(os.path.join(self.cur["dir"], "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump(man, f)
+        if not self.upload:
+            return False, "measured, started and answered, but no upload target is configured: kept locally only (manifest written)"
+        ok, why = self.upload(self.cur["comp"], man)
+        return bool(ok), why
+
+    def hooks(self) -> dict:
+        return {"regenerate": self.regenerate, "measure": self.measure, "works": self.works, "publish": self.publish}
+
+
+class HeadGate:
+    """REAL measurement of Sham Pro's T-LDM head on a body VERSION (the gate of tldm/gate/thresholds.json: heldout and heldout2 same-effect >= 0.6). The version's weights are loaded, the final-norm hidden states feed the
+    head exactly as training's BodyReader reads them, the head writes the gate tasks, `train_sham2.eval_head` judges them in the sandbox (same_effect). tldm_dir = the folder that holds scripts/ and training/ (ai-system/tldm)."""
+
+    def __init__(self, tldm_dir: str, head_payload: str):
+        self.dir, self.payload = tldm_dir, head_payload
+        self.cache: dict = {}
+
+    def _t2(self):
+        import importlib.util
+        if "train_sham2" in sys.modules:
+            return sys.modules["train_sham2"]
+        sys.path.insert(0, os.path.join(self.dir, "scripts"))
+        sys.path.insert(0, self.dir)
+        spec = importlib.util.spec_from_file_location("train_sham2", os.path.join(self.dir, "training", "train_sham2.py"))
+        m = importlib.util.module_from_spec(spec)
+        sys.modules["train_sham2"] = m
+        spec.loader.exec_module(m)
+        return m
+
+    def measure(self, live: dict) -> dict:
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        t2 = self._t2()
+        pay = torch.load(self.payload, map_location="cpu", weights_only=False)
+        cfg = pay["cfg"]
+        tok = AutoTokenizer.from_pretrained(live["path"])
+        body = AutoModelForCausalLM.from_pretrained(live["path"], dtype=torch.float32).eval()
+        reader = HFReader(body)
+        head = t2.FeatureTLDM(**t2.head_args(cfg, reader.d, int(cfg["block"])))
+        head.load_state_dict(pay["heads"]["writer"])
+        head.eval()
+        encode = lambda t, n: tok(t, add_special_tokens=False)["input_ids"][:n]
+        out = {}
+        for k, rows in (("heldout", t2.T.HELDOUT), ("heldout2", t2.RW.HELDOUT2)):
+            out[k] = (float(t2.eval_head(head, reader, encode, rows, cfg)["same_effect"]), len(rows))
+        del body
+        return out
+
+
+class HFReader:
+    """What train_sham2.BodyReader does for the sham_small body, for a Hugging Face causal LM: final-norm hidden states per input at its OWN length (no padding through the body), cached."""
+
+    def __init__(self, model):
+        import torch
+        self.torch, self.m, self.hs, self.cache = torch, model.eval(), [], {}
+        dec = model.get_decoder() if hasattr(model, "get_decoder") else model.model
+        dec.norm.register_forward_hook(lambda mod, inp, out: self.hs.append(out))
+        self.d = model.config.hidden_size
+
+    def feats(self, id_lists, n):
+        torch = self.torch
+        out, pad = torch.zeros(len(id_lists), n, self.d), torch.ones(len(id_lists), n, dtype=torch.bool)
+        with torch.no_grad():
+            for i, ids in enumerate(id_lists):
+                key = tuple(ids[:n])
+                if key not in self.cache:
+                    self.hs.clear()
+                    self.m(torch.tensor([list(key) or [0]]))
+                    self.cache[key] = self.hs[-1][0].float()
+                h = self.cache[key]
+                out[i, :len(h)] = h
+                pad[i, :len(h)] = False
+        return out, pad
 
 
 class FileCorpus:
@@ -197,14 +375,16 @@ class FileCorpus:
 
 class TorchHost:
     def __init__(self, root: str, corpus: FileCorpus, donors: list, experience_file: str | None = None, max_len: int = 192, train_steps: int = 30, lr: float = 2e-5,
-                 serving: dict | None = None, heads: dict | None = None, layer_stride: int = 1, log=print):
+                 serving: dict | None = None, heads: dict | None = None, layer_stride: int = 1, dtype: str = "float32", device_map: str | None = None, donor_on_cpu: bool = True, log=print):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch, self.AM, self.root, self.corpus, self.max_len, self.train_steps, self.lr, self.serving, self.heads, self.log = torch, AutoModelForCausalLM, root, corpus, max_len, train_steps, lr, serving or {}, heads or {}, log
         self.reg = Registry(root)
         self.live_ptr = self.reg.live()
         self.tok = AutoTokenizer.from_pretrained(self.live_ptr["path"])
-        self.model = AutoModelForCausalLM.from_pretrained(self.live_ptr["path"], torch_dtype=torch.float32).eval()
+        self.dtype, self.device_map, self.donor_on_cpu = getattr(torch, dtype), device_map, donor_on_cpu
+        kw = {"device_map": device_map} if device_map else {}
+        self.model = AutoModelForCausalLM.from_pretrained(self.live_ptr["path"], dtype=self.dtype, **kw).eval()
         self.donors, self.experience, self.layer_stride = donors, experience_file, layer_stride
         self.src: SafeDir | None = None
         self.base_loss: dict = {}
@@ -217,7 +397,7 @@ class TorchHost:
         torch, out = self.torch, []
         with torch.no_grad():
             for t in texts:
-                ids = self.tok(t, return_tensors="pt", truncation=True, max_length=self.max_len)["input_ids"]
+                ids = self.tok(t, return_tensors="pt", truncation=True, max_length=self.max_len)["input_ids"].to(model.device)
                 if ids.shape[1] < 2:
                     out.append(0.0)
                     continue
@@ -252,7 +432,7 @@ class TorchHost:
                     if src is None or tuple(src.shape) != tuple(sd[n].shape):
                         continue
                     self.saved.setdefault(n, sd[n].data.clone())
-                    sd[n].data.add_(alpha * (src.to(sd[n].dtype) - sd[n].data))
+                    sd[n].data.add_(alpha * (src.to(device=sd[n].device, dtype=sd[n].dtype) - sd[n].data))
 
     def _restore(self) -> None:
         sd = dict(self.model.named_parameters())
@@ -289,6 +469,11 @@ class TorchHost:
         if work["kind"] == "donor":
             self._prepared_donor = work["donor"]
             self.src = SafeDir(self._donor_dir(work["donor"]))
+            names = [n for fam in FAMILY_KEYS for ls in _components(dict(self.model.named_parameters()), fam).values() for n in ls]
+            hit = sum(1 for n in names if self.src.resolve(n))
+            self.log(f"donor tensors matching this model: {hit} of {len(names)}")
+            if not hit:
+                raise RuntimeError("no tensor of the donor matches this model's names: the donor is not of this model's family")
             self._gap = self._find_gap()
         else:
             self.src = SafeDir(self._read_and_train())
@@ -306,7 +491,7 @@ class TorchHost:
         pool = self.corpus.texts("gap_pool")
         if not pool:
             return []
-        donor = self.AM.from_pretrained(self._donor_dir(self._prepared_donor), torch_dtype=self.torch.float32).eval()
+        donor = self.AM.from_pretrained(self._donor_dir(self._prepared_donor), dtype=self.torch.bfloat16 if self.device_map else self.dtype).eval()                 # on the CPU: the live body already fills the GPUs
         own, oth = self._losses(self.model, pool), self._losses(donor, pool)
         del donor
         bpb = lambda loss, t: loss * max(1, len(self.tok(t)["input_ids"])) / (max(1, len(t.encode())) * math.log(2))
@@ -328,7 +513,7 @@ class TorchHost:
         keep = [passages[i] for i in S.surprising(losses)]
         self.log(f"reading: {len(passages)} passages, {len(keep)} worth learning")
         torch = self.torch
-        copy = self.AM.from_pretrained(self.live_ptr["path"], torch_dtype=torch.float32)
+        copy = self.AM.from_pretrained(self.live_ptr["path"], dtype=torch.float32)
         copy.train()
         opt = torch.optim.AdamW(copy.parameters(), lr=self.lr)
         for step in range(self.train_steps):
@@ -364,7 +549,7 @@ class TorchHost:
 
     def after_vs_before(self) -> dict:
         vid, parent, method, path, metrics = self._pending
-        new = self.AM.from_pretrained(path, torch_dtype=self.torch.float32).eval()         # the artifact as WRITTEN, not the in-memory blend
+        new = self.AM.from_pretrained(path, dtype=self.dtype, **({"device_map": self.device_map} if self.device_map else {})).eval()         # the artifact as WRITTEN, not the in-memory blend
         name = "audit" if self.corpus.texts("audit") else "final"
         r = self._paired(self._losses(new, self._slice(name)), self._base(name))
         del new
@@ -375,7 +560,8 @@ class TorchHost:
         self.reg.rollback(to_id, self.pending_vid, "automatic: worse than its parent on the audit slice")
 
     def head_accuracy(self) -> dict:
-        """The T-LDM head (`sham2-tldm-head`) measured on the LIVE body: {"heldout": (acc, n), "heldout2": (acc, n)}. Injected (`heads["measure"]`): the head and its gate sets live with Sham Pro's serving code."""
+        """The T-LDM head (`sham2-tldm-head`) measured on the LIVE body: {"heldout": (acc, n), "heldout2": (acc, n)}; `heads["measure"]` = HeadGate(...).measure (a REAL measurement: the body version is loaded, the head writes
+        the gate tasks, the sandbox judges them). Without it the head gate returns {} and `head_ok` refuses the promotion (never approved blind)."""
         return self.heads["measure"](self.reg.live()) if self.heads.get("measure") else {}
 
     def regenerate_serving_copy(self) -> None:
@@ -383,15 +569,19 @@ class TorchHost:
             self.serving["regenerate"](self.reg.live())
 
     def compressed_vs_full(self) -> dict:
-        return self.serving["measure"]() if self.serving.get("measure") else {"mean_diff": 0.0, "se": 1.0, "windows": 0, "note": "no serving copy configured here"}
+        if not self.serving.get("measure"):
+            return {"mean_diff": float("inf"), "se": 1.0, "windows": 0, "note": "no serving copy configured: nothing is measured, so nothing is published"}
+        return self.serving["measure"]()
 
-    def publish_serving_copy(self) -> None:
-        if self.serving.get("publish"):
-            self.serving["publish"](self.reg.live())
+    def serving_works(self) -> tuple:
+        return self.serving["works"]() if self.serving.get("works") else (False, "no smoke test configured")
+
+    def publish_serving_copy(self):
+        return self.serving["publish"](self.reg.live()) if self.serving.get("publish") else (False, "no serving copy configured")
 
 
 def run(root: str, model_dir: str, corpus_dir: str, donors: list, experience: str | None = None, order: S.StandingOrder | None = None, policy: S.Policy | None = None,
-        env: dict | None = None, host_factory=None, log=print) -> dict:
+        env: dict | None = None, host_factory=None, dry_run: bool = False, log=print) -> dict:
     """One coordinated step: take the slot (or report busy), tick Sham Pro's self-training with the real host, release. Safe to call every few minutes from anything (cron, a Kaggle loop, a Studio thread)."""
     try:
         with slot(root, "evolve:cycle") as sl:
@@ -407,8 +597,10 @@ def run(root: str, model_dir: str, corpus_dir: str, donors: list, experience: st
             sl.heartbeat()
             host_h = S.Host(evaluate_for=host.evaluate_for, layers_for=host.layers_for, guard_sets=host.guard_sets, gap_set_for=host.gap_set_for, live_step=host.live_step, apply=host.apply,
                             after_vs_before=host.after_vs_before, rollback=host.rollback, regenerate_serving_copy=host.regenerate_serving_copy,
-                            compressed_vs_full=host.compressed_vs_full, publish_serving_copy=host.publish_serving_copy, head_accuracy=host.head_accuracy, log=log)
-            return S.tick(state_path, ledger, host_h, order, policy, env)
+                            compressed_vs_full=host.compressed_vs_full, publish_serving_copy=host.publish_serving_copy, serving_works=host.serving_works, head_accuracy=host.head_accuracy, log=log)
+            out = S.tick(state_path, ledger, host_h, order, policy, env, dry_run=dry_run)
+            S.publish_status(state_path, ledger)                        # status.json beside the state: what the owner panel reads
+            return out
     except SlotBusy as e:
         return {"did": "nothing", "why": f"busy: {e}"}
 
