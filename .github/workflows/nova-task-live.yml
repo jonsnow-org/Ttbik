@@ -17,6 +17,10 @@ on:
         required: false
         default: "0"
 
+      studio_site:
+        description: "cn = Nova on the cn 16 GB Studio nova-inference-server (owner decision 2026-12-02, default) | ai = coder-inference-server-16 (international)"
+        required: false
+        default: "cn"
       limit_s:
         description: "seconds the test waits for the task (a cold start of the tools prompt alone reads ~13 min on the CPU Studio)"
         required: false
@@ -42,7 +46,9 @@ jobs:
         env:
           # The ONE Nova runs on the international Studio (coder-inference-server-16, Qwen3.6-35B-A3B) since 2026-11-22. Tests run with NODE_ENV=test, where the code's
           # default pool is empty, so the pool and its token are set here. The old cn Studio + cn token gave HTTP 401 (run 45612309259, 2026-11-25).
-          NOVA2_STUDIO_URLS: https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai
+          NOVA_SERVING_SOURCE: ${{ inputs.studio_site || 'cn' }}
+          NOVA2_STUDIO_URLS: ${{ (inputs.studio_site || 'cn') == 'ai' && 'https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai' || 'https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net' }}
+          OPEN_CODER_STUDIO_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
           NOVA2_STUDIO_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
           # NOVA_MEDIA_STUDIO_URL is deliberately NOT set: the code's built-in default Studio must work on a runtime without the variable (the 2026-10-28 15:33 failure)
           # GitHub for the throw-away owner chat: the owner's own token if the repository secret CODER_GITHUB_TOKEN exists (so private repositories are reachable), else this workflow's read-only token

@@ -7,11 +7,13 @@ import json, os, sys, threading, time, urllib.error, urllib.request
 P = json.load(open("scripts/nova-eval/base_payload.json"))
 # Studio 16 is Nova's ONE serving Studio on the international platform (token TAI); 1-5 are the cn Studios (token T). Each model keeps its own Studio and token.
 def hdr(n):
-    tok = os.environ["TAI"] if n == 16 else os.environ["T"]
+    tok = os.environ["TAI"] if n == 16 else os.environ["T"]            # "cn16" = Nova's cn 16 GB Studio (owner decision 2026-12-02): the cn token
     return {"Authorization": "Bearer " + tok, "content-type": "application/json", "User-Agent": "curl/8.5.0"}   # the international gateway answers 403 to urllib's default agent (run 46868121567)
 OUT = {}
 
 def base(n):
+    if n == "cn16":
+        return "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net/gradio_api"
     if n == 16:
         return "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai/gradio_api"
     return f"https://studio-novaai2026-coder-inference-server{'' if n == 1 else '-%d' % n}.api-inference.modelscope.net/gradio_api"
@@ -57,7 +59,7 @@ def one(n):
         log.append(f"  failed: {type(e).__name__} {str(e)[:120]}")
     OUT[n] = log
 
-ts = [threading.Thread(target=one, args=(n,)) for n in (int(x) for x in (sys.argv[1:] or ["1", "2", "3", "4", "5"]))]
+ts = [threading.Thread(target=one, args=(n,)) for n in ((int(x) if x.isdigit() else x) for x in (sys.argv[1:] or ["1", "2", "3", "4", "5"]))]
 for t in ts: t.start(); time.sleep(3)
 for t in ts: t.join()
 for n in sorted(OUT): print("\n".join(OUT[n]), flush=True)
