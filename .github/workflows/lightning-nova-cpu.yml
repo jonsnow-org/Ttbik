@@ -57,7 +57,7 @@ jobs:
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
           LIGHTNING_AUTH_TOKEN: ${{ secrets.LIGHTNING_AUTH_TOKEN }}
           # Used only as the app's private Bearer credential. The deployer never calls ModelScope.
-          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+          NOVA_LIGHTNING_API_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
           SHAM_LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
           NOVA_LIGHTNING_STUDIO: fantastic-bronze-a104f
           NOVA_LIGHTNING_WAIT: ${{ github.event_name == 'schedule' && '0' || '1' }}
