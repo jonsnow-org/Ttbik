@@ -21,28 +21,43 @@ fail() { log "ERROR: $*"; exit 1; }
 [[ "$(uname -m)" == "x86_64" ]] || fail "the pinned llama.cpp binary requires x86_64 (found $(uname -m))"
 
 # Never interrupt another engineer's or Sham's work in this shared Studio.
-python3 - <<'PY'
+if ! python3 - <<'PY'
 import glob, os, sys
-blocked = ("media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run")
+blocked = (
+    "media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run",
+    "sham_v2_train.py", "train_sham_gpu.sh", "modelscope-sham", "sham-trainer",
+)
 found = []
 for entry in glob.glob("/proc/[0-9]*/cmdline"):
     try:
         pid = int(entry.split("/")[2])
         if pid == os.getpid():
             continue
-        raw = open(entry, "rb").read().replace(b"\0", b" ").decode("utf-8", "ignore")
-        if any(x in raw for x in blocked):
-            # Print only the PID and a safe process label, never the full command line.
-            found.append((pid, next(x for x in blocked if x in raw)))
+        raw = open(entry, "rb").read().replace(b"\\0", b" ").decode("utf-8", "ignore").lower()
+        if any(x.lower() in raw for x in blocked):
+            found.append((pid, next(x for x in blocked if x.lower() in raw.lower())))
     except Exception:
         pass
 if found:
     for pid, label in found:
-        print(f"[nova-lightning] existing process protected: pid={pid} kind={label}", flush=True)
+        print(f"[nova-lightning] protected active process: pid={pid} kind={label}", flush=True)
     sys.exit(42)
 PY
-rc=$?
-[[ "$rc" == "0" ]] || fail "a previous training/media process is active; nothing was stopped or overwritten"
+then
+  fail "a previous Sham training/media process is active; nothing was stopped or overwritten"
+fi
+
+# Studio-home files persist across Lightning's four-hour restart and are separate
+# from Lightning Drive's 10 GB free shared-storage allowance.
+python3 - "$HOME" <<'PY'
+import shutil, sys
+home = sys.argv[1]
+usage = shutil.disk_usage(home)
+required = 8 * 1024**3
+print(f"[nova-lightning] Studio-home disk: free={usage.free/1024**3:.2f} GiB total={usage.total/1024**3:.2f} GiB", flush=True)
+if usage.free < required:
+    raise SystemExit(f"need at least {required/1024**3:.1f} GiB free in Studio home for the pinned Qwen3.5-9B GGUF, vision file, and runtime")
+PY
 
 mkdir -p "$BASE_DIR" "$MODEL_DIR"
 chmod 700 "$BASE_DIR" "$MODEL_DIR"
