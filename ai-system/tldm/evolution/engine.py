@@ -25,6 +25,8 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from legacy_slot import legacy_slot, root_for  # noqa: E402
 import adapters as AD  # noqa: E402
 import curriculum as CU  # noqa: E402
 import experience as EX  # noqa: E402
@@ -243,6 +245,10 @@ class EvolutionEngine:
         return {k: bool(items[k][1](o)) for k, o in zip(keys, outs)}
 
     def evolve_round(self) -> dict:
+        with legacy_slot(root_for(self.workdir), "legacy:evolve-round"):          # one weight-writing method at a time on this model (see legacy_slot.py)
+            return self._evolve_round()
+
+    def _evolve_round(self) -> dict:
         t0 = time.time()
         rep = {"curriculum": self.repair_failures()}
         pairs, why = self.admitted()

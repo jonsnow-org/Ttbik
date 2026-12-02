@@ -245,5 +245,50 @@ class Adapters(unittest.TestCase):
         self.assertEqual([f for f, _ in r.route(["count words", "show me"])], ["count", "inspect"])
 
 
+class LegacySlot(unittest.TestCase):
+    """Owner t125u: every existing weight-writing method takes the model's slot, so it cannot overlap an evolution cycle (same lock file as nova_evolve / sham_pro_evolve)."""
+
+    def test_adapter_writes_wait_out_a_held_slot(self):
+        import adapters as AD
+        import legacy_slot as LSL
+        with tempfile.TemporaryDirectory() as d:
+            reg = AD.AdapterRegistry(os.path.join(d, "adapters"))
+            import json, time
+            lock = os.path.join(d, "evolve.lock")
+            json.dump({"name": "evolve:cycle", "token": "x", "pid": 1, "host": "h", "beat": time.time()}, open(lock, "w"))   # what the coordinator writes while a cycle runs
+            with self.assertRaises(LSL.SlotBusy):
+                reg.propose("count", [], {})
+            os.remove(lock)
+            vid = reg.propose("count", [], {})                            # free again: the write goes through
+            reg.accept("count", vid)
+            self.assertEqual(reg.active(), {"count": vid})
+            self.assertFalse(os.path.exists(os.path.join(d, "evolve.lock")))
+
+    def test_reentrant_and_two_models_do_not_share(self):
+        import legacy_slot as LSL
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            with LSL.legacy_slot(a, "legacy:x"):
+                with LSL.legacy_slot(a, "legacy:inner"):                  # evolve_round -> registry.accept in one thread
+                    pass
+                with LSL.legacy_slot(b, "legacy:other-model"):             # another model's root is another lock
+                    pass
+                self.assertTrue(os.path.exists(os.path.join(a, "evolve.lock")))
+
+    def test_two_processes_exclude_each_other(self):
+        import subprocess
+        import legacy_slot as LSL
+        with tempfile.TemporaryDirectory() as d:
+            code = ("import sys,time; sys.path.insert(0, %r); import legacy_slot as L\n"
+                    "with L.legacy_slot(%r, 'legacy:other-process'):\n print('held', flush=True); time.sleep(4)") % (os.path.join(HERE, ".."), d)
+            p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+            self.assertEqual(p.stdout.readline().strip(), "held")
+            with self.assertRaises(LSL.SlotBusy):
+                with LSL.legacy_slot(d, "legacy:mine"):
+                    pass
+            p.wait()
+            with LSL.legacy_slot(d, "legacy:mine"):
+                pass
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -83,6 +83,14 @@ def run_loop(cfg, reader, encode, seeds, log=print):
 
 
 def main(argv=None):
+    """Takes this model's weight slot for the whole run (see legacy_slot.py): no evolution cycle or other trainer writes the same model meanwhile."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from legacy_slot import legacy_slot, root_from_argv
+    with legacy_slot(root_from_argv(argv, os.getcwd()), "legacy:nova-head-train"):
+        return _main(argv)
+
+
+def _main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.path.join(HERE, "..", "configs", "nova2.yaml"))
     ap.add_argument("--server", default="", help="llama-server in embedding mode (reader 'server': the 35B's final layer)")
