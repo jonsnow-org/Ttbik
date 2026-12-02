@@ -107,6 +107,7 @@ class EpisodeQueueTests(unittest.TestCase):
         cv_component = (repo_root / "src/app/free-tools/cv-generator/CvGenerator.tsx").read_text(encoding="utf-8")
         life_page = (repo_root / "src/app/free-tools/life-counter/page.tsx").read_text(encoding="utf-8")
         life_component = (repo_root / "src/app/free-tools/life-counter/LifeCounter.tsx").read_text(encoding="utf-8")
+        share_card = (repo_root / "src/components/ShareCard.tsx").read_text(encoding="utf-8")
         self.assertIn('href: "/free-tools/profit-margin"', free_tools)
         self.assertIn('href: "/free-tools/sentiment-analyzer"', free_tools)
         self.assertIn('href: "/free-tools/json-workbench"', free_tools)
@@ -142,7 +143,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("localStorage.setItem", life_component)
         self.assertIn("ShareCard", life_component)
         self.assertIn("تقديرية للتسلية", life_component)
-        self.assertIn("تنزيل البطاقة", life_component)
+        self.assertIn("تنزيل البطاقة", share_card)
 
         done = set(range(1, 25))
         ready_after_24 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
