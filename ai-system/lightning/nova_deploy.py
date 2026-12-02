@@ -185,7 +185,9 @@ def main() -> int:
         # If our server is already live, never replace code underneath its running process.
         repo_exists = str(studio.run(f'test -f {REMOTE_ROOT}/hosting/lightning-nova/status_probe.py && echo yes || echo no')).strip() == "yes"
         initial = status(studio, token, remote_token) if repo_exists else {"reachable": False}
-        already_loading = bool(initial.get("reachable")) and initial.get("phase") != "ready"
+        if initial.get("reachable") and initial.get("phase") == "error":
+            raise RuntimeError("The existing Nova server reports an error; leaving its process and files untouched for diagnosis.")
+        already_loading = bool(initial.get("reachable")) and initial.get("phase") not in ("ready", "error")
         if initial.get("reachable") and initial.get("phase") == "ready":
             if initial.get("model") != "Qwen3.5-9B-Q4_K_M.gguf" or not initial.get("vision"):
                 raise RuntimeError("An unexpected Nova model/runtime is already on the port; leaving it untouched.")
@@ -207,6 +209,11 @@ def main() -> int:
         if not url:
             raise RuntimeError("Lightning did not return a public URL for port 7860.")
         say(f"Lightning API URL: {url}")
+
+        if os.environ.get("NOVA_LIGHTNING_WAIT", "1").strip() == "0":
+            say("Scheduled recovery check complete; any bootstrap continues in the Studio background.")
+            say("NOVA_LIGHTNING_URL=" + str(url).rstrip("/"))
+            return 0
 
         deadline = time.time() + int(os.environ.get("NOVA_LIGHTNING_STARTUP_TIMEOUT", "3300"))
         last_status = {}
