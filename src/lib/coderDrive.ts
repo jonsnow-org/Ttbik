@@ -107,6 +107,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
     // 1) tool calls waiting to run (after a confirmation, or the rest of a batch)
     if (run.queued?.length) {
       const [call, ...rest] = run.queued;
+      if (process.env.CODER_TRACE_CALLS === "1") await taskEvent(run.id, "info", `🔎 ${call.function.name} ${String(call.function.arguments || "").slice(0, 300)}`, db);   // the raw call as the model made it (live probes only)
       if (run.agent && !agentToolAllowed(call.function.name, run.agentRole, run.agentDepth || 1, parseArgs(call))) {
         // an agent only uses its role's tools: enforced here, whatever the model asks for
         st.messages.push({ role: "tool", content: "DENIED: your role has no such tool. Use only the tools you were given, or write your report now.", tool_call_id: call.id, name: call.function.name });
