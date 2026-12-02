@@ -36,15 +36,17 @@ jobs:
           NOVA_CORPUS: ${{ vars.NOVA_EVOLVE_CORPUS }}
           NOVA_DRY: ${{ vars.NOVA_EVOLVE_DRY_RUN }}
           NOVA_STRIDE: ${{ vars.NOVA_EVOLVE_LAYER_STRIDE }}
+          NOVA_GPU: ${{ vars.NOVA_EVOLVE_GPU }}
           SHAM_SEED: ${{ vars.SHAM_PRO_EVOLVE_SEED }}
           SHAM_DONORS: ${{ vars.SHAM_PRO_EVOLVE_DONORS }}
           SHAM_CORPUS: ${{ vars.SHAM_PRO_EVOLVE_CORPUS }}
           SHAM_DRY: ${{ vars.SHAM_PRO_EVOLVE_DRY_RUN }}
           SHAM_STRIDE: ${{ vars.SHAM_PRO_EVOLVE_LAYER_STRIDE }}
+          SHAM_GPU: ${{ vars.SHAM_PRO_EVOLVE_GPU }}
         run: |
           set -e
-          if [ "$M" = nova ]; then SEED="$NOVA_SEED"; DONORS="$NOVA_DONORS"; CORPUS="${NOVA_CORPUS:-repo:nova}"; DRY="${NOVA_DRY:-1}"; STRIDE="${NOVA_STRIDE:-8}"; SRC=ai-system/modelscope-coder; LIN=nova-9b-live
-          else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="${SHAM_DRY:-1}"; STRIDE="${SHAM_STRIDE:-4}"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
+          if [ "$M" = nova ]; then SEED="$NOVA_SEED"; DONORS="$NOVA_DONORS"; CORPUS="${NOVA_CORPUS:-repo:nova}"; DRY="${NOVA_DRY:-1}"; STRIDE="${NOVA_STRIDE:-8}"; GPU="${NOVA_GPU:-0}"; MAXLEN=64; ALPHAS="0.05, 0.1"; SRC=ai-system/modelscope-coder; LIN=nova-9b-live
+          else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="${SHAM_DRY:-1}"; STRIDE="${SHAM_STRIDE:-4}"; GPU="${SHAM_GPU:-0}"; MAXLEN=128; ALPHAS="0.02, 0.05, 0.1"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
           [ -n "$SEED" ] && [ -n "$DONORS" ] || { echo "::error::$M: seed / donors variables are not set"; exit 1; }
           [ "$CORPUS" = "repo:$M" ] || { echo "::error::only the repo corpus (repo:$M) is built here"; exit 1; }
           rm -rf /tmp/b /tmp/k && mkdir -p /tmp/b/corpus /tmp/k
@@ -54,10 +56,19 @@ jobs:
           python - <<PY
           import base64, json
           cfg = {"model": "$M", "lineage": "$LIN", "seed": "$SEED", "donors": [d for d in "$DONORS".split(",") if d], "dry_run": "$DRY" != "0", "layer_stride": int("$STRIDE"),
-                 "max_len": 128, "alphas": [0.02, 0.05, 0.1], "max_components": 6, "hours": 7.0, "max_cycles": 1}
+                 "max_len": int("$MAXLEN"), "alphas": [$ALPHAS], "max_components": 6, "hours": 7.0, "max_cycles": 1}
           body = open("ai-system/kaggle-evolve/evolve_kernel.py", encoding="utf-8").read()
           open("/tmp/k/evolve_kernel.py", "w", encoding="utf-8").write("CFG = " + json.dumps(cfg) + "\nBUNDLE = " + json.dumps(base64.b64encode(open("/tmp/bundle.tgz", "rb").read()).decode()) + "\n" + body)
           PY
-          cp ai-system/kaggle-evolve/kernel-metadata.$M.json /tmp/k/kernel-metadata.json
-          kaggle kernels push -p /tmp/k
-          sleep 45; kaggle kernels status "$(python -c "import json;print(json.load(open('/tmp/k/kernel-metadata.json'))['id'])")" || true
+          # GPU only when the variable says so (the weekly Kaggle GPU quota is shared with other jobs; on 2026-12-02 it was used up): default is the CPU machine
+          python - <<PY
+          import json
+          m = json.load(open("ai-system/kaggle-evolve/kernel-metadata.$M.json"))
+          if "$GPU" == "0":
+              m["enable_gpu"] = False
+              m.pop("machine_shape", None)
+          json.dump(m, open("/tmp/k/kernel-metadata.json", "w"))
+          PY
+          kaggle kernels push -p /tmp/k 2>&1 | tee /tmp/push.log
+          if grep -qi "error" /tmp/push.log; then echo "::error::the kernel was not accepted by Kaggle (see above)"; exit 1; fi
+          sleep 45; kaggle kernels status "$(python -c "import json;print(json.load(open('/tmp/k/kernel-metadata.json'))['id'])")"

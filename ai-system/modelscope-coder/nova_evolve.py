@@ -291,6 +291,35 @@ class GgufServing:
         return {"regenerate": self.regenerate, "measure": self.measure, "works": self.works, "publish": self.publish}
 
 
+def donor_bpb(donor_dir: str, texts: list, max_len: int, dtype, cache_dir: str | None = None) -> list:
+    """Bits per byte of a donor on `texts` with ITS OWN tokenizer (comparable across tokenizers). Cached on disk by donor and texts, so a memory-limited host can compute it once BEFORE the live body is loaded
+    (the donor is dropped right after) and the cycle never holds two full models at once."""
+    import hashlib
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    key = hashlib.sha256((os.path.abspath(donor_dir) + str(max_len) + "".join(texts)).encode()).hexdigest()[:16]
+    cp = os.path.join(cache_dir, f"donor_bpb_{key}.json") if cache_dir else None
+    if cp and os.path.exists(cp):
+        with open(cp, encoding="utf-8") as f:
+            return json.load(f)
+    tok = AutoTokenizer.from_pretrained(donor_dir)
+    m = AutoModelForCausalLM.from_pretrained(donor_dir, dtype=dtype).eval()
+    out = []
+    with torch.no_grad():
+        for t in texts:
+            ids = tok(t, return_tensors="pt", truncation=True, max_length=max_len)["input_ids"].to(m.device)
+            n = max(1, ids.shape[1] - 1)
+            loss = float(m(ids, labels=ids).loss) if ids.shape[1] > 1 else 0.0
+            cut = tok.decode(ids[0], skip_special_tokens=True)
+            out.append(loss * n / (max(1, len(cut.encode())) * math.log(2)))
+    del m
+    if cp:
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(cp, "w", encoding="utf-8") as f:
+            json.dump(out, f)
+    return out
+
+
 class FileCorpus:
     """<dir>/<slice>.jsonl, each line {"text": ...}. Slices: scan confirm final audit gap_pool + guards: guard_<name>.jsonl. Disjoint by construction (the owner of the files keeps them so)."""
     def __init__(self, path: str):
@@ -425,11 +454,10 @@ class TorchHost:
         pool = self.corpus.texts("gap_pool")
         if not pool:
             return []
-        donor = self.AM.from_pretrained(self._donor_dir(self._prepared_donor), dtype=self.torch.bfloat16 if self.device_map else self.dtype).eval()                 # on the CPU: the live body already fills the GPUs
-        own, oth = self._losses(self.model, pool), self._losses(donor, pool)
-        del donor
-        bpb = lambda loss, t: loss * max(1, len(self.tok(t)["input_ids"])) / (max(1, len(t.encode())) * math.log(2))
-        idx = S.gap_windows([bpb(a, t) for a, t in zip(own, pool)], [bpb(b, t) for b, t in zip(oth, pool)])
+        oth = donor_bpb(self._donor_dir(self._prepared_donor), pool, self.max_len, self.torch.bfloat16 if self.device_map or self.dtype == self.torch.bfloat16 else self.dtype, os.path.join(self.root, "cache"))
+        own = self._losses(self.model, pool)
+        bpb = lambda loss, t: loss * max(1, min(self.max_len, len(self.tok(t)["input_ids"])) - 1) / (max(1, len(self.tok.decode(self.tok(t, truncation=True, max_length=self.max_len)["input_ids"]).encode())) * math.log(2))
+        idx = S.gap_windows([bpb(a, t) for a, t in zip(own, pool)], oth)
         self.log(f"gap windows: {len(idx)} of {len(pool)}")
         return [pool[i] for i in idx]
 
