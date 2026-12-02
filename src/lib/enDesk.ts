@@ -16,6 +16,39 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "uae-quad-sudan-withdrawal-2026-12-02",
+  "title": "UAE withdraws immediately from Quad group on Sudan",
+  "date": "2 December 2026",
+  "contextDateLabel": "Event date: the UAE announced its withdrawal on 2 December 2026, effective immediately. Publication: the UAE Ministry of Foreign Affairs statement is dated 2 December without a stated time; Reuters published on 2 December at 08:20 UTC (11:20 Istanbul), and AP published the same day without a visible time. Sham AI publication date: 2 December 2026.",
+  "dek": "The UAE says it is leaving the group of the United States, Saudi Arabia and Egypt because members did not reach full consensus on its priorities for an immediate ceasefire and a civilian-led transition. Abu Dhabi says humanitarian assistance will continue outside the group.",
+  "category": "World & Diplomacy",
+  "body": [
+    "The United Arab Emirates' Ministry of Foreign Affairs said on Wednesday, 2 December 2026, that the UAE had withdrawn with immediate effect from the Quad group on Sudan, which also includes the United States, Saudi Arabia and Egypt. The ministry said it had informed the three partners after consultations within the group.",
+    "In its official statement, the UAE said the members had not reached full consensus on its preferred priorities: an immediate and unconditional ceasefire and a transition to an independent, civilian-led government. Abu Dhabi said it would be better placed to support peace efforts from outside the group and would no longer participate in discussions about Sudan's future.",
+    "The ministry said the UAE would continue humanitarian assistance through UN partners and relief agencies in Sudan and neighbouring countries. Reuters reported that the Quad had made limited progress in efforts to end the war between Sudan's army and the Rapid Support Forces, which began in April 2023.",
+    "The decision comes amid recurring allegations, cited by UN investigators and rights groups, that the UAE has provided support to the Rapid Support Forces. The UAE denies providing military or financial support to either side and says its engagement is humanitarian. These are attributed allegations and denials; the withdrawal announcement does not resolve them.",
+    "Event date: the UAE announced its withdrawal on 2 December 2026, effective immediately. Publication: the UAE Ministry of Foreign Affairs statement is dated 2 December without a stated time; Reuters published on 2 December at 08:20 UTC (11:20 Istanbul), and AP published the same day without a visible time. Sham AI publication date: 2 December 2026."
+  ],
+  "sources": [
+    {
+      "href": "https://www.mofa.gov.ae/mediahub/news/2026/12/2/uae-sudan",
+      "label": "UAE Ministry of Foreign Affairs — official Arabic statement, 2 December 2026"
+    },
+    {
+      "href": "https://www.mofa.gov.ae/en/MediaHub/News/2026/12/2/uae-Sudan",
+      "label": "UAE Ministry of Foreign Affairs — official English statement, 2 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/world/middle-east/uae-withdraws-quad-grouping-set-up-end-war-sudan-2026-12-02/",
+      "label": "Reuters — 2 December 2026, 08:20 UTC (11:20 Istanbul)"
+    },
+    {
+      "href": "https://apnews.com/article/sudan-war-rsf-united-arab-emirates-us-51875c3eaf00c36b7ec17e75d6cc60e4",
+      "label": "Associated Press — 2 December 2026"
+    }
+  ]
+},
+{
   "slug": "un-ohchr-lebanon-assessment-war-crimes-2026-12-01",
   "title": "UN report finds reasonable grounds to believe war crimes occurred in Lebanon conflict",
   "date": "1 December 2026",
