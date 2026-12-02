@@ -1498,12 +1498,12 @@ export const EN_EVENTS: DeskItem[] = [
     "endDate": "2026-11-28",
     "dateLabel": "20–28 November 2026",
     "category": "International film festival",
-    "dek": "The 57th International Film Festival of India runs in Goa from 20 to 28 November 2026, with screenings and events across several venues; the festival is currently underway.",
+    "dek": "The 57th International Film Festival of India was held in Goa from 20 to 28 November 2026, with screenings and events across several venues; the festival ended on 28 November.",
     "body": [
       "The official festival schedule confirms that the 57th International Film Festival of India takes place in Goa from 20 to 28 November 2026. The opening ceremony is scheduled for 20 November at 17:00 at the Dr. Shyama Prasad Mukherjee Indoor Stadium in Panjim; the closing ceremony is scheduled at the same venue on 28 November at 17:00.",
       "On 21 November, the schedule listed the opening of the Indian Panorama section at INOX Panjim Audi 2 at 11:30. Screenings began at 12:15, with Becoming as the section's non-feature opening film and Dhurandhar as its feature opening film.",
       "The Indian Panorama opening should not be confused with the opening of the festival as a whole: the main festival opening film on 20 November was Fatherland. The official schedule also says timings may change, so visitors should check the latest version before attending a specific screening.",
-      "Location: Goa, India. Dates: 20–28 November 2026. Local time: India Standard Time (IST, UTC+5:30). Status on 22 November: ongoing."
+      "Location: Goa, India. Dates: 20–28 November 2026. Local time: India Standard Time (IST, UTC+5:30). Status: concluded on 28 November 2026."
     ],
     "sources": [
       {
