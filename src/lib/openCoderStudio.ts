@@ -76,7 +76,7 @@ export function nova2Urls(): string[] {
 export const NOVA_TLDM_READER_DEFAULT = "";
 export function novaTldmReaderUrl(): string {
   const raw = (process.env.NOVA_TLDM_READER_URL ?? "").trim().replace(/\/+$/, "");
-  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || /nova-inference-server|sham/i.test(raw)) return "";
+  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || !/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(raw).hostname) || /nova-inference-server|sham/i.test(raw)) return "";
   return raw;
 }
 export const nova2TokenSet = (): boolean => Boolean(
@@ -105,7 +105,7 @@ export async function tokenForAsync(base: string): Promise<string> {
       ? ((process.env.NOVA_LIGHTNING_TOKEN || (await getSecret("AI_NOVA_LIGHTNING_TOKEN")) || "") as string).trim()
       : ((process.env.NOVA2_LIGHTNING_TOKEN || (await getSecret("AI_NOVA2_LIGHTNING_TOKEN")) || "") as string).trim();
   }
-  return coderToken();
+  return "";
 }
 /** A cold server must wait for the encrypted international account token before deciding Nova 2 cannot be warmed. */
 export async function nova2WarmStartReady(): Promise<boolean> {
@@ -664,7 +664,7 @@ async function studioStatusOnce(base: string, timeoutMs: number): Promise<Record
 export function coderFailureText(o: CoderOutcome): string {
   if (o.failure === "off") return "قسم المبرمج غير مفعّل بعد (لم يُضبط عنوان الخادم).";
   if (o.failure === "timeout") return "⌛ خادم المبرمج لم يرد في الوقت المتاح. أعد المحاولة بعد قليل.";
-  if (o.failure === "auth") return `⛔ خادم المبرمج رفض رمز الوصول (HTTP ${o.status || 401}). تحقق من MODELSCOPE_API_TOKEN على الخادم الذي يشغّل البوت.${o.detail ? ` رد الخادم: ${o.detail}` : ""}`;
+  if (o.failure === "auth") return `⛔ خادم المبرمج رفض رمز الوصول (HTTP ${o.status || 401}). تحقق من مفتاح Lightning المحفوظ لهذا النموذج.${o.detail ? ` رد الخادم: ${o.detail}` : ""}`;
   if (o.failure === "http" || o.failure === "network") return "تعذّر الاتصال بخادم المبرمج الآن (قد يكون قيد التشغيل). أعد المحاولة بعد دقيقة.";
   if (o.failure === "unreadable") return "خادم المبرمج ردّ بصيغة غير متوقعة.";
   if (o.reply?.type === "error") return `خطأ من خادم المبرمج: ${(o.reply.error || "").slice(0, 300)}`;
