@@ -513,7 +513,7 @@ def _cv_fetch_weights_locked(root):
     existing = cv_find_weights(root, ())
     if existing:
         return existing
-    if _os.environ.get("NOVA_MEDIA_LOCAL_ONLY", "").strip() == "1":
+    if os.environ.get("NOVA_MEDIA_LOCAL_ONLY", "").strip() == "1":
         raise RuntimeError("native-video-unavailable: Lightning local-only mode requires NOVA_VIDEO_MODEL_DIR or staged video_animatediff/base and adapter weights; ModelScope download is disabled")
     free = _sh.disk_usage(dest).free
     if free < CV_REQUIRED_FREE:
