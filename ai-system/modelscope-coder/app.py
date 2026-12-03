@@ -1,29 +1,26 @@
 """
-Open coder on a ModelScope Studio (free CPU box) — the commercial daily coding model, a separate service next to Sham's own Studio.
+Nova model-server module retained at its historical import path for the Telegram bot.
 
-What it serves
-  * a pinned llama.cpp `llama-server` (release b11757, CPU build) running an open coding model in GGUF:
-      the ONE Nova model  unsloth/Qwen3.6-35B-A3B-GGUF   Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf   (Apache-2.0), context 16,384 on the 16 GB tier
-    No smaller Nova and no fallback model exist (owner 2026-11-22: the 4B is deleted for good; a Studio serves this model or reports an error).
-  * behind Gradio's own call protocol (the one the Studio proxy speaks), the same way the bot already talks to Sham:
-      POST /gradio_api/call/v2/chat        {messages, tools, max_tokens, think, temperature, wait_s} -> {event_id}
-      GET  /gradio_api/call/chat/<id>      data: ["<json>"]   (done | pending + job id | loading | error)
-      /gradio_api/call/v2/job_result       {job_id, offset}   long answers keep running after the HTTP call returns (job/detach)
-      /gradio_api/call/v2/cancel           {job_id}
-      /gradio_api/call/v2/status           {}                 phase, model, context, queue length
-  * one shared queue: one generation at a time on the CPU, every other request waits its turn (never refused). First come first served, except that a
-    Pro / owner request (`priority` 1) goes ahead of free requests that arrived up to CODER_PRIORITY_BOOST_S (300 s) before it; nobody starves.
-  * NO answer-length cap: max_tokens 0 (default) = generate until the model stops or the context (-c, default 16384) is full.
-  * native tool calling (OpenAI `tools`, `--jinja` chat template): the bot's agent harness (src/lib/coderAgent.ts) runs the tools.
+CURRENT PRODUCTION DEPLOYMENT:
+  hosting/lightning-nova/start_nova.sh supplies a pinned local Qwen3.5-9B GGUF and
+  its matching mmproj-F16.gguf from a fixed public Hugging Face revision.
+  It sets NOVA_LIGHTNING_REQUIRE_AUTH=1, CODER_MODEL_PATH and CODER_MMPROJ_PATH.
+  In that mode, missing local assets are fatal: ModelScope downloads and legacy
+  model fallbacks are expressly refused.
 
-Settings (Studio settings -> environment variables; all optional):
-  CODER_MODEL_REPO / CODER_MODEL_FILE   override the GGUF (default: the Nova model above)
-  CODER_MODEL_PATH a GGUF already on disk (skips the download)
-  CODER_CTX        context tokens for llama-server -c        (default 16384, the measured limit of the 16 GB tier with this model; never below 8192)
-  CODER_THREADS    CPU threads                               (default: all cores)
-  CODER_API_PREFIX prefix for the api names ("coder_" in the combined variant, combined_app.py)
-  MODELSCOPE_API_TOKEN  only if a private model repo is used (the defaults are public)
-  CODER_JOB_HEARTBEAT_S  a job not polled for this long is not live: no queue position, cancelled at once (default 75, min 30)
+The module's generic ModelScope snapshot downloader below remains only for
+non-Lightning legacy integrations/tests. It is not a deployment target and must
+never be used by the current Nova Lightning service.
+
+API:
+  Gradio routes chat, job_result, cancel, status use the existing Telegram bot
+  and long-task job/detach protocol. Port 7860 is exposed by the new Nova-only
+  Lightning Studio and is protected with a dedicated Bearer token.
+
+Model isolation:
+  Nova, Sham Pro, Sham 1 and Nova 2 have independent model assets, Studio names,
+  endpoints and tokens. This module's historical path name does not make it a
+  ModelScope deployment or a Nova 2 fallback.
 """
 from __future__ import annotations
 
