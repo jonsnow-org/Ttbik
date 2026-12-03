@@ -195,6 +195,12 @@ def show_bootstrap_tail(studio) -> None:
 
 
 def main() -> int:
+    try:
+        validate_studio_isolation()
+    except RuntimeError as exc:
+        say(f"Lightning Studio isolation gate: {exc}")
+        return 2
+
     token = (os.environ.get("NOVA_LIGHTNING_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
