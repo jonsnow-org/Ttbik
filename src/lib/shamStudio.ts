@@ -622,7 +622,7 @@ export async function shamGenerateChatStream(
   const base = (await shamBasesAsync())[0];
   if (!base) { setFailure("generate_chat_stream: no dedicated Studio endpoint for the selected variant"); return null; }
   const knobs = shamKnobs(shamModeCtx.getStore(), "v2");
-  const headers = shamHeaders(base);
+  const headers = await shamHeadersForBase(base);
   const payload = { messages_json: JSON.stringify(shamRecentChatTurns(valid)), max_new_tokens: maxNewTokens, temperature: knobs.temperature, think_tokens: knobs.thinkTokens };
   const deadline = Date.now() + timeoutMs;
   let seen = 0;
@@ -703,11 +703,11 @@ export async function shamGenerateChatStream(
  * constrained call into a typed {type:"tool_calls", tool_calls:[...]} response; the app executor
  * still validates every argument and permission. This never routes to Sham v1 or Nova. */
 export async function shamOpenUserPage(url: string, session = "", timeoutMs = 60000): Promise<{ ok: boolean; error?: string }> {
-  const bases = shamBases();
+  const bases = await shamBasesAsync();
   if (!bases[0]) return { ok: false, error: "no Sham Studio" };
   const { studioCall } = await import("@/lib/browserComputer");
   try {
-    const reply = await studioCall(bases[0], "open_user_page", { url, session: session || "default" }, globalThis.fetch, timeoutMs);
+    const reply = await studioCall(bases[0], "open_user_page", { url, session: session || "default" }, globalThis.fetch, timeoutMs, await shamStudioTokenAsync(bases[0]));
     if (reply && reply.ok === false) return { ok: false, error: String(reply.error || "the page could not be opened").slice(0, 200) };
     return { ok: true };
   } catch (e) {
