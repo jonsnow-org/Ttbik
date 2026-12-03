@@ -44,6 +44,9 @@ function shamHeaders(base: string): { Authorization: string; "Content-Type": str
 function shamHeadersForToken(token: string): { Authorization: string; "Content-Type": string } {
   return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 }
+async function shamHeadersForBase(base: string): Promise<{ Authorization: string; "Content-Type": string }> {
+  return shamHeadersForToken(await shamStudioTokenAsync(base));
+}
 const isLightningShamHost = (base: string): boolean => base.includes(".lightning.ai") || base.includes(".litng.ai");
 /** Explicit necessity only: set SHAM_V2_CN_FALLBACK=1 to also try the cn Studio after the international one. */
 export function shamV2CnFallbackOn(): boolean {
