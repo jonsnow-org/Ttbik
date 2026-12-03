@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Resumable, full Sham Pro provisioning on its own Lightning CPU Studio.
+# Resumable, full Sham Pro provisioning on its own newly assigned Lightning CPU Studio.
 # Rerun this same command after Lightning's mandatory recycle: passed stages are
-# reused, unfinished motion training resumes from its local working checkpoint.
-# This script never reads old ~/sham or ~/sham_factory, never calls ModelScope,
-# and never kills an existing process.
+# reused and unfinished local stages resume from their dedicated checkpoints.
+# Every asset and work directory is scoped to SHAM_PRO_LIGHTNING_HOME; no legacy
+# training workspace, ModelScope download path or running process is reused/stopped.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE="${SHAM_PRO_LIGHTNING_HOME:-$HOME/sham-pro-lightning}"
