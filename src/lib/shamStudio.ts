@@ -148,10 +148,28 @@ export async function shamBasesAsync(): Promise<string[]> {
   return shamBases(stored);
 }
 
-/** Keep ModelScope readiness semantics, but await the exact Pro Lightning secret when that host is configured. */
+/** ModelScope readiness is evaluated against the selected model only; Pro's Lightning token never enables Sham 1. */
+function shamModelScopeEnabled(variant: "v1" | "v2"): boolean {
+  if (variant === "v1") {
+    const base = process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL;
+    return Boolean(shamStudioToken(base));
+  }
+  return Boolean(
+    shamStudioToken(DEFAULT_V2_URL) ||
+    shamStudioToken(DEFAULT_V2_CN_URL) ||
+    (process.env.MODELSCOPE_API_TOKEN || "").trim()
+  );
+}
+
+/** Keep ModelScope readiness semantics, but await the exact Pro Lightning URL/token only for Sham v2. */
 export async function shamStudioEnabledAsync(): Promise<boolean> {
-  const url = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || await getSecret("AI_SHAM_V2_LIGHTNING_URL");
-  if (url && await shamStudioTokenAsync(url)) return true;
+  const variant = shamVariant.getStore();
+  if (variant === "v1") return shamModelScopeEnabled("v1");
+  if (variant === "v2") {
+    const url = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || await getSecret("AI_SHAM_V2_LIGHTNING_URL");
+    if (url && await shamStudioTokenAsync(url)) return true;
+    return shamModelScopeEnabled("v2");
+  }
   return shamStudioEnabled();
 }
 
@@ -332,7 +350,7 @@ async function shamCall(
 
   // Keep the established ModelScope availability gate and headers unchanged.
   // The only awaited secret path is an explicitly selected Lightning endpoint.
-  const modelScopeEnabled = shamStudioEnabled();
+  const modelScopeEnabled = shamModelScopeEnabled(variant);
   let lightningAvailable = false;
   for (const base of bases) {
     if (isLightningShamHost(base) && await shamStudioTokenAsync(base)) {
