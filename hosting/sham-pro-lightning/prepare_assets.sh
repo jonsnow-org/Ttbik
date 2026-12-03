@@ -12,7 +12,7 @@ export SHAM_LOCAL_MODEL_DIR="$ASSETS"
 if ! command -v kaggle >/dev/null 2>&1; then
   python -m pip install --disable-pip-version-check kaggle
 fi
-if [ ! -f "$HOME/.kaggle/kaggle.json" ] && [ -z "${KAGGLE_API_TOKEN:-}" ]; then
+if [ ! -f "$HOME/.kaggle/kaggle.json" ] && [ -z "${KAGGLE_API_TOKEN:-}" ] && { [ -z "${KAGGLE_USERNAME:-}" ] || [ -z "${KAGGLE_KEY:-}" ]; }; then
   echo "Kaggle credentials are missing; configure them privately in this Studio, then rerun." >&2
   exit 2
 fi
