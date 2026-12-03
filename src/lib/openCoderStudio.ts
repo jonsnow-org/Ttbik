@@ -133,15 +133,8 @@ function novaStudioUrls(): string[] {
   return oldNovaStudioUrls();
 }
 async function novaStudioUrlsAsync(): Promise<string[]> {
-  const dedicated = await dedicatedNovaUrlsAsync();
-  if (dedicated.length) return dedicated;
-  const mine = (x: string) => {
-    try { return /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x); }
-    catch { return false; }
-  };
-  const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(mine);
-  const first = coderStudioUrl();
-  return first && mine(first) ? [first, ...extra.filter((x) => x !== first)] : extra.length ? extra : [];
+  // No fallback to legacy OPEN_CODER_STUDIO_URL(S): those values may name retired training Studios.
+  return dedicatedNovaUrlsAsync();
 }
 async function coderStudioUrlsAsync(model: EngineModel = currentEngineModel()): Promise<string[]> {
   return model === "nova2" ? nova2Urls() : novaStudioUrlsAsync();
@@ -156,16 +149,8 @@ export const novaRunsOnNova2 = (): boolean => false;
 /** The 35B execution limits apply only to Nova 2, never to Nova's separate 9B CPU host. */
 export const runsOnBigModel = (model: string = currentEngineModel()): boolean => model === "nova2";
 function oldNovaStudioUrls(): string[] {
-  const dedicated = dedicatedNovaUrls();
-  if (dedicated.length) return dedicated;
-  // Nova has its own Lightning pool. It never borrows Nova 2's chat Studio.
-  const mine = (x: string) => {
-    try { return /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x); }
-    catch { return false; }
-  };
-  const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(mine);
-  const first = coderStudioUrl();
-  return first && mine(first) ? [first, ...extra.filter((x) => x !== first)] : extra.length ? extra : [];
+  // Job indexes remain reserved for Nova, but only its explicit dedicated Lightning pool is addressable.
+  return dedicatedNovaUrls();
 }
 /** Agents use only the selected model's own Lightning Studio pool. */
 export const agentsAllowedFor = (model: EngineModel = currentEngineModel()): boolean =>
