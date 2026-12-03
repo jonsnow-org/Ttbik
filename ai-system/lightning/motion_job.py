@@ -155,8 +155,10 @@ def main() -> int:
     WORK.mkdir(parents=True, exist_ok=True)
     tok, step = load_start()
     local_assets = os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip()
-    picked = select_pretrained_tokenizer("image", search_root=local_assets or None)  # prefer the exact image tokenizer staged with this Sham Pro body
-    image_tok = picked[0] if picked else None
+    picked = select_pretrained_tokenizer("image", search_root=local_assets or None)  # exact image tokenizer staged with this Sham Pro body
+    if picked is None:
+        raise RuntimeError("Sham Pro's own trained image tokenizer is missing; refusing to train video against an unpaired or random codec.")
+    image_tok = picked[0]
     size = int(image_tok.cfg.image_size) if image_tok else 256
     block = tok.flow_block(size, None) if hasattr(tok, "flow_block") else size // tok.cfg.grid
     deadline = time.time() + HOURS * 3600
