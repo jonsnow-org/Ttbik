@@ -27,6 +27,7 @@ Settings (Studio settings -> environment variables; all optional):
 """
 from __future__ import annotations
 
+import hmac
 import collections
 import hashlib
 import json
@@ -283,6 +284,14 @@ def _mmproj_repo() -> str:
 
 
 def _download_mmproj() -> str:
+    # A Lightning Nova host uses its pinned local HF vision file; do not call ModelScope.
+    configured = os.environ.get("CODER_MMPROJ_PATH", "").strip()
+    if configured:
+        p = Path(configured).expanduser()
+        if p.is_file() and p.stat().st_size > 100_000_000:
+            _log("vision file from configured local path", p.name)
+            return str(p)
+        raise RuntimeError(f"CODER_MMPROJ_PATH does not point to a valid mmproj file: {p}")
     have = next(iter((HERE / "_models").rglob(MMPROJ_FILE)), None) if (HERE / "_models").is_dir() else None
     if have and have.stat().st_size > 100_000_000:
         return str(have)
@@ -1201,6 +1210,27 @@ def build_ui():
     return gr.TabbedInterface(tabs, ["chat", "job_result", "cancel", "status", "bench", "warm", "generate_tldm"], title="coder")
 
 
+def _lightning_auth_dependency(request):
+    """Authenticate every Gradio/API request with the dedicated Nova bearer credential."""
+    expected = os.environ.get("CODER_API_TOKEN", "").strip()
+    if not expected:
+        return None
+    authorization = request.headers.get("authorization", "")
+    scheme, sep, supplied = authorization.partition(" ")
+    if not sep or scheme.lower() != "bearer" or not hmac.compare_digest(supplied.strip(), expected):
+        return None
+    return "nova-lightning"
+
+
 if __name__ == "__main__":
+    launch_kwargs = {}
+    if os.environ.get("NOVA_LIGHTNING_REQUIRE_AUTH", "").strip() == "1":
+        if not os.environ.get("CODER_API_TOKEN", "").strip():
+            raise SystemExit("NOVA_LIGHTNING_REQUIRE_AUTH=1 but CODER_API_TOKEN is missing; refusing to expose an unauthenticated API")
+        launch_kwargs["auth_dependency"] = _lightning_auth_dependency
     start_background()
-    build_ui().queue(default_concurrency_limit=8).launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+    build_ui().queue(default_concurrency_limit=8).launch(
+        server_name="0.0.0.0",
+        server_port=int(os.environ.get("PORT", 7860)),
+        **launch_kwargs,
+    )
