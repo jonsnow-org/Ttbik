@@ -48,7 +48,8 @@ export function photoStudioFake(model: string, pics: Buffer[]) {
   const calls: string[] = [];
   const sse = (o: unknown) => new Response(`event: complete\ndata: ${JSON.stringify([o])}\n\n`, { status: 200 });
   const fn = (url: string, init?: { method?: string }): Response | null => {
-    if (!url.startsWith(base)) return null;
+    // An unconfigured photo Studio has an empty base: it must answer nothing at all (`"".startsWith` matches every URL).
+    if (!base || !url.startsWith(base)) return null;
     calls.push(url);
     if (init?.method === "POST") return new Response(JSON.stringify({ event_id: url.endsWith("/status") ? "s1" : "i1" }), { status: 200 });
     if (url.endsWith("/status/s1")) return sse({ phase: "ready", model_repo: profile.modelRepo, checkpoint_sha256: sha });
