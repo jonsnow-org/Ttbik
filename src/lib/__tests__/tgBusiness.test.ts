@@ -164,6 +164,10 @@ describe("Business replies by Sham Pro use Sham Pro's own native chat (generate_
   it("defaultGenerate calls generate_chat on the v2 Studio with native turns and returns its text", async () => {
     const { defaultGenerate, businessShamTurns } = await import("@/lib/tgBusiness");
     process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+    process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const urls: string[] = [];
     const bodies: any[] = [];

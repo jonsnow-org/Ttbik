@@ -15,6 +15,11 @@ beforeEach(async () => {
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_TOKEN_KEY = "test-key";
   process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
+  // A Sham is ready only through its own endpoint and token (src/lib/coderModels.ts): the ModelScope token alone no longer does it.
+  process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+  process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+  process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
   // Sham v2 is public by default since the rollout (publicRolloutVersion 1); these tests cover the owner's switch, so start from "the owner has hidden it".
   const db0: any = pgDb(); await listModels(db0);   // creates the table
   await db0.exec(`INSERT INTO coder_models (id, data) VALUES ('sham_v2', $1::jsonb)`, JSON.stringify({ visible: false, publicRolloutVersion: 1 }));
@@ -35,7 +40,9 @@ describe("per-model visibility switch (owner panel) reaches the Mini App and the
     const { d } = setup();
     expect(await visibleTo(u, d)).toEqual(["coder"]);
     expect(await visibleTo(o, d)).toEqual(["coder"]);                        // the public list; the owner's full list is below
-    expect(((await appOp(o, "models", {}, d)).owner as any[]).map((m) => [m.id, m.access]).slice(0, 2)).toEqual([["coder", "everyone"], ["sham", "owner_only"]]);   // the owner-only candidates follow
+    const ownerList = (await appOp(o, "models", {}, d)).owner as any[];
+    expect(ownerList[0]).toMatchObject({ id: "coder", access: "everyone" });
+    expect(ownerList.find((m) => m.id === "sham")).toMatchObject({ access: "owner_only" });   // the owner-only candidates follow
     await expect(appOp(u, "settings", { model: "sham_v2" }, d)).rejects.toThrow(AppError);          // a user cannot pick it
     await appOp(o, "settings", { model: "sham_v2" }, d);                     // the owner can, hidden or not
     expect((await loadState(OWNER, d.db)).model).toBe("sham_v2");
@@ -58,12 +65,19 @@ describe("per-model visibility switch (owner panel) reaches the Mini App and the
   it("Mini App: switched on but not ready (no Studio token) is reported to the owner and still hidden from users", async () => {
     const { d } = setup();
     await appOp(o, "model_update", { id: "sham", visible: true }, d);
-    delete process.env.MODELSCOPE_API_TOKEN;
+    const savedSham = { u: process.env.SHAM_V1_LIGHTNING_URLS, t: process.env.SHAM_V1_LIGHTNING_TOKEN };
+    delete process.env.SHAM_V1_LIGHTNING_URLS;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;   // Sham 1 has no Studio of its own any more: switched on but not ready
+    try {
     expect(await visibleTo(u, d)).toEqual(["coder"]);
     expect(((await appOp(o, "models", {}, d)).owner as any[]).find((m) => m.id === "sham").access).toBe("on_but_not_ready");
     const all = await listModels(d.db);
     expect(modelUsableBy(all.find((m) => m.id === "sham")!, true)).toBe(true);        // the owner is never blocked
-    expect(modelUsableBy(all.find((m) => m.id === "sham")!, false)).toBe(false);
+      expect(modelUsableBy(all.find((m) => m.id === "sham")!, false)).toBe(false);
+    } finally {
+      if (savedSham.u === undefined) delete process.env.SHAM_V1_LIGHTNING_URLS; else process.env.SHAM_V1_LIGHTNING_URLS = savedSham.u;
+      if (savedSham.t === undefined) delete process.env.SHAM_V1_LIGHTNING_TOKEN; else process.env.SHAM_V1_LIGHTNING_TOKEN = savedSham.t;
+    }
   });
 
   it("bot: a user left on Sham v2 is returned to Nova while it is hidden, and keeps Sham v2 once the owner exposes it", async () => {

@@ -53,7 +53,8 @@ export function photoStudioFake(model: string, pics: Buffer[]) {
     calls.push(url);
     if (init?.method === "POST") return new Response(JSON.stringify({ event_id: url.endsWith("/status") ? "s1" : "i1" }), { status: 200 });
     if (url.endsWith("/status/s1")) return sse({ phase: "ready", model_repo: profile.modelRepo, checkpoint_sha256: sha });
-    if (url.endsWith("/image/i1")) return new Response(`event: complete\ndata: ${JSON.stringify([{ path: `tmp/p${n}.png` }, { result: "image_generated", model_repo: profile.modelRepo, checkpoint_sha256: sha, seconds: 3 }])}\n\n`, { status: 200 });
+    // The generation call is `/gradio_api/call/<api>/<event id>` (`perform` today): key it on the event id, not one api name.
+    if (/\/i1$/.test(url)) return new Response(`event: complete\ndata: ${JSON.stringify([{ path: `tmp/p${n}.png` }, { result: "image_generated", model_repo: profile.modelRepo, checkpoint_sha256: sha, seconds: 3 }])}\n\n`, { status: 200 });
     if (url.includes("/gradio_api/file=")) { const b = pics[Math.min(n++, pics.length - 1)]; return new Response(new Uint8Array(b), { status: 200, headers: { "content-type": "image/png" } }); }
     return new Response("{}", { status: 404 });
   };

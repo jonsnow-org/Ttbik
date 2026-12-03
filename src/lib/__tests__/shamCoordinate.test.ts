@@ -12,6 +12,12 @@ function sse(obj: unknown) {
 
 describe("Sham Pro coordinator client", () => {
   const real = global.fetch;
+  beforeEach(() => {
+    // Sham Pro reaches its own Lightning Studio only when its endpoint and token are set.
+    process.env.SHAM_V2_URL = "https://sham-v2-server.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-tok";
+    process.env.SHAM_V2_OVERFLOW_URL = "off";
+  });
   afterEach(() => { global.fetch = real; delete process.env.MODELSCOPE_API_TOKEN; });
 
   it("refuses outside the Sham Pro variant (no other model's Studio is ever asked)", async () => {

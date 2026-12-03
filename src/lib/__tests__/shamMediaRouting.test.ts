@@ -63,6 +63,10 @@ describe("Sham media routing (the removed generate_media endpoint is never calle
   it("Sham v2 makes image and video with its OWN internal generator (same endpoint as v1), never a donor/photo/video Studio or Nova's", async () => {
     (shamMediaRoute as jest.Mock).mockResolvedValue("sham_v2_internal");
     process.env.NOVA_MEDIA_STUDIO_URL = "https://nova-media.test.lightning.ai";
+  // The selected model's own photorealistic image Studio (src/lib/photoWeightMedia.ts): without its endpoint and token the
+  // picture path is correctly reported as not provisioned.
+  process.env.NOVA_IMAGE_STUDIO_URL = "https://image.test.lightning.ai";
+  process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "image-token";
     delete process.env.SHAM_V2_VIDEO_URL;
     for (const kind of ["image", "video"] as const) {
       const calls = studio({ type: "error", text: "no media in this test" });

@@ -15,6 +15,9 @@ beforeEach(() => {
   process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.lightning.ai";
   process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-test";
   delete process.env.SHAM_V2_CN_FALLBACK;
+  // The overflow joins the pool only after its status proved it serves Sham v2 (shamPool.overflowBase); these tests are about
+  // routing, so the verdict is granted here instead of asking a Studio.
+  _verifyForTests(OVER);
 });
 afterEach(() => {
   delete process.env.SHAM_V2_URL;

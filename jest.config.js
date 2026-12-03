@@ -15,4 +15,8 @@ module.exports = {
     "^.+\\.tsx$": ["ts-jest", { diagnostics: false, isolatedModules: true, tsconfig: { ...tsconfig, jsx: "react-jsx" } }],
   },
   roots: ["<rootDir>/src/lib"],
+  // Several suites run a real PostgreSQL engine compiled to WASM (src/lib/__tests__/pgDb.ts, in a child process) and then poll
+  // the state it returns; under the default 5 s a correct test can time out while the engine answers. No test is skipped by
+  // this: a real failure still fails, it just is not cut off by the clock.
+  testTimeout: 30000,
 };

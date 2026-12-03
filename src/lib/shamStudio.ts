@@ -36,8 +36,11 @@ const isModelscopeShamHost = (base: string): boolean =>
 export function shamHostAllowed(base: string, variant: "v1" | "v2"): boolean {
   const h = shamHost(base);
   if (!h) return false;
-  if (variant === "v1") return (isModelscopeShamHost(base) || isLightningShamHost(base)) && !/nova-inference-server|coder-inference|sham-v2/.test(h);
-  return isLightningShamHost(base) && !/sham-v1/.test(h);
+  // Nova's own Studios are never a Sham route, whatever they are called (`nova-inference-server`, `coder-inference`, or a
+  // Lightning `nova-*` service): a Sham variant only ever answers from its own family.
+  const otherModel = /^nova-|nova-inference-server|coder-inference/.test(h);
+  if (variant === "v1") return (isModelscopeShamHost(base) || isLightningShamHost(base)) && !otherModel && !/sham-v2/.test(h);
+  return isLightningShamHost(base) && !otherModel && !/sham-v1/.test(h);
 }
 
 /** Provider-specific credentials: Sham 1 and Sham Pro never borrow each other's tokens. */

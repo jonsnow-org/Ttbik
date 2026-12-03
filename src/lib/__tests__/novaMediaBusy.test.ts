@@ -99,6 +99,10 @@ describe("Nova media Studio busy / off", () => {
   it("the Studio URL: the variable wins, 'off' disables it, and a runtime WITHOUT the variable uses the known Studio (outside tests)", () => {
     expect(novaMediaUrl()).toBe("https://media.test.lightning.ai");
     process.env.NOVA_MEDIA_STUDIO_URL = "off"; expect(novaMediaUrl()).toBe("");
+  // The selected model's own photorealistic image Studio (src/lib/photoWeightMedia.ts): without its endpoint and token the
+  // picture path is correctly reported as not provisioned.
+  process.env.NOVA_IMAGE_STUDIO_URL = "https://image.test.lightning.ai";
+  process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "image-token";
     delete process.env.NOVA_MEDIA_STUDIO_URL; expect(novaMediaUrl()).toBe("");                 // tests: no accidental network
     const was = process.env.NODE_ENV; (process.env as any).NODE_ENV = "production";
     try { expect(novaMediaUrl()).toBe(DEFAULT_NOVA_MEDIA_URL); } finally { (process.env as any).NODE_ENV = was; }

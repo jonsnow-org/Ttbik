@@ -142,7 +142,7 @@ describe("coder models", () => {
     process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-test";
     const all = await listModels(db);
     expect(all.map((m) => m.id)).toEqual(["coder", "nova2", "sham", "sham_v2", "freei"]);
-    expect(publicModels(all, undefined).map((m) => m.id)).toEqual(["coder"]);
+    expect(publicModels(all, undefined).map((m) => m.id)).toEqual(["coder", "sham_v2"]);   // Sham Pro is in its one public rollout (publicRolloutVersion 1)
     expect(effectiveModel(all, "nova2", false).id).toBe("coder");
     expect(effectiveModel(all, "nova2", true).id).toBe("nova2");
     expect(effectiveModel(all, "sham", false).id).toBe("coder");                    // a user cannot use a hidden one
@@ -157,7 +157,7 @@ describe("coder models", () => {
     delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     await updateModel("sham", { visible: true, price_stars: 150 }, db);
     const on = await listModels(db);
-    expect(publicModels(on, "sham").map((m) => m.id)).toEqual(["coder"]);           // switched on but not ready (no Studio token): still hidden from users
+    expect(publicModels(on, "sham").map((m) => m.id)).toEqual(["coder", "sham_v2"]);           // switched on but not ready (no Studio token): still hidden from users
     process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     const pub = publicModels(on, "sham");
     expect(pub.map((m) => [m.id, m.price_stars, m.selected])).toEqual([["coder", null, false], ["sham", 150, true], ["sham_v2", null, false]]);
