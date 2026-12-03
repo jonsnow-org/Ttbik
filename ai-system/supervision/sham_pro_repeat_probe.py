@@ -1,7 +1,7 @@
 """
 Sham Pro repeat probe (read-only): asks several DIFFERENT questions through the same calls the bot makes and checks the answers are not the same text.
 
-    python sham_pro_repeat_probe.py        (needs MODELSCOPE_TOKEN; no secret is printed)
+    SHAM_V2_URL=... SHAM_V2_LIGHTNING_TOKEN=... python sham_pro_repeat_probe.py (no secret is printed)
 
 Paths: generate_chat (one turn), generate_chat with the conversation so far (what the bot sends), generate_chat_stream with the conversation,
 generate_tldm on one session (the owner's T-LDM path). Prints each answer, the time, and the pairwise similarity; exits 1 when two different questions
@@ -18,12 +18,13 @@ import uuid
 
 import requests
 
-BASE = (os.environ.get("SHAM_V2_URL") or "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net").strip().rstrip("/")
+BASE = (os.environ.get("SHAM_V2_URL") or os.environ.get("AI_SHAM_V2_LIGHTNING_URL") or "").strip().rstrip("/")
 QUESTIONS = ["ما عاصمة فرنسا؟", "اشرح لي التمثيل الضوئي باختصار", "كم يساوي 17 ضرب 3؟", "اكتب بيتاً من الشعر عن البحر", "ما الفرق بين بايثون وجافاسكربت؟"]
 
 
 def _headers() -> dict:
-    return {"Authorization": f"Bearer {os.environ.get('MODELSCOPE_TOKEN', '').strip()}"}
+    token = (os.environ.get("SHAM_V2_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V2_LIGHTNING_TOKEN") or "").strip()
+    return {"Authorization": f"Bearer {token}"}
 
 
 def call(api: str, payload: dict, timeout: float = 240) -> str:
@@ -92,9 +93,12 @@ def ask(path: str, q: str, history: list, session: str) -> str:
 
 
 def main() -> int:
-    if not os.environ.get("MODELSCOPE_TOKEN", "").strip():
-        print("no ModelScope token — no probe")
-        return 0
+    if not BASE or not __import__("re").fullmatch(r"https://[a-z0-9.-]+\\.(?:lightning\\.ai|litng\\.ai)(?::[0-9]+)?", BASE, __import__("re").I):
+        print("SHAM_V2_URL must be the dedicated Lightning Pro Studio URL.", file=sys.stderr)
+        return 2
+    if not (os.environ.get("SHAM_V2_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V2_LIGHTNING_TOKEN") or "").strip():
+        print("SHAM_V2_LIGHTNING_TOKEN is missing; refusing a ModelScope or Sham 1 fallback.", file=sys.stderr)
+        return 2
     try:
         st = requests.get(f"{BASE}/gradio_api/call/v2/status", headers=_headers(), timeout=5)
     except Exception:
