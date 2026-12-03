@@ -63,6 +63,19 @@ export function shamV2DefaultUrl(): string {
 /** Which Sham a call goes to: "v1" = the current Sham Studio, "v2" = the new body's Studio. Set around a call with shamVariant.run("v2", fn) (the engine does it for the sham_v2 model). */
 export const shamVariant = new AsyncLocalStorage<"v1" | "v2">();
 
+/** Synchronous endpoint/token access for the model-owned computer surface. No ModelScope defaults. */
+export function shamEndpointFor(variant: "v1" | "v2"): string {
+  const raw = variant === "v1"
+    ? process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || ""
+    : process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+  return raw.split(",").map(x => x.trim().replace(/\\/+$/, "")).find(x => {
+    try { return /^https:$/.test(new URL(x).protocol) && /\\.lightning\\.ai$|\\.litng\\.ai$/i.test(new URL(x).hostname); } catch { return false; }
+  }) || "";
+}
+export function shamTokenFor(variant: "v1" | "v2", base: string): string {
+  return shamVariant.run(variant, () => shamStudioToken(base));
+}
+
 /** The chat's thinking / accuracy / speed settings for the calls made inside it (set by the bot route around Sham's own handler). */
 export const shamModeCtx = new AsyncLocalStorage<ShamMode>();
 
