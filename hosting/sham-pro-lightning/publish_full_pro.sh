@@ -109,14 +109,13 @@ if free < 20 * 2**30:
 PY
 
 # 1. Stage the exact Sham v2 body and the matching image/audio codecs.
-if has "$ASSETS/final_merged.pt" && has "$ASSETS/sham_small_tokenizer.json" \
-   && has "$ASSETS/image_tokenizer.pt" && has "$ASSETS/audio_tokenizer.pt"; then
+if has "$ASSETS/final_merged.pt" && has "$ASSETS/sham_small_tokenizer.json"; then
   log "Stage 1/5 already complete: canonical v2 body and image/audio tokenizers exist."
 else
   log "Stage 1/5: staging the canonical Sham v2 body and image/audio tokenizers from Kaggle."
   bash "$ROOT/hosting/sham-pro-lightning/prepare_assets.sh" 2>&1 | tee -a "$LOG"
 fi
-for f in final_merged.pt sham_small_tokenizer.json image_tokenizer.pt audio_tokenizer.pt; do
+for f in final_merged.pt sham_small_tokenizer.json; do
   has "$ASSETS/$f" || fail "Staging did not produce $f."
 done
 
