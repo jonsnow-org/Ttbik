@@ -2,7 +2,7 @@ import { DEFAULT_V2_CN_URL, DEFAULT_V2_URL, parseShamReply, parseShamSse, readSh
 
 describe("shamStudio", () => {
   it("refuses inference without an explicit selected variant instead of choosing a default model", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     const real = global.fetch;
     let calls = 0;
     global.fetch = (async () => { calls++; throw new Error("should not be called"); }) as any;
@@ -13,7 +13,7 @@ describe("shamStudio", () => {
       expect(calls).toBe(0);
     } finally {
       global.fetch = real;
-      delete process.env.MODELSCOPE_API_TOKEN;
+      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     }
   });
 
@@ -48,7 +48,7 @@ describe("shamStudio", () => {
   });
 
   it("sends nothing without a token", async () => {
-    delete process.env.MODELSCOPE_API_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     expect(await shamGenerate("مرحبا")).toBeNull();
   });
   it("reads the Studio's JSON reply (text, image, audio, notice)", () => {
@@ -63,7 +63,7 @@ describe("shamStudio", () => {
     expect(parseShamReply("")).toBeNull();
   });
   it("sends nothing without a token (any / media)", async () => {
-    delete process.env.MODELSCOPE_API_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     expect(await shamGenerateAny("ارسم قطة")).toBeNull();
     expect(await shamGenerateMedia("image", "قطة")).toBeNull();
   });
@@ -72,7 +72,7 @@ describe("shamStudio", () => {
     const v = parseShamReply(body({ type: "video", mime: "video/mp4", b64: "CCCC", text: "🎬", route: "video" }));
     expect(v?.type).toBe("video");
     expect(v?.route).toBe("video");
-    delete process.env.MODELSCOPE_API_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     expect(await shamChatAuto("مرحبا")).toBeNull();
   });
 });
@@ -103,7 +103,7 @@ describe("shamStudio streamed chat", () => {
   });
 
   it("streams a v2 chat through generate_chat_stream", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     const stream = sseBody(["أهلاً ", "بك"]);
@@ -118,7 +118,7 @@ describe("shamStudio streamed chat", () => {
       expect(seen).toEqual(["أهلاً ", "بك"]);
     } finally {
       global.fetch = real;
-      delete process.env.MODELSCOPE_API_TOKEN;
+      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
@@ -140,7 +140,7 @@ describe("shamStudio streamed chat", () => {
   });
 
   it("deltas that look like the start or the end of the answer are kept as they are, and the answer is never written twice (live repeat bug)", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     // «17» repeats the start, «ال» repeats the start of «التقاط», «1» after «5»: each broke the old per-delta merge
@@ -156,13 +156,13 @@ describe("shamStudio streamed chat", () => {
       expect(seen.join("")).toBe(pieces.join(""));
     } finally {
       global.fetch = real;
-      delete process.env.MODELSCOPE_API_TOKEN;
+      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
 
   it("a reconnect that replays the answer from the start shows only the new text", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     let gets = 0;
@@ -184,13 +184,13 @@ describe("shamStudio streamed chat", () => {
       expect(seen.join("")).toBe("أهلاً بك");
     } finally {
       global.fetch = real;
-      delete process.env.MODELSCOPE_API_TOKEN;
+      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
 
   it("reconnects to the same Gradio event id after a dropped result stream", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     let gets = 0;
@@ -209,13 +209,13 @@ describe("shamStudio streamed chat", () => {
       expect(gets).toBe(2);
     } finally {
       global.fetch = real;
-      delete process.env.MODELSCOPE_API_TOKEN;
+      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
 
   it("never streams a typed busy reply as text", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     const stream = new ReadableStream<Uint8Array>({
@@ -232,7 +232,7 @@ describe("shamStudio streamed chat", () => {
       expect(seen).toEqual([]);
     } finally {
       global.fetch = real;
-      delete process.env.MODELSCOPE_API_TOKEN;
+      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
@@ -247,7 +247,7 @@ describe("shamStudio think", () => {
     expect(p?.later?.[0].text).toBe("قديم");
   });
   it("a network blip is tried once more; a timeout is not", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     const real = global.fetch;
     let n = 0;
     global.fetch = (async () => { n++; throw Object.assign(new Error("down"), { name: "TypeError" }); }) as any;
@@ -259,10 +259,10 @@ describe("shamStudio think", () => {
     expect((await shamVariant.run("v1", () => shamThink("مرحبا", "1", null, 80, 30000))).failure).toBe("timeout");
     expect(n).toBe(1);
     global.fetch = real;
-    delete process.env.MODELSCOPE_API_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
   });
   it("patient think: busy is asked again, an empty text once more, a good answer is passed on untouched", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     const real = global.fetch;
     const sse = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.stringify(o))}]\n`;
     const run = async (replies: object[]) => {
@@ -285,10 +285,10 @@ describe("shamStudio think", () => {
     x = await run([{ type: "text", text: "مرحبا بك" }]);
     expect(x.sub).toBe(1);
     global.fetch = real;
-    delete process.env.MODELSCOPE_API_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
   });
   it("is off without a token and says why", async () => {
-    delete process.env.MODELSCOPE_API_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     const o = await shamThink("مرحبا", "1");
     expect(shamThinkUnavailable({ reply: null, failure: "http" })).toBe(true);
     expect(shamThinkUnavailable({ reply: null, failure: "timeout" })).toBe(false);
@@ -327,34 +327,34 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     return { ok: true, text: async () => body(answers[ev] || { type: "text", text: "?" }) } as any;
   }) as any;
   it("never routes Sham v1 to Nova's inference Studio even if a stale env value remains", () => {
-    process.env.SHAM_MODELSCOPE_URL = "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net";
-    expect(shamVariant.run("v1", () => shamBases())).toEqual(["https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net"]);
-    delete process.env.SHAM_MODELSCOPE_URL;
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net";
+    expect(shamVariant.run("v1", () => shamBases())).toEqual([]);
+    delete process.env.SHAM_V1_LIGHTNING_URLS;
   });
-  it("the new body uses SHAM_V2_URL (default: its own Studio), the old one SHAM_MODELSCOPE_URL", () => {
-    process.env.SHAM_MODELSCOPE_URL = "https://old.example"; delete process.env.SHAM_V2_URL;
-    expect(shamVariant.run("v1", () => shamBases())).toEqual(["https://old.example"]);
-    expect(shamVariant.run("v2", () => shamBases())[0]).toMatch(/sham-v2-server/);
-    process.env.SHAM_V2_URL = "https://v2a.example, https://v2b.example/";
+  it("Sham 1 and Sham Pro use only their explicitly assigned Lightning Studio pools", () => {
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://old.lightning.ai"; delete process.env.SHAM_V2_URL;
+    expect(shamVariant.run("v1", () => shamBases())).toEqual(["https://old.lightning.ai"]);
+    expect(shamVariant.run("v2", () => shamBases())).toEqual([]);
+    process.env.SHAM_V2_URL = "https://v2a.lightning.ai, https://v2b.lightning.ai/";
     process.env.SHAM_V2_OVERFLOW_URL = "off";                       // (the overflow Studio of Sham v2 has its own tests: shamPool.test.ts)
-    expect(shamVariant.run("v2", () => shamBases()).sort()).toEqual(["https://v2a.example", "https://v2b.example"]);
-    delete process.env.SHAM_MODELSCOPE_URL; delete process.env.SHAM_V2_URL; delete process.env.SHAM_V2_OVERFLOW_URL;
+    expect(shamVariant.run("v2", () => shamBases()).sort()).toEqual(["https://v2a.lightning.ai", "https://v2b.lightning.ai"]);
+    delete process.env.SHAM_V1_LIGHTNING_URLS; delete process.env.SHAM_V2_URL; delete process.env.SHAM_V2_OVERFLOW_URL;
   });
-  it("Sham Pro is served on the international Studio; a missing token is not a silent switch to cn", () => {
+  it("Sham Pro has no ModelScope fallback and requires its dedicated Lightning URL and token", () => {
     delete process.env.SHAM_V2_URL;
     delete process.env.SHAM_V2_CN_FALLBACK;
     delete process.env.SHAM_V2_STUDIO_TOKEN;
     delete process.env.MODELSCOPE_AI_TOKEN;
     const prevNova = process.env.NOVA2_STUDIO_TOKEN;
-    process.env.MODELSCOPE_API_TOKEN = "cn-token";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "cn-token";
     process.env.NOVA2_STUDIO_TOKEN = "nova-must-not-be-used";
     expect(shamStudioToken(DEFAULT_V2_URL)).toBe("");
     expect(shamV2DefaultUrl()).toBe(DEFAULT_V2_URL);
-    expect(shamVariant.run("v2", () => shamBases())).toEqual([DEFAULT_V2_URL]);
+    expect(shamVariant.run("v2", () => shamBases())).toEqual([]);
     expect(shamV2CnFallbackOn()).toBe(false);
     process.env.SHAM_V2_CN_FALLBACK = "1";
     expect(shamV2CnFallbackOn()).toBe(true);
-    expect(shamVariant.run("v2", () => shamBases())).toEqual([DEFAULT_V2_URL, DEFAULT_V2_CN_URL]);
+    expect(shamVariant.run("v2", () => shamBases())).toEqual([]);
     delete process.env.SHAM_V2_CN_FALLBACK;
     process.env.SHAM_V2_STUDIO_TOKEN = "sham-ai-token";
     expect(shamStudioToken(DEFAULT_V2_URL)).toBe("sham-ai-token");
@@ -364,23 +364,23 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     if (prevNova === undefined) delete process.env.NOVA2_STUDIO_TOKEN; else process.env.NOVA2_STUDIO_TOKEN = prevNova;
   });
   it("a busy Studio hands the call to the next one at once", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t"; process.env.SHAM_MODELSCOPE_URL = "https://a.example,https://b.example";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t"; process.env.SHAM_V1_LIGHTNING_URLS = "https://a.lightning.ai,https://b.lightning.ai";
     const real = global.fetch; const seen: string[] = [];
     global.fetch = mock({ "a.example": { type: "busy" }, "b.example": { type: "text", text: "من الثاني" } }, seen);
     for (let i = 0; i < 2; i++) {                                  // the start rotates, so one of the two calls starts at the busy Studio and must hop
       const o = await shamVariant.run("v1", () => shamThink("سؤال", "u1", null, 40, 20000));
       expect(o.reply).toEqual({ type: "text", text: "من الثاني" });
     }
-    expect(new Set(seen)).toEqual(new Set(["https://a.example", "https://b.example"]));
-    global.fetch = real; delete process.env.MODELSCOPE_API_TOKEN; delete process.env.SHAM_MODELSCOPE_URL;
+    expect(new Set(seen)).toEqual(new Set(["https://a.lightning.ai", "https://b.lightning.ai"]));
+    global.fetch = real; delete process.env.SHAM_V1_LIGHTNING_TOKEN; delete process.env.SHAM_V1_LIGHTNING_URLS;
   });
   it("a job is looked up on every Studio until the one that has it answers", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t"; process.env.SHAM_MODELSCOPE_URL = "https://a.example,https://b.example";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t"; process.env.SHAM_V1_LIGHTNING_URLS = "https://a.lightning.ai,https://b.lightning.ai";
     const real = global.fetch; const seen: string[] = [];
     global.fetch = mock({ "a.example": { type: "gone" }, "b.example": { type: "text", text: "جاهز" } }, seen);
     const o = await shamVariant.run("v1", () => shamJobResult("j1"));
     expect(o.reply?.text).toBe("جاهز");
-    global.fetch = real; delete process.env.MODELSCOPE_API_TOKEN; delete process.env.SHAM_MODELSCOPE_URL;
+    global.fetch = real; delete process.env.SHAM_V1_LIGHTNING_TOKEN; delete process.env.SHAM_V1_LIGHTNING_URLS;
   });
 });
 
@@ -393,7 +393,7 @@ describe("one end-to-end time limit per call", () => {
     return new Promise<Response>((_, rej) => init?.signal?.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "TimeoutError" }))));
   }) as typeof fetch;
   it("a slow submit leaves only the remaining time for the result (not a second full limit)", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     let n = 0;
     global.fetch = (async (u: any, init?: any) => {
       n++;
@@ -405,8 +405,8 @@ describe("one end-to-end time limit per call", () => {
     expect(Date.now() - t0).toBeLessThan(1700);                 // 1200 limit in total, not 700 + 1200
   });
   it("several Studios in the pool share one limit: the second is not started with a fresh full limit", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
-    process.env.SHAM_MODELSCOPE_URL = "https://a.test,https://b.test";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://a.lightning.ai,https://b.lightning.ai";
     const calls: string[] = [];
     global.fetch = hang(calls);
     const t0 = Date.now();
@@ -415,12 +415,12 @@ describe("one end-to-end time limit per call", () => {
     expect(calls.length).toBe(1);                               // the first one used all of it: no second attempt
   });
   it("a Studio that refuses at once still hands the call to the next one with the time that is left", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
-    process.env.SHAM_MODELSCOPE_URL = "https://a.test,https://b.test";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://a.lightning.ai,https://b.lightning.ai";
     const hits: string[] = [];
     global.fetch = (async (u: any) => {
       const url = String(u); hits.push(url);
-      if (url.startsWith("https://a.test") || (hits.length > 0 && hits[0].startsWith("https://a.test") && false)) return new Response("no", { status: 500 });
+      if (url.startsWith("https://a.lightning.ai") || (hits.length > 0 && hits[0].startsWith("https://a.lightning.ai") && false)) return new Response("no", { status: 500 });
       if (url.includes("/call/v2/")) return Response.json({ event_id: "e" });
       return new Response('event: complete\ndata: [' + JSON.stringify(JSON.stringify({ type: "text", text: "from b" })) + ']\n');
     }) as typeof fetch;
@@ -433,19 +433,19 @@ describe("one end-to-end time limit per call", () => {
 
 describe("Sham Pro Lightning endpoint isolation", () => {
   it("uses the dedicated Sham Pro bearer token and URL without borrowing ModelScope or Nova credentials", () => {
-    const keys = ["SHAM_V2_URL", "SHAM_V2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "MODELSCOPE_AI_TOKEN", "NOVA2_STUDIO_TOKEN", "AI_SHAM_V2_LIGHTNING_TOKEN"];
+    const keys = ["SHAM_V2_URL", "SHAM_V2_LIGHTNING_TOKEN", "SHAM_V1_LIGHTNING_TOKEN", "MODELSCOPE_AI_TOKEN", "NOVA2_STUDIO_TOKEN", "AI_SHAM_V2_LIGHTNING_TOKEN"];
     const saved = keys.map((k) => process.env[k]);
     const base = "https://7861-dep-sham.cloudspaces.litng.ai";
     try {
       process.env.SHAM_V2_URL = base;
       process.env.SHAM_V2_LIGHTNING_TOKEN = "sham-pro-lightning-only";
-      process.env.MODELSCOPE_API_TOKEN = "old-cn-token";
+      process.env.SHAM_V1_LIGHTNING_TOKEN = "old-cn-token";
       process.env.MODELSCOPE_AI_TOKEN = "old-international-token";
       process.env.NOVA2_STUDIO_TOKEN = "nova-token";
       delete process.env.AI_SHAM_V2_LIGHTNING_TOKEN;
 
       expect(shamStudioToken(base)).toBe("sham-pro-lightning-only");
-      expect(shamStudioToken(DEFAULT_V2_URL)).toBe("old-international-token");
+      expect(shamStudioToken(DEFAULT_V2_URL)).toBe("");
       expect(shamVariant.run("v2", () => shamBases())).toEqual([base]);
       expect(shamStudioEnabled()).toBe(true);
     } finally {
