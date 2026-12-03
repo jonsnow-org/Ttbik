@@ -27,7 +27,27 @@ def say(message: str) -> None:
 
 
 def find_existing_studio(Studio):
-    """Resolve the exact existing Studio from the organization-owned teamspace; never create a new one."""
+    """Resolve the exact existing Studio; never create or substitute another resource."""
+    current_space_id = (os.environ.get("LIGHTNING_CLOUD_SPACE_ID") or "").strip()
+    current_project_id = (os.environ.get("LIGHTNING_CLOUD_PROJECT_ID") or "").strip()
+    if current_space_id and current_project_id:
+        # Inside a Lightning Studio, the SDK already has the account session and context.
+        # Pass create_ok=False so a missing context can never create a new Studio.
+        from lightning_sdk import Teamspace
+
+        org = os.environ.get("LIGHTNING_ORG", "jonsnowx1r-lab-org").strip()
+        teamspace = Teamspace(name=TEAMSPACE_NAME, org=org)
+        studio = Studio(name=None, teamspace=teamspace, create_ok=False)
+        if str(studio.id) != current_space_id:
+            raise RuntimeError("The current Lightning context resolved to a different Studio ID; refusing deployment.")
+        if studio.name != STUDIO_NAME:
+            raise RuntimeError(f"Current Lightning Studio is '{studio.name}', not the required existing Studio '{STUDIO_NAME}'.")
+        actual_teamspace = getattr(getattr(studio, "teamspace", None), "name", "")
+        if actual_teamspace and actual_teamspace != TEAMSPACE_NAME:
+            raise RuntimeError(f"Current Lightning Studio belongs to teamspace '{actual_teamspace}', not '{TEAMSPACE_NAME}'.")
+        return studio
+
+    # GitHub Actions / external machines must resolve the exact org-owned teamspace.
     from lightning_sdk import Teamspace
     from lightning_sdk.api.teamspace_api import TeamspaceApi
 
@@ -46,8 +66,8 @@ def find_existing_studio(Studio):
             if getattr(organization, "id", None) == getattr(project, "owner_id", None):
                 org_name = organization.name
                 break
-        teamspace = Teamspace(name=f"{org_name}/{membership.name}") if org_name else Teamspace(name=membership.name)
-        return Studio(name=STUDIO_NAME, teamspace=teamspace)
+        teamspace = Teamspace(name=membership.name, org=org_name) if org_name else Teamspace(name=membership.name)
+        return Studio(name=STUDIO_NAME, teamspace=teamspace, create_ok=False)
     raise RuntimeError(f"Existing Lightning Studio '{STUDIO_NAME}' was not found in teamspace '{TEAMSPACE_NAME}'. No Studio was created.")
 
 
@@ -109,7 +129,30 @@ echo "repo_ready"
 
 def check_other_processes(studio) -> None:
     """Never share the CPU Studio while a protected Sham training/media job is active."""
-    result = str(studio.run(f"python3 {REMOTE_ROOT}/hosting/lightning-nova/process_guard.py")).strip()
+    command = r'''python3 - <<'PY'
+import glob, os
+blocked = ("media_factory.py", "tokenizer_job.py", "sham_live.py", "sham_live.run",
+           "sham_v2_train.py", "train_sham_gpu.sh", "modelscope-sham", "sham-trainer")
+found = []
+own_pid = os.getpid()
+for entry in glob.glob("/proc/[0-9]*/cmdline"):
+    try:
+        pid = int(entry.split("/")[2])
+        if pid == own_pid:
+            continue
+        raw = open(entry, "rb").read().replace(b"\\0", b" ").decode("utf-8", "ignore").lower()
+        marker = next((item for item in blocked if item in raw), None)
+        if marker:
+            found.append((pid, marker))
+    except (OSError, ValueError, IndexError):
+        continue
+if found:
+    for pid, marker in found:
+        print(f"protected active process: pid={pid} kind={marker}", flush=True)
+    raise SystemExit(42)
+print("no protected Sham training/media process is active", flush=True)
+PY'''
+    result = str(studio.run(command)).strip()
     say(result)
     if "protected active process" in result:
         raise RuntimeError("A previous Sham training/media process is active in this Studio. It was left untouched; Nova was not started here.")
@@ -156,17 +199,20 @@ def main() -> int:
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
 
-    # External SDK / GitHub Actions authentication uses the Programmatic Login
-    # pair from Lightning Global Settings -> Keys. The browser/CLI session token
-    # is not a substitute for this pair in a clean CI runner.
-    os.environ.pop("LIGHTNING_AUTH_TOKEN", None)
-    if not api_key or not user_id:
-        say("Lightning programmatic credentials are incomplete: set LIGHTNING_API_KEY and LIGHTNING_USER_ID from Global Settings → Keys.")
-        return 2
-    # Prevent a different stale bearer token from shadowing the Programmatic
-    # Login credential supplied for this CI run.
-    os.environ.pop("LIGHTNING_AUTH_TOKEN", None)
-    say("Lightning authentication mode: Global Settings Programmatic Login")
+    inside_studio = bool(
+        (os.environ.get("LIGHTNING_CLOUD_SPACE_ID") or "").strip()
+        and (os.environ.get("LIGHTNING_CLOUD_PROJECT_ID") or "").strip()
+    )
+    if inside_studio:
+        # Lightning injects the authenticated SDK context inside the Studio.
+        # Do not remove its session token or require external CI credentials.
+        say("Lightning authentication mode: existing authenticated Studio session")
+    else:
+        # External CI requires the current Programmatic Login pair from Global Settings -> Keys.
+        if not api_key or not user_id:
+            say("Lightning external CI credentials are incomplete: set LIGHTNING_API_KEY and LIGHTNING_USER_ID from Global Settings → Keys.")
+            return 2
+        say("Lightning authentication mode: external Programmatic Login pair")
 
     try:
         from lightning_sdk import Machine, Studio
