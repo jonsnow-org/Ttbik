@@ -7,6 +7,8 @@ BASE="${SHAM_PRO_LIGHTNING_HOME:-$HOME/sham-pro-lightning}"
 ASSETS="$BASE/assets"
 HEAD_SOURCE="${SHAM_TLDM_CKPT:-$ASSETS/sham2_heads.pt}"
 HEAD_TARGET="$ASSETS/sham2_heads.pt"
+MOTION_SOURCE="${SHAM_MOTION_TOKENIZER_PATH:-$ASSETS/motion_tokenizer.pt}"
+ROWS_SOURCE="${SHAM_MOTION_ROWS_PATH:-$ASSETS/motion_rows.pt}"
 PORT=7861
 
 fail() { printf '[sham-pro-lightning] BLOCKED: %s\n' "$*" >&2; exit 42; }
@@ -19,6 +21,8 @@ mkdir -p "$ASSETS"
 # Identity LoRA + T-LDM heads are inseparable from full Sham Pro. Do not download
 # the 7 GiB body until the exact Pro head exists. Never substitute Sham 1.
 [[ -s "$HEAD_SOURCE" ]] || fail "Required Pro head sham2_heads.pt is unavailable. Repository source: novaai2026/sham2-tldm-head (mirror Jonjithup/sham2-tldm-head). The current public Kaggle/Hugging Face audit found no copy, and ModelScope access is blocked. No old head or Sham 1 fallback will be used."
+[[ -s "$MOTION_SOURCE" ]] || fail "Required native-video motion_tokenizer.pt is unavailable. Its documented source is novaai2026/sham-v2; the archival Kaggle motion-tokenizer dataset is not a valid substitute."
+[[ -s "$ROWS_SOURCE" ]] || fail "Required trained motion_rows.pt is unavailable. It must be fingerprinted for this exact Sham v2 body and motion tokenizer; untrained motion is not accepted as full Pro."
 
 if [[ -z "${KAGGLE_API_TOKEN:-}" && ! -s "$HOME/.kaggle/kaggle.json" ]]; then
   fail "Kaggle credentials are not configured in this Studio. This script will not request or print a token."
@@ -55,10 +59,10 @@ if free < 10 * 1024**3:
     raise SystemExit("At least 10 GiB disk space is required.")
 PY
 
-if [[ "$HEAD_SOURCE" != "$HEAD_TARGET" ]]; then
-  cp "$HEAD_SOURCE" "$HEAD_TARGET"
-fi
-chmod 600 "$HEAD_TARGET"
+if [[ "$HEAD_SOURCE" != "$HEAD_TARGET" ]]; then cp "$HEAD_SOURCE" "$HEAD_TARGET"; fi
+if [[ "$MOTION_SOURCE" != "$ASSETS/motion_tokenizer.pt" ]]; then cp "$MOTION_SOURCE" "$ASSETS/motion_tokenizer.pt"; fi
+if [[ "$ROWS_SOURCE" != "$ASSETS/motion_rows.pt" ]]; then cp "$ROWS_SOURCE" "$ASSETS/motion_rows.pt"; fi
+chmod 600 "$HEAD_TARGET" "$ASSETS/motion_tokenizer.pt" "$ASSETS/motion_rows.pt"
 
 if ! command -v kaggle >/dev/null 2>&1; then
   python3 -m pip install --disable-pip-version-check --no-warn-script-location "kaggle==2.2.5"
@@ -115,7 +119,7 @@ fi
 python3 - "$ASSETS" <<'PY'
 import hashlib, json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
-names = ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt", "sham2_heads.pt")
+names = ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt", "sham2_heads.pt", "motion_tokenizer.pt", "motion_rows.pt")
 files = {}
 for name in names:
     p = root / name
@@ -132,6 +136,7 @@ print("All five canonical Sham Pro assets verified by size and SHA-256.")
 PY
 
 export SHAM_TLDM_CKPT="$HEAD_TARGET"
+export SHAM_MOTION_TOKENIZER_PATH="$ASSETS/motion_tokenizer.pt"
 export SHAM_LOCAL_MODEL_DIR="$ASSETS"
 export SHAM_TLDM_LOCAL_ONLY=1
 export SHAM_TLDM=1
