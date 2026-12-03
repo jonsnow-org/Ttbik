@@ -241,7 +241,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         await handleMedicalBotUpdate(bot, botRow, body);
       } else if (botRow.template === "NOVA_BOT") {
         // Two sections: Nova (the coder engine, src/lib/coderSections.ts, the default) and Sham (old / v2). WHICH one answers is decided by the chat's own model inside
-        // handleCoderSections (it returns false for a Sham chat, or when OPEN_CODER_STUDIO_URL is unset). The legacy-backend flag (novaPause.ts) plays no part here (B-09).
+        // handleCoderSections (it returns false for a Sham chat, or when Nova has no dedicated NEW Lightning URL in NOVA_STUDIO_URLS / AI_NOVA_LIGHTNING_URLS). Retired OPEN_CODER and ModelScope addresses are not fallback routes.
         const routeChatId = body.message?.chat?.id ?? body.callback_query?.message?.chat?.id;
         let selectedShamModel: "sham" | "sham_v2" | undefined;
         const coderHandled = await handleCoderSections(bot, botRow, body, undefined, (model) => { selectedShamModel = model; }).catch(async (e) => {
