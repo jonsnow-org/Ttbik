@@ -77,8 +77,8 @@ const ROLE = {
 };
 
 export async function mediaEngineStatus(db?: Db, f: typeof fetch = fetch): Promise<{ models: ModelMedia[]; photoWeights: Awaited<ReturnType<typeof photoWeightStatus>>; checkedAt: string }> {
-  const novaToken = novaUrl ? novaMediaToken(novaUrl) : "";
   const novaUrl = novaMediaUrl();
+  const novaToken = novaUrl ? novaMediaToken(novaUrl) : "";
   const v2 = shamEndpointFor("v2"), v1 = shamEndpointFor("v1");
   const over = overflowConfigured();
   const [pNova, pV2, pV1, photoWeights] = await Promise.all([
