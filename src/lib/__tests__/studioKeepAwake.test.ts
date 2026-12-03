@@ -16,12 +16,13 @@ describe("studioKeepAwake", () => {
       NOVA_STUDIO_URLS: "https://nova-cpu.lightning.ai,https://nova-cpu-2.lightning.ai",
       NOVA_MEDIA_STUDIO_URL: "https://nova-media.lightning.ai",
       SHAM_V2_URL: "https://sham-pro.lightning.ai",
-      OPEN_CODER_STUDIO_URL: "https://nova-cpu.lightning.ai",
+      OPEN_CODER_STUDIO_URL: "https://retired-lightning-training.lightning.ai",
       SHAM_MODELSCOPE_URL: "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net",
     });
     const names = services.map((service) => service.name);
     expect(names).toEqual(["nova-cpu", "nova-cpu-2", "nova-media", "sham-pro"]);
     expect(new Set(names).size).toBe(names.length);
+    expect(names).not.toContain("retired-lightning-training");
   });
 
   it("pings running Lightning endpoints with their own bearer token and never calls ModelScope control-plane APIs", async () => {
