@@ -15,19 +15,25 @@ sys.path.insert(0, str(ROOT / "ai-system" / "lightning"))
 
 from lightning_access import patch_whoami, why  # noqa: E402
 
-# Nova must use a distinct existing Studio. The known existing Studio below is reserved for Sham Pro.
+# Both model studios must be explicitly assigned after the owner creates the new workspaces.
+# The previous Lightning spaces belong to retired training lines and are never deployment targets.
 STUDIO_NAME = os.environ.get("NOVA_LIGHTNING_STUDIO", "").strip()
-SHAM_PRO_STUDIO_NAME = os.environ.get("SHAM_PRO_LIGHTNING_STUDIO", "fantastic-bronze-a104f").strip()
+SHAM_PRO_STUDIO_NAME = os.environ.get("SHAM_PRO_LIGHTNING_STUDIO", "").strip()
 TEAMSPACE_NAME = os.environ.get("NOVA_LIGHTNING_TEAMSPACE", "document-intelligence-upgrade-project").strip()
+LEGACY_STUDIO_NAMES = frozenset({"fantastic-bronze-a104f", "nova-small-training"})
 
 
 def validate_studio_isolation() -> None:
     if not STUDIO_NAME:
-        raise RuntimeError("NOVA_LIGHTNING_STUDIO is not configured. Set it to a separate, already-existing Nova Studio; no Studio will be created.")
+        raise RuntimeError("NOVA_LIGHTNING_STUDIO is not configured. Set it to a newly created Nova-only Studio; no Studio will be created.")
+    if not SHAM_PRO_STUDIO_NAME:
+        raise RuntimeError("SHAM_PRO_LIGHTNING_STUDIO is not configured. Set it to a newly created Sham Pro-only Studio; no old Studio is assumed.")
+    if STUDIO_NAME in LEGACY_STUDIO_NAMES or SHAM_PRO_STUDIO_NAME in LEGACY_STUDIO_NAMES:
+        raise RuntimeError("A retired Lightning training Studio was selected. Old Sham 1 training spaces are not valid deployment targets.")
     if STUDIO_NAME == SHAM_PRO_STUDIO_NAME:
         raise RuntimeError(
             f"Nova and Sham Pro cannot share Lightning Studio '{STUDIO_NAME}'. "
-            "Choose a separate existing CPU Studio for Nova; the Sham Pro process and files will not be touched."
+            "Choose two separate, already-existing CPU Studios; neither model will overwrite the other."
         )
 PORT = 7860
 REMOTE_ROOT = "$HOME/nova-lightning/Ttbik"
@@ -213,7 +219,10 @@ def main() -> int:
         say(f"Lightning Studio isolation gate: {exc}")
         return 2
 
-    token = (os.environ.get("NOVA_LIGHTNING_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
+    token = (os.environ.get("NOVA_LIGHTNING_API_TOKEN") or "").strip()
+    if not token:
+        say("NOVA_LIGHTNING_API_TOKEN is missing; ModelScope credentials are not accepted as Nova's application token.")
+        return 2
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
 
