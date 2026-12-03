@@ -38,6 +38,7 @@ jobs:
         env:
           LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
+          LIGHTNING_AUTH_TOKEN: ${{ secrets.LIGHTNING_AUTH_TOKEN }}
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
           NOVA_LIGHTNING_STUDIO: ${{ vars.NOVA_LIGHTNING_STUDIO }}
           SHAM_PRO_LIGHTNING_STUDIO: ${{ vars.SHAM_PRO_LIGHTNING_STUDIO }}

@@ -190,13 +190,14 @@ def inventory_studios_readonly(teamspace_name: str) -> None:
 def main() -> int:
     user_id = (os.environ.get("LIGHTNING_USER_ID") or "").strip()
     api_key = (os.environ.get("LIGHTNING_API_KEY") or "").strip()
+    auth_token = (os.environ.get("LIGHTNING_AUTH_TOKEN") or "").strip()
     ms_token = (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
     nova_name = (os.environ.get("NOVA_LIGHTNING_STUDIO") or "").strip()
     sham_name = (os.environ.get("SHAM_PRO_LIGHTNING_STUDIO") or "").strip()
     teamspace_name = (os.environ.get("SHAM_PRO_LIGHTNING_TEAMSPACE") or os.environ.get("NOVA_LIGHTNING_TEAMSPACE") or "document-intelligence-upgrade-project").strip()
     sha = (os.environ.get("GITHUB_SHA") or "").strip()
-    if not (user_id and api_key):
-        say("BLOCKED: LIGHTNING_USER_ID and LIGHTNING_API_KEY are required as private GitHub secrets.")
+    if not (user_id and (api_key or auth_token)):
+        say("BLOCKED: LIGHTNING_USER_ID and either LIGHTNING_AUTH_TOKEN or LIGHTNING_API_KEY are required as private GitHub secrets.")
         return 2
     if len(sha) != 40 or any(ch not in "0123456789abcdef" for ch in sha.lower()):
         say("BLOCKED: GITHUB_SHA is not a full commit SHA.")
