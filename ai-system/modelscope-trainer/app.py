@@ -500,6 +500,15 @@ def publish_artifact(folder: Path, name: str, message: str) -> str:
             source = target / filename
             if source.is_file():
                 shutil.copy2(source, assets / filename)
+        if lightning_local_only():
+            media_report_path = assets / "media_stage_report.json"
+            if not media_report_path.is_file():
+                raise RuntimeError("Sham Pro T-LDM head cannot be staged without the gated media-stage body report.")
+            media_report = json.loads(media_report_path.read_text(encoding="utf-8"))
+            body_sha = str(media_report.get("body_sha256") or "").strip()
+            if not body_sha:
+                raise RuntimeError("Sham Pro media-stage report does not contain the body SHA-256.")
+            (assets / "sham2_heads_body_sha256.txt").write_text(body_sha + "\\n", encoding="utf-8")
     return str(target)
 
 
@@ -652,12 +661,28 @@ def sham2_check_sizes(repo: str, dest: Path, files=None) -> None:
 
 
 def sham2_run_key() -> str:
-    """Hash of what decides a Sham 2 run's result: a finished run is redone only when one of these files changes."""
+    """Hash the trainer recipe AND the exact Sham Pro body; a changed media-stage body invalidates a cached T-LDM head."""
     import hashlib
     root, h = tldm_root(), hashlib.sha256()
     for rel in ("data/identity.py", "data/retention.py", "data/trajectories.py", "configs/sham2.yaml", "training/train_sham2.py", "data/rewordings.py", "data/augment.py", "data/real_requests.py", "data/snapshots/ultradata_loop_train.jsonl.gz"):
         p = root / rel
         h.update(rel.encode() + (p.read_bytes() if p.exists() else b"-"))
+    if lightning_local_only():
+        assets = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", str(Path.home() / "sham-pro-lightning" / "assets"))).expanduser()
+        body = assets / "final_merged.pt"
+        report_path = assets / "media_stage_report.json"
+        if not body.is_file() or not report_path.is_file():
+            raise RuntimeError("Sham Pro local T-LDM training requires a staged v2 body and gated media_stage_report.json.")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        h_body = hashlib.sha256()
+        with body.open("rb") as fh:
+            for block in iter(lambda: fh.read(8 * 1024 * 1024), b""):
+                h_body.update(block)
+        actual_sha = h_body.hexdigest()
+        expected_sha = str(report.get("body_sha256") or "")
+        if not expected_sha or actual_sha != expected_sha:
+            raise RuntimeError("Sham Pro body SHA-256 differs from its gated media-stage report; refusing stale T-LDM head reuse.")
+        h.update(b"sham-pro-local-body:" + actual_sha.encode())
     return h.hexdigest()[:16]
 
 
