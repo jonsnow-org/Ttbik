@@ -146,7 +146,8 @@ fi
 if [[ "$MOTION_OK" == "1" ]]; then
   log "Stage 3/5 already complete: the local motion codec beats the slideshow baseline."
 else
-  log "Stage 3/5: training/resuming the native motion tokenizer on real video clips."
+  log "Stage 3/5: installing real-video CPU dependencies, then training/resuming the native motion tokenizer."
+  python -m pip install --disable-pip-version-check --no-warn-script-location datasets av imageio imageio-ffmpeg
   SHAM_MOTION_HOURS="${SHAM_MOTION_HOURS:-3}" \
     python -u "$ROOT/ai-system/lightning/motion_job.py" 2>&1 | tee -a "$LOG"
 fi
