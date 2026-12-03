@@ -44,6 +44,29 @@ export function studiosToKeepAwake(env: Record<string, string | undefined> = pro
   return [...seen.values()];
 }
 
+const ENDPOINT_SECRETS: Record<string, string> = {
+  NOVA_STUDIO_URLS: "AI_NOVA_LIGHTNING_URLS",
+  OPEN_CODER_STUDIO_URL: "AI_NOVA_LIGHTNING_URLS",
+  OPEN_CODER_STUDIO_URLS: "AI_NOVA_LIGHTNING_URLS",
+  NOVA2_STUDIO_URLS: "AI_NOVA2_URLS",
+  NOVA_IMAGE_STUDIO_URL: "AI_NOVA_IMAGE_LIGHTNING_URL",
+  NOVA_MEDIA_STUDIO_URL: "AI_NOVA_MEDIA_LIGHTNING_URL",
+  NOVA2_MEDIA_STUDIO_URL: "AI_NOVA2_MEDIA_LIGHTNING_URL",
+  NOVA_COMPUTER_STUDIO_URL: "AI_NOVA_COMPUTER_LIGHTNING_URL",
+  COMPUTER_STUDIO_URL: "AI_NOVA_COMPUTER_LIGHTNING_URL",
+  NOVA2_COMPUTER_STUDIO_URL: "AI_NOVA2_COMPUTER_LIGHTNING_URL",
+  SHAM_V2_URL: "AI_SHAM_V2_LIGHTNING_URL",
+  SHAM_V1_LIGHTNING_URLS: "AI_SHAM_V1_LIGHTNING_URLS",
+};
+
+async function studiosToKeepAwakeAsync(env: Record<string, string | undefined>): Promise<LightningService[]> {
+  const resolved = { ...env };
+  for (const [key, secret] of Object.entries(ENDPOINT_SECRETS)) {
+    if (!String(resolved[key] || "").trim()) resolved[key] = await getSecret(secret);
+  }
+  return studiosToKeepAwake(resolved);
+}
+
 function same(env: Record<string, string | undefined>, url: string, key: string): boolean {
   return String(env[key] || "").split(",").some((x) => x.trim().replace(/\/+$/, "") === url);
 }
@@ -79,7 +102,7 @@ async function ping(url: string, token: string, fetchFn: typeof fetch): Promise<
 export async function keepAwakeOnce(fetchFn: typeof fetch = fetch, env: Record<string, string | undefined> = process.env): Promise<Record<string, string>> {
   if ((env.STUDIO_KEEP_AWAKE || "").trim() === "0") return {};
   const out: Record<string, string> = {};
-  for (const service of studiosToKeepAwake(env)) {
+  for (const service of await studiosToKeepAwakeAsync(env)) {
     const token = await credential(env, service.url);
     out[service.name] = await ping(service.url, token, fetchFn);
   }
