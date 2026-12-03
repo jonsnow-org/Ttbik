@@ -111,6 +111,12 @@ jobs:
         run: |
           bash -n scripts/hosting/select-site-base.sh
           node --check scripts/hosting/run-crons.mjs
+      - name: Check independent Lightning deployment scripts
+        run: |
+          for script in hosting/lightning-nova/deploy_inside_studio.sh hosting/lightning-nova/start_nova.sh hosting/sham-pro-lightning/deploy_inside_studio.sh; do
+            bash -n "$script"
+          done
+          python -m py_compile hosting/lightning-nova/process_guard.py hosting/lightning-nova/status_probe.py
       - name: Run project source regression tests
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tests/*.test.mjs
       - name: Test monitor freshness, video release queue and read-only supervisor rules
