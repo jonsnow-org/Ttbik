@@ -45,9 +45,21 @@ def frame_pairs(frames: list, limit: int) -> tuple[list, list]:
 
 
 def load_start():
-    """(tokenizer, step): resume the newest published one, else a new one."""
+    """Resume the exact local Sham Pro tokenizer first; use Kaggle backups only when no local copy exists."""
     import json as _json
     from motion_tokenizer import MotionTokenizer, MotionTokenizerConfig, load_motion_tokenizer
+    local_root = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", "")).expanduser() if os.environ.get("SHAM_LOCAL_MODEL_DIR") else None
+    local = (local_root / "motion_tokenizer.pt") if local_root else None
+    if local is not None and local.is_file() and local.stat().st_size:
+        tok = load_motion_tokenizer(local)
+        step = 0
+        progress = local.parent / "motion_tokenizer_progress.json"
+        try:
+            step = int(_json.loads(progress.read_text()).get("step", 0))
+        except Exception:
+            pass
+        print(f"resumed from local Sham Pro asset {local} (step {step:,})", flush=True)
+        return tok, step
     try:
         from sham_inputs import fetch_dataset, rglob_inputs
         for name in (DATASET, "sham-video-corpus"):
@@ -63,7 +75,7 @@ def load_start():
                 step = int(_json.loads((Path(found[-1]).parent / "motion_tokenizer_progress.json").read_text()).get("step", 0))
             except Exception:
                 pass
-            print(f"resumed from {found[-1]} (step {step:,})")
+            print(f"resumed from Kaggle copy {found[-1]} (step {step:,})")
             return tok, step
     except Exception as exc:
         print(f"resume skipped: {type(exc).__name__}: {str(exc)[:120]}")
@@ -108,7 +120,8 @@ def main() -> int:
     torch.set_num_threads(int(os.environ.get("SHAM_TOK_THREADS", "2")))
     WORK.mkdir(parents=True, exist_ok=True)
     tok, step = load_start()
-    picked = select_pretrained_tokenizer("image")           # (tokenizer, step, path) or None: it is a tuple, not the tokenizer (the cycle crashed on .cfg)
+    local_assets = os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip()
+    picked = select_pretrained_tokenizer("image", search_root=local_assets or None)  # prefer the exact image tokenizer staged with this Sham Pro body
     image_tok = picked[0] if picked else None
     size = int(image_tok.cfg.image_size) if image_tok else 256
     block = tok.flow_block(size, None) if hasattr(tok, "flow_block") else size // tok.cfg.grid
