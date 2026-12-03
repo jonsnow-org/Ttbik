@@ -92,3 +92,15 @@ test("preserves all fifteen CV generator demo fields in recorder order", () => {
 test("keeps the life-counter birth date as one ISO date field", () => {
   assert.deepEqual(splitInputValues("1992-05-18"), ["1992-05-18"]);
 });
+
+test("record.mjs uploads a local image fixture before invoking the required action", () => {
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
+  const build = readFileSync(new URL("./build-episode.sh", import.meta.url), "utf8");
+  assert.ok(src.includes('upload = ""'));
+  assert.ok(src.includes('input[type="file"]:visible'));
+  assert.ok(src.includes("setInputFiles(upload)"));
+  assert.ok(src.includes("Required file input not found"));
+  assert.ok(build.includes("get('upload','')"));
+  assert.ok(build.includes('"$ACTION" "$UPLOAD"'));
+});
+
