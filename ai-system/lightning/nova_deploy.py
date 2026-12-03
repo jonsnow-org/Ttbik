@@ -238,13 +238,14 @@ def inventory_studios_readonly() -> None:
 
 def main() -> int:
     api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
+    auth_token = os.environ.get("LIGHTNING_AUTH_TOKEN", "").strip()
     user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
     inside_studio = bool(
         (os.environ.get("LIGHTNING_CLOUD_SPACE_ID") or "").strip()
         and (os.environ.get("LIGHTNING_CLOUD_PROJECT_ID") or "").strip()
     )
-    if not inside_studio and (not api_key or not user_id):
-        say("Lightning external CI credentials are incomplete: set LIGHTNING_API_KEY and LIGHTNING_USER_ID as private GitHub secrets.")
+    if not inside_studio and (not user_id or not (api_key or auth_token)):
+        say("Lightning external CI credentials are incomplete: set LIGHTNING_USER_ID and either LIGHTNING_AUTH_TOKEN or LIGHTNING_API_KEY as private GitHub secrets.")
         return 2
     if not STUDIO_NAME or not SHAM_PRO_STUDIO_NAME:
         try:
