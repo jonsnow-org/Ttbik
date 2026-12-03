@@ -36,6 +36,45 @@ class ShamProLightningLocalOnlyTests(unittest.TestCase):
             finally:
                 sham_inputs.FETCH_ROOT = previous_root
 
+    def test_motion_job_does_not_resume_a_shared_kaggle_tokenizer_for_sham_pro(self):
+        import motion_job
+        import motion_tokenizer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(motion_job, "WORK", Path(tmp) / "training" / "motion"):
+                with patch.dict(os.environ, {
+                    "SHAM_LIGHTNING_LOCAL_ONLY": "1",
+                    "SHAM_LOCAL_MODEL_DIR": str(Path(tmp) / "empty-assets"),
+                }, clear=False):
+                    with patch.object(motion_tokenizer, "MotionTokenizer", return_value="fresh-pro-motion"):
+                        with patch.object(motion_tokenizer, "MotionTokenizerConfig", return_value="local-config"):
+                            with patch("sham_inputs.fetch_dataset", side_effect=AssertionError("shared Kaggle tokenizer lookup attempted")):
+                                tok, step = motion_job.load_start()
+            self.assertEqual(tok, "fresh-pro-motion")
+            self.assertEqual(step, 0)
+
+    def test_collapsed_local_image_tokenizer_fails_without_shared_fallback(self):
+        import tokenizer_select
+        import sham_vq
+
+        class FakeTokenizer:
+            cfg = SimpleNamespace(num_codes=tokenizer_select._EXPECTED["image"])
+            quantizer = object()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "image_tokenizer.pt").write_bytes(b"local-v2")
+            with patch.dict(os.environ, {"SHAM_LIGHTNING_LOCAL_ONLY": "1"}, clear=False):
+                with patch.object(tokenizer_select, "fit_codebook", return_value=None):
+                    with patch.object(sham_vq, "live_codes", return_value=0):
+                        with patch("sham_inputs.fetch_dataset", side_effect=AssertionError("cross-model fallback attempted")):
+                            with self.assertRaisesRegex(RuntimeError, "refusing cross-model fallback"):
+                                tokenizer_select.select_pretrained_tokenizer(
+                                    "image", search_root=root,
+                                    loader=lambda _p: (FakeTokenizer(), 2, []),
+                                    measure=None,
+                                )
+
     def test_motion_tokenizer_publication_stops_at_local_assets(self):
         import motion_job
         import motion_tokenizer
