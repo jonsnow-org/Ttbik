@@ -2,13 +2,14 @@ import { coderEnabled, coderStudioUrls, parseCoderSse, parseStatusSse, readCoder
 import { readMediaSse } from "@/lib/novaMedia";
 
 describe("Nova Studio availability", () => {
-  const keys = ["NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS"] as const;
+  const keys = ["NODE_ENV", "NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS"] as const;
   const saved = keys.map((key) => process.env[key]);
   afterEach(() => {
     keys.forEach((key, i) => saved[i] === undefined ? delete process.env[key] : process.env[key] = saved[i]!);
   });
 
   it("does not use retired OPEN_CODER hosts when the dedicated Nova pool is absent", () => {
+    process.env.NODE_ENV = "production";
     delete process.env.NOVA_STUDIO_URLS;
     process.env.OPEN_CODER_STUDIO_URL = "https://old-training.lightning.ai";
     process.env.OPEN_CODER_STUDIO_URLS = "https://old-replica.lightning.ai";
