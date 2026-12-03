@@ -2,7 +2,7 @@
 // A verified user+model session owns its own display, home directory and UID;
 // only bounded input actions and JPEG frames cross the authenticated Gradio API.
 import { browserStudioFor, studioCall, studioStream } from "@/lib/browserComputer";
-import { shamEndpointFor, shamTokenFor } from "@/lib/shamStudio";
+import { shamEndpointFor, shamTokenFor, shamEndpointForAsync, shamTokenForAsync } from "@/lib/shamStudio";
 
 export type DesktopArgs = {
   action?: string;
@@ -31,6 +31,15 @@ export function desktopTargetFor(modelId: string | undefined): { base: string; o
   }
   const hub = browserStudioFor(modelId);
   return hub ? { base: hub, own: false } : null;
+}
+
+export async function desktopTargetForAsync(modelId: string | undefined): Promise<{ base: string; own: boolean } | null> {
+  if (modelId === "sham" || modelId === "sham_v2") {
+    const variant = modelId === "sham_v2" ? "v2" : "v1";
+    const base = await shamEndpointForAsync(variant);
+    return base ? { base, own: true } : null;
+  }
+  return desktopTargetFor(modelId);
 }
 
 const ACTIONS = new Set([
@@ -101,7 +110,7 @@ export async function desktopLive(
   seconds = 20,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<Response> {
-  const target = desktopTargetFor(modelId);
+  const target = await desktopTargetForAsync(modelId);
   if (!target) throw new Error("the graphical desktop is unavailable for this model");
   const base = target.base;
   if (!session || session.length > 240) throw new Error("invalid desktop session");
@@ -113,7 +122,7 @@ export async function desktopLive(
     fetchImpl,
     (duration + 15) * 1000,
     modelId === "sham_v2", // only Sham 2 retries 412 when the Studio explicitly reports a transient warm-up/deploy state
-    modelId === "sham" || modelId === "sham_v2" ? shamTokenFor(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
+    modelId === "sham" || modelId === "sham_v2" ? await shamTokenForAsync(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
   );
   return studioStream(base, "live", {
     session,
