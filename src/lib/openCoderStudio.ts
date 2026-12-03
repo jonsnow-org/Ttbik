@@ -139,10 +139,9 @@ function legacyNovaTestUrls(): string[] {
   const raw = [process.env.OPEN_CODER_STUDIO_URL || "", process.env.OPEN_CODER_STUDIO_URLS || ""]
     .join(",").trim();
   if (!raw) return [];
-  return raw.split(",").map((x) => x.trim().replace(/\\/+$/, "")).filter((x) => {
-    try { return /^https?:\\/\\//i.test(x) || /^http:\\/\\//i.test(x); }
-    catch { return false; }
-  });
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) =>
+    x.startsWith("https://") || x.startsWith("http://")
+  );
 }
 async function novaStudioUrlsAsync(): Promise<string[]> {
   // Dedicated Lightning route is mandatory in production. Legacy fake URLs exist only in Jest.
