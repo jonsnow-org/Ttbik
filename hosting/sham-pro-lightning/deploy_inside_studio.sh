@@ -177,7 +177,8 @@ deadline = time.time() + 1800
 last = None
 while time.time() < deadline:
     try:
-        req = urllib.request.Request(base + "/gradio_api/call/v2/status", data=b"{}", headers=headers, method="POST")
+        # Gradio 6 registers this API as api_name="status": POST /gradio_api/call/status (not /call/v2/status).
+        req = urllib.request.Request(base + "/gradio_api/call/status", data=b"{}", headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=20) as r: submitted = json.loads(r.read())
         event = submitted.get("event_id")
         if not event: raise RuntimeError("status call returned no event id")
