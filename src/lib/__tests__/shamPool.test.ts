@@ -5,7 +5,7 @@ const PRIMARY = "https://sham-pro-primary.lightning.ai";
 const OVER = "https://sham-pro-overflow.lightning.ai";
 const v2 = <T,>(fn: () => T) => shamVariant.run("v2", fn);
 const v1 = <T,>(fn: () => T) => shamVariant.run("v1", fn);
-const sse = (o: object) => `event: complete\\ndata: [${JSON.stringify(JSON.stringify(o))}]\\n`;
+const sse = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.stringify(o))}]\n`;
 
 beforeEach(() => {
   _resetPoolForTests();
