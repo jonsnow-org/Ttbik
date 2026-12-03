@@ -3,8 +3,9 @@ set -euo pipefail
 
 # CPU-only, local-only Sham Pro T-LDM head training. No ModelScope reads/writes.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-ASSETS="${SHAM_LOCAL_MODEL_DIR:-$HOME/sham-pro-lightning/assets}"
-LOG="${SHAM2_TRAIN_LOG:-$HOME/sham-pro-lightning/sham2-tldm-train.log}"
+BASE="${SHAM_PRO_LIGHTNING_HOME:-$HOME/sham-pro-lightning}"
+ASSETS="${SHAM_LOCAL_MODEL_DIR:-$BASE/assets}"
+LOG="${SHAM2_TRAIN_LOG:-$BASE/sham2-tldm-train.log}"
 mkdir -p "$ASSETS" "$(dirname "$LOG")"
 for f in final_merged.pt sham_small_tokenizer.json; do
   [ -s "$ASSETS/$f" ] || { echo "missing $ASSETS/$f; run prepare_assets.sh first" >&2; exit 2; }
