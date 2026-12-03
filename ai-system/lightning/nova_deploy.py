@@ -184,11 +184,9 @@ def main() -> int:
         say(f"Studio active machine: {machine}")
         if "cpu" not in machine.lower():
             raise RuntimeError(f"Studio is active on a non-CPU machine ({machine}); refusing to switch or incur GPU charges.")
-        try:
-            studio.auto_sleep = False
-            say("Inactivity auto-sleep disabled; Lightning's mandatory four-hour restart still applies.")
-        except Exception as exc:
-            say(f"Could not change inactivity auto-sleep: {type(exc).__name__}")
+        # Keep Lightning's default auto-sleep unchanged. Disabling it can move
+        # a free CPU Studio onto a paid plan; do not alter billing/uptime settings.
+        say("Lightning auto-sleep policy left unchanged to preserve the free CPU tier.")
 
         check_other_processes(studio)
         remote_home = str(studio.run('printf %s "$HOME"')).strip()
