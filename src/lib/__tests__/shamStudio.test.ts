@@ -447,7 +447,7 @@ describe("Sham Pro Lightning endpoint isolation", () => {
       expect(shamStudioToken(base)).toBe("sham-pro-lightning-only");
       expect(shamStudioToken(DEFAULT_V2_URL)).toBe("");
       expect(shamVariant.run("v2", () => shamBases())).toEqual([base]);
-      expect(shamStudioEnabled()).toBe(true);
+      expect(shamVariant.run("v2", () => shamStudioEnabled())).toBe(true);
     } finally {
       keys.forEach((k, i) => saved[i] === undefined ? delete process.env[k] : process.env[k] = saved[i]!);
     }
