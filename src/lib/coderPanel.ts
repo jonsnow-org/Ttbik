@@ -10,7 +10,6 @@
 //   health   — the model Studios, sandbox backends and search engines (same checks as the "status" op).
 //   steps    — what only the owner can do by hand (e.g. deploying the Nova 1 Studio on ModelScope after the GGUF upload).
 import { prismaDb, type Db } from "@/lib/coderAuth";
-import { nova2Urls } from "@/lib/openCoderStudio";
 
 const REPO = "jonsnow-org/Ttbik";
 const NOVA_BRANCH = "training/nova1";
@@ -126,7 +125,7 @@ export async function health() {
     studio: { ok: studios.some((x) => x.ok), count: coderStudioUrls().length, ready: studios.filter((x) => x.ok).length },
     studios,
     live: { ctx: ctxTokens(), historyChars: historyChars(), quickLane: process.env.CODER_FRONT_ACK !== "0" && studios.length > 1 },
-    nova1Studio: nova2Urls().length > 0,       // the one Nova's 35B Studio (key kept for older panels)
+    nova1Studio: studios.some((x) => x.ok),       // Nova's own dedicated Lightning inference pool
     oracle: Boolean((process.env.CODER_SANDBOX_ORACLE_URL || "").trim()),
     sandbox,
     search: searchHealth().map((s) => ({ name: s.name, ok: s.ok })),
@@ -192,7 +191,7 @@ export function panelText(d: Awaited<ReturnType<typeof panel>>): string {
   } else out.push("تعذّرت القراءة الآن");
   out.push("", `👥 المستخدمون: ${u.chats} · نشطون 7 أيام: ${u.active7d} · اشتراكات: ${Object.entries(u.subscriptions).map(([k, v]) => `${k} ${v}`).join("، ") || "0"}`);
   if (h) {
-    out.push(`🩺 الاستوديوهات ${h.studio.ready}/${h.studio.count} جاهزة · Oracle ${h.oracle ? "✅" : "—"} · استوديو نوفا 1 ${h.nova1Studio ? "✅" : "—"}`);
+    out.push(`🩺 الاستوديوهات ${h.studio.ready}/${h.studio.count} جاهزة · Oracle ${h.oracle ? "✅" : "—"} · استوديو نوفا ${h.nova1Studio ? "✅" : "—"}`);
     for (const x of h.studios) out.push(`  ${x.ok ? "✅" : x.phase === "loading" ? "⏳" : "❌"} Studio ${x.n}${x.ok ? ` · طابور ${x.queue} · حرّ ${x.memFreeGb ?? "—"}GB` : ` · ${x.error || x.phase}`}`);
     out.push(`⚙️ السياق ${h.live.ctx} · نافذة المحادثة ${h.live.historyChars} حرف · الرد السريع ${h.live.quickLane ? "مفعّل" : "متوقف"}`);
     out.push(`الصناديق: ${h.sandbox.filter((b) => b.configured).map((b) => `${b.id}${b.ok ? "✅" : "⏳"}`).join(" ") || "—"}`);
