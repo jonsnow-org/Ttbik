@@ -27,6 +27,8 @@ Settings (Studio settings -> environment variables; all optional):
 """
 from __future__ import annotations
 
+from fastapi import Request
+
 import hmac
 import collections
 import hashlib
@@ -1210,7 +1212,7 @@ def build_ui():
     return gr.TabbedInterface(tabs, ["chat", "job_result", "cancel", "status", "bench", "warm", "generate_tldm"], title="coder")
 
 
-def _lightning_auth_dependency(request):
+def _lightning_auth_dependency(request: Request):
     """Authenticate every Gradio/API request with the dedicated Nova bearer credential."""
     expected = os.environ.get("CODER_API_TOKEN", "").strip()
     if not expected:
