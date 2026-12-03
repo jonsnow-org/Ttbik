@@ -14,9 +14,104 @@
    "id": "sham-multimodal-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12022035-sham-multimodal-checkpoi-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12022035-sham-multimodal-checkpoi-confirm",
+  "retried": false,
+  "scanned": 69,
+  "selected": [
+   {
+    "layer": 8,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00051,
+    "se": 7e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00049,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00048,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00039,
+    "se": 7e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.0003,
+    "se": 7e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00027,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 3,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00024,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 11,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00022,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 5,
+    "family": "mlp",
+    "alpha": "0.05",
+    "diff": -0.00014,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "mlp",
+    "alpha": "0.05",
+    "diff": -0.00011,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 3,
+    "family": "mlp",
+    "alpha": "0.05",
+    "diff": -0.00011,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "1,3,5,7,8,9,11",
+   "alphas": "0.05,0.1"
+  }
  },
  "history": [
   {
