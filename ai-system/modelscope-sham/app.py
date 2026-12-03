@@ -29,6 +29,7 @@ import time
 import traceback
 import uuid
 from pathlib import Path
+from fastapi import Request
 
 os.environ["no_proxy"] = "127.0.0.1,localhost"          # Gradio's localhost self-check (same fix as the previous app in this Studio)
 HERE = Path(__file__).resolve().parent
@@ -1184,7 +1185,7 @@ def build_ui():
     return gr.TabbedInterface(interfaces, labels, title="شام — Sham")
 
 
-def _lightning_auth_dependency(request):
+def _lightning_auth_dependency(request: Request):
     """Bearer guard for the Lightning public port; ModelScope Studio behaviour stays unchanged unless enabled."""
     expected = os.environ.get("SHAM_API_TOKEN", "").strip()
     if not expected:
