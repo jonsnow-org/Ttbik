@@ -4,9 +4,10 @@ This is a separate Nova runtime. It does not share a route with Sham Pro, does n
 
 ## Runtime
 
-- Existing owner Studio: `fantastic-bronze-a104f`
-- Teamspace: `jonsnowx1r-lab-org/document-intelligence-upgrade-project`
-- Machine: the account's free CPU tier (4 CPU cores / 16 GB RAM)
+- **Separate existing Nova Studio required:** set the repository variable `NOVA_LIGHTNING_STUDIO` to the exact name of a Nova-only Studio that already exists.
+- The known Studio `fantastic-bronze-a104f` in `document-intelligence-upgrade-project` is reserved for Sham Pro and is explicitly rejected by the Nova deployer.
+- Teamspace: `NOVA_LIGHTNING_TEAMSPACE` (defaults to `document-intelligence-upgrade-project`).
+- Machine: the selected Nova Studio must use the free CPU tier (4 CPU cores / 16 GB RAM).
 - Public port: 7860, with Gradio `auth_dependency` enforcing the Nova Bearer credential
 - Body: `unsloth/Qwen3.5-9B-GGUF`, `Qwen3.5-9B-Q4_K_M.gguf`
 - Vision: `mmproj-F16.gguf`
@@ -28,6 +29,8 @@ The SDK rejected the key currently stored in this repository with `invalid servi
 Existing GitHub secret `MODELSCOPE_TOKEN` is passed as `NOVA_LIGHTNING_API_TOKEN` only for the shared Bearer authentication between the existing Vercel model client and this endpoint. The deployer does not call ModelScope with it; it is transferred transiently to the Studio and deleted after each control command.
 
 The Studio host has no ModelScope account dependency. The public model download requires no Hugging Face token.
+
+Never set `NOVA_LIGHTNING_STUDIO=fantastic-bronze-a104f`: that exact Studio is dedicated to Sham Pro. The workflow skips Nova provisioning while the Nova-only Studio variable is empty or points at the Sham Pro Studio. The deployer also checks the target name before invoking the SDK; it never creates a replacement Studio.
 
 ## Run and recovery
 
