@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -215,6 +216,10 @@ def select_pretrained_tokenizer(kind: str, search_root: str | Path | None = None
         print(f"  • {path}: {tag} — عيّنات={score[2]:,} خطوة={score[3]} — {state}")
         if best is None or score > best[0]:
             best = (score, tok, int(step or 0), path)
+    if best is not None and best[0][0] == 0 and search_root is not None and os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        # A Sham Pro local-only checkout may use only its own staged v2 codec.
+        # Never borrow a tokenizer from Sham 1, an account-wide track, or a shared Kaggle cache.
+        raise RuntimeError(f"Sham Pro local {kind} tokenizer at {search_root} has a collapsed codebook; refusing cross-model fallback.")
     if best is not None and best[0][0] == 0 and search_root is not None:
         # The model's own saved tokenizer has collapsed: switch to a healthy
         # (revived) one from the tokenizer tracks if one is available. Its codes
