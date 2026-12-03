@@ -10,7 +10,7 @@ const V2 = ["https://sham-v2.lightning.ai", "https://sham-v2-replica.lightning.a
 const OVER = "https://sham-v2-overflow.lightning.ai";
 const ALL = [...NOVA, ...V1, ...V2, OVER];
 const saved = { ...process.env };
-beforeEach(() => { _resetPoolForTests(); process.env.NOVA_STUDIO_URLS = ALL.join(","); process.env.OPEN_CODER_STUDIO_URL = ALL[3]; process.env.OPEN_CODER_STUDIO_URLS = ALL.join(","); process.env.SHAM_MODELSCOPE_URL = ALL.join(","); process.env.SHAM_V2_URL = ALL.join(","); process.env.SHAM_V2_OVERFLOW_URL = ""; });
+beforeEach(() => { _resetPoolForTests(); process.env.NODE_ENV = "test"; process.env.NOVA_STUDIO_URLS = ALL.join(","); process.env.OPEN_CODER_STUDIO_URL = ALL[3]; process.env.OPEN_CODER_STUDIO_URLS = ALL.join(","); process.env.SHAM_MODELSCOPE_URL = ALL.join(","); process.env.SHAM_V2_URL = ALL.join(","); process.env.SHAM_V2_OVERFLOW_URL = ""; });
 afterAll(() => { process.env = saved; });
 
 describe("Studio pools never mix models", () => {
@@ -21,6 +21,7 @@ describe("Studio pools never mix models", () => {
     for (const u of urls) expect(u).not.toMatch(/sham|nova-inference-server/);
   });
   it("Nova: a legacy OPEN_CODER host is ignored when the dedicated pool is absent", () => {
+    process.env.NODE_ENV = "production";
     delete process.env.NOVA_STUDIO_URLS;
     process.env.OPEN_CODER_STUDIO_URL = V2[0];
     expect(coderStudioUrls()).toEqual([]);
