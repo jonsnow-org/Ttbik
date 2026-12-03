@@ -114,7 +114,7 @@ jobs:
           node --check scripts/hosting/run-crons.mjs
       - name: Check independent Lightning deployment scripts
         run: |
-          for script in hosting/lightning-nova/deploy_inside_studio.sh hosting/lightning-nova/start_nova.sh hosting/sham-pro-lightning/deploy_inside_studio.sh; do
+          for script in hosting/lightning-nova/deploy_inside_studio.sh hosting/lightning-nova/start_nova.sh hosting/sham-pro-lightning/prepare_assets.sh hosting/sham-pro-lightning/train_tldm_local.sh hosting/sham-pro-lightning/train_motion_rows_local.sh hosting/sham-pro-lightning/deploy_inside_studio.sh hosting/sham-pro-lightning/publish_full_pro.sh; do
             bash -n "$script"
           done
           python -m py_compile hosting/lightning-nova/process_guard.py hosting/lightning-nova/status_probe.py
