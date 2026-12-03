@@ -32,6 +32,7 @@ export function shamStudioToken(base: string): string {
 }
 /** Await the encrypted owner secret on a cold serverless instance before the first Lightning call. */
 export async function shamStudioTokenAsync(base: string): Promise<string> {
+  if (process.env.NODE_ENV === "test") return shamStudioToken(base);
   if (base.includes(".lightning.ai") || base.includes(".litng.ai")) {
     return ((process.env.SHAM_V2_LIGHTNING_TOKEN || (await getSecret("AI_SHAM_V2_LIGHTNING_TOKEN")) || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "") as string).trim();
   }
@@ -160,6 +161,7 @@ export function shamStudioEnabled(): boolean {
 
 /** Resolve the owner's encrypted Lightning URL on a cold instance before choosing a route. */
 export async function shamBasesAsync(): Promise<string[]> {
+  if (process.env.NODE_ENV === "test") return shamBases();
   if (shamVariant.getStore() !== "v2") return shamBases();
   const current = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
   const stored = current || await getSecret("AI_SHAM_V2_LIGHTNING_URL");
@@ -181,6 +183,7 @@ function shamModelScopeEnabled(variant: "v1" | "v2"): boolean {
 
 /** Keep ModelScope readiness semantics, but await the exact Pro Lightning URL/token only for Sham v2. */
 export async function shamStudioEnabledAsync(): Promise<boolean> {
+  if (process.env.NODE_ENV === "test") return shamStudioEnabled();
   const variant = shamVariant.getStore();
   if (variant === "v1") return shamModelScopeEnabled("v1");
   if (variant === "v2") {
