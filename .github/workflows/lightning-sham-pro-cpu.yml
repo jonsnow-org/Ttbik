@@ -22,8 +22,7 @@ concurrency:
 jobs:
   deploy:
     if: >-
-      ${{ vars.SHAM_PRO_LIGHTNING_CI_AUTH_READY == '1' &&
-          vars.NOVA_LIGHTNING_STUDIO != '' &&
+      ${{           vars.NOVA_LIGHTNING_STUDIO != '' &&
           vars.SHAM_PRO_LIGHTNING_STUDIO != '' &&
           vars.NOVA_LIGHTNING_STUDIO != vars.SHAM_PRO_LIGHTNING_STUDIO &&
           vars.NOVA_LIGHTNING_STUDIO != 'fantastic-bronze-a104f' &&
