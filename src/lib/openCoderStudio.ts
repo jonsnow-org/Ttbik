@@ -94,11 +94,11 @@ export function tokenFor(base: string): string {
   }
   return coderToken();
 }
-/** Same as tokenFor, but waits for the selected engine's provider-specific secret on a cold server instance. */
+/** Same as tokenFor, but resolves the dedicated Nova host and token on a cold serverless instance. */
 export async function tokenForAsync(base: string): Promise<string> {
   if (/\.modelscope\.ai(\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
   if (isLightningStudio(base)) {
-    const isDedicatedNova = dedicatedNovaUrls().includes(base.replace(/\/+$/, ""));
+    const isDedicatedNova = (await dedicatedNovaUrlsAsync()).includes(base.replace(/\/+$/, ""));
     return isDedicatedNova
       ? ((process.env.NOVA_LIGHTNING_TOKEN || (await getSecret("AI_NOVA_LIGHTNING_TOKEN")) || "") as string).trim()
       : ((process.env.NOVA2_LIGHTNING_TOKEN || (await getSecret("AI_NOVA2_LIGHTNING_TOKEN")) || "") as string).trim();
@@ -110,13 +110,38 @@ export async function nova2WarmStartReady(): Promise<boolean> {
   const base = nova2Urls()[0];
   return Boolean(base && (await tokenForAsync(base)));
 }
-function dedicatedNovaUrls(): string[] {
-  const raw = (process.env.NOVA_STUDIO_URLS || secretCached("AI_NOVA_LIGHTNING_URLS") || "").trim();
+function parseDedicatedNovaUrls(rawValue: string): string[] {
+  const raw = (rawValue || "").trim();
   if (!raw || /^(off|none|0)$/i.test(raw)) return [];
   return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => /^https:\/\//.test(x) && !/nova-inference-server|sham/i.test(x));
 }
+function dedicatedNovaUrls(): string[] {
+  return parseDedicatedNovaUrls(process.env.NOVA_STUDIO_URLS || secretCached("AI_NOVA_LIGHTNING_URLS") || "");
+}
+async function dedicatedNovaUrlsAsync(): Promise<string[]> {
+  const cachedOrEnv = process.env.NOVA_STUDIO_URLS || secretCached("AI_NOVA_LIGHTNING_URLS") || "";
+  const raw = cachedOrEnv || await getSecret("AI_NOVA_LIGHTNING_URLS");
+  return parseDedicatedNovaUrls(String(raw || ""));
+}
 function novaStudioUrls(): string[] {
   return oldNovaStudioUrls();
+}
+async function novaStudioUrlsAsync(): Promise<string[]> {
+  const dedicated = await dedicatedNovaUrlsAsync();
+  if (dedicated.length) return dedicated;
+  if (novaRunsOnNova2()) return nova2Urls();
+  const mine = (x: string) => !/nova-inference-server|sham-v\\d-|sham-v\\d+-server|\\/\\/[^/]*sham/i.test(x);
+  const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\\/+$/, "")).filter(Boolean).filter(mine);
+  const first = coderStudioUrl();
+  return first && mine(first) ? [first, ...extra.filter((x) => x !== first)] : extra.length ? extra : [];
+}
+async function coderStudioUrlsAsync(model: EngineModel = currentEngineModel()): Promise<string[]> {
+  return model === "nova2" ? nova2Urls() : novaStudioUrlsAsync();
+}
+async function allEngineBasesAsync(): Promise<string[]> {
+  const nova2 = nova2Urls();
+  const nova = await novaStudioUrlsAsync();
+  return [...nova2, ...nova.filter((x) => !nova2.includes(x))];
 }
 /** Owner 2026-11-22: Nova 1 (the 4B model) is deleted for good. The product named Nova (model id "coder", with all its plumbing: GitHub, connectors, schedules, secrets, media,
  *  its computer hub) runs on Nova 2's Studio pool (Qwen3.6-35B-A3B on the international Studio). The old cn Studios are never used for inference any more. */
@@ -260,8 +285,8 @@ export function recentStudioCalls(ms = 600000): { ageS: number; studio: number; 
 }
 let readerAskedAt = 0;
 export async function coderCall(api: string, payload: Record<string, unknown>, timeoutMs: number, affinity?: string, fresh = false, avoidHome = false, tag = "", needVision = false, tier?: Tier, prefer = ""): Promise<CoderOutcome> {
-  const all = allEngineBases();
-  const pool = coderStudioUrls();
+  const all = await allEngineBasesAsync();
+  const pool = await coderStudioUrlsAsync();
   const reader = novaTldmReaderUrl();
   if (reader && (api === "chat" || api === "generate_tldm") && Date.now() - readerAskedAt > 300000 && process.env.NODE_ENV !== "test") { readerAskedAt = Date.now(); void studioStatus(reader, 4000).catch(() => null); }   // keeps "the head is served" fresh (novaTldmSeen: 10 min)
   if (api === "generate_tldm" && reader) {
@@ -482,8 +507,9 @@ const visionBases = new Set<string>();
 export const hasImages = (messages: CoderMessage[]): boolean => messages.some((m) => (m as { images?: string[] }).images?.length);
 /** Is any Studio able to read pictures right now? (asks the Studios' status, shared for 1.5 s) */
 export async function anyVisionStudio(capMs = 1500): Promise<boolean> {
-  await Promise.all(coderStudioUrls().map((b) => studioStatus(b, capMs).catch(() => null)));
-  return coderStudioUrls().some((b) => visionBases.has(b));
+  const bases = await coderStudioUrlsAsync();
+  await Promise.all(bases.map((b) => studioStatus(b, capMs).catch(() => null)));
+  return bases.some((b) => visionBases.has(b));
 }
 
 /** Queue one completion. max_tokens 0 = no cap (the model stops by itself or at the Studio's context size). */
@@ -518,7 +544,7 @@ export async function coderChat(
 export async function coderWarmStart(messages: CoderMessage[], tools: CoderTool[], model: EngineModel, timeoutMs = 15000): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const payload = { messages: JSON.stringify(wireMessages(messages)), tools: tools.length ? JSON.stringify(tools) : "" };
-  await Promise.all(coderStudioUrls(model).map(async (b) => {
+  await Promise.all((await coderStudioUrlsAsync(model)).map(async (b) => {
     const o = await callOnce(b, "warm", payload, timeoutMs).catch(() => null);
     out[b.replace(/^https:\/\/studio-/, "").replace(/\.api-inference.*$/, "")] = o?.reply ? String((o.reply as { type?: string }).type || "?") : `no (${o?.failure || "error"})`;
   }));
@@ -533,7 +559,7 @@ export function coderCancel(job: string, timeoutMs = 8000): Promise<CoderOutcome
   return coderCall("cancel", { job_id: job }, timeoutMs);
 }
 export async function coderStatus(timeoutMs = 10000): Promise<Record<string, unknown> | null> {
-  const bases = coderStudioUrls();
+  const bases = await coderStudioUrlsAsync();
   for (const b of bases.slice(0, 2)) {
     const st = await studioStatus(b, timeoutMs);
     if (st) return st;
@@ -542,7 +568,7 @@ export async function coderStatus(timeoutMs = 10000): Promise<Record<string, unk
 }
 /** Every Studio's own status, in STUDIOS order (null = no answer): the owner panel shows each one instead of one ✅ for all. */
 export async function allStudioStatus(timeoutMs = 7000): Promise<(Record<string, unknown> | null)[]> {
-  return Promise.all(coderStudioUrls().map((b) => studioStatus(b, timeoutMs).catch(() => null)));
+  return Promise.all((await coderStudioUrlsAsync()).map((b) => studioStatus(b, timeoutMs).catch(() => null)));
 }
 /** The Studio's `status` answer ({phase, queue, model, ...}). It has no `type` field, so parseCoderSse (completion answers) skips it. */
 export function parseStatusSse(body: string): Record<string, unknown> | null {
