@@ -231,9 +231,11 @@ def kaggle_credentials_available() -> bool:
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
         sys.exit(selftest())
-    if not kaggle_credentials_available():
-        print("Kaggle credentials are not configured; running only the local motion-job self-test. Configure ~/.kaggle/kaggle.json or KAGGLE_API_TOKEN for real-data resume and staging.", flush=True)
+    if not _LOCAL_ONLY and not kaggle_credentials_available():
+        print("Kaggle credentials are not configured; running only the non-Pro local motion-job self-test.", flush=True)
         sys.exit(selftest())
+    # The dedicated Sham Pro Lightning pipeline uses real Hugging Face/Kinetics media
+    # inputs and stores its checkpoint locally. It does not require Kaggle/ModelScope auth.
     code = main()
     sys.stdout.flush()
     os._exit(code)
