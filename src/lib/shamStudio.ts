@@ -40,7 +40,7 @@ export async function shamStudioTokenAsync(base: string): Promise<string> {
   return "";
 }
 function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
-  // Preserve the established ModelScope token selection for all existing Sham paths.
+  // Use only the selected Sham variant's Lightning bearer credential.
   return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
 }
 function shamHeadersForToken(token: string): { Authorization: string; "Content-Type": string } {
