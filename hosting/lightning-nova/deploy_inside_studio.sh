@@ -12,6 +12,7 @@ fail() { printf '[nova-lightning] ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '[nova-lightning] %s\n' "$*"; }
 
 [[ -f "$ROOT/ai-system/modelscope-coder/app.py" ]] || fail "Run from the Ttbik checkout; ai-system/modelscope-coder/app.py is missing."
+python3 "$ROOT/ai-system/lightning/verify_studio_target.py" nova || fail "Current Lightning Studio is not the new dedicated Nova CPU workspace."
 ORIGIN="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"
 case "$ORIGIN" in
   https://github.com/jonsnow-org/Ttbik.git|https://github.com/jonsnow-org/Ttbik|git@github.com:jonsnow-org/Ttbik.git|ssh://git@github.com/jonsnow-org/Ttbik.git) ;;
