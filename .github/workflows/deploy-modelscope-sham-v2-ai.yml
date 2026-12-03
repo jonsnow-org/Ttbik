@@ -14,6 +14,7 @@ env:
 
 jobs:
   deploy:
+    if: ${{ false }} # retired: current serving runs on dedicated Lightning Studios
     # Owner 2026-12-02: the Jonjithup (modelscope.ai) account is blacklisted (HTTP 403). Do not call that
     # account on push. International remains the serving primary; when the ban is lifted, set the repo
     # variable SHAM_PRO_AI_DEPLOY=on (or run this workflow manually) to resume automatic international deploys.
