@@ -117,7 +117,15 @@ jobs:
 
           failures = []
           datasets = [
+              # Canonical Sham Pro body + its separately trained media/identity assets.
               "sham-v2-checkpoint",
+              "sham-image-tokenizer-v2-checkpoint",
+              "sham-audio-tokenizer-v2-checkpoint",
+              "sham2-tldm-head",
+              "sham-v2-motion-tokenizer",
+              "sham-v2-motion-rows",
+              "sham-v2-media-checkpoint",
+              # Known candidate / archival stores. Never substitute these for Sham Pro.
               "sham-v2-candidate-checkpoint",
               "sham-v2-motion-tokenizer-checkpoint",
               "sham-merged-checkpoint",
