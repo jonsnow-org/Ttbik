@@ -37,7 +37,7 @@ permissions:
 
 jobs:
   maintain:
-    if: ${{ vars.NOVA_LIGHTNING_PAUSE != '1' && vars.NOVA_LIGHTNING_CI_AUTH_READY == '1' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'recovery/lightning-cpu-nova')) }}
+    if: ${{ vars.NOVA_LIGHTNING_PAUSE != '1' && vars.NOVA_LIGHTNING_CI_AUTH_READY == '1' && vars.NOVA_LIGHTNING_STUDIO != '' && vars.NOVA_LIGHTNING_STUDIO != 'fantastic-bronze-a104f' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'recovery/lightning-cpu-nova')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -58,8 +58,9 @@ jobs:
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
           # Used only as the app's private Bearer credential. The deployer never calls ModelScope.
           NOVA_LIGHTNING_API_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          SHAM_LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
-          NOVA_LIGHTNING_STUDIO: fantastic-bronze-a104f
+          NOVA_LIGHTNING_TEAMSPACE: ${{ vars.NOVA_LIGHTNING_TEAMSPACE || 'document-intelligence-upgrade-project' }}
+          NOVA_LIGHTNING_STUDIO: ${{ vars.NOVA_LIGHTNING_STUDIO }}
+          SHAM_PRO_LIGHTNING_STUDIO: fantastic-bronze-a104f
           NOVA_LIGHTNING_WAIT: ${{ github.event_name == 'schedule' && '0' || '1' }}
           NOVA_LIGHTNING_STARTUP_TIMEOUT: "3300"
         run: python ai-system/lightning/nova_deploy.py
