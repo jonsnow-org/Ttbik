@@ -17,6 +17,28 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     os.environ["SHAM_V2_STAGE"] = "media"
     os.environ["SHAM_V2_HOURS"] = str(float(hours))
     WORK = str(W)
+    LOCAL_ONLY = os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1"
+    ASSETS = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", str(Path.home() / "sham-pro-lightning" / "assets"))).expanduser()
+    if LOCAL_ONLY:
+        ASSETS.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault("SHAM_LIVE_WORK", str(W / "live"))
+        base_model = ASSETS / "final_merged.pt"
+        if not base_model.is_file() or not base_model.stat().st_size:
+            raise FileNotFoundError("Sham Pro local media stage requires the exact staged final_merged.pt")
+        import hashlib
+        digest = hashlib.sha256()
+        with base_model.open("rb") as fh:
+            for block in iter(lambda: fh.read(8 * 1024 * 1024), b""):
+                digest.update(block)
+        base_sha = digest.hexdigest()
+        marker = W / "media_base_sha256.txt"
+        checkpoint_root = W / "checkpoints"
+        checkpoint_root.mkdir(parents=True, exist_ok=True)
+        if marker.is_file() and marker.read_text(encoding="utf-8").strip() != base_sha:
+            for stale in checkpoint_root.glob("step_*.pt"):
+                stale.unlink(missing_ok=True)
+            print("base Sham Pro body changed; discarded incompatible media-stage optimizer checkpoints", flush=True)
+        marker.write_text(base_sha, encoding="utf-8")
 
     # ----- notebook cell 0 -----
     import os
@@ -40,17 +62,28 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     print(f"الجهاز: {device}")
     from huggingface_hub import hf_hub_download
     from text_tokenizer import ShamTextTokenizer
-    tokenizer = ShamTextTokenizer.load(hf_hub_download(DONOR, "tokenizer.json"))
+    if LOCAL_ONLY:
+        text_tokenizer_path = ASSETS / "sham_small_tokenizer.json"
+        if not text_tokenizer_path.is_file():
+            raise FileNotFoundError("Sham Pro local text tokenizer is missing from SHAM_LOCAL_MODEL_DIR")
+        tokenizer = ShamTextTokenizer.load(str(text_tokenizer_path))
+    else:
+        tokenizer = ShamTextTokenizer.load(hf_hub_download(DONOR, "tokenizer.json"))
     tokenizer.save(WORK + "/sham_small_tokenizer.json")
     print("مُرمِّز المانح: {}".format(tokenizer.vocab_size))
 
     # ----- notebook cell 11 -----
     from sham_inputs import fetch_dataset, publish_dataset
     V_DS = V.DEFAULT_DATASET
-    OWN = fetch_dataset(V_DS)
-    _own = sorted(OWN.rglob("final_merged.pt")) if OWN else []
+    if LOCAL_ONLY:
+        OWN = ASSETS
+        _own = [ASSETS / "final_merged.pt"]
+        STAGE2_OWN = ASSETS
+    else:
+        OWN = fetch_dataset(V_DS)
+        _own = sorted(OWN.rglob("final_merged.pt")) if OWN else []
+        STAGE2_OWN = None
     model, start_step = V.prepare_model(DONOR, _own[0] if _own else None, device)
-    STAGE2_OWN = None
     print(f"صفوف الوسائط والرموز الخاصة القابلة للتدريب: {V.freeze_for_media(model):,} (الباقي مجمّد)")
 
     # ----- notebook cell 13 -----
@@ -78,8 +111,9 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     # عيّنة، في سجلّين خاصين بالمرحلة الثانية (stage2_image / stage2_audio) يُحفظان في
     # /kaggle/working/checkpoints — أضف نتاج هذا الدفتر كمدخل للتشغيل التالي ليكمل بعده.
     # (سابقاً: نفس أول 3000 صورة في كل تشغيل، ومصدر Common Voice صار فارغاً على Hugging Face.)
-    image_ledger = Ledger.load("image", name="stage2_image")
-    audio_ledger = Ledger.load("audio", name="stage2_audio")
+    _ledger_root = Path(WORK + "/checkpoints") if LOCAL_ONLY else None
+    image_ledger = Ledger.load("image", search_root=_ledger_root, name="stage2_image")
+    audio_ledger = Ledger.load("audio", search_root=_ledger_root, name="stage2_audio")
     # أزواج ثابتة لقياس ربط النص بالصورة/الصوت قبل الجلسة وبعدها — تُستبعد من التدريب.
     from sham_media_link import collect_fixed_pairs
     FIXED_PAIRS = collect_fixed_pairs(("image", "audio"), {"image": image_ledger, "audio": audio_ledger}, image_size=COLLECT_IMAGE_SIZE)
