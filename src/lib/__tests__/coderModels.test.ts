@@ -133,13 +133,18 @@ describe("coder models", () => {
     const db = modelsDb();
     const prevV1Url = process.env.SHAM_V1_LIGHTNING_URLS, prevV1Token = process.env.SHAM_V1_LIGHTNING_TOKEN;
     const prevV2Url = process.env.SHAM_V2_URL, prevV2Token = process.env.SHAM_V2_LIGHTNING_TOKEN;
+    const prevN2Url = process.env.NOVA2_STUDIO_URLS, prevN2Token = process.env.NOVA2_LIGHTNING_TOKEN;
+    process.env.NOVA2_STUDIO_URLS = "https://nova2.lightning.ai";
+    process.env.NOVA2_LIGHTNING_TOKEN = "nova2-test";
     process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.lightning.ai";
     process.env.SHAM_V1_LIGHTNING_TOKEN = "v1-test";
     process.env.SHAM_V2_URL = "https://sham-pro.lightning.ai";
     process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-test";
     const all = await listModels(db);
-    expect(all.map((m) => m.id)).toEqual(["coder", "sham", "sham_v2", "freei"]);               // one Nova (Nova 1 and the separate Nova 2 entry are gone), the two Shams
+    expect(all.map((m) => m.id)).toEqual(["coder", "nova2", "sham", "sham_v2", "freei"]);
     expect(publicModels(all, undefined).map((m) => m.id)).toEqual(["coder"]);
+    expect(effectiveModel(all, "nova2", false).id).toBe("coder");
+    expect(effectiveModel(all, "nova2", true).id).toBe("nova2");
     expect(effectiveModel(all, "sham", false).id).toBe("coder");                    // a user cannot use a hidden one
     expect(effectiveModel(all, "sham", true).id).toBe("sham");                 // the owner can try it
     expect(effectiveModel(all, "sham_loop", true).id).toBe("sham");                      // the former "Sham (advanced)" id is the old Sham now
@@ -162,6 +167,8 @@ describe("coder models", () => {
     if (prevV1Token === undefined) delete process.env.SHAM_V1_LIGHTNING_TOKEN; else process.env.SHAM_V1_LIGHTNING_TOKEN = prevV1Token;
     if (prevV2Url === undefined) delete process.env.SHAM_V2_URL; else process.env.SHAM_V2_URL = prevV2Url;
     if (prevV2Token === undefined) delete process.env.SHAM_V2_LIGHTNING_TOKEN; else process.env.SHAM_V2_LIGHTNING_TOKEN = prevV2Token;
+    if (prevN2Url === undefined) delete process.env.NOVA2_STUDIO_URLS; else process.env.NOVA2_STUDIO_URLS = prevN2Url;
+    if (prevN2Token === undefined) delete process.env.NOVA2_LIGHTNING_TOKEN; else process.env.NOVA2_LIGHTNING_TOKEN = prevN2Token;
   });
 });
 
