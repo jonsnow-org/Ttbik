@@ -2,7 +2,7 @@
  * T-LDM audience and owner deny-list, PER MODEL.
  *
  * Owner's order (2026-11-22): T-LDM is automatic and ON for everybody on every model that carries a head
- * (Sham Pro, Nova); there is no switch any more. What stays is the owner's per-model deny-list (stored key
+ * (Sham Pro, Nova and Nova 2); each model has its own policy key and deny-list. What stays is the owner's per-model deny-list (stored key
  * `tldm_deny:<model>`), which applies to every user and cannot be overridden. A model that is not a T-LDM model
  * (Sham 1's old body) is never open and inherits nothing from another model.
  * Every audience gate still goes through `tldmAllowedFor(tier, model)`.
