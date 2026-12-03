@@ -59,6 +59,8 @@ _BANK = {"bank": None, "sha": "", "error": "", "checked": 0}
 
 
 def _bank_enabled() -> bool:
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        return False
     return os.environ.get("SHAM_BANK", "0" if _V2 else "1").strip().lower() not in ("0", "off", "false", "no")
 
 
@@ -150,6 +152,9 @@ def _download() -> Path:
             raise RuntimeError("local Sham Pro asset set is incomplete: " + ", ".join(missing))
         _say(f"using explicit local Sham Pro asset directory {local}; ModelScope download disabled")
         return local
+
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        raise RuntimeError("SHAM_LIGHTNING_LOCAL_ONLY=1 but SHAM_LOCAL_MODEL_DIR is not configured; refusing all ModelScope downloads.")
 
     import contextlib
     cache = HERE / "_models"
