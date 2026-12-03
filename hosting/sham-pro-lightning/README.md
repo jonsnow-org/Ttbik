@@ -1,32 +1,71 @@
-# Sham Pro on Lightning
+# Sham Pro on Lightning AI
 
-This is the full Sham Pro deployment path, not the old Sham 1 folder.
+This is the **Sham v2 / Sham Pro** deployment path. It is not Sham 1, not Nova, and not Nova 2.
+All serving and T-LDM/motion-row training in this directory run **local-only on the dedicated Lightning Studio**. ModelScope is not an inference, checkpoint, or publication fallback.
 
-## Required, lineage-matched assets
+## Required Studio
 
-- `final_merged.pt` and `sham_small_tokenizer.json` from Kaggle `jonsnowjonsnow/sham-v2-checkpoint`
-- `image_tokenizer.pt` from `jonsnowjonsnow/sham-image-tokenizer-v2-checkpoint`
-- `audio_tokenizer.pt` from `jonsnowjonsnow/sham-audio-tokenizer-v2-checkpoint`
-- `sham2_heads.pt` from the Pro head repo, containing the Pro identity LoRA and T-LDM heads
-- `motion_tokenizer.pt` and `motion_rows.pt` from the canonical Sham v2 ModelScope body lineage; the rows are valid only for the exact body checkpoint and tokenizer and are checked at load time
+Use a dedicated Lightning CPU Studio for Sham Pro. Do not colocate the full Sham Pro server with Nova's 9B server on the same 15 GiB CPU machine. The scripts refuse to start a second model server or terminate an existing training process.
 
-The read-only Kaggle audit verified the first four body/media files only up to the audio tokenizer. It did **not** verify the T-LDM head or native-video assets. The documented private sources for these are ModelScope:
-- `novaai2026/sham2-tldm-head` (international mirror `Jonjithup/sham2-tldm-head`)
-- `novaai2026/sham-v2` for the body-lineage motion tokenizer and rows
+The local asset directory defaults to `~/sham-pro-lightning/assets`. It must contain:
 
-The public Kaggle audit returned no valid T-LDM head or native-video replacement, and public Hugging Face search found no mirror. The archived `sham-v2-motion-tokenizer-checkpoint` and old `sham-merged-checkpoint` are not valid substitutes. The deployer fails closed until all seven exact assets are present. It never substitutes Sham 1.
+- `final_merged.pt` — Sham v2 body, not the old Sham 1 checkpoint
+- `sham_small_tokenizer.json`
+- `image_tokenizer.pt`
+- `audio_tokenizer.pt`
+- `sham2_heads.pt` — trained T-LDM + identity LoRA head
+- `motion_tokenizer.pt` — trained motion codec
+- `motion_rows.pt` — gated rows fingerprinted for this exact body and motion tokenizer
 
-## Local-only runtime
+## Staging and training order
 
-The deployer uses:
-- `SHAM_LOCAL_MODEL_DIR`
-- `SHAM_TLDM_CKPT`
-- `SHAM_TLDM_LOCAL_ONLY=1`
-- `SHAM_MOTION_TOKENIZER_PATH`
-- `SHAM_TLDM=1`
-- `SHAM_PRO_REQUIRE_FULL=1`
-- `SHAM_LIGHTNING_REQUIRE_AUTH=1`
+Run these from a clean Ttbik checkout in the dedicated Studio:
 
-When full-Pro mode is enabled, the application refuses to report READY unless the identity LoRA/T-LDM head loads and the native motion tokenizer plus matching trained motion rows are active. No slideshow or untrained motion fallback is accepted.
+1. Stage the audited Sham v2 body and image/audio tokenizer artifacts from their existing Kaggle checkpoint datasets (not ModelScope):
 
-The deployment uses a separate Bearer token and port 7861. It never changes Nova, Sham 1, production routes or ModelScope settings.
+   ```bash
+   bash hosting/sham-pro-lightning/prepare_assets.sh
+   ```
+
+2. Train the Sham Pro T-LDM/identity head locally on the Lightning CPU. The trainer reads the staged local body, keeps it frozen, applies the held-out gates, and copies a passing head into the asset directory. It does not publish to ModelScope:
+
+   ```bash
+   bash hosting/sham-pro-lightning/train_tldm_local.sh
+   ```
+
+3. Train the native motion tokenizer on real clips. This job stages its result directly into the local assets directory; its Kaggle checkpoint publication remains a resumable backup, not a serving dependency:
+
+   ```bash
+   SHAM_LOCAL_MODEL_DIR="$HOME/sham-pro-lightning/assets" SHAM_MOTION_HOURS=3 python -u ai-system/lightning/motion_job.py
+   ```
+
+4. Train Sham Pro's motion-token rows against the exact staged body and motion tokenizer. The held-out NLL gate must pass before `motion_rows.pt` is saved:
+
+   ```bash
+   bash hosting/sham-pro-lightning/train_motion_rows_local.sh
+   ```
+
+5. Deploy only after all seven files exist and pass the manifest/status checks:
+
+   ```bash
+   bash hosting/sham-pro-lightning/deploy_inside_studio.sh
+   ```
+
+The deploy script exposes port 7861, requires Bearer authentication, sets `SHAM_LIGHTNING_LOCAL_ONLY=1` and `SHAM_TLDM_LOCAL_ONLY=1`, and verifies identity LoRA, T-LDM head, motion tokenizer, and trained motion rows before it prints the endpoint and private token command.
+
+## Runtime registry
+
+Save the values printed by the deploy script in the private Athar secrets registry:
+
+- `AI_SHAM_V2_LIGHTNING_URL`
+- `AI_SHAM_V2_LIGHTNING_TOKEN`
+
+The application route, desktop tools, media status, warm-up checks, and model availability checks use these exact Sham Pro values. They never borrow Sham 1's URL/token or Nova's service.
+
+## Safety gates
+
+- No ModelScope calls in local-only serving or Sham Pro T-LDM/motion-row training.
+- No old `~/sham` or `~/sham_factory` directories are read by the deployment script.
+- No Sham 1 checkpoint/head is substituted.
+- No untrained motion rows or stale tokenizer/body fingerprint is accepted.
+- No production URL is changed until the live status reports `ready` with identity, T-LDM, motion tokenizer, and trained motion rows.
