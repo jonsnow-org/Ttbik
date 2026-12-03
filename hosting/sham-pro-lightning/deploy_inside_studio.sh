@@ -21,10 +21,10 @@ mkdir -p "$ASSETS"
 # Identity LoRA + T-LDM heads are inseparable from full Sham Pro. Do not download
 # the 7 GiB body until the exact Pro head exists. Never substitute Sham 1.
 [[ -s "$HEAD_SOURCE" ]] || fail "Required Pro head sham2_heads.pt is not staged. Run hosting/sham-pro-lightning/train_tldm_local.sh on this dedicated Studio first; it trains the identity/T-LDM head from the staged local v2 body and saves it here. No ModelScope or Sham 1 fallback is allowed."
-[[ -s "$MOTION_SOURCE" ]] || fail "Required native-video motion_tokenizer.pt is unavailable. Its documented source is novaai2026/sham-v2; the archival Kaggle motion-tokenizer dataset is not a valid substitute."
+[[ -s "$MOTION_SOURCE" ]] || fail "Required native-video motion_tokenizer.pt is unavailable. Run the local gated motion-tokenizer stage in publish_full_pro.sh; no ModelScope or archival substitute is allowed."
 [[ -s "$ROWS_SOURCE" ]] || fail "Required trained motion_rows.pt is unavailable. It must be fingerprinted for this exact Sham v2 body and motion tokenizer; untrained motion is not accepted as full Pro."
 
-if [[ -z "${KAGGLE_API_TOKEN:-}" && ! -s "$HOME/.kaggle/kaggle.json" ]]; then
+if [[ -z "${KAGGLE_API_TOKEN:-}" && ( -z "${KAGGLE_USERNAME:-}" || -z "${KAGGLE_KEY:-}" ) && ! -s "$HOME/.kaggle/kaggle.json" ]]; then
   fail "Kaggle credentials are not configured in this Studio. This script will not request or print a token."
 fi
 
@@ -132,7 +132,7 @@ for name in names:
     files[name] = {"bytes": p.stat().st_size, "sha256": h.hexdigest()}
 aggregate = hashlib.sha256("|".join(f"{k}:{files[k]['sha256']}" for k in sorted(files)).encode()).hexdigest()
 (root / "bridge_manifest.json").write_text(json.dumps({"sha": aggregate, "files": files}, indent=2), encoding="utf-8")
-print("All five canonical Sham Pro assets verified by size and SHA-256.")
+print("All seven canonical Sham Pro assets verified by size and SHA-256.")
 PY
 
 export SHAM_TLDM_CKPT="$HEAD_TARGET"
