@@ -37,9 +37,14 @@ export async function shamStudioTokenAsync(base: string): Promise<string> {
   }
   return shamStudioToken(base);
 }
-function shamHeaders(token: string): { Authorization: string; "Content-Type": string } {
+function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
+  // Preserve the established ModelScope token selection for all existing Sham paths.
+  return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
+}
+function shamHeadersForToken(token: string): { Authorization: string; "Content-Type": string } {
   return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 }
+const isLightningShamHost = (base: string): boolean => base.includes(".lightning.ai") || base.includes(".litng.ai");
 /** Explicit necessity only: set SHAM_V2_CN_FALLBACK=1 to also try the cn Studio after the international one. */
 export function shamV2CnFallbackOn(): boolean {
   return /^(1|true|yes)$/i.test((process.env.SHAM_V2_CN_FALLBACK || "").trim());
@@ -268,7 +273,7 @@ export async function vetShamReply(reply: ShamReply | null, opts: { bypassConten
 }
 
 async function shamCallAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number, token: string): Promise<string | null> {
-  const headers = shamHeaders(token);
+  const headers = shamHeadersForToken(token);
   const deadline = Date.now() + timeoutMs;                      // submit + result share one limit
   try {
     const submit = shamGradioSubmit(base, api, payload);
@@ -309,17 +314,34 @@ async function shamCall(
     }
     bases = [route.preferredBase];
   }
+
+  // Keep the established ModelScope availability gate and headers unchanged.
+  // The only awaited secret path is an explicitly selected Lightning endpoint.
+  const modelScopeEnabled = shamStudioEnabled();
+  let lightningAvailable = false;
+  for (const base of bases) {
+    if (isLightningShamHost(base) && await shamStudioTokenAsync(base)) {
+      lightningAvailable = true;
+      break;
+    }
+  }
+  if (!modelScopeEnabled && !lightningAvailable) {
+    setFailure(api + ": the Sham Studio token is empty in this environment");
+    return null;
+  }
+
   let last: string | null = null;
   const t0 = Date.now();
   for (let i = 0; i < bases.length; i++) {
     const left = timeoutMs - (Date.now() - t0);
     if (i > 0 && left < 1500) break;
-    const token = await shamStudioTokenAsync(bases[i]);
-    if (!token) {
-      setFailure(api + ": the selected Sham Studio token is empty");
+    const base = bases[i];
+    const token = isLightningShamHost(base) ? await shamStudioTokenAsync(base) : shamStudioToken(base);
+    if (isLightningShamHost(base) && !token) {
+      setFailure(api + ": the selected Sham Pro Lightning token is empty");
       continue;
     }
-    const body = await tracked(bases[i], () => shamCallAt(bases[i], api, payload, Math.max(1000, left), token), (b) => b === null || shamBusyHop(parseShamReply(b)));
+    const body = await tracked(base, () => shamCallAt(base, api, payload, Math.max(1000, left), token), (b) => b === null || shamBusyHop(parseShamReply(b)));
     if (body !== null) route.onUsedBase?.(bases[i]);
     if (body && !(i < bases.length - 1 && shamBusyHop(parseShamReply(body)))) return body;
     last = body ?? last;
