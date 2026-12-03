@@ -56,6 +56,7 @@ jobs:
           python ai-system/modelscope-runner/app.py --selftest          # sham-runner-1 (runner + guard thread)
           python scripts/ops/sham_trainer_status.py --selftest      # trainer status URLs for cn and ai (no network)
           python ai-system/lightning/motion_job.py --selftest         # the motion-tokenizer job
+          PYTHONPATH=ai-system/lightning:ai-system/colab/sham_small python -m unittest discover -s ai-system/lightning -p 'test_sham_pro_local_only.py' -v
 
   nova-media-client-tests:
     runs-on: ubuntu-latest
