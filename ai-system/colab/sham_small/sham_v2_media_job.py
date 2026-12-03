@@ -346,7 +346,7 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     from checkpoint import save_checkpoint
     from sham_tok_id import stamp, resolve
     import json as _json
-    upload_dir = Path(WORK + "/for_dataset_upload")
+    upload_dir = (ASSETS / "media_stage_upload") if LOCAL_ONLY else Path(WORK + "/for_dataset_upload")
     # the working disk (about 20 GB) also holds the intermediate step_*.pt checkpoints (weights + optimizer); the final save needs room, so free them first when space is short
     _need = sum(p.numel() * p.element_size() for p in model.parameters()) * 2.5
     _free = shutil.disk_usage(WORK).free
@@ -381,6 +381,24 @@ def run(hours: float = 5.0, work: str = "") -> dict:
                   "tools_after": {k: v for k, v in tools_after.items() if k != "rows"}, "train_loss_last": losses[-20:] if losses else []})
     loss_after = V.heldout_loss(model, tokenizer, device, HELDOUT)
     verdict = V.gate(loss_before, loss_after, {k: v for k, v in tools_before.items() if k != "rows"}, {k: v for k, v in tools_after.items() if k != "rows"})
+    if LOCAL_ONLY:
+        import math
+        required_link_keys = {"وصف→صورة", "صورة→وصف", "وصف→صوت", "صوت→وصف"}
+        link_reasons = []
+        if set(link_before) != required_link_keys or set(link_after) != required_link_keys:
+            link_reasons.append("fixed held-out image/audio link pairs are incomplete")
+        else:
+            for key in sorted(required_link_keys):
+                before_value, after_value = float(link_before[key]), float(link_after[key])
+                if not (math.isfinite(before_value) and math.isfinite(after_value)):
+                    link_reasons.append(f"{key}: link loss is not finite")
+                elif after_value > before_value * 1.03:
+                    link_reasons.append(f"{key}: held-out media link regressed {before_value:.4f} -> {after_value:.4f}")
+        if link_reasons:
+            verdict["ok"] = False
+            verdict.setdefault("reasons", []).extend(link_reasons)
+        verdict["media_link_before"] = link_before
+        verdict["media_link_after"] = link_after
     print(f"خسارة النص المحجوز بعد: {loss_after:.4f} | بوابة الدمج: {'مقبول' if verdict['ok'] else 'مرفوض: ' + '; '.join(verdict['reasons'])}")
     bpb_after = {k: V.heldout_bpb(model, tokenizer, device, v, TV) for k, v in HDOCS.items()}
     print(f"بت/بايت بعد: عربي {bpb_after['ar']:.4f} | إنجليزي {bpb_after['en']:.4f}")
@@ -390,12 +408,44 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     _hist[-1]["resident_gb"] = round(sum(p.numel() * p.element_size() for p in model.parameters()) / 1e9, 2)
     (upload_dir / "v2_history.json").write_text(_json.dumps(_hist, ensure_ascii=False, default=float), encoding="utf-8")
     print("بصمة المُرمِّز:", _note)
-    _moved = V.published_step(fetch_dataset, V_DS) > start_step               # another notebook of this lineage published while this one trained: do not overwrite it
-    if verdict["ok"] and not _moved:
-        publish_dataset(upload_dir, V_DS, f"sham v2 at step {final_step:,}")
-    elif _moved:
-        print("لم يُنشر: دفتر آخر من السلالة نفسها نشر نقطة أحدث أثناء هذه الجلسة؛ لا أكتب فوقها.")
+    published = False
+    if LOCAL_ONLY:
+        if verdict["ok"]:
+            required_assets = ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt", "v2_history.json")
+            missing = [name for name in required_assets if not (upload_dir / name).is_file() or not (upload_dir / name).stat().st_size]
+            if missing:
+                raise RuntimeError("gated media stage did not save its complete local v2 asset set: " + ", ".join(missing))
+            # upload_dir is on the same persistent filesystem as ASSETS. Atomic moves replace
+            # the local body only after every held-out text/tool/media-link gate has passed.
+            for item in sorted(upload_dir.iterdir()):
+                if item.is_file():
+                    os.replace(item, ASSETS / item.name)
+            shutil.rmtree(upload_dir, ignore_errors=True)
+            def _sha256_file(path):
+                h = hashlib.sha256()
+                with Path(path).open("rb") as fh:
+                    for block in iter(lambda: fh.read(8 * 1024 * 1024), b""):
+                        h.update(block)
+                return h.hexdigest()
+            media_report = {
+                "stage": "media", "gate": verdict, "start_step": int(start_step),
+                "final_step": int(final_step), "body_sha256": _sha256_file(ASSETS / "final_merged.pt"),
+                "base_body_sha256": base_sha, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "image_tokenizer_sha256": _sha256_file(ASSETS / "image_tokenizer.pt"),
+                "audio_tokenizer_sha256": _sha256_file(ASSETS / "audio_tokenizer.pt"),
+            }
+            (ASSETS / "media_stage_report.json").write_text(json.dumps(media_report, ensure_ascii=False, indent=2), encoding="utf-8")
+            published = True
+            print("Sham Pro media stage passed held-out text, tools and all four media-link gates; the matching body/tokenizer assets were staged locally.", flush=True)
+        else:
+            print("Sham Pro media stage was not staged: held-out text/tool/media gates failed; the serving body remains unchanged.", flush=True)
     else:
-        print("لم يُنشر: النقطة الجديدة لا تجتاز البوابة؛ تبقى النقطة المخدومة كما هي (الخطوة السابقة).")
+        _moved = V.published_step(fetch_dataset, V_DS) > start_step
+        if verdict["ok"] and not _moved:
+            published = bool(publish_dataset(upload_dir, V_DS, f"sham v2 at step {final_step:,}"))
+        elif _moved:
+            print("لم يُنشر: دفتر آخر من السلالة نفسها نشر نقطة أحدث أثناء هذه الجلسة؛ لا أكتب فوقها.")
+        else:
+            print("لم يُنشر: النقطة الجديدة لا تجتاز البوابة؛ تبقى النقطة المخدومة كما هي (الخطوة السابقة).")
 
-    return {"published": True, "hours": float(hours)}
+    return {"published": bool(published), "gate_ok": bool(verdict["ok"]), "step": int(final_step), "hours": float(hours), "local_only": bool(LOCAL_ONLY)}
