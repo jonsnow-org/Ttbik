@@ -1,43 +1,64 @@
-# Nova on Lightning AI — free CPU recovery host
+# Nova on Lightning AI — separate CPU host
 
-This is a separate Nova runtime. It does not share a route with Sham Pro, does not use ModelScope, and does not reuse either paused Hugging Face media Space.
+Nova is an independent model service. It never shares its endpoint, bearer token, process, workspace, or runtime assets with Sham Pro, Sham 1, or Nova 2.
 
-## Runtime
+## New Lightning workspaces are mandatory
 
-- **Separate existing Nova Studio required:** set the repository variable `NOVA_LIGHTNING_STUDIO` to the exact name of a Nova-only Studio that already exists.
-- The known Studio `fantastic-bronze-a104f` in `document-intelligence-upgrade-project` is reserved for Sham Pro and is explicitly rejected by the Nova deployer.
-- Teamspace: `NOVA_LIGHTNING_TEAMSPACE` (defaults to `document-intelligence-upgrade-project`).
-- Machine: the selected Nova Studio must use the free CPU tier (4 CPU cores / 16 GB RAM).
-- Public port: 7860, with Gradio `auth_dependency` enforcing the Nova Bearer credential
-- Body: `unsloth/Qwen3.5-9B-GGUF`, `Qwen3.5-9B-Q4_K_M.gguf`
-- Vision: `mmproj-F16.gguf`
-- Hugging Face revision: `3885219b6810b007914f3a7950a8d1b469d598a5` (public Apache-2.0 repository)
-- Model assets are stored under `$HOME/nova-lightning/models` on the Studio's persistent disk.
+Create or identify two **new, already-existing CPU Studios** in the Lightning account:
 
-The model and vision file are downloaded from Hugging Face at a pinned revision. Both local paths are passed explicitly to `app.py`; this avoids importing the ModelScope downloader. No training credentials are copied to the Studio.
+- `NOVA_LIGHTNING_STUDIO`: Nova only.
+- `SHAM_PRO_LIGHTNING_STUDIO`: Sham Pro only.
 
-## Authentication
+The names must be different. Neither may point to either retired workspace:
 
-Inside the Studio, Lightning documents `lightning login` and says the Studio environment is already authenticated. The same account Studio can also be managed from a browser IDE, JupyterLab or an SSH-connected local IDE.
+- `fantastic-bronze-a104f`
+- `nova-small-training`
 
-For GitHub Actions, use the Programmatic Login credentials shown under Lightning **Global Settings → Keys → Programmatic access / Login via CLI**:
-- `LIGHTNING_API_KEY`: the current account API key.
-- `LIGHTNING_USER_ID`: the matching account user ID.
+These two old workspaces are legacy training projects and are not deployment targets. This repository will neither delete them nor reuse their contents.
 
-The SDK rejected the key currently stored in this repository with `invalid service account key`, before any Studio operation. Replace the repository secret with the current API key shown in Global Settings; keep its matching user ID. Do not set `LIGHTNING_AUTH_TOKEN` for this deployer because it takes precedence over the configured API key in the SDK. Never print, commit, or paste credentials into chat.
+Each model requires its own CPU Studio (4 vCPU / about 16 GB RAM). Do not colocate both full models on one 15–16 GB machine. No deployment workflow creates or upgrades a Studio automatically.
 
-Existing GitHub secret `MODELSCOPE_TOKEN` is passed as `NOVA_LIGHTNING_API_TOKEN` only for the shared Bearer authentication between the existing Vercel model client and this endpoint. The deployer does not call ModelScope with it; it is transferred transiently to the Studio and deleted after each control command.
+## Nova runtime
 
-The Studio host has no ModelScope account dependency. The public model download requires no Hugging Face token.
+- Public port: 7860 with mandatory Bearer authentication.
+- Body: `unsloth/Qwen3.5-9B-GGUF`, `Qwen3.5-9B-Q4_K_M.gguf`.
+- Vision: matching `mmproj-F16.gguf`.
+- Immutable Hugging Face revision: `3885219b6810b007914f3a7950a8d1b469d598a5`.
+- Model cache: `$HOME/nova-lightning/models` on the Nova Studio's persistent home.
+- ModelScope downloads and ModelScope credentials are not used.
 
-Never set `NOVA_LIGHTNING_STUDIO=fantastic-bronze-a104f`: that exact Studio is dedicated to Sham Pro. The workflow skips Nova provisioning while the Nova-only Studio variable is empty or points at the Sham Pro Studio. The deployer also checks the target name before invoking the SDK; it never creates a replacement Studio.
+From a clean Ttbik checkout on the new Nova Studio, run:
 
-## Run and recovery
+```bash
+bash hosting/lightning-nova/deploy_inside_studio.sh
+```
 
-`ai-system/lightning/nova_deploy.py` resolves the existing Studio, requires it to be on CPU, and leaves Lightning's default auto-sleep policy unchanged to preserve the free tier. When the Studio is awake it exposes port 7860 and starts or checks Nova. It refuses to overwrite an active training/media process or terminate another service. The free tier may sleep after inactivity, so the endpoint is not guaranteed to remain continuously available.
+The script uses the Studio's own authenticated Lightning SDK session. It checks CPU, disk, authentication, vision-file integrity and protected processes; it never kills a running process or overwrites another model. It prints the owner-only Athar commands after a successful live status check:
 
-Lightning's free CPU Studio restarts every four hours. The scheduled GitHub Actions keep-alive (15-minute interval) must be merged to the repository's default branch to re-start the host after that reset. The model files remain in the Studio home, which Lightning documents as persistent across sleep/restarts; we do not upload the weights to the separately billed shared Teamspace Drive. The scheduled workflow can be enabled after the first live test; scheduled GitHub workflows run from the default branch, so its checkout explicitly points to `recovery/lightning-cpu-nova`.
+- `/secret AI_NOVA_LIGHTNING_TOKEN <token>`
+- `/secret AI_NOVA_LIGHTNING_URLS <https-port-url>`
 
-## Rollback
+Do not paste the token into chat or commit it.
 
-The production route will be switched with the Vercel environment variable `NOVA2_STUDIO_URLS`. Remove that variable to return to the previous configured route. No existing `OPEN_CODER_STUDIO_URL(S)`, ModelScope credentials, media routes or Sham routes are changed by this recovery host.
+## External GitHub Actions path
+
+The external recovery workflow is manual-dispatch only and remains guarded. It requires all of the following:
+
+- `NOVA_LIGHTNING_STUDIO` and `SHAM_PRO_LIGHTNING_STUDIO` repository variables, naming two different new Studios.
+- `NOVA_LIGHTNING_CI_AUTH_READY=1` only after the Lightning Programmatic Login pair is verified.
+- GitHub secrets `LIGHTNING_USER_ID`, `LIGHTNING_API_KEY`, and the separate `NOVA_LIGHTNING_API_TOKEN`.
+
+The workflow does not use `MODELSCOPE_TOKEN` for Nova authentication. It does not run a 15-minute keep-alive schedule and does not target either legacy Studio.
+
+## Application routing
+
+After Nova reports `phase=ready` with the exact Qwen model and vision enabled, save its printed URL and bearer token in the private Athar secrets registry. The app reads:
+
+- `AI_NOVA_LIGHTNING_TOKEN`
+- `AI_NOVA_LIGHTNING_URLS`
+
+Nova 2 continues to use its own independent `NOVA2_STUDIO_URLS` route and token. Sham Pro uses its own service, URL and token.
+
+## Availability and recovery
+
+The free CPU Studio may sleep or restart. Keep the default sleep policy; do not purchase a larger machine or shared storage as part of this workflow. A model is considered restored only after its authenticated health check and bot/app smoke tests pass.
