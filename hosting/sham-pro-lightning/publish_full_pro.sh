@@ -68,9 +68,12 @@ if [[ -s "$TOKEN_FILE" && -s "$ENDPOINT_FILE" && -s "$PID_FILE" ]]; then
   fi
 fi
 
-# Kaggle supplies only the already-audited v2 body/tokenizer and real training clips.
-if [[ -z "${KAGGLE_API_TOKEN:-}" && ! -s "$HOME/.kaggle/kaggle.json" && ( -z "${KAGGLE_USERNAME:-}" || -z "${KAGGLE_KEY:-}" ) ]]; then
-  fail "Kaggle credentials are missing. Configure them privately in this Studio before staging/training."
+# Kaggle credentials are needed only if the canonical v2 body/text-tokenizer have to be staged.
+# A fully cached Sham Pro workspace can resume its remaining local stages without re-authenticating Kaggle here.
+if ! has "$ASSETS/final_merged.pt" || ! has "$ASSETS/sham_small_tokenizer.json"; then
+  if [[ -z "${KAGGLE_API_TOKEN:-}" && ! -s "$HOME/.kaggle/kaggle.json" && ( -z "${KAGGLE_USERNAME:-}" || -z "${KAGGLE_KEY:-}" ) ]]; then
+    fail "Kaggle credentials are missing and the canonical Sham v2 body/text-tokenizer are not cached. Configure them privately in this Studio."
+  fi
 fi
 
 # Refuse accidental co-location with Nova or another model/trainer. Never kill anything.
@@ -144,9 +147,8 @@ if [[ "$TOK_OK" == "1" ]]; then
 else
   log "Stage 2/7: resuming or training Sham Pro's own image/audio v2 codecs on real media."
   python -m pip install --disable-pip-version-check --no-warn-script-location tokenizers numpy pillow transformers sentencepiece datasets soundfile librosa
-  export SHAM_FACTORY_DIR="$TRAIN/tokenizers"
-  export SHAM_TOK_HOURS="${SHAM_TOK_HOURS:-3.3}"
-  python -u "$ROOT/ai-system/lightning/tokenizer_job.py" 2>&1 | tee -a "$LOG"
+  SHAM_FACTORY_DIR="$TRAIN/tokenizers" SHAM_TOK_HOURS="${SHAM_TOK_HOURS:-3.3}" \
+    python -u "$ROOT/ai-system/lightning/tokenizer_job.py" 2>&1 | tee -a "$LOG"
 fi
 python3 - "$ASSETS" <<'PY'
 import json, pathlib, sys
