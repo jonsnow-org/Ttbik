@@ -36,7 +36,7 @@ Run these from a clean Ttbik checkout in the dedicated Studio:
 3. Train the native motion tokenizer on real clips. This job stages its result directly into the local assets directory; its Kaggle checkpoint publication remains a resumable backup, not a serving dependency:
 
    ```bash
-   SHAM_LOCAL_MODEL_DIR="$HOME/sham-pro-lightning/assets" SHAM_MOTION_HOURS=3 python -u ai-system/lightning/motion_job.py
+   SHAM_LIGHTNING_LOCAL_ONLY=1 SHAM_LOCAL_MODEL_DIR="$HOME/sham-pro-lightning/assets" SHAM_FACTORY_DIR="$HOME/sham-pro-lightning/training" SHAM_FETCH_ROOT="$HOME/sham-pro-lightning/training/inputs" SHAM_MOTION_HOURS=3 python -u ai-system/lightning/motion_job.py
    ```
 
 4. Train Sham Pro's motion-token rows against the exact staged body and motion tokenizer. The held-out NLL gate must pass before `motion_rows.pt` is saved:
