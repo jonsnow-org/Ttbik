@@ -15,8 +15,20 @@ sys.path.insert(0, str(ROOT / "ai-system" / "lightning"))
 
 from lightning_access import patch_whoami, why  # noqa: E402
 
-STUDIO_NAME = os.environ.get("NOVA_LIGHTNING_STUDIO", "fantastic-bronze-a104f")
-TEAMSPACE_NAME = os.environ.get("SHAM_LIGHTNING_TEAMSPACE", "document-intelligence-upgrade-project")
+# Nova must use a distinct existing Studio. The known existing Studio below is reserved for Sham Pro.
+STUDIO_NAME = os.environ.get("NOVA_LIGHTNING_STUDIO", "").strip()
+SHAM_PRO_STUDIO_NAME = os.environ.get("SHAM_PRO_LIGHTNING_STUDIO", "fantastic-bronze-a104f").strip()
+TEAMSPACE_NAME = os.environ.get("NOVA_LIGHTNING_TEAMSPACE", "document-intelligence-upgrade-project").strip()
+
+
+def validate_studio_isolation() -> None:
+    if not STUDIO_NAME:
+        raise RuntimeError("NOVA_LIGHTNING_STUDIO is not configured. Set it to a separate, already-existing Nova Studio; no Studio will be created.")
+    if STUDIO_NAME == SHAM_PRO_STUDIO_NAME:
+        raise RuntimeError(
+            f"Nova and Sham Pro cannot share Lightning Studio '{STUDIO_NAME}'. "
+            "Choose a separate existing CPU Studio for Nova; the Sham Pro process and files will not be touched."
+        )
 PORT = 7860
 REMOTE_ROOT = "$HOME/nova-lightning/Ttbik"
 BRANCH = "recovery/lightning-cpu-nova"
