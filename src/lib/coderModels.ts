@@ -103,14 +103,21 @@ export async function updateModel(id: string, patch: { visible?: unknown; price_
 /** Older chats may hold the id of the former "Sham (advanced)" entry: it was merged into the old Sham (which now has everything it had). */
 export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : id === "nova2" ? "coder" : id);   // Nova 1 was removed (2026-11-22): the one Nova is the 35B model; an old "nova2" pick means it
 
-/** Is a model-server token present (the Studios Sham runs on share the platform token)? Read from the environment here so the model list needs nothing from Sham's code. */
-const studioTokenSet = (): boolean => Boolean((process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim());
+/** Each Sham variant is ready only when its own Lightning endpoint and bearer token are configured. */
+const studioTokenSet = (id?: string): boolean => {
+  if (id === "sham") {
+    return Boolean((process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "").trim()
+      && (process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "").trim());
+  }
+  return Boolean((process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "").trim()
+    && (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim());
+};
 /** The model id Nova's own engine is given: Sham models are never served by Nova's engine (they run on Sham's own path), so they map to Nova's default. */
 export const novaModelOf = (id: string | undefined): string | undefined => (id === "sham" || id === "sham_v2" || id === "sham_loop" || id === "sham_probe" ? undefined : id);
 
 export function modelReady(m: CoderModel): boolean {
   if (m.isDefault) return true;
-  if (m.id === "sham" || m.id === "sham_v2") return studioTokenSet();
+  if (m.id === "sham" || m.id === "sham_v2") return studioTokenSet(m.id);
   if (m.id === "freei") return Boolean(secretCached("AI_GITHUB_TOKEN"));   // env or the secret stored from the Athar bot (src/lib/hostedSecrets.ts)
   if (m.id === "nova2") return nova2TokenSet() && nova2Urls().length > 0;
   return Boolean(m.serveEnv && (process.env[m.serveEnv] || "").trim());
@@ -173,7 +180,7 @@ export function chooseModel(st: { model?: string; mode: "coder" | "sham"; freei?
   // "free i" is a switch only: it never becomes the chat's model and never reaches Nova's tools, Studios, settings or chats. Only a flag marks it.
   if (m.id === "freei") { if (!owner) return false; st.freei = true; return true; }
   st.freei = false;
-  if ((m.id === "sham" || m.id === "sham_v2") && !studioTokenSet()) return false;                // they need the Studio token
+  if ((m.id === "sham" || m.id === "sham_v2") && !studioTokenSet(m.id)) return false; // each requires its own Lightning endpoint and token
   st.model = m.id;
   st.mode = m.id === "sham" || m.id === "sham_v2" ? "sham" : "coder";   // Sham (old and new) runs on its OWN path, separate from Nova's engine, tools and Studios
   return true;
