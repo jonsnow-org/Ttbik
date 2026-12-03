@@ -58,8 +58,7 @@ export function envOpen(model: string | undefined): boolean {
   if (!isKey(model)) return false;
   const m = norm(model) as TldmModel;
   const on = (name: string) => (process.env[name] || "").trim() === "1";
-  // Nova: the one switch is NOVA_TLDM_OPEN; the old NOVA1_/NOVA2_ names keep working (a deploy never silently closes what the owner opened)
-  return on(`${ENV_PREFIX[m]}_TLDM_OPEN`) || (m === "coder" && (on("NOVA1_TLDM_OPEN") || on("NOVA2_TLDM_OPEN")));
+  return on(`${ENV_PREFIX[m]}_TLDM_OPEN`) || (m === "coder" && on("NOVA1_TLDM_OPEN"));
 }
 
 /** Always open for a T-LDM model (no switch); never open for anything else. */
@@ -107,8 +106,7 @@ export async function refreshTldmPolicy(db: Db = prismaDb, model: string | undef
   if (!force && Date.now() - s.at < TTL) return { open: tldmOpenToAll(m), deny: tldmOwnerDenyList(m) };
   try {
     await table(db);
-    const legacy = m === "coder" ? ["nova2"] : [];                      // rows saved while Nova had two ids are still honoured (their deny-list is merged, their open flag counts)
-    const names = [m, ...legacy];
+    const names = [m];
     const keys = names.flatMap((n) => [`tldm_open:${n}`, `tldm_deny:${n}`]);
     const rows = await db.query<{ key: string; value: string }>(
       `SELECT key, value FROM coder_flags WHERE key IN (${keys.map((_, i) => `$${i + 1}`).join(", ")})`, ...keys,
