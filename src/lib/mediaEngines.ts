@@ -2,7 +2,7 @@
 // Five distinct photo-weight Studios are listed in photoWeights. Nova speech/video and Sham speech/video remain on their own native routes. Old Sham is untouched.
 // Owner-only (the caller checks). The probes are the Studios' own `status` call, a few seconds each, all in parallel.
 import type { Db } from "@/lib/coderAuth";
-import { novaMediaUrl } from "@/lib/novaMedia";
+import { novaMediaUrl, novaMediaToken } from "@/lib/novaMedia";
 import { DEFAULT_URL, shamStudioToken, shamV2DefaultUrl } from "@/lib/shamStudio";
 import { overflowConfigured, overflowVerdict } from "@/lib/shamPool";
 import { SHAM_ENGINE_OPTIONS, shamEngine, type ShamEngine, type ShamModelId } from "@/lib/shamMediaEngine";
@@ -78,13 +78,12 @@ const ROLE = {
 };
 
 export async function mediaEngineStatus(db?: Db, f: typeof fetch = fetch): Promise<{ models: ModelMedia[]; photoWeights: Awaited<ReturnType<typeof photoWeightStatus>>; checkedAt: string }> {
-  const msToken = (process.env.MODELSCOPE_API_TOKEN || "").trim();
-  const novaToken = (process.env.OPEN_CODER_STUDIO_TOKEN || msToken).trim();
+  const novaToken = novaUrl ? novaMediaToken(novaUrl) : "";
   const novaUrl = novaMediaUrl();
   const v2 = clean(process.env.SHAM_V2_URL, shamV2DefaultUrl()), v1 = clean(process.env.SHAM_MODELSCOPE_URL, DEFAULT_URL);
   const over = overflowConfigured();
   const [pNova, pV2, pV1, photoWeights] = await Promise.all([
-    probeStudio(novaUrl, novaToken, f, 7000, true), probeStudio(v2, shamStudioToken(v2) || msToken, f), probeStudio(v1, msToken, f), photoWeightStatus(f),
+    probeStudio(novaUrl, novaToken, f, 7000, true), probeStudio(v2, shamStudioToken(v2), f), probeStudio(v1, shamStudioToken(v1), f), photoWeightStatus(f),
   ]);
   const S = (id: string, role: { ar: string; en: string }, p: Pick<StudioProbe, "ok" | "phase" | "detail" | "media">): StudioProbe => ({ id, role, ...p });
   const ov = overflowVerdict();
