@@ -8,6 +8,7 @@ import { ARABIC_ONLY_NOTE, isPersianLeak } from "@/lib/scriptGuard";
 import { vetMedia } from "@/lib/mediaQuality";
 import { orderV2, tracked } from "@/lib/shamPool";
 import { isRetryableStreamError } from "@/lib/shamLiveReply";
+import { secretCached } from "@/lib/hostedSecrets";
 // Calls Sham, the owner's own model hosted on a ModelScope Studio (ai-system/modelscope-sham/app.py), with the Gradio call protocol: (a chat here is answered by the model itself)
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
 // Exception: generate_tldm is posted positionally to /gradio_api/call/generate_tldm (not the named /v2/ route).
@@ -19,8 +20,11 @@ export const DEFAULT_URL = "https://studio-novaai2026-sham-v1-server.api-inferen
 export const DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai";
 export const DEFAULT_V2_CN_URL = "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net";
 
-/** Token for one Studio. International (.modelscope.ai) uses Sham Pro's own token, never Nova's. cn uses the usual ModelScope token. */
+/** Provider-specific credentials: Lightning has its own Sham Pro bearer token; ModelScope CN/AI keep their existing isolated tokens. */
 export function shamStudioToken(base: string): string {
+  if (/\.lightning\.ai(\/|$)/i.test(base)) {
+    return (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
+  }
   if (/\.modelscope\.ai(\/|$)/i.test(base)) {
     return (process.env.SHAM_V2_STUDIO_TOKEN || process.env.MODELSCOPE_AI_TOKEN || "").trim();
   }
@@ -98,7 +102,7 @@ export function shamBases(): string[] {
   // A missing async-local selection is not a request for the legacy model. Returning no route prevents silent v2 -> v1 fallback.
   if (selectedVariant !== "v1" && selectedVariant !== "v2") return [];
   const v2 = selectedVariant === "v2";
-  const configured = (v2 ? process.env.SHAM_V2_URL || shamV2DefaultUrl() : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+  const configured = (v2 ? process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || shamV2DefaultUrl() : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
   // Primary lists may contain only their assigned model endpoints. The v2 overflow is added separately by orderV2 only after verifying its served checkpoint.
   // Old Nova inference URLs, Nova coder URLs, the other Sham variant and the v2 overflow role are never treated as primary endpoints.
   const raw = configured.filter((x) => !/nova-inference-server|coder-inference|sham-v2-overflow/i.test(x) && !(v2 ? /sham-v1/i : /sham-v2/i).test(x));
@@ -115,7 +119,13 @@ export function shamBases(): string[] {
 }
 
 export function shamStudioEnabled(): boolean {
-  return Boolean(shamStudioToken(DEFAULT_V2_URL) || shamStudioToken(DEFAULT_V2_CN_URL) || (process.env.MODELSCOPE_API_TOKEN || "").trim());
+  const lightningUrl = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+  return Boolean(
+    (lightningUrl && shamStudioToken(lightningUrl)) ||
+    shamStudioToken(DEFAULT_V2_URL) ||
+    shamStudioToken(DEFAULT_V2_CN_URL) ||
+    (process.env.MODELSCOPE_API_TOKEN || "").trim()
+  );
 }
 
 export function parseShamSse(body: string): string | null {
