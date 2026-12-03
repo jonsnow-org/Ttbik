@@ -40,11 +40,14 @@ AUDIO_DATASET = "sham-audio-tokenizer-v2-checkpoint"
 
 
 def _progress(kind: str) -> dict:
-    p = TOK / f"{kind}_progress.json"
-    try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except Exception:
-        return {"steps": 0, "samples": 0, "chunks": 0}
+    # Keep counters across Studio recycle even when the process restarts in a fresh work folder.
+    candidates = (TOK / f"{kind}_progress.json", ASSETS / f"{kind}_progress.json")
+    for p in candidates:
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+    return {"steps": 0, "samples": 0, "chunks": 0}
 
 
 def load_tokenizer(kind: str):
@@ -91,7 +94,6 @@ def load_tokenizer(kind: str):
 
 
 def save_tokenizer(kind: str, tok, step: int, extra: dict) -> None:
-    TOK.mkdir(parents=True, exist_ok=True)
     if kind == "image":
         from train_image_tokenizer import save_tokenizer_checkpoint
     else:
