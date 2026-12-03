@@ -357,9 +357,9 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     expect(shamVariant.run("v2", () => shamBases())).toEqual([]);
     delete process.env.SHAM_V2_CN_FALLBACK;
     process.env.SHAM_V2_STUDIO_TOKEN = "sham-ai-token";
-    expect(shamStudioToken(DEFAULT_V2_URL)).toBe("sham-ai-token");
-    expect(shamVariant.run("v2", () => shamBases())[0]).toBe(DEFAULT_V2_URL);
-    expect(DEFAULT_V2_URL).toContain(".modelscope.ai");
+    expect(shamStudioToken(DEFAULT_V2_URL)).toBe("");
+    expect(shamVariant.run("v2", () => shamBases())).toEqual([]);
+    expect(DEFAULT_V2_URL).toContain(".modelscope.ai"); // legacy constant retained for audit compatibility, never routed
     delete process.env.SHAM_V2_STUDIO_TOKEN;
     if (prevNova === undefined) delete process.env.NOVA2_STUDIO_TOKEN; else process.env.NOVA2_STUDIO_TOKEN = prevNova;
   });
