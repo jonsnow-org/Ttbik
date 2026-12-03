@@ -105,13 +105,16 @@ export async function updateModel(id: string, patch: { visible?: unknown; price_
 export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : id); // Nova 2 remains an independent model identity.
 
 /** Each Sham variant is ready only when its own Lightning endpoint and bearer token are configured. */
+const lightningConfigured = (raw: string): boolean => raw.split(",").some((x) => {
+  try { const u = new URL(x.trim()); return u.protocol === "https:" && (/\\.lightning\\.ai$|\\.litng\\.ai$/i.test(u.hostname)); } catch { return false; }
+});
 const studioTokenSet = (id?: string): boolean => {
   if (id === "sham") {
-    return Boolean((process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "").trim()
-      && (process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "").trim());
+    return lightningConfigured(process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "")
+      && Boolean((process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "").trim());
   }
-  return Boolean((process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "").trim()
-    && (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim());
+  return lightningConfigured(process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "")
+    && Boolean((process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim());
 };
 /** The model id Nova's own engine is given: Sham models are never served by Nova's engine (they run on Sham's own path), so they map to Nova's default. */
 export const novaModelOf = (id: string | undefined): string | undefined => (id === "sham" || id === "sham_v2" || id === "sham_loop" || id === "sham_probe" ? undefined : id);
