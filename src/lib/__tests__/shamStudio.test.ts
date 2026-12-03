@@ -435,7 +435,7 @@ describe("Sham Pro Lightning endpoint isolation", () => {
   it("uses the dedicated Sham Pro bearer token and URL without borrowing ModelScope or Nova credentials", () => {
     const keys = ["SHAM_V2_URL", "SHAM_V2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "MODELSCOPE_AI_TOKEN", "NOVA2_STUDIO_TOKEN", "AI_SHAM_V2_LIGHTNING_TOKEN"];
     const saved = keys.map((k) => process.env[k]);
-    const base = "https://sham-pro-lightning.example.lightning.ai";
+    const base = "https://7861-dep-sham.cloudspaces.litng.ai";
     try {
       process.env.SHAM_V2_URL = base;
       process.env.SHAM_V2_LIGHTNING_TOKEN = "sham-pro-lightning-only";
