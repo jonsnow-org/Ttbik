@@ -255,8 +255,9 @@ export async function studioStream(
   fetchImpl: typeof fetch = globalThis.fetch,
   readMs = 40_000,
   retryTransient412 = false,
+  tokenOverride?: string,
 ): Promise<Response> {
-  const token = studioToken(base);
+  const token = tokenOverride ?? studioToken(base);
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) };
   const wire = "b64:" + Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
   // The live endpoint only streams frames/activity; retrying its submit after a
