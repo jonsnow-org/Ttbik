@@ -189,8 +189,16 @@ while time.time() < deadline:
                     value = values[0]
                     last = json.loads(value) if isinstance(value, str) else value
         if isinstance(last, dict):
-            print(json.dumps({k:last.get(k) for k in ("phase","model","identity_lora","tldm","tldm_head","tldm_loaded","identity_mode","train_step")}, ensure_ascii=False))
-            if last.get("phase") == "ready" and last.get("identity_lora") is True and last.get("tldm") is True and last.get("tldm_head") is True:
+            video = last.get("video") if isinstance(last.get("video"), dict) else {}
+            print(json.dumps({
+                "phase": last.get("phase"), "model": last.get("model"),
+                "identity_lora": last.get("identity_lora"), "tldm": last.get("tldm"),
+                "tldm_head": last.get("tldm_head"), "identity_mode": last.get("identity_mode"),
+                "motion_tokenizer": video.get("motion_tokenizer"), "motion_rows": video.get("motion_rows"),
+            }, ensure_ascii=False))
+            if (last.get("phase") == "ready" and last.get("identity_lora") is True
+                    and last.get("tldm") is True and last.get("tldm_head") is True
+                    and video.get("motion_tokenizer") is True and video.get("motion_rows") == "trained"):
                 break
             if last.get("phase") == "error":
                 raise RuntimeError(str(last.get("error") or "Sham Pro runtime failed"))
