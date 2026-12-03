@@ -375,9 +375,7 @@ async function shamCall(
     bases = [route.preferredBase];
   }
 
-  // Keep the established ModelScope availability gate and headers unchanged.
-  // The only awaited secret path is an explicitly selected Lightning endpoint.
-  const modelScopeEnabled = shamModelScopeEnabled(variant);
+  // All configured bases are dedicated Lightning endpoints; no ModelScope fallback or shared token is allowed.
   let lightningAvailable = false;
   for (const base of bases) {
     if (isLightningShamHost(base) && await shamStudioTokenAsync(base)) {
@@ -385,8 +383,8 @@ async function shamCall(
       break;
     }
   }
-  if (!modelScopeEnabled && !lightningAvailable) {
-    setFailure(api + ": the Sham Studio token is empty in this environment");
+  if (!lightningAvailable) {
+    setFailure(api + ": the selected Sham Lightning endpoint or its dedicated token is unavailable");
     return null;
   }
 
@@ -396,7 +394,7 @@ async function shamCall(
     const left = timeoutMs - (Date.now() - t0);
     if (i > 0 && left < 1500) break;
     const base = bases[i];
-    const token = isLightningShamHost(base) ? await shamStudioTokenAsync(base) : shamStudioToken(base);
+    const token = await shamStudioTokenAsync(base);
     if (isLightningShamHost(base) && !token) {
       setFailure(api + ": the selected Sham Pro Lightning token is empty");
       continue;
