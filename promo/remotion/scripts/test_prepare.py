@@ -52,7 +52,8 @@ class EpisodeQueueTests(unittest.TestCase):
         json_workbench = by_id[25]
         cv_generator = by_id[26]
         life_counter = by_id[27]
-        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin, sentiment, json_workbench, cv_generator, life_counter)))
+        image_optimizer = by_id[28]
+        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin, sentiment, json_workbench, cv_generator, life_counter, image_optimizer)))
         self.assertEqual(invoice["path"], "/free-tools/invoice-generator")
         self.assertEqual(len(invoice["input"].splitlines()), 11)
         self.assertEqual(analytics["path"], "/free-tools/behavior-analytics")
@@ -92,7 +93,16 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(life_counter["brand"], "شام AI")
         self.assertEqual(life_counter["ctaTitle"], "احسب عمرك")
         self.assertFalse(life_counter["home"])
-        ready_paths = [item["path"] for item in episodes if int(item["id"]) in {20, 21, 22, 23, 24, 25, 26, 27}]
+        self.assertEqual(image_optimizer["path"], "/free-tools/image-optimizer")
+        self.assertEqual(image_optimizer["input"], "")
+        self.assertEqual(image_optimizer["upload"], "../../public/og/cover.jpg")
+        self.assertEqual(image_optimizer["action"], "تحويل وضغط الآن")
+        self.assertIn("لا تُرفع الصورة إلى خادم", image_optimizer["script"])
+        self.assertIn("not uploaded to a server", image_optimizer["caption"])
+        self.assertEqual(image_optimizer["brand"], "شام AI")
+        self.assertEqual(image_optimizer["ctaTitle"], "اضغط صورتك")
+        self.assertFalse(image_optimizer["home"])
+        ready_paths = [item["path"] for item in episodes if int(item["id"]) in {20, 21, 22, 23, 24, 25, 26, 27, 28}]
         self.assertEqual(len(ready_paths), len(set(ready_paths)), "daily ready episodes must not repeat a tool page")
 
         repo_root = Path(__file__).resolve().parents[3]
@@ -107,6 +117,8 @@ class EpisodeQueueTests(unittest.TestCase):
         cv_component = (repo_root / "src/app/free-tools/cv-generator/CvGenerator.tsx").read_text(encoding="utf-8")
         life_page = (repo_root / "src/app/free-tools/life-counter/page.tsx").read_text(encoding="utf-8")
         life_component = (repo_root / "src/app/free-tools/life-counter/LifeCounter.tsx").read_text(encoding="utf-8")
+        image_page = (repo_root / "src/app/free-tools/image-optimizer/page.tsx").read_text(encoding="utf-8")
+        image_component = (repo_root / "src/app/free-tools/image-optimizer/ImageOptimizer.tsx").read_text(encoding="utf-8")
         share_card = (repo_root / "src/components/ShareCard.tsx").read_text(encoding="utf-8")
         self.assertIn('href: "/free-tools/profit-margin"', free_tools)
         self.assertIn('href: "/free-tools/sentiment-analyzer"', free_tools)
@@ -144,14 +156,22 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("ShareCard", life_component)
         self.assertIn("تقديرية للتسلية", life_component)
         self.assertIn("تنزيل البطاقة", share_card)
+        self.assertIn('type="file"', image_component)
+        self.assertIn("setFile(picked)", image_component)
+        self.assertIn("canvas.toBlob", image_component)
+        self.assertIn("maxWidth", image_component)
+        self.assertIn('toolMeta("image-optimizer"', image_page)
+        upload_fixture = (repo_root / "public/og/cover.jpg")
+        self.assertTrue(upload_fixture.is_file(), "the recorder's public image fixture must exist")
 
         done = set(range(1, 25))
         ready_after_24 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
-        self.assertEqual([int(item["id"]) for item in ready_after_24], [25, 26, 27])
+        self.assertEqual([int(item["id"]) for item in ready_after_24], [25, 26, 27, 28])
         self.assertEqual(select_episode(episodes, done)["id"], 25)
         self.assertEqual(select_episode(episodes, done | {25})["id"], 26)
         self.assertEqual(select_episode(episodes, done | {25, 26})["id"], 27)
-        self.assertIn("QUEUE_EXHAUSTED", no_episode_reason(episodes, done | {25, 26, 27}))
+        self.assertEqual(select_episode(episodes, done | {25, 26, 27})["id"], 28)
+        self.assertIn("QUEUE_EXHAUSTED", no_episode_reason(episodes, done | {25, 26, 27, 28}))
 
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
