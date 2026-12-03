@@ -233,6 +233,13 @@ def _load(model_dir: Path) -> None:
             STATE["identity_lora"] = bool(ident.get("identity_lora"))
             _say("identity LoRA (Sham Pro) applied to the body for every chat" if ident.get("identity_lora")
                  else f"identity LoRA not applied: {ident.get('identity_lora_why') or 'no head'}")
+            if os.environ.get("SHAM_PRO_REQUIRE_FULL", "").strip() == "1":
+                tldm_state = _tldm.status_fields()
+                if not ident.get("identity_lora") or not tldm_state.get("tldm") or not tldm_state.get("tldm_head"):
+                    raise RuntimeError(
+                        "Full Sham Pro serving refused: required sham2_heads.pt identity_lora/T-LDM head "
+                        "is missing or failed to load. No Sham 1 fallback is permitted."
+                    )
     if _V2:
         model = serve._state.get("model")
         cfg = getattr(model, "cfg", None)
