@@ -48,6 +48,26 @@ export TOKENIZERS_PARALLELISM=false
 export PYTHONUNBUFFERED=1
 unset MODELSCOPE_API_TOKEN MODELSCOPE_TOKEN MODELSCOPE_AI_TOKEN 2>/dev/null || true
 
+# Idempotent re-entry after a completed deploy: verify the existing local service
+# and reprint its owner-only secret commands without starting a second server.
+TOKEN_FILE="$BASE/sham-pro.token"
+ENDPOINT_FILE="$BASE/endpoint.url"
+PID_FILE="$BASE/server.pid"
+if [[ -s "$TOKEN_FILE" && -s "$ENDPOINT_FILE" && -s "$PID_FILE" ]]; then
+  EXISTING_PID="$(cat "$PID_FILE")"
+  if [[ "$EXISTING_PID" =~ ^[0-9]+$ ]] && kill -0 "$EXISTING_PID" 2>/dev/null; then
+    TOKEN_VALUE="$(cat "$TOKEN_FILE")"
+    if curl --silent --show-error --fail --max-time 8 -H "Authorization: Bearer $TOKEN_VALUE" http://127.0.0.1:7861/gradio_api/info >/dev/null; then
+      ENDPOINT_VALUE="$(cat "$ENDPOINT_FILE")"
+      log "An authenticated Sham Pro process is already serving at $ENDPOINT_VALUE; leaving it untouched."
+      printf '/secret AI_SHAM_V2_LIGHTNING_TOKEN %s\\n' "$TOKEN_VALUE"
+      printf '/secret AI_SHAM_V2_LIGHTNING_URL %s\\n' "$ENDPOINT_VALUE"
+      exit 0
+    fi
+    fail "An existing Sham Pro PID is alive but the authenticated status endpoint did not answer. The process was left untouched; inspect $BASE/server.log."
+  fi
+fi
+
 # Kaggle supplies only the already-audited v2 body/tokenizer and real training clips.
 if [[ -z "${KAGGLE_API_TOKEN:-}" && ! -s "$HOME/.kaggle/kaggle.json" && ( -z "${KAGGLE_USERNAME:-}" || -z "${KAGGLE_KEY:-}" ) ]]; then
   fail "Kaggle credentials are missing. Configure them privately in this Studio before staging/training."
@@ -82,8 +102,8 @@ for line in open("/proc/meminfo"):
         mem[k[:-1]] = int(v) * 1024
 free = shutil.disk_usage(os.path.expanduser("~")).free
 print(f"Preflight: RAM available {mem.get('MemAvailable',0)/2**30:.1f} GiB; disk free {free/2**30:.1f} GiB")
-if mem.get("MemAvailable", 0) < 9 * 2**30:
-    raise SystemExit("Need at least 9 GiB free RAM for Sham Pro.")
+if mem.get("MemAvailable", 0) < 10 * 2**30:
+    raise SystemExit("Need at least 10 GiB free RAM for body, T-LDM and motion-row gates.")
 if free < 20 * 2**30:
     raise SystemExit("Need at least 20 GiB free disk for Sham Pro assets and training checkpoints.")
 PY
