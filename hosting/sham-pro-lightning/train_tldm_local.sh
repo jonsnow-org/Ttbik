@@ -23,6 +23,9 @@ df -Pk "$ASSETS" | awk 'NR==2 {if ($4 < 10485760) {print "Need at least 10 GiB f
 export SHAM_LIGHTNING_LOCAL_ONLY=1
 export SHAM_LOCAL_MODEL_DIR="$ASSETS"
 export SHAM_LIGHTNING_ARTIFACT_DIR="$ASSETS/artifacts"
+export SHAM_FETCH_ROOT="$BASE/training/inputs"
+export TLDM_WORK="$BASE/training/tldm"
+mkdir -p "$SHAM_FETCH_ROOT" "$TLDM_WORK"
 export SHAM_TLDM_LOCAL_ONLY=1
 export SHAM_TLDM=1
 export SHAM_TRAINER_JOB=tldm
