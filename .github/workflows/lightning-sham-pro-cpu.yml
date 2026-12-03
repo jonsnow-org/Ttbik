@@ -5,18 +5,14 @@ on:
     branches:
       - claude/free-services-marketplace-h6rwk2
     paths:
-      - "ai-system/lightning/sham_pro_deploy.py"
-      - "ai-system/lightning/lightning_access.py"
-      - "hosting/sham-pro-lightning/**"
-      - "hosting/modelscope-cn/**"
-      - ".github/workflows/lightning-sham-pro-cpu.yml"
+      - "ai-system/lightning/trigger-sham-pro.deploy"
   workflow_dispatch: {}
 
 permissions:
   contents: read
 
 concurrency:
-  group: sham-pro-lightning-slim-launch
+  group: lightning-shared-studio-launch
   cancel-in-progress: false
 
 jobs:
@@ -40,9 +36,11 @@ jobs:
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
           LIGHTNING_AUTH_TOKEN: ${{ secrets.LIGHTNING_AUTH_TOKEN }}
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          NOVA_LIGHTNING_STUDIO: ${{ vars.NOVA_LIGHTNING_STUDIO }}
-          SHAM_PRO_LIGHTNING_STUDIO: ${{ vars.SHAM_PRO_LIGHTNING_STUDIO }}
-          SHAM_PRO_LIGHTNING_TEAMSPACE: ${{ vars.SHAM_PRO_LIGHTNING_TEAMSPACE || vars.NOVA_LIGHTNING_TEAMSPACE || 'document-intelligence-upgrade-project' }}
+          NOVA_LIGHTNING_STUDIO: fantastic-bronze-a104f
+          SHAM_PRO_LIGHTNING_STUDIO: fantastic-bronze-a104f
+          LIGHTNING_SHARED_STUDIO_MODE: "1"
+          LIGHTNING_SHARED_STUDIO_NAME: fantastic-bronze-a104f
+          SHAM_PRO_LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
           SHAM_PRO_WAIT_SECONDS: "0"
           GITHUB_SHA: ${{ github.sha }}
         run: python ai-system/lightning/sham_pro_deploy.py

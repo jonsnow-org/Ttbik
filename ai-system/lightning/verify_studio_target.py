@@ -8,24 +8,33 @@ import sys
 from typing import Any
 
 LEGACY_STUDIOS = frozenset({"fantastic-bronze-a104f", "nova-small-training"})
+SHARED_FREE_STUDIO = "fantastic-bronze-a104f"
 
 
 def verify_target(model: str, studio: Any | None = None) -> dict[str, str]:
     if model not in {"nova", "sham-pro"}:
         raise ValueError("model must be 'nova' or 'sham-pro'")
 
+    shared_mode = os.environ.get("LIGHTNING_SHARED_STUDIO_MODE", "").strip() == "1"
+    shared_name = os.environ.get("LIGHTNING_SHARED_STUDIO_NAME", "").strip()
     nova_name = os.environ.get("NOVA_LIGHTNING_STUDIO", "").strip()
     sham_name = os.environ.get("SHAM_PRO_LIGHTNING_STUDIO", "").strip()
-    if not nova_name:
-        raise RuntimeError("NOVA_LIGHTNING_STUDIO must name a new Nova-only Lightning Studio.")
-    if not sham_name:
-        raise RuntimeError("SHAM_PRO_LIGHTNING_STUDIO must name a new Sham Pro-only Lightning Studio.")
-    if nova_name in LEGACY_STUDIOS or sham_name in LEGACY_STUDIOS:
-        raise RuntimeError("A retired Lightning training workspace was selected; legacy spaces are not deployment targets.")
-    if nova_name == sham_name:
-        raise RuntimeError("Nova and Sham Pro must use two distinct Lightning Studios.")
-
-    expected = nova_name if model == "nova" else sham_name
+    if shared_mode:
+        if shared_name != SHARED_FREE_STUDIO:
+            raise RuntimeError("Shared mode is restricted to the owner-approved fantastic-bronze-a104f Studio.")
+        if nova_name != shared_name or sham_name != shared_name:
+            raise RuntimeError("Both model identities must be assigned to the exact approved shared Studio.")
+        expected = shared_name
+    else:
+        if not nova_name:
+            raise RuntimeError("NOVA_LIGHTNING_STUDIO must name a Nova Lightning Studio.")
+        if not sham_name:
+            raise RuntimeError("SHAM_PRO_LIGHTNING_STUDIO must name a Sham Pro Lightning Studio.")
+        if nova_name in LEGACY_STUDIOS or sham_name in LEGACY_STUDIOS:
+            raise RuntimeError("A retired Lightning training workspace was selected; legacy spaces are not deployment targets.")
+        if nova_name == sham_name:
+            raise RuntimeError("Nova and Sham Pro must use two distinct Lightning Studios.")
+        expected = nova_name if model == "nova" else sham_name
     if studio is None:
         try:
             from lightning_sdk import Studio
@@ -36,7 +45,7 @@ def verify_target(model: str, studio: Any | None = None) -> dict[str, str]:
     actual = str(getattr(studio, "name", "") or "").strip()
     if not actual:
         raise RuntimeError("Lightning SDK did not expose the current Studio name.")
-    if actual in LEGACY_STUDIOS:
+    if actual in LEGACY_STUDIOS and not (shared_mode and actual == SHARED_FREE_STUDIO):
         raise RuntimeError(f"Current Studio '{actual}' is a retired training workspace; deployment refused.")
     if actual != expected:
         raise RuntimeError(f"Current Studio is '{actual}', but this is the {model} deployment path for '{expected}'.")

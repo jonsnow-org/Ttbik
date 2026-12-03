@@ -37,7 +37,7 @@ Do not paste the token into chat or commit it.
 
 ## GitHub Actions and runtime routing
 
-The external recovery workflow is manual-dispatch only and requires two distinct non-legacy Studio variables, the verified Lightning Programmatic Login pair, and a separate `NOVA_LIGHTNING_API_TOKEN` secret. It does not use `MODELSCOPE_TOKEN` for Nova authentication, does not run a 15-minute keep-alive schedule, and does not target either legacy Studio.
+The external recovery workflow uses the owner-approved shared Studio, the current Lightning login credentials, and a separate `NOVA_LIGHTNING_API_TOKEN` secret. It does not use `MODELSCOPE_TOKEN` for Nova authentication or target `nova-small-training`.
 
 After Nova reports the exact Qwen model with vision enabled, save its URL and bearer token in the private Athar secrets registry. The app reads `AI_NOVA_LIGHTNING_TOKEN` and `AI_NOVA_LIGHTNING_URLS`. Nova 2 continues using its own independent `NOVA2_STUDIO_URLS` route and token. Sham Pro uses its separate service, URL and token.
 

@@ -53,7 +53,7 @@ The application route, desktop tools, media status, warm-up checks and model ava
 
 ## Resource gates
 
-The pipeline uses CPU only and requires x86_64, at least four CPU cores, 10 GiB available RAM, and 20 GiB free disk before training. Keep the default Lightning sleep/recycle behavior and resume the same command after a recycle; do not upgrade to a paid machine or shared storage as part of this workflow.
+The pipeline uses CPU only and requires x86_64, at least four CPU cores, 10 GiB available RAM and 20 GiB free disk before training. It shares the one free active Studio with Nova on a separate port. The two model processes are not assumed to fit simultaneously; the live memory gate decides, and no running process is killed to make room. Keep the default four-hour recycle behavior and resume checkpoints. Do not buy compute or storage.
 
 A successful GitHub CI run is not a model deployment. Sham Pro is restored only after all gates pass, the live authenticated status is healthy, and the mini-app/bot smoke tests succeed.
 

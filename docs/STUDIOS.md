@@ -2,10 +2,10 @@
 
 | Service | Studio(s) | Env / router | Purpose |
 |---|---|---|---|
-| **Nova** | New, dedicated Nova-only Lightning CPU Studio | `NOVA_STUDIO_URLS` / `AI_NOVA_LIGHTNING_URLS`; token `AI_NOVA_LIGHTNING_TOKEN` | Pinned Qwen3.5-9B GGUF + matching vision projector; authenticated port 7860. No legacy ModelScope or OPEN_CODER fallback. |
-| **Sham Pro (Sham v2)** | New, dedicated Sham-Pro-only Lightning CPU Studio; must differ from Nova | `SHAM_V2_URL` / `AI_SHAM_V2_LIGHTNING_URL`; token `AI_SHAM_V2_LIGHTNING_TOKEN` | Full body, paired image/audio codecs, identity LoRA + T-LDM, native motion codec + trained motion rows; authenticated port 7861. Seven gates before serving. |
+| **Nova** | Owner-approved shared free Lightning CPU Studio `fantastic-bronze-a104f` | `NOVA_STUDIO_URLS` / `AI_NOVA_LIGHTNING_URLS`; token `AI_NOVA_LIGHTNING_TOKEN` | Pinned Qwen3.5-9B GGUF + matching vision projector; authenticated port 7860. Separate identity and token. |
+| **Sham Pro (Sham v2)** | Same owner-approved shared free Lightning CPU Studio `fantastic-bronze-a104f`; separate service on port 7861 | `SHAM_V2_URL` / `AI_SHAM_V2_LIGHTNING_URL`; token `AI_SHAM_V2_LIGHTNING_TOKEN` | Full body, paired image/audio codecs, identity LoRA + T-LDM, native motion codec + trained motion rows; seven gates before serving. Separate identity and token. |
 | Sham 1 (legacy) | Historical training only | No production fallback route | Kept separate for historical records; never used to answer Sham Pro requests. |
-| Retired Lightning training Studios | `fantastic-bronze-a104f`, `nova-small-training` | None | Old training workspaces only; excluded from Nova and Sham Pro deployment and routing. |
+| Legacy Lightning Studio | `nova-small-training` | None | Old training workspace; excluded from serving. The owner explicitly approved reusing `fantastic-bronze-a104f` as the single shared free CPU host, after read-only inventory and safe cleanup. |
 | Legacy Sham v2 overflow | Previous ModelScope `sham-v2-overflow-server` | Deprecated `SHAM_V2_OVERFLOW_URL` | Not used as a primary or silent fallback for the new Sham Pro Lightning service. |
 | Legacy Sham v2 video | Previous ModelScope `sham-v2-video-server` | Deprecated `SHAM_V2_VIDEO_URL` | Not used by the new Sham Pro service; native video is gated by its own matched motion assets. |
 | Nova media | Separate media Studio | `NOVA_MEDIA_STUDIO_URL` | Image, Arabic speech and real video; separate from Nova's chat/code host. |
@@ -36,3 +36,18 @@ The deployment verifies private visibility and 16 GB hardware before changing th
 
 ## Difficulty routing (fast / strong model)
 `src/lib/coderTier.ts`: when `OPEN_CODER_FAST_STUDIOS` (comma list of Studio addresses) names Nova Studios that run a fast model, greetings and short plain questions go to those Studios and code, agent, planning, pictures and every tool step go to the others. Unset = no change. A request is never refused because of its tier (if no Studio of the tier is available, all are used). Tests: `coderTier.test.ts`. Only a model family with two kinds of Studio can use it. Since 2026-11-04 Nova has none (replica 4 is back on Qwen3.5-4B).
+
+
+## One-free-Studio deployment mode (owner-approved 2026-12-03)
+
+The Free plan permits one active free CPU Studio while other Studios may remain asleep.
+Nova and Sham Pro therefore share the one approved host `fantastic-bronze-a104f`, but
+remain separate services: Nova on authenticated port 7860 and Sham Pro on authenticated
+port 7861, with distinct bearer tokens, storage directories, processes, weights and app
+routes. `nova-small-training` remains forbidden.
+
+The default free host has 4 CPU cores and 16 GB RAM. The two processes are not assumed to
+fit simultaneously: each launch checks live processes and available RAM first. A second
+service may start only if its live memory gate passes; otherwise the first is left
+untouched and the second is reported as resource-blocked. No process is killed
+automatically. No paid machine or paid storage is allowed.

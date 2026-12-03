@@ -192,8 +192,10 @@ def main() -> int:
     api_key = (os.environ.get("LIGHTNING_API_KEY") or "").strip()
     auth_token = (os.environ.get("LIGHTNING_AUTH_TOKEN") or "").strip()
     ms_token = (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
-    nova_name = (os.environ.get("NOVA_LIGHTNING_STUDIO") or "").strip()
-    sham_name = (os.environ.get("SHAM_PRO_LIGHTNING_STUDIO") or "").strip()
+    shared_mode = (os.environ.get("LIGHTNING_SHARED_STUDIO_MODE") or "").strip() == "1"
+    shared_name = (os.environ.get("LIGHTNING_SHARED_STUDIO_NAME") or "").strip()
+    nova_name = (os.environ.get("NOVA_LIGHTNING_STUDIO") or (shared_name if shared_mode else "")).strip()
+    sham_name = (os.environ.get("SHAM_PRO_LIGHTNING_STUDIO") or (shared_name if shared_mode else "")).strip()
     teamspace_name = (os.environ.get("SHAM_PRO_LIGHTNING_TEAMSPACE") or os.environ.get("NOVA_LIGHTNING_TEAMSPACE") or "document-intelligence-upgrade-project").strip()
     sha = (os.environ.get("GITHUB_SHA") or "").strip()
     if not (user_id and (api_key or auth_token)):
@@ -206,14 +208,19 @@ def main() -> int:
     try:
         from lightning_access import patch_whoami
         patch_whoami()
-        if not (nova_name and sham_name):
-            say("Studio names are not assigned; performing a strictly read-only Lightning inventory.")
-            inventory_studios_readonly(teamspace_name)
-            say("BLOCKED: set NOVA_LIGHTNING_STUDIO and SHAM_PRO_LIGHTNING_STUDIO to two distinct new CPU Studio names.")
-            return 3
-        if nova_name == sham_name or nova_name in LEGACY or sham_name in LEGACY:
-            say("BLOCKED: Nova and Sham Pro require two different new Studios; legacy workspaces are forbidden.")
-            return 2
+        if shared_mode:
+            if shared_name != "fantastic-bronze-a104f" or nova_name != shared_name or sham_name != shared_name:
+                say("BLOCKED: shared mode is restricted to the owner-approved fantastic-bronze-a104f Studio for both model identities.")
+                return 2
+        else:
+            if not (nova_name and sham_name):
+                say("Studio names are not assigned; performing a strictly read-only Lightning inventory.")
+                inventory_studios_readonly(teamspace_name)
+                say("BLOCKED: configure the explicitly assigned model Studios.")
+                return 3
+            if nova_name == sham_name or nova_name in LEGACY or sham_name in LEGACY:
+                say("BLOCKED: distinct non-legacy Studios are required outside shared mode.")
+                return 2
         if not ms_token:
             say("BLOCKED: MODELSCOPE_TOKEN is required as a private GitHub secret for private Sham Pro sources.")
             return 2
@@ -222,8 +229,19 @@ def main() -> int:
         status = str(getattr(studio, "status", "unknown"))
         say(f"TARGET_STUDIO={sham_name} TEAMSPACE={teamspace_name} STATUS={status}")
         if "running" not in status.lower():
-            say("Starting the exact existing Studio on CPU only.")
-            studio.start(Machine.CPU)
+            if "start" in status.lower():
+                say("The owner-started Studio is still starting; waiting without issuing a second start request.")
+                deadline = time.time() + 240
+                while time.time() < deadline:
+                    status = str(getattr(studio, "status", "unknown"))
+                    if "running" in status.lower():
+                        break
+                    time.sleep(10)
+                if "running" not in status.lower():
+                    raise RuntimeError("The owner-started Studio did not reach running state within four minutes.")
+            else:
+                say("Starting the exact existing Studio on CPU only.")
+                studio.start(Machine.CPU)
         machine = str(getattr(studio, "machine", "CPU"))
         if "cpu" not in machine.lower():
             raise RuntimeError(f"Studio is not on CPU ({machine}); refusing any machine switch or paid tier.")
