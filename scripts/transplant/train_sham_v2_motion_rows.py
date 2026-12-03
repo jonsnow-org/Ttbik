@@ -324,7 +324,10 @@ def main() -> int:
     for p in model.parameters():
         p.requires_grad_(False)
     print(f"loaded {ck.name} (step {step}) in {time.time() - t0:.0f}s; d_model={model.cfg.d_model}", flush=True)
-    itok = select_pretrained_tokenizer("image", md)[0].to("cpu").eval()
+    picked_image = select_pretrained_tokenizer("image", md)
+    if picked_image is None:
+        raise RuntimeError("The exact Sham Pro v2 image tokenizer is missing; refusing motion-row training.")
+    itok = picked_image[0].to("cpu").eval()
     mtok = load_motion_tokenizer(mt).to("cpu").eval()
     tok = ShamTextTokenizer.load(str(tk))
     size = int(itok.cfg.image_size)
