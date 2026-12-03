@@ -29,7 +29,7 @@ NOVA_MEDIA_API_TOKEN="$(cat "$TOKEN_FILE")"
 
 VENV="$BASE/venv"
 [[ -x "$VENV/bin/python" ]] || python3 -m venv --system-site-packages "$VENV"
-"$VENV/bin/pip" install --disable-pip-version-check -q -r "$ROOT/ai-system/modelscope-media/requirements.txt"
+"$VENV/bin/pip" install --disable-pip-version-check -q -r "$ROOT/ai-system/modelscope-media/requirements-lightning.txt"
 
 export NOVA_MEDIA_MODEL_DIR="$ASSETS"
 export NOVA_VIDEO_MODEL_DIR="$ASSETS/video_animatediff"
