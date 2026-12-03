@@ -1,4 +1,4 @@
-import { DEFAULT_V2_CN_URL, DEFAULT_V2_URL, parseShamReply, parseShamSse, readShamSse, readShamSseDeltas, shamBases, shamStudioToken, shamChatAuto, shamGenerate, shamGenerateAny, shamGenerateChatStream, shamGenerateMedia, shamJobResult, shamPendingText, shamStatusText, shamThink, shamThinkPatient, shamThinkUnavailable, shamVariant, shamV2CnFallbackOn, shamV2DefaultUrl } from "@/lib/shamStudio";
+import { DEFAULT_V2_CN_URL, DEFAULT_V2_URL, parseShamReply, parseShamSse, readShamSse, readShamSseDeltas, shamBases, shamStudioToken, shamStudioEnabled, shamChatAuto, shamGenerate, shamGenerateAny, shamGenerateChatStream, shamGenerateMedia, shamJobResult, shamPendingText, shamStatusText, shamThink, shamThinkPatient, shamThinkUnavailable, shamVariant, shamV2CnFallbackOn, shamV2DefaultUrl } from "@/lib/shamStudio";
 
 describe("shamStudio", () => {
   it("refuses inference without an explicit selected variant instead of choosing a default model", async () => {
@@ -427,5 +427,29 @@ describe("one end-to-end time limit per call", () => {
     const seen = new Set<string>();
     for (let i = 0; i < 2; i++) { const r = await shamVariant.run("v1", () => shamGenerateAny("hi", 10, 5000)); if (r?.type === "text") seen.add(r.text || ""); }
     expect([...seen]).toEqual(["from b"]);
+  });
+});
+
+
+describe("Sham Pro Lightning endpoint isolation", () => {
+  it("uses the dedicated Sham Pro bearer token and URL without borrowing ModelScope or Nova credentials", () => {
+    const keys = ["SHAM_V2_URL", "SHAM_V2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "MODELSCOPE_AI_TOKEN", "NOVA2_STUDIO_TOKEN", "AI_SHAM_V2_LIGHTNING_TOKEN"];
+    const saved = keys.map((k) => process.env[k]);
+    const base = "https://sham-pro-lightning.example.lightning.ai";
+    try {
+      process.env.SHAM_V2_URL = base;
+      process.env.SHAM_V2_LIGHTNING_TOKEN = "sham-pro-lightning-only";
+      process.env.MODELSCOPE_API_TOKEN = "old-cn-token";
+      process.env.MODELSCOPE_AI_TOKEN = "old-international-token";
+      process.env.NOVA2_STUDIO_TOKEN = "nova-token";
+      delete process.env.AI_SHAM_V2_LIGHTNING_TOKEN;
+
+      expect(shamStudioToken(base)).toBe("sham-pro-lightning-only");
+      expect(shamStudioToken(DEFAULT_V2_URL)).toBe("old-international-token");
+      expect(shamVariant.run("v2", () => shamBases())).toEqual([base]);
+      expect(shamStudioEnabled()).toBe(true);
+    } finally {
+      keys.forEach((k, i) => saved[i] === undefined ? delete process.env[k] : process.env[k] = saved[i]!);
+    }
   });
 });
