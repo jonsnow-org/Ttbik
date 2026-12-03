@@ -131,9 +131,24 @@ export function shamBases(v2UrlOverride = ""): string[] {
 }
 
 export function shamStudioEnabled(): boolean {
+  const variant = shamVariant.getStore();
+  if (variant === "v1") {
+    const v1Base = process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL;
+    return Boolean(shamStudioToken(v1Base));
+  }
+  if (variant === "v2") {
+    const lightningUrl = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+    return Boolean(
+      (lightningUrl && shamStudioToken(lightningUrl)) ||
+      shamStudioToken(DEFAULT_V2_URL) ||
+      shamStudioToken(DEFAULT_V2_CN_URL) ||
+      (process.env.MODELSCOPE_API_TOKEN || "").trim()
+    );
+  }
   const lightningUrl = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
   return Boolean(
     (lightningUrl && shamStudioToken(lightningUrl)) ||
+    shamStudioToken(DEFAULT_URL) ||
     shamStudioToken(DEFAULT_V2_URL) ||
     shamStudioToken(DEFAULT_V2_CN_URL) ||
     (process.env.MODELSCOPE_API_TOKEN || "").trim()
