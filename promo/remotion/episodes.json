@@ -390,6 +390,26 @@
       "rec": true,
       "voice": "ar-SA-ZariyahNeural",
       "rate": "-5%"
+    },
+    {
+      "id": 28,
+      "path": "/free-tools/image-optimizer",
+      "title": "ضغط الصور وتحويلها",
+      "channel": "general",
+      "input": "",
+      "upload": "../../public/og/cover.jpg",
+      "lang": "ar",
+      "hook": "صورة أخف… من دون رفعها للخادم",
+      "script": "هل تريد تقليل حجم صورة أو تحويلها إلى WebP؟ افتح أداة ضغط الصور في شام AI، واختر صورة من جهازك، ثم حدد الصيغة والجودة وأقصى عرض إن احتجت. تعالج الأداة الصورة داخل المتصفح وتعرض الحجم الجديد قبل التنزيل؛ لا تُرفع الصورة إلى خادم. في هذا العرض نستخدم صورة الغلاف العامة للموقع، والنتيجة مثال توضيحي.",
+      "action": "تحويل وضغط الآن",
+      "caption": "Compress an image to WebP, JPEG or PNG in your browser. Adjust quality and maximum width, preview the result and download it. Your image stays on your device; it is not uploaded to a server.\nاضغط صورة أو حوّلها إلى WebP أو JPEG أو PNG داخل المتصفح. اختر الجودة والعرض الأقصى، ثم اعرض النتيجة ونزّلها. تبقى الصورة على جهازك ولا تُرفع إلى خادم.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/image-optimizer",
+      "brand": "شام AI",
+      "ctaTitle": "اضغط صورتك",
+      "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
+      "home": false,
+      "rec": true,
+      "voice": "ar-SA-ZariyahNeural",
+      "rate": "-5%"
     }
   ]
 }
