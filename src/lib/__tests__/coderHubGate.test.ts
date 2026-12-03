@@ -6,7 +6,7 @@ const ok = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.stringi
 
 describe("hub request gate", () => {
   beforeEach(() => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test.lightning.ai";
     delete process.env.OPEN_CODER_STUDIO_URLS;
     process.env.MODELSCOPE_API_TOKEN = "ms";
     process.env.CODER_HUB_CONCURRENCY = "3";

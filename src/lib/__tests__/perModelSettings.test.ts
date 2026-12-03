@@ -9,8 +9,13 @@ const OWNER = 4242, USER = 9001;
 const botRow = { id: "bot1", token: "T", webhookSecret: "whs", isActive: true, template: "NOVA_BOT" } as any;
 const o = { chatId: OWNER, tier: "owner" as const }, u = { chatId: USER, tier: "user" as const };
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
+  // Each Sham is selectable only through its own Lightning endpoint and token (src/lib/coderModels.ts); set them here.
+  process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+  process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+  process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);
   process.env.CODER_TOKEN_KEY = "test-key";
 });
@@ -98,7 +103,8 @@ describe("Mini App settings op", () => {
 
   it("a user cannot edit a model that is not open to them; Nova is always allowed", async () => {
     const previous = process.env.MODELSCOPE_API_TOKEN;
-    delete process.env.MODELSCOPE_API_TOKEN; // Sham is not ready, while Nova remains available to the user.
+    const previousSham = process.env.SHAM_V2_URL;
+    delete process.env.SHAM_V2_URL; // Sham v2 is not ready without its own endpoint, while Nova remains available to the user.
     try {
       const db = fakeDb(); const { bot } = fakeBot(); const d = { db, bot, botRow };
       await expect(appOp(u, "settings", { for: "sham_v2", think: true }, d)).rejects.toBeInstanceOf(AppError);
@@ -107,6 +113,8 @@ describe("Mini App settings op", () => {
     } finally {
       if (previous === undefined) delete process.env.MODELSCOPE_API_TOKEN;
       else process.env.MODELSCOPE_API_TOKEN = previous;
+      if (previousSham === undefined) delete process.env.SHAM_V2_URL;
+      else process.env.SHAM_V2_URL = previousSham;
     }
   });
 

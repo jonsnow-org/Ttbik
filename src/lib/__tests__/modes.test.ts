@@ -42,7 +42,7 @@ const chats = (calls: { url: string; body?: any }[]) => calls.filter((c) => c.ur
 beforeEach(() => {
   _setForcedForTests({});
   process.env.CODER_OUTAGE_STEP_MS = "5";
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";
   process.env.CODER_GITHUB_TOKEN = "gh";
@@ -306,7 +306,7 @@ describe("Sham's agent uses the same profile", () => {
       if (url.includes("/gradio_api/call/")) return new Response(sse({ type: "text", text: "تمام" } as any).replace(/data: \[.*\]/, `data: [${JSON.stringify(JSON.stringify({ type: "text", text: "تمام" }))}]`), { status: 200 });
       return new Response("{}", { status: 202 });
     });
-    process.env.SHAM_V2_URL = "https://v2.test";
+    process.env.SHAM_V2_URL = "https://v2.test.lightning.ai";
     for (const [text, think] of [["مرحبا", true], ["اكتب دالة بايثون تعكس النص", true]] as const) {
       await shamVariant.run("v2", () => shamModeCtx.run({ accuracy: "balanced", think }, () => shamAgentRun({ text, ctx, tools: shamToolDefs(false, false), budgetMs: 20000, maxSteps: 1, mode: shamModeCtx.getStore() })));
     }

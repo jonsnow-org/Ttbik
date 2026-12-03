@@ -106,7 +106,7 @@ export const canonModelId = (id: string | undefined): string | undefined => (id 
 
 /** Each Sham variant is ready only when its own Lightning endpoint and bearer token are configured. */
 const lightningConfigured = (raw: string): boolean => raw.split(",").some((x) => {
-  try { const u = new URL(x.trim()); return u.protocol === "https:" && (/\.lightning\\.ai$|\.litng\\.ai$/i.test(u.hostname)); } catch { return false; }
+  try { const u = new URL(x.trim()); return u.protocol === "https:" && (/\.lightning\.ai$|\.litng\.ai$/i.test(u.hostname)); } catch { return false; }
 });
 const studioTokenSet = (id?: string): boolean => {
   if (id === "sham") {

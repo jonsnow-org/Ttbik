@@ -2,6 +2,11 @@ import { boxActionFor, boxDo, cleanBoxArgs, homePath, renderBoxReply } from "@/l
 import { COMPUTER_PLAYBOOK, toolGroups } from "@/lib/coderAgent";
 const unb64 = (x: string): string => (x.startsWith("b64:") ? Buffer.from(x.slice(4), "base64").toString("utf8") : x);   // jobs travel as base64 (the gateway filter rejects some plain text)
 
+// The computer is its own authenticated Lightning Studio (COMPUTER_STUDIO_URL); ModelScope hosts are refused now.
+const savedComputerUrl = process.env.COMPUTER_STUDIO_URL;
+beforeEach(() => { process.env.COMPUTER_STUDIO_URL = "https://computer.test.lightning.ai"; });
+afterAll(() => { if (savedComputerUrl === undefined) delete process.env.COMPUTER_STUDIO_URL; else process.env.COMPUTER_STUDIO_URL = savedComputerUrl; });
+
 describe("the model's own persistent computer", () => {
   test("computer_batch maps every step to its Studio action, refuses unknown or nested steps, and renders each result", () => {
     const b = boxActionFor("computer_batch", { steps: [{ tool: "computer_read", path: "a" }, { tool: "computer_run", command: "ls", continue_on_error: true }] });
@@ -124,7 +129,7 @@ describe("the model's own persistent computer", () => {
     }) as any;
     const out = await boxDo("coder", "42:coder", { action: "run", command: "echo hello" }, fetchImpl);
     expect(out).toContain("hello");
-    expect(calls[0].url).toContain("sham-trainer-2");
+    expect(calls[0].url).toBe("https://computer.test.lightning.ai/gradio_api/call/box_do");
     expect(JSON.parse(unb64(calls[0].body.data[0]))).toEqual({ action: "run", command: "echo hello", session: "42:coder" });
     // Sham and Sham v2 have NO computer Studio: their computer is inside the model's own loop (owner 2026-11-08), so the app never sends them a command
     const before = calls.length;

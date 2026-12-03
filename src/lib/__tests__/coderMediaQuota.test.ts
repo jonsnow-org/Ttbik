@@ -25,7 +25,7 @@ function net(modelReplies: object[], media: object) {
   (global as any).fetch = jest.fn(async (url: string, init?: any) => {
     const ph = studio?.(url, init); if (ph) return ph;
     if (url.endsWith("/api/coder/continue")) return new Response("{}", { status: 202 });
-    if (url.startsWith("https://media.test")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse(media), { status: 200 });
+    if (url.startsWith("https://media.test.lightning.ai")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse(media), { status: 200 });
     if (url.includes("/gradio_api/call/v2/")) return new Response(JSON.stringify({ event_id: `e${m}` }), { status: 200 });
     if (url.includes("/gradio_api/call/")) return new Response(sse(modelReplies[Math.min(m++, modelReplies.length - 1)] as object), { status: 200 });
     return new Response("{}", { status: 202 });
@@ -38,8 +38,8 @@ const asks = (n: number, kind: string) => [
 
 beforeEach(async () => {
   await resetPg();
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
-  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
+  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);

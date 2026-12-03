@@ -23,7 +23,7 @@ function net(modelReplies: object[], imageAnswers: object[]) {
     urls.push(url);
     const ph = studio?.(url, init); if (ph) return ph;
     if (url.endsWith("/api/coder/continue")) return new Response("{}", { status: 202 });
-    if (url.startsWith("https://media.test")) {
+    if (url.startsWith("https://media.test.lightning.ai")) {
       if (url.includes("/call/v2/")) { try { seeds.push(JSON.parse(JSON.parse(init.body).body).seed); } catch { /* not an image call */ } return new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }); }
       return new Response(sse(imageAnswers[Math.min(im++, imageAnswers.length - 1)] as object), { status: 200 });   // novaMakeMedia (direct calls and video)
     }
@@ -37,8 +37,8 @@ const run = (id: string) => ({ id, chain: "c", sent: 0, step: 0, lease: Date.now
 const st0 = (content: string, r: any) => ({ mode: "coder" as const, think: false, messages: [{ role: "user" as const, content }], notes: "", inbox: [], run: r });
 
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
-  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
+  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT);
@@ -99,7 +99,7 @@ describe("the make_media tool in a Nova task", () => {
 
   it("without Nova's media Studio it says so honestly — it does NOT fall back to Sham", async () => {
     process.env[photoWeightProfile("coder")!.endpointEnv] = "off";
-    process.env.SHAM_STUDIO_URL = "https://sham.test";
+    process.env.SHAM_STUDIO_URL = "https://sham.test.lightning.ai";
     const { urls } = net([{ type: "done", job: "j1", text: "", tool_calls: [call("m", "make_media", { kind: "image", prompt: "a rabbit" })] }, { type: "done", job: "j2", text: "غير متاح.", tool_calls: [] }], []);
     const db = fakeDb();
     const { bot, api } = fakeBot();

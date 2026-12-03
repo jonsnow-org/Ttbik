@@ -34,7 +34,7 @@ function dbWithSeen() {
 }
 
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT);
@@ -113,7 +113,7 @@ describe("Nova answers a message once", () => {
 describe("no quick-lane message in the chat, and Nova's identity is its own", () => {
   it("the 'understood, I will do X first' ack is never sent into the Telegram chat (it was the first of two replies)", async () => {
     process.env.CODER_FRONT_ACK = "1";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://coder2.test";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://coder2.test.lightning.ai";
     const calls = studio(["أهلاً بك، أنا بخير الحمد لله.", "سأبدأ بقراءة الملف."]);
     const db = dbWithSeen();
     const { bot, sent } = fakeBot();

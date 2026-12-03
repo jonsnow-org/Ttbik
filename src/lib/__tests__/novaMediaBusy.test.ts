@@ -13,7 +13,7 @@ const sse = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.string
 const wait = (ms = 50) => new Promise((r) => setTimeout(r, ms));
 beforeEach(async () => {
   await resetPg();
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test"; process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai"; process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
   process.env.NOVA_MEDIA_LIGHTNING_TOKEN = "media-lightning-token"; process.env.CODER_POLL_MS = "5"; process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER); process.env.CODER_TOKEN_KEY = "k";
 });
 
@@ -25,7 +25,7 @@ function net(mediaAnswers: object[]) {
   (global as any).fetch = jest.fn(async (url: string, init?: any) => {
     const ph = studio?.(url, init); if (ph) return ph;
     if (url.endsWith("/api/coder/continue")) return new Response("{}", { status: 202 });
-    if (url.startsWith("https://media.test")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m" })) : new Response(sse(mediaAnswers[Math.min(i++, mediaAnswers.length - 1)]));
+    if (url.startsWith("https://media.test.lightning.ai")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m" })) : new Response(sse(mediaAnswers[Math.min(i++, mediaAnswers.length - 1)]));
     if (url.includes("/gradio_api/call/v2/")) return new Response(JSON.stringify({ event_id: "e" }));
     if (url.includes("/gradio_api/call/")) return new Response(sse({ type: "done", job: "j", text: "a lion", tool_calls: [] }));
     return new Response("{}", { status: 202 });
@@ -97,7 +97,7 @@ describe("Nova media Studio busy / off", () => {
     expect(sent.some((x) => /متوقف|للمالك/.test(x.text))).toBe(false);
   });
   it("the Studio URL: the variable wins, 'off' disables it, and a runtime WITHOUT the variable uses the known Studio (outside tests)", () => {
-    expect(novaMediaUrl()).toBe("https://media.test");
+    expect(novaMediaUrl()).toBe("https://media.test.lightning.ai");
     process.env.NOVA_MEDIA_STUDIO_URL = "off"; expect(novaMediaUrl()).toBe("");
     delete process.env.NOVA_MEDIA_STUDIO_URL; expect(novaMediaUrl()).toBe("");                 // tests: no accidental network
     const was = process.env.NODE_ENV; (process.env as any).NODE_ENV = "production";

@@ -18,32 +18,32 @@ function studios(status: Record<string, Record<string, unknown> | "down">, hits:
 const chats = (hits: string[]) => hits.filter((h) => h.includes("/call/v2/chat")).map((h) => h.slice(0, h.indexOf("/gradio_api")));
 
 describe("both Studios serve (idle one first)", () => {
-  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = "https://a.example"; process.env.OPEN_CODER_STUDIO_URLS = "https://b.example"; });
+  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = "https://a.example.lightning.ai"; process.env.OPEN_CODER_STUDIO_URLS = "https://b.example.lightning.ai"; });
   it("the primary is busy, the replica idle: the completion goes to the replica", async () => {
     const hits: string[] = [];
-    studios({ "https://a.example": { phase: "ready", queue: 2 }, "https://b.example": { phase: "ready", queue: 0 } }, hits);
+    studios({ "https://a.example.lightning.ai": { phase: "ready", queue: 2 }, "https://b.example.lightning.ai": { phase: "ready", queue: 0 } }, hits);
     const o = await coderChat([{ role: "user", content: "hi" }], { waitS: 1 });
-    expect(chats(hits)).toEqual(["https://b.example"]);
+    expect(chats(hits)).toEqual(["https://b.example.lightning.ai"]);
     expect(o.reply?.job).toBe("s1~j1");
   });
   it("both idle: the primary keeps it", async () => {
     const hits: string[] = [];
-    studios({ "https://a.example": { phase: "ready", queue: 0 }, "https://b.example": { phase: "ready", queue: 0 } }, hits);
+    studios({ "https://a.example.lightning.ai": { phase: "ready", queue: 0 }, "https://b.example.lightning.ai": { phase: "ready", queue: 0 } }, hits);
     expect((await coderChat([{ role: "user", content: "hi" }], { waitS: 1 })).reply?.job).toBe("j1");
   });
   it("a Studio still loading goes last", async () => {
     const hits: string[] = [];
-    studios({ "https://a.example": { phase: "loading", queue: 0 }, "https://b.example": { phase: "ready", queue: 1 } }, hits);
+    studios({ "https://a.example.lightning.ai": { phase: "loading", queue: 0 }, "https://b.example.lightning.ai": { phase: "ready", queue: 1 } }, hits);
     await coderChat([{ role: "user", content: "hi" }], { waitS: 1 });
-    expect(chats(hits)[0]).toBe("https://b.example");
+    expect(chats(hits)[0]).toBe("https://b.example.lightning.ai");
   });
   it("CODER_STUDIO_BALANCE=off: no status probe, primary first", async () => {
     process.env.CODER_STUDIO_BALANCE = "off";
     const hits: string[] = [];
-    studios({ "https://a.example": { phase: "ready", queue: 5 }, "https://b.example": { phase: "ready", queue: 0 } }, hits);
+    studios({ "https://a.example.lightning.ai": { phase: "ready", queue: 5 }, "https://b.example.lightning.ai": { phase: "ready", queue: 0 } }, hits);
     await coderChat([{ role: "user", content: "hi" }], { waitS: 1 });
     expect(hits.some((h) => h.includes("status"))).toBe(false);
-    expect(chats(hits)).toEqual(["https://a.example"]);
+    expect(chats(hits)).toEqual(["https://a.example.lightning.ai"]);
   });
 });
 
@@ -51,14 +51,14 @@ describe("Studio status", () => {
   it("is read although it carries no `type` (it used to come back null, so quiet-time work always saw 'studio busy or down')", async () => {
     const { coderStatus, parseStatusSse } = await import("@/lib/openCoderStudio");
     expect(parseStatusSse(`data: ${JSON.stringify([JSON.stringify({ phase: "ready", queue: 0 })])}\n`)).toEqual({ phase: "ready", queue: 0 });
-    process.env.OPEN_CODER_STUDIO_URL = "https://a.example";
-    studios({ "https://a.example": { phase: "ready", queue: 0, model: "m" } }, []);
+    process.env.OPEN_CODER_STUDIO_URL = "https://a.example.lightning.ai";
+    studios({ "https://a.example.lightning.ai": { phase: "ready", queue: 0, model: "m" } }, []);
     expect(await coderStatus(2000)).toMatchObject({ phase: "ready", queue: 0 });
   });
 });
 
 describe("queue priority is sent to the Studio", () => {
-  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = "https://a.example"; process.env.CODER_STUDIO_BALANCE = "off"; });
+  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = "https://a.example.lightning.ai"; process.env.CODER_STUDIO_BALANCE = "off"; });
   const bodies = (sent: any[]) => sent.map((b) => (b ? JSON.parse(b) : null)).filter((b) => b && "messages" in b);
   function recording(rejectPriority = false) {
     const sent: any[] = [];
@@ -92,18 +92,18 @@ describe("queue priority is sent to the Studio", () => {
 });
 
 describe("a conversation stays on the Studio that holds its prompt cache", () => {
-  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = "https://a.example"; process.env.OPEN_CODER_STUDIO_URLS = "https://b.example"; });
+  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = "https://a.example.lightning.ai"; process.env.OPEN_CODER_STUDIO_URLS = "https://b.example.lightning.ai"; });
   afterEach(() => { delete process.env.CODER_STUDIO_STICKY_QUEUE; });
-  const home = async (key: string) => (await import("@/lib/openCoderStudio")).homeStudio(key, ["https://a.example", "https://b.example"]);
+  const home = async (key: string) => (await import("@/lib/openCoderStudio")).homeStudio(key, ["https://a.example.lightning.ai", "https://b.example.lightning.ai"]);
   it("two jobs ahead on its own Studio still beat a cold read on an idle one", async () => {
-    const key = "sticky-conv-1"; const mine = await home(key); const other = mine === "https://a.example" ? "https://b.example" : "https://a.example";
+    const key = "sticky-conv-1"; const mine = await home(key); const other = mine === "https://a.example.lightning.ai" ? "https://b.example.lightning.ai" : "https://a.example.lightning.ai";
     const hits: string[] = [];
     studios({ [mine]: { phase: "ready", queue: 2 }, [other]: { phase: "ready", queue: 0 } }, hits);
     await coderChat([{ role: "user", content: "hi" }], { waitS: 1, affinity: key });
     expect(chats(hits)).toEqual([mine]);
   });
   it("too many jobs ahead (or the strict setting) moves it to the idle Studio", async () => {
-    const key = "sticky-conv-2"; const mine = await home(key); const other = mine === "https://a.example" ? "https://b.example" : "https://a.example";
+    const key = "sticky-conv-2"; const mine = await home(key); const other = mine === "https://a.example.lightning.ai" ? "https://b.example.lightning.ai" : "https://a.example.lightning.ai";
     const hits: string[] = [];
     studios({ [mine]: { phase: "ready", queue: 5 }, [other]: { phase: "ready", queue: 0 } }, hits);
     await coderChat([{ role: "user", content: "hi" }], { waitS: 1, affinity: key });

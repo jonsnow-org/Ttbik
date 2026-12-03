@@ -182,10 +182,10 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
       process.env.NOVA2_MEDIA_STUDIO_URL = process.env.NOVA2_COMPUTER_STUDIO_URL!;
       expect(ownMediaBase("nova2")).toBe("");
       process.env.NOVA2_MEDIA_STUDIO_URL = "https://nova-image.lightning.ai";
-      process.env.NOVA_IMAGE_STUDIO_URL = "https://nova-image.example.test";
+      process.env.NOVA_IMAGE_STUDIO_URL = "https://nova-image.example.test.lightning.ai";
       expect(ownMediaBase("nova2")).toBe("");
       process.env.NOVA2_MEDIA_STUDIO_URL = "https://neutral-sham-media.lightning.ai";
-      process.env.SHAM_MEDIA_STUDIO_URL = "https://neutral-sham-media.example.test";
+      process.env.SHAM_MEDIA_STUDIO_URL = "https://neutral-sham-media.example.test.lightning.ai";
       expect(ownMediaBase("nova2")).toBe("");
     } finally {
       if (priorComputer === undefined) delete process.env.NOVA2_COMPUTER_STUDIO_URL; else process.env.NOVA2_COMPUTER_STUDIO_URL = priorComputer;

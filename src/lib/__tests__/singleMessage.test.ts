@@ -61,7 +61,7 @@ const botRow = { id: "bot1", token: "T", webhookSecret: "whs", isActive: true, t
 
 describe("Nova: one message per request", () => {
   beforeEach(() => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test"; delete process.env.OPEN_CODER_STUDIO_URLS;
+    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test.lightning.ai"; delete process.env.OPEN_CODER_STUDIO_URLS;
     process.env.MODELSCOPE_API_TOKEN = "ms"; process.env.CODER_POLL_MS = "5"; process.env.CODER_TOKEN_KEY = "test-key";
     process.env.SUPER_ADMIN_TELEGRAM_ID = "6161";
   });

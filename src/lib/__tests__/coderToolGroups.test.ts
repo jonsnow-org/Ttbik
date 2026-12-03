@@ -26,7 +26,7 @@ const oldPrimary = process.env.OPEN_CODER_STUDIO_URL;
 const oldReplicas = process.env.OPEN_CODER_STUDIO_URLS;
 beforeAll(() => {
   process.env.CODER_TOOL_GROUPS = "lazy";
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.OPEN_CODER_STUDIO_URLS = "https://coder2.test,https://coder3.test,https://coder4.test,https://coder5.test";
 });
 afterAll(() => {

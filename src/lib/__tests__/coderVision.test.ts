@@ -15,8 +15,8 @@ describe("pictures for the model", () => {
     expect(hasImages([{ role: "user", content: "x" }])).toBe(false);
   });
   it("a request with a picture goes to a Studio that says it reads pictures, and to none when no Studio does", async () => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://v1.test";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://v1.test,https://v2.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://v1.test.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://v1.test.lightning.ai,https://v2.test";
     process.env.MODELSCOPE_API_TOKEN = "ms";
     let visionHost = "https://v2.test";
     const chatHosts: string[] = [];

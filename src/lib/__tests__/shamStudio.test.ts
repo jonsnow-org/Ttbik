@@ -103,7 +103,9 @@ describe("shamStudio streamed chat", () => {
   });
 
   it("streams a v2 chat through generate_chat_stream", async () => {
-    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    // Sham Pro never borrows Sham 1's endpoint or token: each v2 stream test names its own.
+    process.env.SHAM_V2_URL = "https://v2-test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     const stream = sseBody(["أهلاً ", "بك"]);
@@ -118,7 +120,8 @@ describe("shamStudio streamed chat", () => {
       expect(seen).toEqual(["أهلاً ", "بك"]);
     } finally {
       global.fetch = real;
-      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+      delete process.env.SHAM_V2_URL;
+      delete process.env.SHAM_V2_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
@@ -140,7 +143,9 @@ describe("shamStudio streamed chat", () => {
   });
 
   it("deltas that look like the start or the end of the answer are kept as they are, and the answer is never written twice (live repeat bug)", async () => {
-    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    // Sham Pro never borrows Sham 1's endpoint or token: each v2 stream test names its own.
+    process.env.SHAM_V2_URL = "https://v2-test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     // «17» repeats the start, «ال» repeats the start of «التقاط», «1» after «5»: each broke the old per-delta merge
@@ -156,13 +161,16 @@ describe("shamStudio streamed chat", () => {
       expect(seen.join("")).toBe(pieces.join(""));
     } finally {
       global.fetch = real;
-      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+      delete process.env.SHAM_V2_URL;
+      delete process.env.SHAM_V2_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
 
   it("a reconnect that replays the answer from the start shows only the new text", async () => {
-    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    // Sham Pro never borrows Sham 1's endpoint or token: each v2 stream test names its own.
+    process.env.SHAM_V2_URL = "https://v2-test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     let gets = 0;
@@ -184,13 +192,16 @@ describe("shamStudio streamed chat", () => {
       expect(seen.join("")).toBe("أهلاً بك");
     } finally {
       global.fetch = real;
-      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+      delete process.env.SHAM_V2_URL;
+      delete process.env.SHAM_V2_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
 
   it("reconnects to the same Gradio event id after a dropped result stream", async () => {
-    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    // Sham Pro never borrows Sham 1's endpoint or token: each v2 stream test names its own.
+    process.env.SHAM_V2_URL = "https://v2-test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     let gets = 0;
@@ -209,13 +220,16 @@ describe("shamStudio streamed chat", () => {
       expect(gets).toBe(2);
     } finally {
       global.fetch = real;
-      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+      delete process.env.SHAM_V2_URL;
+      delete process.env.SHAM_V2_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
 
   it("never streams a typed busy reply as text", async () => {
-    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    // Sham Pro never borrows Sham 1's endpoint or token: each v2 stream test names its own.
+    process.env.SHAM_V2_URL = "https://v2-test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
     const real = global.fetch;
     const stream = new ReadableStream<Uint8Array>({
@@ -232,7 +246,8 @@ describe("shamStudio streamed chat", () => {
       expect(seen).toEqual([]);
     } finally {
       global.fetch = real;
-      delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+      delete process.env.SHAM_V2_URL;
+      delete process.env.SHAM_V2_LIGHTNING_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
   });
@@ -248,6 +263,7 @@ describe("shamStudio think", () => {
   });
   it("a network blip is tried once more; a timeout is not", async () => {
     process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://v1-test.lightning.ai";
     const real = global.fetch;
     let n = 0;
     global.fetch = (async () => { n++; throw Object.assign(new Error("down"), { name: "TypeError" }); }) as any;
@@ -260,9 +276,11 @@ describe("shamStudio think", () => {
     expect(n).toBe(1);
     global.fetch = real;
     delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_URLS;
   });
   it("patient think: busy is asked again, an empty text once more, a good answer is passed on untouched", async () => {
     process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://v1-test.lightning.ai";
     const real = global.fetch;
     const sse = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.stringify(o))}]\n`;
     const run = async (replies: object[]) => {
@@ -286,6 +304,7 @@ describe("shamStudio think", () => {
     expect(x.sub).toBe(1);
     global.fetch = real;
     delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_URLS;
   });
   it("is off without a token and says why", async () => {
     delete process.env.SHAM_V1_LIGHTNING_TOKEN;
@@ -394,7 +413,7 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
   it("a busy Studio hands the call to the next one at once", async () => {
     process.env.SHAM_V1_LIGHTNING_TOKEN = "t"; process.env.SHAM_V1_LIGHTNING_URLS = "https://a.lightning.ai,https://b.lightning.ai";
     const real = global.fetch; const seen: string[] = [];
-    global.fetch = mock({ "a.example": { type: "busy" }, "b.example": { type: "text", text: "من الثاني" } }, seen);
+    global.fetch = mock({ "a.lightning.ai": { type: "busy" }, "b.lightning.ai": { type: "text", text: "من الثاني" } }, seen);
     for (let i = 0; i < 2; i++) {                                  // the start rotates, so one of the two calls starts at the busy Studio and must hop
       const o = await shamVariant.run("v1", () => shamThink("سؤال", "u1", null, 40, 20000));
       expect(o.reply).toEqual({ type: "text", text: "من الثاني" });
@@ -405,7 +424,7 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
   it("a job is looked up on every Studio until the one that has it answers", async () => {
     process.env.SHAM_V1_LIGHTNING_TOKEN = "t"; process.env.SHAM_V1_LIGHTNING_URLS = "https://a.lightning.ai,https://b.lightning.ai";
     const real = global.fetch; const seen: string[] = [];
-    global.fetch = mock({ "a.example": { type: "gone" }, "b.example": { type: "text", text: "جاهز" } }, seen);
+    global.fetch = mock({ "a.lightning.ai": { type: "gone" }, "b.lightning.ai": { type: "text", text: "جاهز" } }, seen);
     const o = await shamVariant.run("v1", () => shamJobResult("j1"));
     expect(o.reply?.text).toBe("جاهز");
     global.fetch = real; delete process.env.SHAM_V1_LIGHTNING_TOKEN; delete process.env.SHAM_V1_LIGHTNING_URLS;

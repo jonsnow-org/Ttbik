@@ -55,7 +55,7 @@ export async function refreshOverflow(base = overflowConfigured() || "", fetchIm
   let validLightning = false;
   try {
     const u = new URL(normalized);
-    validLightning = u.protocol === "https:" && (/\\.lightning\\.ai$|\\.litng\\.ai$/i.test(u.hostname));
+    validLightning = u.protocol === "https:" && (/\.lightning\.ai$|\.litng\.ai$/i.test(u.hostname));
   } catch { validLightning = false; }
   if (!normalized || !validLightning || forbiddenOverflow(normalized)) {
     verdict = { ok: false, at: Date.now(), base: normalized, why: "refused non-Lightning or cross-model Studio endpoint" };

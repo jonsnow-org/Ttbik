@@ -14,7 +14,7 @@ beforeEach(async () => {
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_TOKEN_KEY = "test-key";
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   // Sham v2 is public by default since the rollout (publicRolloutVersion 1); these tests cover the owner's switch, so start from "the owner has hidden it".
   const db0: any = pgDb(); await listModels(db0);   // creates the table
   await db0.exec(`INSERT INTO coder_models (id, data) VALUES ('sham_v2', $1::jsonb)`, JSON.stringify({ visible: false, publicRolloutVersion: 1 }));

@@ -5,7 +5,7 @@ import { pgDb, resetPg } from "./pgDb";
 
 const OWNER = 4242, USER = 9001;
 const botRow = { id: "bot1", token: "T", webhookSecret: "whs", isActive: true, template: "NOVA_BOT" } as any;
-beforeEach(async () => { await resetPg(); process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER); process.env.MODELSCOPE_API_TOKEN = "ms"; process.env.CODER_TOKEN_KEY = "k"; process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test"; });
+beforeEach(async () => { await resetPg(); process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER); process.env.MODELSCOPE_API_TOKEN = "ms"; process.env.CODER_TOKEN_KEY = "k"; process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai"; });
 
 it("owner runs a command on a model's computer (private session = chat:model); a user is refused", async () => {
   const db: any = pgDb(); const { bot } = fakeBot();
