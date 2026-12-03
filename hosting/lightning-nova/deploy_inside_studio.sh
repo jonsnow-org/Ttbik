@@ -13,7 +13,10 @@ log() { printf '[nova-lightning] %s\n' "$*"; }
 
 [[ -f "$ROOT/ai-system/modelscope-coder/app.py" ]] || fail "Run from the Ttbik checkout; ai-system/modelscope-coder/app.py is missing."
 ORIGIN="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"
-[[ "$ORIGIN" == "https://github.com/jonsnow-org/Ttbik.git" || "$ORIGIN" == "https://github.com/jonsnow-org/Ttbik" ]] || fail "Unexpected repository origin; refusing to use this checkout."
+case "$ORIGIN" in
+  https://github.com/jonsnow-org/Ttbik.git|https://github.com/jonsnow-org/Ttbik|git@github.com:jonsnow-org/Ttbik.git|ssh://git@github.com/jonsnow-org/Ttbik.git) ;;
+  *) fail "Unexpected repository origin; refusing to use this checkout." ;;
+esac
 [[ "$(uname -m)" == "x86_64" ]] || fail "Nova's pinned CPU runtime requires x86_64."
 [[ "$(nproc)" -ge 4 ]] || fail "The current Studio reports fewer than 4 CPU cores."
 
