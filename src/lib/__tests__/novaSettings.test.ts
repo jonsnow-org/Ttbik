@@ -55,18 +55,20 @@ describe("Nova Lightning host isolation", () => {
   });
 
   it("keeps Nova and Nova 2 Lightning bearer tokens separate from each other and ModelScope", () => {
-    const keys = ["NOVA_STUDIO_URLS", "NOVA_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "NOVA2_STUDIO_TOKEN"];
+    const keys = ["NOVA_STUDIO_URLS", "NOVA2_STUDIO_URLS", "NOVA_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "NOVA2_STUDIO_TOKEN"];
     const saved = keys.map((k) => process.env[k]);
-    const url = "https://80-dep-nova.cloudspaces.litng.ai";
+    const novaUrl = "https://80-dep-nova.cloudspaces.litng.ai";
+    const nova2Url = "https://81-dep-nova2.cloudspaces.litng.ai";
     try {
-      process.env.NOVA_STUDIO_URLS = url;
+      process.env.NOVA_STUDIO_URLS = novaUrl;
+      process.env.NOVA2_STUDIO_URLS = nova2Url;
       process.env.NOVA_LIGHTNING_TOKEN = "nova-only";
       process.env.NOVA2_LIGHTNING_TOKEN = "nova2-only";
       process.env.MODELSCOPE_API_TOKEN = "legacy-cn";
       process.env.NOVA2_STUDIO_TOKEN = "legacy-international";
 
-      expect(withEngineModel("coder", () => tokenFor(url))).toBe("nova-only");
-      expect(withEngineModel("nova2", () => tokenFor(url))).toBe("nova2-only");
+      expect(withEngineModel("coder", () => tokenFor(novaUrl))).toBe("nova-only");
+      expect(withEngineModel("nova2", () => tokenFor(nova2Url))).toBe("nova2-only");
       expect(withEngineModel("coder", () => tokenFor("https://studio.example.modelscope.ai"))).toBe("legacy-international");
     } finally {
       keys.forEach((k, i) => saved[i] === undefined ? delete process.env[k] : process.env[k] = saved[i]!);
