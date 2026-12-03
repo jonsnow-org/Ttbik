@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-// The open coding model (Qwen3.6-35B-A3B GGUF on llama.cpp) on its OWN ModelScope Studio (ai-system/modelscope-coder/app.py) — a separate
+// The open coding model (Qwen3.6-35B-A3B GGUF on llama.cpp) on its OWN Lightning Studio (ai-system/modelscope-coder/app.py) — a separate
 // service from Sham's Studio (src/lib/shamStudio.ts). Same Gradio call protocol:
 //   POST {base}/gradio_api/call/v2/<prefix>chat -> {event_id};  GET {base}/gradio_api/call/<prefix>chat/<event_id> -> `data: ["<json>"]`
 // Long answers: `chat` waits up to wait_s on the Studio, then answers {type:"pending", job}; the bot polls `job_result` with an offset
 // (only the new text comes back) across short serverless invocations (src/lib/coderSections.ts), so no answer-length cap is needed.
-// Env: OPEN_CODER_STUDIO_URL (required — off without it), OPEN_CODER_STUDIO_TOKEN or MODELSCOPE_API_TOKEN (private Studio),
+// Env: NOVA_STUDIO_URLS / AI_NOVA_LIGHTNING_URLS and NOVA_LIGHTNING_TOKEN / AI_NOVA_LIGHTNING_TOKEN (private Lightning services),
 //      OPEN_CODER_API_PREFIX ("coder_" only for the combined single-Studio variant). Tokens are never logged.
 
 import { noteNovaTldm } from "@/lib/novaTldmSeen";
@@ -58,11 +58,14 @@ export const currentEngineModel = (): EngineModel => (engineModel.getStore() as 
 // It has its own Studio pool and a default address; AI_NOVA2_URLS / NOVA2_STUDIO_URLS replace it (more Studios later). The Studio is private, so the only key it needs
 // is the international account's token (AI_NOVA2_TOKEN: a stored secret of the Athar bot, or the env NOVA2_STUDIO_TOKEN). Nova 2 keeps its own thread and memory under
 // its private model chat key; it does not continue or overwrite Nova 1's thread. The Nova 2 Studios come last in the job-index space, so no job of Nova ever changes its number.
-export const NOVA2_DEFAULT = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
+export const NOVA2_DEFAULT = "";
 export function nova2Urls(): string[] {
-  const raw = (process.env.NOVA2_STUDIO_URLS || secretCached("AI_NOVA2_URLS") || (process.env.NODE_ENV === "test" ? "" : NOVA2_DEFAULT)).trim();
+  const raw = (process.env.NOVA2_STUDIO_URLS || secretCached("AI_NOVA2_URLS") || "").trim();
   if (/^(off|none|0)$/i.test(raw)) return [];
-  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => /^https:\/\//.test(x) && !/nova-inference-server|sham/i.test(x));
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
+    try { return /^https:\/\//.test(x) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham/i.test(x); }
+    catch { return false; }
+  });
 }
 // ── Nova's OWN T-LDM reader Studio (owner decision 2026-11-25, T-5 option 2; runs on the international site, training stays on cn) ─────────────────────────────────
 // The reader + head sat beside the chat server on one 16 GB box and thrashed it (#1225), so they moved to a Studio of their own (ai-system/modelscope-coder/
@@ -83,7 +86,6 @@ export const nova2TokenSet = (): boolean => Boolean(
 const isLightningStudio = (base: string): boolean => base.includes(".lightning.ai") || base.includes(".litng.ai");
 /** Provider-specific credentials never cross hosts: ModelScope AI gets its own token, Lightning gets its own token, and the legacy CN pool gets the coder token. */
 export function tokenFor(base: string): string {
-  if (/\.modelscope\.ai(\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();
   if (isLightningStudio(base)) {
     // Existing Nova 2 Lightning pools keep their historical credential.
     // Only the explicitly configured dedicated Nova CPU pool uses Nova's token.
@@ -92,12 +94,11 @@ export function tokenFor(base: string): string {
       ? (process.env.NOVA_LIGHTNING_TOKEN || secretCached("AI_NOVA_LIGHTNING_TOKEN") || "").trim()
       : (process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim();
   }
-  return coderToken();
+  return "";
 }
 /** Same as tokenFor, but resolves the dedicated Nova host and token on a cold serverless instance. */
 export async function tokenForAsync(base: string): Promise<string> {
   if (process.env.NODE_ENV === "test") return tokenFor(base);
-  if (/\.modelscope\.ai(\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
   if (isLightningStudio(base)) {
     const isDedicatedNova = (await dedicatedNovaUrlsAsync()).includes(base.replace(/\/+$/, ""));
     return isDedicatedNova
@@ -114,7 +115,10 @@ export async function nova2WarmStartReady(): Promise<boolean> {
 function parseDedicatedNovaUrls(rawValue: string): string[] {
   const raw = (rawValue || "").trim();
   if (!raw || /^(off|none|0)$/i.test(raw)) return [];
-  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => /^https:\/\//.test(x) && !/nova-inference-server|sham/i.test(x));
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
+    try { return /^https:\/\//.test(x) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham/i.test(x); }
+    catch { return false; }
+  });
 }
 function dedicatedNovaUrls(): string[] {
   return parseDedicatedNovaUrls(process.env.NOVA_STUDIO_URLS || secretCached("AI_NOVA_LIGHTNING_URLS") || "");
@@ -132,7 +136,10 @@ async function novaStudioUrlsAsync(): Promise<string[]> {
   const dedicated = await dedicatedNovaUrlsAsync();
   if (dedicated.length) return dedicated;
   if (novaRunsOnNova2()) return nova2Urls();
-  const mine = (x: string) => !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x);
+  const mine = (x: string) => {
+    try { return /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x); }
+    catch { return false; }
+  };
   const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(mine);
   const first = coderStudioUrl();
   return first && mine(first) ? [first, ...extra.filter((x) => x !== first)] : extra.length ? extra : [];
@@ -167,8 +174,7 @@ export const agentsAllowedFor = (model: EngineModel = currentEngineModel()): boo
   model !== "nova2" || nova2Urls().length > 0;
 /** Every engine Studio, Nova's first then Nova 2's: the index space of job ids ("s<i>~<id>"). */
 export function allEngineBases(): string[] {
-  // Preserve the previous Nova/Nova 2 index space: the 35B ModelScope endpoint remains s0.
-  // A newly configured CPU Nova endpoint is appended, so old pending jobs keep their original destination.
+  // Only explicitly provisioned Lightning hosts enter the job index; blocked ModelScope addresses are not legacy fallbacks.
   const nova2 = nova2Urls();
   const nova = oldNovaStudioUrls();
   return [...nova2, ...nova.filter((x) => !nova2.includes(x))];
@@ -188,7 +194,7 @@ export function coderEnabled(): boolean {
   return coderStudioUrls().length > 0;
 }
 function coderToken(): string {
-  return (process.env.OPEN_CODER_STUDIO_TOKEN || process.env.MODELSCOPE_API_TOKEN || "").trim();
+  return "";
 }
 function apiName(api: string): string {
   return `${(process.env.OPEN_CODER_API_PREFIX || "").trim()}${api}`;
