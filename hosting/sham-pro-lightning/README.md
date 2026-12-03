@@ -17,41 +17,21 @@ The local asset directory defaults to `~/sham-pro-lightning/assets`. It must con
 - `motion_tokenizer.pt` — trained motion codec
 - `motion_rows.pt` — gated rows fingerprinted for this exact body and motion tokenizer
 
-## Staging and training order
+## One-command, resumable provisioning
 
-Run these from a clean Ttbik checkout in the dedicated Studio:
+Use the dedicated Sham Pro Lightning Studio (not Nova's Studio), from a clean Ttbik checkout. The orchestrator stages the audited v2 body, trains the identity/T-LDM head, trains the native motion tokenizer on real clips, trains motion rows for that exact body/tokenizer, and deploys only after every gate passes:
 
-1. Stage the audited Sham v2 body and image/audio tokenizer artifacts from their existing Kaggle checkpoint datasets (not ModelScope):
+```bash
+bash hosting/sham-pro-lightning/publish_full_pro.sh
+```
 
-   ```bash
-   bash hosting/sham-pro-lightning/prepare_assets.sh
-   ```
+The command is safe to rerun after Lightning's periodic Studio recycle. It reuses staged body/tokenizers and a gated T-LDM head, resumes an interrupted motion-codec checkpoint from `~/sham-pro-lightning/training`, and skips motion rows only when their held-out gate and stored motion-tokenizer SHA still match the current codec. If the codec changes, stale rows are removed and retrained. It never reads `~/sham` or `~/sham_factory`.
 
-2. Train the Sham Pro T-LDM/identity head locally on the Lightning CPU. The trainer reads the staged local body, keeps it frozen, applies the held-out gates, and copies a passing head into the asset directory. It does not publish to ModelScope:
+The pipeline requires Kaggle credentials configured privately in the Studio because the audited body and image/audio tokenizers are staged from the existing Kaggle checkpoint datasets, and real Kinetics video clips are used for motion training. No Kaggle or ModelScope secret is printed. All serving assets, logs, ledgers, training checkpoints and local artifacts stay under `~/sham-pro-lightning/`.
 
-   ```bash
-   bash hosting/sham-pro-lightning/train_tldm_local.sh
-   ```
+The local video codec must beat the copy-previous-frame slideshow baseline. Motion rows must beat both their untrained held-out NLL and the unigram baseline and carry the exact current motion-tokenizer SHA. The deployer verifies all seven assets, identity LoRA, T-LDM and native-video readiness before it exposes port 7861.
 
-3. Train the native motion tokenizer on real clips. This job stages its result directly into the local assets directory; its Kaggle checkpoint publication remains a resumable backup, not a serving dependency:
-
-   ```bash
-   SHAM_LIGHTNING_LOCAL_ONLY=1 SHAM_LOCAL_MODEL_DIR="$HOME/sham-pro-lightning/assets" SHAM_FACTORY_DIR="$HOME/sham-pro-lightning/training" SHAM_FETCH_ROOT="$HOME/sham-pro-lightning/training/inputs" SHAM_MOTION_HOURS=3 python -u ai-system/lightning/motion_job.py
-   ```
-
-4. Train Sham Pro's motion-token rows against the exact staged body and motion tokenizer. The held-out NLL gate must pass before `motion_rows.pt` is saved:
-
-   ```bash
-   bash hosting/sham-pro-lightning/train_motion_rows_local.sh
-   ```
-
-5. Deploy only after all seven files exist and pass the manifest/status checks:
-
-   ```bash
-   bash hosting/sham-pro-lightning/deploy_inside_studio.sh
-   ```
-
-The deploy script exposes port 7861, requires Bearer authentication, sets `SHAM_LIGHTNING_LOCAL_ONLY=1` and `SHAM_TLDM_LOCAL_ONLY=1`, and verifies identity LoRA, T-LDM head, motion tokenizer, and trained motion rows before it prints the endpoint and private token command.
+If a stage fails, the script stops there and leaves its files/logs intact. After correcting the reported prerequisite, run the same command again; do not start another model process beside an active one.
 
 ## Runtime registry
 
@@ -64,7 +44,7 @@ The application route, desktop tools, media status, warm-up checks, and model av
 
 ## Safety gates
 
-- No ModelScope calls in local-only serving or Sham Pro T-LDM/motion-row training.
+- No ModelScope calls in local-only serving or Sham Pro T-LDM/motion-codec/motion-row training.
 - No old `~/sham` or `~/sham_factory` directories are read by the deployment script.
 - No Sham 1 checkpoint/head is substituted.
 - No untrained motion rows or stale tokenizer/body fingerprint is accepted.
