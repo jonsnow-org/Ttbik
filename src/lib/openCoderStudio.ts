@@ -160,7 +160,7 @@ function oldNovaStudioUrls(): string[] {
   if (dedicated.length) return dedicated;
   // Nova has its own Lightning pool. It never borrows Nova 2's chat Studio.
   const mine = (x: string) => {
-    try { return /\\.lightning\\.ai$|\\.litng\\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham-v\\d-|sham-v\\d+-server|\\/\\/[^/]*sham/i.test(x); }
+    try { return /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x); }
     catch { return false; }
   };
   const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(mine);
