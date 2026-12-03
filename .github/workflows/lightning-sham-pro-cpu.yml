@@ -16,13 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: sham-pro-lightning-free-cpu
+  group: sham-pro-lightning-slim-launch
   cancel-in-progress: false
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
-    timeout-minutes: 55
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
     steps:
       - name: Checkout exact deployment commit
         uses: actions/checkout@v7
@@ -42,6 +42,6 @@ jobs:
           NOVA_LIGHTNING_STUDIO: ${{ vars.NOVA_LIGHTNING_STUDIO }}
           SHAM_PRO_LIGHTNING_STUDIO: ${{ vars.SHAM_PRO_LIGHTNING_STUDIO }}
           SHAM_PRO_LIGHTNING_TEAMSPACE: ${{ vars.SHAM_PRO_LIGHTNING_TEAMSPACE || vars.NOVA_LIGHTNING_TEAMSPACE || 'document-intelligence-upgrade-project' }}
-          SHAM_PRO_WAIT_SECONDS: "2400"
+          SHAM_PRO_WAIT_SECONDS: "0"
           GITHUB_SHA: ${{ github.sha }}
         run: python ai-system/lightning/sham_pro_deploy.py

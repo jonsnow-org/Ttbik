@@ -13,13 +13,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: lightning-account-readonly
+  group: lightning-account-readonly-slim
   cancel-in-progress: true
 
 jobs:
   inventory:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
         with:
