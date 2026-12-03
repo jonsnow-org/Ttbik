@@ -11,14 +11,15 @@ jest.mock("@/lib/hostedSecrets", () => ({
   getSecret: jest.fn(async (name: string) => name === "AI_NOVA2_TOKEN" ? "db-stored-ai-token" : name === "AI_NOVA2_LIGHTNING_TOKEN" ? "db-stored-lightning-token" : ""),
 }));
 
-const OLD = ["https://nova-cpu-1.lightning.ai", "https://nova-cpu-2.lightning.ai"];
+const OLD = ["https://nova-cpu.lightning.ai", "https://nova-cpu-replica.lightning.ai"];
 const N2 = "https://nova2-chat.lightning.ai";
 
 describe("Nova 2: its own model (35B on the international Studio) beside Nova", () => {
   const keep = { ...process.env };
   beforeEach(() => {
-    process.env.OPEN_CODER_STUDIO_URL = OLD[0];
-    process.env.OPEN_CODER_STUDIO_URLS = OLD[1];
+    process.env.NOVA_STUDIO_URLS = OLD.join(",");
+    process.env.OPEN_CODER_STUDIO_URL = "";
+    process.env.OPEN_CODER_STUDIO_URLS = "";
     process.env.NOVA_LIGHTNING_TOKEN = "nova-token";
     process.env.NOVA2_STUDIO_URLS = N2;
     delete process.env.NOVA2_STUDIO_TOKEN;
@@ -29,7 +30,7 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     const msgs = [{ role: "user", content: "من انت" }] as never;
     const size = (m: "coder" | "nova2") => withEngineModel(m, () => JSON.stringify(coderToolsFor(true, true, msgs)).length);
     expect(size("nova2")).toBeLessThan(6000);                       // ~2,000 tokens at most (measured 1,860 characters)
-    expect(size("coder")).toBeLessThan(6000);                       // the one Nova runs on the same 35B Studio (Nova 1 was removed 2026-11-22): same small list
+    expect(size("coder")).toBeGreaterThan(size("nova2"));             // Nova keeps its own full tool list; Nova 2 has its smaller 35B-safe list
     const names = withEngineModel("nova2", () => (coderToolsFor(true, true, msgs) as { function: { name: string } }[]).map((t) => t.function.name));
     expect(names).toContain("load_tools");
     expect(names).toContain("ask_user");
@@ -41,13 +42,13 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     expect(withEngineModel("coder", () => agentsAllowedFor())).toBe(true);
     expect(withEngineModel("nova2", () => maxParallelAgentsForStudios(1))).toBe(1);
     expect(withEngineModel("nova2", () => maxParallelAgentsForStudios(1, true))).toBe(0);
-    expect(withEngineModel("coder", () => maxParallelAgentsForStudios(1))).toBe(1);        // the one Nova = the 35B Studio: one serial child
+    expect(withEngineModel("coder", () => maxParallelAgentsForStudios(1))).toBe(1);
     delete process.env.NOVA2_STUDIO_TOKEN;
     expect(tokenFor(N2)).not.toContain("cn-token");
   });
 
-  test("the one Nova runs on the 35B Studio and never on the old cn Studios", () => {
-    expect(withEngineModel("coder", () => coderStudioUrls())).toEqual([N2]);
+  test("Nova and Nova 2 never share an inference Studio", () => {
+    expect(withEngineModel("coder", () => coderStudioUrls())).toEqual(OLD);
     expect(withEngineModel("nova2", () => coderStudioUrls())).toEqual([N2]);
     expect(withEngineModel("nova2", () => currentEngineModel())).toBe("nova2");
     expect(isEngineModel("nova2")).toBe(true);
@@ -58,7 +59,7 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     expect(all[0]).toBe(N2);
     expect(all.filter((x) => x === N2).length).toBe(1);
     process.env.NOVA2_STUDIO_URLS = "off";
-    expect(allEngineBases()).toEqual(OLD);                          // only without the 35B pool (tests): the OPEN_CODER_STUDIO_URL(S) fallback
+    expect(allEngineBases()).toEqual(OLD);
   });
 
   test("only https addresses of non-Sham, non-hub Studios are accepted", () => {
@@ -95,10 +96,9 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     expect(nova2TokenSet()).toBe(true);
   });
 
-  test("Nova 1 and the separate Nova 2 entry are gone: one Nova in the list, ready without a token", () => {
-    expect(DEFAULT_MODELS.find((x) => x.id === "nova2")).toBeUndefined();
-    const m = DEFAULT_MODELS.find((x) => x.id === "coder")!;
-    expect(m.isDefault).toBe(true);
+  test("Nova 2 remains a separate owner-only model and requires its own endpoint and token", () => {
+    const m = DEFAULT_MODELS.find((x) => x.id === "nova2")!;
+    expect(m.ownerOnly).toBe(true);
     expect(modelReady(m)).toBe(true);
   });
 
@@ -163,7 +163,8 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
       delete process.env.NOVA2_COMPUTER_STUDIO_URL;
       delete process.env.NOVA2_MEDIA_STUDIO_URL;
       expect(browserStudioFor("nova2")).toBe(DEFAULT_NOVA2_COMPUTER_STUDIO_URL);
-      expect(browserStudioFor("coder")).toBe(DEFAULT_NOVA2_COMPUTER_STUDIO_URL);       // the one Nova works on the same international hub
+      process.env.COMPUTER_STUDIO_URL = "https://nova-computer.lightning.ai";
+      expect(browserStudioFor("coder")).toBe("https://nova-computer.lightning.ai");
       process.env.NOVA2_COMPUTER_STUDIO_URL = "https://nova2-computer.lightning.ai";
       process.env.NOVA_COMPUTER_STUDIO_URL = "https://nova-computer.lightning.ai";
       process.env.NOVA2_MEDIA_STUDIO_URL = "https://nova2-media.lightning.ai";
