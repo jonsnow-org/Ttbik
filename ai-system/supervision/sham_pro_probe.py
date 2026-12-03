@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 
@@ -80,7 +81,7 @@ def _j(s: str) -> dict:
 
 
 def main() -> int:
-    if not BASE or not re.fullmatch(r"https://[a-z0-9.-]+\\.(?:lightning\\.ai|litng\\.ai)(?::[0-9]+)?", BASE, re.I):
+    if not BASE or not re.fullmatch(r"https://[a-z0-9.-]+\.(?:lightning\.ai|litng\.ai)(?::[0-9]+)?", BASE, re.I):
         print("SHAM_V2_URL must be the dedicated Lightning Pro Studio URL.", file=sys.stderr)
         return 2
     if not (os.environ.get("SHAM_V2_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V2_LIGHTNING_TOKEN") or "").strip():
