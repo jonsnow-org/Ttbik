@@ -4,9 +4,9 @@ import { shamBases, shamVariant } from "@/lib/shamStudio";
 import { _resetPoolForTests, _verifyForTests, tracked, orderV2 } from "@/lib/shamPool";
 
 const realFetch = global.fetch;
-const NOVA = [1, 2, 3, 4, 5].map((i) => `https://studio-novaai2026-coder-inference-server${i === 1 ? "" : i}.api-inference.modelscope.net`);
-const OVER = "https://studio-novaai2026-sham-v2-overflow-server.api-inference.modelscope.net";
-afterEach(() => { global.fetch = realFetch; for (const k of ["OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS", "SHAM_V2_URL", "SHAM_V2_OVERFLOW_URL"]) delete process.env[k]; });
+const NOVA = [1, 2, 3, 4, 5].map((i) => `https://nova-cpu-${i}.lightning.ai`);
+const OVER = "https://sham-v2-overflow.lightning.ai";
+afterEach(() => { global.fetch = realFetch; for (const k of ["NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS", "SHAM_V2_URL", "SHAM_V2_OVERFLOW_URL"]) delete process.env[k]; });
 
 function studios(status: Record<string, Record<string, unknown> | "down" | "503">, hits: string[]) {
   global.fetch = (async (u: any) => {
@@ -23,7 +23,7 @@ function studios(status: Record<string, Record<string, unknown> | "down" | "503"
 const chats = (hits: string[]) => hits.filter((h) => h.includes("/call/v2/chat")).map((h) => h.slice(0, h.indexOf("/gradio_api")));
 
 describe("Nova: its own five Studios", () => {
-  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = NOVA[0]; process.env.OPEN_CODER_STUDIO_URLS = NOVA.slice(1).join(","); });
+  beforeEach(() => { process.env.NOVA_STUDIO_URLS = NOVA.join(","); process.env.OPEN_CODER_STUDIO_URL = "https://retired-training.lightning.ai"; process.env.OPEN_CODER_STUDIO_URLS = "https://retired-replica.lightning.ai"; });
   it("two different users, the first Studios taken: each lands on an idle one; never on the Sham overflow Studio", async () => {
     const hits: string[] = [];
     const st: any = {}; NOVA.forEach((b, i) => (st[b] = { phase: "ready", queue: i < 2 ? 3 : 0 }));
@@ -44,7 +44,7 @@ describe("Nova: its own five Studios", () => {
     expect(chats(hits).pop()).toBe(NOVA[2]);
   });
   it("a Sham Studio in Nova's list is ignored (the models stay independent)", () => {
-    process.env.OPEN_CODER_STUDIO_URLS = `${NOVA[1]},${OVER},https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net`;
+    process.env.NOVA_STUDIO_URLS = `${NOVA[0]},${NOVA[1]},${OVER},https://sham-v2.lightning.ai`;
     expect(coderStudioUrls()).toEqual([NOVA[0], NOVA[1]]);
   });
 });
