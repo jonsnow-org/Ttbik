@@ -212,7 +212,49 @@ def show_bootstrap_tail(studio) -> None:
         pass
 
 
+def inventory_studios_readonly() -> None:
+    """List candidate names only; never start, create, stop, upload or modify a Studio."""
+    from lightning_sdk.api.teamspace_api import TeamspaceApi
+    client = TeamspaceApi()._client
+    memberships = client.projects_service_list_memberships().memberships or []
+    found = 0
+    for membership in memberships:
+        if getattr(membership, "name", "") != TEAMSPACE_NAME:
+            continue
+        project_id = getattr(membership, "project_id", None)
+        if not project_id:
+            continue
+        spaces = client.cloud_space_service_list_cloud_spaces(project_id=project_id).cloudspaces or []
+        for space in spaces:
+            name = str(getattr(space, "name", "") or "")
+            if not name or name in LEGACY_STUDIO_NAMES:
+                continue
+            status = str(getattr(space, "status", "unknown") or "unknown")
+            machine = str(getattr(space, "machine", "unknown") or "unknown")
+            say(f"EXISTING_STUDIO name={name} status={status} machine={machine}")
+            found += 1
+    say(f"LIGHTNING_READONLY_INVENTORY_COMPLETE candidate_count={found}")
+
+
 def main() -> int:
+    api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
+    user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
+    inside_studio = bool(
+        (os.environ.get("LIGHTNING_CLOUD_SPACE_ID") or "").strip()
+        and (os.environ.get("LIGHTNING_CLOUD_PROJECT_ID") or "").strip()
+    )
+    if not inside_studio and (not api_key or not user_id):
+        say("Lightning external CI credentials are incomplete: set LIGHTNING_API_KEY and LIGHTNING_USER_ID as private GitHub secrets.")
+        return 2
+    if not STUDIO_NAME or not SHAM_PRO_STUDIO_NAME:
+        try:
+            patch_whoami()
+            inventory_studios_readonly()
+        except Exception as exc:
+            say(f"Lightning read-only inventory failed: {type(exc).__name__}: {why(exc)[:280]}")
+            return 5
+        say("BLOCKED: set NOVA_LIGHTNING_STUDIO and SHAM_PRO_LIGHTNING_STUDIO to two distinct new CPU Studio names.")
+        return 3
     try:
         validate_studio_isolation()
     except RuntimeError as exc:
@@ -223,13 +265,7 @@ def main() -> int:
     if not token:
         say("NOVA_LIGHTNING_API_TOKEN is missing; ModelScope credentials are not accepted as Nova's application token.")
         return 2
-    api_key = os.environ.get("LIGHTNING_API_KEY", "").strip()
-    user_id = os.environ.get("LIGHTNING_USER_ID", "").strip()
 
-    inside_studio = bool(
-        (os.environ.get("LIGHTNING_CLOUD_SPACE_ID") or "").strip()
-        and (os.environ.get("LIGHTNING_CLOUD_PROJECT_ID") or "").strip()
-    )
     if inside_studio:
         # Lightning injects the authenticated SDK context inside the Studio.
         # Do not remove its session token or require external CI credentials.
