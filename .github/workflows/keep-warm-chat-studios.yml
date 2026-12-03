@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ping:
+    if: ${{ false }} # retired: current serving runs on dedicated Lightning Studios
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
