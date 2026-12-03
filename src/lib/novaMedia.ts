@@ -122,29 +122,39 @@ export const MEDIA_ERR = {
 
 type CallOut = { reply: MediaReply | null } | { error: MediaReply; status?: number };
 
-/** The auth headers of the media Studio (shared by the one-shot call and the background clip job). */
+function stripMediaEndpoint(value: string): string {
+  let out = value.trim();
+  while (out.endsWith("/")) out = out.slice(0, -1);
+  return out;
+}
+
+/** The auth headers of the model's own media Studio. */
 export function novaMediaToken(base: string): string {
-  const endpoint = base.replace(/\/+$/, "");
-  const n2 = (process.env.NOVA2_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
-  if (n2 && n2 === endpoint) {
+  const endpoint = stripMediaEndpoint(base);
+  const nova2Endpoint = stripMediaEndpoint(process.env.NOVA2_MEDIA_STUDIO_URL || "");
+  if (nova2Endpoint && nova2Endpoint === endpoint) {
     return (process.env.NOVA2_MEDIA_LIGHTNING_TOKEN || secretCached("AI_NOVA2_MEDIA_LIGHTNING_TOKEN") || "").trim();
   }
-  const nova = (process.env.NOVA_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
-  if (nova && nova !== endpoint) return "";
+  const novaEndpoint = stripMediaEndpoint(process.env.NOVA_MEDIA_STUDIO_URL || "");
+  if (novaEndpoint && novaEndpoint !== endpoint) return "";
   return (process.env.NOVA_MEDIA_LIGHTNING_TOKEN || secretCached("AI_NOVA_MEDIA_LIGHTNING_TOKEN") || "").trim();
 }
+
 export async function novaMediaTokenAsync(base: string): Promise<string> {
-  const endpoint = base.replace(/\\/+$/, "");
-  const n2 = (process.env.NOVA2_MEDIA_STUDIO_URL || "").trim().replace(/\\/+$/, "");
-  if (n2 && n2 === endpoint) return ((process.env.NOVA2_MEDIA_LIGHTNING_TOKEN || await getSecret("AI_NOVA2_MEDIA_LIGHTNING_TOKEN") || "") as string).trim();
-  const nova = (process.env.NOVA_MEDIA_STUDIO_URL || "").trim().replace(/\\/+$/, "");
-  if (nova && nova !== endpoint) return "";
-  return ((process.env.NOVA_MEDIA_LIGHTNING_TOKEN || await getSecret("AI_NOVA_MEDIA_LIGHTNING_TOKEN") || "") as string).trim();
+  const endpoint = stripMediaEndpoint(base);
+  const nova2Endpoint = stripMediaEndpoint(process.env.NOVA2_MEDIA_STUDIO_URL || "");
+  if (nova2Endpoint && nova2Endpoint === endpoint) {
+    return String(process.env.NOVA2_MEDIA_LIGHTNING_TOKEN || await getSecret("AI_NOVA2_MEDIA_LIGHTNING_TOKEN") || "").trim();
+  }
+  const novaEndpoint = stripMediaEndpoint(process.env.NOVA_MEDIA_STUDIO_URL || "");
+  if (novaEndpoint && novaEndpoint !== endpoint) return "";
+  return String(process.env.NOVA_MEDIA_LIGHTNING_TOKEN || await getSecret("AI_NOVA_MEDIA_LIGHTNING_TOKEN") || "").trim();
 }
+
 async function mediaHeaders(base: string): Promise<Record<string, string>> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const tok = await novaMediaTokenAsync(base);
-  if (tok) headers.Authorization = `Bearer ${tok}`;
+  const token = await novaMediaTokenAsync(base);
+  if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 
