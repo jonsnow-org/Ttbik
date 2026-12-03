@@ -1,9 +1,9 @@
 // The free headless browser and all computer tools run only on the reserved private 16 GB computer Studio.
 // The execution host is shared, but each user+model gets a distinct BrowserContext, cookies and persistent directory.
-/** Nova 2's own computer: the hub on the international Studio (open internet; the cn hub cannot reach GitHub, live 2026-11-22). NOVA2_COMPUTER_STUDIO_URL overrides it; "off" disables it. */
-export const DEFAULT_NOVA2_COMPUTER_STUDIO_URL = "https://studio-jonjithup-sham-trainer-2.api-inference.modelscope.ai";
-export const nova2ComputerUrl = (): string => (process.env.NOVA2_COMPUTER_STUDIO_URL || "").trim() || DEFAULT_NOVA2_COMPUTER_STUDIO_URL;
-export const DEFAULT_COMPUTER_STUDIO_URL = DEFAULT_NOVA2_COMPUTER_STUDIO_URL;      // Nova 1 was removed (2026-11-22): the one Nova works on the international hub (the cn hub could not reach GitHub)
+/** Computer endpoints are provisioned independently on Lightning; no model's inference or media Studio is reused as its computer host. */
+export const DEFAULT_NOVA2_COMPUTER_STUDIO_URL = "";
+export const nova2ComputerUrl = (): string => (process.env.NOVA2_COMPUTER_STUDIO_URL || "").trim();
+export const DEFAULT_COMPUTER_STUDIO_URL = "";
 import { COMPUTER_MODEL_IDS } from "@/lib/computerModels";
 import { secretCached } from "@/lib/hostedSecrets";
 import { nova2Urls } from "@/lib/openCoderStudio";
@@ -32,21 +32,26 @@ export function browserStudioFor(modelId: string | undefined): string | null {
       process.env.SHAM_MEDIA_STUDIO_URL || "",
       process.env.SHAM_V2_MEDIA_STUDIO_URL || "",
     ].map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
-    if (nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham(?!-trainer)/i.test(base)) return null;
+    if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(base).hostname) || nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham/i.test(base)) return null;
     return base;
   }
-  const configured = (process.env.COMPUTER_STUDIO_URL || "").trim();
-  if (/^(off|none|0)$/i.test(configured)) return null;
-  return (configured || DEFAULT_COMPUTER_STUDIO_URL).replace(/\/+$/, "");
+  const configured = (process.env.NOVA_COMPUTER_STUDIO_URL || process.env.COMPUTER_STUDIO_URL || "").trim();
+  if (!configured || /^(off|none|0)$/i.test(configured) || !/^https:\/\//i.test(configured) || /\.modelscope\.(net|ai)(\/|$)/i.test(configured)) return null;
+  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(configured).hostname)) return null; } catch { return null; }
+  return configured.replace(/\/+$/, "");
 }
 
 export function studioToken(base?: string): string {
   const n2 = nova2ComputerUrl().replace(/\/+$/, "");
   if (base && n2 && base.replace(/\/+$/, "") === n2) {
-    return (process.env.NOVA2_COMPUTER_STUDIO_TOKEN || process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_COMPUTER_TOKEN") || secretCached("AI_NOVA2_TOKEN") || "").trim();
+    return (process.env.NOVA2_COMPUTER_LIGHTNING_TOKEN || process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim();
   }
-  if (base && /\.modelscope\.ai(\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();   // an international Studio takes the international account's token
-  return (process.env.OPEN_CODER_STUDIO_TOKEN || process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
+  const nova = (process.env.NOVA_COMPUTER_STUDIO_URL || process.env.COMPUTER_STUDIO_URL || "").trim().replace(/\/+$/, "");
+  if (base && nova && base.replace(/\/+$/, "") === nova) {
+    return (process.env.NOVA_COMPUTER_LIGHTNING_TOKEN || process.env.NOVA_LIGHTNING_TOKEN || secretCached("AI_NOVA_LIGHTNING_TOKEN") || "").trim();
+  }
+  return "";
+}
 }
 
 /** Exactly the fields the Studio understands, bounded; anything else is dropped. */
