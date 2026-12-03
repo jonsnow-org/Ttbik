@@ -56,7 +56,7 @@ export function parseDenyList(raw: unknown): string[] {
 /** That model's own env switch; an unknown model is never open by env. */
 export function envOpen(model: string | undefined): boolean {
   if (!isKey(model)) return false;
-  const m = norm(model) as TldmModel;
+  const m = model;   // isKey narrowed it; the old nova2->coder alias was removed with the per-model policy split
   const on = (name: string) => (process.env[name] || "").trim() === "1";
   return on(`${ENV_PREFIX[m]}_TLDM_OPEN`) || (m === "coder" && on("NOVA1_TLDM_OPEN"));
 }

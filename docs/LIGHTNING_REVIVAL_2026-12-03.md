@@ -45,9 +45,11 @@
 3. `bash hosting/lightning-one-studio/cleanup_leftovers.sh` ثم أعِدها بـ`--yes`.
 4. `bash hosting/lightning-one-studio/publish_both.sh`
 5. انسخ سطري `/secret` الذي يطبعهما السكربت إلى بوت أثر (`/secret AI_SHAM_V2_LIGHTNING_URL …` و`/secret AI_NOVA_LIGHTNING_URLS …`). لا تلصق الرموز في المحادثة.
-6. **شام 1:** يجب أن يعمل بعد دمج إصلاح المسار، بشرط ضبط `SHAM_V1_URL` (عنوان استوديو
-   `sham-v1-server` على الصيني) و`SHAM_V1_TOKEN` في أسرار الموقع. إن أراد المالك إعادة نشر الاستوديو
-   الصيني نفسه فسير عمل `sham-modelscope.yml` ما زال مُقفلًا بمتغيّر `MODELSCOPE_DEPLOY_ENABLED=1`.
+6. **شام 1:** يجب أن يعمل بعد دمج إصلاح المسار، بشرط ضبط عنوان استوديو `sham-v1-server` على الصيني
+   ورمزه. الطريقان مقبولان: متغيّرا الموقع `SHAM_V1_URL` و`SHAM_V1_TOKEN`، أو من بوت أثر
+   `/secret AI_SHAM_V1_URL <العنوان>` و`/secret AI_SHAM_V1_TOKEN <الرمز>` (صار الكود يقرأ الاسمين
+   في المسار المتزامن وغير المتزامن معًا). إن أراد المالك إعادة نشر الاستوديو الصيني نفسه فسير عمل
+   `sham-modelscope.yml` ما زال مُقفلًا، وصار له مفتاح مستقل `SHAM_V1_CN_DEPLOY=1` لا يفتح شام برو ولا نوفا.
 
 ## 5) ما لم يُنفَّذ ولماذا
 

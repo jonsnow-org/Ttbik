@@ -338,6 +338,22 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     expect(shamVariant.run("v2", () => shamStudioToken(cn))).toBe("");
     delete process.env.SHAM_V1_LIGHTNING_URLS; delete process.env.SHAM_V1_TOKEN; delete process.env.SHAM_V2_URL;
   });
+  it("Sham 1 reads its Chinese Studio from the Athar-bot secret names (AI_SHAM_V1_URL / AI_SHAM_V1_TOKEN)", () => {
+    const cn = "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net";
+    const keys = ["AI_SHAM_V1_URL", "AI_SHAM_V1_TOKEN", "SHAM_V1_URL", "SHAM_V1_LIGHTNING_URLS"];
+    const saved = keys.map((k) => process.env[k]);
+    for (const k of keys) delete process.env[k];
+    process.env.AI_SHAM_V1_URL = cn;
+    process.env.AI_SHAM_V1_TOKEN = "stored-cn-token";
+    try {
+      expect(shamVariant.run("v1", () => shamBases())).toEqual([cn]);
+      expect(shamVariant.run("v1", () => shamStudioEnabled())).toBe(true);
+      expect(shamVariant.run("v1", () => shamStudioToken(cn))).toBe("stored-cn-token");
+      expect(shamVariant.run("v2", () => shamBases())).toEqual([]);
+    } finally {
+      keys.forEach((k, i) => (saved[i] === undefined ? delete process.env[k] : (process.env[k] = saved[i])));
+    }
+  });
   it("never routes Sham v1 to Nova's inference Studio even if a stale env value remains", () => {
     process.env.SHAM_V1_LIGHTNING_URLS = "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net";
     expect(shamVariant.run("v1", () => shamBases())).toEqual([]);

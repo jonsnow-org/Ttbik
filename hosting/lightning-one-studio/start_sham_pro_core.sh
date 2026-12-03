@@ -17,6 +17,17 @@ TOKEN_FILE="$BASE/sham-pro.token"
 fail() { printf '[sham-pro-core] BLOCKED: %s\n' "$*" >&2; exit 42; }
 log() { printf '[sham-pro-core] %s\n' "$*"; }
 
+# Bare run (no studio variables exported): default to the one approved shared free Studio, exactly as
+# publish_both.sh does, so this launcher also works when it is started on its own. An explicit choice of
+# dedicated Studios (NOVA_LIGHTNING_STUDIO / SHAM_PRO_LIGHTNING_STUDIO / LIGHTNING_SHARED_STUDIO_MODE) is
+# left untouched and still goes through the same fail-closed identity gate below.
+if [[ -z "${NOVA_LIGHTNING_STUDIO:-}" && -z "${SHAM_PRO_LIGHTNING_STUDIO:-}" && -z "${LIGHTNING_SHARED_STUDIO_MODE:-}" ]]; then
+  export LIGHTNING_SHARED_STUDIO_MODE=1
+  export LIGHTNING_SHARED_STUDIO_NAME=fantastic-bronze-a104f
+  export NOVA_LIGHTNING_STUDIO="$LIGHTNING_SHARED_STUDIO_NAME"
+  export SHAM_PRO_LIGHTNING_STUDIO="$LIGHTNING_SHARED_STUDIO_NAME"
+fi
+
 [[ -f "$ROOT/ai-system/modelscope-sham/app.py" ]] || fail "Run from a clean Ttbik checkout."
 [[ -f "$ROOT/ai-system/colab/sham_small/serve.py" ]] || fail "Canonical Sham v2 runtime is missing."
 python3 "$ROOT/ai-system/lightning/verify_studio_target.py" sham-pro || fail "This is not the approved shared free Studio."

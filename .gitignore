@@ -19,6 +19,10 @@ ai-system/**/*.pyc
 media-bot/**/__pycache__
 media-bot/**/*.pyc
 
+# Canonical Sham v2 modules staged inside the checkout by the Lightning launchers (copied from
+# ai-system/colab/sham_small at run time). Never committed: they would block the next git pull.
+ai-system/modelscope-sham/sham_small/
+
 # Sham Small's real per-organization API key database (api_keys.py) —
 # a real SQLite file holding hashed keys must never be committed, same
 # as any other credentials store.

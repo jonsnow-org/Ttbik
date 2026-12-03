@@ -11,6 +11,17 @@ PORT=7860
 fail() { printf '[nova-lightning] ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '[nova-lightning] %s\n' "$*"; }
 
+# Bare run (no studio variables exported): default to the one approved shared free Studio, exactly as
+# publish_both.sh does, so this launcher also works when it is started on its own. An explicit choice of
+# dedicated Studios (NOVA_LIGHTNING_STUDIO / SHAM_PRO_LIGHTNING_STUDIO / LIGHTNING_SHARED_STUDIO_MODE) is
+# left untouched and still goes through the same fail-closed identity gate below.
+if [[ -z "${NOVA_LIGHTNING_STUDIO:-}" && -z "${SHAM_PRO_LIGHTNING_STUDIO:-}" && -z "${LIGHTNING_SHARED_STUDIO_MODE:-}" ]]; then
+  export LIGHTNING_SHARED_STUDIO_MODE=1
+  export LIGHTNING_SHARED_STUDIO_NAME=fantastic-bronze-a104f
+  export NOVA_LIGHTNING_STUDIO="$LIGHTNING_SHARED_STUDIO_NAME"
+  export SHAM_PRO_LIGHTNING_STUDIO="$LIGHTNING_SHARED_STUDIO_NAME"
+fi
+
 [[ -f "$ROOT/ai-system/modelscope-coder/app.py" ]] || fail "Run from the Ttbik checkout; ai-system/modelscope-coder/app.py is missing."
 python3 "$ROOT/ai-system/lightning/verify_studio_target.py" nova || fail "Current Lightning Studio is not the new dedicated Nova CPU workspace."
 ORIGIN="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"

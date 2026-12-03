@@ -127,7 +127,7 @@ done
 unset MODELSCOPE_API_TOKEN MODELSCOPE_TOKEN MODELSCOPE_AI_TOKEN 2>/dev/null || true
 
 # 2. Build/resume the two canonical v2 modality codecs locally.
-# The tokenizer job reads only its dedicated Sham Pro directory; no old ~/sham or ~/sham_factory paths.
+# The tokenizer job reads only its dedicated Sham Pro directory; no old home-level Sham / Sham-factory paths.
 TOK_OK="$(python3 - "$ASSETS" <<'PY'
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])

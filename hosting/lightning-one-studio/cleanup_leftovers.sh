@@ -22,7 +22,6 @@ targets=()
 
 # 1. Top-level notebooks and notebook export debris.
 while IFS= read -r -d '' f; do targets+=("$f"); done < <(find "$HOME_DIR" -maxdepth 1 -type f -name '*.ipynb' -print0 2>/dev/null)
-while IFS= read -r -d '' f; do targets+=("$f"); done < <(find "$HOME_DIR" -maxdepth 1 -type f -name '*.ipynb_checkpoints' -print0 2>/dev/null)
 
 # 2. Known training workspaces that are not a serving workspace.
 for name in lightning-training nova-small-training sham sham_factory training notebooks studio-notebooks; do

@@ -89,8 +89,10 @@ export const shamVariant = new AsyncLocalStorage<"v1" | "v2">();
 
 /** Synchronous endpoint/token access for the model-owned computer surface. No ModelScope defaults. */
 export function shamEndpointFor(variant: "v1" | "v2"): string {
+  // The owner stores Sham 1's Chinese Studio as AI_SHAM_V1_URL from the Athar bot (/secret), so the
+  // synchronous path must read that name too instead of only the Lightning-pool names.
   const raw = variant === "v1"
-    ? process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || ""
+    ? process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || ""
     : process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
   return raw.split(",").map(x => x.trim().replace(/\/+$/, ""))
     .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
@@ -103,7 +105,8 @@ export async function shamEndpointForAsync(variant: "v1" | "v2"): Promise<string
   const envKey = variant === "v1" ? "SHAM_V1_LIGHTNING_URLS" : "SHAM_V2_URL";
   const altEnv = variant === "v1" ? "SHAM_V1_URL" : "";
   const secretKey = variant === "v1" ? "AI_SHAM_V1_LIGHTNING_URLS" : "AI_SHAM_V2_LIGHTNING_URL";
-  const raw = process.env[envKey] || (altEnv ? process.env[altEnv] : "") || secretCached(secretKey) || await getSecret(secretKey) || "";
+  const altSecret = variant === "v1" ? (secretCached("AI_SHAM_V1_URL") || await getSecret("AI_SHAM_V1_URL")) : "";
+  const raw = process.env[envKey] || (altEnv ? process.env[altEnv] : "") || secretCached(secretKey) || await getSecret(secretKey) || altSecret || "";
   return String(raw).split(",").map(x => x.trim().replace(/\/+$/, ""))
     .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
 }
@@ -172,7 +175,7 @@ export function shamBases(v2UrlOverride = ""): string[] {
   const override = (v2UrlOverride || "").trim();
   const configuredRaw = override || (v2
     ? process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || ""
-    : process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "");
+    : process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "");
   const configured = configuredRaw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
     try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, selectedVariant); } catch { return false; }
   });
@@ -189,7 +192,7 @@ export function shamBases(v2UrlOverride = ""): string[] {
 export function shamStudioEnabled(): boolean {
   const variant = shamVariant.getStore();
   if (variant === "v1") {
-    const urls = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "";
+    const urls = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "";
     return Boolean(urls.split(",").map(x => x.trim()).filter(Boolean).some(url => shamStudioToken(url)));
   }
   if (variant === "v2") {
@@ -204,7 +207,7 @@ export async function shamBasesAsync(): Promise<string[]> {
   if (process.env.NODE_ENV === "test") return shamBases();
   const variant = shamVariant.getStore();
   if (variant === "v1") {
-    const current = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "";
+    const current = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "";
     const stored = current || await getSecret("AI_SHAM_V1_LIGHTNING_URLS") || await getSecret("AI_SHAM_V1_URL");
     return shamBases(stored);
   }
