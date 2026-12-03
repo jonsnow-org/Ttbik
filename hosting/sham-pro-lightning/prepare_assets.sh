@@ -49,14 +49,15 @@ PY
 # The primary Sham v2 donor checkpoint is distinct from the old Sham 1 archive.
 fetch_file "jonsnowjonsnow/sham-v2-checkpoint" "final_merged.pt"
 fetch_file "jonsnowjonsnow/sham-v2-checkpoint" "sham_small_tokenizer.json"
-fetch_file "jonsnowjonsnow/sham-image-tokenizer-v2-checkpoint" "image_tokenizer.pt"
-fetch_file "jonsnowjonsnow/sham-audio-tokenizer-v2-checkpoint" "audio_tokenizer.pt"
+# Image/audio codecs are not borrowed from Sham 1 or another line. The following
+# Lightning-local tokenizer_job either resumes the exact v2 codec datasets or
+# trains the canonical full-size codecs on real media and saves them locally.
 
 python - "$ASSETS" <<'PY'
 from pathlib import Path
 import hashlib, json, sys
 root=Path(sys.argv[1])
-required=("final_merged.pt","sham_small_tokenizer.json","image_tokenizer.pt","audio_tokenizer.pt")
+required=("final_merged.pt","sham_small_tokenizer.json")
 manifest={}
 for name in required:
     p=root/name
@@ -65,6 +66,6 @@ for name in required:
     with p.open("rb") as f:
         for b in iter(lambda:f.read(8*1024*1024),b""): h.update(b)
     manifest[name]={"bytes":p.stat().st_size,"sha256":h.hexdigest()}
-(root/"lightning_asset_manifest.json").write_text(json.dumps({"model":"Sham Pro v2","source":"Kaggle verified checkpoint dataset","files":manifest},indent=2))
-print("Sham Pro local body/tokenizer asset gate passed; head and motion remain separate training outputs.")
+(root/"lightning_asset_manifest.json").write_text(json.dumps({"model":"Sham Pro v2","source":"Kaggle verified Sham v2 body dataset","files":manifest},indent=2))
+print("Sham Pro v2 body and text-tokenizer staging gate passed; image/audio codecs are trained or resumed by the dedicated local tokenizer stage.")
 PY
