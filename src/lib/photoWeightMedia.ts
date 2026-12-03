@@ -37,7 +37,8 @@ export function photoWeightProfile(model: string | undefined): PhotoWeightProfil
 }
 export function photoWeightEndpoint(profile: PhotoWeightProfile): string {
   const value = (process.env[profile.endpointEnv] || "").trim();
-  if (!value || /^(off|none|0)$/i.test(value) || /\.modelscope\.(net|ai)(\/|$)/i.test(value)) return "";
+  if (!value || /^(off|none|0)$/i.test(value)) return "";
+  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(value).hostname)) return ""; } catch { return ""; }
   return cleanBase(value);
 }
 function photoToken(): string {
