@@ -20,6 +20,7 @@ Nothing here answers by rule: every reply is the trained model's own generation.
 """
 import json
 import os
+import hmac
 import shutil
 import subprocess
 import sys
@@ -134,6 +135,18 @@ def _token() -> str:
 
 
 def _download() -> Path:
+    # Lightning recovery path: use the exact, pre-staged Sham Pro assets from Kaggle.
+    # This branch is explicit and fail-closed; it never calls ModelScope or falls back to Sham 1.
+    local_root = (os.environ.get("SHAM_LOCAL_MODEL_DIR") or "").strip()
+    if local_root:
+        local = Path(local_root).expanduser().resolve()
+        required = ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt")
+        missing = [name for name in required if not (local / name).is_file() or (local / name).stat().st_size == 0]
+        if missing:
+            raise RuntimeError("local Sham Pro asset set is incomplete: " + ", ".join(missing))
+        _say(f"using explicit local Sham Pro asset directory {local}; ModelScope download disabled")
+        return local
+
     import contextlib
     cache = HERE / "_models"
     # The media bundle is ~2.16 GiB. Do not start a new multi-gigabyte snapshot
@@ -1154,7 +1167,28 @@ def build_ui():
     return gr.TabbedInterface(interfaces, labels, title="شام — Sham")
 
 
+def _lightning_auth_dependency(request):
+    """Bearer guard for the Lightning public port; ModelScope Studio behaviour stays unchanged unless enabled."""
+    expected = os.environ.get("SHAM_API_TOKEN", "").strip()
+    if not expected:
+        return None
+    authorization = request.headers.get("authorization", "")
+    scheme, sep, supplied = authorization.partition(" ")
+    if not sep or scheme.lower() != "bearer" or not hmac.compare_digest(supplied.strip(), expected):
+        return None
+    return "sham-pro-lightning"
+
+
 if __name__ == "__main__":
+    launch_kwargs = {}
+    if os.environ.get("SHAM_LIGHTNING_REQUIRE_AUTH", "").strip() == "1":
+        if not os.environ.get("SHAM_API_TOKEN", "").strip():
+            raise SystemExit("SHAM_LIGHTNING_REQUIRE_AUTH=1 but SHAM_API_TOKEN is missing; refusing to expose an unauthenticated API")
+        launch_kwargs["auth_dependency"] = _lightning_auth_dependency
     threading.Thread(target=_worker, daemon=True).start()
     threading.Thread(target=_bank_worker, daemon=True).start()
-    build_ui().queue().launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+    build_ui().queue().launch(
+        server_name="0.0.0.0",
+        server_port=int(os.environ.get("PORT", 7860)),
+        **launch_kwargs,
+    )
