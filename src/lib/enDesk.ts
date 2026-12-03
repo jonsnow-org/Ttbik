@@ -16,6 +16,39 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "post-quantum-cryptography-ai-discoveries-2026-12-03",
+  "title": "Tech firms and US agencies urge faster migration to post-quantum cryptography",
+  "date": "3 December 2026",
+  "contextDateLabel": "Statement dates: the NSA and US agencies issued two separate statements on 2 December 2026; technology companies published their joint statement the same day. Independent coverage: Reuters, 3 December 2026 (the Reuters article page does not display a clear publication time). Sham AI publication date: 3 December 2026.",
+  "dek": "The NSA urged a faster transition to post-quantum cryptography, and eight technology companies backed migration to NIST standards. A separate US government statement said its current assessment found no immediate, widespread threat; the public statements do not yet disclose the discoveries or affected systems.",
+  "category": "Technology & Cybersecurity",
+  "body": [
+    "In a statement dated 2 December 2026, the US National Security Agency (NSA) urged operators and suppliers of National Security Systems to accelerate the transition to post-quantum cryptography (PQC). It said advanced AI companies had responsibly disclosed recent discoveries affecting the security of some cryptographic systems in use, but did not publish technical details identifying the algorithms or products involved.",
+    "In a separate statement on the same day, the Office of the National Cyber Director, NSA and the Cybersecurity and Infrastructure Security Agency (CISA) said their current assessment, made in consultation with technology companies, was that recent AI advances did not present an immediate and widespread threat to existing cryptography. They nevertheless called for faster modernization of digital infrastructure and closer government-industry coordination.",
+    "Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle jointly supported US government guidance urging organizations to adopt the National Institute of Standards and Technology (NIST) post-quantum cryptography standards and accelerate migration. These algorithms are designed to resist attacks from future quantum computers; the announcement does not mean a quantum computer can currently break commonly used encryption.",
+    "Reuters reported that the public disclosures do not identify exactly what the laboratories discovered or which systems may be vulnerable. Reuters said it could not reconcile the NSA's description of a significant threat with the separate government assessment that there was no immediate, widespread threat. It is therefore not justified to conclude that RSA or another widely used algorithm has been practically broken or that a broad attack is underway.",
+    "The NSA advises organizations to inventory cryptographic dependencies, digital signatures and firmware-validation mechanisms, assess risk and plan migration. It also highlights firmware signatures and hardware roots of trust because they can be difficult to update after devices are deployed. These are preparedness and modernization recommendations; the details and scope of the reported discoveries remain undisclosed."
+  ],
+  "sources": [
+    {
+      "href": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/",
+      "label": "NSA — advice to accelerate the post-quantum transition, 2 December 2026"
+    },
+    {
+      "href": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/",
+      "label": "ONCD, NSA and CISA — joint assessment of cryptographic advances, 2 December 2026"
+    },
+    {
+      "href": "https://www.anthropic.com/news/joint-statement-post-quantum-cryptography",
+      "label": "Anthropic — joint statement by eight companies on NIST standards, 2 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/retail-consumer/us-tech-companies-tell-organizations-migrate-advanced-encryption-as-soon-2026-12-03/",
+      "label": "Reuters — technology companies urge faster adoption of advanced encryption, 3 December 2026"
+    }
+  ]
+},
+{
   "slug": "gaza-winter-storm-flooding-shelters-hospitals-2026-12-02",
   "title": "Heavy rain floods displaced families’ tents and hospital areas in Gaza",
   "date": "2 December 2026",
