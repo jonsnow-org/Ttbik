@@ -22,6 +22,7 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     process.env.OPEN_CODER_STUDIO_URLS = "";
     process.env.NOVA_LIGHTNING_TOKEN = "nova-token";
     process.env.NOVA2_STUDIO_URLS = N2;
+    process.env.NOVA2_LIGHTNING_TOKEN = "nova2-token";
     delete process.env.NOVA2_STUDIO_TOKEN;
   });
   afterAll(() => { process.env = keep; });
