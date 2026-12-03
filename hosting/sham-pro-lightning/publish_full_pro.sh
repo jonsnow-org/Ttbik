@@ -186,5 +186,7 @@ PY
 
 # 5. Deployment validates every asset, identity/T-LDM state and full native-video state.
 log "Stage 5/5: deploying and verifying all seven Sham Pro assets."
-bash "$ROOT/hosting/sham-pro-lightning/deploy_inside_studio.sh" 2>&1 | tee -a "$LOG"
+# The deployer prints the private bearer token once for the owner to store with Athar.
+# Do not pipe this output through tee: credentials must never enter provision.log.
+bash "$ROOT/hosting/sham-pro-lightning/deploy_inside_studio.sh"
 log "Full Sham Pro deployment completed. Save the verified endpoint/token lines above privately with the Athar /secret command."
