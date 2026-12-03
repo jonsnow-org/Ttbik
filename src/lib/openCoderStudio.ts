@@ -85,9 +85,12 @@ const isLightningStudio = (base: string): boolean => base.includes(".lightning.a
 export function tokenFor(base: string): string {
   if (/\.modelscope\.ai(\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();
   if (isLightningStudio(base)) {
-    return currentEngineModel() === "nova2"
-      ? (process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim()
-      : (process.env.NOVA_LIGHTNING_TOKEN || secretCached("AI_NOVA_LIGHTNING_TOKEN") || "").trim();
+    // Existing Nova 2 Lightning pools keep their historical credential.
+    // Only the explicitly configured dedicated Nova CPU pool uses Nova's token.
+    const isDedicatedNova = dedicatedNovaUrls().includes(base.replace(/\/+$/, ""));
+    return isDedicatedNova
+      ? (process.env.NOVA_LIGHTNING_TOKEN || secretCached("AI_NOVA_LIGHTNING_TOKEN") || "").trim()
+      : (process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim();
   }
   return coderToken();
 }
@@ -95,9 +98,10 @@ export function tokenFor(base: string): string {
 export async function tokenForAsync(base: string): Promise<string> {
   if (/\.modelscope\.ai(\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
   if (isLightningStudio(base)) {
-    return currentEngineModel() === "nova2"
-      ? ((process.env.NOVA2_LIGHTNING_TOKEN || (await getSecret("AI_NOVA2_LIGHTNING_TOKEN")) || "") as string).trim()
-      : ((process.env.NOVA_LIGHTNING_TOKEN || (await getSecret("AI_NOVA_LIGHTNING_TOKEN")) || "") as string).trim();
+    const isDedicatedNova = dedicatedNovaUrls().includes(base.replace(/\/+$/, ""));
+    return isDedicatedNova
+      ? ((process.env.NOVA_LIGHTNING_TOKEN || (await getSecret("AI_NOVA_LIGHTNING_TOKEN")) || "") as string).trim()
+      : ((process.env.NOVA2_LIGHTNING_TOKEN || (await getSecret("AI_NOVA2_LIGHTNING_TOKEN")) || "") as string).trim();
   }
   return coderToken();
 }
