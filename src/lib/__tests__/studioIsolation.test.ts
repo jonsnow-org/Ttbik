@@ -4,25 +4,26 @@ import { coderStudioUrls } from "@/lib/openCoderStudio";
 import { shamBases, shamLastFailure, shamNoteFailure, shamVariant } from "@/lib/shamStudio";
 import { _resetPoolForTests } from "@/lib/shamPool";
 
-const NOVA = ["https://studio-x-coder-inference-server.api-inference.modelscope.net", "https://studio-x-coder-inference-server-2.api-inference.modelscope.net"];
-const V1 = ["https://studio-x-sham-v1-server.api-inference.modelscope.net"];
-const V2 = ["https://studio-x-sham-v2-server.api-inference.modelscope.net", "https://studio-x-sham-v2-server-2.api-inference.modelscope.net"];
-const OVER = "https://studio-novaai2026-sham-v2-overflow-server.api-inference.modelscope.net";
+const NOVA = ["https://nova-cpu-1.lightning.ai", "https://nova-cpu-2.lightning.ai"];
+const V1 = ["https://sham-v1.lightning.ai"];
+const V2 = ["https://sham-v2.lightning.ai", "https://sham-v2-replica.lightning.ai"];
+const OVER = "https://sham-v2-overflow.lightning.ai";
 const ALL = [...NOVA, ...V1, ...V2, OVER];
 const saved = { ...process.env };
-beforeEach(() => { _resetPoolForTests(); process.env.OPEN_CODER_STUDIO_URL = ALL[3]; process.env.OPEN_CODER_STUDIO_URLS = ALL.join(","); process.env.SHAM_MODELSCOPE_URL = ALL.join(","); process.env.SHAM_V2_URL = ALL.join(","); process.env.SHAM_V2_OVERFLOW_URL = ""; });
+beforeEach(() => { _resetPoolForTests(); process.env.NOVA_STUDIO_URLS = ALL.join(","); process.env.OPEN_CODER_STUDIO_URL = ALL[3]; process.env.OPEN_CODER_STUDIO_URLS = ALL.join(","); process.env.SHAM_MODELSCOPE_URL = ALL.join(","); process.env.SHAM_V2_URL = ALL.join(","); process.env.SHAM_V2_OVERFLOW_URL = ""; });
 afterAll(() => { process.env = saved; });
 
 describe("Studio pools never mix models", () => {
-  it("Nova: only coder-inference Studios, whatever the environment lists", () => {
-    process.env.OPEN_CODER_STUDIO_URL = NOVA[0];
+  it("Nova: only its explicitly configured Lightning pool is used, whatever legacy variables contain", () => {
+    process.env.OPEN_CODER_STUDIO_URL = V2[0];
     const urls = coderStudioUrls();
     expect(urls.sort()).toEqual([...NOVA].sort());
     for (const u of urls) expect(u).not.toMatch(/sham|nova-inference-server/);
   });
-  it("Nova: a Sham URL as the primary is dropped, not used", () => {
+  it("Nova: a legacy OPEN_CODER host is ignored when the dedicated pool is absent", () => {
+    delete process.env.NOVA_STUDIO_URLS;
     process.env.OPEN_CODER_STUDIO_URL = V2[0];
-    expect(coderStudioUrls().some((u) => /sham/.test(u))).toBe(false);
+    expect(coderStudioUrls()).toEqual([]);
   });
   it("Sham v1: only sham-v1 Studios", async () => {
     const b = await shamVariant.run("v1", async () => shamBases());
