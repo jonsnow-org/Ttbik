@@ -313,6 +313,12 @@ def _token() -> str:
 def _root() -> Path:
     if _MODELS["root"]:
         return _MODELS["root"]
+    local = Path(os.environ.get("NOVA_MEDIA_MODEL_DIR", "")).expanduser()
+    if local.is_dir() and any(local.iterdir()):
+        _MODELS["root"] = local
+        return local
+    if os.environ.get("NOVA_MEDIA_LOCAL_ONLY", "").strip() == "1":
+        raise RuntimeError("Lightning local-only mode: set NOVA_MEDIA_MODEL_DIR to the staged local image/audio/video assets; ModelScope download is disabled.")
     from modelscope_hub.compat import snapshot_download
     token = _token().strip() or None
     try:
@@ -493,13 +499,13 @@ _VIDEO_WEIGHT_STATE = {"loading": False, "ready": False, "error": ""}
 
 
 def cv_fetch_weights(root):
-    """Serialize background prefetch and request-time fetches of the same local ModelScope video assets."""
+    """Serialize background prefetch and request-time fetches of local Lightning video assets."""
     with _VIDEO_WEIGHTS_LOCK:
         return _cv_fetch_weights_locked(root)
 
 
 def _cv_fetch_weights_locked(root):
-    """Download a private local copy of the video weights from ModelScope only."""
+    """Use staged local video weights; ModelScope is a legacy-only path disabled in Lightning local-only mode."""
     import shutil as _sh
     from pathlib import Path as _P
     dest = _P(root) / "video_animatediff"
@@ -507,6 +513,8 @@ def _cv_fetch_weights_locked(root):
     existing = cv_find_weights(root, ())
     if existing:
         return existing
+    if _os.environ.get("NOVA_MEDIA_LOCAL_ONLY", "").strip() == "1":
+        raise RuntimeError("native-video-unavailable: Lightning local-only mode requires NOVA_VIDEO_MODEL_DIR or staged video_animatediff/base and adapter weights; ModelScope download is disabled")
     free = _sh.disk_usage(dest).free
     if free < CV_REQUIRED_FREE:
         raise RuntimeError(f"native-video-unavailable: this Studio needs about 3 GiB free disk; only {free / 1024 ** 3:.1f} GiB is free")
