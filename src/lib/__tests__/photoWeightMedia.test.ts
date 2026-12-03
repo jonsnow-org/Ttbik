@@ -1,11 +1,19 @@
 import { makePhotoMedia, photoWeightEndpoint, photoWeightProfile, PHOTO_WEIGHT_PROFILES } from "@/lib/photoWeightMedia";
 
 describe("per-model photo weight routing", () => {
-  const savedToken = process.env.MODELSCOPE_API_TOKEN;
+  const savedToken = process.env.NOVA_IMAGE_LIGHTNING_TOKEN;
+  const savedMsToken = process.env.MODELSCOPE_API_TOKEN;
   const savedNovaUrl = process.env.NOVA_IMAGE_STUDIO_URL;
+  beforeEach(() => {
+    process.env.NOVA_IMAGE_STUDIO_URL = "https://epicrealism-image-test.lightning.ai";
+    process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "test-lightning-token";
+    delete process.env.MODELSCOPE_API_TOKEN;
+  });
   afterEach(() => {
-    if (savedToken === undefined) delete process.env.MODELSCOPE_API_TOKEN;
-    else process.env.MODELSCOPE_API_TOKEN = savedToken;
+    if (savedToken === undefined) delete process.env.NOVA_IMAGE_LIGHTNING_TOKEN;
+    else process.env.NOVA_IMAGE_LIGHTNING_TOKEN = savedToken;
+    if (savedMsToken === undefined) delete process.env.MODELSCOPE_API_TOKEN;
+    else process.env.MODELSCOPE_API_TOKEN = savedMsToken;
     if (savedNovaUrl === undefined) delete process.env.NOVA_IMAGE_STUDIO_URL;
     else process.env.NOVA_IMAGE_STUDIO_URL = savedNovaUrl;
     jest.restoreAllMocks();
@@ -32,7 +40,7 @@ describe("per-model photo weight routing", () => {
   });
 
   it("refuses a selected model when its own Studio is not ready and never contacts another Studio", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "test-token";
+    process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "test-token";
     const urls: string[] = [];
     const fetchImpl = (async (url: string, init?: { method?: string; body?: string }) => {
       urls.push(url);
@@ -50,7 +58,7 @@ describe("per-model photo weight routing", () => {
   });
 
   it("uses only the selected model Studio and verifies the repo and checkpoint before returning an image", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "test-token";
+    process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "test-token";
     const profile = photoWeightProfile("coder")!;
     const checksum = profile.expectedCheckpointSha256 || "a".repeat(64);
     const urls: string[] = [];
@@ -92,7 +100,7 @@ describe("per-model photo weight routing", () => {
   });
 
   it("waits for a warming Studio (phase=loading) instead of losing the picture to a cold start", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "test-token";
+    process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "test-token";
     const profile = photoWeightProfile("coder")!;
     const checksum = profile.expectedCheckpointSha256 || "a".repeat(64);
     let statusCalls = 0;
@@ -118,7 +126,7 @@ describe("per-model photo weight routing", () => {
   });
 
   it("rejects a wrong private model repo and hash without calling the image endpoint", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "test-token";
+    process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "test-token";
     const urls: string[] = [];
     const fakeFetch = (async (url: string, init?: { method?: string }) => {
       urls.push(url);
@@ -133,7 +141,9 @@ describe("per-model photo weight routing", () => {
   });
 
   it("allows per-model endpoint overrides without changing another model's destination", () => {
-    expect(photoWeightEndpoint(photoWeightProfile("coder")!)).toContain("epicrealism-image-test");
+    expect(photoWeightEndpoint(photoWeightProfile("coder")!)).toContain("epicrealism-image-test.lightning.ai");
+    process.env.NOVA_IMAGE_STUDIO_URL = "https://studio-old.api-inference.modelscope.ai";
+    expect(photoWeightEndpoint(photoWeightProfile("coder")!)).toBe("");
     process.env.NOVA_IMAGE_STUDIO_URL = "off";
     expect(photoWeightEndpoint(photoWeightProfile("coder")!)).toBe("");
   });
