@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run inside the dedicated Sham Pro Lightning Studio. This stages only the
-# verified Sham v2 body/tokenizer and image/audio tokenizers from the Kaggle
-# checkpoint archive. It never calls ModelScope and never touches old folders.
+# Run inside the newly dedicated Sham Pro Lightning Studio. This stages only the
+# audited Sham v2 body and matching text tokenizer from the canonical Kaggle
+# checkpoint dataset. Image/audio codecs are trained/resumed separately by
+# ai-system/lightning/tokenizer_job.py; this script never copies old Sham 1 files.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ASSETS="${SHAM_LOCAL_MODEL_DIR:-$HOME/sham-pro-lightning/assets}"
 mkdir -p "$ASSETS"
