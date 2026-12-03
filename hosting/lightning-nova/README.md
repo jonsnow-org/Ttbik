@@ -23,9 +23,9 @@ Each model requires its own CPU Studio (4 vCPU / about 16 GB RAM). Do not coloca
 - Public port: 7860 with mandatory Bearer authentication.
 - Body: `unsloth/Qwen3.5-9B-GGUF`, `Qwen3.5-9B-Q4_K_M.gguf`.
 - Vision: matching `mmproj-F16.gguf`.
-- Immutable Hugging Face revision: `3885219b6810b007914f3a7950a8d1b469d598a5`.
+- ModelScope CN source: `42ailab/Qwen3.5-9B-GGUF`, with both files pinned by SHA-256.
 - Model cache: `$HOME/nova-lightning/models` on the Nova Studio's persistent home.
-- ModelScope downloads and ModelScope credentials are not used.
+- The two public files are downloaded directly from ModelScope CN with SHA-256 verification.
 
 From a clean Ttbik checkout on the new Nova Studio, run:
 

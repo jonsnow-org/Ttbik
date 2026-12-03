@@ -50,7 +50,7 @@ jobs:
 
   deploy:
     if: >-
-      ${{ github.event_name == 'workflow_dispatch' &&
+      ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
           vars.NOVA_LIGHTNING_PAUSE != '1' &&
           vars.NOVA_LIGHTNING_CI_AUTH_READY == '1' &&
           vars.NOVA_LIGHTNING_STUDIO != '' &&
