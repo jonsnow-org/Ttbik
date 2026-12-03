@@ -18,8 +18,8 @@ afterAll(() => { process.env = OLD; setShamHost(null); });
 
 describe("shamBank client", () => {
   it("goes to the v1 Studio whichever Sham asks, never to v2 / Nova URLs", () => {
-    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham-pro.lightning.ai,https://sham1.lightning.ai";
-    expect(bankBase()).toBe("https://sham-pro.lightning.ai"); // explicitly configured v1 service is selected; host identity is independent of display label
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1-a.lightning.ai,https://sham1-b.lightning.ai";
+    expect(bankBase()).toBe("https://sham1-a.lightning.ai"); // explicitly configured v1 service is selected; host identity is independent of display label
     delete process.env.SHAM_V1_LIGHTNING_URLS;
     expect(bankBase()).toBe("");
   });
