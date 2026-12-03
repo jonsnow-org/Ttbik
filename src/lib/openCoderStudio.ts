@@ -96,6 +96,7 @@ export function tokenFor(base: string): string {
 }
 /** Same as tokenFor, but resolves the dedicated Nova host and token on a cold serverless instance. */
 export async function tokenForAsync(base: string): Promise<string> {
+  if (process.env.NODE_ENV === "test") return tokenFor(base);
   if (/\.modelscope\.ai(\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
   if (isLightningStudio(base)) {
     const isDedicatedNova = (await dedicatedNovaUrlsAsync()).includes(base.replace(/\/+$/, ""));
@@ -120,6 +121,7 @@ function dedicatedNovaUrls(): string[] {
 }
 async function dedicatedNovaUrlsAsync(): Promise<string[]> {
   const cachedOrEnv = process.env.NOVA_STUDIO_URLS || secretCached("AI_NOVA_LIGHTNING_URLS") || "";
+  if (process.env.NODE_ENV === "test") return parseDedicatedNovaUrls(cachedOrEnv);
   const raw = cachedOrEnv || await getSecret("AI_NOVA_LIGHTNING_URLS");
   return parseDedicatedNovaUrls(String(raw || ""));
 }
