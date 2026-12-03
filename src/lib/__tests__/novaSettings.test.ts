@@ -55,10 +55,11 @@ describe("Nova Lightning host isolation", () => {
   });
 
   it("keeps Nova and Nova 2 Lightning bearer tokens separate from each other and ModelScope", () => {
-    const keys = ["NOVA_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "NOVA2_STUDIO_TOKEN"];
+    const keys = ["NOVA_STUDIO_URLS", "NOVA_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "NOVA2_STUDIO_TOKEN"];
     const saved = keys.map((k) => process.env[k]);
     const url = "https://80-dep-nova.cloudspaces.litng.ai";
     try {
+      process.env.NOVA_STUDIO_URLS = url;
       process.env.NOVA_LIGHTNING_TOKEN = "nova-only";
       process.env.NOVA2_LIGHTNING_TOKEN = "nova2-only";
       process.env.MODELSCOPE_API_TOKEN = "legacy-cn";
