@@ -46,6 +46,9 @@ export SHAM_LIGHTNING_REQUIRE_AUTH=1
 export CUDA_VISIBLE_DEVICES=""
 export TOKENIZERS_PARALLELISM=false
 export PYTHONUNBUFFERED=1
+
+# Authenticate the current Studio identity before any download or training begins.
+python3 "$ROOT/ai-system/lightning/verify_studio_target.py" sham-pro
 unset MODELSCOPE_API_TOKEN MODELSCOPE_TOKEN MODELSCOPE_AI_TOKEN 2>/dev/null || true
 
 # Idempotent re-entry after a completed deploy: verify the existing local service
