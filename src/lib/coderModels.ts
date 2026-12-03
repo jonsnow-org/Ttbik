@@ -108,11 +108,27 @@ export const canonModelId = (id: string | undefined): string | undefined => (id 
 const lightningConfigured = (raw: string): boolean => raw.split(",").some((x) => {
   try { const u = new URL(x.trim()); return u.protocol === "https:" && (/\.lightning\.ai$|\.litng\.ai$/i.test(u.hostname)); } catch { return false; }
 });
+/** Sham 1 has two allowed homes (src/lib/shamStudio.ts, shamHostAllowed): its own Chinese ModelScope Studio, and its own
+ *  Lightning Studio. Readiness must mirror that routing rule, otherwise a Sham 1 that still answers from its ModelScope
+ *  Studio would be reported as unavailable (a red dot) even though its route is configured and working. */
+const shamV1Ready = (): boolean => {
+  const raw = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL
+    || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "";
+  return raw.split(",").map((x) => x.trim()).filter(Boolean).some((base) => {
+    let host = "";
+    try { host = new URL(base).hostname; } catch { return false; }
+    if (!/^https:$/.test(new URL(base).protocol) || /nova-inference-server|coder-inference|sham-v2/i.test(host)) return false;
+    const modelscope = /\.modelscope\.(net|ai|cn)$/i.test(host);
+    const lightning = /\.lightning\.ai$|\.litng\.ai$/i.test(host);
+    if (!modelscope && !lightning) return false;
+    const token = modelscope
+      ? process.env.SHAM_V1_TOKEN || secretCached("AI_SHAM_V1_TOKEN") || ""
+      : process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "";
+    return Boolean(String(token).trim());
+  });
+};
 const studioTokenSet = (id?: string): boolean => {
-  if (id === "sham") {
-    return lightningConfigured(process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "")
-      && Boolean((process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "").trim());
-  }
+  if (id === "sham") return shamV1Ready();
   return lightningConfigured(process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "")
     && Boolean((process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim());
 };
