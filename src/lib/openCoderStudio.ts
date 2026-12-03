@@ -135,7 +135,6 @@ function novaStudioUrls(): string[] {
 async function novaStudioUrlsAsync(): Promise<string[]> {
   const dedicated = await dedicatedNovaUrlsAsync();
   if (dedicated.length) return dedicated;
-  if (novaRunsOnNova2()) return nova2Urls();
   const mine = (x: string) => {
     try { return /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x); }
     catch { return false; }
@@ -152,24 +151,23 @@ async function allEngineBasesAsync(): Promise<string[]> {
   const nova = await novaStudioUrlsAsync();
   return [...nova2, ...nova.filter((x) => !nova2.includes(x))];
 }
-/** Owner 2026-11-22: Nova 1 (the 4B model) is deleted for good. The product named Nova (model id "coder", with all its plumbing: GitHub, connectors, schedules, secrets, media,
- *  its computer hub) runs on Nova 2's Studio pool (Qwen3.6-35B-A3B on the international Studio). The old cn Studios are never used for inference any more. */
-export const novaRunsOnNova2 = (): boolean => nova2Urls().length > 0;
-/** True when this engine model runs on the 35B Studio (Nova 2 itself, or the one Nova since Nova 1 was removed): slow reader, so small tool list, one serial child, long job stall. */
-export const runsOnBigModel = (model: string = currentEngineModel()): boolean =>
-  model === "nova2" || (model === "coder" && dedicatedNovaUrls().length === 0 && novaRunsOnNova2());
+/** Nova and Nova 2 are independent models with separate Lightning pools. No cross-model fallback. */
+export const novaRunsOnNova2 = (): boolean => false;
+/** The 35B execution limits apply only to Nova 2, never to Nova's separate 9B CPU host. */
+export const runsOnBigModel = (model: string = currentEngineModel()): boolean => model === "nova2";
 function oldNovaStudioUrls(): string[] {
   const dedicated = dedicatedNovaUrls();
   if (dedicated.length) return dedicated;
-  if (novaRunsOnNova2()) return nova2Urls();
-  // Only when Nova 2's own pool is empty (tests; Nova 2 switched off with NOVA2_STUDIO_URLS=off): the Studio set in OPEN_CODER_STUDIO_URL(S). In production the pool is never empty, so the old cn Studios are never used.
-  const mine = (x: string) => !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x);
+  // Nova has its own Lightning pool. It never borrows Nova 2's chat Studio.
+  const mine = (x: string) => {
+    try { return /\\.lightning\\.ai$|\\.litng\\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham-v\\d-|sham-v\\d+-server|\\/\\/[^/]*sham/i.test(x); }
+    catch { return false; }
+  };
   const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(mine);
   const first = coderStudioUrl();
   return first && mine(first) ? [first, ...extra.filter((x) => x !== first)] : extra.length ? extra : [];
 }
-/** Agents use only the selected model's Studio pool. Nova 2 may run one serial child on its
- *  dedicated Studio; no child is ever routed to Nova 1's cn Studios. */
+/** Agents use only the selected model's own Lightning Studio pool. */
 export const agentsAllowedFor = (model: EngineModel = currentEngineModel()): boolean =>
   model !== "nova2" || nova2Urls().length > 0;
 /** Every engine Studio, Nova's first then Nova 2's: the index space of job ids ("s<i>~<id>"). */
