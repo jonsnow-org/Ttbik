@@ -113,7 +113,7 @@ VENV="$BASE/venv"
 if [[ ! -x "$VENV/bin/python" ]]; then
   python3 -m venv --system-site-packages "$VENV"
 fi
-"$VENV/bin/pip" install --disable-pip-version-check --no-warn-script-location -r "$ROOT/ai-system/modelscope-sham/requirements.txt"
+"$VENV/bin/pip" install --disable-pip-version-check --no-warn-script-location -r "$ROOT/ai-system/modelscope-sham/requirements-lightning.txt"
 
 # Build a manifest with an aggregate sha matching app.py's bridge_manifest reader.
 python3 - "$ASSETS" <<'PY'
