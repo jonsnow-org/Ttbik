@@ -2,22 +2,27 @@ import { coderEnabled, coderStudioUrls, parseCoderSse, parseStatusSse, readCoder
 import { readMediaSse } from "@/lib/novaMedia";
 
 describe("Nova Studio availability", () => {
-  it("stays enabled when its primary URL is absent but a valid replica is configured", () => {
-    const saved = {
-      primary: process.env.OPEN_CODER_STUDIO_URL,
-      replicas: process.env.OPEN_CODER_STUDIO_URLS,
-    };
-    process.env.OPEN_CODER_STUDIO_URL = "";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://studio-test-coder-inference-server-2.api-inference.modelscope.net";
-    try {
-      expect(coderStudioUrls()).toHaveLength(1);
-      expect(coderEnabled()).toBe(true);
-    } finally {
-      if (saved.primary === undefined) delete process.env.OPEN_CODER_STUDIO_URL;
-      else process.env.OPEN_CODER_STUDIO_URL = saved.primary;
-      if (saved.replicas === undefined) delete process.env.OPEN_CODER_STUDIO_URLS;
-      else process.env.OPEN_CODER_STUDIO_URLS = saved.replicas;
-    }
+  const keys = ["NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS"] as const;
+  const saved = keys.map((key) => process.env[key]);
+  afterEach(() => {
+    keys.forEach((key, i) => saved[i] === undefined ? delete process.env[key] : process.env[key] = saved[i]!);
+  });
+
+  it("does not use retired OPEN_CODER hosts when the dedicated Nova pool is absent", () => {
+    delete process.env.NOVA_STUDIO_URLS;
+    process.env.OPEN_CODER_STUDIO_URL = "https://old-training.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://old-replica.lightning.ai";
+    expect(coderStudioUrls()).toEqual([]);
+    expect(coderEnabled()).toBe(false);
+  });
+
+  it("enables Nova only from its explicitly configured dedicated Lightning pool", () => {
+    const nova = "https://nova-cpu.lightning.ai";
+    process.env.NOVA_STUDIO_URLS = nova;
+    process.env.OPEN_CODER_STUDIO_URL = "https://old-training.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://old-replica.lightning.ai";
+    expect(coderStudioUrls()).toEqual([nova]);
+    expect(coderEnabled()).toBe(true);
   });
 });
 
