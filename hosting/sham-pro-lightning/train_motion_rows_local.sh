@@ -17,6 +17,9 @@ free_kb="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
 
 export SHAM_LIGHTNING_LOCAL_ONLY=1
 export SHAM_LOCAL_MODEL_DIR="$ASSETS"
+export SHAM_FACTORY_DIR="$HOME/sham-pro-lightning/training"
+export SHAM_FETCH_ROOT="$SHAM_FACTORY_DIR/inputs"
+mkdir -p "$SHAM_FETCH_ROOT"
 export CUDA_VISIBLE_DEVICES=""
 export TOKENIZERS_PARALLELISM=false
 export PYTHONUNBUFFERED=1
