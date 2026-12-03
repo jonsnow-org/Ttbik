@@ -1,22 +1,22 @@
 # Sham Pro on Lightning AI
 
-This directory is the **Sham v2 / Sham Pro** deployment path. It is not Sham 1, not Nova, and not Nova 2. The full service belongs on its own newly assigned Lightning CPU Studio, separate from Nova's Studio.
+This directory is the **Sham v2 / Sham Pro** deployment path. It is not Sham 1, not Nova, and not Nova 2. The full service shares the owner-approved free Studio `fantastic-bronze-a104f` with Nova but remains a separate service on port 7861, with its own assets, process, bearer token and application route.
 
-The workflow never reads or deletes the old Lightning training directories `~/sham`, `~/sham_factory`, `fantastic-bronze-a104f`, or `nova-small-training`. It never calls ModelScope and never substitutes old Sham 1 assets.
+The workflow does not read or delete legacy folders until the read-only inventory classifies them. The old `nova-small-training` Studio remains forbidden. The owner approved reusing `fantastic-bronze-a104f`; only the exact obsolete files confirmed by inventory may be removed. ModelScope CN is the source of approved Sham Pro assets; Sham 1 assets are never substituted.
 
 ## Required clean workspace
 
-Use a newly created, already-existing CPU Studio dedicated to Sham Pro. Set both Studio environment values in the Lightning Studio settings to the exact names shown by the account:
+Use the one owner-approved free CPU Studio `fantastic-bronze-a104f`. The shared-mode deployment pins both model identities to that exact existing Studio; it does not create another Studio:
 
 - `SHAM_PRO_LIGHTNING_STUDIO`: the current Sham Pro Studio name.
-- `NOVA_LIGHTNING_STUDIO`: the separate new Nova Studio name.
+- `NOVA_LIGHTNING_STUDIO` and `SHAM_PRO_LIGHTNING_STUDIO`: both are set to `fantastic-bronze-a104f` only when shared mode is explicitly enabled.
 
-Every launch command verifies its actual Studio identity against these values and refuses a retired workspace or a shared Studio. Do not reuse any retired training workspace. The local assets and resumable work area are:
+Every launch command verifies its actual Studio identity against the fixed shared-mode allowlist and refuses every other legacy target. Do not reuse any retired training workspace. The local assets and resumable work area are:
 
 - `~/sham-pro-lightning/assets`
 - `~/sham-pro-lightning/training`
 
-Do not run the full Nova 9B server in this Studio. Nova requires its own separate CPU Studio and port 7860; Sham Pro uses port 7861.
+Nova and Sham Pro use the same free Studio but separate ports (7860 and 7861), processes, files and tokens. Do not start the second full model until the live memory gate confirms capacity; neither launcher may kill the other process.
 
 ## Full resumable pipeline
 

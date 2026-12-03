@@ -6,7 +6,7 @@ The task execution chain uses only compute resources that are configured as zero
 
 | Chain | Production order | Failover behavior | Cost rule |
 |---|---|---|---|
-| Model Studio | Nova: new Nova-only Lightning CPU Studio via `NOVA_STUDIO_URLS` / `AI_NOVA_LIGHTNING_URLS`; Sham Pro: separate Sham-Pro-only Lightning CPU Studio via `SHAM_V2_URL` / `AI_SHAM_V2_LIGHTNING_URL` | Each model has its own bearer token, job pool and health checks; missing routes fail closed | Existing assigned Lightning CPU Studios only; no paid upgrade and no ModelScope fallback |
+| Model Studio | One owner-approved free Lightning CPU Studio, `fantastic-bronze-a104f`; Nova port 7860 and Sham Pro port 7861 | Separate bearer tokens, model pools, processes, checkpoints and health checks; the second process starts only if the live RAM gate passes | One active free CPU Studio only; no paid upgrade, no extra Studio, no ModelScope inference fallback |
 | Linux task sandbox | Oracle capped runner → Light JavaScript runtime | Oracle refuses new tasks when Sham is active, memory is low, or one task box is already running; Light runs supported JS-only tasks | Oracle Always Free allocation; Light uses existing application process |
 | Web search | Brave + Bing + DuckDuckGo → DuckDuckGo-lite, configured SearXNG and Wikipedia API | Failed/blocking engines cool down; backup sources are queried when primary results are inadequate | Public/free endpoints only; optional self-hosted SearXNG |
 
@@ -32,7 +32,7 @@ They use metered compute or time-/credit-limited allowances whose availability i
 
 GitHub Actions standard runners remain available for CI on this public repository. They are build/test workers, not a persistent interactive Linux sandbox and not a per-user desktop. They cannot be described as a live replacement for the Oracle task runner or the graphical desktop.
 
-The model inference endpoints are hosted in separate, newly assigned Lightning CPU Studios. The graphical computer remains a separate computer-only resource; it is not a model endpoint. Shell/task runners remain separate from persistent graphical sessions.
+Nova and Sham Pro share the one owner-approved free Lightning CPU Studio but remain separate inference services and routes. The graphical computer remains a separate computer-only resource; it is not a model endpoint. Shell/task runners remain separate from persistent graphical sessions.
 
 ### Switches
 
@@ -46,12 +46,12 @@ The Mini App Settings → Coder server → Check page reports the allowed backen
 
 Nova and Sham Pro no longer use the historical ModelScope Studio URLs. Current serving assignments are explicit:
 
-- **Nova:** `NOVA_STUDIO_URLS` or private Athar secret `AI_NOVA_LIGHTNING_URLS`; token `AI_NOVA_LIGHTNING_TOKEN`; dedicated Lightning CPU Studio, port 7860.
-- **Sham Pro / Sham v2:** `SHAM_V2_URL` or private Athar secret `AI_SHAM_V2_LIGHTNING_URL`; token `AI_SHAM_V2_LIGHTNING_TOKEN`; a different Lightning CPU Studio, port 7861.
+- **Nova:** `NOVA_STUDIO_URLS` or private Athar secret `AI_NOVA_LIGHTNING_URLS`; token `AI_NOVA_LIGHTNING_TOKEN`; shared free Studio `fantastic-bronze-a104f`, port 7860.
+- **Sham Pro / Sham v2:** `SHAM_V2_URL` or private Athar secret `AI_SHAM_V2_LIGHTNING_URL`; token `AI_SHAM_V2_LIGHTNING_TOKEN`; the same free Studio, port 7861, separate process and files.
 - **Nova 2:** separate model, separate endpoint/token. It is not a Nova failover route.
 - **Sham 1:** historical model identity only; it is never a fallback for Sham Pro.
 
-The retired Lightning training spaces `fantastic-bronze-a104f` and `nova-small-training` are excluded from deployments and production routes. The app ignores legacy `OPEN_CODER_STUDIO_URL(S)` outside Jest tests. A missing dedicated URL/token reports the model as unavailable; it does not route to another model or provider.
+The legacy workspace `nova-small-training` remains excluded. The owner explicitly approved reusing `fantastic-bronze-a104f` as the single free serving Studio. The app ignores legacy `OPEN_CODER_STUDIO_URL(S)` outside Jest tests. A missing dedicated URL/token reports the model as unavailable; it does not route to another model or provider.
 
 A Studio runs one generation at a time. Capacity is determined by the actual new Lightning CPU Studios that have been provisioned and passed an authenticated health check; repository CI is not a serving host and does not imply that a model is online.
 
@@ -254,3 +254,15 @@ Live proof on the five Studios (`nova-base-warm.yml`, 2026-10-25, real system te
 - `github_repo_audit` is a read-only first-pass project map in one tool step. It gets repository facts and the tree together, then reads up to eight selected excerpts (README, one manifest, config/CI, app/server entry points, schema, tests, and a source fallback) concurrently. It deliberately does not claim to have read every line; use `github_read_files` for known groups of up to four files and targeted line windows for complete follow-up.
 - Agent fan-out is now capacity-aware: the tool is only offered when at least two Nova Studio URLs are configured. A root run starts no more than the configured number of Studio-backed agents (up to five); a worker can start at most one read-only helper, so it does not add a second queued job behind its siblings. If an old conversation returns a stale `delegate` call with only one Studio, the runner refuses to start children and directs the model to composite and parallel reads instead.
 - The long-task limit is not just the model's response generation: on a free CPU Studio, a cold context prefill can take minutes (the recorded 2026-10-25 analysis showed about 4–5 minutes for ~10k uncached tokens). Keep the prompt's first bytes and tool schema stable, favor composite reads, don't ask for deep thinking on every action step, and don't start more model workers than there are inference replicas. Actual cause for any individual slow run should be confirmed from its task events: prompt size, cache/prefill progress, model phase, queue position, first-response time, 429s, repeated calls and tool latencies.
+
+
+### Shared free Lightning capacity
+
+The owner-approved shared host is `fantastic-bronze-a104f`. It exposes Nova on port
+7860 and Sham Pro on port 7861 with independent weights, storage, bearer tokens, and
+application routes. `nova-small-training` stays retired. The free host is 4 CPU / 16 GB
+RAM; the two processes are **not assumed** to fit simultaneously. The live process and
+memory gates must approve the second runtime before it starts. No runtime may kill or
+replace another model or trainer to make room. If the memory gate fails, the second
+model remains unavailable until the first has been safely stopped by an explicitly
+approved model-switch procedure. No paid CPU, GPU, or storage is allowed.

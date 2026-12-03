@@ -12,5 +12,16 @@ Do not paste the token in ChatGPT. The token is also stored mode 600 in `$HOME/n
 ## Sham Pro
 Run `bash hosting/sham-pro-lightning/deploy_inside_studio.sh` only after the exact `sham2_heads.pt` file is available. The script reads the current Kaggle Sham v2 body and its separately trained image/audio v2 tokenizers, but it refuses to start without the identity/T-LDM head. The head's recorded source is the private ModelScope repo `novaai2026/sham2-tldm-head` (international mirror `Jonjithup/sham2-tldm-head`); the audit found no Kaggle or public Hugging Face copy. It never uses the old `sham-merged-checkpoint`, never uses Sham 1 files, and never falls back to ModelScope or a different head.
 
-## Resource constraint
-The current Lightning Studio is 4 CPU / about 15 GiB RAM. Nova's 9B GGUF and Sham Pro's 7 GiB PyTorch body are large. Both scripts refuse to stop another service or training process; do not assume both full models can remain resident simultaneously on this one CPU Studio. Expose one server at a time unless separate Lightning compute is assigned.
+## One free Studio resource constraint
+
+The owner approved one active free Studio, `fantastic-bronze-a104f`, for both model
+services. Nova uses authenticated port 7860 and Sham Pro authenticated port 7861, with
+different tokens and separate asset directories. The old `nova-small-training` Studio
+remains retired.
+
+The free Studio is 4 CPU / about 16 GiB RAM. Nova's 9B GGUF and Sham Pro's 7 GiB PyTorch
+body are both large. **Do not assume both servers fit in RAM simultaneously.** The
+current process guards prevent either model from starting on top of the other; preserve
+them until the live inventory proves otherwise. If the second service fails its available
+RAM gate, leave the first process and all checkpoints untouched. No paid machine,
+extra Studio, or paid storage is permitted.

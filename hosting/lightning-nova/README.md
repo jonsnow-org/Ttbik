@@ -1,6 +1,6 @@
 # Nova on Lightning AI — new isolated CPU host
 
-Nova is an independent model service. It never shares its endpoint, bearer token, process, workspace, or runtime assets with Sham Pro, Sham 1, or Nova 2.
+Nova is an independent model service on the owner-approved shared free Studio `fantastic-bronze-a104f`. It shares only the physical CPU host with Sham Pro; it does not share the service port, bearer token, process, asset directory, workspace files or model route.
 
 ## New Studio assignment
 
@@ -9,7 +9,7 @@ Create or identify two **new, already-existing CPU Studios** in the Lightning ac
 - `NOVA_LIGHTNING_STUDIO`: Nova only.
 - `SHAM_PRO_LIGHTNING_STUDIO`: Sham Pro only.
 
-The names must be different. Neither may point to either retired workspace: `fantastic-bronze-a104f` or `nova-small-training`. Those are old training projects and are not deployment targets. The code neither deletes nor reuses them.
+Shared mode is explicitly restricted to `fantastic-bronze-a104f`, which the owner approved for reuse. `nova-small-training` remains retired and is never a deployment target.
 
 Each full model requires its own CPU Studio. Do not colocate both full models on one 15–16 GB machine. The deployment scripts validate the current Studio name and CPU tier before downloading or training.
 
