@@ -1164,7 +1164,7 @@ def _warm() -> None:
 
 
 
-def _lightning_auth_dependency(request):
+def _lightning_auth_dependency(request: Request):
     """Bearer guard for the dedicated Nova media Lightning Studio."""
     expected = os.environ.get("NOVA_MEDIA_API_TOKEN", "").strip()
     if not expected:
