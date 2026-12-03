@@ -23,10 +23,32 @@ mkdir -p "$ASSETS"
 [[ -s "$HEAD_SOURCE" ]] || fail "Required Pro head sham2_heads.pt is not staged. Run hosting/sham-pro-lightning/train_tldm_local.sh on this dedicated Studio first; it trains the identity/T-LDM head from the staged local v2 body and saves it here. No ModelScope or Sham 1 fallback is allowed."
 [[ -s "$MOTION_SOURCE" ]] || fail "Required native-video motion_tokenizer.pt is unavailable. Run the local gated motion-tokenizer stage in publish_full_pro.sh; no ModelScope or archival substitute is allowed."
 [[ -s "$ROWS_SOURCE" ]] || fail "Required trained motion_rows.pt is unavailable. It must be fingerprinted for this exact Sham v2 body and motion tokenizer; untrained motion is not accepted as full Pro."
+[[ -s "$ASSETS/media_stage_report.json" ]] || fail "The gated local v2 media-stage report is missing."
+[[ -s "$ASSETS/sham2_heads_body_sha256.txt" ]] || fail "The T-LDM head is missing its body provenance marker."
+python3 - "$ASSETS" <<'PY'
+import hashlib, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+def sha(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(8 * 1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+report = json.loads((root / "media_stage_report.json").read_text(encoding="utf-8"))
+body_sha = sha(root / "final_merged.pt")
+head_sha = (root / "sham2_heads_body_sha256.txt").read_text(encoding="utf-8").strip()
+motion_sha = sha(root / "motion_tokenizer.pt")
+rows = json.loads((root / "motion_rows_progress.json").read_text(encoding="utf-8"))
+if report.get("gate", {}).get("ok") is not True:
+    raise SystemExit("Sham Pro media stage did not pass all local held-out gates.")
+if report.get("body_sha256") != body_sha or head_sha != body_sha:
+    raise SystemExit("Sham Pro T-LDM head/body provenance mismatch.")
+if rows.get("passes") is not True or rows.get("motion_tokenizer_sha") != motion_sha:
+    raise SystemExit("Sham Pro motion rows are not gated for the current motion tokenizer.")
+print("Verified: gated media body, T-LDM head, and motion rows belong to the exact same Sham Pro lineage.")
+PY
 
-if [[ -z "${KAGGLE_API_TOKEN:-}" && ( -z "${KAGGLE_USERNAME:-}" || -z "${KAGGLE_KEY:-}" ) && ! -s "$HOME/.kaggle/kaggle.json" ]]; then
-  fail "Kaggle credentials are not configured in this Studio. This script will not request or print a token."
-fi
+# All seven required assets must already be staged locally. Deployment never downloads from a hub.
 
 # Refuse to colocate two full model processes on the single 15 GiB CPU Studio.
 python3 - <<'PY'
@@ -55,8 +77,8 @@ free = __import__("shutil").disk_usage(os.path.expanduser("~")).free
 print(f"RAM available={mem.get('MemAvailable',0)/1024**3:.1f} GiB / {mem.get('MemTotal',0)/1024**3:.1f} GiB; disk free={free/1024**3:.1f} GiB")
 if mem.get("MemAvailable", 0) < 9 * 1024**3:
     raise SystemExit("At least 9 GiB RAM must be available before loading Sham Pro.")
-if free < 10 * 1024**3:
-    raise SystemExit("At least 10 GiB disk space is required.")
+if free < 3 * 1024**3:
+    raise SystemExit("At least 3 GiB free disk space is required for the runtime environment and logs.")
 PY
 
 if [[ "$HEAD_SOURCE" != "$HEAD_TARGET" ]]; then cp "$HEAD_SOURCE" "$HEAD_TARGET"; fi
@@ -64,31 +86,10 @@ if [[ "$MOTION_SOURCE" != "$ASSETS/motion_tokenizer.pt" ]]; then cp "$MOTION_SOU
 if [[ "$ROWS_SOURCE" != "$ASSETS/motion_rows.pt" ]]; then cp "$ROWS_SOURCE" "$ASSETS/motion_rows.pt"; fi
 chmod 600 "$HEAD_TARGET" "$ASSETS/motion_tokenizer.pt" "$ASSETS/motion_rows.pt"
 
-if ! command -v kaggle >/dev/null 2>&1; then
-  python3 -m pip install --disable-pip-version-check --no-warn-script-location "kaggle==2.2.5"
-fi
-
-download_one() {
-  local slug="$1" filename="$2" minimum="$3" target="$ASSETS/$filename"
-  if [[ -s "$target" ]] && (( $(stat -c %s "$target") >= minimum )); then
-    log "Using staged $filename ($(stat -c %s "$target") bytes)."
-    return
-  fi
-  local tmp="$BASE/download-$filename"
-  rm -rf "$tmp"; mkdir -p "$tmp"
-  kaggle datasets download -d "jonsnowjonsnow/$slug" -f "$filename" -p "$tmp" --unzip
-  local found
-  found="$(find "$tmp" -type f -name "$filename" -print -quit)"
-  [[ -n "$found" && -s "$found" ]] || fail "Kaggle did not return $filename from $slug."
-  mv "$found" "$target"
-  rm -rf "$tmp"
-  (( $(stat -c %s "$target") >= minimum )) || fail "$filename is smaller than the audited minimum size."
-}
-
-download_one "sham-v2-checkpoint" "final_merged.pt" 7000000000
-download_one "sham-v2-checkpoint" "sham_small_tokenizer.json" 10000000
-download_one "sham-image-tokenizer-v2-checkpoint" "image_tokenizer.pt" 150000000
-download_one "sham-audio-tokenizer-v2-checkpoint" "audio_tokenizer.pt" 35000000
+# The body and both modality codecs were staged/trained locally by publish_full_pro.sh.
+for filename in final_merged.pt sham_small_tokenizer.json image_tokenizer.pt audio_tokenizer.pt; do
+  [[ -s "$ASSETS/$filename" ]] || fail "Required local Sham Pro asset is missing: $filename. Run the resumable provisioning pipeline."
+done
 
 # Stage only the canonical Sham v2 modules from the current GitHub checkout.
 PKG="$ROOT/ai-system/modelscope-sham/sham_small"
