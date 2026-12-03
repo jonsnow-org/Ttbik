@@ -151,7 +151,12 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     print("البحث عن أداة ترميز جاهزة (image):")
     # عند استئناف ناتج هذه المرحلة: نفس أداة الترميز التي تدرّب معها النموذج أولاً (أداة أحدث
     # تعطي رموزاً مختلفة لنفس الصورة/الصوت)، وإلا الأكثر تدريباً بين المدخلات.
-    _picked_image = (select_pretrained_tokenizer("image", STAGE2_OWN) if STAGE2_OWN else None) or select_pretrained_tokenizer("image")
+    if LOCAL_ONLY:
+        _picked_image = select_pretrained_tokenizer("image", STAGE2_OWN)
+        if _picked_image is None:
+            raise RuntimeError("Sham Pro image tokenizer is missing from its local asset directory; run tokenizer_job.py first")
+    else:
+        _picked_image = (select_pretrained_tokenizer("image", STAGE2_OWN) if STAGE2_OWN else None) or select_pretrained_tokenizer("image")
     _pretrained_image = [_picked_image[2]] if _picked_image else []
     if _picked_image:
         image_tokenizer, _image_step = _picked_image[0], _picked_image[1]
@@ -192,6 +197,8 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     # ثم تُنقل الدفعات الجاهزة إلى GPU للنموذج الرئيسي — لذا تبقى أداة الترميز على
     # CPU وفي وضع التقييم (مجمّدة) في الحالتين: المدرّبة مسبقاً والمدرّبة هنا.
     image_tokenizer = image_tokenizer.to("cpu").train(False)
+    if LOCAL_ONLY:
+        save_image_tokenizer(ASSETS / "image_tokenizer.pt", image_tokenizer, step=_image_step)
 
     # ----- notebook cell 17 -----
     import soundfile as sf
@@ -210,7 +217,12 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     print("البحث عن أداة ترميز جاهزة (audio):")
     # عند استئناف ناتج هذه المرحلة: نفس أداة الترميز التي تدرّب معها النموذج أولاً (أداة أحدث
     # تعطي رموزاً مختلفة لنفس الصورة/الصوت)، وإلا الأكثر تدريباً بين المدخلات.
-    _picked_audio = (select_pretrained_tokenizer("audio", STAGE2_OWN) if STAGE2_OWN else None) or select_pretrained_tokenizer("audio")
+    if LOCAL_ONLY:
+        _picked_audio = select_pretrained_tokenizer("audio", STAGE2_OWN)
+        if _picked_audio is None:
+            raise RuntimeError("Sham Pro audio tokenizer is missing from its local asset directory; run tokenizer_job.py first")
+    else:
+        _picked_audio = (select_pretrained_tokenizer("audio", STAGE2_OWN) if STAGE2_OWN else None) or select_pretrained_tokenizer("audio")
     _pretrained_audio = [_picked_audio[2]] if _picked_audio else []
     if _picked_audio:
         audio_tokenizer, _audio_step = _picked_audio[0], _picked_audio[1]
@@ -250,10 +262,14 @@ def run(hours: float = 5.0, work: str = "") -> dict:
     # ثم تُنقل الدفعات الجاهزة إلى GPU للنموذج الرئيسي — لذا تبقى أداة الترميز على
     # CPU وفي وضع التقييم (مجمّدة) في الحالتين: المدرّبة مسبقاً والمدرّبة هنا.
     audio_tokenizer = audio_tokenizer.to("cpu").train(False)
+    if LOCAL_ONLY:
+        save_audio_tokenizer(ASSETS / "audio_tokenizer.pt", audio_tokenizer, step=_audio_step)
 
     # تأكيد صريح: نفس أداتي الترميز المحفوظتين مع نقطة هذه المرحلة (لا إعادة تهيئة).
     from sham_media_link import confirm_saved_tokenizers
-    confirm_saved_tokenizers(image_tokenizer, audio_tokenizer, STAGE2_OWN)
+    _tokenizers_match = confirm_saved_tokenizers(image_tokenizer, audio_tokenizer, STAGE2_OWN)
+    if LOCAL_ONLY and not _tokenizers_match:
+        raise RuntimeError("Sham Pro image/audio tokenizers differ from the staged local v2 asset pair; refusing to train or deploy a mixed lineage")
 
     # ----- notebook cell 18 -----
     from dataset import ImageCaptionDataset, AudioTranscriptDataset, MultimodalCollator, AudioMultimodalCollator
@@ -312,7 +328,7 @@ def run(hours: float = 5.0, work: str = "") -> dict:
         except Exception:
             pass
     _mem("قبل التدريب")
-    losses, final_step = V.run_session(model, start_step, mix, device, HOURS)
+    losses, final_step = V.run_session(model, start_step, mix, device, HOURS, ckpt_dir=str(Path(WORK + "/checkpoints")))
     _mem("بعد التدريب")
     print(f"انتهى: {len(losses):,} خطوة — الخطوة النهائية {final_step:,}")
     if losses:
