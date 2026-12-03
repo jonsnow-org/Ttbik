@@ -178,8 +178,8 @@ async function studioCallPlain(base: string, api: string, wire: string, headers:
   if (!done.ok) throw new Error(await studioHttpError(done, api, "result"));
   return (await readComplete(done)) as Record<string, any>;
 }
-export async function studioCall(base: string, api: string, payload: Record<string, unknown>, fetchImpl: typeof fetch = globalThis.fetch, readMs = 100_000): Promise<Record<string, any>> {
-  const token = studioToken(base);
+export async function studioCall(base: string, api: string, payload: Record<string, unknown>, fetchImpl: typeof fetch = globalThis.fetch, readMs = 100_000, tokenOverride?: string): Promise<Record<string, any>> {
+  const token = tokenOverride ?? studioToken(base);
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) };
   // The Studio gateway's request filter answers 403 to some command text (`echo a; echo b`): the computer / browser jobs travel as base64 (the Studio decodes "b64:"). An older Studio answers "bad request": send it plain then.
   const encode = api === "box_do" || api === "browser_do" || api === "desktop_do" || api === "open_user_page" || api === "computer_view" || api === "computer_changes";
