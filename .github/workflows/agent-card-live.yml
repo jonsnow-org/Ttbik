@@ -23,15 +23,23 @@ jobs:
         run: npx prisma generate
       - name: Run the live card check
         env:
-          MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
           PROBE_GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PROBE_REPO: ${{ github.repository }}
-          OPEN_CODER_STUDIO_URL: https://studio-novaai2026-coder-inference-server.api-inference.modelscope.net
-          # Nova runs on its international 35B Studio (2026-11-22). Without these two lines the test environment falls back to the old cn pool and 'Nova green' meant the stale 4B.
-          NOVA2_STUDIO_URLS: https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai
-          NOVA2_STUDIO_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
-          OPEN_CODER_STUDIO_URLS: https://studio-novaai2026-coder-inference-server-2.api-inference.modelscope.net,https://studio-novaai2026-coder-inference-server-3.api-inference.modelscope.net
+          # Live model checks use only the new model-specific Lightning routes.
+          NOVA_STUDIO_URLS: ${{ vars.NOVA_STUDIO_URLS }}
+          NOVA_LIGHTNING_TOKEN: ${{ secrets.NOVA_LIGHTNING_TOKEN }}
+          SHAM_V2_URL: ${{ vars.SHAM_V2_URL }}
+          SHAM_V2_LIGHTNING_TOKEN: ${{ secrets.SHAM_V2_LIGHTNING_TOKEN }}
+          # Nova 2 is a separate model and keeps its own route.
+          NOVA2_STUDIO_URLS: ${{ vars.NOVA2_STUDIO_URLS }}
+          NOVA2_STUDIO_TOKEN: ${{ secrets.NOVA2_STUDIO_TOKEN }}
         run: |
+          set -euo pipefail
+          for key in NOVA_STUDIO_URLS NOVA_LIGHTNING_TOKEN SHAM_V2_URL SHAM_V2_LIGHTNING_TOKEN; do
+            if [[ -z "${!key:-}" ]]; then
+              echo "::error::$key is required; live verification must not fall back to a retired ModelScope Studio."
+              exit 2
+            fi
+          done
           cd athar
-          set -o pipefail
-          npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/agentCard.live.ts' 2>&1 | grep -v "^\s*at " | cut -c1-600 | tail -400
+          npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/agentCard.live.ts' 2>&1 | grep -v "^\\s*at " | cut -c1-600 | tail -400
