@@ -344,7 +344,7 @@
       "hook": "هل تريد JSON مرتباً في ثوانٍ؟",
       "script": "هل وصلتك بيانات JSON مزدحمة وغير سهلة القراءة؟ الصقها في منسّق JSON من شام AI واضغط تحقق ونسّق JSON لتظهر نسخة مرتبة، أو اختر تصغير JSON لتقليل المسافات. ويمكنك أيضاً تحويل جدول CSV إلى JSON. تعرض الأداة رسالة واضحة إذا كان النص غير صالح. كل المعالجة تتم داخل المتصفح ولا يُرفع النص إلى خادم؛ أزل الأسرار من البيانات قبل مشاركتها.",
       "action": "تحقق ونسّق JSON",
-      "caption": "تحقق من JSON ونسّقه أو صغّره، وحوّل CSV إلى JSON داخل المتصفح. المعالجة محلية ولا تُرفع البيانات إلى خادم؛ أزل الأسرار قبل مشاركة النص.\nValidate, format or minify JSON, and convert CSV to JSON in your browser. Processing stays local; remove secrets before sharing data.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/json-workbench",
+      "caption": "Validate, format or minify JSON, and convert CSV to JSON in your browser. Processing stays local; keep private information out of shared examples.\nتحقق من JSON ونسّقه أو صغّره، وحوّل CSV إلى JSON داخل المتصفح. تبقى المعالجة محلية؛ وأزل البيانات الخاصة قبل مشاركة النص.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/json-workbench",
       "brand": "شام AI",
       "ctaTitle": "نسّق بياناتك",
       "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
