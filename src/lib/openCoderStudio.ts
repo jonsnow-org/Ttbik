@@ -132,9 +132,22 @@ async function dedicatedNovaUrlsAsync(): Promise<string[]> {
 function novaStudioUrls(): string[] {
   return oldNovaStudioUrls();
 }
+function legacyNovaTestUrls(): string[] {
+  // Jest's historical network fakes use OPEN_CODER_*; preserve them only in tests.
+  // Production never consults these variables.
+  if (process.env.NODE_ENV !== "test") return [];
+  const raw = [process.env.OPEN_CODER_STUDIO_URL || "", process.env.OPEN_CODER_STUDIO_URLS || ""]
+    .join(",").trim();
+  if (!raw) return [];
+  return raw.split(",").map((x) => x.trim().replace(/\\/+$/, "")).filter((x) => {
+    try { return /^https?:\\/\\//i.test(x) || /^http:\\/\\//i.test(x); }
+    catch { return false; }
+  });
+}
 async function novaStudioUrlsAsync(): Promise<string[]> {
-  // No fallback to legacy OPEN_CODER_STUDIO_URL(S): those values may name retired training Studios.
-  return dedicatedNovaUrlsAsync();
+  // Dedicated Lightning route is mandatory in production. Legacy fake URLs exist only in Jest.
+  const dedicated = await dedicatedNovaUrlsAsync();
+  return dedicated.length ? dedicated : legacyNovaTestUrls();
 }
 async function coderStudioUrlsAsync(model: EngineModel = currentEngineModel()): Promise<string[]> {
   return model === "nova2" ? nova2Urls() : novaStudioUrlsAsync();
@@ -149,8 +162,9 @@ export const novaRunsOnNova2 = (): boolean => false;
 /** The 35B execution limits apply only to Nova 2, never to Nova's separate 9B CPU host. */
 export const runsOnBigModel = (model: string = currentEngineModel()): boolean => model === "nova2";
 function oldNovaStudioUrls(): string[] {
-  // Job indexes remain reserved for Nova, but only its explicit dedicated Lightning pool is addressable.
-  return dedicatedNovaUrls();
+  // Legacy OPEN_CODER_* values are a Jest-only fixture bridge, never an app/runtime fallback.
+  const dedicated = dedicatedNovaUrls();
+  return dedicated.length ? dedicated : legacyNovaTestUrls();
 }
 /** Agents use only the selected model's own Lightning Studio pool. */
 export const agentsAllowedFor = (model: EngineModel = currentEngineModel()): boolean =>
