@@ -56,3 +56,27 @@ The application route, desktop tools, media status, warm-up checks and model ava
 The pipeline uses CPU only and requires x86_64, at least four CPU cores, 10 GiB available RAM, and 20 GiB free disk before training. Keep the default Lightning sleep/recycle behavior and resume the same command after a recycle; do not upgrade to a paid machine or shared storage as part of this workflow.
 
 A successful GitHub CI run is not a model deployment. Sham Pro is restored only after all gates pass, the live authenticated status is healthy, and the mini-app/bot smoke tests succeed.
+
+
+## External, free CPU orchestration
+
+The guarded workflow `.github/workflows/lightning-sham-pro-cpu.yml` controls only the
+already-existing Studio named by `SHAM_PRO_LIGHTNING_STUDIO`. It uses the Lightning
+Programmatic Login pair from GitHub secrets and transfers `MODELSCOPE_TOKEN` through
+a mode-0600 temporary file which is deleted inside the Studio before provisioning
+starts. All model downloads, training, and serving remain on the user's Lightning
+CPU Studio; the GitHub runner is only a control plane.
+
+Required repository variables:
+- `NOVA_LIGHTNING_STUDIO` and `SHAM_PRO_LIGHTNING_STUDIO`: distinct, new Studio names.
+- `SHAM_PRO_LIGHTNING_CI_AUTH_READY=1`: set only after the Lightning API key pair is known to be valid.
+
+Required repository secrets:
+- `LIGHTNING_USER_ID`
+- `LIGHTNING_API_KEY`
+- `MODELSCOPE_TOKEN`
+
+The workflow never creates a Studio, never selects a GPU or paid machine, and rejects
+both retired workspaces. It leaves any existing Studio processes untouched. The
+pipeline log and generated bearer token stay inside the private Studio home; the
+token is not printed to public GitHub Actions logs.
