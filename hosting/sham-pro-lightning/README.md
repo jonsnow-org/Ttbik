@@ -6,7 +6,12 @@ The workflow never reads or deletes the old Lightning training directories `~/sh
 
 ## Required clean workspace
 
-Use a newly created, already-existing CPU Studio dedicated to Sham Pro. Do not reuse any retired training workspace. The local assets and resumable work area are:
+Use a newly created, already-existing CPU Studio dedicated to Sham Pro. Set both Studio environment values in the Lightning Studio settings to the exact names shown by the account:
+
+- `SHAM_PRO_LIGHTNING_STUDIO`: the current Sham Pro Studio name.
+- `NOVA_LIGHTNING_STUDIO`: the separate new Nova Studio name.
+
+Every launch command verifies its actual Studio identity against these values and refuses a retired workspace or a shared Studio. Do not reuse any retired training workspace. The local assets and resumable work area are:
 
 - `~/sham-pro-lightning/assets`
 - `~/sham-pro-lightning/training`
