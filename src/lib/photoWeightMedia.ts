@@ -3,6 +3,8 @@
  * Each identity must name its dedicated non-ModelScope endpoint and its matching Lightning credential.
  * This module never tries another Studio and refuses mismatched model/hash output.
  */
+import { getSecret, secretCached } from "@/lib/hostedSecrets";
+
 export type PhotoModelId = "coder";
 export type PhotoWeightProfile = {
   modelId: PhotoModelId; displayName: string; sourceModel: string; modelRepo: string;
