@@ -108,28 +108,140 @@ if free < 20 * 2**30:
     raise SystemExit("Need at least 20 GiB free disk for Sham Pro assets and training checkpoints.")
 PY
 
-# 1. Stage the exact Sham v2 body and the matching image/audio codecs.
+# 1. Stage only the canonical Sham v2 body and its own text tokenizer.
+# A Kaggle credential is required only when these two verified source assets are not cached locally.
 if has "$ASSETS/final_merged.pt" && has "$ASSETS/sham_small_tokenizer.json"; then
-  log "Stage 1/5 already complete: canonical v2 body and image/audio tokenizers exist."
+  log "Stage 1/7 already complete: canonical Sham v2 body and text tokenizer are cached."
 else
-  log "Stage 1/5: staging the canonical Sham v2 body and image/audio tokenizers from Kaggle."
+  log "Stage 1/7: staging the canonical Sham v2 body and text tokenizer."
   bash "$ROOT/hosting/sham-pro-lightning/prepare_assets.sh" 2>&1 | tee -a "$LOG"
 fi
 for f in final_merged.pt sham_small_tokenizer.json; do
-  has "$ASSETS/$f" || fail "Staging did not produce $f."
+  has "$ASSETS/$f" || fail "Stage 1 did not produce $f."
 done
 
-# 2. Head files are copied into assets only after the trainer's two held-out gates pass.
-if has "$ASSETS/sham2_heads.pt" && has "$ASSETS/sham2_results.json"; then
-  log "Stage 2/5 already complete: gated Sham Pro identity/T-LDM head exists."
+# 2. Build/resume the two canonical v2 modality codecs locally.
+# The tokenizer job reads only its dedicated Sham Pro directory; no old ~/sham or ~/sham_factory paths.
+TOK_OK="$(python3 - "$ASSETS" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for kind, minimum_bytes in (("image", 100_000_000), ("audio", 20_000_000)):
+    weight = root / f"{kind}_tokenizer.pt"
+    progress = root / f"{kind}_tokenizer_progress.json"
+    if not weight.is_file() or weight.stat().st_size < minimum_bytes or not progress.is_file():
+        print("0"); raise SystemExit(0)
+    try:
+        data = json.loads(progress.read_text(encoding="utf-8"))
+        if int(data.get("steps", 0) or 0) <= 0 or int(data.get("samples_consumed", data.get("samples", 0)) or 0) <= 0:
+            print("0"); raise SystemExit(0)
+    except Exception:
+        print("0"); raise SystemExit(0)
+print("1")
+PY
+)"
+if [[ "$TOK_OK" == "1" ]]; then
+  log "Stage 2/7 already complete: matching trained v2 image/audio codecs are cached."
 else
-  log "Stage 2/5: training the frozen-body T-LDM + identity LoRA head locally."
+  log "Stage 2/7: resuming or training Sham Pro's own image/audio v2 codecs on real media."
+  python -m pip install --disable-pip-version-check --no-warn-script-location tokenizers numpy pillow transformers sentencepiece datasets soundfile librosa
+  export SHAM_FACTORY_DIR="$TRAIN/tokenizers"
+  export SHAM_TOK_HOURS="${SHAM_TOK_HOURS:-3.3}"
+  python -u "$ROOT/ai-system/lightning/tokenizer_job.py" 2>&1 | tee -a "$LOG"
+fi
+python3 - "$ASSETS" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for kind, minimum_bytes in (("image", 100_000_000), ("audio", 20_000_000)):
+    weight = root / f"{kind}_tokenizer.pt"
+    progress = root / f"{kind}_tokenizer_progress.json"
+    if not weight.is_file() or weight.stat().st_size < minimum_bytes:
+        raise SystemExit(f"Sham Pro v2 {kind} tokenizer is missing or below the canonical size; refusing cross-model fallback.")
+    data = json.loads(progress.read_text(encoding="utf-8"))
+    if int(data.get("steps", 0) or 0) <= 0 or int(data.get("samples_consumed", data.get("samples", 0)) or 0) <= 0:
+        raise SystemExit(f"Sham Pro v2 {kind} tokenizer has no real training progress.")
+print("Verified locally trained v2 image/audio tokenizer pair and nonzero training progress.")
+PY
+
+# 3. Run the real media-linked v2 body stage. This creates media_stage_report.json,
+# which binds the final body and both modality codecs to all held-out text/tool/media-link gates.
+MEDIA_OK="$(python3 - "$ASSETS" <<'PY'
+import hashlib, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+def sha(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(8 * 1024 * 1024), b""): h.update(block)
+    return h.hexdigest()
+try:
+    report = json.loads((root / "media_stage_report.json").read_text(encoding="utf-8"))
+    ok = (report.get("gate", {}).get("ok") is True
+          and report.get("body_sha256") == sha(root / "final_merged.pt")
+          and report.get("image_tokenizer_sha256") == sha(root / "image_tokenizer.pt")
+          and report.get("audio_tokenizer_sha256") == sha(root / "audio_tokenizer.pt"))
+    print("1" if ok else "0")
+except Exception:
+    print("0")
+PY
+)"
+if [[ "$MEDIA_OK" == "1" ]]; then
+  log "Stage 3/7 already complete: held-out media-linked Sham v2 body and tokenizer provenance match."
+else
+  log "Stage 3/7: training/resuming the frozen-body Sham v2 media stage with held-out text, tools and four image/audio link gates."
+  export SHAM_V2_WORK="$TRAIN/media-stage"
+  export SHAM_V2_MEDIA_HOURS="${SHAM_V2_MEDIA_HOURS:-4.0}"
+  python -u - "$ROOT" <<'PY' 2>&1 | tee -a "$LOG"
+import os, sys
+root = sys.argv[1]
+sys.path.insert(0, os.path.join(root, "ai-system", "colab", "sham_small"))
+from sham_v2_media_job import run
+result = run(hours=float(os.environ["SHAM_V2_MEDIA_HOURS"]), work=os.environ["SHAM_V2_WORK"])
+print("Sham Pro media stage:", {k: result.get(k) for k in ("published", "gate_ok", "step", "hours", "local_only")}, flush=True)
+if result.get("published") is not True or result.get("gate_ok") is not True or result.get("local_only") is not True:
+    raise SystemExit("Sham Pro media stage did not pass its local held-out gates; serving assets remain unchanged.")
+PY
+fi
+python3 - "$ASSETS" <<'PY'
+import hashlib, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+def sha(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(8 * 1024 * 1024), b""): h.update(block)
+    return h.hexdigest()
+report = json.loads((root / "media_stage_report.json").read_text(encoding="utf-8"))
+if report.get("gate", {}).get("ok") is not True:
+    raise SystemExit("Sham Pro media-stage held-out gate is not green.")
+for field, name in (("body_sha256", "final_merged.pt"), ("image_tokenizer_sha256", "image_tokenizer.pt"), ("audio_tokenizer_sha256", "audio_tokenizer.pt")):
+    if report.get(field) != sha(root / name):
+        raise SystemExit(f"Sham Pro media report provenance mismatch: {name}")
+print("Verified: the final v2 body, image/audio codecs and held-out media-stage report have matching SHA-256 fingerprints.")
+PY
+
+# 4. Train the Pro identity + T-LDM head for this exact gated media-stage body.
+HEAD_OK="$(python3 - "$ASSETS" <<'PY'
+import hashlib, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+try:
+    h = hashlib.sha256()
+    with (root / "final_merged.pt").open("rb") as f:
+        for block in iter(lambda: f.read(8 * 1024 * 1024), b""): h.update(block)
+    ok = ((root / "sham2_heads.pt").is_file() and (root / "sham2_heads.pt").stat().st_size > 0
+          and (root / "sham2_results.json").is_file()
+          and (root / "sham2_heads_body_sha256.txt").read_text(encoding="utf-8").strip() == h.hexdigest())
+    print("1" if ok else "0")
+except Exception:
+    print("0")
+PY
+)"
+if [[ "$HEAD_OK" == "1" ]]; then
+  log "Stage 4/7 already complete: Sham Pro identity/T-LDM head matches the current media-gated body."
+else
+  log "Stage 4/7: training/resuming the frozen-body Sham Pro T-LDM + identity LoRA head locally."
   bash "$ROOT/hosting/sham-pro-lightning/train_tldm_local.sh" 2>&1 | tee -a "$LOG"
 fi
 has "$ASSETS/sham2_heads.pt" || fail "Gated Sham Pro identity/T-LDM head is not present."
 has "$ASSETS/sham2_results.json" || fail "The T-LDM held-out report is missing."
-
-# 3. A valid motion codec is one that beats the previous-frame slideshow baseline.
+# 5. A valid motion codec is one that beats the previous-frame slideshow baseline.
 MOTION_OK=0
 if has "$ASSETS/motion_tokenizer.pt" && has "$ASSETS/motion_tokenizer_progress.json"; then
   MOTION_OK="$(python3 - "$ASSETS/motion_tokenizer_progress.json" <<'PY'
@@ -143,9 +255,9 @@ PY
 )"
 fi
 if [[ "$MOTION_OK" == "1" ]]; then
-  log "Stage 3/5 already complete: the local motion codec beats the slideshow baseline."
+  log "Stage 5/7 already complete: the local motion codec beats the slideshow baseline."
 else
-  log "Stage 3/5: installing real-video CPU dependencies, then training/resuming the native motion tokenizer."
+  log "Stage 5/7: installing real-video CPU dependencies, then training/resuming the native motion tokenizer."
   python -m pip install --disable-pip-version-check --no-warn-script-location datasets av imageio imageio-ffmpeg
   SHAM_MOTION_HOURS="${SHAM_MOTION_HOURS:-3}" \
     python -u "$ROOT/ai-system/lightning/motion_job.py" 2>&1 | tee -a "$LOG"
@@ -170,10 +282,10 @@ except Exception:
 PY
 )"
 if [[ "$ROWS_OK" == "1" ]] && has "$ASSETS/motion_rows.pt"; then
-  log "Stage 4/5 already complete: gated motion rows match the current motion tokenizer."
+  log "Stage 6/7 already complete: gated motion rows match the current motion tokenizer."
 else
   rm -f "$ASSETS/motion_rows.pt" "$ASSETS/motion_rows_progress.json"
-  log "Stage 4/5: training/resuming native motion-token rows against this exact body/tokenizer."
+  log "Stage 6/7: training/resuming native motion-token rows against this exact body/tokenizer."
   bash "$ROOT/hosting/sham-pro-lightning/train_motion_rows_local.sh" 2>&1 | tee -a "$LOG"
 fi
 has "$ASSETS/motion_rows.pt" || fail "Motion rows did not pass the held-out NLL gate."
@@ -185,7 +297,7 @@ if p.get("passes") is not True or p.get("motion_tokenizer_sha") != sys.argv[2]:
 PY
 
 # 5. Deployment validates every asset, identity/T-LDM state and full native-video state.
-log "Stage 5/5: deploying and verifying all seven Sham Pro assets."
+log "Stage 7/7: deploying and verifying all seven Sham Pro assets."
 # The deployer prints the private bearer token once for the owner to store with Athar.
 # Do not pipe this output through tee: credentials must never enter provision.log.
 bash "$ROOT/hosting/sham-pro-lightning/deploy_inside_studio.sh"
