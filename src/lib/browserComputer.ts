@@ -52,7 +52,6 @@ export function studioToken(base?: string): string {
   }
   return "";
 }
-}
 
 /** Exactly the fields the Studio understands, bounded; anything else is dropped. */
 export function cleanBrowserArgs(a: BrowserArgs): Record<string, unknown> | null {
