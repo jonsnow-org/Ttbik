@@ -11,15 +11,15 @@ jest.mock("@/lib/hostedSecrets", () => ({
   getSecret: jest.fn(async (name: string) => name === "AI_NOVA2_TOKEN" ? "db-stored-ai-token" : name === "AI_NOVA2_LIGHTNING_TOKEN" ? "db-stored-lightning-token" : ""),
 }));
 
-const OLD = ["https://studio-novaai2026-coder-inference-server.api-inference.modelscope.net", "https://studio-novaai2026-coder-inference-server-2.api-inference.modelscope.net"];
-const N2 = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
+const OLD = ["https://nova-cpu-1.lightning.ai", "https://nova-cpu-2.lightning.ai"];
+const N2 = "https://nova2-chat.lightning.ai";
 
 describe("Nova 2: its own model (35B on the international Studio) beside Nova", () => {
   const keep = { ...process.env };
   beforeEach(() => {
     process.env.OPEN_CODER_STUDIO_URL = OLD[0];
     process.env.OPEN_CODER_STUDIO_URLS = OLD[1];
-    process.env.OPEN_CODER_STUDIO_TOKEN = "cn-token";
+    process.env.NOVA_LIGHTNING_TOKEN = "nova-token";
     process.env.NOVA2_STUDIO_URLS = N2;
     delete process.env.NOVA2_STUDIO_TOKEN;
   });
@@ -67,9 +67,9 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
   });
 
   test("each Studio gets its own account's token", () => {
-    process.env.NOVA2_STUDIO_TOKEN = "ai-token";
+    process.env.NOVA2_LIGHTNING_TOKEN = "ai-token";
     expect(tokenFor(N2)).toBe("ai-token");
-    expect(tokenFor(OLD[0])).toBe("cn-token");
+    expect(tokenFor(OLD[0])).toBe("nova-token");
     expect(nova2TokenSet()).toBe(true);
   });
 
@@ -91,7 +91,7 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     }
     process.env.NOVA2_LIGHTNING_TOKEN = "explicit-lightning-token";
     expect(tokenFor(lightning)).toBe("explicit-lightning-token");
-    expect(tokenFor(N2)).toBe("old-international-modelscope-token");
+    expect(tokenFor(N2)).toBe("explicit-lightning-token");
     expect(nova2TokenSet()).toBe(true);
   });
 
@@ -155,7 +155,7 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     const priorHub = process.env.COMPUTER_STUDIO_URL;
     const priorMedia = process.env.NOVA2_MEDIA_STUDIO_URL;
     const priorNovaMedia = process.env.NOVA_MEDIA_STUDIO_URL;
-    const priorMediaToken = process.env.NOVA2_MEDIA_STUDIO_TOKEN;
+    const priorMediaToken = process.env.NOVA2_MEDIA_LIGHTNING_TOKEN;
     const priorNovaImage = process.env.NOVA_IMAGE_STUDIO_URL;
     const priorShamMedia = process.env.SHAM_MEDIA_STUDIO_URL;
     const priorSham2Media = process.env.SHAM_V2_MEDIA_STUDIO_URL;
@@ -164,11 +164,11 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
       delete process.env.NOVA2_MEDIA_STUDIO_URL;
       expect(browserStudioFor("nova2")).toBe(DEFAULT_NOVA2_COMPUTER_STUDIO_URL);
       expect(browserStudioFor("coder")).toBe(DEFAULT_NOVA2_COMPUTER_STUDIO_URL);       // the one Nova works on the same international hub
-      process.env.NOVA2_COMPUTER_STUDIO_URL = "https://studio-jonjithup-nova2-computer.api-inference.modelscope.ai";
-      process.env.COMPUTER_STUDIO_URL = "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net";
-      process.env.NOVA2_MEDIA_STUDIO_URL = "https://studio-jonjithup-nova2-media.api-inference.modelscope.ai";
-      process.env.NOVA2_MEDIA_STUDIO_TOKEN = "test-nova2-media-token";
-      process.env.NOVA_MEDIA_STUDIO_URL = "https://studio-novaai2026-nova-media-server.api-inference.modelscope.net";
+      process.env.NOVA2_COMPUTER_STUDIO_URL = "https://nova2-computer.lightning.ai";
+      process.env.NOVA_COMPUTER_STUDIO_URL = "https://nova-computer.lightning.ai";
+      process.env.NOVA2_MEDIA_STUDIO_URL = "https://nova2-media.lightning.ai";
+      process.env.NOVA2_MEDIA_LIGHTNING_TOKEN = "test-nova2-media-token";
+      process.env.NOVA_MEDIA_STUDIO_URL = "https://nova-media.lightning.ai";
       expect(browserStudioFor("nova2")).toBe(process.env.NOVA2_COMPUTER_STUDIO_URL);
       expect(browserStudioFor("nova2")).not.toBe(browserStudioFor("coder"));
       expect(ownMediaBase("nova2")).toBe(process.env.NOVA2_MEDIA_STUDIO_URL);
@@ -179,10 +179,10 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
       expect(browserStudioFor("nova2")).toBeNull();
       process.env.NOVA2_MEDIA_STUDIO_URL = process.env.NOVA2_COMPUTER_STUDIO_URL!;
       expect(ownMediaBase("nova2")).toBe("");
-      process.env.NOVA2_MEDIA_STUDIO_URL = "https://nova-image.example.test";
+      process.env.NOVA2_MEDIA_STUDIO_URL = "https://nova-image.lightning.ai";
       process.env.NOVA_IMAGE_STUDIO_URL = "https://nova-image.example.test";
       expect(ownMediaBase("nova2")).toBe("");
-      process.env.NOVA2_MEDIA_STUDIO_URL = "https://neutral-sham-media.example.test";
+      process.env.NOVA2_MEDIA_STUDIO_URL = "https://neutral-sham-media.lightning.ai";
       process.env.SHAM_MEDIA_STUDIO_URL = "https://neutral-sham-media.example.test";
       expect(ownMediaBase("nova2")).toBe("");
     } finally {
@@ -190,7 +190,7 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
       if (priorHub === undefined) delete process.env.COMPUTER_STUDIO_URL; else process.env.COMPUTER_STUDIO_URL = priorHub;
       if (priorMedia === undefined) delete process.env.NOVA2_MEDIA_STUDIO_URL; else process.env.NOVA2_MEDIA_STUDIO_URL = priorMedia;
       if (priorNovaMedia === undefined) delete process.env.NOVA_MEDIA_STUDIO_URL; else process.env.NOVA_MEDIA_STUDIO_URL = priorNovaMedia;
-      if (priorMediaToken === undefined) delete process.env.NOVA2_MEDIA_STUDIO_TOKEN; else process.env.NOVA2_MEDIA_STUDIO_TOKEN = priorMediaToken;
+      if (priorMediaToken === undefined) delete process.env.NOVA2_MEDIA_LIGHTNING_TOKEN; else process.env.NOVA2_MEDIA_LIGHTNING_TOKEN = priorMediaToken;
       if (priorNovaImage === undefined) delete process.env.NOVA_IMAGE_STUDIO_URL; else process.env.NOVA_IMAGE_STUDIO_URL = priorNovaImage;
       if (priorShamMedia === undefined) delete process.env.SHAM_MEDIA_STUDIO_URL; else process.env.SHAM_MEDIA_STUDIO_URL = priorShamMedia;
       if (priorSham2Media === undefined) delete process.env.SHAM_V2_MEDIA_STUDIO_URL; else process.env.SHAM_V2_MEDIA_STUDIO_URL = priorSham2Media;
