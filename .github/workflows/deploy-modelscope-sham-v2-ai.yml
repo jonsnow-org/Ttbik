@@ -19,7 +19,6 @@ jobs:
     # account on push. International remains the serving primary; when the ban is lifted, set the repo
     # variable SHAM_PRO_AI_DEPLOY=on (or run this workflow manually) to resume automatic international deploys.
     # A push still starts this workflow when its paths match, but the job is skipped and no .ai API is called.
-    if: ${{ (github.event_name == 'workflow_dispatch' || vars.SHAM_PRO_AI_DEPLOY == 'on') && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
     # Job-level (2026-11-11): at workflow level, a workflow_run whose job is then SKIPPED (the sync it follows was cancelled) still cancelled the
     # running deploy (runs 42948472775, 42949165293 died mid-build). Only a deploy that really runs replaces a stalled one now.
     concurrency:
