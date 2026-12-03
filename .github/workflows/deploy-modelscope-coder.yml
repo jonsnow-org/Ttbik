@@ -103,7 +103,6 @@ jobs:
   deploy:
     if: ${{ false }} # retired: current serving runs on dedicated Lightning Studios
     needs: plan
-    if: needs.plan.outputs.list != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
