@@ -140,7 +140,10 @@ def _download() -> Path:
     local_root = (os.environ.get("SHAM_LOCAL_MODEL_DIR") or "").strip()
     if local_root:
         local = Path(local_root).expanduser().resolve()
-        required = ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt")
+        required = ["final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"]
+        if os.environ.get("SHAM_PRO_REQUIRE_FULL", "").strip() == "1":
+            # Full Pro includes native video. Both files must belong to this exact v2 body/tokenizer pair.
+            required.extend(("motion_tokenizer.pt", "motion_rows.pt"))
         missing = [name for name in required if not (local / name).is_file() or (local / name).stat().st_size == 0]
         if missing:
             raise RuntimeError("local Sham Pro asset set is incomplete: " + ", ".join(missing))
@@ -257,6 +260,13 @@ def _load(model_dir: Path) -> None:
     # video: whether a motion tokenizer is loaded and whether Sham's own motion rows are trained for it (sham_motion_rows.py)
     STATE["video"] = {"motion_tokenizer": serve._state.get("motion_tokenizer") is not None,
                       **{k: v for k, v in (serve._state.get("motion_rows_status") or {}).items() if k in ("motion_rows", "motion_rows_metrics")}}
+    if os.environ.get("SHAM_PRO_REQUIRE_FULL", "").strip() == "1":
+        video = STATE["video"]
+        if not video.get("motion_tokenizer") or video.get("motion_rows") != "trained":
+            raise RuntimeError(
+                "Full Sham Pro serving refused: native motion_tokenizer.pt and motion_rows.pt "
+                "must load and match this exact checkpoint. No slide-show or untrained-motion fallback is allowed."
+            )
     STATE.update(phase="ready", detail=str(serve._state.get("source", "")), loaded_at=int(time.time()), error="",
                  context_tokens=int(getattr(getattr(serve._state.get("model"), "cfg", None), "max_seq_len", 0)))
     _say("ready: the model is loaded")
