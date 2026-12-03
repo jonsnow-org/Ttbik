@@ -24,7 +24,9 @@ for _p in (HERE.parent / "colab" / "sham_small", HERE, HERE.parent / "sham_small
     if _p.is_dir():
         sys.path.insert(0, str(_p))
 
-WORK = Path(os.environ.get("SHAM_FACTORY_DIR", str(Path.home() / "sham_factory"))) / "motion"
+_LOCAL_ONLY = os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1"
+_DEFAULT_WORK = (Path.home() / "sham-pro-lightning" / "training") if _LOCAL_ONLY else (Path.home() / "sham_factory")
+WORK = Path(os.environ.get("SHAM_FACTORY_DIR", str(_DEFAULT_WORK))) / "motion"
 HOURS = float(os.environ.get("SHAM_MOTION_HOURS", "3.0"))
 MAX_VIDEOS = int(os.environ.get("SHAM_MOTION_VIDEOS", "300"))
 MAX_PAIRS = int(os.environ.get("SHAM_MOTION_PAIRS", "3000"))
@@ -92,6 +94,9 @@ def publish(tok, step: int, stats) -> str | None:
         shutil.copy2(out / "motion_tokenizer.pt", target / "motion_tokenizer.pt")
         shutil.copy2(out / "motion_tokenizer_progress.json", target / "motion_tokenizer_progress.json")
         print(f"staged motion tokenizer in Lightning local assets: {target}", flush=True)
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        # Local assets are the serving source; never hand them to a hub publisher.
+        return f"lightning-local:{(Path(local_assets).expanduser() if local_assets else out).resolve()}"
     return publish_dataset(out, DATASET, f"motion tokenizer step {step:,}: {stats.trained_error:.4f} vs copy-previous {stats.copy_previous_error:.4f}")
 
 
