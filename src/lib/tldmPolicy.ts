@@ -14,12 +14,10 @@ export const TLDM_MODELS = ["sham_v2", "coder", "nova2"] as const;
 export type TldmModel = (typeof TLDM_MODELS)[number];
 export const isTldmModel = (m: string | undefined): m is TldmModel => m === "sham_v2" || m === "coder" || m === "nova2";
 
-const ENV_PREFIX: Record<TldmModel, string> = { sham_v2: "SHAM", coder: "NOVA", nova2: "NOVA" };
-/** Nova is ONE model now (`coder`): the old `nova2` id is a legacy alias for the SAME policy key (review note #1198 §5.9). Sham Pro stays fully separate. */
-const norm = (m: string | undefined): string | undefined => (m === "nova2" ? "coder" : m);
+const ENV_PREFIX: Record<TldmModel, string> = { sham_v2: "SHAM", coder: "NOVA", nova2: "NOVA2" };
 /** The model, or "" for anything that is not a T-LDM model (it then inherits nothing). */
-const keyOf = (m: string | undefined): TldmModel | "" => (isTldmModel(norm(m)) ? (norm(m) as TldmModel) : "");
-const isKey = (m: string | undefined): m is TldmModel => isTldmModel(norm(m));
+const keyOf = (m: string | undefined): TldmModel | "" => (isTldmModel(m) ? m : "");
+const isKey = (m: string | undefined): m is TldmModel => isTldmModel(m);
 
 const TTL = 20000;
 const MAX_PATTERNS = 200;
@@ -28,7 +26,7 @@ const MAX_PATTERN = 200;
 type State = { open: boolean; deny: string[]; at: number };
 const state = new Map<TldmModel, State>();
 const get = (model: TldmModel): State => {
-  const m = norm(model) as TldmModel;
+  const m = model;
   let s = state.get(m);
   if (!s) { s = { open: false, deny: [], at: 0 }; state.set(m, s); }
   return s;
