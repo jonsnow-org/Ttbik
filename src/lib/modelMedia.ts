@@ -11,7 +11,8 @@ export type MediaKind = "image" | "audio" | "video";
 /** Nova 2 has no implicit Nova generator. Its media endpoint must be provisioned separately. */
 export function nova2MediaUrl(): string {
   const raw = (process.env.NOVA2_MEDIA_STUDIO_URL || "").trim();
-  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//i.test(raw) || /\.modelscope\.(net|ai)(\/|$)/i.test(raw)) return "";
+  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//i.test(raw)) return "";
+  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(raw).hostname)) return ""; } catch { return ""; }
   const base = raw.replace(/\/+$/, "");
   const forbidden = [
     novaMediaUrl(),
