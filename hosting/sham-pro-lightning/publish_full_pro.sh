@@ -27,7 +27,8 @@ has() { [[ -s "$1" ]]; }
 mkdir -p "$ASSETS" "$TRAIN/inputs" "$TRAIN/tldm" "$TRAIN/motion" "$ROWS_WORK" "$BASE/artifacts"
 chmod 700 "$BASE" "$ASSETS" "$TRAIN" "$ROWS_WORK"
 
-# Force the local-only contract in every child, irrespective of stale Studio environment.
+# Force the local-only training contract in every child, irrespective of stale Studio environment.
+# ModelScope credentials remain available only through the source-staging step below.
 export SHAM_PRO_LIGHTNING_HOME="$BASE"
 export SHAM_LOCAL_MODEL_DIR="$ASSETS"
 export SHAM_LIGHTNING_LOCAL_ONLY=1
@@ -37,7 +38,7 @@ export SHAM_FACTORY_DIR="$TRAIN"
 export SHAM_FETCH_ROOT="$TRAIN/inputs"
 export TLDM_WORK="$TRAIN/tldm"
 export SHAM_MOTION_ROWS_WORK="$ROWS_WORK"
-export SHAM_HEAD_SOURCE=kaggle
+export SHAM_HEAD_SOURCE=modelScope
 export SHAM_BANK=0
 export SHAM_GGUF_V2=0
 export SHAM_TLDM=1
@@ -49,7 +50,6 @@ export PYTHONUNBUFFERED=1
 
 # Authenticate the current Studio identity before any download or training begins.
 python3 "$ROOT/ai-system/lightning/verify_studio_target.py" sham-pro
-unset MODELSCOPE_API_TOKEN MODELSCOPE_TOKEN MODELSCOPE_AI_TOKEN 2>/dev/null || true
 
 # Idempotent re-entry after a completed deploy: verify the existing local service
 # and reprint its owner-only secret commands without starting a second server.
@@ -114,17 +114,17 @@ if free < 20 * 2**30:
     raise SystemExit("Need at least 20 GiB free disk for Sham Pro assets and training checkpoints.")
 PY
 
-# 1. Stage only the canonical Sham v2 body and its own text tokenizer.
-# A Kaggle credential is required only when these two verified source assets are not cached locally.
-if has "$ASSETS/final_merged.pt" && has "$ASSETS/sham_small_tokenizer.json"; then
-  log "Stage 1/7 already complete: canonical Sham v2 body and text tokenizer are cached."
-else
-  log "Stage 1/7: staging the canonical Sham v2 body and text tokenizer."
-  bash "$ROOT/hosting/sham-pro-lightning/prepare_assets.sh" 2>&1 | tee -a "$LOG"
-fi
-for f in final_merged.pt sham_small_tokenizer.json; do
-  has "$ASSETS/$f" || fail "Stage 1 did not produce $f."
+# 1. Stage and verify the canonical Sham v2 body, Pro head and any published
+# media/motion assets directly from the approved private ModelScope CN repositories.
+# The downloader verifies remote SHA-256 metadata and the head/body binding even
+# when the files were already cached from an earlier run.
+log "Stage 1/7: verifying/staging canonical Sham Pro lineage from ModelScope CN."
+bash "$ROOT/hosting/sham-pro-lightning/prepare_assets.sh" 2>&1 | tee -a "$LOG"
+for f in final_merged.pt sham_small_tokenizer.json sham2_heads.pt sham2_results.json sham2_heads_body_sha256.txt; do
+  has "$ASSETS/$f" || fail "Stage 1 did not produce the required ModelScope CN asset $f."
 done
+# The private ModelScope token is not passed to training or the serving process.
+unset MODELSCOPE_API_TOKEN MODELSCOPE_TOKEN MODELSCOPE_AI_TOKEN 2>/dev/null || true
 
 # 2. Build/resume the two canonical v2 modality codecs locally.
 # The tokenizer job reads only its dedicated Sham Pro directory; no old ~/sham or ~/sham_factory paths.

@@ -40,35 +40,62 @@ PY
 mkdir -p "$BASE_DIR" "$MODEL_DIR"
 chmod 700 "$BASE_DIR" "$MODEL_DIR"
 
-# Persistent model cache: download exact upstream public files, pinned to one immutable Hub revision.
-if ! python3 -c 'import gradio, huggingface_hub' >/dev/null 2>&1; then
-  python3 -m pip install --disable-pip-version-check --no-warn-script-location "gradio==6.29.1" "huggingface_hub>=0.34,<2"
+# Persistent model cache: retrieve the byte-pinned public Nova body and matching vision adapter from ModelScope CN.
+# The repository is public; no ModelScope credential is required for Nova.
+if ! python3 -c 'import modelscope_hub' >/dev/null 2>&1; then
+  python3 -m pip install --disable-pip-version-check --no-warn-script-location "modelscope-hub==0.7.2"
 fi
 
-python3 - "$MODEL_DIR" "$MODEL_ID" "$MODEL_REVISION" "$MODEL_FILE" "$MMPROJ_FILE" <<'PY'
-import os, sys
+python3 - "$MODEL_DIR" "$MODEL_FILE" "$MMPROJ_FILE" <<'PY'
+import hashlib, os, sys
 from pathlib import Path
-from huggingface_hub import hf_hub_download
+from modelscope_hub import HubApi
 
-directory, repo, revision, model_file, mmproj_file = sys.argv[1:]
+directory, model_file, mmproj_file = sys.argv[1:]
 target = Path(directory)
 target.mkdir(parents=True, exist_ok=True)
+repo = "42ailab/Qwen3.5-9B-GGUF"
+expected = {
+    model_file: ("03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", 5_000_000_000),
+    mmproj_file: ("f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f", 800_000_000),
+}
+token = (os.environ.get("MODELSCOPE_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip() or None
+api = HubApi(endpoint="https://modelscope.cn", token=token, download_total_timeout=0,
+             user_agent={"app": "Ttbik-Nova-Lightning", "purpose": "pinned public model staging"})
+download_root = target / ".modelscope-downloads"
+download_root.mkdir(mode=0o700, exist_ok=True)
 
-for filename, minimum in ((model_file, 5_000_000_000), (mmproj_file, 800_000_000)):
-    path = target / filename
-    if path.is_file() and path.stat().st_size >= minimum:
-        print(f"[nova-lightning] cached {filename}: {path.stat().st_size} bytes", flush=True)
+def digest(path):
+    h = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(8 * 1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+for filename, (wanted_sha, minimum_bytes) in expected.items():
+    destination = target / filename
+    if destination.is_file():
+        actual = digest(destination)
+        if actual != wanted_sha:
+            raise SystemExit(f"existing Nova asset {filename} fails the pinned ModelScope SHA-256; refusing to overwrite it")
+        print(f"[nova-lightning] verified cached {filename}: {destination.stat().st_size} bytes", flush=True)
         continue
-    print(f"[nova-lightning] fetching {filename} from pinned public revision {revision[:12]}", flush=True)
-    downloaded = Path(hf_hub_download(
-        repo_id=repo,
-        filename=filename,
-        revision=revision,
-        local_dir=str(target),
+    remote = Path(api.download_file(
+        repo_id=repo, repo_type="model", file_path=filename,
+        local_dir=str(download_root), expected_sha256=wanted_sha,
     ))
-    if not downloaded.is_file() or downloaded.stat().st_size < minimum:
-        raise RuntimeError(f"incomplete model asset: {filename}")
-    print(f"[nova-lightning] ready {filename}: {downloaded.stat().st_size} bytes", flush=True)
+    if not remote.is_file():
+        candidates = list(download_root.rglob(filename))
+        if len(candidates) != 1:
+            raise RuntimeError(f"ModelScope download did not produce exactly one {filename}")
+        remote = candidates[0]
+    actual = digest(remote)
+    if actual != wanted_sha:
+        raise RuntimeError(f"ModelScope returned an invalid SHA-256 for {filename}")
+    if remote.stat().st_size < minimum_bytes:
+        raise RuntimeError(f"ModelScope returned an incomplete {filename}: {remote.stat().st_size} bytes")
+    os.replace(remote, destination)
+    print(f"[nova-lightning] verified ModelScope CN {filename}: {destination.stat().st_size} bytes sha256={actual}", flush=True)
 PY
 
 # The local paths prevent both model and vision loading from importing/calling ModelScope.
