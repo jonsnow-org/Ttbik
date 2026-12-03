@@ -1,6 +1,16 @@
 name: Nova — isolated Lightning CPU recovery
 
 on:
+  push:
+    branches:
+      - recovery/lightning-cpu-nova
+    paths:
+      - "ai-system/lightning/nova_deploy.py"
+      - "ai-system/lightning/test_nova_studio_isolation.py"
+      - "hosting/lightning-nova/**"
+      - "ai-system/modelscope-coder/app.py"
+      - "ai-system/modelscope-coder/nova-chat-template.jinja"
+      - ".github/workflows/lightning-nova-cpu.yml"
   pull_request:
     branches:
       - claude/free-services-marketplace-h6rwk2
@@ -23,7 +33,7 @@ concurrency:
 
 jobs:
   isolation-tests:
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name != 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
