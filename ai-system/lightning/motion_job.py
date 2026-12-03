@@ -181,8 +181,17 @@ def selftest() -> int:
     return 0
 
 
+def kaggle_credentials_available() -> bool:
+    if os.environ.get("KAGGLE_API_TOKEN") or (os.environ.get("KAGGLE_USERNAME") and os.environ.get("KAGGLE_KEY")):
+        return True
+    return (Path.home() / ".kaggle" / "kaggle.json").is_file()
+
+
 if __name__ == "__main__":
-    if "--selftest" in sys.argv or not (os.environ.get("KAGGLE_USERNAME") or os.environ.get("KAGGLE_API_TOKEN")):
+    if "--selftest" in sys.argv:
+        sys.exit(selftest())
+    if not kaggle_credentials_available():
+        print("Kaggle credentials are not configured; running only the local motion-job self-test. Configure ~/.kaggle/kaggle.json or KAGGLE_API_TOKEN for real-data resume and staging.", flush=True)
         sys.exit(selftest())
     code = main()
     sys.stdout.flush()
