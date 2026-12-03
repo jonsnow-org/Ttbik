@@ -160,10 +160,16 @@ def main() -> int:
     # pair from Lightning Global Settings -> Keys. The browser/CLI session token
     # is not a substitute for this pair in a clean CI runner.
     os.environ.pop("LIGHTNING_AUTH_TOKEN", None)
-    if not api_key or not user_id:
-        say("Lightning credentials are incomplete: configure LIGHTNING_API_KEY and LIGHTNING_USER_ID from Programmatic Login.")
+    if not api_key:
+        say("LIGHTNING_API_KEY is missing. Configure a current Lightning service-account key in GitHub Secrets.")
         return 2
-    say("Lightning authentication mode: Programmatic Login API key + user ID")
+    if not api_key.startswith("lit_sa_"):
+        say("LIGHTNING_API_KEY is a legacy or unsupported key. The current Lightning SDK requires a service-account key (lit_sa_ prefix); no Studio operation was attempted.")
+        return 2
+    # A stale bearer token takes precedence over the service-account key in
+    # the current SDK; remove it so authentication uses the verified key only.
+    os.environ.pop("LIGHTNING_AUTH_TOKEN", None)
+    say("Lightning authentication mode: current service-account key")
 
     try:
         from lightning_sdk import Machine, Studio
