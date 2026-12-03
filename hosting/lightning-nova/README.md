@@ -29,7 +29,7 @@ The Studio host has no ModelScope account dependency. The public model download 
 
 ## Run and recovery
 
-`ai-system/lightning/nova_deploy.py` starts the existing Studio on CPU when stopped, disables inactivity auto-sleep, exposes port 7860 and starts or checks the server. It refuses to overwrite an active training/media process or terminate another service.
+`ai-system/lightning/nova_deploy.py` resolves the existing Studio, requires it to be on CPU, and leaves Lightning's default auto-sleep policy unchanged to preserve the free tier. When the Studio is awake it exposes port 7860 and starts or checks Nova. It refuses to overwrite an active training/media process or terminate another service. The free tier may sleep after inactivity, so the endpoint is not guaranteed to remain continuously available.
 
 Lightning's free CPU Studio restarts every four hours. The scheduled GitHub Actions keep-alive (15-minute interval) must be merged to the repository's default branch to re-start the host after that reset. The model files remain in the Studio home, which Lightning documents as persistent across sleep/restarts; we do not upload the weights to the separately billed shared Teamspace Drive. The scheduled workflow can be enabled after the first live test; scheduled GitHub workflows run from the default branch, so its checkout explicitly points to `recovery/lightning-cpu-nova`.
 
