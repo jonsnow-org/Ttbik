@@ -123,8 +123,9 @@ jobs:
           for script in hosting/lightning-nova/deploy_inside_studio.sh hosting/lightning-nova/start_nova.sh hosting/sham-pro-lightning/prepare_assets.sh hosting/sham-pro-lightning/train_tldm_local.sh hosting/sham-pro-lightning/train_motion_rows_local.sh hosting/sham-pro-lightning/deploy_inside_studio.sh hosting/sham-pro-lightning/publish_full_pro.sh; do
             bash -n "$script"
           done
-          python -m py_compile hosting/lightning-nova/process_guard.py hosting/lightning-nova/status_probe.py ai-system/lightning/verify_studio_target.py
+          python -m py_compile hosting/lightning-nova/process_guard.py hosting/lightning-nova/status_probe.py ai-system/lightning/verify_studio_target.py ai-system/modelscope-coder/app.py
           python ai-system/lightning/test_studio_target.py
+          python ai-system/lightning/test_nova_no_modelscope_fallback.py
           python hosting/sham-pro-lightning/test_publish_pipeline.py
       - name: Run project source regression tests
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tests/*.test.mjs
