@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import os
 import shlex
+import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 REPO = "jonsnow-org/Ttbik"
 BRANCH = "claude/free-services-marketplace-h6rwk2"
@@ -71,7 +74,7 @@ def remote_setup(studio: Any, remote_repo: str, sha: str) -> str:
     quoted_sha = shlex.quote(sha)
     command = f"""set -Eeuo pipefail
 BASE="$HOME/sham-pro-lightning"
-REPO={quoted_repo}
+REPO="$HOME/sham-pro-lightning/{remote_repo}"
 SHA={quoted_sha}
 mkdir -p "$BASE" "$HOME/.cache"
 chmod 700 "$BASE" "$HOME/.cache"
@@ -182,10 +185,6 @@ def main() -> int:
         return 2
 
     try:
-        from ai_system_placeholder import unused  # noqa: F401
-    except Exception:
-        pass
-    try:
         from lightning_access import patch_whoami
         patch_whoami()
         from lightning_sdk import Machine, Studio, Teamspace
@@ -199,15 +198,26 @@ def main() -> int:
         if "cpu" not in machine.lower():
             raise RuntimeError(f"Studio is not on CPU ({machine}); refusing any machine switch or paid tier.")
         say(f"ACTIVE_MACHINE={machine}")
-        remote_repo = f"$HOME/sham-pro-lightning/runtime-{sha[:12]}"
-        output = remote_setup(studio, remote_repo, sha)
-        say(output[-2400:])
-
+        remote_repo = f"runtime-{sha[:12]}"
         remote_token = ".cache/sham-pro-modelscope-token"
         remote_launcher = f".cache/run-sham-pro-{sha[:12]}.sh"
-        studio.run("mkdir -p ~/.cache && chmod 700 ~/.cache")
-        upload_secret(studio, ms_token, remote_token)
-        write_launcher(studio, remote_launcher, sha)
+        existing_state = str(studio.run("""set -e
+BASE="$HOME/sham-pro-lightning"
+if [[ -s "$BASE/provision.exit" && "$(cat "$BASE/provision.exit")" == "0" && -s "$BASE/endpoint.url" && -s "$BASE/sham-pro.token" ]]; then echo READY
+elif [[ -s "$BASE/provision.pid" ]] && kill -0 "$(cat "$BASE/provision.pid")" 2>/dev/null; then echo RUNNING
+else echo NEED
+fi""")).strip().splitlines()[-1]
+        if existing_state == "READY":
+            say("A completed Sham Pro deployment already exists; leaving its code, process and credentials untouched.")
+            exit_code = 0
+        else:
+            exit_code = None
+        if existing_state == "NEED":
+            output = remote_setup(studio, remote_repo, sha)
+            say(output[-2400:])
+            studio.run("mkdir -p ~/.cache && chmod 700 ~/.cache")
+            upload_secret(studio, ms_token, remote_token)
+            write_launcher(studio, remote_launcher, sha)
 
         launch = f"""set -Eeuo pipefail
 BASE="$HOME/sham-pro-lightning"
@@ -229,11 +239,13 @@ echo "$PID" >"$BASE/provision.pid"
 chmod 600 "$BASE/provision.pid"
 echo "PROVISION_LAUNCHED PID=$PID"
 """
-        launch_out = str(studio.run(launch)).strip()
-        say(launch_out)
+        if existing_state == "NEED":
+            launch_out = str(studio.run(launch)).strip()
+            say(launch_out)
+        elif existing_state == "RUNNING":
+            say("The existing Sham Pro provisioning process is already running; no files or credentials were replaced.")
         deadline = time.time() + int(os.environ.get("SHAM_PRO_WAIT_SECONDS", "2400"))
-        exit_code = None
-        while time.time() < deadline:
+        while exit_code is None and time.time() < deadline:
             state = str(studio.run("""set -e
 BASE="$HOME/sham-pro-lightning"
 if [[ -s "$BASE/provision.exit" ]]; then echo "EXIT=$(cat "$BASE/provision.exit")"; 
