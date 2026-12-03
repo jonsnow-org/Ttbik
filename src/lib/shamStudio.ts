@@ -22,7 +22,7 @@ export const DEFAULT_V2_CN_URL = "https://studio-novaai2026-sham-v2-server.api-i
 
 /** Provider-specific credentials: Lightning has its own Sham Pro bearer token; ModelScope CN/AI keep their existing isolated tokens. */
 export function shamStudioToken(base: string): string {
-  if (/\\.(?:lightning\\.ai|litng\\.ai)(\\/|$)/i.test(base)) {
+  if (base.includes(".lightning.ai") || base.includes(".litng.ai")) {
     return (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
   }
   if (/\.modelscope\.ai(\/|$)/i.test(base)) {
