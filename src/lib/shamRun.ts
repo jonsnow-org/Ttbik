@@ -217,7 +217,7 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
       try {
         stage = "check model availability";
         await ev(runId, "info", `تهيئة ${variant === "v2" ? "شام برو" : "شام"} المستقل...`);
-        if (!shamStudioEnabled()) throw new Error("Sham Studio is not configured (MODELSCOPE_API_TOKEN is missing).");
+        if (!shamStudioEnabled()) throw new Error("The selected Sham Lightning Studio endpoint or its dedicated bearer token is not configured.");
         stage = "load tools and account";
         const ctx = await shamToolCtx(chatId, botId);
         ctx.sendFile = (name, bytes, caption) => s.sendFile(name, bytes, caption);
