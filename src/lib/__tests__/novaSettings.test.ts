@@ -34,7 +34,7 @@ describe("Nova Lightning host isolation", () => {
   it("adds the dedicated Nova CPU pool without shifting existing Nova 2 job indexes", () => {
     const keys = ["NOVA2_STUDIO_URLS", "NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS"];
     const saved = keys.map((k) => process.env[k]);
-    const nova2 = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
+    const nova2 = "https://nova2-chat.lightning.ai";
     const nova = "https://80-dep-nova.cloudspaces.litng.ai";
     try {
       process.env.NOVA2_STUDIO_URLS = nova2;
@@ -69,7 +69,7 @@ describe("Nova Lightning host isolation", () => {
 
       expect(withEngineModel("coder", () => tokenFor(novaUrl))).toBe("nova-only");
       expect(withEngineModel("nova2", () => tokenFor(nova2Url))).toBe("nova2-only");
-      expect(withEngineModel("coder", () => tokenFor("https://studio.example.modelscope.ai"))).toBe("legacy-international");
+      expect(withEngineModel("coder", () => tokenFor("https://studio.example.modelscope.ai"))).toBe(""); // ModelScope tokens are never inference fallbacks
     } finally {
       keys.forEach((k, i) => saved[i] === undefined ? delete process.env[k] : process.env[k] = saved[i]!);
     }
