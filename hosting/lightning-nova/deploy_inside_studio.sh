@@ -52,7 +52,7 @@ if u.free < 8 * 1024**3:
     raise SystemExit("At least 8 GiB free is required for the pinned Nova model and vision file.")
 PY
 
-# This bootstrap uses only the pinned public Hugging Face assets; the app's ModelScope downloader is bypassed.
+# This bootstrap uses only the byte-pinned public ModelScope CN assets; the app's ModelScope downloader is bypassed.
 bash "$ROOT/hosting/lightning-nova/start_nova.sh"
 
 log "Waiting for the Nova model and vision adapter to report READY..."
