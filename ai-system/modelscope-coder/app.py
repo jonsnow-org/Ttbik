@@ -166,10 +166,15 @@ def _llama_dir() -> Path:
 
 # ---------------------------------------------------------------- model
 def _download_model() -> Path:
-    local = os.environ.get("CODER_MODEL_PATH", "")
-    if local and Path(local).is_file():          # a GGUF already on disk (tests, or the combined variant)
+    local = os.environ.get("CODER_MODEL_PATH", "").strip()
+    if local and Path(local).is_file():          # Lightning Nova always loads its pinned local HF GGUF.
         STATE.update(model=Path(local).name, model_repo="local")
         return Path(local)
+    if os.environ.get("NOVA_LIGHTNING_REQUIRE_AUTH", "").strip() == "1":
+        raise RuntimeError(
+            "Nova Lightning requires CODER_MODEL_PATH to point to its pinned local Qwen3.5-9B GGUF; "
+            "refusing any ModelScope download or legacy model fallback."
+        )
     from modelscope import snapshot_download
     tok = os.environ.get("MODELSCOPE_API_TOKEN") or ""
     if tok:
@@ -294,6 +299,11 @@ def _download_mmproj() -> str:
             _log("vision file from configured local path", p.name)
             return str(p)
         raise RuntimeError(f"CODER_MMPROJ_PATH does not point to a valid mmproj file: {p}")
+    if os.environ.get("NOVA_LIGHTNING_REQUIRE_AUTH", "").strip() == "1":
+        raise RuntimeError(
+            "Nova Lightning requires CODER_MMPROJ_PATH to point to its matching local Qwen3.5 vision projector; "
+            "refusing a ModelScope vision fallback."
+        )
     have = next(iter((HERE / "_models").rglob(MMPROJ_FILE)), None) if (HERE / "_models").is_dir() else None
     if have and have.stat().st_size > 100_000_000:
         return str(have)
