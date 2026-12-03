@@ -5,13 +5,12 @@ import { vetMedia } from "@/lib/mediaQuality";
 import { secretCached } from "@/lib/hostedSecrets";
 export type MediaReply = { type: string; b64?: string; text?: string; reason?: string };
 
-/** Nova's own media Studio. The env var overrides it ("off" switches media off); without it the known Studio is used, so a runtime that lacks the variable (2026-10-28 15:33: Nova said
- *  "the media Studio is not connected in this session" to the owner) still works. Tests have no default (they never reach the network by accident). */
-export const DEFAULT_NOVA_MEDIA_URL = "https://studio-novaai2026-nova-media-server.api-inference.modelscope.net";
+/** Nova media is enabled only after a dedicated Lightning endpoint is provisioned. No ModelScope URL is used as an implicit default. */
+export const DEFAULT_NOVA_MEDIA_URL = "";
 export function novaMediaUrl(): string {
   const v = (process.env.NOVA_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
-  if (/^(off|none|0)$/i.test(v)) return "";
-  return v || (process.env.NODE_ENV === "test" ? "" : DEFAULT_NOVA_MEDIA_URL);
+  if (!v || /^(off|none|0)$/i.test(v) || /\.modelscope\.(net|ai)(\/|$)/i.test(v)) return "";
+  return v;
 }
 export const novaMediaEnabled = (): boolean => Boolean(novaMediaUrl());
 
@@ -123,12 +122,15 @@ export const MEDIA_ERR = {
 type CallOut = { reply: MediaReply | null } | { error: MediaReply; status?: number };
 
 /** The auth headers of the media Studio (shared by the one-shot call and the background clip job). */
-function mediaToken(base: string): string {
+export function novaMediaToken(base: string): string {
+  const endpoint = base.replace(/\/+$/, "");
   const n2 = (process.env.NOVA2_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
-  if (n2 && n2 === base.replace(/\/+$/, "")) {
-    return (process.env.NOVA2_MEDIA_STUDIO_TOKEN || secretCached("AI_NOVA2_MEDIA_TOKEN") || secretCached("AI_NOVA2_TOKEN") || "").trim();
+  if (n2 && n2 === endpoint) {
+    return (process.env.NOVA2_MEDIA_LIGHTNING_TOKEN || secretCached("AI_NOVA2_MEDIA_LIGHTNING_TOKEN") || "").trim();
   }
-  return (process.env.OPEN_CODER_STUDIO_TOKEN || process.env.MODELSCOPE_API_TOKEN || "").trim();
+  const nova = (process.env.NOVA_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
+  if (nova && nova !== endpoint) return "";
+  return (process.env.NOVA_MEDIA_LIGHTNING_TOKEN || secretCached("AI_NOVA_MEDIA_LIGHTNING_TOKEN") || "").trim();
 }
 function mediaHeaders(base: string): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -144,7 +146,7 @@ export function novaMediaConfigured(base?: string, model?: string): boolean {
   const isNova2Endpoint = Boolean(nova2Endpoint && endpoint === nova2Endpoint);
   // Never let an endpoint configured for Nova 2 borrow credentials or be advertised as Nova's own route (or vice versa).
   if ((model === "nova2") !== isNova2Endpoint) return false;
-  return /^https:\/\//i.test(endpoint) && Boolean(mediaToken(endpoint));
+  return /^https:\/\//i.test(endpoint) && !/\.modelscope\.(net|ai)(\/|$)/i.test(endpoint) && Boolean(novaMediaToken(endpoint));
 }
 
 /** Starts one clip as the Studio's OWN background job (video_start) and returns its id, so the caller can poll it across short
