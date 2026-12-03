@@ -1,5 +1,5 @@
 import { allStudioStatus } from "@/lib/openCoderStudio";
-import { shamBases, shamVariant } from "@/lib/shamStudio";
+import { shamBasesAsync, shamStudioTokenAsync, shamVariant } from "@/lib/shamStudio";
 
 // One light, cached status per model for the dot in the model picker: ok (green) = working with room, busy (yellow) = working but under heavy load or still starting,
 // down (red) = not answering. It only reads status: no model is ever called to generate anything.
@@ -16,17 +16,19 @@ export function classifyStudios(statuses: (Record<string, unknown> | null)[]): H
   return free.length ? "ok" : "busy";
 }
 
-async function reachable(base: string): Promise<boolean> {
+async function reachable(base: string, token: string): Promise<boolean> {
   try {
-    const token = (process.env.MODELSCOPE_API_TOKEN || process.env.OPEN_CODER_STUDIO_TOKEN || "").trim();
     const res = await fetch(base + "/gradio_api/info", { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(6000) });
     return res.ok;
   } catch { return false; }
 }
 
 async function shamHealth(variant: "v1" | "v2"): Promise<Health> {
-  const bases = shamVariant.run(variant, () => shamBases());
-  const answers = await Promise.all(bases.map(reachable));
+  const bases = await shamVariant.run(variant, () => shamBasesAsync());
+  const answers = await Promise.all(bases.map(async (base) => {
+    const token = await shamVariant.run(variant, () => shamStudioTokenAsync(base));
+    return reachable(base, token);
+  }));
   return answers.some(Boolean) ? "ok" : "down";
 }
 
