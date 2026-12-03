@@ -10,7 +10,7 @@
 // Overflow is optional and must be an explicitly provisioned Lightning Studio for Sham Pro.
 export const DEFAULT_V2_OVERFLOW_URL = "";
 
-import { secretCached } from "@/lib/hostedSecrets";
+import { getSecret, secretCached } from "@/lib/hostedSecrets";
 
 type Health = { inflight: number; ewmaMs: number; failUntil: number };
 const health = new Map<string, Health>();
@@ -63,7 +63,7 @@ export async function refreshOverflow(base = overflowConfigured() || "", fetchIm
   }
   base = normalized;
   verdict = { ...verdict, at: Date.now(), base };                           // one refresh at a time per interval
-  const token = (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
+  const token = (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || await getSecret("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
   if (!token) { verdict = { ok: false, at: Date.now(), base, why: "no Sham Pro Lightning token" }; return false; }
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   try {
