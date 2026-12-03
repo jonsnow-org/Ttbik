@@ -3,7 +3,7 @@
 // Owner-only (the caller checks). The probes are the Studios' own `status` call, a few seconds each, all in parallel.
 import type { Db } from "@/lib/coderAuth";
 import { novaMediaUrl, novaMediaToken } from "@/lib/novaMedia";
-import { DEFAULT_URL, shamStudioToken, shamV2DefaultUrl } from "@/lib/shamStudio";
+import { shamEndpointFor, shamTokenFor } from "@/lib/shamStudio";
 import { overflowConfigured, overflowVerdict } from "@/lib/shamPool";
 import { SHAM_ENGINE_OPTIONS, shamEngine, type ShamEngine, type ShamModelId } from "@/lib/shamMediaEngine";
 import { photoWeightStatus } from "@/lib/photoWeightMedia";
@@ -69,7 +69,6 @@ export async function probeStudio(base: string, token: string, f: typeof fetch =
   }
 }
 
-const clean = (u: string | undefined, d: string) => (u || d).split(",")[0].trim().replace(/\/+$/, "");
 const ROLE = {
   nova: { ar: "استوديو وسائط نوفا (صورة وصوت وفيديو)", en: "Nova media Studio (image, speech, video)" },
   v2chat: { ar: "استوديو شام v2 (محادثة + صورة + صوت)", en: "Sham v2 Studio (chat + image + speech)" },
@@ -80,10 +79,13 @@ const ROLE = {
 export async function mediaEngineStatus(db?: Db, f: typeof fetch = fetch): Promise<{ models: ModelMedia[]; photoWeights: Awaited<ReturnType<typeof photoWeightStatus>>; checkedAt: string }> {
   const novaToken = novaUrl ? novaMediaToken(novaUrl) : "";
   const novaUrl = novaMediaUrl();
-  const v2 = clean(process.env.SHAM_V2_URL, shamV2DefaultUrl()), v1 = clean(process.env.SHAM_MODELSCOPE_URL, DEFAULT_URL);
+  const v2 = shamEndpointFor("v2"), v1 = shamEndpointFor("v1");
   const over = overflowConfigured();
   const [pNova, pV2, pV1, photoWeights] = await Promise.all([
-    probeStudio(novaUrl, novaToken, f, 7000, true), probeStudio(v2, shamStudioToken(v2), f), probeStudio(v1, shamStudioToken(v1), f), photoWeightStatus(f),
+    probeStudio(novaUrl, novaToken, f, 7000, true),
+    probeStudio(v2, v2 ? shamTokenFor("v2", v2) : "", f),
+    probeStudio(v1, v1 ? shamTokenFor("v1", v1) : "", f),
+    photoWeightStatus(f),
   ]);
   const S = (id: string, role: { ar: string; en: string }, p: Pick<StudioProbe, "ok" | "phase" | "detail" | "media">): StudioProbe => ({ id, role, ...p });
   const ov = overflowVerdict();
