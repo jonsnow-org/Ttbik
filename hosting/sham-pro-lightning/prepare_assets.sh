@@ -49,8 +49,8 @@ PY
 # The primary Sham v2 donor checkpoint is distinct from the old Sham 1 archive.
 fetch_file "jonsnowjonsnow/sham-v2-checkpoint" "final_merged.pt"
 fetch_file "jonsnowjonsnow/sham-v2-checkpoint" "sham_small_tokenizer.json"
-fetch_file "jonsnowjonsnow/sham-v2-checkpoint" "image_tokenizer.pt"
-fetch_file "jonsnowjonsnow/sham-v2-checkpoint" "audio_tokenizer.pt"
+fetch_file "jonsnowjonsnow/sham-image-tokenizer-v2-checkpoint" "image_tokenizer.pt"
+fetch_file "jonsnowjonsnow/sham-audio-tokenizer-v2-checkpoint" "audio_tokenizer.pt"
 
 python - "$ASSETS" <<'PY'
 from pathlib import Path
