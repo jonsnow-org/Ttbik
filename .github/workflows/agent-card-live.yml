@@ -30,16 +30,11 @@ jobs:
           NOVA_LIGHTNING_TOKEN: ${{ secrets.NOVA_LIGHTNING_TOKEN }}
           SHAM_V2_URL: ${{ vars.SHAM_V2_URL }}
           SHAM_V2_LIGHTNING_TOKEN: ${{ secrets.SHAM_V2_LIGHTNING_TOKEN }}
-          # Nova 2 is a separate model and keeps its own route.
-          NOVA2_STUDIO_URLS: ${{ vars.NOVA2_STUDIO_URLS }}
-          NOVA2_STUDIO_TOKEN: ${{ secrets.NOVA2_STUDIO_TOKEN }}
         run: |
           set -euo pipefail
-          for key in NOVA_STUDIO_URLS NOVA_LIGHTNING_TOKEN SHAM_V2_URL SHAM_V2_LIGHTNING_TOKEN; do
-            if [[ -z "${!key:-}" ]]; then
-              echo "::error::$key is required; live verification must not fall back to a retired ModelScope Studio."
-              exit 2
-            fi
-          done
+          : "${NOVA_STUDIO_URLS:?NOVA_STUDIO_URLS is required; no legacy ModelScope fallback is permitted.}"
+          : "${NOVA_LIGHTNING_TOKEN:?NOVA_LIGHTNING_TOKEN is required; no legacy token fallback is permitted.}"
+          : "${SHAM_V2_URL:?SHAM_V2_URL is required; no Sham 1 or ModelScope fallback is permitted.}"
+          : "${SHAM_V2_LIGHTNING_TOKEN:?SHAM_V2_LIGHTNING_TOKEN is required; no legacy token fallback is permitted.}"
           cd athar
           npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/agentCard.live.ts' 2>&1 | grep -v "^\\s*at " | cut -c1-600 | tail -400
