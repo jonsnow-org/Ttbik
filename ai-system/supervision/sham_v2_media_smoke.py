@@ -1,4 +1,4 @@
-"""Live smoke tests for the Sham v2 ModelScope Studio.
+"""Live smoke tests for the dedicated Sham Pro Lightning Studio.
 
 Sham v2 has exactly one generator, its OWN token generator (owner 2026-11-11: no donor weights, no outside model anywhere). Each medium is requested from it and run through the same
 content gate the Studio applies (not black / constant / noise, not silent, not a frozen video). A medium that fails the gate FAILS the run: that is the honest state of the generator,
@@ -14,8 +14,8 @@ import time
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-BASE = (os.environ.get("SHAM_V2_URL") or "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net").rstrip("/")
-TOKEN = (os.environ.get("MODELSCOPE_TOKEN") or "").strip()
+BASE = (os.environ.get("SHAM_V2_URL") or os.environ.get("AI_SHAM_V2_LIGHTNING_URL") or "").strip().rstrip("/")
+TOKEN = (os.environ.get("SHAM_V2_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V2_LIGHTNING_TOKEN") or "").strip()
 
 # the same content gate the Studio applies (ai-system/colab/sham_small/media_quality.py): a size check alone passes a black 512x512 PNG
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "colab", "sham_small"))
@@ -129,8 +129,12 @@ def media(kind: str, backend: str = "internal"):
 
 
 def main() -> int:
+    import re
+    if not BASE or not re.fullmatch(r"https://[a-z0-9.-]+\.(?:lightning\.ai|litng\.ai)(?::[0-9]+)?", BASE, re.I):
+        print("FAIL: SHAM_V2_URL must be a dedicated Lightning Studio URL", file=sys.stderr)
+        return 2
     if not TOKEN:
-        print("FAIL: MODELSCOPE_TOKEN missing")
+        print("FAIL: SHAM_V2_LIGHTNING_TOKEN missing; refusing ModelScope fallback", file=sys.stderr)
         return 2
     print(f"Studio: {BASE}")
     last: dict = {}
