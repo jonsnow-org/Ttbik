@@ -116,7 +116,7 @@ def upload_secret(studio: Any, value: str, remote_path: str) -> None:
     local = temp_file(value, "sham-pro-modelscope-")
     try:
         studio.upload_file(local, remote_path=remote_path, progress_bar=False)
-        studio.run(f"chmod 600 {shlex.quote(remote_path)}")
+        studio.run(f"chmod 600 \"$HOME/{remote_path}\"")
     finally:
         try:
             os.unlink(local)
@@ -156,7 +156,7 @@ exit "$RC"
     local = temp_file(launcher, "sham-pro-launcher-")
     try:
         studio.upload_file(local, remote_path=remote_path, progress_bar=False)
-        studio.run(f"chmod 700 {shlex.quote(remote_path)}")
+        studio.run(f"chmod 700 \"$HOME/{remote_path}\"")
     finally:
         try:
             os.unlink(local)
@@ -257,7 +257,19 @@ fi""")).strip().splitlines()[-1]
                 except ValueError: exit_code = 99
                 break
             if state == "UNKNOWN":
-                break
+                detail = str(studio.run("""python3 - <<'PY'
+import pathlib, re
+for name in ("launcher.log", "provision.log"):
+    p=pathlib.Path.home()/"sham-pro-lightning"/name
+    if p.exists():
+        s=p.read_text(errors="replace")[-3000:]
+        s=re.sub(r"(?m)(/secret AI_SHAM_V2_LIGHTNING_TOKEN )\\S+", r"\\1[REDACTED]", s)
+        print(name + ":")
+        print(s)
+PY"""))
+                say("SHAM_PRO_LAUNCHER_STOPPED_WITHOUT_EXIT_STATUS")
+                say(detail[-3500:])
+                return 6
             time.sleep(30)
 
         if exit_code == 0:
