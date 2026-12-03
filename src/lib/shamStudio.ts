@@ -15,9 +15,10 @@ import { getSecret, secretCached } from "@/lib/hostedSecrets";
 // The Studio is private: every call carries the account token (never logged). No token -> null.
 // Sham 1 and Sham Pro have independent Lightning endpoints and bearer credentials. ModelScope is not an inference fallback.
 
-export const DEFAULT_URL = "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net";
-export const DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai";
-export const DEFAULT_V2_CN_URL = "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net";
+// Legacy provider defaults are intentionally blank: all inference requires explicit Lightning endpoints.
+export const DEFAULT_URL = "";
+export const DEFAULT_V2_URL = "";
+export const DEFAULT_V2_CN_URL = "";
 
 /** Provider-specific credentials: Sham 1 and Sham Pro never borrow each other's tokens. */
 export function shamStudioToken(base: string): string {
