@@ -9,7 +9,8 @@ export type MediaReply = { type: string; b64?: string; text?: string; reason?: s
 export const DEFAULT_NOVA_MEDIA_URL = "";
 export function novaMediaUrl(): string {
   const v = (process.env.NOVA_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
-  if (!v || /^(off|none|0)$/i.test(v) || /\.modelscope\.(net|ai)(\/|$)/i.test(v)) return "";
+  if (!v || /^(off|none|0)$/i.test(v)) return "";
+  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(v).hostname)) return ""; } catch { return ""; }
   return v;
 }
 export const novaMediaEnabled = (): boolean => Boolean(novaMediaUrl());
@@ -154,7 +155,7 @@ export function novaMediaConfigured(base?: string, model?: string): boolean {
   const isNova2Endpoint = Boolean(nova2Endpoint && endpoint === nova2Endpoint);
   // Never let an endpoint configured for Nova 2 borrow credentials or be advertised as Nova's own route (or vice versa).
   if ((model === "nova2") !== isNova2Endpoint) return false;
-  return /^https:\/\//i.test(endpoint) && !/\.modelscope\.(net|ai)(\/|$)/i.test(endpoint) && Boolean(novaMediaToken(endpoint));
+  return /^https:\/\//i.test(endpoint) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(endpoint).hostname) && Boolean(novaMediaToken(endpoint));
 }
 
 /** Starts one clip as the Studio's OWN background job (video_start) and returns its id, so the caller can poll it across short
