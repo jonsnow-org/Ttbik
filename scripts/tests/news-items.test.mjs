@@ -291,3 +291,29 @@ test("2 December 2026 Gaza winter storm report is bilingual and attributes preli
   assert.match(en.body.join(" "), /1.4 million people/);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+test("3 December post-quantum cryptography coverage preserves the two distinct US assessments in both languages", () => {
+  const slug = "post-quantum-cryptography-ai-discoveries-2026-12-03";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic post-quantum item");
+  assert.ok(en, "missing English post-quantum item");
+  assert.equal(ar.dateIso, "2026-12-03");
+  assert.equal(ar.dateLabel, "3 ديسمبر 2026");
+  assert.equal(en.date, "3 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430")));
+  assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453")));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/business/retail-consumer/")));
+  assert.match(ar.paragraphs.join(" "), /لا يرى.*تهديداً فورياً واسع النطاق/);
+  assert.match(en.body.join(" "), /did not present an immediate and widespread threat/i);
+  assert.match(ar.paragraphs.join(" "), /لا يصح استنتاج أن RSA.*قد كُسر عملياً/);
+  assert.match(en.body.join(" "), /not justified to conclude that RSA.*has been practically broken/i);
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
+
