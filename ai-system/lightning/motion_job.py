@@ -85,6 +85,13 @@ def publish(tok, step: int, stats) -> str | None:
     (out / "motion_tokenizer_progress.json").write_text(json.dumps({
         "step": step, "codebook_usage": stats.final_codebook_usage, "codebook_size": stats.codebook_size,
         "copy_previous_error": stats.copy_previous_error, "trained_error": stats.trained_error, "beats_slideshow": bool(stats.beats_copy)}), encoding="utf-8")
+    local_assets = os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip()
+    if local_assets:
+        target = Path(local_assets).expanduser()
+        target.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(out / "motion_tokenizer.pt", target / "motion_tokenizer.pt")
+        shutil.copy2(out / "motion_tokenizer_progress.json", target / "motion_tokenizer_progress.json")
+        print(f"staged motion tokenizer in Lightning local assets: {target}", flush=True)
     return publish_dataset(out, DATASET, f"motion tokenizer step {step:,}: {stats.trained_error:.4f} vs copy-previous {stats.copy_previous_error:.4f}")
 
 
