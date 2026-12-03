@@ -1,105 +1,106 @@
-// Keeps every model's OWN Studios awake from the always-on self-hosted server (Oracle).
-// 2026-11-11 (measured): the GitHub keep-warm cron is "*/10" but GitHub ran it about every 2 hours, so Studios fell asleep and the next user paid
-// the cold start (Nova image 129 s, Sham v2 image 155 s; 12-14 s when warm). Each model's Studios are pinged separately (no shared Studio):
-// a Running Studio gets a light GET; a sleeping/stopped one is woken with POST /deploy (a plain GET does not wake it). STUDIO_KEEP_AWAKE=0 turns it off.
+// Keeps explicitly provisioned Lightning model services warm on the always-on application host.
+// Each service is probed with its own endpoint and bearer credential. No ModelScope control-plane calls or implicit provider defaults.
 
-const MS = "https://www.modelscope.cn";
+import { getSecret } from "@/lib/hostedSecrets";
+
 export const KEEP_AWAKE_MS = 8 * 60_000;
 
-const ENV_KEYS = [
-  "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS", "NOVA_IMAGE_STUDIO_URL", "NOVA_MEDIA_STUDIO_URL",      // Nova
-  "NOVA2_COMPUTER_STUDIO_URL", "NOVA2_MEDIA_STUDIO_URL",                                                    // Nova 2, own services only
-  "SHAM_V2_URL",                                                                                              // Sham v2 (own chat + internal media)
-];
+const ENDPOINT_KEYS = [
+  "NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS",
+  "NOVA2_STUDIO_URLS", "NOVA_IMAGE_STUDIO_URL", "NOVA_MEDIA_STUDIO_URL",
+  "NOVA2_MEDIA_STUDIO_URL", "NOVA_COMPUTER_STUDIO_URL", "COMPUTER_STUDIO_URL",
+  "NOVA2_COMPUTER_STUDIO_URL", "SHAM_V2_URL", "SHAM_V1_LIGHTNING_URLS",
+] as const;
 
-/** "https://studio-<owner>-<name>.api-inference.modelscope.net" -> { owner, name, url }; other hosts are ignored. */
-export function parseStudioUrl(raw: string): { owner: string; name: string; url: string } | null {
-  const m = /^https:\/\/studio-([a-z0-9]+)-([a-z0-9][a-z0-9_.-]*)\.api-inference\.modelscope\.net\/?$/i.exec(raw.trim());
-  return m ? { owner: m[1], name: m[2], url: raw.trim().replace(/\/$/, "") } : null;
+type LightningService = { owner: string; name: string; url: string };
+
+function parseLightningUrl(raw: string): LightningService | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:" || !/\.lightning\.ai$|\.litng\.ai$/i.test(u.hostname)) return null;
+    const url = u.toString().replace(/\/+$/, "");
+    return { owner: "lightning", name: u.hostname.split(".")[0], url };
+  } catch {
+    return null;
+  }
 }
 
-// the code's own defaults (used when the env names are unset): Nova chat + image + media, Sham v2, and the computer hub
-const DEFAULTS = ["coder-inference-server", "epicrealism-image-test", "nova-media-server", "sham-v2-server",
-  "nova-inference-server"].map((n) => `https://studio-novaai2026-${n}.api-inference.modelscope.net`);
+/** Compatibility parser names now accept only Lightning public service URLs. */
+export function parseStudioUrl(raw: string): LightningService | null {
+  return parseLightningUrl(raw);
+}
+export function parseAiStudioUrl(raw: string): LightningService | null {
+  return parseLightningUrl(raw);
+}
 
-export function studiosToKeepAwake(env: Record<string, string | undefined> = process.env) {
-  const seen = new Map<string, { owner: string; name: string; url: string }>();
-  for (const part of [...DEFAULTS, ...ENV_KEYS.flatMap((k) => (env[k] || "").split(","))]) {
-    const s = part.trim() ? parseStudioUrl(part) : null;
-    if (s) seen.set(`${s.owner}/${s.name}`, s);
+export function studiosToKeepAwake(env: Record<string, string | undefined> = process.env): LightningService[] {
+  const seen = new Map<string, LightningService>();
+  for (const key of ENDPOINT_KEYS) {
+    for (const part of String(env[key] || "").split(",")) {
+      const service = parseLightningUrl(part);
+      if (service) seen.set(service.url, service);
+    }
   }
   return [...seen.values()];
 }
 
+function same(env: Record<string, string | undefined>, url: string, key: string): boolean {
+  return String(env[key] || "").split(",").some((x) => x.trim().replace(/\/+$/, "") === url);
+}
+async function credential(env: Record<string, string | undefined>, url: string): Promise<string> {
+  const choose = async (envKey: string, secretKey: string, fallback?: string) =>
+    String(env[envKey] || (fallback ? env[fallback] : "") || await getSecret(secretKey) || "").trim();
+
+  if (same(env, url, "NOVA2_MEDIA_STUDIO_URL")) return choose("NOVA2_MEDIA_LIGHTNING_TOKEN", "AI_NOVA2_MEDIA_LIGHTNING_TOKEN");
+  if (same(env, url, "NOVA_MEDIA_STUDIO_URL")) return choose("NOVA_MEDIA_LIGHTNING_TOKEN", "AI_NOVA_MEDIA_LIGHTNING_TOKEN");
+  if (same(env, url, "NOVA_IMAGE_STUDIO_URL")) return choose("NOVA_IMAGE_LIGHTNING_TOKEN", "AI_NOVA_IMAGE_LIGHTNING_TOKEN");
+  if (same(env, url, "NOVA2_COMPUTER_STUDIO_URL")) return choose("NOVA2_COMPUTER_LIGHTNING_TOKEN", "AI_NOVA2_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN");
+  if (same(env, url, "NOVA_COMPUTER_STUDIO_URL") || same(env, url, "COMPUTER_STUDIO_URL")) return choose("NOVA_COMPUTER_LIGHTNING_TOKEN", "AI_NOVA_LIGHTNING_TOKEN", "NOVA_LIGHTNING_TOKEN");
+  if (same(env, url, "NOVA2_STUDIO_URLS")) return choose("NOVA2_LIGHTNING_TOKEN", "AI_NOVA2_LIGHTNING_TOKEN");
+  if (same(env, url, "NOVA_STUDIO_URLS") || same(env, url, "OPEN_CODER_STUDIO_URL") || same(env, url, "OPEN_CODER_STUDIO_URLS")) return choose("NOVA_LIGHTNING_TOKEN", "AI_NOVA_LIGHTNING_TOKEN");
+  if (same(env, url, "SHAM_V2_URL")) return choose("SHAM_V2_LIGHTNING_TOKEN", "AI_SHAM_V2_LIGHTNING_TOKEN");
+  if (same(env, url, "SHAM_V1_LIGHTNING_URLS")) return choose("SHAM_V1_LIGHTNING_TOKEN", "AI_SHAM_V1_LIGHTNING_TOKEN");
+  return "";
+}
+
+async function ping(url: string, token: string, fetchFn: typeof fetch): Promise<string> {
+  if (!token) return "no_token";
+  try {
+    const response = await fetchFn(url + "/", {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(20_000),
+    });
+    return String(response.status);
+  } catch (error) {
+    return `error ${String((error as Error)?.name || error).slice(0, 40)}`;
+  }
+}
+
 export async function keepAwakeOnce(fetchFn: typeof fetch = fetch, env: Record<string, string | undefined> = process.env): Promise<Record<string, string>> {
-  const token = env.MODELSCOPE_API_TOKEN || env.MODELSCOPE_TOKEN || "";
+  if ((env.STUDIO_KEEP_AWAKE || "").trim() === "0") return {};
   const out: Record<string, string> = {};
-  if (!token) return out;
-  const head = { Authorization: `Bearer ${token}` };
-  for (const s of studiosToKeepAwake(env)) {
-    try {
-      const r = await fetchFn(`${MS}/openapi/v1/studios/${s.owner}/${s.name}`, { headers: head, signal: AbortSignal.timeout(15_000) });
-      const d: any = r.ok ? await r.json().catch(() => ({})) : {};
-      const data = d?.data || d?.Data || d || {};
-      const status = String(data?.runtime?.status || data?.status || "");
-      if (/sleep|stop/i.test(status)) {
-        await fetchFn(`${MS}/openapi/v1/studios/${s.owner}/${s.name}/deploy`, { method: "POST", headers: head, signal: AbortSignal.timeout(20_000) });
-        out[s.name] = `woken (${status})`;
-      } else {
-        const g = await fetchFn(`${s.url}/`, { headers: head, signal: AbortSignal.timeout(20_000) });
-        out[s.name] = `${status || "?"} ${g.status}`;
-      }
-    } catch (e) {
-      out[s.name] = `error ${String((e as Error)?.name || e).slice(0, 40)}`;
-    }
+  for (const service of studiosToKeepAwake(env)) {
+    const token = await credential(env, service.url);
+    out[service.name] = await ping(service.url, token, fetchFn);
   }
   return out;
 }
 
-/** "https://studio-<owner>-<name>.api-inference.modelscope.ai" (the international site) -> { owner, name, url }. */
-export function parseAiStudioUrl(raw: string): { owner: string; name: string; url: string } | null {
-  const m = /^https:\/\/studio-([a-z0-9]+)-([a-z0-9][a-z0-9_.-]*)\.api-inference\.modelscope\.ai\/?$/i.exec(raw.trim());
-  return m ? { owner: m[1], name: m[2], url: raw.trim().replace(/\/$/, "") } : null;
-}
-
-/** Nova 2's own Studio lives on the international site (modelscope.ai) with its own token; the GitHub cron that wakes it ran only every ~2 h (2026-11-18), and a Studio that
- *  sleeps comes back with a NEW disk: the 12 GB model downloaded again and nothing held in its cache. Same rule as above: GET when running, POST /deploy only when sleeping. */
+/** Historical function name retained for callers; the listed endpoints must now be Lightning URLs. */
 export async function keepNova2AwakeOnce(urls: string[], token: string, fetchFn: typeof fetch = fetch): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  if (!token) return out;
-  const head = { Authorization: `Bearer ${token}` };
-  for (const s of urls.map(parseAiStudioUrl).filter((x): x is NonNullable<typeof x> => Boolean(x))) {
-    try {
-      const r = await fetchFn(`https://www.modelscope.ai/openapi/v1/studios/${s.owner}/${s.name}`, { headers: head, signal: AbortSignal.timeout(15_000) });
-      const d: any = r.ok ? await r.json().catch(() => ({})) : {};
-      const data = d?.data || d?.Data || d || {};
-      const status = String(data?.runtime?.status || data?.status || "");
-      if (/sleep|stop/i.test(status)) {
-        await fetchFn(`https://www.modelscope.ai/openapi/v1/studios/${s.owner}/${s.name}/deploy`, { method: "POST", headers: head, signal: AbortSignal.timeout(20_000) });
-        out[s.name] = `woken (${status})`;
-      } else {
-        const g = await fetchFn(`${s.url}/`, { headers: head, signal: AbortSignal.timeout(20_000) });
-        out[s.name] = `${status || "?"} ${g.status}`;
-      }
-    } catch (e) {
-      out[s.name] = `error ${String((e as Error)?.name || e).slice(0, 40)}`;
-    }
+  for (const service of urls.map(parseLightningUrl).filter((x): x is LightningService => Boolean(x))) {
+    out[service.name] = await ping(service.url, token, fetchFn);
   }
   return out;
 }
 
-async function nova2Tick(): Promise<void> {
-  const { nova2Urls, tokenForAsync, NOVA2_DEFAULT } = await import("@/lib/openCoderStudio");
-  const urls = [...new Set([...nova2Urls(), process.env.NOVA2_COMPUTER_STUDIO_URL || "", process.env.NOVA2_MEDIA_STUDIO_URL || ""].filter(Boolean))];
-  if (!urls.length) return;
-  await keepNova2AwakeOnce(urls, await tokenForAsync(nova2Urls()[0] || urls[0] || NOVA2_DEFAULT));
-}
-
-/** After the wake-up: every Nova Studio holds the start texts ready (a Studio that holds them answers at once; one that restarted reads them while idle). */
 async function warmTick(): Promise<void> {
   const { warmNovaStarts } = await import("@/lib/coderSections");
-  const r = await warmNovaStarts();
-  const cold = Object.entries(r).flatMap(([k, v]) => Object.entries(v).filter(([, t]) => t === "warming").map(([b]) => `${k}@${b}`));
+  const result = await warmNovaStarts();
+  const cold = Object.entries(result).flatMap(([model, states]) =>
+    Object.entries(states).filter(([, state]) => state === "warming").map(([base]) => `${model}@${base}`),
+  );
   if (cold.length) console.log("[nova-start-warm] warming", cold.join(", ").slice(0, 400));
 }
 
@@ -107,7 +108,7 @@ export function startKeepAwake(): void {
   if ((process.env.STUDIO_KEEP_AWAKE || "").trim() === "0") return;
   const tick = () => {
     void keepAwakeOnce().catch(() => undefined);
-    void nova2Tick().catch(() => undefined).then(() => warmTick()).catch(() => undefined);
+    void warmTick().catch(() => undefined);
   };
   const first = setTimeout(tick, 90_000);
   first.unref?.();
