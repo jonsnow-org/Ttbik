@@ -14,7 +14,7 @@ const wait = (ms = 50) => new Promise((r) => setTimeout(r, ms));
 beforeEach(async () => {
   await resetPg();
   process.env.OPEN_CODER_STUDIO_URL = "https://coder.test"; process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test";
-  process.env.MODELSCOPE_API_TOKEN = "ms"; process.env.CODER_POLL_MS = "5"; process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER); process.env.CODER_TOKEN_KEY = "k";
+  process.env.NOVA_MEDIA_LIGHTNING_TOKEN = "media-lightning-token"; process.env.CODER_POLL_MS = "5"; process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER); process.env.CODER_TOKEN_KEY = "k";
 });
 
 function net(mediaAnswers: object[]) {
