@@ -6,7 +6,7 @@ The task execution chain uses only compute resources that are configured as zero
 
 | Chain | Production order | Failover behavior | Cost rule |
 |---|---|---|---|
-| Model Studio | OPEN_CODER_STUDIO_URL → OPEN_CODER_STUDIO_URLS replicas | A failed Studio is cooled temporarily; a job stays pinned to the Studio that accepted it | Only the project's existing free ModelScope Studio quota |
+| Model Studio | Nova: new Nova-only Lightning CPU Studio via `NOVA_STUDIO_URLS` / `AI_NOVA_LIGHTNING_URLS`; Sham Pro: separate Sham-Pro-only Lightning CPU Studio via `SHAM_V2_URL` / `AI_SHAM_V2_LIGHTNING_URL` | Each model has its own bearer token, job pool and health checks; missing routes fail closed | Existing assigned Lightning CPU Studios only; no paid upgrade and no ModelScope fallback |
 | Linux task sandbox | Oracle capped runner → Light JavaScript runtime | Oracle refuses new tasks when Sham is active, memory is low, or one task box is already running; Light runs supported JS-only tasks | Oracle Always Free allocation; Light uses existing application process |
 | Web search | Brave + Bing + DuckDuckGo → DuckDuckGo-lite, configured SearXNG and Wikipedia API | Failed/blocking engines cool down; backup sources are queried when primary results are inadequate | Public/free endpoints only; optional self-hosted SearXNG |
 
@@ -32,7 +32,7 @@ They use metered compute or time-/credit-limited allowances whose availability i
 
 GitHub Actions standard runners remain available for CI on this public repository. They are build/test workers, not a persistent interactive Linux sandbox and not a per-user desktop. They cannot be described as a live replacement for the Oracle task runner or the graphical desktop.
 
-The graphical computer is provided by each model's own ModelScope Studio, not by a shared paid VM. It must remain capacity-gated and isolated by user and model; the shell/task runners remain separate from the persistent graphical session.
+The model inference endpoints are hosted in separate, newly assigned Lightning CPU Studios. The graphical computer remains a separate computer-only resource; it is not a model endpoint. Shell/task runners remain separate from persistent graphical sessions.
 
 ### Switches
 
@@ -44,7 +44,16 @@ The Mini App Settings → Coder server → Check page reports the allowed backen
 
 ## Model Studio capacity
 
-One Studio runs one generation at a time; capacity grows only when free ModelScope Studio replicas are available on the account. OPEN_CODER_STUDIO_URLS can list replicas in addition to the primary OPEN_CODER_STUDIO_URL. Jobs remain pinned to the same Studio for polling, so a model job is never accidentally queried from a different instance. The free ModelScope account's actual Studio limits remain the capacity ceiling.
+Nova and Sham Pro no longer use the historical ModelScope Studio URLs. Current serving assignments are explicit:
+
+- **Nova:** `NOVA_STUDIO_URLS` or private Athar secret `AI_NOVA_LIGHTNING_URLS`; token `AI_NOVA_LIGHTNING_TOKEN`; dedicated Lightning CPU Studio, port 7860.
+- **Sham Pro / Sham v2:** `SHAM_V2_URL` or private Athar secret `AI_SHAM_V2_LIGHTNING_URL`; token `AI_SHAM_V2_LIGHTNING_TOKEN`; a different Lightning CPU Studio, port 7861.
+- **Nova 2:** separate model, separate endpoint/token. It is not a Nova failover route.
+- **Sham 1:** historical model identity only; it is never a fallback for Sham Pro.
+
+The retired Lightning training spaces `fantastic-bronze-a104f` and `nova-small-training` are excluded from deployments and production routes. The app ignores legacy `OPEN_CODER_STUDIO_URL(S)` outside Jest tests. A missing dedicated URL/token reports the model as unavailable; it does not route to another model or provider.
+
+A Studio runs one generation at a time. Capacity is determined by the actual new Lightning CPU Studios that have been provisioned and passed an authenticated health check; repository CI is not a serving host and does not imply that a model is online.
 
 ## Ready-made MCP servers (2026-10-24)
 Connectors tab → "خوادم MCP جاهزة": one tap adds a remote Streamable-HTTP MCP server (catalog `MCP_PRESETS` in `src/lib/coderConnectors.ts`; the app sends only the preset id, the address comes from the catalog). Verified live on 2026-10-24 through our own client (`tools/list`): DeepWiki, Context7, Microsoft Learn, Cloudflare Docs, Hugging Face, Exa; GitHub MCP answers 401 without a token (token required). A custom server by URL stays under "Advanced". The agent calls them with `mcp_call` after the usual confirmation.
@@ -52,11 +61,23 @@ Connectors tab → "خوادم MCP جاهزة": one tap adds a remote Streamable
 ## ask_user
 The agent can ask the user one question (`ask_user`); the task waits without a time limit and the next chat message (or terminal command) is the answer. `/stop` ends it like any task.
 
-## Capacity: more than one user (2026-10-24)
-One Studio runs ONE generation at a time (2 free vCPU, ~5 tokens/s), so users queue behind each other. Capacity grows by replicas, each a free Studio running the same `app.py`:
-- `ai-system/modelscope-coder/STUDIOS` lists the Studios (one per line). `deploy-modelscope-coder.yml` deploys every one of them on each push of `ai-system/modelscope-coder/**`, so replicas never drift from the primary. `workflow_dispatch` with `studio=<name>` deploys (or creates) a single one.
-- The site sends a new completion to the first idle Studio (shortest queue, then failover) — `openCoderStudio.ts` — once the addresses are in `OPEN_CODER_STUDIO_URLS` (comma list, replicas only; the primary stays in `OPEN_CODER_STUDIO_URL`): `https://studio-novaai2026-coder-inference-server-2.api-inference.modelscope.net`. Then "move settings to Oracle" copies it to Oracle.
-- Add a replica: add its name to STUDIOS, push, then add its address to `OPEN_CODER_STUDIO_URLS`. The free ModelScope account's Studio quota is the limit (the workflow stops with the platform's message if it refuses).
+## Capacity: multiple users and dedicated hosts
+
+Production Nova replicas are declared only through the Nova-specific Lightning pool (`NOVA_STUDIO_URLS` / `AI_NOVA_LIGHTNING_URLS`). Sham Pro has its own independent Lightning route and bearer token. Never place Nova and Sham Pro on the same Studio, and never add a Sham URL to Nova's pool or vice versa.
+
+The previous ModelScope-era `STUDIOS` list and `deploy-modelscope-coder.yml` instructions are historical and are not current deployment instructions. The supported Nova recovery command runs inside the new Nova Studio:
+
+```bash
+bash hosting/lightning-nova/deploy_inside_studio.sh
+```
+
+The supported full Sham Pro pipeline runs inside its separate new Studio:
+
+```bash
+bash hosting/sham-pro-lightning/publish_full_pro.sh
+```
+
+The full Sham Pro deployment must pass all seven local asset/training/provenance stages before starting port 7861. CI passing or creating a PR is not evidence of a live model. The live service URL and token are stored in the private Athar secret registry only after the authenticated service reports ready.
 
 ## Sub-agents: `delegate` (2026-10-24)
 The model can hand up to 3 independent **read-only** investigations to sub-agents (`src/lib/coderAgents.ts`). Each is an ordinary run in its own state slot `a:<parentRunId>:<i>`, on OUR Studio model (whatever model the parent uses), so it gets the same legs, hand-offs, heartbeats and orphan recovery. Rules, all enforced by the runner:
