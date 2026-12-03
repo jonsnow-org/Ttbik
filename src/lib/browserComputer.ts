@@ -28,10 +28,11 @@ export function browserStudioFor(modelId: string | undefined): string | null {
       process.env.NOVA2_MEDIA_STUDIO_URL || "",
       process.env.NOVA_MEDIA_STUDIO_URL || "",
       process.env.NOVA_IMAGE_STUDIO_URL || "",
-      process.env.SHAM_V2_URL || process.env.SHAM_MODELSCOPE_URL || "",
+      process.env.SHAM_V1_LIGHTNING_URLS || "",
+      process.env.SHAM_V2_URL || "",
       process.env.SHAM_MEDIA_STUDIO_URL || "",
       process.env.SHAM_V2_MEDIA_STUDIO_URL || "",
-    ].map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+    ].flatMap((x) => x.split(",")).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
     if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(base).hostname) || nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham/i.test(base)) return null;
     return base;
   }
