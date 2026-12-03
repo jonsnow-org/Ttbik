@@ -85,7 +85,7 @@ def try_gpu(studio, machine) -> str | None:
     """Asks Lightning for a GPU machine (interruptible = the cheapest). Works only if the account has GPU credit and there is capacity: otherwise
     Lightning refuses and we return None — nothing is assumed about the account, the answer is measured here every window.
     SHAM_LIGHTNING_GPU=0 switches this off."""
-    if os.environ.get("SHAM_LIGHTNING_GPU") == "0":
+    if os.environ.get("SHAM_LIGHTNING_GPU", "0") == "0":
         return None
     for name in GPU_NAMES:
         m = getattr(machine, name, None)
@@ -133,10 +133,8 @@ def prepare(studio) -> str:
         "(sudo -n mkdir -p /kaggle/working /kaggle/input && sudo -n chown -R $(id -u):$(id -g) /kaggle 2>/dev/null || true) && "
         "python -m pip install -q --disable-pip-version-check tokenizers numpy requests kaggle six datasets pillow soundfile imageio-ffmpeg "
         "beautifulsoup4 av 2>&1 | tail -2; "
-        # a --measure run that never exited (HF threads) must not be mistaken for the factory: end any such leftover
-        "pkill -f 'media_factory.py --measure' 2>/dev/null; "
-        # a job still running OLD code (before this prepare fetched new code) must not block the new one: end it, the launcher restarts it fresh
-        "pkill -f 'tokenizer_job.py$' 2>/dev/null; echo prepared; ls -ld /kaggle/working 2>&1 | cut -c1-60"))
+        # Never terminate a process during preparation; active training jobs are preserved.
+        "echo prepared; ls -ld /kaggle/working 2>&1 | cut -c1-60"))
 
 
 def diag(studio) -> None:
@@ -149,10 +147,13 @@ def diag(studio) -> None:
 def start_job(studio, name: str) -> None:
     proc, cmd, log = JOBS[name]
     inner = cmd.format(home=HOME_DIR, h=JOB_HOURS)
-    # the four cores serve ONE job at a time: end any other job of ours that is still running (a window of the other mode that outlived its hold)
-    others = "; ".join(f"pkill -f {shlex.quote(p)} 2>/dev/null" for n, (p, _c, _l) in JOBS.items() if n != name and n != "measure")
-    full = (f"{others}; test -f ~/.sham_env && . ~/.sham_env; (pgrep -f {shlex.quote(proc)} >/dev/null && echo already-running || "
-            f"(nohup nice -n 5 bash -c {shlex.quote(inner)} > {log} 2>&1 & echo started))")
+    # Never kill another job. The single free CPU Studio admits one training process at a time.
+    patterns = "|".join(p for n, (p, _c, _l) in JOBS.items() if n != name and n != "measure")
+    active_check = f"active=$(pgrep -af {shlex.quote(patterns)} 2>/dev/null | grep -v 'pgrep -af' || true); "
+    full = (f"test -f ~/.sham_env && . ~/.sham_env; {active_check}"
+            f"if [ -n \"$active\" ]; then echo protected-job-already-running; printf '%s\\n' \"$active\" | cut -c1-180; "
+            f"elif pgrep -f {shlex.quote(proc)} >/dev/null; then echo already-running; "
+            f"else nohup nice -n 5 bash -c {shlex.quote(inner)} > {log} 2>&1 </dev/null & echo started; fi")
     say("المهمة: " + str(studio.run(full)).strip())
 
 
