@@ -70,12 +70,18 @@ def load_start():
             pass
         print(f"resumed interrupted local motion training from {working} (step {step:,})", flush=True)
         return tok, step
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        # Sham Pro must not inherit a tokenizer from Sham 1 or an unrelated shared Kaggle lineage.
+        # Its first native-video codec starts here, then resumes only from the private local
+        # working checkpoint written below. Real video data still comes from the public sources.
+        print("no local Sham Pro motion codec/checkpoint: starting a dedicated local Pro codec", flush=True)
+        return MotionTokenizer(MotionTokenizerConfig()), 0
     try:
         from sham_inputs import fetch_dataset, rglob_inputs
         for name in (DATASET, "sham-video-corpus"):
             try:
                 fetch_dataset(name)
-            except Exception as exc:                      # a missing dataset is normal on the first run
+            except Exception as exc:
                 print(f"  (no {name}: {type(exc).__name__})")
         found = sorted(rglob_inputs("motion_tokenizer.pt"))
         if found:
@@ -186,6 +192,10 @@ def main() -> int:
         while time.time() - t0 < max(300, (deadline - time.time()) * 0.7):
             last = train_round(tok, prev_t, next_t, block, 8)
             step += 1
+            # Persist after every completed epoch, not only at the end of the time budget.
+            # Lightning Studio recycle can interrupt a long motion-data pass.
+            if not last.beats_copy:
+                save_working(tok, step, last)
             if last.beats_copy:
                 break
         print(f"round: copy-previous {last.copy_previous_error:.4f} -> trained {last.trained_error:.4f}, codes {last.final_codebook_usage}/{last.codebook_size}", flush=True)
