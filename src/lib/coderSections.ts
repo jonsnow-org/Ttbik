@@ -39,7 +39,7 @@ export { stripThinkTags };
 import { DEFAULT_MODELS, chooseModel, ensureUsableModel, listModels, modelReady, modelUsableBy, publicShamSelection, novaModelOf, modelSettings, memorySettings, type ModelSettings, type MemorySettings, tldmEnabled, setTldmEnabled, tldmAllowedFor, isTldmModel } from "@/lib/coderModels";
 import { looksLikeTerminalTask, novaGenerateTldm, novaTldmSessionId, tldmTurnFrom, withNovaTldmModel } from "@/lib/novaTldm";
 /** The Arabic name each T-LDM model is shown under. Sham 1 has no T-LDM path and no entry. */
-export const MODEL_LABEL_AR: Record<"sham_v2" | "coder" | "nova2", string> = { sham_v2: "شام برو", coder: "نوفا 1", nova2: "نوفا 2" };
+export const MODEL_LABEL_AR: Record<"sham_v2" | "coder" | "nova2", string> = { sham_v2: "شام برو", coder: "نوفا", nova2: "نوفا 2" };
 import { refreshTldmPolicy } from "@/lib/tldmPolicy";
 import { SECTIONS_MAX, parallelEnabled, parallelReport, studioWriter } from "@/lib/coderParallel";
 import { ctxTokens, historyChars, noteStudioCtx } from "@/lib/coderContext";
