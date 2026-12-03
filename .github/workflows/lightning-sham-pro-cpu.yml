@@ -21,14 +21,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
-      ${{           vars.NOVA_LIGHTNING_STUDIO != '' &&
-          vars.SHAM_PRO_LIGHTNING_STUDIO != '' &&
-          vars.NOVA_LIGHTNING_STUDIO != vars.SHAM_PRO_LIGHTNING_STUDIO &&
-          vars.NOVA_LIGHTNING_STUDIO != 'fantastic-bronze-a104f' &&
-          vars.NOVA_LIGHTNING_STUDIO != 'nova-small-training' &&
-          vars.SHAM_PRO_LIGHTNING_STUDIO != 'fantastic-bronze-a104f' &&
-          vars.SHAM_PRO_LIGHTNING_STUDIO != 'nova-small-training' }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:

@@ -163,6 +163,30 @@ exit "$RC"
         except OSError:
             pass
 
+def inventory_studios_readonly(teamspace_name: str) -> None:
+    """List candidate names only; never start, create, stop, upload or modify a Studio."""
+    from lightning_sdk.api.teamspace_api import TeamspaceApi
+    client = TeamspaceApi()._client
+    memberships = client.projects_service_list_memberships().memberships or []
+    found = 0
+    for membership in memberships:
+        if field(membership, "name", "") != teamspace_name:
+            continue
+        project_id = field(membership, "project_id")
+        if not project_id:
+            continue
+        spaces = client.cloud_space_service_list_cloud_spaces(project_id=project_id).cloudspaces or []
+        for space in spaces:
+            name = str(field(space, "name", "") or "")
+            if not name or name in LEGACY:
+                continue
+            status = str(field(space, "status", "unknown") or "unknown")
+            machine = str(field(space, "machine", "unknown") or "unknown")
+            print(f"EXISTING_STUDIO name={name} status={status} machine={machine}", flush=True)
+            found += 1
+    print(f"LIGHTNING_READONLY_INVENTORY_COMPLETE teamspace={teamspace_name} candidate_count={found}", flush=True)
+
+
 def main() -> int:
     user_id = (os.environ.get("LIGHTNING_USER_ID") or "").strip()
     api_key = (os.environ.get("LIGHTNING_API_KEY") or "").strip()
@@ -171,14 +195,8 @@ def main() -> int:
     sham_name = (os.environ.get("SHAM_PRO_LIGHTNING_STUDIO") or "").strip()
     teamspace_name = (os.environ.get("SHAM_PRO_LIGHTNING_TEAMSPACE") or os.environ.get("NOVA_LIGHTNING_TEAMSPACE") or "document-intelligence-upgrade-project").strip()
     sha = (os.environ.get("GITHUB_SHA") or "").strip()
-    if not (user_id and api_key and ms_token):
-        say("BLOCKED: set LIGHTNING_USER_ID, LIGHTNING_API_KEY and MODELSCOPE_TOKEN as private GitHub secrets.")
-        return 2
-    if not (nova_name and sham_name and sha):
-        say("BLOCKED: both distinct Studio names and GITHUB_SHA are required.")
-        return 2
-    if nova_name == sham_name or nova_name in LEGACY or sham_name in LEGACY:
-        say("BLOCKED: Nova and Sham Pro require two different new Studios; legacy workspaces are forbidden.")
+    if not (user_id and api_key):
+        say("BLOCKED: LIGHTNING_USER_ID and LIGHTNING_API_KEY are required as private GitHub secrets.")
         return 2
     if len(sha) != 40 or any(ch not in "0123456789abcdef" for ch in sha.lower()):
         say("BLOCKED: GITHUB_SHA is not a full commit SHA.")
@@ -187,6 +205,17 @@ def main() -> int:
     try:
         from lightning_access import patch_whoami
         patch_whoami()
+        if not (nova_name and sham_name):
+            say("Studio names are not assigned; performing a strictly read-only Lightning inventory.")
+            inventory_studios_readonly(teamspace_name)
+            say("BLOCKED: set NOVA_LIGHTNING_STUDIO and SHAM_PRO_LIGHTNING_STUDIO to two distinct new CPU Studio names.")
+            return 3
+        if nova_name == sham_name or nova_name in LEGACY or sham_name in LEGACY:
+            say("BLOCKED: Nova and Sham Pro require two different new Studios; legacy workspaces are forbidden.")
+            return 2
+        if not ms_token:
+            say("BLOCKED: MODELSCOPE_TOKEN is required as a private GitHub secret for private Sham Pro sources.")
+            return 2
         from lightning_sdk import Machine, Studio, Teamspace
         studio = resolve_studio(sham_name, teamspace_name, Studio, Teamspace)
         status = str(getattr(studio, "status", "unknown"))
