@@ -20,7 +20,7 @@ mkdir -p "$ASSETS"
 
 # Identity LoRA + T-LDM heads are inseparable from full Sham Pro. Do not download
 # the 7 GiB body until the exact Pro head exists. Never substitute Sham 1.
-[[ -s "$HEAD_SOURCE" ]] || fail "Required Pro head sham2_heads.pt is unavailable. Repository source: novaai2026/sham2-tldm-head (mirror Jonjithup/sham2-tldm-head). The current public Kaggle/Hugging Face audit found no copy, and ModelScope access is blocked. No old head or Sham 1 fallback will be used."
+[[ -s "$HEAD_SOURCE" ]] || fail "Required Pro head sham2_heads.pt is not staged. Run hosting/sham-pro-lightning/train_tldm_local.sh on this dedicated Studio first; it trains the identity/T-LDM head from the staged local v2 body and saves it here. No ModelScope or Sham 1 fallback is allowed."
 [[ -s "$MOTION_SOURCE" ]] || fail "Required native-video motion_tokenizer.pt is unavailable. Its documented source is novaai2026/sham-v2; the archival Kaggle motion-tokenizer dataset is not a valid substitute."
 [[ -s "$ROWS_SOURCE" ]] || fail "Required trained motion_rows.pt is unavailable. It must be fingerprinted for this exact Sham v2 body and motion tokenizer; untrained motion is not accepted as full Pro."
 
