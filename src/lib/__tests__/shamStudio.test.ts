@@ -326,6 +326,18 @@ describe("shamStudio: more than one Studio, and the new body's own Studio", () =
     const ev = String(url).split("/").pop() as string;
     return { ok: true, text: async () => body(answers[ev] || { type: "text", text: "?" }) } as any;
   }) as any;
+  it("Sham 1 serves from its own Chinese ModelScope Studio while Sham Pro never does", () => {
+    const cn = "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net";
+    process.env.SHAM_V1_LIGHTNING_URLS = cn;
+    process.env.SHAM_V1_TOKEN = "v1-cn-token";
+    expect(shamVariant.run("v1", () => shamBases())).toEqual([cn]);
+    expect(shamVariant.run("v1", () => shamStudioToken(cn))).toBe("v1-cn-token");
+    expect(shamVariant.run("v1", () => shamStudioEnabled())).toBe(true);
+    process.env.SHAM_V2_URL = cn;
+    expect(shamVariant.run("v2", () => shamBases())).toEqual([]);
+    expect(shamVariant.run("v2", () => shamStudioToken(cn))).toBe("");
+    delete process.env.SHAM_V1_LIGHTNING_URLS; delete process.env.SHAM_V1_TOKEN; delete process.env.SHAM_V2_URL;
+  });
   it("never routes Sham v1 to Nova's inference Studio even if a stale env value remains", () => {
     process.env.SHAM_V1_LIGHTNING_URLS = "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net";
     expect(shamVariant.run("v1", () => shamBases())).toEqual([]);

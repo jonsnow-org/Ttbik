@@ -13,32 +13,56 @@ import { getSecret, secretCached } from "@/lib/hostedSecrets";
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
 // Exception: generate_tldm is posted positionally to /gradio_api/call/generate_tldm (not the named /v2/ route).
 // The Studio is private: every call carries the account token (never logged). No token -> null.
-// Sham 1 and Sham Pro have independent Lightning endpoints and bearer credentials. ModelScope is not an inference fallback.
+// Sham 1 and Sham Pro have independent endpoints and bearer credentials: Sham 1 keeps its Chinese ModelScope Studio
+// (its only host while the international platform is blocked), Sham Pro runs on Lightning. Neither is a fallback for the other.
 
 // Legacy provider defaults are intentionally blank: all inference requires explicit Lightning endpoints.
 export const DEFAULT_URL = "";
 export const DEFAULT_V2_URL = "";
 export const DEFAULT_V2_CN_URL = "";
 
+// Host families: Sham 1 keeps serving from the owner's Chinese ModelScope Studio (its only host while the
+// international platform stays blocked); Sham Pro and Nova run on Lightning only.
+const shamHost = (base: string): string => { try { return new URL(base).hostname.toLowerCase(); } catch { return ""; } };
+const isLightningShamHost = (base: string): boolean => {
+  const h = shamHost(base);
+  return /\.lightning\.ai$/.test(h) || /\.litng\.ai$/.test(h);
+};
+/** A Chinese/international ModelScope Studio endpoint; the 16 GB computer hub and every coder Studio are never a Sham model route. */
+const isModelscopeShamHost = (base: string): boolean =>
+  /\.modelscope\.(net|ai|cn)$/.test(shamHost(base)) && !/nova-inference-server|coder-inference|sham-v2/.test(shamHost(base));
+
+/** May this endpoint serve the selected Sham? v1 = its own ModelScope CN Studio or its own Lightning Studio; v2 = Lightning only. */
+export function shamHostAllowed(base: string, variant: "v1" | "v2"): boolean {
+  const h = shamHost(base);
+  if (!h) return false;
+  if (variant === "v1") return (isModelscopeShamHost(base) || isLightningShamHost(base)) && !/nova-inference-server|coder-inference|sham-v2/.test(h);
+  return isLightningShamHost(base) && !/sham-v1/.test(h);
+}
+
 /** Provider-specific credentials: Sham 1 and Sham Pro never borrow each other's tokens. */
 export function shamStudioToken(base: string): string {
-  if (base.includes(".lightning.ai") || base.includes(".litng.ai")) {
-    return shamVariant.getStore() === "v1"
-      ? (process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "").trim()
-      : (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
+  const v1 = shamVariant.getStore() === "v1";
+  if (isModelscopeShamHost(base)) {
+    return v1 ? (process.env.SHAM_V1_TOKEN || secretCached("AI_SHAM_V1_TOKEN") || "").trim() : "";
   }
-  return "";
+  if (!isLightningShamHost(base)) return "";
+  return v1
+    ? (process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "").trim()
+    : (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
 }
-/** Await the exact variant's encrypted Lightning secret on cold serverless instances. */
+/** Await the exact variant's encrypted secret on cold serverless instances. */
 export async function shamStudioTokenAsync(base: string): Promise<string> {
   if (process.env.NODE_ENV === "test") return shamStudioToken(base);
-  if (base.includes(".lightning.ai") || base.includes(".litng.ai")) {
-    const v1 = shamVariant.getStore() === "v1";
-    const envKey = v1 ? "SHAM_V1_LIGHTNING_TOKEN" : "SHAM_V2_LIGHTNING_TOKEN";
-    const secretKey = v1 ? "AI_SHAM_V1_LIGHTNING_TOKEN" : "AI_SHAM_V2_LIGHTNING_TOKEN";
-    return ((process.env[envKey] || (await getSecret(secretKey)) || secretCached(secretKey) || "") as string).trim();
+  const v1 = shamVariant.getStore() === "v1";
+  if (isModelscopeShamHost(base)) {
+    if (!v1) return "";
+    return ((process.env.SHAM_V1_TOKEN || (await getSecret("AI_SHAM_V1_TOKEN")) || secretCached("AI_SHAM_V1_TOKEN") || "") as string).trim();
   }
-  return "";
+  if (!isLightningShamHost(base)) return "";
+  const envKey = v1 ? "SHAM_V1_LIGHTNING_TOKEN" : "SHAM_V2_LIGHTNING_TOKEN";
+  const secretKey = v1 ? "AI_SHAM_V1_LIGHTNING_TOKEN" : "AI_SHAM_V2_LIGHTNING_TOKEN";
+  return ((process.env[envKey] || (await getSecret(secretKey)) || secretCached(secretKey) || "") as string).trim();
 }
 function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
   // Use only the selected Sham variant's Lightning bearer credential.
@@ -50,7 +74,6 @@ function shamHeadersForToken(token: string): { Authorization: string; "Content-T
 async function shamHeadersForBase(base: string): Promise<{ Authorization: string; "Content-Type": string }> {
   return shamHeadersForToken(await shamStudioTokenAsync(base));
 }
-const isLightningShamHost = (base: string): boolean => base.includes(".lightning.ai") || base.includes(".litng.ai");
 /** Explicit necessity only: set SHAM_V2_CN_FALLBACK=1 to also try the cn Studio after the international one. */
 export function shamV2CnFallbackOn(): boolean {
   return /^(1|true|yes)$/i.test((process.env.SHAM_V2_CN_FALLBACK || "").trim());
@@ -67,11 +90,10 @@ export const shamVariant = new AsyncLocalStorage<"v1" | "v2">();
 /** Synchronous endpoint/token access for the model-owned computer surface. No ModelScope defaults. */
 export function shamEndpointFor(variant: "v1" | "v2"): string {
   const raw = variant === "v1"
-    ? process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || ""
+    ? process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || ""
     : process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
-  return raw.split(",").map(x => x.trim().replace(/\/+$/, "")).find(x => {
-    try { return /^https:$/.test(new URL(x).protocol) && /\.lightning\.ai$|\\.litng\\.ai$/i.test(new URL(x).hostname); } catch { return false; }
-  }) || "";
+  return raw.split(",").map(x => x.trim().replace(/\/+$/, ""))
+    .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
 }
 export function shamTokenFor(variant: "v1" | "v2", base: string): string {
   return shamVariant.run(variant, () => shamStudioToken(base));
@@ -79,11 +101,11 @@ export function shamTokenFor(variant: "v1" | "v2", base: string): string {
 
 export async function shamEndpointForAsync(variant: "v1" | "v2"): Promise<string> {
   const envKey = variant === "v1" ? "SHAM_V1_LIGHTNING_URLS" : "SHAM_V2_URL";
+  const altEnv = variant === "v1" ? "SHAM_V1_URL" : "";
   const secretKey = variant === "v1" ? "AI_SHAM_V1_LIGHTNING_URLS" : "AI_SHAM_V2_LIGHTNING_URL";
-  const raw = process.env[envKey] || secretCached(secretKey) || await getSecret(secretKey) || "";
-  return String(raw).split(",").map(x => x.trim().replace(/\/+$/, "")).find(x => {
-    try { return /^https:$/.test(new URL(x).protocol) && /\.lightning\.ai$|\\.litng\\.ai$/i.test(new URL(x).hostname); } catch { return false; }
-  }) || "";
+  const raw = process.env[envKey] || (altEnv ? process.env[altEnv] : "") || secretCached(secretKey) || await getSecret(secretKey) || "";
+  return String(raw).split(",").map(x => x.trim().replace(/\/+$/, ""))
+    .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
 }
 export async function shamTokenForAsync(variant: "v1" | "v2", base: string): Promise<string> {
   return shamVariant.run(variant, () => shamStudioTokenAsync(base));
@@ -145,11 +167,14 @@ export function shamBases(v2UrlOverride = ""): string[] {
   // A missing async-local selection is not a request for the legacy model. Returning no route prevents silent v2 -> v1 fallback.
   if (selectedVariant !== "v1" && selectedVariant !== "v2") return [];
   const v2 = selectedVariant === "v2";
-  const configuredRaw = v2
-    ? process.env.SHAM_V2_URL || v2UrlOverride || secretCached("AI_SHAM_V2_LIGHTNING_URL") || ""
-    : process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "";
+  // The awaited stored value is used for BOTH variants: dropping it for v1 made a cold instance with only the
+  // encrypted secret configured resolve no endpoint at all.
+  const override = (v2UrlOverride || "").trim();
+  const configuredRaw = override || (v2
+    ? process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || ""
+    : process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "");
   const configured = configuredRaw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
-    try { return /^https:$/.test(new URL(x).protocol) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname); } catch { return false; }
+    try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, selectedVariant); } catch { return false; }
   });
   // Primary lists may contain only their assigned model endpoints. The v2 overflow is added separately by orderV2 only after verifying its served checkpoint.
   // Old Nova inference URLs, Nova coder URLs, the other Sham variant and the v2 overflow role are never treated as primary endpoints.
@@ -164,7 +189,7 @@ export function shamBases(v2UrlOverride = ""): string[] {
 export function shamStudioEnabled(): boolean {
   const variant = shamVariant.getStore();
   if (variant === "v1") {
-    const urls = process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "";
+    const urls = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "";
     return Boolean(urls.split(",").map(x => x.trim()).filter(Boolean).some(url => shamStudioToken(url)));
   }
   if (variant === "v2") {
@@ -179,8 +204,8 @@ export async function shamBasesAsync(): Promise<string[]> {
   if (process.env.NODE_ENV === "test") return shamBases();
   const variant = shamVariant.getStore();
   if (variant === "v1") {
-    const current = process.env.SHAM_V1_LIGHTNING_URLS || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "";
-    const stored = current || await getSecret("AI_SHAM_V1_LIGHTNING_URLS");
+    const current = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || "";
+    const stored = current || await getSecret("AI_SHAM_V1_LIGHTNING_URLS") || await getSecret("AI_SHAM_V1_URL");
     return shamBases(stored);
   }
   if (variant === "v2") {
@@ -377,15 +402,12 @@ async function shamCall(
   }
 
   // All configured bases are dedicated Lightning endpoints; no ModelScope fallback or shared token is allowed.
-  let lightningAvailable = false;
+  let routeAvailable = false;
   for (const base of bases) {
-    if (isLightningShamHost(base) && await shamStudioTokenAsync(base)) {
-      lightningAvailable = true;
-      break;
-    }
+    if (await shamStudioTokenAsync(base)) { routeAvailable = true; break; }
   }
-  if (!lightningAvailable) {
-    setFailure(api + ": the selected Sham Lightning endpoint or its dedicated token is unavailable");
+  if (!routeAvailable) {
+    setFailure(api + ": the selected Sham endpoint or its dedicated token is unavailable");
     return null;
   }
 
@@ -396,8 +418,8 @@ async function shamCall(
     if (i > 0 && left < 1500) break;
     const base = bases[i];
     const token = await shamStudioTokenAsync(base);
-    if (isLightningShamHost(base) && !token) {
-      setFailure(api + ": the selected Sham Pro Lightning token is empty");
+    if (!token) {
+      setFailure(api + ": the selected Sham endpoint token is empty");
       continue;
     }
     const body = await tracked(base, () => shamCallAt(base, api, payload, Math.max(1000, left), token), (b) => b === null || shamBusyHop(parseShamReply(b)));

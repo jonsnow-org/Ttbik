@@ -9,6 +9,7 @@ name: Sham ModelScope Studio (host + worker)
 # الأسرار: KAGGLE_API_TOKEN، MODELSCOPE_TOKEN (موجودان)، SHAM_CODE_SIGNING_KEY (اختياري، يقوّي التوقيع).
 
 # 2026-12-02: both ModelScope accounts are blacklisted. This workflow is hard-gated: it does not contact either ModelScope host unless the owner explicitly sets MODELSCOPE_DEPLOY_ENABLED=1 after confirming the ban is lifted. Manual workflow_dispatch alone is NOT authorization.
+# 2026-12-03: Sham 1 keeps serving from the Chinese platform, so it has its own switch SHAM_V1_CN_DEPLOY=1. It deploys ONLY novaai2026/sham-v1-server and never Sham Pro or Nova.
 on:
   workflow_dispatch: {}
 concurrency:
@@ -25,7 +26,7 @@ env:
 
 jobs:
   sync:
-    if: ${{ vars.MODELSCOPE_DEPLOY_ENABLED == '1' && vars.SHAM_PAUSE_ALL != '1' && vars.SHAM_PAUSE_MODELSCOPE != '1' }}
+    if: ${{ (vars.SHAM_V1_CN_DEPLOY == '1' || vars.MODELSCOPE_DEPLOY_ENABLED == '1') && vars.SHAM_PAUSE_ALL != '1' && vars.SHAM_PAUSE_MODELSCOPE != '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
