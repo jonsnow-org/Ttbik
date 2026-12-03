@@ -43,6 +43,9 @@ export function photoWeightEndpoint(profile: PhotoWeightProfile): string {
 function photoToken(): string {
   return (process.env.NOVA_IMAGE_LIGHTNING_TOKEN || secretCached("AI_NOVA_IMAGE_LIGHTNING_TOKEN") || "").trim();
 }
+async function photoTokenAsync(): Promise<string> {
+  return ((process.env.NOVA_IMAGE_LIGHTNING_TOKEN || await getSecret("AI_NOVA_IMAGE_LIGHTNING_TOKEN") || "") as string).trim();
+}
 
 /** Configuration-only preflight. This does not claim the Studio is live or that its checkpoint is ready. */
 export function photoWeightConfigured(model: string | undefined): boolean {
@@ -163,7 +166,7 @@ export async function makePhotoMedia(
   if (!profile) return { type: "error", reason: "model_not_mapped", text: "No independent image weight is assigned to model " + (model || "unknown") + ". Nothing was sent to another Studio." };
   const base = photoWeightEndpoint(profile);
   if (!base) return { type: "error", reason: "studio_disabled", text: profile.displayName + "'s dedicated image Studio is disabled. No fallback was attempted." };
-  const token = photoToken();
+  const token = await photoTokenAsync();
   if (!token) return { type: "error", reason: "missing_token", text: "The dedicated Lightning image token is not configured on the bot server. No fallback was attempted." };
   let description = String(prompt || "").trim();
   // A short subject such as "a lion" is a valid request: give it a minimal frame instead of refusing it.
@@ -242,7 +245,7 @@ export type PhotoWeightStatus = {
 
 /** Owner-panel probe for every image weight; status only, no generation. */
 export async function photoWeightStatus(fetchImpl: typeof fetch = fetch): Promise<PhotoWeightStatus[]> {
-  const token = photoToken();
+  const token = await photoTokenAsync();
   return Promise.all(Object.values(PHOTO_WEIGHT_PROFILES).map(async (profile) => {
     const endpoint = photoWeightEndpoint(profile);
     const base: PhotoWeightStatus = {
