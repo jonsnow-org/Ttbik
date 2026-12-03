@@ -6,7 +6,7 @@ import { getSecret } from "@/lib/hostedSecrets";
 export const KEEP_AWAKE_MS = 8 * 60_000;
 
 const ENDPOINT_KEYS = [
-  "NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS",
+  "NOVA_STUDIO_URLS",
   "NOVA2_STUDIO_URLS", "NOVA_IMAGE_STUDIO_URL", "NOVA_MEDIA_STUDIO_URL",
   "NOVA2_MEDIA_STUDIO_URL", "NOVA_COMPUTER_STUDIO_URL", "COMPUTER_STUDIO_URL",
   "NOVA2_COMPUTER_STUDIO_URL", "SHAM_V2_URL", "SHAM_V1_LIGHTNING_URLS",
@@ -46,8 +46,6 @@ export function studiosToKeepAwake(env: Record<string, string | undefined> = pro
 
 const ENDPOINT_SECRETS: Record<string, string> = {
   NOVA_STUDIO_URLS: "AI_NOVA_LIGHTNING_URLS",
-  OPEN_CODER_STUDIO_URL: "AI_NOVA_LIGHTNING_URLS",
-  OPEN_CODER_STUDIO_URLS: "AI_NOVA_LIGHTNING_URLS",
   NOVA2_STUDIO_URLS: "AI_NOVA2_URLS",
   NOVA_IMAGE_STUDIO_URL: "AI_NOVA_IMAGE_LIGHTNING_URL",
   NOVA_MEDIA_STUDIO_URL: "AI_NOVA_MEDIA_LIGHTNING_URL",
@@ -80,7 +78,7 @@ async function credential(env: Record<string, string | undefined>, url: string):
   if (same(env, url, "NOVA2_COMPUTER_STUDIO_URL")) return choose("NOVA2_COMPUTER_LIGHTNING_TOKEN", "AI_NOVA2_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN");
   if (same(env, url, "NOVA_COMPUTER_STUDIO_URL") || same(env, url, "COMPUTER_STUDIO_URL")) return choose("NOVA_COMPUTER_LIGHTNING_TOKEN", "AI_NOVA_LIGHTNING_TOKEN", "NOVA_LIGHTNING_TOKEN");
   if (same(env, url, "NOVA2_STUDIO_URLS")) return choose("NOVA2_LIGHTNING_TOKEN", "AI_NOVA2_LIGHTNING_TOKEN");
-  if (same(env, url, "NOVA_STUDIO_URLS") || same(env, url, "OPEN_CODER_STUDIO_URL") || same(env, url, "OPEN_CODER_STUDIO_URLS")) return choose("NOVA_LIGHTNING_TOKEN", "AI_NOVA_LIGHTNING_TOKEN");
+  if (same(env, url, "NOVA_STUDIO_URLS")) return choose("NOVA_LIGHTNING_TOKEN", "AI_NOVA_LIGHTNING_TOKEN");
   if (same(env, url, "SHAM_V2_URL")) return choose("SHAM_V2_LIGHTNING_TOKEN", "AI_SHAM_V2_LIGHTNING_TOKEN");
   if (same(env, url, "SHAM_V1_LIGHTNING_URLS")) return choose("SHAM_V1_LIGHTNING_TOKEN", "AI_SHAM_V1_LIGHTNING_TOKEN");
   return "";
