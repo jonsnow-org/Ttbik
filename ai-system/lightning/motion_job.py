@@ -45,20 +45,30 @@ def frame_pairs(frames: list, limit: int) -> tuple[list, list]:
 
 
 def load_start():
-    """Resume the exact local Sham Pro tokenizer first; use Kaggle backups only when no local copy exists."""
+    """Resume the exact passing local tokenizer, then an interrupted local work checkpoint, before Kaggle backups."""
     import json as _json
     from motion_tokenizer import MotionTokenizer, MotionTokenizerConfig, load_motion_tokenizer
     local_root = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", "")).expanduser() if os.environ.get("SHAM_LOCAL_MODEL_DIR") else None
     local = (local_root / "motion_tokenizer.pt") if local_root else None
     if local is not None and local.is_file() and local.stat().st_size:
-        tok = load_motion_tokenizer(local)
-        step = 0
-        progress = local.parent / "motion_tokenizer_progress.json"
         try:
-            step = int(_json.loads(progress.read_text()).get("step", 0))
+            progress = _json.loads((local.parent / "motion_tokenizer_progress.json").read_text())
+        except Exception:
+            progress = {}
+        if progress.get("beats_slideshow") is True:
+            tok = load_motion_tokenizer(local)
+            step = int(progress.get("step", 0) or 0)
+            print(f"resumed from passing local Sham Pro asset {local} (step {step:,})", flush=True)
+            return tok, step
+    working = WORK / "motion_tokenizer_working.pt"
+    if working.is_file() and working.stat().st_size:
+        tok = load_motion_tokenizer(working)
+        step = 0
+        try:
+            step = int(_json.loads((WORK / "motion_tokenizer_working_progress.json").read_text()).get("step", 0))
         except Exception:
             pass
-        print(f"resumed from local Sham Pro asset {local} (step {step:,})", flush=True)
+        print(f"resumed interrupted local motion training from {working} (step {step:,})", flush=True)
         return tok, step
     try:
         from sham_inputs import fetch_dataset, rglob_inputs
@@ -88,6 +98,19 @@ def train_round(tok, prev_t, next_t, block: int, batch: int):
     return train_motion_tokenizer(tok, prev_t, next_t, num_epochs=1, batch_size=batch, block=block, log_every=1000)
 
 
+def save_working(tok, step: int, stats) -> None:
+    """Persist an in-progress codec locally so Lightning's four-hour recycle can resume it."""
+    from motion_tokenizer import save_motion_tokenizer
+    WORK.mkdir(parents=True, exist_ok=True)
+    save_motion_tokenizer(WORK / "motion_tokenizer_working.pt", tok.cpu(), step=step)
+    (WORK / "motion_tokenizer_working_progress.json").write_text(json.dumps({
+        "step": step, "codebook_usage": stats.final_codebook_usage, "codebook_size": stats.codebook_size,
+        "copy_previous_error": stats.copy_previous_error, "trained_error": stats.trained_error,
+        "beats_slideshow": bool(stats.beats_copy), "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    }, indent=2), encoding="utf-8")
+    print(f"saved resumable local motion checkpoint at step {step}", flush=True)
+
+
 def publish(tok, step: int, stats) -> str | None:
     import shutil
     from motion_tokenizer import save_motion_tokenizer
@@ -103,9 +126,14 @@ def publish(tok, step: int, stats) -> str | None:
     if local_assets:
         target = Path(local_assets).expanduser()
         target.mkdir(parents=True, exist_ok=True)
+        # A new codec invalidates rows trained against the previous codec.
+        for stale in ("motion_rows.pt", "motion_rows_progress.json"):
+            (target / stale).unlink(missing_ok=True)
         shutil.copy2(out / "motion_tokenizer.pt", target / "motion_tokenizer.pt")
         shutil.copy2(out / "motion_tokenizer_progress.json", target / "motion_tokenizer_progress.json")
-        print(f"staged motion tokenizer in Lightning local assets: {target}", flush=True)
+        print(f"staged motion tokenizer in Lightning local assets: {target}; removed any stale motion rows", flush=True)
+    (WORK / "motion_tokenizer_working.pt").unlink(missing_ok=True)
+    (WORK / "motion_tokenizer_working_progress.json").unlink(missing_ok=True)
     if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
         # Local assets are the serving source; never hand them to a hub publisher.
         return f"lightning-local:{(Path(local_assets).expanduser() if local_assets else out).resolve()}"
@@ -164,7 +192,8 @@ def main() -> int:
         if last.beats_copy:
             print("published:", publish(tok, step, last), flush=True)
         else:
-            print("not published: it does not beat a slideshow yet (more clips or time next round)", flush=True)
+            save_working(tok, step, last)
+            print("not published: it does not beat a slideshow yet; resumable local checkpoint saved", flush=True)
     return 0
 
 
