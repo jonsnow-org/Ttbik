@@ -1,15 +1,19 @@
 {
  "queue": [
   {
-   "id": "HuggingFaceTB/SmolLM2-135M",
-   "kind": "hf"
-  },
-  {
    "id": "Qwen/Qwen3-0.6B",
    "kind": "hf"
   }
  ],
- "current": null,
+ "current": {
+  "donor": {
+   "id": "HuggingFaceTB/SmolLM2-135M",
+   "kind": "hf"
+  },
+  "stage": "scan",
+  "tag": "auto-12030634-SmolLM2-135M-scan",
+  "retried": false
+ },
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
