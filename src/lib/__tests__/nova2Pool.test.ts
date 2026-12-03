@@ -81,7 +81,14 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     process.env.OPEN_CODER_STUDIO_TOKEN = "old-cn-modelscope-token";
     expect(nova2Urls()).toEqual([lightning]);
     expect(tokenFor(lightning)).toBe(""); // synchronous cache may be cold; requests use tokenForAsync
-    expect(await tokenForAsync(lightning)).toBe("db-stored-lightning-token");
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production"; // exercise the encrypted-secret resolver; getSecret is mocked above
+    try {
+      expect(await tokenForAsync(lightning)).toBe("db-stored-lightning-token");
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
     process.env.NOVA2_LIGHTNING_TOKEN = "explicit-lightning-token";
     expect(tokenFor(lightning)).toBe("explicit-lightning-token");
     expect(tokenFor(N2)).toBe("old-international-modelscope-token");
@@ -129,7 +136,14 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
 
   test("Nova 2's first warm-up waits for its encrypted account token on a cold server", async () => {
     delete process.env.NOVA2_STUDIO_TOKEN;
-    expect(await nova2WarmStartReady()).toBe(true);
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      expect(await nova2WarmStartReady()).toBe(true);
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
   });
 
   test("Nova 2 is independent: own computer identity and no shared computer/media route", () => {
