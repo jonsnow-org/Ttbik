@@ -60,8 +60,8 @@ if [[ -s "$TOKEN_FILE" && -s "$ENDPOINT_FILE" && -s "$PID_FILE" ]]; then
     if curl --silent --show-error --fail --max-time 8 -H "Authorization: Bearer $TOKEN_VALUE" http://127.0.0.1:7861/gradio_api/info >/dev/null; then
       ENDPOINT_VALUE="$(cat "$ENDPOINT_FILE")"
       log "An authenticated Sham Pro process is already serving at $ENDPOINT_VALUE; leaving it untouched."
-      printf '/secret AI_SHAM_V2_LIGHTNING_TOKEN %s\\n' "$TOKEN_VALUE"
-      printf '/secret AI_SHAM_V2_LIGHTNING_URL %s\\n' "$ENDPOINT_VALUE"
+      printf '/secret AI_SHAM_V2_LIGHTNING_TOKEN %s\n' "$TOKEN_VALUE"
+      printf '/secret AI_SHAM_V2_LIGHTNING_URL %s\n' "$ENDPOINT_VALUE"
       exit 0
     fi
     fail "An existing Sham Pro PID is alive but the authenticated status endpoint did not answer. The process was left untouched; inspect $BASE/server.log."
