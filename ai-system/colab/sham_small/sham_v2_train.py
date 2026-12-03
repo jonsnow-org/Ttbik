@@ -182,6 +182,32 @@ def run_session(model, step: int, batches: list, device: str, hours: float, lr: 
         model.cfg.use_gradient_checkpointing = True
         print("gradient checkpointing on (activations are recomputed, not kept)", flush=True)
     opt = media_optimizer(model, lr)
+    ckpt_root = Path(ckpt_dir)
+    ckpt_root.mkdir(parents=True, exist_ok=True)
+    # A Lightning Studio can recycle after four hours. Restore BOTH weights and Adam moments
+    # from the newest local step checkpoint before continuing; restoring only the model weights
+    # resets momentum and creates a discontinuity in the media-stage loss.
+    checkpoints = sorted(
+        ckpt_root.glob("step_*.pt"),
+        key=lambda p: int(p.stem.split("_", 1)[1]) if p.stem.split("_", 1)[1].isdigit() else -1,
+    )
+    if checkpoints:
+        latest = checkpoints[-1]
+        try:
+            payload = torch.load(latest, map_location="cpu", weights_only=False, mmap=True)
+            saved_step = int(payload.get("step", 0))
+            if saved_step >= step:
+                if payload.get("config") != model.cfg.to_dict():
+                    raise RuntimeError("local media checkpoint config differs from the staged Sham v2 body")
+                if "optimizer_state_dict" not in payload:
+                    raise RuntimeError("local media checkpoint is missing AdamW state; refusing a non-continuous resume")
+                model.load_state_dict(payload["model_state_dict"], strict=True)
+                opt.load_state_dict(payload["optimizer_state_dict"])
+                step = saved_step
+                print(f"resumed Sham Pro media stage from {latest} at step {step:,} with AdamW state", flush=True)
+            del payload
+        except Exception as exc:
+            raise RuntimeError(f"cannot safely resume Sham Pro media stage from {latest}: {type(exc).__name__}: {str(exc)[:200]}") from exc
     accum = 4
     total = max(len(batches) // accum, 1)
     cfg = TrainConfig(seq_len=model.cfg.max_seq_len, batch_size=1, grad_accum_steps=accum, lr=lr, warmup_steps=max(5, total // 50), total_steps=step + total,
