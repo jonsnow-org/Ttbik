@@ -11,8 +11,8 @@
    "kind": "hf"
   },
   "stage": "scan",
-  "tag": "auto-12030634-SmolLM2-135M-scan",
-  "retried": false
+  "tag": "auto-12030634-SmolLM2-135M-scanr",
+  "retried": true
  },
  "history": [
   {
