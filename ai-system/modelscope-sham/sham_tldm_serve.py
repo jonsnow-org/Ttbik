@@ -102,6 +102,9 @@ def download_head(token: str | None = None) -> Path | None:
     local = _find_local_head()
     if local is not None:
         return local
+    # A Lightning local-assets deployment must never fall back to ModelScope.
+    if os.environ.get("SHAM_TLDM_LOCAL_ONLY", "").strip() == "1":
+        return None
     tok = (token or os.environ.get("MODELSCOPE_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
     repo = repo_id()
     cache = Path(os.environ.get("SHAM_TLDM_CACHE") or (Path("/mnt/workspace/sham2_tldm_cache") if Path("/mnt/workspace").is_dir() else (HERE / "tldm_head_cache")))
