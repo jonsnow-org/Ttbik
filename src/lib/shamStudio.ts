@@ -76,6 +76,18 @@ export function shamTokenFor(variant: "v1" | "v2", base: string): string {
   return shamVariant.run(variant, () => shamStudioToken(base));
 }
 
+export async function shamEndpointForAsync(variant: "v1" | "v2"): Promise<string> {
+  const envKey = variant === "v1" ? "SHAM_V1_LIGHTNING_URLS" : "SHAM_V2_URL";
+  const secretKey = variant === "v1" ? "AI_SHAM_V1_LIGHTNING_URLS" : "AI_SHAM_V2_LIGHTNING_URL";
+  const raw = process.env[envKey] || secretCached(secretKey) || await getSecret(secretKey) || "";
+  return String(raw).split(",").map(x => x.trim().replace(/\\/+$/, "")).find(x => {
+    try { return /^https:$/.test(new URL(x).protocol) && /\\.lightning\\.ai$|\\.litng\\.ai$/i.test(new URL(x).hostname); } catch { return false; }
+  }) || "";
+}
+export async function shamTokenForAsync(variant: "v1" | "v2", base: string): Promise<string> {
+  return shamVariant.run(variant, () => shamStudioTokenAsync(base));
+}
+
 /** The chat's thinking / accuracy / speed settings for the calls made inside it (set by the bot route around Sham's own handler). */
 export const shamModeCtx = new AsyncLocalStorage<ShamMode>();
 
