@@ -2,13 +2,12 @@
 set -Eeuo pipefail
 
 # Nova's independent, CPU-only runtime on the owner's existing free Lightning Studio.
-# Never downloads from ModelScope and never reads or writes Sham/Kaggle credentials.
+# Downloads the byte-pinned public Nova assets from ModelScope CN; never reads Sham/Kaggle credentials.
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 APP_DIR="$REPO_ROOT/ai-system/modelscope-coder"
 BASE_DIR="${NOVA_LIGHTNING_HOME:-$HOME/nova-lightning}"
 MODEL_DIR="$BASE_DIR/models"
-MODEL_ID="unsloth/Qwen3.5-9B-GGUF"
-MODEL_REVISION="3885219b6810b007914f3a7950a8d1b469d598a5"
+MODEL_REPO="42ailab/Qwen3.5-9B-GGUF"
 MODEL_FILE="Qwen3.5-9B-Q4_K_M.gguf"
 MMPROJ_FILE="mmproj-F16.gguf"
 PORT="${PORT:-7860}"
@@ -46,15 +45,14 @@ if ! python3 -c 'import modelscope_hub' >/dev/null 2>&1; then
   python3 -m pip install --disable-pip-version-check --no-warn-script-location "modelscope-hub==0.7.2"
 fi
 
-python3 - "$MODEL_DIR" "$MODEL_FILE" "$MMPROJ_FILE" <<'PY'
+python3 - "$MODEL_DIR" "$MODEL_FILE" "$MMPROJ_FILE" "$MODEL_REPO" <<'PY'
 import hashlib, os, sys
 from pathlib import Path
 from modelscope_hub import HubApi
 
-directory, model_file, mmproj_file = sys.argv[1:]
+directory, model_file, mmproj_file, repo = sys.argv[1:]
 target = Path(directory)
 target.mkdir(parents=True, exist_ok=True)
-repo = "42ailab/Qwen3.5-9B-GGUF"
 expected = {
     model_file: ("03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8", 5_000_000_000),
     mmproj_file: ("f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f", 800_000_000),
