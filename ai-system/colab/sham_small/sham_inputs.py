@@ -314,6 +314,8 @@ def _head_from_modelscope(dest: Path) -> bool:
 
 
 def _on_modelscope() -> bool:
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        return False
     return (os.environ.get("SHAM_HEAD_SOURCE") or ("modelscope" if Path("/home/studio").exists() else "kaggle")).lower() == "modelscope"
 
 
@@ -483,7 +485,7 @@ def fetch_dataset(name: str, owner: str | None = None, fresh: bool = False) -> P
             shutil.rmtree(dest, ignore_errors=True)
         else:
             return None if name != base else dest
-    if base == "sham-merged-checkpoint" and not fresh and (os.environ.get("SHAM_HEAD_SOURCE") or ("modelscope" if Path("/home/studio").exists() else "kaggle")).lower() == "modelscope":
+    if base == "sham-merged-checkpoint" and not fresh and _on_modelscope():
         if _head_from_modelscope(dest):
             return dest
         shutil.rmtree(dest, ignore_errors=True)
@@ -511,7 +513,7 @@ def fetch_dataset(name: str, owner: str | None = None, fresh: bool = False) -> P
             r = subprocess.CompletedProcess(r.args, 0, r.stdout, "")
     if (r.returncode != 0 or not any(dest.iterdir())) and base.startswith(CRAWL_PREFIX) and not base.endswith("corpus"):
         shutil.rmtree(dest, ignore_errors=True)
-        if base in ms_model_repos(base) and _ms_pull(base, dest) and _has(dest, need):      # a trainer that publishes to ModelScope instead of Kaggle
+        if _on_modelscope() and base in ms_model_repos(base) and _ms_pull(base, dest) and _has(dest, need):      # disabled for Lightning local-only
             return dest
         shutil.rmtree(dest, ignore_errors=True)
         dest.mkdir(parents=True, exist_ok=True)
