@@ -17,24 +17,27 @@ from lightning_access import patch_whoami, why  # noqa: E402
 
 # Both model studios must be explicitly assigned after the owner creates the new workspaces.
 # The previous Lightning spaces belong to retired training lines and are never deployment targets.
-STUDIO_NAME = os.environ.get("NOVA_LIGHTNING_STUDIO", "").strip()
-SHAM_PRO_STUDIO_NAME = os.environ.get("SHAM_PRO_LIGHTNING_STUDIO", "").strip()
+SHARED_MODE = os.environ.get("LIGHTNING_SHARED_STUDIO_MODE", "").strip() == "1"
+SHARED_STUDIO_NAME = os.environ.get("LIGHTNING_SHARED_STUDIO_NAME", "").strip()
+STUDIO_NAME = (os.environ.get("NOVA_LIGHTNING_STUDIO", "") or (SHARED_STUDIO_NAME if SHARED_MODE else "")).strip()
+SHAM_PRO_STUDIO_NAME = (os.environ.get("SHAM_PRO_LIGHTNING_STUDIO", "") or (SHARED_STUDIO_NAME if SHARED_MODE else "")).strip()
 TEAMSPACE_NAME = os.environ.get("NOVA_LIGHTNING_TEAMSPACE", "document-intelligence-upgrade-project").strip()
 LEGACY_STUDIO_NAMES = frozenset({"fantastic-bronze-a104f", "nova-small-training"})
 
 
 def validate_studio_isolation() -> None:
-    if not STUDIO_NAME:
-        raise RuntimeError("NOVA_LIGHTNING_STUDIO is not configured. Set it to a newly created Nova-only Studio; no Studio will be created.")
-    if not SHAM_PRO_STUDIO_NAME:
-        raise RuntimeError("SHAM_PRO_LIGHTNING_STUDIO is not configured. Set it to a newly created Sham Pro-only Studio; no old Studio is assumed.")
+    if SHARED_MODE:
+        if SHARED_STUDIO_NAME != "fantastic-bronze-a104f":
+            raise RuntimeError("Shared mode is restricted to the owner-approved fantastic-bronze-a104f Studio.")
+        if STUDIO_NAME != SHARED_STUDIO_NAME or SHAM_PRO_STUDIO_NAME != SHARED_STUDIO_NAME:
+            raise RuntimeError("Both model identities must map to the exact approved shared Studio.")
+        return
+    if not STUDIO_NAME or not SHAM_PRO_STUDIO_NAME:
+        raise RuntimeError("Dedicated Lightning Studio assignments are incomplete.")
     if STUDIO_NAME in LEGACY_STUDIO_NAMES or SHAM_PRO_STUDIO_NAME in LEGACY_STUDIO_NAMES:
-        raise RuntimeError("A retired Lightning training Studio was selected. Old Sham 1 training spaces are not valid deployment targets.")
+        raise RuntimeError("A retired Lightning training Studio was selected outside owner-approved shared mode.")
     if STUDIO_NAME == SHAM_PRO_STUDIO_NAME:
-        raise RuntimeError(
-            f"Nova and Sham Pro cannot share Lightning Studio '{STUDIO_NAME}'. "
-            "Choose two separate, already-existing CPU Studios; neither model will overwrite the other."
-        )
+        raise RuntimeError("Nova and Sham Pro must use distinct Studios outside shared mode.")
 PORT = 7860
 REMOTE_ROOT = "$HOME/nova-lightning/Ttbik"
 BRANCH = "recovery/lightning-cpu-nova"
@@ -285,8 +288,19 @@ def main() -> int:
         current_status = str(getattr(studio, "status", "unknown"))
         say(f"Lightning Studio: {STUDIO_NAME} | status={current_status}")
         if "running" not in current_status.lower():
-            say("Starting the existing Studio on the free CPU machine…")
-            studio.start(Machine.CPU)
+            if "start" in current_status.lower():
+                say("The owner-started Studio is still starting; waiting without issuing a second start request.")
+                deadline = time.time() + 240
+                while time.time() < deadline:
+                    current_status = str(getattr(studio, "status", "unknown"))
+                    if "running" in current_status.lower():
+                        break
+                    time.sleep(10)
+                if "running" not in current_status.lower():
+                    raise RuntimeError("The owner-started Studio did not reach running state within four minutes.")
+            else:
+                say("Starting the exact existing Studio on the free CPU machine…")
+                studio.start(Machine.CPU)
         machine = str(getattr(studio, "machine", "CPU"))
         say(f"Studio active machine: {machine}")
         if "cpu" not in machine.lower():

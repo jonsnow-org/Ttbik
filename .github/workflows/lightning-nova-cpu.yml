@@ -5,12 +5,7 @@ on:
     branches:
       - recovery/lightning-cpu-nova
     paths:
-      - "ai-system/lightning/nova_deploy.py"
-      - "ai-system/lightning/test_nova_studio_isolation.py"
-      - "hosting/lightning-nova/**"
-      - "ai-system/modelscope-coder/app.py"
-      - "ai-system/modelscope-coder/nova-chat-template.jinja"
-      - ".github/workflows/lightning-nova-cpu.yml"
+      - "ai-system/lightning/trigger-nova.deploy"
   pull_request:
     branches:
       - claude/free-services-marketplace-h6rwk2
@@ -28,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nova-lightning-slim-launch
+  group: lightning-shared-studio-launch
   cancel-in-progress: false
 
 jobs:
@@ -69,9 +64,11 @@ jobs:
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
           LIGHTNING_AUTH_TOKEN: ${{ secrets.LIGHTNING_AUTH_TOKEN }}
           NOVA_LIGHTNING_API_TOKEN: ${{ secrets.NOVA_LIGHTNING_API_TOKEN }}
-          NOVA_LIGHTNING_TEAMSPACE: ${{ vars.NOVA_LIGHTNING_TEAMSPACE || 'document-intelligence-upgrade-project' }}
-          NOVA_LIGHTNING_STUDIO: ${{ vars.NOVA_LIGHTNING_STUDIO }}
-          SHAM_PRO_LIGHTNING_STUDIO: ${{ vars.SHAM_PRO_LIGHTNING_STUDIO }}
+          NOVA_LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
+          NOVA_LIGHTNING_STUDIO: fantastic-bronze-a104f
+          SHAM_PRO_LIGHTNING_STUDIO: fantastic-bronze-a104f
+          LIGHTNING_SHARED_STUDIO_MODE: "1"
+          LIGHTNING_SHARED_STUDIO_NAME: fantastic-bronze-a104f
           NOVA_LIGHTNING_WAIT: "0"
           NOVA_LIGHTNING_STARTUP_TIMEOUT: "3300"
         run: python ai-system/lightning/nova_deploy.py
