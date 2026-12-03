@@ -90,6 +90,8 @@ describe("coder models", () => {
     } finally {
       if (previous === undefined) delete process.env.SHAM_V2_LIGHTNING_TOKEN;
       else process.env.SHAM_V2_LIGHTNING_TOKEN = previous;
+      if (previousUrl === undefined) delete process.env.SHAM_V2_URL;
+      else process.env.SHAM_V2_URL = previousUrl;
     }
   });
   it("allows a ready public Sham route independently of Nova, but never when hidden or not ready", async () => {
@@ -114,6 +116,8 @@ describe("coder models", () => {
     } finally {
       if (previous === undefined) delete process.env.SHAM_V2_LIGHTNING_TOKEN;
       else process.env.SHAM_V2_LIGHTNING_TOKEN = previous;
+      if (previousUrl === undefined) delete process.env.SHAM_V2_URL;
+      else process.env.SHAM_V2_URL = previousUrl;
     }
   });
 
