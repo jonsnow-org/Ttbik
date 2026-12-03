@@ -139,6 +139,10 @@ MODELSCOPE_TOKEN="$(cat "$TOKEN_FILE")"
 rm -f "$TOKEN_FILE"
 export MODELSCOPE_TOKEN
 export SHAM_PRO_LIGHTNING_HOME="$BASE"
+export LIGHTNING_SHARED_STUDIO_MODE=1
+export LIGHTNING_SHARED_STUDIO_NAME="fantastic-bronze-a104f"
+export NOVA_LIGHTNING_STUDIO="fantastic-bronze-a104f"
+export SHAM_PRO_LIGHTNING_STUDIO="fantastic-bronze-a104f"
 export SHAM_LOCAL_MODEL_DIR="$BASE/assets"
 export SHAM_FACTORY_DIR="$BASE/training"
 export SHAM_FETCH_ROOT="$BASE/training/inputs"
