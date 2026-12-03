@@ -17,6 +17,7 @@ import base64
 import io
 import json
 import os
+import hmac
 import subprocess
 import shutil
 import tempfile
@@ -1163,6 +1164,18 @@ def _warm() -> None:
 
 
 
+def _lightning_auth_dependency(request):
+    """Bearer guard for the dedicated Nova media Lightning Studio."""
+    expected = os.environ.get("NOVA_MEDIA_API_TOKEN", "").strip()
+    if not expected:
+        return None
+    authorization = request.headers.get("authorization", "")
+    scheme, sep, supplied = authorization.partition(" ")
+    if not sep or scheme.lower() != "bearer" or not hmac.compare_digest(supplied.strip(), expected):
+        return None
+    return "nova-media-lightning"
+
+
 def _serve_demo(demo) -> None:
     """Bind Gradio before loading multi-GB CPU weights so the platform proxy can reach health/status immediately.
 
@@ -1171,11 +1184,17 @@ def _serve_demo(demo) -> None:
     which presented as gateway 500/502 across every isolated media Studio. Start the HTTP server first;
     keep the process alive explicitly, then warm weights in the background.
     """
+    launch_kwargs = {}
+    if os.environ.get("NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH", "").strip() == "1":
+        if not os.environ.get("NOVA_MEDIA_API_TOKEN", "").strip():
+            raise SystemExit("NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH=1 but NOVA_MEDIA_API_TOKEN is missing; refusing to expose an unauthenticated API")
+        launch_kwargs["auth_dependency"] = _lightning_auth_dependency
     demo.queue(default_concurrency_limit=4).launch(
         server_name="0.0.0.0",
         server_port=int(os.environ.get("PORT", 7860)),
         show_error=True,
         prevent_thread_lock=True,
+        **launch_kwargs,
     )
     threading.Thread(target=_warm, name="media-warm", daemon=True).start()
     threading.Event().wait()
