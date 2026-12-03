@@ -35,7 +35,7 @@ describe("Nova Lightning host isolation", () => {
     const keys = ["NOVA2_STUDIO_URLS", "NOVA_STUDIO_URLS", "OPEN_CODER_STUDIO_URL", "OPEN_CODER_STUDIO_URLS"];
     const saved = keys.map((k) => process.env[k]);
     const nova2 = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
-    const nova = "https://nova-lightning.example.lightning.ai";
+    const nova = "https://80-dep-nova.cloudspaces.litng.ai";
     try {
       process.env.NOVA2_STUDIO_URLS = nova2;
       process.env.NOVA_STUDIO_URLS = nova;
@@ -57,7 +57,7 @@ describe("Nova Lightning host isolation", () => {
   it("keeps Nova and Nova 2 Lightning bearer tokens separate from each other and ModelScope", () => {
     const keys = ["NOVA_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN", "MODELSCOPE_API_TOKEN", "NOVA2_STUDIO_TOKEN"];
     const saved = keys.map((k) => process.env[k]);
-    const url = "https://nova-lightning.example.lightning.ai";
+    const url = "https://80-dep-nova.cloudspaces.litng.ai";
     try {
       process.env.NOVA_LIGHTNING_TOKEN = "nova-only";
       process.env.NOVA2_LIGHTNING_TOKEN = "nova2-only";
