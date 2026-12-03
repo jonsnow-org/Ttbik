@@ -600,6 +600,11 @@ def sham2_donor(work: Path, fetch=None) -> tuple[Path, Path]:
         return ck, tk
     ck, tk = find() if dest.exists() else (None, None)
     local = _sham2_local_donor()
+    if (ck is None or tk is None) and local and lightning_local_only():
+        # The 7 GiB body is already on the persistent local assets volume.
+        # Reuse it in place instead of making a second 7 GiB copy under TLDM_WORK.
+        print(f"sham2: using the exact staged local Lightning body in place: {local[0]}", flush=True)
+        return local
     if (ck is None or tk is None) and local:
         dest.mkdir(parents=True, exist_ok=True)
         import shutil
