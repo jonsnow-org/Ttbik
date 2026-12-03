@@ -1,18 +1,52 @@
-# coder — open coding model on its own ModelScope Studio
+# Nova runtime — Lightning CPU deployment
 
-The commercial daily-use coding model, **separate from Sham** (Sham's Studio, notebooks, datasets and code are not touched by anything here).
+> **Deployment source of truth:** `hosting/lightning-nova/`. This directory is still named `modelscope-coder` for import compatibility with the existing Telegram bot and job runner; its historical folder name is not the current hosting provider.
 
-| | |
+Nova is a standalone model and must run in a newly assigned CPU Lightning Studio, separate from Sham Pro and Nova 2. The two legacy Lightning workspaces `fantastic-bronze-a104f` and `nova-small-training` are old training projects and are not valid deployment targets.
+
+## Current Nova service
+
+| Item | Current contract |
 |---|---|
-| Model | `unsloth/Qwen3.6-35B-A3B-GGUF` → `Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf` (13.2 GB, Apache-2.0), context 16,384 on the 16 GB tier. The 4B and the 7B fallback are deleted (owner 2026-11-22): no smaller Nova, no fallback model. |
-| Runtime | llama.cpp `llama-server`, release **b11757** (CPU, ubuntu-x64; needs glibc ≥ 2.34 → fine on the Studio's Ubuntu 22.04), sha256 pinned in `app.py` and in the workflow. |
-| Context | `-c 32768` (env `CODER_CTX`, never below 8192). No answer-length cap (`max_tokens 0`, `-n -1`). |
-| API | Gradio call protocol, same as Sham's Studio: `chat`, `job_result`, `cancel`, `status` (see the docstring of `app.py`). |
-| Queue | one generation at a time, FIFO, nobody refused; long answers continue as a job the bot polls. |
-| Studio | `novaai2026/coder-inference-server` (private, free `platform/2v-cpu-8g-mem` — the only free tier the API offered on 2026-10-21; Gradio 6.29.1 from the platform). API host `https://studio-novaai2026-coder-inference-server.api-inference.modelscope.net`, page https://www.modelscope.cn/studios/novaai2026/coder-inference-server, created and updated by `.github/workflows/deploy-modelscope-coder.yml` with the existing `MODELSCOPE_TOKEN` secret. The workflow carries the llama.cpp tarball because the Studio cannot reach github.com. |
+| Model | `unsloth/Qwen3.5-9B-GGUF` — `Qwen3.5-9B-Q4_K_M.gguf` |
+| Vision | Matching `mmproj-F16.gguf`, required for the full Nova vision path |
+| Source | Public Hugging Face repository, pinned revision `3885219b6810b007914f3a7950a8d1b469d598a5` |
+| Runtime | CPU-only llama.cpp `b11757` and Gradio 6.29.1 |
+| Port | `7860`, Bearer authentication required |
+| Storage | `$HOME/nova-lightning/models` on Nova's own Studio home |
+| Router | `NOVA_STUDIO_URLS` or private Athar secret `AI_NOVA_LIGHTNING_URLS`; token `AI_NOVA_LIGHTNING_TOKEN` |
 
-Measured on the box (2 threads, like the free 2 vCPU Studio): load ≈ 4 s from disk, ≈ 4.6–5 tokens/s generation, native tool calls work (`--jinja`).
-A full harness run (read a file on GitHub → answer → try a push to `main` → stopped at the confirmation button) took ≈ 2 min 17 s.
+The local Lightning launcher sets both `CODER_MODEL_PATH` and `CODER_MMPROJ_PATH`, and sets `NOVA_LIGHTNING_REQUIRE_AUTH=1`. In this mode the app refuses to download a model or vision file from ModelScope if either local asset is missing. There is no ModelScope fallback and no smaller-model fallback.
+
+## Deploy from the new Nova Studio
+
+Clone a clean Ttbik checkout into the new Nova-only Studio, set these two exact Studio-name variables in its environment:
+
+- `NOVA_LIGHTNING_STUDIO`: the new Nova Studio's name.
+- `SHAM_PRO_LIGHTNING_STUDIO`: the distinct new Sham Pro Studio's name.
+
+Then run:
+
+```bash
+bash hosting/lightning-nova/deploy_inside_studio.sh
+```
+
+The script verifies the current Studio identity, distinct model assignment, CPU tier, disk, repository origin, protected processes, pinned model and vision files, authenticated readiness, and port exposure. It refuses the old training workspaces and never deletes or replaces another model's files.
+
+On success it prints owner-only Athar commands to store the separate Nova URL/token:
+
+```text
+/secret AI_NOVA_LIGHTNING_TOKEN <token>
+/secret AI_NOVA_LIGHTNING_URLS <https-url>
+```
+
+Never paste the token into chat or commit it.
+
+## ModelScope-era implementation notes
+
+The old `MODELS` list and snapshot downloader remain in this Python module for compatibility with archived workflows and tests only. They are not the Nova Lightning deployment path. When `NOVA_LIGHTNING_REQUIRE_AUTH=1`, missing local body or projector paths cause a hard error before any hub import/download. Do not set `OPEN_CODER_STUDIO_URL(S)` or `MODELSCOPE_API_TOKEN` to restore Nova.
+
+Nova 2 is a separate model with its own serving URL/token and is not a Nova fallback. Sham Pro uses `hosting/sham-pro-lightning/`, port 7861, and `AI_SHAM_V2_LIGHTNING_URL` / `AI_SHAM_V2_LIGHTNING_TOKEN`.
 
 `combined_app.py` = design only, for an account limited to one Studio: Sham + coder in one app with `coder_` api names and 1 CPU thread for the
 coder. It is **not** deployed; it would replace the Studio entry file, so the owner decides first.
