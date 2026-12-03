@@ -1,6 +1,6 @@
 // Sham Pro live repeat probe (read-only): runs the bot's REAL Sham Pro round (shamAgentRun, as novaBotLogic calls it) against the live Studio with several
 // different questions, as the owner (T-LDM on) and as an ordinary user (T-LDM off), and fails when two different questions get (nearly) the same reply.
-// Tools: only read tools run (web / GitHub reads); any write is refused here. Needs MODELSCOPE_API_TOKEN. Run: npx tsx scripts/sham-pro/live-repeat.ts
+// Tools: only read tools run (web / GitHub reads); any write is refused here. Needs the dedicated SHAM_V2_URL and SHAM_V2_LIGHTNING_TOKEN. Run only after the new Sham Pro endpoint is live.
 import { shamAgentRun } from "@/lib/shamAgent";
 import { shamModeCtx, shamTldmSession, shamVariant } from "@/lib/shamStudio";
 import { shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
@@ -51,7 +51,10 @@ async function run(label: string, owner: boolean, tldm: boolean): Promise<number
 }
 
 (async () => {
-  if (!(process.env.MODELSCOPE_API_TOKEN || "").trim()) { console.log("no MODELSCOPE_API_TOKEN — no probe"); return; }
+  const base = (process.env.SHAM_V2_URL || process.env.AI_SHAM_V2_LIGHTNING_URL || "").trim().replace(/\/+$/, "");
+  const token = (process.env.SHAM_V2_LIGHTNING_TOKEN || process.env.AI_SHAM_V2_LIGHTNING_TOKEN || "").trim();
+  if (!/^https:\/\/[a-z0-9.-]+\.(?:lightning\.ai|litng\.ai)(?::[0-9]+)?$/i.test(base)) throw new Error("SHAM_V2_URL must be the dedicated Sham Pro Lightning URL.");
+  if (!token) throw new Error("SHAM_V2_LIGHTNING_TOKEN is missing; legacy provider credentials are not accepted.");
   const which = (process.env.PROBE_AS || "owner,user").split(",");
   let bad = 0;
   if (which.includes("owner")) bad += await run("owner", true, true);
