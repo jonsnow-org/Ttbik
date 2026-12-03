@@ -2,7 +2,7 @@
 // Nova 1 uses the shared hub; Nova 2 requires its own configured computer endpoint.
 // Every endpoint keys workspaces by verified user+model identity and keeps each session in its own UID/home.
 import { browserStudioFor, studioCall } from "@/lib/browserComputer";
-import { shamEndpointFor, shamTokenFor } from "@/lib/shamStudio";
+import { shamEndpointForAsync, shamTokenForAsync } from "@/lib/shamStudio";
 
 /** Where terminal/files/jobs live. Sham/Sham Pro use embedded serving tools; Nova 1 uses the shared hub;
  *  Nova 2 resolves only to its own NOVA2_COMPUTER_STUDIO_URL endpoint. */
@@ -222,10 +222,11 @@ export async function boxRaw(modelId: string | undefined, session: string, args:
     const action = map[String((args as { action?: string })?.action || "")];
     if (!action) return { ok: false, error: "the Shams' computer screen is read-only: the model itself runs its commands (you can see its files, jobs and what it just did)" };
     const variant = modelId === "sham_v2" ? "v2" : "v1";
-    const own = shamEndpointFor(variant);
+    const own = await shamEndpointForAsync(variant);
     if (!own) return { ok: false, error: "this Sham variant has no dedicated Lightning endpoint" };
     try {
-      return await studioCall(own, "computer_view", { action, path: (args as { path?: string }).path || "", id: (args as { id?: string }).id || "", session }, fetchImpl, 60_000, shamTokenFor(variant, own));
+      const token = await shamTokenForAsync(variant, own);
+      return await studioCall(own, "computer_view", { action, path: (args as { path?: string }).path || "", id: (args as { id?: string }).id || "", session }, fetchImpl, 60_000, token);
     } catch (error) {
       return { ok: false, error: String((error as Error)?.message || error).slice(0, 240) };
     }
@@ -248,10 +249,11 @@ export async function boxCollect(modelId: string | undefined, session: string, a
   if (modelId === "sham" || modelId === "sham_v2") {
     // The Shams' computer is inside the model (no computer Studio). Publishing needs only the READ-ONLY list of changed files from the model's own serving app (computer_changes).
     const variant = modelId === "sham_v2" ? "v2" : "v1";
-    const own = shamEndpointFor(variant);
+    const own = await shamEndpointForAsync(variant);
     if (!own) return { ok: false, error: "this Sham variant has no dedicated Lightning endpoint" };
     try {
-      const r = await studioCall(own, "computer_changes", { repo: String(args.repo).slice(0, 200), dir: String(args.dir || "").slice(0, 300), session }, fetchImpl, 110_000, shamTokenFor(variant, own));
+      const token = await shamTokenForAsync(variant, own);
+      const r = await studioCall(own, "computer_changes", { repo: String(args.repo).slice(0, 200), dir: String(args.dir || "").slice(0, 300), session }, fetchImpl, 110_000, token);
       if (!r || r.ok === false) return { ok: false, error: String(r?.error || "the computer did not answer").slice(0, 300) };
       return { ok: true, repo: String(r.repo), base: String(r.base || ""), files: Array.isArray(r.files) ? r.files : [], deleted: Array.isArray(r.deleted) ? r.deleted.map(String) : [], skipped: Array.isArray(r.skipped) ? r.skipped : [] };
     } catch (error) {
