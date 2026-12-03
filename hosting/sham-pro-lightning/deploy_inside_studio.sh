@@ -16,6 +16,7 @@ log() { printf '[sham-pro-lightning] %s\n' "$*"; }
 
 [[ -f "$ROOT/ai-system/modelscope-sham/app.py" ]] || fail "Run from a clean Ttbik checkout; Sham Pro app.py is missing."
 [[ -f "$ROOT/ai-system/colab/sham_small/serve.py" ]] || fail "Canonical Sham v2 runtime is missing."
+python3 "$ROOT/ai-system/lightning/verify_studio_target.py" sham-pro || fail "Current Lightning Studio is not the new dedicated Sham Pro CPU workspace."
 mkdir -p "$ASSETS"
 
 # Identity LoRA + T-LDM heads are inseparable from full Sham Pro. Do not download
