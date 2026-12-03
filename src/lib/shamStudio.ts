@@ -8,7 +8,7 @@ import { ARABIC_ONLY_NOTE, isPersianLeak } from "@/lib/scriptGuard";
 import { vetMedia } from "@/lib/mediaQuality";
 import { orderV2, tracked } from "@/lib/shamPool";
 import { isRetryableStreamError } from "@/lib/shamLiveReply";
-import { secretCached } from "@/lib/hostedSecrets";
+import { getSecret, secretCached } from "@/lib/hostedSecrets";
 // Calls Sham, the owner's own model hosted on a ModelScope Studio (ai-system/modelscope-sham/app.py), with the Gradio call protocol: (a chat here is answered by the model itself)
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
 // Exception: generate_tldm is posted positionally to /gradio_api/call/generate_tldm (not the named /v2/ route).
@@ -30,8 +30,15 @@ export function shamStudioToken(base: string): string {
   }
   return (process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
 }
-function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
-  return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
+/** Await the encrypted owner secret on a cold serverless instance before the first Lightning call. */
+export async function shamStudioTokenAsync(base: string): Promise<string> {
+  if (base.includes(".lightning.ai") || base.includes(".litng.ai")) {
+    return ((process.env.SHAM_V2_LIGHTNING_TOKEN || (await getSecret("AI_SHAM_V2_LIGHTNING_TOKEN")) || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "") as string).trim();
+  }
+  return shamStudioToken(base);
+}
+function shamHeaders(token: string): { Authorization: string; "Content-Type": string } {
+  return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 }
 /** Explicit necessity only: set SHAM_V2_CN_FALLBACK=1 to also try the cn Studio after the international one. */
 export function shamV2CnFallbackOn(): boolean {
@@ -260,8 +267,8 @@ export async function vetShamReply(reply: ShamReply | null, opts: { bypassConten
   return out;
 }
 
-async function shamCallAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number): Promise<string | null> {
-  const headers = shamHeaders(base);
+async function shamCallAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number, token: string): Promise<string | null> {
+  const headers = shamHeaders(token);
   const deadline = Date.now() + timeoutMs;                      // submit + result share one limit
   try {
     const submit = shamGradioSubmit(base, api, payload);
@@ -288,7 +295,6 @@ async function shamCall(
   timeoutMs: number,
   route: { preferredBase?: string; onUsedBase?: (base: string) => void } = {},
 ): Promise<string | null> {
-  if (!shamStudioEnabled()) { setFailure(api + ": the Sham Studio token is empty in this environment"); return null; }
   const variant = shamVariant.getStore();
   if (variant !== "v1" && variant !== "v2") { setFailure(api + ": no selected Sham variant; refusing model fallback"); return null; }
   const payload = api === "generate_media_from_panel" ? payload0 : withMode(payload0, variant);
@@ -308,7 +314,12 @@ async function shamCall(
   for (let i = 0; i < bases.length; i++) {
     const left = timeoutMs - (Date.now() - t0);
     if (i > 0 && left < 1500) break;
-    const body = await tracked(bases[i], () => shamCallAt(bases[i], api, payload, Math.max(1000, left)), (b) => b === null || shamBusyHop(parseShamReply(b)));
+    const token = await shamStudioTokenAsync(bases[i]);
+    if (!token) {
+      setFailure(api + ": the selected Sham Studio token is empty");
+      continue;
+    }
+    const body = await tracked(bases[i], () => shamCallAt(bases[i], api, payload, Math.max(1000, left), token), (b) => b === null || shamBusyHop(parseShamReply(b)));
     if (body !== null) route.onUsedBase?.(bases[i]);
     if (body && !(i < bases.length - 1 && shamBusyHop(parseShamReply(body)))) return body;
     last = body ?? last;
