@@ -130,8 +130,8 @@ async function novaStudioUrlsAsync(): Promise<string[]> {
   const dedicated = await dedicatedNovaUrlsAsync();
   if (dedicated.length) return dedicated;
   if (novaRunsOnNova2()) return nova2Urls();
-  const mine = (x: string) => !/nova-inference-server|sham-v\\d-|sham-v\\d+-server|\\/\\/[^/]*sham/i.test(x);
-  const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\\/+$/, "")).filter(Boolean).filter(mine);
+  const mine = (x: string) => !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x);
+  const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(mine);
   const first = coderStudioUrl();
   return first && mine(first) ? [first, ...extra.filter((x) => x !== first)] : extra.length ? extra : [];
 }
