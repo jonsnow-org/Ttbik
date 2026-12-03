@@ -1,51 +1,53 @@
 # Sham Pro on Lightning AI
 
-This is the **Sham v2 / Sham Pro** deployment path. It is not Sham 1, not Nova, and not Nova 2.
-All serving and T-LDM/motion-row training in this directory run **local-only on the dedicated Lightning Studio**. ModelScope is not an inference, checkpoint, or publication fallback.
+This directory is the **Sham v2 / Sham Pro** deployment path. It is not Sham 1, not Nova, and not Nova 2. The full service belongs on its own newly assigned Lightning CPU Studio, separate from Nova's Studio.
 
-## Required Studio
+The workflow never reads or deletes the old Lightning training directories `~/sham`, `~/sham_factory`, `fantastic-bronze-a104f`, or `nova-small-training`. It never calls ModelScope and never substitutes old Sham 1 assets.
 
-Use a dedicated Lightning CPU Studio for Sham Pro. Do not colocate the full Sham Pro server with Nova's 9B server on the same 15 GiB CPU machine. The scripts refuse to start a second model server or terminate an existing training process.
+## Required clean workspace
 
-The local asset directory defaults to `~/sham-pro-lightning/assets`. It must contain:
+Use a newly created, already-existing CPU Studio dedicated to Sham Pro. Do not reuse any retired training workspace. The local assets and resumable work area are:
 
-- `final_merged.pt` — Sham v2 body, not the old Sham 1 checkpoint
-- `sham_small_tokenizer.json`
-- `image_tokenizer.pt`
-- `audio_tokenizer.pt`
-- `sham2_heads.pt` — trained T-LDM + identity LoRA head
-- `motion_tokenizer.pt` — trained motion codec
-- `motion_rows.pt` — gated rows fingerprinted for this exact body and motion tokenizer
+- `~/sham-pro-lightning/assets`
+- `~/sham-pro-lightning/training`
 
-## One-command, resumable provisioning
+Do not run the full Nova 9B server in this Studio. Nova requires its own separate CPU Studio and port 7860; Sham Pro uses port 7861.
 
-Use the dedicated Sham Pro Lightning Studio (not Nova's Studio), from a clean Ttbik checkout. The orchestrator stages the audited v2 body, trains the identity/T-LDM head, trains the native motion tokenizer on real clips, trains motion rows for that exact body/tokenizer, and deploys only after every gate passes:
+## Full resumable pipeline
+
+From a clean Ttbik checkout in the new Sham Pro Studio, configure Kaggle credentials privately only when the canonical v2 body must be staged, then run:
 
 ```bash
 bash hosting/sham-pro-lightning/publish_full_pro.sh
 ```
 
-The command is safe to rerun after Lightning's periodic Studio recycle. It reuses staged body/tokenizers and a gated T-LDM head, resumes an interrupted motion-codec checkpoint from `~/sham-pro-lightning/training`, and skips motion rows only when their held-out gate and stored motion-tokenizer SHA still match the current codec. If the codec changes, stale rows are removed and retrained. It never reads `~/sham` or `~/sham_factory`.
+The orchestrator executes seven ordered stages and can resume them after Lightning's CPU Studio recycle:
 
-The pipeline requires Kaggle credentials configured privately in the Studio because the audited body and image/audio tokenizers are staged from the existing Kaggle checkpoint datasets, and real Kinetics video clips are used for motion training. No Kaggle or ModelScope secret is printed. All serving assets, logs, ledgers, training checkpoints and local artifacts stay under `~/sham-pro-lightning/`.
+1. Stage the audited Sham v2 body (`final_merged.pt`) and matching text tokenizer.
+2. Resume or train Sham Pro's own full-size v2 image and audio tokenizers on real media. It requires nonzero training progress and rejects small or missing files.
+3. Run the frozen-body media stage using the exact local v2 body and matching image/audio codecs. It publishes the updated body only after held-out text, tools, and all four image/audio cross-modal link gates pass. It writes `media_stage_report.json` with SHA-256 fingerprints for the final body and both codecs.
+4. Train/resume the Sham Pro identity LoRA + T-LDM head against that exact gated body. The head's body fingerprint must match the media report.
+5. Train/resume a native motion tokenizer on real clips. It must beat the copy-previous-frame slideshow baseline.
+6. Train/resume motion rows tied to the exact body and current motion tokenizer. The held-out NLL gate and tokenizer fingerprint must pass.
+7. Verify all seven assets, provenance, identity/T-LDM state and native-video readiness; only then launch the authenticated service on port 7861.
 
-The local video codec must beat the copy-previous-frame slideshow baseline. Motion rows must beat both their untrained held-out NLL and the unigram baseline and carry the exact current motion-tokenizer SHA. The deployer verifies all seven assets, identity LoRA, T-LDM and native-video readiness before it exposes port 7861.
+The seven serving assets are `final_merged.pt`, `sham_small_tokenizer.json`, `image_tokenizer.pt`, `audio_tokenizer.pt`, `sham2_heads.pt`, `motion_tokenizer.pt`, and `motion_rows.pt`. Missing or stale assets block deployment. No Sham 1 checkpoint, media codec, model endpoint, or token is used as a fallback.
 
-If a stage fails, the script stops there and leaves its files/logs intact. After correcting the reported prerequisite, run the same command again; do not start another model process beside an active one.
+Each stage writes checkpoints and progress under the dedicated `~/sham-pro-lightning/` workspace. Re-running the same command is the recovery path; do not launch a second trainer or delete its checkpoints.
 
 ## Runtime registry
 
-Save the values printed by the deploy script in the private Athar secrets registry:
+After the authenticated port 7861 status reports `ready`, identity LoRA + T-LDM active, native motion tokenizer ready and trained motion rows accepted, the script prints these owner-only Athar commands:
 
-- `AI_SHAM_V2_LIGHTNING_URL`
-- `AI_SHAM_V2_LIGHTNING_TOKEN`
+- `/secret AI_SHAM_V2_LIGHTNING_TOKEN <token>`
+- `/secret AI_SHAM_V2_LIGHTNING_URL <https-port-url>`
 
-The application route, desktop tools, media status, warm-up checks, and model availability checks use these exact Sham Pro values. They never borrow Sham 1's URL/token or Nova's service.
+Store these values in the private Athar secret registry. Never paste the token into chat or commit it.
 
-## Safety gates
+The application route, desktop tools, media status, warm-up checks and model availability checks use these separate Sham Pro values. Sham 1's URL/token and Nova's URL/token remain independent.
 
-- No ModelScope calls in local-only serving or Sham Pro T-LDM/motion-codec/motion-row training.
-- No old `~/sham` or `~/sham_factory` directories are read by the deployment script.
-- No Sham 1 checkpoint/head is substituted.
-- No untrained motion rows or stale tokenizer/body fingerprint is accepted.
-- No production URL is changed until the live status reports `ready` with identity, T-LDM, motion tokenizer, and trained motion rows.
+## Resource gates
+
+The pipeline uses CPU only and requires x86_64, at least four CPU cores, 10 GiB available RAM, and 20 GiB free disk before training. Keep the default Lightning sleep/recycle behavior and resume the same command after a recycle; do not upgrade to a paid machine or shared storage as part of this workflow.
+
+A successful GitHub CI run is not a model deployment. Sham Pro is restored only after all gates pass, the live authenticated status is healthy, and the mini-app/bot smoke tests succeed.
