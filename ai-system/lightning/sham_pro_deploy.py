@@ -315,7 +315,7 @@ for name in ("launcher.log", "provision.log"):
     p=pathlib.Path.home()/"sham-pro-lightning"/name
     if p.exists():
         s=p.read_text(errors="replace")[-3000:]
-        s=re.sub(r"(?m)(/secret AI_SHAM_V2_LIGHTNING_TOKEN )\S+", r"\1[REDACTED]", s)
+        s=re.sub(r"(?m)(/secret AI_SHAM_V2_LIGHTNING_TOKEN )\\S+", lambda m: m.group(1) + "[REDACTED]", s)
         print(name + ":")
         print(s)
 PY"""))
