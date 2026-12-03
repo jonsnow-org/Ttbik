@@ -43,6 +43,8 @@ describe("coder models", () => {
   });
   it("keeps a legacy hidden Sham v2 row hidden until the Studio token exists", async () => {
     const previous = process.env.SHAM_V2_LIGHTNING_TOKEN;
+    const previousUrl = process.env.SHAM_V2_URL;
+    process.env.SHAM_V2_URL = "https://sham-pro.lightning.ai";
     delete process.env.SHAM_V2_LIGHTNING_TOKEN;
     try {
       const db = modelsDb();
@@ -68,6 +70,8 @@ describe("coder models", () => {
   });
   it("migrates legacy hidden Sham v2 to public once when the Studio token is configured", async () => {
     const previous = process.env.SHAM_V2_LIGHTNING_TOKEN;
+    const previousUrl = process.env.SHAM_V2_URL;
+    process.env.SHAM_V2_URL = "https://sham-pro.lightning.ai";
     process.env.SHAM_V2_LIGHTNING_TOKEN = "test-token";
     try {
       const db = modelsDb();
@@ -141,16 +145,15 @@ describe("coder models", () => {
     await updateModel("coder", { visible: true }, db);
     expect((await listModels(db)).find((m) => m.id === "coder")?.visible).toBe(true);
     await expect(updateModel("nope", { visible: true }, db)).rejects.toThrow();
-    delete process.env.SHAM_V2_LIGHTNING_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     await updateModel("sham", { visible: true, price_stars: 150 }, db);
     const on = await listModels(db);
     expect(publicModels(on, "sham").map((m) => m.id)).toEqual(["coder"]);           // switched on but not ready (no Studio token): still hidden from users
-    process.env.SHAM_V2_LIGHTNING_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     const pub = publicModels(on, "sham");
     expect(pub.map((m) => [m.id, m.price_stars, m.selected])).toEqual([["coder", null, false], ["sham", 150, true], ["sham_v2", null, false]]);
     expect(JSON.stringify(pub)).not.toMatch(/serveEnv|URL|visible/);
     expect(ownerModels(on, undefined).find((m) => m.id === "sham")).toMatchObject({ visible: true, ready: true });
-    delete process.env.SHAM_V2_LIGHTNING_TOKEN;
     if (prevV1Url === undefined) delete process.env.SHAM_V1_LIGHTNING_URLS; else process.env.SHAM_V1_LIGHTNING_URLS = prevV1Url;
     if (prevV1Token === undefined) delete process.env.SHAM_V1_LIGHTNING_TOKEN; else process.env.SHAM_V1_LIGHTNING_TOKEN = prevV1Token;
     if (prevV2Url === undefined) delete process.env.SHAM_V2_URL; else process.env.SHAM_V2_URL = prevV2Url;
