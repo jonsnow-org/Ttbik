@@ -19,9 +19,11 @@ The model and vision file are downloaded from Hugging Face at a pinned revision.
 
 Inside the Studio, Lightning documents `lightning login` and says the Studio environment is already authenticated. The same account Studio can also be managed from a browser IDE, JupyterLab or an SSH-connected local IDE.
 
-For GitHub Actions, configure a **current Lightning service-account key** as the repository secret `LIGHTNING_API_KEY`. The current SDK exchanges this key as a service-account credential; legacy user/API keys are rejected with `invalid service account key`. The previously stored key in this repository was rejected, so it must be replaced with a current service-account key before this workflow can access the Studio.
+For GitHub Actions, use the Programmatic Login credentials shown under Lightning **Global Settings → Keys → Programmatic access / Login via CLI**:
+- `LIGHTNING_API_KEY`: the current account API key.
+- `LIGHTNING_USER_ID`: the matching account user ID.
 
-The workflow also supplies `LIGHTNING_USER_ID` to match Lightning's CI setup guidance. Do not set `LIGHTNING_AUTH_TOKEN` for this deployer: the SDK gives that bearer token precedence over the service-account key, and an expired legacy token prevents the key from being tried. Never print or commit credentials, and never paste them into chat.
+The SDK rejected the key currently stored in this repository with `invalid service account key`, before any Studio operation. Replace the repository secret with the current API key shown in Global Settings; keep its matching user ID. Do not set `LIGHTNING_AUTH_TOKEN` for this deployer because it takes precedence over the configured API key in the SDK. Never print, commit, or paste credentials into chat.
 
 Existing GitHub secret `MODELSCOPE_TOKEN` is passed as `NOVA_LIGHTNING_API_TOKEN` only for the shared Bearer authentication between the existing Vercel model client and this endpoint. The deployer does not call ModelScope with it; it is transferred transiently to the Studio and deleted after each control command.
 
