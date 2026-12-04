@@ -75,7 +75,7 @@ test("current and upcoming global events have matching English dates and sources
 
 
 
-test("current and upcoming event filters distinguish the ongoing IFFI festival from completed COP31", () => {
+test("event records classify IFFI as completed after 28 November while preserving its historical in-progress state", () => {
   const iffiAr = EVENT_EXTRAS.find((event) => event.slug === "iffi-goa-2026");
   const iffiEn = EN_EVENTS.find((event) => event.slug === "iffi-goa-2026");
   const copAr = EVENT_EXTRAS.find((event) => event.slug === "cop31-antalya-2026");
@@ -84,6 +84,11 @@ test("current and upcoming event filters distinguish the ongoing IFFI festival f
   assert.equal(isEventCurrent(iffiAr, "2026-11-21"), true);
   assert.equal(isEventUpcomingOrCurrent(iffiAr, "2026-11-21"), true);
   assert.equal(isUpcomingDate(iffiEn, "2026-11-21"), true);
+  assert.equal(isEventCurrent(iffiAr, "2026-12-02"), false);
+  assert.equal(isEventUpcomingOrCurrent(iffiAr, "2026-12-02"), false);
+  assert.equal(isUpcomingDate(iffiEn, "2026-12-02"), false);
+  assert.match(iffiAr.blurb, /انتهت الفعالية في 28 نوفمبر/);
+  assert.match(iffiEn.dek, /festival ended on 28 November/i);
   assert.equal(isEventCurrent(copAr, "2026-11-21"), false);
   assert.equal(isEventUpcomingOrCurrent(copAr, "2026-11-21"), false);
   assert.equal(isUpcomingDate(copEn, "2026-11-21"), false);
