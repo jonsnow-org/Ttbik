@@ -1,4 +1,4 @@
-# حالة مشروع شام — 2026-12-04 16:05 UTC
+# حالة مشروع شام — 2026-12-04 22:38 UTC
 
 > تُحدَّث تلقائياً كل 3 ساعات من GitHub Actions. الدفاتر بأسماء مستعارة عمداً (قرار المالكة)؛ الأسماء الحقيقية في تيليجرام المالكة فقط.
 
@@ -6,7 +6,7 @@
 - ❌ سير العمل «Sham CI (contract + self-tests, read-only)» فشل في آخر تشغيلين
 - ⚠ sham-chat-checkpoint لم تُحدَّث منذ 6 أيام (يكتبها: مرحلة التجميع والمحادثة)
 - ⚠ sham-image-tokenizer-checkpoint لم تُحدَّث منذ 6 أيام (يكتبها: مسار ترميز الصورة)
-- ⚠ sham-audio-tokenizer-checkpoint لم تُحدَّث منذ 26 أيام (يكتبها: مسار ترميز الصوت)
+- ⚠ sham-audio-tokenizer-checkpoint لم تُحدَّث منذ 27 أيام (يكتبها: مسار ترميز الصوت)
 
 **المُعيد التلقائي لدفاتر كاكل:** حي — المفتاح RESTARTER_LIVE=1
 
@@ -31,24 +31,31 @@
 - running | المرحلة الثالثة 1 | الدور: primary | آخر تشغيل 2026-12-04
 - running | الدفتر الشامل 1 | الدور: primary | آخر تشغيل 2026-12-04
 - running | دفتر المحادثة والمرمزات 1 | الدور: primary | آخر تشغيل 2026-12-04
-- running | دفتر المسارين A وB 1 | الدور: primary | آخر تشغيل 2026-12-04
+- complete | دفتر المسارين A وB 1 | الدور: primary | آخر تشغيل 2026-12-04
 - complete | المرحلة الثانية 1 | الدور: primary | آخر تشغيل 2026-09-23
 - (+0 دفتراً غير تابع لشام، +5 من دفاتر المهندس — مخفية)
 
 ## مصنع GitHub المجاني (آخر التشغيلات)
-- Sham CI (contract + self-tests, read-only): 2026-12-04T16:00 in_progress ، 2026-12-04T14:33 failure ، 2026-12-04T11:38 failure
+- Sham Vault (checkpoint backup to ModelScope): 2026-12-04T22:42 in_progress
+- Sham Status (supervision snapshot): 2026-12-04T22:37 in_progress ، 2026-12-04T15:06 success
+- Sham CI (contract + self-tests, read-only): 2026-12-04T22:26 failure ، 2026-12-04T22:22 failure ، 2026-12-04T21:58 failure ، 2026-12-04T21:50 failure
+- Sham transplant trial auto-12042149-sham-cpu-track-checkpoin-scan: 2026-12-04T21:49 in_progress ، 2026-12-04T21:49 in_progress ، 2026-12-04T21:49 in_progress
+- Sham Token Shards (free CPU runner): 2026-12-04T21:13 success
+- Sham Collector (free CPU runner): 2026-12-04T20:58 in_progress
+- Sham distillation network (teachers -> verified records -> the Kaggle pool every trainer reads): 2026-12-04T20:52 success
+- Sham CPU Trainer (free CPU runner, slow and continuous): 2026-12-04T20:37 in_progress
+- Sham self-update (automatic coordinator): 2026-12-04T20:28 in_progress ، 2026-12-04T17:24 cancelled
+- Sham Merge + Repair + Eval (free CPU runner): 2026-12-04T19:55 success
+- Sham Restarter (keeps the Kaggle notebooks in a continuous cycle): 2026-12-04T19:45 success ، 2026-12-04T19:30 success ، 2026-12-04T16:20 success
+- Sham transplant trial auto-12040455-Qwen3-0.6B-scanr: 2026-12-04T17:51 failure ، 2026-12-04T17:51 success ، 2026-12-04T17:51 success
+- Sham v2 stage queue (the four focused notebooks, one after another): 2026-12-04T17:22 success
 - Sham Kaggle Inspect (read-only): 2026-12-04T15:21 success
-- Sham Status (supervision snapshot): 2026-12-04T15:06 in_progress
-- Sham decoder refine (image / audio tokenizer decoder only): 2026-12-04T13:48 pending
-- Sham Vault (checkpoint backup to ModelScope): 2026-12-04T13:48 success
-- Sham Collector (free CPU runner): 2026-12-04T08:01 in_progress ، 2026-12-03T07:48 success ، 2026-12-02T02:59 success ، 2026-12-01T02:32 success
-- Sham CPU Trainer (free CPU runner, slow and continuous): 2026-12-04T07:41 in_progress ، 2026-12-03T06:50 success ، 2026-12-02T01:54 success ، 2026-12-01T01:39 success
-- Sham Merge + Repair + Eval (free CPU runner): 2026-12-04T09:19 pending ، 2026-12-03T13:53 in_progress ، 2026-12-02T09:29 cancelled ، 2026-12-01T11:35 failure
+- Sham decoder refine (image / audio tokenizer decoder only): 2026-12-04T13:48 in_progress
 
 ## آخر أخطاء مصنع GitHub (أين فشل بالضبط)
-- 2026-12-04T14:33 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47355244123
-- 2026-12-04T11:38 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47327063552
-- 2026-12-01T11:35 «Sham Merge + Repair + Eval (free CPU runner)» — الخطوة: غير معروفة — https://github.com/jonsnow-org/Ttbik/actions/runs/46637882642
+- 2026-12-04T22:26 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47438231217
+- 2026-12-04T22:22 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47437580328
+- 2026-12-04T21:58 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47433673516
 
 ## المجموعات (ما كُتب أم لا، ومن يكتبها)
 | المجموعة | الحجم | آخر تحديث | الكاتب المعلن | الدور |
@@ -62,38 +69,38 @@
 | sham-multimodal-checkpoint | 582104101 | 2026-12-03 | stage2_multimodal | نقطة حفظ المرحلة الثانية (نص + صورة + صوت) |
 | sham-chat-checkpoint | 581084182 | 2026-11-28 | chat_stage | نقطة حفظ مرحلة المحادثة والدمج (الخط الرئيسي للنموذج) |
 | sham-cpu-track-checkpoint | 175 | 2026-09-20 | — | قديم (v1) — لا يُكتب |
-| sham-cpu-track-checkpoint-v2 | 4237943726 | 2026-12-03 | track_a | المسار A: تدريب نصي مستمر على CPU |
+| sham-cpu-track-checkpoint-v2 | 4236083784 | 2026-12-04 | track_a | المسار A: تدريب نصي مستمر على CPU |
 | sham-research-track-checkpoint-v2 | 4235480535 | 2026-11-15 | track_b | المسار B: بحث ذاتي من الإنترنت + تدريب CPU |
 | sham-crawl-checkpoint | 794621525 | 2026-12-03 | live_trainer | المدرّب الحي على Kaggle (نموذج) |
 | sham-crawl-corpus | 356218 | 2026-12-03 | live_trainer | نصوص المدرّب الحي على Kaggle |
 | sham-crawl-legacy | — | غير موجودة | repair | ما نشره زاحف المهندس الأول داخل مجموعة المرحلة الثانية (يُنقل بالإصلاح) |
 | sham-chat-checkpoint-incoming | — | غير موجودة | repair | ما نُشر فوق مجموعة المحادثة من دفتر آخر (يُنقل بالإصلاح) |
-| sham-crawl-gh | 792158471 | 2026-12-03 | gh_cpu_trainer | مدرّب CPU على GitHub (نموذج) |
-| sham-crawl-gh-corpus | 313765 | 2026-12-03 | gh_cpu_trainer | نصوص مدرّب CPU على GitHub |
+| sham-crawl-gh | 789775304 | 2026-12-04 | gh_cpu_trainer | مدرّب CPU على GitHub (نموذج) |
+| sham-crawl-gh-corpus | 553126 | 2026-12-04 | gh_cpu_trainer | نصوص مدرّب CPU على GitHub |
 | sham-crawl-ms1 | — | غير موجودة | ms_studio_trainer | مدرّب Sham على استوديو ModelScope (نموذج) |
 | sham-crawl-ms1-corpus | — | غير موجودة | ms_studio_trainer | نصوص مدرّب استوديو ModelScope |
-| sham-crawl-gh-collect-corpus | 739601489 | 2026-12-03 | gh_collector | الزاحف العام على GitHub (نصوص فقط) |
+| sham-crawl-gh-collect-corpus | 737037126 | 2026-12-04 | gh_collector | الزاحف العام على GitHub (نصوص فقط) |
 | sham-curated-ar-books | 176853496 | 2026-11-12 | ar_books_ingest | كتب عربية نظيفة (هنداوي، CC BY 4.0) مقسّمة وثائق للتدريب |
-| sham-merged-checkpoint | 789755745 | 2026-12-03 | gh_merge_eval | ناتج الدمج والإصلاح على CPU (يُدمج في مرحلة المحادثة كمصدر) |
+| sham-merged-checkpoint | 790913805 | 2026-12-04 | gh_merge_eval | ناتج الدمج والإصلاح على CPU (يُدمج في مرحلة المحادثة كمصدر) |
 | sham1-donor-candidate | 611708529 | 2026-12-01 | sham_transplant_trial (compose + publish_candidate) | نقطة مرشحة للمقارنة فقط: شام 1 مع مزج صغير لطبقات مانح (تفكيك ثم قياس ثم دمج)؛ لا يقرؤها أي دفتر ولا يستبدلها الرأس الحي |
-| sham-reports | 9937 | 2026-12-03 | any (عبر sham_reports.py من كل دفتر) | نسخة من تقارير الجلسات (للإشراف) |
+| sham-reports | 10530 | 2026-12-04 | any (عبر sham_reports.py من كل دفتر) | نسخة من تقارير الجلسات (للإشراف) |
 | sham-research-track-checkpoint | — | غير موجودة | — | الاسم القديم (v1) للمسار B — يُقرأ احتياطاً فقط |
 | sham-checkpoint-v2 | — | غير موجودة | — | اسم بديل يقترحه الدفتر الأول عند تعارض اسم المجموعة — ليس مجموعة قائمة |
 | sham-audio-tokenizer-adult-synth | 34872718 | 2026-09-24 | — | مُرمِّز صوت (VQ) تجربة قديمة — مرشّح صوتي، تُدمج أوزانه بحسب نوعها (صوت) حين تتوافق البنية، وإلا يبقى مرشّحاً |
 | sham-audio-tokenizer-adult-synth-v2 | 34872673 | 2026-09-21 | — | مُرمِّز صوت (VQ) النسخة الثانية للتجربة — مرشّح صوتي (صوت) |
 | sham-video-frames-audio-tokenizers | 178421614 | 2026-09-23 | — | مُرمِّزا صورة وصوت من مسار الفيديو — مرشّحان لمساري الصورة والصوت بحسب نوع كل ملف |
 | sham-orchestrator-state | 277 | 2026-09-27 | — | حالة المُنسِّق (accelerator_state.json) — ملف حالة نصي صغير، لا أوزان فيه فلا يدخل الدمج |
-| sham-keeper-state | 792 | 2026-12-04 | — | حالة حارس الدفتر الشامل (accelerator_state.json) — ملف حالة نصي صغير، لا أوزان فيه فلا يدخل الدمج |
+| sham-keeper-state | 813 | 2026-12-04 | — | حالة حارس الدفتر الشامل (accelerator_state.json) — ملف حالة نصي صغير، لا أوزان فيه فلا يدخل الدمج |
 | sham-crawl-selflearn | — | غير موجودة | selflearn | نسخة متعلّمة من تجارب أسئلة الويب (تُدمج تلقائياً عبر الإصلاح والبوابة كأي مصدر sham-crawl-*) |
 | sham-crawl-selflearn-corpus | — | غير موجودة | selflearn | نصوص تجارب أسئلة الويب (تدخل خط النص ومرحلة المحادثة تلقائياً) |
-| sham-text-shards | 531381864 | 2026-12-03 | token_shards | نوافذ نص جاهزة التقطيع (احتياط حين تتوقف مصادر الإنترنت في جلسة التدريب) |
+| sham-text-shards | 530268514 | 2026-12-04 | token_shards | نوافذ نص جاهزة التقطيع (احتياط حين تتوقف مصادر الإنترنت في جلسة التدريب) |
 | sham-crawl-modal | — | غير موجودة | modal_gpu | نموذج جلسات GPU على Modal (مرشّح لبوابة الدمج) |
 | sham-grown-checkpoint | 718122048 | 2026-10-11 | model_grow | أفضل نقطة حفظ بالقياس بعد التكبير (طبقات أكثر وسياق أطول، الدالة محفوظة) — يفضّلها الدمج والمدرّب الحي عند التعادل |
 | sham-image-tokenizer-v2-checkpoint | 144015040 | 2026-10-15 | lightning_probe | مُرمِّز الصورة v2 (128 بكسل، 64 رمزاً، يُدرَّب على CPU في استوديو Lightning) |
 | sham-image-tokenizer-hd-checkpoint | — | غير موجودة | ms_studio_trainer | مُرمِّز الصورة عالي الدقة (384 بكسل، 576 رمزاً)؛ سلالة جديدة لا تمس المُرمِّز المخدوم، يدرّبها استوديو ModelScope (وظيفة codec) |
 | sham-audio-tokenizer-v2-checkpoint | 34972869 | 2026-10-15 | lightning_probe | مُرمِّز الصوت v2 (كل مقاطع كل مقطع، يُدرَّب على CPU في استوديو Lightning) |
 | sham-chat-arabic-sft-checkpoint | 578673717 | 2026-12-04 | arabic_sft | نقطة دفتر SFT العربي المنفصل (تدخل الدمج كمصدر عادي عبر قاعدة sham*) |
-| sham-repair-remerge-checkpoint | 3843870509 | 2026-12-03 | repair_remerge | ناتج أداة الاسترجاع والإصلاح وإعادة الدمج (تدخل الدمج كمصدر عادي عبر قاعدة sham*) |
+| sham-repair-remerge-checkpoint | 3843873118 | 2026-12-04 | repair_remerge | ناتج أداة الاسترجاع والإصلاح وإعادة الدمج (تدخل الدمج كمصدر عادي عبر قاعدة sham*) |
 | sham-runtime-creds | 493 | 2026-10-16 | any | مجموعة خاصة بملف اعتماد كاكل للنسخ المدفوعة بالواجهة (أسرار — لا تُرفق إلا بدفاتر خاصة؛ لا أوزان فيها) |
 | sham-v2-checkpoint | 3376704478 | 2026-12-01 | sham_v2_train | نقطة حفظ سلالة شام v2 (جسم المانح المنقول + صفوف الوسائط المدرَّبة)؛ سلالة منفصلة بمُرمِّز المانح فلا تُدمج مع السلالة القديمة |
 | sham-media-refined | 35091277 | 2026-11-11 | decoder_refine | مفكّ الصورة والصوت المصقول وحده (الترميز والقاموس كما هما بالضبط) — يُعتمد في الاستوديو فقط إذا طابق ترميز النموذج المدموج |
@@ -249,59 +256,113 @@
 - sham-media-image-202610110608: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 
 ## آخر تقارير الجلسات (الأحدث أولاً)
-### 2026-12-03 22:56 UTC — 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
+### 2026-12-04 21:31 UTC — 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
 ```
 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
-خطوات تدريب حقيقية هذه الجلسة: 257 (الخطوة النهائية: 99,238)
-متوسط الخسارة أول 10 خطوات: 4.0633
-متوسط الخسارة آخر 10 خطوات: 3.2951
+خطوات تدريب حقيقية هذه الجلسة: 245 (الخطوة النهائية: 99,226)
+متوسط الخسارة أول 10 خطوات: 5.1107
+متوسط الخسارة آخر 10 خطوات: 3.9109
 (كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)
-📏 على نص لم يُدرَّب عليه: قبل 2.687 → بعد 1.647 (-1.040)
-🛡 الحارس: نهاية الجلسة هي الأفضل أو ضمن الهامش (أفضل 1.666) — لا استعادة.
-خسارة التدريب في آخر 50 خطوة: 3.536
+📏 على نص لم يُدرَّب عليه: قبل 2.778 → بعد 2.263 (-0.516)
+🛡 الحارس: نهاية الجلسة كانت أسوأ على النص غير المرئي (2.276) فاستُعيدت أفضل أوزان وُجدت (بعد 800 دفعة، 2.263) ولم تُنشر الأوزان الأسوأ.
+خسارة التدريب في آخر 50 خطوة: 3.861
 نُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2
 ```
-### 2026-12-03 13:02 UTC — 🕸 الزاحف العام (GitHub): 75,268 وثيقة، 100.5 مليون حرف في 5.2 ساعة | crossref:47
+### 2026-12-04 21:27 UTC — 🧩 الدمج بالكلمات
 ```
-🕸 الزاحف العام (GitHub): 75,268 وثيقة، 100.5 مليون حرف في 5.2 ساعة | crossref:47389 hackernews:26924 ia_books:421 github:293 arxiv:227 stackexchange:7 verified_tests:7 | نُشر إلى jonsnowjonsnow/sham-crawl-gh-collect-corpus
+🧩 الدمج بالكلمات
+الأساس: sham-merged-checkpoint (يكمل من ناتجه السابق) (خطوة 100,385)
+الحصيلة الكلية على الرأس: النص: بلا تغيير، المحادثة: بلا تغيير، الوسائط: بلا تغيير
+المقبول (0): لا شيء
+المرفوض (1):
+• sham-crawl-gh (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+لم تدخل الدمج هذه المرة (19) ولماذا:
+• sham-multimodal-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-chat-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-cpu-track-checkpoint-v2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-agent: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-lightning: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-ms2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-ms3: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-nb1: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-xlive: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-chat-arabic-sft-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-cpu-track-checkpoint: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-curated-ar-books: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-grown-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-publish-probe-kernel: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-repair-remerge-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-research-track-checkpoint-v2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham1-donor-candidate: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+(الخسارة: كلما صغر الرقم كان النموذج أفضل؛ التحسّن = نزول الرقم)
+
+— التفاصيل الرقمية —
+🧩 الدمج والتقييم على CPU (GitHub)
+الأساس:
 ```
-### 2026-12-03 11:58 UTC — 🤖 مدرّب CPU على GitHub: 727 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: jo
+### 2026-12-04 21:09 UTC — 🕸 الزاحف العام (GitHub): 76,913 وثيقة، 97.5 مليون حرف في 5.2 ساعة | crossref:486
 ```
-🤖 مدرّب CPU على GitHub: 727 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: jonsnowjonsnow/sham-crawl-gh-corpus | مؤشر الحارس 0.991
+🕸 الزاحف العام (GitHub): 76,913 وثيقة، 97.5 مليون حرف في 5.2 ساعة | crossref:48672 hackernews:26049 arxiv:1447 gutenberg:263 github:209 europepmc:158 ia_books:90 verified_tests:13 stackexchange:12 | نُشر إلى jonsnowjonsnow/sham-crawl-gh-collect-corpus
 ```
-### 2026-12-03 10:35 UTC — 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
+### 2026-12-04 20:46 UTC — 🤖 مدرّب CPU على GitHub: 1,260 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: 
 ```
-🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
-خطوات تدريب حقيقية هذه الجلسة: 234 (الخطوة النهائية: 99,429)
-متوسط الخسارة أول 10 خطوات: 3.8461
-متوسط الخسارة آخر 10 خطوات: 3.8049
-(كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)
-📏 على نص لم يُدرَّب عليه: قبل 3.189 → بعد 2.980 (-0.209)
-🛡 الحارس: نهاية الجلسة كانت أسوأ على النص غير المرئي (3.041) فاستُعيدت أفضل أوزان وُجدت (بعد 100 دفعة، 2.980) ولم تُنشر الأوزان الأسوأ.
-خسارة التدريب في آخر 50 خطوة: 3.394
-نُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2
+🤖 مدرّب CPU على GitHub: 1,260 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: jonsnowjonsnow/sham-crawl-gh-corpus | مؤشر الحارس 1.000
 ```
-### 2026-12-03 00:15 UTC — 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
+### 2026-12-04 20:04 UTC — 🧩 الدمج بالكلمات
 ```
-🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
-خطوات تدريب حقيقية هذه الجلسة: 214 (الخطوة النهائية: 99,195)
-متوسط الخسارة أول 10 خطوات: 4.9986
-متوسط الخسارة آخر 10 خطوات: 4.3540
-(كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)
-📏 على نص لم يُدرَّب عليه: قبل 2.788 → بعد 2.348 (-0.441)
-🛡 الحارس: نهاية الجلسة هي الأفضل أو ضمن الهامش (أفضل 2.355) — لا استعادة.
-خسارة التدريب في آخر 50 خطوة: 4.390
-نُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2
+🧩 الدمج بالكلمات
+الأساس: sham-merged-checkpoint (يكمل من ناتجه السابق) (خطوة 100,385)
+الحصيلة الكلية على الرأس: النص: بلا تغيير، المحادثة: بلا تغيير، الوسائط: بلا تغيير
+المقبول (0): لا شيء
+المرفوض (5):
+• sham-crawl-checkpoint (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+• sham-grown-checkpoint: رُفض — ساءت المحادثة 0.3% والوسائط 0.2% مقابل تحسّن النص 0.1% حتى في أخف نسبة
+• sham-repair-remerge-checkpoint: رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+• sham-research-track-checkpoint-v2 (البحث): رُفض — ساءت المحادثة 0.1% والوسائط 0.1% مقابل تحسّن النص 0.1% حتى في أخف نسبة
+• sham1-donor-candidate: رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+لم تدخل الدمج هذه المرة (15) ولماذا:
+• sham-multimodal-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-chat-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-cpu-track-checkpoint-v2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-agent: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-gh: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-lightning: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-ms2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-ms3: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-nb1: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-xlive: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-chat-arabic-sft-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-cpu-track-checkpoint: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-curated-ar-books: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-publish-probe-kernel: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+(الخسارة: كلما صغر الرقم كان النموذج أفضل؛
 ```
-### 2026-12-02 15:12 UTC — 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
+### 2026-12-04 17:38 UTC — 🧩 الدمج بالكلمات
 ```
-🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
-خطوات تدريب حقيقية هذه الجلسة: 238 (الخطوة النهائية: 99,219)
-متوسط الخسارة أول 10 خطوات: 4.4963
-متوسط الخسارة آخر 10 خطوات: 3.7945
-(كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)
-📏 على نص لم يُدرَّب عليه: قبل 2.474 → بعد 1.741 (-0.734)
-🛡 الحارس: نهاية الجلسة هي الأفضل أو ضمن الهامش (أفضل 1.738) — لا استعادة.
-خسارة التدريب في آخر 50 خطوة: 3.726
-نُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2
+🧩 الدمج بالكلمات
+الأساس: sham-crawl-checkpoint (خطوة 100,385)
+الحصيلة الكلية على الرأس: النص: تراجع 0.2%، المحادثة: تحسّن 0.8%، الوسائط: تراجع 0.1%
+المقبول (1):
+• sham-crawl-ms2 (ما جمعه الزاحف من الإنترنت): قُبل بنسبة 3% — النص: تراجع 0.2%, المحادثة: تحسّن 0.8%, الوسائط: تراجع 0.2%
+المرفوض (11):
+• sham-multimodal-checkpoint (الوسائط المتعددة): رُفض — ساءت المحادثة 0.5% مقابل تحسّن الوسائط 0.1% حتى في أخف نسبة
+• sham-chat-checkpoint (المحادثة): رُفض — ساءت النص 0.1% والمحادثة 0.4% مقابل تحسّن الوسائط 0.1% حتى في أخف نسبة
+• sham-checkpoint: رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+• sham-cpu-track-checkpoint-v2 (مسار CPU العام): رُفض — ساءت المحادثة 0.1% حتى في أخف نسبة
+• sham-crawl-agent (ما جمعه الزاحف من الإنترنت): رُفض — ساءت النص 0.2% والمحادثة 0.6% حتى في أخف نسبة
+• sham-crawl-gh (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+• sham-crawl-lightning (ما جمعه الزاحف من الإنترنت): رُفض — ساءت المحادثة 0.3% والوسائط 0.1% مقابل تحسّن النص 0.1% حتى في أخف نسبة
+• sham-crawl-ms3 (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+• sham-crawl-nb1 (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+• sham-crawl-xlive (ما جمعه الزاحف من الإنترنت): رُفض — ساءت النص 0.3% والمحادثة 0.7% حتى في أخف نسبة
+• sham-chat-arabic-sft-checkpoint (محادثة عربية موجَّهة): رُفض — ساءت النص 0.1% مقابل تحسّن المحادثة 0.1% حتى في أخف نسبة
+تالفة أو بعيدة جدًا (لا تصلح للدمج): sham-crawl-agent، sham-crawl-xlive
+لم تدخل الدمج هذه المرة (7) ولماذا:
+• sham-cpu-track-checkpoint: مؤجَّل للتشغيل القادم (حدّ المصادر في التشغيل الواحد)
+• sham-curated-ar-books: مؤجَّل للتشغيل القادم (حدّ المصادر في التشغيل الواحد)
+• sham-grown-checkpoint: مؤجَّل للتشغيل القادم (حدّ المصادر في التشغيل الواحد)
+• sham-publish-probe-kernel: مؤجَّل للتشغيل القادم (حدّ المصا
 ```
