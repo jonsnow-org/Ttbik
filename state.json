@@ -6,8 +6,8 @@
    "kind": "hf"
   },
   "stage": "scan",
-  "tag": "auto-12040455-Qwen3-0.6B-scan",
-  "retried": false
+  "tag": "auto-12040455-Qwen3-0.6B-scanr",
+  "retried": true
  },
  "history": [
   {
