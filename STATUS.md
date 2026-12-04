@@ -1,8 +1,9 @@
-# حالة مشروع شام — 2026-12-04 14:32 UTC
+# حالة مشروع شام — 2026-12-04 16:05 UTC
 
 > تُحدَّث تلقائياً كل 3 ساعات من GitHub Actions. الدفاتر بأسماء مستعارة عمداً (قرار المالكة)؛ الأسماء الحقيقية في تيليجرام المالكة فقط.
 
 ## التنبيهات (ابدأ منها)
+- ❌ سير العمل «Sham CI (contract + self-tests, read-only)» فشل في آخر تشغيلين
 - ⚠ sham-chat-checkpoint لم تُحدَّث منذ 6 أيام (يكتبها: مرحلة التجميع والمحادثة)
 - ⚠ sham-image-tokenizer-checkpoint لم تُحدَّث منذ 6 أيام (يكتبها: مسار ترميز الصورة)
 - ⚠ sham-audio-tokenizer-checkpoint لم تُحدَّث منذ 26 أيام (يكتبها: مسار ترميز الصوت)
@@ -35,14 +36,18 @@
 - (+0 دفتراً غير تابع لشام، +5 من دفاتر المهندس — مخفية)
 
 ## مصنع GitHub المجاني (آخر التشغيلات)
-- Sham CI (contract + self-tests, read-only): 2026-12-04T14:33 queued ، 2026-12-04T11:38 queued
+- Sham CI (contract + self-tests, read-only): 2026-12-04T16:00 in_progress ، 2026-12-04T14:33 failure ، 2026-12-04T11:38 failure
+- Sham Kaggle Inspect (read-only): 2026-12-04T15:21 success
+- Sham Status (supervision snapshot): 2026-12-04T15:06 in_progress
 - Sham decoder refine (image / audio tokenizer decoder only): 2026-12-04T13:48 pending
-- Sham Vault (checkpoint backup to ModelScope): 2026-12-04T13:48 queued
-- Sham Collector (free CPU runner): 2026-12-04T08:01 queued ، 2026-12-03T07:48 success ، 2026-12-02T02:59 success ، 2026-12-01T02:32 success
-- Sham CPU Trainer (free CPU runner, slow and continuous): 2026-12-04T07:41 queued ، 2026-12-03T06:50 success ، 2026-12-02T01:54 success ، 2026-12-01T01:39 success
+- Sham Vault (checkpoint backup to ModelScope): 2026-12-04T13:48 success
+- Sham Collector (free CPU runner): 2026-12-04T08:01 in_progress ، 2026-12-03T07:48 success ، 2026-12-02T02:59 success ، 2026-12-01T02:32 success
+- Sham CPU Trainer (free CPU runner, slow and continuous): 2026-12-04T07:41 in_progress ، 2026-12-03T06:50 success ، 2026-12-02T01:54 success ، 2026-12-01T01:39 success
 - Sham Merge + Repair + Eval (free CPU runner): 2026-12-04T09:19 pending ، 2026-12-03T13:53 in_progress ، 2026-12-02T09:29 cancelled ، 2026-12-01T11:35 failure
 
 ## آخر أخطاء مصنع GitHub (أين فشل بالضبط)
+- 2026-12-04T14:33 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47355244123
+- 2026-12-04T11:38 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47327063552
 - 2026-12-01T11:35 «Sham Merge + Repair + Eval (free CPU runner)» — الخطوة: غير معروفة — https://github.com/jonsnow-org/Ttbik/actions/runs/46637882642
 
 ## المجموعات (ما كُتب أم لا، ومن يكتبها)
