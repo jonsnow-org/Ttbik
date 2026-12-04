@@ -1,14 +1,6 @@
 {
  "queue": [],
- "current": {
-  "donor": {
-   "id": "Qwen/Qwen3-0.6B",
-   "kind": "hf"
-  },
-  "stage": "scan",
-  "tag": "auto-12040455-Qwen3-0.6B-scanr",
-  "retried": true
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -44,6 +36,12 @@
    "donor": "HuggingFaceTB/SmolLM2-135M",
    "note": "failed twice",
    "at": 1796360120,
+   "stage": "scan"
+  },
+  {
+   "donor": "Qwen/Qwen3-0.6B",
+   "note": "failed twice",
+   "at": 1796420967,
    "stage": "scan"
   }
  ],
