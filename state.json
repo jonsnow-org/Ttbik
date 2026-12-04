@@ -5,15 +5,7 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "HuggingFaceTB/SmolLM2-135M",
-   "kind": "hf"
-  },
-  "stage": "scan",
-  "tag": "auto-12030634-SmolLM2-135M-scanr",
-  "retried": true
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -44,6 +36,12 @@
    "note": "not applied: verdict BETTER",
    "at": 1796279620,
    "stage": "compose"
+  },
+  {
+   "donor": "HuggingFaceTB/SmolLM2-135M",
+   "note": "failed twice",
+   "at": 1796360120,
+   "stage": "scan"
   }
  ],
  "last_error": {
