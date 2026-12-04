@@ -1,6 +1,39 @@
 {
- "queue": [],
- "current": null,
+ "queue": [
+  {
+   "id": "sham-research-track-checkpoint-v2",
+   "kind": "line"
+  },
+  {
+   "id": "sham-checkpoint",
+   "kind": "line"
+  },
+  {
+   "id": "sham-chat-checkpoint",
+   "kind": "line"
+  },
+  {
+   "id": "sham-multimodal-checkpoint",
+   "kind": "line"
+  },
+  {
+   "id": "HuggingFaceTB/SmolLM2-135M",
+   "kind": "hf"
+  },
+  {
+   "id": "Qwen/Qwen3-0.6B",
+   "kind": "hf"
+  }
+ ],
+ "current": {
+  "donor": {
+   "id": "sham-cpu-track-checkpoint-v2",
+   "kind": "line"
+  },
+  "stage": "scan",
+  "tag": "auto-12042149-sham-cpu-track-checkpoin-scan",
+  "retried": false
+ },
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
