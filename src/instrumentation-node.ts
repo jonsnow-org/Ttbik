@@ -18,12 +18,6 @@ export function bootWarm(): void {
     } catch (e) {
       console.warn("[studio-keep-awake]", String((e as Error)?.message || e).slice(0, 160));
     }
-    try {      // the owner's hourly supervision of Nova / Sham Pro / Sham 1 belongs to the app itself, not to GitHub (owner's order 2026-12-04)
-      const { startModelWatch } = await import("@/lib/modelWatch");
-      startModelWatch();
-    } catch (e) {
-      console.warn("[model-watch]", String((e as Error)?.message || e).slice(0, 160));
-    }
     const timer = setTimeout(() => {
       void (async () => {
         try {
