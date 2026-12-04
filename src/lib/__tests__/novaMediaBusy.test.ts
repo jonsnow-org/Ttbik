@@ -15,6 +15,9 @@ beforeEach(async () => {
   await resetPg();
   process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai"; process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
   process.env.NOVA_MEDIA_LIGHTNING_TOKEN = "media-lightning-token"; process.env.CODER_POLL_MS = "5"; process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER); process.env.CODER_TOKEN_KEY = "k";
+  // Nova's own picture Studio (the photoreal profile). Without it the fast lane correctly says the generator is not provisioned.
+  process.env.NOVA_IMAGE_STUDIO_URL = "https://image.test.lightning.ai";
+  process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "image-token";
 });
 
 function net(mediaAnswers: object[]) {

@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from typing import Any
 
 LEGACY_STUDIOS = frozenset({"fantastic-bronze-a104f", "nova-small-training"})
 SHARED_FREE_STUDIO = "fantastic-bronze-a104f"
+# The one retired training space is never a deployment target, not even in shared mode.
+RETIRED_TRAINING_STUDIO = "nova-small-training"
+SAFE_STUDIO_NAME = re.compile(r"[a-z0-9][a-z0-9-]{2,62}")
 
 
 def verify_target(model: str, studio: Any | None = None) -> dict[str, str]:
@@ -20,8 +24,13 @@ def verify_target(model: str, studio: Any | None = None) -> dict[str, str]:
     nova_name = os.environ.get("NOVA_LIGHTNING_STUDIO", "").strip()
     sham_name = os.environ.get("SHAM_PRO_LIGHTNING_STUDIO", "").strip()
     if shared_mode:
-        if shared_name != SHARED_FREE_STUDIO:
-            raise RuntimeError("Shared mode is restricted to the owner-approved fantastic-bronze-a104f Studio.")
+        # The owner approved ONE shared free Studio for both services. That Studio was deleted and re-created,
+        # so the check is on the shape of the name and on the retired training space, not on one frozen name:
+        # the caller passes the Studio this terminal is actually running in (ONE_STUDIO_NAME / SDK name).
+        if not shared_name or not SAFE_STUDIO_NAME.fullmatch(shared_name):
+            raise RuntimeError("Shared mode needs the real Lightning Studio name (ONE_STUDIO_NAME).")
+        if shared_name == RETIRED_TRAINING_STUDIO:
+            raise RuntimeError("The retired nova-small-training training workspace is never a deployment target.")
         if nova_name != shared_name or sham_name != shared_name:
             raise RuntimeError("Both model identities must be assigned to the exact approved shared Studio.")
         expected = shared_name

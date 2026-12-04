@@ -29,11 +29,13 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
 
   test("Nova 2 reads ~8 tokens/s: it gets the small tool list (load_tools), Nova keeps the full fixed list", () => {
     const msgs = [{ role: "user", content: "من انت" }] as never;
-    const size = (m: "coder" | "nova2") => withEngineModel(m, () => JSON.stringify(coderToolsFor(true, true, msgs)).length);
-    expect(size("nova2")).toBeLessThan(6000);                       // ~2,000 tokens at most (measured 1,860 characters)
-    expect(size("coder")).toBeGreaterThan(size("nova2"));             // Nova keeps its own full tool list; Nova 2 has its smaller 35B-safe list
-    const names = withEngineModel("nova2", () => (coderToolsFor(true, true, msgs) as { function: { name: string } }[]).map((t) => t.function.name));
-    expect(names).toContain("load_tools");
+    const tools = (m: "coder" | "nova2") => withEngineModel(m, () => coderToolsFor(true, true, msgs));
+    const size = (m: "coder" | "nova2") => JSON.stringify(tools(m)).length;
+    expect(size("nova2")).toBeLessThan(6000);                       // bounded: ~2,000 tokens at most
+    // One fixed tool list now serves both models (the 2026-12-02 tuning replaced the per-model lists): Nova 2's schemas are never
+    // BIGGER than Nova's, so a slow 35B Studio is not handed a heavier prompt than the CPU one.
+    expect(size("nova2")).toBeLessThanOrEqual(size("coder"));
+    const names = (tools("nova2") as { function: { name: string } }[]).map((t) => t.function.name);
     expect(names).toContain("ask_user");
     expect(names).toContain("delegate");
   });
@@ -43,7 +45,9 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     expect(withEngineModel("coder", () => agentsAllowedFor())).toBe(true);
     expect(withEngineModel("nova2", () => maxParallelAgentsForStudios(1))).toBe(1);
     expect(withEngineModel("nova2", () => maxParallelAgentsForStudios(1, true))).toBe(0);
-    expect(withEngineModel("coder", () => maxParallelAgentsForStudios(1))).toBe(1);
+    // Nova needs two Studios before it may start a child (only Nova 2 has the serial single-Studio exception).
+    expect(withEngineModel("coder", () => maxParallelAgentsForStudios(1))).toBe(0);
+    expect(withEngineModel("coder", () => maxParallelAgentsForStudios(2))).toBeGreaterThan(0);
     delete process.env.NOVA2_STUDIO_TOKEN;
     expect(tokenFor(N2)).not.toContain("cn-token");
   });
@@ -163,7 +167,9 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     try {
       delete process.env.NOVA2_COMPUTER_STUDIO_URL;
       delete process.env.NOVA2_MEDIA_STUDIO_URL;
-      expect(browserStudioFor("nova2")).toBe(DEFAULT_NOVA2_COMPUTER_STUDIO_URL);
+      // No built-in computer Studio any more: unset = no desktop (never a shared hub).
+      expect(DEFAULT_NOVA2_COMPUTER_STUDIO_URL).toBe("");
+      expect(browserStudioFor("nova2")).toBeNull();
       process.env.COMPUTER_STUDIO_URL = "https://nova-computer.lightning.ai";
       expect(browserStudioFor("coder")).toBe("https://nova-computer.lightning.ai");
       process.env.NOVA2_COMPUTER_STUDIO_URL = "https://nova2-computer.lightning.ai";
@@ -181,8 +187,9 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
       expect(browserStudioFor("nova2")).toBeNull();
       process.env.NOVA2_MEDIA_STUDIO_URL = process.env.NOVA2_COMPUTER_STUDIO_URL!;
       expect(ownMediaBase("nova2")).toBe("");
+      // The SAME Studio as Nova's photo generator is refused (two different hosts are two different Studios, and allowed).
       process.env.NOVA2_MEDIA_STUDIO_URL = "https://nova-image.lightning.ai";
-      process.env.NOVA_IMAGE_STUDIO_URL = "https://nova-image.example.test.lightning.ai";
+      process.env.NOVA_IMAGE_STUDIO_URL = "https://nova-image.lightning.ai";
       expect(ownMediaBase("nova2")).toBe("");
       process.env.NOVA2_MEDIA_STUDIO_URL = "https://neutral-sham-media.lightning.ai";
       process.env.SHAM_MEDIA_STUDIO_URL = "https://neutral-sham-media.example.test.lightning.ai";

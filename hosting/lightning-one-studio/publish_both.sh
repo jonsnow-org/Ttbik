@@ -6,7 +6,15 @@ set -Eeuo pipefail
 # authenticated SDK session; no API key, no GitHub runner, no paid machine.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SHARED_STUDIO="fantastic-bronze-a104f"
+# The shared Studio is whatever Studio this terminal is running in: ONE_STUDIO_NAME overrides it, otherwise
+# the Studio's own SDK session reports its name (a re-created Studio gets a new random name), and the old
+# approved name stays only as the last-resort default.
+SHARED_STUDIO="${ONE_STUDIO_NAME:-$(python3 - <<'PY' 2>/dev/null || true
+from lightning_sdk import Studio
+print(Studio().name)
+PY
+)}"
+SHARED_STUDIO="${SHARED_STUDIO:-fantastic-bronze-a104f}"
 STATE_DIR="${ONE_STUDIO_HOME:-$HOME/one-studio}"
 CORE_ONLY=0
 [[ "${1:-}" == "--core-only" ]] && CORE_ONLY=1
@@ -56,12 +64,12 @@ else
   log "not enough free RAM for Sham Pro next to the running service; reported as resource-blocked"
 fi
 
-python3 - "$STATE_DIR/status.json" "$nova_ok" "$sham_ok" <<'PY'
+python3 - "$STATE_DIR/status.json" "$nova_ok" "$sham_ok" "$SHARED_STUDIO" <<'PY'
 import json, pathlib, sys, time
 path, nova, sham = pathlib.Path(sys.argv[1]), sys.argv[2] == "1", sys.argv[3] == "1"
 data = {
     "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    "studio": "fantastic-bronze-a104f",
+    "studio": sys.argv[4],
     "nova": {"port": 7860, "ready": nova},
     "sham_pro_core": {"port": 7861, "ready": sham},
 }

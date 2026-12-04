@@ -48,7 +48,6 @@ beforeEach(() => {
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT);
   process.env.CODER_TOKEN_KEY = "test-key";
   delete process.env.SHAM_STUDIO_URL; delete process.env.SHAM_V2_URL;
-  delete process.env[photoWeightProfile("coder")!.endpointEnv];
 });
 
 describe("novaMakeMedia retries a refused picture with another seed", () => {

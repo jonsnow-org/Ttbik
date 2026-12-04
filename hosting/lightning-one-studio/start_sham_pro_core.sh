@@ -23,7 +23,7 @@ log() { printf '[sham-pro-core] %s\n' "$*"; }
 # left untouched and still goes through the same fail-closed identity gate below.
 if [[ -z "${NOVA_LIGHTNING_STUDIO:-}" && -z "${SHAM_PRO_LIGHTNING_STUDIO:-}" && -z "${LIGHTNING_SHARED_STUDIO_MODE:-}" ]]; then
   export LIGHTNING_SHARED_STUDIO_MODE=1
-  export LIGHTNING_SHARED_STUDIO_NAME=fantastic-bronze-a104f
+  export LIGHTNING_SHARED_STUDIO_NAME="${ONE_STUDIO_NAME:-fantastic-bronze-a104f}"
   export NOVA_LIGHTNING_STUDIO="$LIGHTNING_SHARED_STUDIO_NAME"
   export SHAM_PRO_LIGHTNING_STUDIO="$LIGHTNING_SHARED_STUDIO_NAME"
 fi
