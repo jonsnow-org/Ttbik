@@ -39,6 +39,21 @@ async def mux_state():
             c.close()
     import hashlib, os
     out["tok"] = {k: hashlib.sha256(os.environ.get(k, "").encode()).hexdigest()[:8] for k in ("HOST_TOKEN", "HOST_TOKEN_MEDIA")}   # 8 hex of a hash: lets the keeper confirm the secrets match without exposing them
+    for lf in ("/tmp/media.log",):                                                  # tail of the media server log (no secrets are printed by it)
+        try:
+            out["media_log"] = open(lf, "rb").read()[-1200:].decode("utf-8", "ignore")
+        except Exception as e:  # noqa: BLE001
+            out["media_log"] = type(e).__name__
+    out["media_env_hash"] = None
+    try:
+        import subprocess
+        pid = subprocess.run(["pgrep", "-f", "modelscope-media/app.py"], capture_output=True, text=True).stdout.split()
+        if pid:
+            raw = open(f"/proc/{pid[0]}/environ", "rb").read().split(b"\0")
+            kv = dict(x.split(b"=", 1) for x in raw if b"=" in x)
+            out["media_env_hash"] = hashlib.sha256(kv.get(b"NOVA_MEDIA_API_TOKEN", b"")).hexdigest()[:8]
+    except Exception as e:  # noqa: BLE001
+        out["media_env_hash"] = type(e).__name__
     return out
 
 
