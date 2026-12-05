@@ -39,24 +39,27 @@ describe("per-model media engine", () => {
       const down = String(url).includes("sham-v1-server");
       return new Response(`event: complete\ndata: [${JSON.stringify(JSON.stringify({ phase: down ? "loading models" : "ready", video: { ready: !down } }))}]\n`, { status: 200 });
     }) as unknown as typeof fetch;
-    process.env.NOVA_MEDIA_STUDIO_URL = "https://studio-novaai2026-nova-media-server.api-inference.modelscope.net";
+    // Hosting moved from ModelScope to Lightning: a Studio is identified by its host name.
+    process.env.NOVA_MEDIA_STUDIO_URL = "https://nova-media-server.lightning.ai";
+    process.env.SHAM_V2_URL = "https://sham-v2-server.lightning.ai";
+    process.env.SHAM_V1_URL = "https://sham-v1-server.lightning.ai";
     const r = await mediaEngineStatus(pgDb() as any, f);
     const by = Object.fromEntries(r.models.map((m) => [m.id, m]));
     expect(by.coder.options).toEqual([]);
-    expect(by.coder.studios[0]).toMatchObject({ id: "nova-media-server", ok: true });
+    expect(by.coder.studios[0]).toMatchObject({ id: "nova-media-server.lightning.ai", ok: true });
     expect(by.coder.lines.find((l) => l.kind === "image")?.studio).toBe("epicrealism-image-test");   // Nova's picture is its own dedicated weight Studio
     expect(by.coder.lines.filter((l) => l.kind !== "image").every((l) => l.studio === "nova-media-server")).toBe(true);
-    expect(by.sham_v2.lines.every((l) => l.studio === "sham-v2-server")).toBe(true);                // v2 makes all its media itself, like v1
-    expect(by.sham_v2.studios.map((s) => s.id)).toEqual(["sham-v2-server"]);
+    expect(by.sham_v2.lines.every((l) => l.studio === "sham-v2-server.lightning.ai")).toBe(true);                // v2 makes all its media itself, like v1
+    expect(by.sham_v2.studios.map((s) => s.id)).toEqual(["sham-v2-server.lightning.ai"]);
     process.env.SHAM_V2_STUDIO_TOKEN = "sham-ai-token";
     const rAi = await mediaEngineStatus(pgDb() as any, f);
     const v2ai = Object.fromEntries(rAi.models.map((m) => [m.id, m])).sham_v2;
-    expect(v2ai.lines.every((l) => l.studio === "sham-v2-server")).toBe(true);
-    expect(v2ai.studios.map((s) => s.id)).toEqual(["sham-v2-server"]);
+    expect(v2ai.lines.every((l) => l.studio === "sham-v2-server.lightning.ai")).toBe(true);
+    expect(v2ai.studios.map((s) => s.id)).toEqual(["sham-v2-server.lightning.ai"]);
     delete process.env.SHAM_V2_STUDIO_TOKEN;
     expect(JSON.stringify(by.coder)).not.toMatch(/sham/i);                           // Nova never touches a Sham Studio
     expect(by.sham.engine).toBe("internal");
-    expect(by.sham.studios.map((s) => s.id)).toEqual(["sham-v1-server"]);
+    expect(by.sham.studios.map((s) => s.id)).toEqual(["sham-v1-server.lightning.ai"]);
     expect(await probeStudio("", "t", f)).toMatchObject({ ok: false, phase: "off" });
     expect(await probeStudio("https://x.test", "t", (async () => { throw new Error("boom"); }) as any)).toMatchObject({ ok: false, phase: "down" });
   });

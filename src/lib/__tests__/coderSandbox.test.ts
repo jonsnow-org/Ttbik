@@ -147,10 +147,12 @@ describe("sandbox", () => {
     expect(await runSandboxTool("sandbox_search", {}, ctx)).toMatch(/give a pattern/);
   });
   it("uses the shared 16 GB computer hub and keeps the selected model's task session private", async () => {
-    const priorToken = process.env.MODELSCOPE_API_TOKEN;
+    const priorToken = process.env.NOVA_COMPUTER_LIGHTNING_TOKEN;
+    const priorUrl = process.env.NOVA_COMPUTER_STUDIO_URL;
     const priorBackend = process.env.SANDBOX_BACKEND;
     const priorLight = process.env.CODER_LIGHT;
-    process.env.MODELSCOPE_API_TOKEN = "test-modelscope-token";
+    process.env.NOVA_COMPUTER_STUDIO_URL = "https://sham-trainer-2.lightning.ai";   // Nova's own 16 GB computer hub (Lightning)
+    process.env.NOVA_COMPUTER_LIGHTNING_TOKEN = "test-lightning-token";
     process.env.SANDBOX_BACKEND = "off";          // no Oracle VM; test the dedicated computer-hub fallback directly
     process.env.CODER_LIGHT = "off";
     const events = new Map<string, any>();
@@ -185,7 +187,7 @@ describe("sandbox", () => {
       const out = await runSandboxTool("sandbox_exec", { command: "echo model-scope" }, {
         chatKey: "tgc:modelscope-test", runId: "task-1", modelId: "coder", userId: "42", fetchImpl,
       });
-      expect(out).toContain("new sandbox (private ModelScope computer-hub task workspace");
+      expect(out).toContain("new sandbox (private Lightning computer-Studio task workspace");
       expect(out).toContain("exit code 0\nModelScope task output");
       expect(calls.length).toBeGreaterThanOrEqual(4);
       expect(calls.every((c) => c.url.includes("sham-trainer-2"))).toBe(true);
@@ -193,7 +195,8 @@ describe("sandbox", () => {
       expect(calls.some((c) => c.payload.action === "job_start")).toBe(true);
       expect(calls.some((c) => c.payload.action === "status")).toBe(true);
     } finally {
-      if (priorToken === undefined) delete process.env.MODELSCOPE_API_TOKEN; else process.env.MODELSCOPE_API_TOKEN = priorToken;
+      if (priorToken === undefined) delete process.env.NOVA_COMPUTER_LIGHTNING_TOKEN; else process.env.NOVA_COMPUTER_LIGHTNING_TOKEN = priorToken;
+      if (priorUrl === undefined) delete process.env.NOVA_COMPUTER_STUDIO_URL; else process.env.NOVA_COMPUTER_STUDIO_URL = priorUrl;
       if (priorBackend === undefined) delete process.env.SANDBOX_BACKEND; else process.env.SANDBOX_BACKEND = priorBackend;
       if (priorLight === undefined) delete process.env.CODER_LIGHT; else process.env.CODER_LIGHT = priorLight;
     }

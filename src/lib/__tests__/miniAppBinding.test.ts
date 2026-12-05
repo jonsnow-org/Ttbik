@@ -96,7 +96,7 @@ describe("server: per-model computer and sessions", () => {
     expect(modelChatId(OWNER, "coder")).toBe(OWNER);
   });
 
-  test("tasks are listed per model: Nova never sees Nova 2's runs and the Shams see only their own", async () => {
+  test("tasks are listed per model: Nova keeps the retired Nova 2 entry's runs and the Shams see only their own", async () => {
     const db: any = pgDb();
     const novaThread = await createThread(OWNER, { title: "nova" }, db);
     const nova2Thread = await createThread(`${OWNER}#model:nova2`, { title: "nova2" }, db);
@@ -108,7 +108,8 @@ describe("server: per-model computer and sessions", () => {
       { run_id: "e", slot: "sham_v1", thread_id: null },
     ];
     const ids = async (m: any) => (await tasksOfModel(OWNER, m, tasks, db)).map((t) => t.run_id);
-    expect(await ids("coder")).toEqual(["a", "c"]);
+    // Nova keeps every run of the Nova family, including one filed in the retired Nova 2 entry's thread (#1233); the Shams stay apart.
+    expect(await ids("coder")).toEqual(["a", "b", "c"]);
 
     expect(await ids("nova2")).toEqual(["b"]);
     expect(await ids("sham_v2")).toEqual(["d"]);
