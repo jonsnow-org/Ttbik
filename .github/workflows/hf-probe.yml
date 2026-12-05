@@ -1,6 +1,5 @@
 name: hf-probe
 on:
-  workflow_dispatch:
   push:
     branches: [claude/emergency-restore-0512]
     paths: [".github/workflows/hf-probe.yml"]
@@ -14,21 +13,21 @@ jobs:
       - run: pip install -q huggingface_hub
       - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_TOKEN1: ${{ secrets.HF_TOKEN1 }}
         run: |
           python - <<'PY'
-          import os
+          import os, io
           from huggingface_hub import HfApi
-          for n in ("HF_TOKEN","HF_TOKEN1"):
-              t=os.environ.get(n,"")
-              if not t: print(n,"missing"); continue
+          api=HfApi(token=os.environ["HF_TOKEN"])
+          rid="Novasy/emergency-ping"
+          try:
+              api.create_repo(rid, repo_type="space", space_sdk="docker", exist_ok=True)
+              print("CREATE ok")
+              api.upload_file(path_or_fileobj=io.BytesIO(b"FROM python:3.12-slim\nCMD python -m http.server 7860\n"), path_in_repo="Dockerfile", repo_id=rid, repo_type="space")
+              print("UPLOAD ok")
+              print("RUNTIME", api.get_space_runtime(rid))
               try:
-                  w=HfApi(token=t).whoami()
-                  a=w.get("auth",{}).get("accessToken",{})
-                  print(n,"user=",w.get("name"),"type=",a.get("role"),"fine=",bool(a.get("fineGrained")), "pro=",w.get("isPro"))
-                  api=HfApi(token=t)
-                  print("  spaces:",[s.id for s in api.list_spaces(author=w["name"],limit=30)])
-                  print("  models:",[m.id for m in api.list_models(author=w["name"],limit=50)])
-                  print("  datasets:",[d.id for d in api.list_datasets(author=w["name"],limit=50)])
-              except Exception as e: print(n,"ERR",type(e).__name__,str(e)[:150])
+                  api.request_space_hardware(rid, "cpu-basic"); print("HW ok")
+              except Exception as e: print("HW", str(e)[:150])
+          except Exception as e:
+              print("ERR", type(e).__name__, str(e)[:400])
           PY
