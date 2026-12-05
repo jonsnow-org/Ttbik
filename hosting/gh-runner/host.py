@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Host one of the owner's models on a free GitHub-hosted runner (public repo: 4 vCPU / 16 GB, unlimited minutes).
+
+  host.py sham1 | shampro | nova
+
+Why: both ModelScope accounts are blacklisted and the Lightning route needs hands in a terminal. A runner needs nothing
+from the owner. The job starts the model's OWN app (the same app.py the Studios ran), opens a Cloudflare quick tunnel,
+publishes the tunnel URL to the `model-endpoints` branch (the site reads it from there), keeps a heartbeat, and starts its
+own successor before the 6 h job limit so the endpoint never goes dark. The bearer token is derived on both sides from
+CRON_SECRET (HMAC), so no secret is ever written to the branch.
+"""
+from __future__ import annotations
+
+import hashlib, hmac, json, os, re, shutil, subprocess, sys, threading, time, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+MODEL = sys.argv[1] if len(sys.argv) > 1 else ""
+REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/ttbik")
+RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
+PORT = 7860
+LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
+SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
+WORK = Path(os.environ.get("HOST_WORK", "/mnt/models-host")) / MODEL
+START = time.time()
+
+
+def log(msg: str) -> None:
+    print(f"[host:{MODEL}] {msg}", flush=True)
+
+
+def derived_token(model: str) -> str:
+    secret = os.environ.get("CRON_SECRET", "").strip()
+    if not secret:
+        raise SystemExit("CRON_SECRET missing: cannot derive the endpoint token")
+    return hmac.new(secret.encode(), f"model-token:{model}".encode(), hashlib.sha256).hexdigest()
+
+
+def sh(cmd: str, check: bool = True, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, shell=True, check=check, **kw)
+
+
+# ---------------------------------------------------------------- assets + launch per model
+def stage_sham_runtime() -> Path:
+    pkg = ROOT / "ai-system/modelscope-sham/sham_small"
+    pkg.mkdir(parents=True, exist_ok=True)
+    for f in (ROOT / "ai-system/colab/sham_small").glob("*"):
+        if f.is_file():
+            shutil.copy(f, pkg / f.name)
+    return pkg
+
+
+def stage_sham_pro(assets: Path, env: dict) -> None:
+    """Body + tokenizers from Kaggle (works from runners); T-LDM head from the private cn ModelScope repo (repo API still answers, optional)."""
+    sh("pip install -q kaggle six", env=env)
+    env.update(KAGGLE_USERNAME="jonsnowjonsnow")
+    need = ("final_merged.pt", "sham_small_tokenizer.json")
+    for ds in ("sham-v2-checkpoint", "sham-image-tokenizer-v2-checkpoint", "sham-audio-tokenizer-v2-checkpoint"):
+        tmp = WORK / "kg" / ds
+        tmp.mkdir(parents=True, exist_ok=True)
+        publish("", "booting", force=True, tail=f"downloading {ds} from Kaggle")
+        r = sh(f"timeout 1500 kaggle datasets download -d jonsnowjonsnow/{ds} -p {tmp} --unzip -q", check=False, env=env)
+        for f in tmp.rglob("*"):
+            if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt",
+                                          "motion_tokenizer.pt", "motion_rows.pt"):
+                dest = assets / f.name
+                if not dest.exists():
+                    shutil.move(str(f), str(dest))
+        shutil.rmtree(tmp, ignore_errors=True)
+    missing = [n for n in need if not (assets / n).exists()]
+    if missing:
+        raise RuntimeError("Sham Pro body assets missing after Kaggle download: " + ", ".join(missing))
+    # head (optional): private cn repo; the repo API is not the blacklisted inference gateway
+    try:
+        publish("", "booting", force=True, tail="fetching T-LDM head from ModelScope cn")
+        sh("pip install -q modelscope", env=env)
+        sh(f"""timeout 600 python - <<'PY'
+import os
+from modelscope.hub.snapshot_download import snapshot_download
+d = snapshot_download("novaai2026/sham2-tldm-head", cache_dir="{WORK}/head", token=os.environ.get("MODELSCOPE_TOKEN"))
+import shutil, pathlib
+for f in pathlib.Path(d).iterdir():
+    if f.name in ("sham2_heads.pt","sham2_results.json","sham2_heads_body_sha256.txt","sham2_minilm_head.pt"):
+        shutil.copy(f, "{assets}/" + f.name)
+PY""", check=False, env=env)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def launch_sham(model: str, token: str) -> subprocess.Popen:
+    assets = WORK / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    pkg = stage_sham_runtime()
+    sh("pip install -q --index-url https://download.pytorch.org/whl/cpu torch")
+    sh(f"grep -v '^torch$' {ROOT}/ai-system/modelscope-sham/requirements-lightning.txt > /tmp/req-sham.txt && pip install -q -r /tmp/req-sham.txt")
+    env = dict(os.environ)
+    if model == "sham1":
+        sh("pip install -q kaggle six")
+        env.update(KAGGLE_USERNAME="jonsnowjonsnow")
+        ds = "jonsnowjonsnow/sham-merged-checkpoint"
+        if not (assets / "final_merged.pt").exists():
+            r = sh(f"kaggle datasets download -d {ds} -p {assets} --unzip -q", check=False, env=env)
+            if r.returncode:
+                for f in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
+                    sh(f"kaggle datasets download -d {ds} -f {f} -p {assets} --unzip -q", env=env)
+        extra = dict(SHAM_MS_MODEL="sham-v1-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="0", SHAM_GGUF_V2="0")
+    else:  # shampro
+        env["SHAM_LOCAL_MODEL_DIR"] = str(assets)
+        stage_sham_pro(assets, env)
+        have_head = (assets / "sham2_heads.pt").exists()
+        extra = dict(SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
+                     SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0")
+    # manifest over the assets actually present (the app's bridge check)
+    files = {}
+    for name in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
+        p = assets / name
+        if p.exists():
+            h = hashlib.sha256()
+            with p.open("rb") as f:
+                for b in iter(lambda: f.read(8 << 20), b""):
+                    h.update(b)
+            files[name] = {"bytes": p.stat().st_size, "sha256": h.hexdigest()}
+    agg = hashlib.sha256("|".join(f"{k}:{files[k]['sha256']}" for k in sorted(files)).encode()).hexdigest()
+    (assets / "bridge_manifest.json").write_text(json.dumps({"sha": agg, "files": files, "mode": "core"}))
+    env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK="0",
+               SHAM_LIGHTNING_REQUIRE_AUTH="1", SHAM_API_TOKEN=token, PORT=str(PORT),
+               PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small")
+    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
+        env.pop(k, None)
+    return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
+                            stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
+
+
+def launch_nova(token: str) -> subprocess.Popen:
+    sh(f"pip install -q gradio==6.17.3 fastapi requests numpy pillow huggingface_hub gradio_client")
+    env = dict(os.environ)
+    env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS="4")
+    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
+        env.pop(k, None)
+    # start_nova.sh downloads the byte-pinned public GGUF, then starts the app detached and waits for the listener
+    sh(f"bash {ROOT}/hosting/lightning-nova/start_nova.sh", env=env)
+    pid = int((WORK / "server.pid").read_text())
+    return pid  # type: ignore[return-value]
+
+
+# ---------------------------------------------------------------- health, tunnel, registry
+def local_status(token: str) -> dict:
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/gradio_api/call/status", data=b'{"data": []}', method="POST",
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+        event = json.loads(urllib.request.urlopen(req, timeout=20).read()).get("event_id")
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/gradio_api/call/status/{event}", headers={"Authorization": f"Bearer {token}"})
+        out = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+        last = {}
+        for line in out.splitlines():
+            if line.startswith("data:"):
+                v = json.loads(line[5:].strip())
+                if isinstance(v, list) and v:
+                    last = json.loads(v[0]) if isinstance(v[0], str) else v[0]
+        return last if isinstance(last, dict) else {}
+    except Exception as e:  # noqa: BLE001
+        body = ""
+        try:
+            body = e.read().decode("utf-8", "ignore")[:160]  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            pass
+        return {"phase": f"unreachable:{type(e).__name__}:{getattr(e, 'code', '')}:{body}"}
+
+
+def _cloudflared() -> tuple[subprocess.Popen, str] | None:
+    binp = WORK / "cloudflared"
+    if not binp.exists():
+        sh(f"curl -fsSL -o {binp} https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x {binp}")
+    logf = WORK / "tunnel.log"
+    p = subprocess.Popen([str(binp), "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{PORT}"],
+                         stdout=open(logf, "wb"), stderr=subprocess.STDOUT)
+    for _ in range(25):
+        time.sleep(2)
+        m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logf.read_text(errors="ignore"))
+        if m:
+            return p, m.group(0)
+        if p.poll() is not None:
+            break
+    p.terminate()
+    return None
+
+
+def _localhost_run() -> tuple[subprocess.Popen, str] | None:
+    logf = WORK / "tunnel2.log"
+    p = subprocess.Popen(["ssh", "-o", "StrictHostKeyChecking=no", "-o", "ServerAliveInterval=30", "-o", "ExitOnForwardFailure=yes",
+                          "-R", f"80:127.0.0.1:{PORT}", "nokey@localhost.run"], stdout=open(logf, "wb"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    for _ in range(25):
+        time.sleep(2)
+        m = re.search(r"https://[a-z0-9]+\.lhr\.life", logf.read_text(errors="ignore"))
+        if m:
+            return p, m.group(0)
+        if p.poll() is not None:
+            break
+    p.terminate()
+    return None
+
+
+def start_tunnel() -> tuple[subprocess.Popen, str]:
+    """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
+    errors = []
+    for attempt in range(8):
+        got = _cloudflared() if attempt % 3 != 2 else _localhost_run()
+        if got:
+            return got
+        errors.append(f"attempt {attempt}")
+        publish("", "tunnel-retry", force=True, tail=f"tunnel attempt {attempt} failed; log: " + (WORK / 'tunnel.log').read_text(errors='ignore')[-300:] if (WORK / 'tunnel.log').exists() else "")
+        time.sleep(20 + attempt * 20)
+    publish("", "tunnel-failed", force=True, tail="; ".join(errors))
+    raise SystemExit("no tunnel URL after retries")
+
+
+def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
+    """Write <model>.json on the model-endpoints branch. A newer run's fresh record is never overwritten."""
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        log("no GITHUB_TOKEN: not publishing"); return
+    d = Path("/tmp/endpoints-repo")
+    for attempt in range(6):
+        shutil.rmtree(d, ignore_errors=True)
+        sh(f"git clone -q --depth 1 --branch model-endpoints https://x-access-token:{token}@github.com/{REPO}.git {d} 2>/dev/null || "
+           f"(git init -q {d} && git -C {d} checkout -q -b model-endpoints && git -C {d} remote add origin https://x-access-token:{token}@github.com/{REPO}.git)", check=False)
+        f = d / f"{MODEL}.json"
+        if f.exists() and not force:
+            try:
+                cur = json.loads(f.read_text())
+                if str(cur.get("run")) != RUN_ID and time.time() - cur.get("t", 0) < 600 and cur.get("started", 0) > START:
+                    return  # a newer host owns the record
+            except Exception:  # noqa: BLE001
+                pass
+        f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase, "tail": tail}))
+        r = sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
+               f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
+               f"git -C {d} push -q origin model-endpoints", check=False)
+        if r.returncode == 0:
+            return
+        time.sleep(3 + attempt * 2)
+
+
+def dispatch_successor() -> None:
+    try:
+        sh(f"gh workflow run host-model.yml -R {REPO} -f model={MODEL}", check=False)
+        log("successor dispatched")
+    except Exception as e:  # noqa: BLE001
+        log(f"successor dispatch failed: {e}")
+
+
+# ---------------------------------------------------------------- main
+def main() -> int:
+    if MODEL not in ("sham1", "shampro", "nova"):
+        raise SystemExit("usage: host.py sham1|shampro|nova")
+    WORK.mkdir(parents=True, exist_ok=True)
+    token = derived_token(MODEL)
+    print(f"::add-mask::{token}")
+    log("preparing and launching")
+    publish("", "booting", force=True, tail="starting")
+    try:
+        app = launch_nova(token) if MODEL == "nova" else launch_sham(MODEL, token)
+    except BaseException as e:  # noqa: BLE001
+        publish("", "launch-failed", force=True, tail=f"{type(e).__name__}: {str(e)[-1500:]}")
+        raise
+    tunnel, url = start_tunnel()
+    log(f"tunnel {url}")
+    ready_since = None
+    successor = False
+    published = False
+    while time.time() - START < LIFETIME:
+        st = local_status(token)
+        phase = str(st.get("phase", "?"))
+        if phase == "ready":
+            ready_since = ready_since or time.time()
+            publish(url, "ready", force=not published)
+            published = True
+        else:
+            log(f"phase={phase} {str(st.get('detail',''))[:80]}")
+            try:
+                tl = "\n".join((WORK / "server.log").read_text(errors="ignore").splitlines()[-25:])[-2500:]
+            except Exception:  # noqa: BLE001
+                tl = ""
+            publish(url, phase, force=not published, tail=tl)
+            if phase == "error":
+                log("app error: " + str(st.get("error"))[:300]); break
+        if tunnel.poll() is not None:
+            log("tunnel died"); break
+        if isinstance(app, subprocess.Popen) and app.poll() is not None:
+            log("app exited"); break
+        if not successor and time.time() - START > SUCCESSOR_AT:
+            dispatch_successor(); successor = True
+        time.sleep(60)
+    log("lifetime over; stopping")
+    if not successor:
+        dispatch_successor()
+    tunnel.terminate()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

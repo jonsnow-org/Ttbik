@@ -183,7 +183,7 @@ describe("Business replies by Sham Pro use Sham Pro's own native chat (generate_
       expect(out).toBe("أهلاً، سيرد صاحب الحساب قريباً.");
       expect(urls.some((u) => u.includes("/call/v2/generate_chat"))).toBe(true);
       expect(urls.some((u) => u.includes("chat_memory") || u.includes("generate_tldm"))).toBe(false);
-      expect(urls.every((u) => u.includes("sham-v2"))).toBe(true);
+      expect(urls.every((u) => u.includes("sham2.test.lightning.ai"))).toBe(true);
       const turns = JSON.parse(bodies[0].messages_json);
       expect(turns.map((t: any) => t.role)).toEqual(["user", "assistant", "user"]);
       expect(turns[2].content).toContain("RULES");

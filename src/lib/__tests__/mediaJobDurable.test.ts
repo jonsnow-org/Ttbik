@@ -43,6 +43,7 @@ beforeEach(async () => {
   await resetPg();
   process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
+  process.env.NOVA_MEDIA_LIGHTNING_TOKEN = "media-token";   // audio and video need Nova's own endpoint AND its matching credential
   // The selected model's own photorealistic image Studio (src/lib/photoWeightMedia.ts): without its endpoint and token the
   // picture path is correctly reported as not provisioned.
   process.env.NOVA_IMAGE_STUDIO_URL = "https://image.test.lightning.ai";

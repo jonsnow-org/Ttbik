@@ -1,3 +1,4 @@
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { AsyncLocalStorage } from "node:async_hooks";
 // The open coding model (Qwen3.6-35B-A3B GGUF on llama.cpp) on its OWN Lightning Studio (ai-system/modelscope-coder/app.py) — a separate
 // service from Sham's Studio (src/lib/shamStudio.ts). Same Gradio call protocol:
@@ -63,7 +64,7 @@ export function nova2Urls(): string[] {
   const raw = (process.env.NOVA2_STUDIO_URLS || secretCached("AI_NOVA2_URLS") || "").trim();
   if (/^(off|none|0)$/i.test(raw)) return [];
   return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
-    try { return /^https:\/\//.test(x) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham/i.test(x); }
+    try { return /^https:\/\//.test(x) && modelHostAllowed(x) && !/nova-inference-server|sham/i.test(x); }
     catch { return false; }
   });
 }
@@ -76,14 +77,14 @@ export function nova2Urls(): string[] {
 export const NOVA_TLDM_READER_DEFAULT = "";
 export function novaTldmReaderUrl(): string {
   const raw = (process.env.NOVA_TLDM_READER_URL ?? "").trim().replace(/\/+$/, "");
-  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || !/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(raw).hostname) || /nova-inference-server|sham/i.test(raw)) return "";
+  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || !modelHostAllowed(raw) || /nova-inference-server|sham/i.test(raw)) return "";
   return raw;
 }
 export const nova2TokenSet = (): boolean => Boolean(
   (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") ||
    process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim()
 );
-const isLightningStudio = (base: string): boolean => base.includes(".lightning.ai") || base.includes(".litng.ai") || base.includes(".trycloudflare.com") || base.includes(".hf.space");
+const isLightningStudio = (base: string): boolean => modelHostAllowed(base);
 /** Provider-specific credentials never cross hosts: ModelScope AI gets its own token, Lightning gets its own token, and the legacy CN pool gets the coder token. */
 export function tokenFor(base: string): string {
   if (isLightningStudio(base)) {
@@ -116,7 +117,7 @@ function parseDedicatedNovaUrls(rawValue: string): string[] {
   const raw = (rawValue || "").trim();
   if (!raw || /^(off|none|0)$/i.test(raw)) return [];
   return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
-    try { return /^https:\/\//.test(x) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(x).hostname) && !/nova-inference-server|sham/i.test(x); }
+    try { return /^https:\/\//.test(x) && modelHostAllowed(x) && !/nova-inference-server|sham/i.test(x); }
     catch { return false; }
   });
 }

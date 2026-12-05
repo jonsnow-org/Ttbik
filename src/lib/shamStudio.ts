@@ -1,3 +1,4 @@
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { tldmOwnerDenyList } from "@/lib/tldmPolicy";
 import type { ShamTool } from "@/lib/shamTypes";
@@ -24,14 +25,11 @@ export const DEFAULT_V2_CN_URL = "";
 // Host families: Sham 1 keeps serving from the owner's Chinese ModelScope Studio (its only host while the
 // international platform stays blocked); Sham Pro and Nova run on Lightning only.
 const shamHost = (base: string): string => { try { return new URL(base).hostname.toLowerCase(); } catch { return ""; } };
-const isLightningShamHost = (base: string): boolean => {
-  const h = shamHost(base);
-  return /\.lightning\.ai$/.test(h) || /\.litng\.ai$/.test(h);
-};
+const isLightningShamHost = (base: string): boolean => modelHostAllowed(base) && !isHfSpaceHost(base);
 /** A Chinese/international ModelScope Studio endpoint; the 16 GB computer hub and every coder Studio are never a Sham model route. */
 const isModelscopeShamHost = (base: string): boolean =>
   /\.modelscope\.(net|ai|cn)$/.test(shamHost(base)) && !/nova-inference-server|coder-inference|sham-v2/.test(shamHost(base));
-const isHfSpaceHost = (base: string): boolean => /\.hf\.space$/.test(shamHost(base)) || /\.trycloudflare\.com$/.test(shamHost(base));
+const isHfSpaceHost = (base: string): boolean => /\.hf\.space$/.test(shamHost(base)) || /\.trycloudflare\.com$/.test(shamHost(base)) || /\.lhr\.life$/.test(shamHost(base));
 
 /** May this endpoint serve the selected Sham? v1 = its own ModelScope CN Studio or its own Lightning Studio; v2 = Lightning only. */
 export function shamHostAllowed(base: string, variant: "v1" | "v2"): boolean {
@@ -64,7 +62,7 @@ export async function shamStudioTokenAsync(base: string): Promise<string> {
     if (!v1) return "";
     return ((process.env.SHAM_V1_TOKEN || (await getSecret("AI_SHAM_V1_TOKEN")) || secretCached("AI_SHAM_V1_TOKEN") || "") as string).trim();
   }
-  if (!isLightningShamHost(base)) return "";
+  if (!isLightningShamHost(base) && !isHfSpaceHost(base)) return "";
   const envKey = v1 ? "SHAM_V1_LIGHTNING_TOKEN" : "SHAM_V2_LIGHTNING_TOKEN";
   const secretKey = v1 ? "AI_SHAM_V1_LIGHTNING_TOKEN" : "AI_SHAM_V2_LIGHTNING_TOKEN";
   return ((process.env[envKey] || (await getSecret(secretKey)) || secretCached(secretKey) || "") as string).trim();

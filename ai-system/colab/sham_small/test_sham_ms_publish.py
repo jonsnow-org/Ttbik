@@ -10,6 +10,7 @@ import os, pathlib, sys, tempfile, types, json
 sys.path.insert(0, sys.argv[1])
 os.environ["MODELSCOPE_TOKEN"] = "test-token-not-real"
 os.environ["SHAM_MS_OWNER"] = "acct"
+os.environ.pop("SHAM_LIGHTNING_LOCAL_ONLY", None)           # the ModelScope door is the thing under test (it is off only in Lightning local-only mode)
 '''
 
 PUBLISH = HEAD + r'''
@@ -44,6 +45,7 @@ print("BOTH", sham_inputs.publish_dataset(tmp, "sham-crawl-ms1", "m"), pushed.ge
 '''
 
 DISCOVER = HEAD + r'''
+os.environ["SHAM_HEAD_SOURCE"] = "modelscope"               # not a /home/studio machine: say which door the merge reads, like the publish tests do
 src = pathlib.Path(tempfile.mkdtemp()) / "repo"; src.mkdir()
 (src / "final.pt").write_bytes(b"w"); (src / "sham_small_tokenizer.json").write_text("{}"); (src / "configuration.json").write_text("{}")
 class Api:

@@ -5,6 +5,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { tierFor } from "@/lib/coderAuth";
+import { registryValue, registryValueAsync } from "@/lib/modelEndpoints";
 
 export const ALLOWED = /^AI_[A-Z0-9_]{2,40}$/;
 
@@ -67,6 +68,8 @@ const cache = new Map<string, { v: string; at: number }>();
 export async function getSecret(name: string): Promise<string> {
   const e = (process.env[name] || "").trim();
   if (e) return e;
+  const live = await registryValueAsync(name);       // a model hosted on a runner right now (src/lib/modelEndpoints.ts)
+  if (live) return live;
   if (!ALLOWED.test(name)) return "";
   const hit = cache.get(name);
   if (hit && Date.now() - hit.at < 60_000) return hit.v;
@@ -85,6 +88,8 @@ const refreshing = new Set<string>();
 export function secretCached(name: string): string {
   const e = (process.env[name] || "").trim();
   if (e) return e;
+  const live = registryValue(name);
+  if (live) return live;
   const hit = cache.get(name);
   if ((!hit || Date.now() - hit.at >= 60_000) && !refreshing.has(name)) {
     refreshing.add(name);

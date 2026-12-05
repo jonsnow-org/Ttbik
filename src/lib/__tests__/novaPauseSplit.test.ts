@@ -45,8 +45,10 @@ describe("legacy Nova backend flag (was NOVA_PAUSED)", () => {
     expect(read("src/lib/novaPause.ts")).not.toMatch(/export const NOVA_PAUSED\b/);
   });
   it("routes a Telegram photo through only the selected Sham v2 vision call", async () => {
-    const previousToken = process.env.MODELSCOPE_API_TOKEN;
-    process.env.MODELSCOPE_API_TOKEN = "unit-test-token";
+    // Sham Pro is served from its own Lightning Studio with its own bearer token (ModelScope is no longer its host).
+    const previous = { url: process.env.SHAM_V2_URL, token: process.env.SHAM_V2_LIGHTNING_TOKEN };
+    process.env.SHAM_V2_URL = "https://sham-v2.test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "unit-test-token";
     const photo = jest.spyOn(coderSections, "telegramPhoto").mockResolvedValue("data:image/jpeg;base64,aGVsbG8=");
     const vision = jest.spyOn(shamStudio, "shamUnderstandImage").mockImplementation(async (_b64, question) => {
       expect(shamVariant.getStore()).toBe("v2");
@@ -75,8 +77,8 @@ describe("legacy Nova backend flag (was NOVA_PAUSED)", () => {
       expect(sent.some((message) => /Nova/.test(message.text))).toBe(false);
     } finally {
       jest.restoreAllMocks();
-      if (previousToken === undefined) delete process.env.MODELSCOPE_API_TOKEN;
-      else process.env.MODELSCOPE_API_TOKEN = previousToken;
+      if (previous.url === undefined) delete process.env.SHAM_V2_URL; else process.env.SHAM_V2_URL = previous.url;
+      if (previous.token === undefined) delete process.env.SHAM_V2_LIGHTNING_TOKEN; else process.env.SHAM_V2_LIGHTNING_TOKEN = previous.token;
     }
   });
 });
