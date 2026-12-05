@@ -5,9 +5,5 @@ def call(m,u,b=None):
     try:
         x=urllib.request.urlopen(r,timeout=30); return x.status,x.read()[:400]
     except urllib.error.HTTPError as e: return e.code,e.read()[:400]
-print("whoami",call("GET","/api/whoami-v2")[0])
-for s in ("nova-image-space","nova-video-space"):
-    print(s,"runtime",call("GET",f"/api/spaces/Novasy/{s}/runtime"))
-print("create model repo",call("POST","/api/repos/create",{"name":"probe-x","type":"model","private":True}))
-print("create space gradio",call("POST","/api/repos/create",{"name":"probe-y","type":"space","sdk":"gradio","private":True}))
-print("create dataset",call("POST","/api/repos/create",{"name":"probe-z","type":"dataset","private":True}))
+for t_,n in (("model","probe-x"),("dataset","probe-z"),("space","probe-y")):
+    print("delete",n,call("DELETE","/api/repos/delete",{"name":n,"type":t_}))

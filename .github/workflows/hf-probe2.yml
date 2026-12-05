@@ -2,7 +2,7 @@ name: hf-probe2
 on:
   push:
     branches: [claude/hfprobe]
-    paths: [".github/workflows/hf-probe2.yml"]
+    paths: [".github/workflows/hf-probe2.yml", "hosting/gh-runner/hfprobe.py"]
 permissions:
   contents: read
 jobs:
