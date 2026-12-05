@@ -22,9 +22,112 @@
    "id": "sham-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12051131-sham-checkpoint-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12051131-sham-checkpoint-confirm",
+  "retried": false,
+  "scanned": 125,
+  "selected": [
+   {
+    "layer": 11,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.0008,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 10,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00063,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00035,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00028,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00024,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 0,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00021,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 10,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00019,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 6,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00017,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00014,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 11,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00014,
+    "se": 1e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00013,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 0,
+    "family": "attn",
+    "alpha": "0.05",
+    "diff": -0.00013,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "0,1,6,7,8,9,10,11",
+   "alphas": "0.05,0.1"
+  }
  },
  "history": [
   {
