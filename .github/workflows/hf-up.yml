@@ -1,8 +1,17 @@
 name: hf-up
+# Deploys a model host into a Hugging Face Space (hosting/hf-space/deploy_space.py). Manual.
 on:
-  push:
-    branches: [claude/hfspace]
-    paths: [".github/workflows/hf-up.yml", "hosting/hf-space/deploy_space.py", "hosting/hf-space/launcher.py", "hosting/gh-runner/host.py"]
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "nova | shampro | sham1"
+        required: true
+      space:
+        description: "Space id, e.g. Novasy/nova-image-space"
+        required: true
+      ref:
+        description: "branch the Space clones at start"
+        default: "claude/free-services-marketplace-h6rwk2"
 permissions:
   contents: read
 jobs:
@@ -14,20 +23,5 @@ jobs:
       - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          HOST_REF: claude/hfspace
-        run: python hosting/hf-space/deploy_space.py nova Novasy/nova-image-space
-      - name: logs
-        if: always()
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          for k in run build; do
-            echo "== $k"
-            timeout 25 curl -sN -H "Authorization: Bearer $HF_TOKEN" "https://huggingface.co/api/spaces/Novasy/nova-image-space/logs/$k" | sed 's/^data: //' | python3 -c "
-          import sys,json
-          for l in sys.stdin:
-              l=l.strip()
-              if not l: continue
-              try: print('LOG', json.loads(l).get('data','')[:300])
-              except Exception: print('LOG', l[:300])" | tail -40
-          done
+          HOST_REF: ${{ inputs.ref }}
+        run: python hosting/hf-space/deploy_space.py "${{ inputs.model }}" "${{ inputs.space }}"

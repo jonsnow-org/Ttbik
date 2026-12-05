@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "5,20,35,50 * * * *"
-  push:
-    branches: [claude/hfspace]
-    paths: ["hosting/hf-space/keeper.py", ".github/workflows/space-keeper.yml"]
 permissions:
   contents: write
 concurrency:
