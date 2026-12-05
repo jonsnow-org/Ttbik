@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(github.event_name == 'push' && '["shampro","nova"]' || format('["{0}"]', inputs.model)) }}
+        model: ${{ fromJSON(github.event_name == 'push' && '["sham1","shampro","nova"]' || format('["{0}"]', inputs.model)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 358
     steps:
