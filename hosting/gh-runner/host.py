@@ -137,6 +137,15 @@ def launch_nova(token: str) -> subprocess.Popen:
     env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS="4")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
         env.pop(k, None)
+    # the T-LDM head (trained on the runner, published as a release asset because ModelScope is blocked); optional: Nova answers without it
+    head = WORK / "nova2_heads.pt"
+    try:
+        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/nova-head/nova2_heads.pt", str(head))
+        if head.stat().st_size > 100_000:
+            env.update(NOVA_TLDM="1", NOVA_TLDM_HEAD=str(head))
+            log(f"T-LDM head present ({head.stat().st_size} bytes)")
+    except Exception as e:  # noqa: BLE001
+        log(f"no T-LDM head yet ({type(e).__name__})")
     # start_nova.sh downloads the byte-pinned public GGUF, then starts the app detached and waits for the listener
     sh(f"bash {ROOT}/hosting/lightning-nova/start_nova.sh", env=env)
     pid = int((WORK / "server.pid").read_text())
