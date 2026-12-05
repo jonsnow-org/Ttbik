@@ -23,6 +23,16 @@ async def mux_state():
         c = socket.socket(); c.settimeout(1)
         try:
             c.connect(("127.0.0.1", port)); out[name] = "open"
+            try:                                                                  # which server is it: the title of its start page (no secret)
+                import re, urllib.request
+                try:
+                    body = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3).read(4000).decode("utf-8", "ignore")
+                except Exception as e:                                           # 401 pages carry no title: show the status
+                    body = str(getattr(e, "code", type(e).__name__))
+                m = re.search(r"<title>([^<]{0,60})", body)
+                out[name] += ":" + (m.group(1) if m else body[:30])
+            except Exception:
+                pass
         except OSError:
             out[name] = "closed"
         finally:
