@@ -14,15 +14,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: cn
-        continue-on-error: true
+      - run: pip install -q "modelscope>=1.20"
+      - name: inventory
         env:
-          SITE: cn
-          T: ${{ secrets.MODELSCOPE_TOKEN }}
-        run: python3 scripts/ops/modelscope_studios_list.py
-      - name: ai
-        continue-on-error: true
-        env:
-          SITE: ai
-          T: ${{ secrets.MODELSCOPE_AI_TOKEN }}
-        run: python3 scripts/ops/modelscope_studios_list.py
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: python3 scripts/ops/model_repo_inventory.py
