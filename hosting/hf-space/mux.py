@@ -37,6 +37,8 @@ async def mux_state():
             out[name] = "closed"
         finally:
             c.close()
+    import hashlib, os
+    out["tok"] = {k: hashlib.sha256(os.environ.get(k, "").encode()).hexdigest()[:8] for k in ("HOST_TOKEN", "HOST_TOKEN_MEDIA")}   # 8 hex of a hash: lets the keeper confirm the secrets match without exposing them
     return out
 
 
