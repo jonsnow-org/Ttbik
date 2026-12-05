@@ -7,6 +7,7 @@ import { createHmac } from "crypto";
 export type EndpointModel = "sham1" | "shampro" | "nova";
 const RAW = process.env.MODEL_ENDPOINTS_BASE || "https://raw.githubusercontent.com/jonsnow-org/Ttbik/model-endpoints";
 const FRESH_MS = 15 * 60_000;
+const FRESH_SPACE_MS = 50 * 60_000;      // a Space is refreshed by the keeper workflow (~every 15 min, GitHub cron can run late)
 
 /** secret name -> [model, what]. Names the routes already read; a fresh registry record wins over a stale stored value. */
 export const REGISTRY_NAMES: Record<string, [EndpointModel, "url" | "token"]> = {
@@ -26,7 +27,7 @@ export function derivedToken(model: EndpointModel, env: Record<string, string | 
 }
 
 function fresh(rec: Rec | null): rec is Rec {
-  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space)$/.test(rec.url) && Date.now() - rec.t * 1000 < FRESH_MS);
+  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space)$/.test(rec.url) && Date.now() - rec.t * 1000 < (/\.hf\.space$/.test(rec.url) ? FRESH_SPACE_MS : FRESH_MS));
 }
 
 async function load(model: EndpointModel): Promise<void> {
