@@ -159,13 +159,29 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             files[name] = {"bytes": p.stat().st_size, "sha256": h.hexdigest()}
     agg = hashlib.sha256("|".join(f"{k}:{files[k]['sha256']}" for k in sorted(files)).encode()).hexdigest()
     (assets / "bridge_manifest.json").write_text(json.dumps({"sha": agg, "files": files, "mode": "core"}))
-    env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK="0",
+    stage_bank(extra)
+    env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK=extra.get("SHAM_BANK", "0"),
                SHAM_LIGHTNING_REQUIRE_AUTH="1", SHAM_API_TOKEN=token, PORT=str(PORT),
                PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "ASSET_KEY"):
         env.pop(k, None)
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
+
+
+def stage_bank(env: dict) -> None:
+    """The knowledge bank (built daily by .github/workflows/sham-bank.yml) from the repository release `sham-bank`; absent = the model answers without bank_search."""
+    d = WORK / "bank"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        tgz = d / "bank.tar.gz"
+        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-bank/bank.tar.gz", str(tgz))
+        sh(f"tar -xzf {tgz} -C {d} && rm -f {tgz}")
+        if (d / "bank_manifest.json").exists():
+            env.update(SHAM_BANK_LOCAL_DIR=str(d), SHAM_BANK="1")
+            log("knowledge bank staged")
+    except Exception as e:  # noqa: BLE001
+        log(f"no knowledge bank yet ({type(e).__name__})")
 
 
 def stage_nova_runtime() -> None:

@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   bank:
@@ -35,10 +35,23 @@ jobs:
           cache: pip
       - run: pip install numpy requests kaggle six modelscope
       - name: Self-test
-        run: python3 ai-system/supervision/sham_bank_publish.py --selftest
+        run: python3 ai-system/supervision/sham_bank_publish.py --no-push --selftest
       - name: Build and push the bank
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-        run: python3 ai-system/supervision/sham_bank_publish.py
+        run: python3 ai-system/supervision/sham_bank_publish.py --no-push
+      - name: Publish the bank as a release asset of this repository (ModelScope is closed to us)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          [ -f /tmp/sham_bank/bank_manifest.json ] || { echo "no bank built"; exit 0; }
+          NEW=$(python3 -c "import json;print(json.load(open('/tmp/sham_bank/bank_manifest.json'))['sha'])")
+          gh release view sham-bank >/dev/null 2>&1 || gh release create sham-bank --title "Sham knowledge bank" --notes "Built daily by sham-bank.yml; read by the model hosts." --prerelease
+          OLD=$(gh release download sham-bank -p bank_manifest.json -O - 2>/dev/null | python3 -c "import sys,json;print(json.load(sys.stdin).get('sha',''))" 2>/dev/null || true)
+          [ "$OLD" = "$NEW" ] && { echo "bank unchanged"; exit 0; }
+          tar -czf /tmp/bank.tar.gz -C /tmp/sham_bank .
+          ls -la /tmp/bank.tar.gz
+          gh release upload sham-bank /tmp/bank.tar.gz /tmp/sham_bank/bank_manifest.json --clobber

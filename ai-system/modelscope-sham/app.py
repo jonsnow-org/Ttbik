@@ -59,6 +59,8 @@ _BANK = {"bank": None, "sha": "", "error": "", "checked": 0}
 
 
 def _bank_enabled() -> bool:
+    if os.environ.get("SHAM_BANK_LOCAL_DIR", "").strip():        # the host staged the bank from the repository release: no ModelScope needed
+        return True
     if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
         return False
     return os.environ.get("SHAM_BANK", "0" if _V2 else "1").strip().lower() not in ("0", "off", "false", "no")
@@ -67,6 +69,19 @@ def _bank_enabled() -> bool:
 def _bank_refresh() -> None:
     """Fetch the bank when its manifest changed (a small file read first), then open it (memory-mapped: little RAM). Never raises: the Studio must not depend on the bank."""
     if not _bank_enabled():
+        return
+    local = os.environ.get("SHAM_BANK_LOCAL_DIR", "").strip()
+    if local:
+        try:
+            m = json.loads((Path(local) / "bank_manifest.json").read_text(encoding="utf-8"))
+            if m.get("sha") != _BANK["sha"]:
+                _hot_path()
+                import sham_bank
+                bank = sham_bank.Bank(local)
+                _BANK.update(bank=bank, sha=m["sha"], error="", checked=int(time.time()))
+                _say(f"knowledge bank loaded (local): {len(bank):,} passages ({m.get('built', '')})")
+        except Exception as exc:  # noqa: BLE001
+            _BANK["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
         return
     try:
         os.environ["TQDM_DISABLE"] = "1"
