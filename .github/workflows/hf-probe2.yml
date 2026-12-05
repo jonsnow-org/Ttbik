@@ -1,0 +1,15 @@
+name: hf-probe2
+on:
+  push:
+    branches: [claude/hfprobe]
+    paths: [".github/workflows/hf-probe2.yml"]
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python3 hosting/gh-runner/hfprobe.py
