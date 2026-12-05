@@ -168,10 +168,9 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
             except Exception:  # noqa: BLE001
                 pass
         f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase, "tail": tail}))
-        sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
-           f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
-           f"git -C {d} push -q origin model-endpoints", check=False)
-        r = subprocess.run(f"git -C {d} ls-remote origin model-endpoints", shell=True, capture_output=True, text=True)
+        r = sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
+               f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
+               f"git -C {d} push -q origin model-endpoints", check=False)
         if r.returncode == 0:
             return
         time.sleep(3 + attempt * 2)
