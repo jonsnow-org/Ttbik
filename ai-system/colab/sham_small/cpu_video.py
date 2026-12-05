@@ -4,6 +4,7 @@ AnimateDiff-Lightning + an SD-1.5 realistic base, open weights, ~3 GB. Used by N
 """
 from __future__ import annotations
 
+import os
 import threading
 
 # --- cpu_video BEGIN (byte-identical in colab/sham_small/cpu_video.py and modelscope-media/app.py; a test keeps the copies in sync) ---
@@ -61,13 +62,13 @@ _VIDEO_WEIGHT_STATE = {"loading": False, "ready": False, "error": ""}
 
 
 def cv_fetch_weights(root):
-    """Serialize background prefetch and request-time fetches of the same local ModelScope video assets."""
+    """Serialize background prefetch and request-time fetches of local Lightning video assets."""
     with _VIDEO_WEIGHTS_LOCK:
         return _cv_fetch_weights_locked(root)
 
 
 def _cv_fetch_weights_locked(root):
-    """Download a private local copy of the video weights from ModelScope only."""
+    """Use staged local video weights; ModelScope is a legacy-only path disabled in Lightning local-only mode."""
     import shutil as _sh
     from pathlib import Path as _P
     dest = _P(root) / "video_animatediff"
@@ -75,6 +76,8 @@ def _cv_fetch_weights_locked(root):
     existing = cv_find_weights(root, ())
     if existing:
         return existing
+    if os.environ.get("NOVA_MEDIA_LOCAL_ONLY", "").strip() == "1":
+        raise RuntimeError("native-video-unavailable: Lightning local-only mode requires NOVA_VIDEO_MODEL_DIR or staged video_animatediff/base and adapter weights; ModelScope download is disabled")
     free = _sh.disk_usage(dest).free
     if free < CV_REQUIRED_FREE:
         raise RuntimeError(f"native-video-unavailable: this Studio needs about 3 GiB free disk; only {free / 1024 ** 3:.1f} GiB is free")
