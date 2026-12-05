@@ -56,6 +56,22 @@ def stage_sham_runtime() -> Path:
 def stage_sham_pro(assets: Path, env: dict) -> None:
     """Body + tokenizers from Kaggle (works from runners); T-LDM head from the private cn ModelScope repo (repo API still answers, optional)."""
     need = ("final_merged.pt", "sham_small_tokenizer.json")
+    if os.environ.get("ASSET_KEY"):            # Hugging Face Space: weights are AES-GCM ciphertext in a public repo; the key is a private Space secret (hosting/hf-space/assetcrypt.py)
+        sys.path.insert(0, str(ROOT / "hosting/hf-space"))
+        from assetcrypt import decrypt_file
+        from huggingface_hub import snapshot_download
+        key = bytes.fromhex(os.environ["ASSET_KEY"])
+        publish("", "booting", force=True, tail="downloading encrypted Sham Pro assets")
+        enc = Path(snapshot_download("Novasy/sham-pro-enc", local_dir=str(WORK / "enc")))
+        for f in sorted(enc.glob("*.enc")):
+            name = f.name[:-4]
+            if not (assets / name).exists():
+                decrypt_file(str(f), str(assets / name), key, name)
+            f.unlink()
+        missing = [n for n in need if not (assets / n).exists()]
+        if missing:
+            raise RuntimeError("Sham Pro encrypted mirror is missing: " + ", ".join(missing))
+        return
     if os.environ.get("HF_READ_TOKEN"):        # Hugging Face Space: weights come from the private mirror repo with a read-only token
         from huggingface_hub import snapshot_download
         publish("", "booting", force=True, tail="downloading Sham Pro assets from the private HF mirror")
@@ -146,7 +162,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK="0",
                SHAM_LIGHTNING_REQUIRE_AUTH="1", SHAM_API_TOKEN=token, PORT=str(PORT),
                PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small")
-    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
+    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "ASSET_KEY"):
         env.pop(k, None)
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
