@@ -1,4 +1,4 @@
-# حالة مشروع شام — 2026-12-04 22:38 UTC
+# حالة مشروع شام — 2026-12-05 08:06 UTC
 
 > تُحدَّث تلقائياً كل 3 ساعات من GitHub Actions. الدفاتر بأسماء مستعارة عمداً (قرار المالكة)؛ الأسماء الحقيقية في تيليجرام المالكة فقط.
 
@@ -11,56 +11,58 @@
 **المُعيد التلقائي لدفاتر كاكل:** حي — المفتاح RESTARTER_LIVE=1
 
 ## المراحل
-- ✅ المرحلة الأولى — تدريب النص الأساسي (GPU) — دفتر: complete
+- ✅ المرحلة الأولى — تدريب النص الأساسي (GPU) — دفتر: queued
 - ✅ مسار ترميز الصورة (VQ-VAE) — دفتر: missing
 - ✅ مسار ترميز الصوت (VQ-VAE) — دفتر: missing — تقدم: {'samples_consumed': 363104, 'step': 90217, 'last_run_sources': {'clartts': 1000}, 'codebook_usage': 2012, 'recon': 0.009080708482639586}
 - ⬜ مسار جمع وترميز الفيديو — دفتر: missing
 - ✅ المرحلة الثانية — دمج الصورة والصوت مع النص (GPU) — دفتر: complete
 - ✅ المسار A — التدريب النصي المستمر (CPU) — دفتر: missing
-- ✅ المسار B — البحث الذاتي من الإنترنت (CPU) — دفتر: missing
+- ⬜ المسار B — البحث الذاتي من الإنترنت (CPU) — دفتر: missing
 - ✅ المرحلة الثالثة — التجميع والمحادثة (كل الوسائط + البحث + الدمج) — دفتر: running
 
 **الخطوة التالية المقترحة:** شام متعدد الوسائط جاهز (نص + صورة + صوت). — الخطوة التالية: تشغيل خادم شام (serve.py) على النقطة final_multimodal.pt وربطه بالموقع/البوت. أخبري Claude: «لنكمل شام».
 
 ## الدفاتر على Kaggle (بأسماء مستعارة)
 - cancelAcknowledged | المرحلة الأولى 2 | الدور: duplicate | آخر تشغيل 2026-11-23
-- cancelAcknowledged | المرحلة الأولى 1 | الدور: duplicate | آخر تشغيل 2026-11-23
-- error | المرحلة الأولى 4 | الدور: duplicate | آخر تشغيل 2026-11-29
-- complete | المرحلة الأولى 5 | الدور: primary | آخر تشغيل 2026-11-30
+- queued | المرحلة الأولى 1 | الدور: primary | آخر تشغيل 2026-11-23 | GPU
+- error | المرحلة الأولى 5 | الدور: duplicate | آخر تشغيل 2026-12-05 | GPU
+- complete | المرحلة الأولى 4 | الدور: duplicate | آخر تشغيل 2026-11-30
 - error | المرحلة الأولى 3 | الدور: duplicate | آخر تشغيل 2026-11-29
-- running | المرحلة الثالثة 1 | الدور: primary | آخر تشغيل 2026-12-04
+- running | المرحلة الثالثة 1 | الدور: primary | آخر تشغيل 2026-12-05
 - running | الدفتر الشامل 1 | الدور: primary | آخر تشغيل 2026-12-04
-- running | دفتر المحادثة والمرمزات 1 | الدور: primary | آخر تشغيل 2026-12-04
+- queued | دفتر المحادثة والمرمزات 1 | الدور: primary | آخر تشغيل 2026-12-05 | GPU
 - complete | دفتر المسارين A وB 1 | الدور: primary | آخر تشغيل 2026-12-04
 - complete | المرحلة الثانية 1 | الدور: primary | آخر تشغيل 2026-09-23
 - (+0 دفتراً غير تابع لشام، +5 من دفاتر المهندس — مخفية)
 
 ## مصنع GitHub المجاني (آخر التشغيلات)
-- Sham Vault (checkpoint backup to ModelScope): 2026-12-04T22:42 in_progress
-- Sham Status (supervision snapshot): 2026-12-04T22:37 in_progress ، 2026-12-04T15:06 success
-- Sham CI (contract + self-tests, read-only): 2026-12-04T22:26 failure ، 2026-12-04T22:22 failure ، 2026-12-04T21:58 failure ، 2026-12-04T21:50 failure
-- Sham transplant trial auto-12042149-sham-cpu-track-checkpoin-scan: 2026-12-04T21:49 in_progress ، 2026-12-04T21:49 in_progress ، 2026-12-04T21:49 in_progress
+- Sham Status (supervision snapshot): 2026-12-05T08:05 in_progress ، 2026-12-04T22:37 success
+- Sham Collector (free CPU runner): 2026-12-05T08:00 in_progress ، 2026-12-04T20:58 success
+- Sham distillation network (teachers -> verified records -> the Kaggle pool every trainer reads): 2026-12-05T07:47 success ، 2026-12-04T20:52 success
+- Sham self-update (automatic coordinator): 2026-12-05T07:46 pending ، 2026-12-05T07:27 in_progress ، 2026-12-05T01:58 success ، 2026-12-05T00:10 cancelled
+- Sham v2 stage queue (the four focused notebooks, one after another): 2026-12-05T07:33 success ، 2026-12-05T00:08 success
+- Sham CPU Trainer (free CPU runner, slow and continuous): 2026-12-05T07:09 failure ، 2026-12-04T20:37 success
+- Sham transplant trial auto-12050702-sham-research-track-chec-scan: 2026-12-05T07:02 in_progress ، 2026-12-05T07:02 in_progress ، 2026-12-05T07:02 in_progress
+- Sham transplant trial auto-12042149-sham-cpu-track-checkpoin-compose: 2026-12-05T06:11 success
+- Sham Restarter (keeps the Kaggle notebooks in a continuous cycle): 2026-12-05T05:52 success ، 2026-12-05T05:42 success ، 2026-12-05T04:40 success ، 2026-12-05T00:59 success
+- Sham Merge + Repair + Eval (free CPU runner): 2026-12-05T04:45 success ، 2026-12-04T19:55 success
+- Sham transplant trial auto-12042149-sham-cpu-track-checkpoin-confirm: 2026-12-05T01:27 success
+- Sham CI (contract + self-tests, read-only): 2026-12-05T00:10 failure ، 2026-12-05T00:08 failure ، 2026-12-04T22:26 failure ، 2026-12-04T22:22 failure
+- Sham decoder refine (image / audio tokenizer decoder only): 2026-12-04T22:43 success
+- Sham Kaggle Inspect (read-only): 2026-12-04T22:43 success
+- Sham Vault (checkpoint backup to ModelScope): 2026-12-04T22:42 success
+- Sham transplant trial auto-12042149-sham-cpu-track-checkpoin-scan: 2026-12-04T21:49 success ، 2026-12-04T21:49 success ، 2026-12-04T21:49 success
 - Sham Token Shards (free CPU runner): 2026-12-04T21:13 success
-- Sham Collector (free CPU runner): 2026-12-04T20:58 in_progress
-- Sham distillation network (teachers -> verified records -> the Kaggle pool every trainer reads): 2026-12-04T20:52 success
-- Sham CPU Trainer (free CPU runner, slow and continuous): 2026-12-04T20:37 in_progress
-- Sham self-update (automatic coordinator): 2026-12-04T20:28 in_progress ، 2026-12-04T17:24 cancelled
-- Sham Merge + Repair + Eval (free CPU runner): 2026-12-04T19:55 success
-- Sham Restarter (keeps the Kaggle notebooks in a continuous cycle): 2026-12-04T19:45 success ، 2026-12-04T19:30 success ، 2026-12-04T16:20 success
-- Sham transplant trial auto-12040455-Qwen3-0.6B-scanr: 2026-12-04T17:51 failure ، 2026-12-04T17:51 success ، 2026-12-04T17:51 success
-- Sham v2 stage queue (the four focused notebooks, one after another): 2026-12-04T17:22 success
-- Sham Kaggle Inspect (read-only): 2026-12-04T15:21 success
-- Sham decoder refine (image / audio tokenizer decoder only): 2026-12-04T13:48 in_progress
 
 ## آخر أخطاء مصنع GitHub (أين فشل بالضبط)
-- 2026-12-04T22:26 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47438231217
-- 2026-12-04T22:22 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47437580328
-- 2026-12-04T21:58 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47433673516
+- 2026-12-05T07:09 «Sham CPU Trainer (free CPU runner, slow and continuous)» — الخطوة: غير معروفة — https://github.com/jonsnow-org/Ttbik/actions/runs/47492601076
+- 2026-12-05T00:10 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47452391323
+- 2026-12-05T00:08 «Sham CI (contract + self-tests, read-only)» — الخطوة: check ← Contract, safety scan and self-tests of the changed files — https://github.com/jonsnow-org/Ttbik/actions/runs/47452217844
 
 ## المجموعات (ما كُتب أم لا، ومن يكتبها)
 | المجموعة | الحجم | آخر تحديث | الكاتب المعلن | الدور |
 |---|---|---|---|---|
-| sham-checkpoint | 4247260277 | 2026-12-02 | stage1_text | نقطة حفظ النص الأساسي (المرحلة الأولى) + مُرمِّز النص العام |
+| sham-checkpoint | 4246121854 | 2026-12-04 | stage1_text | نقطة حفظ النص الأساسي (المرحلة الأولى) + مُرمِّز النص العام |
 | nova-small-checkpoint | 2444237366 | 2026-09-19 | — | الاسم القديم لـ sham-checkpoint — يُقرأ احتياطاً فقط |
 | sham-image-tokenizer-checkpoint | 145722541 | 2026-11-28 | image_tokenizer | مُرمِّز الصورة VQ-VAE |
 | sham-audio-tokenizer-checkpoint | 35875133 | 2026-11-07 | audio_tokenizer | مُرمِّز الصوت VQ-VAE |
@@ -69,28 +71,28 @@
 | sham-multimodal-checkpoint | 582104101 | 2026-12-03 | stage2_multimodal | نقطة حفظ المرحلة الثانية (نص + صورة + صوت) |
 | sham-chat-checkpoint | 581084182 | 2026-11-28 | chat_stage | نقطة حفظ مرحلة المحادثة والدمج (الخط الرئيسي للنموذج) |
 | sham-cpu-track-checkpoint | 175 | 2026-09-20 | — | قديم (v1) — لا يُكتب |
-| sham-cpu-track-checkpoint-v2 | 4236083784 | 2026-12-04 | track_a | المسار A: تدريب نصي مستمر على CPU |
+| sham-cpu-track-checkpoint-v2 | 4237400076 | 2026-12-05 | track_a | المسار A: تدريب نصي مستمر على CPU |
 | sham-research-track-checkpoint-v2 | 4235480535 | 2026-11-15 | track_b | المسار B: بحث ذاتي من الإنترنت + تدريب CPU |
 | sham-crawl-checkpoint | 794621525 | 2026-12-03 | live_trainer | المدرّب الحي على Kaggle (نموذج) |
 | sham-crawl-corpus | 356218 | 2026-12-03 | live_trainer | نصوص المدرّب الحي على Kaggle |
 | sham-crawl-legacy | — | غير موجودة | repair | ما نشره زاحف المهندس الأول داخل مجموعة المرحلة الثانية (يُنقل بالإصلاح) |
 | sham-chat-checkpoint-incoming | — | غير موجودة | repair | ما نُشر فوق مجموعة المحادثة من دفتر آخر (يُنقل بالإصلاح) |
-| sham-crawl-gh | 789775304 | 2026-12-04 | gh_cpu_trainer | مدرّب CPU على GitHub (نموذج) |
-| sham-crawl-gh-corpus | 553126 | 2026-12-04 | gh_cpu_trainer | نصوص مدرّب CPU على GitHub |
+| sham-crawl-gh | 792151740 | 2026-12-05 | gh_cpu_trainer | مدرّب CPU على GitHub (نموذج) |
+| sham-crawl-gh-corpus | 521101 | 2026-12-05 | gh_cpu_trainer | نصوص مدرّب CPU على GitHub |
 | sham-crawl-ms1 | — | غير موجودة | ms_studio_trainer | مدرّب Sham على استوديو ModelScope (نموذج) |
 | sham-crawl-ms1-corpus | — | غير موجودة | ms_studio_trainer | نصوص مدرّب استوديو ModelScope |
-| sham-crawl-gh-collect-corpus | 737037126 | 2026-12-04 | gh_collector | الزاحف العام على GitHub (نصوص فقط) |
+| sham-crawl-gh-collect-corpus | 740920267 | 2026-12-05 | gh_collector | الزاحف العام على GitHub (نصوص فقط) |
 | sham-curated-ar-books | 176853496 | 2026-11-12 | ar_books_ingest | كتب عربية نظيفة (هنداوي، CC BY 4.0) مقسّمة وثائق للتدريب |
-| sham-merged-checkpoint | 790913805 | 2026-12-04 | gh_merge_eval | ناتج الدمج والإصلاح على CPU (يُدمج في مرحلة المحادثة كمصدر) |
+| sham-merged-checkpoint | 790913827 | 2026-12-05 | gh_merge_eval | ناتج الدمج والإصلاح على CPU (يُدمج في مرحلة المحادثة كمصدر) |
 | sham1-donor-candidate | 611708529 | 2026-12-01 | sham_transplant_trial (compose + publish_candidate) | نقطة مرشحة للمقارنة فقط: شام 1 مع مزج صغير لطبقات مانح (تفكيك ثم قياس ثم دمج)؛ لا يقرؤها أي دفتر ولا يستبدلها الرأس الحي |
-| sham-reports | 10530 | 2026-12-04 | any (عبر sham_reports.py من كل دفتر) | نسخة من تقارير الجلسات (للإشراف) |
+| sham-reports | 10452 | 2026-12-05 | any (عبر sham_reports.py من كل دفتر) | نسخة من تقارير الجلسات (للإشراف) |
 | sham-research-track-checkpoint | — | غير موجودة | — | الاسم القديم (v1) للمسار B — يُقرأ احتياطاً فقط |
 | sham-checkpoint-v2 | — | غير موجودة | — | اسم بديل يقترحه الدفتر الأول عند تعارض اسم المجموعة — ليس مجموعة قائمة |
 | sham-audio-tokenizer-adult-synth | 34872718 | 2026-09-24 | — | مُرمِّز صوت (VQ) تجربة قديمة — مرشّح صوتي، تُدمج أوزانه بحسب نوعها (صوت) حين تتوافق البنية، وإلا يبقى مرشّحاً |
 | sham-audio-tokenizer-adult-synth-v2 | 34872673 | 2026-09-21 | — | مُرمِّز صوت (VQ) النسخة الثانية للتجربة — مرشّح صوتي (صوت) |
 | sham-video-frames-audio-tokenizers | 178421614 | 2026-09-23 | — | مُرمِّزا صورة وصوت من مسار الفيديو — مرشّحان لمساري الصورة والصوت بحسب نوع كل ملف |
 | sham-orchestrator-state | 277 | 2026-09-27 | — | حالة المُنسِّق (accelerator_state.json) — ملف حالة نصي صغير، لا أوزان فيه فلا يدخل الدمج |
-| sham-keeper-state | 813 | 2026-12-04 | — | حالة حارس الدفتر الشامل (accelerator_state.json) — ملف حالة نصي صغير، لا أوزان فيه فلا يدخل الدمج |
+| sham-keeper-state | 807 | 2026-12-05 | — | حالة حارس الدفتر الشامل (accelerator_state.json) — ملف حالة نصي صغير، لا أوزان فيه فلا يدخل الدمج |
 | sham-crawl-selflearn | — | غير موجودة | selflearn | نسخة متعلّمة من تجارب أسئلة الويب (تُدمج تلقائياً عبر الإصلاح والبوابة كأي مصدر sham-crawl-*) |
 | sham-crawl-selflearn-corpus | — | غير موجودة | selflearn | نصوص تجارب أسئلة الويب (تدخل خط النص ومرحلة المحادثة تلقائياً) |
 | sham-text-shards | 530268514 | 2026-12-04 | token_shards | نوافذ نص جاهزة التقطيع (احتياط حين تتوقف مصادر الإنترنت في جلسة التدريب) |
@@ -99,8 +101,8 @@
 | sham-image-tokenizer-v2-checkpoint | 144015040 | 2026-10-15 | lightning_probe | مُرمِّز الصورة v2 (128 بكسل، 64 رمزاً، يُدرَّب على CPU في استوديو Lightning) |
 | sham-image-tokenizer-hd-checkpoint | — | غير موجودة | ms_studio_trainer | مُرمِّز الصورة عالي الدقة (384 بكسل، 576 رمزاً)؛ سلالة جديدة لا تمس المُرمِّز المخدوم، يدرّبها استوديو ModelScope (وظيفة codec) |
 | sham-audio-tokenizer-v2-checkpoint | 34972869 | 2026-10-15 | lightning_probe | مُرمِّز الصوت v2 (كل مقاطع كل مقطع، يُدرَّب على CPU في استوديو Lightning) |
-| sham-chat-arabic-sft-checkpoint | 578673717 | 2026-12-04 | arabic_sft | نقطة دفتر SFT العربي المنفصل (تدخل الدمج كمصدر عادي عبر قاعدة sham*) |
-| sham-repair-remerge-checkpoint | 3843873118 | 2026-12-04 | repair_remerge | ناتج أداة الاسترجاع والإصلاح وإعادة الدمج (تدخل الدمج كمصدر عادي عبر قاعدة sham*) |
+| sham-chat-arabic-sft-checkpoint | 578630740 | 2026-12-05 | arabic_sft | نقطة دفتر SFT العربي المنفصل (تدخل الدمج كمصدر عادي عبر قاعدة sham*) |
+| sham-repair-remerge-checkpoint | 3844447127 | 2026-12-05 | repair_remerge | ناتج أداة الاسترجاع والإصلاح وإعادة الدمج (تدخل الدمج كمصدر عادي عبر قاعدة sham*) |
 | sham-runtime-creds | 493 | 2026-10-16 | any | مجموعة خاصة بملف اعتماد كاكل للنسخ المدفوعة بالواجهة (أسرار — لا تُرفق إلا بدفاتر خاصة؛ لا أوزان فيها) |
 | sham-v2-checkpoint | 3376704478 | 2026-12-01 | sham_v2_train | نقطة حفظ سلالة شام v2 (جسم المانح المنقول + صفوف الوسائط المدرَّبة)؛ سلالة منفصلة بمُرمِّز المانح فلا تُدمج مع السلالة القديمة |
 | sham-media-refined | 35091277 | 2026-11-11 | decoder_refine | مفكّ الصورة والصوت المصقول وحده (الترميز والقاموس كما هما بالضبط) — يُعتمد في الاستوديو فقط إذا طابق ترميز النموذج المدموج |
@@ -125,6 +127,10 @@
 | sham-media-image-202610111111 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610111018 | 1060576070 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-crawl-xlive-corpus | 251624 | 2026-10-03 | زاحف مكتشف تلقائياً | (نمط ديناميكي في العقد) |
+| sham-media-audio-202610110732 | 378321201 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
+| sham-media-audio-202610110604 | 377708247 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
+| sham-media-image-202610111021 | 131035980 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
+| sham-media-image-202610111547 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610110711 | 379620779 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610110630 | 374725918 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610110836 | 136602207 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
@@ -136,16 +142,12 @@
 | sham-media-image-202610111215 | 128791138 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111527 | 129560681 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111136 | 129026168 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-audio-202610110732 | 378321201 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610110919 | 394928871 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-audio-202610110604 | 377708247 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111048 | 128940003 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610110958 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610110752 | 398679047 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610111031 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-image-202610111021 | 131035980 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610110605 | 148376346 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-image-202610111547 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610110941 | 136392138 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111154 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610110602 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
@@ -164,14 +166,12 @@
 | sham-media-image-202610111117 | 128929395 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610110733 | 134444553 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111201 | 129398149 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-image-202610111029 | 127678650 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111209 | 129393589 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-image-202610111557 | 129561512 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
+| sham-media-image-202610111029 | 127678650 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111037 | 129250366 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-image-202610111501 | 129810937 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
-| sham-media-image-202610110652 | 133484773 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-audio-202610110606 | 377530614 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111618 | 129662473 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
+| sham-media-image-202610111557 | 129561512 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111536 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111510 | 129788524 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111453 | 129736346 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
@@ -186,12 +186,18 @@
 | sham-media-image-202610110712 | 134810216 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610110611 | 136582608 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610111606 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
+| sham-media-image-202610111501 | 129810937 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
+| sham-media-image-202610110652 | 133484773 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 | sham-media-image-202610110608 | 0 | 2026-10-11 | يُصنَّف تلقائياً | (تُدمج بحسب نوع ملفاتها) |
 
 ## ما في المجموعات غير الموثّقة (بحسب نوع الملفات — تُدمج وفق نظامنا بحسب نوعها)
 - sham-publish-probe-kernel: 1 ملف (text 1) — مثال: probe.txt
 - sham-media-image-202610111111: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-audio-202610111018: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
+- sham-media-audio-202610110732: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
+- sham-media-audio-202610110604: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
+- sham-media-image-202610111021: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
+- sham-media-image-202610111547: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-audio-202610110711: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
 - sham-media-audio-202610110630: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
 - sham-media-image-202610110836: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
@@ -203,16 +209,12 @@
 - sham-media-image-202610111215: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111527: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111136: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
-- sham-media-audio-202610110732: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
 - sham-media-audio-202610110919: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
-- sham-media-audio-202610110604: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
 - sham-media-image-202610111048: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-audio-202610110958: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
 - sham-media-audio-202610110752: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
 - sham-media-audio-202610111031: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
-- sham-media-image-202610111021: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610110605: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
-- sham-media-image-202610111547: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610110941: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111154: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610110602: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
@@ -231,14 +233,12 @@
 - sham-media-image-202610111117: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610110733: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111201: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
-- sham-media-image-202610111029: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111209: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
-- sham-media-image-202610111557: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
+- sham-media-image-202610111029: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111037: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
-- sham-media-image-202610111501: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
-- sham-media-image-202610110652: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-audio-202610110606: 200 ملف (audio 200) — مثال: audio/000000.wav | audio/000001.wav | audio/000002.wav
 - sham-media-image-202610111618: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
+- sham-media-image-202610111557: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111536: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111510: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111453: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
@@ -253,9 +253,73 @@
 - sham-media-image-202610110712: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610110611: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610111606: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
+- sham-media-image-202610111501: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
+- sham-media-image-202610110652: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 - sham-media-image-202610110608: 200 ملف (image 200) — مثال: images/000000.jpg | images/000001.jpg | images/000002.jpg
 
 ## آخر تقارير الجلسات (الأحدث أولاً)
+### 2026-12-05 07:10 UTC — 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
+```
+🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
+خطوات تدريب حقيقية هذه الجلسة: 228 (الخطوة النهائية: 100,613)
+متوسط الخسارة أول 10 خطوات: 4.9352
+متوسط الخسارة آخر 10 خطوات: 4.1087
+(كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)
+📏 على نص لم يُدرَّب عليه: قبل 2.726 → بعد 2.085 (-0.642)
+🛡 الحارس: نهاية الجلسة هي الأفضل أو ضمن الهامش (أفضل 2.090) — لا استعادة.
+خسارة التدريب في آخر 50 خطوة: 4.059
+نُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2
+```
+### 2026-12-05 06:54 UTC — 🧩 الدمج بالكلمات
+```
+🧩 الدمج بالكلمات
+الأساس: sham-merged-checkpoint (يكمل من ناتجه السابق) (خطوة 100,385)
+الحصيلة الكلية على الرأس: النص: بلا تغيير، المحادثة: بلا تغيير، الوسائط: بلا تغيير
+المقبول (0): لا شيء
+المرفوض (4):
+• sham-checkpoint: رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
+• sham-cpu-track-checkpoint-v2 (مسار CPU العام): رُفض — ساءت المحادثة 0.1% حتى في أخف نسبة
+• sham-crawl-gh (ما جمعه الزاحف من الإنترنت): رُفض — ساءت النص 0.1% والمحادثة 0.1% مقابل تحسّن الوسائط 0.4% حتى في أخف نسبة
+• sham-chat-arabic-sft-checkpoint (محادثة عربية موجَّهة): رُفض — ساءت النص 0.1% مقابل تحسّن المحادثة 0.1% حتى في أخف نسبة
+لم تدخل الدمج هذه المرة (16) ولماذا:
+• sham-multimodal-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-chat-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-agent: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-lightning: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-ms2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-ms3: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-nb1: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-crawl-xlive: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-cpu-track-checkpoint: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-curated-ar-books: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-grown-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-publish-probe-kernel: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
+• sham-repair-remerge-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham-research-track-checkpoint-v2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+• sham1-donor-candidate: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
+(الخسارة: كلما صغر ال
+```
+### 2026-12-05 02:21 UTC — 🕸 الزاحف العام (GitHub): 81,621 وثيقة، 104.3 مليون حرف في 5.2 ساعة | crossref:52
+```
+🕸 الزاحف العام (GitHub): 81,621 وثيقة، 104.3 مليون حرف في 5.2 ساعة | crossref:52065 hackernews:27831 arxiv:917 ia_books:425 github:332 gutenberg:42 verified_tests:5 stackexchange:2 europepmc:2 | نُشر إلى jonsnowjonsnow/sham-crawl-gh-collect-corpus
+```
+### 2026-12-05 01:51 UTC — 🤖 مدرّب CPU على GitHub: 1,190 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: 
+```
+🤖 مدرّب CPU على GitHub: 1,190 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: jonsnowjonsnow/sham-crawl-gh-corpus | مؤشر الحارس 0.997
+```
+### 2026-12-04 23:00 UTC — 🧠 تقرير جلسة شام — المسار الرئيسي (CPU ⚠ لم يُعثر على GPU — الجلسة أبطأ بنحو 25 
+```
+🧠 تقرير جلسة شام — المسار الرئيسي (CPU ⚠ لم يُعثر على GPU — الجلسة أبطأ بنحو 25 ضعفاً)
+خطوات تدريب حقيقية هذه الجلسة: 155 (الخطوة النهائية: 99,136)
+متوسط الخسارة أول 10 خطوات: 4.2853
+متوسط الخسارة آخر 10 خطوات: 3.5951
+(كل رقم منهما دفعة واحدة، يتأرجح بنحو ±1.5 وحده — الحَكَم هو القياس على نص لم يُدرَّب عليه أدناه)
+📏 على نص لم يُدرَّب عليه: قبل 2.409 → بعد 1.834 (-0.575)
+🛡 الحارس: نهاية الجلسة هي الأفضل أو ضمن الهامش (أفضل 1.834) — لا استعادة.
+خسارة التدريب في آخر 50 خطوة: 3.466
+نُشر إلى: jonsnowjonsnow/sham-checkpoint
+```
 ### 2026-12-04 21:31 UTC — 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
 ```
 🧠 تقرير جلسة شام — التدريب المستمر على المعالج المركزي (Track A)
@@ -267,102 +331,4 @@
 🛡 الحارس: نهاية الجلسة كانت أسوأ على النص غير المرئي (2.276) فاستُعيدت أفضل أوزان وُجدت (بعد 800 دفعة، 2.263) ولم تُنشر الأوزان الأسوأ.
 خسارة التدريب في آخر 50 خطوة: 3.861
 نُشر إلى: jonsnowjonsnow/sham-cpu-track-checkpoint-v2
-```
-### 2026-12-04 21:27 UTC — 🧩 الدمج بالكلمات
-```
-🧩 الدمج بالكلمات
-الأساس: sham-merged-checkpoint (يكمل من ناتجه السابق) (خطوة 100,385)
-الحصيلة الكلية على الرأس: النص: بلا تغيير، المحادثة: بلا تغيير، الوسائط: بلا تغيير
-المقبول (0): لا شيء
-المرفوض (1):
-• sham-crawl-gh (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-لم تدخل الدمج هذه المرة (19) ولماذا:
-• sham-multimodal-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-chat-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-cpu-track-checkpoint-v2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-agent: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-lightning: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-ms2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-ms3: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-nb1: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-xlive: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-chat-arabic-sft-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-cpu-track-checkpoint: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
-• sham-curated-ar-books: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
-• sham-grown-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-publish-probe-kernel: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
-• sham-repair-remerge-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-research-track-checkpoint-v2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham1-donor-candidate: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-(الخسارة: كلما صغر الرقم كان النموذج أفضل؛ التحسّن = نزول الرقم)
-
-— التفاصيل الرقمية —
-🧩 الدمج والتقييم على CPU (GitHub)
-الأساس:
-```
-### 2026-12-04 21:09 UTC — 🕸 الزاحف العام (GitHub): 76,913 وثيقة، 97.5 مليون حرف في 5.2 ساعة | crossref:486
-```
-🕸 الزاحف العام (GitHub): 76,913 وثيقة، 97.5 مليون حرف في 5.2 ساعة | crossref:48672 hackernews:26049 arxiv:1447 gutenberg:263 github:209 europepmc:158 ia_books:90 verified_tests:13 stackexchange:12 | نُشر إلى jonsnowjonsnow/sham-crawl-gh-collect-corpus
-```
-### 2026-12-04 20:46 UTC — 🤖 مدرّب CPU على GitHub: 1,260 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: 
-```
-🤖 مدرّب CPU على GitHub: 1,260 خطوة | نُشر: jonsnowjonsnow/sham-crawl-gh | نصوص: jonsnowjonsnow/sham-crawl-gh-corpus | مؤشر الحارس 1.000
-```
-### 2026-12-04 20:04 UTC — 🧩 الدمج بالكلمات
-```
-🧩 الدمج بالكلمات
-الأساس: sham-merged-checkpoint (يكمل من ناتجه السابق) (خطوة 100,385)
-الحصيلة الكلية على الرأس: النص: بلا تغيير، المحادثة: بلا تغيير، الوسائط: بلا تغيير
-المقبول (0): لا شيء
-المرفوض (5):
-• sham-crawl-checkpoint (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-• sham-grown-checkpoint: رُفض — ساءت المحادثة 0.3% والوسائط 0.2% مقابل تحسّن النص 0.1% حتى في أخف نسبة
-• sham-repair-remerge-checkpoint: رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-• sham-research-track-checkpoint-v2 (البحث): رُفض — ساءت المحادثة 0.1% والوسائط 0.1% مقابل تحسّن النص 0.1% حتى في أخف نسبة
-• sham1-donor-candidate: رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-لم تدخل الدمج هذه المرة (15) ولماذا:
-• sham-multimodal-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-chat-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-cpu-track-checkpoint-v2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-agent: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-gh: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-lightning: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-ms2: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-ms3: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-nb1: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-crawl-xlive: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-chat-arabic-sft-checkpoint: لم يتغير منذ آخر دمج، فلا تُعاد تجربته
-• sham-cpu-track-checkpoint: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
-• sham-curated-ar-books: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
-• sham-publish-probe-kernel: لا يمكن دمجه كما هو — لا توجد نقطة حفظ (يبقى محفوظًا ويحتاج معالجة، لا يُهمَل)
-(الخسارة: كلما صغر الرقم كان النموذج أفضل؛
-```
-### 2026-12-04 17:38 UTC — 🧩 الدمج بالكلمات
-```
-🧩 الدمج بالكلمات
-الأساس: sham-crawl-checkpoint (خطوة 100,385)
-الحصيلة الكلية على الرأس: النص: تراجع 0.2%، المحادثة: تحسّن 0.8%، الوسائط: تراجع 0.1%
-المقبول (1):
-• sham-crawl-ms2 (ما جمعه الزاحف من الإنترنت): قُبل بنسبة 3% — النص: تراجع 0.2%, المحادثة: تحسّن 0.8%, الوسائط: تراجع 0.2%
-المرفوض (11):
-• sham-multimodal-checkpoint (الوسائط المتعددة): رُفض — ساءت المحادثة 0.5% مقابل تحسّن الوسائط 0.1% حتى في أخف نسبة
-• sham-chat-checkpoint (المحادثة): رُفض — ساءت النص 0.1% والمحادثة 0.4% مقابل تحسّن الوسائط 0.1% حتى في أخف نسبة
-• sham-checkpoint: رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-• sham-cpu-track-checkpoint-v2 (مسار CPU العام): رُفض — ساءت المحادثة 0.1% حتى في أخف نسبة
-• sham-crawl-agent (ما جمعه الزاحف من الإنترنت): رُفض — ساءت النص 0.2% والمحادثة 0.6% حتى في أخف نسبة
-• sham-crawl-gh (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-• sham-crawl-lightning (ما جمعه الزاحف من الإنترنت): رُفض — ساءت المحادثة 0.3% والوسائط 0.1% مقابل تحسّن النص 0.1% حتى في أخف نسبة
-• sham-crawl-ms3 (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-• sham-crawl-nb1 (ما جمعه الزاحف من الإنترنت): رُفض — لم يُحسّن شيئًا حتى في أخف نسبة
-• sham-crawl-xlive (ما جمعه الزاحف من الإنترنت): رُفض — ساءت النص 0.3% والمحادثة 0.7% حتى في أخف نسبة
-• sham-chat-arabic-sft-checkpoint (محادثة عربية موجَّهة): رُفض — ساءت النص 0.1% مقابل تحسّن المحادثة 0.1% حتى في أخف نسبة
-تالفة أو بعيدة جدًا (لا تصلح للدمج): sham-crawl-agent، sham-crawl-xlive
-لم تدخل الدمج هذه المرة (7) ولماذا:
-• sham-cpu-track-checkpoint: مؤجَّل للتشغيل القادم (حدّ المصادر في التشغيل الواحد)
-• sham-curated-ar-books: مؤجَّل للتشغيل القادم (حدّ المصادر في التشغيل الواحد)
-• sham-grown-checkpoint: مؤجَّل للتشغيل القادم (حدّ المصادر في التشغيل الواحد)
-• sham-publish-probe-kernel: مؤجَّل للتشغيل القادم (حدّ المصا
 ```
