@@ -62,7 +62,7 @@ export async function shamStudioTokenAsync(base: string): Promise<string> {
     if (!v1) return "";
     return ((process.env.SHAM_V1_TOKEN || (await getSecret("AI_SHAM_V1_TOKEN")) || secretCached("AI_SHAM_V1_TOKEN") || "") as string).trim();
   }
-  if (!isLightningShamHost(base)) return "";
+  if (!isLightningShamHost(base) && !isHfSpaceHost(base)) return "";
   const envKey = v1 ? "SHAM_V1_LIGHTNING_TOKEN" : "SHAM_V2_LIGHTNING_TOKEN";
   const secretKey = v1 ? "AI_SHAM_V1_LIGHTNING_TOKEN" : "AI_SHAM_V2_LIGHTNING_TOKEN";
   return ((process.env[envKey] || (await getSecret(secretKey)) || secretCached(secretKey) || "") as string).trim();
