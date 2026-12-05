@@ -26,7 +26,7 @@ export function derivedToken(model: EndpointModel, env: Record<string, string | 
 }
 
 function fresh(rec: Rec | null): rec is Rec {
-  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(rec.url) && Date.now() - rec.t * 1000 < FRESH_MS);
+  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life)$/.test(rec.url) && Date.now() - rec.t * 1000 < FRESH_MS);
 }
 
 async function load(model: EndpointModel): Promise<void> {

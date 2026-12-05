@@ -131,22 +131,51 @@ def local_status(token: str) -> dict:
         return {"phase": f"unreachable:{type(e).__name__}:{getattr(e, 'code', '')}:{body}"}
 
 
-def start_tunnel() -> tuple[subprocess.Popen, str]:
+def _cloudflared() -> tuple[subprocess.Popen, str] | None:
     binp = WORK / "cloudflared"
     if not binp.exists():
         sh(f"curl -fsSL -o {binp} https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x {binp}")
     logf = WORK / "tunnel.log"
     p = subprocess.Popen([str(binp), "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{PORT}"],
                          stdout=open(logf, "wb"), stderr=subprocess.STDOUT)
-    for _ in range(60):
+    for _ in range(25):
         time.sleep(2)
         m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logf.read_text(errors="ignore"))
         if m:
             return p, m.group(0)
-    tl = logf.read_text(errors="ignore")[-1500:]
-    publish("", "tunnel-failed", force=True, tail=tl)
+        if p.poll() is not None:
+            break
     p.terminate()
-    raise SystemExit("no tunnel URL: " + tl[-300:])
+    return None
+
+
+def _localhost_run() -> tuple[subprocess.Popen, str] | None:
+    logf = WORK / "tunnel2.log"
+    p = subprocess.Popen(["ssh", "-o", "StrictHostKeyChecking=no", "-o", "ServerAliveInterval=30", "-o", "ExitOnForwardFailure=yes",
+                          "-R", f"80:127.0.0.1:{PORT}", "nokey@localhost.run"], stdout=open(logf, "wb"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    for _ in range(25):
+        time.sleep(2)
+        m = re.search(r"https://[a-z0-9]+\.lhr\.life", logf.read_text(errors="ignore"))
+        if m:
+            return p, m.group(0)
+        if p.poll() is not None:
+            break
+    p.terminate()
+    return None
+
+
+def start_tunnel() -> tuple[subprocess.Popen, str]:
+    """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
+    errors = []
+    for attempt in range(8):
+        got = _cloudflared() if attempt % 3 != 2 else _localhost_run()
+        if got:
+            return got
+        errors.append(f"attempt {attempt}")
+        publish("", "tunnel-retry", force=True, tail=f"tunnel attempt {attempt} failed; log: " + (WORK / 'tunnel.log').read_text(errors='ignore')[-300:] if (WORK / 'tunnel.log').exists() else "")
+        time.sleep(20 + attempt * 20)
+    publish("", "tunnel-failed", force=True, tail="; ".join(errors))
+    raise SystemExit("no tunnel URL after retries")
 
 
 def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:

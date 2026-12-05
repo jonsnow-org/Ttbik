@@ -29,7 +29,7 @@ const isLightningShamHost = (base: string): boolean => modelHostAllowed(base) &&
 /** A Chinese/international ModelScope Studio endpoint; the 16 GB computer hub and every coder Studio are never a Sham model route. */
 const isModelscopeShamHost = (base: string): boolean =>
   /\.modelscope\.(net|ai|cn)$/.test(shamHost(base)) && !/nova-inference-server|coder-inference|sham-v2/.test(shamHost(base));
-const isHfSpaceHost = (base: string): boolean => /\.hf\.space$/.test(shamHost(base)) || /\.trycloudflare\.com$/.test(shamHost(base));
+const isHfSpaceHost = (base: string): boolean => /\.hf\.space$/.test(shamHost(base)) || /\.trycloudflare\.com$/.test(shamHost(base)) || /\.lhr\.life$/.test(shamHost(base));
 
 /** May this endpoint serve the selected Sham? v1 = its own ModelScope CN Studio or its own Lightning Studio; v2 = Lightning only. */
 export function shamHostAllowed(base: string, variant: "v1" | "v2"): boolean {
