@@ -1,0 +1,34 @@
+name: hf-probe (read-only: which HF account/permissions the repo token has)
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/emergency-restore-0512]
+    paths: [".github/workflows/hf-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKEN1: ${{ secrets.HF_TOKEN1 }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          for n in ("HF_TOKEN","HF_TOKEN1"):
+              t=os.environ.get(n,"")
+              if not t: print(n,"missing"); continue
+              try:
+                  w=HfApi(token=t).whoami()
+                  a=w.get("auth",{}).get("accessToken",{})
+                  print(n,"user=",w.get("name"),"type=",a.get("role"),"fine=",bool(a.get("fineGrained")), "pro=",w.get("isPro"))
+                  api=HfApi(token=t)
+                  print("  spaces:",[s.id for s in api.list_spaces(author=w["name"],limit=30)])
+                  print("  models:",[m.id for m in api.list_models(author=w["name"],limit=50)])
+                  print("  datasets:",[d.id for d in api.list_datasets(author=w["name"],limit=50)])
+              except Exception as e: print(n,"ERR",type(e).__name__,str(e)[:150])
+          PY
