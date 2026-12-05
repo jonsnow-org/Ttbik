@@ -141,7 +141,7 @@ def start_tunnel() -> tuple[subprocess.Popen, str]:
     raise SystemExit("no tunnel URL")
 
 
-def publish(url: str, phase: str, force: bool = False) -> None:
+def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
     """Write <model>.json on the model-endpoints branch. A newer run's fresh record is never overwritten."""
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
@@ -159,7 +159,7 @@ def publish(url: str, phase: str, force: bool = False) -> None:
                     return  # a newer host owns the record
             except Exception:  # noqa: BLE001
                 pass
-        f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase}))
+        f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase, "tail": tail}))
         sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
            f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
            f"git -C {d} push -q origin model-endpoints", check=False)
@@ -185,7 +185,12 @@ def main() -> int:
     token = derived_token(MODEL)
     print(f"::add-mask::{token}")
     log("preparing and launching")
-    app = launch_nova(token) if MODEL == "nova" else launch_sham(MODEL, token)
+    publish("", "booting", force=True, tail="starting")
+    try:
+        app = launch_nova(token) if MODEL == "nova" else launch_sham(MODEL, token)
+    except BaseException as e:  # noqa: BLE001
+        publish("", "launch-failed", force=True, tail=f"{type(e).__name__}: {str(e)[-1500:]}")
+        raise
     tunnel, url = start_tunnel()
     log(f"tunnel {url}")
     ready_since = None
@@ -200,6 +205,11 @@ def main() -> int:
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
+            try:
+                tl = "\n".join((WORK / "server.log").read_text(errors="ignore").splitlines()[-25:])[-2500:]
+            except Exception:  # noqa: BLE001
+                tl = ""
+            publish(url, phase, force=not published, tail=tl)
             if phase == "error":
                 log("app error: " + str(st.get("error"))[:300]); break
         if tunnel.poll() is not None:
