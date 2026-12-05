@@ -10,5 +10,6 @@ api.upload_file(path_or_fileobj=readme.encode(), path_in_repo="README.md", repo_
 api.upload_file(path_or_fileobj="hosting/hf-space/launcher.py", path_in_repo="app.py", repo_id=rid, repo_type="space", commit_message=f"{model} launcher")
 api.upload_file(path_or_fileobj=b"huggingface_hub\n", path_in_repo="requirements.txt", repo_id=rid, repo_type="space", commit_message="requirements")
 api.add_space_variable(rid, "HOST_MODEL", model)
+api.add_space_variable(rid, "HOST_REF", os.environ.get("HOST_REF", "claude/free-services-marketplace-h6rwk2"))
 api.add_space_secret(rid, "HOST_TOKEN", token)
 print("DEPLOYED", model, rid, api.get_space_runtime(rid).stage)

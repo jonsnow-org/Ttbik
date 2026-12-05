@@ -13,7 +13,7 @@ def _stub() -> int:
 REPO = "https://github.com/jonsnow-org/Ttbik.git"
 D = "/tmp/ttbik"
 if not os.path.isdir(D):
-    subprocess.run(["git", "clone", "--depth", "1", REPO, D], check=True)
+    subprocess.run(["git", "clone", "--depth", "1", "--branch", os.environ.get("HOST_REF", "claude/free-services-marketplace-h6rwk2"), REPO, D], check=True)
 os.environ["HOST_MODE"] = "space"
 os.environ.setdefault("PORT", "7860")
 sys.argv = ["host.py", os.environ["HOST_MODEL"]]

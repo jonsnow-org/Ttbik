@@ -14,4 +14,5 @@ jobs:
       - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HOST_REF: claude/hfspace
         run: python hosting/hf-space/deploy_space.py nova Novasy/nova-image-space
