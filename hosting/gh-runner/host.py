@@ -189,7 +189,7 @@ def stage_nova_runtime() -> None:
 
 
 def launch_media() -> None:
-    """Nova's own media server (image: SDXS-512, speech: Piper Arabic, video: AnimateDiff-Lightning) on port 7862, weights from their public upstream repos."""
+    """Nova's own media server (image: SDXS-512, speech: Piper Arabic, video: AnimateDiff-Lightning) on port 7872, weights from their public upstream repos."""
     root = WORK.parent / "media"
     assets = root / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -213,11 +213,11 @@ def launch_media() -> None:
         log(f"video weights not staged ({type(e).__name__}): image and speech still serve")
     env = dict(os.environ)
     mt = os.environ.get("HOST_TOKEN_MEDIA", "").strip()
-    env.update(NOVA_MEDIA_MODEL_DIR=str(assets), NOVA_VIDEO_MODEL_DIR=str(vid), NOVA_MEDIA_LOCAL_ONLY="1", NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH="1", NOVA_MEDIA_API_TOKEN=mt, PORT="7862", PYTHONUNBUFFERED="1")
+    env.update(NOVA_MEDIA_MODEL_DIR=str(assets), NOVA_VIDEO_MODEL_DIR=str(vid), NOVA_MEDIA_LOCAL_ONLY="1", NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH="1", NOVA_MEDIA_API_TOKEN=mt, PORT="7872", PYTHONUNBUFFERED="1")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA"):
         env.pop(k, None)
     subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/app.py")], env=env, stdout=open(WORK.parent / "media.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
-    log("media server started on 7862")
+    log("media server started on 7872")
 
 
 def launch_nova(token: str) -> subprocess.Popen:
