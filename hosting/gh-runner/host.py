@@ -131,14 +131,17 @@ def start_tunnel() -> tuple[subprocess.Popen, str]:
     if not binp.exists():
         sh(f"curl -fsSL -o {binp} https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x {binp}")
     logf = WORK / "tunnel.log"
-    p = subprocess.Popen([str(binp), "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PORT}"],
+    p = subprocess.Popen([str(binp), "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{PORT}"],
                          stdout=open(logf, "wb"), stderr=subprocess.STDOUT)
     for _ in range(60):
         time.sleep(2)
         m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logf.read_text(errors="ignore"))
         if m:
             return p, m.group(0)
-    raise SystemExit("no tunnel URL")
+    tl = logf.read_text(errors="ignore")[-1500:]
+    publish("", "tunnel-failed", force=True, tail=tl)
+    p.terminate()
+    raise SystemExit("no tunnel URL: " + tl[-300:])
 
 
 def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
