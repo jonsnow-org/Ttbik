@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL = sys.argv[1] if len(sys.argv) > 1 else ""
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/ttbik")
 RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
-PORT = 7860
+PORT = 7861 if os.environ.get("HOST_MODE") == "space" else 7860      # in a Space the proxy (hosting/hf-space/mux.py) owns 7860
 LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
 SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
@@ -188,6 +188,38 @@ def stage_nova_runtime() -> None:
     (app / "vision.on").write_text("on")
 
 
+def launch_media() -> None:
+    """Nova's own media server (image: SDXS-512, speech: Piper Arabic, video: AnimateDiff-Lightning) on port 7862, weights from their public upstream repos."""
+    root = WORK.parent / "media"
+    assets = root / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-lightning.txt > /tmp/req-media.txt; pip install -q -r /tmp/req-media.txt huggingface_hub")
+    from huggingface_hub import snapshot_download, hf_hub_download
+    if not (assets / "sdxs" / "model_index.json").exists():
+        snapshot_download("IDKiro/sdxs-512-dreamshaper", local_dir=str(assets / "sdxs"))
+    (assets / "piper").mkdir(exist_ok=True)
+    for f in ("ar_JO-kareem-medium.onnx", "ar_JO-kareem-medium.onnx.json"):
+        if not (assets / "piper" / f).exists():
+            hf_hub_download("rhasspy/piper-voices", f"ar/ar_JO/kareem/medium/{f}", local_dir=str(assets / "piper_dl"))
+            shutil.copy(assets / "piper_dl" / "ar" / "ar_JO" / "kareem" / "medium" / f, assets / "piper" / f)
+    # video (optional, large): base + motion adapter
+    vid = assets / "video_animatediff"
+    try:
+        if not (vid / "base" / "model_index.json").exists():
+            snapshot_download("emilianJR/epiCRealism", local_dir=str(vid / "base"), allow_patterns=["model_index.json", "scheduler/*", "feature_extractor/*", "tokenizer/*", "text_encoder/*.safetensors", "text_encoder/config.json", "unet/*.safetensors", "unet/config.json", "vae/*.safetensors", "vae/config.json"])
+        if not (vid / "adapter" / "animatediff_lightning_4step_diffusers.safetensors").exists():
+            hf_hub_download("ByteDance/AnimateDiff-Lightning", "animatediff_lightning_4step_diffusers.safetensors", local_dir=str(vid / "adapter"))
+    except Exception as e:  # noqa: BLE001
+        log(f"video weights not staged ({type(e).__name__}): image and speech still serve")
+    env = dict(os.environ)
+    mt = os.environ.get("HOST_TOKEN_MEDIA", "").strip()
+    env.update(NOVA_MEDIA_MODEL_DIR=str(assets), NOVA_VIDEO_MODEL_DIR=str(vid), NOVA_MEDIA_LOCAL_ONLY="1", NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH="1", NOVA_MEDIA_API_TOKEN=mt, PORT="7862", PYTHONUNBUFFERED="1")
+    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA"):
+        env.pop(k, None)
+    subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/app.py")], env=env, stdout=open(WORK.parent / "media.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
+    log("media server started on 7862")
+
+
 def launch_nova(token: str) -> subprocess.Popen:
     stage_nova_runtime()
     sh("pip install -q fastapi requests numpy pillow huggingface_hub gradio_client" + ("" if SPACE_MODE else " gradio==6.29.1"))
@@ -340,6 +372,8 @@ def main() -> int:
     if MODEL not in ("sham1", "shampro", "nova"):
         raise SystemExit("usage: host.py sham1|shampro|nova")
     WORK.mkdir(parents=True, exist_ok=True)
+    if SPACE_MODE:
+        subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
     token = derived_token(MODEL)
     print(f"::add-mask::{token}")
     log("preparing and launching")
@@ -351,6 +385,11 @@ def main() -> int:
         publish("", "launch-failed", force=True, tail=f"{type(e).__name__}: {str(e)[-1500:]}")
         raise
     if SPACE_MODE:
+        if MODEL == "nova" and os.environ.get("HOST_TOKEN_MEDIA"):
+            try:
+                launch_media()
+            except Exception as e:  # noqa: BLE001
+                log(f"media failed to start: {type(e).__name__}: {str(e)[:200]}")
         log("space mode: serving on the Space's own port; the keeper workflow publishes the heartbeat")
         while True:
             time.sleep(60)
