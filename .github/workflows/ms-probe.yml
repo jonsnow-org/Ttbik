@@ -8,14 +8,14 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: pip install -q "modelscope>=1.20"
-      - name: inventory
+      - name: ping cn studios (also wakes sleeping ones)
         env:
-          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-        run: python3 scripts/ops/model_repo_inventory.py
+          T: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: |
+          echo "::add-mask::$T"
+          for n in sham-v1-server sham-v2-server sham-v2-overflow-server nova-inference-server nova-media-server coder-inference-server nova-computer-hub; do
+            code=$(curl -s -o /tmp/o -w '%{http_code}' -m 60 -H "Authorization: Bearer $T" "https://studio-novaai2026-$n.api-inference.modelscope.net/" || echo 000)
+            echo "cn $n HTTP $code $(head -c 120 /tmp/o | tr '\n' ' ')"
+          done
