@@ -25,112 +25,7 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-cpu-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12042149-sham-cpu-track-checkpoin-compose",
-  "retried": false,
-  "scanned": 123,
-  "selected": [
-   {
-    "layer": 11,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00096,
-    "se": 6e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00053,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00037,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00022,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 11,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00022,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "attn",
-    "alpha": "0.05",
-    "diff": -0.00021,
-    "se": 4e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00018,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 6,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00014,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00013,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00013,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.0001,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "0,1,6,8,9,10,11",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,8:mlp:0.1,11:attn:0.1,0:attn:0.05,10:attn:0.1,6:mlp:0.1,9:attn:0.1,1:attn:0.1,1:mlp:0.1"
-  },
-  "spec": "11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,8:mlp:0.1,11:attn:0.1,0:attn:0.05,10:attn:0.1,6:mlp:0.1,9:attn:0.1,1:attn:0.1,1:mlp:0.1"
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -173,6 +68,12 @@
    "note": "failed twice",
    "at": 1796420967,
    "stage": "scan"
+  },
+  {
+   "donor": "sham-cpu-track-checkpoint-v2",
+   "note": "not applied: verdict BETTER (the line moved)",
+   "at": 1796454112,
+   "stage": "compose"
   }
  ],
  "last_error": {
