@@ -10,9 +10,6 @@ on:
         required: true
   schedule:
     - cron: "7,37 * * * *"
-  push:
-    branches: [claude/emergency-restore-0512]
-    paths: ["hosting/gh-runner/host.py", ".github/workflows/host-model.yml"]
 permissions:
   contents: write
   actions: write
@@ -33,12 +30,12 @@ jobs:
             if [ "$act" = "0" ] || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then gh workflow run host-model.yml -R ${{ github.repository }} -f model=$m; fi
           done
   host:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'workflow_dispatch'
     name: host ${{ matrix.model }}
     strategy:
       fail-fast: false
       matrix:
-        model: ${{ fromJSON(github.event_name == 'push' && '["sham1","shampro","nova"]' || format('["{0}"]', inputs.model)) }}
+        model: ${{ fromJSON(format('["{0}"]', inputs.model)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 358
     steps:
