@@ -335,7 +335,8 @@ def verify_or_rollback(expected_model, wins, base, slug: str, base_dir, why: str
         try:
             d = Path(fetch_dataset("sham-merged-checkpoint", fresh=True))
             again, _, extra = load_checkpoint(sorted(d.rglob("final_merged.pt"))[0], map_location="cpu")
-            if not (extra or {}).get("self_update"):
+            nonce = _CTX.get("nonce")                                                # each apply carries its own nonce: the PREVIOUS applied version also has "self_update", and a stale download of it was judged as a failure (multimodal donor, 2026-12-03)
+            if not (extra or {}).get("self_update") or (nonce and (extra["self_update"] or {}).get("nonce") != nonce):
                 note = "the new version is not served yet"
                 time.sleep(100)
                 continue
@@ -467,7 +468,9 @@ def compose_main(base, s_idx, cands, donor_id) -> int:
         shutil.copytree(_CTX["base_dir"], out)
         target = sorted(out.rglob("final_merged.pt"))[0]
         extra = dict(_CTX.get("extra") or {})
-        extra["self_update"] = {"donor": donor_id, "compose": spec, "frozen_result": final, "head_before": before, "order": "owner 2026-12-01"}
+        import uuid
+        _CTX["nonce"] = uuid.uuid4().hex
+        extra["self_update"] = {"donor": donor_id, "compose": spec, "frozen_result": final, "head_before": before, "order": "owner 2026-12-01", "nonce": _CTX["nonce"]}
         save_checkpoint(target, model, _CTX.get("step", 0), extra=extra)
         print(f"applying to the live line: {len(spec)} blends, diff {final['mean_diff']:+.5f} (SE {final['se']:.5f}); previous version stays on Kaggle as the rollback", flush=True)
         slug = publish_dataset(out, "sham-merged-checkpoint", f"self-update: {donor_id} {spec} diff {final['mean_diff']:+.5f}")
@@ -660,6 +663,8 @@ def main(argv: list[str]) -> int:
     for j in s_idx:                                                                # donor layer at the same relative depth, strictly increasing
         d = min(nl_d - 1, max(0, round((j + 1) / cfg.n_layers * nl_d)))
         d_idx.append(d if not d_idx or d > d_idx[-1] else d_idx[-1] + 1)
+    for i in range(len(d_idx)):                                                    # the "strictly increasing" push can run past the donor's last layer (SmolLM2-135M, Qwen3-0.6B crashed on hs[d + 1] 2026-12-04): clamp from the end
+        d_idx[i] = min(d_idx[i], nl_d - 1 - (len(d_idx) - 1 - i))
     if os.environ.get("DLAYERS"):
         d_idx = [int(x) for x in os.environ["DLAYERS"].split(",")]
     nh_d, nkv_d = dcfg.num_attention_heads, dcfg.num_key_value_heads
