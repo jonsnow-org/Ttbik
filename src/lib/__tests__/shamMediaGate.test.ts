@@ -6,7 +6,7 @@ function studio(reply: object) {
   (global as any).fetch = jest.fn(async (url: string, init?: any) =>
     init?.method === "POST" ? new Response(JSON.stringify({ event_id: "e1" }), { status: 200 }) : new Response(sse(reply), { status: 200 }));
 }
-beforeEach(() => { process.env.MODELSCOPE_API_TOKEN = "t"; process.env.SHAM_V2_URL = "https://v2.test.lightning.ai"; process.env.SHAM_MODELSCOPE_URL = "https://v1.test.lightning.ai"; });
+beforeEach(() => { process.env.MODELSCOPE_API_TOKEN = "t"; process.env.SHAM_V2_URL = "https://v2.test.lightning.ai"; process.env.SHAM_MODELSCOPE_URL = "https://v1.test.lightning.ai";  process.env.SHAM_V1_URL = "https://v1.test.lightning.ai"; process.env.SHAM_V1_LIGHTNING_TOKEN = "t"; process.env.SHAM_V2_LIGHTNING_TOKEN = "t"; });
 
 describe("Sham Studio replies pass the media quality gate", () => {
   it("a black picture from generate_any / chat_auto becomes a typed error (no bytes), a real picture passes", async () => {

@@ -26,6 +26,7 @@ import time
 import traceback
 import wave
 from pathlib import Path
+from fastapi import Request
 
 os.environ["no_proxy"] = "127.0.0.1,localhost"
 HERE = Path(__file__).resolve().parent

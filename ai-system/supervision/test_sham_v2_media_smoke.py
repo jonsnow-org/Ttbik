@@ -38,7 +38,7 @@ class ShamV2MediaSmokeStreamTests(unittest.TestCase):
                 b'data: ["{\\\"phase\\\": \\\"ready\\\", \\\"detail\\\": \\\"loaded\\\"}"]\n',
             ],
         )
-        with patch.object(smoke, "urlopen", side_effect=[submitted, stream]) as open_url:
+        with patch.object(smoke, "BASE", "https://sham2.test.lightning.ai"), patch.object(smoke, "urlopen", side_effect=[submitted, stream]) as open_url:
             result = smoke.call("status", {}, timeout=3)
 
         self.assertEqual(result, {"phase": "ready", "detail": "loaded"})

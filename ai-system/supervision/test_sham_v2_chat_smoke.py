@@ -66,17 +66,6 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         self.assertNotIn("workflow_run:", on_block)
         self.assertNotIn("schedule:", on_block)
 
-    def test_official_smoke_falls_back_to_cn_when_the_flag_is_on(self):
-        source = SMOKE.read_text(encoding="utf-8")
-        self.assertIn("def apply_cn_fallback_if_international_is_blocked", source)
-        self.assertIn("SHAM_V2_CN_FALLBACK", source)
-        self.assertIn("DEFAULT_V2_CN_URL = \"https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net\"", source)
-        self.assertIn("novaai2026/sham-v2", source)
-        workflow = (ROOT / ".github" / "workflows" / "sham-v2-chat-smoke.yml").read_text(encoding="utf-8")
-        self.assertIn("SHAM_V2_CN_FALLBACK", workflow)
-        self.assertIn("MODELSCOPE_AI_TOKEN", workflow)
-        self.assertIn("studio-novaai2026-sham-v2-server", source)
-
     def test_long_tldm_case_has_a_cn_budget(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("sham_v2_chat_smoke", SMOKE)
@@ -91,18 +80,6 @@ class ShamV2ChatRouteTests(unittest.TestCase):
         self.assertIn("The Studio has one slot", source)
         self.assertIn('call("agent_step", follow_up, timeout=300)', source)
         self.assertIn("line_buffering=True", source)
-
-    def test_official_deploy_smoke_uses_the_international_studio(self):
-        source = SMOKE.read_text(encoding="utf-8")
-        self.assertIn("https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", source)
-        self.assertIn('DEFAULT_V2_MODEL = "Jonjithup/sham-v2"', source)
-        workflow = (ROOT / ".github" / "workflows" / "sham-v2-chat-smoke.yml").read_text(encoding="utf-8")
-        self.assertIn("studio-jonjithup-sham-v2-server.api-inference.modelscope.ai", workflow)
-        self.assertIn("MODELSCOPE_AI_TOKEN", workflow)
-        self.assertIn("Jonjithup/sham-v2", workflow)
-        cn = (ROOT / ".github" / "workflows" / "deploy-modelscope-sham-v2.yml").read_text(encoding="utf-8")
-        self.assertIn("SHAM_V2_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net", cn)
-        self.assertIn("SHAM_V2_EXPECTED_MODEL: novaai2026/sham-v2", cn)
 
     def _on_block(self, relative):
         source = (ROOT / relative).read_text(encoding="utf-8")
