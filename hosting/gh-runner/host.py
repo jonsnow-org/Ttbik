@@ -55,9 +55,17 @@ def stage_sham_runtime() -> Path:
 
 def stage_sham_pro(assets: Path, env: dict) -> None:
     """Body + tokenizers from Kaggle (works from runners); T-LDM head from the private cn ModelScope repo (repo API still answers, optional)."""
+    need = ("final_merged.pt", "sham_small_tokenizer.json")
+    if os.environ.get("HF_READ_TOKEN"):        # Hugging Face Space: weights come from the private mirror repo with a read-only token
+        from huggingface_hub import snapshot_download
+        publish("", "booting", force=True, tail="downloading Sham Pro assets from the private HF mirror")
+        snapshot_download("Novasy/sham-pro-assets", local_dir=str(assets), token=os.environ["HF_READ_TOKEN"])
+        missing = [n for n in need if not (assets / n).exists()]
+        if missing:
+            raise RuntimeError("Sham Pro mirror is missing: " + ", ".join(missing))
+        return
     sh("pip install -q kaggle six", env=env)
     env.update(KAGGLE_USERNAME="jonsnowjonsnow")
-    need = ("final_merged.pt", "sham_small_tokenizer.json")
     for ds in ("sham-v2-checkpoint", "sham-image-tokenizer-v2-checkpoint", "sham-audio-tokenizer-v2-checkpoint"):
         tmp = WORK / "kg" / ds
         tmp.mkdir(parents=True, exist_ok=True)
