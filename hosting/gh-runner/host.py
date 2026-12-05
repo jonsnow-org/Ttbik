@@ -50,6 +50,43 @@ def stage_sham_runtime() -> Path:
     return pkg
 
 
+def stage_sham_pro(assets: Path, env: dict) -> None:
+    """Body + tokenizers from Kaggle (works from runners); T-LDM head from the private cn ModelScope repo (repo API still answers, optional)."""
+    sh("pip install -q kaggle six", env=env)
+    env.update(KAGGLE_USERNAME="jonsnowjonsnow")
+    need = ("final_merged.pt", "sham_small_tokenizer.json")
+    for ds in ("sham-v2-checkpoint", "sham-image-tokenizer-v2-checkpoint", "sham-audio-tokenizer-v2-checkpoint"):
+        tmp = WORK / "kg" / ds
+        tmp.mkdir(parents=True, exist_ok=True)
+        publish("", "booting", force=True, tail=f"downloading {ds} from Kaggle")
+        r = sh(f"timeout 1500 kaggle datasets download -d jonsnowjonsnow/{ds} -p {tmp} --unzip -q", check=False, env=env)
+        for f in tmp.rglob("*"):
+            if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt",
+                                          "motion_tokenizer.pt", "motion_rows.pt"):
+                dest = assets / f.name
+                if not dest.exists():
+                    shutil.move(str(f), str(dest))
+        shutil.rmtree(tmp, ignore_errors=True)
+    missing = [n for n in need if not (assets / n).exists()]
+    if missing:
+        raise RuntimeError("Sham Pro body assets missing after Kaggle download: " + ", ".join(missing))
+    # head (optional): private cn repo; the repo API is not the blacklisted inference gateway
+    try:
+        publish("", "booting", force=True, tail="fetching T-LDM head from ModelScope cn")
+        sh("pip install -q modelscope", env=env)
+        sh(f"""timeout 600 python - <<'PY'
+import os
+from modelscope.hub.snapshot_download import snapshot_download
+d = snapshot_download("novaai2026/sham2-tldm-head", cache_dir="{WORK}/head", token=os.environ.get("MODELSCOPE_TOKEN"))
+import shutil, pathlib
+for f in pathlib.Path(d).iterdir():
+    if f.name in ("sham2_heads.pt","sham2_results.json","sham2_heads_body_sha256.txt","sham2_minilm_head.pt"):
+        shutil.copy(f, "{assets}/" + f.name)
+PY""", check=False, env=env)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def launch_sham(model: str, token: str) -> subprocess.Popen:
     assets = WORK / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -68,9 +105,8 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
                     sh(f"kaggle datasets download -d {ds} -f {f} -p {assets} --unzip -q", env=env)
         extra = dict(SHAM_MS_MODEL="sham-v1-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="0", SHAM_GGUF_V2="0")
     else:  # shampro
-        sh("pip install -q 'modelscope-hub==0.7.2'")
         env["SHAM_LOCAL_MODEL_DIR"] = str(assets)
-        sh(f"python {ROOT}/hosting/modelscope-cn/stage_sham_pro_assets.py {assets}", env=env)
+        stage_sham_pro(assets, env)
         have_head = (assets / "sham2_heads.pt").exists()
         extra = dict(SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
                      SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0")
