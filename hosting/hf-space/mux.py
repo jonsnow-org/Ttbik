@@ -39,9 +39,9 @@ async def mux_state():
             c.close()
     import hashlib, os
     out["tok"] = {k: hashlib.sha256(os.environ.get(k, "").encode()).hexdigest()[:8] for k in ("HOST_TOKEN", "HOST_TOKEN_MEDIA")}   # 8 hex of a hash: lets the keeper confirm the secrets match without exposing them
-    for lf in ("/tmp/media.log",):                                                  # tail of the media server log (no secrets are printed by it)
+    for lf in ("/tmp/media.err", "/tmp/media.log"):                                                  # tail of the media server log (no secrets are printed by it)
         try:
-            out["media_log"] = open(lf, "rb").read()[-1200:].decode("utf-8", "ignore")
+            out["media_log"] = lf + ": " + open(lf, "rb").read()[-1200:].decode("utf-8", "ignore"); break
         except Exception as e:  # noqa: BLE001
             out["media_log"] = type(e).__name__
     out["media_env_hash"] = None

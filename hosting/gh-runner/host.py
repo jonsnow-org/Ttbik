@@ -390,6 +390,10 @@ def main() -> int:
                 launch_media()
             except Exception as e:  # noqa: BLE001
                 log(f"media failed to start: {type(e).__name__}: {str(e)[:200]}")
+                try:
+                    (WORK.parent / "media.err").write_text(f"{type(e).__name__}: {str(e)[-1500:]}")
+                except OSError:
+                    pass
         log("space mode: serving on the Space's own port; the keeper workflow publishes the heartbeat")
         while True:
             time.sleep(60)
