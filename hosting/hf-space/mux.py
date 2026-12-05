@@ -15,6 +15,21 @@ client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
 HOP = {"host", "content-length", "connection", "keep-alive", "transfer-encoding", "upgrade", "accept-encoding"}
 
 
+@app.get("/__mux")
+async def mux_state():
+    import socket
+    out = {}
+    for name, port in {**ROUTES, "default": DEFAULT, "side": 7899}.items():
+        c = socket.socket(); c.settimeout(1)
+        try:
+            c.connect(("127.0.0.1", port)); out[name] = "open"
+        except OSError:
+            out[name] = "closed"
+        finally:
+            c.close()
+    return out
+
+
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"])
 async def proxy(path: str, request: Request):
     first, _, rest = path.partition("/")
