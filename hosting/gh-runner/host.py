@@ -96,7 +96,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
 
 
 def launch_nova(token: str) -> subprocess.Popen:
-    sh(f"pip install -q -r {ROOT}/ai-system/modelscope-coder/requirements.txt huggingface_hub")
+    sh(f"pip install -q gradio==6.17.3 fastapi requests numpy pillow huggingface_hub gradio_client")
     env = dict(os.environ)
     env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS="4")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
