@@ -273,7 +273,7 @@ def main() -> int:
         phase = str(st.get("phase", "?"))
         if phase == "ready":
             ready_since = ready_since or time.time()
-            publish(url, "ready", force=not published)
+            publish(url, "ready", force=not published, tail=json.dumps({k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step")}, ensure_ascii=False))
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
