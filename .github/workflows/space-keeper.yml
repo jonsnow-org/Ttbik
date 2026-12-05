@@ -1,0 +1,23 @@
+name: space-keeper
+# Keeps the Hugging Face Space model hosts awake (restarts a paused/erroring one) and publishes their heartbeat for the site.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "5,20,35,50 * * * *"
+permissions:
+  contents: write
+concurrency:
+  group: space-keeper
+  cancel-in-progress: false
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python hosting/hf-space/keeper.py
