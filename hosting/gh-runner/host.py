@@ -146,7 +146,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         stage_sham_pro(assets, env)
         have_head = (assets / "sham2_heads.pt").exists()
         extra = dict(SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
-                     SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0")
+                     SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0", **({"SHAM_TLDM_CKPT": str(assets / "sham2_heads.pt")} if have_head else {}))
     # manifest over the assets actually present (the app's bridge check)
     files = {}
     for name in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
