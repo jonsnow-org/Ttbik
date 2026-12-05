@@ -141,7 +141,28 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
 
 
+def stage_nova_runtime() -> None:
+    """Same layout deploy-modelscope-coder.yml gives the Studio: the head's library, the mesh node and its helpers sit beside app.py."""
+    app = ROOT / "ai-system/modelscope-coder"
+    t = app / "tldm"
+    shutil.rmtree(t, ignore_errors=True)
+    t.mkdir(parents=True)
+    shutil.copytree(ROOT / "ai-system/tldm/sham_tldm", t / "sham_tldm", ignore=shutil.ignore_patterns("__pycache__"))
+    (t / "data").mkdir()
+    shutil.copy(ROOT / "ai-system/tldm/data/augment.py", t / "data/augment.py")
+    (t / "evolution").mkdir()
+    for f in ("api.py", "experience.py", "lessons.py"):
+        shutil.copy(ROOT / "ai-system/tldm/evolution" / f, t / "evolution" / f)
+    for d, files in (("terminal", ("mesh.py", "mesh_net.py", "mesh_crypto.py", "sandbox_terminal.py")), ("distill", ("exec_verify.py",))):
+        (app / d).mkdir(exist_ok=True)
+        for f in files:
+            shutil.copy(ROOT / "ai-system" / d / f, app / d / f)
+    shutil.copy(ROOT / "ai-system/modelscope-coder/nova_mesh_node.py", app / "nova_mesh_node.py") if (app / "nova_mesh_node.py").exists() is False else None
+    (app / "vision.on").write_text("on")
+
+
 def launch_nova(token: str) -> subprocess.Popen:
+    stage_nova_runtime()
     sh(f"pip install -q gradio==6.17.3 fastapi requests numpy pillow huggingface_hub gradio_client")
     env = dict(os.environ)
     env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS="4")

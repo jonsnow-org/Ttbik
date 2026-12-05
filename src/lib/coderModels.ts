@@ -23,7 +23,6 @@ export type CoderModel = {
 export const DEFAULT_MODELS: CoderModel[] = [
   // The order here is the order in the picker: Nova, owner-only Nova 2, Sham 1 and Sham Pro. Every model has its own route and state.
   { id: "coder", name: { ar: "Nova AI", en: "Nova AI" }, desc: { ar: "مبرمج ومساعد عملي: يصلح مشاريع GitHub ويبحث ويجدول ويفهم الصور ويصنع الصور والصوت والفيديو.", en: "Practical coder and assistant: fixes GitHub projects, searches, schedules, reads pictures and makes pictures, speech and video." }, price_stars: null, visible: true, isDefault: true, sort: 0 },
-  { id: "nova2", name: { ar: "نوفا 2", en: "Nova 2" }, desc: { ar: "نموذج مستقل بذاكرته ومساره واستوديوهاته وأدواته الخاصة؛ للمالك فقط حالياً.", en: "Independent model with its own memory, route, Studios and tools; owner-only for now." }, price_stars: null, visible: false, ownerOnly: true, serveEnv: "NOVA2_STUDIO_URLS", sort: 1 },
   { id: "sham", name: { ar: "شام (القديم)", en: "Sham (old)" }, desc: { ar: "نموذجنا الأصلي المبني من الصفر، بمساره واستوديوهاته الخاصة.", en: "Our original model, built from scratch, on its own path and Studios." }, price_stars: null, visible: false, ownerOnly: true, serveEnv: "SHAM_V1_LIGHTNING_URLS", sort: 2 },
   { id: "sham_v2", name: { ar: "شام برو", en: "Sham Pro" }, desc: { ar: "شام برو، نسخة من شام 1 بأوزان المانح ونظام T-LDM (يُفعَّل بمفتاح المالك عندما يكون الرأس جاهزًا) وبأدواته ووسائطه وحاسوبه الداخلي.", en: "Sham Pro, the copy of Sham 1 with donor weights and the T-LDM system (owner switch, once the trained head exists), with its own tools, media and internal computer." }, price_stars: null, visible: true, ownerOnly: false, publicRolloutVersion: 1, sort: 3 },
   // The three donor candidates (Qwen3.5-9B, Gemma 4 E4B, MiniCPM-o 4.5) were removed on 2026-11-08 (owner's order): none beat Nova in the real task test.
@@ -102,7 +101,7 @@ export async function updateModel(id: string, patch: { visible?: unknown; price_
 
 /** Can this model answer right now (its Studio / key is set)? A model that is switched on for everyone but is not ready is still hidden from users. */
 /** Older chats may hold the id of the former "Sham (advanced)" entry: it was merged into the old Sham (which now has everything it had). */
-export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : id); // Nova 2 remains an independent model identity.
+export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : id === "nova2" ? "coder" : id);   // one Nova only (owner 2026-11-22/29): the retired Nova 2 id maps to it
 
 /** Each Sham variant is ready only when its own Lightning endpoint and bearer token are configured. */
 const lightningConfigured = (raw: string): boolean => raw.split(",").some((x) => {

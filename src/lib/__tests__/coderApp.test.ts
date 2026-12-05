@@ -50,18 +50,11 @@ describe("mini app api", () => {
     expect(u.prefs.categories.filter((c: any) => c.id !== "edit" && c.id !== "merge").every((c: any) => c.tierDefault === "ask")).toBe(true);   // edit and merge are opt-in: they ask only when the user says so
   });
 
-  it("a legacy nova2 request keeps Nova 2, which is its own model id and not folded into Nova AI", async () => {
-    // Nova 2 is an independent model identity (src/lib/coderModels.ts: canonModelId keeps "nova2"), so an old client or a
-    // chat still saved as nova2 must reach Nova 2 itself and never be rewritten to Nova AI.
+  it("a legacy nova2 request is folded into the one Nova (owner 2026-11-22/29: one Nova only)", async () => {
     const db = fakeDb();
     const { bot } = fakeBot();
     const me = await appOp({ chatId: OWNER, tier: "owner" }, "me", { model: "nova2" }, { db, bot, botRow });
-    expect(me.settings.model).toBe("nova2");
-    expect(me.connections.github.linked).toBe(false);         // Nova 2 keeps its own connector store: Nova AI's GitHub link is not inherited
-    expect(JSON.stringify(me)).not.toContain('"gh"');
-    await saveState(OWNER, { ...(await loadState(OWNER, db)), model: "nova2" } as any, db);
-    const again = await appOp({ chatId: OWNER, tier: "owner" }, "me", {}, { db, bot, botRow });   // a chat persisted as nova2
-    expect(again.settings.model).toBe("nova2");
+    expect(me.settings.model).toBe("coder");
   });
 
   it("settings are validated and saved", async () => {
