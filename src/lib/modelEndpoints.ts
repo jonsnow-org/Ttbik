@@ -4,7 +4,7 @@
 // The bearer token is derived on both sides from CRON_SECRET (HMAC) and is never published.
 import { createHmac } from "crypto";
 
-export type EndpointModel = "sham1" | "shampro" | "nova";
+export type EndpointModel = "sham1" | "shampro" | "nova" | "media" | "computer";
 const RAW = process.env.MODEL_ENDPOINTS_BASE || "https://raw.githubusercontent.com/jonsnow-org/Ttbik/model-endpoints";
 const FRESH_MS = 15 * 60_000;
 const FRESH_SPACE_MS = 50 * 60_000;      // a Space is refreshed by the keeper workflow (~every 15 min, GitHub cron can run late)
@@ -27,7 +27,7 @@ export function derivedToken(model: EndpointModel, env: Record<string, string | 
 }
 
 function fresh(rec: Rec | null): rec is Rec {
-  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space)$/.test(rec.url) && Date.now() - rec.t * 1000 < (/\.hf\.space$/.test(rec.url) ? FRESH_SPACE_MS : FRESH_MS));
+  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space)(\/[a-z0-9_-]{1,24})?$/.test(rec.url) && Date.now() - rec.t * 1000 < (/\.hf\.space$/.test(rec.url) ? FRESH_SPACE_MS : FRESH_MS));
 }
 
 async function load(model: EndpointModel): Promise<void> {
@@ -66,4 +66,12 @@ export async function registryValueAsync(name: string): Promise<string> {
   if (!m || process.env.NODE_ENV === "test" || /^(0|off|false)$/i.test(process.env.MODEL_ENDPOINTS || "")) return "";
   await refreshEndpoint(m[0]);
   return registryValue(name);
+}
+
+/** The freshest live record of a model (url + derived token), or null. Used by the env sync below. */
+export async function liveEndpoint(model: EndpointModel): Promise<{ url: string; token: string } | null> {
+  if (process.env.NODE_ENV === "test" || /^(0|off|false)$/i.test(process.env.MODEL_ENDPOINTS || "")) return null;
+  await refreshEndpoint(model);
+  const rec = cache.get(model)?.rec ?? null;
+  return fresh(rec) ? { url: rec.url, token: derivedToken(model) } : null;
 }
