@@ -150,7 +150,7 @@ def launch_nova(token: str) -> subprocess.Popen:
     # the T-LDM head (trained on the runner, published as a release asset because ModelScope is blocked); optional: Nova answers without it
     head = WORK / "nova2_heads.pt"
     try:
-        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/nova-head/nova2_heads.pt", str(head))
+        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/nova-head/nova2_heads_minilm.pt", str(head))
         if head.stat().st_size > 100_000:
             env.update(NOVA_TLDM="1", NOVA_TLDM_HEAD=str(head))
             log(f"T-LDM head present ({head.stat().st_size} bytes)")
@@ -301,7 +301,7 @@ def main() -> int:
         phase = str(st.get("phase", "?"))
         if phase == "ready":
             ready_since = ready_since or time.time()
-            publish(url, "ready", force=not published, tail=json.dumps({k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step")}, ensure_ascii=False))
+            publish(url, "ready", force=not published, tail=json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step")}, "log": _log_hits()}, ensure_ascii=False))
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
