@@ -83,6 +83,16 @@ for f in pathlib.Path(d).iterdir():
     if f.name in ("sham2_heads.pt","sham2_results.json","sham2_heads_body_sha256.txt","sham2_minilm_head.pt"):
         shutil.copy(f, "{assets}/" + f.name)
 PY""", check=False, env=env)
+        publish("", "booting", force=True, tail="fetching motion tokenizer/rows from ModelScope cn")
+        sh(f"""timeout 900 python - <<'PY'
+import os, shutil, pathlib
+from modelscope.hub.snapshot_download import snapshot_download
+d = snapshot_download("novaai2026/sham-v2", cache_dir="{WORK}/mot", token=os.environ.get("MODELSCOPE_TOKEN"),
+                      allow_patterns=["motion_tokenizer.pt","motion_rows.pt","motion_*progress.json","media_stage_report.json"])
+for f in pathlib.Path(d).rglob("*"):
+    if f.is_file() and f.name in ("motion_tokenizer.pt","motion_rows.pt"):
+        shutil.copy(f, "{assets}/" + f.name)
+PY""", check=False, env=env)
     except Exception:  # noqa: BLE001
         pass
 
@@ -144,6 +154,15 @@ def launch_nova(token: str) -> subprocess.Popen:
 
 
 # ---------------------------------------------------------------- health, tunnel, registry
+def _log_hits() -> list:
+    try:
+        keys = ("identity", "head", "motion", "tldm", "T-LDM", "video", "ERROR", "failed", "not applied")
+        lines = [l for l in (WORK / "server.log").read_text(errors="ignore").splitlines() if any(k in l for k in keys)]
+        return [l[:240] for l in lines[-14:]]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def local_status(token: str) -> dict:
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{PORT}/gradio_api/call/status", data=b'{"data": []}', method="POST",
