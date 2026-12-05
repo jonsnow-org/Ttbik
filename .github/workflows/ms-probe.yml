@@ -1,0 +1,38 @@
+name: ms-probe
+on:
+  push:
+    branches: [claude/emergency-restore-0512]
+    paths: [".github/workflows/ms-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: pip install -q modelscope requests
+      - env:
+          T: ${{ secrets.MODELSCOPE_TOKEN }}
+          TA: ${{ secrets.MODELSCOPE_AI_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, requests
+          for label, host, tok in (("CN","https://www.modelscope.cn",os.environ["T"]),("INTL","https://www.modelscope.ai",os.environ["TA"])):
+              H={"Authorization":"Bearer "+tok}
+              for path in ("/api/v1/user/info","/api/v1/models?PageSize=50&PageNumber=1&Owner=%s","/api/v1/studios"):
+                  pass
+              try:
+                  r=requests.get(host+"/api/v1/login/info",headers=H,timeout=30); print(label,"login/info",r.status_code,r.text[:200].replace(tok,"***"))
+              except Exception as e: print(label,"ERR",e)
+          try:
+              from modelscope.hub.api import HubApi
+              a=HubApi(); a.login(os.environ["T"])
+              for owner in ("novaai2026",):
+                  ms=a.list_models(owner_or_group=owner, page_size=50) if hasattr(a,"list_models") else None
+                  print("CN models:", [m.get("Path")+"/"+m.get("Name") if isinstance(m,dict) else str(m) for m in (ms or {}).get("Models",[])] if isinstance(ms,dict) else ms)
+              try:
+                  fs=a.get_model_files("novaai2026/sham2-tldm-head", recursive=True)
+                  print("HEAD files:", [(f["Path"],f.get("Size")) for f in fs])
+              except Exception as e: print("HEAD ERR",str(e)[:200])
+          except Exception as e: print("SDK ERR",str(e)[:300])
+          PY
