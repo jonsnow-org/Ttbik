@@ -190,6 +190,8 @@ def stage_nova_runtime() -> None:
 
 def launch_media() -> None:
     """Nova's own media server (image: SDXS-512, speech: Piper Arabic, video: AnimateDiff-Lightning) on port 7872, weights from their public upstream repos."""
+    for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):   # the Space carries an expired public-variable token; every upstream here is public, and an expired token turns downloads into 401
+        os.environ.pop(k, None)
     root = WORK.parent / "media"
     assets = root / "assets"
     assets.mkdir(parents=True, exist_ok=True)
