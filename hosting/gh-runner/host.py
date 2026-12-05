@@ -110,7 +110,7 @@ def launch_nova(token: str) -> subprocess.Popen:
 # ---------------------------------------------------------------- health, tunnel, registry
 def local_status(token: str) -> dict:
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/gradio_api/call/status", data=b"{}", method="POST",
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/gradio_api/call/status", data=b'{"data": []}', method="POST",
                                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
         event = json.loads(urllib.request.urlopen(req, timeout=20).read()).get("event_id")
         req = urllib.request.Request(f"http://127.0.0.1:{PORT}/gradio_api/call/status/{event}", headers={"Authorization": f"Bearer {token}"})
@@ -123,7 +123,12 @@ def local_status(token: str) -> dict:
                     last = json.loads(v[0]) if isinstance(v[0], str) else v[0]
         return last if isinstance(last, dict) else {}
     except Exception as e:  # noqa: BLE001
-        return {"phase": f"unreachable:{type(e).__name__}"}
+        body = ""
+        try:
+            body = e.read().decode("utf-8", "ignore")[:160]  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            pass
+        return {"phase": f"unreachable:{type(e).__name__}:{getattr(e, 'code', '')}:{body}"}
 
 
 def start_tunnel() -> tuple[subprocess.Popen, str]:
