@@ -186,9 +186,11 @@ def launch_nova(token: str) -> subprocess.Popen:
 # ---------------------------------------------------------------- health, tunnel, registry
 def _log_hits() -> list:
     try:
-        keys = ("identity", "head", "motion", "tldm", "T-LDM", "video", "ERROR", "failed", "not applied")
-        lines = [l for l in (WORK / "server.log").read_text(errors="ignore").splitlines() if any(k in l for k in keys)]
-        return [l[:240] for l in lines[-14:]]
+        all_lines = (WORK / "server.log").read_text(errors="ignore").splitlines()
+        keys = ("identity", "head", "motion", "tldm", "T-LDM", "video", "failed", "not applied")
+        hits = [l[:240] for l in all_lines if any(k in l for k in keys)][-8:]
+        errs = [l[:260] for l in all_lines if re.search(r"(Error|Exception)\b", l) and "ASGI" not in l and "uvicorn" not in l][-8:]
+        return hits + errs
     except Exception:  # noqa: BLE001
         return []
 
