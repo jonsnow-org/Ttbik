@@ -25,7 +25,7 @@ def status(url: str, tok: str) -> dict:
                     last = json.loads(v[0]) if isinstance(v[0], str) else v[0]
         return last if isinstance(last, dict) else {}
     except Exception as e:  # noqa: BLE001
-        return {"phase": f"unreachable:{type(e).__name__}"}
+        return {"phase": f"unreachable:{type(e).__name__}:{getattr(e, 'code', '')}"}
 
 
 def publish(model: str, url: str, phase: str, tail: str) -> None:

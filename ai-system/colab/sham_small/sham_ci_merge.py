@@ -108,6 +108,21 @@ _FROZEN: dict = {}      # {"text": the exact gate text}: stored in merge_progres
 
 
 
+
+def _live_stamp() -> str:
+    """When the live line was last updated, as Kaggle reports it ('' if unreadable). The self-update coordinator also publishes to this dataset; this job runs for hours on a base it downloaded at the start, so
+    before publishing it re-reads the stamp: a changed stamp means an apply landed meanwhile and publishing this stale merge would overwrite it (race found 2026-12-05: merge-eval published at 06:47 from a 04:51 download)."""
+    import subprocess
+    try:
+        r = subprocess.run(["kaggle", "datasets", "list", "--mine", "--search", "sham-merged-checkpoint", "--csv"], capture_output=True, text=True, timeout=120)
+        for line in r.stdout.splitlines():
+            if line.startswith("jonsnowjonsnow/sham-merged-checkpoint,"):
+                return ",".join(line.split(",")[:4])
+    except Exception:                                                       # noqa: BLE001
+        pass
+    return ""
+
+
 def default_gate(model, tokenizer, base_dir: Path, device: str, build_media: bool = True):
     """Held-out batches per skill (text / chat / media). Never trained on by this job."""
     from sham_chat import _chat_plan, batch_examples, build_chat_example, load_arabic_dialogues, split_holdout
@@ -177,6 +192,7 @@ def run(fetch=None, publish=None, gate_builder=default_gate, sources=None, devic
     t0 = time.time()
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
+    stamp_at_start = _live_stamp() if fetch is fetch_dataset else ""
     ckpt, base_dir, label, progress = pick_base(fetch, probe=make_probe(device) if fetch is fetch_dataset else None)
     model, step, _ = load_checkpoint(ckpt, map_location=device)
     tokenizer = ShamTextTokenizer.load(str(sorted(base_dir.rglob("sham_small_tokenizer.json"))[0]))
@@ -325,6 +341,10 @@ def run(fetch=None, publish=None, gate_builder=default_gate, sources=None, devic
         from sham_media_edge import plan_switch
         media_plan = plan_switch(base_dir, log=report.append)
     published = None
+    if publish_on_change and stamp_at_start and _live_stamp() not in ("", stamp_at_start):
+        report.append("لم يُنشر: الخط الحي تغيّر أثناء الدمج (تطبيق من التطوير الذاتي)؛ نشر هذه النسخة كان سيمحوه. الدورة القادمة تدمج على الخط الجديد.")
+        print("SKIP PUBLISH: the live line moved while this merge ran; the next cycle merges onto the new line", flush=True)
+        publish_on_change = False
     if publish_on_change and (changed or auto_changed or media_plan or new_gate or not fetch(OWN)):
         up = WORK / "upload"
         up.mkdir()
