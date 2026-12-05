@@ -3,7 +3,7 @@ Run every ~15 min by .github/workflows/space-keeper.yml. Needs HF_TOKEN, CRON_SE
 import hashlib, hmac, json, os, shutil, subprocess, sys, time, urllib.request
 from huggingface_hub import HfApi
 
-SPACES = {"nova": "Novasy/nova-image-space", "shampro": "Novasy/nova-video-space"}          # model -> Space
+SPACES = {"nova": ("Novasy/nova-image-space", ""), "shampro": ("Novasy/nova-video-space", ""), "media": ("Novasy/nova-image-space", "/media")}          # model -> (Space, path prefix)
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/Ttbik")
 api = HfApi(token=os.environ["HF_TOKEN"])
 
@@ -44,10 +44,10 @@ def publish(model: str, url: str, phase: str, tail: str) -> None:
         time.sleep(3 + attempt * 2)
 
 
-for model, rid in SPACES.items():
+for model, (rid, prefix) in SPACES.items():
     rt = api.get_space_runtime(rid)
     stage = str(rt.stage)
-    url = "https://" + rid.lower().replace("/", "-").replace("_", "-") + ".hf.space"
+    url = "https://" + rid.lower().replace("/", "-").replace("_", "-") + ".hf.space" + prefix
     print("KEEPER", model, "stage", stage)
     if stage in ("PAUSED", "SLEEPING", "RUNTIME_ERROR", "NO_APP_FILE", "CONFIG_ERROR", "STOPPED"):
         try:

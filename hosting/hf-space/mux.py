@@ -1,0 +1,35 @@
+"""Tiny reverse proxy for a Space: one public port (7860), several model servers behind it.
+  /media/...  -> 127.0.0.1:7862 (Nova media: image, Arabic speech, video)
+  /computer/... -> 127.0.0.1:7863 (computer hub, when present)
+  everything else -> 127.0.0.1:7861 (the chat model)
+The prefix is stripped, so each server keeps its own Gradio API paths. Bearer tokens are checked by the servers themselves."""
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.responses import StreamingResponse, JSONResponse
+import uvicorn
+
+ROUTES = {"media": 7862, "computer": 7863}
+DEFAULT = 7861
+app = FastAPI()
+client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
+HOP = {"host", "content-length", "connection", "keep-alive", "transfer-encoding", "upgrade", "accept-encoding"}
+
+
+@app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"])
+async def proxy(path: str, request: Request):
+    first, _, rest = path.partition("/")
+    port, tail = (ROUTES[first], rest) if first in ROUTES else (DEFAULT, path)
+    url = f"http://127.0.0.1:{port}/{tail}"
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP}
+    body = await request.body()
+    try:
+        req = client.build_request(request.method, url, params=request.query_params, headers=headers, content=body)
+        resp = await client.send(req, stream=True)
+    except Exception:
+        return JSONResponse({"error": "upstream not ready"}, status_code=503)
+    out = {k: v for k, v in resp.headers.items() if k.lower() not in HOP}
+    return StreamingResponse(resp.aiter_raw(), status_code=resp.status_code, headers=out, background=None)
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=7860, log_level="warning")
