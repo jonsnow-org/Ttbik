@@ -193,7 +193,7 @@ def _log_hits() -> list:
         tb = []
         for i in range(len(all_lines) - 1, -1, -1):
             if "Traceback (most recent call last)" in all_lines[i]:
-                tb = [l[:200] for l in all_lines[i:i + 40]][-18:]
+                tb = [l[:200] for l in all_lines[i:i + 200] if not l.startswith("    ")][-16:]
                 break
         return hits + errs + ["--- last traceback ---"] + tb
     except Exception:  # noqa: BLE001
