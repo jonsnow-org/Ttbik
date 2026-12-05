@@ -242,7 +242,7 @@ def start_tunnel() -> tuple[subprocess.Popen, str]:
     raise SystemExit("no tunnel URL after retries")
 
 
-def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
+def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:   # force no longer overrides the two guards below only for ready records
     """Write <model>.json on the model-endpoints branch. A newer run's fresh record is never overwritten."""
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
@@ -253,11 +253,14 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
         sh(f"git clone -q --depth 1 --branch model-endpoints https://x-access-token:{token}@github.com/{REPO}.git {d} 2>/dev/null || "
            f"(git init -q {d} && git -C {d} checkout -q -b model-endpoints && git -C {d} remote add origin https://x-access-token:{token}@github.com/{REPO}.git)", check=False)
         f = d / f"{MODEL}.json"
-        if f.exists() and not force:
+        if f.exists() and (not force or phase != "ready"):
             try:
                 cur = json.loads(f.read_text())
-                if str(cur.get("run")) != RUN_ID and time.time() - cur.get("t", 0) < 600 and cur.get("started", 0) > START:
+                other_fresh = str(cur.get("run")) != RUN_ID and time.time() - cur.get("t", 0) < 600
+                if other_fresh and cur.get("started", 0) > START:
                     return  # a newer host owns the record
+                if other_fresh and cur.get("phase") == "ready" and phase != "ready":
+                    return  # a booting successor never hides the serving host
             except Exception:  # noqa: BLE001
                 pass
         f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase, "tail": tail}))
