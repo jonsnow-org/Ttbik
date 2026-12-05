@@ -1,3 +1,4 @@
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { tldmOwnerDenyList } from "@/lib/tldmPolicy";
 import type { ShamTool } from "@/lib/shamTypes";
@@ -24,10 +25,7 @@ export const DEFAULT_V2_CN_URL = "";
 // Host families: Sham 1 keeps serving from the owner's Chinese ModelScope Studio (its only host while the
 // international platform stays blocked); Sham Pro and Nova run on Lightning only.
 const shamHost = (base: string): string => { try { return new URL(base).hostname.toLowerCase(); } catch { return ""; } };
-const isLightningShamHost = (base: string): boolean => {
-  const h = shamHost(base);
-  return /\.lightning\.ai$/.test(h) || /\.litng\.ai$/.test(h);
-};
+const isLightningShamHost = (base: string): boolean => modelHostAllowed(base) && !isHfSpaceHost(base);
 /** A Chinese/international ModelScope Studio endpoint; the 16 GB computer hub and every coder Studio are never a Sham model route. */
 const isModelscopeShamHost = (base: string): boolean =>
   /\.modelscope\.(net|ai|cn)$/.test(shamHost(base)) && !/nova-inference-server|coder-inference|sham-v2/.test(shamHost(base));

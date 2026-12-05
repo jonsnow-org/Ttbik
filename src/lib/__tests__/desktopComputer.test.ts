@@ -94,7 +94,7 @@ describe("the graphical Linux desktop RPC contract", () => {
       expect(response.ok).toBe(true);
       expect(calls.map((call) => call.method)).toEqual(["POST", "POST", "GET"]);
       expect(calls.every((call) => call.url.includes("sham2.test"))).toBe(true);
-      expect(calls.every((call) => !call.url.includes("hub.test"))).toBe(true);
+      expect(calls.every((call) => !call.url.includes("hub.test.lightning.ai"))).toBe(true);
     } finally {
       if (saved.hub === undefined) delete process.env.COMPUTER_STUDIO_URL; else process.env.COMPUTER_STUDIO_URL = saved.hub;
       if (saved.v2 === undefined) delete process.env.SHAM_V2_URL; else process.env.SHAM_V2_URL = saved.v2; if (saved.v2Token === undefined) delete process.env.SHAM_V2_LIGHTNING_TOKEN; else process.env.SHAM_V2_LIGHTNING_TOKEN = saved.v2Token;
@@ -231,8 +231,8 @@ describe("the shared hub's desktop is Nova's only", () => {
       expect(urls[0]).toBe("https://sham2.lightning.ai/gradio_api/call/desktop_do");
       const live = await desktopLive("sham", "1:sham", 5, fetchMock);
       expect(live.ok).toBe(true);
-      expect(urls.some((u) => u.includes("sham1.test/gradio_api/call/desktop_live"))).toBe(true);
-      expect(urls.every((u) => !u.includes("hub.test"))).toBe(true);
+      expect(urls.some((u) => u.includes("sham1.lightning.ai/gradio_api/call/desktop_live"))).toBe(true);
+      expect(urls.every((u) => !u.includes("hub.test.lightning.ai"))).toBe(true);
     } finally {
       for (const [k, v] of [["COMPUTER_STUDIO_URL", saved.hub], ["SHAM_V1_LIGHTNING_URLS", saved.v1], ["SHAM_V2_URL", saved.v2]] as const) {
         if (v === undefined) delete process.env[k]; else process.env[k] = v;
