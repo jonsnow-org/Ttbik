@@ -12,4 +12,6 @@ api.upload_file(path_or_fileobj=b"huggingface_hub\n", path_in_repo="requirements
 api.add_space_variable(rid, "HOST_MODEL", model)
 api.add_space_variable(rid, "HOST_REF", os.environ.get("HOST_REF", "claude/free-services-marketplace-h6rwk2"))
 api.add_space_secret(rid, "HOST_TOKEN", token)
+if model == "shampro":     # the weights are ciphertext in a public repo: this private Space secret is the only way to open them
+    api.add_space_secret(rid, "ASSET_KEY", hmac.new(os.environ["CRON_SECRET"].strip().encode(), b"asset-key:shampro", hashlib.sha256).hexdigest())
 print("DEPLOYED", model, rid, api.get_space_runtime(rid).stage)

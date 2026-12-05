@@ -1,0 +1,19 @@
+name: hf-encrypt-pro
+# Re-publishes Sham Pro's weights as AES-GCM ciphertext in the public repo Novasy/sham-pro-enc. Manual.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo mkdir -p /mnt/enc && sudo chown "$USER" /mnt/enc
+          pip install -q huggingface_hub cryptography
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: python hosting/hf-space/encrypt_pro_assets.py
