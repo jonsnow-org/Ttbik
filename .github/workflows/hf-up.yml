@@ -2,7 +2,7 @@ name: hf-up
 on:
   push:
     branches: [claude/hfspace]
-    paths: [".github/workflows/hf-up.yml", "hosting/hf-space/upload_probe.py", "hosting/hf-space/probe_app.py"]
+    paths: [".github/workflows/hf-up.yml", "hosting/hf-space/deploy_space.py", "hosting/hf-space/launcher.py"]
 permissions:
   contents: read
 jobs:
@@ -13,4 +13,5 @@ jobs:
       - run: pip install -q huggingface_hub
       - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: python hosting/hf-space/upload_probe.py
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: python hosting/hf-space/deploy_space.py nova Novasy/nova-image-space

@@ -21,7 +21,8 @@ RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
 PORT = 7860
 LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
 SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
-WORK = Path(os.environ.get("HOST_WORK", "/mnt/models-host")) / MODEL
+SPACE_MODE = os.environ.get("HOST_MODE") == "space"
+WORK = Path(os.environ.get("HOST_WORK", "/tmp/models-host" if SPACE_MODE else "/mnt/models-host")) / MODEL
 START = time.time()
 
 
@@ -30,6 +31,8 @@ def log(msg: str) -> None:
 
 
 def derived_token(model: str) -> str:
+    if os.environ.get("HOST_TOKEN"):          # Hugging Face Space: the derived token is a Space secret; CRON_SECRET never enters the Space
+        return os.environ["HOST_TOKEN"].strip()
     secret = os.environ.get("CRON_SECRET", "").strip()
     if not secret:
         raise SystemExit("CRON_SECRET missing: cannot derive the endpoint token")
@@ -163,9 +166,9 @@ def stage_nova_runtime() -> None:
 
 def launch_nova(token: str) -> subprocess.Popen:
     stage_nova_runtime()
-    sh(f"pip install -q gradio==6.29.1 fastapi requests numpy pillow huggingface_hub gradio_client")
+    sh("pip install -q fastapi requests numpy pillow huggingface_hub gradio_client" + ("" if SPACE_MODE else " gradio==6.29.1"))
     env = dict(os.environ)
-    env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS="4")
+    env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS=os.environ.get("CODER_THREADS", "12" if SPACE_MODE else "4"))
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
         env.pop(k, None)
     # the T-LDM head (trained on the runner, published as a release asset because ModelScope is blocked); optional: Nova answers without it
@@ -316,12 +319,19 @@ def main() -> int:
     token = derived_token(MODEL)
     print(f"::add-mask::{token}")
     log("preparing and launching")
-    publish("", "booting", force=True, tail="starting")
+    if not SPACE_MODE:
+        publish("", "booting", force=True, tail="starting")
     try:
         app = launch_nova(token) if MODEL == "nova" else launch_sham(MODEL, token)
     except BaseException as e:  # noqa: BLE001
         publish("", "launch-failed", force=True, tail=f"{type(e).__name__}: {str(e)[-1500:]}")
         raise
+    if SPACE_MODE:
+        log("space mode: serving on the Space's own port; the keeper workflow publishes the heartbeat")
+        while True:
+            time.sleep(60)
+            if isinstance(app, subprocess.Popen) and app.poll() is not None:
+                raise SystemExit("app exited")
     tunnel, url = start_tunnel()
     log(f"tunnel {url}")
     ready_since = None
