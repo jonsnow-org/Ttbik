@@ -16,6 +16,143 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "post-quantum-cryptography-ai-discoveries-2026-12-03",
+  "title": "Tech firms and US agencies urge faster migration to post-quantum cryptography",
+  "date": "3 December 2026",
+  "contextDateLabel": "Statement dates: the NSA and US agencies issued two separate statements on 2 December 2026; technology companies published their joint statement the same day. Independent coverage: Reuters, 3 December 2026 (the Reuters article page does not display a clear publication time). Sham AI publication date: 3 December 2026.",
+  "dek": "The NSA urged a faster transition to post-quantum cryptography, and eight technology companies backed migration to NIST standards. A separate US government statement said its current assessment found no immediate, widespread threat; the public statements do not yet disclose the discoveries or affected systems.",
+  "category": "Technology & Cybersecurity",
+  "body": [
+    "In a statement dated 2 December 2026, the US National Security Agency (NSA) urged operators and suppliers of National Security Systems to accelerate the transition to post-quantum cryptography (PQC). It said advanced AI companies had responsibly disclosed recent discoveries affecting the security of some cryptographic systems in use, but did not publish technical details identifying the algorithms or products involved.",
+    "In a separate statement on the same day, the Office of the National Cyber Director, NSA and the Cybersecurity and Infrastructure Security Agency (CISA) said their current assessment, made in consultation with technology companies, was that recent AI advances did not present an immediate and widespread threat to existing cryptography. They nevertheless called for faster modernization of digital infrastructure and closer government-industry coordination.",
+    "Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle jointly supported US government guidance urging organizations to adopt the National Institute of Standards and Technology (NIST) post-quantum cryptography standards and accelerate migration. These algorithms are designed to resist attacks from future quantum computers; the announcement does not mean a quantum computer can currently break commonly used encryption.",
+    "Reuters reported that the public disclosures do not identify exactly what the laboratories discovered or which systems may be vulnerable. Reuters said it could not reconcile the NSA's description of a significant threat with the separate government assessment that there was no immediate, widespread threat. It is therefore not justified to conclude that RSA or another widely used algorithm has been practically broken or that a broad attack is underway.",
+    "The NSA advises organizations to inventory cryptographic dependencies, digital signatures and firmware-validation mechanisms, assess risk and plan migration. It also highlights firmware signatures and hardware roots of trust because they can be difficult to update after devices are deployed. These are preparedness and modernization recommendations; the details and scope of the reported discoveries remain undisclosed."
+  ],
+  "sources": [
+    {
+      "href": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/",
+      "label": "NSA — advice to accelerate the post-quantum transition, 2 December 2026"
+    },
+    {
+      "href": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/",
+      "label": "ONCD, NSA and CISA — joint assessment of cryptographic advances, 2 December 2026"
+    },
+    {
+      "href": "https://www.anthropic.com/news/joint-statement-post-quantum-cryptography",
+      "label": "Anthropic — joint statement by eight companies on NIST standards, 2 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/retail-consumer/us-tech-companies-tell-organizations-migrate-advanced-encryption-as-soon-2026-12-03/",
+      "label": "Reuters — technology companies urge faster adoption of advanced encryption, 3 December 2026"
+    }
+  ]
+},
+{
+  "slug": "gaza-winter-storm-flooding-shelters-hospitals-2026-12-02",
+  "title": "Heavy rain floods displaced families’ tents and hospital areas in Gaza",
+  "date": "2 December 2026",
+  "contextDateLabel": "Event date: heavy rain and strong winds affected Gaza overnight on 1–2 December 2026, with impacts reported on 2 December. Publication: Reuters, 2 December 2026 at 13:41 UTC (16:41 Istanbul); Al Jazeera, 2 December 2026 (no publication time displayed); UNICEF, 1 December 2026 (background on winter exposure and earlier flooding). Sham AI item date: 2 December 2026.",
+  "dek": "A winter storm flooded displaced families’ tents and parts of hospital facilities in Gaza. Reuters and Al Jazeera attributed the estimate of more than 20,000 affected tents to local authorities; it is a preliminary figure, not an independently audited count.",
+  "category": "Humanitarian",
+  "body": [
+    "Heavy rain and strong winds affected Gaza overnight from Tuesday into Wednesday, flooding tents used by displaced families and parts of hospital facilities. Reuters reported that Gaza’s Health Ministry said rainwater had flooded hospital departments and forced some schools to suspend classes.",
+    "Reuters said Gaza’s Government Media Office estimated that more than 20,000 tents had been flooded or damaged. Al Jazeera reported distress calls to Civil Defence from several areas and cited local officials who said more than 2,000 war-damaged buildings were at risk of collapse. These are attributed local estimates; the reports do not provide an independent audit of every tent or building.",
+    "Health workers warned of additional risks where rainwater mixes with sewage because drainage infrastructure has been damaged. Al Jazeera reported concern about diseases including meningitis; this is a warning about potential risk, not confirmation of a new outbreak.",
+    "In an update published on 1 December, UNICEF said about 1.4 million people were still living in tents and makeshift shelters that offered little protection from cold and rain, and described damage from earlier storms. That report provides context on shelter vulnerability, not a new damage count for the 2 December storm.",
+    "Event date: the rain began overnight on 1–2 December 2026, with impacts reported on 2 December. Publication: Reuters on 2 December 2026 at 13:41 UTC (16:41 Istanbul); Al Jazeera on 2 December without a displayed publication time; UNICEF on 1 December. Sham AI item date: 2 December 2026."
+  ],
+  "sources": [
+    {
+      "href": "https://www.reuters.com/business/environment/heavy-rain-floods-tents-hospitals-war-battered-gaza-2026-12-02/",
+      "label": "Reuters — Heavy rain floods tents and hospital areas in Gaza, 2 December 2026, 13:41 UTC"
+    },
+    {
+      "href": "https://www.aljazeera.com/news/2026/12/2/winter-storm-exposes-gazas-fragile-shelters-risks-meningitis-outbreak",
+      "label": "Al Jazeera — Winter storm exposes Gaza’s fragile shelters, 2 December 2026"
+    },
+    {
+      "href": "https://www.unicef.org/sop/stories/how-unicef-helping-children-gaza-strip-survive-winter",
+      "label": "UNICEF — Helping children in Gaza survive the winter, 1 December 2026"
+    }
+  ]
+},
+{
+  "slug": "nice-cari-heart-htg788-ai-cardiac-risk-2026-12-02",
+  "title": "NICE backs AI heart-risk analysis for eligible cardiac CT patients in England",
+  "date": "2 December 2026",
+  "contextDateLabel": "Decision date: NICE published guidance HTG788 on 2 December 2026; the guidance page does not state an exact publication time. Coverage publication: ITV on 2 December at 00:01 GMT (03:01 Istanbul), and The Guardian on 2 December at 07:00 CET (09:00 Istanbul). Sham AI publication date: 2 December 2026.",
+  "dek": "NICE supports routine NHS-funded use of CaRi-Heart for a defined group of adults whose coronary CT angiogram shows no obstructive disease. Use when obstructive disease is present is conditional on three years of evidence generation; the recommendation does not itself prove fewer heart attacks.",
+  "category": "Health & Science",
+  "body": [
+    "The UK's National Institute for Health and Care Excellence (NICE) published guidance HTG788 on 2 December 2026 for CaRi-Heart, an AI tool that analyses CT coronary angiography (CTCA) images. It supports routine NHS-funded use for adults with suspected coronary artery disease when CTCA does not show obstructive CAD. The guidance updates the earlier HTG663 assessment, which had limited use to research.",
+    "When CTCA shows obstructive CAD, the recommendation is not unconditional routine adoption. NICE permits use during a conditional three-year evidence-generation period, with NHS funding, additional data collection and later review. In both groups, appropriate regulatory approval and compliance with NHS England's Digital Technology Assessment Criteria are required. Publication of the guidance does not mean the service is immediately available at every hospital.",
+    "The software analyses an existing scan, focusing on inflammatory changes in the fat surrounding coronary arteries, and produces information to help clinicians assess risk. It is an addition to standard CTCA reporting and clinical assessment of risk factors, not a replacement for either. The company and research sources describe it as using the scan already taken rather than requiring a separate scan.",
+    "NICE includes an important limitation: there is no direct evidence that management guided by CaRi-Heart improves cardiovascular outcomes. A low result must not be used to stop or reduce preventive treatment that is otherwise indicated. University of Oxford modelling cited in coverage estimates fewer events per 5,000 analysed scans, but those figures are projections from a model, not proven clinical outcomes.",
+    "The decision therefore opens a defined route for routine use in one eligible group while keeping another group within a three-year evidence programme. It does not mean AI diagnoses heart disease on its own or guarantees that heart attacks will be prevented; image interpretation and treatment decisions remain part of ordinary clinical care."
+  ],
+  "sources": [
+    {
+      "href": "https://www.nice.org.uk/guidance/htg788",
+      "label": "NICE — HTG788 guidance on CaRi-Heart, published 2 December 2026"
+    },
+    {
+      "href": "https://www.nice.org.uk/guidance/htg788/chapter/1-Recommendations",
+      "label": "NICE — recommendations, clinical scope and conditions"
+    },
+    {
+      "href": "https://www.bhf.org.uk/what-we-do/news-from-the-bhf/news-archive/2026/december/ai-technology-that-predicts-heart-attacks-approved-for-nhs-use",
+      "label": "British Heart Foundation — research background and NHS pilot context"
+    },
+    {
+      "href": "https://www.theguardian.com/society/2026/dec/02/nhs-patients-england-ai-test-predict-heart-attack-risk",
+      "label": "The Guardian — coverage, 2 December 2026, 07:00 CET"
+    },
+    {
+      "href": "https://www.itv.com/news/2026-12-01/nhs-approves-ai-tool-that-predicts-heart-attacks-a-decade-in-advance",
+      "label": "ITV News — coverage, 2 December 2026, 00:01 GMT"
+    },
+    {
+      "href": "https://casrai.org/news/nice-recommends-cari-heart-ai-nhs-coronary-inflammation-2026",
+      "label": "CASRAI — HTG788 scope, use conditions and evidence pathway, 2 December 2026"
+    }
+  ]
+},
+{
+  "slug": "uae-quad-sudan-withdrawal-2026-12-02",
+  "title": "UAE withdraws immediately from Quad group on Sudan",
+  "date": "2 December 2026",
+  "contextDateLabel": "Event date: the UAE announced its withdrawal on 2 December 2026, effective immediately. Publication: the UAE Ministry of Foreign Affairs statement is dated 2 December without a stated time; Reuters published on 2 December at 08:20 UTC (11:20 Istanbul), and AP published the same day without a visible time. Sham AI publication date: 2 December 2026.",
+  "dek": "The UAE says it is leaving the group of the United States, Saudi Arabia and Egypt because members did not reach full consensus on its priorities for an immediate ceasefire and a civilian-led transition. Abu Dhabi says humanitarian assistance will continue outside the group.",
+  "category": "World & Diplomacy",
+  "body": [
+    "The United Arab Emirates' Ministry of Foreign Affairs said on Wednesday, 2 December 2026, that the UAE had withdrawn with immediate effect from the Quad group on Sudan, which also includes the United States, Saudi Arabia and Egypt. The ministry said it had informed the three partners after consultations within the group.",
+    "In its official statement, the UAE said the members had not reached full consensus on its preferred priorities: an immediate and unconditional ceasefire and a transition to an independent, civilian-led government. Abu Dhabi said it would be better placed to support peace efforts from outside the group and would no longer participate in discussions about Sudan's future.",
+    "The ministry said the UAE would continue humanitarian assistance through UN partners and relief agencies in Sudan and neighbouring countries. Reuters and AP describe the Quad as a diplomatic effort to help end the war between Sudan's army and the Rapid Support Forces, which began in April 2023.",
+    "The decision comes amid recurring allegations, cited by UN investigators and rights groups, that the UAE has provided support to the Rapid Support Forces. The UAE denies the allegations that it has supported the Rapid Support Forces and says its engagement is humanitarian. These are attributed allegations and denials; the withdrawal announcement does not resolve them.",
+    "Event date: the UAE announced its withdrawal on 2 December 2026, effective immediately. Publication: the UAE Ministry of Foreign Affairs statement is dated 2 December without a stated time; Reuters published on 2 December at 08:20 UTC (11:20 Istanbul), and AP published the same day without a visible time. Sham AI publication date: 2 December 2026."
+  ],
+  "sources": [
+    {
+      "href": "https://www.mofa.gov.ae/mediahub/news/2026/12/2/uae-sudan",
+      "label": "UAE Ministry of Foreign Affairs — official Arabic statement, 2 December 2026"
+    },
+    {
+      "href": "https://www.mofa.gov.ae/en/MediaHub/News/2026/12/2/uae-Sudan",
+      "label": "UAE Ministry of Foreign Affairs — official English statement, 2 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/world/middle-east/uae-withdraws-quad-grouping-set-up-end-war-sudan-2026-12-02/",
+      "label": "Reuters — 2 December 2026, 08:20 UTC (11:20 Istanbul)"
+    },
+    {
+      "href": "https://apnews.com/article/sudan-war-rsf-united-arab-emirates-us-51875c3eaf00c36b7ec17e75d6cc60e4",
+      "label": "Associated Press — 2 December 2026"
+    }
+  ]
+},
+
+{
   "slug": "un-ohchr-lebanon-assessment-war-crimes-2026-12-01",
   "title": "UN report finds reasonable grounds to believe war crimes occurred in Lebanon conflict",
   "date": "1 December 2026",
@@ -1424,12 +1561,12 @@ export const EN_EVENTS: DeskItem[] = [
     "endDate": "2026-11-28",
     "dateLabel": "20–28 November 2026",
     "category": "International film festival",
-    "dek": "The 57th International Film Festival of India runs in Goa from 20 to 28 November 2026, with screenings and events across several venues; the festival is currently underway.",
+    "dek": "The 57th International Film Festival of India was held in Goa from 20 to 28 November 2026, with screenings and events across several venues; the festival ended on 28 November.",
     "body": [
       "The official festival schedule confirms that the 57th International Film Festival of India takes place in Goa from 20 to 28 November 2026. The opening ceremony is scheduled for 20 November at 17:00 at the Dr. Shyama Prasad Mukherjee Indoor Stadium in Panjim; the closing ceremony is scheduled at the same venue on 28 November at 17:00.",
       "On 21 November, the schedule listed the opening of the Indian Panorama section at INOX Panjim Audi 2 at 11:30. Screenings began at 12:15, with Becoming as the section's non-feature opening film and Dhurandhar as its feature opening film.",
       "The Indian Panorama opening should not be confused with the opening of the festival as a whole: the main festival opening film on 20 November was Fatherland. The official schedule also says timings may change, so visitors should check the latest version before attending a specific screening.",
-      "Location: Goa, India. Dates: 20–28 November 2026. Local time: India Standard Time (IST, UTC+5:30). Status on 22 November: ongoing."
+      "Location: Goa, India. Dates: 20–28 November 2026. Local time: India Standard Time (IST, UTC+5:30). Status: concluded on 28 November 2026."
     ],
     "sources": [
       {
