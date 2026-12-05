@@ -494,7 +494,8 @@ async function callOnce(base: string, api: string, payload: Record<string, unkno
     return reply ? { reply } : { reply: null, failure: "unreadable", submitted };
   } catch (e) {
     const n = (e as { name?: string })?.name || "";
-    return { reply: null, failure: n === "TimeoutError" || n === "AbortError" ? "timeout" : "network", submitted };
+    const why = String((e as { cause?: { code?: string } })?.cause?.code || (e as Error)?.message || n).replace(/https?:\/\/\S+/g, "<url>").slice(0, 90);   // reason only: no address, no token
+    return { reply: null, failure: n === "TimeoutError" || n === "AbortError" ? "timeout" : "network", submitted, detail: why };
   }
 }
 
