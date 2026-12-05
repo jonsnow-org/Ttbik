@@ -190,7 +190,12 @@ def _log_hits() -> list:
         keys = ("identity", "head", "motion", "tldm", "T-LDM", "video", "failed", "not applied")
         hits = [l[:240] for l in all_lines if any(k in l for k in keys)][-8:]
         errs = [l[:260] for l in all_lines if re.search(r"(Error|Exception)\b", l) and "ASGI" not in l and "uvicorn" not in l][-8:]
-        return hits + errs
+        tb = []
+        for i in range(len(all_lines) - 1, -1, -1):
+            if "Traceback (most recent call last)" in all_lines[i]:
+                tb = [l[:200] for l in all_lines[i:i + 40]][-18:]
+                break
+        return hits + errs + ["--- last traceback ---"] + tb
     except Exception:  # noqa: BLE001
         return []
 

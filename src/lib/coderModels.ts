@@ -4,6 +4,7 @@
 // Users only ever get { id, name, desc, price_stars, selected } — never the serving address or the model behind it.
 import { secretCached } from "@/lib/hostedSecrets";
 import { nova2TokenSet, nova2Urls } from "@/lib/openCoderStudio";
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { prismaDb, type Db } from "@/lib/coderAuth";
 
 export type CoderModel = {
@@ -105,7 +106,7 @@ export const canonModelId = (id: string | undefined): string | undefined => (id 
 
 /** Each Sham variant is ready only when its own Lightning endpoint and bearer token are configured. */
 const lightningConfigured = (raw: string): boolean => raw.split(",").some((x) => {
-  try { const u = new URL(x.trim()); return u.protocol === "https:" && (/\.lightning\.ai$|\.litng\.ai$/i.test(u.hostname)); } catch { return false; }
+  try { const u = new URL(x.trim()); return u.protocol === "https:" && modelHostAllowed(u.href); } catch { return false; }
 });
 /** Sham 1 has two allowed homes (src/lib/shamStudio.ts, shamHostAllowed): its own Chinese ModelScope Studio, and its own
  *  Lightning Studio. Readiness must mirror that routing rule, otherwise a Sham 1 that still answers from its ModelScope
@@ -118,7 +119,7 @@ const shamV1Ready = (): boolean => {
     try { host = new URL(base).hostname; } catch { return false; }
     if (!/^https:$/.test(new URL(base).protocol) || /nova-inference-server|coder-inference|sham-v2/i.test(host)) return false;
     const modelscope = /\.modelscope\.(net|ai|cn)$/i.test(host);
-    const lightning = /\.lightning\.ai$|\.litng\.ai$/i.test(host);
+    const lightning = modelHostAllowed(base);
     if (!modelscope && !lightning) return false;
     const token = modelscope
       ? process.env.SHAM_V1_TOKEN || secretCached("AI_SHAM_V1_TOKEN") || ""
