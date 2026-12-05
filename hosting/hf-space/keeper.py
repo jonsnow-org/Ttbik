@@ -3,7 +3,7 @@ Run every ~15 min by .github/workflows/space-keeper.yml. Needs HF_TOKEN, CRON_SE
 import hashlib, hmac, json, os, shutil, subprocess, sys, time, urllib.request
 from huggingface_hub import HfApi
 
-SPACES = {"nova": "Novasy/nova-image-space"}          # model -> Space (shampro joins when its Space is ready)
+SPACES = {"nova": "Novasy/nova-image-space", "shampro": "Novasy/nova-video-space"}          # model -> Space
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/Ttbik")
 api = HfApi(token=os.environ["HF_TOKEN"])
 
