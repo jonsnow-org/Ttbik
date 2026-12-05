@@ -101,10 +101,8 @@ describe("Nova 2: its own model (35B on the international Studio) beside Nova", 
     expect(nova2TokenSet()).toBe(true);
   });
 
-  test("Nova 2 remains a separate owner-only model and requires its own endpoint and token", () => {
-    const m = DEFAULT_MODELS.find((x) => x.id === "nova2")!;
-    expect(m.ownerOnly).toBe(true);
-    expect(modelReady(m)).toBe(true);
+  test("there is no separate Nova 2 entry in the picker (one Nova only)", () => {
+    expect(DEFAULT_MODELS.find((x) => x.id === "nova2")).toBeUndefined();
   });
 
   test("an explicit model option routes Nova 2 to its international Studio even outside Nova 2's async context", async () => {

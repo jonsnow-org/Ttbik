@@ -141,10 +141,10 @@ describe("coder models", () => {
     process.env.SHAM_V2_URL = "https://sham-pro.lightning.ai";
     process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-test";
     const all = await listModels(db);
-    expect(all.map((m) => m.id)).toEqual(["coder", "nova2", "sham", "sham_v2", "freei"]);
+    expect(all.map((m) => m.id)).toEqual(["coder", "sham", "sham_v2", "freei"]);
     expect(publicModels(all, undefined).map((m) => m.id)).toEqual(["coder", "sham_v2"]);   // Sham Pro is in its one public rollout (publicRolloutVersion 1)
     expect(effectiveModel(all, "nova2", false).id).toBe("coder");
-    expect(effectiveModel(all, "nova2", true).id).toBe("nova2");
+    expect(effectiveModel(all, "nova2", true).id).toBe("coder");                      // no second Nova: the retired id maps to the one Nova
     expect(effectiveModel(all, "sham", false).id).toBe("coder");                    // a user cannot use a hidden one
     expect(effectiveModel(all, "sham", true).id).toBe("sham");                 // the owner can try it
     expect(effectiveModel(all, "sham_loop", true).id).toBe("sham");                      // the former "Sham (advanced)" id is the old Sham now
