@@ -83,7 +83,7 @@ export const nova2TokenSet = (): boolean => Boolean(
   (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") ||
    process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim()
 );
-const isLightningStudio = (base: string): boolean => base.includes(".lightning.ai") || base.includes(".litng.ai)" || base.includes(".trycloudflare.com") || base.includes(".hf.space");
+const isLightningStudio = (base: string): boolean => base.includes(".lightning.ai") || base.includes(".litng.ai) || base.includes(".trycloudflare.com") || base.includes(".hf.space");
 /** Provider-specific credentials never cross hosts: ModelScope AI gets its own token, Lightning gets its own token, and the legacy CN pool gets the coder token. */
 export function tokenFor(base: string): string {
   if (isLightningStudio(base)) {
