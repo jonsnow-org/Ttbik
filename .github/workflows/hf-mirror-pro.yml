@@ -1,0 +1,20 @@
+name: hf-mirror-pro
+# Copies Sham Pro's weights into the private HF repo Novasy/sham-pro-assets (credentials stay in GitHub secrets). Manual.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo mkdir -p /mnt/mirror && sudo chown "$USER" /mnt/mirror
+          pip install -q huggingface_hub kaggle six modelscope
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: python hosting/hf-space/mirror_pro_assets.py
