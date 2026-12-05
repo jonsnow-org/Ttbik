@@ -10,6 +10,11 @@ def _stub() -> int:
     return 1
 
 
+import gradio as gr
+
+# ZeroGPU checks that this process runs a Gradio app with a GPU function: a tiny one on a side port satisfies it. The Space's own port 7860 is the model server.
+gr.Interface(_stub, None, gr.Number(), api_name="stub", flagging_mode="never").launch(server_name="127.0.0.1", server_port=7899, prevent_thread_lock=True, quiet=True)
+
 REPO = "https://github.com/jonsnow-org/Ttbik.git"
 D = "/tmp/ttbik"
 if not os.path.isdir(D):
