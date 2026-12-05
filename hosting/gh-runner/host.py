@@ -163,7 +163,7 @@ def stage_nova_runtime() -> None:
 
 def launch_nova(token: str) -> subprocess.Popen:
     stage_nova_runtime()
-    sh(f"pip install -q gradio==6.17.3 fastapi requests numpy pillow huggingface_hub gradio_client")
+    sh(f"pip install -q gradio==6.29.1 fastapi requests numpy pillow huggingface_hub gradio_client")
     env = dict(os.environ)
     env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS="4")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
