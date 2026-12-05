@@ -44,6 +44,12 @@ async def mux_state():
             out["media_log"] = lf + ": " + open(lf, "rb").read()[-1200:].decode("utf-8", "ignore"); break
         except Exception as e:  # noqa: BLE001
             out["media_log"] = type(e).__name__
+    try:
+        import subprocess
+        out["ps"] = [l[:140] for l in subprocess.run(["ps", "-eo", "pid,args"], capture_output=True, text=True).stdout.splitlines() if "python" in l or "llama" in l][:14]
+        out["ls"] = sorted(os.listdir("/tmp/models-host"))[:20] if os.path.isdir("/tmp/models-host") else "no-dir"
+    except Exception as e:  # noqa: BLE001
+        out["ps"] = type(e).__name__
     out["media_env_hash"] = None
     try:
         import subprocess
