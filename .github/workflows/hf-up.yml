@@ -1,0 +1,16 @@
+name: hf-up
+on:
+  push:
+    branches: [claude/hfspace]
+    paths: [".github/workflows/hf-up.yml", "hosting/hf-space/upload_probe.py", "hosting/hf-space/probe_app.py"]
+permissions:
+  contents: read
+jobs:
+  u:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python hosting/hf-space/upload_probe.py
