@@ -1,0 +1,52 @@
+name: branch-cleanup
+# Deletes merged branches listed in docs/cleanup/delete-candidates.txt (owner approved the cleanup 2026-12-06). A branch whose tip is NEWER than its merged PR is skipped (extra commits after the squash).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry | delete"
+        default: "dry"
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, datetime
+          repo = os.environ.get("GITHUB_REPOSITORY")
+          mode = os.environ["MODE"]
+          def sh(c): return subprocess.run(c, shell=True, capture_output=True, text=True)
+          open_heads = set(json.loads(sh(f"gh api 'repos/{repo}/pulls?state=open&per_page=100'").stdout or "[]") and [p["head"]["ref"] for p in json.loads(sh(f"gh api 'repos/{repo}/pulls?state=open&per_page=100'").stdout)])
+          names = [l.strip() for l in open("docs/cleanup/delete-candidates.txt") if l.strip()]
+          done = skipped = failed = 0
+          for b in names:
+              if b in open_heads:
+                  print("CLEAN skip (open PR)", b); skipped += 1; continue
+              tip = sh(f"git log -1 --format=%cI origin/{b}").stdout.strip()
+              if not tip:
+                  print("CLEAN gone", b); continue
+              r = sh(f"gh api 'repos/{repo}/pulls?state=closed&head={repo.split('/')[0]}:{b}&per_page=5' --jq '[.[]|select(.merged_at!=null)|.merged_at]|max'")
+              merged = (r.stdout or "").strip()
+              anc = sh(f"git merge-base --is-ancestor origin/{b} origin/claude/free-services-marketplace-h6rwk2").returncode == 0
+              if not anc and (not merged or merged == "null"):
+                  print("CLEAN skip (no merged PR)", b); skipped += 1; continue
+              if not anc and tip > merged:
+                  print("CLEAN skip (commits after merge)", b, tip, merged); skipped += 1; continue
+              if mode == "delete":
+                  d = sh(f"gh api -X DELETE 'repos/{repo}/git/refs/heads/{b}'")
+                  if d.returncode: print("CLEAN fail", b, d.stderr[:100]); failed += 1
+                  else: done += 1
+              else:
+                  done += 1
+          print("CLEAN summary", mode, "ok", done, "skipped", skipped, "failed", failed)
+          PY
