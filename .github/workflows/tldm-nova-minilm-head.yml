@@ -20,7 +20,7 @@ on:
         description: "publish the best head to Jonjithup/nova2-tldm-head as nova2_heads.pt (the Studio reads it; only if heldout and heldout2 means are >= 0.6)"
         default: "false"
 permissions:
-  contents: read
+  contents: write
 jobs:
   head:
     runs-on: ubuntu-latest
@@ -62,6 +62,7 @@ jobs:
           MS_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
           MS_CN_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
           TARGET: ${{ inputs.target || 'nova' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python -m pip install modelscope
           python - <<'PY'
@@ -83,8 +84,8 @@ jobs:
               api.upload_file(path_or_fileobj="/tmp/nova2_heads_minilm.pt", path_in_repo="sham2_minilm_head.pt", repo_id="novaai2026/sham2-tldm-head", commit_message="Sham Pro T-LDM head on the small frozen MiniLM reader")
               print("published novaai2026/sham2-tldm-head sham2_minilm_head.pt")
           else:
-              os.environ["MODELSCOPE_ENDPOINT"] = "https://www.modelscope.ai"; os.environ["MODELSCOPE_DOMAIN"] = "www.modelscope.ai"
-              api = HubApi(); api.login(os.environ["MS_TOKEN"])
-              api.upload_file(path_or_fileobj="/tmp/nova2_heads_minilm.pt", path_in_repo="nova2_heads.pt", repo_id="Jonjithup/nova2-tldm-head", commit_message="Nova 2 T-LDM head on the small frozen MiniLM reader")
-              print("published Jonjithup/nova2-tldm-head")
+              import subprocess
+              subprocess.run("gh release view nova-head >/dev/null 2>&1 || gh release create nova-head --title 'Nova T-LDM head' --notes 'Nova 2 T-LDM head on the frozen MiniLM reader (ModelScope is blocked; the runner host downloads this).'", shell=True, check=True)
+              subprocess.run("gh release upload nova-head /tmp/nova2_heads_minilm.pt#nova2_heads.pt --clobber", shell=True, check=True)
+              print("published release nova-head / nova2_heads.pt")
           PY
