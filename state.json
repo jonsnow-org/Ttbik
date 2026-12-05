@@ -17,120 +17,7 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-checkpoint",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12051131-sham-checkpoint-compose",
-  "retried": false,
-  "scanned": 125,
-  "selected": [
-   {
-    "layer": 11,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.0008,
-    "se": 5e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00063,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00035,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00028,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00024,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00021,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00019,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 6,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00017,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 7,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00014,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 11,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00014,
-    "se": 1e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00013,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "attn",
-    "alpha": "0.05",
-    "diff": -0.00013,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "0,1,6,7,8,9,10,11",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,8:mlp:0.1,1:attn:0.1,0:mlp:0.1,10:attn:0.1,6:mlp:0.1,7:mlp:0.1,11:attn:0.1,8:attn:0.1,0:attn:0.05"
-  },
-  "spec": "11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,8:mlp:0.1,1:attn:0.1,0:mlp:0.1,10:attn:0.1,6:mlp:0.1,7:mlp:0.1,11:attn:0.1,8:attn:0.1,0:attn:0.05"
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -184,6 +71,12 @@
    "donor": "sham-research-track-checkpoint-v2",
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1796470274,
+   "stage": "compose"
+  },
+  {
+   "donor": "sham-checkpoint",
+   "note": "APPLIED to the Kaggle live line: 11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,8:mlp:0.1,1:attn:0.1,0:mlp:0.1,10:attn:0.1,6:mlp:0.1,7:mlp:0.1,11:attn:0.1,8:attn:0.1,0:attn:0.05 (diff -0.0032); ModelScope Studio sync deferred because provider accounts are blocked",
+   "at": 1796503728,
    "stage": "compose"
   }
  ],
