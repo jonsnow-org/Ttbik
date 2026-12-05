@@ -1,4 +1,4 @@
-name: hf-probe (read-only: which HF account/permissions the repo token has)
+name: hf-probe
 on:
   workflow_dispatch:
   push:
