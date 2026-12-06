@@ -22,7 +22,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for m in sham1; do   # nova and shampro are served by Hugging Face Spaces (space-keeper.yml)
+          for m in sham1 nova; do   # shampro is served by its Hugging Face Space (space-keeper.yml); Nova's Space was paused by Hugging Face on 2026-12-06
             t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/${{ github.repository }}/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']))" 2>/dev/null || echo 99999)
             act=$(gh run list -R ${{ github.repository }} --workflow host-model.yml --json status,displayTitle -L 50 --jq "[.[]|select((.status==\"in_progress\" or .status==\"queued\") and (.displayTitle|contains(\"$m\")))]|length")
             echo "$m heartbeat_age=${t}s active_runs=$act"
