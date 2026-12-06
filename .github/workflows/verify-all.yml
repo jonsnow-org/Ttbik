@@ -1,0 +1,31 @@
+name: verify-all
+on:
+  push:
+    branches: [claude/verify-all4]
+    paths: [".github/workflows/verify-all.yml"]
+permissions:
+  contents: read
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os, json
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          w = api.whoami()
+          a = w.get("auth", {})
+          print("LOG name", w.get("name"), "auth type", a.get("type"), "token", (a.get("accessToken") or {}).get("displayName"), "role", (a.get("accessToken") or {}).get("role"))
+          fg = (a.get("accessToken") or {}).get("fineGrained")
+          print("LOG fineGrained", json.dumps(fg)[:700] if fg else None)
+          for rid in ("Novasy/sham-pro-assets", "Novasy/sham-pro-enc"):
+              try:
+                  api.create_commit(rid, operations=[], commit_message="probe") if False else None
+                  print("LOG repo", rid, api.model_info(rid).private)
+              except Exception as e:
+                  print("LOG repo", rid, type(e).__name__)
+          PY
