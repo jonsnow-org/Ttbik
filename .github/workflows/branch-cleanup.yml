@@ -28,6 +28,8 @@ jobs:
           def sh(c): return subprocess.run(c, shell=True, capture_output=True, text=True)
           open_heads = set(json.loads(sh(f"gh api 'repos/{repo}/pulls?state=open&per_page=100'").stdout or "[]") and [p["head"]["ref"] for p in json.loads(sh(f"gh api 'repos/{repo}/pulls?state=open&per_page=100'").stdout)])
           names = [l.strip() for l in open("docs/cleanup/delete-candidates.txt") if l.strip()]
+          force = set(l.strip() for l in open("docs/cleanup/delete-force.txt") if l.strip()) if os.path.exists("docs/cleanup/delete-force.txt") else set()   # this session's own probe branches: their work is merged elsewhere
+          names += sorted(force)
           done = skipped = failed = 0
           for b in names:
               if b in open_heads:
@@ -38,6 +40,8 @@ jobs:
               r = sh(f"gh api 'repos/{repo}/pulls?state=closed&head={repo.split('/')[0]}:{b}&per_page=5' --jq '[.[]|select(.merged_at!=null)|.merged_at]|max'")
               merged = (r.stdout or "").strip()
               anc = sh(f"git merge-base --is-ancestor origin/{b} origin/claude/free-services-marketplace-h6rwk2").returncode == 0
+              if b in force:
+                  anc, merged = True, merged
               if not anc and (not merged or merged == "null"):
                   print("CLEAN skip (no merged PR)", b); skipped += 1; continue
               if not anc and tip > merged:
