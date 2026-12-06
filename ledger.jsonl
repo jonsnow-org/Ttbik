@@ -1,0 +1,1 @@
+{"confirmed": {}, "decision": "no-change", "final": {}, "guards": {}, "model": "nova", "novelty": {}, "reason": "no (layer, family, alpha) was BETTER on the scan slice", "scan_better": 0, "scan_tests": 16, "selected": {}, "source": "donor:/tmp/hf/hub/models--Qwen--Qwen3.5-9B-Base/snapshots/68c46c4b3498877f3ef123c856ecfde50c39f404", "started": 1796517428.622459}
