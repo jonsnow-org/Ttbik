@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Owner's Oracle server: host the models WITHOUT root (the Run-command user `ocarun` has no sudo).
+# Everything lives under ~/models. Low priority (nice 19) and a memory cap protect the server's other jobs.
+#   run.sh install   one-time: tools, repository, python env, crontab (every minute + at boot)
+#   run.sh ensure    start any model that is not running; kill one over the memory cap (cron calls this)
+#   run.sh status    one short line per model + memory
+#   run.sh stop      stop every model
+# Secrets: ~/models/.env (chmod 600) with CRON_SECRET, GITHUB_TOKEN (contents:write on this repo), KAGGLE_API_TOKEN.
+# The models run host.py exactly as on the GitHub runners (HOST_ORACLE=1): same app, same tunnel, same endpoint registry.
+set -u
+B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-sham1}"
+MAX_KB="${HOST_MAX_KB:-6000000}"          # 6 GB per model process group
+mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
+export PATH="$B/bin:$B/venv/bin:$PATH"
+
+setup() {
+  [ -x "$B/bin/uv" ] || { curl -fsSL https://astral.sh/uv/install.sh | UV_UNMANAGED_INSTALL="$B/bin" sh >/dev/null 2>&1; }
+  if [ -d "$B/ttbik/.git" ]; then git -C "$B/ttbik" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 && git -C "$B/ttbik" reset -q --hard FETCH_HEAD
+  else git clone -q --depth 1 --branch claude/free-services-marketplace-h6rwk2 "https://github.com/$REPO.git" "$B/ttbik"; fi
+  [ -x "$B/venv/bin/python" ] || "$B/bin/uv" venv --seed --python 3.12 "$B/venv" >/dev/null 2>&1
+}
+
+alive() { local p; p=$(cat "$B/pid/$1" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+
+start_model() {
+  local m="$1"
+  setup || { echo "setup failed"; return 1; }
+  [ -f "$B/.env" ] || { echo "missing $B/.env"; return 1; }
+  ( set -a; . "$B/.env"; set +a
+    export HOST_ORACLE=1 HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
+    cd "$B/ttbik"
+    setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 &
+    echo $! >"$B/pid/$m" )
+}
+
+ensure() {
+  exec 9>"$B/ensure.lock"; flock -n 9 || exit 0
+  for m in $MODELS; do
+    if alive "$m"; then
+      p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
+      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
+    fi
+    alive "$m" || { echo "$(date -u +%FT%TZ) start $m" >>"$B/log/ensure.log"; start_model "$m"; }
+  done
+}
+
+case "${1:-status}" in
+  install)
+    setup && echo "env ready"
+    me="$B/ttbik/hosting/oracle/run.sh"
+    ( crontab -l 2>/dev/null | grep -v "hosting/oracle/run.sh"
+      echo "* * * * * HOST_MODELS='$MODELS' $me ensure >>$B/log/cron.log 2>&1"
+      echo "@reboot HOST_MODELS='$MODELS' $me ensure >>$B/log/cron.log 2>&1" ) | crontab - && echo "crontab ok" || echo "crontab FAILED"
+    ensure; sleep 2; "$me" status ;;
+  ensure) ensure ;;
+  stop) for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done; echo stopped ;;
+  status)
+    for m in $MODELS; do alive "$m" && echo "$m: running pid $(cat "$B/pid/$m")" || echo "$m: not running"; tail -n 3 "$B/log/$m.log" 2>/dev/null | cut -c1-200; done
+    free -m | sed -n 2p ;;
+esac
