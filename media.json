@@ -1,1 +1,1 @@
-{"model": "media", "url": "https://novasy-nova-image-space.hf.space/media", "t": 1796514226, "started": 1796514226, "run": "space-keeper", "phase": "ready", "tail": "{\"status\": {\"model\": null, \"identity_lora\": null, \"tldm\": null, \"motion_rows\": null}}"}
+{"model": "media", "url": "https://novasy-nova-image-space.hf.space/media", "t": 1796516975, "started": 1796516975, "run": "space-keeper", "phase": "ready", "tail": "{\"status\": {\"model\": null, \"identity_lora\": null, \"tldm\": null, \"motion_rows\": null}}"}
