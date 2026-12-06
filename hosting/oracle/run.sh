@@ -8,7 +8,7 @@
 # Secrets: ~/models/.env (chmod 600) with CRON_SECRET, GITHUB_TOKEN (contents:write on this repo), KAGGLE_API_TOKEN.
 # The models run host.py exactly as on the GitHub runners (HOST_ORACLE=1): same app, same tunnel, same endpoint registry.
 set -u
-B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-sham1}"
+B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
 MAX_KB="${HOST_MAX_KB:-6000000}"          # 6 GB per model process group
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"

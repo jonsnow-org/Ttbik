@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
 
-const MODELS = [["sham1", "شام 1"], ["shampro", "شام برو"], ["nova", "نوفا"], ["media", "الوسائط"]] as const;
+const MODELS = [["shampro", "شام برو"], ["sham1", "شام 1"]] as const;   // Nova (9B) and the media engine stay on GitHub: 2 cores / 12 GB is the whole free Oracle quota and it is shared with the site
 
 export default function ModelHostPanel() {
-  const [sel, setSel] = useState<string[]>(["sham1"]);
+  const [sel, setSel] = useState<string[]>(["shampro"]);
   const [cmd, setCmd] = useState("");
   const [msg, setMsg] = useState("");
   const [copied, setCopied] = useState(false);

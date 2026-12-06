@@ -13,6 +13,11 @@ describe("model host bootstrap", () => {
     expect(out).toContain("KAGGLE_API_TOKEN=k_y");
     expect(out).not.toContain("unit-test-secret");
   });
+  it("gives Sham Pro the derived release key, and nobody else", () => {
+    const pro = buildHostEnv(["shampro"], {}, env);
+    expect(pro).toMatch(/^RELEASE_KEY_SHAMPRO=[0-9a-f]{64}$/m);
+    expect(buildHostEnv(["sham1"], {}, env)).not.toContain("RELEASE_KEY");
+  });
   it("leaves out secrets that are not stored", () => {
     const out = buildHostEnv(["sham1"], {}, env);
     expect(out).not.toContain("GITHUB_TOKEN");

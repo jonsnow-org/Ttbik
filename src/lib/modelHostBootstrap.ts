@@ -1,7 +1,7 @@
 // One-time setup code for the Oracle model host (hosting/oracle/run.sh). The owner presses a button in the admin panel, gets a command with a code that works ONCE
 // within 20 minutes, pastes it into Oracle's "Run command"; the machine redeems the code here and receives only what it needs: the per-model bearer token (derived
 // from CRON_SECRET, which never leaves the server), and the secrets the owner already stored with /secret (AI_HOST_GITHUB_TOKEN, AI_KAGGLE_API_TOKEN). Nothing to remember.
-import { createHash, randomBytes } from "crypto";
+import { createHash, createHmac, randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { derivedToken, type EndpointModel } from "@/lib/modelEndpoints";
 import { getSecret } from "@/lib/hostedSecrets";
@@ -24,6 +24,9 @@ export function buildHostEnv(models: EndpointModel[], secrets: { githubToken?: s
   for (const m of models) {
     const t = derivedToken(m, env);
     if (t) lines.push(`HOST_TOKEN_${m.toUpperCase()}=${t}`);
+    // Sham Pro's newer head / motion rows are ciphertext release assets; the key is derived here so CRON_SECRET itself never reaches the host (hosting/hf-space/assetcrypt.py derive_key)
+    const secret = (env.CRON_SECRET || "").trim();
+    if (m === "shampro" && secret) lines.push(`RELEASE_KEY_SHAMPRO=${createHmac("sha256", secret).update("asset-key:shampro").digest("hex")}`);
   }
   if (secrets.githubToken) lines.push(`GITHUB_TOKEN=${secrets.githubToken}`);
   if (secrets.kaggleToken) lines.push(`KAGGLE_API_TOKEN=${secrets.kaggleToken}`);
