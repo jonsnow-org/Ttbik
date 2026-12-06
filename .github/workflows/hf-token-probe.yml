@@ -1,0 +1,36 @@
+name: hf-token-probe
+# One-off diagnosis (manual): do public Hugging Face datasets load with the HF_TOKEN secret, and without it? The training workflows pass HF_TOKEN; the Hub account is disabled.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: probe
+        env:
+          SECRET_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python -m pip install -q huggingface_hub datasets
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi()
+          tok = os.environ.get("SECRET_TOKEN") or None
+          print("secret present:", bool(tok), "len", len(tok or ""))
+          for label, t in (("with secret", tok), ("without token", False)):
+              try:
+                  info = api.dataset_info("arbml/CIDAR", token=t)
+                  print(label, "-> OK", info.id)
+              except Exception as e:
+                  print(label, "-> FAIL", type(e).__name__, str(e)[:160].replace(tok or "@@", "<token>"))
+          try:
+              print("whoami:", api.whoami(token=tok)["name"])
+          except Exception as e:
+              print("whoami -> FAIL", type(e).__name__, str(e)[:120].replace(tok or "@@", "<token>"))
+          PY
