@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05 18:16 UTC",
+  "generated_at": "2026-12-06 00:25 UTC",
   "privacy": "public — aliases only; real names are in the owner's Telegram report",
   "kernels": [
     {
@@ -14,8 +14,8 @@
     {
       "alias": "المرحلة الأولى 5",
       "track": "text_stage1",
-      "status": "running",
-      "role": "primary",
+      "status": "error",
+      "role": "duplicate",
       "last_run": "2026-12-05",
       "gpu": true,
       "failure": ""
@@ -33,7 +33,7 @@
       "alias": "المرحلة الأولى 3",
       "track": "text_stage1",
       "status": "complete",
-      "role": "duplicate",
+      "role": "primary",
       "last_run": "2026-11-30",
       "gpu": false,
       "failure": ""
@@ -62,7 +62,7 @@
       "status": "running",
       "role": "primary",
       "last_run": "2026-12-05",
-      "gpu": false,
+      "gpu": true,
       "failure": ""
     },
     {
@@ -99,7 +99,7 @@
     {
       "alias": "نتائج المدرّب الحي 1",
       "track": "live_trainer",
-      "size_mb": 792.2,
+      "size_mb": 792.1,
       "last_updated": "2026-12-05",
       "progress": {},
       "has_key_files": true
@@ -115,7 +115,7 @@
     {
       "alias": "نتائج مسار ترميز الصورة 2",
       "track": "image_tokenizer",
-      "size_mb": 3844.4,
+      "size_mb": 3844.5,
       "last_updated": "2026-12-05",
       "progress": {},
       "has_key_files": true
@@ -131,7 +131,7 @@
     {
       "alias": "نتائج المسار A 1",
       "track": "cpu_training_track",
-      "size_mb": 4237.4,
+      "size_mb": 4235.2,
       "last_updated": "2026-12-05",
       "progress": {},
       "has_key_files": true
@@ -139,7 +139,7 @@
     {
       "alias": "نتائج المرحلة الثالثة 1",
       "track": "chat_stage",
-      "size_mb": 578.6,
+      "size_mb": 578.5,
       "last_updated": "2026-12-05",
       "progress": {},
       "has_key_files": true
@@ -164,7 +164,7 @@
       "alias": "نتائج المرحلة الثانية 1",
       "track": "stage2_multimodal",
       "size_mb": 582.1,
-      "last_updated": "2026-12-03",
+      "last_updated": "2026-12-05",
       "progress": {},
       "has_key_files": true
     },
@@ -227,7 +227,7 @@
       "text_stage1": {
         "name": "المرحلة الأولى — تدريب النص الأساسي (GPU)",
         "ready": true,
-        "kernel_status": "running",
+        "kernel_status": "complete",
         "progress": {},
         "dataset": "نتائج المرحلة الأولى 1"
       },
