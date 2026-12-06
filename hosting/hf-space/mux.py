@@ -9,7 +9,8 @@ from fastapi.responses import StreamingResponse, JSONResponse
 import uvicorn
 
 ROUTES = {"media": 7872, "computer": 7880}
-DEFAULT = 7861
+import os as _os
+DEFAULT = int(_os.environ.get("MUX_DEFAULT_PORT", "7861"))        # the runner-hosted computer hub sits behind this proxy on 7880
 app = FastAPI()
 client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
 HOP = {"host", "content-length", "connection", "keep-alive", "transfer-encoding", "upgrade", "accept-encoding"}
@@ -67,6 +68,11 @@ async def mux_state():
 async def proxy(path: str, request: Request):
     first, _, rest = path.partition("/")
     port, tail = (ROUTES[first], rest) if first in ROUTES else (DEFAULT, path)
+    if first not in ROUTES and _os.environ.get("MUX_GUARD_DEFAULT_TOKEN"):      # runner mode: the whole server is the computer hub, so every path needs the bearer
+        import hmac
+        sch, _, sup = request.headers.get("authorization", "").partition(" ")
+        if sch.lower() != "bearer" or not hmac.compare_digest(sup.strip(), _os.environ["MUX_GUARD_DEFAULT_TOKEN"]):
+            return JSONResponse({"detail": {"error": "Not authenticated"}}, status_code=401)
     if first == "computer":      # the computer hub has no auth of its own and can run a shell: only the derived bearer opens it
         import hmac, os
         exp = os.environ.get("HOST_TOKEN_COMPUTER", "").strip()

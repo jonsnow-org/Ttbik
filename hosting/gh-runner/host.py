@@ -204,7 +204,7 @@ def stage_nova_runtime() -> None:
     (app / "vision.on").write_text("on")
 
 
-def launch_media() -> None:
+def launch_media(port: str = "7872", token: str = "") -> None:
     """Nova's own media server (image: SDXS-512, speech: Piper Arabic, video: AnimateDiff-Lightning) on port 7872, weights from their public upstream repos."""
     for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):   # the Space carries an expired public-variable token; every upstream here is public, and an expired token turns downloads into 401
         os.environ.pop(k, None)
@@ -230,26 +230,26 @@ def launch_media() -> None:
     except Exception as e:  # noqa: BLE001
         log(f"video weights not staged ({type(e).__name__}): image and speech still serve")
     env = dict(os.environ)
-    mt = os.environ.get("HOST_TOKEN_MEDIA", "").strip()
-    env.update(NOVA_MEDIA_MODEL_DIR=str(assets), NOVA_VIDEO_MODEL_DIR=str(vid), NOVA_MEDIA_LOCAL_ONLY="1", NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH="1", NOVA_MEDIA_API_TOKEN=mt, PORT="7872", PYTHONUNBUFFERED="1")
+    mt = token or os.environ.get("HOST_TOKEN_MEDIA", "").strip()
+    env.update(NOVA_MEDIA_MODEL_DIR=str(assets), NOVA_VIDEO_MODEL_DIR=str(vid), NOVA_MEDIA_LOCAL_ONLY="1", NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH="1", NOVA_MEDIA_API_TOKEN=mt, PORT=port, PYTHONUNBUFFERED="1")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA"):
         env.pop(k, None)
     subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/app.py")], env=env, stdout=open(WORK.parent / "media.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
-    log("media server started on 7872")
+    log(f"media server started on {port}")
 
 
-def launch_computer() -> None:
+def launch_computer(port: str = "7880") -> None:
     """Nova's computer hub (shell box, browser, desktop) on 7880; the mux guards it with HOST_TOKEN_COMPUTER."""
     root = WORK.parent / "computer"
     root.mkdir(parents=True, exist_ok=True)
-    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt")
+    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt httpx fastapi uvicorn")
     sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true")
     env = dict(os.environ)
-    env.update(PORT="7880", BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
+    env.update(PORT=port, BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA", "HOST_TOKEN_COMPUTER", "ASSET_KEY"):
         env.pop(k, None)
     subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/computer_studio_app.py")], env=env, stdout=open(WORK.parent / "computer.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
-    log("computer hub started on 7880")
+    log(f"computer hub started on {port}")
 
 
 def launch_nova(token: str) -> subprocess.Popen:
@@ -401,8 +401,8 @@ def dispatch_successor() -> None:
 
 # ---------------------------------------------------------------- main
 def main() -> int:
-    if MODEL not in ("sham1", "shampro", "nova"):
-        raise SystemExit("usage: host.py sham1|shampro|nova")
+    if MODEL not in ("sham1", "shampro", "nova", "media", "computer"):
+        raise SystemExit("usage: host.py sham1|shampro|nova|media|computer")
     WORK.mkdir(parents=True, exist_ok=True)
     if SPACE_MODE:
         subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
@@ -412,7 +412,14 @@ def main() -> int:
     if not SPACE_MODE:
         publish("", "booting", force=True, tail="starting")
     try:
-        app = launch_nova(token) if MODEL == "nova" else launch_sham(MODEL, token)
+        if MODEL == "media":
+            launch_media(str(PORT), token)
+            app = None
+        elif MODEL == "computer":      # the hub has no auth of its own: the guard proxy owns the public port and checks the derived bearer
+            launch_computer("7880")
+            app = subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], env={**os.environ, "MUX_DEFAULT_PORT": "7880", "MUX_GUARD_DEFAULT_TOKEN": token}, stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
+        else:
+            app = launch_nova(token) if MODEL == "nova" else launch_sham(MODEL, token)
     except BaseException as e:  # noqa: BLE001
         publish("", "launch-failed", force=True, tail=f"{type(e).__name__}: {str(e)[-1500:]}")
         raise
@@ -448,6 +455,8 @@ def main() -> int:
     while time.time() - START < LIFETIME:
         st = local_status(token)
         phase = str(st.get("phase", "?"))
+        if MODEL == "computer" and st and phase == "?":
+            phase = "ready"        # the hub reports its own status shape, no phase field
         if phase == "ready":
             ready_since = ready_since or time.time()
             publish(url, "ready", force=not published, tail=json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step")}, "log": _log_hits()}, ensure_ascii=False))
