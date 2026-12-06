@@ -43,7 +43,7 @@ jobs:
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ""   # the stored HF_TOKEN secret is rejected by Hugging Face (probe 2026-12-06): anonymous reads work
           SHAM_SHARDS_PUBLISH: "1"
           SHAM_SHARD_SECONDS: "5400"
           SHAM_STREAM_RSS_GB: "6"
