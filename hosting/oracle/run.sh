@@ -47,7 +47,7 @@ ensure() {
 case "${1:-status}" in
   install)
     setup && echo "env ready"
-    # the setup code comes from the owner's panel (/admin-tools/model-host): single use, 20 minutes. The site answers with this host's environment file.
+    # the setup code is single use (20 minutes), created by the assistant in the database. The site answers with this host's environment file.
     if [ -n "${HOST_CODE:-}" ] && [ -n "${HOST_SITE:-}" ]; then
       ( umask 077; curl -fsS -m 30 -X POST -H 'content-type: application/json' -d "{\"code\":\"$HOST_CODE\"}" "$HOST_SITE/api/model-host/bootstrap" -o "$B/.env.tmp" ) 2>/dev/null \
         && grep -q '^HOST_TOKEN_' "$B/.env.tmp" && mv "$B/.env.tmp" "$B/.env" && echo "setup code accepted ($(grep -c = "$B/.env") values)" \

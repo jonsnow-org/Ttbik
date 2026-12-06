@@ -1,5 +1,5 @@
-// One-time setup code for the Oracle model host (hosting/oracle/run.sh). The owner presses a button in the admin panel, gets a command with a code that works ONCE
-// within 20 minutes, pastes it into Oracle's "Run command"; the machine redeems the code here and receives only what it needs: the per-model bearer token (derived
+// One-time setup code for a model host (Oracle: hosting/oracle/run.sh; Nova's computer hub on a Sprite: hosting/sprite/run.sh). A code works ONCE within 20 minutes and is
+// created by the assistant straight in the database (no panel, nothing for the owner to click); the host redeems it here and receives only what it needs: the per-model bearer token (derived
 // from CRON_SECRET, which never leaves the server), and the secrets the owner already stored with /secret (AI_HOST_GITHUB_TOKEN, AI_KAGGLE_API_TOKEN). Nothing to remember.
 import { createHash, createHmac, randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
@@ -19,6 +19,10 @@ export function parseModels(v: unknown): EndpointModel[] {
 }
 
 /** The environment file the host needs (pure: no database). Values come from the caller; empty ones are left out. */
+/** Secrets a model host may receive. The computer hub runs commands written by a model, so it gets its bearer and NOTHING else (no GitHub token, no Kaggle token). */
+const NEEDS_GITHUB: EndpointModel[] = ["sham1", "shampro", "nova", "media"];      // they publish their tunnel address to the registry branch
+const NEEDS_KAGGLE: EndpointModel[] = ["sham1", "shampro"];                         // they download their weights from Kaggle
+
 export function buildHostEnv(models: EndpointModel[], secrets: { githubToken?: string; kaggleToken?: string }, env: Record<string, string | undefined> = process.env): string {
   const lines: string[] = [];
   for (const m of models) {
@@ -28,8 +32,8 @@ export function buildHostEnv(models: EndpointModel[], secrets: { githubToken?: s
     const secret = (env.CRON_SECRET || "").trim();
     if (m === "shampro" && secret) lines.push(`RELEASE_KEY_SHAMPRO=${createHmac("sha256", secret).update("asset-key:shampro").digest("hex")}`);
   }
-  if (secrets.githubToken) lines.push(`GITHUB_TOKEN=${secrets.githubToken}`);
-  if (secrets.kaggleToken) lines.push(`KAGGLE_API_TOKEN=${secrets.kaggleToken}`);
+  if (secrets.githubToken && models.some((m) => NEEDS_GITHUB.includes(m))) lines.push(`GITHUB_TOKEN=${secrets.githubToken}`);
+  if (secrets.kaggleToken && models.some((m) => NEEDS_KAGGLE.includes(m))) lines.push(`KAGGLE_API_TOKEN=${secrets.kaggleToken}`);
   return lines.join("\n") + "\n";
 }
 
@@ -37,14 +41,6 @@ let ready: Promise<void> | null = null;
 function ensureTable(): Promise<void> {
   ready ??= prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS model_host_codes (hash TEXT PRIMARY KEY, models TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ)`).then(() => undefined);
   return ready;
-}
-
-export async function issueCode(models: EndpointModel[]): Promise<{ code: string; expiresMin: number }> {
-  await ensureTable();
-  await prisma.$executeRawUnsafe(`DELETE FROM model_host_codes WHERE expires_at < now() - interval '1 day'`);
-  const code = newCode();
-  await prisma.$executeRawUnsafe(`INSERT INTO model_host_codes (hash, models, expires_at) VALUES ($1,$2, now() + ($3 || ' minutes')::interval)`, hashCode(code), models.join(","), String(TTL_MIN));
-  return { code, expiresMin: TTL_MIN };
 }
 
 /** Single use: the UPDATE succeeds for exactly one caller. Returns the env file text, or null for an unknown / used / expired code. */
