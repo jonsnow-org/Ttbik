@@ -28,9 +28,22 @@ jobs:
               r = json.load(open(f"/tmp/ep/{m}.json"))
               print("LOG", m, r["phase"], r["url"][:60], int(time.time()) - r["t"], "s old")
           s1 = json.load(open("/tmp/ep/sham1.json")); sp = json.load(open("/tmp/ep/shampro.json"))
-          print("LOG sham1 bank_search", call(s1["url"], tok("sham1"), "bank_search", ["capital of France", 3]))
-          print("LOG shampro status", call(sp["url"], tok("shampro"), "status", [])[:500])
+          def post_raw(url, tk, api, data):
+              h = {"Authorization": "Bearer " + tk, "Content-Type": "application/json"}
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(f"{url}/gradio_api/call/{api}", data=json.dumps({"data": data}).encode(), headers=h, method="POST"), timeout=60)
+                  return r.status, r.read()[:300].decode("utf-8", "replace")
+              except Exception as e:
+                  return getattr(e, "code", type(e).__name__), (e.read()[:600].decode("utf-8", "replace") if hasattr(e, "read") else "")
+          print("LOG sham1 bank_search raw", post_raw(s1["url"], tok("sham1"), "bank_search", ["capital of France", 3]))
+          st = call(sp["url"], tok("shampro"), "status", [], 120)
+          import re
+          for k in ("identity_lora", "identity_lora_why", "tldm_loaded", "motion_rows", "motion_tokenizer", "bank"):
+              m = re.search(r'\\"%s\\": ([^,}]{0,160})' % k, st)
+              print("LOG shampro", k, m.group(1) if m else "-")
           md = json.load(open("/tmp/ep/media.json")); cp = json.load(open("/tmp/ep/computer.json"))
-          print("LOG media status", call(md["url"], tok("media"), "status", [])[:500])
-          print("LOG computer status", call(cp["url"], tok("computer"), "status", [])[:500])
+          for name, rec in (("media", md), ("computer", cp)):
+              print("LOG", name, "raw", post_raw(rec["url"], tok(name), "status", []))
+              print("LOG", name, "info", post_raw(rec["url"], tok(name), "nope", []))
           PY
+# 2
