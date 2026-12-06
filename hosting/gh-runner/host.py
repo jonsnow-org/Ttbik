@@ -461,6 +461,7 @@ def main() -> int:
     ready_since = None
     successor = False
     published = False
+    last_beat = 0.0
     while time.time() - START < LIFETIME:
         st = local_status(token)
         phase = str(st.get("phase", "?"))
@@ -486,6 +487,11 @@ def main() -> int:
             log("app exited"); break
         if not successor and time.time() - START > SUCCESSOR_AT:
             dispatch_successor(); successor = True
+        if MODEL == "sham1" and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs
+            last_beat = time.time()
+            for wf in ("sham-restarter.yml", "space-keeper.yml"):
+                sh(f"gh workflow run {wf} -R {REPO}", check=False)
+            log("woke sham-restarter and space-keeper")
         time.sleep(60)
     log("lifetime over; stopping")
     if not successor:
