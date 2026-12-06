@@ -9,48 +9,23 @@ jobs:
   v:
     runs-on: ubuntu-latest
     steps:
+      - run: pip install -q huggingface_hub
       - env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          git clone -q --depth 1 --branch model-endpoints https://github.com/${{ github.repository }}.git /tmp/ep
           python3 - <<'PY'
-          import hmac, hashlib, os, json, urllib.request, time
-          def tok(m): return hmac.new(os.environ["CRON_SECRET"].strip().encode(), f"model-token:{m}".encode(), hashlib.sha256).hexdigest()
-          def call(url, tk, api, data, wait=240):
-              h = {"Authorization": "Bearer " + tk, "Content-Type": "application/json"}
-              try:
-                  ev = json.loads(urllib.request.urlopen(urllib.request.Request(f"{url}/gradio_api/call/{api}", data=json.dumps({"data": data}).encode(), headers=h, method="POST"), timeout=60).read())["event_id"]
-                  out = urllib.request.urlopen(urllib.request.Request(f"{url}/gradio_api/call/{api}/{ev}", headers={"Authorization": "Bearer " + tk}), timeout=wait).read().decode("utf-8", "replace")
-                  return out[-700:].replace("\n", " ")
-              except Exception as e:
-                  return f"{type(e).__name__} {getattr(e, 'code', '')}"
-          for m in ("sham1", "shampro", "nova", "media", "computer"):
-              r = json.load(open(f"/tmp/ep/{m}.json"))
-              print("LOG", m, r["phase"], r["url"][:60], int(time.time()) - r["t"], "s old")
-          s1 = json.load(open("/tmp/ep/sham1.json")); sp = json.load(open("/tmp/ep/shampro.json"))
-          def post_raw(url, tk, api, data):
-              h = {"Authorization": "Bearer " + tk, "Content-Type": "application/json"}
-              try:
-                  r = urllib.request.urlopen(urllib.request.Request(f"{url}/gradio_api/call/{api}", data=json.dumps({"data": data}).encode(), headers=h, method="POST"), timeout=60)
-                  return r.status, r.read()[:300].decode("utf-8", "replace")
-              except Exception as e:
-                  return getattr(e, "code", type(e).__name__), (e.read()[:600].decode("utf-8", "replace") if hasattr(e, "read") else "")
-          print("LOG sham1 bank_search raw", post_raw(s1["url"], tok("sham1"), "v2/bank_search", ["capital of France", 3]))
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          for rid in ("Novasy/nova-image-space", "Novasy/nova-video-space"):
+              rt = api.get_space_runtime(rid)
+              print("LOG", rid, rt.stage, rt.hardware, "req", rt.requested_hardware, "sleep", getattr(rt, "sleep_time", None), "raw", str(getattr(rt, "raw", ""))[:700])
           try:
-              ev = json.loads(urllib.request.urlopen(urllib.request.Request(s1["url"] + "/gradio_api/call/v2/bank_search", data=json.dumps({"data": ["capital of France", 3]}).encode(), headers={"Authorization": "Bearer " + tok("sham1"), "Content-Type": "application/json"}, method="POST"), timeout=60).read())["event_id"]
-              out = urllib.request.urlopen(urllib.request.Request(s1["url"] + "/gradio_api/call/bank_search/" + ev, headers={"Authorization": "Bearer " + tok("sham1")}), timeout=120).read().decode("utf-8", "replace")
-              print("LOG bank result", out[:500].replace("\n", " "))
+              print("LOG whoami", api.whoami().get("name"), api.whoami().get("isPro"))
           except Exception as e:
-              print("LOG bank result error", type(e).__name__, getattr(e, "code", ""))
-          st = call(sp["url"], tok("shampro"), "status", [], 120)
-          import re
-          for k in ("identity_lora", "identity_lora_why", "tldm_loaded", "motion_rows", "motion_tokenizer", "bank"):
-              m = re.search(r'\\"%s\\": ([^,}]{0,160})' % k, st)
-              print("LOG shampro", k, m.group(1) if m else "-")
-          md = json.load(open("/tmp/ep/media.json")); cp = json.load(open("/tmp/ep/computer.json"))
-          for name, rec in (("media", md), ("computer", cp)):
-              print("LOG", name, "raw", post_raw(rec["url"], tok(name), "status", []))
-              print("LOG", name, "info", post_raw(rec["url"], tok(name), "nope", []))
+              print("LOG whoami", type(e).__name__)
+          try:
+              print("LOG restart", api.restart_space("Novasy/nova-image-space").stage)
+          except Exception as e:
+              print("LOG restart", type(e).__name__, str(e)[:300])
           PY
-# 2
-# 3\n
