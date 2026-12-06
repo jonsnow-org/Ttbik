@@ -239,17 +239,17 @@ def launch_media() -> None:
 
 
 def launch_computer() -> None:
-    """Nova's computer hub (shell box, browser, desktop) on 7873; the mux guards it with HOST_TOKEN_COMPUTER."""
+    """Nova's computer hub (shell box, browser, desktop) on 7880; the mux guards it with HOST_TOKEN_COMPUTER."""
     root = WORK.parent / "computer"
     root.mkdir(parents=True, exist_ok=True)
     sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt")
     sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true")
     env = dict(os.environ)
-    env.update(PORT="7873", BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
+    env.update(PORT="7880", BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA", "HOST_TOKEN_COMPUTER", "ASSET_KEY"):
         env.pop(k, None)
     subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/computer_studio_app.py")], env=env, stdout=open(WORK.parent / "computer.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
-    log("computer hub started on 7873")
+    log("computer hub started on 7880")
 
 
 def launch_nova(token: str) -> subprocess.Popen:
