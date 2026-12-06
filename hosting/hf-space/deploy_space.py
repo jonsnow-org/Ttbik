@@ -14,6 +14,8 @@ api.add_space_variable(rid, "HOST_REF", os.environ.get("HOST_REF", "claude/free-
 api.add_space_secret(rid, "HOST_TOKEN", token)
 if model == "nova":      # Nova's Space also hosts Nova's media server under /media: its own derived token
     api.add_space_secret(rid, "HOST_TOKEN_MEDIA", hmac.new(os.environ["CRON_SECRET"].strip().encode(), b"model-token:media", hashlib.sha256).hexdigest())
+if model == "nova":      # the computer hub under /computer: its own derived token
+    api.add_space_secret(rid, "HOST_TOKEN_COMPUTER", hmac.new(os.environ["CRON_SECRET"].strip().encode(), b"model-token:computer", hashlib.sha256).hexdigest())
 if model == "shampro":     # the weights are ciphertext in a public repo: this private Space secret is the only way to open them
     api.add_space_secret(rid, "ASSET_KEY", hmac.new(os.environ["CRON_SECRET"].strip().encode(), b"asset-key:shampro", hashlib.sha256).hexdigest())
 api.restart_space(rid)      # the launcher clones the repo at container start: a restart is what makes a new host.py take effect (unchanged secrets do not restart the Space)

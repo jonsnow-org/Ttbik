@@ -67,6 +67,12 @@ async def mux_state():
 async def proxy(path: str, request: Request):
     first, _, rest = path.partition("/")
     port, tail = (ROUTES[first], rest) if first in ROUTES else (DEFAULT, path)
+    if first == "computer":      # the computer hub has no auth of its own and can run a shell: only the derived bearer opens it
+        import hmac, os
+        exp = os.environ.get("HOST_TOKEN_COMPUTER", "").strip()
+        sch, _, sup = request.headers.get("authorization", "").partition(" ")
+        if not exp or sch.lower() != "bearer" or not hmac.compare_digest(sup.strip(), exp):
+            return JSONResponse({"detail": {"error": "Not authenticated"}}, status_code=401)
     url = f"http://127.0.0.1:{port}/{tail}"
     headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP}
     body = await request.body()

@@ -146,7 +146,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         stage_sham_pro(assets, env)
         have_head = (assets / "sham2_heads.pt").exists()
         extra = dict(SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
-                     SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0")
+                     SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0", **({"SHAM_TLDM_CKPT": str(assets / "sham2_heads.pt")} if have_head else {}))
     # manifest over the assets actually present (the app's bridge check)
     files = {}
     for name in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
@@ -159,13 +159,29 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             files[name] = {"bytes": p.stat().st_size, "sha256": h.hexdigest()}
     agg = hashlib.sha256("|".join(f"{k}:{files[k]['sha256']}" for k in sorted(files)).encode()).hexdigest()
     (assets / "bridge_manifest.json").write_text(json.dumps({"sha": agg, "files": files, "mode": "core"}))
-    env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK="0",
+    stage_bank(extra)
+    env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK=extra.get("SHAM_BANK", "0"),
                SHAM_LIGHTNING_REQUIRE_AUTH="1", SHAM_API_TOKEN=token, PORT=str(PORT),
                PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "ASSET_KEY"):
         env.pop(k, None)
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
+
+
+def stage_bank(env: dict) -> None:
+    """The knowledge bank (built daily by .github/workflows/sham-bank.yml) from the repository release `sham-bank`; absent = the model answers without bank_search."""
+    d = WORK / "bank"
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        tgz = d / "bank.tar.gz"
+        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-bank/bank.tar.gz", str(tgz))
+        sh(f"tar -xzf {tgz} -C {d} && rm -f {tgz}")
+        if (d / "bank_manifest.json").exists():
+            env.update(SHAM_BANK_LOCAL_DIR=str(d), SHAM_BANK="1")
+            log("knowledge bank staged")
+    except Exception as e:  # noqa: BLE001
+        log(f"no knowledge bank yet ({type(e).__name__})")
 
 
 def stage_nova_runtime() -> None:
@@ -220,6 +236,20 @@ def launch_media() -> None:
         env.pop(k, None)
     subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/app.py")], env=env, stdout=open(WORK.parent / "media.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
     log("media server started on 7872")
+
+
+def launch_computer() -> None:
+    """Nova's computer hub (shell box, browser, desktop) on 7873; the mux guards it with HOST_TOKEN_COMPUTER."""
+    root = WORK.parent / "computer"
+    root.mkdir(parents=True, exist_ok=True)
+    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt")
+    sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true")
+    env = dict(os.environ)
+    env.update(PORT="7873", BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
+    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA", "HOST_TOKEN_COMPUTER", "ASSET_KEY"):
+        env.pop(k, None)
+    subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/computer_studio_app.py")], env=env, stdout=open(WORK.parent / "computer.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
+    log("computer hub started on 7873")
 
 
 def launch_nova(token: str) -> subprocess.Popen:
@@ -394,6 +424,15 @@ def main() -> int:
                 log(f"media failed to start: {type(e).__name__}: {str(e)[:200]}")
                 try:
                     (WORK.parent / "media.err").write_text(f"{type(e).__name__}: {str(e)[-1500:]}")
+                except OSError:
+                    pass
+        if MODEL == "nova" and os.environ.get("HOST_TOKEN_COMPUTER"):
+            try:
+                launch_computer()
+            except Exception as e:  # noqa: BLE001
+                log(f"computer failed to start: {type(e).__name__}: {str(e)[:200]}")
+                try:
+                    (WORK.parent / "computer.err").write_text(f"{type(e).__name__}: {str(e)[-1500:]}")
                 except OSError:
                     pass
         log("space mode: serving on the Space's own port; the keeper workflow publishes the heartbeat")

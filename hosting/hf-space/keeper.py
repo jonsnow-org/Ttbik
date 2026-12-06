@@ -3,7 +3,7 @@ Run every ~15 min by .github/workflows/space-keeper.yml. Needs HF_TOKEN, CRON_SE
 import hashlib, hmac, json, os, shutil, subprocess, sys, time, urllib.request
 from huggingface_hub import HfApi
 
-SPACES = {"nova": ("Novasy/nova-image-space", ""), "shampro": ("Novasy/nova-video-space", ""), "media": ("Novasy/nova-image-space", "/media")}          # model -> (Space, path prefix)
+SPACES = {"nova": ("Novasy/nova-image-space", ""), "shampro": ("Novasy/nova-video-space", ""), "media": ("Novasy/nova-image-space", "/media"), "computer": ("Novasy/nova-image-space", "/computer")}          # model -> (Space, path prefix)
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/Ttbik")
 api = HfApi(token=os.environ["HF_TOKEN"])
 
@@ -60,5 +60,5 @@ for model, (rid, prefix) in SPACES.items():
     st = status(url, token(model))
     phase = str(st.get("phase", "?"))
     print("KEEPER", model, "phase", phase)
-    ready = phase == "ready"
+    ready = phase == "ready" or (model == "computer" and bool(st) and not phase.startswith("unreachable"))   # the hub reports its own status shape, no phase field
     publish(model, url, "ready" if ready else f"space-{phase}"[:40], json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "motion_rows")}}, ensure_ascii=False))
