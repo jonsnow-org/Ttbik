@@ -1,7 +1,7 @@
 // One place that says which hosts may serve the owner's models (Nova, Sham Pro, Sham 1).
 // Providers change (ModelScope accounts were blocked, Lightning is a manual host): a host is
 // accepted by suffix, and extra suffixes are added with MODEL_HOST_SUFFIXES (comma list) without a code change.
-const BUILTIN = [".lightning.ai", ".litng.ai", ".hf.space", ".trycloudflare.com", ".lhr.life"];
+const BUILTIN = [".lightning.ai", ".litng.ai", ".hf.space", ".trycloudflare.com", ".lhr.life", ".sprites.app"];
 
 export function hostnameOf(base: string): string {
   try { return new URL(base).hostname.toLowerCase(); } catch { return ""; }

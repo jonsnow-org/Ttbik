@@ -35,3 +35,12 @@ describe("model host bootstrap", () => {
     expect(hashCode(a)).not.toContain(a);
   });
 });
+
+import { modelHostAllowed } from "@/lib/modelHosts";
+describe("model hosts", () => {
+  it("accepts Sprites addresses (Nova's computer hub) and still rejects look-alikes", () => {
+    expect(modelHostAllowed("https://nova-computer-test-b7knh.sprites.app")).toBe(true);
+    expect(modelHostAllowed("https://sprites.app.evil.com")).toBe(false);
+    expect(modelHostAllowed("https://evilsprites.app")).toBe(false);
+  });
+});
