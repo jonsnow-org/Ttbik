@@ -448,7 +448,8 @@ def main() -> int:
     if SPACE_MODE:
         subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
     token = derived_token(MODEL)
-    print(f"::add-mask::{token}")
+    if not ORACLE:
+        print(f"::add-mask::{token}")      # GitHub log masking only: on the Oracle host this line would print the token into the Run-command output
     log("preparing and launching")
     if not SPACE_MODE:
         publish("", "booting", force=True, tail="starting")
