@@ -35,7 +35,13 @@ jobs:
                   return r.status, r.read()[:300].decode("utf-8", "replace")
               except Exception as e:
                   return getattr(e, "code", type(e).__name__), (e.read()[:600].decode("utf-8", "replace") if hasattr(e, "read") else "")
-          print("LOG sham1 bank_search raw", post_raw(s1["url"], tok("sham1"), "bank_search", ["capital of France", 3]))
+          print("LOG sham1 bank_search raw", post_raw(s1["url"], tok("sham1"), "v2/bank_search", ["capital of France", 3]))
+          try:
+              ev = json.loads(urllib.request.urlopen(urllib.request.Request(s1["url"] + "/gradio_api/call/v2/bank_search", data=json.dumps({"data": ["capital of France", 3]}).encode(), headers={"Authorization": "Bearer " + tok("sham1"), "Content-Type": "application/json"}, method="POST"), timeout=60).read())["event_id"]
+              out = urllib.request.urlopen(urllib.request.Request(s1["url"] + "/gradio_api/call/bank_search/" + ev, headers={"Authorization": "Bearer " + tok("sham1")}), timeout=120).read().decode("utf-8", "replace")
+              print("LOG bank result", out[:500].replace("\n", " "))
+          except Exception as e:
+              print("LOG bank result error", type(e).__name__, getattr(e, "code", ""))
           st = call(sp["url"], tok("shampro"), "status", [], 120)
           import re
           for k in ("identity_lora", "identity_lora_why", "tldm_loaded", "motion_rows", "motion_tokenizer", "bank"):
@@ -47,3 +53,4 @@ jobs:
               print("LOG", name, "info", post_raw(rec["url"], tok(name), "nope", []))
           PY
 # 2
+# 3\n
