@@ -50,10 +50,11 @@ class EpisodeQueueTests(unittest.TestCase):
         margin = by_id[23]
         sentiment = by_id[24]
         json_workbench = by_id[25]
-        cv_generator = by_id[26]
+        percentage = by_id[26]
+        cv_generator = by_id[29]
         life_counter = by_id[27]
         image_optimizer = by_id[28]
-        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin, sentiment, json_workbench, cv_generator, life_counter, image_optimizer)))
+        self.assertTrue(all(is_ready(item) for item in (invoice, analytics, logo, margin, sentiment, json_workbench, life_counter, image_optimizer, cv_generator)))
         self.assertEqual(invoice["path"], "/free-tools/invoice-generator")
         self.assertEqual(len(invoice["input"].splitlines()), 11)
         self.assertEqual(analytics["path"], "/free-tools/behavior-analytics")
@@ -78,6 +79,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(json_workbench["action"], "تحقق ونسّق JSON")
         self.assertIn("داخل المتصفح", json_workbench["script"])
         self.assertFalse(json_workbench["home"])
+        self.assertEqual(percentage["path"], "/free-tools/percentage-calculator")
         self.assertEqual(cv_generator["path"], "/free-tools/cv-generator")
         self.assertEqual(len(cv_generator["input"].splitlines()), 15)
         self.assertEqual(cv_generator["action"], "نسخ النص")
@@ -102,7 +104,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(image_optimizer["brand"], "شام AI")
         self.assertEqual(image_optimizer["ctaTitle"], "اضغط صورتك")
         self.assertFalse(image_optimizer["home"])
-        ready_paths = [item["path"] for item in episodes if int(item["id"]) in {20, 21, 22, 23, 24, 25, 26, 27, 28}]
+        ready_paths = [item["path"] for item in episodes if int(item["id"]) in {20, 21, 22, 23, 24, 25, 27, 28, 29}]
         self.assertEqual(len(ready_paths), len(set(ready_paths)), "daily ready episodes must not repeat a tool page")
 
         repo_root = Path(__file__).resolve().parents[3]
@@ -164,14 +166,13 @@ class EpisodeQueueTests(unittest.TestCase):
         upload_fixture = (repo_root / "public/og/cover.jpg")
         self.assertTrue(upload_fixture.is_file(), "the recorder's public image fixture must exist")
 
-        done = set(range(1, 25))
-        ready_after_24 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
-        self.assertEqual([int(item["id"]) for item in ready_after_24], [25, 26, 27, 28])
-        self.assertEqual(select_episode(episodes, done)["id"], 25)
-        self.assertEqual(select_episode(episodes, done | {25})["id"], 26)
-        self.assertEqual(select_episode(episodes, done | {25, 26})["id"], 27)
-        self.assertEqual(select_episode(episodes, done | {25, 26, 27})["id"], 28)
-        self.assertIn("QUEUE_EXHAUSTED", no_episode_reason(episodes, done | {25, 26, 27, 28}))
+        done = set(range(1, 27))
+        ready_after_26 = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
+        self.assertEqual([int(item["id"]) for item in ready_after_26], [27, 28, 29])
+        self.assertEqual(select_episode(episodes, done)["id"], 27)
+        self.assertEqual(select_episode(episodes, done | {27})["id"], 28)
+        self.assertEqual(select_episode(episodes, done | {27, 28})["id"], 29)
+        self.assertIn("QUEUE_EXHAUSTED", no_episode_reason(episodes, done | {27, 28, 29}))
 
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
