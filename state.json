@@ -19,8 +19,8 @@
    "kind": "line"
   },
   "stage": "confirm",
-  "tag": "auto-12052049-sham-chat-checkpoint-confirm",
-  "retried": false,
+  "tag": "auto-12052049-sham-chat-checkpoint-confirmr",
+  "retried": true,
   "scanned": 70,
   "selected": [
    {
