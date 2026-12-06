@@ -1302,6 +1302,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "sham_pro_motion_rows_hf": {
+      "file": ".github/workflows/sham-pro-motion-rows-hf.yml",
+      "title": "صفوف حركة شام برو على مشغّل جيتهوب: الأوزان من المرآة الخاصة على Hugging Face، والنتيجة (بعد بوابة القياس) تعود إليها",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [
