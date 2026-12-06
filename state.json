@@ -18,9 +18,112 @@
    "id": "sham-chat-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12052049-sham-chat-checkpoint-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12052049-sham-chat-checkpoint-confirm",
+  "retried": false,
+  "scanned": 70,
+  "selected": [
+   {
+    "layer": 7,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00042,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00041,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00037,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00037,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00035,
+    "se": 7e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00029,
+    "se": 7e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 3,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00029,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00023,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 2,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00023,
+    "se": 4e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 5,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.0002,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 0,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00014,
+    "se": 4e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 3,
+    "family": "mlp",
+    "alpha": "0.05",
+    "diff": -0.0001,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "0,1,2,3,5,7,8,9",
+   "alphas": "0.02,0.05,0.1"
+  }
  },
  "history": [
   {
