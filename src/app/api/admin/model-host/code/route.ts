@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   if (!(await isOwnerServer())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const b = await req.json().catch(() => ({}));
-  const models = parseModels(b.models ?? "sham1");
+  const models = parseModels(b.models ?? "shampro");
   if (!models.length) return NextResponse.json({ error: "no valid model" }, { status: 400 });
   const site = String(b.site || "").trim().replace(/\/$/, "");
   if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(site)) return NextResponse.json({ error: "site must be an https address" }, { status: 400 });

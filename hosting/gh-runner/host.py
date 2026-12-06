@@ -116,11 +116,11 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
     missing = [n for n in need if not (assets / n).exists()]
     if missing:
         raise RuntimeError("Sham Pro body assets missing after Kaggle download: " + ", ".join(missing))
-    if os.environ.get("CRON_SECRET"):          # runner: the head/rows come from the ciphertext release (key derived from CRON_SECRET, like every other token)
+    if os.environ.get("CRON_SECRET") or os.environ.get("RELEASE_KEY_SHAMPRO"):   # head/rows come from the ciphertext release: key from CRON_SECRET (runner) or the ready-made derived key (Oracle host, CRON_SECRET stays on the server)
         sh("pip install -q cryptography", check=False)
         sys.path.insert(0, str(ROOT / "hosting/hf-space"))
         from assetcrypt import derive_key
-        release_overrides(assets, derive_key(os.environ["CRON_SECRET"], "shampro"))
+        release_overrides(assets, bytes.fromhex(os.environ["RELEASE_KEY_SHAMPRO"]) if os.environ.get("RELEASE_KEY_SHAMPRO") else derive_key(os.environ["CRON_SECRET"], "shampro"))
     # head (optional): private cn repo; the repo API is not the blacklisted inference gateway
     try:
         publish("", "booting", force=True, tail="fetching T-LDM head from ModelScope cn")
@@ -189,7 +189,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
                PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "ASSET_KEY"):
         env.pop(k, None)
-    for k in [k for k in env if k.startswith("HOST_TOKEN_")]:
+    for k in [k for k in env if k.startswith(("HOST_TOKEN_", "RELEASE_KEY_"))]:
         env.pop(k, None)
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
