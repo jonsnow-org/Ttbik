@@ -108,6 +108,14 @@ def _sample_from_logits(
     return torch.multinomial(probs, num_samples=1)
 
 
+def _to_model_device(model, ids: torch.Tensor) -> torch.Tensor:
+    try:
+        dev = model.token_embedding.weight.device
+    except AttributeError:
+        dev = next(model.parameters()).device
+    return ids if ids.device == dev else ids.to(dev)
+
+
 @torch.no_grad()
 def generate_tokens(
     model: ShamSmall,
@@ -141,6 +149,7 @@ def generate_tokens(
     allowed_fn (batch 1 only): callable(new_ids: list[int]) -> set[int] | None, called before every sampled step with the tokens generated so far;
     a set restricts that step to exactly those ids (a one-id set forces it). How a tool call is held to a valid shape (sham_toolcall.py)."""
     model.eval()
+    prompt_ids = _to_model_device(model, prompt_ids)      # a prompt built on the CPU must not meet cuda weights (sham-v2-media-train died on this)
     generated = prompt_ids
     for next_token in _generate_steps(
         model, prompt_ids, max_new_tokens, temperature, top_k, top_p, eos_id, forced_ids, allowed_ranges, stop_ids, repetition_penalty, allowed_fn
@@ -253,6 +262,7 @@ def generate_tokens_iter(
     so a server can stream a reply token by token. forced_ids is not offered here: a forced-id span (an image
     or audio codebook) is not text to stream. Use generate_tokens for spans; use this for a text answer."""
     model.eval()
+    prompt_ids = _to_model_device(model, prompt_ids)
     for next_token in _generate_steps(
         model, prompt_ids, max_new_tokens, temperature, top_k, top_p, eos_id, None, allowed_ranges, stop_ids, repetition_penalty, allowed_fn
     ):
