@@ -1035,6 +1035,14 @@
       "reads": [],
       "writes": []
     },
+    "deploy_sham_v2_overflow": {
+      "file": ".github/workflows/deploy-modelscope-sham-v2-overflow.yml",
+      "title": "نشر شام v2 على استوديو الفائض (مستودع nova-inference-server المعاد توظيفه، CPU فقط)",
+      "kind": "workflow",
+      "accelerator": "CPU (ModelScope 16 GB)",
+      "reads": [],
+      "writes": []
+    },
     "studio_logs": {
       "file": ".github/workflows/studio-logs.yml",
       "title": "قراءة حالة وسجل تشغيل أي استوديو للقراءة فقط (تشخيص)",
@@ -1222,6 +1230,20 @@
         "sham-v2-motion-rows"
       ]
     },
+    "sham_v2_mirror_ai": {
+      "file": ".github/workflows/sham-v2-mirror-ai.yml",
+      "title": "نسخ مستودعات شام برو الخاصة (النموذج + رأس T-LDM) من المنصة الصينية (التدريب) إلى الدولية (التشغيل): الملفات المتغيرة فقط، لا حذف",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [
+        "novaai2026/sham-v2",
+        "novaai2026/sham2-tldm-head"
+      ],
+      "writes": [
+        "Jonjithup/sham-v2",
+        "Jonjithup/sham2-tldm-head"
+      ]
+    },
     "nova_image_gen": {
       "file": "ai-system/colab/generate_image_model.ipynb",
       "title": "دفتر بناء مولّدي صورة/فيديو نوفا (diffusers) ورفعهما إلى Hugging Face وModelScope",
@@ -1252,6 +1274,17 @@
       "kind": "notebook (كولاب)",
       "accelerator": "GPU (Colab، كتابة على Drive)",
       "reads": [],
+      "writes": []
+    },
+    "deploy_sham_v2_ai": {
+      "file": ".github/workflows/deploy-modelscope-sham-v2-ai.yml",
+      "title": "نشر استوديو شام برو للتشغيل على المنصة الدولية (Jonjithup/sham-v2-server): ينشئه مرة واحدة إن لم يوجد (قرار المالك 2026-11-28)، يقرأ النسخ المرآة، ولا يلمس استوديو cn",
+      "kind": "workflow",
+      "accelerator": "CPU (ModelScope Studio 16 GB)",
+      "reads": [
+        "Jonjithup/sham-v2",
+        "Jonjithup/sham2-tldm-head"
+      ],
       "writes": []
     },
     "sham_pro_evolve_log_audit": {
