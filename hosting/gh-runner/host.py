@@ -486,7 +486,6 @@ def main() -> int:
     successor = False
     published = False
     last_beat = 0.0
-    pro_fails = 0
     while time.time() - START < LIFETIME:
         st = local_status(token)
         phase = str(st.get("phase", "?"))
@@ -514,17 +513,8 @@ def main() -> int:
             dispatch_successor(); successor = True
         if MODEL == "sham1" and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs
             last_beat = time.time()
-            for wf in ("sham-restarter.yml", "space-keeper.yml"):
-                sh(f"gh workflow run {wf} -R {REPO}", check=False)
-            log("woke sham-restarter and space-keeper")
-            pro_fails = 0 if pro_space_alive() else pro_fails + 1
-            if pro_fails >= 3:                          # the Space has been unreachable for ~45 min (paused / banned / asleep): Sham Pro moves to a runner by itself
-                pro_fails = 0
-                r = subprocess.run(["gh", "run", "list", "-R", REPO, "--workflow", "host-model.yml", "--json", "status,displayTitle", "-L", "40"], capture_output=True, text=True)
-                busy = [x for x in json.loads(r.stdout or "[]") if "shampro" in x.get("displayTitle", "") and x.get("status") in ("in_progress", "queued")]
-                if not busy:
-                    subprocess.run(["gh", "workflow", "run", "host-model.yml", "-R", REPO, "-f", "model=shampro"], check=False)
-                    log("Sham Pro Space unreachable: started Sham Pro on a runner")
+            sh(f"gh workflow run sham-restarter.yml -R {REPO}", check=False)
+            log("woke sham-restarter")
         time.sleep(60)
     log("lifetime over; stopping")
     if not successor:

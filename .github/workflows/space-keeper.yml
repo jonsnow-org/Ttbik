@@ -2,8 +2,7 @@ name: space-keeper
 # Keeps the Hugging Face Space model hosts awake (restarts a paused/erroring one) and publishes their heartbeat for the site.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "5,35 * * * *"
+  # schedule removed 2026-12-06: Hugging Face disabled the Spaces; models are hosted on runners (host-model.yml)
 permissions:
   contents: write
 concurrency:
