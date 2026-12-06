@@ -4,6 +4,7 @@
  *   Nova (coder):  image = its photoreal Studio (photoWeightMedia "coder"); speech + video = Nova's media Studio (NOVA_MEDIA_URL).
  */
 import { makePhotoMedia, photoWeightConfigured, photoWeightProfile } from "@/lib/photoWeightMedia";
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { novaMakeMedia, novaMediaConfigured, novaMediaUrl, type MediaReply } from "@/lib/novaMedia";
 import { nova2Urls } from "@/lib/openCoderStudio";
 
@@ -12,7 +13,7 @@ export type MediaKind = "image" | "audio" | "video";
 export function nova2MediaUrl(): string {
   const raw = (process.env.NOVA2_MEDIA_STUDIO_URL || "").trim();
   if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//i.test(raw)) return "";
-  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(raw).hostname)) return ""; } catch { return ""; }
+  if (!modelHostAllowed(raw)) return "";
   const base = raw.replace(/\/+$/, "");
   const forbidden = [
     novaMediaUrl(),

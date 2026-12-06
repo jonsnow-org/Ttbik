@@ -2,6 +2,7 @@
 // through its read-only `bank_search` call. One bank for Sham, Sham v2 and Nova: it is shared knowledge with sources, not a user's private memory (that is Palmyra Memory
 // and the per-user library in shamKnowledge.ts). Best effort: any problem (no token, Studio busy, bank not loaded yet) returns null and the caller carries on without it.
 import { shamEndpointFor, shamStudioTokenAsync, shamTokenFor, shamVariant } from "@/lib/shamStudio";
+import { modelHostAllowed } from "@/lib/modelHosts";
 
 export type BankHit = { text: string; source: string; score: number; approx?: boolean };
 
@@ -9,7 +10,7 @@ export type BankHit = { text: string; source: string; score: number; approx?: bo
 export function bankBase(): string {
   const configured = (process.env.SHAM_BANK_URL || "").trim().replace(/\/+$/, "");
   try {
-    if (configured && /^https:$/.test(new URL(configured).protocol) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(configured).hostname)) return configured;
+    if (configured && /^https:$/.test(new URL(configured).protocol) && modelHostAllowed(configured)) return configured;
   } catch { /* use Sham 1's dedicated Lightning service */ }
   return shamEndpointFor("v1");
 }

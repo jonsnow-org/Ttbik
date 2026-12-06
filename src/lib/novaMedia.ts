@@ -2,6 +2,7 @@
 //   POST {base}/gradio_api/call/v2/<api> {body: "<json>"} -> {event_id};  GET {base}/gradio_api/call/<api>/<event_id> -> `data: ["<json>"]`
 // Env: dedicated NOVA_MEDIA_STUDIO_URL + NOVA_MEDIA_LIGHTNING_TOKEN (or encrypted AI_NOVA_MEDIA_LIGHTNING_TOKEN). No ModelScope fallback.
 import { vetMedia } from "@/lib/mediaQuality";
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { getSecret, secretCached } from "@/lib/hostedSecrets";
 export type MediaReply = { type: string; b64?: string; text?: string; reason?: string };
 
@@ -10,7 +11,7 @@ export const DEFAULT_NOVA_MEDIA_URL = "";
 export function novaMediaUrl(): string {
   const v = (process.env.NOVA_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
   if (!v || /^(off|none|0)$/i.test(v)) return "";
-  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(v).hostname)) return ""; } catch { return ""; }
+  if (!modelHostAllowed(v)) return "";
   return v;
 }
 export const novaMediaEnabled = (): boolean => Boolean(novaMediaUrl());
@@ -165,7 +166,7 @@ export function novaMediaConfigured(base?: string, model?: string): boolean {
   const isNova2Endpoint = Boolean(nova2Endpoint && endpoint === nova2Endpoint);
   // Never let an endpoint configured for Nova 2 borrow credentials or be advertised as Nova's own route (or vice versa).
   if ((model === "nova2") !== isNova2Endpoint) return false;
-  return /^https:\/\//i.test(endpoint) && /\.lightning\.ai$|\.litng\.ai$/i.test(new URL(endpoint).hostname) && Boolean(novaMediaToken(endpoint));
+  return /^https:\/\//i.test(endpoint) && modelHostAllowed(endpoint) && Boolean(novaMediaToken(endpoint));
 }
 
 /** Starts one clip as the Studio's OWN background job (video_start) and returns its id, so the caller can poll it across short
