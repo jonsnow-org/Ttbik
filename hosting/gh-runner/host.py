@@ -53,6 +53,21 @@ def stage_sham_runtime() -> Path:
     return pkg
 
 
+def release_overrides(assets: Path, key: bytes) -> None:
+    """Newer Sham Pro head/rows published as ciphertext release assets (release `sham-pro-enc`) replace the copy that came with the weights."""
+    sys.path.insert(0, str(ROOT / "hosting/hf-space"))
+    from assetcrypt import decrypt_file
+    for name in ("sham2_minilm_head.pt", "sham2_heads.pt", "motion_rows.pt", "motion_rows_progress.json"):
+        try:
+            tmp = WORK / (name + ".enc")
+            urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-pro-enc/{name}.enc", str(tmp))
+            decrypt_file(str(tmp), str(assets / name), key, name)
+            tmp.unlink()
+            log(f"release override: {name}")
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def stage_sham_pro(assets: Path, env: dict) -> None:
     """Body + tokenizers from Kaggle (works from runners); T-LDM head from the private cn ModelScope repo (repo API still answers, optional)."""
     need = ("final_merged.pt", "sham_small_tokenizer.json")
@@ -68,15 +83,7 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
             if not (assets / name).exists():
                 decrypt_file(str(f), str(assets / name), key, name)
             f.unlink()
-        for name in ("sham2_minilm_head.pt", "sham2_heads.pt", "motion_rows.pt", "motion_rows_progress.json"):    # newer head/rows published as ciphertext release assets override the mirror's copy
-            try:
-                tmp = WORK / (name + ".enc")
-                urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-pro-enc/{name}.enc", str(tmp))
-                decrypt_file(str(tmp), str(assets / name), key, name)
-                tmp.unlink()
-                log(f"release override: {name}")
-            except Exception:  # noqa: BLE001
-                pass
+        release_overrides(assets, key)
         missing = [n for n in need if not (assets / n).exists()]
         if missing:
             raise RuntimeError("Sham Pro encrypted mirror is missing: " + ", ".join(missing))
@@ -106,6 +113,11 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
     missing = [n for n in need if not (assets / n).exists()]
     if missing:
         raise RuntimeError("Sham Pro body assets missing after Kaggle download: " + ", ".join(missing))
+    if os.environ.get("CRON_SECRET"):          # runner: the head/rows come from the ciphertext release (key derived from CRON_SECRET, like every other token)
+        sh("pip install -q cryptography", check=False)
+        sys.path.insert(0, str(ROOT / "hosting/hf-space"))
+        from assetcrypt import derive_key
+        release_overrides(assets, derive_key(os.environ["CRON_SECRET"], "shampro"))
     # head (optional): private cn repo; the repo API is not the blacklisted inference gateway
     try:
         publish("", "booting", force=True, tail="fetching T-LDM head from ModelScope cn")
@@ -400,6 +412,18 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
         time.sleep(3 + attempt * 2)
 
 
+def pro_space_alive() -> bool:
+    """One real status call to Sham Pro's Space with its derived token."""
+    try:
+        url = "https://novasy-nova-video-space.hf.space"
+        auth = "Bearer " + derived_token("shampro")
+        ev = json.loads(urllib.request.urlopen(urllib.request.Request(url + "/gradio_api/call/status", data=b'{"data": []}', headers={"Authorization": auth, "Content-Type": "application/json"}, method="POST"), timeout=25).read())["event_id"]
+        out = urllib.request.urlopen(urllib.request.Request(url + "/gradio_api/call/status/" + ev, headers={"Authorization": auth}), timeout=40).read().decode("utf-8", "replace")
+        return "ready" in out
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def dispatch_successor() -> None:
     try:
         sh(f"gh workflow run host-model.yml -R {REPO} -f model={MODEL}", check=False)
@@ -462,6 +486,7 @@ def main() -> int:
     successor = False
     published = False
     last_beat = 0.0
+    pro_fails = 0
     while time.time() - START < LIFETIME:
         st = local_status(token)
         phase = str(st.get("phase", "?"))
@@ -492,6 +517,14 @@ def main() -> int:
             for wf in ("sham-restarter.yml", "space-keeper.yml"):
                 sh(f"gh workflow run {wf} -R {REPO}", check=False)
             log("woke sham-restarter and space-keeper")
+            pro_fails = 0 if pro_space_alive() else pro_fails + 1
+            if pro_fails >= 3:                          # the Space has been unreachable for ~45 min (paused / banned / asleep): Sham Pro moves to a runner by itself
+                pro_fails = 0
+                r = subprocess.run(["gh", "run", "list", "-R", REPO, "--workflow", "host-model.yml", "--json", "status,displayTitle", "-L", "40"], capture_output=True, text=True)
+                busy = [x for x in json.loads(r.stdout or "[]") if "shampro" in x.get("displayTitle", "") and x.get("status") in ("in_progress", "queued")]
+                if not busy:
+                    subprocess.run(["gh", "workflow", "run", "host-model.yml", "-R", REPO, "-f", "model=shampro"], check=False)
+                    log("Sham Pro Space unreachable: started Sham Pro on a runner")
         time.sleep(60)
     log("lifetime over; stopping")
     if not successor:

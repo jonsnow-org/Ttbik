@@ -1,0 +1,41 @@
+name: training-cycle
+# Weekly automatic training chores, so nothing depends on someone pressing a button (owner 2026-12-06: "everything ready and automatic"):
+#   Sunday 03:17 UTC   re-push the self-evolution kernels of Nova and Sham Pro to Kaggle (evolve-push waits for a free slot by itself)
+#   Wednesday 02:23    retrain Nova's and Sham Pro's T-LDM heads with the agent loop; each is published only when it passes its own gate
+# Manual: choose what to run. Nothing here touches Sham 1.
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+    - cron: "23 2 * * 3"
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "evolve | heads | all"
+        default: "all"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  evolve:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.what == 'evolve' || inputs.what == 'all') || github.event.schedule == '17 3 * * 0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run evolve-push.yml -R "${{ github.repository }}" -f model=nova
+          sleep 5
+          gh workflow run evolve-push.yml -R "${{ github.repository }}" -f model=sham_pro
+  heads:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.what == 'heads' || inputs.what == 'all') || github.event.schedule == '23 2 * * 3' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in nova sham; do
+            gh workflow run tldm-nova-minilm-head.yml -R "${{ github.repository }}" -f loop=true -f publish=true -f target=$t -f seeds=3
+            sleep 5
+          done
