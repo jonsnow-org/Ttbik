@@ -399,7 +399,16 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
         sh(f"git clone -q --depth 1 --branch model-endpoints https://x-access-token:{token}@github.com/{REPO}.git {d} 2>/dev/null || "
            f"(git init -q {d} && git -C {d} checkout -q -b model-endpoints && git -C {d} remote add origin https://x-access-token:{token}@github.com/{REPO}.git)", check=False)
         f = d / f"{MODEL}.json"
-        if f.exists() and (not force or phase != "ready"):
+        if f.exists() and not ORACLE:       # a serving Oracle host keeps the record: a GitHub host (its successors always start later) must never take it back
+            try:
+                cur0 = json.loads(f.read_text())
+                if str(cur0.get("run")) == "oracle" and cur0.get("phase") == "ready" and time.time() - cur0.get("t", 0) < 600:
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        if ORACLE and phase == "ready":     # the always-on Oracle host wins the record as soon as it serves
+            pass
+        elif f.exists() and (not force or phase != "ready"):
             try:
                 cur = json.loads(f.read_text())
                 other_fresh = str(cur.get("run")) != RUN_ID and time.time() - cur.get("t", 0) < 600
@@ -412,7 +421,7 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
         f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase, "tail": tail}))
         r = sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
                f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
-               f"git -C {d} push -q origin model-endpoints", check=False)
+               f"git -C {d} push -q origin model-endpoints 2>/dev/null", check=False)
         if r.returncode == 0:
             return
         time.sleep(3 + attempt * 2)
@@ -426,6 +435,16 @@ def pro_space_alive() -> bool:
         ev = json.loads(urllib.request.urlopen(urllib.request.Request(url + "/gradio_api/call/status", data=b'{"data": []}', headers={"Authorization": auth, "Content-Type": "application/json"}, method="POST"), timeout=25).read())["event_id"]
         out = urllib.request.urlopen(urllib.request.Request(url + "/gradio_api/call/status/" + ev, headers={"Authorization": auth}), timeout=40).read().decode("utf-8", "replace")
         return "ready" in out
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def oracle_serves() -> bool:
+    """True when the public registry holds a fresh READY record of this model published by the Oracle host (run == "oracle")."""
+    try:
+        raw = urllib.request.urlopen(f"https://raw.githubusercontent.com/{REPO}/model-endpoints/{MODEL}.json?ts={int(time.time())}", timeout=15).read()
+        cur = json.loads(raw)
+        return str(cur.get("run")) == "oracle" and cur.get("phase") == "ready" and time.time() - cur.get("t", 0) < 600
     except Exception:  # noqa: BLE001
         return False
 
@@ -445,6 +464,8 @@ def main() -> int:
     if MODEL not in ("sham1", "shampro", "nova", "media", "computer"):
         raise SystemExit("usage: host.py sham1|shampro|nova|media|computer")
     WORK.mkdir(parents=True, exist_ok=True)
+    if not ORACLE and not SPACE_MODE and oracle_serves():
+        log("the Oracle host serves this model: nothing to do here"); return 0
     if SPACE_MODE:
         subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
     token = derived_token(MODEL)
