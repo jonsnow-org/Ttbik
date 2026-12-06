@@ -103,6 +103,7 @@ def main(argv=None) -> int:
     ap.add_argument("--base-lr-scale", type=float, default=0.1)
     ap.add_argument("--docs", type=int, default=DOCS_PER_SESSION)
     ap.add_argument("--memory-layers", default="")
+    ap.add_argument("--latent-layers", default="", help="T-LDM parts (compressor + latent thinker) after these blocks, e.g. 9,16")
     ap.add_argument("--rare-ids", default="", help="file with one token id per line")
     ap.add_argument("--threads", type=int, default=0)
     a = ap.parse_args(argv)
@@ -115,7 +116,8 @@ def main(argv=None) -> int:
     if not a.boost_state:
         rare = [int(x) for x in Path(a.rare_ids).read_text().split()] if a.rare_ids else []
         bcfg = BoostConfig(embed_adapter_ids=rare,
-                           memory_layers=[int(x) for x in a.memory_layers.split(",") if x.strip()])
+                           memory_layers=[int(x) for x in a.memory_layers.split(",") if x.strip()],
+                           latent_layers=[int(x) for x in a.latent_layers.split(",") if x.strip()])
     model = BoostedSham.from_checkpoint(a.ckpt, a.boost_state, bcfg)
     enc = _load_encoder(a.tokenizer).encode
 
