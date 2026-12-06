@@ -6,8 +6,7 @@ name: Sham Vault (checkpoint backup to ModelScope)
 # الأسرار: KAGGLE_API_TOKEN، MODELSCOPE_TOKEN (موجودان).
 
 on:
-  schedule:
-    - cron: "35 3,15 * * *"
+  # schedule removed 2026-12-06 (repository cron audit: stale, superseded or tied to closed hosting); run it by hand with workflow_dispatch
   workflow_dispatch: {}
 
 concurrency:

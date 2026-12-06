@@ -6,8 +6,7 @@ name: Telegram Bridge (AI Agent)
 # GitHub cannot receive a Telegram webhook, so the poll job listens (long polling) for most of the 5 minutes; the next run takes over.
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  # schedule removed 2026-12-06 (repository cron audit: stale, superseded or tied to closed hosting); run it by hand with workflow_dispatch
   workflow_dispatch: {}
   workflow_run:
     workflows: ["AI Agent"]
