@@ -1198,10 +1198,14 @@ def build_ui():
     interfaces.append(gr.Interface(desktop_do, gr.Textbox(label="body"), gr.Textbox(label="desktop"), api_name="desktop_do", flagging_mode="never"))
     interfaces.append(gr.Interface(desktop_live, gr.Textbox(label="body"), gr.Textbox(label="live"), api_name="desktop_live", flagging_mode="never"))
     interfaces.append(gr.Interface(bank_search, [gr.Textbox(label="query"), gr.Number(label="k", value=4)], gr.Textbox(label="results"), api_name="bank_search", flagging_mode="never"))
-    labels.append("مخزن المعرفة المركزي (قراءة فقط)")
+    # one label per interface, in the order they were appended above (a missing label made TabbedInterface drop the LAST interface: bank_search)
     labels.append("شاشة الحاسوب المدمج (قراءة فقط)")
+    labels.append("فتح صفحة المستخدم")
     labels.append("سطح المكتب المدمج")
     labels.append("بث سطح المكتب المدمج")
+    labels.append("مخزن المعرفة المركزي (قراءة فقط)")
+    while len(labels) < len(interfaces):
+        labels.append("واجهة إضافية")      # never let a missing label silently drop an endpoint again
     return gr.TabbedInterface(interfaces, labels, title="شام — Sham")
 
 
