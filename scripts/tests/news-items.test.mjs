@@ -319,8 +319,8 @@ test("3 December post-quantum cryptography coverage preserves the two distinct U
   assert.ok(ar.sources.some((source) => source.href.includes("whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf")));
   assert.match(ar.paragraphs.join(" "), /لا يرى.*تهديداً فورياً واسع النطاق/);
   assert.match(en.body.join(" "), /did not present an immediate and widespread threat/i);
-  assert.match(ar.paragraphs.join(" "), /لا يصح استنتاج أن RSA.*قد كُسر عملياً/);
-  assert.match(en.body.join(" "), /not justified to conclude that RSA.*has been practically broken/i);
+  assert.match(ar.paragraphs.join(" "), /لا تثبت البيانات أن RSA.*قد كُسرت عملياً/);
+  assert.match(en.body.join(" "), /do not establish that RSA.*has been practically broken/i);
   assert.match(ar.paragraphs.join(" "), /النصف الأول من 2027/);
   assert.match(en.body.join(" "), /first half of 2027/);
   assert.match(ar.paragraphs.join(" "), /لم تنشرا طرق الاكتشاف/);
