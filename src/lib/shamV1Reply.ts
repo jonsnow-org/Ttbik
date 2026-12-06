@@ -26,7 +26,7 @@ export function looksLikeDebris(text: string): boolean {
 }
 
 /** `owner`: the chat belongs to the bot owner (decided by the caller; Sham's code does not import Nova's auth). */
-export async function shamV1Reply(text: string, mem: MemoryContext | null, owner: boolean, budgetMs = 52000, trace?: (step: string) => void): Promise<{ text: string; said: boolean }> {
+export async function shamV1Reply(text: string, mem: MemoryContext | null, owner: boolean, budgetMs = 52000, trace?: (step: string) => void): Promise<{ text: string; said: boolean; media?: ShamReply }> {
   const t0 = Date.now();
   const rawTest = owner && process.env.MODEL_RAW_TEST_MODE !== "0";
   const words = (reply: ShamReply | null): string => {
@@ -56,11 +56,26 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
   };
   // Evidence from the live traces (2026-11-30): chat_memory answers null on this Studio (no such endpoint); a plain chat_auto sample often came back as a bare tool call or debris,
   // while the calm samples (temp header + text=1, no tools) gave words. So the calm samples go first and the plain call is the last try.
+  // The model decides whether its answer is words, a picture, a sound or a video (generate_any with the plain message, no text=1 header): when it answers with media that IS the answer.
+  // Verified live 2026-12-06: «قم بتوليد صورة ارنب» through generate_any returns an image (16 s); the words-only chain below used to throw it away and say nothing understood.
+  let plainWords = "";
+  if (left() > 20000) {
+    try {
+      const first = await shamGenerateAny(text, 60, Math.max(8000, Math.min(30000, left() - 12000)), { bypassContentHeuristics: rawTest });
+      trace?.(`generate_any plain: ${first ? first.type : "null"} ${Date.now() - t0}ms`);
+      if (first && (first.type === "image" || first.type === "audio" || first.type === "video") && first.b64) return { text: "", said: true, media: first };
+      plainWords = words(first);
+      if (plainWords && looksLikeDebris(plainWords)) plainWords = "";
+    } catch (e) {
+      trace?.(`generate_any plain: threw ${String((e as Error)?.message || e).replace(/\s+/g, " ").slice(0, 90)}`);
+    }
+  }
   let out = "";
   if (memArgs && process.env.SHAM_V1_CHAT_MEMORY === "1") out = await good("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("chat_auto calm 0.30", () => shamChatAuto(calm(0.3), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("generate_any calm 0.20", () => shamGenerateAny(calm(0.2), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("chat_auto plain", () => shamChatAuto(text, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));
+  if (!out && plainWords) out = plainWords;                                 // the plain sample is better than saying nothing
   if (out && owner) trace?.(`words: ${out.slice(0, 40).replace(/\s+/g, " ")}`);
   return out ? { text: out, said: true } : { text: SHAM_NO_ANSWER_USER, said: false };
 }
