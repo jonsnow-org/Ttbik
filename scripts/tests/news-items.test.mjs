@@ -313,7 +313,7 @@ test("3 December post-quantum cryptography coverage preserves the two distinct U
   );
   assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430")));
   assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453")));
-  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/business/retail-consumer/")));
+  assert.ok(ar.sources.some((source) => source.href.includes("investing.com/news/stock-market-news/openai-anthropic-speed-up-efforts-to-prevent-cryptography-attacks")));
   assert.ok(ar.sources.some((source) => source.href.includes("openai.com/index/joint-statement-recent-advances-cryptography")));
   assert.ok(ar.sources.some((source) => source.href.includes("anthropic.com/news/joint-statement-cryptography")));
   assert.ok(ar.sources.some((source) => source.href.includes("whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf")));
