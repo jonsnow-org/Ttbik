@@ -1,0 +1,26 @@
+name: verify-all
+on:
+  push:
+    branches: [claude/verify-all2]
+    paths: [".github/workflows/verify-all.yml"]
+permissions:
+  contents: read
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          git clone -q --depth 1 --branch model-endpoints https://github.com/${{ github.repository }}.git /tmp/ep
+          python3 - <<'PY'
+          import hmac, hashlib, os, json, urllib.request
+          def tok(m): return hmac.new(os.environ["CRON_SECRET"].strip().encode(), f"model-token:{m}".encode(), hashlib.sha256).hexdigest()
+          for m in ("sham1", "media", "nova"):
+              r = json.load(open(f"/tmp/ep/{m}.json"))
+              try:
+                  info = json.loads(urllib.request.urlopen(urllib.request.Request(r["url"] + "/gradio_api/info", headers={"Authorization": "Bearer " + tok(m)}), timeout=60).read())
+                  print("LOG", m, "named endpoints", sorted(info.get("named_endpoints", {}).keys()))
+              except Exception as e:
+                  print("LOG", m, "info error", type(e).__name__, getattr(e, "code", ""))
+          PY
