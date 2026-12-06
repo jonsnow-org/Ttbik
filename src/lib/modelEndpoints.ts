@@ -7,7 +7,7 @@ import { createHmac } from "crypto";
 export type EndpointModel = "sham1" | "shampro" | "nova" | "media" | "computer";
 const RAW = process.env.MODEL_ENDPOINTS_BASE || "https://raw.githubusercontent.com/jonsnow-org/Ttbik/model-endpoints";
 const FRESH_MS = 15 * 60_000;
-const FRESH_SPACE_MS = 50 * 60_000;      // a Space is refreshed by the keeper workflow (~every 15 min, GitHub cron can run late)
+const FRESH_SPACE_MS = 12 * 3_600_000;   // a Space keeps one fixed URL and GitHub cron is unreliable (one scheduled keeper run in 8 h on 2026-12-06): an old record still points at the live Space
 
 /** secret name -> [model, what]. Names the routes already read; a fresh registry record wins over a stale stored value. */
 export const REGISTRY_NAMES: Record<string, [EndpointModel, "url" | "token"]> = {
