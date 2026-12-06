@@ -5,7 +5,7 @@ name: "Sham self-update (automatic coordinator)"
 # sham-transplant-trial and sham-modelscope) and prints no secret. Turn it off: disable this workflow. Rollback of an applied update = the previous version of the Kaggle dataset sham-merged-checkpoint.
 on:
   schedule:
-    - cron: "11,41 * * * *"
+    - cron: "11 * * * *"
   workflow_dispatch: {}
   # GitHub's cron is best effort (this workflow's first scheduled tick had not fired 2.5 h after the merge): every finished trial run also advances the state machine at once.
   workflow_run:
