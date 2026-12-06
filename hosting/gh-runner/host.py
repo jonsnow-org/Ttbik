@@ -32,6 +32,8 @@ def log(msg: str) -> None:
 
 
 def derived_token(model: str) -> str:
+    if os.environ.get(f"HOST_TOKEN_{model.upper()}"):          # Oracle host: the site hands each model its own derived token (one-time setup code), CRON_SECRET stays on the server
+        return os.environ[f"HOST_TOKEN_{model.upper()}"].strip()
     if os.environ.get("HOST_TOKEN"):          # Hugging Face Space: the derived token is a Space secret; CRON_SECRET never enters the Space
         return os.environ["HOST_TOKEN"].strip()
     secret = os.environ.get("CRON_SECRET", "").strip()
@@ -186,6 +188,8 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
                SHAM_LIGHTNING_REQUIRE_AUTH="1", SHAM_API_TOKEN=token, PORT=str(PORT),
                PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "ASSET_KEY"):
+        env.pop(k, None)
+    for k in [k for k in env if k.startswith("HOST_TOKEN_")]:
         env.pop(k, None)
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))

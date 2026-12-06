@@ -47,6 +47,14 @@ ensure() {
 case "${1:-status}" in
   install)
     setup && echo "env ready"
+    # the setup code comes from the owner's panel (/admin-tools/model-host): single use, 20 minutes. The site answers with this host's environment file.
+    if [ -n "${HOST_CODE:-}" ] && [ -n "${HOST_SITE:-}" ]; then
+      ( umask 077; curl -fsS -m 30 -X POST -H 'content-type: application/json' -d "{\"code\":\"$HOST_CODE\"}" "$HOST_SITE/api/model-host/bootstrap" -o "$B/.env.tmp" ) 2>/dev/null \
+        && grep -q '^HOST_TOKEN_' "$B/.env.tmp" && mv "$B/.env.tmp" "$B/.env" && echo "setup code accepted ($(grep -c = "$B/.env") values)" \
+        || { rm -f "$B/.env.tmp"; echo "setup code REJECTED (used, expired, or wrong site)"; }
+      grep -q '^GITHUB_TOKEN=' "$B/.env" 2>/dev/null || echo "WARNING: no GITHUB_TOKEN in the bundle: the host cannot publish its address. Store it with /secret AI_HOST_GITHUB_TOKEN in the Athar bot, then issue a new code."
+      grep -q '^KAGGLE_API_TOKEN=' "$B/.env" 2>/dev/null || echo "WARNING: no KAGGLE_API_TOKEN in the bundle (Sham 1 downloads its weights from Kaggle): /secret AI_KAGGLE_API_TOKEN, then a new code."
+    fi
     me="$B/ttbik/hosting/oracle/run.sh"
     ( crontab -l 2>/dev/null | grep -v "hosting/oracle/run.sh"
       echo "* * * * * HOST_MODELS='$MODELS' $me ensure >>$B/log/cron.log 2>&1"
