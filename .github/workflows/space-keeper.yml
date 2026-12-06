@@ -3,7 +3,7 @@ name: space-keeper
 on:
   workflow_dispatch:
   schedule:
-    - cron: "5,20,35,50 * * * *"
+    - cron: "5,35 * * * *"
 permissions:
   contents: write
 concurrency:

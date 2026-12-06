@@ -4,7 +4,7 @@ name: Self-evolution status sync (kernel result -> each model's own state branch
 on:
   workflow_dispatch: {}
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "7 * * * *"
 permissions:
   contents: write
 concurrency:
