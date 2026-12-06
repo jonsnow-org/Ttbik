@@ -1318,6 +1318,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "sham_pro_head_publish": {
+      "file": ".github/workflows/sham-pro-head-publish.yml",
+      "title": "نشر رأس شام برو الكامل (T-LDM) مشفّرًا في الإصدار حتى يفتحه مضيف Oracle",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [

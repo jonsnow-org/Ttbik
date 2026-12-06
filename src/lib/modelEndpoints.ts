@@ -18,6 +18,11 @@ export const REGISTRY_NAMES: Record<string, [EndpointModel, "url" | "token"]> = 
 };
 
 type Rec = { url: string; t: number; phase: string };
+
+/** Models hosted on a platform with a permanent address (no tunnel, nothing to publish): Nova's computer hub runs on a Sprite (Fly.io), 8 vCPU / 16 GB, isolated from Athar
+ *  and from every secret. The address is public, the hub itself answers only to the derived bearer (hosting/sprite/run.sh). Override with MODEL_STATIC_<MODEL>. */
+const STATIC_ENDPOINTS: Partial<Record<EndpointModel, string>> = { computer: "https://nova-computer-test-b7knh.sprites.app" };
+const staticUrl = (model: EndpointModel): string => (process.env[`MODEL_STATIC_${model.toUpperCase()}`] || STATIC_ENDPOINTS[model] || "").trim().replace(/\/+$/, "");
 const cache = new Map<EndpointModel, { rec: Rec | null; at: number }>();
 const inflight = new Map<EndpointModel, Promise<void>>();
 
@@ -27,10 +32,12 @@ export function derivedToken(model: EndpointModel, env: Record<string, string | 
 }
 
 function fresh(rec: Rec | null): rec is Rec {
-  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space)(\/[a-z0-9_-]{1,24})?$/.test(rec.url) && Date.now() - rec.t * 1000 < (/\.hf\.space$/.test(rec.url) ? FRESH_SPACE_MS : FRESH_MS));
+  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space|sprites\.app)(\/[a-z0-9_-]{1,24})?$/.test(rec.url) && Date.now() - rec.t * 1000 < (/\.(hf\.space|sprites\.app)$/.test(rec.url) ? FRESH_SPACE_MS : FRESH_MS));
 }
 
 async function load(model: EndpointModel): Promise<void> {
+  const fixed = staticUrl(model);
+  if (fixed) { cache.set(model, { rec: { url: fixed, t: Math.floor(Date.now() / 1000), phase: "ready" }, at: Date.now() }); return; }
   try {
     const r = await fetch(`${RAW}/${model}.json?ts=${Math.floor(Date.now() / 30_000)}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
     const j = r.ok ? ((await r.json()) as Rec) : null;
