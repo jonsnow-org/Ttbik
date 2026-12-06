@@ -3,7 +3,7 @@ Run every ~15 min by .github/workflows/space-keeper.yml. Needs HF_TOKEN, CRON_SE
 import hashlib, hmac, json, os, shutil, subprocess, sys, time, urllib.request
 from huggingface_hub import HfApi
 
-SPACES = {"nova": ("Novasy/nova-image-space", ""), "shampro": ("Novasy/nova-video-space", ""), "media": ("Novasy/nova-image-space", "/media"), "computer": ("Novasy/nova-image-space", "/computer")}          # model -> (Space, path prefix)
+SPACES = {"shampro": ("Novasy/nova-video-space", "")}          # model -> (Space, path prefix). Nova, media and the computer hub left their Space on 2026-12-06: Hugging Face paused it ("Flagged as abusive"); they run on GitHub runners now          # model -> (Space, path prefix)
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/Ttbik")
 api = HfApi(token=os.environ["HF_TOKEN"])
 
