@@ -57,7 +57,7 @@ jobs:
           P="${{ github.event.inputs.part }}"; [ -z "$P" ] && P="$(tr -d '[:space:]' < scripts/modes-bench/part.txt)"
           echo "P=$P" >> "$GITHUB_ENV"
       - if: ${{ env.P == 'all' || env.P == 'image' }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with: { python-version: "3.12" }
       - if: ${{ env.P == 'all' || env.P == 'image' }}
         run: pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install diffusers transformers accelerate huggingface_hub pillow safetensors
