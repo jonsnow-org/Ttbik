@@ -11,7 +11,7 @@ CRON_SECRET (HMAC), so no secret is ever written to the branch.
 """
 from __future__ import annotations
 
-import hashlib, hmac, json, os, re, shutil, subprocess, sys, threading, time, urllib.request
+import hashlib, hmac, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,6 +22,7 @@ PORT = 7861 if os.environ.get("HOST_MODE") == "space" else 7860      # in a Spac
 LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
 SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
+ORACLE = os.environ.get("HOST_ORACLE") == "1"      # the owner's Oracle server (hosting/oracle/run.sh): no gh CLI, no successor, arm64
 WORK = Path(os.environ.get("HOST_WORK", "/tmp/models-host" if SPACE_MODE else "/mnt/models-host")) / MODEL
 START = time.time()
 
@@ -337,8 +338,9 @@ def local_status(token: str) -> dict:
 
 def _cloudflared() -> tuple[subprocess.Popen, str] | None:
     binp = WORK / "cloudflared"
+    arch = "arm64" if platform.machine() in ("aarch64", "arm64") else "amd64"
     if not binp.exists():
-        sh(f"curl -fsSL -o {binp} https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x {binp}")
+        sh(f"curl -fsSL -o {binp} https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-{arch} && chmod +x {binp}")
     logf = WORK / "tunnel.log"
     p = subprocess.Popen([str(binp), "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{PORT}"],
                          stdout=open(logf, "wb"), stderr=subprocess.STDOUT)
@@ -425,6 +427,8 @@ def pro_space_alive() -> bool:
 
 
 def dispatch_successor() -> None:
+    if ORACLE:
+        return          # the Oracle host never ends by itself; its cron brings it back after a restart
     try:
         sh(f"gh workflow run host-model.yml -R {REPO} -f model={MODEL}", check=False)
         log("successor dispatched")
@@ -511,7 +515,7 @@ def main() -> int:
             log("app exited"); break
         if not successor and time.time() - START > SUCCESSOR_AT:
             dispatch_successor(); successor = True
-        if MODEL == "sham1" and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs
+        if MODEL == "sham1" and not ORACLE and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs
             last_beat = time.time()
             sh(f"gh workflow run sham-restarter.yml -R {REPO}", check=False)
             log("woke sham-restarter")
