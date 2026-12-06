@@ -169,7 +169,8 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         env["SHAM_LOCAL_MODEL_DIR"] = str(assets)
         stage_sham_pro(assets, env)
         have_head = (assets / "sham2_heads.pt").exists()
-        extra = dict(SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
+        extra = dict(SHAM_TEXT_VOCAB="151936",      # Sham v2's text width (the Qwen3 donor's vocabulary): without it model.py assumes 32000 and every id above it is rejected ("tokenizer produced id 151644, outside [0, 32000)")
+                     SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
                      SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0", **({"SHAM_TLDM_CKPT": str(assets / "sham2_heads.pt")} if have_head else {}))
     # manifest over the assets actually present (the app's bridge check)
     files = {}
