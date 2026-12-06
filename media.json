@@ -1,1 +1,1 @@
-{"model": "media", "url": "", "t": 1796521398, "started": 1796521398, "run": "47594516520", "phase": "booting", "tail": "starting"}
+{"model": "media", "url": "https://stanford-soma-organizational-midnight.trycloudflare.com", "t": 1796521538, "started": 1796521398, "run": "47594516520", "phase": "loading models", "tail": "* Running on local URL:  http://0.0.0.0:7860\n* To create a public link, set `share=True` in `launch()`."}
