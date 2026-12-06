@@ -33,8 +33,29 @@ start_model() {
     echo $! >"$B/pid/$m" )
 }
 
+# Self-update (owner order 2026-12-06: nothing by hand): every minute look at the repository; when the code that decides how a model is HOSTED or how it runs changed,
+# take the new copy and restart the models so they run it. Anything else (site, workflows, docs) is ignored.
+WATCH="hosting/gh-runner hosting/oracle hosting/hf-space ai-system/colab/sham_small ai-system/modelscope-sham"
+selfupdate() {
+  [ -d "$B/ttbik/.git" ] || return 0
+  local old new
+  old=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null) || return 0
+  git -C "$B/ttbik" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 2>/dev/null || return 0
+  new=$(git -C "$B/ttbik" rev-parse FETCH_HEAD 2>/dev/null) || return 0
+  [ "$old" = "$new" ] && return 0
+  local touched
+  touched=$(git -C "$B/ttbik" diff --name-only "$old" "$new" -- $WATCH 2>/dev/null | head -1)
+  git -C "$B/ttbik" reset -q --hard "$new" 2>/dev/null || return 0
+  [ -z "$touched" ] && return 0
+  echo "$(date -u +%FT%TZ) self-update ${old:0:8} -> ${new:0:8} ($touched): restarting $MODELS" >>"$B/log/ensure.log"
+  for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done
+  sleep 5
+  exec env HOST_MODELS="$MODELS" bash "$B/ttbik/hosting/oracle/run.sh" ensure      # the new run.sh starts the models
+}
+
 ensure() {
   exec 9>"$B/ensure.lock"; flock -n 9 || exit 0
+  selfupdate
   for m in $MODELS; do
     if alive "$m"; then
       p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
