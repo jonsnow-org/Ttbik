@@ -234,6 +234,13 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
           await ev(runId, "info", "جاري التوليد عبر استوديو شام فقط.");
           const one = await shamV1Reply(text, mem, P.isOwner(chatId), 52000, (t) => { void ev(runId, "info", `شام 1 — ${t}`); });
           if (!(await P.task.isActive(runId))) return;
+          if (one.media) {                                    // the model chose a picture / sound / video: it goes to the chat as a file, like Sham Pro's media
+            await ev(runId, "info", `شام 1 أنتج ${one.media.type === "image" ? "صورة" : one.media.type === "audio" ? "صوتًا" : "فيديو"} وأُرسل إلى المحادثة.`);
+            await s.deliverReply(one.media);
+            await ev(runId, "done", "");
+            await st(runId, "done", 1);
+            return;
+          }
           await ev(runId, "text", one.text);
           await ev(runId, "done", "");
           await st(runId, "done", 1);
@@ -605,7 +612,12 @@ export async function shamChatTurn(s: ShamSurface, chatId: number, text: string,
     s.trace("v1-direct:start");
     await s.typing();
     const r = await shamV1Reply(text, mem, P.isOwner(chatId), 52000, (t) => s.trace(`v1 ${t}`));
-    s.trace(`v1-direct:reply said=${r.said} len=${r.text.length}`);
+    s.trace(`v1-direct:reply said=${r.said} len=${r.text.length}${r.media ? ` media=${r.media.type}` : ""}`);
+    if (r.media) {                                         // the model's own picture / sound / video
+      const delivered = await s.deliverReply(r.media);
+      s.trace(`v1-direct:media sent=${delivered}`);
+      return;
+    }
     const sentOk = await s.sendChecked(r.text);
     s.trace(`v1-direct:sent ok=${sentOk}`);
     if (r.said) await saveChatTurn(chatId, text, r.text);
