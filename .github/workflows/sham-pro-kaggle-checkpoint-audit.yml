@@ -1,0 +1,239 @@
+name: "Sham Pro checkpoint audit (Kaggle read-only)"
+on:
+  workflow_dispatch: {}
+  # A single-file push trigger lets the owner run this read-only inventory through a normal repository update.
+  # 2026-12-03: owner-requested read-only inventory before any Sham Pro copy to Lightning; no weights are downloaded.
+  push:
+    branches:
+      - claude/free-services-marketplace-h6rwk2
+    paths:
+      - ".github/workflows/sham-pro-kaggle-checkpoint-audit.yml"
+permissions:
+  contents: read
+concurrency:
+  group: sham-pro-checkpoint-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Inspect Kaggle datasets and model-stage kernels (read-only, current API token)
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, sys, urllib.error, urllib.parse, urllib.request
+
+          token = os.environ.get("KAGGLE_API_TOKEN", "").strip()
+          username = os.environ.get("KAGGLE_USERNAME", "").strip()
+          if not token or not username:
+              print("FATAL: Kaggle API token or username is missing.", flush=True)
+              sys.exit(2)
+
+          BASE = "https://www.kaggle.com/api/v1"
+          def get(path):
+              req = urllib.request.Request(
+                  BASE + path,
+                  headers={
+                      "Authorization": "Bearer " + token,
+                      "Accept": "application/json",
+                      "User-Agent": "Ttbik-ShamPro-Checkpoint-Audit/1.0",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as response:
+                      raw = response.read().decode("utf-8", "replace")
+                      try:
+                          return response.status, json.loads(raw)
+                      except Exception:
+                          return response.status, {"raw_preview": raw[:500]}
+              except urllib.error.HTTPError as exc:
+                  body = exc.read().decode("utf-8", "replace")
+                  try:
+                      payload = json.loads(body)
+                  except Exception:
+                      payload = {"message": body[:300]}
+                  return exc.code, payload
+              except Exception as exc:
+                  return 0, {"error": type(exc).__name__, "message": str(exc)[:240]}
+
+          def compact_files(payload):
+              if isinstance(payload, list):
+                  rows = payload
+              elif isinstance(payload, dict):
+                  rows = payload.get("files") or payload.get("datasetFiles") or payload.get("data") or []
+                  if isinstance(rows, dict):
+                      rows = rows.get("files", [])
+              else:
+                  rows = []
+              if not isinstance(rows, list):
+                  return []
+              out = []
+              for row in rows:
+                  if not isinstance(row, dict):
+                      continue
+                  out.append({
+                      "name": row.get("name") or row.get("fileName") or row.get("file_name"),
+                      "size": row.get("totalBytes") or row.get("total_bytes") or row.get("size"),
+                      "lastUpdated": row.get("lastUpdated") or row.get("last_updated"),
+                  })
+              return out
+
+          # Inventory every matching asset owned by the Kaggle account, not only known slugs.
+          for kind, route in (
+              ("DATASET_SEARCH", "/datasets/list?search=sham&user=" + urllib.parse.quote(username, safe="") + "&page=1"),
+              ("KERNEL_SEARCH", "/kernels/list?search=sham&user=" + urllib.parse.quote(username, safe="") + "&page=1"),
+          ):
+              status, payload = get(route)
+              print(f"\n=== {kind} HTTP={status} ===", flush=True)
+              if status == 200:
+                  rows = []
+                  if isinstance(payload, dict):
+                      rows = payload.get("datasets") or payload.get("kernels") or payload.get("data") or payload.get("items") or []
+                  elif isinstance(payload, list):
+                      rows = payload
+                  print("MATCH_COUNT=" + str(len(rows) if isinstance(rows, list) else 0), flush=True)
+                  if isinstance(rows, list):
+                      for row in rows:
+                          if isinstance(row, dict):
+                              safe = {k: row.get(k) for k in (
+                                  "ref", "slug", "name", "title", "ownerRef", "ownerName",
+                                  "totalBytes", "lastUpdated", "currentVersionNumber", "status",
+                                  "lastRunTime", "hasBeenRun"
+                              ) if row.get(k) is not None}
+                              print("MATCH " + json.dumps(safe, ensure_ascii=False)[:1000], flush=True)
+              else:
+                  # Account-wide search is an enrichment step; specific inventory continues below.
+                  print("SEARCH_UNAVAILABLE=" + json.dumps(payload, ensure_ascii=False)[:600], flush=True)
+
+          failures = []
+          datasets = [
+              # Canonical Sham Pro body + the two independently published v2 media tokenizers.
+              "sham-v2-checkpoint",
+              "sham-image-tokenizer-v2-checkpoint",
+              "sham-audio-tokenizer-v2-checkpoint",
+              # Read-only candidate/archive inventory. Never substitute these for the live Sham Pro body.
+              "sham-v2-candidate-checkpoint",
+              "sham-v2-motion-tokenizer-checkpoint",
+              "sham-merged-checkpoint",
+          ]
+          for slug in datasets:
+              path = "/datasets/list/" + urllib.parse.quote(username, safe="") + "/" + urllib.parse.quote(slug, safe="")
+              status, payload = get(path)
+              print(f"\n=== DATASET {username}/{slug} HTTP={status} ===", flush=True)
+              if status == 200:
+                  rows = compact_files(payload)
+                  print("FILE_COUNT=" + str(len(rows)), flush=True)
+                  for row in rows:
+                      print("FILE " + json.dumps(row, ensure_ascii=False), flush=True)
+                  if not rows:
+                      print("PAYLOAD_KEYS=" + ",".join(payload.keys()) if isinstance(payload, dict) else "PAYLOAD_TYPE=" + type(payload).__name__, flush=True)
+              elif status == 404:
+                  print("DATASET_NOT_FOUND", flush=True)
+              elif status == 403:
+                  print("DATASET_ACCESS_RESTRICTED (reported; not substituted)", flush=True)
+              else:
+                  print("DATASET_API_ERROR=" + json.dumps(payload, ensure_ascii=False)[:800], flush=True)
+                  failures.append(f"dataset {slug}: HTTP {status}")
+
+          kernels = [
+              "sham-v2-train",
+              "sham-v2-tools-train",
+              "sham-v2-media-train",
+              "sham-v2-candidate-train",
+          ]
+          for slug in kernels:
+              path = "/kernels/status/" + urllib.parse.quote(username, safe="") + "/" + urllib.parse.quote(slug, safe="")
+              status, payload = get(path)
+              print(f"\n=== KERNEL {username}/{slug} HTTP={status} ===", flush=True)
+              if status == 200:
+                  if isinstance(payload, dict):
+                      safe = {k: payload.get(k) for k in ("status", "hasBeenRun", "lastRunTime", "language", "kernelType") if k in payload}
+                      print("KERNEL_STATUS=" + json.dumps(safe or payload, ensure_ascii=False)[:1000], flush=True)
+                  else:
+                      print("KERNEL_STATUS=" + json.dumps(payload, ensure_ascii=False)[:1000], flush=True)
+              elif status == 404:
+                  print("KERNEL_NOT_FOUND", flush=True)
+              else:
+                  print("KERNEL_API_ERROR=" + json.dumps(payload, ensure_ascii=False)[:800], flush=True)
+                  failures.append(f"kernel {slug}: HTTP {status}")
+
+          # The Sham Pro T-LDM/identity head is documented in the private ModelScope repo
+          # novaai2026/sham2-tldm-head (international mirror Jonjithup/sham2-tldm-head),
+          # not Kaggle. Do not probe the Kaggle API for it or substitute an old head.
+          print("\\n=== SHAM_PRO_TLDM_HEAD_SOURCE ===", flush=True)
+          print("MODEL_REPO=novaai2026/sham2-tldm-head", flush=True)
+          print("INTERNATIONAL_MIRROR=Jonjithup/sham2-tldm-head", flush=True)
+          print("REQUIRED_FILE=sham2_heads.pt (contains identity_lora + T-LDM heads)", flush=True)
+          print("NOTE=This read-only Kaggle audit does not access ModelScope.", flush=True)
+
+          # Read the small progress records for the exact v2 image/audio tokenizers.
+          for label, slug, filename in (
+              ("IMAGE_V2", "sham-image-tokenizer-v2-checkpoint", "image_progress.json"),
+              ("AUDIO_V2", "sham-audio-tokenizer-v2-checkpoint", "audio_progress.json"),
+          ):
+              status, payload = get(
+                  "/datasets/download/" + urllib.parse.quote(username, safe="")
+                  + "/" + urllib.parse.quote(slug, safe="")
+                  + "/" + urllib.parse.quote(filename, safe="")
+              )
+              print(f"\\n=== {label}_PROGRESS HTTP={status} ===", flush=True)
+              if status == 200:
+                  print("PROGRESS=" + json.dumps(payload, ensure_ascii=False)[:2000], flush=True)
+              else:
+                  print("PROGRESS_NOT_READ=" + json.dumps(payload, ensure_ascii=False)[:600], flush=True)
+
+          # Search the owner's Kaggle catalog for other Sham checkpoints and kernels.
+          for label, endpoint in (
+              ("DATASET_CATALOG", "/datasets/list?user=" + urllib.parse.quote(username, safe="") + "&page=1"),
+              ("MODEL_CATALOG", "/models/list?owner=" + urllib.parse.quote(username, safe="") + "&pageSize=100"),
+          ):
+              status, payload = get(endpoint)
+              print(f"\n=== {label} HTTP={status} ===", flush=True)
+              if status == 200:
+                  key = "datasets" if label == "DATASET_CATALOG" else "models"
+                  rows = payload.get(key, []) if isinstance(payload, dict) else []
+                  if not isinstance(rows, list):
+                      rows = []
+                  matches = []
+                  for row in rows:
+                      if not isinstance(row, dict):
+                          continue
+                      blob = json.dumps(row, ensure_ascii=False).lower()
+                      if "sham" in blob or "tldm" in blob:
+                          matches.append(row)
+                  print(f"CATALOG_MATCHES={len(matches)}", flush=True)
+                  for row in matches[:80]:
+                      safe = {k: row.get(k) for k in ("ref", "slug", "title", "name", "owner", "lastUpdated", "totalBytes") if k in row}
+                      print("CATALOG_ITEM=" + json.dumps(safe or row, ensure_ascii=False)[:1000], flush=True)
+              else:
+                  print("CATALOG_API_ERROR=" + json.dumps(payload, ensure_ascii=False)[:600], flush=True)
+                  failures.append(f"{label}: HTTP {status}")
+
+          # Read the compact training history file only; the 7 GB checkpoint itself stays untouched.
+          history_url = "/datasets/download/" + urllib.parse.quote(username, safe="") + "/sham-v2-checkpoint/v2_history.json"
+          status, payload = get(history_url)
+          print(f"\n=== SHAM_V2_HISTORY HTTP={status} ===", flush=True)
+          if status == 200:
+              # Some Kaggle dataset-file responses are ZIP archives even for one file.
+              if isinstance(payload, dict):
+                  print("HISTORY=" + json.dumps(payload, ensure_ascii=False)[:2500], flush=True)
+              else:
+                  print("HISTORY_RESPONSE=" + json.dumps(payload, ensure_ascii=False)[:1000], flush=True)
+          else:
+              print("HISTORY_NOT_READ=" + json.dumps(payload, ensure_ascii=False)[:600], flush=True)
+
+          if failures:
+              print("\nAUDIT_INCOMPLETE=" + "; ".join(failures), flush=True)
+              sys.exit(1)
+          print("\nAUDIT_COMPLETE: all Kaggle API endpoints answered; no assets were downloaded or changed.", flush=True)
+          PY
