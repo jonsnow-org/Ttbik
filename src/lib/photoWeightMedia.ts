@@ -4,6 +4,7 @@
  * This module never tries another Studio and refuses mismatched model/hash output.
  */
 import { getSecret, secretCached } from "@/lib/hostedSecrets";
+import { modelHostAllowed } from "@/lib/modelHosts";
 
 export type PhotoModelId = "coder";
 export type PhotoWeightProfile = {
@@ -40,7 +41,7 @@ export function photoWeightProfile(model: string | undefined): PhotoWeightProfil
 export function photoWeightEndpoint(profile: PhotoWeightProfile): string {
   const value = (process.env[profile.endpointEnv] || "").trim();
   if (!value || /^(off|none|0)$/i.test(value)) return "";
-  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(value).hostname)) return ""; } catch { return ""; }
+  if (!modelHostAllowed(value)) return "";
   return cleanBase(value);
 }
 function photoToken(): string {

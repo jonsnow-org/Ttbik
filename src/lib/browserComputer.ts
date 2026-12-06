@@ -5,6 +5,7 @@ export const DEFAULT_NOVA2_COMPUTER_STUDIO_URL = "";
 export const nova2ComputerUrl = (): string => (process.env.NOVA2_COMPUTER_STUDIO_URL || "").trim();
 export const DEFAULT_COMPUTER_STUDIO_URL = "";
 import { COMPUTER_MODEL_IDS } from "@/lib/computerModels";
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { secretCached } from "@/lib/hostedSecrets";
 import { nova2Urls } from "@/lib/openCoderStudio";
 
@@ -33,12 +34,12 @@ export function browserStudioFor(modelId: string | undefined): string | null {
       process.env.SHAM_MEDIA_STUDIO_URL || "",
       process.env.SHAM_V2_MEDIA_STUDIO_URL || "",
     ].flatMap((x) => x.split(",")).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
-    if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(base).hostname) || nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham/i.test(base)) return null;
+    if (!modelHostAllowed(base) || nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham/i.test(base)) return null;
     return base;
   }
   const configured = (process.env.NOVA_COMPUTER_STUDIO_URL || process.env.COMPUTER_STUDIO_URL || "").trim();
   if (!configured || /^(off|none|0)$/i.test(configured) || !/^https:\/\//i.test(configured) || /\.modelscope\.(net|ai)(\/|$)/i.test(configured)) return null;
-  try { if (!/\.lightning\.ai$|\.litng\.ai$/i.test(new URL(configured).hostname)) return null; } catch { return null; }
+  if (!modelHostAllowed(configured)) return null;
   return configured.replace(/\/+$/, "");
 }
 
