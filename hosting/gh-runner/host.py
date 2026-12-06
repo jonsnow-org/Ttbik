@@ -464,7 +464,8 @@ def main() -> int:
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
             try:
-                tl = "\n".join((WORK / "server.log").read_text(errors="ignore").splitlines()[-25:])[-2500:]
+                lf = WORK.parent / "media.log" if MODEL == "media" else WORK.parent / "computer.log" if MODEL == "computer" else WORK / "server.log"
+                tl = "\n".join(lf.read_text(errors="ignore").splitlines()[-25:])[-2500:]
             except Exception:  # noqa: BLE001
                 tl = ""
             publish(url, phase, force=not published, tail=tl)
