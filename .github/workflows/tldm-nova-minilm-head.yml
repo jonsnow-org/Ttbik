@@ -61,10 +61,11 @@ jobs:
         env:
           MS_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
           MS_CN_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           TARGET: ${{ inputs.target || 'nova' }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install modelscope
+          python -m pip install modelscope huggingface_hub
           python - <<'PY'
           import json, os, sys
           r = json.load(open("/tmp/minilm_head.json"))
@@ -79,10 +80,9 @@ jobs:
               sys.exit("head below the gate: not published")
           from modelscope.hub.api import HubApi
           if os.environ["TARGET"] == "sham":
-              os.environ.pop("MODELSCOPE_ENDPOINT", None)
-              api = HubApi(); api.login(os.environ["MS_CN_TOKEN"])             # Sham Pro's repo is on the cn account; the mirror copies it to ai
-              api.upload_file(path_or_fileobj="/tmp/nova2_heads_minilm.pt", path_in_repo="sham2_minilm_head.pt", repo_id="novaai2026/sham2-tldm-head", commit_message="Sham Pro T-LDM head on the small frozen MiniLM reader")
-              print("published novaai2026/sham2-tldm-head sham2_minilm_head.pt")
+              from huggingface_hub import HfApi                              # ModelScope is closed to us: Sham Pro's head goes to the private HF mirror (then hf-encrypt-pro re-encrypts it for the Space)
+              HfApi(token=os.environ["HF_TOKEN"]).upload_file(path_or_fileobj="/tmp/nova2_heads_minilm.pt", path_in_repo="sham2_minilm_head.pt", repo_id="Novasy/sham-pro-assets", repo_type="model", commit_message="Sham Pro T-LDM head on the small frozen MiniLM reader")
+              print("published Novasy/sham-pro-assets sham2_minilm_head.pt")
           else:
               import subprocess
               subprocess.run("gh release view nova-head >/dev/null 2>&1 || gh release create nova-head --title 'Nova T-LDM head' --notes 'Nova 2 T-LDM head on the frozen MiniLM reader (ModelScope is blocked; the runner host downloads this).'", shell=True, check=True)
