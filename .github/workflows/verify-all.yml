@@ -1,0 +1,33 @@
+name: verify-all
+on:
+  push:
+    branches: [claude/verify-all5]
+    paths: [".github/workflows/verify-all.yml"]
+permissions:
+  contents: read
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          git clone -q --depth 1 --branch model-endpoints https://github.com/${{ github.repository }}.git /tmp/ep
+          python3 - <<'PY'
+          import hmac, hashlib, os, json, urllib.request, time
+          def tok(m): return hmac.new(os.environ["CRON_SECRET"].strip().encode(), f"model-token:{m}".encode(), hashlib.sha256).hexdigest()
+          def call(m, api, data, wait=300):
+              r = json.load(open(f"/tmp/ep/{m}.json")); u = r["url"]; h = {"Authorization": "Bearer " + tok(m), "Content-Type": "application/json"}
+              try:
+                  ev = json.loads(urllib.request.urlopen(urllib.request.Request(f"{u}/gradio_api/call/{api}", data=json.dumps({"data": data}).encode(), headers=h, method="POST"), timeout=60).read())["event_id"]
+                  return urllib.request.urlopen(urllib.request.Request(f"{u}/gradio_api/call/{api}/{ev}", headers={"Authorization": "Bearer " + tok(m)}), timeout=wait).read().decode("utf-8", "replace")
+              except Exception as e:
+                  return f"{type(e).__name__} {getattr(e, 'code', '')}"
+          print("LOG status", call("sham1", "status", [], 60)[:700].replace("\n", " "))
+          for kind, prompt in (("image", "أرنب"), ("audio", "مرحبا"), ("image", "a rabbit")):
+              t = time.time(); out = call("sham1", "generate_media", [kind, prompt], 420)
+              print("LOG media", kind, prompt, int(time.time() - t), "s", len(out), out[:300].replace("\n", " "))
+          for p in ("قم بتوليد صورة ارنب", "مرحبا كيف حالك من انت"):
+              t = time.time(); out = call("sham1", "generate_any", [p, 60], 300)
+              print("LOG any", p, int(time.time() - t), "s", out[:300].replace("\n", " "))
+          PY
