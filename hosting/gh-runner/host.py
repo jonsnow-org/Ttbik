@@ -211,7 +211,7 @@ def launch_media(port: str = "7872", token: str = "") -> None:
     root = WORK.parent / "media"
     assets = root / "assets"
     assets.mkdir(parents=True, exist_ok=True)
-    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-lightning.txt > /tmp/req-media.txt; pip install -q -r /tmp/req-media.txt huggingface_hub")
+    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-lightning.txt > /tmp/req-media.txt; pip install -q -r /tmp/req-media.txt huggingface_hub" + ("" if SPACE_MODE else " gradio==6.29.1"))
     from huggingface_hub import snapshot_download, hf_hub_download
     if not (assets / "sdxs" / "model_index.json").exists():
         snapshot_download("IDKiro/sdxs-512-dreamshaper", local_dir=str(assets / "sdxs"))
@@ -242,7 +242,7 @@ def launch_computer(port: str = "7880") -> None:
     """Nova's computer hub (shell box, browser, desktop) on 7880; the mux guards it with HOST_TOKEN_COMPUTER."""
     root = WORK.parent / "computer"
     root.mkdir(parents=True, exist_ok=True)
-    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt httpx fastapi uvicorn")
+    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt httpx fastapi uvicorn" + ("" if SPACE_MODE else " gradio==6.29.1"))
     sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true")
     env = dict(os.environ)
     env.update(PORT=port, BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
