@@ -68,6 +68,15 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
             if not (assets / name).exists():
                 decrypt_file(str(f), str(assets / name), key, name)
             f.unlink()
+        for name in ("sham2_minilm_head.pt", "sham2_heads.pt", "motion_rows.pt", "motion_rows_progress.json"):    # newer head/rows published as ciphertext release assets override the mirror's copy
+            try:
+                tmp = WORK / (name + ".enc")
+                urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-pro-enc/{name}.enc", str(tmp))
+                decrypt_file(str(tmp), str(assets / name), key, name)
+                tmp.unlink()
+                log(f"release override: {name}")
+            except Exception:  # noqa: BLE001
+                pass
         missing = [n for n in need if not (assets / n).exists()]
         if missing:
             raise RuntimeError("Sham Pro encrypted mirror is missing: " + ", ".join(missing))

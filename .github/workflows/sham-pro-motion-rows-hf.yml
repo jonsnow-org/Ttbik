@@ -12,7 +12,7 @@ on:
         description: "read-and-fit rounds"
         default: "2"
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: sham-pro-motion-rows
   cancel-in-progress: false
@@ -50,22 +50,13 @@ jobs:
           SHAM_LOCAL_MODEL_DIR: /mnt/assets
           SHAM_TEXT_VOCAB: "151936"
         run: python scripts/transplant/train_sham_v2_motion_rows.py --clips ${{ inputs.clips || '200' }} --rounds ${{ inputs.rounds || '2' }} --minutes 290 --out ${{ runner.temp }}/rows --publish
-      - name: Put the gated rows back into the private mirror
+      - name: Publish the gated rows as ciphertext (release sham-pro-enc; the host opens it with its ASSET_KEY)
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python - <<'PY'
-          import os
-          from huggingface_hub import HfApi
-          api = HfApi(token=os.environ["HF_TOKEN"])
-          for n in ("motion_rows.pt", "motion_rows_progress.json"):
-              p = os.path.join("/mnt/assets", n)
-              if os.path.isfile(p):
-                  api.upload_file(path_or_fileobj=p, path_in_repo=n, repo_id="Novasy/sham-pro-assets", repo_type="model", commit_message=f"motion rows: {n}")
-                  print("uploaded", n)
-              else:
-                  print("no", n, "(the gate did not pass)")
-          PY
+          python -m pip install -q cryptography
+          python hosting/hf-space/publish_pro_release.py /mnt/assets/motion_rows.pt /mnt/assets/motion_rows_progress.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -61,7 +61,7 @@ jobs:
         env:
           MS_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
           MS_CN_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
           TARGET: ${{ inputs.target || 'nova' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -80,9 +80,9 @@ jobs:
               sys.exit("head below the gate: not published")
           from modelscope.hub.api import HubApi
           if os.environ["TARGET"] == "sham":
-              from huggingface_hub import HfApi                              # ModelScope is closed to us: Sham Pro's head goes to the private HF mirror (then hf-encrypt-pro re-encrypts it for the Space)
-              HfApi(token=os.environ["HF_TOKEN"]).upload_file(path_or_fileobj="/tmp/nova2_heads_minilm.pt", path_in_repo="sham2_minilm_head.pt", repo_id="Novasy/sham-pro-assets", repo_type="model", commit_message="Sham Pro T-LDM head on the small frozen MiniLM reader")
-              print("published Novasy/sham-pro-assets sham2_minilm_head.pt")
+              import subprocess                                              # ModelScope and the HF write token are gone: Sham Pro's head goes out as ciphertext in a release asset
+              subprocess.run("python -m pip install -q cryptography && cp /tmp/nova2_heads_minilm.pt /tmp/sham2_minilm_head.pt && python hosting/hf-space/publish_pro_release.py /tmp/sham2_minilm_head.pt", shell=True, check=True)
+              print("published sham2_minilm_head.pt as ciphertext (release sham-pro-enc)")
           else:
               import subprocess
               subprocess.run("gh release view nova-head >/dev/null 2>&1 || gh release create nova-head --title 'Nova T-LDM head' --notes 'Nova 2 T-LDM head on the frozen MiniLM reader (ModelScope is blocked; the runner host downloads this).'", shell=True, check=True)
