@@ -1,6 +1,6 @@
 """Tiny reverse proxy for a Space: one public port (7860), several model servers behind it.
   /media/...  -> 127.0.0.1:7872 (Nova media: image, Arabic speech, video)
-  /computer/... -> 127.0.0.1:7873 (computer hub, when present)
+  /computer/... -> 127.0.0.1:7880 (computer hub, when present)
   everything else -> 127.0.0.1:7861 (the chat model)
 The prefix is stripped, so each server keeps its own Gradio API paths. Bearer tokens are checked by the servers themselves."""
 import httpx
@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse, JSONResponse
 import uvicorn
 
-ROUTES = {"media": 7872, "computer": 7873}
+ROUTES = {"media": 7872, "computer": 7880}
 DEFAULT = 7861
 app = FastAPI()
 client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=10.0))
@@ -38,7 +38,7 @@ async def mux_state():
         finally:
             c.close()
     import hashlib, os
-    out["tok"] = {k: hashlib.sha256(os.environ.get(k, "").encode()).hexdigest()[:8] for k in ("HOST_TOKEN", "HOST_TOKEN_MEDIA")}   # 8 hex of a hash: lets the keeper confirm the secrets match without exposing them
+    out["tok"] = {k: hashlib.sha256(os.environ.get(k, "").encode()).hexdigest()[:8] for k in ("HOST_TOKEN", "HOST_TOKEN_MEDIA", "HOST_TOKEN_COMPUTER")}   # 8 hex of a hash: lets the keeper confirm the secrets match without exposing them
     for lf in ("/tmp/models-host/media.err", "/tmp/models-host/media.log"):                                                  # tail of the media server log (no secrets are printed by it)
         try:
             out["media_log"] = lf + ": " + open(lf, "rb").read()[-1200:].decode("utf-8", "ignore"); break
