@@ -7,6 +7,7 @@ import path from "path";
 import { drive, handleCoderSections, later, saveState } from "@/lib/coderSections";
 import { continueShamRun, handleNovaBotUpdate } from "@/lib/novaBotLogic";
 import { shamVariant } from "@/lib/shamStudio";
+import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
 import { fakeBot } from "../coderFakes";
 import { pgDb } from "../pgDb";
 
@@ -98,6 +99,8 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
 }
 
 test("task suite: every model separately", async () => {
+  // the models now run behind the endpoint registry (GitHub runners), not on the old Studios: point the routes at the live records (needs CRON_SECRET for the derived tokens)
+  if (process.env.CRON_SECRET) process.stderr.write(`SUITE_ENDPOINTS | live records: ${(await syncEndpointEnv()).join(",") || "none"}\n`);
   process.env.SUPER_ADMIN_TELEGRAM_ID = "4242";
   process.env.CODER_TOKEN_KEY = "live-test";
   const models = (process.env.SUITE_MODELS || "coder,sham,sham_v2").split(",").map((x) => x.trim()).filter(Boolean);
