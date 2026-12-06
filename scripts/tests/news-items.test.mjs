@@ -301,7 +301,11 @@ test("3 December post-quantum cryptography coverage preserves the two distinct U
   assert.equal(ar.dateIso, "2026-12-03");
   assert.equal(ar.dateLabel, "3 ديسمبر 2026");
   assert.equal(en.date, "3 December 2026");
-  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.updatedDateIso, "2026-12-06");
+  assert.equal(en.updatedDateIso, "2026-12-06");
+  assert.equal(ar.updatedDateLabel, "6 ديسمبر 2026");
+  assert.equal(en.updatedDateLabel, "6 December 2026");
+  assert.equal(ar.paragraphs.length, 6);
   assert.equal(ar.paragraphs.length, en.body.length);
   assert.deepEqual(
     ar.sources.map((source) => source.href).sort(),
@@ -310,10 +314,19 @@ test("3 December post-quantum cryptography coverage preserves the two distinct U
   assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430")));
   assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453")));
   assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/business/retail-consumer/")));
+  assert.ok(ar.sources.some((source) => source.href.includes("openai.com/index/joint-statement-recent-advances-cryptography")));
+  assert.ok(ar.sources.some((source) => source.href.includes("anthropic.com/news/joint-statement-cryptography")));
+  assert.ok(ar.sources.some((source) => source.href.includes("whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf")));
   assert.match(ar.paragraphs.join(" "), /لا يرى.*تهديداً فورياً واسع النطاق/);
   assert.match(en.body.join(" "), /did not present an immediate and widespread threat/i);
   assert.match(ar.paragraphs.join(" "), /لا يصح استنتاج أن RSA.*قد كُسر عملياً/);
   assert.match(en.body.join(" "), /not justified to conclude that RSA.*has been practically broken/i);
+  assert.match(ar.paragraphs.join(" "), /النصف الأول من 2027/);
+  assert.match(en.body.join(" "), /first half of 2027/);
+  assert.match(ar.paragraphs.join(" "), /لم تنشرا طرق الاكتشاف/);
+  assert.match(en.body.join(" "), /did not publish their methods/);
+  assert.match(ar.contextDateLabel, /آخر تحديث: 6 ديسمبر 2026/);
+  assert.match(en.contextDateLabel, /last updated: 6 December 2026/);
   assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
 });
 
