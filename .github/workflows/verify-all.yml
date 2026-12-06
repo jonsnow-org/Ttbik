@@ -1,0 +1,34 @@
+name: verify-all
+on:
+  push:
+    branches: [claude/verify-all3]
+    paths: [".github/workflows/verify-all.yml"]
+permissions:
+  contents: read
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          git clone -q --depth 1 --branch model-endpoints https://github.com/${{ github.repository }}.git /tmp/ep
+          python3 - <<'PY'
+          import hmac, hashlib, os, json, urllib.request, time
+          def tok(m): return hmac.new(os.environ["CRON_SECRET"].strip().encode(), f"model-token:{m}".encode(), hashlib.sha256).hexdigest()
+          def call(m, api, data, wait=300):
+              r = json.load(open(f"/tmp/ep/{m}.json")); u = r["url"]; h = {"Authorization": "Bearer " + tok(m), "Content-Type": "application/json"}
+              try:
+                  ev = json.loads(urllib.request.urlopen(urllib.request.Request(f"{u}/gradio_api/call/{api}", data=json.dumps({"data": data}).encode(), headers=h, method="POST"), timeout=60).read())["event_id"]
+                  return urllib.request.urlopen(urllib.request.Request(f"{u}/gradio_api/call/{api}/{ev}", headers={"Authorization": "Bearer " + tok(m)}), timeout=wait).read().decode("utf-8", "replace")
+              except Exception as e:
+                  return f"{type(e).__name__} {getattr(e, 'code', '')} " + (e.read()[:300].decode("utf-8", "replace") if hasattr(e, "read") else "")
+          print("LOG bank", call("sham1", "bank_search", ["capital of France", 3])[:600].replace("\n", " "))
+          print("LOG sham1 chat", call("sham1", "generate_text", ["hello", 40, 0.7])[:300].replace("\n", " "))
+          body = json.dumps({"prompt": "a red apple on a table", "width": 256, "height": 256})
+          t = time.time(); out = call("media", "image", [body], 420)
+          print("LOG media image", int(time.time() - t), "s", len(out), out[:260].replace("\n", " "))
+          t = time.time(); out = call("media", "speech", [json.dumps({"text": "مرحبا بكم"})], 300)
+          print("LOG media speech", int(time.time() - t), "s", len(out), out[:260].replace("\n", " "))
+          print("LOG nova status", call("nova", "status", [], 90)[:260].replace("\n", " "))
+          PY
