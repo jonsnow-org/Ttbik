@@ -18,6 +18,13 @@ describe("model host bootstrap", () => {
     expect(pro).toMatch(/^RELEASE_KEY_SHAMPRO=[0-9a-f]{64}$/m);
     expect(buildHostEnv(["sham1"], {}, env)).not.toContain("RELEASE_KEY");
   });
+  it("never hands GitHub or Kaggle tokens to the computer hub (it runs model-written commands)", () => {
+    const out = buildHostEnv(["computer"], { githubToken: "ghp_x", kaggleToken: "k_y" }, env);
+    expect(out).toMatch(/^HOST_TOKEN_COMPUTER=[0-9a-f]{64}$/m);
+    expect(out).not.toContain("GITHUB_TOKEN");
+    expect(out).not.toContain("KAGGLE");
+    expect(buildHostEnv(["shampro"], { githubToken: "ghp_x", kaggleToken: "k_y" }, env)).toContain("KAGGLE_API_TOKEN=k_y");
+  });
   it("leaves out secrets that are not stored", () => {
     const out = buildHostEnv(["sham1"], {}, env);
     expect(out).not.toContain("GITHUB_TOKEN");

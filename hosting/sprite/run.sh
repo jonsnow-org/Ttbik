@@ -2,7 +2,7 @@
 # Nova's computer hub on a Sprite (Fly.io): 8 vCPU / 16 GB, isolated from Athar and from every secret. Started as two Sprite services:
 #   hub : run.sh hub   -> computer_studio_app.py on 127.0.0.1:7880 (shell box, browser, desktop)
 #   gate: run.sh gate  -> hosting/hf-space/mux.py on 8080, the Sprite URL's port; every path needs the derived bearer (HOST_TOKEN_COMPUTER)
-# ~/hub/.env (chmod 600) holds HOST_TOKEN_COMPUTER only; it comes from the owner's panel one-time code (/admin-tools/model-host), never from a repository.
+# ~/hub/.env (chmod 600) holds HOST_TOKEN_COMPUTER only; it comes from a one-time setup code redeemed at /api/model-host/bootstrap, never from a repository.
 set -u
 H="$HOME/hub"; R="$H/ttbik"
 [ -f "$H/.env" ] && { set -a; . "$H/.env"; set +a; }
