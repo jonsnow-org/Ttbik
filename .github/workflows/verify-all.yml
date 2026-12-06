@@ -1,0 +1,36 @@
+name: verify-all
+on:
+  push:
+    branches: [claude/verify-all]
+    paths: [".github/workflows/verify-all.yml"]
+permissions:
+  contents: read
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          git clone -q --depth 1 --branch model-endpoints https://github.com/${{ github.repository }}.git /tmp/ep
+          python3 - <<'PY'
+          import hmac, hashlib, os, json, urllib.request, time
+          def tok(m): return hmac.new(os.environ["CRON_SECRET"].strip().encode(), f"model-token:{m}".encode(), hashlib.sha256).hexdigest()
+          def call(url, tk, api, data, wait=240):
+              h = {"Authorization": "Bearer " + tk, "Content-Type": "application/json"}
+              try:
+                  ev = json.loads(urllib.request.urlopen(urllib.request.Request(f"{url}/gradio_api/call/{api}", data=json.dumps({"data": data}).encode(), headers=h, method="POST"), timeout=60).read())["event_id"]
+                  out = urllib.request.urlopen(urllib.request.Request(f"{url}/gradio_api/call/{api}/{ev}", headers={"Authorization": "Bearer " + tk}), timeout=wait).read().decode("utf-8", "replace")
+                  return out[-700:].replace("\n", " ")
+              except Exception as e:
+                  return f"{type(e).__name__} {getattr(e, 'code', '')}"
+          for m in ("sham1", "shampro", "nova", "media", "computer"):
+              r = json.load(open(f"/tmp/ep/{m}.json"))
+              print("LOG", m, r["phase"], r["url"][:60], int(time.time()) - r["t"], "s old")
+          s1 = json.load(open("/tmp/ep/sham1.json")); sp = json.load(open("/tmp/ep/shampro.json"))
+          print("LOG sham1 bank_search", call(s1["url"], tok("sham1"), "bank_search", ["capital of France", 3]))
+          print("LOG shampro status", call(sp["url"], tok("shampro"), "status", [])[:500])
+          md = json.load(open("/tmp/ep/media.json")); cp = json.load(open("/tmp/ep/computer.json"))
+          print("LOG media status", call(md["url"], tok("media"), "status", [])[:500])
+          print("LOG computer status", call(cp["url"], tok("computer"), "status", [])[:500])
+          PY
