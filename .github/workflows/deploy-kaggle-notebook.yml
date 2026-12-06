@@ -39,8 +39,7 @@ on:
       - claude/free-services-marketplace-h6rwk2
     paths:
       - "ai-system/colab/merge_and_finetune.ipynb"
-  schedule:
-    - cron: "0 3 * * 5"  # كل يوم جمعة، 03:00 UTC
+  # schedule removed 2026-12-06 (repository cron audit: stale, superseded or tied to closed hosting); run it by hand with workflow_dispatch
   workflow_dispatch: {}
 
 jobs:

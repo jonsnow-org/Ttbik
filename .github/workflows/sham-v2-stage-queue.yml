@@ -4,8 +4,7 @@ name: "Sham v2 stage queue (the four focused notebooks, one after another)"
 # every 30 minutes the next stage that has not completed is started, only when no v2 stage is running or waiting and Kaggle accepts the push. Sham v1's notebooks are never touched.
 # Stop it any time by disabling this workflow. Order: tools, media, candidate-tools, candidate (see ai-system/supervision/sham_v2_stage_queue.py).
 on:
-  schedule:
-    - cron: "11,41 * * * *"
+  # schedule removed 2026-12-06 (repository cron audit: stale, superseded or tied to closed hosting); run it by hand with workflow_dispatch
   workflow_dispatch: {}
 
 concurrency:
