@@ -1310,6 +1310,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "sham_qat_lab": {
+      "file": ".github/workflows/sham-qat-lab.yml",
+      "title": "مختبر QAT على مشغّل جيتهوب: هل التدريب مع التقريب أفضل من الضغط بعد التدريب؟ (نموذج عام صغير، بلا أسرار، لا يمسّ شام)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [
