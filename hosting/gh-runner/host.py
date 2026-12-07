@@ -101,7 +101,15 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
         return
     sh("pip install -q kaggle six", env=env)
     env.update(KAGGLE_USERNAME="jonsnowjonsnow")
+    wanted = {"sham-v2-checkpoint": ("final_merged.pt", "sham_small_tokenizer.json"), "sham-image-tokenizer-v2-checkpoint": ("image_tokenizer.pt",),
+              "sham-audio-tokenizer-v2-checkpoint": ("audio_tokenizer.pt",)}
     for ds in ("sham-v2-checkpoint", "sham-image-tokenizer-v2-checkpoint", "sham-audio-tokenizer-v2-checkpoint"):
+        # Oracle keeps its files between restarts: every code update restarted the host and re-downloaded ~14 minutes of weights it already had (live 2026-12-07, each restart = an outage).
+        # Files younger than 12 hours are reused; older ones are fetched again so a newer checkpoint still arrives.
+        have = [assets / n for n in wanted[ds]]
+        if ORACLE and all(f.exists() and time.time() - f.stat().st_mtime < 12 * 3600 for f in have):
+            log(f"{ds}: reusing the files already here (younger than 12 h)")
+            continue
         tmp = WORK / "kg" / ds
         tmp.mkdir(parents=True, exist_ok=True)
         publish("", "booting", force=True, tail=f"downloading {ds} from Kaggle")
@@ -110,6 +118,8 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
             if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt",
                                           "motion_tokenizer.pt", "motion_rows.pt"):
                 dest = assets / f.name
+                if ORACLE:
+                    dest.unlink(missing_ok=True)       # a stale copy is replaced by the fresh download (a failed download leaves the old file in place)
                 if not dest.exists():
                     shutil.move(str(f), str(dest))
         shutil.rmtree(tmp, ignore_errors=True)
