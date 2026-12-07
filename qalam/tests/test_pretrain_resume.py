@@ -24,3 +24,18 @@ def test_slice_then_resume(tmp_path):
     side = json.loads((tmp_path / "ckpt.pt.json").read_text())
     assert side["step"] == 15 and side["parent_sha256"]
     assert (tmp_path / "progress.jsonl").read_text().count("\n") >= 3
+
+
+def test_refuses_a_checkpoint_from_another_path_or_tokenizer(tmp_path):
+    import torch
+    run(tmp_path, 5)
+    blob = torch.load(tmp_path / "ckpt.pt", map_location="cpu", weights_only=True)
+    from qalam.checkpoint import save_checkpoint  # noqa: PLC0415
+    from qalam import Qalam  # noqa: PLC0415
+    from qalam.config import tiny_config  # noqa: PLC0415
+    m = Qalam(tiny_config())
+    m.load_state_dict(blob["state"])
+    save_checkpoint(tmp_path / "ckpt.pt", m, 5, meta={"notebook": "N03", "stage": "pretrain"})          # written by the notebook path
+    env = {**os.environ, "QALAM_STATE": str(tmp_path), "QALAM_SIZE": "tiny", "QALAM_BUDGET_MIN": "1", "QALAM_TOTAL_STEPS": "9", "QALAM_SEQ": "64", "QALAM_BATCH": "2", "QALAM_THREADS": "2"}
+    out = subprocess.run([sys.executable, str(ROOT / "train" / "pretrain.py")], env=env, capture_output=True, text=True, timeout=300)
+    assert out.returncode != 0 and "refusing to resume" in (out.stdout + out.stderr)

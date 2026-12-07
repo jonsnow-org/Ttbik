@@ -134,9 +134,16 @@ def main() -> int:
     n = train["ids"].shape[0]
     ckpt = STATE / "ckpt.pt"
     step, parent = 0, None
+    tok_sha = hashlib.sha256(tok_path.read_bytes()).hexdigest()
     if ckpt.exists():
         model, side = load_checkpoint(ckpt, expect_hash=config_hash(cfg))
         step, parent = int(side["step"]), side["sha256"]
+        meta = side.get("meta") or {}
+        # ONE training path for this state: a checkpoint that another path wrote (a notebook run, a self-evolution merge, anything with another tokenizer) is never continued or overwritten here.
+        if meta.get("stage", "pretrain") != "pretrain" or meta.get("notebook", "pretrain") != "pretrain":
+            raise SystemExit(f"refusing to resume: {ckpt} was written by '{meta.get('notebook')}' / stage '{meta.get('stage')}', not by this pre-training path")
+        if meta.get("tokenizer_sha256") and meta["tokenizer_sha256"] != tok_sha:
+            raise SystemExit("refusing to resume: the tokenizer differs from the one this checkpoint was trained with (token ids would not mean the same thing)")
     else:
         model = Qalam(cfg)
     opt = torch.optim.AdamW(model.parameters(), lr=LR, betas=(0.9, 0.95), weight_decay=0.1)
@@ -148,7 +155,7 @@ def main() -> int:
 
     def save(why: str) -> str:
         nonlocal parent
-        parent = save_checkpoint(ckpt, model, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "pretrain", "why": why, "size": SIZE})
+        parent = save_checkpoint(ckpt, model, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "pretrain", "stage": "pretrain", "tokenizer_sha256": tok_sha, "why": why, "size": SIZE})
         tmp = STATE / "opt.pt.tmp"
         torch.save({"step": step, "opt": opt.state_dict()}, tmp)
         os.replace(tmp, STATE / "opt.pt")
