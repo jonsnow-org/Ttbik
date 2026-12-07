@@ -1326,6 +1326,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "sham_latent_train": {
+      "file": ".github/workflows/sham-latent-train.yml",
+      "title": "تدريب مكوّن T-LDM الكامن داخل شام 1 (المرحلة A، شام مجمّد) وتقريره عبر بوابة الدمج؛ لا يكتب نقطة حفظ",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [
