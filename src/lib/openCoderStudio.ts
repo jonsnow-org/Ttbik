@@ -1,6 +1,6 @@
 import { modelHostAllowed } from "@/lib/modelHosts";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { novaEnginePaused } from "@/lib/novaPause";
+import { novaEnginePaused } from "@/lib/novaEnginePause";
 // The open coding model (Qwen3.6-35B-A3B GGUF on llama.cpp) on its OWN Lightning Studio (ai-system/modelscope-coder/app.py) — a separate
 // service from Sham's Studio (src/lib/shamStudio.ts). Same Gradio call protocol:
 //   POST {base}/gradio_api/call/v2/<prefix>chat -> {event_id};  GET {base}/gradio_api/call/<prefix>chat/<event_id> -> `data: ["<json>"]`

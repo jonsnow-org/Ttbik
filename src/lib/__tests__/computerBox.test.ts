@@ -131,11 +131,14 @@ describe("the model's own persistent computer", () => {
     expect(out).toContain("hello");
     expect(calls[0].url).toBe("https://computer.test.lightning.ai/gradio_api/call/box_do");
     expect(JSON.parse(unb64(calls[0].body.data[0]))).toEqual({ action: "run", command: "echo hello", session: "42:coder" });
-    // Sham and Sham v2 have NO computer Studio: their computer is inside the model's own loop (owner 2026-11-08), so the app never sends them a command
+    // Sham (old) has NO computer Studio: its computer is inside the model's own loop (owner 2026-11-08), so the app never sends it a command
     const before = calls.length;
-    expect(await boxDo("sham_v2", "1:x", { action: "run", command: "ls" }, fetchImpl)).toMatch(/no computer Studio/);
     expect(await boxDo("sham", "1:x", { action: "run", command: "ls" }, fetchImpl)).toMatch(/no computer Studio/);
     expect(calls.length).toBe(before);
+    // Sham Pro (owner 2026-12-07): the shared hub is its ADDITIONAL terminal, in its own session key, never Nova's
+    const out2 = await boxDo("sham_v2", "7:sham_v2", { action: "run", command: "ls" }, fetchImpl);
+    expect(out2).toContain("hello");
+    expect(JSON.parse(unb64(calls[before].body.data[0])).session).toBe("7:sham_v2");
   });
 
   test("persistent computer and temporary worker are separate tool groups", () => {

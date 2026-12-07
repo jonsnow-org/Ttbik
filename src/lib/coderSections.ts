@@ -280,7 +280,7 @@ export function appUrl(): string {
 export { later } from "@/lib/coderRuntime";
 import { later } from "@/lib/coderRuntime";
 import { clearStopped, draftStopped } from "@/lib/liveReply";
-import { novaEnginePaused, NOVA_ENGINE_PAUSED_TEXT } from "@/lib/novaPause";
+import { novaEnginePaused, NOVA_ENGINE_PAUSED_TEXT } from "@/lib/novaEnginePause";
 
 // ---------------------------------------------------------------- texts and keyboards
 // The /start welcome (owner's note 2026-10-21: warmer, shorter, nothing internal). {name} = the user's first name.
