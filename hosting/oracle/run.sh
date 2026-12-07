@@ -40,7 +40,7 @@ selfupdate() {
   [ -d "$B/ttbik/.git" ] || return 0
   local old new
   old=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null) || return 0
-  git -C "$B/ttbik" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 2>/dev/null || return 0
+  git -C "$B/ttbik" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 2>/dev/null || { echo "$(date -u +%FT%TZ) selfupdate: fetch failed" >>"$B/log/ensure.log"; return 0; }
   new=$(git -C "$B/ttbik" rev-parse FETCH_HEAD 2>/dev/null) || return 0
   [ "$old" = "$new" ] && return 0
   local touched
@@ -53,8 +53,18 @@ selfupdate() {
   exec env HOST_MODELS="$MODELS" bash "$B/ttbik/hosting/oracle/run.sh" ensure      # the new run.sh starts the models
 }
 
+# A loop of our own (live 2026-12-07: the host kept running old code for hours: nothing proved that cron ever ran on this server). Started by whoever calls ensure first.
+loop_alive() { local p; p=$(cat "$B/pid/loop" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+start_loop() {
+  loop_alive && return 0
+  setsid nohup bash -c "while :; do HOST_MODELS='$MODELS' bash '$B/ttbik/hosting/oracle/run.sh' ensure; sleep 45; done" >>"$B/log/loop.log" 2>&1 &
+  echo $! >"$B/pid/loop"
+  echo "$(date -u +%FT%TZ) loop started pid $!" >>"$B/log/ensure.log"
+}
+
 ensure() {
   exec 9>"$B/ensure.lock"; flock -n 9 || exit 0
+  start_loop
   selfupdate
   for m in $MODELS; do
     if alive "$m"; then
@@ -82,6 +92,8 @@ case "${1:-status}" in
       echo "@reboot HOST_MODELS='$MODELS' $me ensure >>$B/log/cron.log 2>&1" ) | crontab - && echo "crontab ok" || echo "crontab FAILED"
     ensure; sleep 2; "$me" status ;;
   ensure) ensure ;;
+  diag) echo "head: $(git -C "$B/ttbik" rev-parse --short HEAD 2>&1)"; echo "loop: $(loop_alive && echo alive || echo dead)"; echo "crontab:"; crontab -l 2>&1 | grep run.sh | cut -c1-140
+        echo "ensure.log:"; tail -n 8 "$B/log/ensure.log" 2>&1; "$0" status ;;
   stop) for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done; echo stopped ;;
   status)
     for m in $MODELS; do alive "$m" && echo "$m: running pid $(cat "$B/pid/$m")" || echo "$m: not running"; tail -n 3 "$B/log/$m.log" 2>/dev/null | cut -c1-200; done
