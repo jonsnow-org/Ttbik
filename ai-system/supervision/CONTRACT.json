@@ -1342,6 +1342,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "qalam_train": {
+      "file": ".github/workflows/qalam-train.yml",
+      "title": "تدريب قلم (النموذج المبني من الصفر) على شرائح قابلة للاستئناف على مشغّل GitHub المجاني؛ لا ينشر شيئًا",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [
