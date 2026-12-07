@@ -332,6 +332,9 @@ export function acceptComposed(text: string | null | undefined, p: Project): str
   return t;
 }
 
+/** Errors that will never succeed on a retry: the group is switched off (found live 2026-12-07: 157 retries on a «channel direct messages» chat, each one a failed post). */
+export const PERMANENT_SEND_ERROR = /kicked|not enough rights|CHAT_WRITE_FORBIDDEN|chat not found|have no rights|channel direct messages|bot was blocked|user is deactivated|group chat was upgraded|bot is not a member|need administrator rights/i;
+
 export type Compose = (p: Project, t: Target) => Promise<string | null>;
 /** Our own Nova Studio writes the post (no external API). Returns null when it does not answer. */
 export function novaComposeFor(instructions = ""): Compose {
@@ -349,13 +352,16 @@ export function novaComposeFor(instructions = ""): Compose {
 }
 export const novaCompose: Compose = novaComposeFor("");
 
-export async function composeFor(p: Project, t: Target, logs: PromoLog[], compose: Compose | null, seed: number, writer: "nova" | "sham" = "nova"): Promise<{ text: string; composer: string }> {
+export async function composeFor(p: Project, t: Target, logs: PromoLog[], compose: Compose | null, seed: number, writer: "nova" | "sham" = "nova"): Promise<{ text: string; composer: string; why?: string }> {
   const used = new Set(sentRows(logs).filter((l) => l.chatId === t.chatId).map((l) => l.hash));
+  let why = "no composer";
   if (compose) {
-    const m = acceptComposed(await compose(p, t).catch(() => null), p);
+    const raw = await compose(p, t).catch(() => null);
+    const m = acceptComposed(raw, p);
     if (m && !used.has(textHash(m))) return { text: m, composer: writer };
+    why = !raw ? "the model gave no text (no answer or timeout)" : !m ? "its text failed the checks (link / mention / length)" : "its text was already posted here";
   }
-  return { text: templateText(p, used, seed), composer: "template" };
+  return { text: templateText(p, used, seed), composer: "template", why };
 }
 
 
@@ -461,7 +467,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         if (!v.t.enabled && t.enabled) await notifyOwner(a.api, `⚠️ أُوقف الترويج في «${v.t.title || t.chatId}»: ${v.note}`);
         return { result: "skipped", chatId: t.chatId, note: v.note };
       }
-      let planned: { text: string; composer: string } | null = null;
+      let planned: { text: string; composer: string; why?: string } | null = null;
       if (strat) {
         const here = logs.filter((l) => l.chatId === t.chatId);
         const plan = await strat({ portfolio, target: v.t, recent: here }).catch(() => null);
@@ -483,7 +489,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         if (!planned) { p = pickProject(projects, t.chatId, logs, now); if (!p) continue; }       // the model did not answer (or its post failed the checks): the plain rotation below
       }
       if (!checkedDel) { await checkDeletions(a.api, store, now).catch(() => 0); checkedDel = true; }
-      const { text: rawText, composer } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
+      const { text: rawText, composer, why } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
       if (!rawText) { await log({ chatId: t.chatId, projectId: p.id, status: "skip", text: "", note: "no fresh text left for this group", composer, hash: "" }); continue; }
       let text = rawText;
       const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
@@ -498,7 +504,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         const retry = Number((e as any)?.parameters?.retry_after ?? (msg.match(/retry after (\d+)/i) || [])[1]);
         if (retry > 0) await store.setState("backoff_until", String(now.getTime() + retry * 1000));
         const n = { ...v.t, nextAt: new Date(now.getTime() + 3600_000).toISOString() };
-        if (/kicked|not enough rights|CHAT_WRITE_FORBIDDEN|chat not found|have no rights/i.test(msg)) { n.enabled = false; n.note = msg; await notifyOwner(a.api, `⚠️ أُوقف الترويج في «${n.title || t.chatId}»: ${msg}`); }
+        if (PERMANENT_SEND_ERROR.test(msg)) { n.enabled = false; n.note = msg; await notifyOwner(a.api, `⚠️ أُوقف الترويج في «${n.title || t.chatId}»: ${msg}`); }
         await store.putTarget(n);
         await log({ chatId: t.chatId, projectId: p.id, status: "fail", text, note: msg, composer, hash: textHash(text) });
         return { result: "failed", chatId: t.chatId, projectId: p.id, note: msg };
@@ -506,7 +512,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
       const next = new Date(now.getTime() + t.cadenceH * 3600_000 * (1 + LIMITS.jitter * rnd()));
       await store.putTarget({ ...v.t, lastPostAt: now.toISOString(), nextAt: next.toISOString(), note: "" });
       const messageId = Number(sentRes?.message_id) || 0;
-      await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: p.title, composer, hash: textHash(text), messageId });
+      await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: composer === "template" && why ? `${p.title} · template: ${why}` : p.title, composer, hash: textHash(text), messageId });
       return { result: "sent", chatId: t.chatId, projectId: p.id, note: messageId ? `message_id=${messageId}` : undefined };
     }
     const O = await import("@/lib/promoOutlets");
@@ -583,7 +589,7 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
     await store.putTarget(v.t);
     if (!v.ok) return { result: "skipped", note: v.note };
     const instructions = normInstructions(await store.getState("instructions"));
-    const { text: rawText, composer } = await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
+    const { text: rawText, composer, why } = await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
     if (!rawText) return { result: "skipped", note: "no fresh text left for this group" };
     let text = rawText;
     const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
@@ -596,7 +602,7 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
       const messageId = Number(sentRes?.message_id) || 0;
       const next = new Date(now.getTime() + t.cadenceH * 3600_000 * (1 + LIMITS.jitter * rnd()));
       await store.putTarget({ ...v.t, lastPostAt: now.toISOString(), nextAt: next.toISOString(), note: "" });
-      await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: `post-now · ${p.title}`, composer, hash: textHash(text), messageId });
+      await log({ chatId: t.chatId, projectId: p.id, status: "sent", text, note: `post-now · ${p.title}${composer === "template" && why ? ` · template: ${why}` : ""}`, composer, hash: textHash(text), messageId });
       return { result: "sent", chatId: t.chatId, projectId: p.id, note: "post-now" };
     } catch (e) {
       const msg = String((e as Error)?.message || e).slice(0, 200);
