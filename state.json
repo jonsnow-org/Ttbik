@@ -5,8 +5,8 @@
    "id": "Qwen/Qwen3-0.6B",
    "kind": "hf"
   },
-  "stage": "confirm",
-  "tag": "auto-12070310-Qwen3-0.6B-confirm",
+  "stage": "compose",
+  "tag": "auto-12070310-Qwen3-0.6B-compose",
   "retried": false,
   "scanned": 120,
   "selected": [
@@ -29,8 +29,10 @@
   ],
   "redo": {
    "layers": "8,9",
-   "alphas": "0.02"
-  }
+   "alphas": "0.02,0.05,0.1",
+   "spec": "8:mlp:0.02,9:mlp:0.02"
+  },
+  "spec": "8:mlp:0.02,9:mlp:0.02"
  },
  "history": [
   {
