@@ -9,7 +9,7 @@
 # The models run host.py exactly as on the GitHub runners (HOST_ORACLE=1): same app, same tunnel, same endpoint registry.
 set -u
 B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
-MAX_KB="${HOST_MAX_KB:-6000000}"          # 6 GB per model process group
+MAX_KB="${HOST_MAX_KB:-9500000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"
 
