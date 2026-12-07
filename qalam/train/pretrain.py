@@ -33,6 +33,7 @@ from qalam import Qalam  # noqa: E402
 from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
 from qalam.config import FROZEN_HASH, config_hash, small_config, tiny_config  # noqa: E402
 from qalam.data import admit, dedup, leak_report, pack  # noqa: E402
+from qalam.dataquality import Governor, assess  # noqa: E402
 from qalam.tokenizer import QalamTokenizer  # noqa: E402
 from qalam.training import joint_loss  # noqa: E402
 
@@ -80,6 +81,18 @@ def build_data(tok, cfg):
     else:
         raw += code_records([ROOT.parent / "src", ROOT / "src"])
     ok = [r for r in raw if admit(r)[0]]
+    quality: dict = {}                                       # owner 2026-11-28: quality before quantity: Arabic / English / code rules with written reasons (qalam/dataquality.py)
+    good = []
+    for r in ok:
+        v = assess(r.text)
+        quality[v.domain] = quality.get(v.domain, 0) + 1
+        if v.keep or SIZE == "tiny":
+            good.append(r)
+        else:
+            for why in v.reasons[:1]:
+                key = "dropped: " + "".join(c for c in why if not c.isdigit())[:60]
+                quality[key] = quality.get(key, 0) + 1
+    ok = good
     kept, _ = dedup(ok)
     held = [r for r in kept if int(hashlib.sha256(r.source.encode()).hexdigest(), 16) % 20 == 0]
     if not held and len(kept) > 3:                          # a tiny corpus (the plumbing test): hold out the last documents so the evaluation still runs
@@ -89,7 +102,7 @@ def build_data(tok, cfg):
     held = [r for i, r in enumerate(held) if i not in set(rep["leaked"])]
     assert held and train, "no data"
     docs = lambda rs: [tok.encode(r.text) for r in rs]   # noqa: E731
-    return pack(cfg, docs(train), SEQ), pack(cfg, docs(held), SEQ), {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held)}
+    return pack(cfg, docs(train), SEQ), pack(cfg, docs(held), SEQ), {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held), "quality": quality}
 
 
 @torch.no_grad()
@@ -194,7 +207,14 @@ def main() -> int:
         sha = save("end of slice")
         with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"step": step, "held_loss": round(last_eval, 4), "slice_steps": step - start_step, "sha256": sha, "t": int(time.time())}) + "\n")
-    summary = {"size": SIZE, "start_step": start_step, "end_step": step, "total_steps": TOTAL, "held_before": first, "held_after": last_eval, "seconds": round(time.time() - t_start), "data": data_info}
+    rec = None
+    try:                                                     # the Governor RECOMMENDS (continue / plateau / investigate / candidate_to_stop); it never stops anything by itself
+        hist = [json.loads(x) for x in (STATE / "progress.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        hist = [{"step": h["step"], "tokens": h["step"] * BATCH * SEQ, "metrics": {"neg_held_loss": -h["held_loss"]}} for h in hist if "held_loss" in h and "slice_steps" not in h]
+        rec = Governor(targets={"neg_held_loss": -3.0}).assess(hist)          # target: held-out loss 3.0 (perplexity ~20), a placeholder the owner can change
+    except Exception as exc:  # noqa: BLE001
+        rec = {"recommendation": "measure", "why": f"no history yet ({type(exc).__name__})"}
+    summary = {"governor": rec, "size": SIZE, "start_step": start_step, "end_step": step, "total_steps": TOTAL, "held_before": first, "held_after": last_eval, "seconds": round(time.time() - t_start), "data": data_info}
     (STATE / "last_slice.json").write_text(json.dumps(summary), encoding="utf-8")
     print(json.dumps(summary), flush=True)
     return 0
