@@ -589,6 +589,7 @@ class ShamSmall(nn.Module):
         labels: torch.Tensor | None = None,
         past_key_values: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
         use_cache: bool = False,
+        last_only: bool = False,
     ):
         """Backward-compatible on purpose: every existing caller (this
         file's own tests, verify_multimodal_integration.py, etc.) uses
@@ -633,6 +634,10 @@ class ShamSmall(nn.Module):
         # rather than a scaled weight matrix, specifically because
         # tie_embeddings shares this same matrix with the input
         # embedding, which must NOT be scaled the same way.
+        if last_only:
+            # Generation reads only the LAST position's logits. The head over every prompt position cost T x d x vocab FLOPs and T x vocab x 4 bytes (Qwen's 151,936-token
+            # vocabulary: ~0.6 GB and ~0.6 TFLOP per 1,000 prompt tokens), which made long agent prompts slow and pushed the Oracle host over its memory cap (2026-12-07).
+            x = x[:, -1:, :]
         logits = self.lm_head(x) * self.cfg.output_mult
 
         loss = None
@@ -713,3 +718,8 @@ if __name__ == "__main__":
     assert logits.shape == (batch, seq_len, model.cfg.vocab_size), f"unexpected logits shape {logits.shape}"
     assert loss is not None and torch.isfinite(loss), f"loss is not a finite scalar: {loss}"
     print(f"forward pass OK: logits shape={tuple(logits.shape)}, loss={loss.item():.4f}")
+
+
+def last_only_kwargs(model) -> dict:
+    """{"last_only": True} for a ShamSmall (its forward can skip the vocabulary head on all but the last position); {} for any other object with the same call (GGUF wrapper...)."""
+    return {"last_only": True} if isinstance(model, ShamSmall) else {}
