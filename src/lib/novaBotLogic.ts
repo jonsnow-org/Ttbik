@@ -7,7 +7,7 @@ import type { Bot as BotRow } from "@prisma/client";
 import { SITE_URL } from "@/lib/siteUrl";
 import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload";
 import { formatBroadcastText } from "@/lib/utils";
-import { NOVA_LEGACY_BACKEND_PAUSED, NOVA_LEGACY_PAUSED_TEXT } from "@/lib/novaPause";
+import { NOVA_LEGACY_BACKEND_PAUSED } from "@/lib/novaPause";
 import { detectMediaIntent } from "@/lib/coderMediaFast";
 import { shamChatTurn, shamContinueRun, shamMediaFastLane as shamMediaLane, shamHandleApproval, shamAgentAndSend, shamDeliver, shamKickNextLeg, shamMiniAppRun, shamQueueNote, shamStartDurableTask, type ShamSurface } from "@/lib/shamRun";
 import { requiresProgressCard } from "@/lib/modes";
@@ -1007,7 +1007,7 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
     if (update.callback_query?.id && /^sham(ok|no)\|/.test(String(update.callback_query.data || ""))) {
       await handleShamCallback(bot, update.callback_query);                  // the user's tap on a write Sham asked about
     } else if (update.callback_query?.id) {
-      await bot.api.answerCallbackQuery(update.callback_query.id, { text: NOVA_LEGACY_PAUSED_TEXT, show_alert: true }).catch(() => null);
+      await bot.api.answerCallbackQuery(update.callback_query.id, { text: "هذا الزر لم يعد فعّالًا.", show_alert: true }).catch(() => null);
     } else if (update.message?.chat?.id) {
       // Nova's backend stays off, but this bot now speaks with Sham (the owner's own model on ModelScope) when the Studio is configured
       const text = typeof update.message.text === "string" ? update.message.text.trim() : "";
@@ -1080,7 +1080,8 @@ export async function handleNovaBotUpdate(bot: TelegramBot, _botRow: BotRow, upd
         await shamChatTurn(telegramSurface(bot, chatId, { card: () => null, typist: createShamTypist(bot, chatId), progress: true }), chatId, text, _botRow?.id, () => shamClaimUpdate(chatId, update.update_id), (runId) => continueShamRun(bot, chatId, _botRow?.id || "", runId));
         return;
       }
-      await bot.api.sendMessage(update.message.chat.id, NOVA_LEGACY_PAUSED_TEXT, { reply_markup: { remove_keyboard: true } }).catch(() => null);
+      // Sham is not reachable (its host is starting, or has no address): say so for THIS model. The legacy-Nova notice used to be sent here, which told Sham Pro users that «Nova» was paused.
+      await bot.api.sendMessage(update.message.chat.id, await (await import("@/lib/shamUnavailable")).shamUnavailableText(shamVariant.getStore()), { reply_markup: { remove_keyboard: true } }).catch(() => null);
     }
     return;
   }

@@ -76,6 +76,13 @@ export async function registryValueAsync(name: string): Promise<string> {
 }
 
 /** The freshest live record of a model (url + derived token), or null. Used by the env sync below. */
+/** What the public registry says about a model right now: its phase ("ready", "booting", "unreachable…") or null when there is no record / the registry is off. Used to tell a user the truth. */
+export async function endpointPhase(model: EndpointModel): Promise<string | null> {
+  if (process.env.NODE_ENV === "test" || /^(0|off|false)$/i.test(process.env.MODEL_ENDPOINTS || "")) return null;
+  await refreshEndpoint(model);
+  return cache.get(model)?.rec?.phase || null;
+}
+
 export async function liveEndpoint(model: EndpointModel): Promise<{ url: string; token: string } | null> {
   if (process.env.NODE_ENV === "test" || /^(0|off|false)$/i.test(process.env.MODEL_ENDPOINTS || "")) return null;
   await refreshEndpoint(model);
