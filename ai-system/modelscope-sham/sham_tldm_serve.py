@@ -273,6 +273,14 @@ def apply_identity(body, path=None, payload: dict | None = None) -> dict:
         cfg = payload.get("cfg") or {}
         alpha = float(cfg.get("adapter_alpha", 16.0))          # train_sham2 enables adapters with the model's default alpha (16)
         have = {k for k, _ in body.named_parameters() if ".adapter_" in k}
+        if have:
+            ranks = {int(m.rank) for m in body.modules() if hasattr(m, "adapter_down") and hasattr(m, "rank")}
+            if ranks and ranks != {rank}:
+                # live 2026-12-07: the body's checkpoint already carries rank-8 adapters, the identity LoRA is rank 16 -> "shape (16, 2048) vs body (8, 2048)", so no identity at all.
+                # Fold the body's own adapters into its weights (the SAME function) and attach fresh ones of the LoRA's rank.
+                if not _fold_adapters(body):
+                    raise RuntimeError(f"the body carries rank-{sorted(ranks)} adapters and cannot fold them (not an fp32 base); identity LoRA is rank {rank}")
+                have = set()
         if not have:
             body.enable_adapters(rank, alpha)                  # new adapters start as a no-op (adapter_up = 0)
         params = dict(body.named_parameters())
@@ -294,6 +302,26 @@ def apply_identity(body, path=None, payload: dict | None = None) -> dict:
     except Exception as exc:
         status["identity_lora_why"] = f"{type(exc).__name__}: {str(exc)[:160]}"
     return _set_identity(status)
+
+
+def _fold_adapters(body) -> int:
+    """Fold the body's own adapters into their base weights (same function, fp32 only) WITHOUT marking the body as identity-merged. Returns the projections folded, 0 if none or not fp32."""
+    import torch
+    n = 0
+    with torch.no_grad():
+        for _, parent in list(body.named_modules()):
+            for cname, child in list(parent.named_children()):
+                if not (hasattr(child, "adapter_down") and hasattr(child, "adapter_up") and hasattr(child, "base")):
+                    continue
+                if child.base.weight.dtype != torch.float32:
+                    return 0
+        for _, parent in list(body.named_modules()):
+            for cname, child in list(parent.named_children()):
+                if hasattr(child, "adapter_down") and hasattr(child, "adapter_up") and hasattr(child, "base"):
+                    child.base.weight.add_(((child.adapter_up.float() @ child.adapter_down.float()) * float(child.scale)).to(child.base.weight.device))
+                    setattr(parent, cname, child.base)
+                    n += 1
+    return n
 
 
 def merge_identity(body) -> int:
