@@ -27,6 +27,16 @@ it("Sham 1 answers", async () => {
       console.log("PROBE_RESULT", res?.status, String(await res?.text?.().catch(() => "")).replace(/\s+/g, " ").slice(0, 300));
     }
   }
+  const msgs = JSON.stringify([{ role: "user", content: "مرحبا" }]);
+  for (const [label, body] of [
+    ["full", { messages_json: msgs, max_new_tokens: 64, temperature: 0.6, think_tokens: 0 }],
+    ["no-knobs", { messages_json: msgs, max_new_tokens: 64 }],
+    ["only-messages", { messages_json: msgs }],
+    ["max-512-temp", { messages_json: msgs, max_new_tokens: 512, temperature: 0.6 }],
+  ] as Array<[string, Record<string, unknown>]>) {
+    const r = await fetch(`${base}/gradio_api/call/v2/generate_chat_stream`, { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch((e) => ({ status: -1, text: async () => String(e).slice(0, 100) } as any));
+    console.log("PROBE_STREAM", label, r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160));
+  }
   for (const q of ASKS) {
     const steps: string[] = [];
     const r = await shamV1Reply(q, null, true, 52000, (s) => steps.push(s)).catch((e) => ({ text: "THREW " + String(e).slice(0, 120), said: false }));
