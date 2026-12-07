@@ -88,7 +88,7 @@ jobs:
             --tokenizer /tmp/sham1/sham_small_tokenizer.json --base-dir /tmp/gate_work 2>&1 | tee /tmp/gate_report.txt | tail -20
           { echo "### Sham 1 latent add-on (phase A), blocks $L, $STEPS steps"; echo '```'; tail -12 /tmp/gate_report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: sham1-latent-boost
