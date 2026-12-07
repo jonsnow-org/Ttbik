@@ -330,7 +330,19 @@ def _log_hits() -> list:
             if "Traceback (most recent call last)" in all_lines[i]:
                 tb = [l[:200] for l in all_lines[i:i + 200] if not l.startswith("    ")][-16:]
                 break
-        return hits + errs + ["--- last traceback ---"] + tb
+        return hits + errs + ["--- last traceback ---"] + tb + _ensure_tail()
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _ensure_tail() -> list:
+    """Oracle only: the last lines of the manager's own log (starts, memory-cap kills, self-updates), so a restart can be explained from the public registry without anyone pasting a command."""
+    try:
+        f = os.environ.get("HOST_ENSURE_LOG", "")
+        if not (ORACLE and f):
+            return []
+        lines = Path(f).read_text(errors="ignore").splitlines()[-6:]
+        return ["--- ensure.log ---"] + [l[:160] for l in lines]
     except Exception:  # noqa: BLE001
         return []
 
