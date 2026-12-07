@@ -316,7 +316,7 @@ describe("Sham's agent uses the same profile", () => {
     }
     const heads = seen.filter((s) => s.startsWith("[[sham"));
     expect(heads).toHaveLength(1);                                             // the greeting is a direct chat call: no tool-call header at all, so no thought
-    expect(heads[0]).toMatch(/^\[\[sham temp=0\.60 think=400\]\]/);             // code with the switch on: a short thought
+    expect(heads[0]).toMatch(/^\[\[sham temp=0\.30 think=400\]\]/);             // code with the switch on: a short thought
   });
 });
 
@@ -390,5 +390,16 @@ describe("task continuation vs plain chat (the lite path)", () => {
   it("no assistant turn yet, or a statement ending: not a continuation", () => {
     expect(isTaskContinuation([{ role: "user", content: "hi" }])).toBe(false);
     expect(isTaskContinuation([{ role: "user", content: "a" }, { role: "assistant", content: "تم." }])).toBe(false);
+  });
+});
+
+describe("small talk is not a fresh-facts request (live 2026-12-07: «ماذا تفعل الآن وكيف حالك» showed the task card)", () => {
+  it("does not treat a bare time word as a cue, but still catches real changing facts", async () => {
+    const { needsFreshFacts, requiresProgressCard } = await import("@/lib/modes");
+    for (const t of ["ماذا تفعل الآن وكيف حالك", "كيف حالك اليوم", "ماذا ستفعل اليوم؟", "ما حالك حالياً"]) {
+      expect(needsFreshFacts(t)).toBe(false);
+      expect(requiresProgressCard(t)).toBe(false);
+    }
+    for (const t of ["ما سعر الذهب اليوم؟", "ما أخبار اليوم", "ما آخر إصدار من بايثون", "الطقس في دمشق", "what is the latest news"]) expect(needsFreshFacts(t)).toBe(true);
   });
 });

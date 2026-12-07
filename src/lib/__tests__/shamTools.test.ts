@@ -122,3 +122,13 @@ describe("Sham's own path applies the chat's settings to every call", () => {
     global.fetch = real; delete process.env.MODELSCOPE_API_TOKEN;
   });
 });
+
+describe("Sham Pro default sampling is colder than Sham 1's (live suite 2026-12-07: 0.6 rambled off the question)", () => {
+  it("v2 balanced is 0.30, v1 balanced stays 0.60, a user temperature wins", async () => {
+    const { shamKnobs } = await import("@/lib/shamModes");
+    expect(shamKnobs({ accuracy: "balanced" }, "v2").temperature).toBe(0.3);
+    expect(shamKnobs({ accuracy: "balanced" }, "v1").temperature).toBe(0.6);
+    expect(shamKnobs({ accuracy: "balanced", temperature: 0.8 }, "v2").temperature).toBe(0.8);
+    expect(shamKnobs(undefined, "v2").temperature).toBe(0.3);
+  });
+});

@@ -14,11 +14,14 @@ export type ShamMode = { accuracy?: "fast" | "balanced" | "precise"; auto?: bool
 export type ShamKnobs = { maxNewFactor: number; corrections: number; temperature: number; thinkTokens: number; header: string; note: string };
 
 const TEMP = { fast: 0.7, balanced: 0.6, precise: 0.2 } as const;
+/** Sham Pro (v2, a ~2B body on CPU) at 0.6 wandered off the question («مرحبا» -> a story about a bedroom, live suite 2026-12-07); the same question at 0.30 answered cleanly
+ *  (probe: «مرحباً، كيف يمكنني مساعدتك اليوم؟», capital of Egypt, 17 x 23 = 391). Its default sampling is therefore colder; the user's own temperature and the precise mode still win. */
+const TEMP_V2 = { fast: 0.45, balanced: 0.3, precise: 0.2 } as const;
 
 export function shamKnobs(mode?: ShamMode, variant?: "v1" | "v2"): ShamKnobs {
   const acc = mode?.accuracy === "fast" || mode?.accuracy === "precise" ? mode.accuracy : "balanced";
   const v2 = variant === "v2";
-  const temperature = typeof mode?.temperature === "number" ? mode.temperature : TEMP[acc];
+  const temperature = typeof mode?.temperature === "number" ? mode.temperature : (v2 ? TEMP_V2 : TEMP)[acc];
   const thinkTokens = v2 && mode?.think ? Math.max(32, Math.round((mode.thinkCap || (acc === "fast" ? 500 : acc === "precise" ? 3000 : 1200)) / 3)) : 0;
   const send = v2 || (process.env.SHAM_MODES || "").trim().toLowerCase() === "on";
   const header = send ? `[[sham temp=${temperature.toFixed(2)}${thinkTokens ? ` think=${thinkTokens}` : ""}]]\n` : "";
