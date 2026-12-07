@@ -32,6 +32,7 @@ import torch
 import torch.nn.functional as F
 
 from model import (
+    last_only_kwargs,
     AUDIO_VOCAB_BASE,
     AUDIO_VOCAB_SIZE,
     IMAGE_VOCAB_BASE,
@@ -186,7 +187,7 @@ def _generate_steps(
     # generate one real new token per step from here on.
     next_input = prompt_ids
     for step in range(max_new_tokens):
-        logits, _, past_key_values = model(next_input, past_key_values=past_key_values, use_cache=True)
+        logits, _, past_key_values = model(next_input, past_key_values=past_key_values, use_cache=True, **last_only_kwargs(model))
         last_logits = logits[:, -1, :]
         if repetition_penalty != 1.0 and generated.shape[1] > prompt_ids.shape[1]:
             # A weak language model falls into loops ("1.3.3.3.3…"): tokens it already produced get less likely (the standard CTRL penalty
