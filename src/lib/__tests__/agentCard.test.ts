@@ -181,14 +181,16 @@ describe("Sham v2 agent -> card events (real, in order)", () => {
     expect(r).toMatchObject({ kind: "text", text: "أهلاً بك." });
     expect(ev).toEqual([]);
   });
-  it("the Sham progress card is lazy: no card for chat, one card on a task's first real event", async () => {
+  it("the Sham progress card is OFF by default (owner 2026-12-07: steps travel through the stream); explicitly enabled it is still lazy", async () => {
     const { bot, sent } = fakeBot();
-    const chat = shamProgressCardSteps(bot, 5, "مرحبا");
-    chat.onStep({ type: "think" });
-    await chat.flush();
+    const off = shamProgressCardSteps(bot, 5, "اكتب دالة بايثون");
+    off.onStep({ type: "think" });
+    await off.flush();
     expect(sent).toHaveLength(0);
 
-    const task = shamProgressCardSteps(bot, 5, "اكتب دالة بايثون");
+    const chat = shamProgressCardSteps(bot, 5, "مرحبا", true);
+    expect(chat.getCard()).toBeNull();
+    const task = shamProgressCardSteps(bot, 5, "اكتب دالة بايثون", true);
     task.onStep({ type: "think" });
     await task.flush();
     expect(sent).toHaveLength(1);
