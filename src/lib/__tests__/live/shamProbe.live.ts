@@ -1,0 +1,24 @@
+// LIVE probe (run only by .github/workflows/sham-probe.yml): asks the REAL Sham 1 Studio a few plain questions through shamV1Reply and prints every step of its chain,
+// so "no understandable reply" can be told apart: endpoint down, empty text, debris, or a tool call. It writes nothing anywhere.
+import { shamV1Reply } from "@/lib/shamV1Reply";
+import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
+import { shamChatAuto, shamGenerateAny } from "@/lib/shamStudio";
+
+jest.setTimeout(600_000);
+(process.env as any).NODE_ENV = "production";
+
+const ASKS = ["مرحبا", "ما عاصمة مصر؟", "كم يساوي 17 × 23؟"];
+
+it("Sham 1 answers", async () => {
+  await syncEndpointEnv();
+  console.log("PROBE_ENV", process.env.SHAM_STUDIO_URL ? "studio url set" : "NO studio url", String(process.env.SHAM_STUDIO_URL || "").replace(/^(https?:\/\/[^/.]{0,6}).*$/, "$1…"));
+  for (const q of ASKS) {
+    const steps: string[] = [];
+    const r = await shamV1Reply(q, null, true, 52000, (s) => steps.push(s)).catch((e) => ({ text: "THREW " + String(e).slice(0, 120), said: false }));
+    console.log("PROBE_Q", q, "| said:", (r as any).said, "| text:", JSON.stringify(String((r as any).text || "").slice(0, 160)), "| steps:", steps.join(" ; "));
+  }
+  const raw = await shamChatAuto("مرحبا", 40, 40000, {}).catch((e) => ({ type: "threw", text: String(e).slice(0, 160) } as any));
+  console.log("PROBE_RAW_CHAT", JSON.stringify(raw).slice(0, 400));
+  const gen = await shamGenerateAny("مرحبا", 40, 40000, {}).catch((e) => ({ type: "threw", text: String(e).slice(0, 160) } as any));
+  console.log("PROBE_RAW_GEN", JSON.stringify(gen).slice(0, 400));
+});

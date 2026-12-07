@@ -1334,6 +1334,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "sham_probe": {
+      "file": ".github/workflows/sham-probe.yml",
+      "title": "فحص حي للقراءة فقط: يسأل شام 1 عبر سلسلة ردّه ويطبع كل خطوة؛ لا يكتب شيئًا",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [
