@@ -278,7 +278,11 @@ def apply_identity(body, path=None, payload: dict | None = None) -> dict:
         params = dict(body.named_parameters())
         bad = [k for k, v in lora.items() if k not in params or tuple(params[k].shape) != tuple(v.shape)]
         if bad:
-            raise RuntimeError(f"identity_lora does not fit this body ({len(bad)} tensors, e.g. {bad[0]})")
+            k0 = bad[0]
+            why = ("missing in the body (e.g. body has "
+                   + ", ".join(sorted(n for n in params if ".adapter_" in n or n.endswith("q_proj.weight"))[:2]) + ")") if k0 not in params \
+                else f"shape {tuple(lora[k0].shape)} vs body {tuple(params[k0].shape)}"
+            raise RuntimeError(f"identity_lora does not fit this body ({len(bad)} tensors, e.g. {k0}: {why})")
         scale = {round(float(m.scale), 6) for m in body.modules() if hasattr(m, "adapter_down") and hasattr(m, "scale")}
         if scale and scale != {round(alpha / rank, 6)}:
             raise RuntimeError(f"adapter scale {sorted(scale)} != alpha/rank {alpha}/{rank}")
