@@ -1,5 +1,5 @@
 import { boxStudioFor } from "@/lib/computerBox";
-import { novaEnginePaused } from "@/lib/novaPause";
+import { novaEnginePaused } from "@/lib/novaEnginePause";
 
 describe("Nova paused (owner 2026-12-07), the hub is Sham Pro's extra terminal", () => {
   const env = { ...process.env };
