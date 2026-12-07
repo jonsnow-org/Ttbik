@@ -1,1 +1,1 @@
-{"model": "shampro", "url": "", "t": 1796614035, "started": 1796613368, "run": "oracle", "phase": "booting", "tail": "downloading sham-image-tokenizer-v2-checkpoint from Kaggle"}
+{"model": "shampro", "url": "", "t": 1796614064, "started": 1796613368, "run": "oracle", "phase": "booting", "tail": "downloading sham-audio-tokenizer-v2-checkpoint from Kaggle"}
