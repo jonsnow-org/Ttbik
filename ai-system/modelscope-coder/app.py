@@ -844,6 +844,7 @@ def _stream_once(job: dict) -> None:
     if job["max_tokens"] > 0:
         body["max_tokens"] = job["max_tokens"]
     calls: dict = {}
+    finished = False
     # a plain connection the guard can close: a cancelled / stale job stops at once, even while llama-server is still reading the prompt
     # (no stream line yet); llama-server drops the task when its client goes away, and the runner moves on to the next job
     conn = http.client.HTTPConnection("127.0.0.1", LLAMA_PORT, timeout=24 * 3600)
@@ -877,6 +878,7 @@ def _stream_once(job: dict) -> None:
                 continue
             data = line[5:].strip()
             if data == "[DONE]":
+                finished = True
                 break
             try:
                 ev = json.loads(data)
@@ -907,6 +909,7 @@ def _stream_once(job: dict) -> None:
                     slot["function"]["arguments"] += fn.get("arguments") or ""
                 if ch.get("finish_reason"):
                     job["finish_reason"] = ch["finish_reason"]
+                    finished = True
             if job.get("think_cut"):
                 break                                                # leave the stream: closing the connection stops llama-server's generation
             if ev.get("timings"):
@@ -917,6 +920,10 @@ def _stream_once(job: dict) -> None:
     finally:
         done.set()
         conn.close()
+    if not finished and not job.get("cancel") and not job.get("think_cut"):
+        # llama-server closed the stream with no finish signal (it restarted or was killed): the text so far is a CUT answer, never a finished one
+        # (live 2026-12-07: «أنا Nova AI ... كيف» and a lone «أ» were delivered as complete replies). An error makes the bot ask the same step again.
+        raise RuntimeError("the model's stream ended before it finished")
     job["tool_calls"] = [calls[i] for i in sorted(calls)]
 
 
