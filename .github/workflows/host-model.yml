@@ -21,8 +21,9 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
+          NOVA_HOST: ${{ vars.NOVA_HOST_ON == '1' && 'nova' || '' }}   # owner 2026-12-07: Nova is paused until further notice; set the repository variable NOVA_HOST_ON=1 to host it again
         run: |
-          for m in sham1 nova media shampro; do   # Hugging Face disabled the Spaces and the public ciphertext repo on 2026-12-06: every model is hosted on a runner now
+          for m in sham1 $NOVA_HOST media shampro; do   # Hugging Face disabled the Spaces and the public ciphertext repo on 2026-12-06: every model is hosted on a runner now
             t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/${{ github.repository }}/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']))" 2>/dev/null || echo 99999)
             act=$(gh run list -R ${{ github.repository }} --workflow host-model.yml --json status,displayTitle -L 50 --jq "[.[]|select((.status==\"in_progress\" or .status==\"queued\") and (.displayTitle|contains(\"$m\")))]|length")
             echo "$m heartbeat_age=${t}s active_runs=$act"
