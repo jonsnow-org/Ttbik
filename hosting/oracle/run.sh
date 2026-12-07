@@ -28,7 +28,7 @@ start_model() {
   [ -f "$B/.env" ] || { echo "missing $B/.env"; return 1; }
   ( set -a; . "$B/.env"; set +a
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
-    export SHAM_INT8_BODY=1   # per-block INT8 (2026-12-07): the whole-model call crash-looped the host; per block measured peak 6.8 GB, 3.2 GB after, decode 2.1x faster. Set 0 to turn off.
+    export SHAM_INT8_BODY=0   # per-block INT8 still passes the 9.5 GB cap on the first requests (17:39 2026-12-07, 10.3 GB); off until memory at inference is measured
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
     setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
