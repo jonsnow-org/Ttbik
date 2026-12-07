@@ -13,6 +13,13 @@ it("Sham 1 answers", async () => {
   await syncEndpointEnv();
   await shamVariant.run("v1", async () => {
   console.log("PROBE_ENV", process.env.SHAM_V1_LIGHTNING_URLS ? "sham1 url set" : "NO sham1 url", process.env.SHAM_V1_LIGHTNING_TOKEN ? "token set" : "NO token");
+  const base = String(process.env.SHAM_V1_LIGHTNING_URLS || "").split(",")[0].trim();
+  const auth = { Authorization: `Bearer ${process.env.SHAM_V1_LIGHTNING_TOKEN || ""}` };
+  for (const path of ["/", "/gradio_api/info", "/gradio_api/call/v2/generate_text"]) {
+    const r = await fetch(base + path, path.includes("call") ? { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ data: ["مرحبا", 40] }) } : { headers: auth }).catch((e) => ({ status: -1, text: async () => String(e).slice(0, 120) } as any));
+    const body = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 260);
+    console.log("PROBE_HTTP", path, r.status, body);
+  }
   for (const q of ASKS) {
     const steps: string[] = [];
     const r = await shamV1Reply(q, null, true, 52000, (s) => steps.push(s)).catch((e) => ({ text: "THREW " + String(e).slice(0, 120), said: false }));
