@@ -1,1 +1,1 @@
-{"model": "shampro", "url": "", "t": 1796614955, "started": 1796614266, "run": "oracle", "phase": "booting", "tail": "downloading sham-audio-tokenizer-v2-checkpoint from Kaggle"}
+{"model": "shampro", "url": "", "t": 1796614984, "started": 1796614266, "run": "oracle", "phase": "booting", "tail": "fetching T-LDM head from ModelScope cn"}
