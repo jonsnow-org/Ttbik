@@ -11,6 +11,9 @@ on:
       steps:
         description: "training steps (batch 4 x 512 tokens)"
         default: "1500"
+      gate_lr_mult:
+        description: "learning-rate multiplier of the tanh gates (a closed gate learns slowly; 1500 steps at 1x left them at 0.001)"
+        default: "20"
       latent_layers:
         description: "blocks that get the add-on after them, comma separated; empty = one third and two thirds of the depth"
         default: ""
@@ -60,6 +63,7 @@ jobs:
           HUGGING_FACE_HUB_TOKEN: ""
           STEPS: ${{ inputs.steps }}
           LAYERS: ${{ inputs.latent_layers }}
+          GATE_MULT: ${{ inputs.gate_lr_mult }}
         run: |
           set -e
           L="$LAYERS"
@@ -79,7 +83,7 @@ jobs:
           print("text files:", len(files))
           PY
           python -m sham_boost.train_boost --ckpt /tmp/sham1/final_merged.pt --tokenizer /tmp/sham1/sham_small_tokenizer.json \
-            --text-dir /tmp/sham1_text --out /tmp/boost --steps "$STEPS" --batch 4 --seq 512 --lr 1e-3 --latent-layers "$L" --threads 4 2>&1 | tail -40
+            --text-dir /tmp/sham1_text --out /tmp/boost --steps "$STEPS" --batch 4 --seq 512 --lr 1e-3 --no-qk --gate-lr-mult "${GATE_MULT:-1}" --latent-layers "$L" --threads 4 2>&1 | tail -40
           python -m sham_boost.one_click_merge --ckpt /tmp/sham1/final_merged.pt --boost /tmp/boost/boost_state.pt \
             --tokenizer /tmp/sham1/sham_small_tokenizer.json --base-dir /tmp/gate_work 2>&1 | tee /tmp/gate_report.txt | tail -20
           { echo "### Sham 1 latent add-on (phase A), blocks $L, $STEPS steps"; echo '```'; tail -12 /tmp/gate_report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
