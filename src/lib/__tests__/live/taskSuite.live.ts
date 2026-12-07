@@ -101,6 +101,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
 test("task suite: every model separately", async () => {
   // the models now run behind the endpoint registry (GitHub runners), not on the old Studios: point the routes at the live records (needs CRON_SECRET for the derived tokens)
   if (process.env.CRON_SECRET) process.stderr.write(`SUITE_ENDPOINTS | live records: ${(await syncEndpointEnv()).join(",") || "none"}\n`);
+    { const t = setInterval(() => { void syncEndpointEnv().catch(() => undefined); }, 60_000); (t as { unref?: () => void }).unref?.(); }   // a runner-hosted model changes its address on every hand-over: keep following it, as the site does (otherwise ConnectionRefused mid-suite)
   process.env.SUPER_ADMIN_TELEGRAM_ID = "4242";
   process.env.CODER_TOKEN_KEY = "live-test";
   const models = (process.env.SUITE_MODELS || "coder,sham,sham_v2").split(",").map((x) => x.trim()).filter(Boolean);

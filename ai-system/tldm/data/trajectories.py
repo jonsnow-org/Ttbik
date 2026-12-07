@@ -13,8 +13,12 @@ import augment as AUG  # noqa: E402
 
 OUT_FILES = [n + ".txt" for n in ("out", "report", "total", "result", "count", "data", "stats", "final")]
 NEW_FILES = [n + ".txt" for n in ("summary", "answer", "number", "tally", "size")]     # never seen in training: tests copying the name from the task
-CHAT = [("hello", "Hello! How can I help you?"), ("hi", "Hello! How can I help you?"), ("thanks", "You're welcome."), ("who are you", "I am Sham Pro. I work through a terminal."),
-        ("مرحبا", "أهلا بك! كيف أساعدك؟"), ("شكرا", "على الرحب والسعة."), ("من انت", "أنا شام برو، أعمل عبر طرفية.")]
+# The chat rows say WHO the model is. They must be the model's OWN name: one shared list taught Nova's head to answer «أنا شام برو» (live 2026-12-07: Nova's computer-file reply came back
+# with Sham Pro's sentence, red line 1 «every model is independent»). The trainer sets TLDM_PERSONA (nova | shampro); the default stays Sham Pro for the Sham 2 recipe.
+PERSONA = os.environ.get("TLDM_PERSONA", "shampro").strip().lower()
+_EN, _AR = {"nova": ("Nova AI", "نوفا"), "shampro": ("Sham Pro", "شام برو")}.get(PERSONA, ("Sham Pro", "شام برو"))
+CHAT = [("hello", "Hello! How can I help you?"), ("hi", "Hello! How can I help you?"), ("thanks", "You're welcome."), ("who are you", f"I am {_EN}. I work through a terminal."),
+        ("مرحبا", "أهلا بك! كيف أساعدك؟"), ("شكرا", "على الرحب والسعة."), ("من انت", f"أنا {_AR}، أعمل عبر طرفية.")]
 
 
 def view_text(task: str, hist) -> str:
