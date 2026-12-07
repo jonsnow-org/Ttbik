@@ -500,8 +500,27 @@ async function callOnce(base: string, api: string, payload: Record<string, unkno
 }
 
 /** The messages as the model server reads them: a user message with pictures becomes content parts (text + image_url). Nothing else changes. */
+/** The arguments of a tool call, as a string of valid JSON. llama-server PARSES the arguments of every earlier assistant tool call in the history it is sent and answers HTTP 500
+ *  "Failed to parse tool call arguments as JSON" when one is not valid JSON; then the same step goes out again and again with the same history (live 2026-12-07: Nova code-run and
+ *  repo-read died after 5 identical sends). An object is stringified, a string that parses is kept, a cut-off one is closed if that makes it parse, else it becomes {}. */
+export function validToolArgs(a: unknown): string {
+  if (a && typeof a === "object") return JSON.stringify(a);
+  const s = String(a ?? "").trim();
+  if (!s) return "{}";
+  const ok = (x: string) => { try { const v = JSON.parse(x); return v !== null && typeof v === "object"; } catch { return false; } };
+  if (ok(s)) return s;
+  const noComma = s.replace(/,\s*([}\]])/g, "$1");
+  if (ok(noComma)) return noComma;
+  for (const tail of ['"}', '"}}', "}", '"]}', "]}"]) if (ok(s + tail)) return s + tail;
+  return "{}";
+}
+
 export function wireMessages(messages: CoderMessage[]): unknown[] {
-  return messages.map((m) => {
+  return messages.map((m0) => {
+    const tc = (m0 as { tool_calls?: Array<{ function?: { arguments?: unknown } }> }).tool_calls;
+    const m = (m0.role === "assistant" && Array.isArray(tc) && tc.length
+      ? { ...m0, tool_calls: tc.map((c) => (c?.function ? { ...c, function: { ...c.function, arguments: validToolArgs(c.function.arguments) } } : c)) }
+      : m0) as CoderMessage;
     const imgs = (m as { images?: string[] }).images;
     if (m.role !== "user" || !imgs?.length) return m;
     const { images: _i, ...rest } = m as { images?: string[] } & Record<string, unknown>;
