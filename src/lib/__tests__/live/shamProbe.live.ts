@@ -7,14 +7,15 @@ import { shamChatAuto, shamGenerateAny, shamLastFailure, shamVariant } from "@/l
 jest.setTimeout(600_000);
 (process.env as any).NODE_ENV = "production";
 
+const V = (process.env.PROBE_VARIANT === "v2" ? "v2" : "v1") as "v1" | "v2";
 const ASKS = ["مرحبا", "ما عاصمة مصر؟", "كم يساوي 17 × 23؟"];
 
 it("Sham 1 answers", async () => {
   await syncEndpointEnv();
-  await shamVariant.run("v1", async () => {
-  console.log("PROBE_ENV", process.env.SHAM_V1_LIGHTNING_URLS ? "sham1 url set" : "NO sham1 url", process.env.SHAM_V1_LIGHTNING_TOKEN ? "token set" : "NO token");
-  const base = String(process.env.SHAM_V1_LIGHTNING_URLS || "").split(",")[0].trim();
-  const auth = { Authorization: `Bearer ${process.env.SHAM_V1_LIGHTNING_TOKEN || ""}` };
+  await shamVariant.run(V, async () => {
+  console.log("PROBE_ENV", (V === "v2" ? process.env.SHAM_V2_URL : process.env.SHAM_V1_LIGHTNING_URLS) ? "sham1 url set" : "NO sham1 url", (V === "v2" ? process.env.SHAM_V2_LIGHTNING_TOKEN : process.env.SHAM_V1_LIGHTNING_TOKEN) ? "token set" : "NO token");
+  const base = String((V === "v2" ? process.env.SHAM_V2_URL : process.env.SHAM_V1_LIGHTNING_URLS) || "").split(",")[0].trim();
+  const auth = { Authorization: `Bearer ${(V === "v2" ? process.env.SHAM_V2_LIGHTNING_TOKEN : process.env.SHAM_V1_LIGHTNING_TOKEN) || ""}` };
   for (const path of ["/gradio_api/info", "/gradio_api/call/v2/generate_text"]) {
     const r = await fetch(base + path, path.includes("call") ? { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ prompt: "مرحبا", max_new_tokens: 40 }) } : { headers: auth }).catch((e) => ({ status: -1, text: async () => String(e).slice(0, 120) } as any));
     const full = await r.text().catch(() => "");

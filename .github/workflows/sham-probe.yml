@@ -2,7 +2,11 @@ name: Sham 1 live probe (read-only)
 
 # Asks the real Sham 1 endpoint a few questions through its own reply chain and prints every step. Writes nothing. Owner 2026-12-07: «test the models and fix the errors».
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "v1 (Sham 1) or v2 (Sham Pro)"
+        default: "v1"
 
 permissions:
   contents: read
@@ -21,6 +25,7 @@ jobs:
       - name: Probe
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          PROBE_VARIANT: ${{ inputs.variant }}
         run: |
           cd athar
           npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/shamProbe.live.ts' 2>&1 | grep -E "PROBE_|Tests:|●|rror" | cut -c1-700
