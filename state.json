@@ -10,9 +10,48 @@
    "id": "HuggingFaceTB/SmolLM2-135M",
    "kind": "hf"
   },
-  "stage": "scan",
-  "tag": "auto-12062114-SmolLM2-135M-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12062114-SmolLM2-135M-confirm",
+  "retried": false,
+  "scanned": 126,
+  "selected": [
+   {
+    "layer": 8,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00086,
+    "se": 0.00011,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 6,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00055,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 5,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00041,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 4,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00017,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "4,5,6,8",
+   "alphas": "0.02"
+  }
  },
  "history": [
   {
