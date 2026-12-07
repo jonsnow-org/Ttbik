@@ -1,5 +1,6 @@
 import { modelHostAllowed } from "@/lib/modelHosts";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { novaEnginePaused } from "@/lib/novaPause";
 // The open coding model (Qwen3.6-35B-A3B GGUF on llama.cpp) on its OWN Lightning Studio (ai-system/modelscope-coder/app.py) — a separate
 // service from Sham's Studio (src/lib/shamStudio.ts). Same Gradio call protocol:
 //   POST {base}/gradio_api/call/v2/<prefix>chat -> {event_id};  GET {base}/gradio_api/call/<prefix>chat/<event_id> -> `data: ["<json>"]`
@@ -188,6 +189,7 @@ export function splitJob(job: string): { idx: number; id: string } {
 }
 // force redeploy 2
 export function coderEnabled(): boolean {
+  if (novaEnginePaused()) return false;                                      // owner 2026-12-07: Nova paused until further notice (src/lib/novaPause.ts)
   return coderStudioUrls().length > 0;
 }
 function coderToken(): string {
