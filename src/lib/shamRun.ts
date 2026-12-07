@@ -1,4 +1,5 @@
 import { shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
+import { stepStart, stepEnd, renderSteps, type StepLog } from "@/lib/stepStream";
 import type { ShamAgentResult, ShamStepEvent } from "@/lib/shamAgent";
 import type { ShamReply } from "@/lib/shamStudio";
 import { shamChatAuto, shamGenerate, shamGenerateTldm, shamModeCtx, shamTldmCtx, shamTldmSession, shamVariant, type ShamReply as ShamReplyT } from "@/lib/shamStudio";
@@ -266,6 +267,21 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
 
 const SHAM_REPLY_WORDS_LONG = /مهارات|قدرات|خبرات|الأدوات|الادوات|أدوات|ادوات|استدعائها|المتاحة لديك/i;
 
+/** The task's steps travel through the same live stream as the words (owner 2026-12-07): a step starts ▫️, ends ✅/❌, and the model's own text replaces the list when it starts. */
+function stepStreamer(stream: ShamStream | null | undefined, hasText: () => boolean): (e: { type: string; name?: string; args?: string; ok?: boolean }) => void {
+  const stepLog: StepLog = [];
+  return (e) => {
+    if (e.type === "tool_start") {
+      let hint = "";
+      try { const a = JSON.parse(String(e.args || "{}")); const v = a.command ?? a.path ?? a.url ?? a.query ?? a.repo ?? Object.values(a)[0]; hint = v ? ` — ${String(v).replace(/\s+/g, " ").slice(0, 50)}` : ""; } catch { /* label only */ }
+      stepStart(stepLog, `${e.name || "أداة"}${hint}`);
+    } else if (e.type === "tool_end") stepEnd(stepLog, Boolean(e.ok));
+    else return;
+    if (!hasText()) stream?.push(renderSteps(stepLog));
+  };
+}
+
+
 /** One Sham agent round for a chat message (Telegram or a durable leg) and its delivery. true = handled; false = nothing usable came back in time. */
 export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: string, mem: Awaited<ReturnType<typeof loadMemory>>, botId?: string, opts: { runId?: string; resume?: unknown[]; leg?: number } = {}): Promise<boolean> {
   const P = await host();
@@ -289,6 +305,7 @@ export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: str
   let acc = "";
   const onDelta = (t: string) => { streamed = true; acc += t; stream?.push(acc); void ev(runId, "text", t); };
   const onReplace = (t: string) => { streamed = true; acc = t; stream?.push(t); void ev(runId, "replace", t); };      // the retried answer REPLACES the streamed one in the mini app (a "text" event is appended)
+  const onStepStream = stepStreamer(stream, () => Boolean(acc));
   const detailedReply = text.length >= 140 || SHAM_REPLY_WORDS_LONG.test(text);
   const v2 = variant === "v2";
   let lastTouch = 0;
@@ -299,7 +316,7 @@ export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: str
     void s.typing();
   }, 4000);
   try {
-    const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: steps.onStep, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? (detailedReply ? 170000 : 125000) : (detailedReply ? 95000 : 50000), askMs: v2 ? (detailedReply ? 150000 : 110000) : (detailedReply ? 85000 : 44000), maxNew: shamReplyTokens(), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
+    const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: (e) => { steps.onStep?.(e); onStepStream(e); }, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? (detailedReply ? 170000 : 125000) : (detailedReply ? 95000 : 50000), askMs: v2 ? (detailedReply ? 150000 : 110000) : (detailedReply ? 85000 : 44000), maxNew: shamReplyTokens(), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
     if (steps.flush) await steps.flush();
     return shamDeliver(s, chatId, r, text, botId, opts.leg ?? 0, runId, streamed, mem?.history);
   } finally {
@@ -576,9 +593,11 @@ export async function shamContinueRun(surfaceFor: (run: ShamRun) => ShamSurface,
       const onEvent = run.runId ? (k: "tool" | "info" | "text" | "screen", t: string) => { void ev(run.runId, k, t); } : undefined;
       let streamed = false;
       let acc = stream?.text() || "";
+      const onStepStream2 = stepStreamer(stream, () => Boolean(acc));
+      const stepsSurf2 = s.steps(run.request);
       const onDelta = (t: string) => { streamed = true; acc += t; stream?.push(acc); void ev(run.runId, "text", t); };
       const onReplace = (t: string) => { streamed = true; acc = t; stream?.push(t); void ev(run.runId, "replace", t); };
-      const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text: run.request, resume: run.messages as never, onEvent, onDelta, onReplace, onStep: s.steps(run.request).onStep, queueNote: (n) => shamQueueNote(run.runId || "", n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: 230000, askMs: 150000, maxSteps: 12, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: !last, shouldStop: run.runId ? async () => P.draftStopped(chatId) || !(await P.task.isActive(run.runId!)) : undefined });
+      const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text: run.request, resume: run.messages as never, onEvent, onDelta, onReplace, onStep: (e) => { stepsSurf2.onStep?.(e); onStepStream2(e); }, queueNote: (n) => shamQueueNote(run.runId || "", n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: 230000, askMs: 150000, maxSteps: 12, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: !last, shouldStop: run.runId ? async () => P.draftStopped(chatId) || !(await P.task.isActive(run.runId!)) : undefined });
       if (run.runId && !(await P.task.isActive(run.runId))) return;
       if (!(await shamDeliver(s, chatId, r, run.request, botId, run.leg, run.runId, streamed))) {
         const why = P.isOwner(chatId) && shamLastFailure() ? `\n\n🔧 للمالك: ${shamLastFailure()}` : "";

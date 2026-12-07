@@ -854,7 +854,7 @@ export function shamCardSteps(bot: TelegramBot, chatId: number, card: Card | nul
 }
 
 /** A Sham card is created only after the selected model reports real work (thinking, queueing a task, or starting a tool). */
-export function shamProgressCardSteps(bot: TelegramBot, chatId: number, request: string, enabled = requiresProgressCard(request)) {
+export function shamProgressCardSteps(bot: TelegramBot, chatId: number, request: string, enabled = false) {   // owner 2026-12-07: no card for tasks either; the steps travel through the live stream (shamRun.ts)
   let card: Card | null = null;
   let opening: Promise<Card | null> | null = null;
   let events: Promise<void> = Promise.resolve();
@@ -895,9 +895,8 @@ function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card
     drop: () => cardDrop(bot, chatId, card()),
     notice: async (t) => { if (!app) await bot.api.sendMessage(chatId, t).catch(() => null); },
     say: async (t) => { if (!app && !(await cardSay(bot, chatId, card(), cardRender(card(), [t])))) await bot.api.sendMessage(chatId, t).catch(() => null); },
-    background: async () => {
-      if (app) return;
-      if (!(await cardSay(bot, chatId, card(), cardRender(card(), ["⏳ أكمل العمل في الخلفية، وسأحدّث هذه الرسالة بالنتيجة حين أنتهي."])))) await bot.api.sendMessage(chatId, "⏳ أكمل العمل في الخلفية، وسأرسل النتيجة هنا حين أنتهي.").catch(() => null);
+    background: async () => {                                  // owner 2026-12-07: no «⏳ أكمل العمل في الخلفية» message; the typing indicator and the live stream show that work goes on
+      if (!app) await bot.api.sendChatAction(chatId, "typing").catch(() => null);
     },
     confirm: async (t, id) => { if (!app) await bot.api.sendMessage(chatId, t, { reply_markup: new InlineKeyboard().text("✅ نفّذ", `shamok|${id}`).text("❌ ألغِ", `shamno|${id}`) }).catch(() => null); },
     deliverReply: async (reply) => {

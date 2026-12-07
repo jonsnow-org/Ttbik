@@ -66,6 +66,7 @@ export type Run = {
   // segment continuation (coderSegments.ts): the request that started the task, the current segment, the step it began at,
   // and whether the model is writing the end-of-segment progress summary right now
   goal?: string; segment?: number; segStep?: number; compacting?: boolean;
+  stepLog?: Array<{ label: string; ok?: boolean }>;                   // the task's steps shown through the live draft (src/lib/stepStream.ts)
   memory?: string;                                                    // long-term memories retrieved for this task (system prompt)
   progress?: { msgId?: number; lines: string[]; phase?: string; ack?: string; mode?: "answer"; at?: number; shown?: string; startedAt?: number; steps?: Step[]; cardAt?: number; agents?: string[] }; progressAt?: number;                     // the one live "progress card" message of the current tool streak
   // the Studio job's own watchdog: when it was taken, its last seen size (text + reasoning) and when that last grew
@@ -1386,7 +1387,13 @@ export async function refreshCard(bot: TelegramBot, chatId: number, run: Run, ke
 
 /** A tool step the agent really started (label = what it does, with the path / command): it stays running until progressDone. */
 export async function progressLine(bot: TelegramBot, chatId: number, run: Run, line: string): Promise<void> {
-  if (!cardOn() || typeof (bot.api as any).editMessageText !== "function") return;     // owner 2026-11-22: no progress card and no per-step messages: the model's own words stream live instead
+  if (!cardOn()) {                                                       // owner 2026-12-07: no card; the steps appear through the live stream and update there
+    const { stepStart } = await import("@/lib/stepStream");
+    stepStart((run.stepLog ||= []), line);
+    await draftSteps(bot, chatId, run);
+    return;
+  }
+  if (typeof (bot.api as any).editMessageText !== "function") return;
   const p = (run.progress ||= { lines: [] });
   if (p.mode === "answer") { run.progress = { lines: [] }; return progressLine(bot, chatId, run, line); }   // a tool step after an answer: a fresh card (the answer stays as it was)
   p.startedAt ||= Date.now(); p.steps ||= [];
@@ -1395,6 +1402,12 @@ export async function progressLine(bot: TelegramBot, chatId: number, run: Run, l
 }
 /** The running tool step ended: ok or failed (the tool's own output decides, never a guess). */
 export async function progressDone(bot: TelegramBot, chatId: number, run: Run, outs: string[]): Promise<void> {
+  if (!cardOn()) {
+    const { stepEnd } = await import("@/lib/stepStream");
+    stepEnd((run.stepLog ||= []), !outs.some((o) => /^\s*(error|denied|not permitted|⚠️|❌)/i.test(String(o))));
+    await draftSteps(bot, chatId, run);
+    return;
+  }
   const p = run.progress;
   if (!p?.steps || p.mode === "answer") return;
   endStep({ startedAt: p.startedAt || Date.now(), steps: p.steps }, !outs.some((o) => /^\s*(error|denied|not permitted|⚠️|❌)/i.test(String(o))));
@@ -1623,7 +1636,22 @@ export async function draftPulse(bot: TelegramBot, chatId: number, run: Run): Pr
 
 /** Live status in the draft while the model has no text yet: what the Studio itself reports (reading the prompt 62%, queue position, thinking) and how long it has been going.
  *  Owner 2026-11-23: no fixed placeholder, the real state of the work. Only for tasks started in the chat; the first text of the answer replaces it. */
+export async function draftSteps(bot: TelegramBot, chatId: number, run: Run): Promise<void> {
+  const api = bot.api as any;
+  if (!liveDraftOn() || run.noDraft || chatId <= 0 || typeof api.sendMessageDraft !== "function") return;
+  if (run.surface === "app" && run.origin !== "chat") return;
+  if (run.draftText || draftStopped(chatId)) return;                    // the model's own words are streaming: they take the draft
+  const { renderSteps } = await import("@/lib/stepStream");
+  const text = renderSteps(run.stepLog || []);
+  if (!text || text === run.draftPhaseText) return;
+  run.draftId = run.draftId || 1 + Math.floor(Math.random() * 2_000_000_000);
+  let ok = await api.sendMessageDraft(chatId, run.draftId, text, { can_stop: true }).then(() => true).catch(() => false);
+  if (!ok) ok = await api.sendMessageDraft(chatId, run.draftId, text).then(() => true).catch(() => false);
+  if (ok) { run.draftAt = Date.now(); run.draftPhaseText = text; }
+}
+
 export async function draftPhase(bot: TelegramBot, chatId: number, run: Run, phase: string): Promise<void> {
+  if ((process.env.CODER_DRAFT_PHASE || "").toLowerCase() !== "on") return;   // owner 2026-12-07: no «⏳ جاري قراءة المهمة 0%» line, ever: the stream shows the model's words and the task's steps
   const api = bot.api as any;
   if (!liveDraftOn() || run.noDraft || chatId <= 0 || typeof api.sendMessageDraft !== "function") return;
   if (run.surface === "app" && run.origin !== "chat") return;          // Mini App / scheduled tasks keep the chat quiet
