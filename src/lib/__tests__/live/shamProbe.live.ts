@@ -15,13 +15,14 @@ it("Sham 1 answers", async () => {
   console.log("PROBE_ENV", process.env.SHAM_V1_LIGHTNING_URLS ? "sham1 url set" : "NO sham1 url", process.env.SHAM_V1_LIGHTNING_TOKEN ? "token set" : "NO token");
   const base = String(process.env.SHAM_V1_LIGHTNING_URLS || "").split(",")[0].trim();
   const auth = { Authorization: `Bearer ${process.env.SHAM_V1_LIGHTNING_TOKEN || ""}` };
-  for (const path of ["/", "/gradio_api/info", "/gradio_api/call/v2/generate_text"]) {
-    const r = await fetch(base + path, path.includes("call") ? { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ prompt: "مرحبا", max_new_tokens: 40 }) } : { headers: auth }).catch((e) => ({ status: -1, text: async () => String(e).slice(0, 120) } as any));
+  for (const path of ["/gradio_api/info", "/gradio_api/call/v2/generate_text", "/gradio_api/call/v2/chat_auto", "/gradio_api/call/v2/generate_any"]) {
+    const r = await fetch(base + path, path.includes("call") ? { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ prompt: "مرحبا", max_new_tokens: 40, message: "مرحبا" }) } : { headers: auth }).catch((e) => ({ status: -1, text: async () => String(e).slice(0, 120) } as any));
     const full = await r.text().catch(() => "");
+    if (path === "/gradio_api/info") { try { console.log("PROBE_ENDPOINTS", Object.keys((JSON.parse(full) as any).named_endpoints || {}).join(" ")); } catch { console.log("PROBE_ENDPOINTS unreadable"); } }
     console.log("PROBE_HTTP", path, r.status, full.replace(/\s+/g, " ").slice(0, 200));
     if (path.includes("call") && r.status === 200) {
       const id = (JSON.parse(full || "{}") as any).event_id;
-      const res = await fetch(`${base}/gradio_api/call/generate_text/${id}`, { headers: auth }).catch(() => null as any);
+      const res = await fetch(`${base}/gradio_api/call/${path.split("/").pop()}/${id}`, { headers: auth }).catch(() => null as any);
       console.log("PROBE_RESULT", res?.status, String(await res?.text?.().catch(() => "")).replace(/\s+/g, " ").slice(0, 300));
     }
   }
