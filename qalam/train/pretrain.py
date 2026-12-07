@@ -1,0 +1,197 @@
+"""Qalam pre-training on a free CPU runner, in resumable slices (owner's order 2026-12-07: begin training Qalam slowly on GitHub).
+
+One run = one slice: it restores the state (tokenizer, weights, optimizer, step) from QALAM_STATE, trains until its time budget is spent, evaluates the held-out loss on a fixed schedule,
+saves an atomic checkpoint with lineage (qalam.checkpoint), appends one line per evaluation to progress.jsonl, and stops. The next run goes on from the saved step, so a 6-hour runner limit never
+loses work and the learning-rate curve follows the GLOBAL step. Nothing here reads a secret or a commercial model's output (qalam.data.admit refuses them). Which configuration trains is fixed by the
+architecture hash (config.FROZEN_HASH); a changed architecture refuses to resume.
+
+  QALAM_STATE       directory that survives between runs (default qalam/artifacts/state)
+  QALAM_SIZE        small | tiny (tiny = plumbing test only)         default small
+  QALAM_BUDGET_MIN  minutes this slice may train                     default 330
+  QALAM_TOTAL_STEPS planned steps of the whole schedule              default 60000
+  QALAM_ARTICLES    Wikipedia articles per language                  default 6000
+  QALAM_SEQ / QALAM_BATCH                                           default 512 / 8
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import random
+import sys
+import time
+from pathlib import Path
+
+import torch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "notebooks"))
+
+from qalam import Qalam  # noqa: E402
+from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
+from qalam.config import FROZEN_HASH, config_hash, small_config, tiny_config  # noqa: E402
+from qalam.data import admit, dedup, leak_report, pack  # noqa: E402
+from qalam.tokenizer import QalamTokenizer  # noqa: E402
+from qalam.training import joint_loss  # noqa: E402
+
+STATE = Path(os.environ.get("QALAM_STATE", ROOT / "artifacts" / "state"))
+SIZE = os.environ.get("QALAM_SIZE", "small")
+BUDGET_S = float(os.environ.get("QALAM_BUDGET_MIN", "330")) * 60
+TOTAL = int(os.environ.get("QALAM_TOTAL_STEPS", "60000"))
+ARTICLES = int(os.environ.get("QALAM_ARTICLES", "6000"))
+SEQ = int(os.environ.get("QALAM_SEQ", "512"))
+BATCH = int(os.environ.get("QALAM_BATCH", "8"))
+LR = float(os.environ.get("QALAM_LR", "3e-4"))
+EVAL_EVERY = int(os.environ.get("QALAM_EVAL_EVERY", "200"))
+SAVE_EVERY = int(os.environ.get("QALAM_SAVE_EVERY", "200"))
+
+
+def config():
+    return tiny_config() if SIZE == "tiny" else small_config()
+
+
+def tldm_weight(step: int) -> float:
+    """3.0 early (the diffusion writer learns late), falling to 0.15 by 30% of the whole schedule."""
+    return 3.0 + (0.15 - 3.0) * min(1.0, step / max(1, 0.3 * TOTAL))
+
+
+def lr_at(step: int) -> float:
+    warm = max(1, int(0.02 * TOTAL))
+    if step < warm:
+        return LR * (step + 1) / warm
+    return LR * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1.0, (step - warm) / max(1, TOTAL - warm)))))
+
+
+def build_data(tok, cfg):
+    """Wikipedia ar/en (CC-BY-SA-4.0, through the HF datasets server, cached under STATE/raw) plus this repository's own code; admitted, de-duplicated, held out by document hash with a leak check."""
+    from _common import code_records, fetch_wikipedia  # noqa: PLC0415
+    import _common  # noqa: PLC0415
+    _common.ART = STATE
+    raw = []
+    if SIZE != "tiny":
+        raw += fetch_wikipedia("ar", ARTICLES, cache=STATE / "raw") + fetch_wikipedia("en", ARTICLES, cache=STATE / "raw")
+    if SIZE == "tiny":                                       # plumbing test: a fixed synthetic corpus, no files and no network
+        from qalam.data import Record  # noqa: PLC0415
+        words = ["alpha", "beta", "gamma", "delta", "kappa", "sigma", "omega", "lambda", "theta", "zeta"]
+        rng = random.Random(7)
+        raw += [Record(" ".join(rng.choice(words) for _ in range(80)) + f" doc{i}", f"synthetic/{i}", "owner_curated", "owner", "en") for i in range(60)]
+    else:
+        raw += code_records([ROOT.parent / "src", ROOT / "src"])
+    ok = [r for r in raw if admit(r)[0]]
+    kept, _ = dedup(ok)
+    held = [r for r in kept if int(hashlib.sha256(r.source.encode()).hexdigest(), 16) % 20 == 0]
+    if not held and len(kept) > 3:                          # a tiny corpus (the plumbing test): hold out the last documents so the evaluation still runs
+        held = kept[-2:]
+    train = [r for r in kept if r not in held]
+    rep = leak_report(train, held)
+    held = [r for i, r in enumerate(held) if i not in set(rep["leaked"])]
+    assert held and train, "no data"
+    docs = lambda rs: [tok.encode(r.text) for r in rs]   # noqa: E731
+    return pack(cfg, docs(train), SEQ), pack(cfg, docs(held), SEQ), {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held)}
+
+
+@torch.no_grad()
+def held_loss(model, held) -> float:
+    model.eval()
+    tot, cnt = 0.0, 0.0
+    for i in range(0, min(held["ids"].shape[0], 64), 8):
+        ids, seg, lm = held["ids"][i:i + 8], held["segments"][i:i + 8], held["loss_mask"][i:i + 8]
+        logits, _ = model(ids[:, :-1], segments=seg[:, :-1])
+        per = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]).float(), ids[:, 1:].reshape(-1), reduction="none")
+        w = ((seg[:, 1:] >= 0) & (lm[:, 1:] > 0)).reshape(-1).float()
+        tot += float((per * w).sum()); cnt += float(w.sum())
+    model.train()
+    return tot / max(cnt, 1.0)
+
+
+def main() -> int:
+    t_start = time.time()
+    STATE.mkdir(parents=True, exist_ok=True)
+    cfg = config()
+    if SIZE != "tiny":
+        assert config_hash(cfg) == FROZEN_HASH["small"], "the frozen architecture changed: retraining from scratch is required"
+    torch.set_num_threads(int(os.environ.get("QALAM_THREADS", "4")))
+    torch.manual_seed(0); random.seed(0)
+
+    tok_path = STATE / "tokenizer.json"
+    if tok_path.exists():
+        tok = QalamTokenizer.load(tok_path)
+    else:                                                    # first slice: learn the tokenizer once from the same admitted text; it never changes afterwards
+        from _common import code_records, fetch_wikipedia  # noqa: PLC0415
+        recs = ([] if SIZE == "tiny" else fetch_wikipedia("ar", min(ARTICLES, 3000), cache=STATE / "raw") + fetch_wikipedia("en", min(ARTICLES, 3000), cache=STATE / "raw"))
+        if SIZE == "tiny":
+            from qalam.data import Record  # noqa: PLC0415
+            recs += [Record("alpha beta gamma delta kappa sigma omega lambda theta zeta " * 20, "synthetic/tok", "owner_curated", "owner", "en")]
+        else:
+            recs += code_records([ROOT.parent / "src", ROOT / "src"])
+        tok = QalamTokenizer.train((r.text for r in recs if admit(r)[0]), vocab_size=cfg.text_vocab)
+        tok.save(tok_path)
+    tok.check_contract(cfg)
+
+    train, held, data_info = build_data(tok, cfg)
+    n = train["ids"].shape[0]
+    ckpt = STATE / "ckpt.pt"
+    step, parent = 0, None
+    if ckpt.exists():
+        model, side = load_checkpoint(ckpt, expect_hash=config_hash(cfg))
+        step, parent = int(side["step"]), side["sha256"]
+    else:
+        model = Qalam(cfg)
+    opt = torch.optim.AdamW(model.parameters(), lr=LR, betas=(0.9, 0.95), weight_decay=0.1)
+    if (STATE / "opt.pt").exists() and ckpt.exists():
+        blob = torch.load(STATE / "opt.pt", map_location="cpu", weights_only=True)
+        if blob.get("step") == step:                         # an optimizer state from another step is dropped, never mixed in
+            opt.load_state_dict(blob["opt"])
+    model.train()
+
+    def save(why: str) -> str:
+        nonlocal parent
+        parent = save_checkpoint(ckpt, model, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "pretrain", "why": why, "size": SIZE})
+        tmp = STATE / "opt.pt.tmp"
+        torch.save({"step": step, "opt": opt.state_dict()}, tmp)
+        os.replace(tmp, STATE / "opt.pt")
+        return parent
+
+    first = held_loss(model, held)
+    start_step = step
+    print(f"resume at step {step}; held-out loss {first:.3f} (perplexity {math.exp(first):.0f}); data {data_info}; train rows {n}", flush=True)
+    last_eval, log = first, []
+    g = torch.Generator().manual_seed(1000 + step)
+    while step < TOTAL and time.time() - t_start < BUDGET_S:
+        for gr in opt.param_groups:
+            gr["lr"] = lr_at(step)
+        idx = torch.randint(0, n, (BATCH,), generator=g)
+        ids, seg, lm = train["ids"][idx], train["segments"][idx], train["loss_mask"][idx]
+        opt.zero_grad(set_to_none=True)
+        loss, info = joint_loss(model, ids, tldm_weight=tldm_weight(step), segments=seg, loss_mask=lm * (seg >= 0))
+        if not torch.isfinite(loss):
+            print("non-finite loss: stopping this slice without saving the bad step", flush=True)
+            break
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        step += 1
+        log.append(info["causal"])
+        if step % 20 == 0:
+            print(f"step {step} causal {info['causal']:.3f} tldm {info['tldm']:.3f} aux {info['aux']:.2f} lr {lr_at(step):.2e} ({time.time() - t_start:.0f}s)", flush=True)
+        if step % EVAL_EVERY == 0:
+            last_eval = held_loss(model, held)
+            with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps({"step": step, "held_loss": round(last_eval, 4), "train_causal": round(sum(log[-EVAL_EVERY:]) / min(len(log), EVAL_EVERY), 4), "t": int(time.time())}) + "\n")
+        if step % SAVE_EVERY == 0:
+            save("periodic")
+    if step > start_step:
+        last_eval = held_loss(model, held)
+        sha = save("end of slice")
+        with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"step": step, "held_loss": round(last_eval, 4), "slice_steps": step - start_step, "sha256": sha, "t": int(time.time())}) + "\n")
+    summary = {"size": SIZE, "start_step": start_step, "end_step": step, "total_steps": TOTAL, "held_before": first, "held_after": last_eval, "seconds": round(time.time() - t_start), "data": data_info}
+    (STATE / "last_slice.json").write_text(json.dumps(summary), encoding="utf-8")
+    print(json.dumps(summary), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
