@@ -72,7 +72,13 @@ def build_data(tok, cfg):
     raw = []
     if SIZE != "tiny":
         raw += fetch_wikipedia("ar", ARTICLES, cache=STATE / "raw") + fetch_wikipedia("en", ARTICLES, cache=STATE / "raw")
-    raw += code_records([ROOT.parent / "src", ROOT / "src"]) if SIZE != "tiny" else code_records([ROOT / "src"])
+    if SIZE == "tiny":                                       # plumbing test: a fixed synthetic corpus, no files and no network
+        from qalam.data import Record  # noqa: PLC0415
+        words = ["alpha", "beta", "gamma", "delta", "kappa", "sigma", "omega", "lambda", "theta", "zeta"]
+        rng = random.Random(7)
+        raw += [Record(" ".join(rng.choice(words) for _ in range(80)) + f" doc{i}", f"synthetic/{i}", "owner_curated", "owner", "en") for i in range(60)]
+    else:
+        raw += code_records([ROOT.parent / "src", ROOT / "src"])
     ok = [r for r in raw if admit(r)[0]]
     kept, _ = dedup(ok)
     held = [r for r in kept if int(hashlib.sha256(r.source.encode()).hexdigest(), 16) % 20 == 0]
@@ -115,7 +121,11 @@ def main() -> int:
     else:                                                    # first slice: learn the tokenizer once from the same admitted text; it never changes afterwards
         from _common import code_records, fetch_wikipedia  # noqa: PLC0415
         recs = ([] if SIZE == "tiny" else fetch_wikipedia("ar", min(ARTICLES, 3000), cache=STATE / "raw") + fetch_wikipedia("en", min(ARTICLES, 3000), cache=STATE / "raw"))
-        recs += code_records([ROOT.parent / "src", ROOT / "src"] if SIZE != "tiny" else [ROOT / "src"])
+        if SIZE == "tiny":
+            from qalam.data import Record  # noqa: PLC0415
+            recs += [Record("alpha beta gamma delta kappa sigma omega lambda theta zeta " * 20, "synthetic/tok", "owner_curated", "owner", "en")]
+        else:
+            recs += code_records([ROOT.parent / "src", ROOT / "src"])
         tok = QalamTokenizer.train((r.text for r in recs if admit(r)[0]), vocab_size=cfg.text_vocab)
         tok.save(tok_path)
     tok.check_contract(cfg)
