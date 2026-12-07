@@ -278,6 +278,15 @@ def _load(model_dir: Path) -> None:
             if target > current:
                 resize(target)
                 _say(f"extended Qwen3 context from {current} to {target} tokens (RoPE; weights unchanged)")
+    if _V2 and os.environ.get("SHAM_INT8_BODY", "0").strip().lower() in ("1", "on", "true", "yes"):
+        # owner-approved 2026-12-07: Sham Pro's 2B fp32 body read ~8 GB per token on the 2-CPU host (7-31 s replies) and filled the server's memory; dynamic INT8 for the projections.
+        try:
+            import sham_tldm_serve as _tldm_q
+            with _LOCK:
+                n_q = _tldm_q.quantize_body_int8(serve._state["model"])
+            _say(f"body quantized to dynamic INT8 ({n_q} projections)")
+        except Exception as exc:
+            _say(f"INT8 body not applied ({type(exc).__name__}: {str(exc)[:120]}); fp32 body kept")
     # video: whether a motion tokenizer is loaded and whether Sham's own motion rows are trained for it (sham_motion_rows.py)
     STATE["video"] = {"motion_tokenizer": serve._state.get("motion_tokenizer") is not None,
                       **{k: v for k, v in (serve._state.get("motion_rows_status") or {}).items() if k in ("motion_rows", "motion_rows_metrics")}}

@@ -405,6 +405,21 @@ def gate_identity(body) -> int:
     return len(gate)
 
 
+def quantize_body_int8(body) -> int:
+    """Dynamic INT8 for every nn.Linear of the body, IN PLACE (a copy would need 8 GB more): weights ~4x smaller, decoding (memory-bound on 2 CPUs) several times faster, the 8 GB the site shares
+    with Sham Pro mostly returned. Call AFTER gate_identity: the gated adapters keep a reference to their ORIGINAL fp32 base projection, which quantize_dynamic would not touch (it is not in the
+    module tree), so each gated adapter is re-pointed at the quantized module that now sits in the tree (an identity turn then runs adapter + quantized base).
+    -> number of quantized projections."""
+    import torch
+    import torch.nn as nn
+    before = sum(1 for m in body.modules() if isinstance(m, nn.Linear))
+    torch.ao.quantization.quantize_dynamic(body, {nn.Linear}, dtype=torch.qint8, inplace=True)
+    for parent, cname, child in list(getattr(body, "_identity_gate", None) or []):
+        child.base = getattr(parent, cname)
+    body._int8 = True
+    return before
+
+
 def identity_on(body, on: bool) -> bool:
     """Attach (on) or detach the gated identity adapters. Call it under the Studio lock. -> the state now in force."""
     gate = getattr(body, "_identity_gate", None)
