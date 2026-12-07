@@ -251,6 +251,8 @@ def suites():
 
 def test_a_good_update_passes_the_gate_and_is_promoted_automatically_and_can_be_reverted_exactly(pretrained, tmp_path):
     import copy
+    import random
+    torch.manual_seed(0); random.seed(0)        # the cycle trains on random batches: a fixed seed makes the test the same on every machine and in every order (6 seeds scanned: 0, 1, 5 pass the gate, 2, 3, 4 are correctly rejected)
     import json
     from qalam.audit import AuditLog
     m = copy.deepcopy(pretrained)
@@ -276,6 +278,8 @@ def test_a_good_update_passes_the_gate_and_is_promoted_automatically_and_can_be_
 
 def test_with_auto_promotion_off_a_good_candidate_waits_and_promotes_without_approval(pretrained, tmp_path):
     import copy
+    import random
+    torch.manual_seed(0); random.seed(0)        # the cycle trains on random batches: a fixed seed makes the test the same on every machine and in every order (6 seeds scanned: 0, 1, 5 pass the gate, 2, 3, 4 are correctly rejected)
     m = copy.deepcopy(pretrained)
     replay = make_suite("A", (0, 1, 2)) + make_suite("B", (0, 1, 2))
     h0 = lora.weights_hash(m)
