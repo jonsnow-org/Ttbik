@@ -29,7 +29,7 @@ start_model() {
   ( set -a; . "$B/.env"; set +a
     export HOST_ORACLE=1 HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
-    setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 &
+    setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
     echo $! >"$B/pid/$m" )
 }
 
@@ -57,7 +57,7 @@ selfupdate() {
 loop_alive() { local p; p=$(cat "$B/pid/loop" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 start_loop() {
   loop_alive && return 0
-  setsid nohup bash -c "while :; do HOST_MODELS='$MODELS' bash '$B/ttbik/hosting/oracle/run.sh' ensure; sleep 45; done" >>"$B/log/loop.log" 2>&1 &
+  setsid nohup bash -c "while :; do HOST_MODELS='$MODELS' bash '$B/ttbik/hosting/oracle/run.sh' ensure; sleep 45; done" >>"$B/log/loop.log" 2>&1 9>&- &
   echo $! >"$B/pid/loop"
   echo "$(date -u +%FT%TZ) loop started pid $!" >>"$B/log/ensure.log"
 }
@@ -94,7 +94,8 @@ case "${1:-status}" in
   ensure) ensure ;;
   diag) echo "head: $(git -C "$B/ttbik" rev-parse --short HEAD 2>&1)"; echo "loop: $(loop_alive && echo alive || echo dead)"; echo "crontab:"; crontab -l 2>&1 | grep run.sh | cut -c1-140
         echo "ensure.log:"; tail -n 8 "$B/log/ensure.log" 2>&1; "$0" status ;;
-  stop) for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done; echo stopped ;;
+  stop) p=$(cat "$B/pid/loop" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$B/pid/loop"
+        for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done; echo stopped ;;
   status)
     for m in $MODELS; do alive "$m" && echo "$m: running pid $(cat "$B/pid/$m")" || echo "$m: not running"; tail -n 3 "$B/log/$m.log" 2>/dev/null | cut -c1-200; done
     free -m | sed -n 2p ;;
