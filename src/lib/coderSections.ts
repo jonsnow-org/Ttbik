@@ -280,6 +280,7 @@ export function appUrl(): string {
 export { later } from "@/lib/coderRuntime";
 import { later } from "@/lib/coderRuntime";
 import { clearStopped, draftStopped } from "@/lib/liveReply";
+import { novaEnginePaused, NOVA_ENGINE_PAUSED_TEXT } from "@/lib/novaPause";
 
 // ---------------------------------------------------------------- texts and keyboards
 // The /start welcome (owner's note 2026-10-21: warmer, shorter, nothing internal). {name} = the user's first name.
@@ -483,9 +484,9 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
         return true;
       }
     }
-    if (update.callback_query) await bot.api.answerCallbackQuery(update.callback_query.id, { text: owner ? "Nova AI غير متاحة الآن، ولم يتم تحويلك إلى شام." : "Nova AI قيد الصيانة لدقائق.", show_alert: owner }).catch(() => null);
+    if (update.callback_query) await bot.api.answerCallbackQuery(update.callback_query.id, { text: novaEnginePaused() ? "نوفا متوقفة مؤقتًا. اختر شام برو من /models." : owner ? "Nova AI غير متاحة الآن، ولم يتم تحويلك إلى شام." : "Nova AI قيد الصيانة لدقائق.", show_alert: owner }).catch(() => null);
     else if (update.message?.chat?.id) {
-      const message = owner && welcomeCommand
+      const message = novaEnginePaused() ? NOVA_ENGINE_PAUSED_TEXT : owner && welcomeCommand
         ? "👋 أهلاً بك. خدمة Nova AI غير متاحة الآن؛ لم أرسل طلبك إلى شام. أعد المحاولة لاحقاً أو اختر شام صراحةً من قائمة النماذج."
         : owner
           ? "⚠️ Nova AI غير متاحة الآن. لم أرسل طلبك إلى شام تلقائياً؛ تحقق من خدمة Nova أو اختر شام صراحةً."
