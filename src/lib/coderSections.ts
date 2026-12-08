@@ -1894,6 +1894,21 @@ export async function startScheduledRun(
   bot: TelegramBot, botRow: BotRow, chatId: number, t: { scheduleId: string; title: string; prompt: string; source: "scheduled" | "event" }, db: Db = prismaDb,
 ): Promise<"started" | "busy" | "off" | "limited"> {
   const selectedModel = (await withEngineModel("coder", () => loadStateStrict(chatId, db))).model || "coder";
+  // A chat whose model has its own runner (Sham Pro) runs its scheduled task THERE, as a durable app task: it used to reach Nova's engine, which answers «off» (and Nova is paused).
+  if (selectedModel === "sham" || selectedModel === "sham_v2" || selectedModel === "sham_loop") {
+    await import("@/lib/modelStarters");
+    const starter = appTaskStarters.get(String(selectedModel));
+    if (!starter) return "off";
+    try {
+      const tz = (await loadStateStrict(chatId, db)).tz;
+      await starter({ bot, botRow, chatId, text: t.prompt, db, tz });
+    } catch {
+      return "off";
+    }
+    await send(bot, chatId, `⏰ بدأت مهمة ${t.source === "event" ? "حدث" : "مجدولة"}: ${t.title}`.slice(0, 600));
+    await (await import("@/lib/coderSchedules")).scheduleRunFinished(t.scheduleId, "running", db);
+    return "started";
+  }
   return withEngineModel(selectedModel, async () => {
     await ensurePrivateSession(chatId, selectedModel, db);
     return startScheduledRunInner(bot, botRow, chatId, t, db, selectedModel);

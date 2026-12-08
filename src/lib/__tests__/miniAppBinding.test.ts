@@ -58,7 +58,7 @@ describe("client binding table", () => {
     expect(b.sham_v2.computer.home).toBe("embedded");
     expect(MODELS.filter((m) => b[m].threadPage)).toEqual(["coder"]);
     expect(MODELS.filter((m) => b[m].tldm)).toEqual(["sham_v2"]);
-    expect(MODELS.filter((m) => b[m].schedules)).toEqual(["coder"]);
+    expect(MODELS.filter((m) => b[m].schedules)).toEqual(["coder", "sham_v2"]);
     expect(b.sham.memory).toBe("sham_memory");
     expect(bindingFor("nova2").memory).toBe("memories"); // family store is shared; the model key scopes each row
     expect(bindingFor("sham_loop").model).toBe("sham");
