@@ -50,8 +50,8 @@ export default function OwnerTelegram({ ar, api, haptic }: { ar: boolean; api: A
         <Cell><Caption>{ar ? `عند تيليجرام الآن: ${i?.guest ? "مفتوح" : "مغلق"}` : `On Telegram now: ${i?.guest ? "open" : "closed"}`}</Caption></Cell>
       </Section>
       <Section header={ar ? "💼 الرد داخل حساب المستخدم (Telegram Business)" : "💼 Replies inside the user's account (Telegram Business)"}
-        footer={ar ? "يربط المستخدم البوت بحسابه من إعدادات تيليجرام ويختار المحادثات والصلاحيات، ويختار من التطبيق المصغّر من يردّ باسمه: نوفا أو شام برو. كل رد يُسجَّل باسم النموذج، ولا تحويل لنموذج آخر عند الفشل، وقائمة الحظر تُطبَّق على الجميع. يجب أيضًا تفعيل Secretary Mode للبوت يدويًا من @BotFather."
-          : "The user links the bot in Telegram settings (chats + rights) and picks in the Mini App who replies for them: Nova or Sham Pro. Every reply is logged with its model, no fallback to another model, the deny-list applies to everyone. Secretary Mode must also be enabled manually in @BotFather."}>
+        footer={ar ? "يربط المستخدم البوت بحسابه من إعدادات تيليجرام ويختار المحادثات والصلاحيات، ويختار من التطبيق المصغّر من يردّ باسمه (شام برو). كل رد يُسجَّل باسم النموذج، ولا تحويل لنموذج آخر عند الفشل، وقائمة الحظر تُطبَّق على الجميع. يجب أيضًا تفعيل Secretary Mode للبوت يدويًا من @BotFather."
+          : "The user links the bot in Telegram settings (chats + rights) and picks in the Mini App who replies for them (Sham Pro). Every reply is logged with its model, no fallback to another model, the deny-list applies to everyone. Secretary Mode must also be enabled manually in @BotFather."}>
         <Select header={ar ? "من يُسمح له" : "Who may use it"} value={s.businessMode || "off"} disabled={busy === "business"} onChange={(e) => void set("business", e.target.value)}>
           {["off", "owner", "all"].map((v) => <option key={v} value={v}>{aud(v)}</option>)}
         </Select>

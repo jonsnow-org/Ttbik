@@ -553,12 +553,15 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
         await bot.api.answerCallbackQuery(cq.id).catch(() => null);
         return true;
       }
-      const { panel, panelAction, panelText } = await import("@/lib/coderPanel");
       const act = data.split("|")[1];
-      const res = act === "refresh" ? null : await panelAction(act);
-      await bot.api.answerCallbackQuery(cq.id, res ? { text: res.message.slice(0, 190) } : {}).catch(() => null);
-      const d = await panel(db);
-      await bot.api.editMessageText(chatId, cq.message.message_id, panelText(d), { reply_markup: panelKeyboard(Boolean(d.training?.nova.paused)) } as never).catch(() => null);
+      if (act === "monitor_run") {
+        const { panelAction } = await import("@/lib/coderPanel");
+        const res = await panelAction(act);
+        await bot.api.answerCallbackQuery(cq.id, { text: res.message.slice(0, 190) }).catch(() => null);
+        return true;
+      }
+      await bot.api.answerCallbackQuery(cq.id, { text: "جارٍ تجهيز التقرير…" }).catch(() => null);
+      await sendOwnerReport(bot, chatId, db);
       return true;
     }
     if (!/^c(mode|cf|perm|sch)\|/.test(data)) {
@@ -699,10 +702,8 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
     if (verdict === "moved") await saveState(chatId, st, db);
     else if (verdict === "blocked" && !(cmd in ROUTED)) { await send(bot, chatId, "🔒 هذا النموذج غير متاح للمستخدمين حالياً. حاول لاحقاً."); return true; }
   }
-  if (cmd === "/panel" && tierFor(chatId) === "owner") {
-    const { panel, panelText } = await import("@/lib/coderPanel");
-    const d = await panel(db);
-    await send(bot, chatId, panelText(d), { reply_markup: panelKeyboard(Boolean(d.training?.nova.paused)) });
+  if ((cmd === "/panel" || cmd === "/report") && tierFor(chatId) === "owner") {
+    await sendOwnerReport(bot, chatId, db);
     return true;
   }
   if (cmd in ROUTED && cmd !== "/new" && cmd !== "/help") {
@@ -998,13 +999,19 @@ export async function sendLimit(bot: TelegramBot, chatId: number, c: Exclude<Lim
 
 /** The inline button that opens the Mini App (optionally on one tab). */
 /** The owner panel's buttons (bot /panel). */
-const panelKeyboard = (paused: boolean) =>
+const panelKeyboard = () =>
   new InlineKeyboard()
-    .text("🔄 تحديث", "cpanel|refresh").text(paused ? "▶️ استئناف نوفا 1" : "⏸ إيقاف نوفا 1", paused ? "cpanel|nova_resume" : "cpanel|nova_pause").row()
-    .text("🛰 تشغيل المراقب الآن", "cpanel|monitor_run").row()
+    .text("🔄 تحديث التقرير", "cpanel|refresh").text("🛰 تشغيل المراقب الآن", "cpanel|monitor_run").row()
     .webApp("🎛 فتح اللوحة", `${appUrl()}?tab=panel`);
 
-export const appButton = (tab = "") => new InlineKeyboard().webApp("💻 فتح تطبيق Nova AI", `${appUrl()}${tab ? `?tab=${tab}` : ""}`);
+/** The owner's ONE report (src/lib/ownerReport.ts): a summary and one message per model; the buttons ride on the last one. */
+async function sendOwnerReport(bot: TelegramBot, chatId: number, db: Db): Promise<void> {
+  const { ownerReports } = await import("@/lib/ownerReport");
+  const parts = await ownerReports(db);
+  for (let i = 0; i < parts.length; i++) await send(bot, chatId, parts[i], i === parts.length - 1 ? { reply_markup: panelKeyboard() } : undefined);
+}
+
+export const appButton = (tab = "") => new InlineKeyboard().webApp("💻 فتح تطبيق SHAM AI", `${appUrl()}${tab ? `?tab=${tab}` : ""}`);
 
 /** The chat's persistent menu button opens the Mini App (set once per chat and again whenever the app address changes; `force` sets it again, e.g. on /start). */
 async function ensureMenuButton(bot: TelegramBot, chatId: number, st: ChatState, db: Db, force = false): Promise<void> {
