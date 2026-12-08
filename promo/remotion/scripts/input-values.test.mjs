@@ -48,7 +48,6 @@ test("record.mjs: recordVideo size equals the viewport (no picture-in-picture)",
   assert.deepEqual(rv.slice(1), vp.slice(1));
 });
 
-
 test("record.mjs supports an explicit accessible action button and fails if it is missing", () => {
   const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
   const build = readFileSync(new URL("./build-episode.sh", import.meta.url), "utf8");
@@ -65,7 +64,6 @@ test("preserves all eight percentage calculator inputs in recorder order", () =>
   const values = ["15", "200", "30", "120", "100", "130", "250", "20"];
   assert.deepEqual(splitInputValues(values.join("\n")), values);
 });
-
 
 test("preserves all fifteen CV generator demo fields in recorder order", () => {
   const values = [
@@ -104,3 +102,10 @@ test("record.mjs uploads a local image fixture before invoking the required acti
   assert.ok(build.includes('"$ACTION" "$UPLOAD"'));
 });
 
+test("fills native date inputs directly instead of typing into segmented controls", () => {
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
+  assert.ok(src.includes('const type = await target.getAttribute("type")'));
+  assert.ok(src.includes('if (type === "date")'));
+  assert.ok(src.includes("await target.fill(values[index])"));
+  assert.ok(src.includes("pressSequentially(values[index], { delay: 90 })"));
+});
