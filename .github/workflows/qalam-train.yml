@@ -9,13 +9,13 @@ on:
     inputs:
       budget_min:
         description: "minutes of training in this slice (the runner limit is 360)"
-        default: "320"
+        default: "300"
       total_steps:
         description: "planned steps of the whole schedule (the learning-rate curve follows the global step)"
         default: "60000"
       articles:
         description: "Wikipedia articles per language (Arabic and English)"
-        default: "6000"
+        default: "1500"
   schedule:
     - cron: "23 1,9,17 * * *"
 
@@ -67,13 +67,13 @@ jobs:
         working-directory: qalam
         env:
           QALAM_STATE: /tmp/qalam_state
-          QALAM_BUDGET_MIN: ${{ inputs.budget_min || '320' }}
+          QALAM_BUDGET_MIN: ${{ inputs.budget_min || '300' }}
           QALAM_TOTAL_STEPS: ${{ inputs.total_steps || '60000' }}
-          QALAM_ARTICLES: ${{ inputs.articles || '6000' }}
+          QALAM_ARTICLES: ${{ inputs.articles || '1500' }}
           HF_TOKEN: ""
           HUGGING_FACE_HUB_TOKEN: ""
         run: |
-          python train/pretrain.py 2>&1 | tee /tmp/qalam_slice.log | tail -n 300
+          python -u train/pretrain.py 2>&1 | tee /tmp/qalam_slice.log        # unbuffered and not piped through tail: the first slice (run 47907600618) hid 5 h 53 min behind both
           { echo "### Qalam slice"; echo '```'; cat /tmp/qalam_state/last_slice.json; echo; tail -5 /tmp/qalam_state/progress.jsonl; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save the state to the release
