@@ -108,8 +108,10 @@ def _teacher_rows() -> list[dict]:
 
 
 def teacher_pairs(n: int, seed: int, frozen: set[str] | None = None) -> list[tuple[str, str]]:
-    """Up to n pairs from the owner's teacher pool: deterministic for a seed, never a held-out prompt, no duplicates."""
-    if n <= 0:
+    """Up to n pairs from the owner's teacher pool: deterministic for a seed, never a held-out prompt, no duplicates.
+    OFF by default (2026-12-08): the pool holds other models' answers, and the owner's standing order (2026-11-30, repeated) is that training on another model's outputs is refused for good
+    and nothing foreign goes into Sham 1. It reads the pool only when SHAM_ALLOW_TEACHER_POOL=1 is set on purpose."""
+    if n <= 0 or os.environ.get("SHAM_ALLOW_TEACHER_POOL") != "1":
         return []
     frozen = frozen or set()
     seen, out = set(), []

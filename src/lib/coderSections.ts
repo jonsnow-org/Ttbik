@@ -7,6 +7,7 @@
 // job, sending finished parts (< 4096 chars each) as they come. Before the 60 s function limit it hands itself to /api/coder/continue
 // (signed with the bot's webhook secret), which carries on — so one answer may take many minutes.
 // State per chat in Postgres (coder_chat_state, created on first use, keyed by a salted hash — never the raw chat id).
+import { freeIOn } from "@/lib/aiAgentBridge";
 import { publicBase } from "@/lib/siteUrl";
 import { createHmac, randomUUID, timingSafeEqual } from "crypto";
 import { InlineKeyboard, InputFile, type Bot as TelegramBot } from "grammy";
@@ -280,6 +281,7 @@ export function appUrl(): string {
 export { later } from "@/lib/coderRuntime";
 import { later } from "@/lib/coderRuntime";
 import { clearStopped, draftStopped } from "@/lib/liveReply";
+import { novaEnginePaused, NOVA_ENGINE_PAUSED_TEXT } from "@/lib/novaEnginePause";
 
 // ---------------------------------------------------------------- texts and keyboards
 // The /start welcome (owner's note 2026-10-21: warmer, shorter, nothing internal). {name} = the user's first name.
@@ -458,7 +460,7 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
   // "free i" (owner only): while it is picked, plain messages and the /ai /build /fix /full commands go to the AI Agent (GitHub + OpenRouter) and never reach Nova.
   if (owner && update.message && typeof update.message.text === "string") {
     const { handleAiAgentUpdate } = await import("@/lib/aiAgentBridge");
-    if (await handleAiAgentUpdate(bot as never, update, fetch, async () => (preloadedOwnerState?.freei ? "freei" : preloadedOwnerState?.model))) return true;
+    if (await handleAiAgentUpdate(bot as never, update, fetch, async () => ((preloadedOwnerState?.freei && freeIOn()) ? "freei" : preloadedOwnerState?.model))) return true;
   }
   if (!coderEnabled() && !modelPickerAction) {
     if (fromId === undefined) return false;
@@ -483,9 +485,9 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
         return true;
       }
     }
-    if (update.callback_query) await bot.api.answerCallbackQuery(update.callback_query.id, { text: owner ? "Nova AI غير متاحة الآن، ولم يتم تحويلك إلى شام." : "Nova AI قيد الصيانة لدقائق.", show_alert: owner }).catch(() => null);
+    if (update.callback_query) await bot.api.answerCallbackQuery(update.callback_query.id, { text: novaEnginePaused() ? "نوفا متوقفة مؤقتًا. اختر شام برو من /models." : owner ? "Nova AI غير متاحة الآن، ولم يتم تحويلك إلى شام." : "Nova AI قيد الصيانة لدقائق.", show_alert: owner }).catch(() => null);
     else if (update.message?.chat?.id) {
-      const message = owner && welcomeCommand
+      const message = novaEnginePaused() ? NOVA_ENGINE_PAUSED_TEXT : owner && welcomeCommand
         ? "👋 أهلاً بك. خدمة Nova AI غير متاحة الآن؛ لم أرسل طلبك إلى شام. أعد المحاولة لاحقاً أو اختر شام صراحةً من قائمة النماذج."
         : owner
           ? "⚠️ Nova AI غير متاحة الآن. لم أرسل طلبك إلى شام تلقائياً؛ تحقق من خدمة Nova أو اختر شام صراحةً."
@@ -653,7 +655,7 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
     const available = models.filter((m) => modelUsableBy(m, ownerOnly));
     const keyboard = new InlineKeyboard();
     for (const model of available) {
-      keyboard.text((((preloadedOwnerState?.freei ? "freei" : preloadedOwnerState?.model) || "coder") === model.id) ? "✓ " + model.name.ar : model.name.ar, "model_pick|" + model.id).row();
+      keyboard.text(((((preloadedOwnerState?.freei && freeIOn()) ? "freei" : preloadedOwnerState?.model) || "coder") === model.id) ? "✓ " + model.name.ar : model.name.ar, "model_pick|" + model.id).row();
     }
     await send(bot, chatId, "🤖 اختر النموذج. كل نموذج يعمل بمساره واستوديوهاته الخاصة.", { reply_markup: keyboard });
     return true;
@@ -1893,6 +1895,21 @@ export async function startScheduledRun(
   bot: TelegramBot, botRow: BotRow, chatId: number, t: { scheduleId: string; title: string; prompt: string; source: "scheduled" | "event" }, db: Db = prismaDb,
 ): Promise<"started" | "busy" | "off" | "limited"> {
   const selectedModel = (await withEngineModel("coder", () => loadStateStrict(chatId, db))).model || "coder";
+  // A chat whose model has its own runner (Sham Pro) runs its scheduled task THERE, as a durable app task: it used to reach Nova's engine, which answers «off» (and Nova is paused).
+  if (selectedModel === "sham" || selectedModel === "sham_v2" || selectedModel === "sham_loop") {
+    await import("@/lib/modelStarters");
+    const starter = appTaskStarters.get(String(selectedModel));
+    if (!starter) return "off";
+    try {
+      const tz = (await loadStateStrict(chatId, db)).tz;
+      await starter({ bot, botRow, chatId, text: t.prompt, db, tz });
+    } catch {
+      return "off";
+    }
+    await send(bot, chatId, `⏰ بدأت مهمة ${t.source === "event" ? "حدث" : "مجدولة"}: ${t.title}`.slice(0, 600));
+    await (await import("@/lib/coderSchedules")).scheduleRunFinished(t.scheduleId, "running", db);
+    return "started";
+  }
   return withEngineModel(selectedModel, async () => {
     await ensurePrivateSession(chatId, selectedModel, db);
     return startScheduledRunInner(bot, botRow, chatId, t, db, selectedModel);

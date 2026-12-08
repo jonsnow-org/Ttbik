@@ -19,6 +19,7 @@ jobs:
           sparse-checkout: |
             deploy/hosting/site.json
             scripts/hosting/select-site-base.sh
+            scripts/check-publish-response.mjs
       - name: select public origin (Gate first, Oracle fallback)
         run: bash scripts/hosting/select-site-base.sh deploy/hosting/site.json >> "$GITHUB_ENV"
       - name: publish
@@ -36,6 +37,7 @@ jobs:
             exit 1
           fi
           [[ "${code}" =~ ^2[0-9][0-9]$ ]]
+          node scripts/check-publish-response.mjs body.json "${DRY}"
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           DRY: ${{ github.event.inputs.dry }}

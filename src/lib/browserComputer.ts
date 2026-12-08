@@ -37,6 +37,12 @@ export function browserStudioFor(modelId: string | undefined): string | null {
     if (!modelHostAllowed(base) || nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham/i.test(base)) return null;
     return base;
   }
+  return sharedHubStudio();
+}
+
+/** The shared computer hub (COMPUTER_STUDIO_URL, role computer-only: no model weights). Nova uses it as its computer; since 2026-12-07 (owner) Sham Pro may also run its terminal tools on it, in ITS OWN
+ *  session (`chat:sham_v2`, never Nova's), as an addition to the computer inside its own host. */
+export function sharedHubStudio(): string | null {
   const configured = (process.env.NOVA_COMPUTER_STUDIO_URL || process.env.COMPUTER_STUDIO_URL || "").trim();
   if (!configured || /^(off|none|0)$/i.test(configured) || !/^https:\/\//i.test(configured) || /\.modelscope\.(net|ai)(\/|$)/i.test(configured)) return null;
   if (!modelHostAllowed(configured)) return null;

@@ -33,6 +33,7 @@ from qalam import Qalam  # noqa: E402
 from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
 from qalam.config import FROZEN_HASH, config_hash, small_config, tiny_config  # noqa: E402
 from qalam.data import admit, dedup, leak_report, pack  # noqa: E402
+from qalam.dataquality import Governor, assess  # noqa: E402
 from qalam.tokenizer import QalamTokenizer  # noqa: E402
 from qalam.training import joint_loss  # noqa: E402
 
@@ -40,12 +41,21 @@ STATE = Path(os.environ.get("QALAM_STATE", ROOT / "artifacts" / "state"))
 SIZE = os.environ.get("QALAM_SIZE", "small")
 BUDGET_S = float(os.environ.get("QALAM_BUDGET_MIN", "330")) * 60
 TOTAL = int(os.environ.get("QALAM_TOTAL_STEPS", "60000"))
-ARTICLES = int(os.environ.get("QALAM_ARTICLES", "6000"))
+ARTICLES = int(os.environ.get("QALAM_ARTICLES", "1500"))
+MAX_CHARS = int(os.environ.get("QALAM_MAX_CHARS", "6000"))     # an article is cut to its first MAX_CHARS characters: whole Wikipedia articles average ~19,000 and made the admission / de-duplication stage run for hours
 SEQ = int(os.environ.get("QALAM_SEQ", "512"))
 BATCH = int(os.environ.get("QALAM_BATCH", "8"))
 LR = float(os.environ.get("QALAM_LR", "3e-4"))
 EVAL_EVERY = int(os.environ.get("QALAM_EVAL_EVERY", "200"))
 SAVE_EVERY = int(os.environ.get("QALAM_SAVE_EVERY", "200"))
+
+
+_T0 = time.time()
+
+
+def say(msg: str) -> None:
+    """Every phase prints a timestamped line at once (the first slice ran 5 h 53 min and printed nothing: python buffered its output and `| tail` held the rest)."""
+    print(f"[{time.time() - _T0:7.0f}s] {msg}", flush=True)
 
 
 def config():
@@ -72,6 +82,9 @@ def build_data(tok, cfg):
     raw = []
     if SIZE != "tiny":
         raw += fetch_wikipedia("ar", ARTICLES, cache=STATE / "raw") + fetch_wikipedia("en", ARTICLES, cache=STATE / "raw")
+        import dataclasses  # noqa: PLC0415
+        raw = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in raw]
+        say(f"fetched {len(raw)} Wikipedia articles (cut to {MAX_CHARS} characters each)")
     if SIZE == "tiny":                                       # plumbing test: a fixed synthetic corpus, no files and no network
         from qalam.data import Record  # noqa: PLC0415
         words = ["alpha", "beta", "gamma", "delta", "kappa", "sigma", "omega", "lambda", "theta", "zeta"]
@@ -80,16 +93,55 @@ def build_data(tok, cfg):
     else:
         raw += code_records([ROOT.parent / "src", ROOT / "src"])
     ok = [r for r in raw if admit(r)[0]]
+    say(f"admitted {len(ok)} of {len(raw)}")
+    quality: dict = {}                                       # owner 2026-11-28: quality before quantity: Arabic / English / code rules with written reasons (qalam/dataquality.py)
+    good = []
+    for r in ok:
+        v = assess(r.text)
+        quality[v.domain] = quality.get(v.domain, 0) + 1
+        if v.keep or SIZE == "tiny":
+            good.append(r)
+        else:
+            for why in v.reasons[:1]:
+                key = "dropped: " + "".join(c for c in why if not c.isdigit())[:60]
+                quality[key] = quality.get(key, 0) + 1
+    ok = good
+    say(f"quality filter kept {len(ok)}")
     kept, _ = dedup(ok)
+    say(f"de-duplicated to {len(kept)}")
     held = [r for r in kept if int(hashlib.sha256(r.source.encode()).hexdigest(), 16) % 20 == 0]
     if not held and len(kept) > 3:                          # a tiny corpus (the plumbing test): hold out the last documents so the evaluation still runs
         held = kept[-2:]
     train = [r for r in kept if r not in held]
     rep = leak_report(train, held)
     held = [r for i, r in enumerate(held) if i not in set(rep["leaked"])]
+    say(f"leak check done: {len(train)} train, {len(held)} held-out documents")
     assert held and train, "no data"
     docs = lambda rs: [tok.encode(r.text) for r in rs]   # noqa: E731
-    return pack(cfg, docs(train), SEQ), pack(cfg, docs(held), SEQ), {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held)}
+    ptr, phe = pack(cfg, docs(train), SEQ), pack(cfg, docs(held), SEQ)
+    say(f"packed {tuple(ptr['ids'].shape)} train rows, {tuple(phe['ids'].shape)} held-out rows")
+    return ptr, phe, {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held), "quality": quality}
+
+
+SAMPLE_PROMPTS = ["القاهرة هي", "مرحبا، أنا", "العلم يرفع بيوتا", "The capital of France is", "Once upon a time", "def add(a, b):\n    return", "1 + 1 =", "الماء يتكون من"]
+
+
+@torch.no_grad()
+def write_samples(model, tok, step: int, held: float) -> None:
+    """Greedy completions of a fixed set of prompts after every slice: the owner panel's Qalam tab shows how the model's words change as it trains (no server, no bot command: a file in the release)."""
+    was = model.training
+    model.eval()
+    out = []
+    for text in SAMPLE_PROMPTS:
+        try:
+            ids = torch.tensor([tok.encode(text)], dtype=torch.long)
+            new = model.generate(ids, max_new=40, temperature=0.0)
+            out.append({"prompt": text, "completion": tok.decode([int(t) for t in new.reshape(-1).tolist()])[:400]})
+        except Exception as exc:  # noqa: BLE001 - a sample that fails must never stop the slice
+            out.append({"prompt": text, "completion": f"(failed: {type(exc).__name__})"})
+    (STATE / "samples.json").write_text(json.dumps({"step": step, "held_loss": round(held, 4), "t": int(time.time()), "samples": out}, ensure_ascii=False), encoding="utf-8")
+    if was:
+        model.train()
 
 
 @torch.no_grad()
@@ -120,7 +172,10 @@ def main() -> int:
         tok = QalamTokenizer.load(tok_path)
     else:                                                    # first slice: learn the tokenizer once from the same admitted text; it never changes afterwards
         from _common import code_records, fetch_wikipedia  # noqa: PLC0415
-        recs = ([] if SIZE == "tiny" else fetch_wikipedia("ar", min(ARTICLES, 3000), cache=STATE / "raw") + fetch_wikipedia("en", min(ARTICLES, 3000), cache=STATE / "raw"))
+        recs = ([] if SIZE == "tiny" else fetch_wikipedia("ar", min(ARTICLES, 600), cache=STATE / "raw") + fetch_wikipedia("en", min(ARTICLES, 600), cache=STATE / "raw"))
+        import dataclasses  # noqa: PLC0415
+        recs = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in recs]
+        say(f"learning the tokenizer from {len(recs)} articles")
         if SIZE == "tiny":
             from qalam.data import Record  # noqa: PLC0415
             recs += [Record("alpha beta gamma delta kappa sigma omega lambda theta zeta " * 20, "synthetic/tok", "owner_curated", "owner", "en")]
@@ -130,13 +185,21 @@ def main() -> int:
         tok.save(tok_path)
     tok.check_contract(cfg)
 
+    say("building the corpus")
     train, held, data_info = build_data(tok, cfg)
     n = train["ids"].shape[0]
     ckpt = STATE / "ckpt.pt"
     step, parent = 0, None
+    tok_sha = hashlib.sha256(tok_path.read_bytes()).hexdigest()
     if ckpt.exists():
         model, side = load_checkpoint(ckpt, expect_hash=config_hash(cfg))
         step, parent = int(side["step"]), side["sha256"]
+        meta = side.get("meta") or {}
+        # ONE training path for this state: a checkpoint that another path wrote (a notebook run, a self-evolution merge, anything with another tokenizer) is never continued or overwritten here.
+        if meta.get("stage", "pretrain") != "pretrain" or meta.get("notebook", "pretrain") != "pretrain":
+            raise SystemExit(f"refusing to resume: {ckpt} was written by '{meta.get('notebook')}' / stage '{meta.get('stage')}', not by this pre-training path")
+        if meta.get("tokenizer_sha256") and meta["tokenizer_sha256"] != tok_sha:
+            raise SystemExit("refusing to resume: the tokenizer differs from the one this checkpoint was trained with (token ids would not mean the same thing)")
     else:
         model = Qalam(cfg)
     opt = torch.optim.AdamW(model.parameters(), lr=LR, betas=(0.9, 0.95), weight_decay=0.1)
@@ -148,7 +211,7 @@ def main() -> int:
 
     def save(why: str) -> str:
         nonlocal parent
-        parent = save_checkpoint(ckpt, model, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "pretrain", "why": why, "size": SIZE})
+        parent = save_checkpoint(ckpt, model, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "pretrain", "stage": "pretrain", "tokenizer_sha256": tok_sha, "why": why, "size": SIZE})
         tmp = STATE / "opt.pt.tmp"
         torch.save({"step": step, "opt": opt.state_dict()}, tmp)
         os.replace(tmp, STATE / "opt.pt")
@@ -156,8 +219,9 @@ def main() -> int:
 
     first = held_loss(model, held)
     start_step = step
-    print(f"resume at step {step}; held-out loss {first:.3f} (perplexity {math.exp(first):.0f}); data {data_info}; train rows {n}", flush=True)
+    say(f"resume at step {step}; held-out loss {first:.3f} (perplexity {math.exp(first):.0f}); data {data_info}; train rows {n}")
     last_eval, log = first, []
+    last_save = time.time()
     g = torch.Generator().manual_seed(1000 + step)
     while step < TOTAL and time.time() - t_start < BUDGET_S:
         for gr in opt.param_groups:
@@ -180,14 +244,24 @@ def main() -> int:
             last_eval = held_loss(model, held)
             with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps({"step": step, "held_loss": round(last_eval, 4), "train_causal": round(sum(log[-EVAL_EVERY:]) / min(len(log), EVAL_EVERY), 4), "t": int(time.time())}) + "\n")
-        if step % SAVE_EVERY == 0:
+        if step % SAVE_EVERY == 0 or time.time() - last_save > 900:      # also every 15 minutes: a cancelled or timed-out job still leaves a checkpoint to upload
             save("periodic")
+            last_save = time.time()
+            say(f"checkpoint saved at step {step}")
     if step > start_step:
         last_eval = held_loss(model, held)
         sha = save("end of slice")
+        write_samples(model, tok, step, last_eval)
         with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"step": step, "held_loss": round(last_eval, 4), "slice_steps": step - start_step, "sha256": sha, "t": int(time.time())}) + "\n")
-    summary = {"size": SIZE, "start_step": start_step, "end_step": step, "total_steps": TOTAL, "held_before": first, "held_after": last_eval, "seconds": round(time.time() - t_start), "data": data_info}
+    rec = None
+    try:                                                     # the Governor RECOMMENDS (continue / plateau / investigate / candidate_to_stop); it never stops anything by itself
+        hist = [json.loads(x) for x in (STATE / "progress.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        hist = [{"step": h["step"], "tokens": h["step"] * BATCH * SEQ, "metrics": {"neg_held_loss": -h["held_loss"]}} for h in hist if "held_loss" in h and "slice_steps" not in h]
+        rec = Governor(targets={"neg_held_loss": -3.0}).assess(hist)          # target: held-out loss 3.0 (perplexity ~20), a placeholder the owner can change
+    except Exception as exc:  # noqa: BLE001
+        rec = {"recommendation": "measure", "why": f"no history yet ({type(exc).__name__})"}
+    summary = {"governor": rec, "size": SIZE, "start_step": start_step, "end_step": step, "total_steps": TOTAL, "held_before": first, "held_after": last_eval, "seconds": round(time.time() - t_start), "data": data_info}
     (STATE / "last_slice.json").write_text(json.dumps(summary), encoding="utf-8")
     print(json.dumps(summary), flush=True)
     return 0

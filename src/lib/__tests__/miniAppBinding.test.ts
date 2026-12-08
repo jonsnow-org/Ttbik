@@ -58,7 +58,7 @@ describe("client binding table", () => {
     expect(b.sham_v2.computer.home).toBe("embedded");
     expect(MODELS.filter((m) => b[m].threadPage)).toEqual(["coder"]);
     expect(MODELS.filter((m) => b[m].tldm)).toEqual(["sham_v2"]);
-    expect(MODELS.filter((m) => b[m].schedules)).toEqual(["coder"]);
+    expect(MODELS.filter((m) => b[m].schedules)).toEqual(["coder", "sham_v2"]);
     expect(b.sham.memory).toBe("sham_memory");
     expect(bindingFor("nova2").memory).toBe("memories"); // family store is shared; the model key scopes each row
     expect(bindingFor("sham_loop").model).toBe("sham");
@@ -189,6 +189,6 @@ test("owner panel (t126u): one tab per model with its own self-training result, 
   expect(parts).not.toMatch(/inspectorLines|Nova Studio \(35B\)/);                        // the duplicate raw inspector rows and the stale 35B label are gone
   expect(sec).toMatch(/ov\.selfTrain\[model\]/);
   expect(sec).not.toMatch(/selfTrain\.(nova|sham_pro)/);                                  // never one model's numbers inside the other's section
-  expect(tr).toMatch(/c\.platforms\.map/);
+  expect(tr).toMatch(/c\.platforms\.filter\(.*\)\.map/);
   for (const w of ["working", "stalled", "stopped"]) expect(tr + read("ownerTrainingView.ts")).toContain(w);
 });

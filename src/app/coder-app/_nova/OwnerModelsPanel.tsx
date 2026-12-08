@@ -24,7 +24,7 @@ export function accessText(m: OwnerModel, ar: boolean): string {
   return ar ? "🔒 مخفي: للمالك فقط الآن. غيرك لا يراه ولا يستطيع استخدامه" : "🔒 Owner only right now. Nobody else can see or pick it";
 }
 
-export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { ar: boolean; api: Api; haptic: (k: "success" | "error") => void; models: OwnerModel[]; reload: () => void | Promise<void> }) {
+export default function OwnerModelsPanel({ part = "access", ar, api, haptic, models, reload }: { part?: "access" | "media"; ar: boolean; api: Api; haptic: (k: "success" | "error") => void; models: OwnerModel[]; reload: () => void | Promise<void> }) {
   const [media, setMedia] = useState<ModelMedia[] | null>(null);
   const [photoWeights, setPhotoWeights] = useState<PhotoWeight[]>([]);
   const [err, setErr] = useState("");
@@ -66,8 +66,10 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
     try { await api("media_engine", { model, engine }); haptic("success"); await loadMedia(); } catch (e: any) { setErr(String(e?.message || e)); haptic("error"); }
     setBusy("");
   };
+  const access = part === "access", mediaPart = part === "media";
   return (
     <>
+      {access && <>
       <Section
         header={ar ? "👁 من يستطيع استخدام كل نموذج؟" : "👁 Who can use each model?"}
         footer={ar
@@ -115,6 +117,8 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
             setBusy("");
           }}>{ar ? "حفظ المنع" : "Save list"}</Button>} />
       </Section>
+      </>}
+      {mediaPart && <>
       <Section
         header={ar ? "🎨 ماذا يستخدم كل نموذج لتوليد الوسائط؟" : "🎨 What does each model use to make media?"}
         footer={ar
@@ -156,6 +160,7 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
         </Section>
         <Cell><Button size="s" mode="bezeled" loading={busy === "status"} onClick={() => void loadMedia()}>{ar ? "🔄 افحص الآن" : "🔄 Check now"}</Button></Cell>
       </Section>
+      </>}
     </>
   );
 }

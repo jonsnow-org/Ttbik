@@ -16,6 +16,7 @@ import OwnerTelegram from "./OwnerTelegram";
 import OwnerPromo from "./OwnerPromo";
 import OwnerModelSection from "./OwnerModelSection";
 import OwnerTraining from "./OwnerTraining";
+import OwnerQalam from "./OwnerQalam";
 import type { Overview as OwnerTrainingOverview } from "./ownerTrainingView";
 import { bindBack, bindMain, getLaunch, guard, haptic, openExternal, payInvoice, rawInitData } from "../_tma/sdk";
 
@@ -544,9 +545,9 @@ export function PolicySection({ t, me, lang }: { t: Str; me: Me; lang: Lang }) {
 }
 
 // ---------------------------------------------------------------- owner control panel (sub-page; the server answers 403 to anyone else)
-// Order (owner 2026-12-02): models · Nova · Sham Pro (each model's own self-training result and training places, kept apart) · training per platform · Telegram (+ promotion) · pricing (+ users) · health.
+// Order (owner 2026-12-08): overview · models · media · Sham Pro · Qalam · Nova (paused) · training per platform · Telegram (+ promotion) · pricing (+ users). Each model's own tab keeps its numbers apart.
 // Everything here is UI: every number comes from the server (coderApp ops panel / owner_training), nothing is decided or trained from the Mini App.
-type PanelTab = "models" | "nova" | "sham_pro" | "training" | "telegram" | "pricing" | "health";
+type PanelTab = "health" | "models" | "media" | "sham_pro" | "qalam" | "nova" | "training" | "telegram" | "pricing";
 export function PanelPage({ lang }: { lang: Lang }) {
   const ar = lang === "ar";
   const [d, setD] = useState<any>(null);
@@ -556,7 +557,7 @@ export function PanelPage({ lang }: { lang: Lang }) {
   const [ovErr, setOvErr] = useState("");
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
-  const [tab, setTab] = useState<PanelTab>("models");
+  const [tab, setTab] = useState<PanelTab>("health");
   const [tgPart, setTgPart] = useState<"settings" | "promo">("settings");
   const [fail, setFail] = useState("");
   const load = useCallback(async () => {
@@ -593,24 +594,31 @@ export function PanelPage({ lang }: { lang: Lang }) {
   if (fail) return <Fail t={STR[lang]} msg={fail} retry={load} />;
   if (!d) return <Loading />;
   const reloadOv = () => { setOv(null); setOvErr(""); };
-  const TABS: [PanelTab, string, string][] = [["models", "🤖", ar ? "النماذج" : "Models"], ["nova", "🔵", ar ? "نوفا" : "Nova"], ["sham_pro", "🟣", ar ? "شام برو" : "Sham Pro"], ["training", "🏋️", ar ? "التدريب" : "Training"],
-    ["telegram", "✈️", ar ? "تيليجرام" : "Telegram"], ["pricing", "🏷️", ar ? "التسعير" : "Pricing"], ["health", "🩺", ar ? "الصحة" : "Health"]];
+  // order (owner 2026-12-08): overview first (what is served, who is up), then the models and their media, each model's own tab, training, Telegram, pricing
+  const TABS: [PanelTab, string, string][] = [["health", "🩺", ar ? "نظرة عامة" : "Overview"], ["models", "🤖", ar ? "النماذج" : "Models"], ["media", "🎨", ar ? "الوسائط" : "Media"], ["sham_pro", "🟣", ar ? "شام برو" : "Sham Pro"],
+    ["qalam", "🪶", ar ? "قلم" : "Qalam"], ["nova", "🔵", ar ? (d.health?.novaPaused ? "نوفا ⏸" : "نوفا") : (d.health?.novaPaused ? "Nova ⏸" : "Nova")], ["training", "🏋️", ar ? "التدريب" : "Training"],
+    ["telegram", "✈️", ar ? "تيليجرام" : "Telegram"], ["pricing", "🏷️", ar ? "التسعير" : "Pricing"]];
   return (
     <List>
       <Section>
-        <SegmentedControl>
+        <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+        <SegmentedControl style={{ minWidth: "max-content" }}>
           {TABS.map(([id, ic, lb]) => (
             <SegmentedControl.Item key={id} selected={tab === id} onClick={() => { haptic("light"); setTab(id); }}>{ic} {lb}</SegmentedControl.Item>
           ))}
         </SegmentedControl>
+        </div>
       </Section>
       {tab === "models" && d.steps?.length > 0 && (
         <Section header={ar ? "خطوات يدوية باقية" : "Manual steps left"}>
           {d.steps.map((s: any) => <Cell key={s.id} multiline before="📝">{ar ? s.ar : s.en}</Cell>)}
         </Section>
       )}
+      {tab === "media" && <OwnerModelsPanel part="media" ar={ar} api={api} haptic={haptic} models={models} reload={load} />}
       {tab === "models" && <OwnerModelsPanel ar={ar} api={api} haptic={haptic} models={models} reload={load} />}
-      {(tab === "nova" || tab === "sham_pro") && <OwnerModelSection model={tab} ar={ar} ov={ov} err={ovErr} reload={reloadOv} />}
+      {tab === "nova" && d.health?.novaPaused && <Section><Cell multiline before="⏸️" subtitle={ar ? "لا استوديو يُفحص ولا مضيف يُحيا. للاستئناف: NOVA_ENGINE_ON=1 على Vercel و NOVA_HOST_ON=1 في متغيرات المستودع. لا شيء محذوف." : "No Studio is probed and no host is revived. To resume: NOVA_ENGINE_ON=1 on Vercel and NOVA_HOST_ON=1 in the repository variables. Nothing is deleted."}>{ar ? "نوفا متوقفة مؤقتًا بأمر المالك" : "Nova is paused by the owner"}</Cell></Section>}
+      {tab === "qalam" && <OwnerQalam ar={ar} api={api} />}
+      {((tab === "nova" && !d.health?.novaPaused) || tab === "sham_pro") && <OwnerModelSection model={tab} ar={ar} ov={ov} err={ovErr} reload={reloadOv} />}
       {tab === "training" && <OwnerTraining ar={ar} ov={ov} err={ovErr} busy={busy} msg={msg} act={(a) => void act(a)} reload={reloadOv} />}
       {tab === "telegram" && (<>
         <Section>
@@ -630,6 +638,13 @@ export function PanelPage({ lang }: { lang: Lang }) {
         </Section>
       </>)}
       {tab === "health" && (<>
+      <Section header={ar ? "النماذج المخدومة الآن" : "Models served now"} footer={ar ? "من السجل العام (آخر نبضة). جاهز = جاهز ونبضته أحدث من 15 دقيقة." : "From the public registry (last heartbeat). Alive = ready with a heartbeat under 15 minutes old."}>
+        {(d.models || []).map((m: any) => (
+          <Cell key={m.id} multiline after={m.alive ? "✅" : m.phase === "booting" ? "⏳" : "❌"}
+            subtitle={`${m.phase}${m.heartbeatAgeS != null ? ` · ${ar ? "نبضة قبل" : "heartbeat"} ${Math.round(m.heartbeatAgeS / 60)} ${ar ? "د" : "min"}` : ""}${m.startedAt ? ` · ${ar ? "بدأ" : "started"} ${trt(m.startedAt)}` : ""}`}>{m.label}</Cell>
+        ))}
+      </Section>
+      {!d.health?.novaPaused && (<>
       <Section header={`${ar ? "الاستوديوهات" : "Studios"} (${d.health?.studio?.ready ?? 0}/${d.health?.studio?.count ?? 0} ${ar ? "جاهز" : "ready"})`}
         footer={ar ? "كل استوديو يقرأ ويكتب لمحادثة واحدة في كل مرة. الطابور: كم طلباً عنده الآن." : "Each Studio serves one generation at a time. Queue = requests it holds now."}>
         {(d.health?.studios || []).map((x: any) => (
@@ -654,6 +669,7 @@ export function PanelPage({ lang }: { lang: Lang }) {
         {stalls === null ? <Loading /> : !stalls.length ? <Cell><Caption>{STR[lang].noStalls}</Caption></Cell>
           : stalls.slice(0, 15).map((x: any, i: number) => <Cell key={i} multiline><span dir="ltr" style={{ fontFamily: "monospace", fontSize: 11 }}>{trt(x.created_at)} {x.run_id} #{x.step} {x.pattern} L{x.level} — {String(x.detail || "").slice(0, 140)}</span></Cell>)}
       </Section>
+      </>)}
       </>)}
       <Section><ButtonCell onClick={() => { haptic("light"); void load(); reloadOv(); }}>🔄 {ar ? "تحديث" : "Refresh"}</ButtonCell></Section>
     </List>

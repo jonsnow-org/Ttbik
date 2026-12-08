@@ -10,6 +10,7 @@
 //   health   — the model Studios, sandbox backends and search engines (same checks as the "status" op).
 //   steps    — what only the owner can do by hand (e.g. deploying the Nova 1 Studio on ModelScope after the GGUF upload).
 import { prismaDb, type Db } from "@/lib/coderAuth";
+import { ghRead, readFeed } from "@/lib/panelFeed";
 
 const REPO = "jonsnow-org/Ttbik";
 const NOVA_BRANCH = "training/nova1";
@@ -18,12 +19,7 @@ const WEEKLY_GPU_H = 30;
 type F = typeof fetch;
 
 const token = () => (process.env.PANEL_GITHUB_TOKEN || process.env.CODER_GITHUB_TOKEN || "").trim();
-const gh = (f: F, path: string, init: RequestInit = {}) =>
-  f(`https://api.github.com/repos/${REPO}${path}`, {
-    ...init,
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "coder-panel", ...(token() ? { Authorization: `Bearer ${token()}` } : {}), ...(init.headers || {}) },
-    signal: AbortSignal.timeout(15000),
-  });
+const gh = (f: F, path: string, init: RequestInit = {}) => ghRead(f, path, token(), init);   // token first, else the public feed (src/lib/panelFeed.ts)
 
 /** Last Saturday 00:00 UTC (Kaggle's weekly GPU-quota reset). */
 export function weekStart(now = Date.now()): number {
@@ -63,7 +59,6 @@ async function runs(f: F, wf: string, since: number, max: number) {
 }
 
 async function runLines(f: F, runId: number): Promise<string[]> {
-  if (!token()) return [];
   const j: any = await gh(f, `/actions/runs/${runId}/jobs`).then((r) => r.json()).catch(() => ({}));
   const job = (j.jobs || [])[0];
   if (!job) return [];
@@ -89,7 +84,7 @@ export async function training(f: F = fetch, now = Date.now()) {
     gpu: { weekStart: new Date(ws).toISOString(), nextReset: new Date(ws + 7 * 86400000).toISOString(), quotaHours: WEEKLY_GPU_H, shamHours: used.sham, novaHours: used.nova,
            leftHours: Math.max(0, Math.round((WEEKLY_GPU_H - used.sham - used.nova) * 10) / 10), rule: "sham: 1 GPU session / week, then CPU · nova1: the rest" },
     nova: { request, paused: Boolean(request?.done), notebook: "https://www.kaggle.com/code/jonsnowjonsnow/nova1-coder", lastLines: week.slice(-5) },
-    logsReadable: Boolean(token()),
+    logsReadable: Boolean(token()) || Boolean(await readFeed(f)),
   };
   cache = { at: now, data };
   return data;
@@ -109,7 +104,8 @@ export async function health() {
   const { searchHealth } = await import("@/lib/coderWeb");
   const { allStudioStatus } = await import("@/lib/openCoderStudio");
   const { ctxTokens, historyChars } = await import("@/lib/coderContext");
-  const sts = await allStudioStatus(7000).catch(() => [] as (Record<string, unknown> | null)[]);
+  const { novaEnginePaused } = await import("@/lib/novaEnginePause");
+  const sts = novaEnginePaused() ? [] : await allStudioStatus(7000).catch(() => [] as (Record<string, unknown> | null)[]);   // Nova is paused (owner 2026-12-07): its Studios are not probed
   const studios = sts.map((x, i) => ({
     n: i + 1,
     ok: Boolean(x && x.phase === "ready"),
@@ -125,11 +121,34 @@ export async function health() {
     studio: { ok: studios.some((x) => x.ok), count: coderStudioUrls().length, ready: studios.filter((x) => x.ok).length },
     studios,
     live: { ctx: ctxTokens(), historyChars: historyChars(), quickLane: process.env.CODER_FRONT_ACK !== "0" && studios.length > 1 },
+    novaPaused: novaEnginePaused(),
     nova1Studio: studios.some((x) => x.ok),       // Nova's own dedicated Lightning inference pool
     oracle: Boolean((process.env.CODER_SANDBOX_ORACLE_URL || "").trim()),
     sandbox,
     search: searchHealth().map((s) => ({ name: s.name, ok: s.ok })),
   };
+}
+
+/** The models that are served right now, read from the public registry (branch model-endpoints): what the owner needs to know first. */
+export async function modelsHealth(f: F = fetch, now = Date.now()) {
+  const names: [string, string][] = [["sham1", "Sham 1"], ["shampro", "Sham Pro"], ["computer", "Computer"], ["media", "Media"], ["nova", "Nova"]];
+  return Promise.all(names.map(async ([id, label]) => {
+    const r: any = await f(`https://raw.githubusercontent.com/${REPO}/model-endpoints/${id}.json`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const beat = r?.t ? Math.max(0, Math.round(now / 1000 - Number(r.t))) : null;
+    return { id, label, phase: r ? String(r.phase || "?") : "no record", startedAt: r?.started ? new Date(Number(r.started) * 1000).toISOString() : null, heartbeatAgeS: beat, alive: Boolean(r && beat !== null && beat < 900 && r.phase === "ready") };
+  }));
+}
+
+/** Qalam's pre-training: the last slice's report and the held-out loss curve, from the public release `qalam-state` that .github/workflows/qalam-train.yml writes (read only). */
+export async function qalamStatus(f: F = fetch) {
+  const get = (name: string) => f(`https://github.com/${REPO}/releases/download/qalam-state/${name}`, { cache: "no-store", signal: AbortSignal.timeout(12000) }).then((x) => (x.ok ? x.text() : "")).catch(() => "");
+  const [slice, prog, samp] = await Promise.all([get("last_slice.json"), get("progress.jsonl"), get("samples.json")]);
+  let samples: any = null;
+  try { samples = samp ? JSON.parse(samp) : null; } catch { samples = null; }
+  let last: any = null;
+  try { last = slice ? JSON.parse(slice) : null; } catch { last = null; }
+  const curve = prog.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x: any) => x && typeof x.held_loss === "number" && !x.slice_steps).slice(-24);
+  return { started: Boolean(last), last, curve, samples };
 }
 
 /** Owner-only manual steps still open (shown in the panel until they are done). The Nova 1 / 35B Studio step was removed 2026-12-02: Nova is the 9B line served from the international Studio and that Studio is deployed by workflow, not by hand. */
@@ -149,8 +168,8 @@ export async function trainingOverview(f: F = fetch, now = Date.now()) {
 }
 
 export async function panel(db: Db = prismaDb, f: F = fetch) {
-  const [t, u, h] = await Promise.all([training(f).catch(() => null), users(db), health().catch(() => null)]);
-  return { training: t, users: u, health: h, steps: pendingSteps() };
+  const [t, u, h, m] = await Promise.all([training(f).catch(() => null), users(db), health().catch(() => null), modelsHealth(f).catch(() => [])]);
+  return { training: t, users: u, health: h, models: m, steps: pendingSteps() };
 }
 
 /** pause | resume Nova 1's cycle, or start a monitor run. Returns a short result; never throws for a missing token. */

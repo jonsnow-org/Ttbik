@@ -9,13 +9,13 @@ on:
     inputs:
       budget_min:
         description: "minutes of training in this slice (the runner limit is 360)"
-        default: "320"
+        default: "300"
       total_steps:
         description: "planned steps of the whole schedule (the learning-rate curve follows the global step)"
         default: "60000"
       articles:
         description: "Wikipedia articles per language (Arabic and English)"
-        default: "6000"
+        default: "1500"
   schedule:
     - cron: "23 1,9,17 * * *"
 
@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 355
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}      # gh release ... runs from /tmp, outside any git checkout: without this the first real slice (5 hours, run 47972383347) trained and then could not upload
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,7 +57,8 @@ jobs:
       - name: Restore the state from the release
         run: |
           mkdir -p /tmp/qalam_state
-          if gh release view qalam-state >/dev/null 2>&1; then
+          # the release exists but is EMPTY after a failed first upload (2026-12-08): that is "no state yet", not an error
+          if gh release view qalam-state --json assets --jq '.assets|length' 2>/dev/null | grep -qE '^[1-9]'; then
             gh release download qalam-state -D /tmp/qalam_state --clobber
           else
             echo "no state yet: this is the first slice"
@@ -67,13 +69,13 @@ jobs:
         working-directory: qalam
         env:
           QALAM_STATE: /tmp/qalam_state
-          QALAM_BUDGET_MIN: ${{ inputs.budget_min || '320' }}
+          QALAM_BUDGET_MIN: ${{ inputs.budget_min || '300' }}
           QALAM_TOTAL_STEPS: ${{ inputs.total_steps || '60000' }}
-          QALAM_ARTICLES: ${{ inputs.articles || '6000' }}
+          QALAM_ARTICLES: ${{ inputs.articles || '1500' }}
           HF_TOKEN: ""
           HUGGING_FACE_HUB_TOKEN: ""
         run: |
-          python train/pretrain.py 2>&1 | tee /tmp/qalam_slice.log | tail -n 300
+          python -u train/pretrain.py 2>&1 | tee /tmp/qalam_slice.log        # unbuffered and not piped through tail: the first slice (run 47907600618) hid 5 h 53 min behind both
           { echo "### Qalam slice"; echo '```'; cat /tmp/qalam_state/last_slice.json; echo; tail -5 /tmp/qalam_state/progress.jsonl; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save the state to the release
@@ -82,5 +84,21 @@ jobs:
           [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
           gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of qalam/train/pretrain.py (weights, optimizer, tokenizer, progress). Written by .github/workflows/qalam-train.yml; never edit by hand." --prerelease
           cd /tmp/qalam_state
-          for f in ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
+          for f in ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
+
+      - name: Backup the state as a run artifact (in case the release upload fails again)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qalam-state-backup
+          path: |
+            /tmp/qalam_state/ckpt.pt
+            /tmp/qalam_state/ckpt.pt.json
+            /tmp/qalam_state/opt.pt
+            /tmp/qalam_state/tokenizer.json
+            /tmp/qalam_state/progress.jsonl
+            /tmp/qalam_state/last_slice.json
+            /tmp/qalam_state/samples.json
+          retention-days: 7
+          if-no-files-found: ignore

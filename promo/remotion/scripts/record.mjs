@@ -2,7 +2,7 @@
 import { chromium, devices } from "playwright";
 import fs from "node:fs";
 import { splitInputValues } from "./input-values.mjs";
-const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1", action = ""] = process.argv.slice(2);
+const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1", action = "", upload = ""] = process.argv.slice(2);
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
   viewport: { width: 540, height: 960 },
@@ -41,23 +41,31 @@ const clickAction = async () => {
 try {
   if (interact === "0") {
     // Project videos only scroll; the first button on those pages is usually "Connect Wallet".
-  } else if (values.length) {
-    const fields = page.locator(fieldSelector);
-    const fieldCount = await fields.count();
-    for (let index = 0; index < Math.min(values.length, fieldCount); index++) {
-      const target = fields.nth(index);
-      await target.scrollIntoViewIfNeeded();
-      await target.click();
-      await target.fill("");
-      await target.pressSequentially(values[index], { delay: 90 });
-      await wait(400);
+  } else {
+    if (upload) {
+      const fileInput = page.locator('input[type="file"]:visible').first();
+      if (!(await fileInput.count())) throw new Error("Required file input not found");
+      await fileInput.setInputFiles(upload);
+      await wait(1000);
     }
-    if (fieldCount || action) {
-      await wait(800);
+    if (values.length) {
+      const fields = page.locator(fieldSelector);
+      const fieldCount = await fields.count();
+      for (let index = 0; index < Math.min(values.length, fieldCount); index++) {
+        const target = fields.nth(index);
+        await target.scrollIntoViewIfNeeded();
+        await target.click();
+        await target.fill("");
+        await target.pressSequentially(values[index], { delay: 90 });
+        await wait(400);
+      }
+      if (fieldCount || action) {
+        await wait(800);
+        await clickAction();
+      }
+    } else {
       await clickAction();
     }
-  } else {
-    await clickAction();
   }
 } catch (e) {
   if (action) throw e;

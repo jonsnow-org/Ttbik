@@ -1,6 +1,7 @@
 // Server side of the coder's Telegram Mini App (/coder-app). Every call carries Telegram's signed initData (header
 // x-telegram-init-data), verified with the coder bot's own token (verifyTelegramInitData) — the user id from it is the private chat id.
 // One dispatcher (appOp) so the route stays thin and everything here is unit-testable with a fake db and bot.
+import { freeIOn } from "@/lib/aiAgentBridge";
 import { computerModelOf, computerSessionOf } from "@/lib/computerModels";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import type { Bot as TelegramBot } from "grammy";
@@ -463,7 +464,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const { isolateLegacyCarryState } = await import("@/lib/coderChats");
       await isolateLegacyCarryState(chatId, st, db);
       await saveStateStrict(chatId, st, db);
-      return { ok: true, model: st.freei ? "freei" : st.model || "coder" };   // the picker confirms the pick by this value; "free i" is only a flag on the chat
+      return { ok: true, model: (st.freei && freeIOn()) ? "freei" : st.model || "coder" };   // the picker confirms the pick by this value; "free i" is only a flag on the chat
     }
     // what Sham / Sham v2 have learned about this user: view, and forget only that (the conversations stay) — the owner's or an exposed Sham only
     case "sham_memory": {
@@ -783,7 +784,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
         if (verdict === "blocked") throw new AppError(403, "model not available");
         if (verdict === "moved") await saveState(chatId, stNow, db);
       }
-      if (user.tier === "owner" && stNow.freei) {        // "free i": the AI Agent path, not a model of this app; the answer arrives in the bot chat
+      if (user.tier === "owner" && stNow.freei && freeIOn()) {        // "free i": the AI Agent path, not a model of this app; the answer arrives in the bot chat
         const { sendToFreeI } = await import("@/lib/aiAgentBridge");
         const r = await sendToFreeI(text, chatId);
         if (!r.queued) throw new AppError(503, r.message);
@@ -873,9 +874,9 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const st = await loadState(chatId, db);
       const all = await listModels(db);
       return {
-        models: publicModels(all, st.freei ? "freei" : st.model),
+        models: publicModels(all, (st.freei && freeIOn()) ? "freei" : st.model),
         ...(user.tier === "owner" ? {
-          owner: ownerModels(all, st.freei ? "freei" : st.model),
+          owner: ownerModels(all, (st.freei && freeIOn()) ? "freei" : st.model),
         } : {}),
       };
     }
@@ -985,6 +986,11 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       return await panel(db, deps.fetchImpl || globalThis.fetch);
     }
     // training overview: per-platform working / stalled / stopped trainers and each model's own self-training result (src/lib/trainingCensus.ts, selfTrainStatus.ts)
+    case "qalam_status": {
+      if (user.tier !== "owner") throw new AppError(403, "owner only");
+      const { qalamStatus } = await import("@/lib/coderPanel");
+      return await qalamStatus(deps.fetchImpl || globalThis.fetch) as Json;
+    }
     case "owner_training": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");
       const { trainingOverview } = await import("@/lib/coderPanel");
