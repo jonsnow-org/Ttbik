@@ -16,6 +16,8 @@ STUDIO = re.compile(r"(\[studio-guard\]|^[\w.-]+:\s*\{)")
 def gh(path: str, raw: bool = False) -> str:
     cmd = ["gh", "api", path] if not raw else ["gh", "api", path, "-H", "Accept: application/vnd.github+json"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        print(f"gh api {path.split('?')[0]} failed ({r.returncode}): {r.stderr.strip()[:200]}", file=sys.stderr)
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -48,7 +50,7 @@ def main() -> int:
         feed["runs"][wf] = runs(wf)
     feed["runs"]["sham-trainer-status.yml?success"] = runs("sham-trainer-status.yml", success=True)
     for key, keep in (("sham-restarter.yml", NOTEBOOK.search), ("sham-kaggle-inspect.yml", NOTEBOOK.search), ("sham-trainer-status.yml?success", STUDIO.search)):
-        latest = (feed["runs"].get(key) or [None])[0]
+        latest = next((r for r in feed["runs"].get(key) or [] if r["status"] == "completed"), None)       # a run still in progress has no log to read yet
         if latest:
             feed["logs"][str(latest["id"])] = log_lines(latest["id"], keep)
     json.dump(feed, open(sys.argv[1] if len(sys.argv) > 1 else "feed.json", "w", encoding="utf-8"), ensure_ascii=False)
