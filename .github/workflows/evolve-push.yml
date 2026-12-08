@@ -47,7 +47,7 @@ jobs:
         run: |
           set -e
           if [ "$M" = nova ]; then SEED="$NOVA_SEED"; DONORS="$NOVA_DONORS"; CORPUS="${NOVA_CORPUS:-repo:nova}"; DRY="${NOVA_DRY:-1}"; STRIDE="${NOVA_STRIDE:-8}"; GPU="${NOVA_GPU:-0}"; MAXLEN=64; ALPHAS="0.05, 0.1"; SRC=ai-system/modelscope-coder; LIN=nova-9b-live
-          else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="${SHAM_DRY:-1}"; STRIDE="${SHAM_STRIDE:-4}"; GPU="${SHAM_GPU:-0}"; MAXLEN=128; ALPHAS="0.02, 0.05, 0.1"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
+          else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; case ",$DONORS," in *,Qwen/Qwen3-1.7B,*) ;; *) DONORS="${DONORS:+$DONORS,}Qwen/Qwen3-1.7B";; esac; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="${SHAM_DRY:-1}"; STRIDE="${SHAM_STRIDE:-4}"; GPU="${SHAM_GPU:-0}"; MAXLEN=128; ALPHAS="0.02, 0.05, 0.1"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
           [ -n "$SEED" ] && [ -n "$DONORS" ] || { echo "::error::$M: seed / donors variables are not set"; exit 1; }
           [ "$CORPUS" = "repo:$M" ] || { echo "::error::only the repo corpus (repo:$M) is built here"; exit 1; }
           rm -rf /tmp/b /tmp/k && mkdir -p /tmp/b/corpus /tmp/k

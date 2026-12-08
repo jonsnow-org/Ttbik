@@ -79,6 +79,7 @@ jobs:
           python -m unittest discover -s ai-system/app -p 'test_nova_media_*.py' -v
           python -m unittest discover -s ai-system/modelscope-media -p 'test_media_app_startup.py' -v
           python -m unittest discover -s ai-system/modelscope-media -p 'test_desktop_panel.py' -v
+          python scripts/evolve/test_build_corpus.py   # the self-evolution gate measures arithmetic and tool use too (owner 2026-12-08)
           python -m unittest ai-system/modelscope-coder/tests/test_priority_queue.py -v
           python -m unittest ai-system/modelscope-coder/tests/test_slot_restore.py -v
           python -m unittest ai-system/modelscope-coder/tests/test_nova_chat_cache.py -v
