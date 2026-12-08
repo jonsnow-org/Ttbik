@@ -1,0 +1,47 @@
+name: panel-feed
+
+# The Mini App owner panel read GitHub with a personal token (PANEL_GITHUB_TOKEN) that EXPIRES (the stored one on 2026-12-08 17:07 UTC), after which every training / census view went empty.
+# This workflow publishes what the panel reads (scripts/panel_feed.py: the last runs of the watched workflows and the status lines of their logs) to the public branch `panel-data`
+# using the run's own GITHUB_TOKEN, which never expires. Read only apart from that one branch; src/lib/panelFeed.ts reads it.
+
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: panel-feed
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+      - name: Build the feed
+        run: python3 scripts/panel_feed.py /tmp/feed.json
+      - name: Publish to the panel-data branch
+        run: |
+          set -e
+          git config user.name "panel-feed"; git config user.email "panel-feed@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin panel-data >/dev/null 2>&1; then
+            git fetch -q origin panel-data
+            git checkout -q -B panel-data origin/panel-data
+          else
+            git checkout -q --orphan panel-data
+            git rm -rq -f . || true
+          fi
+          cp /tmp/feed.json feed.json
+          git add feed.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -q -m "panel feed $(date -u +%FT%TZ)"
+          git push -q origin panel-data
