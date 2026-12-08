@@ -47,6 +47,14 @@ try:
     pat = ["*.safetensors", "*.json", "*.txt", "tokenizer*", "merges.txt", "vocab.json"]
     seed = snapshot_download(CFG["seed"], allow_patterns=pat)
     say("seed", CFG["seed"], "downloaded")
+    if CFG.get("search_donors") and MODEL == "sham_pro":              # Sham Pro looks for its own donors: same architecture and layer shapes as its body, open licence (sham_pro_donor_search.py)
+        import sham_pro_donor_search as DS
+        tried = DS.done_from_status(DS.published_status(CFG.get("repo", "jonsnow-org/Ttbik")))        # donors earlier runs already measured
+        found = DS.search_for_seed(seed, limit=int(CFG.get("max_donors", 3)), exclude=[CFG["seed"], *CFG["donors"], *tried])
+        say("donor search found", found)
+        CFG["donors"] = list(CFG["donors"]) + found
+        if not CFG["donors"]:
+            raise RuntimeError("the donor search found no model with the body's shape")
     donors = [snapshot_download(d, allow_patterns=pat) for d in CFG["donors"]]
     say("donors", CFG["donors"], "downloaded")
 except Exception as e:

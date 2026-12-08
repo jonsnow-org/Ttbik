@@ -250,7 +250,10 @@ def main() -> int:
         outside = 1 if NOVA not in watch and _status(api, NOVA) in _R else 0
     except Exception:
         pass
-    notes = run(watch, api, state, resume, first=gpu_slugs, outside_running=outside)
+    # owner 2026-12-09: Sham Pro's own notebooks (sham-v2-tools-train, sham-v2-media-train) waited for days behind Sham 1's five because they sat last in the list. They take
+    # the next free slots first (with the GPU tracks); Sham 1's notebooks keep the rest and restart as before. Both models are the top priority (owner's standing order).
+    first = set(gpu_slugs) | {w for w in watch if "sham-v2" in w}
+    notes = run(watch, api, state, resume, first=first, outside_running=outside)
     notes = _nova_notes + notes
     if live or not files:
         up = work / "upload"
