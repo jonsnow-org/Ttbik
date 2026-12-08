@@ -105,7 +105,7 @@ test("self-training status: only THIS model's file is accepted; a missing file i
   const v = await selfTrainStatus("sham_pro", f404);
   expect(v.available).toBe(false);
   expect(v.why).toContain("sham-pro-self-train-state");
-  expect(urls[0]).toContain("ref=sham-pro-self-train-state");
+  expect(urls[0]).toContain("sham-pro-self-train-state/status.json");          // the public raw file first (no token needed)
   const ok = await selfTrainStatus("nova", (async () => new Response(JSON.stringify(j), { status: 200 })) as any);
   expect(ok).toMatchObject({ available: true });
   delete process.env.PANEL_GITHUB_TOKEN;
@@ -113,4 +113,17 @@ test("self-training status: only THIS model's file is accepted; a missing file i
 
 test("owner_training is the owner's only", async () => {
   await expect(appOp({ chatId: 1, tier: "user" }, "owner_training", {}, { bot: {} as any, botRow: {} as any, db: fakeDb() } as any)).rejects.toMatchObject({ status: 403 });
+});
+
+test("the panel reads without a token from the published feed (the stored token expires)", async () => {
+  const { feedAnswer, resetFeedCache } = await import("@/lib/panelFeed");
+  resetFeedCache();
+  const feed = { at: "2026-12-08T00:00:00Z", runs: { "sham-restarter.yml": [{ id: 7, created_at: "2026-12-08T00:00:00Z", status: "completed", conclusion: "success" }], "sham-trainer-status.yml?success": [{ id: 9, created_at: "x", status: "completed", conclusion: "success" }] }, logs: { "7": "دفتر 1 [a/b]: RUNNING — يعمل" } };
+  const f = (async (u: string) => (String(u).endsWith("/panel-data/feed.json") ? new Response(JSON.stringify(feed), { status: 200 }) : new Response("", { status: 404 }))) as any;
+  const runs = await (await feedAnswer(f, "/actions/workflows/sham-restarter.yml/runs?per_page=5"))!.json();
+  expect(runs.workflow_runs[0].id).toBe(7);
+  expect((await (await feedAnswer(f, "/actions/workflows/sham-trainer-status.yml/runs?per_page=5&status=success"))!.json()).workflow_runs[0].id).toBe(9);
+  expect(await (await feedAnswer(f, "/actions/jobs/7/logs"))!.text()).toContain("دفتر 1");
+  expect(await feedAnswer(f, "/actions/workflows/unknown.yml/runs?per_page=5")).toBeNull();
+  resetFeedCache();
 });

@@ -1358,6 +1358,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "panel_feed": {
+      "file": ".github/workflows/panel-feed.yml",
+      "title": "يغذّي لوحة المالك في التطبيق المصغر بحالة التشغيلات والدفاتر عبر فرع عام panel-data دون رمز شخصي ينتهي",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [

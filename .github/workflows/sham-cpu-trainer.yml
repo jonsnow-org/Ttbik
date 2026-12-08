@@ -33,6 +33,10 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
           sudo mkdir -p /kaggle/working && sudo chown -R "$USER" /kaggle/working
           df -h / | tail -1
+          # 2026-12-08: the scheduled runs of 12-05 and 12-08 died after ~50 minutes with "The hosted runner lost communication with the server" (memory starvation: the step's own comment records 13 of 16 GB
+          # in use). A swap file turns a short peak into a slowdown instead of a dead runner.
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile >/dev/null && sudo swapon /mnt/swapfile && sudo sysctl -q vm.swappiness=20 || echo "swap not available"
+          free -g | sed -n 1,3p
 
       - uses: actions/setup-python@v7
         with:
@@ -65,7 +69,7 @@ jobs:
         run: |
           python - <<'PY'
           import os, sham_live
-          res = sham_live.run(hours=5.3, name="gh", source_set="gh", video=True, workers=4)
+          res = sham_live.run(hours=5.3, name="gh", source_set="gh", video=True, workers=3)   # 4 -> 3 workers: less memory at the peak (2026-12-08)
           print(res)
           try:
               from telegram_report import send_training_report

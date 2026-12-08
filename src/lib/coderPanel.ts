@@ -10,6 +10,7 @@
 //   health   — the model Studios, sandbox backends and search engines (same checks as the "status" op).
 //   steps    — what only the owner can do by hand (e.g. deploying the Nova 1 Studio on ModelScope after the GGUF upload).
 import { prismaDb, type Db } from "@/lib/coderAuth";
+import { ghRead, readFeed } from "@/lib/panelFeed";
 
 const REPO = "jonsnow-org/Ttbik";
 const NOVA_BRANCH = "training/nova1";
@@ -18,12 +19,7 @@ const WEEKLY_GPU_H = 30;
 type F = typeof fetch;
 
 const token = () => (process.env.PANEL_GITHUB_TOKEN || process.env.CODER_GITHUB_TOKEN || "").trim();
-const gh = (f: F, path: string, init: RequestInit = {}) =>
-  f(`https://api.github.com/repos/${REPO}${path}`, {
-    ...init,
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "coder-panel", ...(token() ? { Authorization: `Bearer ${token()}` } : {}), ...(init.headers || {}) },
-    signal: AbortSignal.timeout(15000),
-  });
+const gh = (f: F, path: string, init: RequestInit = {}) => ghRead(f, path, token(), init);   // token first, else the public feed (src/lib/panelFeed.ts)
 
 /** Last Saturday 00:00 UTC (Kaggle's weekly GPU-quota reset). */
 export function weekStart(now = Date.now()): number {
@@ -63,7 +59,6 @@ async function runs(f: F, wf: string, since: number, max: number) {
 }
 
 async function runLines(f: F, runId: number): Promise<string[]> {
-  if (!token()) return [];
   const j: any = await gh(f, `/actions/runs/${runId}/jobs`).then((r) => r.json()).catch(() => ({}));
   const job = (j.jobs || [])[0];
   if (!job) return [];
@@ -89,7 +84,7 @@ export async function training(f: F = fetch, now = Date.now()) {
     gpu: { weekStart: new Date(ws).toISOString(), nextReset: new Date(ws + 7 * 86400000).toISOString(), quotaHours: WEEKLY_GPU_H, shamHours: used.sham, novaHours: used.nova,
            leftHours: Math.max(0, Math.round((WEEKLY_GPU_H - used.sham - used.nova) * 10) / 10), rule: "sham: 1 GPU session / week, then CPU · nova1: the rest" },
     nova: { request, paused: Boolean(request?.done), notebook: "https://www.kaggle.com/code/jonsnowjonsnow/nova1-coder", lastLines: week.slice(-5) },
-    logsReadable: Boolean(token()),
+    logsReadable: Boolean(token()) || Boolean(await readFeed(f)),
   };
   cache = { at: now, data };
   return data;

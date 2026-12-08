@@ -32,10 +32,13 @@ export function parseStatus(model: "nova" | "sham_pro", j: any): SelfTrain | nul
 
 export async function selfTrainStatus(model: "nova" | "sham_pro", f: F = fetch): Promise<SelfTrainView> {
   const branch = SELF_TRAIN_BRANCH[model];
-  if (!token()) return { model, available: false, why: "no GitHub token on the site (PANEL_GITHUB_TOKEN)", status: null };
-  const r = await f(`https://api.github.com/repos/${REPO}/contents/status.json?ref=${encodeURIComponent(branch)}`, {
-    headers: { Accept: "application/vnd.github.raw+json", "User-Agent": "coder-panel", Authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(12000), cache: "no-store",
-  }).catch(() => null);
+  // The repository is public: the raw file needs no token (the panel's token expires, 2026-12-08). The token API stays as the second try.
+  let r = await f(`https://raw.githubusercontent.com/${REPO}/${encodeURIComponent(branch)}/status.json`, { headers: { "User-Agent": "coder-panel" }, signal: AbortSignal.timeout(12000), cache: "no-store" }).catch(() => null);
+  if ((!r || (!r.ok && r.status !== 404)) && token()) {
+    r = await f(`https://api.github.com/repos/${REPO}/contents/status.json?ref=${encodeURIComponent(branch)}`, {
+      headers: { Accept: "application/vnd.github.raw+json", "User-Agent": "coder-panel", Authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(12000), cache: "no-store",
+    }).catch(() => null);
+  }
   if (!r) return { model, available: false, why: "GitHub did not answer", status: null };
   if (r.status === 404) return { model, available: false, why: `no round has been published yet (branch ${branch} has no status.json)`, status: null };
   if (!r.ok) return { model, available: false, why: `GitHub answered ${r.status}`, status: null };
