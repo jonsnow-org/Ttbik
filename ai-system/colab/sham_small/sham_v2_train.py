@@ -73,6 +73,13 @@ def freeze_for_media(model, text_vocab: int | None = None) -> int:
     for p in model.parameters():
         p.requires_grad_(False)
     w = model.token_embedding.weight
+    if os.environ.get("SHAM_V2_STAGE", "").strip() == "tools":
+        # the tools stage learns through the low-rank adapters only (tool calls are plain text, no new tokens): training the whole token table would allocate its gradient and the two
+        # Adam moment buffers for ~150k rows nobody changes (about 3.7 GB of the 18.7 GB RAM peak, and the same again in every step checkpoint)
+        for name, param in model.named_parameters():
+            if name.endswith(".adapter_down") or name.endswith(".adapter_up"):
+                param.requires_grad_(True)
+        return 0
     w.requires_grad_(True)
     keep = torch.zeros(w.shape[0], 1, dtype=w.dtype, device=w.device)
     keep[tv:] = 1.0
@@ -211,7 +218,7 @@ def run_session(model, step: int, batches: list, device: str, hours: float, lr: 
     accum = 4
     total = max(len(batches) // accum, 1)
     cfg = TrainConfig(seq_len=model.cfg.max_seq_len, batch_size=1, grad_accum_steps=accum, lr=lr, warmup_steps=max(5, total // 50), total_steps=step + total,
-                      checkpoint_dir=ckpt_dir, checkpoint_every=100, log_every=10, max_wall_clock_seconds=hours * 3600)
+                      checkpoint_dir=ckpt_dir, checkpoint_every=100, keep_last_n_checkpoints=1, log_every=10, max_wall_clock_seconds=hours * 3600)   # one step checkpoint on the ~20 GB disk, not two
     losses = train(model, batches, cfg, device=device, start_step=step, resume_optimizer=opt)
     return losses, step + len(losses)
 

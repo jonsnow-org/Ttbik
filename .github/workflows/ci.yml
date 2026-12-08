@@ -90,6 +90,7 @@ jobs:
           python -m unittest ai-system/modelscope-coder/tests/test_nova_self_train.py -v       # Nova's own self-training decisions (full weights trained, compressed copy regenerated + checked, rollback)
           python -m unittest ai-system/modelscope-sham/test_sham_pro_self_train.py -v          # Sham Pro's own self-training decisions (T-LDM head gate, rollback)
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_donor_search -v)   # Sham Pro searches its own donors (owner 2026-12-08)
+          python -m unittest discover -s ai-system/colab/sham_small -p "test_sham_v2_memory.py" -v   # Sham Pro notebooks fit the RAM and disk (owner 2026-12-09)
           python -m unittest ai-system/modelscope-coder/tests/test_nova_evolve.py -v          # Nova coordinator: one slot, version registry, automatic rollback
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py -v)    # Sham Pro coordinator (its own copy)
           python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_role.py -v       # the reader Studio role (generate_tldm only, no chat): added 2026-11-25, never in CI until now
