@@ -14,7 +14,7 @@ STUDIO = re.compile(r"(\[studio-guard\]|^[\w.-]+:\s*\{)")
 
 
 def gh(path: str, raw: bool = False) -> str:
-    cmd = ["gh", "api", path] if not raw else ["gh", "api", path, "-H", "Accept: application/vnd.github+json"]
+    cmd = ["gh", "api", "--allow-escape-sequences", path] if not raw else ["gh", "api", "--allow-escape-sequences", path, "-H", "Accept: application/vnd.github+json"]       # job logs carry ANSI colour codes: gh refuses them without this flag
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if r.returncode != 0:
         print(f"gh api {path.split('?')[0]} failed ({r.returncode}): {r.stderr.strip()[:200]}", file=sys.stderr)
@@ -38,6 +38,7 @@ def log_lines(run_id: int, keep) -> str:
     text = gh(f"repos/{REPO}/actions/jobs/{job}/logs")
     kept = []
     for line in text.splitlines():
+        line = re.sub(r"\x1b\[[0-9;]*m", "", line)
         bare = re.sub(r"^\S+Z\s", "", line).strip()
         if keep(bare):
             kept.append(line.strip())
