@@ -894,14 +894,6 @@
       "reads": [],
       "writes": []
     },
-    "tldm_nova_minilm_head": {
-      "file": ".github/workflows/tldm-nova-minilm-head.yml",
-      "title": "رأس T-LDM لنوفا على قارئ MiniLM الصغير المجمَّد (تدريب وقياس فقط، بلا نشر): استعادة المسار السريع",
-      "kind": "workflow",
-      "accelerator": "CPU (GitHub)",
-      "reads": [],
-      "writes": []
-    },
     "kaggle_full_inventory": {
       "file": ".github/workflows/kaggle-full-inventory.yml",
       "title": "جرد كل ما في حساب كاكل (قراءة فقط): الدفاتر والمجموعات والنماذج، مصنَّفة مقابل المستودع: مستعمل / في الوثائق فقط / يتيم",
@@ -1022,14 +1014,6 @@
     "sham_v2_media_check": {
       "file": ".github/workflows/sham-v2-media-check.yml",
       "title": "فحص وسائط شام v2 الحقيقية على استوديوه للقراءة فقط (صورة/كلام/فيديو)",
-      "kind": "workflow",
-      "accelerator": "CPU (GitHub)",
-      "reads": [],
-      "writes": []
-    },
-    "nova_fastlane_live": {
-      "file": ".github/workflows/nova-fastlane-live.yml",
-      "title": "فحص حي لمسار الوسائط السريع في نوفا على الاستوديوهات الحقيقية (لا شيء يُرسل إلى تيليجرام)",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
       "reads": [],
