@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Host one of the owner's models on a free GitHub-hosted runner (public repo: 4 vCPU / 16 GB, unlimited minutes).
 
-  host.py sham1 | shampro | nova
+  host.py sham1 | shampro | media | computer
 
 Why: both ModelScope accounts are blacklisted and the Lightning route needs hands in a terminal. A runner needs nothing
 from the owner. The job starts the model's OWN app (the same app.py the Studios ran), opens a Cloudflare quick tunnel,
@@ -228,25 +228,6 @@ def stage_bank(env: dict) -> None:
         log(f"no knowledge bank yet ({type(e).__name__})")
 
 
-def stage_nova_runtime() -> None:
-    """Same layout deploy-modelscope-coder.yml gives the Studio: the head's library, the mesh node and its helpers sit beside app.py."""
-    app = ROOT / "ai-system/modelscope-coder"
-    t = app / "tldm"
-    shutil.rmtree(t, ignore_errors=True)
-    t.mkdir(parents=True)
-    shutil.copytree(ROOT / "ai-system/tldm/sham_tldm", t / "sham_tldm", ignore=shutil.ignore_patterns("__pycache__"))
-    (t / "data").mkdir()
-    shutil.copy(ROOT / "ai-system/tldm/data/augment.py", t / "data/augment.py")
-    (t / "evolution").mkdir()
-    for f in ("api.py", "experience.py", "lessons.py"):
-        shutil.copy(ROOT / "ai-system/tldm/evolution" / f, t / "evolution" / f)
-    for d, files in (("terminal", ("mesh.py", "mesh_net.py", "mesh_crypto.py", "sandbox_terminal.py")), ("distill", ("exec_verify.py",))):
-        (app / d).mkdir(exist_ok=True)
-        for f in files:
-            shutil.copy(ROOT / "ai-system" / d / f, app / d / f)
-    shutil.copy(ROOT / "ai-system/modelscope-coder/nova_mesh_node.py", app / "nova_mesh_node.py") if (app / "nova_mesh_node.py").exists() is False else None
-    (app / "vision.on").write_text("on")
-
 
 def launch_media(port: str = "7872", token: str = "") -> None:
     """Nova's own media server (image: SDXS-512, speech: Piper Arabic, video: AnimateDiff-Lightning) on port 7872, weights from their public upstream repos."""
@@ -294,28 +275,6 @@ def launch_computer(port: str = "7880") -> None:
         env.pop(k, None)
     subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/computer_studio_app.py")], env=env, stdout=open(WORK.parent / "computer.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
     log(f"computer hub started on {port}")
-
-
-def launch_nova(token: str) -> subprocess.Popen:
-    stage_nova_runtime()
-    sh("pip install -q fastapi requests numpy pillow huggingface_hub gradio_client" + ("" if SPACE_MODE else " gradio==6.29.1"))
-    env = dict(os.environ)
-    env.update(CODER_API_TOKEN=token, NOVA_LIGHTNING_HOME=str(WORK), PORT=str(PORT), CODER_THREADS=os.environ.get("CODER_THREADS", "12" if SPACE_MODE else "4"))
-    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN"):
-        env.pop(k, None)
-    # the T-LDM head (trained on the runner, published as a release asset because ModelScope is blocked); optional: Nova answers without it
-    head = WORK / "nova2_heads.pt"
-    try:
-        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/nova-head/nova2_heads_minilm.pt", str(head))
-        if head.stat().st_size > 100_000:
-            env.update(NOVA_TLDM="1", NOVA_TLDM_HEAD=str(head))
-            log(f"T-LDM head present ({head.stat().st_size} bytes)")
-    except Exception as e:  # noqa: BLE001
-        log(f"no T-LDM head yet ({type(e).__name__})")
-    # start_nova.sh downloads the byte-pinned public GGUF, then starts the app detached and waits for the listener
-    sh(f"bash {ROOT}/hosting/lightning-nova/start_nova.sh", env=env)
-    pid = int((WORK / "server.pid").read_text())
-    return pid  # type: ignore[return-value]
 
 
 # ---------------------------------------------------------------- health, tunnel, registry
@@ -491,8 +450,8 @@ def dispatch_successor() -> None:
 
 # ---------------------------------------------------------------- main
 def main() -> int:
-    if MODEL not in ("sham1", "shampro", "nova", "media", "computer"):
-        raise SystemExit("usage: host.py sham1|shampro|nova|media|computer")
+    if MODEL not in ("sham1", "shampro", "media", "computer"):
+        raise SystemExit("usage: host.py sham1|shampro|media|computer")
     WORK.mkdir(parents=True, exist_ok=True)
     if not ORACLE and not SPACE_MODE and oracle_serves():
         log("the Oracle host serves this model: nothing to do here"); return 0
@@ -512,29 +471,11 @@ def main() -> int:
             launch_computer("7880")
             app = subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], env={**os.environ, "MUX_DEFAULT_PORT": "7880", "MUX_GUARD_DEFAULT_TOKEN": token}, stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
         else:
-            app = launch_nova(token) if MODEL == "nova" else launch_sham(MODEL, token)
+            app = launch_sham(MODEL, token)
     except BaseException as e:  # noqa: BLE001
         publish("", "launch-failed", force=True, tail=f"{type(e).__name__}: {str(e)[-1500:]}")
         raise
     if SPACE_MODE:
-        if MODEL == "nova" and os.environ.get("HOST_TOKEN_MEDIA"):
-            try:
-                launch_media()
-            except Exception as e:  # noqa: BLE001
-                log(f"media failed to start: {type(e).__name__}: {str(e)[:200]}")
-                try:
-                    (WORK.parent / "media.err").write_text(f"{type(e).__name__}: {str(e)[-1500:]}")
-                except OSError:
-                    pass
-        if MODEL == "nova" and os.environ.get("HOST_TOKEN_COMPUTER"):
-            try:
-                launch_computer()
-            except Exception as e:  # noqa: BLE001
-                log(f"computer failed to start: {type(e).__name__}: {str(e)[:200]}")
-                try:
-                    (WORK.parent / "computer.err").write_text(f"{type(e).__name__}: {str(e)[-1500:]}")
-                except OSError:
-                    pass
         log("space mode: serving on the Space's own port; the keeper workflow publishes the heartbeat")
         while True:
             time.sleep(60)
