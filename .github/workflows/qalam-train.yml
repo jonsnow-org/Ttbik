@@ -57,7 +57,8 @@ jobs:
       - name: Restore the state from the release
         run: |
           mkdir -p /tmp/qalam_state
-          if gh release view qalam-state >/dev/null 2>&1; then
+          # the release exists but is EMPTY after a failed first upload (2026-12-08): that is "no state yet", not an error
+          if gh release view qalam-state --json assets --jq '.assets|length' 2>/dev/null | grep -qE '^[1-9]'; then
             gh release download qalam-state -D /tmp/qalam_state --clobber
           else
             echo "no state yet: this is the first slice"
