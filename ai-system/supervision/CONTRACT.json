@@ -1350,6 +1350,14 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "sham_teacher_gate": {
+      "file": ".github/workflows/sham-teacher-gate.yml",
+      "title": "مجموعة المعلّمين (sham-distill) تدرّب مرشحًا (المرحلة B) ثم تمرّ عبر بوابة الدمج نفسها؛ تقرير فقط، لا يُكتب ولا يُدمج شيء",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
     }
   },
   "lineage": [
