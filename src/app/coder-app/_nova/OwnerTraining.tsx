@@ -6,7 +6,7 @@ import { HEALTH_ICON, MODEL_LABEL, PLATFORM_LABEL, counts, healthWord, when, typ
 
 export default function OwnerTraining({ ar, ov, err, busy, msg, act, reload }: { ar: boolean; ov: Overview | null; err: string; busy: string; msg: string; act: (a: string) => void; reload: () => void }) {
   if (!ov) return <Section>{err ? <Cell multiline before="⚠️">{err}</Cell> : <Cell before={<Spinner size="s" />}>{ar ? "جارٍ الحساب من التشغيلات الفعلية…" : "Counting from the real runs…"}</Cell>}</Section>;
-  const c = ov.census, g = ov.gpu;
+  const c = ov.census;
   const total = c.platforms.reduce((a, p) => ({ working: a.working + p.working, stalled: a.stalled + p.stalled, stopped: a.stopped + p.stopped }), { working: 0, stalled: 0, stopped: 0 });
   return (
     <>
@@ -33,8 +33,7 @@ export default function OwnerTraining({ ar, ov, err, busy, msg, act, reload }: {
         ))}
         {!c.items.length && <Cell><Caption>{ar ? "لا وحدات مقروءة الآن." : "No units readable now."}</Caption></Cell>}
       </Section>
-      <Section header={ar ? "حصة GPU الأسبوعية والمراقب" : "Weekly GPU quota and the monitor"} footer={ov.logsReadable ? undefined : (ar ? "سجلات المراقب تحتاج PANEL_GITHUB_TOKEN على الموقع." : "Monitor logs need PANEL_GITHUB_TOKEN on the site.")}>
-        {g && <Cell multiline subtitle={`${ar ? "إعادة الضبط" : "Reset"}: ${when(g.nextReset, ar)} · ${g.rule}`}>{`GPU: ${ar ? "شام" : "Sham"} ${g.shamHours}h · ${ar ? "الباقي" : "left"} ~${g.leftHours}h / ${g.quotaHours}h`}</Cell>}
+      <Section header={ar ? "مراقب دفاتر كاكل" : "Kaggle notebooks monitor"} footer={ov.logsReadable ? undefined : (ar ? "سجلات المراقب تحتاج PANEL_GITHUB_TOKEN على الموقع." : "Monitor logs need PANEL_GITHUB_TOKEN on the site.")}>
         <Cell multiline subtitle={ov.monitor ? `${when(ov.monitor.at, ar)} · ${ov.monitor.conclusion}` : "—"} after={<Button size="s" mode="bezeled" loading={busy === "monitor_run"} onClick={() => act("monitor_run")}>🛰</Button>}>{ar ? "مراقب كاكل" : "Kaggle monitor"}</Cell>
         {msg && <Cell multiline before="ℹ️">{msg}</Cell>}
         <Cell><Button size="s" mode="bezeled" onClick={reload}>{ar ? "🔄 تحديث" : "🔄 Refresh"}</Button></Cell>
