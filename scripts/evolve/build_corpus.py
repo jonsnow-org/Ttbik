@@ -53,8 +53,12 @@ def tool_texts(n: int = 300) -> list:
     sys.path.insert(0, os.path.join(ROOT, "ai-system", "colab", "sham_small"))
     try:
         import sham_tools_data as D
-    except Exception:       # noqa: BLE001  (a missing optional dependency must not stop the other domains)
-        return []
+    except ModuleNotFoundError:
+        # the corpus is built on a plain runner without torch: the module only needs two token names and a special-tokens class for ITS TRAINING helpers, never for the text we use here
+        import types
+        sys.modules.setdefault("model", types.SimpleNamespace(SpecialTokens=type("SpecialTokens", (), {})))
+        sys.modules.setdefault("sham_decoding", types.SimpleNamespace(SHAM_TURN="\nشام:", USER_TURN="\nالمستخدم:"))
+        import sham_tools_data as D
     rng = random.Random(20261208)
     out = []
     for _ in range(n):
