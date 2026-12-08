@@ -77,13 +77,12 @@ export function parseStudioLog(log: string): Item[] {
     const ph = phases.get(s.name);
     const platform: Platform = s.site === "ai" ? "modelscope_ai" : "modelscope_cn";
     let health: Health, note: string;
-    if (s.http && s.http !== "200") { health = "stopped"; note = `لا يستجيب (HTTP ${s.http})`; }
-    else if (/sleep/i.test(s.phase)) { health = "stopped"; note = "نائم"; }
-    else if (/running/i.test(s.phase)) {
-      if (ph && s.site === "cn" && /error/i.test(ph.phase)) { health = "stalled"; note = `يعيد المحاولة: ${ph.error || ph.phase}`; }
-      else if (ph && s.site === "cn" && ph.mins != null && ph.mins > 60) { health = "stalled"; note = `لا سطر جديد منذ ${ph.mins} د`; }
-      else { health = "working"; note = ph && s.site === "cn" ? `يعمل (${ph.phase || "—"})` : "Studio يعمل (دون تقرير مرحلة)"; }
-    } else { health = "stopped"; note = s.phase; }
+    // Owner 2026-12-09: a ModelScope trainer Studio that does not answer, sleeps or is not running is gone for good (both ModelScope accounts are blocked, training moved to Kaggle):
+    // it is NOT listed any more, so it never shows as a "problem" the owner cannot fix. Only a Studio that really runs is counted.
+    if ((s.http && s.http !== "200") || /sleep/i.test(s.phase) || !/running/i.test(s.phase)) continue;
+    if (ph && s.site === "cn" && /error/i.test(ph.phase)) { health = "stalled"; note = `يعيد المحاولة: ${ph.error || ph.phase}`; }
+    else if (ph && s.site === "cn" && ph.mins != null && ph.mins > 60) { health = "stalled"; note = `لا سطر جديد منذ ${ph.mins} د`; }
+    else { health = "working"; note = ph && s.site === "cn" ? `يعمل (${ph.phase || "—"})` : "Studio يعمل"; }
     out.push({ platform, model: modelOf(s.name), name: s.name, health, note });
   }
   return out;
@@ -103,7 +102,7 @@ export function judgeWorkflow(runs: Run[], cadenceH: number, now: number, loopMa
     return { health: "stalled", note: `آخر تشغيل ${r.conclusion}${twice ? " (فشل متكرر)" : ""} قبل ${ago}`, at };
   }
   if (cadenceH <= 0) return ageH <= 24 ? { health: "working", note: `نجح قبل ${ago}`, at } : { health: "stopped", note: `عند الطلب فقط؛ آخر تشغيل قبل ${ago}`, at };
-  if (ageH <= 2 * cadenceH + 2) return { health: "working", note: `نجح قبل ${ago} (كل ${cadenceH} س)`, at };
+  if (ageH <= 2 * cadenceH + 2) return { health: "working", note: `نجح قبل ${ago}، دورته ${cadenceH} س`, at };
   if (ageH <= 6 * cadenceH) return { health: "stalled", note: `الجدولة متأخرة: آخر نجاح قبل ${ago} والدورة ${cadenceH} س`, at };
   return { health: "stopped", note: `توقف: آخر تشغيل قبل ${ago}`, at };
 }

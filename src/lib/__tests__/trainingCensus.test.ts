@@ -35,14 +35,15 @@ test("Kaggle lines: running works; a just-restarted error is stalled, not workin
   expect(it[3].note).toContain("حدّ 5");
 });
 
-test("Studios: only trainers count; 404 and sleeping are stopped; a trainer reporting error-retrying is stalled; the site decides the platform", () => {
+test("Studios: only trainers that really run are listed; a 404 or sleeping Studio is dropped (ModelScope is blocked, nothing to fix); a trainer reporting error-retrying is stalled; the site decides the platform", () => {
   const it = parseStudioLog(STUDIOS);
   const by = (n: string, p: string) => it.find((x) => x.name === n && x.platform === p)!;
   expect(it.find((x) => /donor|coder-inference/.test(x.name))).toBeUndefined();
   expect(by("sham-runner-1", "modelscope_ai").health).toBe("working");
-  expect(by("sham-trainer-1", "modelscope_ai").health).toBe("stopped");
-  expect(by("sham-trainer-tools", "modelscope_ai").health).toBe("stopped");
-  expect(by("sham2-tldm", "modelscope_cn")).toMatchObject({ health: "stopped", model: "sham_pro", note: "نائم" });
+  expect(it.find((x) => x.name === "sham-trainer-1" && x.platform === "modelscope_ai")).toBeUndefined();     // HTTP 404: dropped
+  expect(it.find((x) => x.name === "sham-trainer-tools")).toBeUndefined();
+  expect(it.find((x) => x.name === "sham2-tldm")).toBeUndefined();                                          // asleep: dropped
+  expect(it.every((x) => x.health !== "stopped")).toBe(true);
   expect(by("sham-trainer-1", "modelscope_cn")).toMatchObject({ health: "stalled" });
   expect(by("sham-trainer-1", "modelscope_cn").note).toContain("exited with code 1");
 });

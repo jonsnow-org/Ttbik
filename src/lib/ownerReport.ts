@@ -9,8 +9,7 @@ const trt = (v?: string | number | null): string => {
   const d = new Date(typeof v === "number" ? v * 1000 : v);
   return Number.isNaN(d.getTime()) ? "—" : new Date(d.getTime() + 3 * 3600000).toISOString().slice(5, 16).replace("T", " ") + " TRT";
 };
-const mark = { working: "✅", stalled: "⚠️", stopped: "⏹" } as const;
-const word = { working: "يعمل", stalled: "متعثر", stopped: "متوقف" } as const;
+const DECISION: Record<string, string> = { "no-change": "بلا تغيير (لم يتحسن القياس)", candidate: "مرشَّح اجتاز كل الفحوص", "rolled-back": "أُرجعت النسخة", error: "توقفت بخطأ" };
 const safe = async <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
 type Served = { id: string; label: string; phase: string; heartbeatAgeS: number | null; alive: boolean; startedAt: string | null };
@@ -25,12 +24,15 @@ export async function ownerReports(db: Db = prismaDb, f: F = fetch, now = Date.n
   const by = (id: string) => (served as Served[] | null)?.find((x) => x.id === id);
   const visible = (id: string) => { const m = (models || []).find((x) => x.id === id); return m ? (m.visible ? "متاح للجميع" : "للمالك فقط") : "—"; };
   const items = (m: "sham1" | "sham_pro") => (ov?.census.items || []).filter((i) => i.model === m);
+  const waiting = (i: { health: string; note: string }) => i.health === "stopped" && /ينتظر دوره/.test(i.note);       // finished, queued for a Kaggle slot (5 at a time): normal, not a problem
+  const isProblem = (i: { health: string; note: string }) => i.health !== "working" && !waiting(i);
   const trainLines = (m: "sham1" | "sham_pro"): string[] => {
     const list = items(m);
     if (!ov) return ["التدريب: تعذّرت القراءة الآن"];
     if (!list.length) return ["التدريب: لا دفتر ظاهر الآن"];
-    const c = ov.census.byModel[m];
-    return [`التدريب: ✅ ${c.working} يعمل · ⚠️ ${c.stalled} متعثر · ⏹ ${c.stopped} متوقف`, ...list.slice(0, 12).map((i) => `  ${mark[i.health]} ${i.name} — ${word[i.health]}${i.note ? ` (${i.note.slice(0, 60)})` : ""}`)];
+    const w = list.filter((i) => i.health === "working").length, q = list.filter(waiting).length, bad = list.filter(isProblem).length;
+    return [`التدريب: ✅ ${w} يعمل${q ? ` · ⏳ ${q} ينتظر دوره` : ""}${bad ? ` · ⚠️ ${bad} يحتاج انتباهًا` : ""}`,
+      ...list.slice(0, 14).map((i) => `${i.health === "working" ? "✅" : waiting(i) ? "⏳" : "⚠️"} ${i.name}: ${i.note}`)];
   };
   const out: string[] = [];
 
@@ -41,7 +43,7 @@ export async function ownerReports(db: Db = prismaDb, f: F = fetch, now = Date.n
   head.push(`مشاركة أجهزة المستخدمين: ${meshOn == null ? "—" : meshOn ? "تعمل" : "متوقفة"}`);
   const problems: string[] = [];
   for (const id of ["sham1", "shampro", "computer", "media"]) { const s = by(id); if (s && !s.alive) problems.push(`${s.label}: ${s.phase}`); }
-  if (ov) for (const i of ov.census.items) if (i.health !== "working" && i.model !== "nova") problems.push(`${i.name}: ${word[i.health]}`);
+  if (ov) for (const i of ov.census.items) if (isProblem(i) && i.model !== "nova") problems.push(`${i.name}: ${i.note}`);
   head.push(problems.length ? `⚠️ مشاكل (${problems.length}):\n${problems.slice(0, 12).map((p) => "• " + p).join("\n")}` : "✅ لا مشاكل ظاهرة الآن");
   out.push(head.join("\n"));
 
@@ -56,7 +58,7 @@ export async function ownerReports(db: Db = prismaDb, f: F = fetch, now = Date.n
   const deny = await safe(import("@/lib/tldmPolicy").then(async (m) => (await m.refreshTldmPolicy(db, "sham_v2", true)).deny.length));
   sp.push(`قائمة منع المالك: ${deny ?? "—"} نمط`);
   const st = ov?.selfTrain?.sham_pro?.status;
-  if (st) sp.push(`التدريب الذاتي: نسخة v${st.version} · جولات ${st.rounds} · دُمجت ${st.promoted} · أُرجعت ${st.rolled_back}${st.last_round ? ` · آخر جولة ${st.last_round.decision || "—"} (${trt(st.last_round.at)})` : ""}`);
+  if (st) sp.push(`التدريب الذاتي: النسخة ${st.version} · جولات ${st.rounds} · دُمجت ${st.promoted} · أُرجعت ${st.rolled_back}${st.last_round ? `\nآخر جولة: ${DECISION[st.last_round.decision || ""] || st.last_round.decision || "—"} في ${trt(st.last_round.at)}` : ""}`);
   else sp.push(`التدريب الذاتي: ${ov?.selfTrain?.sham_pro?.why || "لا جولة منشورة بعد"}`);
   sp.push(...trainLines("sham_pro"));
   out.push(sp.join("\n").slice(0, 3900));
@@ -70,9 +72,9 @@ export async function ownerReports(db: Db = prismaDb, f: F = fetch, now = Date.n
     q.push(`الخطوة: ${l.end_step} من ${l.total_steps} المخطَّطة`);
     q.push(`خسارة بيانات الاختبار: ${Number(l.held_after).toFixed(3)} (قبل الشريحة ${Number(l.held_before).toFixed(3)})`);
     const REC: Record<string, string> = { continue: "استمر: ما زال يتحسن", plateau: "ثبات: غيّر البيانات لا الخطوات", investigate: "افحص: تراجع مقياس", candidate_to_stop: "مرشح للتوقف: القرار لك", measure: "يلزم مزيد من القياسات" };
-    if (l.governor?.recommendation) q.push(`🧭 ${REC[l.governor.recommendation] || l.governor.recommendation}${l.governor.why ? ` — ${String(l.governor.why).slice(0, 160)}` : ""}`);
+    if (l.governor?.recommendation) q.push(`🧭 ${REC[l.governor.recommendation] || "توصية المراقب: " + l.governor.recommendation}`);
     const curve = qalam.curve as { held_loss: number }[];
-    if (curve.length > 1) q.push(`المنحنى: ${curve.slice(-6).map((p) => p.held_loss.toFixed(2)).join(" ← ")}`);
+    if (curve.length > 1) q.push(`آخر القياسات: ${curve.slice(-6).map((p) => p.held_loss.toFixed(2)).join(" ، ")}`);
     const n = Array.isArray((qalam.samples as any)?.samples) ? (qalam.samples as any).samples.length : 0;
     if (n) q.push(`عيّنات النص المولَّدة: ${n} (آخر شريحة)`);
   }
