@@ -179,6 +179,21 @@ class _RepoMetaApi:
         return out
 
 
+def _evolve_push_waiting() -> bool:
+    """True when an evolve-push.yml run (queued / in progress) exists: it is the one waiting for a slot. Any error = no reservation."""
+    import urllib.request
+    tok, repo = os.environ.get("GH_TOKEN", ""), os.environ.get("GITHUB_REPOSITORY", "")
+    if not tok or not repo:
+        return False
+    n = 0
+    for st in ("in_progress", "queued"):
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/workflows/evolve-push.yml/runs?status={st}&per_page=5",
+                                     headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            n += int(json.load(r).get("total_count", 0))
+    return n > 0
+
+
 def main() -> int:
     slugs = [s.strip() for s in os.environ.get("SHAM_RESTART_KERNELS", "").split(",") if s.strip()]
     tracks = [s.strip() for s in os.environ.get("SHAM_RESTART_TRACKS", "").split(",") if s.strip()]
@@ -253,7 +268,20 @@ def main() -> int:
     # owner 2026-12-09: Sham Pro's own notebooks (sham-v2-tools-train, sham-v2-media-train) waited for days behind Sham 1's five because they sat last in the list. They take
     # the next free slots first (with the GPU tracks); Sham 1's notebooks keep the rest and restart as before. Both models are the top priority (owner's standing order).
     first = set(gpu_slugs) | {w for w in watch if "sham-v2" in w}
-    notes = run(watch, api, state, resume, first=first, outside_running=outside)
+    # owner 2026-12-09: Sham Pro's self-evolution kernel (evolve-push.yml -> jonsnowjonsnow/sham-pro-evolve) waits for a free Kaggle slot (it polls every 5 min) but this watcher refilled every
+    # freed slot at its next tick, so the kernel could starve. While an evolve-push run is waiting, the watcher leaves ONE slot free for it (and counts the kernel once it runs).
+    evolve = "jonsnowjonsnow/sham-pro-evolve"
+    cap = MAX_RUNNING
+    try:
+        from nova1_slot import RUNNING as _R2, _status as _st2
+        if _st2(api, evolve) in _R2:
+            outside += 1
+        elif _evolve_push_waiting():
+            cap = MAX_RUNNING - 1
+            print("شام برو: دورة التفكيك تنتظر مكانًا في كاكل — يُترك مكان واحد حرًا لها")
+    except Exception as _exc2:
+        print(f"حجز مكان لدورة التفكيك: تخطّي ({type(_exc2).__name__})")
+    notes = run(watch, api, state, resume, first=first, outside_running=outside, max_running=cap)
     notes = _nova_notes + notes
     if live or not files:
         up = work / "upload"
