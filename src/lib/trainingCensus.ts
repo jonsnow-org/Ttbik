@@ -109,13 +109,11 @@ export function judgeWorkflow(runs: Run[], cadenceH: number, now: number, loopMa
 }
 
 /** The scheduled / on-going trainers that live in GitHub Actions or on the other free platforms (read from .github/workflows). */
+// Removed 2026-12-08 (owner: delete what is stopped and old): sham-distill (distillation is refused, its schedule is gone), modal (last run 2026-10-10), lightning (off by the owner since 2026-11-23).
 export const GITHUB_TRAINERS: { file: string; name: string; platform: Platform; cadenceH: number; model: ModelId; off?: string }[] = [
   { file: "sham-cpu-trainer.yml", name: "sham-cpu-trainer", platform: "github", cadenceH: 6, model: "sham1" },
-  { file: "sham-distill.yml", name: "sham-distill", platform: "github", cadenceH: 6, model: "shared" },
   { file: "sham-decoder-refine.yml", name: "sham-decoder-refine", platform: "github", cadenceH: 12, model: "sham1" },
   { file: "sham-self-update-auto.yml", name: "sham-self-update-auto", platform: "github", cadenceH: 5.5, model: "sham1" },
-  { file: "sham-modal.yml", name: "modal", platform: "other", cadenceH: 0, model: "sham1" },
-  { file: "sham-lightning.yml", name: "lightning", platform: "other", cadenceH: 0, model: "sham1", off: "مُعطَّل بقرار المالك (2026-11-23)" },
 ];
 
 const LABEL_ORDER: Platform[] = ["modelscope_ai", "modelscope_cn", "kaggle", "github", "other"];
