@@ -7,9 +7,10 @@
 //   - failure:   the primary was busy / refused / unreachable in the last SHAM_V2_COOLDOWN_MS (default 60000)
 // The same three apply to the overflow, which is then used only as the last choice.
 
-// The cn overflow Studio exists as a necessity standby. It is not used unless the operator sets
-// SHAM_V2_OVERFLOW_URL or SHAM_V2_CN_FALLBACK=1 (owner 2026-12-02: no silent cn serving).
-export const DEFAULT_V2_OVERFLOW_URL = "https://studio-novaai2026-sham-v2-overflow-server.api-inference.modelscope.net";
+// Overflow is optional and must be an explicitly provisioned Lightning Studio for Sham Pro.
+export const DEFAULT_V2_OVERFLOW_URL = "";
+
+import { getSecret, secretCached } from "@/lib/hostedSecrets";
 
 type Health = { inflight: number; ewmaMs: number; failUntil: number };
 const health = new Map<string, Health>();
@@ -26,12 +27,14 @@ export const poolConfig = () => ({
 const forbiddenOverflow = (base: string): boolean => /(?:nova-inference-server|coder-inference|sham-v1|sham-v2-video)/i.test(base);
 export function overflowConfigured(): string | null {
   const explicit = (process.env.SHAM_V2_OVERFLOW_URL || "").trim();
-  const raw = explicit || (/^(1|true|yes)$/i.test((process.env.SHAM_V2_CN_FALLBACK || "").trim()) ? DEFAULT_V2_OVERFLOW_URL : "");
+  const raw = explicit;
   if (!raw || /^(off|none|0)$/i.test(raw)) return null;
   const base = raw.replace(/\/+$/, "");
-  // Old deployments may still have Nova's former endpoint in this variable.
-  // Ignore that value and use only the dedicated Sham v2 endpoint instead.
-  return forbiddenOverflow(base) ? DEFAULT_V2_OVERFLOW_URL : base;
+  try {
+    const u = new URL(base);
+    if (u.protocol !== "https:" || !/\.lightning\.ai$|\.litng\.ai$/i.test(u.hostname) || forbiddenOverflow(base)) return null;
+  } catch { return null; }
+  return base;
 }
 
 // The overflow is only used after its status proves it runs Sham v2; a wrong checkpoint must never answer a Sham v2 user.
@@ -49,14 +52,19 @@ export function overflowBase(): string | null {
 }
 export async function refreshOverflow(base = overflowConfigured() || "", fetchImpl: typeof fetch = fetch): Promise<boolean> {
   const normalized = String(base || "").replace(/\/+$/, "");
-  if (!normalized || forbiddenOverflow(normalized)) {
-    verdict = { ok: false, at: Date.now(), base: normalized, why: "refused cross-model Studio endpoint" };
+  let validLightning = false;
+  try {
+    const u = new URL(normalized);
+    validLightning = u.protocol === "https:" && (/\.lightning\.ai$|\.litng\.ai$/i.test(u.hostname));
+  } catch { validLightning = false; }
+  if (!normalized || !validLightning || forbiddenOverflow(normalized)) {
+    verdict = { ok: false, at: Date.now(), base: normalized, why: "refused non-Lightning or cross-model Studio endpoint" };
     return false;
   }
   base = normalized;
   verdict = { ...verdict, at: Date.now(), base };                           // one refresh at a time per interval
-  const token = (process.env.MODELSCOPE_API_TOKEN || "").trim();
-  if (!token) { verdict = { ok: false, at: Date.now(), base, why: "no token" }; return false; }
+  const token = (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || await getSecret("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
+  if (!token) { verdict = { ok: false, at: Date.now(), base, why: "no Sham Pro Lightning token" }; return false; }
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   try {
     const sub = await fetchImpl(`${base}/gradio_api/call/v2/status`, { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(8000) });

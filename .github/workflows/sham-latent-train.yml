@@ -1,0 +1,99 @@
+name: Sham 1 latent thinker training (T-LDM parts, free CPU runner)
+
+# Owner's order 2026-12-07: train the T-LDM parts that live inside Sham 1 (sham_boost/latent.py: compressor + latent thinker, zero-gated, causal).
+# Phase A only: Sham's own weights stay FROZEN, only the add-on trains. Then the same held-out gate the guarded merge uses decides (one_click_merge, report only).
+# Nothing is written to any checkpoint: the trained add-on is an artifact; folding it into a new checkpoint is a separate, gated step.
+# Own code only: the text is the project's own stream mix (no model outputs, no donor). CPU, free, no GPU.
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: "training steps (batch 4 x 512 tokens)"
+        default: "1500"
+      gate_lr_mult:
+        description: "learning-rate multiplier of the tanh gates (a closed gate learns slowly; 1500 steps at 1x left them at 0.001)"
+        default: "20"
+      latent_layers:
+        description: "blocks that get the add-on after them, comma separated; empty = one third and two thirds of the depth"
+        default: ""
+
+concurrency:
+  group: sham-latent-train
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    if: ${{ vars.SHAM_PAUSE_ALL != '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies (CPU only)
+        run: |
+          pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install tokenizers pillow numpy requests beautifulsoup4 kaggle six datasets soundfile
+
+      - name: Fetch Sham 1's live checkpoint
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          mkdir -p /tmp/sham1
+          kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -p /tmp/sham1 --unzip -q || {
+            for f in final_merged.pt sham_small_tokenizer.json; do kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -f $f -p /tmp/sham1 --unzip -q; done; }
+          ls -la /tmp/sham1 | head
+
+      - name: Choose the blocks, cook the training text, train the add-on (phase A), then gate it
+        working-directory: ai-system/colab/sham_small
+        env:
+          HF_TOKEN: ""
+          HUGGING_FACE_HUB_TOKEN: ""
+          STEPS: ${{ inputs.steps }}
+          LAYERS: ${{ inputs.latent_layers }}
+          GATE_MULT: ${{ inputs.gate_lr_mult }}
+        run: |
+          set -e
+          L="$LAYERS"
+          if [ -z "$L" ]; then
+            L=$(python - <<'PY'
+          import torch
+          p = torch.load("/tmp/sham1/final_merged.pt", map_location="cpu", weights_only=False)
+          n = int(p["config"]["n_layers"])
+          print(f"{n // 3},{2 * n // 3}")
+          PY
+          )
+          fi
+          echo "latent add-on after blocks: $L"
+          python - <<'PY'
+          import sham_text_mix
+          files = sham_text_mix.stream_mix("/tmp/sham1_text", max_documents=30000, seed=11, documents_per_file=200)
+          print("text files:", len(files))
+          PY
+          python -m sham_boost.train_boost --ckpt /tmp/sham1/final_merged.pt --tokenizer /tmp/sham1/sham_small_tokenizer.json \
+            --text-dir /tmp/sham1_text --out /tmp/boost --steps "$STEPS" --batch 4 --seq 512 --lr 1e-3 --no-qk --gate-lr-mult "${GATE_MULT:-1}" --latent-layers "$L" --threads 4 2>&1 | tail -40
+          python -m sham_boost.one_click_merge --ckpt /tmp/sham1/final_merged.pt --boost /tmp/boost/boost_state.pt \
+            --tokenizer /tmp/sham1/sham_small_tokenizer.json --base-dir /tmp/gate_work 2>&1 | tee /tmp/gate_report.txt | tail -20
+          { echo "### Sham 1 latent add-on (phase A), blocks $L, $STEPS steps"; echo '```'; tail -12 /tmp/gate_report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sham1-latent-boost
+          path: |
+            /tmp/boost/boost_state.pt
+            /tmp/boost/wsd_state.json
+            /tmp/gate_report.txt
+          retention-days: 30

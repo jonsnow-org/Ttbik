@@ -326,7 +326,7 @@ def publish_tldm(work: Path, seed: int, artifacts: list) -> str | None:
         except OSError:
             shutil.copy2(jsonl, snap / "results.jsonl")
     name = (os.environ.get("SHAM_TLDM_REPO") or TLDM_REPO).strip() or TLDM_REPO
-    got = sham_inputs.publish_modelscope(snap, name, f"tldm cycle seed={seed}")
+    got = publish_artifact(snap, name, f"tldm cycle seed={seed}")
     shutil.rmtree(snap, ignore_errors=True)
     return got
 
@@ -476,6 +476,50 @@ def run_tldm(hours: float = 10.0, name: str = "ms1", runner=None, **_ignored) ->
 SHAM2_DONOR_REPO = "novaai2026/sham-v2"          # Sham 2's donor weights: READ only (downloaded copy); the repo, Sham 1 and every live Studio stay untouched
 SHAM2_HEAD_REPO = "sham2-tldm-head"               # where the trained T-LDM heads + results go (private, its own repo; never sham-v2)
 
+def lightning_local_only() -> bool:
+    return os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1"
+
+
+def publish_artifact(folder: Path, name: str, message: str) -> str:
+    """Lightning local-only artifact publication; no ModelScope call or external hub write."""
+    if not lightning_local_only():
+        sys.path.insert(0, str(SHAM))
+        import sham_inputs
+        return sham_inputs.publish_modelscope(folder, name, message)
+    import shutil
+    root = Path(os.environ.get("SHAM_LIGHTNING_ARTIFACT_DIR", str(Path.home() / "sham-pro-lightning" / "artifacts")))
+    target = root / name
+    target.mkdir(parents=True, exist_ok=True)
+    for item in Path(folder).iterdir():
+        if item.is_file():
+            shutil.copy2(item, target / item.name)
+    if name == SHAM2_HEAD_REPO:
+        assets = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", str(Path.home() / "sham-pro-lightning" / "assets")))
+        assets.mkdir(parents=True, exist_ok=True)
+        for filename in ("sham2_heads.pt", "sham2_results.json"):
+            source = target / filename
+            if source.is_file():
+                shutil.copy2(source, assets / filename)
+        if lightning_local_only():
+            media_report_path = assets / "media_stage_report.json"
+            if not media_report_path.is_file():
+                raise RuntimeError("Sham Pro T-LDM head cannot be staged without the gated media-stage body report.")
+            media_report = json.loads(media_report_path.read_text(encoding="utf-8"))
+            body_sha = str(media_report.get("body_sha256") or "").strip()
+            if not body_sha:
+                raise RuntimeError("Sham Pro media-stage report does not contain the body SHA-256.")
+            (assets / "sham2_heads_body_sha256.txt").write_text(body_sha + "\\n", encoding="utf-8")
+    return str(target)
+
+
+def _sham2_local_donor() -> tuple[Path, Path] | None:
+    root = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", "")).expanduser()
+    ck, tk = root / "final_merged.pt", root / "sham_small_tokenizer.json"
+    if ck.is_file() and tk.is_file() and ck.stat().st_size > 1_000_000_000 and tk.stat().st_size > 1_000_000:
+        return ck, tk
+    return None
+
+
 
 def sham2_mode(name: str) -> bool:
     """job=tldm with name sham2* runs the Sham 2 T-LDM job instead of the writer cycles (same deploy path: the tldm tree is copied for job=tldm)."""
@@ -532,6 +576,10 @@ def sham2_hub_check(env=None) -> str:
     """'' when this Studio can read the donor; else why not. No silent fallback: the donor is on modelscope.cn, so the job must run on a cn Studio with the cn token
     (an .ai Studio, MODELSCOPE_DOMAIN=www.modelscope.ai or owner Jonjithup, cannot read it)."""
     env = os.environ if env is None else env
+    if _sham2_local_donor():
+        return ""
+    if env.get("SHAM_LIGHTNING_LOCAL_ONLY") == "1":
+        return "Lightning local-only mode: stage final_merged.pt and sham_small_tokenizer.json in SHAM_LOCAL_MODEL_DIR"
     dom = (env.get("MODELSCOPE_DOMAIN") or env.get("MODELSCOPE_HUB_ENDPOINT") or "").replace("https://", "").replace("http://", "").strip("/")
     if dom and dom != SHAM2_DONOR_HOST:
         return f"sham2 needs {SHAM2_DONOR_HOST} (donor {SHAM2_DONOR_REPO}); this Studio talks to {dom}: deploy with site=cn"
@@ -551,6 +599,23 @@ def sham2_donor(work: Path, fetch=None) -> tuple[Path, Path]:
         tk = next(iter(sorted(dest.rglob("sham_small_tokenizer.json"))), None)
         return ck, tk
     ck, tk = find() if dest.exists() else (None, None)
+    local = _sham2_local_donor()
+    if (ck is None or tk is None) and local and lightning_local_only():
+        # The 7 GiB body is already on the persistent local assets volume.
+        # Reuse it in place instead of making a second 7 GiB copy under TLDM_WORK.
+        print(f"sham2: using the exact staged local Lightning body in place: {local[0]}", flush=True)
+        return local
+    if (ck is None or tk is None) and local:
+        dest.mkdir(parents=True, exist_ok=True)
+        import shutil
+        local_dir = dest / "lightning-local"
+        local_dir.mkdir(parents=True, exist_ok=True)
+        ck, tk = local_dir / "final_merged.pt", local_dir / "sham_small_tokenizer.json"
+        shutil.copy2(local[0], ck)
+        shutil.copy2(local[1], tk)
+        print(f"sham2: using staged local Lightning donor {ck}", flush=True)
+    if (ck is None or tk is None) and lightning_local_only():
+        raise FileNotFoundError("Sham Pro Lightning local-only mode requires final_merged.pt and sham_small_tokenizer.json in SHAM_LOCAL_MODEL_DIR; ModelScope fallback is disabled.")
     if ck is None or tk is None:
         dest.mkdir(parents=True, exist_ok=True)
         repo = os.environ.get("SHAM2_DONOR_REPO") or SHAM2_DONOR_REPO
@@ -601,12 +666,28 @@ def sham2_check_sizes(repo: str, dest: Path, files=None) -> None:
 
 
 def sham2_run_key() -> str:
-    """Hash of what decides a Sham 2 run's result: a finished run is redone only when one of these files changes."""
+    """Hash the trainer recipe AND the exact Sham Pro body; a changed media-stage body invalidates a cached T-LDM head."""
     import hashlib
     root, h = tldm_root(), hashlib.sha256()
     for rel in ("data/identity.py", "data/retention.py", "data/trajectories.py", "configs/sham2.yaml", "training/train_sham2.py", "data/rewordings.py", "data/augment.py", "data/real_requests.py", "data/snapshots/ultradata_loop_train.jsonl.gz"):
         p = root / rel
         h.update(rel.encode() + (p.read_bytes() if p.exists() else b"-"))
+    if lightning_local_only():
+        assets = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", str(Path.home() / "sham-pro-lightning" / "assets"))).expanduser()
+        body = assets / "final_merged.pt"
+        report_path = assets / "media_stage_report.json"
+        if not body.is_file() or not report_path.is_file():
+            raise RuntimeError("Sham Pro local T-LDM training requires a staged v2 body and gated media_stage_report.json.")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        h_body = hashlib.sha256()
+        with body.open("rb") as fh:
+            for block in iter(lambda: fh.read(8 * 1024 * 1024), b""):
+                h_body.update(block)
+        actual_sha = h_body.hexdigest()
+        expected_sha = str(report.get("body_sha256") or "")
+        if not expected_sha or actual_sha != expected_sha:
+            raise RuntimeError("Sham Pro body SHA-256 differs from its gated media-stage report; refusing stale T-LDM head reuse.")
+        h.update(b"sham-pro-local-body:" + actual_sha.encode())
     return h.hexdigest()[:16]
 
 
@@ -698,9 +779,7 @@ def run_sham2(hours: float = 10.0, name: str = "sham2", runner=None, fetch=None,
             if f.exists():
                 shutil.copy2(f, snap / f.name)
         if publish is None:
-            sys.path.insert(0, str(SHAM))
-            import sham_inputs
-            publish = sham_inputs.publish_modelscope
+            publish = publish_artifact
         got = publish(snap, os.environ.get("SHAM2_HEAD_REPO") or SHAM2_HEAD_REPO, "Sham 2 T-LDM heads (head only, no donor weight)")
         shutil.rmtree(snap, ignore_errors=True)
     except Exception as exc:  # noqa: BLE001 - the files stay on disk; the next cycle retries the publish
@@ -827,7 +906,7 @@ def run_nova(hours: float = 10.0, name: str = "nova2", runner=None, fetch=None, 
         if publish is None:
             sys.path.insert(0, str(SHAM))
             import sham_inputs
-            publish = sham_inputs.publish_modelscope
+            publish = publish_artifact
         got = publish(snap, os.environ.get(f"{which.upper()}_HEAD_REPO") or NOVA_HEAD_REPO[which],
                       f"{which} T-LDM heads (head only, no donor weight)")
         shutil.rmtree(snap, ignore_errors=True)
@@ -915,7 +994,7 @@ def run_nova_gguf(hours: float = 5.0, name: str = "nova2-gguf", runner=None, fet
             if publish is None:
                 sys.path.insert(0, str(SHAM))
                 import sham_inputs
-                publish = sham_inputs.publish_modelscope
+                publish = publish_artifact
             out["published"] = bool(publish(snap, os.environ.get("NOVA2_GGUF_HEAD_REPO") or NOVA_GGUF_HEAD_REPO, "nova2 T-LDM heads (gguf-embd reader on the 35B, legacy, head only)"))
             shutil.rmtree(snap, ignore_errors=True)
         except Exception as exc:  # noqa: BLE001

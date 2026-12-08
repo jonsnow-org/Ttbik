@@ -20,7 +20,7 @@ on:
         description: "publish the best head to Jonjithup/nova2-tldm-head as nova2_heads.pt (the Studio reads it; only if heldout and heldout2 means are >= 0.6)"
         default: "false"
 permissions:
-  contents: read
+  contents: write
 jobs:
   head:
     runs-on: ubuntu-latest
@@ -42,6 +42,8 @@ jobs:
           PY
           ls -la /tmp/minilm
       - name: Train and score the head on the MiniLM features
+        env:
+          TLDM_PERSONA: ${{ contains(inputs.config || 'nova2.yaml', 'sham') && 'shampro' || 'nova' }}   # the chat rows carry the model's own name
         run: |
           set -o pipefail
           cd ai-system/tldm
@@ -61,9 +63,11 @@ jobs:
         env:
           MS_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
           MS_CN_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
           TARGET: ${{ inputs.target || 'nova' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install modelscope
+          python -m pip install modelscope huggingface_hub
           python - <<'PY'
           import json, os, sys
           r = json.load(open("/tmp/minilm_head.json"))
@@ -78,13 +82,14 @@ jobs:
               sys.exit("head below the gate: not published")
           from modelscope.hub.api import HubApi
           if os.environ["TARGET"] == "sham":
-              os.environ.pop("MODELSCOPE_ENDPOINT", None)
-              api = HubApi(); api.login(os.environ["MS_CN_TOKEN"])             # Sham Pro's repo is on the cn account; the mirror copies it to ai
-              api.upload_file(path_or_fileobj="/tmp/nova2_heads_minilm.pt", path_in_repo="sham2_minilm_head.pt", repo_id="novaai2026/sham2-tldm-head", commit_message="Sham Pro T-LDM head on the small frozen MiniLM reader")
-              print("published novaai2026/sham2-tldm-head sham2_minilm_head.pt")
+              import shutil, subprocess, sys                                 # ModelScope and the HF write token are gone: Sham Pro's head goes out as ciphertext in a release asset
+              subprocess.run([sys.executable, "-m", "pip", "install", "-q", "cryptography"], check=True)
+              shutil.copy("/tmp/nova2_heads_minilm.pt", "/tmp/sham2_minilm_head.pt")
+              subprocess.run([sys.executable, "hosting/hf-space/publish_pro_release.py", "/tmp/sham2_minilm_head.pt"], check=True)
+              print("published sham2_minilm_head.pt as ciphertext (release sham-pro-enc)")
           else:
-              os.environ["MODELSCOPE_ENDPOINT"] = "https://www.modelscope.ai"; os.environ["MODELSCOPE_DOMAIN"] = "www.modelscope.ai"
-              api = HubApi(); api.login(os.environ["MS_TOKEN"])
-              api.upload_file(path_or_fileobj="/tmp/nova2_heads_minilm.pt", path_in_repo="nova2_heads.pt", repo_id="Jonjithup/nova2-tldm-head", commit_message="Nova 2 T-LDM head on the small frozen MiniLM reader")
-              print("published Jonjithup/nova2-tldm-head")
+              import subprocess
+              subprocess.run("gh release view nova-head >/dev/null 2>&1 || gh release create nova-head --title 'Nova T-LDM head' --notes 'Nova 2 T-LDM head on the frozen MiniLM reader (ModelScope is blocked; the runner host downloads this).'", shell=True, check=True)
+              subprocess.run("gh release upload nova-head /tmp/nova2_heads_minilm.pt#nova2_heads.pt --clobber", shell=True, check=True)
+              print("published release nova-head / nova2_heads.pt")
           PY

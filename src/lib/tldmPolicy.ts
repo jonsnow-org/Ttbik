@@ -2,7 +2,7 @@
  * T-LDM audience and owner deny-list, PER MODEL.
  *
  * Owner's order (2026-11-22): T-LDM is automatic and ON for everybody on every model that carries a head
- * (Sham Pro, Nova); there is no switch any more. What stays is the owner's per-model deny-list (stored key
+ * (Sham Pro, Nova and Nova 2); each model has its own policy key and deny-list. What stays is the owner's per-model deny-list (stored key
  * `tldm_deny:<model>`), which applies to every user and cannot be overridden. A model that is not a T-LDM model
  * (Sham 1's old body) is never open and inherits nothing from another model.
  * Every audience gate still goes through `tldmAllowedFor(tier, model)`.
@@ -14,12 +14,10 @@ export const TLDM_MODELS = ["sham_v2", "coder", "nova2"] as const;
 export type TldmModel = (typeof TLDM_MODELS)[number];
 export const isTldmModel = (m: string | undefined): m is TldmModel => m === "sham_v2" || m === "coder" || m === "nova2";
 
-const ENV_PREFIX: Record<TldmModel, string> = { sham_v2: "SHAM", coder: "NOVA", nova2: "NOVA" };
-/** Nova is ONE model now (`coder`): the old `nova2` id is a legacy alias for the SAME policy key (review note #1198 §5.9). Sham Pro stays fully separate. */
-const norm = (m: string | undefined): string | undefined => (m === "nova2" ? "coder" : m);
+const ENV_PREFIX: Record<TldmModel, string> = { sham_v2: "SHAM", coder: "NOVA", nova2: "NOVA2" };
 /** The model, or "" for anything that is not a T-LDM model (it then inherits nothing). */
-const keyOf = (m: string | undefined): TldmModel | "" => (isTldmModel(norm(m)) ? (norm(m) as TldmModel) : "");
-const isKey = (m: string | undefined): m is TldmModel => isTldmModel(norm(m));
+const keyOf = (m: string | undefined): TldmModel | "" => (isTldmModel(m) ? m : "");
+const isKey = (m: string | undefined): m is TldmModel => isTldmModel(m);
 
 const TTL = 20000;
 const MAX_PATTERNS = 200;
@@ -28,7 +26,7 @@ const MAX_PATTERN = 200;
 type State = { open: boolean; deny: string[]; at: number };
 const state = new Map<TldmModel, State>();
 const get = (model: TldmModel): State => {
-  const m = norm(model) as TldmModel;
+  const m = model;
   let s = state.get(m);
   if (!s) { s = { open: false, deny: [], at: 0 }; state.set(m, s); }
   return s;
@@ -58,10 +56,9 @@ export function parseDenyList(raw: unknown): string[] {
 /** That model's own env switch; an unknown model is never open by env. */
 export function envOpen(model: string | undefined): boolean {
   if (!isKey(model)) return false;
-  const m = norm(model) as TldmModel;
+  const m = model;   // isKey narrowed it; the old nova2->coder alias was removed with the per-model policy split
   const on = (name: string) => (process.env[name] || "").trim() === "1";
-  // Nova: the one switch is NOVA_TLDM_OPEN; the old NOVA1_/NOVA2_ names keep working (a deploy never silently closes what the owner opened)
-  return on(`${ENV_PREFIX[m]}_TLDM_OPEN`) || (m === "coder" && (on("NOVA1_TLDM_OPEN") || on("NOVA2_TLDM_OPEN")));
+  return on(`${ENV_PREFIX[m]}_TLDM_OPEN`) || (m === "coder" && on("NOVA1_TLDM_OPEN"));
 }
 
 /** Always open for a T-LDM model (no switch); never open for anything else. */
@@ -109,8 +106,7 @@ export async function refreshTldmPolicy(db: Db = prismaDb, model: string | undef
   if (!force && Date.now() - s.at < TTL) return { open: tldmOpenToAll(m), deny: tldmOwnerDenyList(m) };
   try {
     await table(db);
-    const legacy = m === "coder" ? ["nova2"] : [];                      // rows saved while Nova had two ids are still honoured (their deny-list is merged, their open flag counts)
-    const names = [m, ...legacy];
+    const names = [m];
     const keys = names.flatMap((n) => [`tldm_open:${n}`, `tldm_deny:${n}`]);
     const rows = await db.query<{ key: string; value: string }>(
       `SELECT key, value FROM coder_flags WHERE key IN (${keys.map((_, i) => `$${i + 1}`).join(", ")})`, ...keys,

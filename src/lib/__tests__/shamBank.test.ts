@@ -13,20 +13,20 @@ function studio(results: unknown, ok = true) {
   return { f, calls };
 }
 const OLD = { ...process.env };
-beforeEach(() => { process.env.MODELSCOPE_API_TOKEN = "t"; delete process.env.SHAM_BANK_OFF; });
+beforeEach(() => { process.env.SHAM_V1_LIGHTNING_TOKEN = "t"; process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.lightning.ai"; delete process.env.SHAM_BANK_OFF; });
 afterAll(() => { process.env = OLD; setShamHost(null); });
 
 describe("shamBank client", () => {
   it("goes to the v1 Studio whichever Sham asks, never to v2 / Nova URLs", () => {
-    process.env.SHAM_MODELSCOPE_URL = "https://studio-x-sham-v2-server.example,https://studio-x-sham-v1-server.example/";
-    expect(bankBase()).toBe("https://studio-x-sham-v1-server.example");
-    delete process.env.SHAM_MODELSCOPE_URL;
-    expect(bankBase()).toMatch(/sham-v1-server/);
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1-a.lightning.ai,https://sham1-b.lightning.ai";
+    expect(bankBase()).toBe("https://sham1-a.lightning.ai"); // explicitly configured v1 service is selected; host identity is independent of display label
+    delete process.env.SHAM_V1_LIGHTNING_URLS;
+    expect(bankBase()).toBe("");
   });
   it("needs the account token and can be switched off", () => {
-    delete process.env.MODELSCOPE_API_TOKEN;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
     expect(bankEnabled()).toBe(false);
-    process.env.MODELSCOPE_API_TOKEN = "t";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "t";
     expect(bankEnabled()).toBe(true);
     process.env.SHAM_BANK_OFF = "1";
     expect(bankEnabled()).toBe(false);

@@ -1,0 +1,86 @@
+name: Qalam pre-training slice (free CPU runner, resumable)
+
+# Owner's order 2026-12-07: begin training Qalam slowly on GitHub. Qalam is the from-scratch model (qalam/): no weights, data or head from any other model.
+# One run = one slice (qalam/train/pretrain.py): restore the state from the release `qalam-state`, train for the time budget, evaluate the held-out loss, save an atomic checkpoint with lineage,
+# upload the state again. The schedule is slow on purpose (three slices a day). Nothing is deployed from here; the held-out loss in progress.jsonl is the only claim this workflow makes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget_min:
+        description: "minutes of training in this slice (the runner limit is 360)"
+        default: "320"
+      total_steps:
+        description: "planned steps of the whole schedule (the learning-rate curve follows the global step)"
+        default: "60000"
+      articles:
+        description: "Wikipedia articles per language (Arabic and English)"
+        default: "6000"
+  schedule:
+    - cron: "23 1,9,17 * * *"
+
+concurrency:
+  group: qalam-train
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  train:
+    if: ${{ vars.SHAM_PAUSE_ALL != '1' && vars.QALAM_PAUSE != '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install (CPU only)
+        run: |
+          pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install numpy pyyaml tokenizers pytest
+
+      - name: Qalam unit tests first (a broken change never trains)
+        working-directory: qalam
+        run: python -m pytest -q -x
+
+      - name: Restore the state from the release
+        run: |
+          mkdir -p /tmp/qalam_state
+          if gh release view qalam-state >/dev/null 2>&1; then
+            gh release download qalam-state -D /tmp/qalam_state --clobber
+          else
+            echo "no state yet: this is the first slice"
+          fi
+          ls -la /tmp/qalam_state
+
+      - name: Train one slice
+        working-directory: qalam
+        env:
+          QALAM_STATE: /tmp/qalam_state
+          QALAM_BUDGET_MIN: ${{ inputs.budget_min || '320' }}
+          QALAM_TOTAL_STEPS: ${{ inputs.total_steps || '60000' }}
+          QALAM_ARTICLES: ${{ inputs.articles || '6000' }}
+          HF_TOKEN: ""
+          HUGGING_FACE_HUB_TOKEN: ""
+        run: |
+          python train/pretrain.py 2>&1 | tee /tmp/qalam_slice.log | tail -n 300
+          { echo "### Qalam slice"; echo '```'; cat /tmp/qalam_state/last_slice.json; echo; tail -5 /tmp/qalam_state/progress.jsonl; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the state to the release
+        if: always()
+        run: |
+          [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
+          gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of qalam/train/pretrain.py (weights, optimizer, tokenizer, progress). Written by .github/workflows/qalam-train.yml; never edit by hand." --prerelease
+          cd /tmp/qalam_state
+          for f in ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
+          gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'

@@ -1,0 +1,27 @@
+name: hf-up
+# Deploys a model host into a Hugging Face Space (hosting/hf-space/deploy_space.py). Manual.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "nova | shampro | sham1"
+        required: true
+      space:
+        description: "Space id, e.g. Novasy/nova-image-space"
+        required: true
+      ref:
+        description: "branch the Space clones at start"
+        default: "claude/free-services-marketplace-h6rwk2"
+permissions:
+  contents: read
+jobs:
+  u:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          HOST_REF: ${{ inputs.ref }}
+        run: python hosting/hf-space/deploy_space.py "${{ inputs.model }}" "${{ inputs.space }}"

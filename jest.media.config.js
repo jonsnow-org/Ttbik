@@ -20,5 +20,9 @@ module.exports = {
     "^.+\\.tsx$": [tsJest, { diagnostics: false, isolatedModules: true, tsconfig: { ...tsconfig, jsx: "react-jsx" } }],
   },
   roots: ["<rootDir>/src/lib"],
-  moduleDirectories: ["node_modules", path.join(__dirname, "athar/node_modules")],
+  // The athar install is only a FALLBACK (ts-jest, jest itself). Listing it in moduleDirectories puts it ahead of every package's own
+  // nested node_modules (jest tries an absolute moduleDirectories entry first), so jsdom got athar's webidl-conversions 3 instead of its
+  // own 7 ("conversions.any is not a function"). modulePaths is searched last.
+  moduleDirectories: ["node_modules"],
+  modulePaths: [path.join(__dirname, "athar/node_modules")],
 };

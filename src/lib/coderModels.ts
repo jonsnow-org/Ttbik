@@ -4,6 +4,7 @@
 // Users only ever get { id, name, desc, price_stars, selected } — never the serving address or the model behind it.
 import { secretCached } from "@/lib/hostedSecrets";
 import { nova2TokenSet, nova2Urls } from "@/lib/openCoderStudio";
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { prismaDb, type Db } from "@/lib/coderAuth";
 
 export type CoderModel = {
@@ -21,10 +22,10 @@ export type CoderModel = {
 };
 
 export const DEFAULT_MODELS: CoderModel[] = [
-  // The order here is the order in the picker: Nova AI (one, with everything added to it), Sham (the old one, every fix and tool added to its own code) and Sham v2 (the new body, tried beside it).
+  // The order here is the order in the picker: Nova, owner-only Nova 2, Sham 1 and Sham Pro. Every model has its own route and state.
   { id: "coder", name: { ar: "Nova AI", en: "Nova AI" }, desc: { ar: "مبرمج ومساعد عملي: يصلح مشاريع GitHub ويبحث ويجدول ويفهم الصور ويصنع الصور والصوت والفيديو.", en: "Practical coder and assistant: fixes GitHub projects, searches, schedules, reads pictures and makes pictures, speech and video." }, price_stars: null, visible: true, isDefault: true, sort: 0 },
-  { id: "sham", name: { ar: "شام (القديم)", en: "Sham (old)" }, desc: { ar: "نموذجنا الأصلي المبني من الصفر، بمساره واستوديوهاته الخاصة.", en: "Our original model, built from scratch, on its own path and Studios." }, price_stars: null, visible: false, ownerOnly: true, serveEnv: "SHAM_MODEL_URL", sort: 1 },
-  { id: "sham_v2", name: { ar: "شام برو", en: "Sham Pro" }, desc: { ar: "شام برو، نسخة من شام 1 بأوزان المانح ونظام T-LDM (يُفعَّل بمفتاح المالك عندما يكون الرأس جاهزًا) وبأدواته ووسائطه وحاسوبه الداخلي.", en: "Sham Pro, the copy of Sham 1 with donor weights and the T-LDM system (owner switch, once the trained head exists), with its own tools, media and internal computer." }, price_stars: null, visible: true, ownerOnly: false, publicRolloutVersion: 1, sort: 2 },
+  { id: "sham", name: { ar: "شام (القديم)", en: "Sham (old)" }, desc: { ar: "نموذجنا الأصلي المبني من الصفر، بمساره واستوديوهاته الخاصة.", en: "Our original model, built from scratch, on its own path and Studios." }, price_stars: null, visible: false, ownerOnly: true, serveEnv: "SHAM_V1_LIGHTNING_URLS", sort: 2 },
+  { id: "sham_v2", name: { ar: "شام برو", en: "Sham Pro" }, desc: { ar: "شام برو، نسخة من شام 1 بأوزان المانح ونظام T-LDM (يُفعَّل بمفتاح المالك عندما يكون الرأس جاهزًا) وبأدواته ووسائطه وحاسوبه الداخلي.", en: "Sham Pro, the copy of Sham 1 with donor weights and the T-LDM system (owner switch, once the trained head exists), with its own tools, media and internal computer." }, price_stars: null, visible: true, ownerOnly: false, publicRolloutVersion: 1, sort: 3 },
   // The three donor candidates (Qwen3.5-9B, Gemma 4 E4B, MiniCPM-o 4.5) were removed on 2026-11-08 (owner's order): none beat Nova in the real task test.
   // "free i" (owner 2026-11-08): the AI Agent path as a picker entry. Picking it sends the owner's messages to the GitHub AI Agent (a free OpenRouter model) instead of any model of this app; owner-only.
   { id: "freei", name: { ar: "free i", en: "free i" }, desc: { ar: "وكيل مجاني عبر GitHub (OpenRouter): يجيب ويقترح، وقد يفتح طلب دمج. للمالك فقط.", en: "Free GitHub agent (OpenRouter): answers and proposes, may open a pull request. Owner only." }, price_stars: null, visible: false, ownerOnly: true, sort: 50 },
@@ -101,16 +102,42 @@ export async function updateModel(id: string, patch: { visible?: unknown; price_
 
 /** Can this model answer right now (its Studio / key is set)? A model that is switched on for everyone but is not ready is still hidden from users. */
 /** Older chats may hold the id of the former "Sham (advanced)" entry: it was merged into the old Sham (which now has everything it had). */
-export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : id === "nova2" ? "coder" : id);   // Nova 1 was removed (2026-11-22): the one Nova is the 35B model; an old "nova2" pick means it
+export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : id === "nova2" ? "coder" : id);   // one Nova only (owner 2026-11-22/29): the retired Nova 2 id maps to it
 
-/** Is a model-server token present (the Studios Sham runs on share the platform token)? Read from the environment here so the model list needs nothing from Sham's code. */
-const studioTokenSet = (): boolean => Boolean((process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim());
+/** Each Sham variant is ready only when its own Lightning endpoint and bearer token are configured. */
+const lightningConfigured = (raw: string): boolean => raw.split(",").some((x) => {
+  try { const u = new URL(x.trim()); return u.protocol === "https:" && modelHostAllowed(u.href); } catch { return false; }
+});
+/** Sham 1 has two allowed homes (src/lib/shamStudio.ts, shamHostAllowed): its own Chinese ModelScope Studio, and its own
+ *  Lightning Studio. Readiness must mirror that routing rule, otherwise a Sham 1 that still answers from its ModelScope
+ *  Studio would be reported as unavailable (a red dot) even though its route is configured and working. */
+const shamV1Ready = (): boolean => {
+  const raw = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL
+    || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "";
+  return raw.split(",").map((x) => x.trim()).filter(Boolean).some((base) => {
+    let host = "";
+    try { host = new URL(base).hostname; } catch { return false; }
+    if (!/^https:$/.test(new URL(base).protocol) || /nova-inference-server|coder-inference|sham-v2/i.test(host)) return false;
+    const modelscope = /\.modelscope\.(net|ai|cn)$/i.test(host);
+    const lightning = modelHostAllowed(base);
+    if (!modelscope && !lightning) return false;
+    const token = modelscope
+      ? process.env.SHAM_V1_TOKEN || secretCached("AI_SHAM_V1_TOKEN") || ""
+      : process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "";
+    return Boolean(String(token).trim());
+  });
+};
+const studioTokenSet = (id?: string): boolean => {
+  if (id === "sham") return shamV1Ready();
+  return lightningConfigured(process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "")
+    && Boolean((process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim());
+};
 /** The model id Nova's own engine is given: Sham models are never served by Nova's engine (they run on Sham's own path), so they map to Nova's default. */
 export const novaModelOf = (id: string | undefined): string | undefined => (id === "sham" || id === "sham_v2" || id === "sham_loop" || id === "sham_probe" ? undefined : id);
 
 export function modelReady(m: CoderModel): boolean {
   if (m.isDefault) return true;
-  if (m.id === "sham" || m.id === "sham_v2") return studioTokenSet();
+  if (m.id === "sham" || m.id === "sham_v2") return studioTokenSet(m.id);
   if (m.id === "freei") return Boolean(secretCached("AI_GITHUB_TOKEN"));   // env or the secret stored from the Athar bot (src/lib/hostedSecrets.ts)
   if (m.id === "nova2") return nova2TokenSet() && nova2Urls().length > 0;
   return Boolean(m.serveEnv && (process.env[m.serveEnv] || "").trim());
@@ -173,7 +200,7 @@ export function chooseModel(st: { model?: string; mode: "coder" | "sham"; freei?
   // "free i" is a switch only: it never becomes the chat's model and never reaches Nova's tools, Studios, settings or chats. Only a flag marks it.
   if (m.id === "freei") { if (!owner) return false; st.freei = true; return true; }
   st.freei = false;
-  if ((m.id === "sham" || m.id === "sham_v2") && !studioTokenSet()) return false;                // they need the Studio token
+  if ((m.id === "sham" || m.id === "sham_v2") && !studioTokenSet(m.id)) return false; // each requires its own Lightning endpoint and token
   st.model = m.id;
   st.mode = m.id === "sham" || m.id === "sham_v2" ? "sham" : "coder";   // Sham (old and new) runs on its OWN path, separate from Nova's engine, tools and Studios
   return true;

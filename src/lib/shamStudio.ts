@@ -1,3 +1,4 @@
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { tldmOwnerDenyList } from "@/lib/tldmPolicy";
 import type { ShamTool } from "@/lib/shamTypes";
@@ -8,26 +9,73 @@ import { ARABIC_ONLY_NOTE, isPersianLeak } from "@/lib/scriptGuard";
 import { vetMedia } from "@/lib/mediaQuality";
 import { orderV2, tracked } from "@/lib/shamPool";
 import { isRetryableStreamError } from "@/lib/shamLiveReply";
-// Calls Sham, the owner's own model hosted on a ModelScope Studio (ai-system/modelscope-sham/app.py), with the Gradio call protocol: (a chat here is answered by the model itself)
+import { getSecret, secretCached } from "@/lib/hostedSecrets";
+// Calls each owner's Sham model through its dedicated Lightning Studio using the Gradio call protocol.
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
 // Exception: generate_tldm is posted positionally to /gradio_api/call/generate_tldm (not the named /v2/ route).
 // The Studio is private: every call carries the account token (never logged). No token -> null.
-// Sham Pro is SERVED on the international site (modelscope.ai / Jonjithup). The cn Studio is for training
-// and necessity only (owner 2026-12-02): it is never chosen silently. v1 stays on cn.
+// Sham 1 and Sham Pro have independent endpoints and bearer credentials: Sham 1 keeps its Chinese ModelScope Studio
+// (its only host while the international platform is blocked), Sham Pro runs on Lightning. Neither is a fallback for the other.
 
-export const DEFAULT_URL = "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net";
-export const DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai";
-export const DEFAULT_V2_CN_URL = "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net";
+// Legacy provider defaults are intentionally blank: all inference requires explicit Lightning endpoints.
+export const DEFAULT_URL = "";
+export const DEFAULT_V2_URL = "";
+export const DEFAULT_V2_CN_URL = "";
 
-/** Token for one Studio. International (.modelscope.ai) uses Sham Pro's own token, never Nova's. cn uses the usual ModelScope token. */
+// Host families: Sham 1 keeps serving from the owner's Chinese ModelScope Studio (its only host while the
+// international platform stays blocked); Sham Pro and Nova run on Lightning only.
+const shamHost = (base: string): string => { try { return new URL(base).hostname.toLowerCase(); } catch { return ""; } };
+const isLightningShamHost = (base: string): boolean => modelHostAllowed(base) && !isHfSpaceHost(base);
+/** A Chinese/international ModelScope Studio endpoint; the 16 GB computer hub and every coder Studio are never a Sham model route. */
+const isModelscopeShamHost = (base: string): boolean =>
+  /\.modelscope\.(net|ai|cn)$/.test(shamHost(base)) && !/nova-inference-server|coder-inference|sham-v2/.test(shamHost(base));
+const isHfSpaceHost = (base: string): boolean => /\.hf\.space$/.test(shamHost(base)) || /\.trycloudflare\.com$/.test(shamHost(base)) || /\.lhr\.life$/.test(shamHost(base));
+
+/** May this endpoint serve the selected Sham? v1 = its own ModelScope CN Studio or its own Lightning Studio; v2 = Lightning only. */
+export function shamHostAllowed(base: string, variant: "v1" | "v2"): boolean {
+  const h = shamHost(base);
+  if (!h) return false;
+  // Nova's own Studios are never a Sham route, whatever they are called (`nova-inference-server`, `coder-inference`, or a
+  // Lightning `nova-*` service): a Sham variant only ever answers from its own family.
+  const otherModel = /^nova-|nova-inference-server|coder-inference/.test(h);
+  if (variant === "v1") return (isModelscopeShamHost(base) || isLightningShamHost(base) || isHfSpaceHost(base)) && !otherModel && !/sham-v2/.test(h);
+  return( isLightningShamHost(base) || isHfSpaceHost(base)) && !otherModel && !/sham-v1/.test(h);
+}
+
+/** Provider-specific credentials: Sham 1 and Sham Pro never borrow each other's tokens. */
 export function shamStudioToken(base: string): string {
-  if (/\.modelscope\.ai(\/|$)/i.test(base)) {
-    return (process.env.SHAM_V2_STUDIO_TOKEN || process.env.MODELSCOPE_AI_TOKEN || "").trim();
+  const v1 = shamVariant.getStore() === "v1";
+  if (isModelscopeShamHost(base)) {
+    return v1 ? (process.env.SHAM_V1_TOKEN || secretCached("AI_SHAM_V1_TOKEN") || "").trim() : "";
   }
-  return (process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
+if (isHfSpaceHost(base)) { return v1 ? (process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || process.env.SHAM_V1_TOKEN || secretCached("AI_SHAM_V1_TOKEN") || "").trim() : (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim(); }
+  if (!isLightningShamHost(base)) return "";
+  return v1
+    ? (process.env.SHAM_V1_LIGHTNING_TOKEN || secretCached("AI_SHAM_V1_LIGHTNING_TOKEN") || "").trim()
+    : (process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim();
+}
+/** Await the exact variant's encrypted secret on cold serverless instances. */
+export async function shamStudioTokenAsync(base: string): Promise<string> {
+  if (process.env.NODE_ENV === "test") return shamStudioToken(base);
+  const v1 = shamVariant.getStore() === "v1";
+  if (isModelscopeShamHost(base)) {
+    if (!v1) return "";
+    return ((process.env.SHAM_V1_TOKEN || (await getSecret("AI_SHAM_V1_TOKEN")) || secretCached("AI_SHAM_V1_TOKEN") || "") as string).trim();
+  }
+  if (!isLightningShamHost(base) && !isHfSpaceHost(base)) return "";
+  const envKey = v1 ? "SHAM_V1_LIGHTNING_TOKEN" : "SHAM_V2_LIGHTNING_TOKEN";
+  const secretKey = v1 ? "AI_SHAM_V1_LIGHTNING_TOKEN" : "AI_SHAM_V2_LIGHTNING_TOKEN";
+  return ((process.env[envKey] || (await getSecret(secretKey)) || secretCached(secretKey) || "") as string).trim();
 }
 function shamHeaders(base: string): { Authorization: string; "Content-Type": string } {
+  // Use only the selected Sham variant's Lightning bearer credential.
   return { Authorization: `Bearer ${shamStudioToken(base)}`, "Content-Type": "application/json" };
+}
+function shamHeadersForToken(token: string): { Authorization: string; "Content-Type": string } {
+  return { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+}
+async function shamHeadersForBase(base: string): Promise<{ Authorization: string; "Content-Type": string }> {
+  return shamHeadersForToken(await shamStudioTokenAsync(base));
 }
 /** Explicit necessity only: set SHAM_V2_CN_FALLBACK=1 to also try the cn Studio after the international one. */
 export function shamV2CnFallbackOn(): boolean {
@@ -41,6 +89,33 @@ export function shamV2DefaultUrl(): string {
 
 /** Which Sham a call goes to: "v1" = the current Sham Studio, "v2" = the new body's Studio. Set around a call with shamVariant.run("v2", fn) (the engine does it for the sham_v2 model). */
 export const shamVariant = new AsyncLocalStorage<"v1" | "v2">();
+
+/** Synchronous endpoint/token access for the model-owned computer surface. No ModelScope defaults. */
+export function shamEndpointFor(variant: "v1" | "v2"): string {
+  // The owner stores Sham 1's Chinese Studio as AI_SHAM_V1_URL from the Athar bot (/secret), so the
+  // synchronous path must read that name too instead of only the Lightning-pool names.
+  const raw = variant === "v1"
+    ? process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || ""
+    : process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+  return raw.split(",").map(x => x.trim().replace(/\/+$/, ""))
+    .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
+}
+export function shamTokenFor(variant: "v1" | "v2", base: string): string {
+  return shamVariant.run(variant, () => shamStudioToken(base));
+}
+
+export async function shamEndpointForAsync(variant: "v1" | "v2"): Promise<string> {
+  const envKey = variant === "v1" ? "SHAM_V1_LIGHTNING_URLS" : "SHAM_V2_URL";
+  const altEnv = variant === "v1" ? "SHAM_V1_URL" : "";
+  const secretKey = variant === "v1" ? "AI_SHAM_V1_LIGHTNING_URLS" : "AI_SHAM_V2_LIGHTNING_URL";
+  const altSecret = variant === "v1" ? (secretCached("AI_SHAM_V1_URL") || await getSecret("AI_SHAM_V1_URL")) : "";
+  const raw = process.env[envKey] || (altEnv ? process.env[altEnv] : "") || secretCached(secretKey) || await getSecret(secretKey) || altSecret || "";
+  return String(raw).split(",").map(x => x.trim().replace(/\/+$/, ""))
+    .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
+}
+export async function shamTokenForAsync(variant: "v1" | "v2", base: string): Promise<string> {
+  return shamVariant.run(variant, () => shamStudioTokenAsync(base));
+}
 
 /** The chat's thinking / accuracy / speed settings for the calls made inside it (set by the bot route around Sham's own handler). */
 export const shamModeCtx = new AsyncLocalStorage<ShamMode>();
@@ -93,29 +168,68 @@ function withMode(payload: Record<string, unknown>, variant: "v1" | "v2"): Recor
 let rotate = 0;
 /** The Studio addresses for this call, best first. Each variant may name several Studios (comma-separated SHAM_MODELSCOPE_URL / SHAM_V2_URL): calls start at a rotating
  *  one, so users spread over the Studios, and a busy or unreachable one is skipped for the next (see shamBusyHop). */
-export function shamBases(): string[] {
+export function shamBases(v2UrlOverride = ""): string[] {
   const selectedVariant = shamVariant.getStore();
   // A missing async-local selection is not a request for the legacy model. Returning no route prevents silent v2 -> v1 fallback.
   if (selectedVariant !== "v1" && selectedVariant !== "v2") return [];
   const v2 = selectedVariant === "v2";
-  const configured = (v2 ? process.env.SHAM_V2_URL || shamV2DefaultUrl() : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+  // The awaited stored value is used for BOTH variants: dropping it for v1 made a cold instance with only the
+  // encrypted secret configured resolve no endpoint at all.
+  const override = (v2UrlOverride || "").trim();
+  const configuredRaw = override || (v2
+    ? process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || ""
+    : process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "");
+  const configured = configuredRaw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
+    try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, selectedVariant); } catch { return false; }
+  });
   // Primary lists may contain only their assigned model endpoints. The v2 overflow is added separately by orderV2 only after verifying its served checkpoint.
   // Old Nova inference URLs, Nova coder URLs, the other Sham variant and the v2 overflow role are never treated as primary endpoints.
   const raw = configured.filter((x) => !/nova-inference-server|coder-inference|sham-v2-overflow/i.test(x) && !(v2 ? /sham-v1/i : /sham-v2/i).test(x));
-  const bases = raw.length ? raw : [v2 ? DEFAULT_V2_URL : DEFAULT_URL];
+  const bases = raw;
   const k = rotate++ % Math.max(1, bases.length);
   const rotated = [...bases.slice(k), ...bases.slice(0, k)];
   const ordered = v2 ? orderV2(rotated) : rotated;             // Sham v2 only: the overflow Studio (src/lib/shamPool.ts) takes new calls while the primary is congested
-  // cn is last-resort necessity only (never rotated into first place) when the operator sets the flag
-  // and did not already name an explicit SHAM_V2_URL list.
-  if (v2 && shamV2CnFallbackOn() && !process.env.SHAM_V2_URL && !ordered.includes(DEFAULT_V2_CN_URL)) {
-    return [...ordered, DEFAULT_V2_CN_URL];
-  }
   return ordered;
 }
 
 export function shamStudioEnabled(): boolean {
-  return Boolean(shamStudioToken(DEFAULT_V2_URL) || shamStudioToken(DEFAULT_V2_CN_URL) || (process.env.MODELSCOPE_API_TOKEN || "").trim());
+  const variant = shamVariant.getStore();
+  if (variant === "v1") {
+    const urls = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "";
+    return Boolean(urls.split(",").map(x => x.trim()).filter(Boolean).some(url => shamStudioToken(url)));
+  }
+  if (variant === "v2") {
+    const url = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+    return Boolean(url && shamStudioToken(url));
+  }
+  return false;
+}
+
+/** Resolve the owner's encrypted Lightning URL on a cold instance before choosing a route. */
+export async function shamBasesAsync(): Promise<string[]> {
+  if (process.env.NODE_ENV === "test") return shamBases();
+  const variant = shamVariant.getStore();
+  if (variant === "v1") {
+    const current = process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "";
+    const stored = current || await getSecret("AI_SHAM_V1_LIGHTNING_URLS") || await getSecret("AI_SHAM_V1_URL");
+    return shamBases(stored);
+  }
+  if (variant === "v2") {
+    const current = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+    const stored = current || await getSecret("AI_SHAM_V2_LIGHTNING_URL");
+    return shamBases(stored);
+  }
+  return [];
+}
+
+/** Readiness is tied only to the selected model's Lightning URL and token. */
+export async function shamStudioEnabledAsync(): Promise<boolean> {
+  if (process.env.NODE_ENV === "test") return shamStudioEnabled();
+  const variant = shamVariant.getStore();
+  if (variant !== "v1" && variant !== "v2") return false;
+  const bases = await shamBasesAsync();
+  if (!bases.length) return false;
+  return Boolean(await shamVariant.run(variant, () => shamStudioTokenAsync(bases[0])));
 }
 
 export function parseShamSse(body: string): string | null {
@@ -173,10 +287,10 @@ export async function readShamSse(response: Response): Promise<string | null> {
 }
 
 export async function shamGenerate(prompt: string, maxNewTokens = 60, timeoutMs = 25000): Promise<string | null> {
-  if (!shamStudioEnabled()) return null;
-  const base = shamBases()[0];
+  if (!await shamStudioEnabledAsync()) return null;
+  const base = (await shamBasesAsync())[0];
   if (!base) { setFailure("generate_text: no selected Sham variant; refusing model fallback"); return null; }
-  const headers = shamHeaders(base);
+  const headers = await shamHeadersForBase(base);
   const deadline = Date.now() + timeoutMs;                      // ONE limit for submit + result together
   try {
     const sub = await fetch(`${base}/gradio_api/call/v2/generate_text`, {
@@ -250,8 +364,8 @@ export async function vetShamReply(reply: ShamReply | null, opts: { bypassConten
   return out;
 }
 
-async function shamCallAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number): Promise<string | null> {
-  const headers = shamHeaders(base);
+async function shamCallAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number, token: string): Promise<string | null> {
+  const headers = shamHeadersForToken(token);
   const deadline = Date.now() + timeoutMs;                      // submit + result share one limit
   try {
     const submit = shamGradioSubmit(base, api, payload);
@@ -278,11 +392,10 @@ async function shamCall(
   timeoutMs: number,
   route: { preferredBase?: string; onUsedBase?: (base: string) => void } = {},
 ): Promise<string | null> {
-  if (!shamStudioEnabled()) { setFailure(api + ": the Sham Studio token is empty in this environment"); return null; }
   const variant = shamVariant.getStore();
   if (variant !== "v1" && variant !== "v2") { setFailure(api + ": no selected Sham variant; refusing model fallback"); return null; }
   const payload = api === "generate_media_from_panel" ? payload0 : withMode(payload0, variant);
-  const configured = shamBases();
+  const configured = await shamBasesAsync();
   if (!configured.length) { setFailure(api + ": no dedicated Studio endpoint for the selected variant"); return null; }
   let bases = configured;
   if (route.preferredBase) {
@@ -293,12 +406,29 @@ async function shamCall(
     }
     bases = [route.preferredBase];
   }
+
+  // All configured bases are dedicated Lightning endpoints; no ModelScope fallback or shared token is allowed.
+  let routeAvailable = false;
+  for (const base of bases) {
+    if (await shamStudioTokenAsync(base)) { routeAvailable = true; break; }
+  }
+  if (!routeAvailable) {
+    setFailure(api + ": the selected Sham endpoint or its dedicated token is unavailable");
+    return null;
+  }
+
   let last: string | null = null;
   const t0 = Date.now();
   for (let i = 0; i < bases.length; i++) {
     const left = timeoutMs - (Date.now() - t0);
     if (i > 0 && left < 1500) break;
-    const body = await tracked(bases[i], () => shamCallAt(bases[i], api, payload, Math.max(1000, left)), (b) => b === null || shamBusyHop(parseShamReply(b)));
+    const base = bases[i];
+    const token = await shamStudioTokenAsync(base);
+    if (!token) {
+      setFailure(api + ": the selected Sham endpoint token is empty");
+      continue;
+    }
+    const body = await tracked(base, () => shamCallAt(base, api, payload, Math.max(1000, left), token), (b) => b === null || shamBusyHop(parseShamReply(b)));
     if (body !== null) route.onUsedBase?.(bases[i]);
     if (body && !(i < bases.length - 1 && shamBusyHop(parseShamReply(body)))) return body;
     last = body ?? last;
@@ -560,11 +690,11 @@ export async function shamGenerateChatStream(
     setFailure("generate_chat_stream requires a final user turn");
     return null;
   }
-  if (!shamStudioEnabled()) { setFailure("generate_chat_stream: the Sham Studio token is empty in this environment"); return null; }
-  const base = shamBases()[0];
+  if (!await shamStudioEnabledAsync()) { setFailure("generate_chat_stream: the Sham Studio token is empty in this environment"); return null; }
+  const base = (await shamBasesAsync())[0];
   if (!base) { setFailure("generate_chat_stream: no dedicated Studio endpoint for the selected variant"); return null; }
   const knobs = shamKnobs(shamModeCtx.getStore(), "v2");
-  const headers = shamHeaders(base);
+  const headers = await shamHeadersForBase(base);
   const payload = { messages_json: JSON.stringify(shamRecentChatTurns(valid)), max_new_tokens: maxNewTokens, temperature: knobs.temperature, think_tokens: knobs.thinkTokens };
   const deadline = Date.now() + timeoutMs;
   let seen = 0;
@@ -645,11 +775,11 @@ export async function shamGenerateChatStream(
  * constrained call into a typed {type:"tool_calls", tool_calls:[...]} response; the app executor
  * still validates every argument and permission. This never routes to Sham v1 or Nova. */
 export async function shamOpenUserPage(url: string, session = "", timeoutMs = 60000): Promise<{ ok: boolean; error?: string }> {
-  const bases = shamBases();
+  const bases = await shamBasesAsync();
   if (!bases[0]) return { ok: false, error: "no Sham Studio" };
   const { studioCall } = await import("@/lib/browserComputer");
   try {
-    const reply = await studioCall(bases[0], "open_user_page", { url, session: session || "default" }, globalThis.fetch, timeoutMs);
+    const reply = await studioCall(bases[0], "open_user_page", { url, session: session || "default" }, globalThis.fetch, timeoutMs, await shamStudioTokenAsync(bases[0]));
     if (reply && reply.ok === false) return { ok: false, error: String(reply.error || "the page could not be opened").slice(0, 200) };
     return { ok: true };
   } catch (e) {
@@ -788,7 +918,7 @@ export const shamNoteFailure = (why: string): void => { setFailure(why); };
 const note = (base: string, api: string, why: string) => { setFailure(api + " @ " + base.replace(/^https?:\/\//, "").replace(/\.api-inference\.modelscope\.(net|ai)/i, "").replace(/^studio-[^-]+-/, "").slice(0, 40) + ": " + why); };
 
 async function shamCallOnceAt(base: string, api: string, payload: Record<string, unknown>, timeoutMs: number, bypassContentHeuristics = false): Promise<ShamOutcome> {
-  const headers = shamHeaders(base);
+  const headers = await shamHeadersForBase(base);
   const deadline = Date.now() + timeoutMs;
   try {
     const submit = shamGradioSubmit(base, api, payload);
@@ -810,14 +940,14 @@ async function shamCallOnceAt(base: string, api: string, payload: Record<string,
 }
 
 async function shamCallOnce(api: string, payload0: Record<string, unknown>, timeoutMs: number, bypassContentHeuristics = false): Promise<ShamOutcome> {
-  if (!shamStudioEnabled()) { setFailure(`${api}: the Sham Studio token is empty in this environment`); return { reply: null, failure: "off" }; }
+  if (!await shamStudioEnabledAsync()) { setFailure(`${api}: the Sham Studio token is empty in this environment`); return { reply: null, failure: "off" }; }
   const variant = shamVariant.getStore();
   if (variant !== "v1" && variant !== "v2") {
     setFailure(`${api}: no selected Sham variant; refusing model fallback`);
     return { reply: null, failure: "off" };
   }
   const payload = withMode(payload0, variant);
-  const bases = shamBases();
+  const bases = await shamBasesAsync();
   if (!bases.length) {
     setFailure(`${api}: no dedicated Studio endpoint for the selected variant`);
     return { reply: null, failure: "off" };
@@ -855,7 +985,7 @@ export function shamThinkUnavailable(o: ShamOutcome): boolean {
 
 export async function shamJobResult(job: string, detach = false, timeoutMs = 8000, bypassContentHeuristics = false): Promise<ShamOutcome> {
   const payload = { job_id: job, detach: detach ? "1" : "" };
-  const bases = shamStudioEnabled() ? shamBases() : [];
+  const bases = await shamStudioEnabledAsync() ? await shamBasesAsync() : [];
   if (bases.length <= 1) return shamCallOutcome("job_result", payload, timeoutMs, bypassContentHeuristics);
   let out: ShamOutcome = { reply: null, failure: "http" };            // a job lives on the Studio that started it: ask each one until it is found
   for (const b of bases) {

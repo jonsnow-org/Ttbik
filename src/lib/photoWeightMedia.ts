@@ -1,8 +1,11 @@
 /**
  * Per-model photorealistic image Studio router.
- * Every identity has one private ModelScope Studio and one private model repo.
+ * Each identity must name its dedicated non-ModelScope endpoint and its matching Lightning credential.
  * This module never tries another Studio and refuses mismatched model/hash output.
  */
+import { getSecret, secretCached } from "@/lib/hostedSecrets";
+import { modelHostAllowed } from "@/lib/modelHosts";
+
 export type PhotoModelId = "coder";
 export type PhotoWeightProfile = {
   modelId: PhotoModelId; displayName: string; sourceModel: string; modelRepo: string;
@@ -22,7 +25,7 @@ export const PHOTO_WEIGHT_PROFILES: Record<PhotoModelId, PhotoWeightProfile> = {
   // Existing Nova route is preserved during the donor bake-off; no candidate points to this repo.
   coder: { modelId: "coder", displayName: "Nova AI", sourceModel: "emilianJR/epiCRealism",
     modelRepo: "novaai2026/epicrealism-image-test-models", endpointEnv: "NOVA_IMAGE_STUDIO_URL",
-    defaultEndpoint: "https://studio-novaai2026-epicrealism-image-test.api-inference.modelscope.net",
+    defaultEndpoint: "",
     expectedCheckpointSha256: "657a6b9cf3594b1c30f1b7bc35418e07caaaa0ca668fbefb13bbecc5391181e0",
     resolution: "512 × 768", steps: 24, cfg: 7, negative: COMMON_NEGATIVE,
     validationStatus: "previously_passed" },
@@ -37,11 +40,15 @@ export function photoWeightProfile(model: string | undefined): PhotoWeightProfil
 }
 export function photoWeightEndpoint(profile: PhotoWeightProfile): string {
   const value = (process.env[profile.endpointEnv] || "").trim();
-  if (/^(off|none|0)$/i.test(value)) return "";
-  return cleanBase(value || profile.defaultEndpoint);
+  if (!value || /^(off|none|0)$/i.test(value)) return "";
+  if (!modelHostAllowed(value)) return "";
+  return cleanBase(value);
 }
 function photoToken(): string {
-  return (process.env.OPEN_CODER_STUDIO_TOKEN || process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
+  return (process.env.NOVA_IMAGE_LIGHTNING_TOKEN || secretCached("AI_NOVA_IMAGE_LIGHTNING_TOKEN") || "").trim();
+}
+async function photoTokenAsync(): Promise<string> {
+  return ((process.env.NOVA_IMAGE_LIGHTNING_TOKEN || await getSecret("AI_NOVA_IMAGE_LIGHTNING_TOKEN") || "") as string).trim();
 }
 
 /** Configuration-only preflight. This does not claim the Studio is live or that its checkpoint is ready. */
@@ -163,8 +170,8 @@ export async function makePhotoMedia(
   if (!profile) return { type: "error", reason: "model_not_mapped", text: "No independent image weight is assigned to model " + (model || "unknown") + ". Nothing was sent to another Studio." };
   const base = photoWeightEndpoint(profile);
   if (!base) return { type: "error", reason: "studio_disabled", text: profile.displayName + "'s dedicated image Studio is disabled. No fallback was attempted." };
-  const token = photoToken();
-  if (!token) return { type: "error", reason: "missing_token", text: "The private ModelScope Studio token is not configured on the bot server. No fallback was attempted." };
+  const token = await photoTokenAsync();
+  if (!token) return { type: "error", reason: "missing_token", text: "The dedicated Lightning image token is not configured on the bot server. No fallback was attempted." };
   let description = String(prompt || "").trim();
   // A short subject such as "a lion" is a valid request: give it a minimal frame instead of refusing it.
   if (description.length >= 2 && description.length < 8) description = "a photo of " + description;
@@ -242,7 +249,7 @@ export type PhotoWeightStatus = {
 
 /** Owner-panel probe for every image weight; status only, no generation. */
 export async function photoWeightStatus(fetchImpl: typeof fetch = fetch): Promise<PhotoWeightStatus[]> {
-  const token = photoToken();
+  const token = await photoTokenAsync();
   return Promise.all(Object.values(PHOTO_WEIGHT_PROFILES).map(async (profile) => {
     const endpoint = photoWeightEndpoint(profile);
     const base: PhotoWeightStatus = {

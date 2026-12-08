@@ -1,0 +1,56 @@
+name: host-model
+run-name: host-model ${{ inputs.model || github.event_name }}
+# Hosts one model (sham1 | shampro | nova) on a free GitHub runner behind a Cloudflare quick tunnel and publishes its URL
+# to the model-endpoints branch. Starts its own successor; the 'ensure' job revives any model whose heartbeat is stale.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "sham1 | shampro | nova | media | computer"
+        required: true
+  schedule:
+    - cron: "7,37 * * * *"
+permissions:
+  contents: write
+  actions: write
+jobs:
+  ensure:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NOVA_HOST: ${{ vars.NOVA_HOST_ON == '1' && 'nova' || '' }}   # owner 2026-12-07: Nova is paused until further notice; set the repository variable NOVA_HOST_ON=1 to host it again
+        run: |
+          for m in sham1 $NOVA_HOST media shampro; do   # Hugging Face disabled the Spaces and the public ciphertext repo on 2026-12-06: every model is hosted on a runner now
+            t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/${{ github.repository }}/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']))" 2>/dev/null || echo 99999)
+            act=$(gh run list -R ${{ github.repository }} --workflow host-model.yml --json status,displayTitle -L 50 --jq "[.[]|select((.status==\"in_progress\" or .status==\"queued\") and (.displayTitle|contains(\"$m\")))]|length")
+            echo "$m heartbeat_age=${t}s active_runs=$act"
+            # a run that is still booting counts; only revive when nothing is active, or the active one is silent for >25 min
+            if { [ "$act" = "0" ] && [ "$t" -gt 400 ]; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then   # a fresh heartbeat (e.g. from the Oracle host, hosting/oracle/run.sh) means nothing to start gh workflow run host-model.yml -R ${{ github.repository }} -f model=$m; fi
+          done
+  host:
+    if: github.event_name == 'workflow_dispatch'
+    name: host ${{ matrix.model }}
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(format('["{0}"]', inputs.model)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: free disk
+        run: sudo mkdir -p /mnt/models-host && sudo chown -R "$USER" /mnt/models-host && df -h /mnt | tail -1
+      - name: host
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: python3 hosting/gh-runner/host.py "${{ matrix.model }}"

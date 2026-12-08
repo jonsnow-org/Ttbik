@@ -4,8 +4,7 @@ name: Sham Access Check (what can the automation reach?)
 # ولا يغيّر شيئاً في أي خدمة.
 
 on:
-  schedule:
-    - cron: "40 5 * * 1"
+  # schedule removed 2026-12-06 (repository cron audit: stale, superseded or tied to closed hosting); run it by hand with workflow_dispatch
   workflow_dispatch: {}
 
 permissions:

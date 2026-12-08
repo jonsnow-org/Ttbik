@@ -25,7 +25,7 @@ function net(modelReplies: object[], media: object) {
   (global as any).fetch = jest.fn(async (url: string, init?: any) => {
     const ph = studio?.(url, init); if (ph) return ph;
     if (url.endsWith("/api/coder/continue")) return new Response("{}", { status: 202 });
-    if (url.startsWith("https://media.test")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse(media), { status: 200 });
+    if (url.startsWith("https://media.test.lightning.ai")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse(media), { status: 200 });
     if (url.includes("/gradio_api/call/v2/")) return new Response(JSON.stringify({ event_id: `e${m}` }), { status: 200 });
     if (url.includes("/gradio_api/call/")) return new Response(sse(modelReplies[Math.min(m++, modelReplies.length - 1)] as object), { status: 200 });
     return new Response("{}", { status: 202 });
@@ -38,9 +38,18 @@ const asks = (n: number, kind: string) => [
 
 beforeEach(async () => {
   await resetPg();
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
-  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
+  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
+  process.env.NOVA_MEDIA_LIGHTNING_TOKEN = "media-token";   // audio and video need Nova's own endpoint AND its matching credential
+  // The selected model's own photorealistic image Studio (src/lib/photoWeightMedia.ts): without its endpoint and token the
+  // picture path is correctly reported as not provisioned.
+  process.env.NOVA_IMAGE_STUDIO_URL = "https://image.test.lightning.ai";
+  process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "image-token";
   process.env.MODELSCOPE_API_TOKEN = "ms";
+  process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+  process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+  process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
   process.env.CODER_POLL_MS = "5";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);
   process.env.CODER_TOKEN_KEY = "test-key";
@@ -157,7 +166,8 @@ describe("what the model is told, and Sham", () => {
     }
   });
   it("Sham and Sham v2 stay owner-only until the owner flips each one's own expose switch", () => {
-    process.env.MODELSCOPE_API_TOKEN = "ms";
+    process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";                       // each Sham model needs its own Lightning endpoint and token to be selectable at all
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
     const models = DEFAULT_MODELS.map((m) => ({ ...m }));
     models.find((m) => m.id === "sham_v2")!.visible = false;                           // Sham v2 is public by default since the rollout; here the owner hides it
     for (const id of ["sham", "sham_v2"]) {

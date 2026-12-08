@@ -1,13 +1,6 @@
 name: Sham v2 live capability smoke test
 
-# Official deploy smoke (owner 2026-12-02): international remains the serving primary.
-# While the international account is blacklisted (HTTP 403), SHAM_V2_CN_FALLBACK=1 lets the
-# script probe .ai once and, if blocked, run the 5-question check on the existing cn sham-v2
-# Studio (novaai2026/sham-v2-server). Not Nova's empty 16 GB Studio. When the ban is lifted
-# the probe succeeds and the official check returns to international automatically.
-# Also runs after the cn deploy, which is the necessity path during the ban.
-# Do not run this live smoke on push: push would probe the previous Studio version.
-# 2026-12-02: both ModelScope accounts are blacklisted; do not call modelscope.ai or modelscope.cn automatically. Manual workflow_dispatch only.
+# Sham Pro live capability smoke — current isolated Lightning service only. Manual dispatch only.
 on:
   workflow_dispatch: {}
 permissions:
@@ -15,16 +8,19 @@ permissions:
 
 jobs:
   capability:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - name: Test a real capability question through Sham Pro's serving Studio
         env:
-          MODELSCOPE_AI_TOKEN: ${{ secrets.MODELSCOPE_AI_TOKEN }}
-          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          SHAM_V2_CN_FALLBACK: "1"
-          SHAM_V2_URL: https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai
-          SHAM_V2_EXPECTED_MODEL: Jonjithup/sham-v2
-        run: python3 ai-system/supervision/sham_v2_chat_smoke.py
+          SHAM_V2_URL: ${{ vars.SHAM_V2_URL }}
+          SHAM_V2_LIGHTNING_TOKEN: ${{ secrets.SHAM_V2_LIGHTNING_TOKEN }}
+          SHAM_V2_EXPECTED_MODEL: ${{ vars.SHAM_V2_EXPECTED_MODEL }}
+        run: |
+          set -euo pipefail
+          : "${SHAM_V2_URL:?SHAM_V2_URL repository variable is required}"
+          : "${SHAM_V2_LIGHTNING_TOKEN:?SHAM_V2_LIGHTNING_TOKEN secret is required}"
+          [[ "$SHAM_V2_URL" =~ ^https://[a-z0-9.-]+\.(lightning\.ai|litng\.ai)(:[0-9]+)?$ ]] || { echo "::error::Sham Pro URL must be a Lightning endpoint"; exit 2; }
+          python3 ai-system/supervision/sham_v2_chat_smoke.py

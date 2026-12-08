@@ -2,8 +2,9 @@
 // These tests use the real module and the real Studio routing; they assert the independence rules, not mocks.
 import { _resetPoolForTests } from "@/lib/shamPool";
 
-const NOVA1 = "https://studio-x-coder-inference-server.api-inference.modelscope.net";
-const NOVA2 = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
+// Lightning is the only serving platform now (ModelScope is blocked): the fixtures use Lightning hosts.
+const NOVA1 = "https://8080-nova-one.lightning.ai";
+const NOVA2 = "https://8080-nova-two.lightning.ai";
 const saved = { ...process.env };
 
 /** The Studio's two-step Gradio call: POST .../call/v2/<api> -> {event_id}, then GET .../call/<api>/<id> -> SSE. */
@@ -18,11 +19,12 @@ function studioFetch(obj: unknown, seen?: string[]) {
 
 beforeEach(() => {
   _resetPoolForTests();
-  process.env.OPEN_CODER_STUDIO_URL = NOVA1;
-  process.env.OPEN_CODER_STUDIO_URLS = NOVA1;
+  process.env.NOVA_STUDIO_URLS = NOVA1;
+  process.env.NOVA_LIGHTNING_TOKEN = "t";
   process.env.NOVA2_STUDIO_URLS = NOVA2;
-  process.env.MODELSCOPE_API_TOKEN = "t";
-  process.env.NOVA2_STUDIO_TOKEN = "t";
+  process.env.NOVA2_LIGHTNING_TOKEN = "t";
+  delete process.env.OPEN_CODER_STUDIO_URL;
+  delete process.env.OPEN_CODER_STUDIO_URLS;
   delete process.env.SHAM_MODELSCOPE_URL;
   delete process.env.SHAM_V2_URL;
 });
@@ -56,8 +58,8 @@ describe("Nova T-LDM: independence", () => {
       const r2 = await withEngineModel("nova2", () => withNovaTldmModel("nova2", () => novaGenerateTldm([{ role: "user", content: "hi" }])));
       expect(r1.tldmModel).toBe("coder");
       expect(r2.tldmModel).toBe("nova2");
-      expect(seen.some((u) => u.includes("coder-inference-server"))).toBe(true);
-      expect(seen.some((u) => u.includes("coder-inference-server-16"))).toBe(true);
+      expect(seen.some((u) => u.startsWith(NOVA1))).toBe(true);
+      expect(seen.some((u) => u.startsWith(NOVA2))).toBe(true);
     } finally {
       global.fetch = real;
     }
@@ -132,14 +134,19 @@ describe("Nova T-LDM: independence", () => {
       const P = await import("@/lib/tldmPolicy");
       const { novaGenerateTldm, withNovaTldmModel } = await import("@/lib/novaTldm");
       const { withEngineModel } = await import("@/lib/openCoderStudio");
-      P._setTldmPolicyForTests("coder", true, ["rm -rf /"]);                      // Nova is one model: its deny-list is sent under the legacy id too, and never to Sham Pro
+      // Per-model policy (the nova2->coder alias was removed): each model gets ITS OWN list, never the other's, never Sham Pro's.
+      P._setTldmPolicyForTests("coder", true, ["rm -rf /"]);
+      P._setTldmPolicyForTests("nova2", true, ["mkfs"]);
       await withEngineModel("nova2", () => withNovaTldmModel("nova2", () => novaGenerateTldm([{ role: "user", content: "hi" }])));
-      expect(payloads.find((p) => String(p.deny_list || "").includes("rm -rf /"))).toBeTruthy();
+      expect(payloads.some((p) => String(p.deny_list || "").includes("mkfs"))).toBe(true);
+      expect(payloads.some((p) => String(p.deny_list || "").includes("rm -rf /"))).toBe(false);
       payloads.length = 0;
       await withEngineModel("coder", () => withNovaTldmModel("coder", () => novaGenerateTldm([{ role: "user", content: "hi" }])));
       expect(payloads.some((p) => String(p.deny_list || "").includes("rm -rf /"))).toBe(true);
+      expect(payloads.some((p) => String(p.deny_list || "").includes("mkfs"))).toBe(false);
       expect(P.tldmOwnerDenyList("sham_v2")).toEqual([]);
       P._setTldmPolicyForTests("coder", false, []);
+      P._setTldmPolicyForTests("nova2", false, []);
     } finally {
       global.fetch = real;
     }
@@ -239,7 +246,7 @@ describe("Nova T-LDM: the loop stops on the model's own error", () => {
 });
 
 describe("Nova T-LDM: its own reader Studio (owner decision 2026-11-25, T-5 option 2)", () => {
-  const READER = "https://studio-jonjithup-nova-tldm-reader.api-inference.modelscope.ai";
+  const READER = "https://8080-nova-tldm-reader.lightning.ai";
   afterEach(() => { delete process.env.NOVA_TLDM_READER_URL; });
   it("generate_tldm goes to the reader Studio ONLY; chat stays on Nova's chat Studio", async () => {
     process.env.NOVA_TLDM_READER_URL = READER;

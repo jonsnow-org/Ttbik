@@ -1,4 +1,4 @@
-name: Deploy ModelScope coder Studio
+name: ARCHIVED — no ModelScope deployment coder Studio
 
 # The open coding model (ai-system/modelscope-coder/) on its OWN ModelScope Studio — never Sham's Studio (nova-inference-server).
 # GitHub's runners reach both github.com and modelscope.cn; the Studio itself reaches only modelscope.cn, so this job carries the
@@ -34,6 +34,7 @@ env:
 
 jobs:
   plan:
+    if: ${{ false }} # retired: current serving runs on dedicated Lightning Studios
     # one Studio per line in ai-system/modelscope-coder/STUDIOS: the primary and its replicas always run the same app.py (adding capacity = one line)
     runs-on: ubuntu-latest
     outputs:
@@ -100,8 +101,8 @@ jobs:
           PY
 
   deploy:
+    if: ${{ false }} # retired: current serving runs on dedicated Lightning Studios
     needs: plan
-    if: needs.plan.outputs.list != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

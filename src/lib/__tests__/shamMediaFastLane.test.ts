@@ -31,9 +31,9 @@ describe("Sham media fast lane", () => {
   afterEach(() => { delete process.env.CODER_PROGRESS_CARD; });
   beforeEach(async () => {
     routeCalls.length = 0; routeReply = null; mockLastMemory = null; continuation = { ok: true }; runs.clear();
-    process.env.CODER_SELF_URL = "https://self.test";
+    process.env.CODER_SELF_URL = "https://self.test.lightning.ai";
     process.env.MODELSCOPE_API_TOKEN = "test-token";
-    process.env.SHAM_V2_URL = "https://studio-sham-v2.test";
+    process.env.SHAM_V2_URL = "https://studio-sham-v2.test.lightning.ai";
     process.env.SUPER_ADMIN_TELEGRAM_ID = "77";
     (global as any).fetch = jest.fn(async (_url: string, init?: any) => init?.method === "POST"
       ? new Response(JSON.stringify({ event_id: "e1" }), { status: 200 })

@@ -22,8 +22,13 @@ const until = async (f: () => Promise<boolean> | boolean, ms = 8000) => { const 
 
 beforeEach(async () => {
   await resetPg();
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
-  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
+  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
+  process.env.NOVA_MEDIA_LIGHTNING_TOKEN = "media-token";   // audio and video need Nova's own endpoint AND its matching credential
+  // The selected model's own photorealistic image Studio (src/lib/photoWeightMedia.ts): without its endpoint and token the
+  // picture path is correctly reported as not provisioned.
+  process.env.NOVA_IMAGE_STUDIO_URL = "https://image.test.lightning.ai";
+  process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "image-token";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);
@@ -60,7 +65,7 @@ describe("Nova in the chat: 'قم بتوليد صورة فرس ابيض' makes a
       urls.push(url + (init?.body ? " " + String(init.body).slice(0, 400) : ""));
       const ph = studio(url, init); if (ph) return ph;
       if (url.endsWith("/api/coder/continue")) return new Response("{}", { status: 202 });
-      if (url.startsWith("https://media.test")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse(media), { status: 200 });
+      if (url.startsWith("https://media.test.lightning.ai")) return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse(media), { status: 200 });
       if (url.includes("/gradio_api/call/v2/")) return new Response(JSON.stringify({ event_id: "e1" }), { status: 200 });
       if (url.includes("/gradio_api/call/")) return new Response(sse({ type: "done", job: "j", text: translate, tool_calls: [] }), { status: 200 });
       return new Response("{}", { status: 202 });
@@ -215,7 +220,7 @@ describe("the background executor (terminal): the chat and the app are front-end
     const studio = photoStudioFake("coder", [Buffer.from(good, "base64")]);
     (global as any).fetch = jest.fn(async (url: string, init?: any) => {
       { const ph = studio(url, init); if (ph) { await wait(400); return ph; } }
-      if (url.startsWith("https://media.test")) { await wait(400); return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse({ type: "image", b64: good }), { status: 200 }); }
+      if (url.startsWith("https://media.test.lightning.ai")) { await wait(400); return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "m1" }), { status: 200 }) : new Response(sse({ type: "image", b64: good }), { status: 200 }); }
       if (url.includes("/gradio_api/call/v2/")) return new Response(JSON.stringify({ event_id: "e1" }), { status: 200 });
       if (url.includes("/gradio_api/call/")) return new Response(sse({ type: "done", job: "j", text: "a white horse", tool_calls: [] }), { status: 200 });
       return new Response("{}", { status: 202 });
@@ -313,14 +318,14 @@ describe("owner 2026-11-04: the selected model decides media requests (follow-up
     const urls = await net((body) => (/You route ONE new chat message/.test(body) ? "AUDIO مرحباً، هذا اختبار الصوت" : "CHAT"));
     const fetch0 = (global as any).fetch;
     (global as any).fetch = jest.fn(async (url: string, init?: any) => {
-      if (url.startsWith("https://media.test")) { urls.push(url + " " + String(init?.body || "")); return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "a1" }), { status: 200 }) : new Response(sse({ type: "audio", b64: b64(wav("tone", 1.2)) }), { status: 200 }); }
+      if (url.startsWith("https://media.test.lightning.ai")) { urls.push(url + " " + String(init?.body || "")); return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "a1" }), { status: 200 }) : new Response(sse({ type: "audio", b64: b64(wav("tone", 1.2)) }), { status: 200 }); }
       return fetch0(url, init);
     });
     const { bot, api, sent } = fakeBot();
     (api as any).sendAudio = jest.fn(async () => ({ message_id: 1 }));
     await handleCoderSections(bot, botRow, say("حوّل هذا النص إلى صوت: مرحباً، هذا اختبار الصوت"), db());
     expect(await until(() => (api as any).sendAudio.mock.calls.length === 1)).toBe(true);
-    expect(urls.some((u) => u.startsWith("https://media.test") && /speech/.test(u))).toBe(true);
+    expect(urls.some((u) => u.startsWith("https://media.test.lightning.ai") && /speech/.test(u))).toBe(true);
     expect(sent.some((s) => /خطأ داخلي/.test(s.text))).toBe(false);
   });
   it("the worker path: the model calls make_media(audio) itself and the run ends without an internal error", async () => {
@@ -331,7 +336,7 @@ describe("owner 2026-11-04: the selected model decides media requests (follow-up
     });
     const fetch0 = (global as any).fetch;
     (global as any).fetch = jest.fn(async (url: string, init?: any) => {
-      if (url.startsWith("https://media.test")) { urls.push(url); return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "a1" }), { status: 200 }) : new Response(sse({ type: "audio", b64: b64(wav("tone", 1.2)) }), { status: 200 }); }
+      if (url.startsWith("https://media.test.lightning.ai")) { urls.push(url); return url.includes("/call/v2/") ? new Response(JSON.stringify({ event_id: "a1" }), { status: 200 }) : new Response(sse({ type: "audio", b64: b64(wav("tone", 1.2)) }), { status: 200 }); }
       if (url.includes("/gradio_api/call/") && !url.includes("/call/v2/") && !/You route ONE new chat message/.test((global as any).__lastBody || "") && url.includes("coder.test")) {
         step++;
         if (step === 1) return new Response(sse({ type: "done", job: "j", text: "", tool_calls: [{ id: "c1", type: "function", function: { name: "make_media", arguments: JSON.stringify({ kind: "audio", prompt: "مرحباً بكم" }) } }] }), { status: 200 });

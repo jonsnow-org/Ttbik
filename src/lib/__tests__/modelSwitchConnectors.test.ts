@@ -9,8 +9,13 @@ const OWNER = 4242;
 const botRow = { id: "bot1", token: "T", webhookSecret: "whs", isActive: true, template: "NOVA_BOT" } as any;
 const call = (name: string, args: object) => ({ id: "c1", type: "function" as const, function: { name, arguments: JSON.stringify(args) } });
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
+  // Each Sham is ready only through its own Lightning endpoint and token (src/lib/coderModels.ts).
+  process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+  process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+  process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);
   process.env.CODER_TOKEN_KEY = "test-key";
   delete process.env.CODER_GITHUB_TOKEN;

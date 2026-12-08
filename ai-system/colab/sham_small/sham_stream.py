@@ -24,6 +24,7 @@ from typing import Iterator
 import torch
 
 import generate as _generate
+from model import last_only_kwargs
 from sham_decoding import penalize_text_logits
 
 
@@ -82,7 +83,7 @@ def iter_tokens(model, prompt_ids: list[int], max_new_tokens: int, *, temperatur
             ids = ids[:anchor] + back + ids[len(ids) - keep:]
             past = None
             nxt = torch.tensor([ids], dtype=torch.long)
-        logits, _, past = model(nxt, past_key_values=past, use_cache=True)
+        logits, _, past = model(nxt, past_key_values=past, use_cache=True, **last_only_kwargs(model))
         last = logits[:, -1, :].float()
         last = torch.stack([penalize_text_logits(last[0], new, repetition_penalty, frequency_penalty, no_repeat_ngram)])
         allowed = None

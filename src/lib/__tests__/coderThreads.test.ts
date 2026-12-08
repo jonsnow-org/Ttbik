@@ -13,7 +13,7 @@ beforeAll(() => {
   process.env.CODER_TOKEN_KEY = "k";
 });
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   urls.length = 0;
   (global as any).fetch = jest.fn(async (url: string) => {
     urls.push(url);

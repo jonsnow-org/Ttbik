@@ -1,31 +1,37 @@
-// Nova 1 was removed (2026-11-22): the one Nova (model id «coder») runs on the 35B Studio pool.
 import { coderStudioUrls, nova2Urls, novaRunsOnNova2, allEngineBases, withEngineModel, runsOnBigModel } from "@/lib/openCoderStudio";
 
-const N2 = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
-const N1 = "https://studio-novaai2026-coder-inference-server.api-inference.modelscope.net";
+const N2 = "https://nova2-chat.lightning.ai";
+const N1 = "https://nova-cpu.lightning.ai";
 const save = { ...process.env };
 afterEach(() => { process.env = { ...save }; });
 
-describe("the one Nova runs on the 35B engine", () => {
-  beforeEach(() => { process.env.OPEN_CODER_STUDIO_URL = N1; process.env.NOVA2_STUDIO_URLS = N2; delete process.env.OPEN_CODER_STUDIO_URLS; });
-  it("«coder» uses the 35B Studio and never the old cn one; no switch needed", () => {
-    delete process.env.NOVA_ENGINE;
-    expect(novaRunsOnNova2()).toBe(true);
-    expect(withEngineModel("coder", () => coderStudioUrls())).toEqual([N2]);
-    expect(coderStudioUrls("nova2")).toEqual([N2]);
-    expect(allEngineBases()).not.toContain(N1);
-    expect(allEngineBases().filter((x) => x === N2).length).toBe(1);      // one index for the shared Studio, so job ids stay unambiguous
+describe("Nova and Nova 2 are separate Lightning engines", () => {
+  beforeEach(() => {
+    process.env.NOVA_STUDIO_URLS = N1;
+    process.env.NOVA2_STUDIO_URLS = N2;
+    process.env.NOVA_LIGHTNING_TOKEN = "nova-token";
+    process.env.NOVA2_LIGHTNING_TOKEN = "nova2-token";
+    delete process.env.OPEN_CODER_STUDIO_URL;
+    delete process.env.OPEN_CODER_STUDIO_URLS;
   });
-  it("the big-model tuning (small tool list, serial child, long stall) applies to the one Nova", () => {
-    expect(runsOnBigModel("coder")).toBe(true);
+
+  it("Nova uses only its dedicated CPU Studio; Nova 2 uses only its own Studio", () => {
+    expect(novaRunsOnNova2()).toBe(false);
+    expect(withEngineModel("coder", () => coderStudioUrls())).toEqual([N1]);
+    expect(coderStudioUrls("nova2")).toEqual([N2]);
+    expect(nova2Urls()).toEqual([N2]);
+    expect(allEngineBases()).toEqual([N2, N1]);
+    expect(runsOnBigModel("coder")).toBe(false);
     expect(runsOnBigModel("nova2")).toBe(true);
     expect(runsOnBigModel("lfm25")).toBe(false);
   });
-  it("only when the 35B pool is switched off (tests) does the OPEN_CODER_STUDIO_URL fallback apply", () => {
-    process.env.NOVA2_STUDIO_URLS = "off";
-    expect(nova2Urls()).toEqual([]);
+
+  it("Nova does not borrow Nova 2 when its own pool is empty", () => {
+    process.env.NOVA_STUDIO_URLS = "off";
+    expect(coderStudioUrls("coder")).toEqual([]);
+    expect(coderStudioUrls("nova2")).toEqual([N2]);
     expect(novaRunsOnNova2()).toBe(false);
     expect(runsOnBigModel("coder")).toBe(false);
-    expect(withEngineModel("coder", () => coderStudioUrls())).toEqual([N1]);
+    expect(runsOnBigModel("nova2")).toBe(true);
   });
 });

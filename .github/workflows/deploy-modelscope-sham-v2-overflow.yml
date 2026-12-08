@@ -17,7 +17,7 @@ env:
 
 jobs:
   deploy:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ false }} # retired: current serving runs on dedicated Lightning Studios
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

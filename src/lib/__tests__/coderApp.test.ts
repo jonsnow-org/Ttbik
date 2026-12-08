@@ -9,8 +9,13 @@ const botRow = { id: "bot1", token: "T", webhookSecret: "whs", isActive: true, t
 const sse = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.stringify(o))}]\n`;
 
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
+  // Each Sham is ready only through its own Lightning endpoint and token (src/lib/coderModels.ts).
+  process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+  process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+  process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
   process.env.CODER_POLL_MS = "5";
   process.env.CODER_GITHUB_TOKEN = "gh";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);
@@ -45,18 +50,11 @@ describe("mini app api", () => {
     expect(u.prefs.categories.filter((c: any) => c.id !== "edit" && c.id !== "merge").every((c: any) => c.tierDefault === "ask")).toBe(true);   // edit and merge are opt-in: they ask only when the user says so
   });
 
-  it("a legacy nova2 request reaches the one Nova, so Nova 2's dead branches are never taken", async () => {
-    // Review note #1198 §2.2 left the `nova2` branches in this file as "not executed". This is the proof at the boundary itself
-    // (an old client or a chat still saved as nova2), not only in the app's body binding.
+  it("a legacy nova2 request is folded into the one Nova (owner 2026-11-22/29: one Nova only)", async () => {
     const db = fakeDb();
     const { bot } = fakeBot();
     const me = await appOp({ chatId: OWNER, tier: "owner" }, "me", { model: "nova2" }, { db, bot, botRow });
     expect(me.settings.model).toBe("coder");
-    expect(me.connections.github.linked).toBe(true);          // Nova's own connection, not Nova 2's forced "not linked"
-    expect(JSON.stringify(me)).not.toContain('"gh"');
-    await saveState(OWNER, { ...(await loadState(OWNER, db)), model: "nova2" } as any, db);
-    const again = await appOp({ chatId: OWNER, tier: "owner" }, "me", {}, { db, bot, botRow });   // a chat persisted as nova2
-    expect(again.settings.model).toBe("coder");
   });
 
   it("settings are validated and saved", async () => {

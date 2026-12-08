@@ -1,0 +1,68 @@
+name: Sham Pro motion rows (GitHub runner, weights from the private HF mirror)
+# ModelScope is closed to us, so the motion-rows job (scripts/transplant/train_sham_v2_motion_rows.py) runs in its local-only mode: the checkpoint and tokenizers come from the private
+# Hugging Face repo Novasy/sham-pro-assets, the gated result goes back there (only when held-out motion NLL beats the untrained rows and the unigram: the script's own gate).
+# Afterwards run hf-encrypt-pro (it re-encrypts the whole mirror for the Space) and restart the Sham Pro Space. Manual.
+on:
+  workflow_dispatch:
+    inputs:
+      clips:
+        description: "real clips (8 frames each; 1/8 held out)"
+        default: "200"
+      rounds:
+        description: "read-and-fit rounds"
+        default: "2"
+permissions:
+  contents: write
+concurrency:
+  group: sham-pro-motion-rows
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo mkdir -p /mnt/assets && sudo chown "$USER" /mnt/assets
+      - name: Install
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install numpy pillow imageio imageio-ffmpeg av tokenizers requests huggingface_hub
+      - name: Stage the weights from Kaggle (the HF mirror token is gone; these are the datasets the runner host uses too)
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          python -m pip install -q kaggle six
+          for ds in sham-v2-checkpoint sham-image-tokenizer-v2-checkpoint sham-audio-tokenizer-v2-checkpoint; do
+            mkdir -p /tmp/kg/$ds
+            timeout 1500 kaggle datasets download -d jonsnowjonsnow/$ds -p /tmp/kg/$ds --unzip -q || echo "download of $ds failed"
+            find /tmp/kg/$ds -type f \( -name final_merged.pt -o -name sham_small_tokenizer.json -o -name image_tokenizer.pt -o -name audio_tokenizer.pt -o -name motion_tokenizer.pt \) -exec mv -n {} /mnt/assets/ \;
+          done
+          ls -la /mnt/assets
+      - name: Train (gated)
+        env:
+          SHAM_LIGHTNING_LOCAL_ONLY: "1"
+          SHAM_LOCAL_MODEL_DIR: /mnt/assets
+          SHAM_TEXT_VOCAB: "151936"
+        run: python scripts/transplant/train_sham_v2_motion_rows.py --clips ${{ inputs.clips || '200' }} --rounds ${{ inputs.rounds || '2' }} --minutes 290 --out ${{ runner.temp }}/rows --publish
+      - name: Publish the gated rows as ciphertext (release sham-pro-enc; the host opens it with its ASSET_KEY)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m pip install -q cryptography
+          python hosting/hf-space/publish_pro_release.py /mnt/assets/motion_rows.pt /mnt/assets/motion_rows_progress.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sham-pro-motion-rows
+          path: |
+            ${{ runner.temp }}/rows/motion_rows.pt
+            ${{ runner.temp }}/rows/motion_rows_progress.json
+          if-no-files-found: ignore

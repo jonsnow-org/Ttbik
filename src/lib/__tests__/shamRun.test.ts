@@ -118,7 +118,14 @@ describe("Sham's run decides; the surface only shows", () => {
 });
 
 describe("the Mini App run is Sham's code, written to task rows", () => {
-  beforeEach(() => { process.env.MODELSCOPE_API_TOKEN = "x"; });
+  beforeEach(() => {
+    process.env.MODELSCOPE_API_TOKEN = "x";
+    // Each Sham is ready only through its own endpoint and token (src/lib/coderModels.ts).
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham-v1.lightning.ai";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "v1-tok";
+    process.env.SHAM_V2_URL = "https://sham-v2-server.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-tok";
+  });
   it("Sham 1: its own words go to the task rows, the turn is remembered", async () => {
     (shamV1Reply as jest.Mock).mockResolvedValue({ text: "مرحبا بك", said: true });
     const { s } = surface();

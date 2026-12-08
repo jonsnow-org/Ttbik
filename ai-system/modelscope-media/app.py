@@ -17,6 +17,7 @@ import base64
 import io
 import json
 import os
+import hmac
 import subprocess
 import shutil
 import tempfile
@@ -25,6 +26,7 @@ import time
 import traceback
 import wave
 from pathlib import Path
+from fastapi import Request
 
 os.environ["no_proxy"] = "127.0.0.1,localhost"
 HERE = Path(__file__).resolve().parent
@@ -313,6 +315,12 @@ def _token() -> str:
 def _root() -> Path:
     if _MODELS["root"]:
         return _MODELS["root"]
+    local = Path(os.environ.get("NOVA_MEDIA_MODEL_DIR", "")).expanduser()
+    if local.is_dir() and any(local.iterdir()):
+        _MODELS["root"] = local
+        return local
+    if os.environ.get("NOVA_MEDIA_LOCAL_ONLY", "").strip() == "1":
+        raise RuntimeError("Lightning local-only mode: set NOVA_MEDIA_MODEL_DIR to the staged local image/audio/video assets; ModelScope download is disabled.")
     from modelscope_hub.compat import snapshot_download
     token = _token().strip() or None
     try:
@@ -493,13 +501,13 @@ _VIDEO_WEIGHT_STATE = {"loading": False, "ready": False, "error": ""}
 
 
 def cv_fetch_weights(root):
-    """Serialize background prefetch and request-time fetches of the same local ModelScope video assets."""
+    """Serialize background prefetch and request-time fetches of local Lightning video assets."""
     with _VIDEO_WEIGHTS_LOCK:
         return _cv_fetch_weights_locked(root)
 
 
 def _cv_fetch_weights_locked(root):
-    """Download a private local copy of the video weights from ModelScope only."""
+    """Use staged local video weights; ModelScope is a legacy-only path disabled in Lightning local-only mode."""
     import shutil as _sh
     from pathlib import Path as _P
     dest = _P(root) / "video_animatediff"
@@ -507,6 +515,8 @@ def _cv_fetch_weights_locked(root):
     existing = cv_find_weights(root, ())
     if existing:
         return existing
+    if os.environ.get("NOVA_MEDIA_LOCAL_ONLY", "").strip() == "1":
+        raise RuntimeError("native-video-unavailable: Lightning local-only mode requires NOVA_VIDEO_MODEL_DIR or staged video_animatediff/base and adapter weights; ModelScope download is disabled")
     free = _sh.disk_usage(dest).free
     if free < CV_REQUIRED_FREE:
         raise RuntimeError(f"native-video-unavailable: this Studio needs about 3 GiB free disk; only {free / 1024 ** 3:.1f} GiB is free")
@@ -1155,6 +1165,18 @@ def _warm() -> None:
 
 
 
+def _lightning_auth_dependency(request: Request):
+    """Bearer guard for the dedicated Nova media Lightning Studio."""
+    expected = os.environ.get("NOVA_MEDIA_API_TOKEN", "").strip()
+    if not expected:
+        return None
+    authorization = request.headers.get("authorization", "")
+    scheme, sep, supplied = authorization.partition(" ")
+    if not sep or scheme.lower() != "bearer" or not hmac.compare_digest(supplied.strip(), expected):
+        return None
+    return "nova-media-lightning"
+
+
 def _serve_demo(demo) -> None:
     """Bind Gradio before loading multi-GB CPU weights so the platform proxy can reach health/status immediately.
 
@@ -1163,11 +1185,17 @@ def _serve_demo(demo) -> None:
     which presented as gateway 500/502 across every isolated media Studio. Start the HTTP server first;
     keep the process alive explicitly, then warm weights in the background.
     """
+    launch_kwargs = {}
+    if os.environ.get("NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH", "").strip() == "1":
+        if not os.environ.get("NOVA_MEDIA_API_TOKEN", "").strip():
+            raise SystemExit("NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH=1 but NOVA_MEDIA_API_TOKEN is missing; refusing to expose an unauthenticated API")
+        launch_kwargs["auth_dependency"] = _lightning_auth_dependency
     demo.queue(default_concurrency_limit=4).launch(
         server_name="0.0.0.0",
         server_port=int(os.environ.get("PORT", 7860)),
         show_error=True,
         prevent_thread_lock=True,
+        **launch_kwargs,
     )
     threading.Thread(target=_warm, name="media-warm", daemon=True).start()
     threading.Event().wait()

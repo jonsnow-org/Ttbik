@@ -160,7 +160,7 @@ function studio(gh: ReturnType<typeof githubLayer>) {
 const settle = async (db: any, max = 160) => { for (let i = 0; i < max && (await loadState(CHAT, db)).run; i++) await new Promise((r) => setTimeout(r, 250)); };
 
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.OPEN_CODER_STUDIO_URLS = "https://coder2.test,https://coder3.test,https://coder4.test,https://coder5.test";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";

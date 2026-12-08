@@ -20,6 +20,7 @@ Nothing here answers by rule: every reply is the trained model's own generation.
 """
 import json
 import os
+import hmac
 import shutil
 import subprocess
 import sys
@@ -28,6 +29,7 @@ import time
 import traceback
 import uuid
 from pathlib import Path
+from fastapi import Request
 
 os.environ["no_proxy"] = "127.0.0.1,localhost"          # Gradio's localhost self-check (same fix as the previous app in this Studio)
 HERE = Path(__file__).resolve().parent
@@ -57,12 +59,29 @@ _BANK = {"bank": None, "sha": "", "error": "", "checked": 0}
 
 
 def _bank_enabled() -> bool:
+    if os.environ.get("SHAM_BANK_LOCAL_DIR", "").strip():        # the host staged the bank from the repository release: no ModelScope needed
+        return True
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        return False
     return os.environ.get("SHAM_BANK", "0" if _V2 else "1").strip().lower() not in ("0", "off", "false", "no")
 
 
 def _bank_refresh() -> None:
     """Fetch the bank when its manifest changed (a small file read first), then open it (memory-mapped: little RAM). Never raises: the Studio must not depend on the bank."""
     if not _bank_enabled():
+        return
+    local = os.environ.get("SHAM_BANK_LOCAL_DIR", "").strip()
+    if local:
+        try:
+            m = json.loads((Path(local) / "bank_manifest.json").read_text(encoding="utf-8"))
+            if m.get("sha") != _BANK["sha"]:
+                _hot_path()
+                import sham_bank
+                bank = sham_bank.Bank(local)
+                _BANK.update(bank=bank, sha=m["sha"], error="", checked=int(time.time()))
+                _say(f"knowledge bank loaded (local): {len(bank):,} passages ({m.get('built', '')})")
+        except Exception as exc:  # noqa: BLE001
+            _BANK["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
         return
     try:
         os.environ["TQDM_DISABLE"] = "1"
@@ -134,6 +153,24 @@ def _token() -> str:
 
 
 def _download() -> Path:
+    # Lightning recovery path: use the exact, pre-staged Sham Pro assets from Kaggle.
+    # This branch is explicit and fail-closed; it never calls ModelScope or falls back to Sham 1.
+    local_root = (os.environ.get("SHAM_LOCAL_MODEL_DIR") or "").strip()
+    if local_root:
+        local = Path(local_root).expanduser().resolve()
+        required = ["final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"]
+        if os.environ.get("SHAM_PRO_REQUIRE_FULL", "").strip() == "1":
+            # Full Pro includes native video. Both files must belong to this exact v2 body/tokenizer pair.
+            required.extend(("motion_tokenizer.pt", "motion_rows.pt"))
+        missing = [name for name in required if not (local / name).is_file() or (local / name).stat().st_size == 0]
+        if missing:
+            raise RuntimeError("local Sham Pro asset set is incomplete: " + ", ".join(missing))
+        _say(f"using explicit local Sham Pro asset directory {local}; ModelScope download disabled")
+        return local
+
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        raise RuntimeError("SHAM_LIGHTNING_LOCAL_ONLY=1 but SHAM_LOCAL_MODEL_DIR is not configured; refusing all ModelScope downloads.")
+
     import contextlib
     cache = HERE / "_models"
     # The media bundle is ~2.16 GiB. Do not start a new multi-gigabyte snapshot
@@ -220,6 +257,13 @@ def _load(model_dir: Path) -> None:
             STATE["identity_lora"] = bool(ident.get("identity_lora"))
             _say("identity LoRA (Sham Pro) applied to the body for every chat" if ident.get("identity_lora")
                  else f"identity LoRA not applied: {ident.get('identity_lora_why') or 'no head'}")
+            if os.environ.get("SHAM_PRO_REQUIRE_FULL", "").strip() == "1":
+                tldm_state = _tldm.status_fields()
+                if not ident.get("identity_lora") or not tldm_state.get("tldm") or not tldm_state.get("tldm_head"):
+                    raise RuntimeError(
+                        "Full Sham Pro serving refused: required sham2_heads.pt identity_lora/T-LDM head "
+                        "is missing or failed to load. No Sham 1 fallback is permitted."
+                    )
     if _V2:
         model = serve._state.get("model")
         cfg = getattr(model, "cfg", None)
@@ -234,9 +278,25 @@ def _load(model_dir: Path) -> None:
             if target > current:
                 resize(target)
                 _say(f"extended Qwen3 context from {current} to {target} tokens (RoPE; weights unchanged)")
+    if _V2 and os.environ.get("SHAM_INT8_BODY", "0").strip().lower() in ("1", "on", "true", "yes"):
+        # owner-approved 2026-12-07: Sham Pro's 2B fp32 body read ~8 GB per token on the 2-CPU host (7-31 s replies) and filled the server's memory; dynamic INT8 for the projections.
+        try:
+            import sham_tldm_serve as _tldm_q
+            with _LOCK:
+                n_q = _tldm_q.quantize_body_int8(serve._state["model"])
+            _say(f"body quantized to dynamic INT8 ({n_q} projections)")
+        except Exception as exc:
+            _say(f"INT8 body not applied ({type(exc).__name__}: {str(exc)[:120]}); fp32 body kept")
     # video: whether a motion tokenizer is loaded and whether Sham's own motion rows are trained for it (sham_motion_rows.py)
     STATE["video"] = {"motion_tokenizer": serve._state.get("motion_tokenizer") is not None,
                       **{k: v for k, v in (serve._state.get("motion_rows_status") or {}).items() if k in ("motion_rows", "motion_rows_metrics")}}
+    if os.environ.get("SHAM_PRO_REQUIRE_FULL", "").strip() == "1":
+        video = STATE["video"]
+        if not video.get("motion_tokenizer") or video.get("motion_rows") != "trained":
+            raise RuntimeError(
+                "Full Sham Pro serving refused: native motion_tokenizer.pt and motion_rows.pt "
+                "must load and match this exact checkpoint. No slide-show or untrained-motion fallback is allowed."
+            )
     STATE.update(phase="ready", detail=str(serve._state.get("source", "")), loaded_at=int(time.time()), error="",
                  context_tokens=int(getattr(getattr(serve._state.get("model"), "cfg", None), "max_seq_len", 0)))
     _say("ready: the model is loaded")
@@ -1147,14 +1207,39 @@ def build_ui():
     interfaces.append(gr.Interface(desktop_do, gr.Textbox(label="body"), gr.Textbox(label="desktop"), api_name="desktop_do", flagging_mode="never"))
     interfaces.append(gr.Interface(desktop_live, gr.Textbox(label="body"), gr.Textbox(label="live"), api_name="desktop_live", flagging_mode="never"))
     interfaces.append(gr.Interface(bank_search, [gr.Textbox(label="query"), gr.Number(label="k", value=4)], gr.Textbox(label="results"), api_name="bank_search", flagging_mode="never"))
-    labels.append("مخزن المعرفة المركزي (قراءة فقط)")
+    # one label per interface, in the order they were appended above (a missing label made TabbedInterface drop the LAST interface: bank_search)
     labels.append("شاشة الحاسوب المدمج (قراءة فقط)")
+    labels.append("فتح صفحة المستخدم")
     labels.append("سطح المكتب المدمج")
     labels.append("بث سطح المكتب المدمج")
+    labels.append("مخزن المعرفة المركزي (قراءة فقط)")
+    while len(labels) < len(interfaces):
+        labels.append("واجهة إضافية")      # never let a missing label silently drop an endpoint again
     return gr.TabbedInterface(interfaces, labels, title="شام — Sham")
 
 
+def _lightning_auth_dependency(request: Request):
+    """Bearer guard for the Lightning public port; ModelScope Studio behaviour stays unchanged unless enabled."""
+    expected = os.environ.get("SHAM_API_TOKEN", "").strip()
+    if not expected:
+        return None
+    authorization = request.headers.get("authorization", "")
+    scheme, sep, supplied = authorization.partition(" ")
+    if not sep or scheme.lower() != "bearer" or not hmac.compare_digest(supplied.strip(), expected):
+        return None
+    return "sham-pro-lightning"
+
+
 if __name__ == "__main__":
+    launch_kwargs = {}
+    if os.environ.get("SHAM_LIGHTNING_REQUIRE_AUTH", "").strip() == "1":
+        if not os.environ.get("SHAM_API_TOKEN", "").strip():
+            raise SystemExit("SHAM_LIGHTNING_REQUIRE_AUTH=1 but SHAM_API_TOKEN is missing; refusing to expose an unauthenticated API")
+        launch_kwargs["auth_dependency"] = _lightning_auth_dependency
     threading.Thread(target=_worker, daemon=True).start()
     threading.Thread(target=_bank_worker, daemon=True).start()
-    build_ui().queue().launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)))
+    build_ui().queue().launch(
+        server_name="0.0.0.0",
+        server_port=int(os.environ.get("PORT", 7860)),
+        **launch_kwargs,
+    )

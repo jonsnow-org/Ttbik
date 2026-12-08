@@ -114,18 +114,19 @@ describe("model Studio failover", () => {
   const realFetch = global.fetch;
   afterEach(() => {
     global.fetch = realFetch;
+    delete process.env.NOVA_STUDIO_URLS;
     delete process.env.OPEN_CODER_STUDIO_URL;
     delete process.env.OPEN_CODER_STUDIO_URLS;
   });
-  it("a new completion fails over to a replica; its job id is tagged and polled on the same replica", async () => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://a.example";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://b.example, https://a.example";
-    expect(coderStudioUrls()).toEqual(["https://a.example", "https://b.example"]);
+  it("a new completion fails over within its dedicated pool; its job id is polled on the same replica", async () => {
+    process.env.NOVA_STUDIO_URLS = "https://nova-a.lightning.ai, https://nova-b.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URL = "https://retired-training.lightning.ai";
+    expect(coderStudioUrls()).toEqual(["https://nova-a.lightning.ai", "https://nova-b.lightning.ai"]);
     const hits: string[] = [];
     global.fetch = (async (u: any) => {
       const url = String(u);
       hits.push(url);
-      if (url.startsWith("https://a.example")) throw new TypeError("fetch failed");
+      if (url.startsWith("https://nova-a.lightning.ai")) throw new TypeError("fetch failed");
       if (url.includes("/call/v2/")) return Response.json({ event_id: "e1" });
       return new Response(`data: ${JSON.stringify([JSON.stringify({ type: "pending", job: "j9" })])}\n`);
     }) as typeof fetch;
@@ -134,7 +135,7 @@ describe("model Studio failover", () => {
     expect(splitJob("s1~j9")).toEqual({ idx: 1, id: "j9" });
     hits.length = 0;
     const p = await coderJobResult("s1~j9");
-    expect(hits.every((h) => h.startsWith("https://b.example"))).toBe(true);
+    expect(hits.every((h) => h.startsWith("https://nova-b.lightning.ai"))).toBe(true);
     expect(p.reply?.job).toBe("s1~j9");
   });
   it("one Studio only: unchanged ids, off without a URL", async () => {

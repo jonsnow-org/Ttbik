@@ -42,8 +42,12 @@ const chats = (calls: { url: string; body?: any }[]) => calls.filter((c) => c.ur
 beforeEach(() => {
   _setForcedForTests({});
   process.env.CODER_OUTAGE_STEP_MS = "5";
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
+  process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+  process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+  process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
   process.env.CODER_POLL_MS = "5";
   process.env.CODER_GITHUB_TOKEN = "gh";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT);
@@ -306,13 +310,13 @@ describe("Sham's agent uses the same profile", () => {
       if (url.includes("/gradio_api/call/")) return new Response(sse({ type: "text", text: "تمام" } as any).replace(/data: \[.*\]/, `data: [${JSON.stringify(JSON.stringify({ type: "text", text: "تمام" }))}]`), { status: 200 });
       return new Response("{}", { status: 202 });
     });
-    process.env.SHAM_V2_URL = "https://v2.test";
+    process.env.SHAM_V2_URL = "https://v2.test.lightning.ai";
     for (const [text, think] of [["مرحبا", true], ["اكتب دالة بايثون تعكس النص", true]] as const) {
       await shamVariant.run("v2", () => shamModeCtx.run({ accuracy: "balanced", think }, () => shamAgentRun({ text, ctx, tools: shamToolDefs(false, false), budgetMs: 20000, maxSteps: 1, mode: shamModeCtx.getStore() })));
     }
     const heads = seen.filter((s) => s.startsWith("[[sham"));
     expect(heads).toHaveLength(1);                                             // the greeting is a direct chat call: no tool-call header at all, so no thought
-    expect(heads[0]).toMatch(/^\[\[sham temp=0\.60 think=400\]\]/);             // code with the switch on: a short thought
+    expect(heads[0]).toMatch(/^\[\[sham temp=0\.30 think=400\]\]/);             // code with the switch on: a short thought
   });
 });
 
@@ -386,5 +390,16 @@ describe("task continuation vs plain chat (the lite path)", () => {
   it("no assistant turn yet, or a statement ending: not a continuation", () => {
     expect(isTaskContinuation([{ role: "user", content: "hi" }])).toBe(false);
     expect(isTaskContinuation([{ role: "user", content: "a" }, { role: "assistant", content: "تم." }])).toBe(false);
+  });
+});
+
+describe("small talk is not a fresh-facts request (live 2026-12-07: «ماذا تفعل الآن وكيف حالك» showed the task card)", () => {
+  it("does not treat a bare time word as a cue, but still catches real changing facts", async () => {
+    const { needsFreshFacts, requiresProgressCard } = await import("@/lib/modes");
+    for (const t of ["ماذا تفعل الآن وكيف حالك", "كيف حالك اليوم", "ماذا ستفعل اليوم؟", "ما حالك حالياً"]) {
+      expect(needsFreshFacts(t)).toBe(false);
+      expect(requiresProgressCard(t)).toBe(false);
+    }
+    for (const t of ["ما سعر الذهب اليوم؟", "ما أخبار اليوم", "ما آخر إصدار من بايثون", "الطقس في دمشق", "what is the latest news"]) expect(needsFreshFacts(t)).toBe(true);
   });
 });

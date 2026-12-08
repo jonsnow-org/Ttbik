@@ -1,9 +1,9 @@
 // A virtual computer per task. Zero-cost placement policy:
-//   1. ModelScope: the dedicated 16 GB computer-only hub, with a private user+model task namespace.
+//   1. Lightning: the dedicated computer-only Studio, with a private user+model task namespace.
 //   2. Oracle: second Linux worker when the hub is unavailable or at capacity.
 //   3. Light: last-resort QuickJS/WASM for simple JS when neither Linux worker can accept the task.
 // GitHub Actions remains an artifact-based batch lane for builds/tests, not a persistent shell or live desktop.
-// The hub never loads model/media weights; ModelScope admission is Studio-wide and memory-gated.
+// The hub never loads model/media weights; Lightning admission is Studio-wide and memory-gated.
 // Tools: sandbox_clone, sandbox_exec (+ sandbox_wait for long commands), sandbox_write_file, sandbox_read_file.
 // The GitHub token is used only for an explicit clone/push and scrubbed from output. No dark-web tooling is run.
 import { createHash, randomUUID } from "crypto";
@@ -104,7 +104,7 @@ export type Backend = { id: string; driver: SbxDriver };
 /** Backend ids in order of use; unknown ids in SANDBOX_BACKEND (comma list) are ignored. */
 /**
  * Zero-cost three-tier policy (2026-11-02):
- * The dedicated free 16 GB ModelScope computer hub is the first Linux worker; its task home is private to the selected user+model.
+ * The dedicated free 16 GB Lightning computer Studio is the first Linux worker; its task home is private to the selected user+model.
  * Oracle is the second Linux worker and yields to Sham's protected memory reserve.
  * GitHub Actions is reserved for short-lived CI/build/test batches that return artifacts.
  * Metered and personal-credit desktop providers remain disabled.
@@ -172,7 +172,7 @@ export type SbxCtx = {
 };
 
 /** Each task gets a private workspace on the shared 16 GB computer hub. No other model's session or files are accessible. */
-function modelScopeDriver(ctx: SbxCtx): SbxDriver {
+function lightningComputerDriver(ctx: SbxCtx): SbxDriver {
   const modelId = String(ctx.modelId || "");
   const session = "task:" + createHash("sha256")
     .update([String(ctx.chatKey || ""), modelId, String(ctx.runId || "")].join("|"))
@@ -200,7 +200,7 @@ function modelScopeDriver(ctx: SbxCtx): SbxDriver {
       if (opts.detached) {
         const id = command.match(/\/tmp\/coder-cmd\/([a-f0-9]{8})\.out/)?.[1] || "";
         const result = await call({ action: "job_start", command, name: id ? "task-" + id : "sandbox-task" });
-        if (!result?.ok || !result.id) throw new Error(String(result?.error || "ModelScope refused the background task"));
+        if (!result?.ok || !result.id) throw new Error(String(result?.error || "Lightning Studio refused the background task"));
         if (id) taskJobs.set(id, String(result.id));
         return { exitCode: null, stdout: "", stderr: "" };
       }
@@ -214,7 +214,7 @@ function modelScopeDriver(ctx: SbxCtx): SbxDriver {
     async write(files) {
       for (const file of files) {
         const result = await call({ action: "write", path: file.path, content: file.content.toString("utf8") });
-        if (!result?.ok) throw new Error(String(result?.error || "ModelScope file write failed"));
+        if (!result?.ok) throw new Error(String(result?.error || "Lightning file write failed"));
       }
     },
     async read(path) {
@@ -223,7 +223,7 @@ function modelScopeDriver(ctx: SbxCtx): SbxDriver {
       return Buffer.from(String(result.text || ""), "utf8");
     },
     async extend() {
-      // The ModelScope workspace belongs to a Studio; it is not a separately billed VM.
+      // The Lightning workspace belongs to a Studio; it is not a separately billed VM.
     },
     async stop() {
       const listing = await call({ action: "job_list" }).catch(() => null);
@@ -245,11 +245,11 @@ function modelScopeDriver(ctx: SbxCtx): SbxDriver {
     },
     async create(name) {
       const expected = sandboxName(String(ctx.chatKey || ""), String(ctx.runId || ""));
-      if (name !== expected) throw new Error("ModelScope task identity mismatch");
+      if (name !== expected) throw new Error("Lightning task identity mismatch");
       const status = await call({ action: "status" });
-      if (!status?.ok) throw new Error(String(status?.error || "ModelScope computer is not ready"));
+      if (!status?.ok) throw new Error(String(status?.error || "Lightning computer is not ready"));
       if (status.capacity?.can_accept !== true) {
-        throw new Error(String(status?.capacity?.reason || "ModelScope Studio is busy or below its safe memory reserve"));
+        throw new Error(String(status?.capacity?.reason || "Lightning Studio is busy or below its safe memory reserve"));
       }
       return handle();
     },
@@ -264,12 +264,11 @@ function backends(ctx?: SbxCtx): Backend[] {
   const oracle = backendOrder().map((id) => ({ id, driver: driverFor(id) }));
   // On Oracle refusal, fall back only to the dedicated computer hub using this selected model's isolated session.
   // That admission check reads live free memory and the Studio-wide slot.
-  const modelScope: Backend[] = (
+  const lightning: Backend[] = (
     ctx?.modelId && ctx.chatKey && ctx.runId &&
-    browserStudioFor(ctx.modelId) &&
-    (process.env.MODELSCOPE_API_TOKEN || "").trim()
-  ) ? [{ id: "modelscope", driver: modelScopeDriver(ctx) }] : [];
-  return [...oracle, ...modelScope];
+    browserStudioFor(ctx.modelId)
+  ) ? [{ id: "lightning", driver: lightningComputerDriver(ctx) }] : [];
+  return [...oracle, ...lightning];
 }
 
 async function open(ctx: SbxCtx): Promise<{ sb: SbxHandle; fresh: boolean; backend: Backend["id"] }> {
@@ -385,7 +384,7 @@ export async function runSandboxTool(name: string, a: any, ctx: SbxCtx): Promise
     }
     const { sb, fresh, backend } = opened;
     const home = sb.home || HOME;
-    const label = backend === "modelscope" ? "private ModelScope computer-hub task workspace (capacity-gated)" :
+    const label = backend === "lightning" ? "private Lightning computer-Studio task workspace (capacity-gated)" :
       backend === "vercel" ? "Vercel Linux microVM" : backend === "e2b" ? "E2B Linux microVM"
       : backend === "oracle" ? "capped Linux container on Oracle" : backend === "codesandbox" ? "CodeSandbox Linux VM" : backend === "codespaces" ? "GitHub Codespace" : backend;
     const note = fresh ? `[new sandbox (${label}): node + python3 + git, home ${home}, auto-stops after ${timeoutMin()} min]\n` : "";

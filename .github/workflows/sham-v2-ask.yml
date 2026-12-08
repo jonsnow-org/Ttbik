@@ -34,12 +34,15 @@ jobs:
       - run: pip install requests pillow numpy
       - name: Ask the v2 Studio
         env:
-          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          SHAM_MODELSCOPE_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net
+          SHAM_V2_LIGHTNING_TOKEN: ${{ secrets.SHAM_V2_LIGHTNING_TOKEN }}
+          SHAM_V2_URL: ${{ vars.SHAM_V2_URL }}
           ASK: ${{ inputs.ask }}
           API: ${{ inputs.api }}
-          SHAM_V2_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net
         run: |
+          set -euo pipefail
+          : "${SHAM_V2_URL:?SHAM_V2_URL variable is required}"
+          : "${SHAM_V2_LIGHTNING_TOKEN:?SHAM_V2_LIGHTNING_TOKEN secret is required}"
+          [[ "$SHAM_V2_URL" =~ ^https://[a-z0-9.-]+\.(lightning\.ai|litng\.ai)(:[0-9]+)?$ ]] || { echo "::error::Sham Pro URL must be Lightning"; exit 2; }
           if [ "$API" = "repeat" ]; then
             ASK="$( [ "$ASK" = "مرحبا|ما عاصمة فرنسا؟|ابحث في الويب عن آخر إصدار من Python" ] && echo "" || echo "$ASK")" python ai-system/supervision/sham_pro_repeat_probe.py
           else

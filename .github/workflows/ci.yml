@@ -1,5 +1,9 @@
 name: CI
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: ["**"]
@@ -7,17 +11,20 @@ on:
 
 jobs:
   sham-media-cpu-tests:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Validate generated Kaggle evolution kernel config before any model job
+        run: python -m unittest scripts/evolve/test_kernel_config.py -v
       - name: Test local media readiness without GPU or network weights
         env:
           PYTHONPATH: ai-system/colab/sham_small
         run: |
-          python -m pip install numpy pillow       # the media quality gate (media_quality.py) inspects pixels / samples
+          python -m pip install numpy pillow fastapi       # the media quality gate and Lightning auth type used by the Sham app import (media_quality.py) inspects pixels / samples
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch       # the Sham v1 tests (stream QAT, video, tools data) import torch: the same CPU build sham-ci.yml uses
           python -m pip install tokenizers imageio imageio-ffmpeg requests beautifulsoup4
           python -m unittest discover -s ai-system/supervision -p 'test_sham_v2_media_smoke.py' -v
@@ -54,8 +61,10 @@ jobs:
           python ai-system/modelscope-runner/app.py --selftest          # sham-runner-1 (runner + guard thread)
           python scripts/ops/sham_trainer_status.py --selftest      # trainer status URLs for cn and ai (no network)
           python ai-system/lightning/motion_job.py --selftest         # the motion-tokenizer job
+          PYTHONPATH=ai-system/lightning:ai-system/colab/sham_small python -m unittest discover -s ai-system/lightning -p 'test_sham_pro_local_only.py' -v
 
   nova-media-client-tests:
+    timeout-minutes: 35
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -66,7 +75,7 @@ jobs:
         env:
           PYTHONPATH: ai-system
         run: |
-          python -m pip install requests numpy pillow
+          python -m pip install requests numpy pillow fastapi
           python -m unittest discover -s ai-system/app -p 'test_nova_media_*.py' -v
           python -m unittest discover -s ai-system/modelscope-media -p 'test_media_app_startup.py' -v
           python -m unittest discover -s ai-system/modelscope-media -p 'test_desktop_panel.py' -v
@@ -84,9 +93,16 @@ jobs:
           python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_role.py -v       # the reader Studio role (generate_tldm only, no chat): added 2026-11-25, never in CI until now
           python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_recovery.py -v  # a dead feature reader must not take the loaded head down
           python ai-system/modelscope-coder/tests/test_think_cap.py
+          if [ -f ai-system/lightning/nova_deploy.py ]; then
+            python -m py_compile ai-system/lightning/nova_deploy.py
+            python -m unittest ai-system/lightning/test_nova_studio_isolation.py -v
+          else
+            echo "Nova dedicated-host deployer is isolated in its recovery PR; skip its deployment-only test on the base branch."
+          fi
           python -m py_compile ai-system/app/main.py ai-system/app/council.py ai-system/app/nova_media_studio.py ai-system/app/nova_media_routing.py ai-system/app/test_nova_media_studio.py ai-system/app/test_nova_media_routing.py ai-system/modelscope-media/app.py ai-system/modelscope-studio/app.py ai-system/colab/sham_small/sham_studio_chat.py
 
   build:
+    timeout-minutes: 45
     runs-on: ubuntu-latest
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
@@ -109,6 +125,15 @@ jobs:
         run: |
           bash -n scripts/hosting/select-site-base.sh
           node --check scripts/hosting/run-crons.mjs
+      - name: Check independent Lightning deployment scripts
+        run: |
+          for script in hosting/lightning-nova/deploy_inside_studio.sh hosting/lightning-nova/start_nova.sh hosting/sham-pro-lightning/prepare_assets.sh hosting/sham-pro-lightning/train_tldm_local.sh hosting/sham-pro-lightning/train_motion_rows_local.sh hosting/sham-pro-lightning/deploy_inside_studio.sh hosting/sham-pro-lightning/publish_full_pro.sh; do
+            bash -n "$script"
+          done
+          python -m py_compile hosting/lightning-nova/process_guard.py hosting/lightning-nova/status_probe.py ai-system/lightning/verify_studio_target.py ai-system/modelscope-coder/app.py
+          python ai-system/lightning/test_studio_target.py
+          python ai-system/lightning/test_nova_no_modelscope_fallback.py
+          python hosting/sham-pro-lightning/test_publish_pipeline.py
       - name: Run project source regression tests
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tests/*.test.mjs
       - name: Test monitor freshness, video release queue and read-only supervisor rules
@@ -124,6 +149,7 @@ jobs:
         run: node cloudflare/site-gate/selftest.mjs
 
   lint:
+    timeout-minutes: 25
     # runs in parallel with build; errors fail it, warnings (React-Compiler rules, <a>/<img> advice) do not: see eslint.config.mjs
     runs-on: ubuntu-latest
     steps:
@@ -136,6 +162,7 @@ jobs:
       - run: npm run lint
 
   sham-v2-runtime-code-sync-tests:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -146,6 +173,7 @@ jobs:
         run: python scripts/transplant/push_sham_v2_runtime_code.py --self-test
 
   sham-v2-regression-tests:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -164,6 +192,7 @@ jobs:
         # all suites, not a hand-picked list: 116 of 147 suites (incl. the Nova<->Sham boundary guard) never ran in CI before
         run: cd athar && npx jest --config ../jest.media.config.js --rootDir .. --runInBand
   oracle-runner-policy-tests:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

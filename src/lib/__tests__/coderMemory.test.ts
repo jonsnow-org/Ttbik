@@ -193,7 +193,7 @@ describe("mini app ops", () => {
 describe("in the bot", () => {
   const sse = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.stringify(o))}]\n`;
   beforeEach(() => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
     process.env.MODELSCOPE_API_TOKEN = "ms";
     process.env.CODER_POLL_MS = "1";
     process.env.CODER_GITHUB_TOKEN = "gh";

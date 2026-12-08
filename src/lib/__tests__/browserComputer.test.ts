@@ -2,24 +2,29 @@ import { DEFAULT_NOVA2_COMPUTER_STUDIO_URL, browserDo, browserStudioFor, cleanBr
 import { COMPUTER_MODEL_OPTIONS } from "@/lib/computerModels";
 
 describe("the model's own browser", () => {
-  test("one Nova: its own hub default is the international hub; the international hub takes the international token; COMPUTER_STUDIO_URL / off override", () => {
-    const prior = { hub: process.env.COMPUTER_STUDIO_URL, own: process.env.NOVA2_COMPUTER_STUDIO_URL, tok: process.env.NOVA2_STUDIO_TOKEN };
+  test("Nova and Nova 2 require separate Lightning computer hosts and credentials", () => {
+    const keys = ["NOVA_COMPUTER_STUDIO_URL", "COMPUTER_STUDIO_URL", "NOVA2_COMPUTER_STUDIO_URL", "NOVA_COMPUTER_LIGHTNING_TOKEN", "NOVA2_COMPUTER_LIGHTNING_TOKEN", "NOVA_LIGHTNING_TOKEN", "NOVA2_LIGHTNING_TOKEN"];
+    const prior = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
     try {
-      delete process.env.COMPUTER_STUDIO_URL; delete process.env.NOVA2_COMPUTER_STUDIO_URL;
-      expect(browserStudioFor("coder")).toBe(DEFAULT_NOVA2_COMPUTER_STUDIO_URL);
-      process.env.NOVA2_STUDIO_TOKEN = "ai-token";
-      expect(studioToken(DEFAULT_NOVA2_COMPUTER_STUDIO_URL)).toBe("ai-token");
-      process.env.COMPUTER_STUDIO_URL = "https://computer-hub.example.test";
-      expect(browserStudioFor("coder")).toBe("https://computer-hub.example.test");
-      process.env.COMPUTER_STUDIO_URL = "off";
+      for (const k of keys) delete process.env[k];
+      expect(DEFAULT_NOVA2_COMPUTER_STUDIO_URL).toBe("");
+      expect(browserStudioFor("coder")).toBeNull();
+      expect(browserStudioFor("nova2")).toBeNull();
+      process.env.NOVA_COMPUTER_STUDIO_URL = "https://nova-computer.lightning.ai";
+      process.env.NOVA_COMPUTER_LIGHTNING_TOKEN = "nova-computer-token";
+      process.env.NOVA2_COMPUTER_STUDIO_URL = "https://nova2-computer.lightning.ai";
+      process.env.NOVA2_COMPUTER_LIGHTNING_TOKEN = "nova2-computer-token";
+      expect(browserStudioFor("coder")).toBe("https://nova-computer.lightning.ai");
+      expect(browserStudioFor("nova2")).toBe("https://nova2-computer.lightning.ai");
+      expect(studioToken(browserStudioFor("coder")!)).toBe("nova-computer-token");
+      expect(studioToken(browserStudioFor("nova2")!)).toBe("nova2-computer-token");
+      process.env.NOVA_COMPUTER_STUDIO_URL = "https://studio-old.api-inference.modelscope.net";
       expect(browserStudioFor("coder")).toBeNull();
       process.env.NOVA2_COMPUTER_STUDIO_URL = "off";
       expect(browserStudioFor("nova2")).toBeNull();
       for (const other of ["", undefined, "../x", "nova"]) expect(browserStudioFor(other as string | undefined)).toBeNull();
     } finally {
-      if (prior.hub === undefined) delete process.env.COMPUTER_STUDIO_URL; else process.env.COMPUTER_STUDIO_URL = prior.hub;
-      if (prior.own === undefined) delete process.env.NOVA2_COMPUTER_STUDIO_URL; else process.env.NOVA2_COMPUTER_STUDIO_URL = prior.own;
-      if (prior.tok === undefined) delete process.env.NOVA2_STUDIO_TOKEN; else process.env.NOVA2_STUDIO_TOKEN = prior.tok;
+      for (const k of keys) { const v = prior[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     }
   });
   test("only known actions and bounded fields reach the Studio", () => {
@@ -68,8 +73,9 @@ describe("the model's own browser", () => {
     expect(text).toContain("PAGE OUTLINE");
   });
 
-  test("a call goes to the model's own Studio with its own session id", async () => {
-    process.env.MODELSCOPE_API_TOKEN = "t";
+  test("a call goes to the model's own Lightning Studio with its own session id", async () => {
+    process.env.NOVA_COMPUTER_STUDIO_URL = "https://nova-computer.lightning.ai";
+    process.env.NOVA_COMPUTER_LIGHTNING_TOKEN = "test-lightning-token";
     const calls: { url: string; body?: any }[] = [];
     const fetchImpl = jest.fn(async (input: any, init?: any) => {
       const url = String(input);
@@ -79,7 +85,7 @@ describe("the model's own browser", () => {
     }) as any;
     const out = await browserDo("coder", "42:coder", { action: "open", url: "a.test" }, fetchImpl);
     expect(out).toContain("PAGE TEXT:\nHi");
-    expect(calls[0].url).toContain("sham-trainer-2");
+    expect(calls[0].url).toContain("https://nova-computer.lightning.ai");
     expect(calls[0].body.data[0]).toMatch(/^b64:/);
     expect(JSON.parse(Buffer.from(calls[0].body.data[0].slice(4), "base64").toString("utf8"))).toEqual({ action: "open", url: "a.test", session: "42:coder" });
     // Sham and Sham v2 have no browser Studio: their browser runs inside the model's own loop (owner 2026-11-08), so nothing is sent

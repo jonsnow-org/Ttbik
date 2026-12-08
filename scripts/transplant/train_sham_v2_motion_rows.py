@@ -188,6 +188,13 @@ def _retry(fn, tries=6, wait=20):
 
 
 def fetch(dest: Path) -> Path:
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        local = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", "")).expanduser()
+        required = ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "motion_tokenizer.pt")
+        missing = [name for name in required if not (local / name).is_file()]
+        if missing:
+            raise FileNotFoundError("Lightning local-only mode: missing staged assets: " + ", ".join(missing))
+        return local
     from modelscope import snapshot_download
     from modelscope.hub.api import HubApi
     _retry(lambda: HubApi().login(os.environ["MODELSCOPE_TOKEN"]))
@@ -197,6 +204,16 @@ def fetch(dest: Path) -> Path:
 
 
 def publish(folder: Path) -> None:
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        import shutil
+        target = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", "")).expanduser()
+        if not str(target):
+            raise RuntimeError("SHAM_LOCAL_MODEL_DIR is required in Lightning local-only mode")
+        target.mkdir(parents=True, exist_ok=True)
+        for name in ("motion_rows.pt", "motion_rows_progress.json"):
+            shutil.copy2(folder / name, target / name)
+        print(f"saved gated motion rows to local Lightning assets: {target}", flush=True)
+        return
     from modelscope.hub.api import HubApi
     api = HubApi()
     _retry(lambda: api.login(os.environ["MODELSCOPE_TOKEN"]))
@@ -307,7 +324,10 @@ def main() -> int:
     for p in model.parameters():
         p.requires_grad_(False)
     print(f"loaded {ck.name} (step {step}) in {time.time() - t0:.0f}s; d_model={model.cfg.d_model}", flush=True)
-    itok = select_pretrained_tokenizer("image", md)[0].to("cpu").eval()
+    picked_image = select_pretrained_tokenizer("image", md)
+    if picked_image is None:
+        raise RuntimeError("The exact Sham Pro v2 image tokenizer is missing; refusing motion-row training.")
+    itok = picked_image[0].to("cpu").eval()
     mtok = load_motion_tokenizer(mt).to("cpu").eval()
     tok = ShamTextTokenizer.load(str(tk))
     size = int(itok.cfg.image_size)

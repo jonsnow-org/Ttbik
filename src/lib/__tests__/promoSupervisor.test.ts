@@ -1,6 +1,6 @@
 import {
   memoryStore, normLink, normProject, normTargetSettings, forbidsLinks, inQuiet, handleMyChatMember, runPromoTick, pickProject, dueTargets,
-  acceptComposed, templateText, textHash, newTarget, verifyTarget, LIMITS, postNow, checkDeletions, looksDeleted, type Target,
+  acceptComposed, PERMANENT_SEND_ERROR, templateText, textHash, newTarget, verifyTarget, LIMITS, postNow, checkDeletions, looksDeleted, type Target,
 } from "@/lib/promoSupervisor";
 import { refreshTgFeatures, setTgAudience, _resetTgFeatures } from "@/lib/tgFeatures";
 
@@ -315,5 +315,13 @@ describe("promotion supervisor: Sham Pro is independent, and authorised webhooks
     expect(posted).toHaveLength(1);
     expect(posted[0].url).toBe("https://hooks.example/b");
     expect(posted[0].body.link).toBe("https://t.me/P1");
+  });
+});
+
+describe("permanent send errors (live 2026-12-07: 157 retries on a channel direct messages chat)", () => {
+  it("switches off the group instead of retrying", () => {
+    expect(PERMANENT_SEND_ERROR.test("Call to 'sendMessage' failed! (400: Bad Request: channel direct messages chat is not supported)")).toBe(true);
+    expect(PERMANENT_SEND_ERROR.test("Forbidden: bot was blocked by the user")).toBe(true);
+    expect(PERMANENT_SEND_ERROR.test("Too Many Requests: retry after 30")).toBe(false);
   });
 });

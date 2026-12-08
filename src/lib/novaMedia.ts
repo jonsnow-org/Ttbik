@@ -1,17 +1,18 @@
 // Nova's media Studio (ai-system/modelscope-media): a picture, Arabic speech or a real text-to-video clip (never stitched stills) made on a free CPU Studio.
 //   POST {base}/gradio_api/call/v2/<api> {body: "<json>"} -> {event_id};  GET {base}/gradio_api/call/<api>/<event_id> -> `data: ["<json>"]`
-// Env: NOVA_MEDIA_STUDIO_URL (off without it), OPEN_CODER_STUDIO_TOKEN or MODELSCOPE_API_TOKEN (private Studio).
+// Env: dedicated NOVA_MEDIA_STUDIO_URL + NOVA_MEDIA_LIGHTNING_TOKEN (or encrypted AI_NOVA_MEDIA_LIGHTNING_TOKEN). No ModelScope fallback.
 import { vetMedia } from "@/lib/mediaQuality";
-import { secretCached } from "@/lib/hostedSecrets";
+import { modelHostAllowed } from "@/lib/modelHosts";
+import { getSecret, secretCached } from "@/lib/hostedSecrets";
 export type MediaReply = { type: string; b64?: string; text?: string; reason?: string };
 
-/** Nova's own media Studio. The env var overrides it ("off" switches media off); without it the known Studio is used, so a runtime that lacks the variable (2026-10-28 15:33: Nova said
- *  "the media Studio is not connected in this session" to the owner) still works. Tests have no default (they never reach the network by accident). */
-export const DEFAULT_NOVA_MEDIA_URL = "https://studio-novaai2026-nova-media-server.api-inference.modelscope.net";
+/** Nova media is enabled only after a dedicated Lightning endpoint is provisioned. No ModelScope URL is used as an implicit default. */
+export const DEFAULT_NOVA_MEDIA_URL = "";
 export function novaMediaUrl(): string {
   const v = (process.env.NOVA_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
-  if (/^(off|none|0)$/i.test(v)) return "";
-  return v || (process.env.NODE_ENV === "test" ? "" : DEFAULT_NOVA_MEDIA_URL);
+  if (!v || /^(off|none|0)$/i.test(v)) return "";
+  if (!modelHostAllowed(v)) return "";
+  return v;
 }
 export const novaMediaEnabled = (): boolean => Boolean(novaMediaUrl());
 
@@ -122,18 +123,39 @@ export const MEDIA_ERR = {
 
 type CallOut = { reply: MediaReply | null } | { error: MediaReply; status?: number };
 
-/** The auth headers of the media Studio (shared by the one-shot call and the background clip job). */
-function mediaToken(base: string): string {
-  const n2 = (process.env.NOVA2_MEDIA_STUDIO_URL || "").trim().replace(/\/+$/, "");
-  if (n2 && n2 === base.replace(/\/+$/, "")) {
-    return (process.env.NOVA2_MEDIA_STUDIO_TOKEN || secretCached("AI_NOVA2_MEDIA_TOKEN") || secretCached("AI_NOVA2_TOKEN") || "").trim();
-  }
-  return (process.env.OPEN_CODER_STUDIO_TOKEN || process.env.MODELSCOPE_API_TOKEN || "").trim();
+function stripMediaEndpoint(value: string): string {
+  let out = value.trim();
+  while (out.endsWith("/")) out = out.slice(0, -1);
+  return out;
 }
-function mediaHeaders(base: string): Record<string, string> {
+
+/** The auth headers of the model's own media Studio. */
+export function novaMediaToken(base: string): string {
+  const endpoint = stripMediaEndpoint(base);
+  const nova2Endpoint = stripMediaEndpoint(process.env.NOVA2_MEDIA_STUDIO_URL || "");
+  if (nova2Endpoint && nova2Endpoint === endpoint) {
+    return (process.env.NOVA2_MEDIA_LIGHTNING_TOKEN || secretCached("AI_NOVA2_MEDIA_LIGHTNING_TOKEN") || "").trim();
+  }
+  const novaEndpoint = stripMediaEndpoint(process.env.NOVA_MEDIA_STUDIO_URL || "");
+  if (novaEndpoint && novaEndpoint !== endpoint) return "";
+  return (process.env.NOVA_MEDIA_LIGHTNING_TOKEN || secretCached("AI_NOVA_MEDIA_LIGHTNING_TOKEN") || "").trim();
+}
+
+export async function novaMediaTokenAsync(base: string): Promise<string> {
+  const endpoint = stripMediaEndpoint(base);
+  const nova2Endpoint = stripMediaEndpoint(process.env.NOVA2_MEDIA_STUDIO_URL || "");
+  if (nova2Endpoint && nova2Endpoint === endpoint) {
+    return String(process.env.NOVA2_MEDIA_LIGHTNING_TOKEN || await getSecret("AI_NOVA2_MEDIA_LIGHTNING_TOKEN") || "").trim();
+  }
+  const novaEndpoint = stripMediaEndpoint(process.env.NOVA_MEDIA_STUDIO_URL || "");
+  if (novaEndpoint && novaEndpoint !== endpoint) return "";
+  return String(process.env.NOVA_MEDIA_LIGHTNING_TOKEN || await getSecret("AI_NOVA_MEDIA_LIGHTNING_TOKEN") || "").trim();
+}
+
+async function mediaHeaders(base: string): Promise<Record<string, string>> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const tok = mediaToken(base);
-  if (tok) headers.Authorization = `Bearer ${tok}`;
+  const token = await novaMediaTokenAsync(base);
+  if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 
@@ -144,7 +166,7 @@ export function novaMediaConfigured(base?: string, model?: string): boolean {
   const isNova2Endpoint = Boolean(nova2Endpoint && endpoint === nova2Endpoint);
   // Never let an endpoint configured for Nova 2 borrow credentials or be advertised as Nova's own route (or vice versa).
   if ((model === "nova2") !== isNova2Endpoint) return false;
-  return /^https:\/\//i.test(endpoint) && Boolean(mediaToken(endpoint));
+  return /^https:\/\//i.test(endpoint) && modelHostAllowed(endpoint) && Boolean(novaMediaToken(endpoint));
 }
 
 /** Starts one clip as the Studio's OWN background job (video_start) and returns its id, so the caller can poll it across short
@@ -157,7 +179,7 @@ export async function novaVideoStart(
   if (!base) return { type: "error", reason: "studio_off", text: MEDIA_ERR.unreachable };
   const f = opts.fetchImpl || fetch;
   const seed = Number.isInteger(opts.seed) ? Number(opts.seed) : Math.floor(Math.random() * 2000000000);
-  const start = await gradioCall(base, "video_start", { prompt: String(prompt || "").slice(0, 800), seconds, seed }, mediaHeaders(base), f, Date.now() + 120000, 30000, 30000);
+  const start = await gradioCall(base, "video_start", { prompt: String(prompt || "").slice(0, 800), seconds, seed }, await mediaHeaders(base), f, Date.now() + 120000, 30000, 30000);
   if ("error" in start) return start.status === 404 ? { type: "error", reason: "no_job_api", text: MEDIA_ERR.unreachable } : start.error;
   const s = start.reply as (MediaReply & { job?: string }) | null;
   if (s && s.type === "job" && s.job) return { job: s.job };
@@ -172,7 +194,7 @@ export async function novaVideoJob(
   if (!base) return { type: "error", reason: "studio_off", text: MEDIA_ERR.unreachable };
   const f = opts.fetchImpl || fetch;
   const wait = Math.max(0, Math.min(5, opts.waitS ?? 5));
-  const poll = await gradioCall(base, "job", { job, wait }, mediaHeaders(base), f, Date.now() + 40000, 30000, (wait + 20) * 1000);
+  const poll = await gradioCall(base, "job", { job, wait }, await mediaHeaders(base), f, Date.now() + 40000, 30000, (wait + 20) * 1000);
   if ("error" in poll) return poll.error;
   const r = poll.reply;
   if (!r) return { type: "error", reason: "studio_unreadable", text: MEDIA_ERR.unreadable };
@@ -247,7 +269,7 @@ async function novaMakeMediaOnce(
   const payload =
     kind === "image" ? { prompt: prompt.slice(0, 400), seed, } : kind === "audio" ? { text: prompt.slice(0, 1500) } : { prompt: (prompt.trim() || scenes[0] || "").slice(0, 800), seconds: Number(opts.seconds ?? 10), seed };   // modelscope-media/app.py api_video reads "prompt"
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const tok = mediaToken(base);
+  const tok = await novaMediaTokenAsync(base);
   if (tok) headers.Authorization = `Bearer ${tok}`;
   const timeoutMs = opts.timeoutMs ?? 240000;
   const deadline = Date.now() + timeoutMs;

@@ -1,10 +1,11 @@
 // The free headless browser and all computer tools run only on the reserved private 16 GB computer Studio.
 // The execution host is shared, but each user+model gets a distinct BrowserContext, cookies and persistent directory.
-/** Nova 2's own computer: the hub on the international Studio (open internet; the cn hub cannot reach GitHub, live 2026-11-22). NOVA2_COMPUTER_STUDIO_URL overrides it; "off" disables it. */
-export const DEFAULT_NOVA2_COMPUTER_STUDIO_URL = "https://studio-jonjithup-sham-trainer-2.api-inference.modelscope.ai";
-export const nova2ComputerUrl = (): string => (process.env.NOVA2_COMPUTER_STUDIO_URL || "").trim() || DEFAULT_NOVA2_COMPUTER_STUDIO_URL;
-export const DEFAULT_COMPUTER_STUDIO_URL = DEFAULT_NOVA2_COMPUTER_STUDIO_URL;      // Nova 1 was removed (2026-11-22): the one Nova works on the international hub (the cn hub could not reach GitHub)
+/** Computer endpoints are provisioned independently on Lightning; no model's inference or media Studio is reused as its computer host. */
+export const DEFAULT_NOVA2_COMPUTER_STUDIO_URL = "";
+export const nova2ComputerUrl = (): string => (process.env.NOVA2_COMPUTER_STUDIO_URL || "").trim();
+export const DEFAULT_COMPUTER_STUDIO_URL = "";
 import { COMPUTER_MODEL_IDS } from "@/lib/computerModels";
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { secretCached } from "@/lib/hostedSecrets";
 import { nova2Urls } from "@/lib/openCoderStudio";
 
@@ -28,25 +29,36 @@ export function browserStudioFor(modelId: string | undefined): string | null {
       process.env.NOVA2_MEDIA_STUDIO_URL || "",
       process.env.NOVA_MEDIA_STUDIO_URL || "",
       process.env.NOVA_IMAGE_STUDIO_URL || "",
-      process.env.SHAM_V2_URL || process.env.SHAM_MODELSCOPE_URL || "",
+      process.env.SHAM_V1_LIGHTNING_URLS || "",
+      process.env.SHAM_V2_URL || "",
       process.env.SHAM_MEDIA_STUDIO_URL || "",
       process.env.SHAM_V2_MEDIA_STUDIO_URL || "",
-    ].map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
-    if (nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham(?!-trainer)/i.test(base)) return null;
+    ].flatMap((x) => x.split(",")).map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+    if (!modelHostAllowed(base) || nova2Urls().includes(base) || separateMediaStudios.includes(base) || /nova-inference-server|coder-inference-server|nova-media-server|epicrealism-image-test|sham/i.test(base)) return null;
     return base;
   }
-  const configured = (process.env.COMPUTER_STUDIO_URL || "").trim();
-  if (/^(off|none|0)$/i.test(configured)) return null;
-  return (configured || DEFAULT_COMPUTER_STUDIO_URL).replace(/\/+$/, "");
+  return sharedHubStudio();
+}
+
+/** The shared computer hub (COMPUTER_STUDIO_URL, role computer-only: no model weights). Nova uses it as its computer; since 2026-12-07 (owner) Sham Pro may also run its terminal tools on it, in ITS OWN
+ *  session (`chat:sham_v2`, never Nova's), as an addition to the computer inside its own host. */
+export function sharedHubStudio(): string | null {
+  const configured = (process.env.NOVA_COMPUTER_STUDIO_URL || process.env.COMPUTER_STUDIO_URL || "").trim();
+  if (!configured || /^(off|none|0)$/i.test(configured) || !/^https:\/\//i.test(configured) || /\.modelscope\.(net|ai)(\/|$)/i.test(configured)) return null;
+  if (!modelHostAllowed(configured)) return null;
+  return configured.replace(/\/+$/, "");
 }
 
 export function studioToken(base?: string): string {
   const n2 = nova2ComputerUrl().replace(/\/+$/, "");
   if (base && n2 && base.replace(/\/+$/, "") === n2) {
-    return (process.env.NOVA2_COMPUTER_STUDIO_TOKEN || process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_COMPUTER_TOKEN") || secretCached("AI_NOVA2_TOKEN") || "").trim();
+    return (process.env.NOVA2_COMPUTER_LIGHTNING_TOKEN || process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim();
   }
-  if (base && /\.modelscope\.ai(\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();   // an international Studio takes the international account's token
-  return (process.env.OPEN_CODER_STUDIO_TOKEN || process.env.MODELSCOPE_API_TOKEN || process.env.MODELSCOPE_TOKEN || "").trim();
+  const nova = (process.env.NOVA_COMPUTER_STUDIO_URL || process.env.COMPUTER_STUDIO_URL || "").trim().replace(/\/+$/, "");
+  if (base && nova && base.replace(/\/+$/, "") === nova) {
+    return (process.env.NOVA_COMPUTER_LIGHTNING_TOKEN || process.env.NOVA_LIGHTNING_TOKEN || secretCached("AI_NOVA_LIGHTNING_TOKEN") || "").trim();
+  }
+  return "";
 }
 
 /** Exactly the fields the Studio understands, bounded; anything else is dropped. */
@@ -178,8 +190,8 @@ async function studioCallPlain(base: string, api: string, wire: string, headers:
   if (!done.ok) throw new Error(await studioHttpError(done, api, "result"));
   return (await readComplete(done)) as Record<string, any>;
 }
-export async function studioCall(base: string, api: string, payload: Record<string, unknown>, fetchImpl: typeof fetch = globalThis.fetch, readMs = 100_000): Promise<Record<string, any>> {
-  const token = studioToken(base);
+export async function studioCall(base: string, api: string, payload: Record<string, unknown>, fetchImpl: typeof fetch = globalThis.fetch, readMs = 100_000, tokenOverride?: string): Promise<Record<string, any>> {
+  const token = tokenOverride ?? studioToken(base);
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) };
   // The Studio gateway's request filter answers 403 to some command text (`echo a; echo b`): the computer / browser jobs travel as base64 (the Studio decodes "b64:"). An older Studio answers "bad request": send it plain then.
   const encode = api === "box_do" || api === "browser_do" || api === "desktop_do" || api === "open_user_page" || api === "computer_view" || api === "computer_changes";
@@ -251,8 +263,9 @@ export async function studioStream(
   fetchImpl: typeof fetch = globalThis.fetch,
   readMs = 40_000,
   retryTransient412 = false,
+  tokenOverride?: string,
 ): Promise<Response> {
-  const token = studioToken(base);
+  const token = tokenOverride ?? studioToken(base);
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) };
   const wire = "b64:" + Buffer.from(JSON.stringify(payload), "utf8").toString("base64");
   // The live endpoint only streams frames/activity; retrying its submit after a

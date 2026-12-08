@@ -10,5 +10,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { bootWarm } = await import("./instrumentation-node");
     bootWarm();
+    const { startEnvSync } = await import("./lib/modelEndpointsEnv");
+    startEnvSync();   // model addresses come from the public endpoint registry (src/lib/modelEndpoints.ts)
   }
 }

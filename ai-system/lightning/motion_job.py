@@ -24,7 +24,9 @@ for _p in (HERE.parent / "colab" / "sham_small", HERE, HERE.parent / "sham_small
     if _p.is_dir():
         sys.path.insert(0, str(_p))
 
-WORK = Path(os.environ.get("SHAM_FACTORY_DIR", str(Path.home() / "sham_factory"))) / "motion"
+_LOCAL_ONLY = os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1"
+_DEFAULT_WORK = (Path.home() / "sham-pro-lightning" / "training") if _LOCAL_ONLY else (Path.home() / "sham_factory")
+WORK = Path(os.environ.get("SHAM_FACTORY_DIR", str(_DEFAULT_WORK))) / "motion"
 HOURS = float(os.environ.get("SHAM_MOTION_HOURS", "3.0"))
 MAX_VIDEOS = int(os.environ.get("SHAM_MOTION_VIDEOS", "300"))
 MAX_PAIRS = int(os.environ.get("SHAM_MOTION_PAIRS", "3000"))
@@ -43,15 +45,43 @@ def frame_pairs(frames: list, limit: int) -> tuple[list, list]:
 
 
 def load_start():
-    """(tokenizer, step): resume the newest published one, else a new one."""
+    """Resume the exact passing local tokenizer, then an interrupted local work checkpoint, before Kaggle backups."""
     import json as _json
     from motion_tokenizer import MotionTokenizer, MotionTokenizerConfig, load_motion_tokenizer
+    local_root = Path(os.environ.get("SHAM_LOCAL_MODEL_DIR", "")).expanduser() if os.environ.get("SHAM_LOCAL_MODEL_DIR") else None
+    local = (local_root / "motion_tokenizer.pt") if local_root else None
+    if local is not None and local.is_file() and local.stat().st_size:
+        try:
+            progress = _json.loads((local.parent / "motion_tokenizer_progress.json").read_text())
+        except Exception:
+            progress = {}
+        if progress.get("beats_slideshow") is True:
+            tok = load_motion_tokenizer(local)
+            step = int(progress.get("step", 0) or 0)
+            print(f"resumed from passing local Sham Pro asset {local} (step {step:,})", flush=True)
+            return tok, step
+    working = WORK / "motion_tokenizer_working.pt"
+    if working.is_file() and working.stat().st_size:
+        tok = load_motion_tokenizer(working)
+        step = 0
+        try:
+            step = int(_json.loads((WORK / "motion_tokenizer_working_progress.json").read_text()).get("step", 0))
+        except Exception:
+            pass
+        print(f"resumed interrupted local motion training from {working} (step {step:,})", flush=True)
+        return tok, step
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        # Sham Pro must not inherit a tokenizer from Sham 1 or an unrelated shared Kaggle lineage.
+        # Its first native-video codec starts here, then resumes only from the private local
+        # working checkpoint written below. Real video data still comes from the public sources.
+        print("no local Sham Pro motion codec/checkpoint: starting a dedicated local Pro codec", flush=True)
+        return MotionTokenizer(MotionTokenizerConfig()), 0
     try:
         from sham_inputs import fetch_dataset, rglob_inputs
         for name in (DATASET, "sham-video-corpus"):
             try:
                 fetch_dataset(name)
-            except Exception as exc:                      # a missing dataset is normal on the first run
+            except Exception as exc:
                 print(f"  (no {name}: {type(exc).__name__})")
         found = sorted(rglob_inputs("motion_tokenizer.pt"))
         if found:
@@ -61,7 +91,7 @@ def load_start():
                 step = int(_json.loads((Path(found[-1]).parent / "motion_tokenizer_progress.json").read_text()).get("step", 0))
             except Exception:
                 pass
-            print(f"resumed from {found[-1]} (step {step:,})")
+            print(f"resumed from Kaggle copy {found[-1]} (step {step:,})")
             return tok, step
     except Exception as exc:
         print(f"resume skipped: {type(exc).__name__}: {str(exc)[:120]}")
@@ -72,6 +102,19 @@ def load_start():
 def train_round(tok, prev_t, next_t, block: int, batch: int):
     from train_motion_tokenizer import train_motion_tokenizer
     return train_motion_tokenizer(tok, prev_t, next_t, num_epochs=1, batch_size=batch, block=block, log_every=1000)
+
+
+def save_working(tok, step: int, stats) -> None:
+    """Persist an in-progress codec locally so Lightning's four-hour recycle can resume it."""
+    from motion_tokenizer import save_motion_tokenizer
+    WORK.mkdir(parents=True, exist_ok=True)
+    save_motion_tokenizer(WORK / "motion_tokenizer_working.pt", tok.cpu(), step=step)
+    (WORK / "motion_tokenizer_working_progress.json").write_text(json.dumps({
+        "step": step, "codebook_usage": stats.final_codebook_usage, "codebook_size": stats.codebook_size,
+        "copy_previous_error": stats.copy_previous_error, "trained_error": stats.trained_error,
+        "beats_slideshow": bool(stats.beats_copy), "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    }, indent=2), encoding="utf-8")
+    print(f"saved resumable local motion checkpoint at step {step}", flush=True)
 
 
 def publish(tok, step: int, stats) -> str | None:
@@ -85,6 +128,21 @@ def publish(tok, step: int, stats) -> str | None:
     (out / "motion_tokenizer_progress.json").write_text(json.dumps({
         "step": step, "codebook_usage": stats.final_codebook_usage, "codebook_size": stats.codebook_size,
         "copy_previous_error": stats.copy_previous_error, "trained_error": stats.trained_error, "beats_slideshow": bool(stats.beats_copy)}), encoding="utf-8")
+    local_assets = os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip()
+    if local_assets:
+        target = Path(local_assets).expanduser()
+        target.mkdir(parents=True, exist_ok=True)
+        # A new codec invalidates rows trained against the previous codec.
+        for stale in ("motion_rows.pt", "motion_rows_progress.json"):
+            (target / stale).unlink(missing_ok=True)
+        shutil.copy2(out / "motion_tokenizer.pt", target / "motion_tokenizer.pt")
+        shutil.copy2(out / "motion_tokenizer_progress.json", target / "motion_tokenizer_progress.json")
+        print(f"staged motion tokenizer in Lightning local assets: {target}; removed any stale motion rows", flush=True)
+    (WORK / "motion_tokenizer_working.pt").unlink(missing_ok=True)
+    (WORK / "motion_tokenizer_working_progress.json").unlink(missing_ok=True)
+    if os.environ.get("SHAM_LIGHTNING_LOCAL_ONLY", "").strip() == "1":
+        # Local assets are the serving source; never hand them to a hub publisher.
+        return f"lightning-local:{(Path(local_assets).expanduser() if local_assets else out).resolve()}"
     return publish_dataset(out, DATASET, f"motion tokenizer step {step:,}: {stats.trained_error:.4f} vs copy-previous {stats.copy_previous_error:.4f}")
 
 
@@ -96,8 +154,11 @@ def main() -> int:
     torch.set_num_threads(int(os.environ.get("SHAM_TOK_THREADS", "2")))
     WORK.mkdir(parents=True, exist_ok=True)
     tok, step = load_start()
-    picked = select_pretrained_tokenizer("image")           # (tokenizer, step, path) or None: it is a tuple, not the tokenizer (the cycle crashed on .cfg)
-    image_tok = picked[0] if picked else None
+    local_assets = os.environ.get("SHAM_LOCAL_MODEL_DIR", "").strip()
+    picked = select_pretrained_tokenizer("image", search_root=local_assets or None)  # exact image tokenizer staged with this Sham Pro body
+    if picked is None:
+        raise RuntimeError("Sham Pro's own trained image tokenizer is missing; refusing to train video against an unpaired or random codec.")
+    image_tok = picked[0]
     size = int(image_tok.cfg.image_size) if image_tok else 256
     block = tok.flow_block(size, None) if hasattr(tok, "flow_block") else size // tok.cfg.grid
     deadline = time.time() + HOURS * 3600
@@ -133,13 +194,18 @@ def main() -> int:
         while time.time() - t0 < max(300, (deadline - time.time()) * 0.7):
             last = train_round(tok, prev_t, next_t, block, 8)
             step += 1
+            # Persist after every completed epoch, not only at the end of the time budget.
+            # Lightning Studio recycle can interrupt a long motion-data pass.
+            if not last.beats_copy:
+                save_working(tok, step, last)
             if last.beats_copy:
                 break
         print(f"round: copy-previous {last.copy_previous_error:.4f} -> trained {last.trained_error:.4f}, codes {last.final_codebook_usage}/{last.codebook_size}", flush=True)
         if last.beats_copy:
             print("published:", publish(tok, step, last), flush=True)
         else:
-            print("not published: it does not beat a slideshow yet (more clips or time next round)", flush=True)
+            save_working(tok, step, last)
+            print("not published: it does not beat a slideshow yet; resumable local checkpoint saved", flush=True)
     return 0
 
 
@@ -156,9 +222,20 @@ def selftest() -> int:
     return 0
 
 
+def kaggle_credentials_available() -> bool:
+    if os.environ.get("KAGGLE_API_TOKEN") or (os.environ.get("KAGGLE_USERNAME") and os.environ.get("KAGGLE_KEY")):
+        return True
+    return (Path.home() / ".kaggle" / "kaggle.json").is_file()
+
+
 if __name__ == "__main__":
-    if "--selftest" in sys.argv or not (os.environ.get("KAGGLE_USERNAME") or os.environ.get("KAGGLE_API_TOKEN")):
+    if "--selftest" in sys.argv:
         sys.exit(selftest())
+    if not _LOCAL_ONLY and not kaggle_credentials_available():
+        print("Kaggle credentials are not configured; running only the non-Pro local motion-job self-test.", flush=True)
+        sys.exit(selftest())
+    # The dedicated Sham Pro Lightning pipeline uses real Hugging Face/Kinetics media
+    # inputs and stores its checkpoint locally. It does not require Kaggle/ModelScope auth.
     code = main()
     sys.stdout.flush()
     os._exit(code)

@@ -18,8 +18,8 @@ describe("repeated messages", () => {
 
 describe("quick acknowledgement", () => {
   beforeEach(() => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test,https://s2.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test.lightning.ai,https://s2.test";
     process.env.MODELSCOPE_API_TOKEN = "ms";
     process.env.CODER_POLL_MS = "5";
     process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT);
@@ -65,8 +65,8 @@ describe("quick acknowledgement", () => {
 
 describe("a Studio whose model server is in error", () => {
   it("the step goes to another Studio at once instead of waiting for the stall watchdog", async () => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test,https://s2.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test.lightning.ai,https://s2.test";
     process.env.MODELSCOPE_API_TOKEN = "ms";
     process.env.CODER_POLL_MS = "5";
     process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT + 1);
@@ -131,7 +131,7 @@ describe("a cold Studio", () => {
   afterEach(() => { delete process.env.CODER_CTX_TOKENS; });
   it("when the Studio says it must read a huge prompt from zero, the step is sent again with a short window", async () => {
     const { saveState, loadState } = require("@/lib/coderSections");
-    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test.lightning.ai";
     delete process.env.OPEN_CODER_STUDIO_URLS;
     process.env.MODELSCOPE_API_TOKEN = "ms"; process.env.CODER_POLL_MS = "5"; process.env.CODER_PREFILL_POLL_MS = "0";
     process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT + 2); process.env.CODER_TOKEN_KEY = "test-key";
@@ -167,8 +167,8 @@ describe("a cold Studio", () => {
 
 describe("a Studio queue that does not move", () => {
   it("the step is cancelled and sent to another, idle Studio instead of waiting minutes behind the job ahead", async () => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test,https://s2.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test.lightning.ai,https://s2.test";
     process.env.MODELSCOPE_API_TOKEN = "ms";
     process.env.CODER_POLL_MS = "5";
     process.env.CODER_QUEUE_MOVE_MS = "0";
@@ -224,7 +224,7 @@ describe("the model is told how long it has been working", () => {
 
 describe("a warm-up must not stand in front of a real request", () => {
   it("the warm-up of a chat is cancelled on the Studio when a real request of that chat is about to be sent; a big conversation is not warmed at all", async () => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://w1.test"; delete process.env.OPEN_CODER_STUDIO_URLS;
+    process.env.OPEN_CODER_STUDIO_URL = "https://w1.test.lightning.ai"; delete process.env.OPEN_CODER_STUDIO_URLS;
     process.env.MODELSCOPE_API_TOKEN = "ms"; process.env.CODER_PREWARM = "1"; process.env.CODER_PREWARM_POLL_MS = "20"; process.env.CODER_TOKEN_KEY = "test-key";
     const { prewarmChat, cancelWarm } = require("@/lib/coderSections");
     const seen: string[] = [];

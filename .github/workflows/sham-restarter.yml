@@ -7,7 +7,7 @@ name: Sham Restarter (keeps the Kaggle notebooks in a continuous cycle)
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
       tracks:

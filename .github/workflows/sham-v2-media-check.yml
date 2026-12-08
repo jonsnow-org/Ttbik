@@ -29,12 +29,17 @@ jobs:
         run: python3 -m pip install -q numpy pillow
       - name: Real media from the Sham v2 Studio
         env:
-          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
-          SHAM_V2_URL: https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net
+          SHAM_V2_LIGHTNING_TOKEN: ${{ secrets.SHAM_V2_LIGHTNING_TOKEN }}
+          SHAM_V2_URL: ${{ vars.SHAM_V2_URL }}
           SMOKE_KINDS: ${{ inputs.kinds }}
           SMOKE_SKIP_TEXT: "1"
           SMOKE_OUT: ${{ runner.temp }}/sham-v2-media
-        run: python ai-system/supervision/sham_v2_media_smoke.py
+        run: |
+          set -euo pipefail
+          : "${SHAM_V2_URL:?SHAM_V2_URL variable is required}"
+          : "${SHAM_V2_LIGHTNING_TOKEN:?SHAM_V2_LIGHTNING_TOKEN secret is required}"
+          [[ "$SHAM_V2_URL" =~ ^https://[a-z0-9.-]+\.(lightning\.ai|litng\.ai)(:[0-9]+)?$ ]] || { echo "::error::Sham Pro URL must be Lightning"; exit 2; }
+          python ai-system/supervision/sham_v2_media_smoke.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:

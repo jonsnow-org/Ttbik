@@ -102,6 +102,9 @@ def download_head(token: str | None = None) -> Path | None:
     local = _find_local_head()
     if local is not None:
         return local
+    # A Lightning local-assets deployment must never fall back to ModelScope.
+    if os.environ.get("SHAM_TLDM_LOCAL_ONLY", "").strip() == "1":
+        return None
     tok = (token or os.environ.get("MODELSCOPE_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
     repo = repo_id()
     cache = Path(os.environ.get("SHAM_TLDM_CACHE") or (Path("/mnt/workspace/sham2_tldm_cache") if Path("/mnt/workspace").is_dir() else (HERE / "tldm_head_cache")))
@@ -270,12 +273,24 @@ def apply_identity(body, path=None, payload: dict | None = None) -> dict:
         cfg = payload.get("cfg") or {}
         alpha = float(cfg.get("adapter_alpha", 16.0))          # train_sham2 enables adapters with the model's default alpha (16)
         have = {k for k, _ in body.named_parameters() if ".adapter_" in k}
+        if have:
+            ranks = {int(m.rank) for m in body.modules() if hasattr(m, "adapter_down") and hasattr(m, "rank")}
+            if ranks and ranks != {rank}:
+                # live 2026-12-07: the body's checkpoint already carries rank-8 adapters, the identity LoRA is rank 16 -> "shape (16, 2048) vs body (8, 2048)", so no identity at all.
+                # Fold the body's own adapters into its weights (the SAME function) and attach fresh ones of the LoRA's rank.
+                if not _fold_adapters(body):
+                    raise RuntimeError(f"the body carries rank-{sorted(ranks)} adapters and cannot fold them (not an fp32 base); identity LoRA is rank {rank}")
+                have = set()
         if not have:
             body.enable_adapters(rank, alpha)                  # new adapters start as a no-op (adapter_up = 0)
         params = dict(body.named_parameters())
         bad = [k for k, v in lora.items() if k not in params or tuple(params[k].shape) != tuple(v.shape)]
         if bad:
-            raise RuntimeError(f"identity_lora does not fit this body ({len(bad)} tensors, e.g. {bad[0]})")
+            k0 = bad[0]
+            why = ("missing in the body (e.g. body has "
+                   + ", ".join(sorted(n for n in params if ".adapter_" in n or n.endswith("q_proj.weight"))[:2]) + ")") if k0 not in params \
+                else f"shape {tuple(lora[k0].shape)} vs body {tuple(params[k0].shape)}"
+            raise RuntimeError(f"identity_lora does not fit this body ({len(bad)} tensors, e.g. {k0}: {why})")
         scale = {round(float(m.scale), 6) for m in body.modules() if hasattr(m, "adapter_down") and hasattr(m, "scale")}
         if scale and scale != {round(alpha / rank, 6)}:
             raise RuntimeError(f"adapter scale {sorted(scale)} != alpha/rank {alpha}/{rank}")
@@ -287,6 +302,26 @@ def apply_identity(body, path=None, payload: dict | None = None) -> dict:
     except Exception as exc:
         status["identity_lora_why"] = f"{type(exc).__name__}: {str(exc)[:160]}"
     return _set_identity(status)
+
+
+def _fold_adapters(body) -> int:
+    """Fold the body's own adapters into their base weights (same function, fp32 only) WITHOUT marking the body as identity-merged. Returns the projections folded, 0 if none or not fp32."""
+    import torch
+    n = 0
+    with torch.no_grad():
+        for _, parent in list(body.named_modules()):
+            for cname, child in list(parent.named_children()):
+                if not (hasattr(child, "adapter_down") and hasattr(child, "adapter_up") and hasattr(child, "base")):
+                    continue
+                if child.base.weight.dtype != torch.float32:
+                    return 0
+        for _, parent in list(body.named_modules()):
+            for cname, child in list(parent.named_children()):
+                if hasattr(child, "adapter_down") and hasattr(child, "adapter_up") and hasattr(child, "base"):
+                    child.base.weight.add_(((child.adapter_up.float() @ child.adapter_down.float()) * float(child.scale)).to(child.base.weight.device))
+                    setattr(parent, cname, child.base)
+                    n += 1
+    return n
 
 
 def merge_identity(body) -> int:
@@ -368,6 +403,35 @@ def gate_identity(body) -> int:
     if gate:
         _IDENTITY["gated"] = len(gate)
     return len(gate)
+
+
+def quantize_body_int8(body) -> int:
+    """Dynamic INT8 for every nn.Linear of the body, IN PLACE (a copy would need 8 GB more): weights ~4x smaller, decoding (memory-bound on 2 CPUs) several times faster, the 8 GB the site shares
+    with Sham Pro mostly returned. Call AFTER gate_identity: the gated adapters keep a reference to their ORIGINAL fp32 base projection, which quantize_dynamic would not touch (it is not in the
+    module tree), so each gated adapter is re-pointed at the quantized module that now sits in the tree (an identity turn then runs adapter + quantized base).
+    -> number of quantized projections."""
+    import torch
+    import torch.nn as nn
+    import gc
+    before = 0
+    # One block at a time (measured on a Qwen-shaped 1.7B: peak RSS 6.8 GB, 3.2 GB after, decode 2.1x faster). Quantizing the whole model in one call peaked past the host's cap and
+    # crash-looped it (2026-12-07). Direct Linear children (the vocabulary head) stay fp32: it is read once per token and may share its weight with the embedding.
+    def _units(mod):
+        for _n, c in mod.named_children():
+            if isinstance(c, nn.Linear):
+                continue
+            if isinstance(c, nn.ModuleList):
+                yield from list(c)
+            else:
+                yield c
+    for unit in _units(body):
+        before += sum(1 for m in unit.modules() if isinstance(m, nn.Linear))
+        torch.ao.quantization.quantize_dynamic(unit, {nn.Linear}, dtype=torch.qint8, inplace=True)
+        gc.collect()
+    for parent, cname, child in list(getattr(body, "_identity_gate", None) or []):
+        child.base = getattr(parent, cname)
+    body._int8 = True
+    return before
 
 
 def identity_on(body, on: bool) -> bool:

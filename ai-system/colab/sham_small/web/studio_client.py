@@ -1,9 +1,9 @@
 """
-Calls Sham hosted on the ModelScope Studio (ai-system/modelscope-sham/app.py) with plain `requests`, using the protocol that was already proven
+Calls Sham hosted on its dedicated Lightning Studio (ai-system/modelscope-sham/app.py) with plain `requests`, using the protocol that was already proven
 against this platform (see ai-system/app/council.py): POST {base}/gradio_api/call/v2/<api_name> with a JSON object keyed by the function's
 parameter names -> {"event_id": ...}; GET {base}/gradio_api/call/<api_name>/<event_id> streams server-sent events whose `data:` line is a list.
 
-The Studio is private: every call carries the account token as a Bearer header (env MODELSCOPE_API_TOKEN — a secret, never printed or logged).
+The Studio is private: every call carries the account token as a Bearer header (env SHAM_V1_LIGHTNING_TOKEN — a secret, never printed or logged).
 
     generate_text(prompt, max_new_tokens)  -> the model's text, or None when the Studio did not answer (the caller decides what to do)
     generate_media(kind, prompt)           -> {"type": image|audio|video|notice|busy, ...} (the user chose the kind), or None
@@ -19,23 +19,30 @@ import os
 
 import requests
 
-DEFAULT_URL = "https://studio-novaai2026-sham-v1-server.api-inference.modelscope.net"
+DEFAULT_URL = ""
 _UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36"
 
 
 def _base() -> str:
     # This client serves old Sham only. A stale Nova Studio URL must never cross the model boundary.
-    configured = [x.strip().rstrip("/") for x in (os.environ.get("SHAM_MODELSCOPE_URL") or DEFAULT_URL).split(",") if x.strip()]
-    valid = [x for x in configured if "nova-inference-server" not in x.lower()]
-    return (valid[0] if valid else DEFAULT_URL).rstrip("/")
+    configured = [x.strip().rstrip("/") for x in os.environ.get("SHAM_V1_LIGHTNING_URLS", "").split(",") if x.strip()]
+    for base in configured:
+        try:
+            from urllib.parse import urlparse
+            parsed = urlparse(base)
+            if parsed.scheme == "https" and (parsed.hostname or "").endswith((".lightning.ai", ".litng.ai")):
+                return base
+        except Exception:
+            pass
+    return ""
 
 
 def _token() -> str:
-    return (os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
+    return (os.environ.get("SHAM_V1_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V1_LIGHTNING_TOKEN") or "").strip()
 
 
 def enabled() -> bool:
-    return bool(_token())
+    return bool(_base() and _token())
 
 
 def _call(api_name: str, payload: dict, timeout: float = 120.0, post=requests.post, get=requests.get):
@@ -127,9 +134,11 @@ def studio_status(**kw) -> dict | None:
 
 
 if __name__ == "__main__":
-    os.environ.pop("MODELSCOPE_API_TOKEN", None)
+    os.environ.pop("SHAM_V1_LIGHTNING_TOKEN", None)
+    os.environ.pop("SHAM_V1_LIGHTNING_URLS", None)
     assert not enabled() and generate_text("x") is None and studio_status() is None        # no token: nothing is sent anywhere
-    os.environ["MODELSCOPE_API_TOKEN"] = "unit-test-token"
+    os.environ["SHAM_V1_LIGHTNING_TOKEN"] = "unit-test-token"
+    os.environ["SHAM_V1_LIGHTNING_URLS"] = "https://sham1.lightning.ai"
     seen = {}
 
     class R:

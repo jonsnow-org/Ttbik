@@ -32,6 +32,7 @@ import torch
 import torch.nn.functional as F
 
 from model import (
+    last_only_kwargs,
     AUDIO_VOCAB_BASE,
     AUDIO_VOCAB_SIZE,
     IMAGE_VOCAB_BASE,
@@ -108,6 +109,14 @@ def _sample_from_logits(
     return torch.multinomial(probs, num_samples=1)
 
 
+def _to_model_device(model, ids: torch.Tensor) -> torch.Tensor:
+    try:
+        dev = model.token_embedding.weight.device
+    except AttributeError:
+        dev = next(model.parameters()).device
+    return ids if ids.device == dev else ids.to(dev)
+
+
 @torch.no_grad()
 def generate_tokens(
     model: ShamSmall,
@@ -141,6 +150,7 @@ def generate_tokens(
     allowed_fn (batch 1 only): callable(new_ids: list[int]) -> set[int] | None, called before every sampled step with the tokens generated so far;
     a set restricts that step to exactly those ids (a one-id set forces it). How a tool call is held to a valid shape (sham_toolcall.py)."""
     model.eval()
+    prompt_ids = _to_model_device(model, prompt_ids)      # a prompt built on the CPU must not meet cuda weights (sham-v2-media-train died on this)
     generated = prompt_ids
     for next_token in _generate_steps(
         model, prompt_ids, max_new_tokens, temperature, top_k, top_p, eos_id, forced_ids, allowed_ranges, stop_ids, repetition_penalty, allowed_fn
@@ -177,7 +187,7 @@ def _generate_steps(
     # generate one real new token per step from here on.
     next_input = prompt_ids
     for step in range(max_new_tokens):
-        logits, _, past_key_values = model(next_input, past_key_values=past_key_values, use_cache=True)
+        logits, _, past_key_values = model(next_input, past_key_values=past_key_values, use_cache=True, **last_only_kwargs(model))
         last_logits = logits[:, -1, :]
         if repetition_penalty != 1.0 and generated.shape[1] > prompt_ids.shape[1]:
             # A weak language model falls into loops ("1.3.3.3.3…"): tokens it already produced get less likely (the standard CTRL penalty
@@ -253,6 +263,7 @@ def generate_tokens_iter(
     so a server can stream a reply token by token. forced_ids is not offered here: a forced-id span (an image
     or audio codebook) is not text to stream. Use generate_tokens for spans; use this for a text answer."""
     model.eval()
+    prompt_ids = _to_model_device(model, prompt_ids)
     for next_token in _generate_steps(
         model, prompt_ids, max_new_tokens, temperature, top_k, top_p, eos_id, None, allowed_ranges, stop_ids, repetition_penalty, allowed_fn
     ):

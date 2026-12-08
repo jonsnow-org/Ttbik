@@ -12,29 +12,15 @@ import uuid
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-# Owner 2026-12-02: the official serving path is the international Studio. The cn Studio is
-# training and explicit necessity only (SHAM_V2_CN_FALLBACK=1). A CN-only run may set SHAM_V2_URL
-# and SHAM_V2_EXPECTED_MODEL explicitly. Do not use Nova's empty 16 GB cn Studio.
-DEFAULT_V2_URL = "https://studio-jonjithup-sham-v2-server.api-inference.modelscope.ai"
-DEFAULT_V2_MODEL = "Jonjithup/sham-v2"
-DEFAULT_V2_CN_URL = "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net"
-DEFAULT_V2_CN_MODEL = "novaai2026/sham-v2"
-BASE = (os.environ.get("SHAM_V2_URL") or DEFAULT_V2_URL).strip().rstrip("/")
-EXPECTED_MODEL = (os.environ.get("SHAM_V2_EXPECTED_MODEL") or DEFAULT_V2_MODEL).strip() or DEFAULT_V2_MODEL
+# The smoke probe is deliberately fail-closed: no legacy provider hostname,
+# legacy credential, CN fallback, or Sham 1 endpoint is accepted.
+BASE = (os.environ.get("SHAM_V2_URL") or os.environ.get("AI_SHAM_V2_LIGHTNING_URL") or "").strip().rstrip("/")
+EXPECTED_MODEL = (os.environ.get("SHAM_V2_EXPECTED_MODEL") or "").strip()
+TOKEN = (os.environ.get("SHAM_V2_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V2_LIGHTNING_TOKEN") or "").strip()
 
 
-def cn_fallback_on() -> bool:
-    return bool(re.match(r"^(1|true|yes)$", (os.environ.get("SHAM_V2_CN_FALLBACK") or "").strip(), re.I))
-
-
-def token_for(base: str) -> str:
-    """International Studios use the international token; cn uses the cn token. Never mix them."""
-    if "modelscope.ai" in (base or "").lower():
-        return (os.environ.get("MODELSCOPE_AI_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
-    return (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
-
-
-TOKEN = token_for(BASE)
+def is_lightning_url(value: str) -> bool:
+    return bool(re.fullmatch(r"https://[a-z0-9.-]+\.(?:lightning\.ai|litng\.ai)(?::[0-9]+)?", value, re.I))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
 def _http_error_text(exc: HTTPError) -> str:
@@ -86,35 +72,12 @@ def unwrap_line(line: str):
 
 
 
-def apply_cn_fallback_if_international_is_blocked() -> None:
-    """One probe of the international primary. On 403/401/blacklist, and only when the explicit
-    flag is on, retarget official smoke to the existing sham-v2 cn Studio (not Nova's 16 GB box).
-    When the ban is lifted the probe succeeds and this function leaves the international target."""
-    global BASE, TOKEN, EXPECTED_MODEL
-    if not cn_fallback_on():
-        return
-    if "modelscope.ai" not in BASE.lower():
-        return
-    try:
-        request_json(f"{BASE}/", "GET", None, timeout=20)
-        return
-    except Exception as exc:  # noqa: BLE001 - a single probe; 403 is the reason we fall back
-        text = f"{type(exc).__name__}: {exc}"
-        if not re.search(r"403|401|blacklist|blacklisted|PermissionDenied", text, re.I):
-            return
-    print("International Studio refused (blocked account); SHAM_V2_CN_FALLBACK=1 — official smoke uses the cn sham-v2 Studio.", flush=True)
-    BASE = DEFAULT_V2_CN_URL
-    EXPECTED_MODEL = DEFAULT_V2_CN_MODEL
-    TOKEN = token_for(BASE)
-
-
 class StudioBusy(RuntimeError):
     """The Studio answered 'شام مشغول بطلب آخر الآن' — it has ONE slot, so a second probe (or the owner's chat) made
     every check fail at once and the run looked like a broken model. That is a wait, not a failure."""
 
 
-# generate_tldm Interface inputs, in order (app.py). Named POST to /call/v2/generate_tldm fails on
-# modelscope.ai (Nova live 2026-11-29 HTTP 500; Sham Pro deploy 46864728392 HTTP 401).
+# generate_tldm Interface inputs, in order (app.py). Use the positional Gradio endpoint.
 def tldm_data(payload: dict) -> list:
     def s(key: str, default: str = "") -> str:
         v = payload.get(key, default)
@@ -448,13 +411,10 @@ def tldm_verdict(res: dict, case: dict | None = None) -> tuple[bool, str]:
 
 
 def main() -> int:
-    apply_cn_fallback_if_international_is_blocked()
+    if not is_lightning_url(BASE):
+        raise RuntimeError("SHAM_V2_URL must be the dedicated Sham Pro Lightning URL; refusing a legacy endpoint.")
     if not TOKEN:
-        raise RuntimeError("MODELSCOPE_TOKEN is missing")
-    if "sham-v1" in BASE.lower() or "nova-inference-server" in BASE.lower() or "coder-inference" in BASE.lower():
-        raise RuntimeError("Refusing to test a non-v2 Studio URL")
-    if "sham-v2-server" not in BASE.lower():
-        raise RuntimeError("Refusing to test anything except Sham v2's dedicated primary Studio")
+        raise RuntimeError("SHAM_V2_LIGHTNING_TOKEN is missing; refusing a legacy credential fallback.")
 
     status = None
     deadline = time.time() + 300
@@ -462,7 +422,7 @@ def main() -> int:
         try:
             status = call("status", {}, timeout=30)
         except (TimeoutError, URLError, OSError) as exc:
-            # During a Studio restart ModelScope may briefly return HTTP 404/503.
+            # During a Studio restart the API gateway may briefly return HTTP 404/503.
             # Treat that as "deploying" and retry within the same 300s deadline.
             status = {"phase": "deploying", "error": type(exc).__name__}
             time.sleep(5)
@@ -474,15 +434,15 @@ def main() -> int:
                 status = {}
         context = int(status.get("context_tokens") or 0) if isinstance(status, dict) else 0
         if (isinstance(status, dict) and status.get("phase") == "ready"
-                and status.get("model") == EXPECTED_MODEL and context >= 4096):
+                and (not EXPECTED_MODEL or status.get("model") == EXPECTED_MODEL) and context >= 4096):
             break
         # The runtime-code publish and Studio restart are triggered by the same push.
         # Wait for the new worker instead of failing against the old ready worker.
         time.sleep(5)
     if not isinstance(status, dict) or status.get("phase") != "ready":
         raise RuntimeError(f"Sham v2 Studio is not ready: {json.dumps(status, ensure_ascii=False)[:500]}")
-    if status.get("model") != EXPECTED_MODEL:
-        raise RuntimeError(f"Wrong model in v2 Studio: {status.get('model')!r}")
+    if EXPECTED_MODEL and status.get("model") != EXPECTED_MODEL:
+        raise RuntimeError(f"Wrong model in Sham Pro Studio: {status.get('model')!r}")
     context = int(status.get("context_tokens") or 0)
     if context < 4096:
         raise RuntimeError(f"v2 context did not reach 4096 tokens before the 300s deadline (reported {context}); check the Studio deploy logs")

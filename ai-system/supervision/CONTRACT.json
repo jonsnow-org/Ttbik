@@ -205,6 +205,11 @@
     "Jonjithup/sham2-tldm-head": {
       "role": "نسخة رأس T-LDM على المنصة الدولية: مرآة من novaai2026/sham2-tldm-head — الكاتب الوحيد هو سير عمل المرآة",
       "writer": "sham_v2_mirror_ai"
+    },
+    "sham-v2-motion-tokenizer-checkpoint": {
+      "role": "مرمّز الحركة لشام برو (يُقرأ فقط من سير الجرد؛ كاتبه دفتر الحركة على المنصات الصينية سابقًا)",
+      "writer": "sham_v2_media_train",
+      "serialised": false
     }
   },
   "dynamic_dataset_patterns": [
@@ -822,8 +827,12 @@
       "title": "تجربة التفكيك: جسم نموذج مجاني يُفكَّك ويُعاد بناؤه على مرمّز شام ويُقاس مقابل شام 1 على النص المحجوز نفسه (تقرأ فقط؛ استثناء بأمر المالك 2026-12-01: apply_live=1 ينشر النسخة التالية من sham-merged-checkpoint بعد نجاح المقارنة المزدوجة، وهي الكتابة الوحيدة خارج gh_merge_eval ولا تعمل بلا هذا المدخل)",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
-      "reads": ["sham-merged-checkpoint"],
-      "writes": ["sham1-donor-candidate"]
+      "reads": [
+        "sham-merged-checkpoint"
+      ],
+      "writes": [
+        "sham1-donor-candidate"
+      ]
     },
     "sham_self_update_auto": {
       "file": ".github/workflows/sham-self-update-auto.yml",
@@ -838,7 +847,9 @@
       "title": "مجموعات الحماية لبوابة التحديث الذاتي (أمر المالك 2026-12-01): نوافذ كود ورياضيات وعربية ويب بمرمّز شام تُبنى مرة واحدة (تقرأ فقط)",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
-      "reads": ["sham-merged-checkpoint"],
+      "reads": [
+        "sham-merged-checkpoint"
+      ],
       "writes": []
     },
     "sham_frozen_heldout": {
@@ -846,7 +857,9 @@
       "title": "المقياس المحجوز المجمّد لقرارات الزرع (قراءة فقط): بناء ملف ثابت من 2048 نافذة مرة واحدة، وقياس شام 1 عليه والانحراف المزدوج لتغييرات صغيرة",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
-      "reads": ["sham-merged-checkpoint"],
+      "reads": [
+        "sham-merged-checkpoint"
+      ],
       "writes": []
     },
     "chat_probe_read": {
@@ -1272,6 +1285,70 @@
         "Jonjithup/sham-v2",
         "Jonjithup/sham2-tldm-head"
       ],
+      "writes": []
+    },
+    "sham_pro_evolve_log_audit": {
+      "file": ".github/workflows/sham-pro-evolve-log-audit.yml",
+      "title": "حالة وسجل دفتر تطوير شام برو على كاكل (قراءة فقط)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_pro_kaggle_checkpoint_audit": {
+      "file": ".github/workflows/sham-pro-kaggle-checkpoint-audit.yml",
+      "title": "جرد نقاط حفظ شام برو على كاكل (قراءة فقط، لا تنزيل أوزان)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_pro_motion_rows_hf": {
+      "file": ".github/workflows/sham-pro-motion-rows-hf.yml",
+      "title": "صفوف حركة شام برو على مشغّل جيتهوب: الأوزان من المرآة الخاصة على Hugging Face، والنتيجة (بعد بوابة القياس) تعود إليها",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_qat_lab": {
+      "file": ".github/workflows/sham-qat-lab.yml",
+      "title": "مختبر QAT على مشغّل جيتهوب: هل التدريب مع التقريب أفضل من الضغط بعد التدريب؟ (نموذج عام صغير، بلا أسرار، لا يمسّ شام)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_pro_head_publish": {
+      "file": ".github/workflows/sham-pro-head-publish.yml",
+      "title": "نشر رأس شام برو الكامل (T-LDM) مشفّرًا في الإصدار حتى يفتحه مضيف Oracle",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_latent_train": {
+      "file": ".github/workflows/sham-latent-train.yml",
+      "title": "تدريب مكوّن T-LDM الكامن داخل شام 1 (المرحلة A، شام مجمّد) وتقريره عبر بوابة الدمج؛ لا يكتب نقطة حفظ",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "sham_probe": {
+      "file": ".github/workflows/sham-probe.yml",
+      "title": "فحص حي للقراءة فقط: يسأل شام 1 عبر سلسلة ردّه ويطبع كل خطوة؛ لا يكتب شيئًا",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "qalam_train": {
+      "file": ".github/workflows/qalam-train.yml",
+      "title": "تدريب قلم (النموذج المبني من الصفر) على شرائح قابلة للاستئناف على مشغّل GitHub المجاني؛ لا ينشر شيئًا",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
       "writes": []
     }
   },

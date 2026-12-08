@@ -23,7 +23,7 @@ function studioNet(opts: { clip?: "running" | "done"; route?: string; media?: ob
   (global as any).fetch = jest.fn(async (url: string, init?: any) => {
     { const ph = studio(url, init); if (ph) return ph; }
     if (url.endsWith("/api/coder/continue")) { if (opts.onContinue) opts.onContinue(String(JSON.parse(init.body).chain)); return new Response("{}", { status: 202 }); }
-    if (url.startsWith("https://media.test")) {
+    if (url.startsWith("https://media.test.lightning.ai")) {
       if (url.includes("/call/v2/")) return new Response(JSON.stringify({ event_id: "e" }), { status: 200 });     // submit
       if (url.includes("/call/video_start/")) return new Response(sse({ type: "job", job: "j1" }), { status: 200 });
       if (url.includes("/call/job/")) {                                                                           // a clip poll
@@ -41,8 +41,13 @@ function studioNet(opts: { clip?: "running" | "done"; route?: string; media?: ob
 
 beforeEach(async () => {
   await resetPg();
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
-  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
+  process.env.NOVA_MEDIA_STUDIO_URL = "https://media.test.lightning.ai";
+  process.env.NOVA_MEDIA_LIGHTNING_TOKEN = "media-token";   // audio and video need Nova's own endpoint AND its matching credential
+  // The selected model's own photorealistic image Studio (src/lib/photoWeightMedia.ts): without its endpoint and token the
+  // picture path is correctly reported as not provisioned.
+  process.env.NOVA_IMAGE_STUDIO_URL = "https://image.test.lightning.ai";
+  process.env.NOVA_IMAGE_LIGHTNING_TOKEN = "image-token";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(OWNER);

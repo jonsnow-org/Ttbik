@@ -8,13 +8,23 @@ const script = (answers: Array<ReturnType<typeof say> | { type: "image"; b64: st
 const runV1 = (opts: Parameters<typeof shamAgentRun>[0]) => shamVariant.run("v1", () => shamAgentRun(opts));
 
 describe("Sham's own agent loop", () => {
-  it("keeps v1 and v2 on their separate ModelScope Studio routes", () => {
+  it("keeps v1 and v2 on their separate Studio routes, with no implicit ModelScope default", () => {
+    // ModelScope stopped serving the owner's Studios, so neither Sham has a built-in address any more: each one is only
+    // reachable through its own explicit endpoint + token, and the two never share a route.
+    expect(DEFAULT_URL).toBe("");
+    expect(DEFAULT_V2_URL).toBe("");
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham-v1.lightning.ai";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "v1-tok";
+    process.env.SHAM_V2_URL = "https://sham-v2-server.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-tok";
     const v1 = shamVariant.run("v1", () => shamBases());
     const v2 = shamVariant.run("v2", () => shamBases());
-    expect(DEFAULT_URL).toContain("sham-v1");
-    expect(DEFAULT_V2_URL).toContain("sham-v2");
     expect(v1.every((url) => /sham-v1/i.test(url) && !/sham-v2|nova-inference-server|coder-inference/i.test(url))).toBe(true);
     expect(v2.every((url) => !/sham-v1|coder-inference|nova-inference-server/i.test(url))).toBe(true);
+    delete process.env.SHAM_V1_LIGHTNING_URLS;
+    delete process.env.SHAM_V1_LIGHTNING_TOKEN;
+    delete process.env.SHAM_V2_URL;
+    delete process.env.SHAM_V2_LIGHTNING_TOKEN;
   });
 
   it.each([

@@ -53,7 +53,7 @@ const run = (id: string) => ({ id, chain: "c", sent: 0, step: 0, lease: Date.now
 const st0 = (content: string, r: any) => ({ mode: "coder" as const, think: false, messages: [{ role: "user" as const, content }], notes: "", inbox: [], run: r });
 
 beforeEach(() => {
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.OPEN_CODER_STUDIO_URLS = "https://coder2.test,https://coder3.test,https://coder4.test,https://coder5.test";
   process.env.MODELSCOPE_API_TOKEN = "ms";
   process.env.CODER_POLL_MS = "5";
@@ -656,8 +656,8 @@ describe("helper presets (the helpers an agent starts)", () => {
 
 describe("several Studios: a conversation goes back to the Studio that holds its prompt cache", () => {
   it("every step of one conversation lands on the same free Studio; a different conversation started at once takes another", async () => {
-    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test";
-    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test,https://s2.test,https://s3.test";
+    process.env.OPEN_CODER_STUDIO_URL = "https://s1.test.lightning.ai";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://s1.test.lightning.ai,https://s2.test,https://s3.test";
     const hits: string[] = [];
     (global as any).fetch = jest.fn(async (url: string) => {
       const host = new URL(url).origin;
@@ -692,7 +692,7 @@ describe("parallel report writing over several Studios", () => {
   });
 
   it("a GitHub research request with two Studios: the sections are written on different Studios at the same time, and no single-writer report step runs", async () => {
-    process.env.OPEN_CODER_STUDIO_URLS = "https://coder.test,https://coder2.test";
+    process.env.OPEN_CODER_STUDIO_URLS = "https://coder.test.lightning.ai,https://coder2.test";
     const calls = studio(
       [
         { type: "done", job: "j0", text: "1. telegram bot llm gateway\n2. telegram bot message queue retry\n3. aiogram long message split\n4. telegram bot webhook timeout handling", tool_calls: [] },

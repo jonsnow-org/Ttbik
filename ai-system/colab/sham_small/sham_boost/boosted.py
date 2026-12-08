@@ -28,6 +28,7 @@ from model import ShamSmall, ShamSmallConfig, apply_rope  # noqa: E402
 from sham_boost.modules import (  # noqa: E402
     GatedQKNorm, GatedEmbedAdapter, GatedCrossAttnMemory, GatedMediaBridge, MemoryBank, z_loss,
 )
+from sham_boost.latent import GatedLatentThinker  # noqa: E402
 
 PROTECTED_NAMES = {"final_merged.pt"}
 
@@ -44,6 +45,10 @@ class BoostConfig:
     media_layers: list = field(default_factory=list)        # e.g. [3, 10]
     media_d_enc: int = 256
     xattn_heads: int = 4
+    latent_layers: list = field(default_factory=list)       # T-LDM parts (compressor + latent thinker) after these blocks, e.g. [9, 16]
+    latent_n: int = 8
+    latent_chunk: int = 64
+    latent_steps: int = 2
 
     def to_dict(self):
         return asdict(self)
@@ -60,6 +65,8 @@ class BoostedSham(nn.Module):
                       if bcfg.embed_adapter_ids else None)
         self.memory = nn.ModuleDict({str(i): GatedCrossAttnMemory(cfg.d_model, bcfg.xattn_heads, bcfg.memory_top_k,
                                                                   bcfg.memory_probe) for i in bcfg.memory_layers})
+        self.latent = nn.ModuleDict({str(i): GatedLatentThinker(cfg.d_model, bcfg.latent_n, bcfg.latent_chunk, bcfg.latent_steps, bcfg.xattn_heads)
+                                     for i in bcfg.latent_layers})
         self.media = (GatedMediaBridge(cfg.d_model, bcfg.media_d_enc, bcfg.xattn_heads, n_reads=len(bcfg.media_layers))
                       if bcfg.media_layers else None)
         self._media_at = {int(l): j for j, l in enumerate(bcfg.media_layers)}
@@ -110,6 +117,8 @@ class BoostedSham(nn.Module):
                 x = x + layer.mlp(layer.post_attention_norm(x))
             if str(i) in self.memory:
                 x = self.memory[str(i)](x)
+            if str(i) in self.latent:
+                x = self.latent[str(i)](x)
             if self.media is not None and i in self._media_at and media_slots is not None:
                 x = self.media.reads[self._media_at[i]](x, media_slots)
             if upto is not None and i == upto:

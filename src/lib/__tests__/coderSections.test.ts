@@ -63,8 +63,12 @@ function studio(replies: Step[], github: Record<string, (body: any, method: stri
 
 beforeEach(() => {
   process.env.CODER_OUTAGE_STEP_MS = "5";
-  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test";
+  process.env.OPEN_CODER_STUDIO_URL = "https://coder.test.lightning.ai";
   process.env.MODELSCOPE_API_TOKEN = "ms";
+  process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+  process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+  process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
   process.env.CODER_POLL_MS = "5";
   process.env.CODER_GITHUB_TOKEN = "gh";
   process.env.SUPER_ADMIN_TELEGRAM_ID = String(CHAT);

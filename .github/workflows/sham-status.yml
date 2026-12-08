@@ -6,8 +6,7 @@ name: Sham Status (supervision snapshot)
 # أسماء دفاتر Kaggle تبقى مستعارة (قرار المالكة)؛ لا أسرار ولا روابط حساب في المخرجات.
 
 on:
-  schedule:
-    - cron: "23 */3 * * *"
+  # schedule removed 2026-12-06 (repository cron audit: stale, superseded or tied to closed hosting); run it by hand with workflow_dispatch
   workflow_dispatch: {}
 
 concurrency:

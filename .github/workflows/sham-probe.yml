@@ -1,0 +1,26 @@
+name: Sham 1 live probe (read-only)
+
+# Asks the real Sham 1 endpoint a few questions through its own reply chain and prints every step. Writes nothing. Owner 2026-12-07: «test the models and fix the errors».
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - run: npm ci --no-audit --no-fund --ignore-scripts && (cd athar && npm ci --no-audit --no-fund)
+      - run: npx prisma generate
+      - name: Probe
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          cd athar
+          npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/shamProbe.live.ts' 2>&1 | grep -E "PROBE_|Tests:|●|rror" | cut -c1-700

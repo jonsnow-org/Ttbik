@@ -39,6 +39,18 @@ function sseFetch(data: string) {
   } as any;
 }
 
+// Sham Pro serves from Lightning only now (ModelScope is blocked): point the fake Studio at a Lightning host for every test here.
+const V2 = "https://8080-sham-v2-server.lightning.ai";
+beforeEach(() => {
+  process.env.SHAM_V2_URL = V2;
+  process.env.SHAM_V2_LIGHTNING_TOKEN = "t";
+});
+afterEach(() => {
+  delete process.env.SHAM_V2_URL;
+  delete process.env.SHAM_V2_LIGHTNING_TOKEN;
+  delete process.env.MODELSCOPE_API_TOKEN;
+});
+
 describe("Sham 2 T-LDM owner path", () => {
   it("is automatic (on) for T-LDM models, never for Sham 1, and an explicit off stays per model", () => {
     const st: any = {};

@@ -114,6 +114,10 @@ describe("streaming is v2-only: v1 chat still answers when onDelta is given", ()
   it("v1 never asks the v2-only stream endpoint; v2 does", async () => {
     process.env.MODELSCOPE_API_TOKEN = "t";
     process.env.SHAM_V2_OVERFLOW_URL = "off";
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham-v1.lightning.ai";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "v1-tok";
+    process.env.SHAM_V2_URL = "https://sham-v2-server.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-tok";
     const real = global.fetch;
     const encoder = new TextEncoder();
     const calls: string[] = [];

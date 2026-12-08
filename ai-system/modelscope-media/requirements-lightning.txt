@@ -1,0 +1,8 @@
+gradio==6.17.3
+diffusers>=0.33.0
+transformers
+accelerate
+safetensors
+pillow
+piper-tts
+imageio-ffmpeg

@@ -1,10 +1,12 @@
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { AsyncLocalStorage } from "node:async_hooks";
-// The open coding model (Qwen3.6-35B-A3B GGUF on llama.cpp) on its OWN ModelScope Studio (ai-system/modelscope-coder/app.py) — a separate
+import { novaEnginePaused } from "@/lib/novaEnginePause";
+// The open coding model (Qwen3.6-35B-A3B GGUF on llama.cpp) on its OWN Lightning Studio (ai-system/modelscope-coder/app.py) — a separate
 // service from Sham's Studio (src/lib/shamStudio.ts). Same Gradio call protocol:
 //   POST {base}/gradio_api/call/v2/<prefix>chat -> {event_id};  GET {base}/gradio_api/call/<prefix>chat/<event_id> -> `data: ["<json>"]`
 // Long answers: `chat` waits up to wait_s on the Studio, then answers {type:"pending", job}; the bot polls `job_result` with an offset
 // (only the new text comes back) across short serverless invocations (src/lib/coderSections.ts), so no answer-length cap is needed.
-// Env: OPEN_CODER_STUDIO_URL (required — off without it), OPEN_CODER_STUDIO_TOKEN or MODELSCOPE_API_TOKEN (private Studio),
+// Env: NOVA_STUDIO_URLS / AI_NOVA_LIGHTNING_URLS and NOVA_LIGHTNING_TOKEN / AI_NOVA_LIGHTNING_TOKEN (private Lightning services),
 //      OPEN_CODER_API_PREFIX ("coder_" only for the combined single-Studio variant). Tokens are never logged.
 
 import { noteNovaTldm } from "@/lib/novaTldmSeen";
@@ -58,11 +60,14 @@ export const currentEngineModel = (): EngineModel => (engineModel.getStore() as 
 // It has its own Studio pool and a default address; AI_NOVA2_URLS / NOVA2_STUDIO_URLS replace it (more Studios later). The Studio is private, so the only key it needs
 // is the international account's token (AI_NOVA2_TOKEN: a stored secret of the Athar bot, or the env NOVA2_STUDIO_TOKEN). Nova 2 keeps its own thread and memory under
 // its private model chat key; it does not continue or overwrite Nova 1's thread. The Nova 2 Studios come last in the job-index space, so no job of Nova ever changes its number.
-export const NOVA2_DEFAULT = "https://studio-jonjithup-coder-inference-server-16.api-inference.modelscope.ai";
+export const NOVA2_DEFAULT = "";
 export function nova2Urls(): string[] {
-  const raw = (process.env.NOVA2_STUDIO_URLS || secretCached("AI_NOVA2_URLS") || (process.env.NODE_ENV === "test" ? "" : NOVA2_DEFAULT)).trim();
+  const raw = (process.env.NOVA2_STUDIO_URLS || secretCached("AI_NOVA2_URLS") || "").trim();
   if (/^(off|none|0)$/i.test(raw)) return [];
-  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => /^https:\/\//.test(x) && !/nova-inference-server|sham/i.test(x));
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
+    try { return /^https:\/\//.test(x) && modelHostAllowed(x) && !/nova-inference-server|sham/i.test(x); }
+    catch { return false; }
+  });
 }
 // ── Nova's OWN T-LDM reader Studio (owner decision 2026-11-25, T-5 option 2; runs on the international site, training stays on cn) ─────────────────────────────────
 // The reader + head sat beside the chat server on one 16 GB box and thrashed it (#1225), so they moved to a Studio of their own (ai-system/modelscope-coder/
@@ -73,49 +78,104 @@ export function nova2Urls(): string[] {
 export const NOVA_TLDM_READER_DEFAULT = "";
 export function novaTldmReaderUrl(): string {
   const raw = (process.env.NOVA_TLDM_READER_URL ?? "").trim().replace(/\/+$/, "");
-  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || /nova-inference-server|sham/i.test(raw)) return "";
+  if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//.test(raw) || !modelHostAllowed(raw) || /nova-inference-server|sham/i.test(raw)) return "";
   return raw;
 }
-export const nova2TokenSet = (): boolean => Boolean((process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim());
-/** The token a Studio wants: the international Studios (modelscope.ai) take the international account's token, every other Studio the usual one. */
+export const nova2TokenSet = (): boolean => Boolean(
+  (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") ||
+   process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim()
+);
+const isLightningStudio = (base: string): boolean => modelHostAllowed(base);
+/** Provider-specific credentials never cross hosts: ModelScope AI gets its own token, Lightning gets its own token, and the legacy CN pool gets the coder token. */
 export function tokenFor(base: string): string {
-  if (/\.modelscope\.ai(\/|$)/i.test(base)) return (process.env.NOVA2_STUDIO_TOKEN || secretCached("AI_NOVA2_TOKEN") || "").trim();   // never the cn (Nova) token on an international Studio
-  return coderToken();
+  if (isLightningStudio(base)) {
+    // Existing Nova 2 Lightning pools keep their historical credential.
+    // Only the explicitly configured dedicated Nova CPU pool uses Nova's token.
+    const isDedicatedNova = dedicatedNovaUrls().includes(base.replace(/\/+$/, ""));
+    return isDedicatedNova
+      ? (process.env.NOVA_LIGHTNING_TOKEN || secretCached("AI_NOVA_LIGHTNING_TOKEN") || "").trim()
+      : (process.env.NOVA2_LIGHTNING_TOKEN || secretCached("AI_NOVA2_LIGHTNING_TOKEN") || "").trim();
+  }
+  return "";
 }
-/** Same as tokenFor, but WAITS for the stored secret: the first call in a cold server instance used to see "" and sent the cn token to an international Studio (HTTP 401, read 2026-11-17). */
+/** Same as tokenFor, but resolves the dedicated Nova host and token on a cold serverless instance. */
 export async function tokenForAsync(base: string): Promise<string> {
-  if (/\.modelscope\.ai(\/|$)/i.test(base)) return ((process.env.NOVA2_STUDIO_TOKEN || (await getSecret("AI_NOVA2_TOKEN")) || "") as string).trim();
-  return coderToken();
+  if (process.env.NODE_ENV === "test") return tokenFor(base);
+  if (isLightningStudio(base)) {
+    const isDedicatedNova = (await dedicatedNovaUrlsAsync()).includes(base.replace(/\/+$/, ""));
+    return isDedicatedNova
+      ? ((process.env.NOVA_LIGHTNING_TOKEN || (await getSecret("AI_NOVA_LIGHTNING_TOKEN")) || "") as string).trim()
+      : ((process.env.NOVA2_LIGHTNING_TOKEN || (await getSecret("AI_NOVA2_LIGHTNING_TOKEN")) || "") as string).trim();
+  }
+  return "";
 }
 /** A cold server must wait for the encrypted international account token before deciding Nova 2 cannot be warmed. */
 export async function nova2WarmStartReady(): Promise<boolean> {
   const base = nova2Urls()[0];
   return Boolean(base && (await tokenForAsync(base)));
 }
+function parseDedicatedNovaUrls(rawValue: string): string[] {
+  const raw = (rawValue || "").trim();
+  if (!raw || /^(off|none|0)$/i.test(raw)) return [];
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
+    try { return /^https:\/\//.test(x) && modelHostAllowed(x) && !/nova-inference-server|sham/i.test(x); }
+    catch { return false; }
+  });
+}
+function dedicatedNovaUrls(): string[] {
+  return parseDedicatedNovaUrls(process.env.NOVA_STUDIO_URLS || secretCached("AI_NOVA_LIGHTNING_URLS") || "");
+}
+async function dedicatedNovaUrlsAsync(): Promise<string[]> {
+  const cachedOrEnv = process.env.NOVA_STUDIO_URLS || secretCached("AI_NOVA_LIGHTNING_URLS") || "";
+  if (process.env.NODE_ENV === "test") return parseDedicatedNovaUrls(cachedOrEnv);
+  const raw = cachedOrEnv || await getSecret("AI_NOVA_LIGHTNING_URLS");
+  return parseDedicatedNovaUrls(String(raw || ""));
+}
 function novaStudioUrls(): string[] {
   return oldNovaStudioUrls();
 }
-/** Owner 2026-11-22: Nova 1 (the 4B model) is deleted for good. The product named Nova (model id "coder", with all its plumbing: GitHub, connectors, schedules, secrets, media,
- *  its computer hub) runs on Nova 2's Studio pool (Qwen3.6-35B-A3B on the international Studio). The old cn Studios are never used for inference any more. */
-export const novaRunsOnNova2 = (): boolean => nova2Urls().length > 0;
-/** True when this engine model runs on the 35B Studio (Nova 2 itself, or the one Nova since Nova 1 was removed): slow reader, so small tool list, one serial child, long job stall. */
-export const runsOnBigModel = (model: string = currentEngineModel()): boolean => model === "nova2" || (model === "coder" && novaRunsOnNova2());
-function oldNovaStudioUrls(): string[] {
-  if (novaRunsOnNova2()) return nova2Urls();
-  // Only when Nova 2's own pool is empty (tests; Nova 2 switched off with NOVA2_STUDIO_URLS=off): the Studio set in OPEN_CODER_STUDIO_URL(S). In production the pool is never empty, so the old cn Studios are never used.
-  const mine = (x: string) => !/nova-inference-server|sham-v\d-|sham-v\d+-server|\/\/[^/]*sham/i.test(x);
-  const extra = (process.env.OPEN_CODER_STUDIO_URLS || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(mine);
-  const first = coderStudioUrl();
-  return first && mine(first) ? [first, ...extra.filter((x) => x !== first)] : extra.length ? extra : [];
+function legacyNovaTestUrls(): string[] {
+  // Jest's historical network fakes use OPEN_CODER_*; preserve them only in tests.
+  // Production never consults these variables.
+  if (process.env.NODE_ENV !== "test") return [];
+  const raw = [process.env.OPEN_CODER_STUDIO_URL || "", process.env.OPEN_CODER_STUDIO_URLS || ""]
+    .join(",").trim();
+  if (!raw) return [];
+  return raw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) =>
+    x.startsWith("https://") || x.startsWith("http://")
+  );
 }
-/** Agents use only the selected model's Studio pool. Nova 2 may run one serial child on its
- *  dedicated Studio; no child is ever routed to Nova 1's cn Studios. */
+async function novaStudioUrlsAsync(): Promise<string[]> {
+  // Dedicated Lightning route is mandatory in production. Legacy fake URLs exist only in Jest.
+  const dedicated = await dedicatedNovaUrlsAsync();
+  return dedicated.length ? dedicated : legacyNovaTestUrls();
+}
+async function coderStudioUrlsAsync(model: EngineModel = currentEngineModel()): Promise<string[]> {
+  return model === "nova2" ? nova2Urls() : novaStudioUrlsAsync();
+}
+async function allEngineBasesAsync(): Promise<string[]> {
+  const nova2 = nova2Urls();
+  const nova = await novaStudioUrlsAsync();
+  return [...nova2, ...nova.filter((x) => !nova2.includes(x))];
+}
+/** Nova and Nova 2 are independent models with separate Lightning pools. No cross-model fallback. */
+export const novaRunsOnNova2 = (): boolean => false;
+/** The 35B execution limits apply only to Nova 2, never to Nova's separate 9B CPU host. */
+export const runsOnBigModel = (model: string = currentEngineModel()): boolean => model === "nova2";
+function oldNovaStudioUrls(): string[] {
+  // Legacy OPEN_CODER_* values are a Jest-only fixture bridge, never an app/runtime fallback.
+  const dedicated = dedicatedNovaUrls();
+  return dedicated.length ? dedicated : legacyNovaTestUrls();
+}
+/** Agents use only the selected model's own Lightning Studio pool. */
 export const agentsAllowedFor = (model: EngineModel = currentEngineModel()): boolean =>
   model !== "nova2" || nova2Urls().length > 0;
 /** Every engine Studio, Nova's first then Nova 2's: the index space of job ids ("s<i>~<id>"). */
 export function allEngineBases(): string[] {
+  // Only explicitly provisioned Lightning hosts enter the job index; blocked ModelScope addresses are not legacy fallbacks.
+  const nova2 = nova2Urls();
   const nova = oldNovaStudioUrls();
-  return [...nova, ...nova2Urls().filter((x) => !nova.includes(x))];
+  return [...nova2, ...nova.filter((x) => !nova2.includes(x))];
 }
 /** The Studios a new completion of the CURRENT model may use (Nova: primary + replicas; Nova 2: its own). Never the other model's. */
 export function coderStudioUrls(model: EngineModel = currentEngineModel()): string[] {
@@ -129,10 +189,11 @@ export function splitJob(job: string): { idx: number; id: string } {
 }
 // force redeploy 2
 export function coderEnabled(): boolean {
+  if (novaEnginePaused()) return false;                                      // owner 2026-12-07: Nova paused until further notice (src/lib/novaPause.ts)
   return coderStudioUrls().length > 0;
 }
 function coderToken(): string {
-  return (process.env.OPEN_CODER_STUDIO_TOKEN || process.env.MODELSCOPE_API_TOKEN || "").trim();
+  return "";
 }
 function apiName(api: string): string {
   return `${(process.env.OPEN_CODER_API_PREFIX || "").trim()}${api}`;
@@ -231,8 +292,8 @@ export function recentStudioCalls(ms = 600000): { ageS: number; studio: number; 
 }
 let readerAskedAt = 0;
 export async function coderCall(api: string, payload: Record<string, unknown>, timeoutMs: number, affinity?: string, fresh = false, avoidHome = false, tag = "", needVision = false, tier?: Tier, prefer = ""): Promise<CoderOutcome> {
-  const all = allEngineBases();
-  const pool = coderStudioUrls();
+  const all = await allEngineBasesAsync();
+  const pool = await coderStudioUrlsAsync();
   const reader = novaTldmReaderUrl();
   if (reader && (api === "chat" || api === "generate_tldm") && Date.now() - readerAskedAt > 300000 && process.env.NODE_ENV !== "test") { readerAskedAt = Date.now(); void studioStatus(reader, 4000).catch(() => null); }   // keeps "the head is served" fresh (novaTldmSeen: 10 min)
   if (api === "generate_tldm" && reader) {
@@ -435,13 +496,33 @@ async function callOnce(base: string, api: string, payload: Record<string, unkno
     return reply ? { reply } : { reply: null, failure: "unreadable", submitted };
   } catch (e) {
     const n = (e as { name?: string })?.name || "";
-    return { reply: null, failure: n === "TimeoutError" || n === "AbortError" ? "timeout" : "network", submitted };
+    const why = String((e as { cause?: { code?: string } })?.cause?.code || (e as Error)?.message || n).replace(/https?:\/\/\S+/g, "<url>").slice(0, 70) + " @" + (() => { try { return new URL(base).hostname; } catch { return "?"; } })();   // reason only: no address, no token
+    return { reply: null, failure: n === "TimeoutError" || n === "AbortError" ? "timeout" : "network", submitted, detail: why };
   }
 }
 
 /** The messages as the model server reads them: a user message with pictures becomes content parts (text + image_url). Nothing else changes. */
+/** The arguments of a tool call, as a string of valid JSON. llama-server PARSES the arguments of every earlier assistant tool call in the history it is sent and answers HTTP 500
+ *  "Failed to parse tool call arguments as JSON" when one is not valid JSON; then the same step goes out again and again with the same history (live 2026-12-07: Nova code-run and
+ *  repo-read died after 5 identical sends). An object is stringified, a string that parses is kept, a cut-off one is closed if that makes it parse, else it becomes {}. */
+export function validToolArgs(a: unknown): string {
+  if (a && typeof a === "object") return JSON.stringify(a);
+  const s = String(a ?? "").trim();
+  if (!s) return "{}";
+  const ok = (x: string) => { try { const v = JSON.parse(x); return v !== null && typeof v === "object"; } catch { return false; } };
+  if (ok(s)) return s;
+  const noComma = s.replace(/,\s*([}\]])/g, "$1");
+  if (ok(noComma)) return noComma;
+  for (const tail of ['"}', '"}}', "}", '"]}', "]}"]) if (ok(s + tail)) return s + tail;
+  return "{}";
+}
+
 export function wireMessages(messages: CoderMessage[]): unknown[] {
-  return messages.map((m) => {
+  return messages.map((m0) => {
+    const tc = (m0 as { tool_calls?: Array<{ function?: { arguments?: unknown } }> }).tool_calls;
+    const m = (m0.role === "assistant" && Array.isArray(tc) && tc.length
+      ? { ...m0, tool_calls: tc.map((c) => (c?.function ? { ...c, function: { ...c.function, arguments: validToolArgs(c.function.arguments) } } : c)) }
+      : m0) as CoderMessage;
     const imgs = (m as { images?: string[] }).images;
     if (m.role !== "user" || !imgs?.length) return m;
     const { images: _i, ...rest } = m as { images?: string[] } & Record<string, unknown>;
@@ -453,8 +534,9 @@ const visionBases = new Set<string>();
 export const hasImages = (messages: CoderMessage[]): boolean => messages.some((m) => (m as { images?: string[] }).images?.length);
 /** Is any Studio able to read pictures right now? (asks the Studios' status, shared for 1.5 s) */
 export async function anyVisionStudio(capMs = 1500): Promise<boolean> {
-  await Promise.all(coderStudioUrls().map((b) => studioStatus(b, capMs).catch(() => null)));
-  return coderStudioUrls().some((b) => visionBases.has(b));
+  const bases = await coderStudioUrlsAsync();
+  await Promise.all(bases.map((b) => studioStatus(b, capMs).catch(() => null)));
+  return bases.some((b) => visionBases.has(b));
 }
 
 /** Queue one completion. max_tokens 0 = no cap (the model stops by itself or at the Studio's context size). */
@@ -489,7 +571,7 @@ export async function coderChat(
 export async function coderWarmStart(messages: CoderMessage[], tools: CoderTool[], model: EngineModel, timeoutMs = 15000): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const payload = { messages: JSON.stringify(wireMessages(messages)), tools: tools.length ? JSON.stringify(tools) : "" };
-  await Promise.all(coderStudioUrls(model).map(async (b) => {
+  await Promise.all((await coderStudioUrlsAsync(model)).map(async (b) => {
     const o = await callOnce(b, "warm", payload, timeoutMs).catch(() => null);
     out[b.replace(/^https:\/\/studio-/, "").replace(/\.api-inference.*$/, "")] = o?.reply ? String((o.reply as { type?: string }).type || "?") : `no (${o?.failure || "error"})`;
   }));
@@ -504,7 +586,7 @@ export function coderCancel(job: string, timeoutMs = 8000): Promise<CoderOutcome
   return coderCall("cancel", { job_id: job }, timeoutMs);
 }
 export async function coderStatus(timeoutMs = 10000): Promise<Record<string, unknown> | null> {
-  const bases = coderStudioUrls();
+  const bases = await coderStudioUrlsAsync();
   for (const b of bases.slice(0, 2)) {
     const st = await studioStatus(b, timeoutMs);
     if (st) return st;
@@ -513,7 +595,7 @@ export async function coderStatus(timeoutMs = 10000): Promise<Record<string, unk
 }
 /** Every Studio's own status, in STUDIOS order (null = no answer): the owner panel shows each one instead of one ✅ for all. */
 export async function allStudioStatus(timeoutMs = 7000): Promise<(Record<string, unknown> | null)[]> {
-  return Promise.all(coderStudioUrls().map((b) => studioStatus(b, timeoutMs).catch(() => null)));
+  return Promise.all((await coderStudioUrlsAsync()).map((b) => studioStatus(b, timeoutMs).catch(() => null)));
 }
 /** The Studio's `status` answer ({phase, queue, model, ...}). It has no `type` field, so parseCoderSse (completion answers) skips it. */
 export function parseStatusSse(body: string): Record<string, unknown> | null {
@@ -601,7 +683,7 @@ async function studioStatusOnce(base: string, timeoutMs: number): Promise<Record
 export function coderFailureText(o: CoderOutcome): string {
   if (o.failure === "off") return "قسم المبرمج غير مفعّل بعد (لم يُضبط عنوان الخادم).";
   if (o.failure === "timeout") return "⌛ خادم المبرمج لم يرد في الوقت المتاح. أعد المحاولة بعد قليل.";
-  if (o.failure === "auth") return `⛔ خادم المبرمج رفض رمز الوصول (HTTP ${o.status || 401}). تحقق من MODELSCOPE_API_TOKEN على الخادم الذي يشغّل البوت.${o.detail ? ` رد الخادم: ${o.detail}` : ""}`;
+  if (o.failure === "auth") return `⛔ خادم المبرمج رفض رمز الوصول (HTTP ${o.status || 401}). تحقق من مفتاح Lightning المحفوظ لهذا النموذج.${o.detail ? ` رد الخادم: ${o.detail}` : ""}`;
   if (o.failure === "http" || o.failure === "network") return "تعذّر الاتصال بخادم المبرمج الآن (قد يكون قيد التشغيل). أعد المحاولة بعد دقيقة.";
   if (o.failure === "unreadable") return "خادم المبرمج ردّ بصيغة غير متوقعة.";
   if (o.reply?.type === "error") return `خطأ من خادم المبرمج: ${(o.reply.error || "").slice(0, 300)}`;

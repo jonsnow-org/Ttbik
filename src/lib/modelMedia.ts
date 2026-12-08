@@ -4,6 +4,7 @@
  *   Nova (coder):  image = its photoreal Studio (photoWeightMedia "coder"); speech + video = Nova's media Studio (NOVA_MEDIA_URL).
  */
 import { makePhotoMedia, photoWeightConfigured, photoWeightProfile } from "@/lib/photoWeightMedia";
+import { modelHostAllowed } from "@/lib/modelHosts";
 import { novaMakeMedia, novaMediaConfigured, novaMediaUrl, type MediaReply } from "@/lib/novaMedia";
 import { nova2Urls } from "@/lib/openCoderStudio";
 
@@ -12,18 +13,20 @@ export type MediaKind = "image" | "audio" | "video";
 export function nova2MediaUrl(): string {
   const raw = (process.env.NOVA2_MEDIA_STUDIO_URL || "").trim();
   if (!raw || /^(off|none|0)$/i.test(raw) || !/^https:\/\//i.test(raw)) return "";
+  if (!modelHostAllowed(raw)) return "";
   const base = raw.replace(/\/+$/, "");
   const forbidden = [
     novaMediaUrl(),
-    (process.env.COMPUTER_STUDIO_URL || "https://studio-novaai2026-nova-inference-server.api-inference.modelscope.net").trim(),
+    (process.env.NOVA_COMPUTER_STUDIO_URL || process.env.COMPUTER_STUDIO_URL || "").trim(),
     (process.env.NOVA2_COMPUTER_STUDIO_URL || "").trim(),
     (process.env.NOVA_IMAGE_STUDIO_URL || "").trim(),
-    (process.env.SHAM_V2_URL || process.env.SHAM_MODELSCOPE_URL || "").trim(),
+    ...(process.env.SHAM_V1_LIGHTNING_URLS || "").split(",").map((x) => x.trim()),
+    (process.env.SHAM_V2_URL || "").trim(),
     (process.env.SHAM_MEDIA_STUDIO_URL || "").trim(),
     (process.env.SHAM_V2_MEDIA_STUDIO_URL || "").trim(),
     ...nova2Urls(),
   ].map((x) => x.replace(/\/+$/, "")).filter(Boolean);
-  if (forbidden.includes(base) || /nova-inference-server|coder-inference-server|epicrealism-image-test|sham/i.test(base)) return "";
+  if (forbidden.includes(base) || /\.modelscope\.(net|ai)(\/|$)/i.test(base) || /nova-inference-server|coder-inference-server|epicrealism-image-test|sham/i.test(base)) return "";
   return base;
 }
 

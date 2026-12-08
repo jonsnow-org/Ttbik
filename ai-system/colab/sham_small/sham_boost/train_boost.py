@@ -76,10 +76,17 @@ def train_steps(model: BoostedSham, data, steps: int, sched: WSDSchedule, opt, c
     return hist
 
 
-def build_optimizer(model: BoostedSham, lr: float, unfreeze: bool, base_lr_scale: float, wd: float = 0.05):
+def build_optimizer(model: BoostedSham, lr: float, unfreeze: bool, base_lr_scale: float, wd: float = 0.05, gate_lr_mult: float = 1.0):
     for p in model.base.parameters():
         p.requires_grad_(unfreeze)
-    groups = [{"params": model.boost_parameters(), "lr": lr, "lr_scale": 1.0, "weight_decay": 0.0}]
+    # A tanh gate that starts at 0 gets a gradient proportional to the (still unhelpful) add-on output, so at the shared learning rate it stays shut for a short run
+    # (live 2026-12-07: latent gates 0.0016 / 0.0008 after 1500 steps). The gates may learn faster than the add-on weights.
+    gates = [p for n, p in model.named_parameters() if not n.startswith("base.") and n.endswith("gate")]
+    gate_ids = {id(p) for p in gates}
+    rest = [p for p in model.boost_parameters() if id(p) not in gate_ids]
+    groups = [{"params": rest, "lr": lr, "lr_scale": 1.0, "weight_decay": 0.0}]
+    if gates:
+        groups.append({"params": gates, "lr": lr * gate_lr_mult, "lr_scale": gate_lr_mult, "weight_decay": 0.0})
     if unfreeze:
         groups.append({"params": [p for p in model.base.parameters()], "lr": lr * base_lr_scale,
                        "lr_scale": base_lr_scale, "weight_decay": wd})
@@ -103,6 +110,9 @@ def main(argv=None) -> int:
     ap.add_argument("--base-lr-scale", type=float, default=0.1)
     ap.add_argument("--docs", type=int, default=DOCS_PER_SESSION)
     ap.add_argument("--memory-layers", default="")
+    ap.add_argument("--no-qk", action="store_true", help="train WITHOUT the QK-norm add-on (so a gate result is about the other add-ons only)")
+    ap.add_argument("--gate-lr-mult", type=float, default=1.0, help="learning-rate multiplier of the tanh gates (e.g. 20)")
+    ap.add_argument("--latent-layers", default="", help="T-LDM parts (compressor + latent thinker) after these blocks, e.g. 9,16")
     ap.add_argument("--rare-ids", default="", help="file with one token id per line")
     ap.add_argument("--threads", type=int, default=0)
     a = ap.parse_args(argv)
@@ -114,8 +124,9 @@ def main(argv=None) -> int:
     bcfg = None
     if not a.boost_state:
         rare = [int(x) for x in Path(a.rare_ids).read_text().split()] if a.rare_ids else []
-        bcfg = BoostConfig(embed_adapter_ids=rare,
-                           memory_layers=[int(x) for x in a.memory_layers.split(",") if x.strip()])
+        bcfg = BoostConfig(qk_norm=not a.no_qk, embed_adapter_ids=rare,
+                           memory_layers=[int(x) for x in a.memory_layers.split(",") if x.strip()],
+                           latent_layers=[int(x) for x in a.latent_layers.split(",") if x.strip()])
     model = BoostedSham.from_checkpoint(a.ckpt, a.boost_state, bcfg)
     enc = _load_encoder(a.tokenizer).encode
 
@@ -126,7 +137,7 @@ def main(argv=None) -> int:
     if a.hq_dir:
         hq_rows = list(pack_documents((enc(d) for d in _iter_text_files(Path(a.hq_dir))), a.seq))[:5000]
 
-    opt = build_optimizer(model, a.lr, a.unfreeze, a.base_lr_scale)
+    opt = build_optimizer(model, a.lr, a.unfreeze, a.base_lr_scale, gate_lr_mult=a.gate_lr_mult)
     sstate = out / "wsd_state.json"
     if sstate.exists():
         sched = WSDSchedule.from_state(opt, json.loads(sstate.read_text()))

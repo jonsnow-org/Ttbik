@@ -1,4 +1,4 @@
-"""Client for Nova's dedicated ModelScope media Studio.
+"""Client for Nova's dedicated Lightning media Studio.
 
 This module belongs only to Nova. It does not call either Sham Studio.
 The Studio provides SDXS images, Piper speech, and native AnimateDiff-Lightning video diffusion on CPU using Nova's own local open weights.
@@ -15,7 +15,7 @@ import requests
 from app.media_quality import MediaQualityError, check_image, check_mp4, check_wav
 
 logger = logging.getLogger(__name__)
-DEFAULT_URL = "https://studio-novaai2026-nova-media-server.api-inference.modelscope.net"
+DEFAULT_URL = ""
 
 
 def _parse_sse(body: str) -> dict | None:
@@ -48,8 +48,16 @@ def generate_media(
     api = {"image": "image", "audio": "speech", "video": "video"}.get(selected)
     if not api:
         return None
-    base = (os.environ.get("NOVA_MEDIA_STUDIO_URL") or DEFAULT_URL).strip().rstrip("/")
-    token = (os.environ.get("OPEN_CODER_STUDIO_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
+    base = (os.environ.get("NOVA_MEDIA_STUDIO_URL") or "").strip().rstrip("/")
+    token = (os.environ.get("NOVA_MEDIA_LIGHTNING_TOKEN") or os.environ.get("NOVA_LIGHTNING_TOKEN") or os.environ.get("AI_NOVA_MEDIA_LIGHTNING_TOKEN") or "").strip()
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(base)
+        if not base or parsed.scheme != "https" or not (parsed.hostname or "").endswith((".lightning.ai", ".litng.ai")) or not token:
+            logger.warning("Nova media Lightning endpoint/token is not configured; no provider fallback is used")
+            return None
+    except Exception:
+        return None
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"

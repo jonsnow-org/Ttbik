@@ -70,6 +70,30 @@ def check_identity():
     return float((a - b).abs().max())
 
 
+def check_latent():
+    """T-LDM parts as an add-on: (a) gate 0 -> bit-identical, (b) wiring live when opened, (c) CAUSAL: changing future tokens never changes earlier logits."""
+    base = tiny()
+    m = BoostedSham(base, BoostConfig(qk_norm=False, latent_layers=[1, 2], latent_n=4, latent_chunk=16, latent_steps=2, xattn_heads=2)).train(False)
+    ids = torch.randint(0, V, (2, T))
+    with torch.no_grad():
+        a, _ = base(ids)
+        b, _ = m(ids)
+    assert torch.equal(a, b), "latent add-on at gate 0 changed the logits"
+    with torch.no_grad():
+        for n, p in m.named_parameters():
+            if n.endswith("gate"):
+                p.fill_(0.8)
+        c, _ = m(ids)
+        assert (c - a).abs().max() > 1e-4, "latent gate open but logits unchanged"
+        cut = 40
+        ids2 = ids.clone()
+        ids2[:, cut:] = torch.randint(0, V, (2, T - cut))
+        d, _ = m(ids2)
+    leak = float((c[:, :cut] - d[:, :cut]).abs().max())
+    assert leak < 1e-5, f"future tokens leak into earlier positions: {leak}"
+    return leak
+
+
 def check_doc_mask():
     base = tiny()
     m = BoostedSham(base, BoostConfig(qk_norm=True)).train(False)
@@ -185,6 +209,7 @@ def check_fold(m):
 def main() -> int:
     torch.set_num_threads(2)
     print("1. gate=0 identity, max |Δlogit| =", check_identity())
+    print("1b. T-LDM latent add-on: gate-0 identity, wiring live, causal (future-leak max |Δ| =", check_latent(), ")")
     print("2. doc-mask path vs causal, max |Δ| =", check_doc_mask())
     print("3. WSD schedule + resume OK", check_sched())
     check_packing()

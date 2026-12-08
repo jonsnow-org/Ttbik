@@ -2,18 +2,18 @@
 
 | Service | Studio(s) | Env / router | Purpose |
 |---|---|---|---|
-| Nova inference | \`coder-inference-server\`, \`-2\` … \`-5\` | \`OPEN_CODER_STUDIO_URL\`, \`OPEN_CODER_STUDIO_URLS\` | Text/code inference only |
-| Sham old (v1) | \`sham-v1-server\` | \`SHAM_MODELSCOPE_URL\` | Sham v1 inference |
-| Sham v2 | \`sham-v2-server\` (+ replicas) | \`SHAM_V2_URL\` | Sham v2 inference |
-| Sham v2 overflow | \`sham-v2-overflow-server\` | \`SHAM_V2_OVERFLOW_URL\` | Sham v2 text overflow only after checkpoint verification |
-| Sham v2 video | \`sham-v2-video-server\` | \`SHAM_V2_VIDEO_URL\` | Sham v2 dedicated video generation |
-| Nova media | \`nova-media-server\` | \`NOVA_MEDIA_STUDIO_URL\` | Nova image, Arabic speech and real video |
-| Candidate media | each candidate's \`*-media\` Studio | candidate-specific media router | Candidate-owned image/audio/video weights |
-| Nova 35B trial (international account Jonjithup, 16 GB) | `coder-inference-server-16` | token address `studio-jonjithup-<name>.api-inference.modelscope.ai` | **Experiment only**, outside every Nova group: Qwen3.6-35B-A3B IQ3_XXS (reads ~9 tok/s). Not in production. Its `MODEL_OVERRIDES` line lives on branch `claude/nova-16g-studio` (see `docs/FREE_COMPUTE.md` §5). |
-| ModelScope Notebook (modelscope.ai, owner's account) | GPU A10 23 GB / CPU 8c 32 GB | none (sessions of 4 h, started by hand) | **Not a Studio and not 24/7.** Burst compute for Sham training and heavy Nova jobs: `docs/FREE_COMPUTE.md`, `scripts/notebook-node/gpu_node.sh`. |
-| **Nova 2** | `coder-inference-server-16` on the international account (Qwen3.6-35B-A3B IQ3_XXS, 16 GB) | optional dedicated `NOVA2_COMPUTER_STUDIO_URL` and `NOVA2_MEDIA_STUDIO_URL`; no Nova fallback | private thread/memory state, own GitHub key `AI_NOVA2_GITHUB_TOKEN`, and one serial child on its own chat Studio. Computer/media remain unavailable until their separate Studios are provisioned. |
-| **Computer hub** | **\`nova-inference-server\` (private 16 GB RAM)** | **\`COMPUTER_STUDIO_URL\` → \`browserStudioFor()\`** | **Full developer terminal/toolchain, persistent files/jobs, Chromium and X11 desktop only; no LLM or media weights** |
-
+| **Nova** | Owner-approved shared free Lightning CPU Studio `fantastic-bronze-a104f` | `NOVA_STUDIO_URLS` / `AI_NOVA_LIGHTNING_URLS`; token `AI_NOVA_LIGHTNING_TOKEN` | Pinned Qwen3.5-9B GGUF + matching vision projector; authenticated port 7860. Separate identity and token. |
+| **Sham Pro (Sham v2)** | Same owner-approved shared free Lightning CPU Studio `fantastic-bronze-a104f`; separate service on port 7861 | `SHAM_V2_URL` / `AI_SHAM_V2_LIGHTNING_URL`; token `AI_SHAM_V2_LIGHTNING_TOKEN` | Full body, paired image/audio codecs, identity LoRA + T-LDM, native motion codec + trained motion rows; seven gates before serving. Separate identity and token. |
+| Sham 1 (legacy) | Chinese ModelScope Studio `novaai2026/sham-v1-server` | `SHAM_V1_URL` / `SHAM_V1_TOKEN` (also accepts `SHAM_V1_LIGHTNING_URLS` for its own Lightning host) | Serves Sham 1 only, from the Chinese platform while the international one stays blocked. Never a fallback for Sham Pro or Nova, and never routed to the Nova inference Studio. |
+| Legacy Lightning Studio | `nova-small-training` | None | Old training workspace; excluded from serving. The owner explicitly approved reusing `fantastic-bronze-a104f` as the single shared free CPU host, after read-only inventory and safe cleanup. |
+| Legacy Sham v2 overflow | Previous ModelScope `sham-v2-overflow-server` | Deprecated `SHAM_V2_OVERFLOW_URL` | Not used as a primary or silent fallback for the new Sham Pro Lightning service. |
+| Legacy Sham v2 video | Previous ModelScope `sham-v2-video-server` | Deprecated `SHAM_V2_VIDEO_URL` | Not used by the new Sham Pro service; native video is gated by its own matched motion assets. |
+| Nova media | Separate media Studio | `NOVA_MEDIA_STUDIO_URL` | Image, Arabic speech and real video; separate from Nova's chat/code host. |
+| Candidate media | Each candidate's `*-media` Studio | Candidate-specific media router | Candidate-owned image/audio/video weights. |
+| Nova 35B trial (international account Jonjithup, 16 GB) | `coder-inference-server-16` | ModelScope AI trial endpoint | Experiment only, outside the Nova and Sham Pro serving pools. |
+| ModelScope Notebook | GPU A10 23 GB / CPU 8c 32 GB | No serving route | Burst compute only; not a live inference endpoint. |
+| **Nova 2** | `coder-inference-server-16` on the international account | `NOVA2_STUDIO_URLS` and its own token | Independent model, thread, memory and credentials; no fallback to Nova. |
+| **Computer hub** | `nova-inference-server` (private 16 GB RAM) | `COMPUTER_STUDIO_URL` → `browserStudioFor()` | Computer-only execution host; no model or media weights. |
 ## Computer isolation
 
 The private 16 GB \`nova-inference-server\` Studio is reserved exclusively as the computer-only execution host. The 8 GB \`juggernaut-ragnarok-image-test\` is a separate image-model experiment and is not used by the computer. The MiniCPM-o 4.5 candidate remains in \`sham-donor-minicpmo45-test\`; candidate inference and media Studios do not host graphical desktops.
@@ -36,3 +36,18 @@ The deployment verifies private visibility and 16 GB hardware before changing th
 
 ## Difficulty routing (fast / strong model)
 `src/lib/coderTier.ts`: when `OPEN_CODER_FAST_STUDIOS` (comma list of Studio addresses) names Nova Studios that run a fast model, greetings and short plain questions go to those Studios and code, agent, planning, pictures and every tool step go to the others. Unset = no change. A request is never refused because of its tier (if no Studio of the tier is available, all are used). Tests: `coderTier.test.ts`. Only a model family with two kinds of Studio can use it. Since 2026-11-04 Nova has none (replica 4 is back on Qwen3.5-4B).
+
+
+## One-free-Studio deployment mode (owner-approved 2026-12-03)
+
+The Free plan permits one active free CPU Studio while other Studios may remain asleep.
+Nova and Sham Pro therefore share the one approved host `fantastic-bronze-a104f`, but
+remain separate services: Nova on authenticated port 7860 and Sham Pro on authenticated
+port 7861, with distinct bearer tokens, storage directories, processes, weights and app
+routes. `nova-small-training` remains forbidden.
+
+The default free host has 4 CPU cores and 16 GB RAM. The two processes are not assumed to
+fit simultaneously: each launch checks live processes and available RAM first. A second
+service may start only if its live memory gate passes; otherwise the first is left
+untouched and the second is reported as resource-blocked. No process is killed
+automatically. No paid machine or paid storage is allowed.

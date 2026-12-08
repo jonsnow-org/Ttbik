@@ -1,6 +1,6 @@
 """Sham Pro (sham-v2-server) live probe: the SAME path the bot takes for every message, timed.
 
-    MODELSCOPE_TOKEN=... python sham_pro_probe.py            (no secret is printed)
+    SHAM_V2_URL=... SHAM_V2_LIGHTNING_TOKEN=... python sham_pro_probe.py (no secret is printed)
 
 Bot path (src/lib/shamAgent.ts): generate_tldm first (the head decides: command / tool / nothing); when the head ran nothing,
 the body speaks the answer through generate_chat (or generate_chat_stream in the live app). This prints, per prompt:
@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 
 import requests
 
-BASE = (os.environ.get("SHAM_V2_URL") or "https://studio-novaai2026-sham-v2-server.api-inference.modelscope.net").split(",")[0].strip().rstrip("/")
+BASE = (os.environ.get("SHAM_V2_URL") or os.environ.get("AI_SHAM_V2_LIGHTNING_URL") or "").split(",")[0].strip().rstrip("/")
 IDENTITY_Q = {"من أنت؟", "ما اسمك؟", "Who are you?"}
 PROMPTS = [
     "مرحبا",
@@ -33,7 +34,7 @@ NAME = ("شام برو", "sham pro")
 
 
 def _headers() -> dict:
-    tok = (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip()
+    tok = (os.environ.get("SHAM_V2_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V2_LIGHTNING_TOKEN") or "").strip()
     return {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
 
 
@@ -80,9 +81,12 @@ def _j(s: str) -> dict:
 
 
 def main() -> int:
-    if not (os.environ.get("MODELSCOPE_TOKEN") or os.environ.get("MODELSCOPE_API_TOKEN") or "").strip():
-        print("no ModelScope token: nothing probed")
-        return 0
+    if not BASE or not re.fullmatch(r"https://[a-z0-9.-]+\.(?:lightning\.ai|litng\.ai)(?::[0-9]+)?", BASE, re.I):
+        print("SHAM_V2_URL must be the dedicated Lightning Pro Studio URL.", file=sys.stderr)
+        return 2
+    if not (os.environ.get("SHAM_V2_LIGHTNING_TOKEN") or os.environ.get("AI_SHAM_V2_LIGHTNING_TOKEN") or "").strip():
+        print("SHAM_V2_LIGHTNING_TOKEN is missing; refusing a ModelScope or Sham 1 fallback.", file=sys.stderr)
+        return 2
     try:
         st, secs, _ = call("status", {}, timeout=60)
         print(f"status ({secs:.1f}s):", st[:2500])

@@ -38,7 +38,7 @@ describe("T-LDM audience and owner deny-list (per model)", () => {
   it("one model's deny-list never applies to another model", () => {
     _setTldmPolicyForTests("coder", true, ["rm -rf"]);
     expect(tldmOwnerDenyList("coder")).toEqual(["rm -rf"]);
-    expect(tldmOwnerDenyList("nova2")).toEqual(["rm -rf"]);            // the same list under the legacy id
+    expect(tldmOwnerDenyList("nova2")).toEqual([]);                    // Nova 2 has an independent deny-list
     expect(tldmOwnerDenyList("sham_v2")).toEqual([]);                  // Sham Pro never inherits Nova's list
     _setTldmPolicyForTests("coder", false, []);
   });

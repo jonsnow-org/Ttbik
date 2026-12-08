@@ -63,6 +63,10 @@ describe("Sham inside Nova's engine (owner only)", () => {
     delete process.env.MODELSCOPE_API_TOKEN;
     expect(chooseModel(st, DEFAULT_MODELS, "sham", true)).toBe(false);          // no token: cannot be chosen
     process.env.MODELSCOPE_API_TOKEN = "ms";
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.test.lightning.ai";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "sham1-token";
+    process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "sham2-token";
     expect(chooseModel(st, DEFAULT_MODELS, "sham", false)).toBe(false);         // a user: never
     expect(chooseModel(st, DEFAULT_MODELS, "sham", true)).toBe(true);
     expect([st.model, st.mode]).toEqual(["sham", "sham"]);                      // stays in the engine (the legacy 'sham' still goes to the old path)

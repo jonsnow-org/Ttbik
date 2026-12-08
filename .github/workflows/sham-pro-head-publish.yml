@@ -1,0 +1,39 @@
+name: Sham Pro head to the ciphertext release (so the Oracle host gets T-LDM)
+# The runner host fetches the full Sham Pro head (sham2_heads.pt) from the private ModelScope cn repo with MODELSCOPE_TOKEN (the repo API still answers). The Oracle host
+# has no such token and keeps no secret, so this job publishes the same file as AES-GCM ciphertext (release sham-pro-enc, key derived from CRON_SECRET) which the
+# host already opens (host.py release_overrides). Manual; run again after the head is retrained.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Fetch the head
+        env:
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: |
+          python -m pip install -q modelscope cryptography
+          python - <<'PY'
+          import os, pathlib, shutil
+          from modelscope.hub.snapshot_download import snapshot_download
+          d = snapshot_download("novaai2026/sham2-tldm-head", cache_dir="/tmp/head", token=os.environ.get("MODELSCOPE_TOKEN"))
+          out = pathlib.Path("/tmp/out"); out.mkdir(exist_ok=True)
+          for f in pathlib.Path(d).iterdir():
+              if f.name == "sham2_heads.pt":
+                  shutil.copy(f, out / f.name)
+          print(sorted(p.name for p in out.iterdir()))
+          PY
+          test -s /tmp/out/sham2_heads.pt
+          ls -la /tmp/out
+      - name: Publish as ciphertext
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+        run: python hosting/hf-space/publish_pro_release.py /tmp/out/sham2_heads.pt

@@ -106,6 +106,10 @@ process.env.SHAM_V2_OVERFLOW_URL = "off";   // the overflow Studio (shamPool.ts)
 describe("Sham's own path applies the chat's settings to every call", () => {
   it("the new Studio gets the header and a scaled answer budget; the old one gets only the scaled budget (until SHAM_MODES=on)", async () => {
     process.env.MODELSCOPE_API_TOKEN = "t"; delete process.env.SHAM_MODES;
+    process.env.SHAM_V1_LIGHTNING_URLS = "https://sham-v1.lightning.ai";
+    process.env.SHAM_V1_LIGHTNING_TOKEN = "v1-tok";
+    process.env.SHAM_V2_URL = "https://sham-v2-server.lightning.ai";
+    process.env.SHAM_V2_LIGHTNING_TOKEN = "v2-tok";
     const real = global.fetch; const body = (o: object) => `event: complete\ndata: [${JSON.stringify(JSON.stringify(o))}]\n`;
     const sent: any[] = [];
     global.fetch = (async (url: string, init: any) => { if (/call\/v2\//.test(url)) { sent.push(JSON.parse(String(init.body))); return { ok: true, json: async () => ({ event_id: "e" }) } as any; } return { ok: true, text: async () => body({ type: "text", text: "ok" }) } as any; }) as any;
@@ -116,5 +120,15 @@ describe("Sham's own path applies the chat's settings to every call", () => {
     expect(sent[1].prompt).toBe("سؤال");                                              // the old Studio is not shown a line it may not read
     expect(sent[1].max_new_tokens).toBe(48);                                          // 80 x 0.6
     global.fetch = real; delete process.env.MODELSCOPE_API_TOKEN;
+  });
+});
+
+describe("Sham Pro default sampling is colder than Sham 1's (live suite 2026-12-07: 0.6 rambled off the question)", () => {
+  it("v2 balanced is 0.30, v1 balanced stays 0.60, a user temperature wins", async () => {
+    const { shamKnobs } = await import("@/lib/shamModes");
+    expect(shamKnobs({ accuracy: "balanced" }, "v2").temperature).toBe(0.3);
+    expect(shamKnobs({ accuracy: "balanced" }, "v1").temperature).toBe(0.6);
+    expect(shamKnobs({ accuracy: "balanced", temperature: 0.8 }, "v2").temperature).toBe(0.8);
+    expect(shamKnobs(undefined, "v2").temperature).toBe(0.3);
   });
 });

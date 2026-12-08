@@ -2,7 +2,7 @@
 // A verified user+model session owns its own display, home directory and UID;
 // only bounded input actions and JPEG frames cross the authenticated Gradio API.
 import { browserStudioFor, studioCall, studioStream } from "@/lib/browserComputer";
-import { DEFAULT_URL, DEFAULT_V2_URL } from "@/lib/shamStudio";
+import { shamEndpointFor, shamTokenFor, shamEndpointForAsync, shamTokenForAsync } from "@/lib/shamStudio";
 
 export type DesktopArgs = {
   action?: string;
@@ -26,11 +26,20 @@ export type DesktopArgs = {
  *  Sham/Sham Pro use their own embedded model Studio. The Mini App is a viewer/controller, not a shared backend. */
 export function desktopTargetFor(modelId: string | undefined): { base: string; own: boolean } | null {
   if (modelId === "sham" || modelId === "sham_v2") {
-    const url = (modelId === "sham_v2" ? process.env.SHAM_V2_URL || DEFAULT_V2_URL : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",")[0].trim().replace(/\/+$/, "");
+    const url = shamEndpointFor(modelId === "sham_v2" ? "v2" : "v1");
     return url ? { base: url, own: true } : null;
   }
   const hub = browserStudioFor(modelId);
   return hub ? { base: hub, own: false } : null;
+}
+
+export async function desktopTargetForAsync(modelId: string | undefined): Promise<{ base: string; own: boolean } | null> {
+  if (modelId === "sham" || modelId === "sham_v2") {
+    const variant = modelId === "sham_v2" ? "v2" : "v1";
+    const base = await shamEndpointForAsync(variant);
+    return base ? { base, own: true } : null;
+  }
+  return desktopTargetFor(modelId);
 }
 
 const ACTIONS = new Set([
@@ -101,7 +110,7 @@ export async function desktopLive(
   seconds = 20,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<Response> {
-  const target = desktopTargetFor(modelId);
+  const target = await desktopTargetForAsync(modelId);
   if (!target) throw new Error("the graphical desktop is unavailable for this model");
   const base = target.base;
   if (!session || session.length > 240) throw new Error("invalid desktop session");
@@ -113,6 +122,7 @@ export async function desktopLive(
     fetchImpl,
     (duration + 15) * 1000,
     modelId === "sham_v2", // only Sham 2 retries 412 when the Studio explicitly reports a transient warm-up/deploy state
+    modelId === "sham" || modelId === "sham_v2" ? await shamTokenForAsync(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
   );
   return studioStream(base, "live", {
     session,
@@ -147,6 +157,7 @@ export async function desktopDo(
       { ...studioArgs, session },
       fetchImpl,
       45000,
+      modelId === "sham" || modelId === "sham_v2" ? shamTokenFor(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
     );
   } catch (error) {
     return { ok: false, error: String((error as Error)?.message || error).slice(0, 240) };

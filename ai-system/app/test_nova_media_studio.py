@@ -19,11 +19,11 @@ class NovaMediaStudioTests(unittest.TestCase):
         get = Mock()
         get.return_value.raise_for_status = Mock()
         get.return_value.text = "event: complete\ndata: " + json.dumps([json.dumps(response_payload)]) + "\n\n"
-        with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.example", "MODELSCOPE_API_TOKEN": "test-token"}), patch.object(nova_media_studio.requests, "post", post), patch.object(nova_media_studio.requests, "get", get):
+        with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.lightning.ai", "NOVA_MEDIA_LIGHTNING_TOKEN": "test-token"}), patch.object(nova_media_studio.requests, "post", post), patch.object(nova_media_studio.requests, "get", get):
             result = nova_media_studio.generate_media("image", "a robot")
         self.assertEqual(result, raw)
-        self.assertEqual(post.call_args.args[0], "https://nova-media.example/gradio_api/call/v2/image")
-        self.assertEqual(get.call_args.args[0], "https://nova-media.example/gradio_api/call/image/event-1")
+        self.assertEqual(post.call_args.args[0], "https://nova-media.lightning.ai/gradio_api/call/v2/image")
+        self.assertEqual(get.call_args.args[0], "https://nova-media.lightning.ai/gradio_api/call/image/event-1")
         self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer test-token")
         self.assertEqual(json.loads(post.call_args.kwargs["json"]["body"]), {"prompt": "a robot", "size": 512, "seed": 0})
 
@@ -40,7 +40,7 @@ class NovaMediaStudioTests(unittest.TestCase):
             get = Mock()
             get.return_value.raise_for_status = Mock()
             get.return_value.text = "data: " + json.dumps([json.dumps(result_payload)]) + "\n"
-            with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.example"}), patch.object(nova_media_studio.requests, "post", post), patch.object(nova_media_studio.requests, "get", get):
+            with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.lightning.ai", "NOVA_MEDIA_LIGHTNING_TOKEN": "test-token"}), patch.object(nova_media_studio.requests, "post", post), patch.object(nova_media_studio.requests, "get", get):
                 result = nova_media_studio.generate_media(kind, prompt, scenes=["scene 1", "scene 2"], narration="صوت")
             self.assertEqual(result, raw)
             self.assertTrue(post.call_args.args[0].endswith(f"/gradio_api/call/v2/{api}"))
@@ -62,16 +62,16 @@ class NovaMediaStudioTests(unittest.TestCase):
             get = Mock()
             get.return_value.raise_for_status = Mock()
             get.return_value.text = "data: " + json.dumps([json.dumps({"type": "video", "b64": base64.b64encode(media_fixtures.mp4_shell()).decode()})]) + "\n"
-            with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.example"}), patch.object(nova_media_studio.requests, "post", post), patch.object(nova_media_studio.requests, "get", get):
+            with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.lightning.ai", "NOVA_MEDIA_LIGHTNING_TOKEN": "test-token"}), patch.object(nova_media_studio.requests, "post", post), patch.object(nova_media_studio.requests, "get", get):
                 result = nova_media_studio.generate_media("video", "story", seconds=seconds)
             self.assertIsNotNone(result)
             self.assertEqual(json.loads(post.call_args.kwargs["json"]["body"])["seconds"], seconds)
-        with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.example"}), patch.object(nova_media_studio.requests, "post") as post:
+        with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.lightning.ai", "NOVA_MEDIA_LIGHTNING_TOKEN": "test-token"}), patch.object(nova_media_studio.requests, "post") as post:
             self.assertIsNone(nova_media_studio.generate_media("video", "story", seconds=6))
             post.assert_not_called()
 
     def test_errors_are_returned_as_none_without_leaking_tokens(self):
-        with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.example", "MODELSCOPE_API_TOKEN": "secret"}), patch.object(nova_media_studio.requests, "post", side_effect=TimeoutError("timeout")):
+        with patch.dict(os.environ, {"NOVA_MEDIA_STUDIO_URL": "https://nova-media.lightning.ai", "NOVA_MEDIA_LIGHTNING_TOKEN": "secret"}), patch.object(nova_media_studio.requests, "post", side_effect=TimeoutError("timeout")):
             self.assertIsNone(nova_media_studio.generate_media("image", "x"))
         self.assertIsNone(nova_media_studio.generate_media("unknown", "x"))
 

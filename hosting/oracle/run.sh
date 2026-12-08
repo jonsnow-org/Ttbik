@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Owner's Oracle server: host the models WITHOUT root (the Run-command user `ocarun` has no sudo).
+# Everything lives under ~/models. Low priority (nice 19) and a memory cap protect the server's other jobs.
+#   run.sh install   one-time: tools, repository, python env, crontab (every minute + at boot)
+#   run.sh ensure    start any model that is not running; kill one over the memory cap (cron calls this)
+#   run.sh status    one short line per model + memory
+#   run.sh stop      stop every model
+# Secrets: ~/models/.env (chmod 600) with CRON_SECRET, GITHUB_TOKEN (contents:write on this repo), KAGGLE_API_TOKEN.
+# The models run host.py exactly as on the GitHub runners (HOST_ORACLE=1): same app, same tunnel, same endpoint registry.
+set -u
+B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
+MAX_KB="${HOST_MAX_KB:-9500000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
+mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
+export PATH="$B/bin:$B/venv/bin:$PATH"
+
+setup() {
+  [ -x "$B/bin/uv" ] || { curl -fsSL https://astral.sh/uv/install.sh | UV_UNMANAGED_INSTALL="$B/bin" sh >/dev/null 2>&1; }
+  if [ -d "$B/ttbik/.git" ]; then git -C "$B/ttbik" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 && git -C "$B/ttbik" reset -q --hard FETCH_HEAD
+  else git clone -q --depth 1 --branch claude/free-services-marketplace-h6rwk2 "https://github.com/$REPO.git" "$B/ttbik"; fi
+  [ -x "$B/venv/bin/python" ] || "$B/bin/uv" venv --seed --python 3.12 "$B/venv" >/dev/null 2>&1
+}
+
+alive() { local p; p=$(cat "$B/pid/$1" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+
+start_model() {
+  local m="$1"
+  setup || { echo "setup failed"; return 1; }
+  [ -f "$B/.env" ] || { echo "missing $B/.env"; return 1; }
+  ( set -a; . "$B/.env"; set +a
+    export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
+    export SHAM_INT8_BODY=0   # per-block INT8 still passes the 9.5 GB cap on the first requests (17:39 2026-12-07, 10.3 GB); off until memory at inference is measured
+    export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
+    cd "$B/ttbik"
+    setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
+    echo $! >"$B/pid/$m" )
+}
+
+# Self-update (owner order 2026-12-06: nothing by hand): every minute look at the repository; when the code that decides how a model is HOSTED or how it runs changed,
+# take the new copy and restart the models so they run it. Anything else (site, workflows, docs) is ignored.
+WATCH="hosting/gh-runner hosting/oracle hosting/hf-space ai-system/colab/sham_small ai-system/modelscope-sham"
+selfupdate() {
+  [ -d "$B/ttbik/.git" ] || return 0
+  local old new
+  old=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null) || return 0
+  git -C "$B/ttbik" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 2>/dev/null || { echo "$(date -u +%FT%TZ) selfupdate: fetch failed" >>"$B/log/ensure.log"; return 0; }
+  new=$(git -C "$B/ttbik" rev-parse FETCH_HEAD 2>/dev/null) || return 0
+  [ "$old" = "$new" ] && return 0
+  local touched
+  touched=$(git -C "$B/ttbik" diff --name-only "$old" "$new" -- $WATCH 2>/dev/null | head -1)
+  git -C "$B/ttbik" reset -q --hard "$new" 2>/dev/null || return 0
+  [ -z "$touched" ] && return 0
+  echo "$(date -u +%FT%TZ) self-update ${old:0:8} -> ${new:0:8} ($touched): restarting $MODELS" >>"$B/log/ensure.log"
+  for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done
+  sleep 5
+  exec env HOST_MODELS="$MODELS" bash "$B/ttbik/hosting/oracle/run.sh" ensure      # the new run.sh starts the models
+}
+
+# A loop of our own (live 2026-12-07: the host kept running old code for hours: nothing proved that cron ever ran on this server). Started by whoever calls ensure first.
+loop_alive() { local p; p=$(cat "$B/pid/loop" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+start_loop() {
+  loop_alive && return 0
+  setsid nohup bash -c "while :; do HOST_MODELS='$MODELS' bash '$B/ttbik/hosting/oracle/run.sh' ensure; sleep 45; done" >>"$B/log/loop.log" 2>&1 9>&- &
+  echo $! >"$B/pid/loop"
+  echo "$(date -u +%FT%TZ) loop started pid $!" >>"$B/log/ensure.log"
+}
+
+ensure() {
+  exec 9>"$B/ensure.lock"; flock -n 9 || exit 0
+  start_loop
+  selfupdate
+  for m in $MODELS; do
+    if alive "$m"; then
+      p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
+      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
+    fi
+    alive "$m" || { echo "$(date -u +%FT%TZ) start $m" >>"$B/log/ensure.log"; start_model "$m"; }
+  done
+}
+
+case "${1:-status}" in
+  install)
+    setup && echo "env ready"
+    # the setup code is single use (20 minutes), created by the assistant in the database. The site answers with this host's environment file.
+    if [ -n "${HOST_CODE:-}" ] && [ -n "${HOST_SITE:-}" ]; then
+      ( umask 077; curl -fsS -m 30 -X POST -H 'content-type: application/json' -d "{\"code\":\"$HOST_CODE\"}" "$HOST_SITE/api/model-host/bootstrap" -o "$B/.env.tmp" ) 2>/dev/null \
+        && grep -q '^HOST_TOKEN_' "$B/.env.tmp" && mv "$B/.env.tmp" "$B/.env" && echo "setup code accepted ($(grep -c = "$B/.env") values)" \
+        || { rm -f "$B/.env.tmp"; echo "setup code REJECTED (used, expired, or wrong site)"; }
+      grep -q '^GITHUB_TOKEN=' "$B/.env" 2>/dev/null || echo "WARNING: no GITHUB_TOKEN in the bundle: the host cannot publish its address. Store it with /secret AI_HOST_GITHUB_TOKEN in the Athar bot, then issue a new code."
+      grep -q '^KAGGLE_API_TOKEN=' "$B/.env" 2>/dev/null || echo "WARNING: no KAGGLE_API_TOKEN in the bundle (Sham 1 downloads its weights from Kaggle): /secret AI_KAGGLE_API_TOKEN, then a new code."
+    fi
+    me="$B/ttbik/hosting/oracle/run.sh"
+    ( crontab -l 2>/dev/null | grep -v "hosting/oracle/run.sh"
+      echo "* * * * * HOST_MODELS='$MODELS' $me ensure >>$B/log/cron.log 2>&1"
+      echo "@reboot HOST_MODELS='$MODELS' $me ensure >>$B/log/cron.log 2>&1" ) | crontab - && echo "crontab ok" || echo "crontab FAILED"
+    ensure; sleep 2; "$me" status ;;
+  ensure) ensure ;;
+  diag) echo "head: $(git -C "$B/ttbik" rev-parse --short HEAD 2>&1)"; echo "loop: $(loop_alive && echo alive || echo dead)"; echo "crontab:"; crontab -l 2>&1 | grep run.sh | cut -c1-140
+        echo "ensure.log:"; tail -n 8 "$B/log/ensure.log" 2>&1; "$0" status ;;
+  stop) p=$(cat "$B/pid/loop" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$B/pid/loop"
+        for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done; echo stopped ;;
+  status)
+    for m in $MODELS; do alive "$m" && echo "$m: running pid $(cat "$B/pid/$m")" || echo "$m: not running"; tail -n 3 "$B/log/$m.log" 2>/dev/null | cut -c1-200; done
+    free -m | sed -n 2p ;;
+esac

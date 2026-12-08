@@ -1,13 +1,14 @@
 // ModelScope computer-only runtime (ai-system/modelscope-media/computer_box.py): shell, persistent files and jobs.
 // Nova 1 uses the shared hub; Nova 2 requires its own configured computer endpoint.
 // Every endpoint keys workspaces by verified user+model identity and keeps each session in its own UID/home.
-import { browserStudioFor, studioCall } from "@/lib/browserComputer";
-import { DEFAULT_URL, DEFAULT_V2_URL } from "@/lib/shamStudio";
+import { browserStudioFor, sharedHubStudio, studioCall } from "@/lib/browserComputer";
+import { shamEndpointForAsync, shamTokenForAsync } from "@/lib/shamStudio";
 
 /** Where terminal/files/jobs live. Sham/Sham Pro use embedded serving tools; Nova 1 uses the shared hub;
  *  Nova 2 resolves only to its own NOVA2_COMPUTER_STUDIO_URL endpoint. */
 export function boxStudioFor(modelId: string | undefined): string | null {
-  if (modelId === "sham" || modelId === "sham_v2") return null;
+  if (modelId === "sham_v2") return sharedHubStudio();     // owner 2026-12-07: the hub is Sham Pro's additional terminal (its own session key); the computer inside its host stays
+  if (modelId === "sham") return null;
   return browserStudioFor(modelId);
 }
 
@@ -221,9 +222,12 @@ export async function boxRaw(modelId: string | undefined, session: string, args:
     const map: Record<string, string> = { list: "list", ls: "list", read: "read", job_list: "job_list", job_log: "job_log", activity: "activity", env: "env" };
     const action = map[String((args as { action?: string })?.action || "")];
     if (!action) return { ok: false, error: "the Shams' computer screen is read-only: the model itself runs its commands (you can see its files, jobs and what it just did)" };
-    const own = (modelId === "sham_v2" ? process.env.SHAM_V2_URL || DEFAULT_V2_URL : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",")[0].trim().replace(/\/+$/, "");
+    const variant = modelId === "sham_v2" ? "v2" : "v1";
+    const own = await shamEndpointForAsync(variant);
+    if (!own) return { ok: false, error: "this Sham variant has no dedicated Lightning endpoint" };
     try {
-      return await studioCall(own, "computer_view", { action, path: (args as { path?: string }).path || "", id: (args as { id?: string }).id || "", session }, fetchImpl, 60_000);
+      const token = await shamTokenForAsync(variant, own);
+      return await studioCall(own, "computer_view", { action, path: (args as { path?: string }).path || "", id: (args as { id?: string }).id || "", session }, fetchImpl, 60_000, token);
     } catch (error) {
       return { ok: false, error: String((error as Error)?.message || error).slice(0, 240) };
     }
@@ -245,9 +249,12 @@ export type BoxChanges = { ok: true; repo: string; base: string; files: { path: 
 export async function boxCollect(modelId: string | undefined, session: string, args: { repo: string; dir?: string }, fetchImpl: typeof fetch = globalThis.fetch): Promise<BoxChanges> {
   if (modelId === "sham" || modelId === "sham_v2") {
     // The Shams' computer is inside the model (no computer Studio). Publishing needs only the READ-ONLY list of changed files from the model's own serving app (computer_changes).
-    const own = (modelId === "sham_v2" ? process.env.SHAM_V2_URL || DEFAULT_V2_URL : process.env.SHAM_MODELSCOPE_URL || DEFAULT_URL).split(",")[0].trim().replace(/\/+$/, "");
+    const variant = modelId === "sham_v2" ? "v2" : "v1";
+    const own = await shamEndpointForAsync(variant);
+    if (!own) return { ok: false, error: "this Sham variant has no dedicated Lightning endpoint" };
     try {
-      const r = await studioCall(own, "computer_changes", { repo: String(args.repo).slice(0, 200), dir: String(args.dir || "").slice(0, 300), session }, fetchImpl, 110_000);
+      const token = await shamTokenForAsync(variant, own);
+      const r = await studioCall(own, "computer_changes", { repo: String(args.repo).slice(0, 200), dir: String(args.dir || "").slice(0, 300), session }, fetchImpl, 110_000, token);
       if (!r || r.ok === false) return { ok: false, error: String(r?.error || "the computer did not answer").slice(0, 300) };
       return { ok: true, repo: String(r.repo), base: String(r.base || ""), files: Array.isArray(r.files) ? r.files : [], deleted: Array.isArray(r.deleted) ? r.deleted.map(String) : [], skipped: Array.isArray(r.skipped) ? r.skipped : [] };
     } catch (error) {

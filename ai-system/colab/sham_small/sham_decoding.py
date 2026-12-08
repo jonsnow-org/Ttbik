@@ -49,7 +49,7 @@ from __future__ import annotations
 import torch
 
 import generate as _generate
-from model import AUDIO_VOCAB_BASE, AUDIO_VOCAB_SIZE, IMAGE_VOCAB_BASE, IMAGE_VOCAB_SIZE, SpecialTokens, TEXT_VOCAB_SIZE
+from model import last_only_kwargs, AUDIO_VOCAB_BASE, AUDIO_VOCAB_SIZE, IMAGE_VOCAB_BASE, IMAGE_VOCAB_SIZE, SpecialTokens, TEXT_VOCAB_SIZE
 
 # Two of the reserved control ids model.py leaves free (the ones after the
 # named tokens; motion_tokenizer.py's MOTION_START/END take _base+15/+16):
@@ -148,7 +148,7 @@ def guarded_generate_tokens(
     new_tokens: list[list[int]] = [[] for _ in range(batch)]
     next_input = prompt_ids
     for step in range(max_new_tokens):
-        logits, _, past = model(next_input, past_key_values=past, use_cache=True)
+        logits, _, past = model(next_input, past_key_values=past, use_cache=True, **last_only_kwargs(model))
         last = logits[:, -1, :].float()
         forced = forced_ids[step] if forced_ids is not None else None
         if forced is not None:
@@ -239,10 +239,10 @@ def guided_span(model, cond_ids: torch.Tensor, uncond_ids: torch.Tensor, forced_
     nc, nu = cond_ids, uncond_ids
     out = []
     for step, forced in enumerate(forced_ids):
-        lc, _, past_c = model(nc, past_key_values=past_c, use_cache=True)
+        lc, _, past_c = model(nc, past_key_values=past_c, use_cache=True, **last_only_kwargs(model))
         lu = None
         if need_u[step]:
-            lu, _, past_u = model(nu, past_key_values=past_u, use_cache=True)
+            lu, _, past_u = model(nu, past_key_values=past_u, use_cache=True, **last_only_kwargs(model))
         if forced is not None:
             tok = forced
         else:
