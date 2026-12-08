@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 355
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}      # gh release ... runs from /tmp, outside any git checkout: without this the first real slice (5 hours, run 47972383347) trained and then could not upload
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,3 +85,18 @@ jobs:
           cd /tmp/qalam_state
           for f in ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
+
+      - name: Backup the state as a run artifact (in case the release upload fails again)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qalam-state-backup
+          path: |
+            /tmp/qalam_state/ckpt.pt
+            /tmp/qalam_state/ckpt.pt.json
+            /tmp/qalam_state/opt.pt
+            /tmp/qalam_state/tokenizer.json
+            /tmp/qalam_state/progress.jsonl
+            /tmp/qalam_state/last_slice.json
+          retention-days: 7
+          if-no-files-found: ignore
