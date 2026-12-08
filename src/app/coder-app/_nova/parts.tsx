@@ -545,9 +545,9 @@ export function PolicySection({ t, me, lang }: { t: Str; me: Me; lang: Lang }) {
 }
 
 // ---------------------------------------------------------------- owner control panel (sub-page; the server answers 403 to anyone else)
-// Order (owner 2026-12-02): models · Nova · Sham Pro (each model's own self-training result and training places, kept apart) · training per platform · Telegram (+ promotion) · pricing (+ users) · health.
+// Order (owner 2026-12-08): overview · models · media · Sham Pro · Qalam · Nova (paused) · training per platform · Telegram (+ promotion) · pricing (+ users). Each model's own tab keeps its numbers apart.
 // Everything here is UI: every number comes from the server (coderApp ops panel / owner_training), nothing is decided or trained from the Mini App.
-type PanelTab = "models" | "nova" | "sham_pro" | "qalam" | "training" | "telegram" | "pricing" | "health";
+type PanelTab = "health" | "models" | "media" | "sham_pro" | "qalam" | "nova" | "training" | "telegram" | "pricing";
 export function PanelPage({ lang }: { lang: Lang }) {
   const ar = lang === "ar";
   const [d, setD] = useState<any>(null);
@@ -557,7 +557,7 @@ export function PanelPage({ lang }: { lang: Lang }) {
   const [ovErr, setOvErr] = useState("");
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
-  const [tab, setTab] = useState<PanelTab>("models");
+  const [tab, setTab] = useState<PanelTab>("health");
   const [tgPart, setTgPart] = useState<"settings" | "promo">("settings");
   const [fail, setFail] = useState("");
   const load = useCallback(async () => {
@@ -594,26 +594,31 @@ export function PanelPage({ lang }: { lang: Lang }) {
   if (fail) return <Fail t={STR[lang]} msg={fail} retry={load} />;
   if (!d) return <Loading />;
   const reloadOv = () => { setOv(null); setOvErr(""); };
-  const TABS: [PanelTab, string, string][] = [["models", "🤖", ar ? "النماذج" : "Models"], ["nova", "🔵", ar ? (d.health?.novaPaused ? "نوفا ⏸" : "نوفا") : (d.health?.novaPaused ? "Nova ⏸" : "Nova")], ["sham_pro", "🟣", ar ? "شام برو" : "Sham Pro"], ["qalam", "🪶", ar ? "قلم" : "Qalam"], ["training", "🏋️", ar ? "التدريب" : "Training"],
-    ["telegram", "✈️", ar ? "تيليجرام" : "Telegram"], ["pricing", "🏷️", ar ? "التسعير" : "Pricing"], ["health", "🩺", ar ? "الصحة" : "Health"]];
+  // order (owner 2026-12-08): overview first (what is served, who is up), then the models and their media, each model's own tab, training, Telegram, pricing
+  const TABS: [PanelTab, string, string][] = [["health", "🩺", ar ? "نظرة عامة" : "Overview"], ["models", "🤖", ar ? "النماذج" : "Models"], ["media", "🎨", ar ? "الوسائط" : "Media"], ["sham_pro", "🟣", ar ? "شام برو" : "Sham Pro"],
+    ["qalam", "🪶", ar ? "قلم" : "Qalam"], ["nova", "🔵", ar ? (d.health?.novaPaused ? "نوفا ⏸" : "نوفا") : (d.health?.novaPaused ? "Nova ⏸" : "Nova")], ["training", "🏋️", ar ? "التدريب" : "Training"],
+    ["telegram", "✈️", ar ? "تيليجرام" : "Telegram"], ["pricing", "🏷️", ar ? "التسعير" : "Pricing"]];
   return (
     <List>
       <Section>
-        <SegmentedControl>
+        <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+        <SegmentedControl style={{ minWidth: "max-content" }}>
           {TABS.map(([id, ic, lb]) => (
             <SegmentedControl.Item key={id} selected={tab === id} onClick={() => { haptic("light"); setTab(id); }}>{ic} {lb}</SegmentedControl.Item>
           ))}
         </SegmentedControl>
+        </div>
       </Section>
       {tab === "models" && d.steps?.length > 0 && (
         <Section header={ar ? "خطوات يدوية باقية" : "Manual steps left"}>
           {d.steps.map((s: any) => <Cell key={s.id} multiline before="📝">{ar ? s.ar : s.en}</Cell>)}
         </Section>
       )}
+      {tab === "media" && <OwnerModelsPanel part="media" ar={ar} api={api} haptic={haptic} models={models} reload={load} />}
       {tab === "models" && <OwnerModelsPanel ar={ar} api={api} haptic={haptic} models={models} reload={load} />}
       {tab === "nova" && d.health?.novaPaused && <Section><Cell multiline before="⏸️" subtitle={ar ? "لا استوديو يُفحص ولا مضيف يُحيا. للاستئناف: NOVA_ENGINE_ON=1 على Vercel و NOVA_HOST_ON=1 في متغيرات المستودع. لا شيء محذوف." : "No Studio is probed and no host is revived. To resume: NOVA_ENGINE_ON=1 on Vercel and NOVA_HOST_ON=1 in the repository variables. Nothing is deleted."}>{ar ? "نوفا متوقفة مؤقتًا بأمر المالك" : "Nova is paused by the owner"}</Cell></Section>}
       {tab === "qalam" && <OwnerQalam ar={ar} api={api} />}
-      {(tab === "nova" || tab === "sham_pro") && <OwnerModelSection model={tab} ar={ar} ov={ov} err={ovErr} reload={reloadOv} />}
+      {((tab === "nova" && !d.health?.novaPaused) || tab === "sham_pro") && <OwnerModelSection model={tab} ar={ar} ov={ov} err={ovErr} reload={reloadOv} />}
       {tab === "training" && <OwnerTraining ar={ar} ov={ov} err={ovErr} busy={busy} msg={msg} act={(a) => void act(a)} reload={reloadOv} />}
       {tab === "telegram" && (<>
         <Section>
