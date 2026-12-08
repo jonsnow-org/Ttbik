@@ -39,3 +39,9 @@ def test_refuses_a_checkpoint_from_another_path_or_tokenizer(tmp_path):
     env = {**os.environ, "QALAM_STATE": str(tmp_path), "QALAM_SIZE": "tiny", "QALAM_BUDGET_MIN": "1", "QALAM_TOTAL_STEPS": "9", "QALAM_SEQ": "64", "QALAM_BATCH": "2", "QALAM_THREADS": "2"}
     out = subprocess.run([sys.executable, str(ROOT / "train" / "pretrain.py")], env=env, capture_output=True, text=True, timeout=300)
     assert out.returncode != 0 and "refusing to resume" in (out.stdout + out.stderr)
+
+
+def test_a_slice_writes_samples_for_the_panel(tmp_path):
+    run(tmp_path, 4)
+    d = json.loads((tmp_path / "samples.json").read_text(encoding="utf-8"))
+    assert d["step"] == 4 and len(d["samples"]) >= 6 and all("prompt" in x and "completion" in x for x in d["samples"])

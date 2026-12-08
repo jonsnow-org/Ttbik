@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Caption, Cell, Section, Spinner } from "@telegram-apps/telegram-ui";
 
 type Api = <T = any>(op: string, body?: Record<string, unknown>) => Promise<T>;
-type St = { started: boolean; last: any; curve: { step: number; held_loss: number; t?: number }[] };
+type St = { started: boolean; last: any; curve: { step: number; held_loss: number; t?: number }[]; samples?: { step: number; held_loss: number; samples: { prompt: string; completion: string }[] } | null };
 
 const REC: Record<string, { ar: string; en: string }> = {
   continue: { ar: "استمر: ما زال يتحسن", en: "continue: still improving" }, plateau: { ar: "ثبات: غيّر البيانات لا الخطوات", en: "plateau: change the data, not the step count" },
@@ -33,6 +33,12 @@ export default function OwnerQalam({ ar, api }: { ar: boolean; api: Api }) {
         </>)}
         <Cell><Button size="s" mode="bezeled" onClick={() => void load()}>{ar ? "🔄 تحديث" : "🔄 Refresh"}</Button></Cell>
       </Section>
+      {s.samples?.samples?.length ? (
+        <Section header={`✍️ ${ar ? "ماذا يكتب الآن" : "What it writes now"} (${ar ? "خطوة" : "step"} ${s.samples.step})`}
+          footer={ar ? "إكمال حرفي (بلا حرارة) لجمل ثابتة بعد كل شريحة، لترى تغيّر كلامه مع التدريب. ليس نموذج محادثة بعد، ولا أوامر ولا بوت." : "Greedy completions of fixed prompts after every slice, to see its text change as it trains. Not a chat model yet; no commands, no bot."}>
+          {s.samples.samples.map((x) => <Cell key={x.prompt} multiline subtitle={<span dir="auto">{x.completion || "—"}</span>}><span dir="auto">{x.prompt.replace(/\n/g, " ⏎ ")}</span></Cell>)}
+        </Section>
+      ) : null}
       {s.curve.length > 0 && (
         <Section header={`📉 ${ar ? "منحنى خسارة المحجوز" : "Held-out loss curve"}`}>
           {[...s.curve].reverse().map((p) => <Cell key={p.step} after={p.held_loss.toFixed(3)} subtitle={p.t ? new Date(p.t * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC" : undefined}>{`${ar ? "خطوة" : "step"} ${p.step}`}</Cell>)}

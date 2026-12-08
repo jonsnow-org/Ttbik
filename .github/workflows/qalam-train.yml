@@ -84,7 +84,7 @@ jobs:
           [ -f /tmp/qalam_state/ckpt.pt ] || { echo "no checkpoint to save"; exit 0; }
           gh release view qalam-state >/dev/null 2>&1 || gh release create qalam-state --title "Qalam training state" --notes "Resumable state of qalam/train/pretrain.py (weights, optimizer, tokenizer, progress). Written by .github/workflows/qalam-train.yml; never edit by hand." --prerelease
           cd /tmp/qalam_state
-          for f in ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
+          for f in ckpt.pt ckpt.pt.json opt.pt tokenizer.json progress.jsonl last_slice.json samples.json; do [ -f "$f" ] && gh release upload qalam-state "$f" --clobber; done
           gh release view qalam-state --json assets --jq '.assets[]|[.name,.size]|@tsv'
 
       - name: Backup the state as a run artifact (in case the release upload fails again)
@@ -99,5 +99,6 @@ jobs:
             /tmp/qalam_state/tokenizer.json
             /tmp/qalam_state/progress.jsonl
             /tmp/qalam_state/last_slice.json
+            /tmp/qalam_state/samples.json
           retention-days: 7
           if-no-files-found: ignore

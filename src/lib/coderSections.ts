@@ -7,6 +7,7 @@
 // job, sending finished parts (< 4096 chars each) as they come. Before the 60 s function limit it hands itself to /api/coder/continue
 // (signed with the bot's webhook secret), which carries on — so one answer may take many minutes.
 // State per chat in Postgres (coder_chat_state, created on first use, keyed by a salted hash — never the raw chat id).
+import { freeIOn } from "@/lib/aiAgentBridge";
 import { publicBase } from "@/lib/siteUrl";
 import { createHmac, randomUUID, timingSafeEqual } from "crypto";
 import { InlineKeyboard, InputFile, type Bot as TelegramBot } from "grammy";
@@ -459,7 +460,7 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
   // "free i" (owner only): while it is picked, plain messages and the /ai /build /fix /full commands go to the AI Agent (GitHub + OpenRouter) and never reach Nova.
   if (owner && update.message && typeof update.message.text === "string") {
     const { handleAiAgentUpdate } = await import("@/lib/aiAgentBridge");
-    if (await handleAiAgentUpdate(bot as never, update, fetch, async () => (preloadedOwnerState?.freei ? "freei" : preloadedOwnerState?.model))) return true;
+    if (await handleAiAgentUpdate(bot as never, update, fetch, async () => ((preloadedOwnerState?.freei && freeIOn()) ? "freei" : preloadedOwnerState?.model))) return true;
   }
   if (!coderEnabled() && !modelPickerAction) {
     if (fromId === undefined) return false;
@@ -654,7 +655,7 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
     const available = models.filter((m) => modelUsableBy(m, ownerOnly));
     const keyboard = new InlineKeyboard();
     for (const model of available) {
-      keyboard.text((((preloadedOwnerState?.freei ? "freei" : preloadedOwnerState?.model) || "coder") === model.id) ? "✓ " + model.name.ar : model.name.ar, "model_pick|" + model.id).row();
+      keyboard.text(((((preloadedOwnerState?.freei && freeIOn()) ? "freei" : preloadedOwnerState?.model) || "coder") === model.id) ? "✓ " + model.name.ar : model.name.ar, "model_pick|" + model.id).row();
     }
     await send(bot, chatId, "🤖 اختر النموذج. كل نموذج يعمل بمساره واستوديوهاته الخاصة.", { reply_markup: keyboard });
     return true;

@@ -1,3 +1,4 @@
+process.env.FREE_I_ON = "1";   // free i is off by default (owner 2026-12-08); these tests cover it switched on
 import type { Db } from "@/lib/coderAuth";
 import { DEFAULT_MODELS, chooseModel, effectiveModel, listModels, modelReady, ownerModels, publicModels, publicShamSelection, updateModel } from "@/lib/coderModels";
 

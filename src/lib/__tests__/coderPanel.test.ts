@@ -83,5 +83,7 @@ describe("owner panel: served models and Qalam (2026-12-07)", () => {
     expect(r.started).toBe(true);
     expect(r.curve.map((x: any) => x.step)).toEqual([200, 400]);
     expect((await qalamStatus((async () => new Response("", { status: 404 })) as unknown as typeof fetch)).started).toBe(false);
+    const withSamples = (async (u: any) => { const n = String(u).split("/").pop() as string; return n === "samples.json" ? new Response(JSON.stringify({ step: 400, held_loss: 6.2, samples: [{ prompt: "p", completion: "c" }] }), { status: 200 }) : (n in files ? new Response(files[n], { status: 200 }) : new Response("", { status: 404 })); }) as unknown as typeof fetch;
+    expect((await qalamStatus(withSamples)).samples.samples[0].completion).toBe("c");
   });
 });
