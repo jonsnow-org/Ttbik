@@ -86,7 +86,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     // a plain reply (no task run) and Sham's replies have no "done" event: finished once an answer exists and nothing new arrived for a while
     const len = answers().map((s: any) => s.text).join("").length;
     if (len !== lastLen) { lastLen = len; stableSince = Date.now(); }
-    if (!sawTaskEvents && len > 0 && Date.now() - stableSince > (sham ? 20000 : 8000)) finished = true;
+    if (!sawTaskEvents && len > 0 && Date.now() - stableSince > (model === "sham_v2" ? 150000 : sham ? 20000 : 8000)) finished = true;   // Sham Pro answers on 2 CPUs: a step line («✅ computer_write») can precede the real answer by minutes (2026-12-08 run 47962009030 ended computer-file after 20 s of quiet)
   }
   global.fetch = realFetch;
   // diagnostics (owner 2026-11-22: "the models do not call their tools"): every task event and every message the bot sent, so a failure can be read, not guessed.
