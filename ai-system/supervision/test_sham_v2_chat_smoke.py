@@ -129,13 +129,11 @@ class ShamV2ChatRouteTests(unittest.TestCase):
             ".github/workflows/deploy-modelscope-sham-v2-ai.yml",
             ".github/workflows/deploy-modelscope-sham-v2-overflow.yml",
             ".github/workflows/deploy-modelscope-media.yml",
-            ".github/workflows/deploy-modelscope-coder.yml",
             ".github/workflows/deploy-minicpmo-big.yml",
             ".github/workflows/deploy-epicrealism-image-test.yml",
             ".github/workflows/deploy-juggernaut-ragnarok-image-test.yml",
             ".github/workflows/sham-modelscope.yml",
             ".github/workflows/sync-sham-v2-runtime-code.yml",
-            ".github/workflows/tldm-nova-gguf-head.yml",
         ]
         for rel in paths:
             on_block = self._on_block(rel)

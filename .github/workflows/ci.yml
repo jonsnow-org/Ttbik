@@ -119,7 +119,6 @@ jobs:
           done
           python -m py_compile ai-system/lightning/verify_studio_target.py
           python ai-system/lightning/test_studio_target.py
-          python ai-system/lightning/test_nova_no_modelscope_fallback.py
           python hosting/sham-pro-lightning/test_publish_pipeline.py
       - name: Run project source regression tests
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tests/*.test.mjs
