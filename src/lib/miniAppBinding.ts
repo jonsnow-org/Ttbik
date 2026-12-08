@@ -16,7 +16,7 @@ export type MiniAppBinding = {
   computer: { model: string; home: ComputerHome };
   /** Long-term memory: Nova family keeps it in `memories` (its own store), the Shams in `sham_memory`. */
   memory: "memories" | "sham_memory";
-  /** Scheduled tasks run on the Nova-family engines only. */
+  /** Scheduled tasks: Nova's engine, and Sham Pro through its own runner (Sham old has none). */
   schedules: boolean;
   /** The T-LDM switch belongs to Sham Pro (sham_v2) only. */
   tldm: boolean;
@@ -36,7 +36,7 @@ export function bindingFor(selected: string | undefined | null): MiniAppBinding 
     threadPage: model === "coder",
     computer: { model: computerModelOf(model), home: computerHomeOf(model) },
     memory: family === "sham" ? "sham_memory" : "memories",
-    schedules: family === "nova" && model !== "nova2",
+    schedules: (family === "nova" && model !== "nova2") || model === "sham_v2",         // Sham Pro runs its own scheduled tasks (startScheduledRun routes to its starter)
     tldm: model === "sham_v2",
   };
 }
