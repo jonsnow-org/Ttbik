@@ -55,3 +55,33 @@ test("actions change nothing without a token, and pause edits only Nova 1's swit
   expect(JSON.parse(calls.at(-1)!.init.body)).toEqual({ ref: "main", inputs: { live: "1" } });
   expect((await panelAction("rm -rf", f)).ok).toBe(false);
 });
+
+describe("owner panel: served models and Qalam (2026-12-07)", () => {
+  test("modelsHealth reads the public registry: ready with a fresh heartbeat is alive, a stale or missing record is not", async () => {
+    const { modelsHealth } = await import("@/lib/coderPanel");
+    const now = 1_800_000_000_000;
+    const f = (async (u: any) => {
+      const id = String(u).match(/\/([a-z0-9]+)\.json$/)?.[1];
+      if (id === "shampro") return new Response(JSON.stringify({ t: now / 1000 - 60, started: now / 1000 - 3600, phase: "ready" }), { status: 200 });
+      if (id === "sham1") return new Response(JSON.stringify({ t: now / 1000 - 5000, started: now / 1000 - 9000, phase: "ready" }), { status: 200 });
+      return new Response("", { status: 404 });
+    }) as unknown as typeof fetch;
+    const r = await modelsHealth(f, now);
+    expect(r.find((x) => x.id === "shampro")?.alive).toBe(true);
+    expect(r.find((x) => x.id === "sham1")?.alive).toBe(false);
+    expect(r.find((x) => x.id === "nova")?.phase).toBe("no record");
+  });
+
+  test("qalamStatus returns the last slice and the held-out curve, and says not started when the release is empty", async () => {
+    const { qalamStatus } = await import("@/lib/coderPanel");
+    const files: Record<string, string> = {
+      "last_slice.json": JSON.stringify({ end_step: 400, total_steps: 60000, held_before: 7.1, held_after: 6.2 }),
+      "progress.jsonl": [{ step: 200, held_loss: 6.9 }, { step: 400, held_loss: 6.2 }, { step: 400, held_loss: 6.2, slice_steps: 400 }].map((x) => JSON.stringify(x)).join("\n"),
+    };
+    const f = (async (u: any) => { const n = String(u).split("/").pop() as string; return n in files ? new Response(files[n], { status: 200 }) : new Response("", { status: 404 }); }) as unknown as typeof fetch;
+    const r = await qalamStatus(f);
+    expect(r.started).toBe(true);
+    expect(r.curve.map((x: any) => x.step)).toEqual([200, 400]);
+    expect((await qalamStatus((async () => new Response("", { status: 404 })) as unknown as typeof fetch)).started).toBe(false);
+  });
+});

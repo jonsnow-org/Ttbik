@@ -985,6 +985,11 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       return await panel(db, deps.fetchImpl || globalThis.fetch);
     }
     // training overview: per-platform working / stalled / stopped trainers and each model's own self-training result (src/lib/trainingCensus.ts, selfTrainStatus.ts)
+    case "qalam_status": {
+      if (user.tier !== "owner") throw new AppError(403, "owner only");
+      const { qalamStatus } = await import("@/lib/coderPanel");
+      return await qalamStatus(deps.fetchImpl || globalThis.fetch) as Json;
+    }
     case "owner_training": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");
       const { trainingOverview } = await import("@/lib/coderPanel");

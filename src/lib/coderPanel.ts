@@ -109,7 +109,8 @@ export async function health() {
   const { searchHealth } = await import("@/lib/coderWeb");
   const { allStudioStatus } = await import("@/lib/openCoderStudio");
   const { ctxTokens, historyChars } = await import("@/lib/coderContext");
-  const sts = await allStudioStatus(7000).catch(() => [] as (Record<string, unknown> | null)[]);
+  const { novaEnginePaused } = await import("@/lib/novaEnginePause");
+  const sts = novaEnginePaused() ? [] : await allStudioStatus(7000).catch(() => [] as (Record<string, unknown> | null)[]);   // Nova is paused (owner 2026-12-07): its Studios are not probed
   const studios = sts.map((x, i) => ({
     n: i + 1,
     ok: Boolean(x && x.phase === "ready"),
@@ -125,11 +126,32 @@ export async function health() {
     studio: { ok: studios.some((x) => x.ok), count: coderStudioUrls().length, ready: studios.filter((x) => x.ok).length },
     studios,
     live: { ctx: ctxTokens(), historyChars: historyChars(), quickLane: process.env.CODER_FRONT_ACK !== "0" && studios.length > 1 },
+    novaPaused: novaEnginePaused(),
     nova1Studio: studios.some((x) => x.ok),       // Nova's own dedicated Lightning inference pool
     oracle: Boolean((process.env.CODER_SANDBOX_ORACLE_URL || "").trim()),
     sandbox,
     search: searchHealth().map((s) => ({ name: s.name, ok: s.ok })),
   };
+}
+
+/** The models that are served right now, read from the public registry (branch model-endpoints): what the owner needs to know first. */
+export async function modelsHealth(f: F = fetch, now = Date.now()) {
+  const names: [string, string][] = [["sham1", "Sham 1"], ["shampro", "Sham Pro"], ["computer", "Computer"], ["media", "Media"], ["nova", "Nova"]];
+  return Promise.all(names.map(async ([id, label]) => {
+    const r: any = await f(`https://raw.githubusercontent.com/${REPO}/model-endpoints/${id}.json`, { cache: "no-store", signal: AbortSignal.timeout(8000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const beat = r?.t ? Math.max(0, Math.round(now / 1000 - Number(r.t))) : null;
+    return { id, label, phase: r ? String(r.phase || "?") : "no record", startedAt: r?.started ? new Date(Number(r.started) * 1000).toISOString() : null, heartbeatAgeS: beat, alive: Boolean(r && beat !== null && beat < 900 && r.phase === "ready") };
+  }));
+}
+
+/** Qalam's pre-training: the last slice's report and the held-out loss curve, from the public release `qalam-state` that .github/workflows/qalam-train.yml writes (read only). */
+export async function qalamStatus(f: F = fetch) {
+  const get = (name: string) => f(`https://github.com/${REPO}/releases/download/qalam-state/${name}`, { cache: "no-store", signal: AbortSignal.timeout(12000) }).then((x) => (x.ok ? x.text() : "")).catch(() => "");
+  const [slice, prog] = await Promise.all([get("last_slice.json"), get("progress.jsonl")]);
+  let last: any = null;
+  try { last = slice ? JSON.parse(slice) : null; } catch { last = null; }
+  const curve = prog.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x: any) => x && typeof x.held_loss === "number" && !x.slice_steps).slice(-24);
+  return { started: Boolean(last), last, curve };
 }
 
 /** Owner-only manual steps still open (shown in the panel until they are done). The Nova 1 / 35B Studio step was removed 2026-12-02: Nova is the 9B line served from the international Studio and that Studio is deployed by workflow, not by hand. */
@@ -149,8 +171,8 @@ export async function trainingOverview(f: F = fetch, now = Date.now()) {
 }
 
 export async function panel(db: Db = prismaDb, f: F = fetch) {
-  const [t, u, h] = await Promise.all([training(f).catch(() => null), users(db), health().catch(() => null)]);
-  return { training: t, users: u, health: h, steps: pendingSteps() };
+  const [t, u, h, m] = await Promise.all([training(f).catch(() => null), users(db), health().catch(() => null), modelsHealth(f).catch(() => [])]);
+  return { training: t, users: u, health: h, models: m, steps: pendingSteps() };
 }
 
 /** pause | resume Nova 1's cycle, or start a monitor run. Returns a short result; never throws for a missing token. */
