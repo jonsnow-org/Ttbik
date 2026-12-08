@@ -111,6 +111,9 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("sandbox_search", "Search files in the temporary task workspace only; use computer_search for your persistent computer.", obj({ pattern: s("regex"), glob: s("file name pattern"), path: s("folder, default ."), max: n("max results"), cwd: s("base dir") })),
   tool("sandbox_read_file", "Read a file from the temporary task workspace; use computer_read for your persistent computer.", obj({ path: s("path"), start_line: n("1-based"), max_lines: n("default 800"), cwd: s("base dir") }, ["path"])),
   tool("sandbox_push", "Publish changes from this temporary task workspace only. For changes made in your persistent computer_repo checkout, use computer_publish. The user must confirm before this runs.", obj({ repo: REPO, branch: s("branch to push to, e.g. fix/cart-bugs"), message: s("commit message"), dir: s("the cloned folder, default = repo name") }, ["repo", "branch", "message"])),
+  tool("github_create_branch", "Create a branch (from `from`, default the repository default branch). The user is asked first.", obj({ repo: REPO, branch: s("new branch name"), from: s("source branch, optional") }, ["repo", "branch"])),
+  tool("github_write_files", "Create or update several files in ONE commit on a branch (the branch is created from the default branch when missing). The user is asked first.", obj({ repo: REPO, branch: s("target branch"), message: s("commit message"), files: { type: "array", description: "files to write", items: obj({ path: s("path inside the repository"), content: s("full file content") }, ["path", "content"]) } }, ["repo", "branch", "message", "files"])),
+  tool("github_edit_file", "Change a file in a repository by replacing an exact piece of text that occurs exactly once, and commit it to an existing branch. The user is asked first.", obj({ repo: REPO, branch: s("existing branch"), path: s("file path"), old: s("exact text to replace (must be unique)"), new: s("replacement"), message: s("commit message") }, ["repo", "branch", "path", "old", "new"])),
   tool("github_create_pr", "Open a pull request FROM `head` INTO `base`. Name `base` (the branch the user said); head must already hold the changes. The user is asked first.", obj({ repo: REPO, head: s("source branch"), base: s("target branch (required)"), title: s("title"), body: s("description") }, ["repo", "head", "base", "title"])),
   tool("github_merge_pr", "Merge a pull request. The user is asked first.", obj({ repo: REPO, number: n("PR number"), method: s("merge | squash | rebase") }, ["repo", "number"])),
   tool("github_create_issue", "Open an issue in a repository. The user is asked first.", obj({ repo: REPO, title: s("title"), body: s("description") }, ["repo", "title"])),
@@ -128,7 +131,7 @@ export const SHAM_TOOLS: CoderTool[] = [
 ];
 
 /** Calls that change the user's repositories: they wait for the user's tap. */
-export const SHAM_NEEDS_OK = new Set(["computer_publish", "sandbox_push", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "mcp_call"]);
+export const SHAM_NEEDS_OK = new Set(["computer_publish", "sandbox_push", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "mcp_call"]);
 /** Does this call change something outside the chat? Those wait for the user's tap: the fixed write tools, an MCP call, and a connector call that is not a plain read. */
 export function shamNeedsOk(call: CoderToolCall): boolean {
   if (SHAM_NEEDS_OK.has(call.function.name)) return true;
@@ -138,7 +141,7 @@ export function shamNeedsOk(call: CoderToolCall): boolean {
   try { return !/^(GET|HEAD)$/i.test(String((JSON.parse(call.function.arguments || "{}") as { method?: string }).method || "GET")); } catch { return true; }
 }
 const CONNECTOR_TOOL_NAMES = new Set(["connector_api", "mcp_list_tools", "mcp_call", "outreach"]);
-const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "computer_publish", "sandbox_push"]);
+const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "computer_publish", "sandbox_push"]);
 
 /** The tools shown to Sham: GitHub ones only when this chat has a linked token. */
 /** Tools only Sham Pro has: its own writable skill file and the review of its own record. */
@@ -327,6 +330,32 @@ async function githubTool(ctx: ShamCtx, name: string, a: Record<string, any>): P
       if (String(a.head || "").trim() === base) return "error: head and base are the same branch; push your changes to a new branch first (sandbox_push).";
       const r = await gh(ctx, "POST", `${R}/pulls`, { head: a.head, base, title: a.title, body: a.body || "" });
       return r.status < 300 ? `PR #${r.data.number} ${r.data.html_url} (${a.head} → ${base})` : clip(`error ${r.status}: ${r.data?.message} ${JSON.stringify(r.data?.errors || "")}`);
+    }
+    case "github_create_branch": {
+      const from = String(a.from || (await defaultBranch(ctx, a.repo)));
+      const branch = String(a.branch || "");
+      if (!/^[A-Za-z0-9._\/-]{1,200}$/.test(branch)) return "error: give a valid branch name";
+      const b = await gh(ctx, "GET", `${R}/git/ref/heads/${enc(from)}`);
+      if (b.status >= 300) return `error: source branch ${from}: ${b.status}`;
+      const c = await gh(ctx, "POST", `${R}/git/refs`, { ref: `refs/heads/${branch}`, sha: b.data.object.sha });
+      return c.status < 300 ? `created ${branch} from ${from}` : clip(`error ${c.status}: ${c.data?.message}`);
+    }
+    case "github_write_files": {
+      const files = (Array.isArray(a.files) ? a.files : []).map((f: any) => ({ path: String(f?.path || ""), content: String(f?.content ?? "") }));
+      if (!files.length) return "error: no files";
+      const r = await publishComputerChanges(ctx, a.repo, String(a.branch || ""), String(a.message || "update"), files);
+      return clip(r.error ? `error: ${r.error}` : `committed ${String(r.commit).slice(0, 10)} to ${r.branch}: ${(r.files as string[]).join(", ")}`);
+    }
+    case "github_edit_file": {
+      const path = String(a.path || ""), branch = String(a.branch || "");
+      if (!path || !branch || typeof a.old !== "string" || !a.old || typeof a.new !== "string") return "error: repo, branch, path, old and new are required";
+      const cur = await gh(ctx, "GET", `${R}/contents/${enc(path)}?ref=${encodeURIComponent(branch)}`);
+      if (cur.status >= 300 || !cur.data?.content) return clip(`error ${cur.status}: ${cur.data?.message || "file not found on that branch (the branch must exist)"}`);
+      const text = Buffer.from(cur.data.content, "base64").toString("utf-8");
+      const count = text.split(a.old).length - 1;
+      if (count !== 1) return `error: the text to replace occurs ${count} times in ${path} (it must occur exactly once): make \`old\` longer so it is unique`;
+      const r = await publishComputerChanges(ctx, a.repo, branch, String(a.message || `edit ${path}`), [{ path, content: text.replace(a.old, () => a.new) }]);
+      return clip(r.error ? `error: ${r.error}` : `edited ${path} on ${r.branch}: ${String(r.commit).slice(0, 10)}`);
     }
     case "github_create_issue": {
       const r = await gh(ctx, "POST", `${R}/issues`, { title: a.title, body: a.body || "" });
@@ -597,6 +626,9 @@ export function shamConfirmText(call: CoderToolCall): string {
     : call.function.name === "connector_api" ? `طلب ${String(a.method || "").toUpperCase()} إلى ${a.service}: ${String(a.path || "").slice(0, 120)}`
     : call.function.name === "github_create_issue" ? `فتح مشكلة في ${a.repo}: ${String(a.title || "").slice(0, 200)}`
     : call.function.name === "github_comment" ? `تعليق على #${a.number} في ${a.repo}:\n${String(a.body || "").slice(0, 300)}`
+    : call.function.name === "github_create_branch" ? `إنشاء الفرع ${a.branch} في ${a.repo}`
+    : call.function.name === "github_write_files" ? `كتابة ${Array.isArray(a.files) ? a.files.length : 0} ملف في الفرع ${a.branch} في ${a.repo}\nرسالة الحفظ: ${String(a.message || "").slice(0, 200)}`
+    : call.function.name === "github_edit_file" ? `تعديل الملف ${a.path} في الفرع ${a.branch} في ${a.repo}`
     : call.function.name === "github_run_workflow" ? `تشغيل سير العمل ${a.workflow} في ${a.repo} على ${a.ref}`
     : call.function.name === "github_create_pr" ? `فتح طلب دمج في ${a.repo}: ${a.head} ← ${a.base}\n${String(a.title || "").slice(0, 200)}`
     : call.function.name === "tldm_confirm" ? `أمر على حاسوب شام برو الداخلي يحتاج موافقتك:\n${String(a.command || a.question || "").slice(0, 400)}`
