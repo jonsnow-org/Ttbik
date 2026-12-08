@@ -47,7 +47,8 @@ jobs:
         run: |
           set -e
           if [ "$M" = nova ]; then echo "Nova is retired (archive branch claude/archive-nova-before-removal)"; exit 1
-          else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="${SHAM_DRY:-1}"; STRIDE="${SHAM_STRIDE:-4}"; GPU="${SHAM_GPU:-0}"; MAXLEN=128; ALPHAS="0.02, 0.05, 0.1"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
+          else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="0";   # owner 2026-12-09: we test, then APPLY directly; the measured gate is the test. No "dry run" for Sham Pro (the repository variable SHAM_PRO_EVOLVE_DRY_RUN is ignored)
+          STRIDE="${SHAM_STRIDE:-4}"; GPU="${SHAM_GPU:-0}"; MAXLEN=128; ALPHAS="0.02, 0.05, 0.1"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
           [ -n "$SEED" ] || { echo "::error::$M: the seed variable is not set"; exit 1; }
           [ "$M" = sham_pro ] || [ -n "$DONORS" ] || { echo "::error::$M: donors variable is not set"; exit 1; }   # Sham Pro searches its own donors
           [ "$CORPUS" = "repo:$M" ] || { echo "::error::only the repo corpus (repo:$M) is built here"; exit 1; }

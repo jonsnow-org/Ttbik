@@ -29,6 +29,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read      # the watcher leaves a Kaggle slot free while Sham Pro's evolve-push run waits for one
 
 jobs:
   watch:
@@ -51,6 +52,7 @@ jobs:
       - name: Watch and restart
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
+          GH_TOKEN: ${{ github.token }}
           # owner 2026-11-29: the log must name every notebook (the repository and its logs are private; «لا أعلم أي دفتر» is never an acceptable answer)
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           SHAM_RESTART_KERNELS: ${{ secrets.SHAM_RESTART_KERNELS }}
