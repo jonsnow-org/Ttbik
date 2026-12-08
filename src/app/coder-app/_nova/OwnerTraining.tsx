@@ -14,7 +14,7 @@ export default function OwnerTraining({ ar, ov, err, busy, msg, act, reload }: {
         footer={ar ? `عاملة = تعمل الآن أو نجح آخر تشغيل في موعده. متعثرة = موجودة لكنها تفشل أو تتأخر أو تنتظر. متوقفة = اكتملت أو نائمة أو غير منشورة أو لم تُشغَّل منذ أيام. ${c.tokenOk ? "" : "تحتاج PANEL_GITHUB_TOKEN على الموقع لقراءة التشغيلات."}`
           : `Working = running now or its last run succeeded on time. Stalled = exists but failing, late or waiting. Stopped = finished, asleep, not deployed or not run for days. ${c.tokenOk ? "" : "Needs PANEL_GITHUB_TOKEN on the site to read the runs."}`}>
         <Cell multiline subtitle={counts(total, ar)} after={String(total.working)}>{ar ? "المجموع العامل بالكامل" : "Fully working in total"}</Cell>
-        {c.platforms.map((p) => (
+        {c.platforms.filter((p) => p.total > 0).map((p) => (
           <Cell key={p.id} multiline subtitle={`${counts(p, ar)} — ${ar ? PLATFORM_LABEL[p.id].role.ar : PLATFORM_LABEL[p.id].role.en}`} after={`${p.working}/${p.total}`}>{ar ? PLATFORM_LABEL[p.id].ar : PLATFORM_LABEL[p.id].en}</Cell>
         ))}
         <Cell><Caption>{`${ar ? "آخر قراءة" : "Read"}: Kaggle ${when(c.asOf.kaggle, ar)} · ModelScope ${when(c.asOf.studios, ar)}`}</Caption></Cell>

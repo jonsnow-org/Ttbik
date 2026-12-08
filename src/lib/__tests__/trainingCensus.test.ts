@@ -89,7 +89,7 @@ test("census reads the status run's log and the workflows; without a token it re
   expect(c.tokenOk).toBe(true);
   expect(c.asOf).toEqual({ kaggle: "2026-12-01T23:00:00Z", studios: "2026-12-01T22:28:39Z" });
   expect(c.items.find((i) => i.name === "sham-cpu-trainer")).toMatchObject({ health: "stalled", note: expect.stringContaining("متأخرة") });   // 26 h since the last success, schedule every 6 h
-  expect(c.items.find((i) => i.name === "lightning")).toMatchObject({ health: "stopped", note: expect.stringContaining("المالك") });
+  expect(c.items.find((i) => i.name === "lightning")).toBeUndefined();         // removed 2026-12-08 with modal and sham-distill: stopped and old rows are not listed
   delete process.env.PANEL_GITHUB_TOKEN;
   resetCensusCache();
 });
