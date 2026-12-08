@@ -142,11 +142,13 @@ export async function modelsHealth(f: F = fetch, now = Date.now()) {
 /** Qalam's pre-training: the last slice's report and the held-out loss curve, from the public release `qalam-state` that .github/workflows/qalam-train.yml writes (read only). */
 export async function qalamStatus(f: F = fetch) {
   const get = (name: string) => f(`https://github.com/${REPO}/releases/download/qalam-state/${name}`, { cache: "no-store", signal: AbortSignal.timeout(12000) }).then((x) => (x.ok ? x.text() : "")).catch(() => "");
-  const [slice, prog] = await Promise.all([get("last_slice.json"), get("progress.jsonl")]);
+  const [slice, prog, samp] = await Promise.all([get("last_slice.json"), get("progress.jsonl"), get("samples.json")]);
+  let samples: any = null;
+  try { samples = samp ? JSON.parse(samp) : null; } catch { samples = null; }
   let last: any = null;
   try { last = slice ? JSON.parse(slice) : null; } catch { last = null; }
   const curve = prog.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x: any) => x && typeof x.held_loss === "number" && !x.slice_steps).slice(-24);
-  return { started: Boolean(last), last, curve };
+  return { started: Boolean(last), last, curve, samples };
 }
 
 /** Owner-only manual steps still open (shown in the panel until they are done). The Nova 1 / 35B Studio step was removed 2026-12-02: Nova is the 9B line served from the international Studio and that Studio is deployed by workflow, not by hand. */

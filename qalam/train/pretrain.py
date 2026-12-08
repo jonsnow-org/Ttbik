@@ -123,6 +123,27 @@ def build_data(tok, cfg):
     return ptr, phe, {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held), "quality": quality}
 
 
+SAMPLE_PROMPTS = ["القاهرة هي", "مرحبا، أنا", "العلم يرفع بيوتا", "The capital of France is", "Once upon a time", "def add(a, b):\n    return", "1 + 1 =", "الماء يتكون من"]
+
+
+@torch.no_grad()
+def write_samples(model, tok, step: int, held: float) -> None:
+    """Greedy completions of a fixed set of prompts after every slice: the owner panel's Qalam tab shows how the model's words change as it trains (no server, no bot command: a file in the release)."""
+    was = model.training
+    model.eval()
+    out = []
+    for text in SAMPLE_PROMPTS:
+        try:
+            ids = torch.tensor([tok.encode(text)], dtype=torch.long)
+            new = model.generate(ids, max_new=40, temperature=0.0)
+            out.append({"prompt": text, "completion": tok.decode([int(t) for t in new.reshape(-1).tolist()])[:400]})
+        except Exception as exc:  # noqa: BLE001 - a sample that fails must never stop the slice
+            out.append({"prompt": text, "completion": f"(failed: {type(exc).__name__})"})
+    (STATE / "samples.json").write_text(json.dumps({"step": step, "held_loss": round(held, 4), "t": int(time.time()), "samples": out}, ensure_ascii=False), encoding="utf-8")
+    if was:
+        model.train()
+
+
 @torch.no_grad()
 def held_loss(model, held) -> float:
     model.eval()
@@ -230,6 +251,7 @@ def main() -> int:
     if step > start_step:
         last_eval = held_loss(model, held)
         sha = save("end of slice")
+        write_samples(model, tok, step, last_eval)
         with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"step": step, "held_loss": round(last_eval, 4), "slice_steps": step - start_step, "sha256": sha, "t": int(time.time())}) + "\n")
     rec = None

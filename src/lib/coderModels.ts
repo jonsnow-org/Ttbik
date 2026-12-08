@@ -3,6 +3,7 @@
 // replaces its weights when ready: it is never a separate entry); "Sham" is hidden until the owner turns it on.
 // Users only ever get { id, name, desc, price_stars, selected } — never the serving address or the model behind it.
 import { secretCached } from "@/lib/hostedSecrets";
+import { freeIOn } from "@/lib/aiAgentBridge";
 import { nova2TokenSet, nova2Urls } from "@/lib/openCoderStudio";
 import { modelHostAllowed } from "@/lib/modelHosts";
 import { prismaDb, type Db } from "@/lib/coderAuth";
@@ -47,7 +48,7 @@ function ensureTable(db: Db): Promise<void> {
 const cleanStars = (v: unknown): number | null => (v === null || v === "" || v === undefined || !(Number(v) > 0) ? null : Math.min(100000, Math.floor(Number(v))));
 
 export async function listModels(db: Db = prismaDb): Promise<CoderModel[]> {
-  const byId = new Map<string, CoderModel>(DEFAULT_MODELS.map((m) => [m.id, { ...m }]));
+  const byId = new Map<string, CoderModel>(DEFAULT_MODELS.filter((m) => m.id !== "freei" || freeIOn()).map((m) => [m.id, { ...m }]));    // "free i" is not offered while it is off (src/lib/aiAgentBridge.ts)
   try {
     await ensureTable(db);
     for (const r of await db.query<{ id: string; data: any }>(`SELECT id, data FROM coder_models`)) {
@@ -198,7 +199,7 @@ export function chooseModel(st: { model?: string; mode: "coder" | "sham"; freei?
   const m = models.find((x) => x.id === canonModelId(id));
   if (!m || !(owner || openToUsers(m))) return false;
   // "free i" is a switch only: it never becomes the chat's model and never reaches Nova's tools, Studios, settings or chats. Only a flag marks it.
-  if (m.id === "freei") { if (!owner) return false; st.freei = true; return true; }
+  if (m.id === "freei") { if (!owner || !freeIOn()) return false; st.freei = true; return true; }
   st.freei = false;
   if ((m.id === "sham" || m.id === "sham_v2") && !studioTokenSet(m.id)) return false; // each requires its own Lightning endpoint and token
   st.model = m.id;

@@ -11,6 +11,10 @@ import { getSecret } from "@/lib/hostedSecrets";
 
 export type AICmd = "build" | "fix" | "full" | "ai";
 
+/** "free i" (the AI Agent path: /ai /build /fix /full and the picker entry) is OFF unless FREE_I_ON=1 (owner 2026-12-08: not offered now, but kept in the repository for later use). Nothing is deleted:
+ *  the agent, its workflows (ai-agent.yml, ai-telegram-bridge.yml), ai-agent/ and the secrets stay; one setting turns it back on. */
+export const freeIOn = (): boolean => (process.env.FREE_I_ON || "").trim() === "1";
+
 /** "/full do x" -> {cmd:"full", body:"do x"}; anything that is not one of the four commands -> null (the message goes on to the models as before). */
 export function parseAiCommand(text: string): { cmd: AICmd; body: string } | null {
   const m = /^\/(build|fix|full|ai)(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec((text || "").trim());
@@ -64,6 +68,7 @@ const received = (n: number | undefined, cmd: AICmd) => `استلمتُ طلبك
 
 /** Mini App send while the owner has "free i" selected. */
 export async function sendToFreeI(text: string, chatId: number | string, fetchImpl: typeof fetch = fetch): Promise<{ queued: boolean; message: string; issue?: number }> {
+  if (!freeIOn()) return { queued: false, message: "free i متوقف الآن (FREE_I_ON)." };
   const r = await openAiIssue("ai", text, chatId, Date.now(), fetchImpl);
   return r.ok ? { queued: true, message: received(r.number, "ai"), issue: r.number } : { queued: false, message: r.error };
 }
@@ -71,6 +76,7 @@ export async function sendToFreeI(text: string, chatId: number | string, fetchIm
 /** true = the update was ours (answered here); false = not ours, the normal flow continues.
  *  Ours: the four commands, and — when the owner picked the "free i" model — every plain text message. */
 export async function handleAiAgentUpdate(bot: { api: Api }, update: any, fetchImpl: typeof fetch = fetch, selectedModel?: (chatId: number) => Promise<string | undefined>): Promise<boolean> {
+  if (!freeIOn()) return false;                                        // off: the four commands are ordinary messages again
   const msg = update?.message;
   const text = typeof msg?.text === "string" ? msg.text : "";
   const chatId = msg?.chat?.id;

@@ -1,3 +1,4 @@
+process.env.FREE_I_ON = "1";   // free i is off by default (owner 2026-12-08); these tests cover it switched on
 import { parseAiCommand, aiAgentIssue, handleAiAgentUpdate, redact } from "@/lib/aiAgentBridge";
 
 jest.mock("@/lib/prisma", () => ({ prisma: { $executeRawUnsafe: async () => 0, $queryRawUnsafe: async () => [] } }));
@@ -89,5 +90,20 @@ describe("aiBridge", () => {
     await handleAiAgentUpdate(bot, { update_id: 12, message: { text: "/ai x", chat: { id: 42 } } }, fake);
     expect(auth).toBe("Bearer github_pat_AAA_bbb9");
     delete process.env.AI_GITHUB_TOKEN;
+  });
+});
+
+describe("free i is off unless FREE_I_ON=1 (owner 2026-12-08: kept in the repository, not offered)", () => {
+  afterEach(() => { process.env.FREE_I_ON = "1"; });
+  test("off: the four commands are ordinary messages, the picker does not list it and nobody can pick it", async () => {
+    process.env.FREE_I_ON = "0";
+    const { handleAiAgentUpdate, sendToFreeI } = await import("@/lib/aiAgentBridge");
+    const sent: string[] = [];
+    const bot = { api: { sendMessage: async (_c: number, t: string) => { sent.push(t); } } };
+    expect(await handleAiAgentUpdate(bot as any, { message: { chat: { id: 1 }, text: "/full اعمل شيئًا" } }, (async () => new Response("{}")) as any)).toBe(false);
+    expect(sent).toEqual([]);
+    expect((await sendToFreeI("x", 1)).queued).toBe(false);
+    const M = await import("@/lib/coderModels");
+    expect((await M.listModels({ query: async () => [], exec: async () => undefined } as any)).some((m) => m.id === "freei")).toBe(false);
   });
 });
