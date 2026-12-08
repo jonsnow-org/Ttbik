@@ -74,9 +74,15 @@ class TeacherPoolTests(unittest.TestCase):
         self.f = os.path.join(self.d, "r.jsonl")
         open(self.f, "w", encoding="utf-8").write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\nnot json\n")
         os.environ["SHAM_TEACHER_JSONL"] = self.f
+        os.environ["SHAM_ALLOW_TEACHER_POOL"] = "1"            # the pool is off unless asked for on purpose
         B._TEACHER_CACHE.clear()
 
+    def test_the_pool_is_off_by_default(self):
+        os.environ.pop("SHAM_ALLOW_TEACHER_POOL", None)
+        self.assertEqual(B.teacher_pairs(10, 1), [])
+
     def tearDown(self):
+        os.environ.pop("SHAM_ALLOW_TEACHER_POOL", None)
         os.environ.pop("SHAM_TEACHER_JSONL", None)
         B._TEACHER_CACHE.clear()
 

@@ -3,9 +3,8 @@ name: Sham distillation network (teachers -> verified records -> the Kaggle pool
 # Teachers are open-weight models under Apache-2.0 reached through the free APIs (ai-system/distill/registry.json). Records with a verifier must pass the lab's verifier,
 # facts need two teachers to agree, style prompts take one teacher's answer. New accepted records are appended to the PRIVATE dataset <account>/distill-teacher-records,
 # which sham_sil_bridge.teacher_pairs mixes into every Sham trainer's chat pairs (share <= 0.5, never a held-out prompt). Merge gate unchanged.
+# 2026-12-08: the schedule is removed. Distillation (training on another model's outputs) is refused by the owner's standing order (2026-11-30); the workflow stays for a manual run only.
 on:
-  schedule:
-    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       expand:
