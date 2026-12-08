@@ -1,0 +1,85 @@
+name: Sham 1 teacher-pool candidate through the merge gate (report only, free CPU runner)
+
+# Owner's order 2026-12-08: run sham-distill, then pass what it collects through OUR merge gauge. The teacher pool (answers of open-weight teachers, verified by the lab's verifiers) is NOT mixed into
+# Sham 1's trainers any more (sham_sil_bridge.teacher_pairs is off unless SHAM_ALLOW_TEACHER_POOL=1). Here it only trains a CANDIDATE (stage B: Sham's own weights at a small learning rate) that is scored on the
+# SAME held-out gate the guarded merge uses (sham_boost.one_click_merge: text / chat / media, tolerance 0.005, no skill may get worse). Report only: no checkpoint is written, nothing is merged.
+# The decision to fold a passing candidate in is a separate, gated step.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rule:
+        description: "owner = reviewed by the owner AND verified; verified = verifier-passed (measures before the owner has reviewed)"
+        default: "verified"
+      steps:
+        description: "stage-B training steps (batch 4 x 512 tokens)"
+        default: "200"
+      base_lr_scale:
+        description: "Sham's own weights learn at lr x this"
+        default: "0.05"
+
+concurrency:
+  group: sham-teacher-gate
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: ${{ vars.SHAM_PAUSE_ALL != '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies (CPU only)
+        run: |
+          pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install tokenizers pillow numpy requests beautifulsoup4 kaggle six datasets soundfile
+
+      - name: Fetch Sham 1's live checkpoint and the teacher pool
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          mkdir -p /tmp/sham1 /tmp/pool
+          kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -p /tmp/sham1 --unzip -q || {
+            for f in final_merged.pt sham_small_tokenizer.json; do kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -f $f -p /tmp/sham1 --unzip -q; done; }
+          kaggle datasets download -d jonsnowjonsnow/distill-teacher-records -p /tmp/pool --unzip -q
+          ls -la /tmp/sham1 /tmp/pool | head -20
+
+      - name: Pool to text, train the candidate (stage B), then gate it
+        working-directory: ai-system/colab/sham_small
+        env:
+          HF_TOKEN: ""
+          HUGGING_FACE_HUB_TOKEN: ""
+          RULE: ${{ inputs.rule }}
+          STEPS: ${{ inputs.steps }}
+          SCALE: ${{ inputs.base_lr_scale }}
+        run: |
+          set -e
+          python ../../distill/pool_to_text.py --src /tmp/pool --out /tmp/pool_text --rule "${RULE:-verified}" | tee /tmp/pool_counts.txt
+          python -m sham_boost.train_boost --ckpt /tmp/sham1/final_merged.pt --tokenizer /tmp/sham1/sham_small_tokenizer.json \
+            --text-dir /tmp/pool_text --out /tmp/boost --steps "${STEPS:-200}" --batch 4 --seq 512 --lr 5e-4 --unfreeze --base-lr-scale "${SCALE:-0.05}" --no-qk --threads 4 2>&1 | tail -30
+          set +e
+          python -m sham_boost.one_click_merge --ckpt /tmp/sham1/final_merged.pt --boost /tmp/boost/boost_state.pt --stageb-base /tmp/boost/stageB_base.pt \
+            --tokenizer /tmp/sham1/sham_small_tokenizer.json --base-dir /tmp/gate_work 2>&1 | tee /tmp/gate_report.txt | tail -20
+          { echo "### Sham 1 teacher-pool candidate (stage B), rule ${RULE:-verified}, ${STEPS:-200} steps"; echo '```'; cat /tmp/pool_counts.txt; tail -12 /tmp/gate_report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sham1-teacher-gate
+          path: |
+            /tmp/pool_counts.txt
+            /tmp/gate_report.txt
+          retention-days: 30
