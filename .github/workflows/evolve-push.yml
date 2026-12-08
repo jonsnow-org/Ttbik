@@ -48,18 +48,20 @@ jobs:
           set -e
           if [ "$M" = nova ]; then SEED="$NOVA_SEED"; DONORS="$NOVA_DONORS"; CORPUS="${NOVA_CORPUS:-repo:nova}"; DRY="${NOVA_DRY:-1}"; STRIDE="${NOVA_STRIDE:-8}"; GPU="${NOVA_GPU:-0}"; MAXLEN=64; ALPHAS="0.05, 0.1"; SRC=ai-system/modelscope-coder; LIN=nova-9b-live
           else SEED="$SHAM_SEED"; DONORS="$SHAM_DONORS"; CORPUS="${SHAM_CORPUS:-repo:sham_pro}"; DRY="${SHAM_DRY:-1}"; STRIDE="${SHAM_STRIDE:-4}"; GPU="${SHAM_GPU:-0}"; MAXLEN=128; ALPHAS="0.02, 0.05, 0.1"; SRC=ai-system/modelscope-sham; LIN=sham-v2-live; fi
-          [ -n "$SEED" ] && [ -n "$DONORS" ] || { echo "::error::$M: seed / donors variables are not set"; exit 1; }
+          [ -n "$SEED" ] || { echo "::error::$M: the seed variable is not set"; exit 1; }
+          [ "$M" = sham_pro ] || [ -n "$DONORS" ] || { echo "::error::$M: donors variable is not set"; exit 1; }   # Sham Pro searches its own donors
           [ "$CORPUS" = "repo:$M" ] || { echo "::error::only the repo corpus (repo:$M) is built here"; exit 1; }
           rm -rf /tmp/b /tmp/k && mkdir -p /tmp/b/corpus /tmp/k
           python scripts/evolve/build_corpus.py $M /tmp/b/corpus
           cp $SRC/${M}_self_train.py $SRC/${M}_evolve.py /tmp/b/
+          [ -f $SRC/${M}_donor_search.py ] && cp $SRC/${M}_donor_search.py /tmp/b/ || true
           tar -C /tmp/b -czf /tmp/bundle.tgz .
           python - <<PY
           import sys
           sys.path.insert(0, "scripts/evolve")
           from kernel_config import render_kernel
           cfg = {"model": "$M", "lineage": "$LIN", "seed": "$SEED", "donors": [d for d in "$DONORS".split(",") if d], "dry_run": "$DRY" != "0", "layer_stride": int("$STRIDE"),
-                 "max_len": int("$MAXLEN"), "alphas": [$ALPHAS], "max_components": 6, "hours": 7.0, "max_cycles": 1}
+                 "search_donors": "$M" == "sham_pro", "max_donors": 3, "max_len": int("$MAXLEN"), "alphas": [$ALPHAS], "max_components": 6, "hours": 7.0, "max_cycles": 1}
           body = open("ai-system/kaggle-evolve/evolve_kernel.py", encoding="utf-8").read()
           bundle = open("/tmp/bundle.tgz", "rb").read()
           script = render_kernel(cfg, bundle, body)
