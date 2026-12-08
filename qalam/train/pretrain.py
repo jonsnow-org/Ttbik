@@ -41,12 +41,21 @@ STATE = Path(os.environ.get("QALAM_STATE", ROOT / "artifacts" / "state"))
 SIZE = os.environ.get("QALAM_SIZE", "small")
 BUDGET_S = float(os.environ.get("QALAM_BUDGET_MIN", "330")) * 60
 TOTAL = int(os.environ.get("QALAM_TOTAL_STEPS", "60000"))
-ARTICLES = int(os.environ.get("QALAM_ARTICLES", "6000"))
+ARTICLES = int(os.environ.get("QALAM_ARTICLES", "1500"))
+MAX_CHARS = int(os.environ.get("QALAM_MAX_CHARS", "6000"))     # an article is cut to its first MAX_CHARS characters: whole Wikipedia articles average ~19,000 and made the admission / de-duplication stage run for hours
 SEQ = int(os.environ.get("QALAM_SEQ", "512"))
 BATCH = int(os.environ.get("QALAM_BATCH", "8"))
 LR = float(os.environ.get("QALAM_LR", "3e-4"))
 EVAL_EVERY = int(os.environ.get("QALAM_EVAL_EVERY", "200"))
 SAVE_EVERY = int(os.environ.get("QALAM_SAVE_EVERY", "200"))
+
+
+_T0 = time.time()
+
+
+def say(msg: str) -> None:
+    """Every phase prints a timestamped line at once (the first slice ran 5 h 53 min and printed nothing: python buffered its output and `| tail` held the rest)."""
+    print(f"[{time.time() - _T0:7.0f}s] {msg}", flush=True)
 
 
 def config():
@@ -73,6 +82,9 @@ def build_data(tok, cfg):
     raw = []
     if SIZE != "tiny":
         raw += fetch_wikipedia("ar", ARTICLES, cache=STATE / "raw") + fetch_wikipedia("en", ARTICLES, cache=STATE / "raw")
+        import dataclasses  # noqa: PLC0415
+        raw = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in raw]
+        say(f"fetched {len(raw)} Wikipedia articles (cut to {MAX_CHARS} characters each)")
     if SIZE == "tiny":                                       # plumbing test: a fixed synthetic corpus, no files and no network
         from qalam.data import Record  # noqa: PLC0415
         words = ["alpha", "beta", "gamma", "delta", "kappa", "sigma", "omega", "lambda", "theta", "zeta"]
@@ -81,6 +93,7 @@ def build_data(tok, cfg):
     else:
         raw += code_records([ROOT.parent / "src", ROOT / "src"])
     ok = [r for r in raw if admit(r)[0]]
+    say(f"admitted {len(ok)} of {len(raw)}")
     quality: dict = {}                                       # owner 2026-11-28: quality before quantity: Arabic / English / code rules with written reasons (qalam/dataquality.py)
     good = []
     for r in ok:
@@ -93,16 +106,21 @@ def build_data(tok, cfg):
                 key = "dropped: " + "".join(c for c in why if not c.isdigit())[:60]
                 quality[key] = quality.get(key, 0) + 1
     ok = good
+    say(f"quality filter kept {len(ok)}")
     kept, _ = dedup(ok)
+    say(f"de-duplicated to {len(kept)}")
     held = [r for r in kept if int(hashlib.sha256(r.source.encode()).hexdigest(), 16) % 20 == 0]
     if not held and len(kept) > 3:                          # a tiny corpus (the plumbing test): hold out the last documents so the evaluation still runs
         held = kept[-2:]
     train = [r for r in kept if r not in held]
     rep = leak_report(train, held)
     held = [r for i, r in enumerate(held) if i not in set(rep["leaked"])]
+    say(f"leak check done: {len(train)} train, {len(held)} held-out documents")
     assert held and train, "no data"
     docs = lambda rs: [tok.encode(r.text) for r in rs]   # noqa: E731
-    return pack(cfg, docs(train), SEQ), pack(cfg, docs(held), SEQ), {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held), "quality": quality}
+    ptr, phe = pack(cfg, docs(train), SEQ), pack(cfg, docs(held), SEQ)
+    say(f"packed {tuple(ptr['ids'].shape)} train rows, {tuple(phe['ids'].shape)} held-out rows")
+    return ptr, phe, {"raw": len(raw), "kept": len(kept), "train_docs": len(train), "held_docs": len(held), "quality": quality}
 
 
 @torch.no_grad()
@@ -133,7 +151,10 @@ def main() -> int:
         tok = QalamTokenizer.load(tok_path)
     else:                                                    # first slice: learn the tokenizer once from the same admitted text; it never changes afterwards
         from _common import code_records, fetch_wikipedia  # noqa: PLC0415
-        recs = ([] if SIZE == "tiny" else fetch_wikipedia("ar", min(ARTICLES, 3000), cache=STATE / "raw") + fetch_wikipedia("en", min(ARTICLES, 3000), cache=STATE / "raw"))
+        recs = ([] if SIZE == "tiny" else fetch_wikipedia("ar", min(ARTICLES, 600), cache=STATE / "raw") + fetch_wikipedia("en", min(ARTICLES, 600), cache=STATE / "raw"))
+        import dataclasses  # noqa: PLC0415
+        recs = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in recs]
+        say(f"learning the tokenizer from {len(recs)} articles")
         if SIZE == "tiny":
             from qalam.data import Record  # noqa: PLC0415
             recs += [Record("alpha beta gamma delta kappa sigma omega lambda theta zeta " * 20, "synthetic/tok", "owner_curated", "owner", "en")]
@@ -143,6 +164,7 @@ def main() -> int:
         tok.save(tok_path)
     tok.check_contract(cfg)
 
+    say("building the corpus")
     train, held, data_info = build_data(tok, cfg)
     n = train["ids"].shape[0]
     ckpt = STATE / "ckpt.pt"
@@ -176,8 +198,9 @@ def main() -> int:
 
     first = held_loss(model, held)
     start_step = step
-    print(f"resume at step {step}; held-out loss {first:.3f} (perplexity {math.exp(first):.0f}); data {data_info}; train rows {n}", flush=True)
+    say(f"resume at step {step}; held-out loss {first:.3f} (perplexity {math.exp(first):.0f}); data {data_info}; train rows {n}")
     last_eval, log = first, []
+    last_save = time.time()
     g = torch.Generator().manual_seed(1000 + step)
     while step < TOTAL and time.time() - t_start < BUDGET_S:
         for gr in opt.param_groups:
@@ -200,8 +223,10 @@ def main() -> int:
             last_eval = held_loss(model, held)
             with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps({"step": step, "held_loss": round(last_eval, 4), "train_causal": round(sum(log[-EVAL_EVERY:]) / min(len(log), EVAL_EVERY), 4), "t": int(time.time())}) + "\n")
-        if step % SAVE_EVERY == 0:
+        if step % SAVE_EVERY == 0 or time.time() - last_save > 900:      # also every 15 minutes: a cancelled or timed-out job still leaves a checkpoint to upload
             save("periodic")
+            last_save = time.time()
+            say(f"checkpoint saved at step {step}")
     if step > start_step:
         last_eval = held_loss(model, held)
         sha = save("end of slice")
