@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The terminal is for the owner and paid plans ONLY; free users keep a plain chat (no terminal tab, the terminal API refuses). Within that, everything is keyed by the verified user id.
 import { NextRequest } from "next/server";
 

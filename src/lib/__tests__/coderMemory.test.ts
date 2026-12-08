@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Long-term memory: store with de-duplication and conflict updates, ranking, per-user isolation, extraction, tools, prompt, app ops.
 import { explicitMemories, extractMemories, extractionConvo, listMemories, listMemoriesStrict, memoryPrompt, memoryTool, parseExtraction, rankMemories, repoOf, saveMemory, searchMemories, similarity, memTerms, memorySearchTerms, updateMemory, deleteMemory, type Memory } from "@/lib/coderMemory";
 import { appOp } from "@/lib/coderApp";

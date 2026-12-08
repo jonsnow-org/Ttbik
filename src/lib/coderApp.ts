@@ -1,6 +1,7 @@
 // Server side of the coder's Telegram Mini App (/coder-app). Every call carries Telegram's signed initData (header
 // x-telegram-init-data), verified with the coder bot's own token (verifyTelegramInitData) — the user id from it is the private chat id.
 // One dispatcher (appOp) so the route stays thin and everything here is unit-testable with a fake db and bot.
+import { defaultModelId } from "@/lib/defaultModel";
 import { freeIOn } from "@/lib/aiAgentBridge";
 import { computerModelOf, computerSessionOf } from "@/lib/computerModels";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
@@ -89,7 +90,7 @@ async function pendings(chatId: number, db: Db, requestedModel?: unknown) {
     const st = model === "nova2" ? await withEngineModel(model, () => loadState(chatId, db, slot)) : await loadState(chatId, db, slot);
     const ask = st.run?.asking;
     if (st.run && ask?.kind === "handoff") {                   // the model handed its computer to the user: the screen with the control bar
-      out.push({ runId: st.run.id, nonce: `handoff:${ask.id}`, reason: "handoff", summary: ask.question, tool: "computer_handoff", categories: [], title: st.run.title || "", slot, at: ask.at || null, handoff: { ...(ask.handoff || { kind: "other", reason: ask.question }), model: ask.model || "coder" } });
+      out.push({ runId: st.run.id, nonce: `handoff:${ask.id}`, reason: "handoff", summary: ask.question, tool: "computer_handoff", categories: [], title: st.run.title || "", slot, at: ask.at || null, handoff: { ...(ask.handoff || { kind: "other", reason: ask.question }), model: ask.model || defaultModelId() } });
     }
     if (st.run && ask?.kind === "secret") {                    // the secure box: shown as a masked field, never as chat text
       out.push({ runId: st.run.id, nonce: `secret:${ask.id}`, reason: "secret", summary: ask.question, tool: "request_secret", categories: [], title: st.run.title || "", slot, at: ask.at || null, secret: { name: ask.secretName || "" } });
@@ -123,7 +124,7 @@ async function memoryOwnerOf(chatId: number, body: Json, db: Db): Promise<number
   const { canonModelId } = await import("@/lib/coderModels");
   const C = await import("@/lib/coderChats");
   const { loadState } = await sections();
-  const model = canonModelId(typeof body.model === "string" && body.model ? body.model : (await loadState(chatId, db)).model) || "coder";
+  const model = canonModelId(typeof body.model === "string" && body.model ? body.model : (await loadState(chatId, db)).model) || defaultModelId();
   if (model === "sham" || model === "sham_v2") throw new AppError(400, "this model keeps its own memory (sham_memory)");
   return C.isChatModel(model) ? C.modelChatId(chatId, model) : chatId;
 }
@@ -133,7 +134,7 @@ async function taskScope(chatId: number, selected: string | undefined, requested
   if (typeof requested !== "string" || !requested || requested === "all") return async (tasks) => tasks;
   const { canonModelId } = await import("@/lib/coderModels");
   const C = await import("@/lib/coderChats");
-  const model = canonModelId(requested === "selected" ? selected || "coder" : requested) || "coder";
+  const model = canonModelId(requested === "selected" ? selected || defaultModelId() : requested) || defaultModelId();
   if (!C.isChatModel(model)) return async () => [];
   return (tasks) => C.tasksOfModel(chatId, model, tasks, db);
 }
@@ -146,7 +147,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
   // selection instead of silently treating such requests as Nova 1.
   const requestedModel = typeof body.model === "string" && body.model ? body.model : "";
   // Resolve the selected independent model id; Nova 2 is not an alias for Nova.
-  const selectedModel = canonModelId(requestedModel || String((await loadState(chatId, db)).model || "coder")) || "coder";
+  const selectedModel = canonModelId(requestedModel || String((await loadState(chatId, db)).model || defaultModelId())) || defaultModelId();
   // Nova 2 has a separate connector namespace; never expose or mutate Nova's linked OAuth/MCP connections.
   if (selectedModel === "nova2" && ["connector_start", "connector_link", "connector_test", "connector_disconnect", "mcp_add", "mcp_remove", "github_start", "github_token"].includes(op)) {
     throw new AppError(403, "Nova 2's connectors are independent; Nova's linked accounts cannot be used from Nova 2.");
@@ -180,13 +181,13 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const rules = (await loadPrefs(chatId, db)).map(({ chat_key: _k, ...r }: any) => r);
       const owner = user.tier === "owner";
       const P = await import("@/lib/tldmPolicy");
-      const tldmModel = st.model || "coder";
+      const tldmModel = st.model || defaultModelId();
       const tldmPolicy = await P.refreshTldmPolicy(db, tldmModel).catch(() => ({ open: P.tldmOpenToAll(tldmModel), deny: P.tldmOwnerDenyList(tldmModel) }));
       const tldmAllowed = P.tldmAllowedFor(user.tier, tldmModel);
       return {
         tier: user.tier,
         // think / accuracy / media are the SELECTED model's own; `models` lists every visible model's settings so the app can show each one
-        settings: { model: st.model || "coder", ...modelSettings(st, st.model), memory: memorySettings(st, st.model), tldm: tldmAllowed && (await import("@/lib/coderModels")).tldmEnabled(st, st.model), tldmOpen: tldmPolicy.open, perModel: Object.fromEntries((await (await import("@/lib/coderModels")).listModels(db)).filter((m) => modelUsableBy(m, owner)).map((m) => [m.id, { ...modelSettings(st, m.id), memory: memorySettings(st, m.id) }])), lang: st.lang || "ar", tz: st.tz || "", repo: st.repo || "", forced: await (await import("@/lib/modeForce")).refreshForced(db).catch(() => ({})) },
+        settings: { model: st.model || defaultModelId(), ...modelSettings(st, st.model), memory: memorySettings(st, st.model), tldm: tldmAllowed && (await import("@/lib/coderModels")).tldmEnabled(st, st.model), tldmOpen: tldmPolicy.open, perModel: Object.fromEntries((await (await import("@/lib/coderModels")).listModels(db)).filter((m) => modelUsableBy(m, owner)).map((m) => [m.id, { ...modelSettings(st, m.id), memory: memorySettings(st, m.id) }])), lang: st.lang || "ar", tz: st.tz || "", repo: st.repo || "", forced: await (await import("@/lib/modeForce")).refreshForced(db).catch(() => ({})) },
         // sections this user may see — decided here from the verified Telegram id, not by the client
         features: {
           sham: owner, ownerTools: owner, terminal: await terminalAllowed(chatId, db),
@@ -436,7 +437,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const polIn = normalizeThinkPolicy(body.policy);
       if (typeof body.think === "boolean" || polIn || accIn || typeof body.auto === "boolean") {
         const { listModels, setModelSettings, canonModelId } = await import("@/lib/coderModels");
-        const target = canonModelId(typeof body.for === "string" ? body.for : st.model) || "coder";
+        const target = canonModelId(typeof body.for === "string" ? body.for : st.model) || defaultModelId();
         const known = await listModels(db);
         const m = known.find((x) => x.id === target);
         if (!m || !modelUsableBy(m, user.tier === "owner")) throw new AppError(400, "model not available");
@@ -445,14 +446,14 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       }
       if (typeof body.tldm === "boolean") {
         const { setTldmEnabled, canonModelId } = await import("@/lib/coderModels");
-        const target = canonModelId(typeof body.for === "string" ? body.for : selectedModel) || "coder";
+        const target = canonModelId(typeof body.for === "string" ? body.for : selectedModel) || defaultModelId();
         if (target !== "sham_v2") throw new AppError(403, "T-LDM belongs to Sham Pro (sham_v2) only.");
         setTldmEnabled(st, true);          // built into Sham Pro (owner 2026-11-22): the stored value is always on, whatever the app sends
       }
       // memory / save switches also belong to ONE model (body.for, else the selected one): remember, recall, save
       if (body.memory && typeof body.memory === "object") {
         const { listModels, canonModelId } = await import("@/lib/coderModels");
-        const target = canonModelId(typeof body.for === "string" ? body.for : st.model) || "coder";
+        const target = canonModelId(typeof body.for === "string" ? body.for : st.model) || defaultModelId();
         const m = (await listModels(db)).find((x) => x.id === target);
         if (!m || !modelUsableBy(m, user.tier === "owner")) throw new AppError(400, "model not available");
         const b = body.memory as Record<string, unknown>;
@@ -464,7 +465,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const { isolateLegacyCarryState } = await import("@/lib/coderChats");
       await isolateLegacyCarryState(chatId, st, db);
       await saveStateStrict(chatId, st, db);
-      return { ok: true, model: (st.freei && freeIOn()) ? "freei" : st.model || "coder" };   // the picker confirms the pick by this value; "free i" is only a flag on the chat
+      return { ok: true, model: (st.freei && freeIOn()) ? "freei" : st.model || defaultModelId() };   // the picker confirms the pick by this value; "free i" is only a flag on the chat
     }
     // what Sham / Sham v2 have learned about this user: view, and forget only that (the conversations stay) — the owner's or an exposed Sham only
     case "sham_memory": {
@@ -713,7 +714,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
         await tidyBeforeList(chatId, st, db);
         if (!st.threadId && (st.messages.length || (await listTasks(chatId, { limit: 1 }, db)).length)) await (await sections()).adoptThread(chatId, st, db);
         const knownAll = await listModels(db);
-        const selected = canonModelId(st.model) || "coder";
+        const selected = canonModelId(st.model) || defaultModelId();
         const archivedAll = body.archived === "only" || body.archived === "include" ? body.archived : "exclude";
         const limit = Number(body.limit) || 60;
         const items: (Awaited<ReturnType<typeof C.chatList>>["items"][number] & { model: string })[] = [];
@@ -725,7 +726,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
         items.sort((x, y) => Number(y.pinned) - Number(x.pinned) || String(y.updated_at).localeCompare(String(x.updated_at)));
         return { model: "all", selected, items: items.slice(0, limit), current: st.threadId || null, currentEmpty: !st.messages.length };
       }
-      const model = canonModelId(typeof selectedModel === "string" ? selectedModel : st.model) || "coder";
+      const model = canonModelId(typeof selectedModel === "string" ? selectedModel : st.model) || defaultModelId();
       const known = await listModels(db);
       const m = known.find((x) => x.id === model);
       // the same rule as the model picker: a user sees only the models the owner opened (Sham and Sham v2 are the owner's until their own switch is on)
@@ -736,11 +737,11 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
         if (!st.threadId && model === "coder" && (st.messages.length || (await listTasks(chatId, { limit: 1 }, db)).length)) await (await sections()).adoptThread(chatId, st, db);
         const archived = body.archived === "only" || body.archived === "include" ? body.archived : "exclude";
         const one = await C.chatList(chatId, st, model, { q: typeof body.q === "string" ? body.q : undefined, archived, limit: Number(body.limit) || 60 }, db);
-        return { model, selected: st.model || "coder", ...one, items: one.items.map((x) => ({ ...x, model })) };
+        return { model, selected: st.model || defaultModelId(), ...one, items: one.items.map((x) => ({ ...x, model })) };
       }
       if (op === "chat_new" || op === "chat_open") {
         // continuing a chat of another model also selects that model (its tools, settings and connectors are the same user's)
-        if (model !== (canonModelId(st.model) || "coder") && !chooseModel(st, known, model, user.tier === "owner")) throw new AppError(400, "model not available");
+        if (model !== (canonModelId(st.model) || defaultModelId()) && !chooseModel(st, known, model, user.tier === "owner")) throw new AppError(400, "model not available");
         const ok = op === "chat_new" ? Boolean(await C.chatNew(chatId, st, model, db)) : await C.chatOpen(chatId, st, model, id, db);
         if (!ok) throw new AppError(404, "not found");
         await saveState(chatId, st, db);
@@ -890,7 +891,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const F = await import("@/lib/modeForce");
       const { canonModelId } = await import("@/lib/coderModels");
       if (typeof body.mode === "string" || body.mode === null) {
-        const target = canonModelId(typeof body.for === "string" ? body.for : undefined) || "coder";
+        const target = canonModelId(typeof body.for === "string" ? body.for : undefined) || defaultModelId();
         await F.setForcedMode(target, body.mode, db);
       }
       return { forced: await F.refreshForced(db, true) };
@@ -1018,14 +1019,14 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
     }
     case "box": {                       // the owner's own screen of the model's free computer (shell, files, jobs): the same private session the model works in
       if (user.tier !== "owner") throw new AppError(403, "owner only");
-      const model = computerModelOf(String(selectedModel || "coder"));
+      const model = computerModelOf(String(selectedModel || defaultModelId()));
       const args = (body.args && typeof body.args === "object" ? body.args : {}) as Record<string, unknown>;
       const { boxRaw } = await import("@/lib/computerBox");
       return await boxRaw(model, computerSessionOf(chatId, model), args as never, deps.fetchImpl || globalThis.fetch) as Json;
     }
     case "desktop": {                    // real graphical desktop in this model's own Studio; never shares another model's runtime
       if (user.tier !== "owner") throw new AppError(403, "owner only");
-      const model = computerModelOf(String(selectedModel || "coder"));
+      const model = computerModelOf(String(selectedModel || defaultModelId()));
       const args = (body.args && typeof body.args === "object" ? body.args : {}) as Record<string, unknown>;
       const { desktopDo } = await import("@/lib/desktopComputer");
       return await desktopDo(model, computerSessionOf(chatId, model), args as never, deps.fetchImpl || globalThis.fetch) as Json;
@@ -1042,7 +1043,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
     }
     case "browser": {                    // headless browser API, separate from the graphical desktop
       if (user.tier !== "owner") throw new AppError(403, "owner only");
-      const model = computerModelOf(String(selectedModel || "coder"));
+      const model = computerModelOf(String(selectedModel || defaultModelId()));
       const args = (body.args && typeof body.args === "object" ? body.args : {}) as Record<string, unknown>;
       const { browserOwnStudioFor, cleanBrowserArgs, studioCall } = await import("@/lib/browserComputer");
       const base = browserOwnStudioFor(model);            // Nova family: the Mini App computer; the Shams browse inside their own embedded computer (op desktop), never Nova's hub

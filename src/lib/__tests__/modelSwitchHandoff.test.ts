@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Model switching is routing-only: every model keeps a distinct transcript and task feed.
 import { appOp, AppError } from "@/lib/coderApp";
 import { loadState, saveState } from "@/lib/coderSections";

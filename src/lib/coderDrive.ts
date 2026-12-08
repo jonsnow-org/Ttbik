@@ -3,6 +3,7 @@
  * next leg. It never touches Telegram: everything it shows goes through the `NovaSurface` it is given (Telegram's implementation is in coderSections.ts; a Mini App task
  * gets the same surface with quiet output, and its task rows are the display).
  */
+import { defaultModelId } from "@/lib/defaultModel";
 import { randomUUID } from "crypto";
 import type { Bot as BotRow } from "@prisma/client";
 import { prismaDb, coderChatKey, tierFor, type Db } from "@/lib/coderAuth";
@@ -176,7 +177,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
           st.messages.push({ role: "tool", content: "error: give kind and a short reason (what the user should do on the screen)", tool_call_id: call.id || "handoff", name: "computer_handoff" });
           continue;
         }
-        const modelId = st.model || "coder";
+        const modelId = st.model || defaultModelId();
         // the page is opened for the user by the code (one call instead of open + hand over): a failure is only noted, the user can still use the screen
         if (h.url) {
           const opened = await runTool({ id: `${call.id || "handoff"}_open`, type: "function", function: { name: "browser", arguments: JSON.stringify({ action: "open", url: h.url }) } }, ctx).catch((e) => `error: ${String((e as Error)?.message || e).slice(0, 120)}`);
@@ -217,7 +218,7 @@ export async function driveLoop(S: NovaSurface, botRow: BotRow, chatId: number, 
             run.mediaTried = (run.mediaTried || 0) + 1;
             const kind = ["image", "audio", "video"].includes(String(a.kind)) ? (String(a.kind) as "image" | "audio" | "video") : null;
             const prompt = String(a.prompt || "").trim().slice(0, 600);
-            const modelId = st.model || "coder";
+            const modelId = st.model || defaultModelId();
             const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
             const { vetMedia } = await import("@/lib/mediaQuality");
             if (!kind || !prompt) out = "error: kind (image | audio | video) and prompt are required";

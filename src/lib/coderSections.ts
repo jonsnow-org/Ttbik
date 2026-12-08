@@ -7,6 +7,7 @@
 // job, sending finished parts (< 4096 chars each) as they come. Before the 60 s function limit it hands itself to /api/coder/continue
 // (signed with the bot's webhook secret), which carries on — so one answer may take many minutes.
 // State per chat in Postgres (coder_chat_state, created on first use, keyed by a salted hash — never the raw chat id).
+import { novaLegacy } from "@/lib/defaultModel";
 import { freeIOn } from "@/lib/aiAgentBridge";
 import { publicBase } from "@/lib/siteUrl";
 import { createHmac, randomUUID, timingSafeEqual } from "crypto";
@@ -177,7 +178,7 @@ function silentBot(bot: TelegramBot): TelegramBot {
 /** The real chat bot behind a silenced agent bot: an agent never chats, but its ✅/❌ permission questions must reach the user. */
 const realBot = (bot: TelegramBot): TelegramBot => (bot as any).__real || bot;
 
-const emptyState = (): ChatState => ({ mode: defaultMode(), think: false, messages: [], notes: "", inbox: [], run: null });
+const emptyState = (): ChatState => ({ ...(novaLegacy() ? { mode: defaultMode() } : { mode: "sham" as Mode, model: "sham_v2" }), think: false, messages: [], notes: "", inbox: [], run: null });   // Sham Pro is the default model (Nova is retired, owner 2026-12-08)
 
 export let ready: Promise<void> | null = null;
 function ensureTable(db: Db): Promise<void> {
@@ -212,7 +213,9 @@ export const stateKey = (chatId: number | string, slot = "") => {
 export async function loadStateStrict(chatId: number | string, db: Db = prismaDb, slot = ""): Promise<ChatState> {
   await ensureTable(db);
   const rows = await db.query<{ state: Partial<ChatState> }>(`SELECT state FROM coder_chat_state WHERE chat_key = $1`, stateKey(chatId, slot));
-  return { ...emptyState(), ...(rows[0]?.state || {}) };
+  const st: ChatState = { ...emptyState(), ...(rows[0]?.state || {}) };
+  if (!novaLegacy() && !slot && (!st.model || st.model === "coder" || st.model === "nova" || st.model === "nova2")) { st.model = "sham_v2"; st.mode = "sham"; }   // a chat that still points at retired Nova continues on Sham Pro
+  return st;
 }
 
 export async function loadState(chatId: number | string, db: Db = prismaDb, slot = ""): Promise<ChatState> {

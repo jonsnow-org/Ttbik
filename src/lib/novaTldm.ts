@@ -14,6 +14,7 @@
  *  - the workspace session key carries the model id (`tldm-coder-<chat>` / `tldm-nova2-<chat>`), so the two models
  *    never share a working directory even on the same computer.
  */
+import { defaultModelId } from "@/lib/defaultModel";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { coderCall, isEngineModel, type CoderMessage, type CoderReply, type CoderToolCall } from "@/lib/openCoderStudio";
@@ -42,7 +43,7 @@ export function novaTldmOn(): boolean {
 
 /** A workspace key on the model's own computer, per chat and per model. Nova 1 and Nova 2 never share a folder. */
 export function novaTldmSessionId(chatId?: number | string | null, model: NovaTldmModel | null = novaTldmModel()): string {
-  const m = model || "coder";
+  const m = model || defaultModelId();
   const c = chatId === undefined || chatId === null ? "" : String(chatId).trim();
   return c ? `tldm-${m}-${c}` : `tldm-${m}-default`;
 }

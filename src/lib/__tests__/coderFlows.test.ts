@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Permission policy, "allow for the rest of this task", task history, scheduled runs in their own slot, and the schedule store.
 import { drive, handleCoderSections, loadState, resolvePending, saveState, startScheduledRun, type Db } from "@/lib/coderSections";
 import { collapseAdjacentDuplicateSentences } from "@/lib/novaReplyGuard";

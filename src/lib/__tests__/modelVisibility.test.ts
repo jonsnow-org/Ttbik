@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The owner's visibility switch is REAL: toggling «إظهار شام v2 لجميع المستخدمين» exposes / hides the model for a non-owner in the Mini App (model list, model pick,
 // per-model settings) AND in the bot (a chat left on a hidden Sham goes back to Nova); the owner always has access; a model that is not ready never reaches others.
 import { appOp, AppError } from "@/lib/coderApp";

@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 import { MCP_PRESETS } from "@/lib/coderConnectors";
 import { appOp, AppError, oauthStartUrl, signState, verifyState } from "@/lib/coderApp";
 import { drive, loadState, saveState } from "@/lib/coderSections";

@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Nova's make_media tool: Nova's OWN media Studio only (never Sham's routes), a black picture is never sent, and Nova is told plainly when nothing was made.
 import { drive, loadState, saveState } from "@/lib/coderSections";
 import { novaMakeMedia } from "@/lib/novaMedia";

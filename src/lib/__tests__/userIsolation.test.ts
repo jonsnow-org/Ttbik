@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Every job, chat, report and terminal view is keyed by the verified user id: one user never sees, reads, stops, continues or deletes another's. Real SQL engine.
 import { appOp } from "@/lib/coderApp";
 import { loadState, saveState } from "@/lib/coderSections";

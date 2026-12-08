@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The reply guard is actually wired into Nova's loop: a doubled sentence block the model returns is collapsed in the
 // chat, and a word-for-word copy of the previous answer is replaced with the honest line, before it is shown or stored.
 import { handleCoderSections, loadState } from "@/lib/coderSections";

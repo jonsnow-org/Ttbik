@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Conversation threads (src/lib/coderThreads.ts): separate chats, nothing wiped, delete = hide, every message goes to the model,
 // the app's ⏹ cancels the Studio job like /stop, memory extraction happens in quiet time and not on the reply path.
 import { appOp } from "@/lib/coderApp";

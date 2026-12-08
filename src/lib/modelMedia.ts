@@ -3,6 +3,7 @@
  * each on ITS OWN Studio and weights; nothing silently falls back to another model's generator).
  *   Nova (coder):  image = its photoreal Studio (photoWeightMedia "coder"); speech + video = Nova's media Studio (NOVA_MEDIA_URL).
  */
+import { defaultModelId } from "@/lib/defaultModel";
 import { makePhotoMedia, photoWeightConfigured, photoWeightProfile } from "@/lib/photoWeightMedia";
 import { modelHostAllowed } from "@/lib/modelHosts";
 import { novaMakeMedia, novaMediaConfigured, novaMediaUrl, type MediaReply } from "@/lib/novaMedia";
@@ -32,17 +33,17 @@ export function nova2MediaUrl(): string {
 
 /** The selected model's own media Studio. No address from another model is ever borrowed. */
 export function ownMediaBase(model: string | undefined): string {
-  const id = model || "coder";
+  const id = model || defaultModelId();
   const base = id === "coder" ? novaMediaUrl() : id === "nova2" ? nova2MediaUrl() : "";
   return /nova-inference-server/i.test(base) ? "" : base;
 }
 
 const MODEL_NAMES: Record<string, string> = { coder: "Nova", nova2: "Nova 2", sham_v2: "Sham v2" };
-export const mediaModelName = (model: string | undefined): string => MODEL_NAMES[model || "coder"] || String(model);
+export const mediaModelName = (model: string | undefined): string => MODEL_NAMES[model || defaultModelId()] || String(model);
 
 /** Is the selected model's own route configured with an HTTPS endpoint and matching credentials? This is not a live health probe. */
 export function modelMediaConfigured(model: string | undefined, kind: MediaKind): boolean {
-  const id = model || "coder";
+  const id = model || defaultModelId();
   if (kind === "image" && photoWeightProfile(id)) return photoWeightConfigured(id);
   const base = ownMediaBase(id);
   return Boolean(base && novaMediaConfigured(base, id));
@@ -55,7 +56,7 @@ export async function makeModelMedia(
   prompt: string,
   opts: { seconds?: number; aspect?: "wide" | "tall" | "square"; timeoutMs?: number; raw?: boolean; fetchImpl?: typeof fetch } = {},
 ): Promise<MediaReply | null> {
-  const id = model || "coder";
+  const id = model || defaultModelId();
   if (kind === "image" && photoWeightProfile(id)) {
     return makePhotoMedia(id, prompt, { timeoutMs: opts.timeoutMs ?? 420000, bypassNegativePrompt: opts.raw, aspect: opts.aspect, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   }

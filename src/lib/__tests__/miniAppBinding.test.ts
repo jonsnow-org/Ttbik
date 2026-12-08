@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Owner 2026-11-18: every model is independent (Sham, Sham Pro, Nova 1, Nova 2). When the user switches model in the Mini App, every function
 // (chats, computer, memory, schedules, T-LDM) is bound to THAT model; nothing calls another model's endpoints, computer or sessions.
 import { appOp, AppError } from "@/lib/coderApp";

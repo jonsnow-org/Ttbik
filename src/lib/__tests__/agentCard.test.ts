@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The progress card (owner 2026-10-28): the understanding line comes from the MODEL (time-boxed, neutral fallback), the steps come from REAL events with their exact
 // Istanbul time and duration, still ONE message edited in place. Nothing is invented: no event, no line.
 import { beginStep, cleanUnderstanding, clockAt, dateAt, endStep, fmtDur, NEUTRAL_ACK, newTimeline, renderTimeline, stepLabel, understandRequest, understandingPrompt } from "@/lib/agentCard";

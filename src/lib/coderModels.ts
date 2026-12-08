@@ -4,6 +4,7 @@
 // Users only ever get { id, name, desc, price_stars, selected } — never the serving address or the model behind it.
 import { secretCached } from "@/lib/hostedSecrets";
 import { freeIOn } from "@/lib/aiAgentBridge";
+import { novaLegacy, defaultModelId } from "@/lib/defaultModel";
 import { nova2TokenSet, nova2Urls } from "@/lib/openCoderStudio";
 import { modelHostAllowed } from "@/lib/modelHosts";
 import { prismaDb, type Db } from "@/lib/coderAuth";
@@ -23,15 +24,15 @@ export type CoderModel = {
 };
 
 export const DEFAULT_MODELS: CoderModel[] = [
-  // The order here is the order in the picker: Nova, owner-only Nova 2, Sham 1 and Sham Pro. Every model has its own route and state.
   { id: "coder", name: { ar: "Nova AI", en: "Nova AI" }, desc: { ar: "مبرمج ومساعد عملي: يصلح مشاريع GitHub ويبحث ويجدول ويفهم الصور ويصنع الصور والصوت والفيديو.", en: "Practical coder and assistant: fixes GitHub projects, searches, schedules, reads pictures and makes pictures, speech and video." }, price_stars: null, visible: true, isDefault: true, sort: 0 },
+  // The order here is the order in the picker: Nova, owner-only Nova 2, Sham 1 and Sham Pro. Every model has its own route and state.
   { id: "sham", name: { ar: "شام (القديم)", en: "Sham (old)" }, desc: { ar: "نموذجنا الأصلي المبني من الصفر، بمساره واستوديوهاته الخاصة.", en: "Our original model, built from scratch, on its own path and Studios." }, price_stars: null, visible: false, ownerOnly: true, serveEnv: "SHAM_V1_LIGHTNING_URLS", sort: 2 },
   { id: "sham_v2", name: { ar: "شام برو", en: "Sham Pro" }, desc: { ar: "شام برو، نسخة من شام 1 بأوزان المانح ونظام T-LDM (يُفعَّل بمفتاح المالك عندما يكون الرأس جاهزًا) وبأدواته ووسائطه وحاسوبه الداخلي.", en: "Sham Pro, the copy of Sham 1 with donor weights and the T-LDM system (owner switch, once the trained head exists), with its own tools, media and internal computer." }, price_stars: null, visible: true, ownerOnly: false, publicRolloutVersion: 1, sort: 3 },
   // The three donor candidates (Qwen3.5-9B, Gemma 4 E4B, MiniCPM-o 4.5) were removed on 2026-11-08 (owner's order): none beat Nova in the real task test.
   // "free i" (owner 2026-11-08): the AI Agent path as a picker entry. Picking it sends the owner's messages to the GitHub AI Agent (a free OpenRouter model) instead of any model of this app; owner-only.
   { id: "freei", name: { ar: "free i", en: "free i" }, desc: { ar: "وكيل مجاني عبر GitHub (OpenRouter): يجيب ويقترح، وقد يفتح طلب دمج. للمالك فقط.", en: "Free GitHub agent (OpenRouter): answers and proposes, may open a pull request. Owner only." }, price_stars: null, visible: false, ownerOnly: true, sort: 50 },
 ];
-export const DEFAULT_MODEL_ID = "coder";
+export const DEFAULT_MODEL_ID = defaultModelId();   // Sham Pro (Nova is retired, owner 2026-12-08); read through defaultModelId() where a test flips the legacy switch
 
 let ready: Promise<void> | null = null;
 function ensureTable(db: Db): Promise<void> {
@@ -48,7 +49,8 @@ function ensureTable(db: Db): Promise<void> {
 const cleanStars = (v: unknown): number | null => (v === null || v === "" || v === undefined || !(Number(v) > 0) ? null : Math.min(100000, Math.floor(Number(v))));
 
 export async function listModels(db: Db = prismaDb): Promise<CoderModel[]> {
-  const byId = new Map<string, CoderModel>(DEFAULT_MODELS.filter((m) => m.id !== "freei" || freeIOn()).map((m) => [m.id, { ...m }]));    // "free i" is not offered while it is off (src/lib/aiAgentBridge.ts)
+  const legacy = novaLegacy();
+  const byId = new Map<string, CoderModel>(DEFAULT_MODELS.filter((m) => (m.id !== "freei" || freeIOn()) && (m.id !== "coder" || legacy)).map((m) => [m.id, { ...m, isDefault: m.id === defaultModelId(), sort: !legacy && m.id === "sham_v2" ? 0 : m.sort }]));    // "free i" is not offered while it is off (src/lib/aiAgentBridge.ts)
   try {
     await ensureTable(db);
     for (const r of await db.query<{ id: string; data: any }>(`SELECT id, data FROM coder_models`)) {
@@ -103,7 +105,7 @@ export async function updateModel(id: string, patch: { visible?: unknown; price_
 
 /** Can this model answer right now (its Studio / key is set)? A model that is switched on for everyone but is not ready is still hidden from users. */
 /** Older chats may hold the id of the former "Sham (advanced)" entry: it was merged into the old Sham (which now has everything it had). */
-export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : id === "nova2" ? "coder" : id);   // one Nova only (owner 2026-11-22/29): the retired Nova 2 id maps to it
+export const canonModelId = (id: string | undefined): string | undefined => (id === "sham_loop" ? "sham" : novaLegacy() ? (id === "nova2" ? "coder" : id) : (id === "nova2" || id === "nova" || id === "coder" ? "sham_v2" : id));   // one Nova only (owner 2026-11-22/29): the retired Nova 2 id maps to it
 
 /** Each Sham variant is ready only when its own Lightning endpoint and bearer token are configured. */
 const lightningConfigured = (raw: string): boolean => raw.split(",").some((x) => {
@@ -137,7 +139,7 @@ const studioTokenSet = (id?: string): boolean => {
 export const novaModelOf = (id: string | undefined): string | undefined => (id === "sham" || id === "sham_v2" || id === "sham_loop" || id === "sham_probe" ? undefined : id);
 
 export function modelReady(m: CoderModel): boolean {
-  if (m.isDefault) return true;
+  if (m.isDefault && m.id === "coder") return true;
   if (m.id === "sham" || m.id === "sham_v2") return studioTokenSet(m.id);
   if (m.id === "freei") return Boolean(secretCached("AI_GITHUB_TOKEN"));   // env or the secret stored from the Athar bot (src/lib/hostedSecrets.ts)
   if (m.id === "nova2") return nova2TokenSet() && nova2Urls().length > 0;
@@ -186,7 +188,7 @@ export function ownerModels(models: CoderModel[], picked: string | undefined) {
  *  The owner is never moved. Used by the bot and by the Mini App's send, so the owner's switch holds everywhere. */
 export function ensureUsableModel(st: { model?: string; mode: "coder" | "sham" }, models: CoderModel[], owner: boolean): "ok" | "moved" | "blocked" {
   if (owner) return "ok";
-  const cur = models.find((m) => m.id === (canonModelId(st.model) || DEFAULT_MODEL_ID));
+  const cur = models.find((m) => m.id === (canonModelId(st.model) || defaultModelId()));
   if (cur && openToUsers(cur)) return "ok";
   const alt = models.find(openToUsers);
   if (!alt) return "blocked";
@@ -229,11 +231,11 @@ export function setModelSettings(st: PerModelState, id: string, _patch: Partial<
 export type MemorySettings = { remember: boolean; recall: boolean; save: boolean };
 export type MemoryState = { memPer?: Record<string, Partial<MemorySettings>> };
 export function memorySettings(st: MemoryState, id: string | undefined): MemorySettings {
-  const m = st.memPer?.[canonModelId(id) || DEFAULT_MODEL_ID] || {};
+  const m = st.memPer?.[canonModelId(id) || defaultModelId()] || {};
   return { remember: m.remember !== false, recall: m.recall !== false, save: m.save !== false };
 }
 export function setMemorySettings(st: MemoryState, id: string, patch: Partial<MemorySettings>): MemorySettings {
-  const mid = canonModelId(id) || DEFAULT_MODEL_ID;
+  const mid = canonModelId(id) || defaultModelId();
   const cur = memorySettings(st, mid);
   const next: MemorySettings = { remember: typeof patch.remember === "boolean" ? patch.remember : cur.remember, recall: typeof patch.recall === "boolean" ? patch.recall : cur.recall, save: typeof patch.save === "boolean" ? patch.save : cur.save };
   st.memPer = { ...(st.memPer || {}), [mid]: next };

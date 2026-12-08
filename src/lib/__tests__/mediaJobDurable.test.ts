@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Owner 2026-11-05 live test: "media works in the tests but always fails in the bot; sometimes only a picture or a sound, never a clip".
 // The cause was structural: the whole media path ran inside one 60 s Telegram webhook leg (the prompt router alone can take ~65 s, a real CPU clip
 // takes minutes), so a video could never finish. These tests prove the fix: a media request is a DURABLE job on the run, carried across the same

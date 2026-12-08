@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Nova's own T-LDM path: Nova 1 (`coder`) and Nova 2 (`nova2`) each on their own, never Sham's, never each other's.
 // These tests use the real module and the real Studio routing; they assert the independence rules, not mocks.
 import { _resetPoolForTests } from "@/lib/shamPool";

@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 import {
   memoryStore, normLink, normProject, normTargetSettings, forbidsLinks, inQuiet, handleMyChatMember, runPromoTick, pickProject, dueTargets,
   acceptComposed, PERMANENT_SEND_ERROR, templateText, textHash, newTarget, verifyTarget, LIMITS, postNow, checkDeletions, looksDeleted, type Target,
