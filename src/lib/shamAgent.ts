@@ -6,8 +6,6 @@
 // Its tools and their executors are Sham's own too (shamExec.ts): the guarded web fetch, the VM driver, memory and schedules are called as plain libraries,
 // GitHub is spoken to directly; the VM, memory scope and run id are Sham's (`sham:<chat>` / `sham-<chat>`), never Nova's. No Nova engine, prompt, Studio or run state is touched.
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
-import { groundFacts } from "@/lib/shamGrounding";
-import { solveArithmetic } from "@/lib/shamArithmetic";
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
@@ -62,11 +60,6 @@ export function stripSpeakerLabel(text: string): string {
 }
 
 export async function shamAgentRun(opts: Parameters<typeof shamAgentRunInner>[0]): Promise<ShamAgentResult> {
-  // Sham Pro's own arithmetic lane: a message that is only a calculation is computed exactly (the language model answered 17 × 23 with 401).
-  if (shamVariant.getStore() === "v2" && !opts.resume?.length) {
-    const exact = solveArithmetic(opts.text);
-    if (exact) { opts.onDelta?.(exact); return { kind: "text", text: exact, used: [], steps: 0 }; }
-  }
   const r = await shamAgentRunInner(opts);
   if (r.kind === "text") return { ...r, text: stripSpeakerLabel(r.text) || r.text };
   if (r.kind === "ask") return { ...r, question: stripSpeakerLabel(r.question) || r.question };
@@ -369,16 +362,6 @@ async function shamAgentRunInner(opts: {
     const chatMessages = shamDirectChatMessages(opts.history, opts.text);
     if (lastUserContent(chatMessages) !== opts.text) {
       chatMessages.push({ role: "user", content: opts.text });
-    }
-    // Fact grounding (src/lib/shamGrounding.ts): a short factual question is searched on the web first, so the body answers from sources, not from memory.
-    if (!opts.ask && !opts.resume && opts.tools.some((x) => x.function?.name === "web_search") && left() > 20000) {
-      const ground = await groundFacts(opts.text, async (q) => {
-        const call: CoderToolCall = { id: "ground-search", type: "function", function: { name: "web_search", arguments: JSON.stringify({ query: q }) } };
-        opts.onStep?.({ type: "tool_start", name: "web_search", args: call.function.arguments });
-        try { const r = await exec(call, opts.ctx); opts.onStep?.({ type: "tool_end", name: "web_search", ok: !/^error/i.test(r) }); return r; }
-        catch { opts.onStep?.({ type: "tool_end", name: "web_search", ok: false }); return ""; }
-      });
-      if (ground) { used.push("web_search"); const last = chatMessages[chatMessages.length - 1]; if (last?.role === "user") chatMessages[chatMessages.length - 1] = { ...last, content: ground + last.content }; }
     }
     const timeout = Math.min(opts.askMs ?? 90000, Math.max(1000, left() - 1000));
     // Streaming is v2-only (its Studio has the endpoint); v1 has no stream, so it must still take the one-shot chat.

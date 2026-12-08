@@ -59,7 +59,7 @@ describe("Sham's own agent loop", () => {
     expect(seen).toHaveLength(1);
   });
 
-  it.each(["مرحباً، من أنت؟", "ماذا تفعل؟", "اشرح باختصار ما هو التعلم الآلي."])("plain conversation (%s) goes straight to Sham Pro's body, streamed, without the T-LDM head (2026-11-24 live probe)", async (question) => {
+  it.each(["مرحباً، من أنت؟", "ماذا تفعل؟", "كم يساوي 17 ضرب 23؟", "اشرح باختصار ما هو التعلم الآلي."])("plain conversation (%s) goes straight to Sham Pro's body, streamed, without the T-LDM head (2026-11-24 live probe)", async (question) => {
     const studio = await import("@/lib/shamStudio");
     const tldm = jest.spyOn(studio, "shamGenerateTldm");
     const chat = jest.spyOn(studio, "shamGenerateChat").mockResolvedValue({ type: "text", text: "جواب الجسم نفسه" } as any);
