@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // 2026-10-28 15:33 live failure: Nova told the owner "the media Studio is not connected in this session" for «قم بتوليد صورة اسد». Never a model excuse:
 // a busy Studio = the request waits in line (visible in the ONE message) and then the picture comes; media switched off / Studio off = a precise, deterministic answer.
 import { handleCoderSections } from "@/lib/coderSections";

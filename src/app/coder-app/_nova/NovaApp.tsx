@@ -6,6 +6,7 @@
 // percentage; the owner sees "∞" and never a limit. Same server API (/api/coder/app, signed initData, checked on the server).
 // telegram-ui's AppRoot wraps every screen, the first spinner included ("[TGUI] Wrap your app with <AppRoot>" crashed the app once).
 // The earlier ?ui=native and ?ui=classic screens were removed 2026-11-09: this is the Mini App's only interface.
+import { defaultModelId } from "@/lib/defaultModel";
 import ComputerHandoffBar, { type HandoffOffer } from "./ComputerHandoffBar";
 import LinkedAccount from "./LinkedAccount";
 import { SKILL_CATS, SKILL_PRESETS, filterPresets, presetEnabled, presetSchedule, type SkillCat, type SkillPreset } from "@/lib/skillPresets";
@@ -1175,7 +1176,7 @@ export default function NovaApp() {
   const go = (x: Tab) => { haptic("select"); setPage(null); setTab(x); };
   const open = (p: Page) => setPage(p);
   const ctx: Ctx | null = me ? { t, n, lang, me, owner, go, open, reload, mode: resolved, bind: bindingFor(me.settings.model) } : null;
-  const bound = ctx?.bind.model || "coder";
+  const bound = ctx?.bind.model || defaultModelId();
   const pageTitle = !page ? "" : page.k === "thread" || page.k === "chat" ? page.title : page.k === "billing" ? t.billing : page.k === "panel" ? n.s_panel
     : page.k === "connect" ? t.tabConnectors : page.k === "memory" ? fill(n.s_mem, { m: modelName(models, lang) }) : page.k === "linked" ? (lang === "ar" ? "الحساب المرتبط والصلاحيات" : "Linked account & permissions") : page.k === "skills" ? n.skillsTitle : n.s_policy;
   return (

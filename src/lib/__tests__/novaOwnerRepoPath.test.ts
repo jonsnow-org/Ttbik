@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The owner's full path, end to end, on Nova's REAL loop (handleCoderSections → driveLoop) with a GitHub layer that behaves
 // like the real API: a repository tree, file contents, code search with text matches, ref lookup and ref creation.
 //

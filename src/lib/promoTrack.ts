@@ -2,6 +2,7 @@
  * Click tracking for promo posts. Each outgoing link is replaced by a short URL on our site (`/p/<code>`)
  * that counts the click and redirects to the real project link. Local: our own table, no external analytics.
  */
+import { defaultModelId } from "@/lib/defaultModel";
 import { randomBytes } from "crypto";
 import { prismaDb, type Db } from "@/lib/coderAuth";
 import { publicSiteUrl } from "@/lib/siteUrl";
@@ -59,7 +60,7 @@ export function sqlClicks(db: Db = prismaDb): ClickStore {
     await db.exec(`CREATE TABLE IF NOT EXISTS promo_clicks (code TEXT PRIMARY KEY, model TEXT NOT NULL DEFAULT 'coder', project_id BIGINT NOT NULL, chat_id TEXT NOT NULL DEFAULT '', target_url TEXT NOT NULL, clicks INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     if (db === prismaDb) ready = true;
   };
-  const map = (r: any): ClickRow => ({ code: String(r.code), model: String(r.model || "coder"), projectId: Number(r.project_id), chatId: String(r.chat_id || ""), targetUrl: String(r.target_url), clicks: Number(r.clicks || 0), createdAt: new Date(r.created_at).toISOString() });
+  const map = (r: any): ClickRow => ({ code: String(r.code), model: String(r.model || defaultModelId()), projectId: Number(r.project_id), chatId: String(r.chat_id || ""), targetUrl: String(r.target_url), clicks: Number(r.clicks || 0), createdAt: new Date(r.created_at).toISOString() });
   return {
     async issue(r) {
       await tables();

@@ -3,6 +3,7 @@
  * Each identity must name its dedicated non-ModelScope endpoint and its matching Lightning credential.
  * This module never tries another Studio and refuses mismatched model/hash output.
  */
+import { defaultModelId } from "@/lib/defaultModel";
 import { getSecret, secretCached } from "@/lib/hostedSecrets";
 import { modelHostAllowed } from "@/lib/modelHosts";
 
@@ -35,7 +36,7 @@ export const PHOTO_WEIGHT_PROFILES: Record<PhotoModelId, PhotoWeightProfile> = {
 
 const cleanBase = (value: string): string => value.trim().replace(/\/+$/, "");
 export function photoWeightProfile(model: string | undefined): PhotoWeightProfile | null {
-  const id = (model || "coder") as PhotoModelId;
+  const id = (model || defaultModelId()) as PhotoModelId;
   return Object.prototype.hasOwnProperty.call(PHOTO_WEIGHT_PROFILES, id) ? PHOTO_WEIGHT_PROFILES[id] : null;
 }
 export function photoWeightEndpoint(profile: PhotoWeightProfile): string {

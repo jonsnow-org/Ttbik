@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Memory / save switches in the app, per model, wired to the real backend: Sham's facts + turns (shamMemory), Nova's long-term memories + saved chats.
 // Each test flips a switch and checks the behaviour changes (a stored row appears or does not; the model is or is not given the memory).
 import { appOp, AppError } from "@/lib/coderApp";

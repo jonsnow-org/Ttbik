@@ -1,5 +1,6 @@
 // Nova's media lane (images, clips, speech): the decision, the prompt and the durable job are Nova's own code. Where it is shown is the surface
 // (src/lib/coderSurface.ts); nothing here knows Telegram. Moved out of coderSections.ts (docs/MODEL_CODE_BOUNDARY.md).
+import { defaultModelId } from "@/lib/defaultModel";
 import { randomUUID } from "crypto";
 import type { Bot as BotRow } from "@prisma/client";
 import { coderChatKey, tierFor, type Db } from "@/lib/coderAuth";
@@ -18,7 +19,7 @@ export function mediaPendingNote(kind: "image" | "video" | "audio"): string {
 }
 
 export async function mediaFastLane(S: NovaSurface, botRow: BotRow, chatId: number, st: ChatState, content: string, db: Db): Promise<boolean> {
-  const selectedModel = st.model || "coder";
+  const selectedModel = st.model || defaultModelId();
   if (selectedModel === "sham" || selectedModel === "sham_v2") return false; // Sham uses its own handler and media route.
   const mf = await import("@/lib/coderMediaFast");
   // Nova's connected speech model is Piper TTS with one Arabic voice; it cannot compose or sing music.
@@ -153,7 +154,7 @@ function mediaFinishHistory(st: ChatState, kind: "image" | "video" | "audio", fi
 export async function mediaJobStep(S: NovaSurface, botRow: BotRow, chatId: number, st: ChatState, run: Run, db: Db, budgetMs: number, t0: number): Promise<void> {
   const m = run.media!;
   const kind = m.kind;
-  const modelId = m.model || st.model || "coder";
+  const modelId = m.model || st.model || defaultModelId();
   const rawTest = tierFor(chatId) === "owner" && process.env.MODEL_RAW_TEST_MODE !== "0";
   const slot = run.slot || "";
   const left = () => budgetMs - (Date.now() - t0);

@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // Nova media for EVERYONE within a daily quota: free 3 pictures + 3 videos, more on Plus/Pro, owner unlimited, only successful vetted results counted,
 // a clear Arabic message (no "owners only") when the day's quota is used up. Sham and Sham v2 stay owner-only.
 import { drive, loadState, saveState } from "@/lib/coderSections";

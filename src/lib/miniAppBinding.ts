@@ -1,6 +1,7 @@
 // The Mini App's per-model binding (owner 2026-11-18): "every model is independent; when the user switches model, every function is bound
 // to THAT model and shown in its real place". One pure table, used by the app (src/app/coder-app/_nova) and asserted by the tests, so a
 // screen can never quietly talk to another model's chats, computer, memory or settings.
+import { defaultModelId } from "@/lib/defaultModel";
 import { computerHomeOf, computerModelOf, computerSessionOf, type ComputerHome } from "@/lib/computerModels";
 
 export type ModelFamily = "nova" | "sham";
@@ -24,7 +25,7 @@ export type MiniAppBinding = {
 
 /** The canonical model id of a settings value ("sham_loop" is the old Sham; nothing means Nova). */
 /** Model ids are independent namespaces; only the retired Sham alias is canonicalized. */
-export const canonicalModel = (id: string | undefined | null): string => (id === "sham_loop" ? "sham" : id || "coder");
+export const canonicalModel = (id: string | undefined | null): string => (id === "sham_loop" ? "sham" : id || defaultModelId());
 
 export function bindingFor(selected: string | undefined | null): MiniAppBinding {
   const model = canonicalModel(selected);

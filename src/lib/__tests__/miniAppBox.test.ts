@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The Mini App's Computer tab: a real shell / files on the model's own free computer, owner only, same private session the model uses.
 import { appOp, AppError } from "@/lib/coderApp";
 import { fakeBot } from "./coderFakes";

@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // 2026-10-28 live failures (owner re-test after #518), proven on a REAL SQL engine:
 //  1. the Chats tab said "no chats" while Home listed the same conversations (the open conversation had been hidden by a delete that raced a running task),
 //  2. 9 Sham runs stayed "running" for days (the orphan claim re-bumped their heartbeat for ever),

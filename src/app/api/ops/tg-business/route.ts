@@ -1,3 +1,4 @@
+import { defaultModelId } from "@/lib/defaultModel";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { prismaDb } from "@/lib/coderAuth";
@@ -249,7 +250,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ model, chat: maskId(chat), grammy: g }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const previousModel = String(conn.model || "coder");
+  const previousModel = String(conn.model || defaultModelId());
   try {
     if (previousModel !== model) await prismaDb.exec(`UPDATE tg_business_connections SET model = $1, updated_at = now() WHERE id = $2`, model, connId);
     const startedAt = Date.now();

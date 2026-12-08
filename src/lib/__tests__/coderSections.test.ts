@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 import { chunkRanges, parseCoderSse, renderRange, splitForTelegram, openFenceAt } from "@/lib/openCoderStudio";
 import { guardCall, githubClient, trimMessages, coderTools, coderSystemPrompt } from "@/lib/coderAgent";
 import { drive, handleCoderSections, loadState, saveState, signContinue, verifyContinue, type Db } from "@/lib/coderSections";

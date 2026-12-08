@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The owner's live @Slaselbot task (2026-11-24): Nova listed the account's repositories and asked which one;
 // the owner answered «هذا بوت تلجرام وليس مستودع وهو موجود في مستودعنا jonsnow-org/Ttbik» and the task then died —
 // the model kept repeating «سأبدأ الآن…», the reply guard blocked the copy, the chat received the engine's own

@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // One user message -> exactly ONE answer, even when Telegram re-delivers the update (same update_id) while the first answer is being written.
 import { handleCoderSections, loadState } from "@/lib/coderSections";
 import { claimTelegramUpdate } from "@/lib/telegramDedupe";

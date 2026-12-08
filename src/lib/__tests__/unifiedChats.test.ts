@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // ONE chat list for the person: every conversation of every model (Nova from Telegram/app, Sham, Sham v2), tagged with its model; any chat continues by
 // selecting its model; delete works across models; the other user never sees them. Real SQL engine.
 import { appOp } from "@/lib/coderApp";

@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // ONE message per request (owner 2026-10-28): "فهمت طلبك" + progress within seconds, the same message edited into the live answer; never two messages.
 import { fakeBot, fakeDb } from "./coderFakes";
 import { openCard, cardNote, cardFinish, understoodLine } from "@/lib/singleMessage";

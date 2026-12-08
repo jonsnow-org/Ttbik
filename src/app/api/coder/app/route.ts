@@ -1,4 +1,5 @@
 // The coder Mini App's API (src/lib/coderApp.ts). POST { op, ...args } with the Telegram-signed initData in x-telegram-init-data.
+import { defaultModelId } from "@/lib/defaultModel";
 import { NextRequest, NextResponse } from "next/server";
 import { Bot } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
   if (String(body.op || "") === "desktop_live") {
     if (tierOf(chatId) !== "owner") return NextResponse.json({ error: "owner only" }, { status: 403, headers: { "Cache-Control": "no-store" } });
     const { canonModelId } = await import("@/lib/coderModels");
-    const model = canonModelId(String(body.model || "")) || "coder";          // preserve the selected model's own desktop session
+    const model = canonModelId(String(body.model || "")) || defaultModelId();          // preserve the selected model's own desktop session
     const seconds = Number(body.seconds ?? 20);
     try {
       const { desktopLive } = await import("@/lib/desktopComputer");

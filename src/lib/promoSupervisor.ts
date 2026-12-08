@@ -14,6 +14,7 @@
  *  - Local-first: the text is written by our own Nova Studio (no external API); if it does not answer or its text fails the checks, a
  *    built-in template is used. The log records which one wrote each post.
  */
+import { defaultModelId } from "@/lib/defaultModel";
 import { createHash } from "crypto";
 import { prismaDb, ownerIds, tierFor, type Db } from "@/lib/coderAuth";
 
@@ -434,7 +435,7 @@ async function defaultApiFor(botId: string): Promise<{ api: RawApi; botUserId: n
 
 /** One step of the supervisor: at most ONE post, after every check. Called every minute from the coder tick. Never throws. */
 export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
-  const model: PromoModel = deps.model || "coder";
+  const model: PromoModel = deps.model || (defaultModelId() as PromoModel);
   const store = deps.store || sqlStore(prismaDb, model);
   const now = deps.now || new Date();
   const rnd = deps.random || Math.random;
@@ -494,7 +495,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
       let text = rawText;
       const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
       if (clicks) {
-        const row = await clicks.issue({ model: deps.model || "coder", projectId: p.id, chatId: t.chatId, targetUrl: p.link }).catch(() => null);
+        const row = await clicks.issue({ model: deps.model || defaultModelId(), projectId: p.id, chatId: t.chatId, targetUrl: p.link }).catch(() => null);
         if (row) text = (await import("@/lib/promoTrack")).applyTrackedLink(text, p.link, (await import("@/lib/promoTrack")).trackUrl(row.code));
       }
       try {
@@ -564,7 +565,7 @@ async function notifyOwner(api: RawApi, text: string): Promise<void> {
  * (the owner asked for this post). Never posts as the user's account. Never throws past a TickResult.
  */
 export async function postNow(deps: TickDeps & { chatId: string; projectId?: number }): Promise<TickResult> {
-  const model: PromoModel = deps.model || "coder";
+  const model: PromoModel = deps.model || (defaultModelId() as PromoModel);
   const store = deps.store || sqlStore(prismaDb, model);
   const now = deps.now || new Date();
   const rnd = deps.random || Math.random;
@@ -594,7 +595,7 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
     let text = rawText;
     const clicks = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
     if (clicks) {
-      const row = await clicks.issue({ model: deps.model || "coder", projectId: p.id, chatId: t.chatId, targetUrl: p.link }).catch(() => null);
+      const row = await clicks.issue({ model: deps.model || defaultModelId(), projectId: p.id, chatId: t.chatId, targetUrl: p.link }).catch(() => null);
       if (row) text = (await import("@/lib/promoTrack")).applyTrackedLink(text, p.link, (await import("@/lib/promoTrack")).trackUrl(row.code));
     }
     try {

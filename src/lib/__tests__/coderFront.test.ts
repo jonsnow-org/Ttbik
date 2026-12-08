@@ -1,3 +1,4 @@
+process.env.NOVA_LEGACY_ENGINE = "1";   // this suite is about the old Nova engine, kept only until it is deleted (src/lib/defaultModel.ts)
 // The quick lane: a tiny acknowledgement from a Studio nobody is using, while the main worker reads the whole conversation.
 import { handleCoderSections } from "@/lib/coderSections";
 import { collapseRepeats } from "@/lib/coderAgent";
