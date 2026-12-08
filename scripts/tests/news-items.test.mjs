@@ -204,3 +204,129 @@ test("28 November news has matching Arabic and English facts, source URLs and da
     assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
   }
 });
+
+
+test("2 December 2026 UAE Quad withdrawal is bilingual, source-matched and separates announcement from publication time", () => {
+  const slug = "uae-quad-sudan-withdrawal-2026-12-02";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic UAE withdrawal item");
+  assert.ok(en, "missing English UAE withdrawal item");
+  assert.equal(ar.dateIso, "2026-12-02");
+  assert.equal(ar.dateLabel, "2 ديسمبر 2026");
+  assert.equal(en.date, "2 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(ar.sources.map((source) => source.href).sort(), (en.sources || []).map((source) => source.href).sort());
+  for (const domain of ["mofa.gov.ae/mediahub/news/2026/12/2/uae-sudan","mofa.gov.ae/en/MediaHub/News/2026/12/2/uae-Sudan","reuters.com/world/middle-east/uae-withdraws-quad-grouping-set-up-end-war-sudan-2026-12-02","apnews.com/article/sudan-war-rsf-united-arab-emirates-us-51875c3eaf00c36b7ec17e75d6cc60e4"]) {
+    assert.ok(ar.sources.some((source) => source.href.includes(domain)), "missing source " + domain);
+  }
+  assert.deepEqual(ar.contextDateLabel.match(/\d+/g), en.contextDateLabel.match(/\d+/g));
+  assert.match(ar.contextDateLabel, /08:20 UTC \(11:20/);
+  assert.match(en.contextDateLabel, /08:20 UTC \(11:20/);
+  assert.match(ar.paragraphs.join(" "), /بأثر فوري/);
+  assert.match(en.body.join(" "), /effective immediately/i);
+  assert.match(ar.paragraphs.join(" "), /تنفي أبوظبي الاتهامات بتقديم دعم لقوات الدعم السريع/);
+  assert.match(en.body.join(" "), /The UAE denies the allegations that it has supported the Rapid Support Forces/i);
+  assert.doesNotMatch(ar.paragraphs.join(" "), /لأي طرف/);
+  assert.doesNotMatch(en.body.join(" "), /either side/i);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
+
+test("2 December 2026 NICE CaRi-Heart guidance is bilingual, source-matched and preserves its clinical limits", () => {
+  const slug = "nice-cari-heart-htg788-ai-cardiac-risk-2026-12-02";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic CaRi-Heart item");
+  assert.ok(en, "missing English CaRi-Heart item");
+  assert.equal(ar.dateIso, "2026-12-02");
+  assert.equal(ar.dateLabel, "2 ديسمبر 2026");
+  assert.equal(en.date, "2 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(ar.sources.map((source) => source.href).sort(), (en.sources || []).map((source) => source.href).sort());
+  assert.ok(ar.sources.some((source) => source.href === "https://www.nice.org.uk/guidance/htg788"));
+  assert.match(ar.contextDateLabel, /00:01.*03:01/);
+  assert.match(en.contextDateLabel, /00:01.*03:01/);
+  assert.match(ar.paragraphs.join(" "), /لا يُظهر التصوير مرضاً انسدادياً/);
+  assert.match(en.body.join(" "), /CTCA does not show obstructive CAD/i);
+  assert.doesNotMatch(ar.paragraphs.join(" "), /30 و80|50%/);
+  assert.doesNotMatch(en.body.join(" "), /30 to 80|50%/);
+  assert.match(ar.paragraphs.join(" "), /ثلاث سنوات/);
+  assert.match(en.body.join(" "), /three-year evidence-generation period/i);
+  assert.match(ar.paragraphs.join(" "), /لا يوجد دليل مباشر/);
+  assert.match(en.body.join(" "), /no direct evidence/i);
+  assert.match(ar.paragraphs.join(" "), /لا يجوز استخدام النتيجة المنخفضة/);
+  assert.match(en.body.join(" "), /must not be used to stop or reduce preventive treatment/i);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
+
+
+test("2 December 2026 Gaza winter storm report is bilingual and attributes preliminary shelter estimates", () => {
+  const slug = "gaza-winter-storm-flooding-shelters-hospitals-2026-12-02";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic Gaza storm item");
+  assert.ok(en, "missing English Gaza storm item");
+  assert.equal(ar.dateIso, "2026-12-02");
+  assert.equal(ar.dateLabel, "2 ديسمبر 2026");
+  assert.equal(en.date, "2 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(ar.sources.map((source) => source.href).sort(), (en.sources || []).map((source) => source.href).sort());
+  for (const href of [
+    "https://www.reuters.com/business/environment/heavy-rain-floods-tents-hospitals-war-battered-gaza-2026-12-02/",
+    "https://www.aljazeera.com/news/2026/12/2/winter-storm-exposes-gazas-fragile-shelters-risks-meningitis-outbreak",
+    "https://www.unicef.org/sop/stories/how-unicef-helping-children-gaza-strip-survive-winter",
+  ]) assert.ok(ar.sources.some((source) => source.href === href), "missing source " + href);
+  assert.match(ar.contextDateLabel, /13:41 UTC \(16:41/);
+  assert.match(en.contextDateLabel, /13:41 UTC \(16:41/);
+  assert.match(ar.paragraphs.join(" "), /أكثر من 20 ألف خيمة/);
+  assert.match(en.body.join(" "), /more than 20,000 tents/);
+  assert.match(ar.paragraphs.join(" "), /المكتب الإعلامي الحكومي/);
+  assert.match(en.body.join(" "), /Government Media Office estimated/i);
+  assert.match(ar.paragraphs.join(" "), /ليس تأكيداً لانتشار وبائي جديد/);
+  assert.match(en.body.join(" "), /not confirmation of a new outbreak/i);
+  assert.match(ar.paragraphs.join(" "), /1.4 مليون شخص/);
+  assert.match(en.body.join(" "), /1.4 million people/);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
+
+test("3 December post-quantum cryptography coverage preserves the two distinct US assessments in both languages", () => {
+  const slug = "post-quantum-cryptography-ai-discoveries-2026-12-03";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic post-quantum item");
+  assert.ok(en, "missing English post-quantum item");
+  assert.equal(ar.dateIso, "2026-12-03");
+  assert.equal(ar.dateLabel, "3 ديسمبر 2026");
+  assert.equal(en.date, "3 December 2026");
+  assert.equal(ar.updatedDateIso, "2026-12-06");
+  assert.equal(en.updatedDateIso, "2026-12-06");
+  assert.equal(ar.updatedDateLabel, "6 ديسمبر 2026");
+  assert.equal(en.updatedDateLabel, "6 December 2026");
+  assert.equal(ar.paragraphs.length, 6);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430")));
+  assert.ok(ar.sources.some((source) => source.href.includes("nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453")));
+  assert.ok(ar.sources.some((source) => source.href.includes("investing.com/news/stock-market-news/openai-anthropic-speed-up-efforts-to-prevent-cryptography-attacks")));
+  assert.ok(ar.sources.some((source) => source.href.includes("openai.com/index/joint-statement-recent-advances-cryptography")));
+  assert.ok(ar.sources.some((source) => source.href.includes("anthropic.com/news/joint-statement-cryptography")));
+  assert.ok(ar.sources.some((source) => source.href.includes("whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf")));
+  assert.match(ar.paragraphs.join(" "), /لا يرى.*تهديداً فورياً واسع النطاق/);
+  assert.match(en.body.join(" "), /did not present an immediate and widespread threat/i);
+  assert.match(ar.paragraphs.join(" "), /لا تثبت البيانات أن RSA.*قد كُسرت عملياً/);
+  assert.match(en.body.join(" "), /do not establish that RSA.*has been practically broken/i);
+  assert.match(ar.paragraphs.join(" "), /النصف الأول من 2027/);
+  assert.match(en.body.join(" "), /first half of 2027/);
+  assert.match(ar.paragraphs.join(" "), /لم تنشرا طرق الاكتشاف/);
+  assert.match(en.body.join(" "), /did not publish their methods/);
+  assert.match(ar.contextDateLabel, /آخر تحديث: 6 ديسمبر 2026/);
+  assert.match(en.contextDateLabel, /last updated: 6 December 2026/);
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
+

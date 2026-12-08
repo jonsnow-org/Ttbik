@@ -67,5 +67,19 @@ class RemotionPublishTests(unittest.TestCase):
             public_caption(self.base(channel="other-channel"))
 
 
+
+    def test_json_workbench_episode_caption_avoids_channel_secret_filter(self):
+        import json
+        from pathlib import Path
+
+        catalog_path = Path(__file__).resolve().parents[2] / "promo/remotion/episodes.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        episode = next(item for item in catalog["episodes"] if int(item["id"]) == 25)
+        caption = public_caption(episode)
+        self.assertNotIn("secret", caption.lower())
+        self.assertNotIn("password", caption.lower())
+        self.assertIn("/free-tools/json-workbench", caption)
+        self.assertTrue(caption.startswith("Validate, format or minify JSON"))
+
 if __name__ == "__main__":
     unittest.main()

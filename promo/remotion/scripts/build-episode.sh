@@ -11,9 +11,10 @@ HOMEV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get
 RECV=$(python3 -c "import json;print('1' if json.load(open('episode.json')).get('rec') else '0')")
 INTV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get('interact') is False else '1')")
 ACTION=$(python3 -c "import json;print(json.load(open('episode.json')).get('action',''))")
+UPLOAD=$(python3 -c "import json;print(json.load(open('episode.json')).get('upload',''))")
 RATE=$(python3 -c "import json;print(json.load(open('episode.json'))['rate'])")
 mkdir -p out rec
-node scripts/record.mjs "$SITE" "$P" "$IN" rec "$LANGV" "$HOMEV" "$RECV" "$INTV" "$ACTION"
+node scripts/record.mjs "$SITE" "$P" "$IN" rec "$LANGV" "$HOMEV" "$RECV" "$INTV" "$ACTION" "$UPLOAD"
 # drop the blank first ~1.5s of page load, encode to h264 for Remotion (1080x1920, sharp)
 ffmpeg -y -loglevel error -ss 1.5 -i rec/screen.webm -vf "fps=30,scale=1080:1920:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -crf 16 -an public/screen.mp4
 python3 scripts/tts.py "$TXT" "$VOICE" "$RATE" public
