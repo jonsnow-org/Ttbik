@@ -54,9 +54,15 @@ try {
       for (let index = 0; index < Math.min(values.length, fieldCount); index++) {
         const target = fields.nth(index);
         await target.scrollIntoViewIfNeeded();
-        await target.click();
-        await target.fill("");
-        await target.pressSequentially(values[index], { delay: 90 });
+        const type = await target.getAttribute("type");
+        if (type === "date") {
+          // Native date inputs require ISO fill; pressSequentially does not reliably dispatch a valid date value.
+          await target.fill(values[index]);
+        } else {
+          await target.click();
+          await target.fill("");
+          await target.pressSequentially(values[index], { delay: 90 });
+        }
         await wait(400);
       }
       if (fieldCount || action) {
