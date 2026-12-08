@@ -987,6 +987,14 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       return await panel(db, deps.fetchImpl || globalThis.fetch);
     }
     // training overview: per-platform working / stalled / stopped trainers and each model's own self-training result (src/lib/trainingCensus.ts, selfTrainStatus.ts)
+    // the owner's ONE report goes to this chat in Telegram (src/lib/ownerReport.ts): a summary and one message per model
+    case "owner_report_send": {
+      if (user.tier !== "owner") throw new AppError(403, "owner only");
+      const { ownerReports } = await import("@/lib/ownerReport");
+      const parts = await ownerReports(db, deps.fetchImpl || globalThis.fetch);
+      for (const part of parts) await deps.bot.api.sendMessage(chatId, part);
+      return { ok: true, sent: parts.length };
+    }
     case "qalam_status": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");
       const { qalamStatus } = await import("@/lib/coderPanel");
