@@ -2,10 +2,13 @@ name: Qalam training round (take apart / measure / repair / merge, free CPU runn
 
 # Owner's order 2026-12-09: Qalam trains ONLY through its own take-apart / measure / repair / merge path (qalam/src/qalam/decompose.py, run by qalam/train/selfimprove.py) on a COPY of itself,
 # covering the whole model and every tool of its registry. Qalam is the from-scratch model: no weight, data or head from any other model. State lives in the release `qalam-state` (weights,
-# tokenizer, ledger, progress); the same concurrency group as the old pre-training workflow means two paths can never write the weights at once. Manual only until one real round has been read
-# on a runner; nothing is deployed from here.
+# tokenizer, ledger, progress); the same concurrency group as the old pre-training workflow means two paths can never write the weights at once.
+# Scheduled since 2026-12-09, after the third round was read on a runner: it merged for the first time (layer 0 at strength 0.25: held-out tools loss 8.781 -> 8.696, step 2098 -> 3483).
+# A round takes about 4.3 h, so one starts every 6 h; the concurrency group queues them (never two at once). Nothing is deployed from here. QALAM_PAUSE=1 stops it.
 
 on:
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       budget_min:
