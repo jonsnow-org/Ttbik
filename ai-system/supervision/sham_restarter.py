@@ -370,7 +370,8 @@ def _self_test() -> None:
 
 
 if __name__ == "__main__":
-    if not (os.environ.get("SHAM_RESTART_KERNELS") or os.environ.get("SHAM_RESTART_TRACKS")) or "--selftest" in sys.argv:
+    # the self-test runs only on request (or when there is nothing at all to watch): EXTRA_KERNELS (sham-one, the Sham Pro stages) are watched by name, with the secret and the tracks both empty
+    if "--selftest" in sys.argv or not (os.environ.get("SHAM_RESTART_KERNELS") or os.environ.get("SHAM_RESTART_TRACKS") or EXTRA_KERNELS):
         _self_test()
         sys.exit(0)
     sys.exit(main())
