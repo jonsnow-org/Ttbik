@@ -278,14 +278,117 @@ def apply_spec(live, cand_state: dict[str, torch.Tensor], spec: dict[Key, float]
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the mixture
-def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, max_len: int = 512, chat_batch: int = 8, n_dialogues: int = 6000,
-              n_conversations: int = 1500, n_search: int = 1500, chat_share: float = 0.6, log=print) -> tuple[list, list, dict]:
-    """-> (mixed batches, held-out dialogue rows, progress). `text_batches` are plain text windows (tensor batches). The dialogue side is everything `sham_chat` knows: every source of the chat plan
-    (Arabic, code, maths, general, the extra Arabic sets), many-turn conversations, self-correction and search-then-answer examples. `chat_share` of the batches are dialogue."""
-    from sham_chat import (batch_examples, build_chat_example, build_search_example, interleave, load_arabic_dialogues, load_wiki_articles, split_holdout)
+def mix_groups(groups: dict[str, tuple[list, float]], total: int, seed: int = 0, log=print) -> list:
+    """`groups`: {name: (batches, share)}. -> `total` batches in which each group has its share (shares are normalised over the groups that exist). A small group is cycled (reshuffled)
+    until it fills its share, so a session of any length keeps the whole mixture to the end instead of running out of the small groups first."""
+    live = {k: (b, w) for k, (b, w) in groups.items() if b and w > 0}
+    if not live:
+        return []
+    z = sum(w for _, w in live.values())
+    rng = random.Random(seed)
+    pools = []
+    for name, (batches, w) in live.items():
+        need = max(1, round(total * w / z))
+        pool: list = []
+        while len(pool) < need:
+            chunk = list(batches)
+            rng.shuffle(chunk)
+            pool += chunk
+        pools.append((name, pool[:need]))
+    from sham_chat import interleave
+    mixed = interleave([p for _, p in pools], [float(len(p)) for _, p in pools], seed=seed)
+    log("mixture of %d batches: %s" % (len(mixed), ", ".join(f"{n} {len(p):,}" for n, p in pools)))
+    return mixed
+
+
+def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: random.Random, start_step: int, max_media: int = 600, max_videos: int = 60, keyframes: int = 2,
+                         workdir: str = "/kaggle/working", log=print) -> tuple[list, list, list]:
+    """Pictures and sounds inside the dialogue, and video with its sound (the code of the old chat stage, now inside the one line). -> (image+audio examples, video examples, held-out
+    image+audio examples). The media tokenizers are the ones saved with the line (never retrained here), so every media row keeps meaning the same pictures and sounds."""
+    import json
+    import soundfile as sf
+    from PIL import Image
+    from dataset import AudioTranscriptDataset, AudioMultimodalCollator, ImageCaptionDataset, MultimodalCollator
+    from model import image_token_id_to_vocab_id
+    from sham_chat import build_media_chat_examples, build_video_chat_examples, split_holdout
+    from sham_data_sources import Ledger, collect
+    from sham_media_link import collect_fixed_pairs, data_report
+
+    size = image_tokenizer.cfg.image_size
+    media: list = []
+    chat_ledgers = {k: Ledger.load(k, name=f"chat_{k}") for k in ("image", "audio")}
+    collect_fixed_pairs(("image", "audio"), chat_ledgers, image_size=size)
+    for kind in ("image", "audio"):
+        ledger = chat_ledgers[kind]
+        manifest, stats = collect(kind, f"{workdir}/corpus/{kind}", max_media, ledger, image_size=size)
+        ledger.save(f"{workdir}/checkpoints")
+        try:
+            import sham_media_shards
+            manifest = sham_media_shards.with_factory(kind, manifest, f"{workdir}/corpus/{kind}_factory", k=1, limit=1_500) or manifest
+        except Exception as exc:
+            log(f"media factory skipped ({type(exc).__name__})")
+        if kind == "image":
+            ds = ImageCaptionDataset(manifest, image_size=size)
+            encode = MultimodalCollator(tokenizer, image_tokenizer).encode_batch_images
+        else:
+            ds = AudioTranscriptDataset(manifest, n_mels=audio_tokenizer.cfg.n_mels, segment_frames=audio_tokenizer.cfg.segment_frames, max_segments=4)
+            encode = AudioMultimodalCollator(tokenizer, audio_tokenizer).encode_batch_audio
+        data_report("image" if kind == "image" else "audio", stats, ds)
+        for s in range(0, len(ds), 16):
+            items = [ds[i] for i in range(s, min(s + 16, len(ds)))]
+            with torch.no_grad():
+                ids = encode(items)
+            for (caption, _), m in zip(items, ids):
+                media += build_media_chat_examples(tokenizer.encode, caption, m.tolist(), kind, rng)
+    media, held = split_holdout(media, seed=start_step + 1)
+    log(f"image/sound in dialogue: {len(media):,} (+{len(held)} held out)")
+
+    def frame_tensor(path):
+        im = Image.open(path).convert("RGB").resize((size, size))
+        return torch.tensor(list(im.getdata()), dtype=torch.float32).view(size, size, 3).permute(2, 0, 1) / 127.5 - 1.0
+
+    video: list = []
+    try:
+        vledger = Ledger.load("video", name="chat_video")
+        vmanifest, _ = collect("video", f"{workdir}/corpus/videos", max_videos, vledger, image_size=size, num_frames=8)
+        vledger.save(f"{workdir}/checkpoints")
+        vroot = Path(vmanifest).parent
+        for line in open(vmanifest, encoding="utf-8"):
+            rec = json.loads(line)
+            paths = rec["frames"]
+            picks = [paths[round(i * (len(paths) - 1) / max(keyframes - 1, 1))] for i in range(keyframes)]
+            with torch.no_grad():
+                frames = torch.stack([frame_tensor(vroot / p) for p in picks])
+                grids = image_tokenizer.encode(frames)
+                frame_ids = image_token_id_to_vocab_id(grids.view(len(picks), -1)).tolist()
+                audio_ids = None
+                if rec.get("audio"):
+                    wave, sr = sf.read(str(vroot / rec["audio"]), dtype="float32", always_2d=False)
+                    wave = torch.from_numpy(wave.mean(axis=1) if wave.ndim > 1 else wave)
+                    from sham_media_codec import audio_vocab_ids
+                    audio_ids = audio_vocab_ids(audio_tokenizer, wave, sr, max_segments=3)
+            video += build_video_chat_examples(tokenizer.encode, rec["caption"], frame_ids, audio_ids, rng)
+    except Exception as exc:                                    # video never stops the rest of the session
+        log(f"video skipped this session: {type(exc).__name__}: {str(exc)[:120]}")
+    log(f"video in dialogue: {len(video):,}")
+    return media, video, held
+
+
+# the target share of each group of the one mixture (normalised over the groups that exist this session)
+MIX_SHARES = {"text": 0.28, "dialogue": 0.24, "media": 0.08, "video": 0.04, "search": 0.06, "correction": 0.04, "reasoning": 0.07, "tools": 0.10, "rag": 0.05, "media_text": 0.0}
+
+
+def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, total: int, max_len: int = 512, chat_batch: int = 8, n_dialogues: int = 6000,
+              n_conversations: int = 1500, n_search: int = 1500, media=None, log=print) -> tuple[list, list, dict]:
+    """-> (`total` mixed batches, held-out dialogue rows, progress). EVERYTHING the old chat stage trained, in the one line: plain text windows, every dialogue source (Arabic, code, maths,
+    general), many-turn conversations, self-correction pairs, search-then-answer, step-by-step reasoning, tool calls (every tool of Sham's registry), reading references (RAG), and, when
+    `media=(image_tokenizer, audio_tokenizer)` is given, pictures, sounds and video inside the dialogue."""
+    from sham_chat import (batch_examples, build_chat_example, build_search_example, load_arabic_dialogues, load_wiki_articles, split_holdout)
+    enc = tokenizer.encode
+    rng = random.Random(start_step)
+    groups: dict[str, tuple[list, float]] = {"text": (text_batches, MIX_SHARES["text"])}
     dialogues, progress = load_arabic_dialogues(progress, n_dialogues)
     train_d, hold_d = split_holdout(dialogues, seed=start_step)
-    enc = tokenizer.encode
     examples = [build_chat_example(enc(q), enc(a), max_len=max_len) for q, a in train_d]
     holdout_rows = [build_chat_example(enc(q), enc(a), max_len=max_len) for q, a in hold_d][:96]
     log(f"dialogues: {len(examples):,} train, {len(holdout_rows)} held-out")
@@ -298,26 +401,51 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, ma
             log(f"many-turn conversations: {len(mt):,}")
     except Exception as exc:                                    # an older sham_chat: the line goes on without it
         log(f"many-turn conversations skipped ({type(exc).__name__})")
+    groups["dialogue"] = (batch_examples(examples, chat_batch, seed=start_step), MIX_SHARES["dialogue"])
     try:
         from sham_correct import correction_examples
         corr = correction_examples(enc, train_d, share=0.25, seed=start_step, max_len=max_len)
-        examples += corr
+        groups["correction"] = (batch_examples(corr, chat_batch, seed=start_step + 4), MIX_SHARES["correction"])
         log(f"self-correction pairs: {len(corr):,}")
     except Exception as exc:
         log(f"self-correction skipped ({type(exc).__name__})")
+    articles: list = []
     try:
-        arts = load_wiki_articles(n_search, skip=int(progress.get("search_skip", 0)))
-        progress["search_skip"] = int(progress.get("search_skip", 0)) + len(arts)
-        rng = random.Random(start_step)
-        search = [build_search_example(enc, title, text, rng) for title, text in arts]
-        examples += [s for s in search if s]
-        log(f"search-then-answer examples: {len([s for s in search if s]):,}")
+        skip = int(progress.get("search_skip", 0))
+        articles = load_wiki_articles(n_search, skip)
+        progress["search_skip"] = skip + len(articles)
+        search = [x for x in (build_search_example(enc, title, text, rng) for title, text in articles) if x and len(x[0]) <= max_len]
+        groups["search"] = (batch_examples(search, 4, seed=start_step + 3), MIX_SHARES["search"])
+        log(f"search-then-answer examples: {len(search):,}")
     except Exception as exc:
         log(f"search examples skipped ({type(exc).__name__})")
-    chat_batches = batch_examples(examples, chat_batch, seed=start_step)
-    if not chat_batches:
-        return text_batches, holdout_rows, progress
-    w = chat_share / max(1e-6, 1 - chat_share) * len(text_batches) / max(1, len(chat_batches))
-    mixed = interleave([text_batches, chat_batches], [1.0, w], seed=start_step)
-    log(f"mixture: {len(text_batches):,} text batches + {len(chat_batches):,} dialogue batches = {len(mixed):,}")
-    return mixed, holdout_rows, progress
+    try:
+        from sham_reasoning_data import reasoning_examples, share as reasoning_share
+        rs = reasoning_share()
+        groups["reasoning"] = (batch_examples(reasoning_examples(enc, 2400, seed=start_step + 5, max_len=min(384, max_len)), chat_batch, seed=start_step + 5), MIX_SHARES["reasoning"] if rs > 0 else MIX_SHARES["reasoning"] * 0.5)
+        log("step-by-step reasoning data ready")
+    except Exception as exc:
+        log(f"reasoning data skipped ({type(exc).__name__})")
+    try:
+        from sham_tools_data import tool_batches
+        groups["tools"] = (tool_batches(enc, random.Random(start_step + 6), 900, chat_batch, max_len=max_len), MIX_SHARES["tools"])
+        log(f"tool-call batches: {len(groups['tools'][0]):,}")
+    except Exception as exc:
+        log(f"tool-call data skipped ({type(exc).__name__})")
+    try:
+        from sham_rag_data import rag_batches
+        groups["rag"] = (rag_batches(enc, articles, random.Random(start_step + 7), 400, 4, max_len=max_len), MIX_SHARES["rag"])
+    except Exception as exc:
+        log(f"reading-references data skipped ({type(exc).__name__})")
+    held_media: list = []
+    if media:
+        try:
+            m_ex, v_ex, held_media = build_media_examples(tokenizer, media[0], media[1], rng, start_step, log=log)
+            if m_ex:
+                groups["media"] = (batch_examples(m_ex, 4, seed=start_step + 1), MIX_SHARES["media"])
+            if v_ex:
+                groups["video"] = (batch_examples(v_ex, 2, seed=start_step + 2), MIX_SHARES["video"])
+        except Exception as exc:
+            log(f"media in dialogue skipped this session: {type(exc).__name__}: {str(exc)[:160]}")
+    mixed = mix_groups(groups, total, seed=start_step, log=log)
+    return mixed, holdout_rows + held_media[:48], progress

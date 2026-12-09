@@ -115,6 +115,21 @@ class OneLine(unittest.TestCase):
         self.assertEqual(r["decision"], "no-change")
 
 
+class Groups(unittest.TestCase):
+    def test_shares_are_kept_and_a_small_group_is_cycled_not_exhausted(self):
+        a = [torch.zeros(1, 4)] * 50
+        b = [(torch.ones(1, 4, dtype=torch.long), torch.ones(1, 4, dtype=torch.long))] * 3       # a small group (media), far fewer batches than its share needs
+        mixed = L.mix_groups({"text": (a, 0.7), "media": (b, 0.3), "empty": ([], 0.5)}, 100, seed=1, log=lambda *_: None)
+        self.assertEqual(len(mixed), 100)
+        n_media = sum(1 for x in mixed if isinstance(x, tuple))
+        self.assertEqual(n_media, 30)                                   # 30% of 100, although the group only has 3 batches
+        # spread, not clumped: the media batches are not all in the last third
+        self.assertGreater(sum(1 for x in mixed[:50] if isinstance(x, tuple)), 5)
+
+    def test_nothing_to_mix_is_empty(self):
+        self.assertEqual(L.mix_groups({"x": ([], 1.0)}, 10, log=lambda *_: None), [])
+
+
 class Mix(unittest.TestCase):
     def test_the_mixture_has_text_dialogue_search_and_correction(self):
         import sham_chat as C
@@ -126,10 +141,11 @@ class Mix(unittest.TestCase):
             C.load_arabic_conversations = lambda progress, n, plan=None, **k: ([[("a", "b"), ("c", "d")]] * 5, progress)
             C.load_wiki_articles = lambda n, skip: [(f"عنوان {i}", ("فقرة طويلة جدا " * 12 + "\n") * 3) for i in range(6)]
             text = [torch.randint(5, 50, (4, 32)) for _ in range(20)]
-            mixed, holdout, prog = L.build_mix(type("Tok", (), {"encode": staticmethod(enc)}), {}, 1, text, max_len=64, chat_batch=4, log=lambda *_: None)
+            mixed, holdout, prog = L.build_mix(type("Tok", (), {"encode": staticmethod(enc)}), {}, 1, text, 60, max_len=64, chat_batch=4, log=lambda *_: None)
         finally:
             C.load_arabic_dialogues, C.load_wiki_articles, C.load_arabic_conversations = orig
         kinds = {"text" if torch.is_tensor(b) else "dialogue" for b in mixed}
+        self.assertEqual(len(mixed), 60)                               # exactly the session's batch budget, whatever each group's own size
         self.assertEqual(kinds, {"text", "dialogue"})
         self.assertGreater(len(holdout), 0)
         self.assertTrue(all(isinstance(ids, list) and isinstance(lab, list) for ids, lab in holdout))
