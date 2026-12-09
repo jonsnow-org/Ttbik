@@ -182,6 +182,22 @@ _ALL += _t("finance", "read", "trade_live_positions trade_live_balance", "connec
 _ALL += _t("finance", "write", "trade_live_cancel", "connector:str, order_id:str", "cancel a working order through the owner's connector")
 _ALL += _t("finance", "destructive", "trade_live_order", "connector:str, symbol:str, side:enum(buy|sell), qty:float, price:float, account_state:json, stop_loss?:float, confirmation:str", "a REAL order: typed confirmation + the limits gate + the emergency stop, every time")
 
+# ------------------------------------------------------------------ gap fill (owner order 2026-12-09: every tool any assistant has, BEFORE training starts)
+# The audit compared this registry with the tools of Nova and Sham Pro and with the common assistant tool sets (code agents, chat assistants). What was missing is added HERE, appended
+# at the end so no existing tool id moves (ORDER is append-only). tests/test_toolgap.py pins both facts.
+_ALL += _t("core", "read", "current_time", "tz?:str", "the real date and time now: the model has no clock of its own")
+_ALL += _t("memory", "read", "conversation_search", "query:str, limit?:int=8", "what was said in this person's EARLIER conversations (other chats, other days)")
+_ALL += _t("selfdev", "read", "skill_list", "query?:str", "the skills it saved (name, description, how often each worked)")
+_ALL += _t("selfdev", "read", "self_review", "", "the real record of its own work: audit entries, lineage, skills: numbers, not a guess")
+_ALL += _t("selfdev", "write", "skill_save", "name:str, code:str, tests:str, description?:str", "save a function WITH tests as a skill: active only if it screens clean and its tests pass")
+_ALL += _t("selfdev", "destructive", "skill_delete", "name:str", "remove a skill it saved")
+_ALL += _t("files", "read", "notebook_read", "path:path, cells?:str", "a Jupyter notebook: cells and their outputs")
+_ALL += _t("files", "exec", "notebook_edit", "path:path, ops:list", "edit cells of a Jupyter notebook: insert replace delete (running a cell is computer_run)")
+_ALL += _t("files", "read", "file_diff", "path:path, other:path", "the differences between two files")
+_ALL += _t("files", "exec", "chart_create", "path:path, kind:enum(line|bar|scatter|pie|hist), out:path, x?:str, y?:str, title?:str", "a chart image from a csv / json data file")
+_ALL += _t("schedule", "write", "notify_user", "text:str", "send the person a message on their own channel")
+_ALL += _t("web", "external", "outreach", "action:enum(prepare|send|status), plan_id?:str, audience?:str, message?:str", "write to people who would genuinely want a project: prepare a plan, then send only after approval")
+
 REGISTRY: dict[str, ToolSpec] = {}
 for _s in _ALL:
     if _s.name in REGISTRY:
@@ -228,6 +244,8 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "install_packages": ("manager", "packages"), "deploy": ("target", "path"), "download_file": ("url", "path"), "upload_file": ("url", "path"),
     "send_email": ("to", "subject", "body"), "form_submit": ("url", "fields"), "rss_read": ("url",), "screenshot_url": ("url",),
     "web_search": ("query",), "deep_research": ("query",), "recall": ("query",), "memory_search": ("query",), "knowledge_search": ("query",),
+    "conversation_search": ("query",), "skill_save": ("name", "code", "tests"), "skill_delete": ("name",), "notebook_read": ("path",), "notebook_edit": ("path", "ops"),
+    "file_diff": ("path", "other"), "chart_create": ("path", "kind", "out"), "notify_user": ("text",), "outreach": ("action",),
     "mcp_call": ("server", "tool"), "connector_api": ("server", "method", "path"), "view_image": ("path",), "view_video": ("path",), "listen_audio": ("path",),
 }
 

@@ -6,7 +6,7 @@ BODY = {"model_type": "qwen3", "hidden_size": 2048, "num_hidden_layers": 28, "nu
 
 
 def hub(rows):
-    return lambda mt, scan: [r for r in rows if mt == "qwen3"][:scan]
+    return lambda family, scan: [r for r in rows][:scan]
 
 
 class SearchTests(unittest.TestCase):
@@ -46,6 +46,20 @@ class SearchTests(unittest.TestCase):
         st = {"history": [{"source": "donor:/tmp/hf/hub/models--Qwen--Qwen3-1.7B-Base/snapshots/ea98"}, {"source": "text"}, {"source": None}]}
         self.assertEqual(D.done_from_status(st), ["Qwen/Qwen3-1.7B-Base"])
         self.assertEqual(D.done_from_status(None), [])
+
+    def test_a_vision_or_speech_model_of_the_family_is_found_through_its_nested_backbone(self):
+        vl = {"model_type": "qwen3_vl", "text_config": {"model_type": "qwen3_vl_text", **{k: BODY[k] for k in BODY if k != "model_type"}}}
+        tts = {"model_type": "qwen3_tts", "talker_config": {"model_type": "qwen3_tts_talker", **{k: BODY[k] for k in BODY if k != "model_type"}, "code_predictor_config": {"hidden_size": 1024}}}
+        wrong = {"model_type": "qwen3_vl", "text_config": {"hidden_size": 2560, "num_hidden_layers": 36}}
+        rows = [{"id": "q/vl", "downloads": 10, "license": "apache-2.0", "kind": "vision"}, {"id": "q/tts", "downloads": 9, "license": "apache-2.0", "kind": "speech-out"},
+                {"id": "q/vl-big", "downloads": 8, "license": "apache-2.0", "kind": "vision"}]
+        cfgs = {"q/vl": vl, "q/tts": tts, "q/vl-big": wrong}
+        self.assertEqual(D.discover(BODY, hub(rows), lambda i: cfgs[i]), ["q/vl", "q/tts"])
+
+    def test_the_most_downloaded_text_models_do_not_crowd_out_other_kinds(self):
+        rows = [{"id": f"t/{i}", "downloads": 1000 - i, "license": "mit", "kind": "text"} for i in range(5)] + [{"id": "v/1", "downloads": 1, "license": "mit", "kind": "vision"}]
+        cfg = lambda i: dict(BODY)
+        self.assertEqual(D.discover(BODY, hub(rows), cfg, limit=3, per_kind=2), ["t/0", "t/1", "v/1"])
 
 
 if __name__ == "__main__":

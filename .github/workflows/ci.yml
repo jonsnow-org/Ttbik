@@ -56,7 +56,6 @@ jobs:
           python -m unittest discover -s ai-agent -p 'test_*.py' -v       # the free i agent: tools, guard rails and the loop (no network)
           python ai-system/colab/sham_small/sham_intent.py
           python ai-system/modelscope-trainer/app.py --selftest       # the Studio trainer app (jobs, cycles, no network)
-          python ai-system/modelscope-coder/nova_tldm_serve.py            # Nova's own T-LDM serving loop (no network, no weights)
           python ai-system/modelscope-trainer/safe_evolve.py --selftest  # replay + no-regress gate; anonymized session records
           python ai-system/modelscope-runner/app.py --selftest          # sham-runner-1 (runner + guard thread)
           python scripts/ops/sham_trainer_status.py --selftest      # trainer status URLs for cn and ai (no network)
@@ -80,22 +79,10 @@ jobs:
           python -m unittest discover -s ai-system/modelscope-media -p 'test_media_app_startup.py' -v
           python -m unittest discover -s ai-system/modelscope-media -p 'test_desktop_panel.py' -v
           python scripts/evolve/test_build_corpus.py   # the self-evolution gate measures arithmetic and tool use too (owner 2026-12-08)
-          python -m unittest ai-system/modelscope-coder/tests/test_priority_queue.py -v
-          python -m unittest ai-system/modelscope-coder/tests/test_slot_restore.py -v
-          python -m unittest ai-system/modelscope-coder/tests/test_nova_chat_cache.py -v
-          python -m unittest ai-system/modelscope-coder/tests/test_slot_lazy.py -v
-          python -m unittest ai-system/modelscope-coder/tests/test_view_type.py -v
-          python -m unittest ai-system/modelscope-coder/tests/test_load_mode.py -v
-          python -m unittest ai-system/modelscope-coder/tests/test_nova_mesh_node.py -v        # Nova's own mesh node: recall with zero head calls, peer lessons re-vetted, nothing personal leaves
-          python -m unittest ai-system/modelscope-coder/tests/test_nova_self_train.py -v       # Nova's own self-training decisions (full weights trained, compressed copy regenerated + checked, rollback)
           python -m unittest ai-system/modelscope-sham/test_sham_pro_self_train.py -v          # Sham Pro's own self-training decisions (T-LDM head gate, rollback)
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_donor_search -v)   # Sham Pro searches its own donors (owner 2026-12-08)
           python -m unittest discover -s ai-system/colab/sham_small -p "test_sham_v2_memory.py" -v   # Sham Pro notebooks fit the RAM and disk (owner 2026-12-09)
-          python -m unittest ai-system/modelscope-coder/tests/test_nova_evolve.py -v          # Nova coordinator: one slot, version registry, automatic rollback
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py -v)    # Sham Pro coordinator (its own copy)
-          python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_role.py -v       # the reader Studio role (generate_tldm only, no chat): added 2026-11-25, never in CI until now
-          python -m unittest ai-system/modelscope-coder/tests/test_tldm_reader_recovery.py -v  # a dead feature reader must not take the loaded head down
-          python ai-system/modelscope-coder/tests/test_think_cap.py
           if [ -f ai-system/lightning/nova_deploy.py ]; then
             python -m py_compile ai-system/lightning/nova_deploy.py
             python -m unittest ai-system/lightning/test_nova_studio_isolation.py -v
@@ -130,12 +117,11 @@ jobs:
           node --check scripts/hosting/run-crons.mjs
       - name: Check independent Lightning deployment scripts
         run: |
-          for script in hosting/lightning-nova/deploy_inside_studio.sh hosting/lightning-nova/start_nova.sh hosting/sham-pro-lightning/prepare_assets.sh hosting/sham-pro-lightning/train_tldm_local.sh hosting/sham-pro-lightning/train_motion_rows_local.sh hosting/sham-pro-lightning/deploy_inside_studio.sh hosting/sham-pro-lightning/publish_full_pro.sh; do
+          for script in hosting/sham-pro-lightning/prepare_assets.sh hosting/sham-pro-lightning/train_tldm_local.sh hosting/sham-pro-lightning/train_motion_rows_local.sh hosting/sham-pro-lightning/deploy_inside_studio.sh hosting/sham-pro-lightning/publish_full_pro.sh; do
             bash -n "$script"
           done
-          python -m py_compile hosting/lightning-nova/process_guard.py hosting/lightning-nova/status_probe.py ai-system/lightning/verify_studio_target.py ai-system/modelscope-coder/app.py
+          python -m py_compile ai-system/lightning/verify_studio_target.py
           python ai-system/lightning/test_studio_target.py
-          python ai-system/lightning/test_nova_no_modelscope_fallback.py
           python hosting/sham-pro-lightning/test_publish_pipeline.py
       - name: Run project source regression tests
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/tests/*.test.mjs

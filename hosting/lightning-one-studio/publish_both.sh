@@ -38,19 +38,7 @@ log "Studio identity verified: $SHARED_STUDIO"
 free_mib() { awk '/MemAvailable:/ {printf "%d", $2/1024}' /proc/meminfo; }
 log "RAM available before start: $(free_mib) MiB"
 
-nova_ok=0
-if [[ "$CORE_ONLY" != "1" ]]; then
-  if [[ "$(free_mib)" -ge 6000 ]]; then
-    log "starting Nova on port 7860"
-    if bash "$ROOT/hosting/lightning-nova/deploy_inside_studio.sh"; then
-      nova_ok=1
-    else
-      log "Nova did not come up; its log is $HOME/nova-lightning/server.log. Continuing to Sham Pro."
-    fi
-  else
-    log "not enough free RAM for Nova right now; skipping it (nothing was stopped)"
-  fi
-fi
+nova_ok=0   # Nova is retired (archive branch claude/archive-nova-before-removal); only Sham Pro starts here
 
 sham_ok=0
 if [[ "$(free_mib)" -ge 4096 ]]; then

@@ -72,6 +72,103 @@ class Workspace:
         st = p.stat()
         return {"path": rel, "bytes": st.st_size, "kind": p.suffix.lower().lstrip(".") or "file", "is_dir": p.is_dir()}
 
+
+    # ------------------------------------------------------------------ gap fill (owner 2026-12-09): notebooks, file differences, charts
+    def notebook_read(self, rel: str, cells: str = "") -> str:
+        p = self.path(rel, True)
+        if p.stat().st_size > MAX_BYTES:
+            raise FileError("notebook too large")
+        nb = json.loads(p.read_text(encoding="utf-8"))
+        items = nb.get("cells", [])
+        pick = set(_cell_numbers(cells, len(items))) if cells else set(range(len(items)))
+        out = []
+        for i, c in enumerate(items):
+            if i not in pick:
+                continue
+            src = "".join(c.get("source", [])) if isinstance(c.get("source"), list) else str(c.get("source", ""))
+            outs = []
+            for o in c.get("outputs", []) or []:
+                txt = o.get("text") or (o.get("data", {}).get("text/plain") if isinstance(o.get("data"), dict) else "") or ""
+                outs.append("".join(txt) if isinstance(txt, list) else str(txt))
+            out.append(f"[{i}] {c.get('cell_type', 'code')}\n{src[:2000]}" + (f"\n--- output ---\n{chr(10).join(outs)[:1500]}" if outs else ""))
+        return "\n\n".join(out) or "(no cells)"
+
+    def notebook_edit(self, rel: str, ops: list) -> str:
+        p = self.path(rel, True)
+        nb = json.loads(p.read_text(encoding="utf-8"))
+        cells = nb.setdefault("cells", [])
+        done = []
+        for o in ops:
+            if not isinstance(o, dict) or o.get("op") not in ("insert", "replace", "delete"):
+                raise FileError("each op is {op: insert|replace|delete, index, type?, source?} (running a cell belongs to computer_run)")
+            i, kind = int(o.get("index", len(cells))), o.get("type", "code")
+            if kind not in ("code", "markdown"):
+                raise FileError("cell type must be code or markdown")
+            src = str(o.get("source", ""))
+            if o["op"] == "delete":
+                if not 0 <= i < len(cells):
+                    raise FileError(f"no cell {i}")
+                del cells[i]
+            elif o["op"] == "replace":
+                if not 0 <= i < len(cells):
+                    raise FileError(f"no cell {i}")
+                cells[i]["source"] = src.splitlines(keepends=True)
+                cells[i]["cell_type"] = kind
+                if kind == "code":
+                    cells[i]["outputs"] = []
+            else:
+                cell = {"cell_type": kind, "metadata": {}, "source": src.splitlines(keepends=True)}
+                if kind == "code":
+                    cell.update(outputs=[], execution_count=None)
+                cells.insert(max(0, min(i, len(cells))), cell)
+            done.append(f"{o['op']} {i}")
+        p.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
+        return f"edited {rel}: " + ", ".join(done)
+
+    def file_diff(self, rel: str, other: str) -> str:
+        import difflib
+        a, b = self.path(rel, True), self.path(other, True)
+        if max(a.stat().st_size, b.stat().st_size) > MAX_BYTES:
+            raise FileError("file too large")
+        la = a.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+        lb = b.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+        d = "".join(difflib.unified_diff(la, lb, fromfile=rel, tofile=other))
+        return d[:20000] or "the files are identical"
+
+    def chart_create(self, rel: str, kind: str, out: str, x: str = "", y: str = "", title: str = "") -> str:
+        """A chart from a csv / json data file. .svg is drawn here with no library at all; .png / .pdf need matplotlib (a missing library is a clear failure)."""
+        src = self.path(rel, True)
+        dest = self.path(out)
+        xs, ys = _chart_data(src, x, y)
+        if not ys:
+            raise FileError("no numeric data to draw")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        suffix = dest.suffix.lower()
+        if suffix == ".svg":
+            dest.write_text(_svg_chart(kind, xs, ys, title), encoding="utf-8")
+            return f"wrote {out} ({kind}, {len(ys)} points)"
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+        except ImportError:
+            raise FileError("matplotlib is not installed here: draw an .svg instead (no library needed)") from None
+        fig, ax = plt.subplots(figsize=(6, 4))
+        if kind == "bar":
+            ax.bar(range(len(ys)), ys, tick_label=[str(v) for v in xs])
+        elif kind == "line":
+            ax.plot(range(len(ys)), ys)
+        elif kind == "scatter":
+            ax.scatter(range(len(ys)), ys)
+        elif kind == "pie":
+            ax.pie([abs(v) for v in ys], labels=[str(v) for v in xs])
+        else:
+            ax.hist(ys)
+        ax.set_title(title)
+        fig.savefig(dest)
+        plt.close(fig)
+        return f"wrote {out} ({kind}, {len(ys)} points)"
+
     # ------------------------------------------------------------------ text and data
     def read_text(self, rel: str, start: int = 1, lines: int = 200) -> str:
         p = self.path(rel, True)
@@ -642,6 +739,78 @@ def _page_list(spec: str, n: int) -> list[int]:
     return out
 
 
+def _cell_numbers(spec: str, n: int) -> list[int]:
+    out: list[int] = []
+    for part in str(spec).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        lo, _, hi = part.partition("-")
+        a, b = int(lo), int(hi or lo)
+        if not (0 <= a <= b < max(n, 1)):
+            raise FileError(f"cells {part!r} outside 0-{n - 1}")
+        out += list(range(a, b + 1))
+    return out
+
+
+def _chart_data(path: Path, x: str, y: str) -> tuple[list, list[float]]:
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if path.suffix.lower() == ".json":
+        data = json.loads(text)
+        rows = data if isinstance(data, list) else [dict(zip(data, vals)) for vals in zip(*data.values())] if isinstance(data, dict) else []
+    else:
+        rows = list(csv.DictReader(io.StringIO(text), delimiter="\t" if path.suffix.lower() == ".tsv" else ","))
+    if not rows or not isinstance(rows[0], dict):
+        return [], []
+    cols = list(rows[0])
+    xc = x if x in cols else cols[0]
+    yc = y if y in cols else (cols[1] if len(cols) > 1 else cols[0])
+    xs, ys = [], []
+    for r in rows[:500]:
+        try:
+            ys.append(float(r[yc]))
+            xs.append(r[xc])
+        except (ValueError, TypeError, KeyError):
+            continue
+    return xs, ys
+
+
+def _svg_chart(kind: str, xs: list, ys: list[float], title: str) -> str:
+    """A small, dependency-free SVG chart (bar, line, scatter, pie, hist): 480 x 320."""
+    from html import escape
+    W, H, pad = 480, 320, 36
+    lo, hi = min(min(ys), 0.0), max(max(ys), 1e-9)
+    span = (hi - lo) or 1.0
+    body = [f'<text x="{W // 2}" y="18" text-anchor="middle" font-size="14">{escape(title)}</text>']
+    n = len(ys)
+    px = lambda i: pad + (W - 2 * pad) * (i + 0.5) / n               # noqa: E731
+    py = lambda v: H - pad - (H - 2 * pad) * (v - lo) / span          # noqa: E731
+    if kind == "bar":
+        w = (W - 2 * pad) / n * 0.7
+        body += [f'<rect x="{px(i) - w / 2:.1f}" y="{min(py(v), py(0)):.1f}" width="{w:.1f}" height="{abs(py(v) - py(0)):.1f}" fill="#4c78a8"/>' for i, v in enumerate(ys)]
+    elif kind == "line":
+        body.append('<polyline fill="none" stroke="#4c78a8" stroke-width="2" points="' + " ".join(f"{px(i):.1f},{py(v):.1f}" for i, v in enumerate(ys)) + '"/>')
+    elif kind == "scatter":
+        body += [f'<circle cx="{px(i):.1f}" cy="{py(v):.1f}" r="3" fill="#4c78a8"/>' for i, v in enumerate(ys)]
+    elif kind == "pie":
+        import math
+        tot = sum(abs(v) for v in ys) or 1.0
+        a0, cx, cy, r = 0.0, W / 2, H / 2 + 8, min(W, H) / 2 - pad
+        for i, v in enumerate(ys):
+            a1 = a0 + 2 * math.pi * abs(v) / tot
+            large = 1 if a1 - a0 > math.pi else 0
+            body.append(f'<path d="M{cx},{cy} L{cx + r * math.cos(a0):.1f},{cy + r * math.sin(a0):.1f} A{r},{r} 0 {large} 1 {cx + r * math.cos(a1):.1f},{cy + r * math.sin(a1):.1f} Z" fill="hsl({(i * 47) % 360},60%,55%)"/>')
+            a0 = a1
+    else:                                                               # hist: 10 bins
+        bins = [0] * 10
+        for v in ys:
+            bins[min(9, int(10 * (v - lo) / span))] += 1
+        m = max(bins) or 1
+        w = (W - 2 * pad) / 10
+        body += [f'<rect x="{pad + i * w:.1f}" y="{H - pad - (H - 2 * pad) * c / m:.1f}" width="{w - 2:.1f}" height="{(H - 2 * pad) * c / m:.1f}" fill="#4c78a8"/>' for i, c in enumerate(bins)]
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}"><rect width="100%" height="100%" fill="white"/>' + "".join(body) + "</svg>"
+
+
 def run_file_tool(ws: Workspace, name: str, a: dict) -> tuple[bool, str]:
     """Run one `files` tool (already validated by tools.validate). Returns (ok, text); a missing library or a bad file is a clear failure, never a crash."""
     try:
@@ -659,6 +828,9 @@ def run_file_tool(ws: Workspace, name: str, a: dict) -> tuple[bool, str]:
             "archive_create": lambda: ws.archive_create(a["paths"], a["out"], a.get("format", "zip")), "archive_list": lambda: ws.archive_list(a["path"]),
             "archive_extract": lambda: ws.archive_extract(a["path"], a.get("to", "")),
             "data_transform": lambda: ws.data_transform(a["path"], a["op"], a.get("expr", ""), a.get("out", "")),
+            "notebook_read": lambda: ws.notebook_read(a["path"], a.get("cells", "")), "notebook_edit": lambda: ws.notebook_edit(a["path"], a["ops"]),
+            "file_diff": lambda: ws.file_diff(a["path"], a["other"]),
+            "chart_create": lambda: ws.chart_create(a["path"], a["kind"], a["out"], a.get("x", ""), a.get("y", ""), a.get("title", "")),
         }
         if name not in table:
             return False, f"{name} is not a files tool"
