@@ -122,3 +122,32 @@ def test_taking_apart_levels_has_every_size_without_repeats():
     assert lv["*:*"] == keys                             # the whole copy
     one = taking_apart_levels([(0, "attn")])             # a piece that would repeat another is left out
     assert list(one) == ["0:attn"]
+
+
+def test_when_the_composed_set_fails_a_confirmed_piece_that_holds_alone_is_merged():
+    """Qalam round 2 (2026-12-09): the union carried the embeddings, which hurt a guard; with no repair left the round used to give up although other pieces were real gains."""
+    cfg, live, cand, slices = setup(3)
+    import qalam.decompose as D
+    comps = components(live)
+    embed, layer0 = ("e", "embed"), (0, "attn")
+    base_params = {n: p.detach().clone() for n, p in live.named_parameters()}
+
+    def blended(model, key):
+        ps = dict(model.named_parameters())
+        return any(not torch.equal(ps[n], base_params[n]) for n in comps[key])
+
+    def fake_losses(model, data, batch=8, cycles=None):
+        n = data["ids"].shape[0]
+        guard = data is slices["guard_a"]
+        loss = 2.0 + (0.4 if (guard and blended(model, embed)) else 0.0) - (0.0 if guard else 0.3 * (blended(model, embed) + blended(model, layer0)))
+        return [loss + 0.0001 * (i % 3) for i in range(n)]
+
+    real = D.row_losses
+    D.row_losses = fake_losses
+    try:
+        rnd, _ = D.decompose_round(live, cand.state_dict(), slices, ["guard_a"], Policy(alphas=(1.0,), max_components=12, max_repairs=0), candidate="stub")
+    finally:
+        D.row_losses = real
+    assert rnd.decision == "candidate", (rnd.decision, rnd.reason)
+    assert "passed alone" in rnd.reason
+    assert "e:embed" not in rnd.spec and any(k.startswith("0:") for k in rnd.spec)       # the embeddings stayed out, a layer-0 piece went in

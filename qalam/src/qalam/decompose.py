@@ -233,10 +233,37 @@ def decompose_round(live: torch.nn.Module, candidate_state: dict[str, torch.Tens
     for label, a in confirmed_labels.items():              # the most significant piece first; a part already named keeps the strength of the piece that named it
         for m in groups[label]:
             spec.setdefault(m, a)
+    def one_piece_alone() -> bool:
+        """The composed set failed (its union was not BETTER, or a guard stayed worse): try each CONFIRMED piece on its own, the biggest first, through the same final slice and guards.
+        Round 2 of Qalam (2026-12-09): 21 of 34 pieces were BETTER on the scan, but the union carried the embeddings, which hurt the Arabic guard by 1.72; once they were dropped nothing
+        was left. A piece that holds by itself is still a real, measured gain."""
+        order = sorted(confirmed_labels.items(), key=lambda kv: (-len(groups[kv[0]]), best[kv[0]]["mean_diff"]))
+        for label, a in order:
+            one = {m: a for m in groups[label]}
+            fin1 = evaluate(one, "final")
+            if verdict(fin1, 1, p) != "BETTER":
+                continue
+            gres, bad = {}, False
+            for g in guard_names:
+                rg = evaluate(one, g)
+                lim = p.guard_slack + _band(rg["se"], len(guard_names), p.family_wise)
+                gres[g] = {**rg, "limit": lim}
+                bad = bad or rg["mean_diff"] > lim
+            if not bad:
+                r.final = {"spec": {f"{k[0]}:{k[1]}": al for k, al in one.items()}, **fin1, "verdict": "BETTER"}
+                r.guards = gres
+                r.decision, r.spec = "candidate", {f"{k[0]}:{k[1]}": al for k, al in one.items()}
+                r.reason = f"the composed set failed; the piece {label} (strength {a}) passed alone on the final slice and every guard"
+                log(f"fallback: the piece {label} alone passes")
+                return True
+        return False
+
     for attempt in range(p.max_repairs + 1):
         fin = evaluate(spec, "final")
         r.final = {"spec": {f"{k[0]}:{k[1]}": a for k, a in spec.items()}, **fin, "verdict": verdict(fin, 1, p)}
         if r.final["verdict"] != "BETTER":
+            if one_piece_alone():
+                return r, bl
             r.decision, r.reason = "no-change", "the composed copy is not BETTER on the untouched final slice"
             return r, bl
         worst, worst_excess = None, 0.0
@@ -259,6 +286,8 @@ def decompose_round(live: torch.nn.Module, candidate_state: dict[str, torch.Tens
         r.repaired.append({"component": f"{drop[0]}:{drop[1]}", "guard": worst, "harm": round(harm[drop], 6)})
         spec.pop(drop)
         log(f"repair: dropped {drop} (it hurts {worst})")
+    if one_piece_alone():
+        return r, bl
     r.decision, r.reason = "no-change", f"a guard slice ({worst}) stayed worse after {len(r.repaired)} repair(s)"
     return r, bl
 
