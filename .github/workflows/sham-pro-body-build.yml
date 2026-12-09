@@ -10,7 +10,7 @@ on:
         default: "Qwen/Qwen3-4B-Instruct-2507"
       dataset:
         description: "the NEW Kaggle dataset the candidate body is published under"
-        default: "sham-pro-body-4b"
+        default: "sham-pro-body-1p7b"
       publish:
         description: "true = publish; false = build and look only"
         default: "true"

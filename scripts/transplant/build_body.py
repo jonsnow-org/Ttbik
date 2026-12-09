@@ -4,7 +4,7 @@ Owner 2026-12-09: the served body lost quality in training («مرحبا» answe
 Qwen3-1.7B arithmetic 5/6, greeting right; Qwen3-4B-Instruct-2507 tools 6/6). So the donor weights are replaced by Qwen3-4B-Instruct-2507, built in bfloat16 (a 4B model does not fit twice in a
 16 GB runner), in Sham's own class (the donor's tokenizer, Sham's picture / sound ranges above the text rows).
 
-  python scripts/transplant/build_body.py Qwen/Qwen3-4B-Instruct-2507 sham-pro-body-4b [--no-publish]
+  python scripts/transplant/build_body.py Qwen/Qwen3-1.7B sham-pro-body-1p7b [--no-publish]
 Prints `BODY |` lines: parameters, answers of Sham's own chat path, tokens/s, peak memory, the folder's files."""
 import json
 import os
