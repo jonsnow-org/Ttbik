@@ -401,6 +401,7 @@ _AGENT = set("load_tools plan ask_user think skill request_secret delegate".spli
 _RUNTIME = set("browser desktop screenshot_url computer_bank computer_repo computer_publish sandbox_clone sandbox_wait sandbox_push deploy web_search deep_research".split())
 _MODEL = set("view_image view_video listen_audio generate_image generate_video generate_audio edit_image".split())
 _CONNECTOR = {"mcp_list_tools", "mcp_call", "connector_api", "trade_live_positions", "trade_live_balance", "trade_live_cancel", "market_data"}
+_SELFDEV = {"current_time", "skill_list", "self_review", "skill_save", "skill_delete"}
 _FINANCE = {n for n, s in tools.REGISTRY.items() if s.group == "finance"} - _CONNECTOR
 
 
@@ -410,7 +411,7 @@ def coverage() -> dict[str, str]:
     browser, a desktop, a git host checkout or a search provider supplied by the host."""
     out: dict[str, str] = {}
     for n, s in tools.REGISTRY.items():
-        if s.group == "files" or n in _COMPUTER | _WEB | _MEM | _SCHED | _FINANCE or n.startswith("github_"):
+        if s.group == "files" or n in _COMPUTER | _WEB | _MEM | _SCHED | _FINANCE | _SELFDEV or n.startswith("github_"):
             out[n] = "executor"
         elif n in _AGENT:
             out[n] = "agent"
@@ -421,6 +422,44 @@ def coverage() -> dict[str, str]:
         else:
             out[n] = "runtime"
     return out
+
+
+def _selfdev(rt: Runtime, name: str, a: dict) -> tuple[bool, str]:
+    """The clock and the self-development tools, all local and read from Qalam's own records (skills.py, audit.py, the lineage of evolve / decompose)."""
+    from datetime import datetime, timezone
+    if name == "current_time":
+        tz = str(a.get("tz") or "UTC")
+        try:
+            from zoneinfo import ZoneInfo
+            now = datetime.now(ZoneInfo(tz))
+        except Exception:                                                  # an unknown zone name is a clear failure, not a guess
+            return False, f"unknown time zone {tz!r}: give an IANA name such as Europe/Istanbul or UTC"
+        return True, now.strftime("%Y-%m-%d %H:%M:%S %Z (%A)") + f" | UTC {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')}"
+    from .skills import SkillLibrary
+    lib = SkillLibrary(rt.root / "skills")
+    if name == "skill_save":
+        return lib.propose(str(a["name"]), str(a["code"]), str(a["tests"]), str(a.get("description", "")))
+    if name == "skill_list":
+        q = str(a.get("query", ""))
+        hits = lib.search(q, 20) if q else [(d.name, "") for d in sorted(lib.root.iterdir()) if (d / "meta.json").exists()]
+        rows = [f"{n}: {(d or '')[:80]} (uses {lib.stats(n)['uses']}, success {lib.stats(n)['success_rate']:.2f}{', needs rework' if lib.stats(n)['needs_rework'] else ''})" for n, d, *_ in [tuple(h) + ("",) for h in hits]]
+        return True, "\n".join(rows) or "no skills saved yet"
+    if name == "skill_delete":
+        d = lib._dir(str(a["name"]))
+        if not (d / "meta.json").exists() or d.resolve().parent != lib.root.resolve():
+            return False, f"no skill named {a['name']!r}"
+        shutil.rmtree(d)
+        return True, f"deleted skill {a['name']}"
+    # self_review: numbers from the real records
+    kinds: dict[str, int] = {}
+    intact = True
+    if rt.audit is not None:
+        for e in rt.audit.entries():
+            kinds[e.get("kind", "?")] = kinds.get(e.get("kind", "?"), 0) + 1
+        intact = rt.audit.verify()[0]
+    skills = [d.name for d in sorted(lib.root.iterdir()) if (d / "meta.json").exists()]
+    weak = [n for n in skills if lib.stats(n)["needs_rework"]]
+    return True, json.dumps({"audit_entries": kinds, "audit_chain_intact": intact, "skills": len(skills), "skills_needing_rework": weak}, ensure_ascii=False)
 
 
 def run_tool(rt: Runtime, name: str, args: dict, loaded: set[str] | None = None) -> tuple[bool, str]:
@@ -444,6 +483,8 @@ def run_tool(rt: Runtime, name: str, args: dict, loaded: set[str] | None = None)
             ok, text = _memory(rt, name, args)
         elif name in _SCHED:
             ok, text = _schedule(rt, name, args)
+        elif name in _SELFDEV:
+            ok, text = _selfdev(rt, name, args)
         elif name == "delegate" and rt.delegate is not None:
             narrower = list(args.get("tools") or [])
             ok, text = True, rt.delegate(args["task"], narrower, int(args.get("budget", 8)))
