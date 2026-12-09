@@ -11,8 +11,15 @@ describe("Sham Pro host", () => {
   });
   it("the Oracle self-update does not reload the 12 GB model for tests, notebooks or the Kaggle-only evolve code", () => {
     const sh = read("hosting/oracle/run.sh");
-    for (const skip of [":!*test_*.py", ":!*.ipynb", "kaggle_notebooks", "sham_cell_updates.json", "sham_pro_donor_search.py", "sham_pro_self_train.py", "sham_pro_evolve.py"]) expect(sh).toContain(skip);
+    for (const skip of [":!*test_*.py", ":!*.ipynb", "kaggle_notebooks", "sham_cell_updates.json", "sham_one_line.py", "sham_pro_donor_search.py", "sham_pro_self_train.py", "sham_pro_evolve.py"]) expect(sh).toContain(skip);
     expect(sh).toMatch(/WATCH="[^"]*hosting\/gh-runner/);   // hosting code still restarts it
+  });
+  it("the health probes send {data:[]}: a bare {} answers 422 on the plain Gradio host and the site showed Sham Pro RED while it worked (live 2026-12-09)", () => {
+    for (const f of ["src/lib/shamPool.ts", "src/lib/mediaEngines.ts"]) {
+      const src = read(f);
+      expect(src).toContain("JSON.stringify({ data: [] })");
+      expect(src).not.toMatch(/call\/v2\/status`, \{ method: "POST", headers, body: "\{\}"/);
+    }
   });
   it("every call to the plain Gradio host is {data:[...]} to /call/<api>: the named /v2/ JSON answers HTTP 500 there (live 2026-12-09)", () => {
     const chat = shamGradioSubmit("https://h", "generate_chat_stream", { messages_json: "[1]", max_new_tokens: 99 });

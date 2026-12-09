@@ -49,7 +49,7 @@ selfupdate() {
   # Files that cannot change what the served model does never restart it (live 2026-12-09: every training-data / notebook / test merge reloaded the 12 GB model, and a chat that arrived during the
   # minutes of loading, or between submit and result, ended on "تعذّر مسار T-LDM"): tests, notebooks, the cell-sync table, and the self-update / donor-search code that runs on Kaggle only.
   touched=$(git -C "$B/ttbik" diff --name-only "$old" "$new" -- $WATCH ':!*test_*.py' ':!*.ipynb' ':!ai-system/colab/sham_small/kaggle_notebooks' ':!ai-system/colab/sham_small/sham_cell_updates.json' \
-    ':!ai-system/modelscope-sham/sham_pro_donor_search.py' ':!ai-system/modelscope-sham/sham_pro_self_train.py' ':!ai-system/modelscope-sham/sham_pro_evolve.py' 2>/dev/null | head -1)
+    ':!ai-system/colab/sham_small/sham_one_line.py' ':!ai-system/modelscope-sham/sham_pro_donor_search.py' ':!ai-system/modelscope-sham/sham_pro_self_train.py' ':!ai-system/modelscope-sham/sham_pro_evolve.py' 2>/dev/null | head -1)
   git -C "$B/ttbik" reset -q --hard "$new" 2>/dev/null || return 0
   [ -z "$touched" ] && return 0
   echo "$(date -u +%FT%TZ) self-update ${old:0:8} -> ${new:0:8} ($touched): restarting $MODELS" >>"$B/log/ensure.log"

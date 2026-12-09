@@ -67,7 +67,7 @@ export async function refreshOverflow(base = overflowConfigured() || "", fetchIm
   if (!token) { verdict = { ok: false, at: Date.now(), base, why: "no Sham Pro Lightning token" }; return false; }
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   try {
-    const sub = await fetchImpl(`${base}/gradio_api/call/v2/status`, { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(8000) });
+    const sub = await fetchImpl(`${base}/gradio_api/call/status`, { method: "POST", headers, body: JSON.stringify({ data: [] }), signal: AbortSignal.timeout(8000) });
     const { event_id } = (await sub.json()) as { event_id?: string };
     const res = await fetchImpl(`${base}/gradio_api/call/status/${event_id}`, { headers, signal: AbortSignal.timeout(8000) });
     const line = (await res.text()).split("\n").find((l) => l.startsWith("data:")) || "";

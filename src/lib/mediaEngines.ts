@@ -45,7 +45,7 @@ export async function probeStudio(base: string, token: string, f: typeof fetch =
   if (!base) return { ok: false, phase: "off", detail: "no address" };
   const headers: Record<string, string> = { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   try {
-    const sub = await fetchStudioResponse(`${base}/gradio_api/call/v2/status`, { method: "POST", headers, body: "{}" }, f, ms);
+    const sub = await fetchStudioResponse(`${base}/gradio_api/call/status`, { method: "POST", headers, body: JSON.stringify({ data: [] }) }, f, ms);
     if (!sub.ok) return { ok: false, phase: "down", detail: `HTTP ${sub.status}` };
     const { event_id } = (await sub.json()) as { event_id?: string };
     if (!event_id) return { ok: false, phase: "down", detail: "no event id" };
