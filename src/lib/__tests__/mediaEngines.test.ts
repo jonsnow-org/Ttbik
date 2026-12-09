@@ -5,7 +5,7 @@ const sse = (value: object) => "event: complete\ndata: [" + JSON.stringify(JSON.
 describe("media Studio modality readiness", () => {
   const fakeFetch = (status: object) => jest.fn(async (input: any, init?: any) => {
     const url = String(input);
-    if (url.endsWith("/gradio_api/call/v2/status") && init?.method === "POST") {
+    if (/\/gradio_api\/call\/(v2\/)?status$/.test(url) && init?.method === "POST") {
       return new Response(JSON.stringify({ event_id: "status-1" }), { status: 200 });
     }
     if (url.endsWith("/gradio_api/call/status/status-1")) {
