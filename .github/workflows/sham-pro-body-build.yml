@@ -14,6 +14,9 @@ on:
       publish:
         description: "true = publish; false = build and look only"
         default: "true"
+      measure_int8:
+        description: "true = quantize like the Oracle host does and time 2 threads (nothing is published)"
+        default: "false"
 permissions:
   contents: read
 jobs:
@@ -38,4 +41,5 @@ jobs:
           DONOR: ${{ inputs.donor }}
           DATASET: ${{ inputs.dataset }}
           PUBLISH: ${{ inputs.publish }}
-        run: python scripts/transplant/build_body.py "$DONOR" "$DATASET" $([ "$PUBLISH" = "true" ] || echo --no-publish) 2>&1 | grep -E "BODY \||Error|Traceback|error:" | cut -c1-500
+          MEASURE: ${{ inputs.measure_int8 }}
+        run: python scripts/transplant/build_body.py "$DONOR" "$DATASET" $([ "$PUBLISH" = "true" ] || echo --no-publish) $([ "$MEASURE" = "true" ] && echo --measure-int8) 2>&1 | grep -E "BODY \||Error|Traceback|error:" | cut -c1-500

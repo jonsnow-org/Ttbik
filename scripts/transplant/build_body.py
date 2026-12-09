@@ -50,6 +50,21 @@ for p in PROMPTS:
     print(f"BODY | answer | [{p}] -> {a!r}", flush=True)
 print(f"BODY | speed | {toks / (time.time() - t1):.2f} generated tokens/s on {os.cpu_count()} cores (prompt reading included) | peak memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB", flush=True)
 
+if "--measure-int8" in sys.argv:
+    # What the Oracle host will do: INT8 body, 2 threads (the box has 2 cores). Measured on the donor before anything is published or served.
+    sys.path.insert(0, str(ROOT / "ai-system" / "modelscope-sham"))
+    import sham_tldm_serve as _q                               # noqa: E402
+    t2 = time.time()
+    nq = _q.quantize_body_int8(model)
+    torch.set_num_threads(2)
+    print(f"BODY | int8 | {nq} projections quantized in {time.time() - t2:.0f}s | peak memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB", flush=True)
+    for p in ("مرحبا", "كم يساوي 17 × 23؟", "ما عاصمة سوريا؟", "من أنت؟"):
+        t3 = time.time()
+        a = studio_generate(model, tok, p, max_new_tokens=40, search_fn=None)
+        k = max(1, len(tok.encode(a)))
+        print(f"BODY | int8-answer | [{p}] {k} tokens in {time.time() - t3:.1f}s = {k / (time.time() - t3):.2f} tokens/s on 2 threads -> {a[:90]!r}", flush=True)
+    sys.exit(0)
+
 out = Path("/tmp/sham_pro_body")
 shutil.rmtree(out, ignore_errors=True)
 out.mkdir(parents=True)
