@@ -1,7 +1,7 @@
 // THE ONLY FILE where Sham meets the platform services it runs on (web access, the VM driver, limits, memory, schedules, the user's connections).
 // Sham's own modules (sham*.ts) never import Nova's engine or tools; they call this adapter through the ShamHost interface (shamExec.ts).
 // A boundary test (shamBoundary.test.ts) fails if any other sham*.ts file imports a coder* / openCoder* / nova* module, or any Nova module imports Sham's.
-import { deepResearch, fetchPage, formatResearch, formatSearch, safeRequest, webSearch } from "@/lib/coderWeb";
+import { deepResearch, fetchPage, formatResearch, formatSearch, safeGetBytes, safeRequest, webSearch } from "@/lib/coderWeb";
 import { bankAdd, bankRecall } from "@/lib/coderBank";
 import { readSandboxFile, runSandboxTool, SANDBOX_TOOLS } from "@/lib/coderSandbox";
 import { prismaDb as platformDb, resolveConnections, tierFor, coderChatKey, type Db as PlatformDb } from "@/lib/coderAuth";
@@ -13,7 +13,7 @@ import { clearStopped as clearStoppedFlag, draftStopped as draftStoppedFlag } fr
 import { later as laterRun } from "@/lib/coderRuntime";
 import { reapStaleTasks } from "@/lib/coderTasks";
 import { connectedIds, connectorApi, mcpRequest } from "@/lib/coderConnectors";
-import { memoryTool } from "@/lib/coderMemory";
+import { memoryTool, searchConversations } from "@/lib/coderMemory";
 import * as S from "@/lib/coderSchedules";
 import { prismaDb as shamDb } from "@/lib/shamDb";
 import type { ShamHost } from "@/lib/shamExec";
@@ -88,6 +88,8 @@ export const shamHost: ShamHost = {
     },
   },
   memory: (memoryKey, tool, args, runId, db) => memoryTool(memoryKey, tool, args, runId, d(db)),
+  conversations: (threadOwner, query, count, db) => searchConversations(threadOwner, query, count, d(db)),
+  pictureBytes: async (url) => (await safeGetBytes(url, { maxBytes: 12 * 1024 * 1024 })).bytes,
   schedules: {
     list: async (chatId, db) => {
       const rows = await S.listSchedules(chatId, d(db));

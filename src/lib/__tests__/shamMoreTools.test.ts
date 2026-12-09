@@ -21,10 +21,10 @@ beforeEach(() => { bank.length = 0; requests.length = 0; sent.length = 0; deskto
 afterAll(() => setShamHost(null));
 
 describe("Sham v2 tools", () => {
-  it("has http_request, recall and send_file (view_image needs a vision model Sham v2 does not have: not offered)", () => {
+  it("has http_request, recall, send_file and its own vision (view_image, view_video)", () => {
     const names = shamTools(false).map((t) => t.function.name);
     expect(names).toEqual(expect.arrayContaining(["http_request", "recall", "send_file"]));
-    expect(names).not.toContain("view_image");
+    expect(names).toEqual(expect.arrayContaining(["view_image", "view_video", "conversation_search"]));   // read by Sham's own vision stack, no other model
     expect(SHAM_TOOLS.every((t) => t.function.name !== "load_tools")).toBe(true);
   });
   it("http_request: GET runs; a write waits for the user's tap", async () => {
