@@ -38,6 +38,10 @@
       "role": "قديم (v1) — لا يُكتب",
       "writer": null
     },
+    "sham-one-checkpoint": {
+      "role": "شام 1: الخط الواحد (نقطة حفظ واحدة ومحسّن واحد، وهو ما يخدمه شام 1؛ يُنشر فقط إن لم تسُؤ خسارة الامتحان الثابت)",
+      "writer": "sham_one"
+    },
     "sham-cpu-track-checkpoint-v2": {
       "role": "المسار A: تدريب نصي مستمر على CPU",
       "writer": "track_a"
@@ -280,6 +284,22 @@
       "writes": [
         "sham-crawl-checkpoint",
         "sham-crawl-corpus"
+      ]
+    },
+    "sham_one": {
+      "file": "ai-system/colab/sham_small/kaggle_notebooks/sham_one/sham_one.ipynb",
+      "title": "شام 1: الخط الواحد (التدريب كله في نقطة حفظ واحدة؛ GPU إن وُجد وإلا CPU)",
+      "kind": "notebook",
+      "accelerator": "GPU (يعود إلى CPU)",
+      "reads": [
+        "sham-one-checkpoint",
+        "sham-merged-checkpoint",
+        "sham-checkpoint",
+        "sham-cpu-track-checkpoint-v2",
+        "sham-chat-checkpoint"
+      ],
+      "writes": [
+        "sham-one-checkpoint"
       ]
     },
     "track_a": {

@@ -154,15 +154,21 @@ def resolve_tracks(api, tracks: list[str], workdir: Path, log=print) -> dict[str
 
 # Additive (owner approved 2026-10-16): notebooks watched by explicit name, with their source folder in this repo.
 EXTRA_KERNELS = {
-    "jonsnowjonsnow/sham-arabic-sft": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "arabic_sft",
-    # 5th notebook (2026-10-16, additive): the separate repair + re-merge tool (own dataset sham-repair-remerge-checkpoint)
-    "jonsnowjonsnow/sham-repair-remerge": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "repair_remerge",
+    # Owner's order 2026-12-09 (path A): Sham 1 trains in ONE line: this notebook, one checkpoint dataset (sham-one-checkpoint) that is also what the served Sham 1 loads.
+    "jonsnowjonsnow/sham-one": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_one",
     # (2026-11-23, owner: Kaggle is only for the original Sham; Sham Pro and Nova train on the Chinese ModelScope) the Sham v2 base notebook is no longer watched or pushed.
-    # 2026-11-29 (owner: "the monitor cycles the notebooks, add them"): Sham Pro's focused stages join the cycle, last in the list so the original Sham's notebooks keep their slots first
-    # (the cap below holds a push back while MAX_RUNNING notebooks run). Both are CPU only (kernel-metadata enable_gpu false) and resume from their own lineage dataset.
+    # 2026-11-29 (owner: "the monitor cycles the notebooks, add them"): Sham Pro's focused stages join the cycle (CPU only, resume from their own lineage dataset).
     "jonsnowjonsnow/sham-v2-tools-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_tools",
     "jonsnowjonsnow/sham-v2-media-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_media",
 }
+
+# The notebooks that trained Sham 1 on separate copies (path A retires them: their copies could not be merged back, the gate refused all of them). They stay in the repository and on
+# Kaggle untouched; the restarter just no longer pushes them, whatever the SHAM_RESTART_KERNELS secret or the tracks still name.
+RETIRED_BRANCHES = {
+    "jonsnowjonsnow/notebook3-8", "jonsnowjonsnow/notebook", "jonsnowjonsnow/notebooka-bshamel",
+    "jonsnowjonsnow/sham-arabic-sft", "jonsnowjonsnow/sham-repair-remerge",
+}
+SHAM_ONE = "jonsnowjonsnow/sham-one"
 
 
 class _RepoMetaApi:
@@ -202,7 +208,7 @@ def main() -> int:
     if not live and os.environ.get("GITHUB_EVENT_NAME") == "schedule":
         print("الوضع التجريبي: التشغيلات المجدولة لا تفعل شيئاً (المسح بطيء ويرهق حدود كاكل). شغّليه يدوياً لترَي ما سيراقبه، أو فعّلي الملف RESTARTER_LIVE.")
         return 0
-    if not slugs and not tracks:
+    if not slugs and not tracks and not EXTRA_KERNELS:
         print("لا مسارات في SHAM_RESTART_TRACKS ولا دفاتر في SHAM_RESTART_KERNELS — لا شيء يُراقَب.")
         return 0
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -223,7 +229,7 @@ def main() -> int:
         state["resolved"] = resolved
     else:
         print(f"المسارات محلولة اليوم: {len(resolved.get('refs', {}))} دفتراً")
-    watch = list(dict.fromkeys(list(resolved.get("refs", {}).values()) + slugs + list(EXTRA_KERNELS)))
+    watch = [w for w in dict.fromkeys(list(resolved.get("refs", {}).values()) + slugs + list(EXTRA_KERNELS)) if w not in RETIRED_BRANCHES]
     print(f"عدد الدفاتر المراقَبة: {len(watch)} | الوضع: {'حي' if live else 'تجريبي (لا دفع)'}")
 
     # 2026-10-17 (owner): every main notebook was on CPU for weeks (~1,000 steps per 5 h), so the model did not move. The tracks named in SHAM_GPU_TRACKS
@@ -239,7 +245,7 @@ def main() -> int:
         src = EXTRA_KERNELS.get(slug)
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
-                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True)
+                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=slug == SHAM_ONE)   # the one Sham 1 line: GPU when free, else CPU (owner 2026-12-09)
         return resume_kernel(slug, None, work_dir=work / _key(slug), api=api, auto_accelerator=True, state=accel,
                              runtime_fixes=True, prefer_gpu=slug in gpu_slugs, force_cpu=bool(gpu_slugs) and slug not in gpu_slugs)  # SHAM_SECRETS_FALLBACK (2026-10-15); GPU only for the important ones (2026-10-26)
 
@@ -267,7 +273,7 @@ def main() -> int:
         pass
     # owner 2026-12-09: Sham Pro's own notebooks (sham-v2-tools-train, sham-v2-media-train) waited for days behind Sham 1's five because they sat last in the list. They take
     # the next free slots first (with the GPU tracks); Sham 1's notebooks keep the rest and restart as before. Both models are the top priority (owner's standing order).
-    first = set(gpu_slugs) | {w for w in watch if "sham-v2" in w}
+    first = set(gpu_slugs) | {w for w in watch if "sham-v2" in w} | {SHAM_ONE}
     # owner 2026-12-09: Sham Pro's self-evolution kernel (evolve-push.yml -> jonsnowjonsnow/sham-pro-evolve) waits for a free Kaggle slot (it polls every 5 min) but this watcher refilled every
     # freed slot at its next tick, so the kernel could starve. While an evolve-push run is waiting, the watcher leaves ONE slot free for it (and counts the kernel once it runs).
     evolve = "jonsnowjonsnow/sham-pro-evolve"
