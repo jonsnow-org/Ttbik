@@ -17,7 +17,7 @@ def test_the_new_tools_are_appended_and_no_existing_id_moved():
 
 
 def test_every_added_tool_validates_with_its_required_arguments_and_refuses_without():
-    samples = {"current_time": {}, "conversation_search": {"query": "ما قلته أمس"}, "skill_list": {}, "self_review": {}, "skill_save": {"name": "n", "when": "w", "steps": ["a"]},
+    samples = {"current_time": {}, "conversation_search": {"query": "ما قلته أمس"}, "skill_list": {}, "self_review": {}, "skill_save": {"name": "add_two", "code": "def f(x):\n    return x + 2\n", "tests": "assert f(1) == 3"},
                "skill_delete": {"name": "n"}, "notebook_read": {"path": "a.ipynb"}, "notebook_edit": {"path": "a.ipynb", "ops": []}, "file_diff": {"path": "a", "other": "b"},
                "chart_create": {"path": "d.csv", "kind": "bar", "out": "c.png"}, "notify_user": {"text": "تم"}, "outreach": {"action": "prepare"}}
     groups = {tools.REGISTRY[n].group for n in ADDED}
@@ -26,6 +26,21 @@ def test_every_added_tool_validates_with_its_required_arguments_and_refuses_with
     for name, args in samples.items():
         if args:
             assert not tools.validate(name, {}, loaded=groups).ok, name        # a required argument missing is refused
+
+
+def test_the_clock_and_the_self_development_tools_really_run(tmp_path):
+    from qalam.executors import Runtime, run_tool
+    rt = Runtime(tmp_path)
+    ok, text = run_tool(rt, "current_time", {"tz": "Europe/Istanbul"})
+    assert ok and "UTC" in text
+    assert not run_tool(rt, "current_time", {"tz": "Mars/Base"})[0]
+    assert run_tool(rt, "skill_list", {})[1] == "no skills saved yet"
+    ok, msg = run_tool(rt, "skill_save", {"name": "add_two", "code": "def f(x):\n    return x + 2\n", "tests": "assert f(1) == 3", "description": "adds two"})
+    assert ok and "active" in msg
+    assert "add_two" in run_tool(rt, "skill_list", {})[1]
+    assert not run_tool(rt, "skill_save", {"name": "bad_one", "code": "def f(x):\n    return x\n", "tests": "assert f(1) == 3"})[0]      # a skill whose tests fail is never activated
+    assert '"skills": 1' in run_tool(rt, "self_review", {})[1]
+    assert run_tool(rt, "skill_delete", {"name": "add_two"})[0] and run_tool(rt, "skill_list", {})[1] == "no skills saved yet"
 
 
 def test_the_risk_of_each_new_tool_matches_what_it_does():
