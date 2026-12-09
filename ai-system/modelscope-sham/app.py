@@ -278,6 +278,17 @@ def _load(model_dir: Path) -> None:
             if target > current:
                 resize(target)
                 _say(f"extended Qwen3 context from {current} to {target} tokens (RoPE; weights unchanged)")
+    if _V2 and os.environ.get("SHAM_INT8_BODY", "0").strip().lower() not in ("1", "on", "true", "yes"):
+        # A bf16 body (the pristine Qwen3 bodies ship in bf16) has no fast matmul on the Oracle CPU: it must be fp32, like the body that served before.
+        try:
+            import torch
+            with _LOCK:
+                _bm = serve._state["model"]
+                if next(_bm.parameters()).dtype == torch.bfloat16:
+                    _bm.float()
+                    _say("body converted from bf16 to fp32")
+        except Exception as exc:
+            _say(f"fp32 conversion failed: {type(exc).__name__}: {str(exc)[:120]}")
     if _V2 and os.environ.get("SHAM_INT8_BODY", "0").strip().lower() in ("1", "on", "true", "yes"):
         # owner-approved 2026-12-07: Sham Pro's 2B fp32 body read ~8 GB per token on the 2-CPU host (7-31 s replies) and filled the server's memory; dynamic INT8 for the projections.
         try:

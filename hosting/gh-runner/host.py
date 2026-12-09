@@ -105,7 +105,7 @@ def stage_new_body(assets: Path, env: dict, dataset: str) -> bool:
     for n in HEAD_FILES:
         (assets / n).unlink(missing_ok=True)
     env["SHAM_PRO_IDENTITY_PROMPT"] = IDENTITY
-    env["SHAM_INT8_BODY"] = "1"        # the 4B bf16 body must be INT8 on this CPU: set here, not only in run.sh (a running ensure keeps the old function in memory and started the body unquantized: 240 s with no answer, live 2026-12-09)
+    env["SHAM_INT8_BODY"] = "0"        # INT8 was measured on this box (self-test 2026-12-09): 70 s for a 64-token prefill on the 1.7B, far slower than fp32 served before; the body runs fp32
     return True
 
 
