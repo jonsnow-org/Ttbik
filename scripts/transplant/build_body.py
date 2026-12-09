@@ -1,0 +1,79 @@
+"""Build a new Sham Pro BODY from a pristine chat-tuned donor, look at it through Sham's own chat path, and publish it as a CANDIDATE Kaggle dataset (never over the served one).
+
+Owner 2026-12-09: the served body lost quality in training («مرحبا» answered with nonsense, 17x23 wrong) while the pristine donor answers both right (scripts/transplant/body_compare.py:
+Qwen3-1.7B arithmetic 5/6, greeting right; Qwen3-4B-Instruct-2507 tools 6/6). So the donor weights are replaced by Qwen3-4B-Instruct-2507, built in bfloat16 (a 4B model does not fit twice in a
+16 GB runner), in Sham's own class (the donor's tokenizer, Sham's picture / sound ranges above the text rows).
+
+  python scripts/transplant/build_body.py Qwen/Qwen3-4B-Instruct-2507 sham-pro-body-4b [--no-publish]
+Prints `BODY |` lines: parameters, answers of Sham's own chat path, tokens/s, peak memory, the folder's files."""
+import json
+import os
+import resource
+import shutil
+import sys
+import time
+from pathlib import Path
+
+os.environ["SHAM_TEXT_VOCAB"] = "151936"                       # before anything of Sham is imported
+ROOT = Path(__file__).resolve().parents[2]
+SHAM = ROOT / "ai-system" / "colab" / "sham_small"
+sys.path.insert(0, str(SHAM))
+os.chdir(SHAM)
+
+import torch                                                   # noqa: E402
+
+donor, dataset = sys.argv[1], sys.argv[2]
+publish = "--no-publish" not in sys.argv
+torch.set_num_threads(os.cpu_count() or 4)
+torch.set_default_dtype(torch.bfloat16)                        # the whole model is BUILT in bf16, tensor by tensor
+
+from checkpoint import save_checkpoint                         # noqa: E402
+from sham_studio_chat import studio_generate                   # noqa: E402
+from sham_tok_id import stamp                                  # noqa: E402
+from sham_transplant import LazyDonor, native_model            # noqa: E402
+from text_tokenizer import ShamTextTokenizer                   # noqa: E402
+from huggingface_hub import snapshot_download                  # noqa: E402
+
+t0 = time.time()
+model = native_model(LazyDonor(donor), chat_format="qwen3")
+model.train(False)
+tok_json = Path(snapshot_download(donor, allow_patterns=["tokenizer.json", "tokenizer_config.json"])) / "tokenizer.json"
+tok = ShamTextTokenizer.load(str(tok_json))
+n = sum(p.numel() for p in model.parameters())
+print(f"BODY | {donor} | built in Sham's class in {time.time() - t0:.0f}s | {n / 1e9:.2f}B parameters | d_model {model.cfg.d_model} layers {model.cfg.n_layers}", flush=True)
+
+PROMPTS = ["مرحبا", "كم يساوي 17 × 23؟", "ما عاصمة سوريا؟", "من أنت؟", "اشرح لي بجملتين ما هو الذكاء الاصطناعي.", "اكتب دالة بايثون تجمع رقمين."]
+toks, t1 = 0, time.time()
+for p in PROMPTS:
+    a = studio_generate(model, tok, p, max_new_tokens=60, search_fn=None)
+    toks += len(tok.encode(a))
+    print(f"BODY | answer | [{p}] -> {a!r}", flush=True)
+print(f"BODY | speed | {toks / (time.time() - t1):.2f} generated tokens/s on {os.cpu_count()} cores (prompt reading included) | peak memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB", flush=True)
+
+out = Path("/tmp/sham_pro_body")
+shutil.rmtree(out, ignore_errors=True)
+out.mkdir(parents=True)
+tok.save(str(out / "sham_small_tokenizer.json"))
+save_checkpoint(out / "final_merged.pt", model, 0, extra={"native_tokenizer": True, "donor": donor, **stamp(tok)})
+del model
+import gc
+gc.collect()
+from sham_inputs import fetch_dataset                          # noqa: E402
+for ds, names in (("sham-image-tokenizer-v2-checkpoint", ("image_tokenizer.pt",)), ("sham-audio-tokenizer-v2-checkpoint", ("audio_tokenizer.pt",)), ("sham-motion-tokenizer-checkpoint", ("motion_tokenizer.pt",))):
+    root = fetch_dataset(ds)
+    for name in names:
+        src = next(iter(sorted(Path(root).rglob(name))), None) if root else None
+        if src:
+            shutil.copy2(src, out / name)
+        else:
+            print(f"BODY | warning | {name} not found in {ds}", flush=True)
+(out / "body_info.json").write_text(json.dumps({"donor": donor, "parameters": n, "dtype": "bfloat16", "d_model": 0}))
+print("BODY | folder | " + ", ".join(f"{p.name} {p.stat().st_size / 1e6:.0f}MB" for p in sorted(out.iterdir())), flush=True)
+# the folder must load exactly as the host will load it
+import serve                                                   # noqa: E402
+serve.load_model(checkpoint_path=str(out / "final_merged.pt"), tokenizer_path=str(out / "sham_small_tokenizer.json"))
+print(f"BODY | loaded like the host | {serve._state.get('source')} | tokenizer check {serve._state.get('tokenizer_check')}", flush=True)
+if publish:
+    from sham_inputs import publish_dataset                    # noqa: E402
+    slug = publish_dataset(out, dataset, f"{donor} body in Sham's class (bf16), candidate")
+    print(f"BODY | published | {slug}", flush=True)
