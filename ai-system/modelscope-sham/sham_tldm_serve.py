@@ -426,8 +426,10 @@ def quantize_body_int8(body) -> int:
                 yield c
     for unit in _units(body):
         before += sum(1 for m in unit.modules() if isinstance(m, nn.Linear))
+        unit.float()   # a bf16 body (Qwen3-4B, 8.1 GB): dynamic INT8 needs fp32 weights, and this CPU has no bf16 matmul (the BLAS fallback is the slow path); one block at a time keeps the peak low
         torch.ao.quantization.quantize_dynamic(unit, {nn.Linear}, dtype=torch.qint8, inplace=True)
         gc.collect()
+    body.float()   # embeddings, norms and the vocabulary head leave bf16 too: the quantized blocks hand fp32 on
     for parent, cname, child in list(getattr(body, "_identity_gate", None) or []):
         child.base = getattr(parent, cname)
     body._int8 = True

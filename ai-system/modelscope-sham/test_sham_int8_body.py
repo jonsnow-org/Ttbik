@@ -40,6 +40,23 @@ class Int8Body(unittest.TestCase):
         for _, _, child in body._identity_gate:
             self.assertTrue(callable(getattr(child.base, "weight", None)))   # a quantized Linear exposes weight() as a method
 
+    def test_bf16_body_becomes_int8_and_runs(self):
+        """The 4B body ships in bf16 and this CPU has no bf16 matmul: it must come out quantized, fp32 outside the blocks, and still run."""
+        torch.manual_seed(1)
+        cfg = ShamSmallConfig(vocab_size=500, d_model=128, n_layers=2, n_heads=4, n_kv_heads=2, mlp_hidden=256, max_seq_len=128)
+        body = ShamSmall(cfg).eval()
+        ids = torch.randint(0, 500, (1, 20))
+        with torch.no_grad():
+            ref, _ = body(ids)
+        body = body.to(torch.bfloat16)
+        n = S.quantize_body_int8(body)
+        self.assertGreater(n, 10)
+        self.assertTrue(all(p.dtype == torch.float32 for p in body.parameters()))
+        with torch.no_grad():
+            q, _ = body(ids)
+        self.assertEqual(q.dtype, torch.float32)
+        self.assertGreater(float(torch.nn.functional.cosine_similarity(ref.flatten(), q.flatten(), dim=0)), 0.95)
+
 
 if __name__ == "__main__":
     unittest.main()

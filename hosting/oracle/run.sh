@@ -31,8 +31,8 @@ start_model() {
   [ -f "$B/.env" ] || { echo "missing $B/.env"; return 1; }
   ( set -a; . "$B/.env"; set +a
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
-    export SHAM_INT8_BODY=0   # per-block INT8 still passes the 9.5 GB cap on the first requests (17:39 2026-12-07, 10.3 GB); off until memory at inference is measured
-    if [ -f "$B/body_off" ]; then export HOST_PRO_BODY=""; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}"; fi
+    # The 4B bf16 body on this CPU (no bf16 matmul, BLAS fallback) answered nothing inside 25 minutes: live 2026-12-09. INT8 per block (fp32 -> INT8, 4 GB), the old 1.7B fp32 body stays as it was.
+    if [ -f "$B/body_off" ]; then export HOST_PRO_BODY="" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=1; fi
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
     setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
