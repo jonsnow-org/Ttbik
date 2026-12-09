@@ -1327,14 +1327,6 @@
       "reads": [],
       "writes": []
     },
-    "qalam_train": {
-      "file": ".github/workflows/qalam-train.yml",
-      "title": "تدريب قلم (النموذج المبني من الصفر) على شرائح قابلة للاستئناف على مشغّل GitHub المجاني؛ لا ينشر شيئًا",
-      "kind": "workflow",
-      "accelerator": "CPU (GitHub)",
-      "reads": [],
-      "writes": []
-    },
     "sham_teacher_gate": {
       "file": ".github/workflows/sham-teacher-gate.yml",
       "title": "مجموعة المعلّمين (sham-distill) تدرّب مرشحًا (المرحلة B) ثم تمرّ عبر بوابة الدمج نفسها؛ تقرير فقط، لا يُكتب ولا يُدمج شيء",
@@ -1346,6 +1338,14 @@
     "panel_feed": {
       "file": ".github/workflows/panel-feed.yml",
       "title": "يغذّي لوحة المالك في التطبيق المصغر بحالة التشغيلات والدفاتر عبر فرع عام panel-data دون رمز شخصي ينتهي",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
+    "qalam_selfimprove": {
+      "file": ".github/workflows/qalam-selfimprove.yml",
+      "title": "تدريب قلم (المبني من الصفر) عبر مساره الأصلي: نسخة منه تُدرَّب ثم تُفكَّك وتُقاس وتُصلَح ويُدمج الصالح منها، على كل أدواته؛ مشغّل GitHub المجاني؛ لا ينشر شيئًا",
       "kind": "workflow",
       "accelerator": "CPU (GitHub)",
       "reads": [],
