@@ -10,7 +10,7 @@ import { removeShamSkill, saveShamSkill, savedSkillText, listShamSkills, shamSel
 import { prismaDb, type Db } from "@/lib/shamDb";
 import { knowledgeSave, knowledgeSearch } from "@/lib/shamKnowledge";
 import type { ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
-import { shamUnderstandImage, shamVariant } from "@/lib/shamStudio";
+import { shamUnderstandImage, shamUnderstandMedia, shamVariant } from "@/lib/shamStudio";
 import type { DesktopArgs } from "@/lib/desktopComputer";
 
 /** What Sham needs from the platform it runs on (web access, the VM driver, limits, memory, schedules, the user's connections). Sham never imports Nova's modules:
@@ -39,6 +39,10 @@ export interface ShamHost {
    *  so a self-review never reports a ghost task as live and no orphan stays behind. null = could not be read (never zeros). */
   tasks: { review(chatId: number, model: string, db: Db): Promise<{ total: number; done: number; failed: number; running: number } | null> };
   memory(memoryKey: string, tool: string, args: Record<string, unknown>, runId: string, db: Db): Promise<string>;
+  /** What this user said to Sham in EARLIER chats (ranked by words and meaning). `threadOwner` is the chat id the app files Sham's threads under. */
+  conversations(threadOwner: string, query: string, count: number, db: Db): Promise<string>;
+  /** The bytes of a public picture (safe fetch: no private addresses, size-capped). */
+  pictureBytes(url: string): Promise<Buffer>;
   schedules: { list(chatId: number, db: Db): Promise<string>; remove(chatId: number, id: string, db: Db): Promise<boolean>; create(chatId: number, botId: string, args: Record<string, unknown>, db: Db): Promise<string> };
 }
 let hostImpl: ShamHost | null = null;
@@ -73,6 +77,9 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("delegate", "Hand up to 3 INDEPENDENT read-only investigations (research, reading code, checking CI) to helper agents that work at the same time and report back. Each task must be a complete instruction. They cannot write, run commands or ask the user.", obj({ tasks: { type: "array", items: { type: "object", properties: { title: s("short name"), task: s("complete instruction") } }, description: "1 to 3 tasks: [{title, task}]" } }, ["tasks"])),
   tool("memory_save", "Remember a lasting fact, preference or decision about this user for later conversations. Never secrets.", obj({ text: s("one sentence"), kind: { type: "string", enum: ["preference", "fact", "decision"] }, repo: s("owner/name if it is about one repo") }, ["text"])),
   tool("memory_search", "Search what is remembered about this user.", obj({ query: s("what to look for"), repo: s("owner/name (optional)") }, ["query"])),
+  tool("conversation_search", "Search what was said in this user's EARLIER conversations with you (other chats, previous days). Use it when they refer to something from before that is not in this chat.", obj({ query: s("what to look for"), count: { type: "number", description: "how many passages, default 4" } }, ["query"])),
+  tool("view_image", "LOOK at a picture (a public URL, or a file in the VM) with your own vision and get what it shows, or an answer to your question about it.", obj({ url: s("public picture URL"), path: s("a picture file in the VM"), question: s("what to look for (optional)"), cwd: s("working directory for path") })),
+  tool("view_video", "LOOK at a video that is a file in the VM with your own vision: it reads frames spread over the video, in order, and tells what happens.", obj({ path: s("a video file in the VM"), question: s("what to look for (optional)"), frames: { type: "number", description: "frames to read, 2-8, default 4" }, cwd: s("working directory") }, ["path"])),
   tool("schedule_list", "List this user's scheduled tasks.", obj({})),
   tool("schedule_delete", "Delete a scheduled task.", obj({ id: s("schedule id") }, ["id"])),
   tool("schedule_create", "Schedule a task that runs by itself later and reports back in this chat. Write the prompt as a complete standalone instruction.", obj({ title: s("short title"), prompt: s("full instruction for the run"), kind: { type: "string", enum: ["cron", "event"] }, recurrence: { type: "object", description: "when it repeats (as the schedules API expects)" }, repo: s("owner/name for event schedules") }, ["title", "prompt"])),
@@ -514,6 +521,25 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
     }
     if (name === "memory_save" || name === "memory_search" || name === "memory_forget") {
       return await (await host()).memory(ctx.chatKey, name, a, ctx.runId, ctx.db);
+    }
+    if (name === "conversation_search") {
+      return clip(await (await host()).conversations(String(ctx.chatId), String(a.query || ""), Number(a.count) || 4, ctx.db));
+    }
+    if (name === "view_image") {
+      const q = String(a.question || "") || "صف ما تراه في هذه الصورة بدقة، وانقل أي نص ظاهر فيها.";
+      let bytes: Buffer | null = null;
+      if (a.url) { try { bytes = await (await host()).pictureBytes(String(a.url)); } catch (e) { return `error: ${String((e as Error)?.message || e).slice(0, 200)}`; } }
+      else if (a.path) bytes = (await (await host()).sandbox.readFile({ chatKey: ctx.chatKey, runId: ctx.runId, githubToken: ctx.githubToken }, String(a.path), a.cwd ? String(a.cwd) : undefined))?.bytes || null;
+      else return "error: give a url or a path";
+      if (!bytes?.length) return "error: that is not a picture I can read (or the file was not found)";
+      return clip(await shamUnderstandMedia("image", bytes.toString("base64"), q, 90000, 1));
+    }
+    if (name === "view_video") {
+      const f = await (await host()).sandbox.readFile({ chatKey: ctx.chatKey, runId: ctx.runId, githubToken: ctx.githubToken }, String(a.path || ""), a.cwd ? String(a.cwd) : undefined);
+      if (!f?.bytes?.length) return "error: the video file was not found in the VM";
+      if (f.bytes.length > 24 * 1024 * 1024) return "error: the video is larger than 24 MB; cut a shorter clip first (sandbox_exec with ffmpeg) and call view_video again";
+      const frames = Math.max(2, Math.min(8, Number(a.frames) || 4));
+      return clip(await shamUnderstandMedia("video", f.bytes.toString("base64"), String(a.question || "") || "اروِ ما يحدث في هذا الفيديو بالترتيب.", 150000, frames));
     }
     if (name === "schedule_create" || name === "schedule_list" || name === "schedule_delete") {
       if (!ctx.botId) return "error: scheduling is not available here";
