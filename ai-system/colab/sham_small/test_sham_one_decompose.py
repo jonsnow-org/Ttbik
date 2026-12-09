@@ -1,0 +1,141 @@
+"""The one line's take-apart / measure / repair / merge path (sham_one_line.decompose_merge), on a tiny model with synthetic windows (no network, CPU, seconds)."""
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from model import ShamSmall, ShamSmallConfig  # noqa: E402
+import sham_one_line as L  # noqa: E402
+
+V, T = 64, 24
+
+
+def tiny() -> ShamSmall:
+    torch.manual_seed(0)
+    return ShamSmall(ShamSmallConfig(vocab_size=V, d_model=32, n_layers=3, n_heads=4, n_kv_heads=2, mlp_hidden=64, max_seq_len=T))
+
+
+def pattern_windows(n: int, period: int, seed: int) -> torch.Tensor:
+    g = torch.Generator().manual_seed(seed)
+    start = torch.randint(0, period, (n, 1), generator=g)
+    return (start + torch.arange(T)) % period + 1                     # a learnable, periodic stream
+
+
+def train(model, windows, steps=150, lr=3e-3):
+    opt = torch.optim.AdamW(model.parameters(), lr=lr)
+    model.train()
+    for i in range(steps):
+        x = windows[(i * 8) % (len(windows) - 8):][:8]
+        _, loss = model(x, labels=x)
+        loss.backward()
+        opt.step()
+        opt.zero_grad()
+    return model
+
+
+def sets_for(period_main: int, period_guard: int) -> dict:
+    s = {n: {"kind": "fixed", "windows": pattern_windows(48, period_main, k)} for k, n in enumerate(("scan", "confirm", "final"), 1)}
+    s["guard:other"] = {"kind": "fixed", "windows": pattern_windows(48, period_guard, 9)}
+    return s
+
+
+class OneLine(unittest.TestCase):
+    def test_pieces_cover_every_size_without_repeats(self):
+        m = tiny()
+        groups = L.param_groups(m)
+        self.assertEqual(sorted(groups), ["L0:attn", "L0:mlp", "L1:attn", "L1:mlp", "L2:attn", "L2:mlp", "embed"])
+        self.assertTrue(all(n in dict(m.named_parameters()) for ns in groups.values() for n in ns))
+        self.assertEqual(sum(len(v) for v in groups.values()), len(list(m.named_parameters())))      # every parameter in exactly one component
+        lv = L.taking_apart_levels(list(groups))
+        self.assertEqual(lv["L0:attn"], ["L0:attn"])
+        self.assertEqual(sorted(lv["L1:*"]), ["L1:attn", "L1:mlp"])
+        self.assertEqual(sorted(lv["*:mlp"]), ["L0:mlp", "L1:mlp", "L2:mlp"])
+        self.assertEqual(sorted(lv["*:*"]), sorted(groups))
+        self.assertNotIn("L0:*:x", lv)
+
+    def test_blend_is_exactly_reversible(self):
+        base, cand = tiny(), train(tiny(), pattern_windows(64, 7, 1), steps=20)
+        before = {k: v.clone() for k, v in base.state_dict().items()}
+        bl = L.Blender(base, cand.state_dict())
+        bl.blend({"L1:mlp": 0.5, "embed": 1.0})
+        self.assertFalse(torch.equal(base.state_dict()["layers.1.mlp.up_proj.weight"], before["layers.1.mlp.up_proj.weight"]))
+        bl.restore()
+        for k, v in base.state_dict().items():
+            self.assertTrue(torch.equal(v, before[k]), k)
+
+    def test_a_trained_copy_is_merged_and_the_line_improves(self):
+        base = tiny()
+        cand = train(copy.deepcopy(base), pattern_windows(96, 7, 1), steps=200)
+        sets = sets_for(7, 7)
+        before = {k: v.clone() for k, v in base.state_dict().items()}
+        r = L.decompose_merge(base, cand.state_dict(), sets, alphas=(1.0,), log=lambda *_: None)
+        for k, v in base.state_dict().items():                                      # the call itself never changes the line
+            self.assertTrue(torch.equal(v, before[k]), k)
+        self.assertEqual(r["decision"], "candidate", r["reason"])
+        loss_before = float(L.fixed_losses(base, sets["final"]["windows"]).mean())
+        L.apply_spec(base, cand.state_dict(), r["spec"])
+        loss_after = float(L.fixed_losses(base, sets["final"]["windows"]).mean())
+        self.assertLess(loss_after, loss_before - 0.05)
+
+    def test_a_copy_that_got_worse_leaves_the_line_alone(self):
+        base = train(tiny(), pattern_windows(96, 7, 1), steps=150)                   # the line knows the stream; the copy is that line plus noise
+        noisy = copy.deepcopy(base)
+        with torch.no_grad():
+            for p in noisy.parameters():
+                p.add_(torch.randn_like(p) * 0.05)
+        r = L.decompose_merge(base, noisy.state_dict(), sets_for(7, 7), alphas=(1.0,), log=lambda *_: None)
+        self.assertEqual(r["decision"], "no-change")
+        self.assertEqual(r["spec"], {})
+
+    def test_a_guard_that_gets_worse_stops_the_merge_or_repairs_it(self):
+        base = train(tiny(), pattern_windows(96, 5, 3), steps=120)                  # the line already knows the guard's stream (period 5)
+        cand = train(copy.deepcopy(base), pattern_windows(96, 7, 1), steps=250, lr=6e-3)   # the copy learns period 7 and forgets period 5
+        r = L.decompose_merge(base, cand.state_dict(), sets_for(7, 5), alphas=(1.0,), log=lambda *_: None)
+        if r["decision"] == "candidate":                                            # accepted only if the guard held (after dropping the pieces that hurt it)
+            g = r["guards"]["guard:other"]
+            self.assertLessEqual(g["mean_diff"], g["limit"])
+        else:
+            self.assertEqual(r["spec"], {})
+            self.assertTrue(r["reason"])
+
+    def test_ragged_dialogue_rows_can_guard(self):
+        m = tiny()
+        rows = [(list(range(1, 15)), [-100] * 6 + list(range(7, 15))) for _ in range(6)]
+        l1 = L.ragged_losses(m, rows)
+        self.assertEqual(len(l1), 6)
+        self.assertTrue(torch.all(l1 > 0))
+
+    def test_deadline_stops_the_scan_without_breaking(self):
+        base = tiny()
+        cand = train(copy.deepcopy(base), pattern_windows(64, 7, 1), steps=30)
+        r = L.decompose_merge(base, cand.state_dict(), sets_for(7, 7), alphas=(1.0,), deadline=0.0, log=lambda *_: None)
+        self.assertEqual(r["decision"], "no-change")
+
+
+class Mix(unittest.TestCase):
+    def test_the_mixture_has_text_dialogue_search_and_correction(self):
+        import sham_chat as C
+        enc = lambda s: [(ord(c) % 50) + 5 for c in str(s)][:40]
+        pairs = [(f"سؤال {i}", f"جواب {i} " * 3) for i in range(40)]
+        orig = (C.load_arabic_dialogues, C.load_wiki_articles, C.load_arabic_conversations)
+        try:
+            C.load_arabic_dialogues = lambda progress, n, plan=None: (pairs, dict(progress, cidar=n))
+            C.load_arabic_conversations = lambda progress, n, plan=None, **k: ([[("a", "b"), ("c", "d")]] * 5, progress)
+            C.load_wiki_articles = lambda n, skip: [(f"عنوان {i}", ("فقرة طويلة جدا " * 12 + "\n") * 3) for i in range(6)]
+            text = [torch.randint(5, 50, (4, 32)) for _ in range(20)]
+            mixed, holdout, prog = L.build_mix(type("Tok", (), {"encode": staticmethod(enc)}), {}, 1, text, max_len=64, chat_batch=4, log=lambda *_: None)
+        finally:
+            C.load_arabic_dialogues, C.load_wiki_articles, C.load_arabic_conversations = orig
+        kinds = {"text" if torch.is_tensor(b) else "dialogue" for b in mixed}
+        self.assertEqual(kinds, {"text", "dialogue"})
+        self.assertGreater(len(holdout), 0)
+        self.assertTrue(all(isinstance(ids, list) and isinstance(lab, list) for ids, lab in holdout))
+        self.assertEqual(prog["cidar"], 6000)                         # the dialogue sources' progress travels with the line
+        self.assertEqual(prog["search_skip"], 6)
+
+
+if __name__ == "__main__":
+    unittest.main()
