@@ -3,7 +3,11 @@ name: Self-evolution kernels (Nova and Sham Pro, each its own kernel, own state,
 # The kernel gets the model's code + its own corpus embedded (built from OUR files by scripts/evolve/build_corpus.py); no secret goes into it. Config = repository VARIABLES NOVA_EVOLVE_* / SHAM_PRO_EVOLVE_* (seed weights,
 # donors = open-licence models of the model's own family, dry_run, layer stride...). A promoted version is not published anywhere without a publish target, so the kernels run with dry_run=1 until one exists:
 # the whole gate runs and the result says "passed, not applied". Results reach the owner panel through evolve-status-sync.yml.
+# Owner 2026-12-09 ("it must work automatically"): Sham Pro's cycle was pushed by hand once and then never again, so it kept running OLD code (its donor search found nothing at 22:12 on 12-08; the fixed
+# search, #1698, merged two hours later and never reached the kernel). Now it is pushed every 6 hours by itself, with the repository's current code, unless the kernel is still running.
 on:
+  schedule:
+    - cron: "47 */6 * * *"
   workflow_dispatch:
     inputs:
       model:
@@ -31,7 +35,7 @@ jobs:
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-          M: ${{ inputs.model }}
+          M: ${{ inputs.model || 'sham_pro' }}
           NOVA_SEED: ${{ vars.NOVA_EVOLVE_SEED }}
           NOVA_DONORS: ${{ vars.NOVA_EVOLVE_DONORS }}
           NOVA_CORPUS: ${{ vars.NOVA_EVOLVE_CORPUS }}
@@ -78,6 +82,10 @@ jobs:
           json.dump(m, open("/tmp/k/kernel-metadata.json", "w"))
           PY
           # Kaggle allows 5 batch CPU sessions per account and a weekly GPU quota, both shared with other jobs: when it answers "Maximum ... reached", wait for a free slot (every 5 min, up to 5 h) instead of giving up
+          # a kernel that is still running is left alone (a second push would queue a duplicate run behind it)
+          KID="$(python -c "import json;print(json.load(open('/tmp/k/kernel-metadata.json'))['id'])")"
+          ST="$(kaggle kernels status "$KID" 2>&1 || true)"; echo "$ST"
+          if echo "$ST" | grep -qiE 'RUNNING|QUEUED'; then echo "the kernel is still running: nothing to push now"; exit 0; fi
           ok=0
           for i in $(seq 1 60); do
             kaggle kernels push -p /tmp/k 2>&1 | tee /tmp/push.log
