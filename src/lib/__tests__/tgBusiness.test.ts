@@ -175,16 +175,16 @@ describe("Business replies by Sham Pro use Sham Pro's own native chat (generate_
     global.fetch = (async (input: any, init?: any) => {
       urls.push(String(input));
       if (init?.body) bodies.push(JSON.parse(String(init.body)));
-      if (String(input).includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(String(input))) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
       return { ok: true, status: 200, body: null, text: async () => 'event: complete\ndata: ["{\\"type\\": \\"text\\", \\"text\\": \\"أهلاً، سيرد صاحب الحساب قريباً.\\"}"]\n' } as any;
     }) as any;
     try {
       const out = await defaultGenerate("sham_v2", "RULES", [{ role: "user", text: "مرحبا" }, { role: "assistant", text: "أهلاً" }], "متى تفتحون؟", "biz:1");
       expect(out).toBe("أهلاً، سيرد صاحب الحساب قريباً.");
-      expect(urls.some((u) => u.includes("/call/v2/generate_chat"))).toBe(true);
+      expect(urls.some((u) => u.includes("/call/generate_chat"))).toBe(true);
       expect(urls.some((u) => u.includes("chat_memory") || u.includes("generate_tldm"))).toBe(false);
       expect(urls.every((u) => u.includes("sham2.test.lightning.ai"))).toBe(true);
-      const turns = JSON.parse(bodies[0].messages_json);
+      const turns = JSON.parse(bodies[0].data[0]);
       expect(turns.map((t: any) => t.role)).toEqual(["user", "assistant", "user"]);
       expect(turns[2].content).toContain("RULES");
       expect(turns[2].content).toContain("متى تفتحون؟");

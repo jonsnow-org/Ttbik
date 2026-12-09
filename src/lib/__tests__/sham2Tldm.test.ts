@@ -80,7 +80,7 @@ describe("Sham 2 T-LDM owner path", () => {
     expect(sub.url).toBe(`${DEFAULT_V2_URL}/gradio_api/call/generate_tldm`);
     expect(JSON.parse(sub.body).data).toHaveLength(13);
     const chat = shamGradioSubmit(DEFAULT_V2_URL, "generate_chat", { messages_json: "[]" });
-    expect(chat.url).toBe(`${DEFAULT_V2_URL}/gradio_api/call/v2/generate_chat`);
+    expect(chat.url).toBe(`${DEFAULT_V2_URL}/gradio_api/call/generate_chat`);
   });
 
   it("calls generate_tldm for Sham 2 and never Sham 1 when the switch is on", async () => {
@@ -175,7 +175,7 @@ describe("Sham 2 T-LDM owner path", () => {
       expect(reply).toMatchObject({ type: "text", text: "العاصمة الفرنسية هي باريس." });
       expect(urls.some((u) => u.endsWith("/call/generate_tldm"))).toBe(true);
       expect(urls.every((u) => !u.includes("/call/v2/generate_tldm"))).toBe(true);
-      expect(urls.some((u) => u.includes("/call/v2/generate_chat"))).toBe(true);
+      expect(urls.some((u) => u.includes("/call/generate_chat"))).toBe(true);
       expect(urls.every((u) => u.includes("sham-v2"))).toBe(true);
     } finally {
       global.fetch = real;

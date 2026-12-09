@@ -37,7 +37,7 @@ describe("Sham Pro coordinator client", () => {
     global.fetch = (async (input: any, init?: any) => {
       const u = String(input);
       urls.push(u);
-      if (u.includes("/call/v2/")) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(u)) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
       return sse(u.includes("coordinate_start") ? { type: "coordinator", id: "abc", status: "planning", goal: "g", steps: [], log: [], files: [], error: "" } : { type: "coordinator", id: "abc", status: "done", goal: "g", steps: [], log: [], files: ["a.png"], error: "" });
     }) as any;
     const started: any = await shamVariant.run("v2", () => shamCoordinate("start", { goal: "g", session: "coord-sham_v2-1", owner: true }));

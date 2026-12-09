@@ -133,7 +133,7 @@ describe("streaming is v2-only: v1 chat still answers when onDelta is given", ()
     global.fetch = (async (url: string) => {
       const u = String(url);
       calls.push(u);
-      if (u.includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(u)) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
       return { ok: true, status: 200, body: stream(), text: async () => "" } as any;
     }) as any;
     try {

@@ -36,8 +36,8 @@ describe("Sham media routing (the removed generate_media endpoint is never calle
       const calls = studio({ type: "image", b64: good });
       const r = await shamVariant.run("v1", () => shamGenerateMedia("image", "a red apple", 5000, backend));
       expect(r?.type).toBe("image");
-      expect(calls[0].url).toBe("https://v1.test.lightning.ai/gradio_api/call/v2/generate_media_from_panel");
-      expect(calls[0].body).toMatchObject({ kind: "image", prompt: "a red apple", backend_label: SHAM_BACKEND_LABELS[backend] });
+      expect(calls[0].url).toBe("https://v1.test.lightning.ai/gradio_api/call/generate_media_from_panel");
+      expect(calls[0].body.data.slice(0, 3)).toEqual(["image", "a red apple", SHAM_BACKEND_LABELS[backend]]);   // positional: kind, prompt, route label
       expect(calls.some((c) => c.url.includes("/generate_media/") || c.url.endsWith("/generate_media"))).toBe(false);
     }
   });
@@ -71,8 +71,8 @@ describe("Sham media routing (the removed generate_media endpoint is never calle
     for (const kind of ["image", "video"] as const) {
       const calls = studio({ type: "error", text: "no media in this test" });
       await shamVariant.run("v2", () => generateShamMediaThroughRoute(kind, "a red apple rotating", { seconds: 30 }));
-      expect(calls[0].url).toBe("https://v2.test.lightning.ai/gradio_api/call/v2/generate_media_from_panel");
-      expect(calls[0].body).toMatchObject({ kind, backend_label: SHAM_BACKEND_LABELS.internal });
+      expect(calls[0].url).toBe("https://v2.test.lightning.ai/gradio_api/call/generate_media_from_panel");
+      expect([calls[0].body.data[0], calls[0].body.data[2]]).toEqual([kind, SHAM_BACKEND_LABELS.internal]);
       expect(calls.some((c) => /realistic-vision|video-server|nova-media|generate_video/.test(c.url))).toBe(false);
     }
   });
@@ -80,6 +80,6 @@ describe("Sham media routing (the removed generate_media endpoint is never calle
     (shamMediaRoute as jest.Mock).mockResolvedValue("sham_v1");
     const c2 = studio({ type: "error", text: "x" });
     await shamVariant.run("v1", () => generateShamMediaThroughRoute("video", "a clip"));
-    expect(c2[0].url).toBe("https://v1.test.lightning.ai/gradio_api/call/v2/generate_media_from_panel");
+    expect(c2[0].url).toBe("https://v1.test.lightning.ai/gradio_api/call/generate_media_from_panel");
   });
 });

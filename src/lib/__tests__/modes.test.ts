@@ -31,7 +31,7 @@ function studio(replies: object[]) {
   (global as any).fetch = jest.fn(async (url: string, init?: any) => {
     const body = init?.body ? JSON.parse(init.body) : undefined;
     calls.push({ url, body });
-    if (url.includes("/gradio_api/call/v2/")) return new Response(JSON.stringify({ event_id: `e${calls.length}` }), { status: 200 });
+    if (/\/gradio_api\/call\/(v2\/)?[a-z_]+$/.test(url)) return new Response(JSON.stringify({ event_id: `e${calls.length}` }), { status: 200 });
     if (url.includes("/gradio_api/call/")) return new Response(sse(replies[Math.min(i++, replies.length - 1)] as object), { status: 200 });
     if (url.startsWith("https://api.github.com")) return new Response(JSON.stringify({ content: Buffer.from("# hi").toString("base64"), sha: "abc1234" }), { status: 200 });
     return new Response("{}", { status: 202 });
@@ -307,7 +307,7 @@ describe("Sham's agent uses the same profile", () => {
     const seen: string[] = [];
     (global as any).fetch = jest.fn(async (url: string, init?: any) => {
       const body = init?.body ? JSON.parse(init.body) : {};
-      if (url.includes("/gradio_api/call/v2/")) { seen.push(String(body.prompt || "")); return new Response(JSON.stringify({ event_id: "e" }), { status: 200 }); }
+      if (/\/gradio_api\/call\/(v2\/)?[a-z_]+$/.test(url)) { seen.push(String(body.prompt ?? body.data?.[0] ?? "")); return new Response(JSON.stringify({ event_id: "e" }), { status: 200 }); }
       if (url.includes("/gradio_api/call/")) return new Response(sse({ type: "text", text: "تمام" } as any).replace(/data: \[.*\]/, `data: [${JSON.stringify(JSON.stringify({ type: "text", text: "تمام" }))}]`), { status: 200 });
       return new Response("{}", { status: 202 });
     });
