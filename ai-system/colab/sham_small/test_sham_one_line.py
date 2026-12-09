@@ -1,0 +1,68 @@
+"""Path A (owner 2026-12-09): Sham 1 trains in ONE line. These tests keep the line from quietly splitting again."""
+import ast
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent.parent
+NB_DIR = HERE / "kaggle_notebooks" / "sham_one"
+
+
+def _cells():
+    nb = json.loads((NB_DIR / "sham_one.ipynb").read_text(encoding="utf-8"))
+    return ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+
+
+class OneLine(unittest.TestCase):
+    def test_every_code_cell_parses(self):
+        for i, src in enumerate(_cells()):
+            ast.parse("\n".join(l for l in src.splitlines() if not l.lstrip().startswith(("!", "%"))), filename=f"cell {i}")
+
+    def test_notebook_has_one_lineage_and_a_forward_only_gate(self):
+        code = "\n".join(_cells())
+        self.assertIn('"sham-one-checkpoint"', code)                       # resumes its own line
+        self.assertIn("DATASET_SLUG = f\"{KAGGLE_USERNAME}/sham-one-checkpoint\"", code)
+        self.assertNotIn("cpu-track-checkpoint-v2\"", code.split("DATASET_SLUG")[1][:200])   # never publishes over another line
+        self.assertIn("PUBLISH_OK = LOSS_AFTER <= LOSS_BEFORE", code)      # the line only moves forward
+        self.assertIn("if not PUBLISH_OK", code)
+        self.assertIn("final_merged.pt", code)                             # the file the served Sham 1 loads
+        self.assertIn("sham_small_tokenizer.json", code)
+        self.assertIn("skip=0", code)                                       # held-out documents come from the start; training starts after them
+
+    def test_kernel_metadata_matches(self):
+        meta = json.loads((NB_DIR / "kernel-metadata.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["id"], "jonsnowjonsnow/sham-one")
+        self.assertTrue((NB_DIR / meta["code_file"]).exists())
+        self.assertFalse(meta["enable_gpu"])                               # the restarter asks for the GPU when one is free and falls back to CPU
+
+    def test_restarter_runs_only_the_one_line_for_sham_1(self):
+        spec = importlib.util.spec_from_file_location("sham_restarter_for_test", ROOT / "ai-system/supervision/sham_restarter.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertIn("jonsnowjonsnow/sham-one", mod.EXTRA_KERNELS)
+        self.assertTrue(mod.EXTRA_KERNELS["jonsnowjonsnow/sham-one"].joinpath("kernel-metadata.json").exists())
+        for retired in ("notebook3-8", "notebook", "notebooka-bshamel", "sham-arabic-sft", "sham-repair-remerge"):
+            self.assertIn(f"jonsnowjonsnow/{retired}", mod.RETIRED_BRANCHES)
+            self.assertNotIn(f"jonsnowjonsnow/{retired}", mod.EXTRA_KERNELS)
+        self.assertEqual(mod.SHAM_ONE, "jonsnowjonsnow/sham-one")
+
+    def test_contract_has_a_single_writer(self):
+        c = json.loads((ROOT / "ai-system/supervision/CONTRACT.json").read_text(encoding="utf-8"))
+        self.assertEqual(c["datasets"]["sham-one-checkpoint"]["writer"], "sham_one")
+        writers = [k for k, v in c["components"].items() if "sham-one-checkpoint" in v.get("writes", [])]
+        self.assertEqual(writers, ["sham_one"])
+
+    def test_host_serves_the_line_first(self):
+        host = (ROOT / "hosting/gh-runner/host.py").read_text(encoding="utf-8")
+        self.assertLess(host.index("sham-one-checkpoint"), host.index("sham-merged-checkpoint"))
+
+    def test_restarter_workflow_ignores_the_old_tracks(self):
+        wf = (ROOT / ".github/workflows/sham-restarter.yml").read_text(encoding="utf-8")
+        self.assertNotIn("all_in_one,ab_in_one,chat_image_in_one'", wf)
+        self.assertNotIn("vars.SHAM_RESTART_TRACKS", wf.split("SHAM_RESTART_TRACKS: ${{")[1].split("\n")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
