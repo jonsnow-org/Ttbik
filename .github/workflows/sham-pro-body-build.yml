@@ -1,0 +1,41 @@
+name: "Sham Pro new body: build from a pristine donor, look at it, publish as a CANDIDATE dataset"
+# Owner 2026-12-09 («replace the donor weights with better, more experienced ones: analyse, decide, execute»). The numbers (sham-pro-body-compare, 2026-12-09): the pristine Qwen3-4B-Instruct-2507 chooses the
+# right tool 6/6 (Qwen3-1.7B 4/6, Phi-4-mini 0/6) and answers the greeting and the arithmetic that the served body gets wrong. This builds it in Sham's own class (bfloat16: a 4B model does not fit
+# twice in a 16 GB runner), answers a few prompts through Sham's own chat path, loads it exactly as the host will, and publishes it under a NEW Kaggle dataset: the served body is never overwritten here.
+on:
+  workflow_dispatch:
+    inputs:
+      donor:
+        description: "Hugging Face id of the donor (plain dense Qwen3 family)"
+        default: "Qwen/Qwen3-4B-Instruct-2507"
+      dataset:
+        description: "the NEW Kaggle dataset the candidate body is published under"
+        default: "sham-pro-body-4b"
+      publish:
+        description: "true = publish; false = build and look only"
+        default: "true"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install transformers tokenizers numpy requests pillow accelerate huggingface_hub kaggle six datasets soundfile beautifulsoup4 imageio-ffmpeg av fastapi uvicorn python-multipart
+      - name: Build, look, publish
+        env:
+          HF_TOKEN: ""
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          DONOR: ${{ inputs.donor }}
+          DATASET: ${{ inputs.dataset }}
+          PUBLISH: ${{ inputs.publish }}
+        run: python scripts/transplant/build_body.py "$DONOR" "$DATASET" $([ "$PUBLISH" = "true" ] || echo --no-publish) 2>&1 | grep -E "BODY \||Error|Traceback|error:" | cut -c1-500

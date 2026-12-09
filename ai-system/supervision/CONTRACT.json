@@ -1047,6 +1047,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_pro_body_build": {
+      "file": ".github/workflows/sham-pro-body-build.yml",
+      "title": "بناء جسم شام برو الجديد من مانح نقي (Qwen3-4B-Instruct-2507) ونشره مجموعةً مرشحة جديدة دون المساس بالجسم المخدوم",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_v2_media_check": {
       "file": ".github/workflows/sham-v2-media-check.yml",
       "title": "فحص وسائط شام v2 الحقيقية على استوديوه للقراءة فقط (صورة/كلام/فيديو)",
