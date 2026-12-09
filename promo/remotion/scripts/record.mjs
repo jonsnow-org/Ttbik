@@ -31,7 +31,17 @@ const values = splitInputValues(input);
 const clickAction = async () => {
   if (action) {
     const btn = page.getByRole("button", { name: action, exact: true }).first();
-    if (!(await btn.count())) throw new Error("Required action button not found: " + action);
+    try {
+      // Conditional tool controls can appear only after client hydration and input state updates.
+      // Wait for the real accessible control instead of checking count immediately.
+      await btn.waitFor({ state: "visible", timeout: 10000 });
+    } catch {
+      const context = (await page.locator("body").innerText().catch(() => "")).slice(0, 500);
+      throw new Error(
+        "Required action button not visible after hydration: " + action +
+        " | url=" + page.url() + " | page=" + context.replace(/\\s+/g, " ")
+      );
+    }
     await btn.click({ timeout: 5000 });
     return;
   }
