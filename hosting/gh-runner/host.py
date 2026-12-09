@@ -168,12 +168,28 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     if model == "sham1":
         sh("pip install -q kaggle six")
         env.update(KAGGLE_USERNAME="jonsnowjonsnow")
-        ds = "jonsnowjonsnow/sham-merged-checkpoint"
+        # Owner's order 2026-12-09 (path A): Sham 1 is ONE line, trained by the sham-one notebook into sham-one-checkpoint (final_merged.pt + its tokenizer, written only when the
+        # held-out loss did not get worse). The served model is that line; the old merged head is the fallback until the line has published once.
         if not (assets / "final_merged.pt").exists():
-            r = sh(f"kaggle datasets download -d {ds} -p {assets} --unzip -q", check=False, env=env)
-            if r.returncode:
-                for f in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
-                    sh(f"kaggle datasets download -d {ds} -f {f} -p {assets} --unzip -q", env=env)
+            one = WORK / "kg_one"
+            one.mkdir(parents=True, exist_ok=True)
+            r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env)
+            got = [f for f in one.rglob("*") if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json")]
+            if r.returncode == 0 and {f.name for f in got} == {"final_merged.pt", "sham_small_tokenizer.json"}:
+                for f in got:
+                    shutil.move(str(f), str(assets / f.name))
+                log("Sham 1 serves sham-one-checkpoint (the one line)")
+            else:
+                log("sham-one-checkpoint has not published yet: Sham 1 serves the merged head")
+                ds = "jonsnowjonsnow/sham-merged-checkpoint"
+                r = sh(f"kaggle datasets download -d {ds} -p {assets} --unzip -q", check=False, env=env)
+                if r.returncode:
+                    for f in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
+                        sh(f"kaggle datasets download -d {ds} -f {f} -p {assets} --unzip -q", env=env)
+            shutil.rmtree(one, ignore_errors=True)
+            for f in ("image_tokenizer.pt", "audio_tokenizer.pt"):      # the media tokenizers still come from the merged head's dataset (the line does not train them)
+                if not (assets / f).exists():
+                    sh(f"kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -f {f} -p {assets} --unzip -q", check=False, env=env)
         extra = dict(SHAM_MS_MODEL="sham-v1-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="0", SHAM_GGUF_V2="0")
     else:  # shampro
         env["SHAM_LOCAL_MODEL_DIR"] = str(assets)
