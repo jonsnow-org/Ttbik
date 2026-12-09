@@ -285,6 +285,7 @@ def _load(model_dir: Path) -> None:
             with _LOCK:
                 n_q = _tldm_q.quantize_body_int8(serve._state["model"])
             _say(f"body quantized to dynamic INT8 ({n_q} projections)")
+            STATE["int8_body"] = n_q
         except Exception as exc:
             _say(f"INT8 body not applied ({type(exc).__name__}: {str(exc)[:120]}); fp32 body kept")
     # video: whether a motion tokenizer is loaded and whether Sham's own motion rows are trained for it (sham_motion_rows.py)
