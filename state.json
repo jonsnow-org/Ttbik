@@ -5,80 +5,7 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "HuggingFaceTB/SmolLM2-135M",
-   "kind": "hf"
-  },
-  "stage": "compose",
-  "tag": "auto-12090759-SmolLM2-135M-compose",
-  "retried": false,
-  "scanned": 119,
-  "selected": [
-   {
-    "layer": 8,
-    "family": "attn",
-    "alpha": "0.05",
-    "diff": -0.00111,
-    "se": 0.00029,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00079,
-    "se": 0.0001,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 6,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.00056,
-    "se": 8e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.0004,
-    "se": 0.0001,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 5,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.0004,
-    "se": 8e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 7,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00034,
-    "se": 8e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 4,
-    "family": "attn",
-    "alpha": "0.02",
-    "diff": -0.00017,
-    "se": 5e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "4,5,6,7,8,9",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "8:attn:0.05,8:mlp:0.02,6:attn:0.02,9:mlp:0.02,5:attn:0.02,7:mlp:0.02,4:attn:0.02"
-  },
-  "spec": "8:attn:0.05,8:mlp:0.02,6:attn:0.02,9:mlp:0.02,5:attn:0.02,7:mlp:0.02,4:attn:0.02"
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -192,6 +119,12 @@
    "donor": "sham-multimodal-checkpoint",
    "note": "not applied: verdict BETTER (the line moved)",
    "at": 1796803146,
+   "stage": "compose"
+  },
+  {
+   "donor": "HuggingFaceTB/SmolLM2-135M",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1796837285,
    "stage": "compose"
   }
  ],
