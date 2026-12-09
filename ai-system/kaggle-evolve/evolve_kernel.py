@@ -61,13 +61,18 @@ except Exception as e:
     fail("setup", e)
 
 gpu = torch.cuda.device_count() > 0
+usable, usable_names = [], []
 for d, dn in zip(donors, CFG["donors"]):                        # donor bits-per-byte BEFORE the live body is loaded: one full model in memory at a time (cached on disk)
     try:
         t = time.time()
         mod.donor_bpb(d, mod.FileCorpus("/tmp/bundle/corpus").texts("gap_pool"), CFG["max_len"], torch.bfloat16, os.path.join(ROOT, "cache"))
         say("donor bits-per-byte ready:", dn, round(time.time() - t), "s")
-    except Exception as e:
-        fail("donor-bpb", e)
+        usable.append(d); usable_names.append(dn)
+    except Exception as e:                                       # a speech / vision donor the text gate cannot load is set aside, it must not end the whole run
+        say("donor set aside (cannot be measured on text):", dn, repr(e)[:200])
+if not usable:
+    fail("donor-bpb", RuntimeError("no donor could be measured"))
+donors, CFG["donors"] = usable, usable_names
 mk = lambda: mod.TorchHost(ROOT, mod.FileCorpus("/tmp/bundle/corpus"), donors, None, max_len=CFG["max_len"], layer_stride=CFG["layer_stride"],
                            dtype="float16" if gpu else "bfloat16", device_map="auto" if gpu else None, gap_margin=CFG.get("gap_margin", 0.02), log=say)
 order = S.StandingOrder(sources=("donor",), min_days_between_donors=0, min_hours_between=0)
