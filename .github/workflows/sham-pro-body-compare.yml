@@ -1,0 +1,37 @@
+name: "Sham Pro body comparison (the same tasks for every candidate body; read-only)"
+# Owner 2026-12-09: «replace the donor weights with better ones: analyse, decide, execute». Each candidate runs the same scored tasks (arithmetic, facts, Arabic greeting, tool choice with its own
+# tool-calling template) on a free runner; the numbers decide. Manual only; nothing is written anywhere.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "comma list of Hugging Face model ids"
+        default: "Qwen/Qwen3-1.7B,Qwen/Qwen3-4B-Instruct-2507,microsoft/Phi-4-mini-instruct"
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      models: ${{ steps.m.outputs.models }}
+    steps:
+      - id: m
+        env:
+          MODELS: ${{ inputs.models }}
+        run: python3 -c "import json,os; print('models='+json.dumps([m.strip() for m in os.environ['MODELS'].split(',') if m.strip()]))" >> "$GITHUB_OUTPUT"
+  compare:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJson(needs.plan.outputs.models) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -q --index-url https://download.pytorch.org/whl/cpu torch && pip install -q transformers accelerate sentencepiece
+      - name: Run the tasks
+        run: python scripts/transplant/body_compare.py "${{ matrix.model }}" 2>&1 | grep -E "BODY \||Error|Traceback" | cut -c1-400
