@@ -353,9 +353,12 @@ def launch_computer(port: str = "7880") -> None:
 def _log_hits() -> list:
     try:
         all_lines = (WORK / "server.log").read_text(errors="ignore").splitlines()
-        keys = ("identity", "head", "motion", "tldm", "T-LDM", "video", "failed", "not applied")
-        hits = [l[:240] for l in all_lines if any(k in l for k in keys)][-8:]
-        errs = [l[:260] for l in all_lines if re.search(r"(Error|Exception)\b", l) and "ASGI" not in l and "uvicorn" not in l][-8:]
+        keys = ("identity", "head", "motion", "tldm", "T-LDM", "video", "failed", "not applied", "INT8", "quantiz", "extended", "Killed", "MemoryError")
+        hits = [l[:240] for l in all_lines if any(k in l for k in keys)][-10:]
+        noise = ("queue_join", "Deprecat", "'NoneType' object is not subscriptable")     # the same lines repeat per request and pushed the useful ones out of the 40-line tail
+        errs = [l[:260] for l in all_lines if re.search(r"(Error|Exception)\b", l) and "ASGI" not in l and "uvicorn" not in l and not any(n in l for n in noise)][-8:]
+        errs += ["(%d x TypeError NoneType subscriptable)" % sum(1 for l in all_lines if "'NoneType' object is not subscriptable" in l)]
+        errs += [l[:200] for l in all_lines if not any(n in l for n in noise) and l.strip()][-6:]
         tb = []
         for i in range(len(all_lines) - 1, -1, -1):
             if "Traceback (most recent call last)" in all_lines[i]:
