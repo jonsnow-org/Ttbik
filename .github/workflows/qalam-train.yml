@@ -16,8 +16,7 @@ on:
       articles:
         description: "Wikipedia articles per language (Arabic and English)"
         default: "1500"
-  schedule:
-    - cron: "23 1,9,17 * * *"
+  # STOPPED (owner order 2026-12-09): Qalam's training is stopped entirely until it is rebuilt to train through the decomposition / repair / merge path with every tool in place. No schedule.
 
 concurrency:
   group: qalam-train
