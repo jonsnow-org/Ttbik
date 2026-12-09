@@ -2,7 +2,7 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { shamGradioSubmit, shamPositional } from "@/lib/shamStudio";
-const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+const read = (p: string) => readFileSync(join(__dirname, "../../..", p), "utf8");   // the repo root, whatever the working directory (CI runs jest from athar/)
 
 describe("Sham Pro host", () => {
   it("serves /agent_step: the app exposes it only with SHAM_NATIVE_TOOL_CALLS, so the host must set it for Sham Pro", () => {
