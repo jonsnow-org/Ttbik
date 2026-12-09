@@ -25,6 +25,8 @@ class OneLine(unittest.TestCase):
         self.assertIn('"sham-one-checkpoint"', code)                       # resumes its own line
         self.assertIn("DATASET_SLUG = f\"{KAGGLE_USERNAME}/sham-one-checkpoint\"", code)
         self.assertNotIn("cpu-track-checkpoint-v2\"", code.split("DATASET_SLUG")[1][:200])   # never publishes over another line
+        self.assertIn("media=MEDIA", code)                                 # picture / sound / video inside the dialogue, with the tokenizers saved with the head
+        self.assertIn("image_tokenizer.pt", code)                          # and published with the line, so the line and what serves it agree
         self.assertIn("build_mix(", code)                                  # ONE mixture: text + every dialogue source + search + correction
         self.assertIn("decompose_merge(", code)                            # the take-apart / measure / repair / merge path runs on the line
         self.assertIn('PUBLISH_OK = ROUND["decision"] == "candidate"', code)   # the line only moves forward
