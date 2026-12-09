@@ -1039,6 +1039,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_pro_body_compare": {
+      "file": ".github/workflows/sham-pro-body-compare.yml",
+      "title": "مقارنة أجسام شام برو المرشحة بالمهام نفسها (حساب وحقائق وتحية واختيار أداة)، للقراءة فقط",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_v2_media_check": {
       "file": ".github/workflows/sham-v2-media-check.yml",
       "title": "فحص وسائط شام v2 الحقيقية على استوديوه للقراءة فقط (صورة/كلام/فيديو)",
