@@ -424,10 +424,22 @@ def quantize_body_int8(body) -> int:
                 yield from list(c)
             else:
                 yield c
+    def _anon_mb():
+        try:
+            for line in open("/proc/self/status"):
+                if line.startswith("RssAnon:"):
+                    return int(line.split()[1]) // 1024
+        except OSError:
+            pass
+        return -1
+    n_units = 0
     for unit in _units(body):
+        n_units += 1
+        if n_units % 6 == 0:
+            print(f"[sham] INT8 body: block {n_units} | anonymous memory {_anon_mb()} MB", flush=True)   # the host log shows how far it got if the process dies here
         before += sum(1 for m in unit.modules() if isinstance(m, nn.Linear))
         unit.float()   # a bf16 body (Qwen3-4B, 8.1 GB): dynamic INT8 needs fp32 weights, and this CPU has no bf16 matmul (the BLAS fallback is the slow path); one block at a time keeps the peak low
-        torch.ao.quantization.quantize_dynamic(unit, {nn.Linear}, dtype=torch.qint8, inplace=True)
+        torch.ao.quantization.quantize_dynamic(unit, {nn.Linear: torch.ao.quantization.per_channel_dynamic_qconfig}, dtype=torch.qint8, inplace=True)   # one scale per output channel: per-tensor scales ruined a 4B Qwen's answers (measured 2026-12-09)
         gc.collect()
     body.float()   # embeddings, norms and the vocabulary head leave bf16 too: the quantized blocks hand fp32 on
     for parent, cname, child in list(getattr(body, "_identity_gate", None) or []):
