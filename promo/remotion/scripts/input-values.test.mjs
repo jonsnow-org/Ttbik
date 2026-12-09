@@ -54,7 +54,8 @@ test("record.mjs supports an explicit accessible action button and fails if it i
   const policy = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
   assert.ok(src.includes('action = ""'));
   assert.ok(src.includes('page.getByRole("button", { name: action, exact: true })'));
-  assert.ok(src.includes("Required action button not found"));
+  assert.ok(src.includes('btn.waitFor({ state: "visible", timeout: 10000 })'));
+  assert.ok(src.includes("Required action button not visible after hydration"));
   assert.ok(src.includes("if (action) throw e;"));
   assert.ok(build.includes('"$INTV" "$ACTION"'));
   assert.ok(policy.includes("action"));
