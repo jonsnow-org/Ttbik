@@ -1,0 +1,279 @@
+"""Qalam's training on a free CPU runner, THROUGH ITS OWN TAKE-APART / MEASURE / REPAIR / MERGE PATH (owner's order 2026-12-09; qalam/src/qalam/decompose.py holds the decisions).
+
+One run = one round (a round may be longer than the old slice): restore the state from QALAM_STATE (tokenizer, live weights, ledger), train a COPY of the live model on fresh data for the time budget
+(language, code and episodes for EVERY tool of the registry), take the copy apart into components, measure each on windows the copy never saw, repair what hurts a guard slice (Arabic, English, code,
+tool use), merge the rest into the live weights as the next version of the ONE line, check the live weights against the replaced ones and roll back exactly if they are worse, then write the ledger and
+the status the owner's report reads. Nothing here reads a secret or a commercial model's output (qalam.data.admit refuses them) and no other model's weight is used: the candidate is Qalam's own copy.
+
+  QALAM_STATE       directory that survives between runs                        (default qalam/artifacts/state)
+  QALAM_SIZE        small | tiny (tiny = plumbing test only: synthetic data, no network)
+  QALAM_BUDGET_MIN  minutes the copy may train                                  default 200
+  QALAM_ARTICLES    Wikipedia articles per language                             default 1500
+  QALAM_SEQ / QALAM_BATCH                                                        default 512 / 8
+  QALAM_PER_TOOL    episodes per tool in the training set                       default 24
+"""
+from __future__ import annotations
+
+import copy
+import dataclasses
+import hashlib
+import json
+import math
+import os
+import random
+import sys
+import time
+from pathlib import Path
+
+import torch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "notebooks"))
+
+from qalam import Qalam, tools, toolcorpus  # noqa: E402
+from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
+from qalam.config import FROZEN_HASH, config_hash, small_config, tiny_config  # noqa: E402
+from qalam.data import Record, admit, dedup, leak_report, pack  # noqa: E402
+from qalam.dataquality import assess  # noqa: E402
+from qalam.decompose import Policy, append_ledger, decompose_round, live_check, merge, rollback, row_losses  # noqa: E402
+from qalam.lora import weights_hash  # noqa: E402
+from qalam.tokenizer import QalamTokenizer  # noqa: E402
+from qalam.training import joint_loss  # noqa: E402
+
+STATE = Path(os.environ.get("QALAM_STATE", ROOT / "artifacts" / "state"))
+SIZE = os.environ.get("QALAM_SIZE", "small")
+BUDGET_S = float(os.environ.get("QALAM_BUDGET_MIN", "200")) * 60
+ARTICLES = int(os.environ.get("QALAM_ARTICLES", "1500"))
+MAX_CHARS = int(os.environ.get("QALAM_MAX_CHARS", "6000"))
+SEQ = int(os.environ.get("QALAM_SEQ", "512"))
+BATCH = int(os.environ.get("QALAM_BATCH", "8"))
+LR = float(os.environ.get("QALAM_LR", "3e-4"))
+PER_TOOL = int(os.environ.get("QALAM_PER_TOOL", "24"))
+SLICE_ROWS = int(os.environ.get("QALAM_SLICE_ROWS", "24"))       # rows per measuring slice (scan / confirm / final / audit); guard slices use half
+MIX = {"ar": 0.30, "en": 0.25, "code": 0.15, "tools": 0.30}       # what the copy trains on
+DOMAINS = tuple(MIX)
+_T0 = time.time()
+
+
+def say(msg: str) -> None:
+    print(f"[{time.time() - _T0:7.0f}s] {msg}", flush=True)
+
+
+def config():
+    return tiny_config() if SIZE == "tiny" else small_config()
+
+
+# ------------------------------------------------------------------------------------------------ data: one pack per domain, train and held-out
+def _domain_records(tok, cfg) -> dict[str, list[Record]]:
+    out: dict[str, list[Record]] = {d: [] for d in ("ar", "en", "code")}
+    if SIZE == "tiny":                                       # plumbing test: a fixed synthetic corpus, no files and no network
+        rng = random.Random(7)
+        words = {"ar": ["القاهرة", "دمشق", "كتاب", "علم", "نهر", "جبل", "مدينة", "ماء"], "en": ["alpha", "beta", "gamma", "delta", "kappa", "sigma", "omega", "lambda"],
+                 "code": ["def", "return", "import", "class", "if", "else", "for", "while"]}
+        for d, ws in words.items():
+            out[d] = [Record(" ".join(rng.choice(ws) for _ in range(80)) + f" doc{i}", f"synthetic/{d}/{i}", "owner_curated", "owner", "ar" if d == "ar" else "en") for i in range(40)]
+        return out
+    from _common import code_records, fetch_wikipedia  # noqa: PLC0415
+    import _common  # noqa: PLC0415
+    _common.ART = STATE
+    for lang in ("ar", "en"):
+        recs = fetch_wikipedia(lang, ARTICLES, cache=STATE / "raw")
+        out[lang] = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in recs]
+    out["code"] = code_records([ROOT.parent / "src", ROOT / "src"])
+    return out
+
+
+def _admit_and_split(recs: list[Record], tiny: bool) -> tuple[list[Record], list[Record]]:
+    ok = [r for r in recs if admit(r)[0]]
+    good = [r for r in ok if tiny or assess(r.text).keep]
+    kept, _ = dedup(good)
+    held = [r for r in kept if int(hashlib.sha256(r.source.encode()).hexdigest(), 16) % 10 == 0]
+    if not held and len(kept) > 3:
+        held = kept[-2:]
+    train = [r for r in kept if r not in held]
+    rep = leak_report(train, held)
+    held = [r for i, r in enumerate(held) if i not in set(rep["leaked"])]
+    return train, held
+
+
+def build_domains(tok, cfg) -> dict[str, dict]:
+    """{domain: {"train": rows, "held": rows}} for ar, en, code and tools. Tools: episodes for EVERY tool; training uses some request shapes and the held-out rows use others."""
+    tiny = SIZE == "tiny"
+    recs = _domain_records(tok, cfg)
+    out: dict[str, dict] = {}
+    for d, rs in recs.items():
+        train, held = _admit_and_split(rs, tiny)
+        assert train and held, f"no {d} data"
+        enc = lambda r: tok.encode(r.text)   # noqa: E731
+        out[d] = {"train": pack(cfg, [enc(r) for r in train], SEQ), "held": pack(cfg, [enc(r) for r in held], SEQ)}
+        say(f"{d}: {len(train)} train / {len(held)} held-out documents")
+    enc_s = tok.encode
+    tr = toolcorpus.episodes(cfg, enc_s, per_tool=PER_TOOL, seed=1, shapes=toolcorpus.TRAIN_SHAPES)
+    he = toolcorpus.episodes(cfg, enc_s, per_tool=max(2, PER_TOOL // 6), seed=2, shapes=toolcorpus.HELD_SHAPES)
+    seen = toolcorpus.coverage(tr)
+    missing = [t for t in tools.ORDER if seen.get(t, 0) == 0]
+    assert not missing, f"tools without training episodes: {missing}"
+    out["tools"] = {"train": pack(cfg, [x["ids"] for x in tr], SEQ, loss_masks=[x["mask"] for x in tr]), "held": pack(cfg, [x["ids"] for x in he], SEQ, loss_masks=[x["mask"] for x in he]),
+                    "held_items": he}
+    say(f"tools: {len(seen)} of {len(tools.ORDER)} tools, {len(tr)} training episodes, {len(he)} held-out episodes (shapes {toolcorpus.HELD_SHAPES})")
+    return out
+
+
+def _take(rows: dict, idx: list[int]) -> dict:
+    return {k: v[idx] for k, v in rows.items()}
+
+
+def make_slices(domains: dict[str, dict]) -> tuple[dict[str, dict], list[str]]:
+    """Measuring slices, disjoint rows, each mixing every domain: scan, confirm, final, audit; plus one GUARD slice per domain (language, code, tool use must not get worse)."""
+    slices: dict[str, dict] = {}
+    guards: list[str] = []
+    cursor = {d: 0 for d in DOMAINS}
+    per_slice = {"scan": SLICE_ROWS, "confirm": SLICE_ROWS, "final": SLICE_ROWS, "audit": SLICE_ROWS}
+
+    def grab(d: str, n: int) -> dict:
+        rows = domains[d]["held"]
+        total = rows["ids"].shape[0]
+        idx = [(cursor[d] + i) % total for i in range(n)]
+        cursor[d] += n
+        return _take(rows, idx)
+    for name, n in per_slice.items():
+        parts = [grab(d, max(2, round(n * MIX[d]))) for d in DOMAINS]
+        slices[name] = {k: torch.cat([p[k] for p in parts]) for k in parts[0]}
+    for d in DOMAINS:
+        g = "guard_" + d
+        slices[g] = grab(d, max(4, SLICE_ROWS // 2))
+        guards.append(g)
+    return slices, guards
+
+
+# ------------------------------------------------------------------------------------------------ the candidate copy
+def sample_batch(domains: dict[str, dict], rng: random.Random, g: torch.Generator) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    parts = []
+    for d, w in MIX.items():
+        k = max(0, round(BATCH * w)) if d != "tools" else max(1, round(BATCH * w))
+        rows = domains[d]["train"]
+        idx = torch.randint(0, rows["ids"].shape[0], (k,), generator=g)
+        parts.append(_take(rows, idx.tolist()))
+    ids = torch.cat([p["ids"] for p in parts]); seg = torch.cat([p["segments"] for p in parts]); lm = torch.cat([p["loss_mask"] for p in parts])
+    return ids, seg, lm
+
+
+def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s: float, max_steps: int | None = None) -> tuple[Qalam, int, float]:
+    cand = copy.deepcopy(live)
+    cand.train()
+    opt = torch.optim.AdamW(cand.parameters(), lr=LR, betas=(0.9, 0.95), weight_decay=0.1)
+    rng, g = random.Random(steps_done), torch.Generator().manual_seed(1000 + steps_done)
+    t0, n, last = time.time(), 0, 0.0
+    while time.time() - t0 < budget_s and (max_steps is None or n < max_steps):
+        ids, seg, lm = sample_batch(domains, rng, g)
+        opt.zero_grad(set_to_none=True)
+        tl = 3.0 + (0.15 - 3.0) * min(1.0, (steps_done + n) / 18000)          # the T-LDM writer learns late: weight falls over the first 18k steps
+        loss, info = joint_loss(cand, ids, tldm_weight=tl, segments=seg, loss_mask=lm * (seg >= 0))
+        if not torch.isfinite(loss):
+            say("non-finite loss: the copy stops here (nothing of it is merged unless it measures better)")
+            break
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(cand.parameters(), 1.0)
+        opt.step()
+        n += 1
+        last = info["causal"]
+        if n % 20 == 0:
+            say(f"copy step {n} causal {last:.3f} tldm {info['tldm']:.3f}")
+    return cand, n, last
+
+
+@torch.no_grad()
+def tool_id_accuracy(model: Qalam, cfg, items: list[dict]) -> float:
+    """Teacher-forced: at the position right after TOOL_BEGIN, is the model's top token the right tool's id? (the tool CHOICE, measured on shapes never trained on)"""
+    model.eval()
+    sp = cfg.special_id("TOOL_BEGIN")
+    ok = n = 0
+    for it in items[:200]:
+        ids = it["ids"]
+        i = ids.index(sp)
+        x = torch.tensor([ids[: i + 1][-(cfg.max_seq - 1):]])
+        logits, _ = model(x)
+        n += 1
+        ok += int(int(logits[0, -1].argmax()) == ids[i + 1])
+    return ok / max(1, n)
+
+
+def mean_loss(model: Qalam, rows: dict) -> float:
+    ls = row_losses(model, rows)
+    return sum(ls) / max(1, len(ls))
+
+
+# ------------------------------------------------------------------------------------------------ one round
+def main() -> int:
+    STATE.mkdir(parents=True, exist_ok=True)
+    cfg = config()
+    if SIZE != "tiny":
+        assert config_hash(cfg) == FROZEN_HASH["small"], "the frozen architecture changed: retraining from scratch is required"
+    torch.set_num_threads(int(os.environ.get("QALAM_THREADS", "4")))
+    torch.manual_seed(0); random.seed(0)
+    tok_path = STATE / "tokenizer.json"
+    if not tok_path.exists():
+        raise SystemExit("no tokenizer in the state: the tokenizer is learned once by train/pretrain.py's first slice (or tiny mode); this path never changes it")
+    tok = QalamTokenizer.load(tok_path)
+    tok.check_contract(cfg)
+    tok_sha = hashlib.sha256(tok_path.read_bytes()).hexdigest()
+    ckpt = STATE / "ckpt.pt"
+    step, parent = 0, None
+    if ckpt.exists():
+        live, side = load_checkpoint(ckpt, expect_hash=config_hash(cfg))
+        step, parent = int(side["step"]), side["sha256"]
+        meta = side.get("meta") or {}
+        if meta.get("tokenizer_sha256") and meta["tokenizer_sha256"] != tok_sha:
+            raise SystemExit("refusing to continue: the tokenizer differs from the one this checkpoint was trained with")
+    else:
+        live = Qalam(cfg)
+    say(f"live weights at step {step}; building the data")
+    domains = build_domains(tok, cfg)
+    slices, guards = make_slices(domains)
+    before = {d: mean_loss(live, domains[d]["held"]) for d in DOMAINS}
+    tool_acc_before = tool_id_accuracy(live, cfg, domains["tools"]["held_items"])
+    say(f"held-out loss before: " + " ".join(f"{d}={v:.3f}" for d, v in before.items()) + f" | tool choice {tool_acc_before:.2f}")
+
+    cand, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=int(os.environ["QALAM_MAX_STEPS"]) if os.environ.get("QALAM_MAX_STEPS") else None)
+    say(f"the copy trained {n_steps} steps (last causal {last_loss:.3f}); taking it apart")
+    policy = Policy(alphas=tuple(float(x) for x in os.environ.get("QALAM_ALPHAS", "0.25,0.5,1.0").split(",")), max_components=int(os.environ.get("QALAM_MAX_COMPONENTS", "24")))
+    rnd, bl = decompose_round(live, cand.state_dict(), slices, guards, policy, candidate=f"own copy, {n_steps} steps on language, code and {len(tools.ORDER)} tools", log=say)
+    say(f"round: {rnd.decision} ({rnd.reason})")
+    extra: dict = {"copy_steps": n_steps, "step_before": step, "live_before": weights_hash(live)[:16]}
+    merged = False
+    if rnd.decision == "candidate":
+        new_hash, snap = merge(live, bl, rnd)
+        ok, res = live_check(live, snap, slices["audit"], policy)
+        extra["live_check"] = {**res, "ok": ok}
+        if ok:
+            merged, step = True, step + n_steps
+            parent = save_checkpoint(ckpt, live, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "selfimprove", "stage": "selfimprove", "tokenizer_sha256": tok_sha,
+                                                                              "why": "merged components: " + ",".join(rnd.spec)})
+            say(f"merged {len(rnd.spec)} components; version saved at step {step}")
+        else:
+            rollback(live, snap)
+            rnd.decision, rnd.reason = "rolled-back", "the live check after the merge was worse than the weights it replaced"
+            say("rolled back: " + rnd.reason)
+    after = {d: mean_loss(live, domains[d]["held"]) for d in DOMAINS}
+    tool_acc_after = tool_id_accuracy(live, cfg, domains["tools"]["held_items"])
+    extra.update(merged=merged, step_after=step, loss_before=before, loss_after=after, tool_choice_before=round(tool_acc_before, 3), tool_choice_after=round(tool_acc_after, 3), tools=len(tools.ORDER))
+    try:                                                                       # what Qalam writes now, for the owner's report (the same fixed prompts as the old slices)
+        from pretrain import write_samples  # noqa: PLC0415
+        write_samples(live, tok, step, gen_held := sum(after.values()) / len(after))
+    except Exception as exc:  # noqa: BLE001 - samples are a courtesy, never a reason to fail the round
+        say(f"samples skipped ({type(exc).__name__})")
+    append_ledger(STATE / "selfimprove_ledger.jsonl", rnd, extra)
+    gen = sum(after.values()) / len(after)
+    with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:           # the report's curve: the mean held-out loss over the domains, one line per round
+        f.write(json.dumps({"step": step, "held_loss": round(gen, 4), "slice_steps": n_steps, "merged": merged, "t": int(time.time())}) + "\n")
+    summary = {"path": "decompose", "decision": rnd.decision, "reason": rnd.reason, "merged_components": list(rnd.spec), "repaired": rnd.repaired, "end_step": step, "start_step": step - (n_steps if merged else 0),
+               "total_steps": 0, "held_before": sum(before.values()) / len(before), "held_after": gen, "loss_before": before, "loss_after": after, "tool_choice_before": tool_acc_before,
+               "tool_choice_after": tool_acc_after, "tools": len(tools.ORDER), "seconds": round(time.time() - _T0), "t": int(time.time())}
+    (STATE / "last_slice.json").write_text(json.dumps(summary), encoding="utf-8")
+    print(json.dumps(summary), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

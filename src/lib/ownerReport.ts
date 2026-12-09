@@ -66,11 +66,22 @@ export async function ownerReports(db: Db = prismaDb, f: F = fetch, now = Date.n
   // ---- Qalam
   const q = ["🪶 قلم (قيد التدريب، غير مخدوم)"];
   if (!qalam) q.push("تعذّرت قراءة حالة التدريب الآن");
-  else if (!qalam.started) q.push("لم تُنشر أي شريحة تدريب بعد");
+  else if (!qalam.started) q.push("لم تُنفَّذ أي جولة تدريب بعد");
   else {
     const l = qalam.last as any;
-    q.push(`الخطوة: ${l.end_step} من ${l.total_steps} المخطَّطة`);
-    q.push(`خسارة بيانات الاختبار: ${Number(l.held_after).toFixed(3)} (قبل الشريحة ${Number(l.held_before).toFixed(3)})`);
+    if (l.path === "decompose") {
+      const DEC: Record<string, string> = { candidate: "دُمج الصالح", "no-change": "لم يتحسن القياس فلم يُدمج شيء", "rolled-back": "أُرجع الدمج لأن الفحص الحي ساء" };
+      q.push(`المسار: النسخة تُدرَّب ثم تُفكَّك وتُقاس وتُصلَح ويُدمج الصالح · أدوات: ${l.tools}`);
+      q.push(`الخطوة: ${l.end_step}`);
+      q.push(`آخر جولة: ${DEC[l.decision] || l.decision} · مكوّنات مدموجة ${Array.isArray(l.merged_components) ? l.merged_components.length : 0} · مُصلَح ${Array.isArray(l.repaired) ? l.repaired.length : 0}`);
+      const f = (o: any) => (o ? Object.entries(o).map(([k, v]) => `${k} ${Number(v).toFixed(2)}`).join(" · ") : "—");
+      q.push(`الخسارة قبل: ${f(l.loss_before)}`);
+      q.push(`الخسارة بعد: ${f(l.loss_after)}`);
+      q.push(`اختيار الأداة الصحيحة: ${(Number(l.tool_choice_before) * 100).toFixed(0)}٪ ← ${(Number(l.tool_choice_after) * 100).toFixed(0)}٪`.replace("←", "إلى"));
+    } else {
+      q.push(`الخطوة: ${l.end_step} من ${l.total_steps} المخطَّطة`);
+      q.push(`خسارة بيانات الاختبار: ${Number(l.held_after).toFixed(3)} (قبل الشريحة ${Number(l.held_before).toFixed(3)})`);
+    }
     const REC: Record<string, string> = { continue: "استمر: ما زال يتحسن", plateau: "ثبات: غيّر البيانات لا الخطوات", investigate: "افحص: تراجع مقياس", candidate_to_stop: "مرشح للتوقف: القرار لك", measure: "يلزم مزيد من القياسات" };
     if (l.governor?.recommendation) q.push(`🧭 ${REC[l.governor.recommendation] || "توصية المراقب: " + l.governor.recommendation}`);
     const curve = qalam.curve as { held_loss: number }[];
