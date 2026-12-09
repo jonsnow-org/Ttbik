@@ -21,6 +21,18 @@ describe("Sham Pro host", () => {
       expect(src).not.toMatch(/call\/v2\/status`, \{ method: "POST", headers, body: "\{\}"/);
     }
   });
+  it("the new body: staged from its own dataset with the old head removed, switched off safely, and the site asks the Studio whether the head exists", () => {
+    const host = read("hosting/gh-runner/host.py");
+    expect(host).toContain("def stage_new_body");
+    expect(host).toContain("HEAD_FILES");
+    expect(host).toContain("SHAM_PRO_IDENTITY_PROMPT");
+    expect(host).toContain("def drop_new_body");                       // switched off -> the old body's files are fetched again, never the 4B's taken for them
+    const sh = read("hosting/oracle/run.sh");
+    expect(sh).toContain("body_off");
+    expect(sh).toContain("sham-pro-body-4b");
+    expect(read("src/lib/shamHost.ts")).toContain("shamStudioTldmReady");
+    expect(read("src/lib/shamStudio.ts")).toMatch(/ready = st\.tldm === true/);
+  });
   it("every call to the plain Gradio host is {data:[...]} to /call/<api>: the named /v2/ JSON answers HTTP 500 there (live 2026-12-09)", () => {
     const chat = shamGradioSubmit("https://h", "generate_chat_stream", { messages_json: "[1]", max_new_tokens: 99 });
     expect(chat.url).toBe("https://h/gradio_api/call/generate_chat_stream");

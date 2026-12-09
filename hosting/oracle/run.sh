@@ -9,7 +9,10 @@
 # The models run host.py exactly as on the GitHub runners (HOST_ORACLE=1): same app, same tunnel, same endpoint registry.
 set -u
 B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
-MAX_KB="${HOST_MAX_KB:-9500000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
+# Owner 2026-12-09: Sham Pro's body is replaced by a pristine Qwen3-4B-Instruct-2507 built in Sham's class (bf16, ~8.1 GB; Kaggle dataset below). It needs more than the 9.5 GB cap of the old 1.7B body.
+# Two guards keep Sham Pro up if this box cannot carry it: 3 memory-cap kills in 3 hours, or 5 starts in 30 minutes, write $B/body_off and the old body is staged again (host.py drop_new_body).
+PRO_BODY_DEFAULT="sham-pro-body-4b"
+MAX_KB="${HOST_MAX_KB:-10800000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"
 
@@ -29,6 +32,7 @@ start_model() {
   ( set -a; . "$B/.env"; set +a
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
     export SHAM_INT8_BODY=0   # per-block INT8 still passes the 9.5 GB cap on the first requests (17:39 2026-12-07, 10.3 GB); off until memory at inference is measured
+    if [ -f "$B/body_off" ]; then export HOST_PRO_BODY=""; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}"; fi
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
     setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
@@ -74,9 +78,14 @@ ensure() {
   for m in $MODELS; do
     if alive "$m"; then
       p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
-      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
+      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; date +%s >>"$B/log/overcap.log"; recent=$(awk -v n="$(date +%s)" 'n-$1<10800' "$B/log/overcap.log" 2>/dev/null | wc -l); if [ "${recent:-0}" -ge 3 ] && [ ! -f "$B/body_off" ]; then touch "$B/body_off"; echo "$(date -u +%FT%TZ) the new Sham Pro body hit the memory cap 3 times in 3 h: switched off, the old body is staged again" >>"$B/log/ensure.log"; fi; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
     fi
-    alive "$m" || { echo "$(date -u +%FT%TZ) start $m" >>"$B/log/ensure.log"; start_model "$m"; }
+    alive "$m" || {
+      echo "$(date -u +%FT%TZ) start $m" >>"$B/log/ensure.log"; date +%s >>"$B/log/starts.log"
+      rs=$(awk -v n="$(date +%s)" 'n-$1<1800' "$B/log/starts.log" 2>/dev/null | wc -l)
+      if [ "${rs:-0}" -ge 5 ] && [ ! -f "$B/body_off" ]; then touch "$B/body_off"; echo "$(date -u +%FT%TZ) 5 starts of $m in 30 minutes: the new body is switched off, the old body is staged again" >>"$B/log/ensure.log"; fi
+      start_model "$m"
+    }
   done
 }
 

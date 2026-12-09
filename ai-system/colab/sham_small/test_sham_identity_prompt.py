@@ -1,0 +1,50 @@
+"""A body built from a pristine donor has no identity adapter: its identity comes from a system message (SHAM_PRO_IDENTITY_PROMPT), kept first and never trimmed."""
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sham_studio_chat as C  # noqa: E402
+
+
+class Tok:
+    def encode(self, text):
+        return [ord(c) % 997 for c in text]
+
+
+class Identity(unittest.TestCase):
+    def tearDown(self):
+        os.environ.pop("SHAM_PRO_IDENTITY_PROMPT", None)
+
+    def test_no_prompt_changes_nothing(self):
+        msgs = [{"role": "user", "content": "hi"}]
+        self.assertEqual(C._with_identity(msgs), msgs)
+
+    def test_prompt_is_prepended_once_and_a_caller_system_message_wins(self):
+        os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
+        msgs = [{"role": "user", "content": "من أنت؟"}]
+        out = C._with_identity(msgs)
+        self.assertEqual(out[0], {"role": "system", "content": "أنت شام برو"})
+        self.assertEqual(out[1:], msgs)
+        own = [{"role": "system", "content": "x"}, *msgs]
+        self.assertEqual(C._with_identity(own), own)
+
+    def test_system_is_first_in_the_prompt_and_survives_trimming(self):
+        tok = Tok()
+        msgs = [{"role": "system", "content": "S" * 5}, {"role": "user", "content": "a" * 40}, {"role": "assistant", "content": "b" * 40}, {"role": "user", "content": "c" * 10}]
+        ids = C._qwen3_messages_prompt_ids(tok, msgs, 120)                    # too small for every turn: the oldest turns go, the system message stays
+        head = tok.encode("<|im_start|>system\n") + tok.encode("S" * 5) + tok.encode("<|im_end|>\n")
+        self.assertEqual(ids[: len(head)], head)
+        self.assertLessEqual(len(ids), 120)
+        self.assertNotIn(tok.encode("a" * 40)[0], ids[len(head):-len(tok.encode("<|im_start|>assistant\n"))][:5])   # the oldest turn went
+        self.assertIn(tok.encode("c" * 10)[0], ids)                          # the last user turn is kept
+        self.assertEqual(ids[-len(tok.encode("<|im_start|>assistant\n")):], tok.encode("<|im_start|>assistant\n"))
+
+    def test_other_roles_are_still_refused(self):
+        with self.assertRaises(ValueError):
+            C._qwen3_messages_prompt_ids(Tok(), [{"role": "tool", "content": "x"}], 50)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -176,7 +176,8 @@ export async function shamContextFor(update: any, db: PlatformDb = platformDb, m
   const set = modelSettings(st, selected);
   await refreshTldmPolicy(db, selected).catch(() => null);
   // T-LDM is Sham Pro's own architecture (owner 2026-11-22): no switch, no audience gate. Every Sham Pro request goes through it; Nova 1 / Nova 2 keep their own per-model switches.
-  const tldm = selected === "sham_v2";
+  // Only while the served body actually carries its head (the status says so): a body replaced by a pristine donor has none until the head is retrained, and then Sham Pro answers through its own body.
+  const tldm = selected === "sham_v2" && (await (await import("@/lib/shamStudio")).shamStudioTldmReady());
   return { variant: selected === "sham_v2" ? "v2" : "v1", tldm, mode: { accuracy: set.accuracy, auto: set.auto, policy: set.policy, think: set.think, thinkCap: thinkCapFor(set.accuracy), media: set.media, memory: memorySettings(st, selected), tldm } };
 }
 
