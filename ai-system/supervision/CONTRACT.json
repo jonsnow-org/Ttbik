@@ -1011,6 +1011,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_pro_path_probe": {
+      "file": ".github/workflows/sham-pro-path-probe.yml",
+      "title": "مسبار حي لكل نقطة نهاية لشام برو (محادثة وبث وagent_step وT-LDM) بالثواني وملاحظة الفشل، للقراءة فقط",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_v2_media_check": {
       "file": ".github/workflows/sham-v2-media-check.yml",
       "title": "فحص وسائط شام v2 الحقيقية على استوديوه للقراءة فقط (صورة/كلام/فيديو)",
