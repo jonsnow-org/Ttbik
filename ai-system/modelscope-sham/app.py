@@ -292,6 +292,7 @@ def _load(model_dir: Path) -> None:
         # What this machine really does with the body, written to the host log (nobody can see it otherwise): 64-token prefill and 4 single-token steps, the CPUs and the load around them.
         try:
             import time as _t
+            import torch
             _m = serve._state["model"]
             _ids = torch.randint(0, 1000, (1, 64))
             with _LOCK, torch.no_grad():
