@@ -110,7 +110,7 @@ describe("shamStudio streamed chat", () => {
     const real = global.fetch;
     const stream = sseBody(["أهلاً ", "بك"]);
     global.fetch = (async (url: string) => {
-      if (String(url).includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(String(url))) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
       return { ok: true, status: 200, body: stream, text: async () => "" } as any;
     }) as any;
     try {
@@ -151,7 +151,7 @@ describe("shamStudio streamed chat", () => {
     // «17» repeats the start, «ال» repeats the start of «التقاط», «1» after «5»: each broke the old per-delta merge
     const pieces = ["17", " ضرب 3 يساوي ", "**5", "1**", " و", "17", " ", "ال", "تقاط", " ال", "ضوء"];
     global.fetch = (async (url: string) => {
-      if (String(url).includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(String(url))) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
       return { ok: true, status: 200, body: gradioBody(pieces), text: async () => "" } as any;
     }) as any;
     try {
@@ -175,7 +175,7 @@ describe("shamStudio streamed chat", () => {
     const real = global.fetch;
     let gets = 0;
     global.fetch = (async (url: string) => {
-      if (String(url).includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(String(url))) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
       gets++;
       if (gets === 1) {
         const body = new ReadableStream<Uint8Array>({
@@ -207,7 +207,7 @@ describe("shamStudio streamed chat", () => {
     let gets = 0;
     const stream = sseBody(["تابع"]);
     global.fetch = (async (url: string) => {
-      if (String(url).includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "keep-me" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(String(url))) return { ok: true, status: 200, json: async () => ({ event_id: "keep-me" }) } as any;
       gets++;
       if (gets === 1) throw Object.assign(new Error("aborted"), { name: "TimeoutError" });
       return { ok: true, status: 200, body: stream, text: async () => "" } as any;
@@ -236,7 +236,7 @@ describe("shamStudio streamed chat", () => {
       start(controller) { controller.enqueue(encoder.encode('event: complete\ndata: [{"type":"busy","text":"مشغول"}]\n')); controller.close(); },
     });
     global.fetch = (async (url: string) => {
-      if (String(url).includes("/call/v2/")) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(String(url))) return { ok: true, status: 200, json: async () => ({ event_id: "e1" }) } as any;
       return { ok: true, status: 200, body: stream, text: async () => "" } as any;
     }) as any;
     try {
@@ -468,7 +468,7 @@ describe("one end-to-end time limit per call", () => {
     global.fetch = (async (u: any) => {
       const url = String(u); hits.push(url);
       if (url.startsWith("https://a.lightning.ai") || (hits.length > 0 && hits[0].startsWith("https://a.lightning.ai") && false)) return new Response("no", { status: 500 });
-      if (url.includes("/call/v2/")) return Response.json({ event_id: "e" });
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(url)) return Response.json({ event_id: "e" });
       return new Response('event: complete\ndata: [' + JSON.stringify(JSON.stringify({ type: "text", text: "from b" })) + ']\n');
     }) as typeof fetch;
     const seen = new Set<string>();

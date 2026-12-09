@@ -25,7 +25,7 @@ describe("Sham Studio replies pass the media quality gate", () => {
       return new Response(sse({ type: "image", mime: "image/png", b64: black }), { status: 200 });
     });
     const reply = await shamVariant.run("v2", () => shamGenerateMedia("image", "a test image", 45000, "internal", { bypassQuality: true }));
-    expect(submitted).toMatchObject({ raw_test: true });
+    expect((submitted as { data: unknown[] }).data[5]).toBe(true);   // positional: kind, prompt, label, scenes, narration, raw_test, seconds
     expect(reply).toMatchObject({ type: "image", b64: black });
   });
   it("owner raw-output test can reveal a blank image without changing the default gate", async () => {

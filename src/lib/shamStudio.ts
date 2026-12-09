@@ -146,11 +146,43 @@ export function shamTldmData(p: Record<string, unknown>): unknown[] {
           num(p.resume_tool_error, 0), str(p.resume_tool_request_id)];
 }
 
-/** Submit URL and body. Named POST to /call/v2/generate_tldm fails on modelscope.ai (Nova live 2026-11-29 HTTP 500; Sham Pro deploy 46864728392 HTTP 401). Other APIs keep /v2/. Sham 1 is unchanged. */
+/** The inputs of each Sham Studio endpoint, in the order app.py registers them, with their defaults. The hosts that serve Sham now (the Oracle server, the runners) are plain Gradio:
+ *  a call must be {"data": [...]} to /gradio_api/call/<api>. The named `/v2/<api>` JSON the ModelScope / Lightning proxy used to translate answers HTTP 500 there (live 2026-12-09:
+ *  `generate_chat_stream: HTTP 500 on submit`, every plain chat of Sham Pro failed after 153 s). */
+const SHAM_API_ARGS: Record<string, Array<[string, string | number | boolean]>> = {
+  generate_text: [["prompt", ""], ["max_new_tokens", 60]],
+  generate_any: [["prompt", ""], ["max_new_tokens", 60]],
+  chat_auto: [["prompt", ""], ["max_new_tokens", 60]],
+  ask_web: [["question", ""], ["max_new_tokens", 60]],
+  generate_media: [["kind", "image"], ["prompt", ""]],
+  generate_media_from_panel: [["kind", "image"], ["prompt", ""], ["backend_label", "شام الداخلي (الأساسي)"], ["scenes_json", "[]"], ["narration", ""], ["raw_test", false], ["seconds", 0]],
+  understand_media: [["kind", "image"], ["b64", ""], ["question", ""], ["teach", ""], ["num_frames", 2]],
+  generate_chat: [["messages_json", "[]"], ["max_new_tokens", 512], ["temperature", 0.6], ["think_tokens", 0]],
+  generate_chat_stream: [["messages_json", "[]"], ["max_new_tokens", 512], ["temperature", 0.6], ["think_tokens", 0]],
+  coordinate_start: [["goal", ""], ["session", ""], ["owner", 0]],
+  coordinate_status: [["task_id", ""], ["session", ""], ["file", ""]],
+  agent_step: [["prompt", ""], ["tools_json", "[]"], ["max_new_tokens", 160], ["session", ""]],
+  status: [],
+};
+export function shamPositional(api: string, payload: Record<string, unknown>): unknown[] | null {
+  const spec = SHAM_API_ARGS[api];
+  if (!spec) return null;
+  return spec.map(([k, d]) => {
+    const v = payload[k];
+    if (v === undefined || v === null) return d;
+    if (typeof d === "string") return String(v);
+    if (typeof d === "boolean") return Boolean(v);
+    return Number.isFinite(Number(v)) && v !== "" ? Number(v) : d;
+  });
+}
+
+/** Submit URL and body: positional {"data": [...]} to /gradio_api/call/<api> (what the Studio's Gradio serves); an endpoint not in the table keeps the named `/v2/` form. */
 export function shamGradioSubmit(base: string, api: string, payload: Record<string, unknown>): { url: string; body: string } {
   if (api === "generate_tldm") {
     return { url: `${base}/gradio_api/call/generate_tldm`, body: JSON.stringify({ data: shamTldmData(payload) }) };
   }
+  const data = shamPositional(api, payload);
+  if (data) return { url: `${base}/gradio_api/call/${api}`, body: JSON.stringify({ data }) };
   return { url: `${base}/gradio_api/call/v2/${api}`, body: JSON.stringify(payload) };
 }
 
@@ -293,10 +325,11 @@ export async function shamGenerate(prompt: string, maxNewTokens = 60, timeoutMs 
   const headers = await shamHeadersForBase(base);
   const deadline = Date.now() + timeoutMs;                      // ONE limit for submit + result together
   try {
-    const sub = await fetch(`${base}/gradio_api/call/v2/generate_text`, {
+    const submit = shamGradioSubmit(base, "generate_text", { prompt, max_new_tokens: maxNewTokens });
+    const sub = await fetch(submit.url, {
       method: "POST",
       headers,
-      body: JSON.stringify({ prompt, max_new_tokens: maxNewTokens }),
+      body: submit.body,
       signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
     });
     if (!sub.ok) return null;
@@ -704,7 +737,8 @@ export async function shamGenerateChatStream(
     if (piece) onDelta?.(piece);
   };
   try {
-    const sub = await fetch(`${base}/gradio_api/call/v2/generate_chat_stream`, { method: "POST", headers, body: JSON.stringify(payload), cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
+    const submitStream = shamGradioSubmit(base, "generate_chat_stream", payload);
+    const sub = await fetch(submitStream.url, { method: "POST", headers, body: submitStream.body, cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
     if (sub.status === 404 || sub.status === 405) {
       // An older Studio has no streaming endpoint: answer with the one-shot chat and hand it over as a single piece.
       const one = await shamGenerateChat(valid, maxNewTokens, timeoutMs, opts);

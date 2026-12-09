@@ -66,7 +66,7 @@ describe("Lightning-only Sham Pro pool", () => {
 
   it("only accepts an overflow whose status proves the Sham v2 checkpoint is loaded", async () => {
     const status = (o: object) => (async (url: string) => {
-      if (url.includes("/call/v2/")) return new Response(JSON.stringify({ event_id: "e" }), { status: 200 });
+      if (/\/call\/(v2\/)?[a-z_]+$/.test(url)) return new Response(JSON.stringify({ event_id: "e" }), { status: 200 });
       return new Response(sse(o), { status: 200 });
     }) as unknown as typeof fetch;
     expect(await refreshOverflow(OVER, status({ phase: "ready" }))).toBe(false);
