@@ -20,16 +20,21 @@ class OneLine(unittest.TestCase):
         for i, src in enumerate(_cells()):
             ast.parse("\n".join(l for l in src.splitlines() if not l.lstrip().startswith(("!", "%"))), filename=f"cell {i}")
 
-    def test_notebook_has_one_lineage_and_a_forward_only_gate(self):
+    def test_notebook_has_one_lineage_one_mixture_and_the_take_apart_merge(self):
         code = "\n".join(_cells())
         self.assertIn('"sham-one-checkpoint"', code)                       # resumes its own line
         self.assertIn("DATASET_SLUG = f\"{KAGGLE_USERNAME}/sham-one-checkpoint\"", code)
         self.assertNotIn("cpu-track-checkpoint-v2\"", code.split("DATASET_SLUG")[1][:200])   # never publishes over another line
-        self.assertIn("PUBLISH_OK = LOSS_AFTER <= LOSS_BEFORE", code)      # the line only moves forward
+        self.assertIn("build_mix(", code)                                  # ONE mixture: text + every dialogue source + search + correction
+        self.assertIn("decompose_merge(", code)                            # the take-apart / measure / repair / merge path runs on the line
+        self.assertIn('PUBLISH_OK = ROUND["decision"] == "candidate"', code)   # the line only moves forward
         self.assertIn("if not PUBLISH_OK", code)
+        self.assertNotIn('glob("*.pt")', code)                             # only final.pt is published: step_*.pt are the unmerged copy and a later session resumes from the highest step
+        self.assertIn('"checkpoints" / "final.pt"', code)
         self.assertIn("final_merged.pt", code)                             # the file the served Sham 1 loads
         self.assertIn("sham_small_tokenizer.json", code)
-        self.assertIn("skip=0", code)                                       # held-out documents come from the start; training starts after them
+        self.assertIn("FROZEN_FROM = 79_000", code)                        # training never reaches the frozen exam documents (article #80,000 on)
+        self.assertIn("line_progress.json", code)                          # the dialogue sources' positions travel with the line
 
     def test_kernel_metadata_matches(self):
         meta = json.loads((NB_DIR / "kernel-metadata.json").read_text(encoding="utf-8"))
