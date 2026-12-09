@@ -82,7 +82,7 @@ MAX_RUNNING = int(os.environ.get("SHAM_MAX_RUNNING", "5"))      # 2026-10-26 (ow
 
 
 def run(slugs: list[str], api, state: dict, resume, now: float | None = None, log=print, grace_s: float | None = None,
-        max_running: int | None = None, first: set | None = None, outside_running: int = 0) -> list[str]:
+        max_running: int | None = None, first: set | None = None, outside_running: int = 0, create=None, creatable: set | None = None) -> list[str]:
     """`first`: slugs that get the free slots first (the important notebooks); `max_running`: never push a notebook while that many of the watched ones are already running."""
     now = now or time.time()
     cap = MAX_RUNNING if max_running is None else max_running
@@ -99,13 +99,35 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             statuses[slug] = getattr(st, "name", str(st)).split(".")[-1].upper()
         except Exception as exc:
             statuses[slug] = ""
-            log(f"تعذّرت قراءة حالة دفتر ({type(exc).__name__}) — لا إجراء")
+            if create is not None and slug in (creatable or ()):
+                statuses[slug] = "MISSING"          # a notebook of ours that is not on the account yet (sham-one before its first push): it is created, not skipped
+                log(f"دفتر {slug} غير موجود على الحساب بعد ({type(exc).__name__}) — يُنشأ أول مرة")
+            else:
+                log(f"تعذّرت قراءة حالة دفتر ({type(exc).__name__}) — لا إجراء")
     running = sum(1 for v in statuses.values() if v in RUNNING) + outside_running            # notebooks of the same account that this watcher does not push (Nova 1) take slots too
     for i, slug in enumerate(slugs, 1):
         label = f"دفتر {i} [{slug} — https://www.kaggle.com/code/{slug}]"  # owner 2026-11-23: real names and links in the log
         entry = nbs.setdefault(_key(slug), {})
         status = statuses[slug]
         if not status:
+            continue
+        if status == "MISSING":
+            recent = now - float(entry.get("last_push") or 0) < 6 * 3600            # never twice within 6 h (an unreadable status must not start a duplicate run)
+            if recent:
+                line = f"{label}: لم يُقرأ حاله وقد دُفع قبل أقل من 6 ساعات — لا إجراء"
+            elif running >= cap:
+                line = f"{label}: ينتظر مكانًا ليُنشأ ({running} دفاتر تعمل الآن، الحد {cap} في كاكل)"
+            else:
+                try:
+                    result = create(slug)
+                except Exception as exc:
+                    result = f"failed: {type(exc).__name__}: {str(exc)[:120]}"
+                if str(result).startswith("pushed"):
+                    running += 1
+                    entry.update(last_push=now, idle_since=None, counted_fail=False, pushes_today=int(entry.get("pushes_today", 0)) + 1)
+                line = f"{label}: أُنشئ أول مرة — {result}"
+            log(line)
+            notes.append(line)
             continue
         action = decide(status, entry, now, GRACE_MINUTES * 60 if grace_s is None else grace_s)
         if action == "push" and running >= cap:
@@ -287,7 +309,16 @@ def main() -> int:
             print("شام برو: دورة التفكيك تنتظر مكانًا في كاكل — يُترك مكان واحد حرًا لها")
     except Exception as _exc2:
         print(f"حجز مكان لدورة التفكيك: تخطّي ({type(_exc2).__name__})")
-    notes = run(watch, api, state, resume, first=first, outside_running=outside, max_running=cap)
+    def create(slug):
+        """First push of a notebook that lives only in this repository (kernel-metadata.json + the .ipynb): Kaggle makes it on the account and starts the first run."""
+        if not live:
+            return "dry-run"
+        src = EXTRA_KERNELS[slug]
+        out = api.kernels_push(str(src))
+        err = getattr(out, "error", None) or (out.get("error") if isinstance(out, dict) else None)
+        return f"failed: {str(err)[:160]}" if err else "pushed (new notebook)"
+
+    notes = run(watch, api, state, resume, first=first, outside_running=outside, max_running=cap, create=create, creatable=set(EXTRA_KERNELS))
     notes = _nova_notes + notes
     if live or not files:
         up = work / "upload"
@@ -326,6 +357,20 @@ def _self_test() -> None:
     run(["a/b"], api, st, resume, now=t0 + 40 * 60, log=lambda *_: None, grace_s=15 * 60)
     assert pushed == ["a/b"]                                           # grace over: pushed
     assert all("a/b" not in k for k in st["accelerator"]) and len(st["accelerator"]) == 1   # keys are hashed
+    # a notebook of ours that is not on the account yet (sham-one): created once, not skipped, and never twice within 6 h
+    class Missing:
+        def kernels_status(self, slug): raise ValueError("no such kernel")
+    made = []
+    def create(slug):
+        made.append(slug)
+        return "pushed (new notebook)"
+    st3: dict = {}
+    run(["x/new"], Missing(), st3, resume, now=t0, log=lambda *_: None, create=create, creatable={"x/new"})
+    assert made == ["x/new"]
+    run(["x/new"], Missing(), st3, resume, now=t0 + 3600, log=lambda *_: None, create=create, creatable={"x/new"})
+    assert made == ["x/new"]                                           # not again inside 6 h
+    run(["x/other"], Missing(), {}, resume, now=t0, log=lambda *_: None, create=create, creatable={"x/new"})
+    assert made == ["x/new"]                                           # an unreadable notebook that is not ours to create is skipped as before
     # running: nothing
     api.names["a/b"] = "RUNNING"
     run(["a/b"], api, st, resume, now=t0 + 50 * 60, log=lambda *_: None, grace_s=15 * 60)
