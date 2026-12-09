@@ -110,3 +110,15 @@ def test_parse_key_and_paired_edges():
     assert parse_key("3:attn") == (3, "attn") and parse_key("t:tldm") == ("t", "tldm")
     assert paired([1.0], [1.0])["se"] == 1.0                               # too few windows: no claim
     assert paired([0.9, 0.8, 0.85], [1.0, 1.0, 1.0])["mean_diff"] < 0
+
+
+def test_taking_apart_levels_has_every_size_without_repeats():
+    from qalam.decompose import taking_apart_levels
+    keys = [(0, "attn"), (0, "mlp"), (1, "attn"), (1, "mlp")]
+    lv = taking_apart_levels(keys)
+    assert lv["0:attn"] == [(0, "attn")]                 # one component
+    assert lv["0:*"] == [(0, "attn"), (0, "mlp")]        # a whole block
+    assert lv["*:mlp"] == [(0, "mlp"), (1, "mlp")]       # one family across every block
+    assert lv["*:*"] == keys                             # the whole copy
+    one = taking_apart_levels([(0, "attn")])             # a piece that would repeat another is left out
+    assert list(one) == ["0:attn"]

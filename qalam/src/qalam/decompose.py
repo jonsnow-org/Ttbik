@@ -159,6 +159,29 @@ class Round:
     started: float = field(default_factory=time.time)
 
 
+def taking_apart_levels(keys: list) -> dict[str, list]:
+    """The pieces the copy is taken apart into, at every size: each (block, family) component, each whole block (all its families), each family across every block, and the whole copy.
+    One piece alone may be too small to show against the noise (69 single tests: none cleared the family-wise band while the trained copy had clearly improved); the bigger pieces
+    carry the sum of the small gains with far fewer tests. Pieces that would repeat another piece's parts are left out."""
+    out: dict[str, list] = {}
+    seen: set = set()
+
+    def add(label: str, members: list) -> None:
+        sig = tuple(sorted(map(str, members)))
+        if members and sig not in seen:
+            seen.add(sig)
+            out[label] = list(members)
+
+    for k in keys:
+        add(f"{k[0]}:{k[1]}", [k])
+    for layer in sorted({k[0] for k in keys}, key=str):
+        add(f"{layer}:*", [k for k in keys if k[0] == layer])
+    for fam in sorted({k[1] for k in keys}, key=str):
+        add(f"*:{fam}", [k for k in keys if k[1] == fam])
+    add("*:*", list(keys))
+    return out
+
+
 def decompose_round(live: torch.nn.Module, candidate_state: dict[str, torch.Tensor], slices: dict[str, dict], guard_names: list[str], policy: Policy | None = None,
                     candidate: str = "own copy", log: Callable[[str], None] = lambda s: None) -> tuple[Round, Blender]:
     """`slices` maps a slice name ("scan", "confirm", "final", and every name in `guard_names`) to packed rows. Returns the Round and the Blender (left holding NOTHING blended: apply
@@ -183,29 +206,33 @@ def decompose_round(live: torch.nn.Module, candidate_state: dict[str, torch.Tens
 
     r = Round(candidate)
     keys = [k for k, names in bl.comps.items() if any(n in candidate_state for n in names)]
-    tests = [(k, a) for k in keys for a in p.alphas]
-    best: dict[Key, dict] = {}
-    for k, a in tests:
-        res = evaluate({k: a}, "scan")
-        t = {"layer": k[0], "family": k[1], "alpha": a, **res, "verdict": verdict(res, len(tests), p)}
+    groups = taking_apart_levels(keys)
+    tests = [(label, members, a) for label, members in groups.items() for a in p.alphas]
+    best: dict[str, dict] = {}
+    for label, members, a in tests:
+        res = evaluate({m: a for m in members}, "scan")
+        t = {"layer": label.split(":")[0], "family": label.split(":")[1], "alpha": a, "parts": len(members), **res, "verdict": verdict(res, len(tests), p)}
         r.scan.append(t)
-        if t["verdict"] == "BETTER" and (k not in best or t["mean_diff"] < best[k]["mean_diff"]):
-            best[k] = t
-    log(f"scan: {len(tests)} tests, {len(best)} components BETTER")
+        if t["verdict"] == "BETTER" and (label not in best or t["mean_diff"] < best[label]["mean_diff"]):
+            best[label] = t
+    log(f"scan: {len(tests)} tests ({len(groups)} pieces at {len(p.alphas)} strengths), {len(best)} pieces BETTER")
     ranked = sorted(best.items(), key=lambda kv: kv[1]["mean_diff"])[: p.max_components]
-    r.selected = {f"{k[0]}:{k[1]}": v["alpha"] for k, v in ranked}
+    r.selected = {label: v["alpha"] for label, v in ranked}
     if not ranked:
-        r.decision, r.reason = "no-change", "no (block, family, alpha) was BETTER on the scan slice"
+        r.decision, r.reason = "no-change", "no (piece, strength) was BETTER on the scan slice"
         return r, bl
-    confirmed: dict[Key, float] = {}
-    for k, v in ranked:                                    # winner's-curse guard: each survivor again, alone, on windows the selection never saw
-        if verdict(evaluate({k: v["alpha"]}, "confirm"), len(ranked), p) == "BETTER":
-            confirmed[k] = v["alpha"]
-    r.confirmed = {f"{k[0]}:{k[1]}": a for k, a in confirmed.items()}
-    if not confirmed:
+    confirmed_labels: dict[str, float] = {}
+    for label, v in ranked:                                # winner's-curse guard: each survivor again, alone, on windows the selection never saw
+        if verdict(evaluate({m: v["alpha"] for m in groups[label]}, "confirm"), len(ranked), p) == "BETTER":
+            confirmed_labels[label] = v["alpha"]
+    r.confirmed = dict(confirmed_labels)
+    if not confirmed_labels:
         r.decision, r.reason = "no-change", "nothing replicated on the confirmation slice (the scan wins were selection noise)"
         return r, bl
-    spec = dict(confirmed)
+    spec: dict[Key, float] = {}
+    for label, a in confirmed_labels.items():              # the most significant piece first; a part already named keeps the strength of the piece that named it
+        for m in groups[label]:
+            spec.setdefault(m, a)
     for attempt in range(p.max_repairs + 1):
         fin = evaluate(spec, "final")
         r.final = {"spec": {f"{k[0]}:{k[1]}": a for k, a in spec.items()}, **fin, "verdict": verdict(fin, 1, p)}

@@ -70,6 +70,7 @@ jobs:
           QALAM_BUDGET_MIN: ${{ inputs.budget_min || '200' }}
           QALAM_ARTICLES: ${{ inputs.articles || '1500' }}
           QALAM_PER_TOOL: ${{ inputs.per_tool || '24' }}
+          QALAM_SLICE_ROWS: '48'   # each measuring slice: more windows = a smaller band, so small real gains can show
           HF_TOKEN: ""
           HUGGING_FACE_HUB_TOKEN: ""
         run: |
