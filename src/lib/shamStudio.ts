@@ -129,6 +129,22 @@ export const shamTldmOn = (): boolean => {
   if (shamTldmCtx.getStore() === true) return true;
   return (shamModeCtx.getStore() as { tldm?: boolean } | undefined)?.tldm === true;
 };
+let tldmReadyCache: { at: number; ready: boolean } | null = null;
+/** Does the served Sham Pro body carry its T-LDM head? Read from the Studio's own `status` (cached 60 s). A body built from a pristine donor has no head until it is retrained: every request
+ *  then goes through the body's own chat / tool path instead of failing with «تعذّر مسار T-LDM». An unreadable status keeps the old behaviour (head on). */
+export async function shamStudioTldmReady(): Promise<boolean> {
+  if (process.env.NODE_ENV === "test") return true;
+  if (tldmReadyCache && Date.now() - tldmReadyCache.at < 60_000) return tldmReadyCache.ready;
+  let ready = true;
+  try {
+    const body = await shamVariant.run("v2", () => shamCall("status", {}, 8000));
+    const st = body ? (JSON.parse(String(body)) as { tldm?: unknown }) : null;
+    if (st && typeof st === "object" && "tldm" in st) ready = st.tldm === true;
+  } catch { /* unknown: keep the head on */ }
+  tldmReadyCache = { at: Date.now(), ready };
+  return ready;
+}
+
 export function shamTldmSessionId(chatId?: number | string | null): string {
   const fromCtx = shamTldmSession.getStore();
   if (fromCtx && fromCtx.trim()) return fromCtx.trim();

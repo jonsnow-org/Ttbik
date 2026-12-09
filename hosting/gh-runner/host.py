@@ -71,6 +71,53 @@ def release_overrides(assets: Path, key: bytes) -> None:
             pass
 
 
+HEAD_FILES = ("sham2_heads.pt", "sham2_minilm_head.pt", "motion_rows.pt", "motion_rows_progress.json")
+IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه فريق مالك مشروع شام. تجيب بلغة المستخدم، وبإيجاز ووضوح. "
+            "إن سُئلت من أنت فقل إنك شام برو. لا تذكر أنك نموذج من شركة أخرى.")
+
+
+def stage_new_body(assets: Path, env: dict, dataset: str) -> bool:
+    """Owner 2026-12-09: the served body lost quality in training, the pristine donor answers what it fails (scripts/transplant/body_compare.py), so the body is replaced by a pristine, stronger
+    donor built in Sham's class (scripts/transplant/build_body.py -> the Kaggle dataset `dataset`). Its hidden width differs from the old body's, so the old T-LDM head / identity adapter / motion
+    rows do not fit it: they are removed here and the identity comes from a system message (SHAM_PRO_IDENTITY_PROMPT). Returns False (the old body is staged as before) when the files cannot be fetched."""
+    need = ("final_merged.pt", "sham_small_tokenizer.json")
+    marker = assets / "BODY"
+    if not (marker.exists() and marker.read_text().strip() == dataset and all((assets / n).exists() for n in need)):
+        tmp = WORK / "kg_body"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        sh("pip install -q kaggle six", env=env)
+        env.update(KAGGLE_USERNAME="jonsnowjonsnow")
+        publish("", "booting", force=True, tail=f"downloading the new Sham Pro body {dataset} from Kaggle")
+        r = sh(f"timeout 2700 kaggle datasets download -d jonsnowjonsnow/{dataset} -p {tmp} --unzip -q", check=False, env=env)
+        got = {f.name: f for f in tmp.rglob("*") if f.is_file()}
+        if r.returncode or not all(n in got for n in need):
+            log(f"new body {dataset} not fetched (rc {r.returncode}); the old body is staged")
+            shutil.rmtree(tmp, ignore_errors=True)
+            return False
+        for n in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt", "motion_tokenizer.pt"):
+            if n in got:
+                (assets / n).unlink(missing_ok=True)
+                shutil.move(str(got[n]), str(assets / n))
+        marker.write_text(dataset)
+        shutil.rmtree(tmp, ignore_errors=True)
+        log(f"staged the new body {dataset}")
+    for n in HEAD_FILES:
+        (assets / n).unlink(missing_ok=True)
+    env["SHAM_PRO_IDENTITY_PROMPT"] = IDENTITY
+    return True
+
+
+def drop_new_body(assets: Path) -> None:
+    """The new body is switched off (HOST_PRO_BODY empty): its files must not be taken for the old body's by the reuse rule."""
+    marker = assets / "BODY"
+    if marker.exists():
+        marker.unlink()
+        for n in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt", "motion_tokenizer.pt"):
+            (assets / n).unlink(missing_ok=True)
+        log("the new body is switched off: its files are removed so the old body is fetched")
+
+
 def stage_sham_pro(assets: Path, env: dict) -> None:
     """Body + tokenizers from Kaggle (works from runners); T-LDM head from the private cn ModelScope repo (repo API still answers, optional)."""
     need = ("final_merged.pt", "sham_small_tokenizer.json")
@@ -99,6 +146,12 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
         if missing:
             raise RuntimeError("Sham Pro mirror is missing: " + ", ".join(missing))
         return
+    new_body = os.environ.get("HOST_PRO_BODY", "").strip()
+    if new_body:
+        if stage_new_body(assets, env, new_body):
+            return
+    else:
+        drop_new_body(assets)
     sh("pip install -q kaggle six", env=env)
     env.update(KAGGLE_USERNAME="jonsnowjonsnow")
     wanted = {"sham-v2-checkpoint": ("final_merged.pt", "sham_small_tokenizer.json"), "sham-image-tokenizer-v2-checkpoint": ("image_tokenizer.pt",),

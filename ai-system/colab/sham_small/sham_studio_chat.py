@@ -168,8 +168,32 @@ def _uses_qwen3_chat(model) -> bool:
     return getattr(getattr(model, "cfg", None), "chat_format", "") == "qwen3"
 
 
+def identity_system_message() -> dict | None:
+    """The identity of a body that carries no identity adapter (a body built straight from a pristine donor says the donor's name: «أنا تونغ يي»). The host sets SHAM_PRO_IDENTITY_PROMPT for such a
+    body; the adapter-carrying body leaves it empty (the adapter attaches itself when a turn asks who the model is)."""
+    text = os.environ.get("SHAM_PRO_IDENTITY_PROMPT", "").strip()
+    return {"role": "system", "content": text} if text else None
+
+
+def _with_identity(messages: list[dict]) -> list[dict]:
+    ident = identity_system_message()
+    if not ident or any(m.get("role") == "system" for m in messages):
+        return messages
+    return [ident, *messages]
+
+
 def _qwen3_messages_prompt_ids(tokenizer, messages: list[dict], max_context_tokens: int) -> list[int]:
-    """Serialize actual user/assistant turns and trim oldest complete turns first."""
+    """Serialize actual user/assistant turns and trim oldest complete turns first. A leading system message is always kept (never trimmed) and its tokens come off the budget."""
+    system_ids: list[int] = []
+    rest = []
+    for message in messages:
+        if message.get("role") == "system":
+            system_ids += tokenizer.encode("<|im_start|>system\n") + tokenizer.encode(str(message.get("content") or "")) + tokenizer.encode("<|im_end|>\n")
+        else:
+            rest.append(message)
+    if system_ids:
+        max_context_tokens = max(1, int(max_context_tokens) - len(system_ids))
+        messages = rest
     segments = []
     for message in messages:
         role = message.get("role")
@@ -198,7 +222,7 @@ def _qwen3_messages_prompt_ids(tokenizer, messages: list[dict], max_context_toke
         break
     if not selected:
         raise ValueError("Qwen3 context window is too small for the current user message")
-    ids = []
+    ids = list(system_ids)
     for head, body, tail in reversed(selected):
         ids.extend(head)
         ids.extend(body)
@@ -246,6 +270,7 @@ def qwen3_chat_messages(model, tokenizer, messages: list[dict], max_new_tokens: 
     # thinking uses generate_tokens (no wrap): reserve the thought + answer in the window
     if think:
         prompt_budget = qwen3_prompt_budget(context, n, think, rolling=False)
+    messages = _with_identity(messages)
     prompt_ids = _qwen3_messages_prompt_ids(tokenizer, messages, prompt_budget)
     if not think:
         prompt_ids.extend(tokenizer.encode("<think>\n\n</think>\n\n"))
