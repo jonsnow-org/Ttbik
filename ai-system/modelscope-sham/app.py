@@ -288,6 +288,21 @@ def _load(model_dir: Path) -> None:
             STATE["int8_body"] = n_q
         except Exception as exc:
             _say(f"INT8 body not applied ({type(exc).__name__}: {str(exc)[:120]}); fp32 body kept")
+    if _V2:
+        # What this machine really does with the body, written to the host log (nobody can see it otherwise): 64-token prefill and 4 single-token steps, the CPUs and the load around them.
+        try:
+            import time as _t
+            _m = serve._state["model"]
+            _ids = torch.randint(0, 1000, (1, 64))
+            with _LOCK, torch.no_grad():
+                _t0 = _t.time(); _m(_ids); _pre = _t.time() - _t0
+                _t0 = _t.time()
+                for _ in range(4):
+                    _m(_ids[:, :1])
+                _dec = (_t.time() - _t0) / 4
+            _say(f"self-test: 64-token prefill {_pre:.1f}s, one token without cache {_dec:.2f}s | cpus {os.cpu_count()} threads {torch.get_num_threads()} load {os.getloadavg()[0]:.1f}")
+        except Exception as exc:
+            _say(f"self-test failed: {type(exc).__name__}: {str(exc)[:120]}")
     # video: whether a motion tokenizer is loaded and whether Sham's own motion rows are trained for it (sham_motion_rows.py)
     STATE["video"] = {"motion_tokenizer": serve._state.get("motion_tokenizer") is not None,
                       **{k: v for k, v in (serve._state.get("motion_rows_status") or {}).items() if k in ("motion_rows", "motion_rows_metrics")}}
