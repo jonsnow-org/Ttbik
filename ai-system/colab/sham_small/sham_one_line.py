@@ -296,7 +296,8 @@ def mix_groups(groups: dict[str, tuple[list, float]], total: int, seed: int = 0,
             pool += chunk
         pools.append((name, pool[:need]))
     from sham_chat import interleave
-    mixed = interleave([p for _, p in pools], [float(len(p)) for _, p in pools], seed=seed)
+    biggest = max(len(p) for _, p in pools)
+    mixed = interleave([p for _, p in pools], [len(p) / biggest for _, p in pools], seed=seed)     # weights are items per round (<= 1): every group is spread over the whole session
     log("mixture of %d batches: %s" % (len(mixed), ", ".join(f"{n} {len(p):,}" for n, p in pools)))
     return mixed
 
