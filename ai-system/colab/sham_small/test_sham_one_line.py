@@ -48,6 +48,11 @@ class OneLine(unittest.TestCase):
             self.assertNotIn(f"jonsnowjonsnow/{retired}", mod.EXTRA_KERNELS)
         self.assertEqual(mod.SHAM_ONE, "jonsnowjonsnow/sham-one")
 
+    def test_restarter_main_runs_with_both_env_empty(self):
+        src = (ROOT / "ai-system/supervision/sham_restarter.py").read_text(encoding="utf-8")
+        guard = src.split('if __name__ == "__main__":')[1]
+        self.assertIn("EXTRA_KERNELS", guard.split("sys.exit(main())")[0])      # empty secret + empty tracks must still watch the named notebooks, not fall into the self-test
+
     def test_contract_has_a_single_writer(self):
         c = json.loads((ROOT / "ai-system/supervision/CONTRACT.json").read_text(encoding="utf-8"))
         self.assertEqual(c["datasets"]["sham-one-checkpoint"]["writer"], "sham_one")
