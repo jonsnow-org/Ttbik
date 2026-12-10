@@ -60,6 +60,17 @@ def say(msg: str) -> None:
     print(f"[{time.time() - _T0:7.0f}s] {msg}", flush=True)
 
 
+def data_offset() -> int:
+    """Where in each Wikipedia the round reads. The round text says «fresh data», but every round read articles 0..ARTICLES (the same ones as the pre-training slices), so each round
+    re-trained the same copy on the same 2.4M tokens and the measuring slices could not move (six rounds on 2026-12-09/10: five ended `no-change`). Each round now moves on by
+    ARTICLES, counted from the rounds already in the ledger (the ledger travels with the state); QALAM_OFFSET fixes it by hand."""
+    if os.environ.get("QALAM_OFFSET"):
+        return max(0, int(os.environ["QALAM_OFFSET"]))
+    led = STATE / "selfimprove_ledger.jsonl"
+    rounds = sum(1 for ln in led.read_text(encoding="utf-8").splitlines() if ln.strip()) if led.exists() else 0
+    return ARTICLES * (1 + rounds % 400)
+
+
 def config():
     return tiny_config() if SIZE == "tiny" else small_config()
 
@@ -77,8 +88,10 @@ def _domain_records(tok, cfg) -> dict[str, list[Record]]:
     from _common import code_records, fetch_wikipedia  # noqa: PLC0415
     import _common  # noqa: PLC0415
     _common.ART = STATE
+    off = data_offset()
+    say(f"Wikipedia articles #{off:,} onward ({ARTICLES} per language)")
     for lang in ("ar", "en"):
-        recs = fetch_wikipedia(lang, ARTICLES, cache=STATE / "raw")
+        recs = fetch_wikipedia(lang, ARTICLES, offset=off, cache=STATE / "raw")
         out[lang] = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in recs]
     out["code"] = code_records([ROOT.parent / "src", ROOT / "src"])
     return out
