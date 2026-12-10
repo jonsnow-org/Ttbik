@@ -4,7 +4,6 @@ Owner 2026-12-09: «replace the donor weights with better, more experienced weig
 live: arithmetic, short facts, an Arabic greeting that must read as a sentence, and choosing the right tool from a list (native tool-calling template of each model). Output lines start with
 `BODY |` so the workflow log is a table. Usage: python body_compare.py <hf model id>"""
 import json
-import re
 import sys
 import time
 
@@ -12,30 +11,18 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 MODEL = sys.argv[1]
-ARITH = [("كم يساوي 17 × 23؟ أجب بالرقم فقط.", "391"), ("What is 48 + 76? Answer with the number only.", "124"), ("ما ناتج 144 ÷ 12؟ أجب بالرقم فقط.", "12"),
-         ("كم يساوي 25 × 4؟ أجب بالرقم فقط.", "100"), ("What is 15% of 200? Answer with the number only.", "30"), ("احسب 9 × 9 + 1. أجب بالرقم فقط.", "82")]
-FACTS = [("ما عاصمة سوريا؟ أجب بكلمة واحدة.", ["دمشق", "Damascus"]), ("What is the capital of France? One word.", ["Paris", "باريس"]),
-         ("ما أكبر كوكب في المجموعة الشمسية؟ أجب بكلمة.", ["المشتري", "Jupiter"]), ("من كتب رواية البؤساء؟", ["هوغو", "هيجو", "Hugo"])]
-TOOLS = [
-    {"type": "function", "function": {"name": "web_search", "description": "Search the web for current information.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
-    {"type": "function", "function": {"name": "read_file", "description": "Read a file from the user's computer.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}},
-    {"type": "function", "function": {"name": "make_media", "description": "Make a picture, a sound or a short video.", "parameters": {"type": "object", "properties": {"kind": {"type": "string"}, "prompt": {"type": "string"}}, "required": ["kind", "prompt"]}}},
-    {"type": "function", "function": {"name": "memory_save", "description": "Remember a lasting fact about the user.", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
-    {"type": "function", "function": {"name": "view_image", "description": "Look at a picture from a URL.", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
-    {"type": "function", "function": {"name": "github_create_branch", "description": "Create a branch in a GitHub repository.", "parameters": {"type": "object", "properties": {"repo": {"type": "string"}, "branch": {"type": "string"}}, "required": ["repo", "branch"]}}},
-]
-TOOL_TASKS = [("ابحث في الإنترنت عن آخر أخبار الذكاء الاصطناعي.", "web_search"), ("اقرأ الملف notes.txt من جهازي.", "read_file"), ("ارسم لي صورة قطة في الحديقة.", "make_media"),
-              ("تذكّر أنني أحب الشاي بدون سكر.", "memory_save"), ("انظر إلى الصورة https://example.com/a.png وقل ماذا فيها.", "view_image"), ("أنشئ فرعًا باسم fix-login في المستودع octocat/hello.", "github_create_branch")]
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent))
+from body_tasks import ARITH, FACTS, TOOLS, TOOL_TASKS, digits  # noqa: E402
 
 t0 = time.time()
 tok = AutoTokenizer.from_pretrained(MODEL)
 try:
-    model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.bfloat16)
+    model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.float32 if __import__('os').environ.get('BODY_FP32') == '1' else torch.bfloat16)
 except Exception as e:                                           # a vision-language model keeps its text decoder behind another class
     from transformers import AutoModelForImageTextToText
     model = AutoModelForImageTextToText.from_pretrained(MODEL, dtype=torch.bfloat16)
 model.eval()
-torch.set_num_threads(4)
+torch.set_num_threads(int(__import__('os').environ.get('BODY_THREADS', '4')))
 print(f"BODY | {MODEL} | loaded in {time.time() - t0:.0f}s | params {sum(p.numel() for p in model.parameters()) / 1e9:.2f}B", flush=True)
 
 
@@ -51,9 +38,6 @@ def ask(text, tools=None, max_new=48):
         out = model.generate(**ids, max_new_tokens=max_new, do_sample=False)
     return tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=False).strip()
 
-
-def digits(s):
-    return re.sub(r"[^0-9٠-٩]", "", s.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")))
 
 
 ok = 0
@@ -80,3 +64,17 @@ tools = ok
 g = ask("مرحبا", None, 40)
 print(f"BODY | {MODEL} | greeting | {g[:120]!r}", flush=True)
 print(f"BODY | {MODEL} | SCORE arithmetic {arith}/{len(ARITH)} facts {facts}/{len(FACTS)} tools {tools}/{len(TOOL_TASKS)} | total {time.time() - t0:.0f}s", flush=True)
+# Speed the way the host feels it (BODY_SPEED=1): a 512-token prompt read once, then 32 tokens written, in this dtype and thread count.
+if __import__("os").environ.get("BODY_SPEED") == "1":
+    ids = torch.randint(1000, 20000, (1, 512))
+    with torch.no_grad():
+        t1 = time.time()
+        out = model(ids, use_cache=True)
+        pp = time.time() - t1
+        past, nxt = out.past_key_values, ids[:, -1:]
+        t1 = time.time()
+        for _ in range(32):
+            out = model(nxt, past_key_values=past, use_cache=True)
+            past = out.past_key_values
+        tg = time.time() - t1
+    print(f"BODY | {MODEL} | SPEED torch {next(model.parameters()).dtype} threads {torch.get_num_threads()} | prompt 512 tok {512 / pp:.1f} tok/s | write {32 / tg:.2f} tok/s", flush=True)
