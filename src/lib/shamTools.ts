@@ -41,7 +41,7 @@ const EXAMPLES: [string, string][] = [
   ["computer_write", "كتابة ملف في الحاسوب الدائم ← computer_write ثم computer_run لتشغيله"],
   ["desktop", "تشغيل سطح المكتب الرسومي والنقر والكتابة عليه ← desktop(action, x, y)"],
   ["make_media", "صورة أو صوت أو فيديو ← make_media(kind, prompt)"],
-  ["delegate", "عدة تحقيقات مستقلة (قراءة/بحث/CI) تتم معاً ← delegate(tasks)"],
+  ["delegate", "عدة تحقيقات مستقلة (قراءة/بحث/CI/تشغيل اختبارات) تتم معاً ← delegate(tasks=[{helper, arg}])، مثل ci_doctor أو runner"],
   ["github_ci", "لماذا فشل الاختبار ← github_ci(repo)"],
 ];
 
