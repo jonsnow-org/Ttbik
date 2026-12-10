@@ -11,3 +11,14 @@ registerAppTaskStarter(["sham", "sham_v2", "sham_loop"], async ({ bot, botRow, c
   const st = await (await import("@/lib/coderSections")).loadStateStrict(chatId, db);
   return shamStartAppTask({ chatId, text, botId: botRow.id, modelId: String(st.model), tz, db, run: (variant, mode, runId) => runShamMiniAppTask(bot, chatId, text, botRow.id, runId, variant, mode) });
 });
+
+// Qalam (owner t144u): the Mini App's send for Qalam is the same call as for every model; the starter only opens the run row and lets Qalam's own code answer it.
+registerAppTaskStarter(["qalam"], async ({ botRow, chatId, text, db }) => {
+  const Q = await import("@/lib/qalamRun");
+  const { later } = await import("@/lib/coderRuntime");
+  const { runId, threadId } = await Q.qalamBeginRun(chatId, text, botRow.id, db);
+  later(async () => {
+    const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db });
+  });
+  return { runId, queued: false };
+});

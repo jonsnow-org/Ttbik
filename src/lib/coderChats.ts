@@ -7,13 +7,13 @@ import * as N from "@/lib/coderThreads";
 import * as S from "@/lib/shamThreads";
 import { withEngineModel } from "@/lib/openCoderStudio";
 
-export type ChatModelId = "coder" | "nova2" | "sham" | "sham_v2";
-export const isChatModel = (x: unknown): x is ChatModelId => x === "coder" || x === "nova2" || x === "sham" || x === "sham_v2";
+export type ChatModelId = "coder" | "nova2" | "sham" | "sham_v2" | "qalam";
+export const isChatModel = (x: unknown): x is ChatModelId => x === "coder" || x === "nova2" || x === "sham" || x === "sham_v2" || x === "qalam";
 /** Nova 2 keeps its threads under their own private chat id (same rule as coderSections.modelSessionChatId); Nova keeps the historical id. */
 type PrivateChatModel = "nova2";
 const isPrivate = (m: ChatModelId): m is PrivateChatModel => m === "nova2";
 export const modelChatId = (chatId: number, model: ChatModelId): number | string => isPrivate(model) ? `${chatId}#model:${model}` : chatId;
-export const variantOf = (m: ChatModelId): S.ShamVariantId => (m === "sham_v2" ? "v2" : "v1");
+export const variantOf = (m: ChatModelId): S.ShamVariantId => (m === "sham_v2" ? "v2" : m === "qalam" ? "qalam" : "v1");
 export type ChatItem = { id: string; title: string; pinned: boolean; archived: boolean; turns: number; updated_at: string; preview: string; current: boolean };
 type Sdb = Parameters<typeof S.listThreads>[3];
 

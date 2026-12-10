@@ -793,7 +793,6 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
         if (verdict === "blocked") throw new AppError(403, "model not available");
         if (verdict === "moved") await saveState(chatId, stNow, db);
       }
-      if (stNow.model === "qalam") throw new AppError(400, "Qalam answers in its own screen (op qalam_chat), not as an agent task");
       if (user.tier === "owner" && stNow.freei && freeIOn()) {        // "free i": the AI Agent path, not a model of this app; the answer arrives in the bot chat
         const { sendToFreeI } = await import("@/lib/aiAgentBridge");
         const r = await sendToFreeI(text, chatId);

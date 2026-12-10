@@ -711,10 +711,17 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
     await send(bot, chatId, "📱 الإعدادات والذاكرة والجدولة والمهارات والصلاحيات والربط وسجل المهام كلها في تطبيق Nova AI.", { reply_markup: appButton(ROUTED[cmd]) });
     return true;
   }
-  if (st.model === "qalam" && tierFor(chatId) === "owner" && text && !cmd.startsWith("/")) {          // Qalam (owner-picked, for testing): its own server answers, word for word
-    const { qalamChat } = await import("@/lib/qalamHost");
-    const r = await qalamChat(text.slice(0, 4000));
-    await send(bot, chatId, r.ok ? (r.reply.trim() || "(قلم لم يُخرج كلمات)") + `\n\n— قلم · الخطوة ${r.step ?? "?"} · ${(r.totalMs / 1000).toFixed(1)} ث` : `⚠️ قلم: ${r.error}`);
+  if (st.model === "qalam" && text && !cmd.startsWith("/")) {          // Qalam (owner-picked, owner-only): its own server answers; the turn is kept in Qalam's own chat list and its run row lets the Mini App chat stream it
+    const { listModels, modelUsableBy } = await import("@/lib/coderModels");
+    const qm = (await listModels(db)).find((x) => x.id === "qalam");
+    if (!qm || !modelUsableBy(qm, tierFor(chatId) === "owner")) { await send(bot, chatId, "🔒 قلم غير متاح لهذا الحساب."); return true; }
+    const Q = await import("@/lib/qalamRun");
+    const { later } = await import("@/lib/coderRuntime");
+    const { runId, threadId } = await Q.qalamBeginRun(chatId, text, botRow.id, db);
+    later(async () => {
+      const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db });
+      await send(bot, chatId, r.text);
+    });
     return true;
   }
   if (st.mode === "sham") {
@@ -962,7 +969,7 @@ async function startAppTaskInner(bot: TelegramBot, botRow: BotRow, chatId: numbe
 
   // The Mini App terminal is shared by all models, but a model that has its own runner (Sham, Sham Pro) must never enter Nova's startChain/coderChat runner:
   // it registers its starter (src/lib/modelStarters.ts) and this function only routes (docs/MODEL_CODE_BOUNDARY.md).
-  if (st.model === "sham" || st.model === "sham_v2" || st.model === "sham_loop") {
+  if (st.model === "sham" || st.model === "sham_v2" || st.model === "sham_loop" || st.model === "qalam") {
     await import("@/lib/modelStarters");
     const starter = appTaskStarters.get(String(st.model));
     if (!starter) throw new Error("model not available");

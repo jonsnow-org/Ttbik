@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { chatKey, ensureTables, loadMemory, modelMemoryKey, saveTurn, scopeKey, type Db, type MemoryContext } from "@/lib/shamMemory";
 import { shamModeCtx, shamVariant } from "@/lib/shamStudio";
 
-export type ShamVariantId = "v1" | "v2";
+export type ShamVariantId = "v1" | "v2" | "qalam";   // "qalam": Qalam keeps its own chat list in the same tables (a distinct variant string; no Sham code reads it)
 export type ShamThread = { id: string; title: string; pinned: boolean; archived: boolean; turns: number; created_at: string; updated_at: string; preview: string };
 export type ShamTurnView = { q: string; a: string; at: string };
 
@@ -146,7 +146,7 @@ export async function threadMessages(chatId: number | string, variant: ShamVaria
 }
 
 /** After a turn is stored: the chat gets its title (the first thing said), preview and counter. */
-async function touch(chatId: number | string, variant: ShamVariantId, id: string, question: string, answer: string, db: Db): Promise<void> {
+export async function touchThread(chatId: number | string, variant: ShamVariantId, id: string, question: string, answer: string, db: Db): Promise<void> {
   await db.exec(
     `UPDATE sham_threads SET turns = turns + 1, updated_at = now(), preview = $2, title = CASE WHEN title = '' THEN $3 ELSE title END WHERE id = $1`,
     id, clip(answer, 120), clip(question, 60));
@@ -219,5 +219,5 @@ export async function saveChatTurn(chatId: number | string, question: string, an
     return;
   }
   await saveTurn(chatId, question, answer, db, scopeKey(chatId, variant, id), mem, modelMemoryKey(chatId, variant));
-  if (mem?.save !== false && question.trim() && answer.trim()) await touch(chatId, variant, id, question, answer, db).catch(() => null);
+  if (mem?.save !== false && question.trim() && answer.trim()) await touchThread(chatId, variant, id, question, answer, db).catch(() => null);
 }

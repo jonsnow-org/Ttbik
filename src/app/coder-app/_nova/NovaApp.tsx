@@ -8,7 +8,6 @@
 // The earlier ?ui=native and ?ui=classic screens were removed 2026-11-09: this is the Mini App's only interface.
 import { defaultModelId } from "@/lib/defaultModel";
 import ComputerHandoffBar, { type HandoffOffer } from "./ComputerHandoffBar";
-import QalamScreen from "./QalamScreen";
 import LinkedAccount from "./LinkedAccount";
 import { SKILL_CATS, SKILL_PRESETS, filterPresets, presetEnabled, presetSchedule, type SkillCat, type SkillPreset } from "@/lib/skillPresets";
 import { syncDeviceMesh } from "./deviceMesh";
@@ -52,8 +51,7 @@ const TABS: Tab[] = ["home", "chats", "computer", "auto", "settings"];
  * like it moved (the owner lost "Scheduled tasks" after a model switch), so only a capability the user does not have at all
  * (the computer) is filtered; "Scheduled tasks" opens on every model and explains itself there.
  */
-export function navTabs(features: Me["features"], model?: string): Tab[] {
-  if (model === "qalam") return ["home", "settings"];       // Qalam is a base model with one test screen: no chat list, computer or schedules of its own (yet)
+export function navTabs(features: Me["features"]): Tab[] {
   return TABS.filter((id) => id !== "computer" || Boolean(features?.computer));
 }
 const NAV_KEY: Partial<Record<Tab, keyof NStr>> = { home: "navHome", chats: "navChats", auto: "navSchedules", settings: "navSettings" };
@@ -283,11 +281,10 @@ export function Home({ c, firstName, models, modelsError, modelsLoading, reloadM
   const [pop, setPop] = useState<Anchor>(null);
   const pill = useRef<HTMLButtonElement>(null);
   const liveLoading = useRef(false);
-  const isQalam = c.bind.family === "qalam";      // Qalam has its own test screen below the hero; none of Home's agent lists apply to it
-  const loadConns = useCallback(() => isQalam ? Promise.resolve() : api<{ connectors: ConnView[] }>("connectors").then((d) => setConns(d.connectors)).catch(() => setConns((x) => x || [])), [isQalam]);
+  const loadConns = useCallback(() => api<{ connectors: ConnView[] }>("connectors").then((d) => setConns(d.connectors)).catch(() => setConns((x) => x || [])), []);
   const loadLive = useCallback(async () => {
     // The home screen refreshes on a timer and on app focus; never stack slow requests.
-    if (isQalam || liveLoading.current || document.visibilityState !== "visible") return;
+    if (liveLoading.current || document.visibilityState !== "visible") return;
     liveLoading.current = true;
     try {
       try {
@@ -301,7 +298,7 @@ export function Home({ c, firstName, models, modelsError, modelsLoading, reloadM
     } finally {
       liveLoading.current = false;
     }
-  }, [c.bind.model, isQalam]);
+  }, [c.bind.model]);
   useEffect(() => {
     void loadConns();
     void loadLive();
@@ -347,7 +344,6 @@ export function Home({ c, firstName, models, modelsError, modelsLoading, reloadM
         <h1 className="n-hi" lang={lang} dir="auto">{firstName ? fill(n.hi, { name: firstName }) : n.welcome}</h1>
       </div>
       <div className="n-wrap">
-        {isQalam ? <QalamScreen ar={lang === "ar"} /> : <>
         <PlanCard c={c} b={b} />
         {live && (live.pending.length > 0 || live.live.length > 0) && (
           <>
@@ -391,7 +387,6 @@ export function Home({ c, firstName, models, modelsError, modelsLoading, reloadM
           <div>{connError}</div>
           <button type="button" className="mt-2 font-semibold underline" onClick={() => { setConnError(""); open({ k: "connect" }); }}>{lang === "ar" ? "فتح إعدادات الموصلات" : "Open connector settings"}</button>
         </div>}
-        </>}
       </div>
       <ModelPopover at={pop} d={models} lang={lang} n={n} modelsError={modelsError} modelsLoading={modelsLoading} onRetry={() => { void reloadModels(); }} onPicked={async () => {
         const ok = await reloadModels();
@@ -1210,12 +1205,12 @@ export default function NovaApp() {
                 : <div className="n-tg"><List><PolicySection t={t} me={ctx.me} lang={lang} /></List></div>}
             </>
           )
-          : tab === "home" || (bound === "qalam" && tab !== "settings") ? <Home key={bound} c={ctx} firstName={getLaunch().firstName} models={models} modelsError={modelsError} modelsLoading={modelsLoading} reloadModels={reloadModels} />
-          : tab === "chats" && bound !== "qalam" ? <Chats key={bound} c={ctx} modelLabel={modelName(models, lang)} />
-          : tab === "computer" && bound !== "qalam" ? (ctx.me.features?.computer
+          : tab === "home" ? <Home key={bound} c={ctx} firstName={getLaunch().firstName} models={models} modelsError={modelsError} modelsLoading={modelsLoading} reloadModels={reloadModels} />
+          : tab === "chats" ? <Chats key={bound} c={ctx} modelLabel={modelName(models, lang)} />
+          : tab === "computer" ? (ctx.me.features?.computer
             ? <FreeComputer key={ctx.bind.computer.model} lang={lang} model={ctx.bind.computer.model} home={ctx.bind.computer.home} modelLabel={modelName(models, lang)} />
             : <div className="n-page"><Fail t={t} msg={lang === "ar" ? "الحاسوب السحابي غير متاح لهذه الخطة." : "Cloud computer is not available on this plan."} retry={() => go("home")} /></div>)
-          : tab === "auto" && bound !== "qalam" ? (ctx.bind.schedules ? <Schedules c={ctx} /> : <Home key={bound} c={ctx} firstName={getLaunch().firstName} models={models} modelsError={modelsError} modelsLoading={modelsLoading} reloadModels={reloadModels} />)
+          : tab === "auto" ? (ctx.bind.schedules ? <Schedules c={ctx} /> : <Home key={bound} c={ctx} firstName={getLaunch().firstName} models={models} modelsError={modelsError} modelsLoading={modelsLoading} reloadModels={reloadModels} />)
           : <Settings key={`${lang}:${bound}`} c={ctx} mode={mode} setMode={setMode} models={models} modelsError={modelsError} modelsLoading={modelsLoading} reloadModels={reloadModels} />}
       </main>
       <Sheet open={Boolean(offer && offer.model === bound)} onClose={() => setOffer(null)} title={lang === "ar" ? "شاشة النموذج" : "The model's screen"}>
@@ -1224,7 +1219,7 @@ export default function NovaApp() {
       </Sheet>
       {!page && ctx && (
         <nav className="n-nav" aria-label="Sham Pro">
-          {navTabs(ctx.me.features, bound).map((id) => (
+          {navTabs(ctx.me.features).map((id) => (
             <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={tab === id ? 2.4 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[id]} /></svg>
               {NAV_KEY[id] ? n[NAV_KEY[id]!] : NAV_LABEL[id][lang]}
