@@ -14,7 +14,10 @@ on:
         default: "Q4_0 Q4_K_M"
       torch_baseline:
         description: "PyTorch fp32 baseline model (empty = skip)"
-        default: "Qwen/Qwen3-1.7B"
+        default: ""
+      eval:
+        description: "v2 = the 80-item fixed eval (scripts/transplant/body_eval_v2.py: 40 Arabic, 20 Sham tool calls, 20 English/code) | v1 = the 16-item tasks"
+        default: "v2"
 permissions:
   contents: read
 env:
@@ -49,7 +52,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 6
       matrix:
         model: ${{ fromJson(needs.plan.outputs.models) }}
     steps:
@@ -68,6 +71,7 @@ jobs:
         env:
           MODEL: ${{ matrix.model }}
           QUANTS: ${{ inputs.quants }}
+          EVAL: ${{ inputs.eval }}
         run: |
           set -o pipefail
           python -c "import os; from huggingface_hub import snapshot_download as s; s(os.environ['MODEL'], local_dir='m', ignore_patterns=['*.gguf', '*.pth', 'original/*'])" >/dev/null
@@ -82,10 +86,20 @@ jobs:
             pid=$!
             for i in $(seq 1 120); do curl -fs localhost:8090/health >/dev/null 2>&1 && break; sleep 2; done
             curl -fs localhost:8090/health >/dev/null 2>&1 || tail -8 server.log | sed "s/^/BODY | $MODEL $q | server error | /"
-            python scripts/transplant/body_compare_gguf.py "$MODEL" "$MODEL $q" 2>&1 | grep -E "BODY \||Error|Traceback" | cut -c1-400 || true
+            if [ "$EVAL" = "v2" ]; then python scripts/transplant/body_eval_v2.py "$MODEL" "$MODEL $q" "answers_$q.jsonl" 2>&1 | grep -E "EVAL \||Error|Traceback" | cut -c1-500 || true
+            else python scripts/transplant/body_compare_gguf.py "$MODEL" "$MODEL $q" 2>&1 | grep -E "BODY \||Error|Traceback" | cut -c1-400 || true; fi
             hwm=$(awk '/VmHWM/{print $2}' /proc/$pid/status 2>/dev/null); echo "BODY | $MODEL $q | peak RAM $(( ${hwm:-0} / 1024 )) MiB"
             kill $pid; wait $pid 2>/dev/null || true
           done
+      - name: Answers (every prompt and reply, for the record)
+        if: always()
+        run: echo "ARTIFACT=answers-$(echo '${{ matrix.model }}' | tr '/' '_')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: answers_*.jsonl
+          if-no-files-found: ignore
       - name: Raw llama-bench (all columns, for the record)
         if: always()
         run: for q in ${{ inputs.quants }}; do [ -f "$q.gguf" ] && ./bin/llama-bench -m "$q.gguf" -t 2 -p 512 -n 32 -r 1 2>/dev/null | grep -E "\|" ; done || true
