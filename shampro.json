@@ -1,1 +1,1 @@
-{"model": "shampro", "url": "", "t": 1796913643, "started": 1796912696, "run": "oracle", "phase": "tunnel-failed", "tail": "attempt 0; attempt 1; attempt 2; attempt 3; attempt 4; attempt 5; attempt 6; attempt 7"}
+{"model": "shampro", "url": "", "t": 1796913652, "started": 1796913652, "run": "oracle", "phase": "booting", "tail": "starting"}
