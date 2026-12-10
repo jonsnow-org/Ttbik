@@ -29,7 +29,8 @@ describe("Sham Pro host", () => {
     expect(host).toContain("def drop_new_body");                       // switched off -> the old body's files are fetched again, never the 4B's taken for them
     const sh = read("hosting/oracle/run.sh");
     expect(sh).toContain("body_off");
-    expect(sh).toContain('PRO_BODY_DEFAULT="sham-pro-body-1p7b-q4"');
+    expect(sh).toContain('PRO_BODY_DEFAULT="sham-pro-body-4b-q4"');
+    expect(sh).toContain('PRO_BODY_FALLBACK="sham-pro-body-1p7b-q4"');   // the guards stage the previous body, not an empty one
     expect(read("src/lib/shamHost.ts")).toContain("shamStudioTldmReady");
     expect(read("src/lib/shamStudio.ts")).toMatch(/ready = st\.tldm === true/);
   });

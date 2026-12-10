@@ -185,6 +185,53 @@ class LlamaCppModel:
         row = np.ctypeslib.as_array(self.llm._ctx.get_logits(), shape=(self.llm.n_vocab(),))
         return torch.from_numpy(row.astype(np.float32, copy=True)).view(1, 1, -1), None, n
 
+    def side(self, n_ctx: int = 2048):
+        """A SECOND llama.cpp context over the SAME loaded weights (only its own KV cache, ~0.3 GB for a 4B body at 2048 positions): guided media spans need the conditional
+        and the unconditional sequence at once, and one context holds only one. Built once, kept; None when this llama-cpp-python cannot build it (the caller stays on PyTorch)."""
+        if getattr(self, "_side", None) is None:
+            try:
+                self._side = _SideContext(self, min(int(n_ctx), int(self.n_ctx)))
+            except Exception as exc:  # noqa: BLE001
+                print(f"sham_gguf: no second llama.cpp context ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+                self._side = False
+        return self._side or None
+
+
+class _SideContext:
+    """Same call as LlamaCppModel (model(ids, past_key_values=n_read) -> (logits, None, n_read)) on a second context of the same llama.cpp model: no weight is loaded twice."""
+
+    def __init__(self, fm: "LlamaCppModel", n_ctx: int):
+        import ctypes
+
+        import llama_cpp
+        from llama_cpp import _internals
+        src = fm.llm.context_params
+        cp = llama_cpp.llama_context_params()
+        ctypes.memmove(ctypes.addressof(cp), ctypes.addressof(src), ctypes.sizeof(cp))      # the same threads / attention settings as the main context
+        cp.n_ctx, cp.n_batch, cp.n_ubatch = n_ctx, 512, 512
+        self.n_ctx, self.n_vocab, self.cfg = n_ctx, fm.llm.n_vocab(), type("Cfg", (), {"max_seq_len": n_ctx})()
+        self.ctx = _internals.LlamaContext(model=fm.llm._model, params=cp, verbose=False)
+        self.batch = _internals.LlamaBatch(n_tokens=512, embd=0, n_seq_max=1, verbose=False)
+
+    def eval(self):
+        return self
+
+    def parameters(self):
+        yield torch.empty(0)
+
+    def __call__(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
+        toks = input_ids[0].tolist()
+        n = int(past_key_values or 0)
+        if not n:
+            self.ctx.kv_cache_clear()
+        for i in range(0, len(toks), 512):
+            chunk = toks[i:i + 512]
+            self.batch.set_batch(chunk, n_past=n, logits_all=False)
+            self.ctx.decode(self.batch)
+            n += len(chunk)
+        row = np.ctypeslib.as_array(self.ctx.get_logits(), shape=(self.n_vocab,))
+        return torch.from_numpy(row.astype(np.float32, copy=True)).view(1, 1, -1), None, n
+
 
 def attach_prebuilt(model, path: str | Path, n_ctx: int | None = None, threads: int | None = None):
     """Sham Pro's body as a llama.cpp file built ONCE on a big runner (scripts/transplant/build_body.py --gguf: written from this same Sham-class body with write_gguf, quantised,

@@ -13,7 +13,11 @@ B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
 # Two guards keep Sham Pro up if this box cannot carry a body: 3 memory-cap kills in 3 hours, or 5 starts in 30 minutes, write $B/body_off and the old body is staged again (host.py drop_new_body).
 # Owner 2026-12-10 (a professional donor on what Oracle offers): measured on ARM, 2 threads, llama.cpp (sham-pro-donor-arm-bench.yml): Qwen3-1.7B Q4_K_M answered arithmetic 6/6, tools 6/6, chat in 1.3 s at
 # 1.8 GB; Qwen3-4B-2507 was no better on the same tasks and 2.5x slower on tools. So the body is the same Sham-class Qwen3-1.7B with its prebuilt llama.cpp file (host.py body_gguf).
-PRO_BODY_DEFAULT="sham-pro-body-1p7b-q4"
+# Owner 2026-12-10 (decision after the fixed 80-item eval, docs/DONOR_EVAL.md): Qwen3-4B-Instruct-2507 scored 67/80 against the 1.7B's 42 (Arabic 33 vs 16, tools 15 vs 10) through llama.cpp
+# on ARM with 2 threads at 3.4 GB peak (the 190 s / 25 s above was the PyTorch fp32 path, which this body no longer decodes through). So the 4B body serves; when the guards below switch
+# it off, the previous body (the 1.7B, and its trained lineage when it beats that donor: hosting/gh-runner/lineage.py) is staged again.
+PRO_BODY_DEFAULT="sham-pro-body-4b-q4"
+PRO_BODY_FALLBACK="sham-pro-body-1p7b-q4"
 MAX_KB="${HOST_MAX_KB:-10800000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"
@@ -37,7 +41,8 @@ start_model() {
   ( set -a; . "$B/.env"; set +a
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
     # The 4B bf16 body on this CPU (no bf16 matmul, BLAS fallback) answered nothing inside 25 minutes: live 2026-12-09. INT8 per block (fp32 -> INT8, 4 GB), the old 1.7B fp32 body stays as it was.
-    if body_is_off; then export HOST_PRO_BODY="" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0; fi
+    if body_is_off; then export HOST_PRO_BODY="$PRO_BODY_FALLBACK" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0; fi
+    echo 500 >/proc/self/oom_score_adj 2>/dev/null || true   # the model is the process the kernel stops first if the box runs out of memory (never the site, the bots or the media engine); its guards then stage the fallback body
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
     setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
