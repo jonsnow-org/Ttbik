@@ -1,0 +1,46 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lineage as L  # noqa: E402
+
+
+def entry(step, right, bpb_ar=0.81, bpb_en=0.89, ok=True, donor=L.DONOR, valid=40):
+    return {"step": step, "donor": donor, "gate": {"ok": ok}, "tools_before": {"cases": 40, "valid": 40, "right": 34}, "tools_after": {"cases": 40, "valid": valid, "right": right},
+            "bpb_before": {"ar": 0.81, "en": 0.89}, "bpb_after": {"ar": bpb_ar, "en": bpb_en}}
+
+
+class Adopt(unittest.TestCase):
+    def test_the_current_lineage_is_not_adopted(self):
+        # measured 2026-12-10: tools 34 -> 36, Arabic bits/byte 0.808 -> 0.854: not better enough, and Arabic got worse
+        h = [entry(144, 32), entry(471, 36, bpb_ar=0.8535, bpb_en=0.9066)]
+        h[0]["bpb_before"] = {"ar": 0.808, "en": 0.891}
+        ok, why, step = L.adopt(h)
+        self.assertFalse(ok)
+        self.assertEqual(step, 471)
+
+    def test_a_measurably_better_lineage_is_adopted(self):
+        ok, why, step = L.adopt([entry(144, 34), entry(900, 38, bpb_ar=0.82, bpb_en=0.90)])
+        self.assertTrue(ok, why)
+        self.assertEqual(step, 900)
+
+    def test_each_refusal(self):
+        self.assertFalse(L.adopt([])[0])
+        self.assertFalse(L.adopt([entry(1, 34), entry(2, 40, ok=False)])[0])
+        self.assertFalse(L.adopt([entry(1, 34), entry(2, 40, donor="Qwen/Other")])[0])
+        self.assertFalse(L.adopt([entry(1, 34), entry(2, 40, valid=38)])[0])
+        self.assertFalse(L.adopt([entry(1, 34), entry(2, 35)])[0])
+        self.assertFalse(L.adopt([entry(1, 34), entry(2, 40, bpb_en=0.95)])[0])
+
+    def test_choose_falls_back_to_the_pristine_body_when_the_history_cannot_be_read(self):
+        orig = L.fetch_history
+        L.fetch_history = lambda env=None: []
+        try:
+            self.assertEqual(L.choose()[:2], (L.PRISTINE, L.PRISTINE))
+        finally:
+            L.fetch_history = orig
+
+
+if __name__ == "__main__":
+    unittest.main()

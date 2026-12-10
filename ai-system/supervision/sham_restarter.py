@@ -191,6 +191,7 @@ RETIRED_BRANCHES = {
     "jonsnowjonsnow/sham-arabic-sft", "jonsnowjonsnow/sham-repair-remerge",
 }
 SHAM_ONE = "jonsnowjonsnow/sham-one"
+SHAM_PRO_TOOLS = "jonsnowjonsnow/sham-v2-tools-train"      # Sham Pro's tool training: measured 2026-12-10 on CPU it gains ~2 correct tool choices per 470 steps, so it also takes the GPU when one is free
 
 
 class _RepoMetaApi:
@@ -267,7 +268,7 @@ def main() -> int:
         src = EXTRA_KERNELS.get(slug)
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
-                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=slug == SHAM_ONE)   # the one Sham 1 line: GPU when free, else CPU (owner 2026-12-09)
+                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=slug in (SHAM_ONE, SHAM_PRO_TOOLS))   # the one Sham 1 line, and Sham Pro's tool training: GPU when free, else CPU (owner 2026-12-09 / 2026-12-10)
         return resume_kernel(slug, None, work_dir=work / _key(slug), api=api, auto_accelerator=True, state=accel,
                              runtime_fixes=True, prefer_gpu=slug in gpu_slugs, force_cpu=bool(gpu_slugs) and slug not in gpu_slugs)  # SHAM_SECRETS_FALLBACK (2026-10-15); GPU only for the important ones (2026-10-26)
 

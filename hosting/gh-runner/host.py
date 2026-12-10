@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import hashlib, hmac, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lineage  # noqa: E402  (which Sham Pro body serves: the pristine one or the trained lineage)
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -71,6 +73,24 @@ def release_overrides(assets: Path, key: bytes) -> None:
             pass
 
 
+BODY_STAMP = ""      # what is staged now: the dataset, plus @step for the trained lineage
+
+
+def lineage_watch(interval_s: int = 3 * 3600) -> None:
+    """Every 3 hours look at the trained lineage's measurements again; when the body that should serve changed (a better version, or it fell behind), stop: ensure restarts the host and it stages the right one."""
+    def loop():
+        while True:
+            time.sleep(interval_s)
+            try:
+                _, stamp, why = lineage.choose({**os.environ})
+                if BODY_STAMP and stamp != BODY_STAMP:
+                    log(f"the body to serve changed ({BODY_STAMP} -> {stamp}: {why}): restarting to stage it")
+                    os._exit(0)
+            except Exception:  # noqa: BLE001
+                pass
+    threading.Thread(target=loop, daemon=True).start()
+
+
 HEAD_FILES = ("sham2_heads.pt", "sham2_minilm_head.pt", "motion_rows.pt", "motion_rows_progress.json")
 IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه فريق مالك مشروع شام. تجيب بلغة المستخدم، وبإيجاز ووضوح. "
             "إن سُئلت من أنت فقل إنك شام برو. لا تذكر أنك نموذج من شركة أخرى.")
@@ -96,13 +116,14 @@ def fetch_body_head(assets: Path, dataset: str) -> bool:
         return False
 
 
-def stage_new_body(assets: Path, env: dict, dataset: str) -> bool:
+def stage_new_body(assets: Path, env: dict, dataset: str, stamp: str = "") -> bool:
     """Owner 2026-12-09: the served body lost quality in training, the pristine donor answers what it fails (scripts/transplant/body_compare.py), so the body is replaced by a pristine, stronger
     donor built in Sham's class (scripts/transplant/build_body.py -> the Kaggle dataset `dataset`). Its hidden width differs from the old body's, so the old T-LDM head / identity adapter / motion
     rows do not fit it: they are removed here and the identity comes from a system message (SHAM_PRO_IDENTITY_PROMPT). Returns False (the old body is staged as before) when the files cannot be fetched."""
     need = ("final_merged.pt", "sham_small_tokenizer.json")
     marker = assets / "BODY"
-    if not (marker.exists() and marker.read_text().strip() == dataset and all((assets / n).exists() for n in need)):
+    stamp = stamp or dataset                  # the marker also carries the lineage step, so a better trained version is downloaded again
+    if not (marker.exists() and marker.read_text().strip() == stamp and all((assets / n).exists() for n in need)):
         tmp = WORK / "kg_body"
         shutil.rmtree(tmp, ignore_errors=True)
         tmp.mkdir(parents=True)
@@ -119,9 +140,9 @@ def stage_new_body(assets: Path, env: dict, dataset: str) -> bool:
             if n in got:
                 (assets / n).unlink(missing_ok=True)
                 shutil.move(str(got[n]), str(assets / n))
-        marker.write_text(dataset)
+        marker.write_text(stamp)
         shutil.rmtree(tmp, ignore_errors=True)
-        log(f"staged the new body {dataset}")
+        log(f"staged the new body {dataset} ({stamp})")
     for n in HEAD_FILES:
         (assets / n).unlink(missing_ok=True)
     fetch_body_head(assets, dataset)
@@ -170,7 +191,14 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
         return
     new_body = os.environ.get("HOST_PRO_BODY", "").strip()
     if new_body:
-        if stage_new_body(assets, env, new_body):
+        stamp = new_body
+        if new_body == lineage.PRISTINE:      # the trained lineage serves instead when its own measurements beat the pristine donor (hosting/gh-runner/lineage.py)
+            chosen, stamp, why = lineage.choose({**os.environ, **env})
+            log(f"body choice: {chosen} ({why})")
+            new_body = chosen
+        global BODY_STAMP
+        BODY_STAMP = stamp
+        if stage_new_body(assets, env, new_body, stamp):
             return
     else:
         drop_new_body(assets)
@@ -269,6 +297,8 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     else:  # shampro
         env["SHAM_LOCAL_MODEL_DIR"] = str(assets)
         stage_sham_pro(assets, env)
+        if BODY_STAMP:
+            lineage_watch()
         # sham_tldm_serve._on_path() looks for tldm/ and terminal/ BESIDE itself (the Studio layout); in the repository they sit one level up. Without them the head cannot load
         # ("No module named 'serve_adapter'", live 2026-12-07 on Oracle): link them the way the Studio deploy copies them.
         app = ROOT / "ai-system/modelscope-sham"
