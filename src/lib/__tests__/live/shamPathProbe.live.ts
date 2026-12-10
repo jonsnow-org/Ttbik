@@ -2,6 +2,7 @@
 // failing chat is read from numbers (the 2026-12-09 «تعذّر مسار T-LDM» + slow chat). Nothing is written anywhere.
 import { shamGenerateAgentStep, shamGenerateChat, shamGenerateTldm, shamGenerateChatStream, shamLastFailure, shamVariant } from "@/lib/shamStudio";
 import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
+import { generateShamMediaThroughRoute } from "@/lib/shamMediaRoutes";
 
 jest.setTimeout(3_000_000);
 (process.env as any).NODE_ENV = "production";
@@ -21,6 +22,13 @@ it("each Sham Pro endpoint", async () => {
     await timed("generate_chat_stream (short)", () => { let n = 0; return shamGenerateChatStream([{ role: "user", content: "مرحبا" }], 40, 120000, () => { n++; }, { direct: true }).then((r) => ({ r, pieces: n })); });
     await timed("agent_step", () => shamGenerateAgentStep("مرحبا", [], 40, 120000, "probe"));
     await timed("generate_tldm (greeting)", () => shamGenerateTldm([{ role: "user", content: "مرحبا" }], "probe-tldm", 170000, { owner: true }));
+    // media through the same route the bot uses (own token generator on the Studio): what comes back, its size and the route
+    const media = async (kind: "image" | "audio", prompt: string) => {
+      const r = (await generateShamMediaThroughRoute(kind, prompt, { timeoutMs: 600000, bypassContentHeuristics: true })) as { type?: string; b64?: string; route?: string; text?: string };
+      return { type: r?.type, bytes: r?.b64 ? Math.round(r.b64.length * 0.75) : 0, route: r?.route, note: String(r?.text || "").slice(0, 80) };
+    };
+    await timed("make image", () => media("image", "قطة صغيرة تجلس على نافذة"));
+    await timed("make audio", () => media("audio", "مرحبا بكم في شام"));
     await timed("generate_tldm (date)", () => shamGenerateTldm([{ role: "user", content: "ما تاريخ اليوم؟" }], "probe-tldm2", 170000, { owner: true }));
   });
 });
