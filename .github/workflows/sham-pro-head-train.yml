@@ -1,0 +1,84 @@
+name: "Sham Pro T-LDM head: train it on the CURRENT body, publish it only when it passes the gate"
+# Owner 2026-12-10: T-LDM is part of Sham Pro and must work on the body that is served. The head is read-only on the body (frozen copy, cached features) and trained with the recipe
+# ai-system/tldm/training/train_sham2.py (the same command modelscope-trainer ran: --cached --dtype bf16 --loop --identity), on a GitHub runner because the ModelScope accounts are blocked.
+# It publishes ONLY heads that pass the gate (held-out AND held-out-2 same-effect >= 0.6, above the degenerate floor) as the ciphertext release asset sham2_heads__<dataset>.pt;
+# the Oracle host stages it for exactly that body (host.py fetch_body_head). A failed gate publishes nothing and the report stays in the run's artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "the Kaggle dataset of the body the head is trained on"
+        default: "sham-pro-body-1p7b"
+      seeds:
+        description: "writer seeds"
+        default: "2"
+      real_episodes:
+        description: "real requests executed on Sham's own computer for the loop head"
+        default: "200"
+permissions:
+  contents: write
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install transformers tokenizers numpy requests pyyaml pillow accelerate huggingface_hub kaggle six datasets soundfile beautifulsoup4 imageio-ffmpeg av fastapi uvicorn python-multipart cryptography
+      - name: Fetch the body (read only)
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          DATASET: ${{ inputs.dataset }}
+        run: |
+          mkdir -p /tmp/donor
+          kaggle datasets download -d "jonsnowjonsnow/$DATASET" -p /tmp/donor --unzip -q
+          ls -la /tmp/donor
+      - name: Train the head
+        env:
+          SHAM_TEXT_VOCAB: "151936"
+          SEEDS: ${{ inputs.seeds }}
+          EPISODES: ${{ inputs.real_episodes }}
+        run: |
+          cd ai-system/tldm
+          export PYTHONPATH="$PWD"
+          mkdir -p /tmp/out
+          python -u training/train_sham2.py --config configs/sham2.yaml \
+            --donor /tmp/donor/final_merged.pt --tokenizer /tmp/donor/sham_small_tokenizer.json \
+            --gate ../../docs/experiments/tldm_heldout_gate_2026-11-18.json --cached --dtype bf16 \
+            --seeds "$SEEDS" --loop --loop_seeds 1 --identity --real_episodes "$EPISODES" --replay_max 384 \
+            --out /tmp/out/sham2_heads.pt --json /tmp/out/report.json 2>&1 | tail -n 400
+      - name: Gate, then publish as ciphertext
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+          DATASET: ${{ inputs.dataset }}
+        run: |
+          python - <<'PY'
+          import json, os, shutil, subprocess, sys
+          r = json.load(open("/tmp/out/report.json"))
+          w = r.get("writer") or []
+          ho = [x["heldout"]["same_effect"] for x in w]
+          ho2 = [x["heldout2"]["same_effect"] for x in w]
+          print("GATE | held-out seeds", ho, "| held-out-2 seeds", ho2)
+          ok = bool(w) and min(ho) >= 0.6 and min(ho2) >= 0.6
+          idn = r.get("identity") or {}
+          print("GATE | identity", json.dumps({k: idn[k] for k in idn if k in ("before", "after")})[:400])
+          if not ok:
+              print("GATE | NOT published: below 0.6 on a held-out set"); sys.exit(0)
+          name = f"sham2_heads__{os.environ['DATASET']}.pt"
+          shutil.copy("/tmp/out/sham2_heads.pt", f"/tmp/out/{name}")
+          subprocess.run([sys.executable, "hosting/hf-space/publish_pro_release.py", f"/tmp/out/{name}"], check=True)
+          print("GATE | published", name)
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sham-pro-head
+          path: /tmp/out/
