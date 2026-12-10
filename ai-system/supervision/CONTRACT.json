@@ -1055,6 +1055,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_runtime_wheel_arm": {
+      "file": ".github/workflows/sham-runtime-wheel-arm.yml",
+      "title": "بناء llama-cpp-python لمعالج Oracle (aarch64، Neoverse N1) وإرفاقه بإصدار sham-runtime ليفك شام برو عبر llama.cpp",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub ARM)",
+      "reads": [],
+      "writes": []
+    },
     "sham_pro_body_build": {
       "file": ".github/workflows/sham-pro-body-build.yml",
       "title": "بناء جسم شام برو الجديد من مانح نقي (Qwen3-4B-Instruct-2507) ونشره مجموعةً مرشحة جديدة دون المساس بالجسم المخدوم",
