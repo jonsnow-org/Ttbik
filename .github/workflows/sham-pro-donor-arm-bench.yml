@@ -86,7 +86,7 @@ jobs:
             rm -rf m/*.safetensors
           fi
           for q in $QUANTS; do
-            if [ "$q" = "prebuilt" ]; then mv prebuilt.gguf "$q.gguf"; else
+            if [ "$q" = "prebuilt" ]; then :; else
             ./bin/llama-quantize base.gguf "$q.gguf" "$q" >/dev/null 2>&1 || { echo "BODY | $MODEL $q | quantize FAILED"; continue; }; fi
             echo "BODY | $MODEL $q | file $(( $(stat -c %s "$q.gguf") >> 20 )) MiB"
             ./bin/llama-bench -m "$q.gguf" -t 2 -p 64,512 -n 32 -r 2 -o md >bench.txt 2>bench.err || tail -5 bench.err | sed "s/^/BODY | $MODEL $q | bench error | /"
