@@ -1,0 +1,51 @@
+{
+ "threads": 1,
+ "tldm": {
+  "params_M": 7.7,
+  "ckpt": "../../../spd/arms/loop_slots_s1.pt",
+  "all": {
+   "n": 60,
+   "success": 0.983,
+   "median_s_per_task": 0.1773,
+   "median_model_s": 0.1224,
+   "median_exec_s": 0.042,
+   "tasks_per_s": 6.07,
+   "correct_tasks_per_s": 5.97
+  },
+  "simple": {
+   "n": 37,
+   "success": 0.973,
+   "median_s_per_task": 0.1048,
+   "median_model_s": 0.091,
+   "median_exec_s": 0.0141,
+   "tasks_per_s": 8.13,
+   "correct_tasks_per_s": 7.91
+  },
+  "multi_step": {
+   "n": 23,
+   "success": 1.0,
+   "median_s_per_task": 0.2293,
+   "median_model_s": 0.1648,
+   "median_exec_s": 0.0563,
+   "tasks_per_s": 4.32,
+   "correct_tasks_per_s": 4.32
+  },
+  "wall_s_incl_reference_runs": 12.39
+ },
+ "explanation_baseline": {
+  "model": "ShamSmall (Sham's autoregressive architecture), untrained, d=256, layers=6",
+  "params_M": 6.8,
+  "tokens": 300,
+  "secs_per_explanation": 0.86,
+  "tokens_per_s": 348.7,
+  "task_success": 0.0,
+  "note": "time to WRITE 300 tokens only; the task is still not done (the user must run it)"
+ },
+ "book_reference": {
+  "old_explanation_s": 33,
+  "old_tok_s": 9,
+  "tldm_task_s": 0.54,
+  "claimed_speedup": 61
+ },
+ "speedup_time_to_answer": 4.9
+}

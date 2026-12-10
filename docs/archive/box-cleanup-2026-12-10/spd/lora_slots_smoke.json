@@ -1,0 +1,101 @@
+{
+ "ckpt": "../../../spd/arms/loop_slots_s0.pt",
+ "args": {
+  "ckpt": null,
+  "pool": 60,
+  "tries": 2,
+  "temperature": 0.8,
+  "lora_steps": 20,
+  "rank": 4,
+  "seed": 11,
+  "replay": 20,
+  "json": null
+ },
+ "pool": {
+  "A_failed": 2,
+  "B_failed": 0,
+  "C_right": 22
+ },
+ "failed_task_examples": [
+  "مرحبا",
+  "من انت"
+ ],
+ "before": {
+  "A": {
+   "solved": 0,
+   "of": 2,
+   "rate": 0.0
+  },
+  "B": {
+   "solved": 0,
+   "of": 0,
+   "rate": 0.0
+  },
+  "C": {
+   "solved": 22,
+   "of": 22,
+   "rate": 1.0
+  },
+  "eval60_778": {
+   "episode_success": 0.983,
+   "final_state_correct": 1.0,
+   "episodes_per_s": 5.11
+  }
+ },
+ "self_evolution": {
+  "retries_verified_success": 0,
+  "of_failed": 2,
+  "training_pairs": 0
+ },
+ "reference_corrections": {
+  "training_pairs": 2,
+  "after": {
+   "A": {
+    "solved": 0,
+    "of": 2,
+    "rate": 0.0
+   },
+   "B": {
+    "solved": 0,
+    "of": 0,
+    "rate": 0.0
+   },
+   "C": {
+    "solved": 22,
+    "of": 22,
+    "rate": 1.0
+   },
+   "eval60_778": {
+    "episode_success": 0.983,
+    "final_state_correct": 1.0,
+    "episodes_per_s": 4.62
+   }
+  }
+ },
+ "reference_corrections_plus_replay": {
+  "training_pairs": 89,
+  "after": {
+   "A": {
+    "solved": 0,
+    "of": 2,
+    "rate": 0.0
+   },
+   "B": {
+    "solved": 0,
+    "of": 0,
+    "rate": 0.0
+   },
+   "C": {
+    "solved": 22,
+    "of": 22,
+    "rate": 1.0
+   },
+   "eval60_778": {
+    "episode_success": 0.983,
+    "final_state_correct": 1.0,
+    "episodes_per_s": 4.14
+   }
+  }
+ },
+ "secs": 76
+}

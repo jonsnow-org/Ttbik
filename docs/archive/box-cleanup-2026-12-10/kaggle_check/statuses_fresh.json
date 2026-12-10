@@ -1,0 +1,22 @@
+{
+  "jonsnowjonsnow/sham-arabic-sft": {
+    "status": "complete",
+    "failureMessage": "",
+    "hasFailureMessage": false
+  },
+  "jonsnowjonsnow/notebook3-8": {
+    "status": "running",
+    "failureMessage": "",
+    "hasFailureMessage": false
+  },
+  "jonsnowjonsnow/notebooka-bshamel": {
+    "status": "running",
+    "failureMessage": "",
+    "hasFailureMessage": false
+  },
+  "jonsnowjonsnow/notebook": {
+    "status": "running",
+    "failureMessage": "",
+    "hasFailureMessage": false
+  }
+}

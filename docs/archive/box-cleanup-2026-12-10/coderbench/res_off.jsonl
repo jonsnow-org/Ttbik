@@ -1,0 +1,13 @@
+{"id": "abc391_b", "diff": "easy", "res": "no_code", "comp_tokens": 1007, "reason_chars": 0, "sec": 378}
+{"id": "abc389_a", "diff": "easy", "res": "pass", "comp_tokens": 64, "reason_chars": 0, "sec": 46}
+{"id": "abc399_a", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 2048, "reason_chars": 0, "sec": 1178}
+{"id": "abc391_a", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 2048, "reason_chars": 0, "sec": 1178}
+{"id": "abc390_b", "diff": "easy", "res": "pass", "comp_tokens": 450, "reason_chars": 0, "sec": 149}
+{"id": "abc400_a", "diff": "easy", "res": "pass", "comp_tokens": 104, "reason_chars": 0, "sec": 52}
+{"id": "abc394_b", "diff": "easy", "res": "pass", "comp_tokens": 174, "reason_chars": 0, "sec": 59}
+{"id": "abc396_a", "diff": "easy", "res": "pass", "comp_tokens": 183, "reason_chars": 0, "sec": 61}
+{"id": "abc400_b", "diff": "easy", "res": "pass", "comp_tokens": 327, "reason_chars": 0, "sec": 116}
+{"id": "abc396_b", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 2048, "reason_chars": 0, "sec": 1046}
+{"id": "abc393_b", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 2048, "reason_chars": 0, "sec": 1386}
+{"id": "abc399_b", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 2048, "reason_chars": 0, "sec": 1071}
+{"id": "abc394_d", "diff": "medium", "res": "budget_exhausted", "comp_tokens": 2048, "reason_chars": 0, "sec": 1426}

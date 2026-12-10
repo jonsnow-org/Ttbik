@@ -1,0 +1,7 @@
+{"checked_at":"2026-10-16 04:28 TRT",
+"all_in_one":"running (since 2026-10-15 23:29 TRT); sham-merged-checkpoint v26 updated 00:54 TRT",
+"ab_in_one":"running (restarted 02:15 TRT); research-track v23 01:34 TRT, cpu-track v24 20:16 TRT",
+"chat_image_in_one":"running (restarted 02:15 TRT); sham-chat-checkpoint v9 19:23 TRT, image tok v20, audio tok v19",
+"sham-arabic-sft":{"session1":"complete, 870 steps 62750->63620 on CPU, published sham-chat-arabic-sft-checkpoint v1 at 00:46 TRT (final_chat.pt 432MB + sft_eval_history + sft_progress)",
+ "fixed_eval_loss":"3.1606->3.0595","heldout_loss":"3.4194->3.0714","answer_loss_120q":"3.515->3.355","bactrian_ar":"failed to load (dataset scripts unsupported), 0 examples",
+ "action":"commit 4c51424 on sham-main attaches own dataset as input; workflow pushed kernel v2, status running 04:27 TRT"}}

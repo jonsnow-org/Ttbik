@@ -1,0 +1,19 @@
+{
+ "config": "writer_donor.yaml",
+ "seed": 1,
+ "params_M": 4.5,
+ "train_rows": 371,
+ "train_secs": 200,
+ "train": {
+  "same_effect": 0.967,
+  "exact_text": 0.967
+ },
+ "heldout": {
+  "same_effect": 0.667,
+  "exact_text": 0.667
+ },
+ "heldout2": {
+  "same_effect": 0.786,
+  "exact_text": 0.786
+ }
+}

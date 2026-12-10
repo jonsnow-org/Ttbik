@@ -1,0 +1,35 @@
+﻿2026-10-16T09:40:04.4434986Z ##[group]Run python ai-system/supervision/sham_kaggle_inspect.py
+[36;1mpython ai-system/supervision/sham_kaggle_inspect.py[0m
+shell: /usr/bin/bash -e {0}
+env:
+  pythonLocation: /opt/hostedtoolcache/Python/3.11.17/x64
+  PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.17/x64/lib/pkgconfig
+  Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.17/x64
+  Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.17/x64
+  Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.17/x64
+  LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.17/x64/lib
+  KAGGLE_USERNAME: jonsnowjonsnow
+  KAGGLE_API_TOKEN: ***
+  SHAM_RESTART_KERNELS: 
+  SHAM_RESTART_TRACKS: all_in_one,ab_in_one,chat_image_in_one
+##[endgroup]
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-image-tokenizer-checkpoint
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-audio-tokenizer-checkpoint
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-image-tokenizer-v2-checkpoint
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-video-corpus
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-audio-tokenizer-adult-synth
+
+===== دفتر 1 =====
+status: KernelWorkerStatus.RUNNING | 
+log: empty (running sessions expose no log until they end)
+
+===== دفتر 2 =====
+status: KernelWorkerStatus.COMPLETE | 
+log: unavailable HTTPError
+
+===== دفتر 3 =====
+status: KernelWorkerStatus.RUNNING | 
+log: unavailable HTTPError
+
+===== مجموعات sham* =====
+dataset_list: HTTPError

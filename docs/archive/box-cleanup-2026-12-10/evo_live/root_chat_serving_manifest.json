@@ -1,0 +1,1 @@
+{"version": "v1", "file": "/workspace/evo_live/root_chat/serving/v1/model-Q4_K_M.gguf", "sha256": "c39df9451709d8dfc8f596f5592c88f51bd836b6f1993460ade028faa1bee3e2", "bytes": 397807328, "quant": "Q4_K_M", "smoke": {"answer": "Paris. It is the capital of the country of France. It is the largest", "tok_s": 85.51}, "at": 1796169959.764904}

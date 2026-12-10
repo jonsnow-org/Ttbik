@@ -1,0 +1,6 @@
+{"template": "stock", "restore": true, "conv": "A", "turn": 1, "prompt_tokens": 256, "cached": 36, "read_now": 220, "prompt_tok_s": 45.7, "gen_tok_s": 4.2, "wall_s": 8.2}
+{"template": "stock", "restore": true, "conv": "A", "turn": 2, "prompt_tokens": 488, "cached": 252, "read_now": 236, "prompt_tok_s": 58.5, "gen_tok_s": 4.32, "wall_s": 7.1}
+{"template": "stock", "restore": true, "conv": "A", "turn": 3, "prompt_tokens": 720, "cached": 484, "read_now": 236, "prompt_tok_s": 56.0, "gen_tok_s": 4.37, "wall_s": 7.2}
+{"template": "stock", "restore": true, "conv": "B", "turn": 1, "prompt_tokens": 256, "cached": 36, "read_now": 220, "prompt_tok_s": 52.0, "gen_tok_s": 4.55, "wall_s": 7.2}
+{"template": "stock", "restore": true, "conv": "A", "turn": 4, "prompt_tokens": 952, "cached": 716, "read_now": 236, "prompt_tok_s": 50.7, "gen_tok_s": 4.27, "wall_s": 7.7}
+{"template": "stock", "restore": true, "conv": "A", "turn": 5, "prompt_tokens": 1184, "cached": 948, "read_now": 236, "prompt_tok_s": 53.5, "gen_tok_s": 4.55, "wall_s": 7.3}

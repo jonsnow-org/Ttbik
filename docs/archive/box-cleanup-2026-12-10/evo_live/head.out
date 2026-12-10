@@ -1,0 +1,9 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+
+rows 573
+features 33 s
+  step 0 loss 5.5369
+  step 200 loss 0.1553
+  step 400 loss 0.0080
+  step 599 loss 0.0069
+saved

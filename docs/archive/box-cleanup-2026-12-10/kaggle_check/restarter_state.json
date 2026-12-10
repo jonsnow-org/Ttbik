@@ -1,0 +1,88 @@
+{
+  "resolved": {
+    "day": "2026-10-15",
+    "refs": {
+      "all_in_one": "jonsnowjonsnow/notebook3-8",
+      "ab_in_one": "jonsnowjonsnow/notebooka-bshamel",
+      "chat_image_in_one": "jonsnowjonsnow/notebook"
+    }
+  },
+  "accelerator": {
+    "092aa01d36": {
+      "gpu_fallback_since": 1792060233.639314,
+      "gpu_machine_shape": "NvidiaTeslaT4"
+    },
+    "a243f3a7a1": {},
+    "8c6fa55220": {}
+  },
+  "notebooks": {
+    "7eff5ada80": {
+      "day": "2026-10-13",
+      "pushes_today": 0,
+      "idle_since": null,
+      "blocked": false,
+      "quick_fails": 0,
+      "counted_fail": false
+    },
+    "e420b6757b": {
+      "day": "2026-10-13",
+      "pushes_today": 0,
+      "idle_since": null,
+      "blocked": false,
+      "quick_fails": 0,
+      "counted_fail": false
+    },
+    "92c9b81519": {
+      "day": "2026-10-13",
+      "pushes_today": 0,
+      "idle_since": null,
+      "blocked": false,
+      "quick_fails": 0,
+      "counted_fail": false
+    },
+    "52c81cec38": {
+      "day": "2026-10-13",
+      "pushes_today": 0,
+      "idle_since": null,
+      "blocked": false,
+      "quick_fails": 0,
+      "counted_fail": false
+    },
+    "16b37efd97": {
+      "day": "2026-10-13",
+      "pushes_today": 0,
+      "idle_since": null,
+      "blocked": false,
+      "quick_fails": 0,
+      "counted_fail": false
+    },
+    "092aa01d36": {
+      "day": "2026-10-15",
+      "pushes_today": 6,
+      "idle_since": null,
+      "last_push": 1792096183.6063263,
+      "counted_fail": false,
+      "quick_fails": 0,
+      "blocked": false
+    },
+    "a243f3a7a1": {
+      "day": "2026-10-15",
+      "pushes_today": 5,
+      "idle_since": null,
+      "last_push": 1792061848.810124,
+      "counted_fail": false,
+      "quick_fails": 0,
+      "blocked": false
+    },
+    "8c6fa55220": {
+      "day": "2026-10-15",
+      "pushes_today": 5,
+      "idle_since": null,
+      "last_push": 1792061848.810124,
+      "counted_fail": false,
+      "quick_fails": 0,
+      "blocked": false
+    }
+  },
+  "fix_epoch": "secrets-fallback-v2"
+}

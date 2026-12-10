@@ -1,0 +1,89 @@
+{
+  "checked_at": "2026-10-16 00:38 TRT",
+  "auth": "legacy Basic www.kaggle.com/api/v1 OK; api.kaggle.com/new CLI 401/403",
+  "notebooks": {
+    "all_in_one": {
+      "ref": "jonsnowjonsnow/notebook3-8",
+      "title": "notebook3 دفترشامل8",
+      "marker": "# SHAM_SECTION: sham_live_trainer",
+      "status": "running",
+      "lastRunTime_utc": "2026-10-15T20:29:46.42Z",
+      "lastRunTime_trt": "2026-10-15 23:29 TRT",
+      "restarter_last_push_trt": "2026-10-15 23:29 TRT",
+      "checkpoint_resume": "unknown (run active; prior dataset saves exist)",
+      "dataset_save": {
+        "sham-merged-checkpoint": [
+          "final_merged.pt (658497818)",
+          "merge_progress.json",
+          "image_tokenizer.pt",
+          "audio_tokenizer.pt"
+        ],
+        "note": "merge_progress updated ~2026-10-15 19:11 TRT; gate_before==gate_after"
+      }
+    },
+    "ab_in_one": {
+      "ref": "jonsnowjonsnow/notebooka-bshamel",
+      "title": "notebookA+Bshamel",
+      "marker": "# SHAM_SECTION: sham_cpu_research_track",
+      "status": "running",
+      "lastRunTime_utc": "2026-10-15T10:57:33.61Z",
+      "lastRunTime_trt": "2026-10-15 13:57 TRT",
+      "restarter_last_push_trt": "2026-10-15 13:57 TRT",
+      "checkpoint_resume": "likely yes — cpu track has step_61800/61853 + final.pt",
+      "dataset_save": {
+        "sham-cpu-track-checkpoint-v2": [
+          "checkpoints/final.pt",
+          "checkpoints/step_61800.pt",
+          "checkpoints/step_61853.pt",
+          "text_stream_progress_cpu.json"
+        ],
+        "sham-research-track-checkpoint-v2": "download 404 No gcs url found (cannot list files)"
+      }
+    },
+    "chat_image_in_one": {
+      "ref": "jonsnowjonsnow/notebook",
+      "title": "notebookمحادثة+مرمزات",
+      "marker": "# SHAM_SECTION: sham_chat_stage",
+      "status": "complete",
+      "lastRunTime_utc": "2026-10-15T10:57:35.967Z",
+      "lastRunTime_trt": "2026-10-15 13:57 TRT",
+      "restarter_last_push_trt": "2026-10-15 13:57 TRT",
+      "checkpoint_resume": "yes (prior) — chat_progress + eval_history present",
+      "dataset_save": {
+        "sham-chat-checkpoint": [
+          "final_chat.pt (431919231)",
+          "chat_progress.json",
+          "eval_history.json step 63244",
+          "image_tokenizer.pt",
+          "audio_tokenizer.pt"
+        ],
+        "eval_history": {
+          "step": 63244,
+          "before_answer_loss": 3.5155,
+          "after_answer_loss": 3.4608
+        },
+        "sham-image-tokenizer-checkpoint": [
+          "image_tokenizer.pt",
+          "progress step 9426"
+        ],
+        "sham-audio-tokenizer-checkpoint": "download 404 No gcs url found"
+      },
+      "note": "COMPLETE; covered by GitHub restarter (not restarted this check). Last restarter success 2026-10-15 23:29 TRT pushed all_in_one only — chat was likely still running then."
+    },
+    "sham-arabic-sft": {
+      "ref": "jonsnowjonsnow/sham-arabic-sft",
+      "title": "sham-arabic-sft",
+      "status": "running",
+      "lastRunTime_utc": "2026-10-15T12:15:49.573Z",
+      "lastRunTime_trt": "2026-10-15 15:15 TRT",
+      "restarted_by_this_check": false,
+      "reason_no_restart": "status=running",
+      "loss_numbers": "none available — session still running; target dataset sham-chat-arabic-sft-checkpoint returns 403 (not published yet)",
+      "starts_from": "sham-chat-checkpoint/final_chat.pt (source exists, 431MB)",
+      "kernel_logs": "output download via legacy API not obtained (probe hung/rate-limit)"
+    }
+  },
+  "recommendation": "QUIET",
+  "abnormal_arabic_optional": "دفتر المحادثة اكتمل وينتظر المراقب؛ الباقي يعمل بما فيه تدريب العربية.",
+  "notify_message": null
+}

@@ -1,0 +1,19 @@
+{
+ "config": "experiment_0.3b_bpe_v2_reword.yaml",
+ "seed": 1,
+ "params_M": 66.4,
+ "train_rows": 371,
+ "train_secs": 1179,
+ "train": {
+  "same_effect": 0.7,
+  "exact_text": 0.667
+ },
+ "heldout": {
+  "same_effect": 0.25,
+  "exact_text": 0.25
+ },
+ "heldout2": {
+  "same_effect": 0.214,
+  "exact_text": 0.214
+ }
+}
