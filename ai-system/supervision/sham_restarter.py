@@ -36,6 +36,18 @@ RUNNING = {"RUNNING", "QUEUED"}
 SNAPSHOT_LINES = int(os.environ.get("SHAM_SNAPSHOT_LINES", "60"))
 
 
+def _http_why(exc: Exception) -> str:
+    """The status and the response body of a refused Kaggle push (2026-12-11: sham-v2-tools-train logged only "failed: HTTPError", so the reason -- quota, slug, size -- was invisible)."""
+    resp = getattr(exc, "response", None)
+    body = ""
+    if resp is not None:
+        try:
+            body = f"HTTP {resp.status_code}: {resp.text[:300]}"
+        except Exception:  # noqa: BLE001
+            body = ""
+    return (body or str(exc))[:400]
+
+
 def _key(slug: str) -> str:
     return hashlib.sha1(slug.encode()).hexdigest()[:10]
 
@@ -149,7 +161,7 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             try:
                 result = resume(slug, accel)
             except Exception as exc:
-                result = f"failed: {type(exc).__name__}"
+                result = f"failed: {type(exc).__name__}: {_http_why(exc)}"
             if result == "pushed" or str(result).startswith("pushed"):   # a dry run records nothing
                 running += 1
                 entry.update(last_push=now, idle_since=None, counted_fail=False, pushes_today=int(entry.get("pushes_today", 0)) + 1)
