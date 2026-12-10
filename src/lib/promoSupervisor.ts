@@ -230,6 +230,9 @@ async function handleMyChatMemberOn(api: RawApi, upd: any, botId: string, store:
     const chat = upd?.chat;
     const type = String(chat?.type || "");
     if (!chat || !["group", "supergroup", "channel"].includes(type)) return "ignored";
+    // A channel's direct-messages chat (Bot API 9.2, `is_direct_messages`) is a supergroup the bot joins with the channel, but a plain post
+    // there is always refused («channel direct messages»: 157 failed posts, 2026-12-07). It is never a promo target.
+    if (chat.is_direct_messages === true) return "ignored";
     const chatId = String(chat.id);
     const status = statusOf(upd?.new_chat_member?.status);
     const by = String(upd?.from?.id ?? "");
@@ -259,6 +262,7 @@ export async function verifyTarget(api: RawApi, t: Target, botUserId: number): P
   try {
     const chat = (await api.raw.getChat({ chat_id: Number(t.chatId) || t.chatId })) as any;
     n.title = String(chat?.title || n.title || "").slice(0, 120); n.username = String(chat?.username || n.username || ""); n.type = String(chat?.type || n.type);
+    if (chat?.is_direct_messages === true) { n.enabled = false; n.allowLinks = false; n.note = "a channel's direct-messages chat: posts are refused there"; return { ok: false, note: n.note, t: n }; }
     n.about = String(chat?.description || n.about || "").slice(0, 400);
     n.pinnedRules = String(chat?.pinned_message?.text || chat?.pinned_message?.caption || n.pinnedRules || "").slice(0, 800);
     const rules = `${n.about}\n${n.pinnedRules}`;

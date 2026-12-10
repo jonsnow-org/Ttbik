@@ -59,6 +59,7 @@ async function tables(db: Db): Promise<void> {
   await db.exec(`CREATE INDEX IF NOT EXISTS tg_business_connections_user ON tg_business_connections (user_id)`);
   await db.exec(`CREATE TABLE IF NOT EXISTS tg_business_log (id BIGSERIAL PRIMARY KEY, connection_id TEXT NOT NULL, user_id TEXT NOT NULL, chat_id TEXT NOT NULL, model TEXT NOT NULL, dir TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   await db.exec(`CREATE INDEX IF NOT EXISTS tg_business_log_conn ON tg_business_log (connection_id, chat_id, model, at DESC)`);
+  await db.exec(`CREATE TABLE IF NOT EXISTS tg_business_muted (connection_id TEXT NOT NULL, chat_id TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (connection_id, chat_id))`);
   if (db === prismaDb) ready = true;
 }
 
@@ -133,6 +134,72 @@ export async function setConnectionEnabled(userId: string | number, id: string, 
   await db.exec(`UPDATE tg_business_connections SET enabled = $1, updated_at = now() WHERE id = $2 AND user_id = $3`, Boolean(on), id, String(userId));
   return { ...c, enabled: Boolean(on) };
 }
+/** One contact the account owner told us never to answer automatically (from the 🔕 button on a notice). Our own table; Telegram is not changed. */
+export async function setChatMuted(userId: string | number, id: string, chatId: string, muted: boolean, db: Db = prismaDb): Promise<void> {
+  const c = await getConnection(id, db);
+  if (!c || c.userId !== String(userId)) throw new Error("not your connection");
+  if (muted) await db.exec(`INSERT INTO tg_business_muted (connection_id, chat_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, String(chatId));
+  else await db.exec(`DELETE FROM tg_business_muted WHERE connection_id = $1 AND chat_id = $2`, id, String(chatId));
+}
+export async function isChatMuted(id: string, chatId: string, db: Db = prismaDb): Promise<boolean> {
+  await tables(db);
+  const rows = await db.query<any>(`SELECT 1 AS m FROM tg_business_muted WHERE connection_id = $1 AND chat_id = $2`, id, String(chatId));
+  return rows.length > 0;
+}
+
+/**
+ * The buttons under a notice to the account owner (Bot API 9.4 colored buttons: `style`). Pressing one acts at once, from Telegram,
+ * without opening the Mini App: pause/resume every automatic reply on this connection, or never answer this one contact.
+ * callback_data stays under Telegram's 64-byte limit (a connection id is ~28 chars); a longer one gets no button rather than a refused send.
+ */
+export function ownerNoticeKeyboard(c: Pick<Connection, "id" | "enabled">, chatId = "", muted = false): { inline_keyboard: Array<Array<Record<string, string>>> } | undefined {
+  const row: Array<Record<string, string>> = [];
+  const pause = c.enabled ? { text: "⏸ أوقف الرد باسمي", callback_data: `biz:off:${c.id}`, style: "danger" } : { text: "▶️ استأنف الرد باسمي", callback_data: `biz:on:${c.id}`, style: "success" };
+  row.push(pause);
+  if (chatId) row.push(muted ? { text: "🔔 عُد للرد على هذه المحادثة", callback_data: `biz:um:${chatId}:${c.id}`, style: "primary" } : { text: "🔕 لا ترد على هذه المحادثة", callback_data: `biz:mu:${chatId}:${c.id}` });
+  const ok = row.filter((b) => Buffer.byteLength(b.callback_data, "utf8") <= 64);
+  return ok.length ? { inline_keyboard: [ok] } : undefined;
+}
+
+/**
+ * A press on one of those buttons (`callback_query` with data `biz:…`). Only the user who linked the connection may press it; anyone
+ * else gets a refusal and nothing changes. Answers the query and redraws the buttons to the new state. Never throws.
+ */
+export async function handleBusinessCallback(api: RawApi, cq: any, db: Db = prismaDb): Promise<"paused" | "resumed" | "muted" | "unmuted" | "refused" | "ignored"> {
+  const data = String(cq?.data || "");
+  const m = data.match(/^biz:(off|on):(.+)$/) || data.match(/^biz:(mu|um):(-?\d+):(.+)$/);
+  if (!m) return "ignored";
+  const answer = (text: string) => api.raw.answerCallbackQuery({ callback_query_id: cq.id, text, show_alert: false }).catch(() => null);
+  try {
+    const [, act] = m;
+    const id = act === "off" || act === "on" ? m[2] : m[3];
+    const chatId = act === "mu" || act === "um" ? m[2] : "";
+    const c = await getConnection(id, db);
+    const from = String(cq?.from?.id ?? "");
+    if (!c || c.userId !== from) { await answer("هذا الزر لصاحب الحساب المرتبط فقط."); return "refused"; }
+    let out: "paused" | "resumed" | "muted" | "unmuted";
+    let conn = c;
+    let muted = false;
+    if (act === "off" || act === "on") {
+      conn = await setConnectionEnabled(from, id, act === "on", db);
+      out = act === "on" ? "resumed" : "paused";
+      await answer(act === "on" ? "▶️ عاد شام برو للرد باسمك." : "⏸ أُوقف الرد باسمك. لن يُرسل شيء حتى تستأنفه.");
+    } else {
+      muted = act === "mu";
+      await setChatMuted(from, id, chatId, muted, db);
+      out = muted ? "muted" : "unmuted";
+      await answer(muted ? "🔕 لن يرد شام برو على هذه المحادثة." : "🔔 عاد الرد على هذه المحادثة.");
+    }
+    // the contact button on the same notice keeps its chat (read back from the pressed message) and shows its current state
+    const shown = ((cq?.message?.reply_markup?.inline_keyboard?.[0] || []) as Array<{ callback_data?: string }>).map((b) => String(b?.callback_data || "")).find((d) => /^biz:(mu|um):/.test(d));
+    const keepChat = chatId || (shown ? shown.split(":")[2] : "");
+    if (keepChat && !chatId) muted = await isChatMuted(id, keepChat, db).catch(() => false);
+    const kb = ownerNoticeKeyboard(conn, keepChat, muted);
+    if (cq?.message?.message_id && kb) await api.raw.editMessageReplyMarkup({ chat_id: cq.message.chat?.id, message_id: cq.message.message_id, reply_markup: kb }).catch(() => null);
+    return out;
+  } catch { await answer("تعذّر التنفيذ الآن، حاول من التطبيق المصغّر."); return "refused"; }
+}
+
 /** Forget: removes our stored connection and its whole log (the user's own data only). */
 export async function forgetConnection(userId: string | number, id: string, db: Db = prismaDb): Promise<void> {
   const c = await getConnection(id, db);
@@ -390,6 +457,7 @@ export async function handleBusinessMessage(api: RawApi, msg: any, deps: Deps = 
     const aud = await (deps.audience || defaultAudience)().catch(() => "off" as const);
     if (!featureOn(aud, c.userId)) return { result: "ignored", note: "feature off" };
     if (!c.enabled) return { result: "ignored", note: "paused" };
+    if (await isChatMuted(c.id, chatId, db).catch(() => false)) { await logEvent(db, c, chatId, model, "skip", "", "muted by the account owner"); return { result: "skipped", note: "muted" }; }
     if (!text) { await logEvent(db, c, chatId, model, "skip", "", "not a text message"); return { result: "skipped", note: "not text" }; }
     const gapKey = `${c.id}:${chatId}`;
     const now = Date.now();
@@ -428,7 +496,7 @@ export async function handleBusinessMessage(api: RawApi, msg: any, deps: Deps = 
       const last = noticeAt.get(`n:${gapKey}`) || 0;
       if (Date.now() - last < 2 * 60000) return;
       noticeAt.set(`n:${gapKey}`, Date.now());
-      await api.raw.sendMessage({ chat_id: Number(c.userChatId) || c.userChatId, text: `📨 ${contactName || "جهة اتصال"}: ${parsed.summary || text.slice(0, 160)}${note ? `\n${note}` : ""}` }).catch(() => null);
+      await api.raw.sendMessage({ chat_id: Number(c.userChatId) || c.userChatId, text: `📨 ${contactName || "جهة اتصال"}: ${parsed.summary || text.slice(0, 160)}${note ? `\n${note}` : ""}`, reply_markup: ownerNoticeKeyboard(c!, chatId) }).catch(() => null);
     };
     if (!reply && String(gen.text || "").trim()) {
       await logEvent(db, c, chatId, model, "skip", "", "no reply needed");
@@ -440,7 +508,7 @@ export async function handleBusinessMessage(api: RawApi, msg: any, deps: Deps = 
       const last = noticeAt.get(c.id) || 0;
       if (Date.now() - last > 30 * 60000) {
         noticeAt.set(c.id, Date.now());
-        await api.raw.sendMessage({ chat_id: Number(c.userChatId) || c.userChatId, text: `⚠️ لم يتمكن ${BUSINESS_MODEL_LABEL[model].ar} من الرد على رسالة في حسابك، فلم يُرسل شيء (لا يُستخدم نموذج آخر بديلًا).` }).catch(() => null);
+        await api.raw.sendMessage({ chat_id: Number(c.userChatId) || c.userChatId, text: `⚠️ لم يتمكن ${BUSINESS_MODEL_LABEL[model].ar} من الرد على رسالة في حسابك، فلم يُرسل شيء (لا يُستخدم نموذج آخر بديلًا).`, reply_markup: ownerNoticeKeyboard(c!, chatId) }).catch(() => null);
       }
       return { result: "failed", note: "no answer" };
     }

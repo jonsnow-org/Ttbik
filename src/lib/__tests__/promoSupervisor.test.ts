@@ -326,3 +326,18 @@ describe("permanent send errors (live 2026-12-07: 157 retries on a channel direc
     expect(PERMANENT_SEND_ERROR.test("Too Many Requests: retry after 30")).toBe(false);
   });
 });
+
+describe("channel direct-messages chats (Bot API 9.2) are never promo targets", () => {
+  it("my_chat_member for a direct-messages chat is ignored; verifyTarget disables one already stored", async () => {
+    const P = await import("@/lib/promoSupervisor");
+    const store = P.memoryStore();
+    const api = { raw: { sendMessage: async () => true, getChat: async () => ({ id: -100, type: "supergroup", is_direct_messages: true, title: "DM" }), getChatMember: async () => ({ status: "member" }) } } as any;
+    const upd = { chat: { id: -100, type: "supergroup", is_direct_messages: true, title: "DM" }, from: { id: 1 }, new_chat_member: { status: "member" } };
+    expect(await P.handleMyChatMember(api, upd, "b1", store)).toBe("ignored");
+    expect(await store.target("-100")).toBeNull();
+    const v = await P.verifyTarget(api, { ...P.newTarget("-100", "b1"), enabled: true, allowLinks: true, status: "member" }, 42);
+    expect(v.ok).toBe(false);
+    expect(v.t.enabled).toBe(false);
+    expect(v.note).toMatch(/direct-messages/);
+  });
+});
