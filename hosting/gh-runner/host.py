@@ -97,7 +97,7 @@ def lineage_watch(assets: Path, interval_s: int = 3 * 3600) -> None:
                     log(f"the body to serve changed ({BODY_STAMP} -> {stamp}: {why}): restarting to stage it")
                     os._exit(0)
                 served = BODY_STAMP.split("@")[0]
-                if served and not (assets / "sham2_heads.pt").exists() and head_published(served):
+                if served and served != lineage.LINEAGE and not (assets / "sham2_heads.pt").exists() and head_published(served):
                     log(f"the T-LDM head trained on {served} is published: restarting to stage it")
                     os._exit(0)
             except Exception:  # noqa: BLE001
@@ -119,13 +119,21 @@ def fetch_body_head(assets: Path, dataset: str) -> bool:
         sys.path.insert(0, str(ROOT / "hosting/hf-space"))
         from assetcrypt import decrypt_file, derive_key
         key = bytes.fromhex(os.environ["RELEASE_KEY_SHAMPRO"]) if os.environ.get("RELEASE_KEY_SHAMPRO") else derive_key(os.environ["CRON_SECRET"], "shampro")
-        name = f"sham2_heads__{dataset}.pt"
-        tmp = WORK / (name + ".enc")
-        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-pro-enc/{name}.enc", str(tmp))
-        decrypt_file(str(tmp), str(assets / "sham2_heads.pt"), key, name)
-        tmp.unlink()
-        log(f"T-LDM head trained on {dataset} staged")
-        return True
+        # The trained lineage IS the body the original head (release asset sham2_heads.pt) was trained on and served with (tldm true until 2026-12-10 16:00Z): it keeps that head
+        # when no head was trained for it by name. Any other body takes only its own head.
+        names = [f"sham2_heads__{dataset}.pt"] + (["sham2_heads.pt"] if dataset == lineage.LINEAGE else [])
+        for name in names:
+            tmp = WORK / (name + ".enc")
+            try:
+                urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-pro-enc/{name}.enc", str(tmp))
+                decrypt_file(str(tmp), str(assets / "sham2_heads.pt"), key, name)
+            except Exception:  # noqa: BLE001
+                continue
+            finally:
+                tmp.unlink(missing_ok=True)
+            log(f"T-LDM head for {dataset} staged ({name})")
+            return True
+        return False
     except Exception:  # noqa: BLE001
         return False
 
