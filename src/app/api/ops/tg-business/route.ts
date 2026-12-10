@@ -136,7 +136,7 @@ export async function GET(req: NextRequest) {
       instructions = String(rows[0]?.instructions || "");
     } catch { /* no connection stored yet: the default rules are still the real ones */ }
     const system = systemFor({ instructions } as never, "");
-    const wanted: Array<"coder" | "sham_v2"> = gen === "coder" || gen === "sham_v2" ? [gen] : ["coder", "sham_v2"];
+    const wanted: Array<"sham_v2"> = ["sham_v2"];      // Nova is retired: the secretary is Sham Pro only
     out.gen = await Promise.all(wanted.map(async (model) => {
       const t0 = Date.now();
       try {
@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
   if (!okKey && !okCron) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const body = await req.json().catch(() => ({} as Record<string, unknown>));
-  const model = body?.model === "sham_v2" ? "sham_v2" : "coder";
+  const model = "sham_v2";
   const text = String(body?.text || "مرحبا").slice(0, 200);
   const B = await import("@/lib/tgBusiness");
   const bot = await prisma.bot.findFirst({ where: { template: "NOVA_BOT", isActive: true }, select: { id: true, webhookSecret: true, token: true } }).catch(() => null);
@@ -246,7 +246,7 @@ export async function POST(req: NextRequest) {
 
   // `sendProbe`: the same reply, through grammY, with no model in the way — this separates "Telegram refused" from "grammY's call differed".
   if (body?.sendProbe === true) {
-    const g = await grammySend(bot.token, connId, chat, String(body?.text || "اختبار الإرسال من نوفا").slice(0, 200));
+    const g = await grammySend(bot.token, connId, chat, String(body?.text || "اختبار الإرسال من شام برو").slice(0, 200));
     return NextResponse.json({ model, chat: maskId(chat), grammy: g }, { headers: { "Cache-Control": "no-store" } });
   }
 

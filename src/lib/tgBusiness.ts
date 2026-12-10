@@ -4,9 +4,8 @@
  * A user connects THIS bot to their own Telegram account (Settings > Telegram Business > Chatbots), picks which private chats it may
  * see and which rights it has. Telegram then sends `business_connection` (linked / edited / unlinked) and `business_message` updates.
  * Owner's design (2026-11-25):
- *  - One shared bot, the user picks per connection WHO replies in their account: Nova (`coder`) or Sham Pro (`sham_v2`).
- *    Default = the model active in their bot chat at link time. It changes ONLY from the Mini App permissions screen with an explicit
- *    confirmation; the chat's /model switcher never touches it.
+ *  - One shared bot; the secretary that replies in the user's account is Sham Pro (`sham_v2`), the only model since Nova was retired (2026-12-07).
+ *    Connections saved earlier with Nova read as Sham Pro.
  *  - Every reply is logged with the model that wrote it; the linked account's history lives only in the chosen model's space
  *    (rows are tagged with the model and only that model's rows are read back). No fallback to the other model: a failure sends nothing.
  *  - The required right is checked before every action (can_reply to send, can_read_messages to mark read).
@@ -23,12 +22,12 @@
  */
 import { prismaDb, tierFor, type Db } from "@/lib/coderAuth";
 
-export const BUSINESS_MODELS = ["coder", "sham_v2"] as const;
+export const BUSINESS_MODELS = ["sham_v2"] as const;     // Nova is retired (owner order 2026-12-07): the secretary is Sham Pro only; an old connection saved with "coder" now reads as Sham Pro
 export type BusinessModel = (typeof BUSINESS_MODELS)[number];
-export const isBusinessModel = (m: unknown): m is BusinessModel => m === "coder" || m === "sham_v2";
-export const BUSINESS_MODEL_LABEL: Record<BusinessModel, { ar: string; en: string }> = { coder: { ar: "نوفا", en: "Nova" }, sham_v2: { ar: "شام برو", en: "Sham Pro" } };
-/** The chat's model id -> the business model it maps to (Sham Pro stays Sham Pro; everything else is Nova). */
-export const businessModelFor = (chatModel: string | undefined): BusinessModel => (chatModel === "sham_v2" ? "sham_v2" : "coder");
+export const isBusinessModel = (m: unknown): m is BusinessModel => m === "sham_v2";
+export const BUSINESS_MODEL_LABEL: Record<BusinessModel, { ar: string; en: string }> = { sham_v2: { ar: "شام برو", en: "Sham Pro" } };
+/** The chat's model id -> the business model it maps to: Sham Pro (the only secretary since Nova was retired). */
+export const businessModelFor = (_chatModel: string | undefined): BusinessModel => "sham_v2";
 
 /** How far the secretary may go. Default is the instruction mandate: only what the owner wrote. "assist" is the owner-panel widening. */
 export type BusinessScope = "instructions" | "assist";
@@ -66,7 +65,7 @@ async function tables(db: Db): Promise<void> {
 const rowToConn = (r: any): Connection => ({
   id: String(r.id), userId: String(r.user_id), userChatId: String(r.user_chat_id),
   rights: normRights(typeof r.rights === "string" ? JSON.parse(r.rights || "{}") : r.rights),
-  enabled: Boolean(r.enabled), model: isBusinessModel(r.model) ? r.model : "coder", instructions: String(r.instructions || ""),
+  enabled: Boolean(r.enabled), model: "sham_v2", instructions: String(r.instructions || ""),
   createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined, updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
 });
 
@@ -257,37 +256,6 @@ export function parseBusinessReply(raw: string): { reply: string | null; notify:
 
 /** Default generator: our own model servers only, the chosen model only. */
 export const defaultGenerate: Generate = async (model, system, history, incoming, memoryKey) => {
-  if (model === "coder") {
-    const OC = await import("@/lib/openCoderStudio");
-    const messages = [{ role: "system", content: system }, ...history.map((h) => ({ role: h.role, content: h.text })), { role: "user", content: incoming }];
-    const deadline = Date.now() + genBudgetMs();
-    type ReplyLike = { type?: string; text?: string; job?: string; error?: string; phase?: string };
-    // tools: [] is mandatory: a Business message must not leave our Studios (ToS 5.4). The webhook has already answered Telegram, so a
-    // longer token budget no longer loses the reply; 420 tokens is enough for a precise short answer or a small task.
-    const o: { reply: unknown; failure?: string; status?: number; detail?: string } = await OC.coderChat(messages as never, { tools: [], maxTokens: 420, think: false, temperature: 0.3, waitS: 25, timeoutMs: 60000, model: "coder", tag: "business" })
-      .catch((e) => ({ reply: null, failure: "network", detail: String((e as Error)?.message || e).slice(0, 120) }));
-    let r = (o?.reply || null) as ReplyLike | null;
-    // Nova is the 35B model on the owner's Studio: a chat call that has not finished inside `wait_s` answers "pending" + a job id and
-    // the text arrives on job_result. Accepting "done" alone dropped every answer from a busy or cold Studio — the owner's live test
-    // (2026-11-25) sent three messages inside his account and all three were logged as "did not answer" with nothing sent.
-    for (let i = 0; r?.type === "pending" && r.job && Date.now() + 4000 < deadline && i < 90; i++) {
-      const job: string = String(r.job);
-      await new Promise((res) => setTimeout(res, 2000));
-      const next = await OC.withEngineModel("coder", () => OC.coderJobResult(job, 0, 8000)).catch(() => null);
-      r = ((next?.reply || null) as ReplyLike | null) || r;
-    }
-    if (r?.type === "pending" && r.job) {
-      const job: string = String(r.job);
-      // The job may have finished between the last poll and this line: read it once more BEFORE cancelling, or a finished answer
-      // is thrown away and the contact is left with nothing (the log said "still running" for an answer that already existed).
-      const late = await OC.withEngineModel("coder", () => OC.coderJobResult(job, 0, 8000)).catch(() => null);
-      const got = (late?.reply || null) as ReplyLike | null;
-      if (got?.type === "done" && String(got.text || "").trim()) r = got;
-      else await OC.withEngineModel("coder", () => OC.coderCancel(job)).catch(() => null);
-    }
-    const t = r?.type === "done" ? String(r.text || "").trim() : "";
-    return t || { text: null, why: whyNoReply(o, r) };
-  }
   // Sham Pro: its own native role chat (generate_chat on sham-v2-server). It used chat_memory, an endpoint the Sham Pro Studio does not have
   // (only the legacy Sham Studio does), so every Business reply by Sham Pro came back empty. The contact's turns go as native roles; the owner's
   // rules ride in front of the newest message (the v2 chat takes user/assistant roles only). No T-LDM, no tools, no other model.
