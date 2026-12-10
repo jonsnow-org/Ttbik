@@ -231,9 +231,10 @@ def _qwen3_messages_prompt_ids(tokenizer, messages: list[dict], max_context_toke
 
 
 def _qwen3_prompt_ids(tokenizer, prompt: str, think: bool = False, max_context_tokens: int | None = None) -> list[int]:
-    """Compatibility wrapper for older one-prompt callers; no hidden system message is inserted."""
+    """The one-prompt path (the site's chat, the stream and the agent step all come through here). A body that carries no identity adapter gets its identity as a system message
+    (SHAM_PRO_IDENTITY_PROMPT, set by the host for the pristine body); with the variable empty nothing is inserted."""
     limit = max_context_tokens if max_context_tokens is not None else MAX_PROMPT_TOKENS
-    ids = _qwen3_messages_prompt_ids(tokenizer, [{"role": "user", "content": prompt}], limit)
+    ids = _qwen3_messages_prompt_ids(tokenizer, _with_identity([{"role": "user", "content": prompt}]), limit)
     if not think:
         ids.extend(tokenizer.encode("<think>\n\n</think>\n\n"))
     return ids
