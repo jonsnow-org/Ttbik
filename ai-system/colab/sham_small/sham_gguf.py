@@ -164,8 +164,81 @@ class LlamaCppModel:
         reads a missing one as "no bank keys", which is what a caller that passes none expects.)"""
         yield torch.empty(0)
 
+    # ---- speculative decoding (owner 2026-12-10: the 4B body as fast as the old 1.7B). A small draft of the SAME tokenizer guesses the next k tokens; the body reads
+    # [token, guesses] in ONE pass and keeps the logits of every position. When the caller's next token is the guess, its logits are already here (no body pass);
+    # otherwise the body's cache is cut back to the confirmed tokens. The caller samples from the body's own logits either way, so answers are exactly the body's.
+    draft = None
+    k = 4
+
+    def attach_draft(self, path: str | Path, n_ctx: int = 4096, k: int = 4, threads: int | None = None) -> bool:
+        try:
+            self.draft = LlamaCppModel(path, n_ctx=n_ctx, threads=threads or self.llm.context_params.n_threads, reuse_prefix=True)
+            self.draft_vocab = int(self.draft.llm.n_vocab())
+            self.k, self._pend, self.spec = int(k), None, {"proposed": 0, "accepted": 0, "passes": 0}
+            from llama_cpp import _internals
+            self._vb = _internals.LlamaBatch(n_tokens=max(64, self.k + 1), embd=0, n_seq_max=1, verbose=False)
+            print(f"sham_gguf: speculative decoding with the draft {Path(path).name} (k={self.k})", flush=True)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            print(f"sham_gguf: no draft ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+            self.draft = None
+            return False
+
+    def _guesses(self, pos: int, t: int) -> list[int]:
+        d = self.draft
+        if d is None or t >= self.draft_vocab or pos + 1 + self.k >= d.n_ctx:
+            return []
+        ids = self.llm.input_ids[:pos].tolist() + [t]
+        if max(ids) >= self.draft_vocab:
+            return []
+        out = []
+        logits, _, n = d(torch.tensor([ids]))
+        for _ in range(self.k):
+            g = int(torch.argmax(logits[0, -1, : self.draft_vocab]))
+            out.append(g)
+            if len(out) == self.k:
+                break
+            logits, _, n = d(torch.tensor([[g]]), past_key_values=n)
+        return out
+
+    def _spec_step(self, t: int, pos: int):
+        p = self._pend
+        if p and p["pos"] == pos and p["i"] < len(p["toks"]) and p["toks"][p["i"]] == t:
+            row = p["rows"][p["i"]]
+            p["i"] += 1
+            p["pos"] = pos + 1
+            self.spec["accepted"] += 1
+            return torch.from_numpy(row).view(1, 1, -1), None, pos + 1
+        self._pend = None
+        guesses = self._guesses(pos, t)
+        batch = [t] + guesses
+        ctx = self.llm._ctx
+        ctx.kv_cache_seq_rm(-1, pos, -1)
+        self._vb.set_batch(batch, n_past=pos, logits_all=True)
+        ctx.decode(self._vb)
+        nv = self.llm.n_vocab()
+        rows = [np.ctypeslib.as_array(ctx.get_logits_ith(i), shape=(nv,)).astype(np.float32, copy=True) for i in range(len(batch))]
+        self.llm.input_ids[pos:pos + len(batch)] = batch
+        self.llm.n_tokens = pos + len(batch)
+        self.spec["proposed"] += len(guesses)
+        self.spec["passes"] += 1
+        if guesses:
+            self._pend = {"pos": pos + 1, "toks": guesses, "rows": rows[1:], "i": 0}
+        if self.spec["proposed"] >= 400 and self.spec["accepted"] < 0.25 * self.spec["proposed"]:
+            print(f"sham_gguf: the draft is accepted too rarely ({self.spec}): speculative decoding off", flush=True)
+            self.draft = None
+        return torch.from_numpy(rows[0]).view(1, 1, -1), None, pos + 1
+
     def __call__(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
         toks = input_ids[0].tolist()
+        if self.draft is not None and past_key_values is not None and len(toks) == 1:
+            pos = int(past_key_values)
+            if pos <= self.llm.n_tokens and pos + 1 + self.k < self.n_ctx:
+                return self._spec_step(toks[0], pos)
+        if self.draft is not None:
+            self._pend = None
+            if past_key_values is not None and int(past_key_values) < self.llm.n_tokens:
+                self.llm.n_tokens = int(past_key_values)          # unconfirmed guesses are dropped before a normal read
         if past_key_values is None:
             keep = 0
             if self.reuse_prefix and self.llm.n_tokens:
@@ -250,7 +323,27 @@ def attach_prebuilt(model, path: str | Path, n_ctx: int | None = None, threads: 
     _FAST[(id(model), "prebuilt")] = fm
     KIND[id(model)] = f"{kind}, prebuilt"
     print(f"sham_gguf: decoding with the prebuilt llama.cpp body {path.name} ({path.stat().st_size >> 20} MiB, context {ctx}, prefix reuse {fm.reuse_prefix})", flush=True)
+    draft = draft_file()
+    if draft is not None and fm.attach_draft(draft, n_ctx=int(os.environ.get("SHAM_GGUF_DRAFT_CTX", "4096")), k=int(os.environ.get("SHAM_GGUF_DRAFT_K", "4"))):
+        KIND[id(model)] = f"{kind}, prebuilt, draft {draft.name} k={fm.k}"
     return fm
+
+
+def draft_file() -> Path | None:
+    """SHAM_GGUF_DRAFT: a local .gguf, or "<hf repo>:<file>" (fetched once into SHAM_GGUF_DRAFT_DIR). The draft must share the body's tokenizer (Qwen3 family);
+    empty = no speculative decoding. Any failure leaves the body decoding alone."""
+    spec = os.environ.get("SHAM_GGUF_DRAFT", "").strip()
+    if not spec:
+        return None
+    try:
+        if spec.endswith(".gguf") and Path(spec).exists():
+            return Path(spec)
+        repo, _, fname = spec.partition(":")
+        from huggingface_hub import hf_hub_download
+        return Path(hf_hub_download(repo, fname, local_dir=os.environ.get("SHAM_GGUF_DRAFT_DIR", str(Path.home() / ".sham_draft"))))
+    except Exception as exc:  # noqa: BLE001
+        print(f"sham_gguf: draft {spec} not available ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return None
 
 
 _FAST: dict = {}

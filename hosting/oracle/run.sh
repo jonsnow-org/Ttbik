@@ -41,7 +41,10 @@ start_model() {
   ( set -a; . "$B/.env"; set +a
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
     # The 4B bf16 body on this CPU (no bf16 matmul, BLAS fallback) answered nothing inside 25 minutes: live 2026-12-09. INT8 per block (fp32 -> INT8, 4 GB), the old 1.7B fp32 body stays as it was.
-    if body_is_off; then export HOST_PRO_BODY="$PRO_BODY_FALLBACK" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0; fi
+    if body_is_off; then export HOST_PRO_BODY="$PRO_BODY_FALLBACK" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0
+      # speculative decoding on the 4B body (sham_gguf.attach_draft): Qwen3-0.6B (same tokenizer) guesses 4 tokens, the body checks them in one pass; answers stay the body's own,
+      # and it switches itself off when fewer than 1 in 4 guesses are kept. ~0.6 GB file + ~0.45 GB cache. The fallback body runs without it.
+      export SHAM_GGUF_DRAFT="${SHAM_GGUF_DRAFT-Qwen/Qwen3-0.6B-GGUF:Qwen3-0.6B-Q8_0.gguf}"; fi
     echo 500 >/proc/self/oom_score_adj 2>/dev/null || true   # the model is the process the kernel stops first if the box runs out of memory (never the site, the bots or the media engine); its guards then stage the fallback body
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
