@@ -83,6 +83,7 @@ jobs:
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_donor_search -v)   # Sham Pro searches its own donors (owner 2026-12-08)
           python -m unittest discover -s ai-system/colab/sham_small -p "test_sham_v2_memory.py" -v   # Sham Pro notebooks fit the RAM and disk (owner 2026-12-09)
           python -m unittest discover -s ai-system/colab/sham_small -p "test_sham_one_line.py" -v   # Sham 1 trains in ONE line (owner 2026-12-09)
+          python hosting/gh-runner/test_lineage.py   # which Sham Pro body serves: pristine or the trained lineage (owner 2026-12-10)
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py -v)    # Sham Pro coordinator (its own copy)
           if [ -f ai-system/lightning/nova_deploy.py ]; then
             python -m py_compile ai-system/lightning/nova_deploy.py
