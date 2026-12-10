@@ -6,10 +6,10 @@ import { coderChatKey, decryptToken, encryptToken, prismaDb, type Db } from "@/l
 
 export type TaskStatus = "running" | "waiting" | "done" | "failed" | "stopped" | "ceiling" | "limited";
 export type TaskSource = "interactive" | "scheduled" | "event" | "agent";
-export type TaskModelFilter = "coder" | "nova2" | "sham" | "sham_v2" | "all";
+export type TaskModelFilter = "coder" | "nova2" | "sham" | "sham_v2" | "qalam" | "all";
 /** Every accepted `?model=` value for the terminal and the live feed. Both routes must use this one list:
  * a model missing from a route's allowlist is a silent 400 that no test would catch otherwise. */
-export const TASK_MODEL_FILTERS: readonly string[] = ["all", "coder", "nova2", "sham", "sham_v2"];
+export const TASK_MODEL_FILTERS: readonly string[] = ["all", "coder", "nova2", "sham", "sham_v2", "qalam"];
 export const isTaskModelFilter = (value: unknown): value is TaskModelFilter => typeof value === "string" && TASK_MODEL_FILTERS.includes(value);
 export const shamTaskSlot = (variant: "v1" | "v2"): string => variant === "v2" ? "sham_v2" : "sham_v1";
 function applyTaskModelFilter(where: string[], model?: TaskModelFilter, column = "slot"): void {
@@ -17,6 +17,7 @@ function applyTaskModelFilter(where: string[], model?: TaskModelFilter, column =
   if (model === "coder") where.push(`(${column} = '' OR ${column} LIKE 's:%')`);
   else if (model === "sham_v2") where.push(`${column} = 'sham_v2'`);
   else if (model === "sham") where.push(`${column} IN ('sham_v1', 'sham')`);
+  else if (model === "qalam") where.push(`${column} = 'qalam'`);
   else where.push(`${column} = 'model:${model}'`);
 }
 export type EventKind = "start" | "text" | "tool" | "confirm" | "approved" | "declined" | "auto_allowed" | "auto_denied" | "stall" | "segment" | "done" | "failed" | "info" | "screen" | "replace";

@@ -39,7 +39,7 @@ export function scopeKey(chatId: number | string, variant: string, threadId: str
 }
 
 /** Model-specific user facts/summary and the memory key sent to the matching Sham Studio. */
-export function modelMemoryKey(chatId: number | string, variant: "v1" | "v2"): string {
+export function modelMemoryKey(chatId: number | string, variant: string): string {
   return `${chatKey(chatId)}|${variant}`;
 }
 

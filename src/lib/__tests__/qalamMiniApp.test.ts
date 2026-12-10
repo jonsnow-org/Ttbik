@@ -5,7 +5,6 @@ import { qalamBases, qalamChat, qalamHealth, qalamKey } from "@/lib/qalamHost";
 import { createHmac } from "crypto";
 import { fakeBot, fakeDb } from "./coderFakes";
 import { navTabs } from "@/app/coder-app/_nova/NovaApp";
-import { hostLine } from "@/app/coder-app/_nova/QalamScreen";
 
 const OWNER = 4242;
 const USER = 9001;
@@ -54,11 +53,10 @@ describe("Qalam is a model the owner can pick", () => {
     await expect(appOp({ chatId: USER, tier: "user" }, "settings", { model: "qalam" }, ctx)).rejects.toMatchObject({ status: 400 });
   });
 
-  it("the Mini App binding gives Qalam its own screen: no chat list, schedules or Nova thread page", () => {
+  it("the Mini App binding gives Qalam the normal chat (chat list on), like the other models; the nav keeps the Chats tab", () => {
     const b = bindingFor("qalam");
-    expect(b).toMatchObject({ model: "qalam", family: "qalam", schedules: false, threadPage: false, tldm: false });
-    expect(navTabs({ computer: true } as never, "qalam")).toEqual(["home", "settings"]);
-    expect(navTabs({ computer: true } as never, "sham_v2")).toContain("computer");
+    expect(b).toMatchObject({ model: "qalam", chatsModel: "qalam", threadPage: false, schedules: false });
+    expect(navTabs({ computer: true } as never)).toContain("chats");
   });
 });
 
@@ -96,13 +94,6 @@ describe("a message to Qalam", () => {
     await expect(appOp({ chatId: OWNER, tier: "owner" }, "qalam_chat", { text: "  " }, { db, bot, botRow, fetchImpl: q.fetchImpl })).rejects.toMatchObject({ status: 400 });
   });
 
-  it("send as an agent task is refused while Qalam is selected (it answers in its own screen)", async () => {
-    const db = fakeDb();
-    const { bot } = fakeBot();
-    const ctx = { db, bot, botRow };
-    await appOp({ chatId: OWNER, tier: "owner" }, "settings", { model: "qalam" }, ctx);
-    await expect(appOp({ chatId: OWNER, tier: "owner" }, "send", { text: "hello" }, ctx)).rejects.toMatchObject({ status: 400 });
-  });
 
   it("qalam_host: the host's phase and the step it holds, plus what training published", async () => {
     const db = fakeDb();
@@ -126,12 +117,4 @@ describe("the host client", () => {
     expect(await qalamChat("x", {}, f, {})).toMatchObject({ ok: false, status: 503 });
   });
 
-  it("the screen's status line is honest for every phase", () => {
-    const h = (o: object) => ({ reachable: true, phase: "idle", loaded: false, step: null, sha: null, error: null, ...o }) as never;
-    expect(hostLine(null, true).dot).toBe("#9ca3af");
-    expect(hostLine(h({ reachable: false, phase: "down" }), false).dot).toBe("#ef4444");
-    expect(hostLine(h({ phase: "loading" }), false).text).toMatch(/loading/);
-    expect(hostLine(h({ phase: "ready", loaded: true, step: 3483 }), true).text).toMatch(/3483/);
-    expect(hostLine(h({}), false).dot).toBe("#22c55e");
-  });
 });

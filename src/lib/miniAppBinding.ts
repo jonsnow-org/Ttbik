@@ -37,7 +37,7 @@ export function bindingFor(selected: string | undefined | null): MiniAppBinding 
     threadPage: model === "coder",
     computer: { model: computerModelOf(model), home: computerHomeOf(model) },
     memory: family === "sham" ? "sham_memory" : "memories",
-    schedules: (family === "nova" && model !== "nova2") || model === "sham_v2",         // Sham Pro runs its own scheduled tasks (startScheduledRun routes to its starter); Qalam has none (it has its own test screen)
+    schedules: (family === "nova" && model !== "nova2") || model === "sham_v2",         // Sham Pro runs its own scheduled tasks (startScheduledRun routes to its starter); Qalam has none
     tldm: model === "sham_v2",
   };
 }
