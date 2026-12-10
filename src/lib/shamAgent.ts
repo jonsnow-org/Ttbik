@@ -22,6 +22,7 @@ import { generateShamMediaThroughRoute } from "@/lib/shamMediaRoutes";
 import { SHAM_CODE_NOTE, brokenCallAttempt, codeNotTried, normaliseShamArgs, parseShamToolCalls, shamCorrectionNote, shamToolConversation, validateShamCall } from "@/lib/shamTools";
 import { shamKnobs, type ShamMode } from "@/lib/shamModes";
 import { isSelfDevelopmentRequest, ownerAnswerFromTool, savedSkillsNote, stripInternal } from "@/lib/shamSkills";
+import { SHAM_HELPER_IDS, SHAM_TESTER_TOOLS, normalizeShamTasks, shamHelperPrompt, shamHelperSteps } from "@/lib/shamHelpers";
 
 /** What Sham may use: its own tools (shamExec.ts). */
 export const SHAM_TOOL_NAMES = SHAM_TOOLS.map((t) => t.function.name);
@@ -485,23 +486,21 @@ async function shamAgentRunInner(opts: {
   const pendingMedia = opts.resume && tail?.role === "assistant" ? tail.tool_calls?.find((c) => c.function.name === "make_media") : undefined;
   if (pendingMedia) return runMedia(pendingMedia, ["make_media"], 1);       // the earlier leg asked for it: run it now, with the long wait
 
-  /** delegate: up to 3 independent read-only investigations, each a small Sham agent loop of its own (3 steps, reading tools only), run at the same time; their reports come back as the tool result. */
+  /** delegate: up to 3 independent investigations, each a small Sham agent loop of its own, run at the same time; their reports come back as the tool result.
+   *  Roles and preset jobs are Nova's (shamHelpers.ts): a reader reads only, one tester per call also gets its own disposable sandbox; a preset {helper, arg} gets a proven recipe. */
   const runDelegate = async (call: CoderToolCall): Promise<string> => {
-    let a: { tasks?: unknown; task?: unknown } = {};
+    let a: Record<string, unknown> = {};
     try { a = JSON.parse(call.function.arguments || "{}"); } catch { /* validated already */ }
-    const raw: unknown[] = Array.isArray(a.tasks) ? a.tasks : a.task ? [a] : [];
-    const tasks = raw.map((x, i) => {
-      const o = (typeof x === "string" ? { task: x } : x) as { title?: unknown; task?: unknown } | null;
-      return { title: String(o?.title || `وكيل ${i + 1}`).slice(0, 60), task: String(o?.task || "").trim().slice(0, 700) };
-    }).filter((t) => t.task).slice(0, SHAM_HELPERS_MAX);
-    if (!tasks.length) return "error: delegate needs tasks: [{title, task}] with a complete instruction in each task.";
+    const tasks = normalizeShamTasks(a, SHAM_HELPERS_MAX);
+    if (!tasks.length) return `error: delegate needs tasks: [{title, task}] with a complete instruction in each task, or a preset [{helper, arg}] (helpers: ${SHAM_HELPER_IDS.join(", ")}).`;
     if (left() < 22000) return "error: not enough time left to delegate; do the check yourself with one tool.";
-    const helperTools = opts.tools.filter((t) => SHAM_HELPER_TOOLS.has(t.function.name));
-    if (!helperTools.length) return "error: no read-only tools are available for helpers.";
+    const readerTools = opts.tools.filter((t) => SHAM_HELPER_TOOLS.has(t.function.name));
+    const testerTools = opts.tools.filter((t) => SHAM_HELPER_TOOLS.has(t.function.name) || SHAM_TESTER_TOOLS.has(t.function.name));
+    if (!readerTools.length) return "error: no read-only tools are available for helpers.";
     const budget = Math.min(70000, left() - 8000);
     const reports = await Promise.all(tasks.map(async (t, i) => {
       try {
-        const r = await shamAgentRun({ text: `[مهمة وكيل] ${t.task}\nاستعمل أدوات القراءة فقط ثم اكتب تقريراً قصيراً بما وجدته فعلاً (أسماء ملفات وأرقام حقيقية فقط). لا تخترع شيئاً.`, ctx: opts.ctx, tools: helperTools, budgetMs: budget, maxSteps: 3, maxNew, mode: opts.mode, ask: opts.ask, exec: opts.exec, now: opts.now, askMs: Math.min(opts.askMs ?? 30000, budget - 2000),
+        const r = await shamAgentRun({ text: shamHelperPrompt(t), ctx: opts.ctx, tools: t.role === "tester" ? testerTools : readerTools, budgetMs: budget, maxSteps: shamHelperSteps(t.role), maxNew, mode: opts.mode, ask: opts.ask, exec: opts.exec, now: opts.now, askMs: Math.min(opts.askMs ?? 30000, budget - 2000),
           onEvent: (k, tx) => { if (k === "tool") opts.onEvent?.("info", `وكيل ${i + 1} «${t.title}»: ${tx.slice(0, 160)}`); } });
         if (r.kind === "text") return { ...t, ok: true, text: r.text.slice(0, 900), used: r.used };
         if (r.kind === "ask") return { ...t, ok: false, text: `needs information it cannot ask for: ${r.question.slice(0, 200)}`, used: r.used };
@@ -509,7 +508,7 @@ async function shamAgentRunInner(opts: {
       } catch (e) { return { ...t, ok: false, text: `error: ${String((e as Error)?.message || e).slice(0, 200)}`, used: [] as string[] }; }
     }));
     opts.onEvent?.("info", `وصلت تقارير الوكلاء (${reports.filter((r) => r.ok).length}/${reports.length})`);
-    return reports.map((r, i) => `## وكيل ${i + 1}: ${r.title} — ${r.ok ? "DONE" : "NOT DONE"}${r.used.length ? ` (tools: ${r.used.join(", ")})` : ""}\n${r.text}`).join("\n\n");
+    return reports.map((r, i) => `## وكيل ${i + 1} (${r.role}): ${r.title} — ${r.ok ? "DONE" : "NOT DONE"}${r.used.length ? ` (tools: ${r.used.join(", ")})` : ""}\n${r.text}`).join("\n\n");
   };
 
   for (; steps < maxSteps; steps++) {
