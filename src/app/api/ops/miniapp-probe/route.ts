@@ -43,6 +43,27 @@ export async function GET(req: NextRequest) {
   // Qalam (owner t140u): `?qalam_say=<text>` sends ONE message to Qalam through the op the Mini App's Qalam screen uses (qalam_chat) and reports its words, step and timing. Writes nothing.
   const say = (req.nextUrl.searchParams.get("qalam_say") || "").slice(0, 300);
   const ops: [string, Record<string, unknown>][] = say ? [...PROBE_OPS, ["qalam_chat", { text: say }]] : PROBE_OPS;
+  if (only.includes("shampro_ready")) {
+    // Diagnostic (booleans and host suffixes only, never a value): why is Sham Pro "not ready" for the owner?
+    const t0 = Date.now();
+    try {
+      const E = await import("@/lib/modelEndpoints");
+      const H = await import("@/lib/modelHosts");
+      const S = await import("@/lib/hostedSecrets");
+      await E.refreshEndpoint("shampro");
+      const suf = (v: string) => { try { const u = new URL(v.trim().split(",")[0]); return `${u.protocol}//…${u.hostname.split(".").slice(-2).join(".")}${u.pathname}`; } catch { return v ? "unparsable" : ""; } };
+      const envUrl = (process.env.SHAM_V2_URL || "").trim();
+      const envAiUrl = (process.env.AI_SHAM_V2_LIGHTNING_URL || "").trim();
+      const stored = await S.getSecret("AI_SHAM_V2_LIGHTNING_URL").catch(() => "");
+      out.push({ op: "shampro_ready", ok: true, s: Math.round((Date.now() - t0) / 100) / 10, diag: {
+        registryPhase: await E.endpointPhase("shampro"), registryUrl: suf(E.registryValue("AI_SHAM_V2_LIGHTNING_URL")), registryToken: Boolean(E.registryValue("AI_SHAM_V2_LIGHTNING_TOKEN")),
+        envUrl: suf(envUrl), envUrlAllowed: envUrl ? H.modelHostAllowed(envUrl) && envUrl.startsWith("https:") : null,
+        envAiUrl: suf(envAiUrl), envToken: Boolean((process.env.SHAM_V2_LIGHTNING_TOKEN || "").trim()), envAiToken: Boolean((process.env.AI_SHAM_V2_LIGHTNING_TOKEN || "").trim()),
+        cronSecret: Boolean((process.env.CRON_SECRET || "").trim()), endpointsOff: /^(0|off|false)$/i.test(process.env.MODEL_ENDPOINTS || ""),
+        secretCachedUrl: suf(S.secretCached("AI_SHAM_V2_LIGHTNING_URL")), secretCachedToken: Boolean(S.secretCached("AI_SHAM_V2_LIGHTNING_TOKEN").trim()), resolvedUrl: suf(stored),
+      } });
+    } catch (e) { out.push({ op: "shampro_ready", ok: false, s: 0, error: String((e as Error)?.message || e).slice(0, 200) }); }
+  }
   for (const [op, body] of ops) {
     if (only.length && !only.includes(op)) continue;
     const t0 = Date.now();
