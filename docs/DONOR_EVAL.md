@@ -27,3 +27,8 @@ n/m: the bench step only measures converted files, so there is no llama-bench fi
 - Porting: same qwen3 architecture as today's body, so the weights load into Sham's class unchanged. This is already built and published as `sham-pro-body-4b-q4` (q4_k_m 2402 MiB, matches PyTorch). Remaining work: retrain the T-LDM head and the lineage/self-evolution gates on the new hidden size (2560 vs 2048) before serving, and check that Oracle has the RAM headroom (+1.6 GB).
 - Gemma-4-E4B scores higher (73) but is not recommended. Its peak is 5.8 GB, at the top of the budget. Its tool step is 3x slower (14.6 s) and no better on tools (15/20). Its architecture (PLE/AltUp) is outside Sham's class, so porting means new layers plus a new GGUF exporter.
 - Qwen3.5-4B (68) has the best tools (19/20), but it is 5x slower on tool steps and is a DeltaNet hybrid outside the class.
+
+## Live on Oracle, 2026-12-10 (Istanbul 23:30–00:05) — 4B Q4_0 + prompt prefix reuse, then + Qwen3-0.6B draft (#1795)
+Self-test per token with cache: 0.69 s (Q4_0) -> 0.43 s (Q4_0 + draft k=4); 64-token prefill 7.0 s -> 2.5 s. RAM free after load: 5134 of 11927 MB.
+Path probe end-to-end (s, Space queue + prefill included) Q4_0 / +draft (warm second run): chat 10/9, stream 4/5, agent 9/14, T-LDM 8/8, image 91/89, audio 26/28.
+Target (Arabic median ≤1.5 s, tool ≤3 s) not reached end-to-end: the probe time is dominated by the prompt read, not by token generation. Next: trim the system/tool prompt.
