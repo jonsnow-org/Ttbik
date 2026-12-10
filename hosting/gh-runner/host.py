@@ -98,7 +98,7 @@ def lineage_watch(assets: Path, interval_s: int = 3 * 3600) -> None:
                     log(f"the body to serve changed ({BODY_STAMP} -> {stamp}: {why}): restarting to stage it")
                     os._exit(0)
                 served = BODY_STAMP.split("@")[0]
-                if served and served != lineage.LINEAGE and not (assets / "sham2_heads.pt").exists() and head_published(served):
+                if served and served != lineage.LINEAGE and not (assets / "sham2_heads.pt").exists() and (head_published(served) or (served in lineage.SAME_WEIGHTS and head_published(lineage.SAME_WEIGHTS[served]))):
                     log(f"the T-LDM head trained on {served} is published: restarting to stage it")
                     os._exit(0)
             except Exception:  # noqa: BLE001
@@ -122,7 +122,8 @@ def fetch_body_head(assets: Path, dataset: str) -> bool:
         key = bytes.fromhex(os.environ["RELEASE_KEY_SHAMPRO"]) if os.environ.get("RELEASE_KEY_SHAMPRO") else derive_key(os.environ["CRON_SECRET"], "shampro")
         # The trained lineage IS the body the original head (release asset sham2_heads.pt) was trained on and served with (tldm true until 2026-12-10 16:00Z): it keeps that head
         # when no head was trained for it by name. Any other body takes only its own head.
-        names = [f"sham2_heads__{dataset}.pt"] + (["sham2_heads.pt"] if dataset == lineage.LINEAGE else [])
+        names = [f"sham2_heads__{dataset}.pt"] + ([f"sham2_heads__{lineage.SAME_WEIGHTS[dataset]}.pt"] if dataset in lineage.SAME_WEIGHTS else []) \
+            + (["sham2_heads.pt"] if dataset == lineage.LINEAGE else [])
         for name in names:
             tmp = WORK / (name + ".enc")
             try:
@@ -146,6 +147,28 @@ def stage_new_body(assets: Path, env: dict, dataset: str, stamp: str = "") -> bo
     need = ("final_merged.pt", "sham_small_tokenizer.json")
     marker = assets / "BODY"
     stamp = stamp or dataset                  # the marker also carries the lineage step, so a better trained version is downloaded again
+    sib = lineage.SAME_WEIGHTS.get(dataset)
+    if sib and marker.exists() and marker.read_text().strip() == sib and all((assets / n).exists() for n in need):
+        # the same body with another llama.cpp file: only that file is fetched (the 8 GB checkpoint already here is byte-for-byte the same weights)
+        tmp = WORK / "kg_body_gguf"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        sh("pip install -q kaggle six", env=env)
+        env.update(KAGGLE_USERNAME="jonsnowjonsnow")
+        publish("", "booting", force=True, tail=f"downloading the llama.cpp file of {dataset} from Kaggle")
+        r = sh(f"timeout 1800 kaggle datasets download -d jonsnowjonsnow/{dataset} -p {tmp} --unzip -q -f body_info.json", check=False, env=env)
+        info_f = next(iter(tmp.rglob("body_info.json")), None)
+        gname = (json.loads(info_f.read_text()).get("gguf") if (r.returncode == 0 and info_f) else "") or ""
+        if gname:
+            r = sh(f"timeout 1800 kaggle datasets download -d jonsnowjonsnow/{dataset} -p {tmp} --unzip -q -f {gname}", check=False, env=env)
+            got = next(iter(tmp.rglob(gname)), None)
+            if r.returncode == 0 and got:
+                for old in assets.glob("sham_body*.gguf"):
+                    old.unlink()
+                shutil.move(str(got), str(assets / gname))
+                marker.write_text(stamp)
+                log(f"staged {gname} for the same body ({sib} -> {dataset})")
+        shutil.rmtree(tmp, ignore_errors=True)
     if not (marker.exists() and marker.read_text().strip() == stamp and all((assets / n).exists() for n in need)):
         tmp = WORK / "kg_body"
         shutil.rmtree(tmp, ignore_errors=True)

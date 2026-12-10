@@ -56,7 +56,8 @@ class DonorSwitch(unittest.TestCase):
             self.assertEqual(L.choose(None, L.FALLBACK)[0], L.LINEAGE)      # switched off by the guards: exactly what served before the switch
         finally:
             L.fetch_history = orig
-        self.assertEqual(L.PRISTINE, "sham-pro-body-4b-q4")
+        self.assertEqual(L.PRISTINE, "sham-pro-body-4b-q40")
+        self.assertEqual(L.SAME_WEIGHTS[L.PRISTINE], "sham-pro-body-4b-q4")
         self.assertEqual(L.DONOR, "Qwen/Qwen3-4B-Instruct-2507")
 
 

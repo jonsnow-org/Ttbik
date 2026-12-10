@@ -18,12 +18,14 @@ from pathlib import Path
 LINEAGE = "sham-v2-checkpoint"
 # Owner 2026-12-10 (a better donor, then apply everything to it): Qwen3-4B-Instruct-2507 scored 67/80 against Qwen3-1.7B's 42/80 on the fixed 80-item eval (docs/DONOR_EVAL.md:
 # Arabic 33 vs 16, Sham tool calls 15 vs 10), measured on ARM with 2 threads through llama.cpp, 3.4 GB peak. It is the donor now: a lineage trained on another donor never replaces it.
-PRISTINE = "sham-pro-body-4b-q4"     # Qwen3-4B-Instruct-2507 built in Sham's class + its llama.cpp q4_k_m file (build_body.py, checked against PyTorch)
+PRISTINE = "sham-pro-body-4b-q40"    # Qwen3-4B-Instruct-2507 built in Sham's class + its llama.cpp q4_0 file (build_body.py, checked against PyTorch): Q4_0 is repacked online by
+                                     # llama.cpp for the N1's dotprod kernels, faster than q4_k_m at the same eval score (docs/DONOR_EVAL.md)
+SAME_WEIGHTS = {"sham-pro-body-4b-q40": "sham-pro-body-4b-q4"}   # the same bf16 body with another llama.cpp file: the T-LDM head trained on one serves the other
 DONOR = "Qwen/Qwen3-4B-Instruct-2507"
 # The previous donor body is the fallback the Oracle guards stage when the 4B body cannot be carried (hosting/oracle/run.sh body_off): there the old rule holds (its own trained lineage
 # serves when it beats the 1.7B donor), so a fallback is exactly what served before the switch.
 FALLBACK = "sham-pro-body-1p7b-q4"
-DONOR_OF = {PRISTINE: DONOR, FALLBACK: "Qwen/Qwen3-1.7B"}
+DONOR_OF = {PRISTINE: DONOR, "sham-pro-body-4b-q4": DONOR, FALLBACK: "Qwen/Qwen3-1.7B"}
 LINEAGE_GGUF = "sham-v2-checkpoint-gguf"      # the lineage's llama.cpp file, built by build_body.py kaggle:sham-v2-checkpoint, stamped with the step it was built from
 MIN_TOOL_GAIN = 2
 BPB_SLACK = 1.02

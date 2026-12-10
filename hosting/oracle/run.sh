@@ -16,7 +16,7 @@ B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
 # Owner 2026-12-10 (decision after the fixed 80-item eval, docs/DONOR_EVAL.md): Qwen3-4B-Instruct-2507 scored 67/80 against the 1.7B's 42 (Arabic 33 vs 16, tools 15 vs 10) through llama.cpp
 # on ARM with 2 threads at 3.4 GB peak (the 190 s / 25 s above was the PyTorch fp32 path, which this body no longer decodes through). So the 4B body serves; when the guards below switch
 # it off, the previous body (the 1.7B, and its trained lineage when it beats that donor: hosting/gh-runner/lineage.py) is staged again.
-PRO_BODY_DEFAULT="sham-pro-body-4b-q4"
+PRO_BODY_DEFAULT="sham-pro-body-4b-q40"   # same 4B body, its llama.cpp file in q4_0 (online repack for the N1: faster, same score)
 PRO_BODY_FALLBACK="sham-pro-body-1p7b-q4"
 MAX_KB="${HOST_MAX_KB:-10800000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
