@@ -7,6 +7,9 @@ on:
       ops:
         description: "comma-separated ops (empty = all)"
         default: ""
+      qalam_say:
+        description: "send this ONE message to Qalam through the Mini App's own op (qalam_chat) and print its reply, checkpoint step and timing (empty = skip)"
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -24,9 +27,10 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           OPS: ${{ inputs.ops }}
+          QSAY: ${{ inputs.qalam_say }}
         run: |
           set -eu
-          code=$(curl -sS -m 900 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" "https://89-168-89-15.sslip.io/api/ops/miniapp-probe?ops=${OPS}" || echo 000)
+          code=$(curl -sS -m 900 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" -G --data-urlencode "ops=${OPS}" --data-urlencode "qalam_say=${QSAY}" "https://89-168-89-15.sslip.io/api/ops/miniapp-probe" || echo 000)
           echo "HTTP ${code}"
           [ "${code}" = "200" ] || { head -c 400 probe.json; exit 1; }
           python3 - <<'PY'

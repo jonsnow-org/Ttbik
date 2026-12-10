@@ -139,6 +139,14 @@ async function taskScope(chatId: number, selected: string | undefined, requested
   return (tasks) => C.tasksOfModel(chatId, model, tasks, db);
 }
 
+/** Qalam may be used by the owner always, and by others only when the owner switched the model on for everyone (the same rule as every model). */
+async function qalamAccess(owner: boolean, db: Db): Promise<void> {
+  if (owner) return;
+  const { listModels, modelUsableBy } = await import("@/lib/coderModels");
+  const m = (await listModels(db)).find((x) => x.id === "qalam");
+  if (!m || !modelUsableBy(m, false)) throw new AppError(403, "model not available");
+}
+
 export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps): Promise<Json> {
   const db = deps.db || prismaDb;
   const { chatId } = user;
@@ -785,6 +793,7 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
         if (verdict === "blocked") throw new AppError(403, "model not available");
         if (verdict === "moved") await saveState(chatId, stNow, db);
       }
+      if (stNow.model === "qalam") throw new AppError(400, "Qalam answers in its own screen (op qalam_chat), not as an agent task");
       if (user.tier === "owner" && stNow.freei && freeIOn()) {        // "free i": the AI Agent path, not a model of this app; the answer arrives in the bot chat
         const { sendToFreeI } = await import("@/lib/aiAgentBridge");
         const r = await sendToFreeI(text, chatId);
@@ -994,6 +1003,24 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const parts = await ownerReports(db, deps.fetchImpl || globalThis.fetch);
       for (const part of parts) await deps.bot.api.sendMessage(chatId, part);
       return { ok: true, sent: parts.length };
+    }
+    case "qalam_host": {
+      // Qalam's own server: is it up, which checkpoint (step) it holds right now, and what the training rounds have published (read only). Owner, or anyone while the owner has opened Qalam to users.
+      await qalamAccess(user.tier === "owner", db);
+      const { qalamHealth } = await import("@/lib/qalamHost");
+      const { qalamStatus } = await import("@/lib/coderPanel");
+      const [host, pub] = await Promise.all([qalamHealth(deps.fetchImpl || globalThis.fetch), qalamStatus(deps.fetchImpl || globalThis.fetch).catch(() => null)]);
+      return { host, published: pub ? { started: pub.started, step: pub.last?.end_step ?? null, held_loss: pub.last?.held_after ?? null, decision: pub.last?.decision ?? null, at: pub.last?.t ?? null } : null } as Json;
+    }
+    case "qalam_chat": {
+      // ONE message to Qalam's own server and its answer, word for word. The Mini App's Qalam screen is the only caller; nothing is added to the prompt and nothing falls back to another model.
+      await qalamAccess(user.tier === "owner", db);
+      const text = String(body.text || "").trim();
+      if (!text) throw new AppError(400, "empty");
+      if (text.length > 4000) throw new AppError(400, "message too long (max 4000 characters)");
+      const { qalamChat } = await import("@/lib/qalamHost");
+      const r = await qalamChat(text, { maxNew: Math.max(1, Math.min(160, Number(body.max_new) || 80)), temperature: Number.isFinite(Number(body.temperature)) ? Math.max(0, Math.min(2, Number(body.temperature))) : 0.7 }, deps.fetchImpl || globalThis.fetch);
+      return r as unknown as Json;
     }
     case "qalam_status": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");

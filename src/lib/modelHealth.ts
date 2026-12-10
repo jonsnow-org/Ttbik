@@ -32,15 +32,23 @@ async function shamHealth(variant: "v1" | "v2"): Promise<Health> {
   return answers.some(Boolean) ? "ok" : "down";
 }
 
+/** Qalam's own server: green when it is ready or loaded, yellow when it is idle (it loads at the first message) or busy, red when the host is not reachable. */
+async function qalamDot(): Promise<Health> {
+  const { qalamHealth } = await import("@/lib/qalamHost");
+  const h = await qalamHealth();
+  return !h.reachable ? "down" : h.phase === "ready" ? "ok" : h.phase === "error" ? "down" : "busy";
+}
+
 let cache: { t: number; v: Record<string, Health> } | null = null;
 export async function modelHealth(ttlMs = 20000): Promise<Record<string, Health>> {
   if (cache && Date.now() - cache.t < ttlMs) return cache.v;
-  const [nova, v1, v2] = await Promise.all([
+  const [nova, v1, v2, qalam] = await Promise.all([
     allStudioStatus(6000).then(classifyStudios).catch((): Health => "down"),
     shamHealth("v1").catch((): Health => "down"),
     shamHealth("v2").catch((): Health => "down"),
+    qalamDot().catch((): Health => "down"),
   ]);
-  const out: Record<string, Health> = { coder: nova, sham: v1, sham_v2: v2 };
+  const out: Record<string, Health> = { coder: nova, sham: v1, sham_v2: v2, qalam };
   cache = { t: Date.now(), v: out };
   return out;
 }

@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Qalam's own inference server (owner order 2026-12-10: Qalam must be selectable and testable in the Mini App).
+
+What it is: Qalam's code answering a prompt on CPU from the LATEST checkpoint the training rounds published to the public release `qalam-state`
+(qalam/train/selfimprove.py writes it). Nothing here is a transport: the Mini App / the bot only send a prompt and show what comes back.
+
+Rules it keeps (owner 2026-12-09 / 12-10):
+  - lazy: nothing heavy is imported or downloaded until the first /chat (the container idles at ~30 MB), and the model is dropped again after QALAM_IDLE_S without a request.
+    That is memory hygiene on a shared 12 GB box, not a keep-alive: nothing ever pings it.
+  - the newest checkpoint is looked at only when someone asks (at most every QALAM_CHECK_S); a new one replaces the loaded model, never a half-written file (sidecar hash check).
+  - no ModelScope, no Hugging Face, no other model: the weights and tokenizer come from this repository's release only; Qalam is from-scratch.
+  - one generation at a time on one CPU thread (the box is shared); a second caller gets a clean 429 "busy" instead of a queue that never ends.
+  - /chat needs the bearer key (HMAC of the site's CRON_SECRET, the same derivation on both sides); /health is public and reveals only the model's step and phase.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "src"))
+
+PORT = int(os.environ.get("QALAM_PORT", "8800"))
+STATE = Path(os.environ.get("QALAM_STATE_DIR", "/var/lib/qalam"))
+BASE = os.environ.get("QALAM_RELEASE_BASE", "https://github.com/jonsnow-org/Ttbik/releases/download/qalam-state").rstrip("/")
+IDLE_S = int(os.environ.get("QALAM_IDLE_S", "900"))
+CHECK_S = int(os.environ.get("QALAM_CHECK_S", "600"))
+MAX_NEW_CAP = int(os.environ.get("QALAM_MAX_NEW", "160"))
+THREADS = int(os.environ.get("QALAM_THREADS", "1"))
+SEED = os.environ.get("QALAM_SEED", "").strip()          # the site's CRON_SECRET; the key is derived from it, never stored
+
+
+def expected_key() -> str:
+    return hmac.new(SEED.encode(), b"model-token:qalam", hashlib.sha256).hexdigest() if SEED else ""
+
+
+class Engine:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()          # one generation at a time
+        self.model = None
+        self.tok = None
+        self.side: dict = {}
+        self.loaded_at = 0.0
+        self.last_used = 0.0
+        self.last_check = 0.0
+        self.phase = "idle"                   # idle | loading | ready | error
+        self.error = ""
+        self.load_ms = 0
+
+    # ---- the published checkpoint
+    @staticmethod
+    def _get(name: str, timeout: int = 60) -> bytes:
+        req = urllib.request.Request(f"{BASE}/{name}", headers={"User-Agent": "qalam-serve"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:        # GitHub redirects to its CDN; urllib follows
+            return r.read()
+
+    def _download(self, name: str, dest: Path) -> None:
+        tmp = dest.with_suffix(dest.suffix + ".part")
+        req = urllib.request.Request(f"{BASE}/{name}", headers={"User-Agent": "qalam-serve"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                f.write(b)
+        os.replace(tmp, dest)
+
+    def _fetch_latest(self) -> None:
+        """Make STATE hold the newest published checkpoint (weights, sidecar, tokenizer). A failed download leaves the previous files untouched."""
+        STATE.mkdir(parents=True, exist_ok=True)
+        side_path = STATE / "ckpt.pt.json"
+        remote = json.loads(self._get("ckpt.pt.json").decode("utf-8"))
+        have = json.loads(side_path.read_text("utf-8")) if side_path.exists() and (STATE / "ckpt.pt").exists() else {}
+        if have.get("sha256") == remote.get("sha256") and (STATE / "tokenizer.json").exists():
+            return
+        self._download("tokenizer.json", STATE / "tokenizer.json")
+        self._download("ckpt.pt", STATE / "ckpt.pt")
+        side_path.write_text(json.dumps(remote), encoding="utf-8")
+
+    def _load(self) -> None:
+        import torch  # noqa: PLC0415 - heavy: only when somebody actually asks
+        torch.set_num_threads(THREADS)
+        from qalam.checkpoint import load_checkpoint  # noqa: PLC0415
+        from qalam.tokenizer import QalamTokenizer  # noqa: PLC0415
+        t0 = time.time()
+        try:
+            self._fetch_latest()
+        except Exception as exc:  # noqa: BLE001 - no network: serve the copy we already have, if any
+            if not (STATE / "ckpt.pt").exists():
+                raise RuntimeError(f"no checkpoint yet and the release is unreachable ({type(exc).__name__})") from exc
+        model, side = load_checkpoint(STATE / "ckpt.pt")
+        model.eval()
+        self.model, self.tok, self.side = model, QalamTokenizer.load(STATE / "tokenizer.json"), side
+        self.loaded_at = self.last_check = time.time()
+        self.load_ms = int((time.time() - t0) * 1000)
+
+    def ensure(self) -> None:
+        """Loaded and not older than CHECK_S, else (re)load. Called under the lock."""
+        now = time.time()
+        if self.model is not None and now - self.last_check < CHECK_S:
+            return
+        self.phase = "loading"
+        try:
+            if self.model is None:
+                self._load()
+            else:
+                self.last_check = now
+                remote = json.loads(self._get("ckpt.pt.json", 20).decode("utf-8"))      # a small file: has a newer round been published?
+                if remote.get("sha256") and remote.get("sha256") != self.side.get("sha256"):
+                    self._load()
+            self.phase, self.error = "ready", ""
+        except Exception as exc:  # noqa: BLE001
+            if self.model is None:
+                self.phase, self.error = "error", f"{type(exc).__name__}: {str(exc)[:200]}"
+                raise
+            self.phase = "ready"                   # a failed refresh keeps the model we have
+
+    def drop_if_idle(self) -> None:
+        if self.model is not None and time.time() - self.last_used > IDLE_S and self.lock.acquire(blocking=False):
+            try:
+                self.model = self.tok = None
+                self.phase = "idle"
+                import gc  # noqa: PLC0415
+                gc.collect()
+            finally:
+                self.lock.release()
+
+    # ---- one answer
+    def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None) -> dict:
+        if not self.lock.acquire(timeout=1):
+            return {"ok": False, "status": 429, "error": "busy: Qalam is answering someone else"}
+        try:
+            t0 = time.time()
+            self.ensure()
+            import torch  # noqa: PLC0415
+            ids = self.tok.encode(text)
+            ids = ids[-min(1024, self.model.cfg.max_seq - max_new - 1):] or ids[-8:]          # the end of a long message is what the next words depend on
+            t1 = time.time()
+            eos = self.model.cfg.special_id("EOS")
+            out = self.model.generate(torch.tensor([ids], dtype=torch.long), max_new=max_new, temperature=temperature, top_p=top_p, stop_id=eos, seed=seed)
+            gen = [int(t) for t in out.reshape(-1).tolist()]
+            reply = self.tok.decode([t for t in gen if t != eos])
+            self.last_used = time.time()
+            return {"ok": True, "reply": reply, "prompt_tokens": len(ids), "new_tokens": len(gen), "step": self.side.get("step"), "sha": str(self.side.get("sha256", ""))[:12],
+                    "why": (self.side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "status": 503, "error": f"{type(exc).__name__}: {str(exc)[:240]}", "phase": self.phase}
+        finally:
+            self.last_used = time.time()
+            self.lock.release()
+
+    def health(self) -> dict:
+        loaded = self.model is not None
+        return {"ok": True, "model": "qalam", "phase": "busy" if self.lock.locked() and self.phase != "loading" else self.phase, "loaded": loaded, "step": self.side.get("step") if loaded else None,
+                "sha": str(self.side.get("sha256", ""))[:12] if loaded else None, "error": self.error or None, "idle_unload_s": IDLE_S, "key_set": bool(SEED)}
+
+
+ENGINE = Engine()
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = "qalam-serve"
+
+    def log_message(self, *a) -> None:  # noqa: D401 - quiet
+        pass
+
+    def _send(self, code: int, obj: dict) -> None:
+        b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("content-type", "application/json; charset=utf-8")
+        self.send_header("content-length", str(len(b)))
+        self.send_header("cache-control", "no-store")
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _authed(self) -> bool:
+        key = expected_key()
+        sch, _, sup = self.headers.get("authorization", "").partition(" ")
+        return bool(key) and sch.lower() == "bearer" and hmac.compare_digest(sup.strip(), key)
+
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path.split("?")[0] in ("/health", "/"):
+            return self._send(200, ENGINE.health())
+        self._send(404, {"ok": False, "error": "not found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        if self.path.split("?")[0] != "/chat":
+            return self._send(404, {"ok": False, "error": "not found"})
+        if not SEED:
+            return self._send(503, {"ok": False, "error": "no key configured on this host"})
+        if not self._authed():
+            return self._send(401, {"ok": False, "error": "unauthorized"})
+        try:
+            n = int(self.headers.get("content-length", "0"))
+            body = json.loads(self.rfile.read(min(n, 65536)).decode("utf-8") or "{}")
+        except Exception:  # noqa: BLE001
+            return self._send(400, {"ok": False, "error": "bad json"})
+        text = str(body.get("text", ""))[:4000]
+        if not text.strip():
+            return self._send(400, {"ok": False, "error": "empty"})
+        max_new = max(1, min(int(body.get("max_new", 80) or 80), MAX_NEW_CAP))
+        temperature = max(0.0, min(float(body.get("temperature", 0.7)), 2.0))
+        top_p = max(0.05, min(float(body.get("top_p", 0.9)), 1.0))
+        seed = int(body["seed"]) if isinstance(body.get("seed"), int) else None
+        r = ENGINE.chat(text, max_new, temperature, top_p, seed)
+        self._send(200 if r.get("ok") else int(r.get("status", 500)), r)
+
+
+def _janitor() -> None:
+    while True:                                 # frees the model's memory after a quiet period; it never touches the network
+        time.sleep(60)
+        try:
+            ENGINE.drop_if_idle()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def main() -> int:
+    threading.Thread(target=_janitor, daemon=True).start()
+    srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    print(f"qalam-serve on :{PORT} (lazy; state {STATE})", flush=True)
+    srv.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -711,6 +711,12 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
     await send(bot, chatId, "📱 الإعدادات والذاكرة والجدولة والمهارات والصلاحيات والربط وسجل المهام كلها في تطبيق Nova AI.", { reply_markup: appButton(ROUTED[cmd]) });
     return true;
   }
+  if (st.model === "qalam" && tierFor(chatId) === "owner" && text && !cmd.startsWith("/")) {          // Qalam (owner-picked, for testing): its own server answers, word for word
+    const { qalamChat } = await import("@/lib/qalamHost");
+    const r = await qalamChat(text.slice(0, 4000));
+    await send(bot, chatId, r.ok ? (r.reply.trim() || "(قلم لم يُخرج كلمات)") + `\n\n— قلم · الخطوة ${r.step ?? "?"} · ${(r.totalMs / 1000).toFixed(1)} ث` : `⚠️ قلم: ${r.error}`);
+    return true;
+  }
   if (st.mode === "sham") {
     const selected = st.model === "sham_v2" ? "sham_v2" : "sham";
     onShamRoute?.(selected);                                  // snapshot this message's model before the route reads settings again

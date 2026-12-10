@@ -62,9 +62,6 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
             </Cell>
           </div>
         ))}
-        <Cell multiline before="🪶" subtitle={ar ? "قيد التدريب الأولي ولا يُخدم بعد، فلا يمكن اختياره ولا يردّ على أحد. ينضم إلى هذه القائمة حين يصير قادرًا على الإجابة؛ تقدّمه في /report." : "Still in pre-training and not served, so it cannot be picked or answer anyone. It joins this list once it can answer; its progress is in /report."}>
-          {ar ? "قلم: قيد التدريب" : "Qalam: in training"}
-        </Cell>
       </Section>
       <Section
         header={ar ? "🕸 شبكة الأجهزة" : "🕸 Device mesh"}

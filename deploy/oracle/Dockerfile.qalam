@@ -1,0 +1,14 @@
+# Qalam's own inference server (qalam/serve/server.py): small, lazy (torch is imported and the checkpoint downloaded only at the first request),
+# CPU only. The checkpoint is the newest one the training rounds published to the public release `qalam-state`; nothing else is fetched.
+# Build context: ../../qalam (see docker-compose.yml, profile "qalam").
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+RUN pip install --no-cache-dir torch numpy tokenizers pyyaml
+WORKDIR /app
+COPY src /app/src
+COPY serve /app/serve
+RUN useradd --system --create-home --home-dir /home/qalam qalam && mkdir -p /var/lib/qalam && chown qalam /var/lib/qalam
+USER qalam
+ENV QALAM_STATE_DIR=/var/lib/qalam QALAM_PORT=8800
+EXPOSE 8800
+CMD ["python", "/app/serve/server.py"]

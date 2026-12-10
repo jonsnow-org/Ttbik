@@ -23,7 +23,7 @@ const PROBE_OPS: [string, Record<string, unknown>][] = [
   ["me", {}], ["models", {}], ["chats", {}], ["tasks", { limit: 5 }], ["screen_offer", {}], ["schedules", {}], ["sham_memory", {}],
   ["billing", {}], ["connectors", {}], ["repos", {}], ["secret_list", {}], ["mesh_flag", {}], ["mesh_devices", {}],
   ["panel", {}], ["promo", {}], ["biz", {}], ["tg_features", {}], ["lessons", {}], ["model_health", {}], ["media_status", {}],
-  ["qalam_status", {}], ["owner_training", {}], ["status", {}], ["stalls", {}],
+  ["qalam_status", {}], ["qalam_host", {}], ["owner_training", {}], ["status", {}], ["stalls", {}],
   ["desktop", { args: { action: "status" } }], ["sham_coordinate", { action: "status" }],
 ];
 
@@ -40,7 +40,10 @@ export async function GET(req: NextRequest) {
   const only = (req.nextUrl.searchParams.get("ops") || "").split(",").filter(Boolean);
   const deps = { bot: new Bot(botRow.token), botRow };
   const out: Record<string, unknown>[] = [];
-  for (const [op, body] of PROBE_OPS) {
+  // Qalam (owner t140u): `?qalam_say=<text>` sends ONE message to Qalam through the op the Mini App's Qalam screen uses (qalam_chat) and reports its words, step and timing. Writes nothing.
+  const say = (req.nextUrl.searchParams.get("qalam_say") || "").slice(0, 300);
+  const ops: [string, Record<string, unknown>][] = say ? [...PROBE_OPS, ["qalam_chat", { text: say }]] : PROBE_OPS;
+  for (const [op, body] of ops) {
     if (only.length && !only.includes(op)) continue;
     const t0 = Date.now();
     try {
@@ -56,6 +59,8 @@ export async function GET(req: NextRequest) {
         ...((r as any)?.ok === false ? { error: String((r as any).error || "").slice(0, 200) } : {}),
         ...(op === "me" ? { model: (r as any)?.settings?.model, features: (r as any)?.features } : {}),
         ...(op === "models" ? { visible: ((r as any)?.owner || (r as any)?.models || []).map((m: any) => `${m.id}${m.selected ? "*" : ""}${m.visible === false ? "(hidden)" : ""}${m.ready === false ? "(not ready)" : ""}`) } : {}),
+        ...(op === "qalam_chat" ? { reply: String((r as any)?.reply ?? "").slice(0, 200), step: (r as any)?.step, total_ms: (r as any)?.totalMs, load_ms: (r as any)?.loadMs, new_tokens: (r as any)?.newTokens } : {}),
+        ...(op === "qalam_host" ? { host: (r as any)?.host } : {}),
         ...(op === "desktop" ? { phase: (r as any)?.phase, can_start: (r as any)?.can_start } : {}),
       });
     } catch (e) {

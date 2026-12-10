@@ -1,6 +1,7 @@
 # One public hostname, automatic HTTPS (Let's Encrypt).
 #   /tg/*  -> media-bot engine (Telegram updates forwarded by the Vercel front door)
 #   /coder-sbx/* -> the coder sandbox runner (coder-sandbox/, agent/CODER_SANDBOX_ON)
+#   /qalam-srv/* -> Qalam's inference server (qalam/serve/, agent/QALAM_ON)
 #   rest   -> the site (only when the "site" profile is running)
 {$PUBLIC_HOST} {
 	encode zstd gzip
@@ -13,6 +14,11 @@
 	# coder sandbox runner (coder-sandbox/, its own key on every request); only while that project runs
 	handle_path /coder-sbx/* {
 		reverse_proxy coder-sandbox-runner:8790
+	}
+
+	# Qalam's inference server (qalam/serve/): /chat needs the derived bearer, /health is public; only answers while the qalam profile runs
+	handle_path /qalam-srv/* {
+		reverse_proxy qalam:8800
 	}
 
 	# Sham Pro's model host (hosting/gh-runner/host.py, HOST_ORACLE) runs on this machine itself, outside Docker, on port 7860 and checks its own bearer
