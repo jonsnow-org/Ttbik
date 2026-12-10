@@ -1,0 +1,19 @@
+{
+ "config": "writer_small_slots_names_syn.yaml",
+ "seed": 0,
+ "params_M": 7.7,
+ "train_rows": 670,
+ "train_secs": 239,
+ "train": {
+  "same_effect": 0.767,
+  "exact_text": 0.767
+ },
+ "heldout": {
+  "same_effect": 0.5,
+  "exact_text": 0.5
+ },
+ "heldout2": {
+  "same_effect": 0.214,
+  "exact_text": 0.214
+ }
+}

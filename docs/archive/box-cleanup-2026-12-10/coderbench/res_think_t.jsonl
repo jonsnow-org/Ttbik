@@ -1,0 +1,6 @@
+{"id": "abc391_a", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 4300, "reason_chars": 507, "sec": 1293, "tail": ""}
+{"id": "abc391_b", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 4043, "reason_chars": 12129, "sec": 1228, "tail": ""}
+{"id": "abc393_b", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 4300, "reason_chars": 4366, "sec": 1293, "tail": ""}
+{"id": "abc396_b", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 3965, "reason_chars": 13796, "sec": 1200, "tail": ""}
+{"id": "abc399_a", "diff": "easy", "res": "no_code", "comp_tokens": 4106, "reason_chars": 4188, "sec": 1245, "tail": ""}
+{"id": "abc399_b", "diff": "easy", "res": "budget_exhausted", "comp_tokens": 3921, "reason_chars": 19605, "sec": 1182, "tail": ""}

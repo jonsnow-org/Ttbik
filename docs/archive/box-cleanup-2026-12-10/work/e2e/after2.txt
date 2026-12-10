@@ -1,0 +1,12 @@
+RUN1
+    ✓ GitHub read path: reads a file of a public repo through github_read_file (13044 ms)
+    ✓ coding path: writes code to a file, runs it, reports the real output (44308 ms)
+    ✓ harder coding path: a class + unit tests in one file, run, reports the real result (61649 ms)
+RUN2
+    ✕ GitHub read path: reads a file of a public repo through github_read_file (75 ms)
+    ✕ coding path: writes code to a file, runs it, reports the real output (4 ms)
+    ✕ harder coding path: a class + unit tests in one file, run, reports the real result (2 ms)
+RUN3
+    ✕ GitHub read path: reads a file of a public repo through github_read_file (77 ms)
+    ✕ coding path: writes code to a file, runs it, reports the real output (6 ms)
+    ✕ harder coding path: a class + unit tests in one file, run, reports the real result (3 ms)

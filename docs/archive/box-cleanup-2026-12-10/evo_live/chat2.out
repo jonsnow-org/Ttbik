@@ -1,0 +1,7 @@
+
+donor tensors matching this model: 168 of 168
+
+gap windows: 0 of 54
+
+
+{"did": "cycle", "decision": "candidate", "reason": "scan, confirmation, final and every guard passed", "promoted": true, "serving_published": false, "serving_why": "the compressed copy is worse than the full weights by +inf (limit 1.96196): keep the previous serving copy"} 604 s

@@ -1,0 +1,132 @@
+inspect	Inspect	﻿2026-10-27T20:13:42.5279727Z ##[group]Run python ai-system/supervision/sham_kaggle_inspect.py
+^[[36;1mpython ai-system/supervision/sham_kaggle_inspect.py^[[0m
+shell: /usr/bin/bash -e {0}
+env:
+  pythonLocation: /opt/hostedtoolcache/Python/3.11.17/x64
+  PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.11.17/x64/lib/pkgconfig
+  Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.17/x64
+  Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.17/x64
+  Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.11.17/x64
+  LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.11.17/x64/lib
+  KAGGLE_USERNAME: jonsnowjonsnow
+  KAGGLE_API_TOKEN: ***
+  SHAM_RESTART_KERNELS: 
+  SHAM_RESTART_TRACKS: all_in_one,ab_in_one,chat_image_in_one
+##[endgroup]
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-audio-tokenizer-checkpoint
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-image-tokenizer-checkpoint
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-video-corpus
+Dataset URL: https://www.kaggle.com/datasets/jonsnowjonsnow/sham-image-tokenizer-v2-checkpoint
+
+===== دفتر 1 =====
+status: KernelWorkerStatus.RUNNING | 
+log: empty (running sessions expose no log until they end)
+
+===== دفتر 2 =====
+status: KernelWorkerStatus.RUNNING | 
+log: empty (running sessions expose no log until they end)
+
+===== دفتر 3 =====
+status: KernelWorkerStatus.RUNNING | 
+log: empty (running sessions expose no log until they end)
+
+===== مجموعات sham* =====
+sham-audio-tokenizer-adult-synth | v4 | 2026-09-24 00:46:59 UTC | 0.03 GB
+sham-audio-tokenizer-adult-synth-v2 | v1 | 2026-09-21 16:13:15 UTC | 0.03 GB
+sham-audio-tokenizer-checkpoint | v44 | 2026-10-27 17:23:03 UTC | 0.04 GB
+sham-audio-tokenizer-v2-checkpoint | v2 | 2026-10-15 01:47:34 UTC | 0.03 GB
+sham-chat-arabic-sft-checkpoint | v24 | 2026-10-27 00:21:18 UTC | 0.58 GB
+sham-chat-checkpoint | v34 | 2026-10-27 13:11:53 UTC | 0.58 GB
+sham-checkpoint | v24 | 2026-10-27 07:02:53 UTC | 0.00 GB
+sham-cpu-track-checkpoint | v1 | 2026-09-20 11:58:06 UTC | 0.00 GB
+sham-cpu-track-checkpoint-v2 | v47 | 2026-10-27 15:29:49 UTC | 0.00 GB
+sham-crawl-agent | v4 | 2026-10-01 15:31:00 UTC | 1.37 GB
+sham-crawl-agent-corpus | v1 | 2026-10-01 00:35:55 UTC | 0.00 GB
+sham-crawl-checkpoint | v85 | 2026-10-26 08:45:08 UTC | 0.79 GB
+sham-crawl-corpus | v24 | 2026-10-26 08:45:13 UTC | 0.00 GB
+sham-crawl-gh | v159 | 2026-10-27 17:03:03 UTC | 0.79 GB
+sham-crawl-gh-collect-corpus | v310 | 2026-10-27 19:31:11 UTC | 0.00 GB
+sham-crawl-gh-corpus | v80 | 2026-10-27 17:03:07 UTC | 0.00 GB
+sham-crawl-lightning | v7 | 2026-10-15 19:31:48 UTC | 0.79 GB
+sham-crawl-lightning-corpus | v7 | 2026-10-15 19:31:52 UTC | 0.00 GB
+sham-crawl-xlive | v16 | 2026-10-03 02:42:30 UTC | 1.37 GB
+sham-crawl-xlive-corpus | v16 | 2026-10-03 02:42:33 UTC | 0.00 GB
+sham-grown-checkpoint | v2 | 2026-10-11 05:31:45 UTC | 0.72 GB
+sham-image-tokenizer-checkpoint | v45 | 2026-10-27 15:47:30 UTC | 0.14 GB
+sham-image-tokenizer-v2-checkpoint | v8 | 2026-10-15 01:25:48 UTC | 0.14 GB
+sham-keeper-state | v179 | 2026-10-27 18:57:44 UTC | 0.00 GB
+sham-media-audio-202610110604 | v1 | 2026-10-11 06:05:07 UTC | 0.38 GB
+sham-media-audio-202610110606 | v1 | 2026-10-11 06:08:06 UTC | 0.38 GB
+sham-media-audio-202610110610 | v1 | 2026-10-11 06:11:29 UTC | 0.38 GB
+sham-media-audio-202610110630 | v1 | 2026-10-11 06:31:47 UTC | 0.37 GB
+sham-media-audio-202610110650 | v1 | 2026-10-11 06:52:13 UTC | 0.38 GB
+sham-media-audio-202610110711 | v1 | 2026-10-11 07:12:53 UTC | 0.38 GB
+sham-media-audio-202610110732 | v1 | 2026-10-11 07:33:53 UTC | 0.38 GB
+sham-media-audio-202610110752 | v1 | 2026-10-11 07:54:22 UTC | 0.40 GB
+sham-media-audio-202610110813 | v1 | 2026-10-11 08:15:10 UTC | 0.40 GB
+sham-media-audio-202610110834 | v1 | 2026-10-11 08:36:09 UTC | 0.40 GB
+sham-media-audio-202610110919 | v1 | 2026-10-11 09:21:16 UTC | 0.39 GB
+sham-media-audio-202610110940 | v1 | 2026-10-11 09:41:32 UTC | 0.39 GB
+sham-media-audio-202610110958 | v1 | 2026-10-11 10:02:01 UTC | 0.00 GB
+sham-media-audio-202610111018 | v1 | 2026-10-11 10:21:33 UTC | 1.06 GB
+sham-media-audio-202610111025 | v1 | 2026-10-11 10:28:57 UTC | 0.00 GB
+sham-media-audio-202610111031 | v1 | 2026-10-11 10:34:28 UTC | 0.00 GB
+sham-media-image-202610110602 | v1 | 2026-10-11 06:03:57 UTC | 0.00 GB
+sham-media-image-202610110605 | v1 | 2026-10-11 06:06:54 UTC | 0.15 GB
+sham-media-image-202610110608 | v1 | 2026-10-11 06:10:17 UTC | 0.00 GB
+sham-media-image-202610110611 | v1 | 2026-10-11 06:30:29 UTC | 0.14 GB
+sham-media-image-202610110631 | v1 | 2026-10-11 06:50:54 UTC | 0.13 GB
+sham-media-image-202610110652 | v1 | 2026-10-11 07:11:34 UTC | 0.13 GB
+sham-media-image-202610110712 | v1 | 2026-10-11 07:32:26 UTC | 0.13 GB
+sham-media-image-202610110733 | v1 | 2026-10-11 07:52:45 UTC | 0.13 GB
+sham-media-image-202610110754 | v1 | 2026-10-11 08:13:48 UTC | 0.14 GB
+sham-media-image-202610110815 | v1 | 2026-10-11 08:34:42 UTC | 0.14 GB
+sham-media-image-202610110836 | v1 | 2026-10-11 08:54:54 UTC | 0.14 GB
+sham-media-image-202610110900 | v1 | 2026-10-11 09:19:54 UTC | 0.13 GB
+sham-media-image-202610110921 | v1 | 2026-10-11 09:40:05 UTC | 0.14 GB
+sham-media-image-202610110941 | v1 | 2026-10-11 09:58:50 UTC | 0.14 GB
+sham-media-image-202610111002 | v1 | 2026-10-11 10:18:24 UTC | 0.14 GB
+sham-media-image-202610111021 | v1 | 2026-10-11 10:25:37 UTC | 0.13 GB
+sham-media-image-202610111029 | v1 | 2026-10-11 10:31:29 UTC | 0.13 GB
+sham-media-image-202610111034 | v1 | 2026-10-11 10:37:31 UTC | 0.13 GB
+sham-media-image-202610111037 | v1 | 2026-10-11 10:40:57 UTC | 0.13 GB
+sham-media-image-202610111041 | v1 | 2026-10-11 10:44:44 UTC | 0.13 GB
+sham-media-image-202610111044 | v1 | 2026-10-11 10:48:38 UTC | 0.13 GB
+sham-media-image-202610111048 | v1 | 2026-10-11 10:52:33 UTC | 0.13 GB
+sham-media-image-202610111052 | v1 | 2026-10-11 10:56:06 UTC | 0.13 GB
+sham-media-image-202610111056 | v1 | 2026-10-11 11:00:30 UTC | 0.13 GB
+sham-media-image-202610111100 | v1 | 2026-10-11 11:05:58 UTC | 0.13 GB
+sham-media-image-202610111106 | v1 | 2026-10-11 11:11:17 UTC | 0.00 GB
+sham-media-image-202610111111 | v1 | 2026-10-11 11:17:09 UTC | 0.00 GB
+sham-media-image-202610111117 | v1 | 2026-10-11 11:23:54 UTC | 0.13 GB
+sham-media-image-202610111123 | v1 | 2026-10-11 11:30:14 UTC | 0.00 GB
+sham-media-image-202610111130 | v1 | 2026-10-11 11:36:05 UTC | 0.13 GB
+sham-media-image-202610111136 | v1 | 2026-10-11 11:42:04 UTC | 0.13 GB
+sham-media-image-202610111142 | v1 | 2026-10-11 11:47:55 UTC | 0.13 GB
+sham-media-image-202610111148 | v1 | 2026-10-11 11:53:56 UTC | 0.13 GB
+sham-media-image-202610111154 | v1 | 2026-10-11 12:01:41 UTC | 0.00 GB
+sham-media-image-202610111201 | v1 | 2026-10-11 12:08:58 UTC | 0.13 GB
+sham-media-image-202610111209 | v1 | 2026-10-11 12:15:24 UTC | 0.13 GB
+sham-media-image-202610111215 | v1 | 2026-10-11 12:23:44 UTC | 0.13 GB
+sham-media-image-202610111446 | v1 | 2026-10-11 14:53:30 UTC | 0.13 GB
+sham-media-image-202610111453 | v1 | 2026-10-11 15:01:33 UTC | 0.13 GB
+sham-media-image-202610111501 | v1 | 2026-10-11 15:09:58 UTC | 0.13 GB
+sham-media-image-202610111510 | v1 | 2026-10-11 15:19:04 UTC | 0.13 GB
+sham-media-image-202610111519 | v1 | 2026-10-11 15:27:38 UTC | 0.13 GB
+sham-media-image-202610111527 | v1 | 2026-10-11 15:36:25 UTC | 0.13 GB
+sham-media-image-202610111536 | v1 | 2026-10-11 15:47:24 UTC | 0.00 GB
+sham-media-image-202610111547 | v1 | 2026-10-11 15:57:24 UTC | 0.00 GB
+sham-media-image-202610111557 | v1 | 2026-10-11 16:06:53 UTC | 0.13 GB
+sham-media-image-202610111606 | v1 | 2026-10-11 16:18:05 UTC | 0.00 GB
+sham-media-image-202610111618 | v1 | 2026-10-11 16:32:12 UTC | 0.13 GB
+sham-media-refined | v2 | 2026-10-18 22:20:23 UTC | 0.14 GB
+sham-merged-checkpoint | v78 | 2026-10-27 18:38:59 UTC | 0.00 GB
+sham-multimodal-checkpoint | v28 | 2026-10-27 18:53:17 UTC | 0.00 GB
+sham-orchestrator-state | v1 | 2026-09-27 18:04:46 UTC | 0.00 GB
+sham-repair-remerge-checkpoint | v55 | 2026-10-27 18:05:49 UTC | 0.00 GB
+sham-reports | v354 | 2026-10-27 18:46:11 UTC | 0.00 GB
+sham-research-track-checkpoint-v2 | v41 | 2026-10-27 17:42:25 UTC | 0.00 GB
+sham-runtime-creds | v2 | 2026-10-16 17:45:19 UTC | 0.00 GB
+sham-text-shards | v55 | 2026-10-27 19:55:13 UTC | 0.00 GB
+sham-video-corpus | v45 | 2026-10-27 17:40:01 UTC | 0.01 GB
+sham-video-frames-audio-tokenizers | v2 | 2026-09-23 12:22:00 UTC | 0.18 GB

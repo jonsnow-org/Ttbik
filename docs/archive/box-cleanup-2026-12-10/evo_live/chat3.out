@@ -1,0 +1,5 @@
+
+donor tensors matching this model: 168 of 168
+
+gap windows: 0 of 54
+{"did": "cycle", "decision": "no-change", "reason": "the gain is not on what Nova lacked (gap slice not BETTER): it would only duplicate what Nova already has", "promoted": false} 667 s
