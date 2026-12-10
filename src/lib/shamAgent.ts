@@ -683,6 +683,11 @@ async function shamAgentRunInner(opts: {
           }
         } catch { /* keep the proposed answer rather than lose recorded tool results */ }
       }
+      if (final && opts.ctx.owner && used.length) {      // Nova's "lessons" (kept after Nova): the owner's clean, successful tool runs become training examples; secret-looking runs are never kept
+        const snap = [...messages, { role: "assistant", content: final } as CoderMessage];
+        void import("@/lib/shamFinishGate").then((G) => (G.worthALesson(opts.text, G.toolNamesIn(messages as never), snap as never)
+          ? import("@/lib/shamLessons").then((m) => m.recordLessonStatus(opts.ctx.runId || "run", steps + 1, snap)) : null)).catch(() => null);
+      }
       return final ? { kind: "text", text: answer(final), used, steps: steps + 1 } : { kind: "none", used, steps: steps + 1 };
     }
     const made = valid.find((c) => c.function.name === "make_media");
