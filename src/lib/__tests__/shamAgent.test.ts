@@ -733,3 +733,29 @@ describe("Sham Pro plain knowledge questions that mention code words", () => {
     } finally { chat.mockRestore(); }
   });
 });
+
+describe("Sham's finish gate (Nova's rule, kept after Nova)", () => {
+  it("sends an owner's action request back to work when the answer is a menu and nothing was changed", async () => {
+    const seen: string[] = [];
+    const menu = "قرأت المشروع ووجدت عدة نقاط يمكن تحسينها: الواجهة، الاختبارات، والتوثيق. أخبرني أي خطوة تريد أن أبدأ بها وسأتابع حسب اختيارك لاحقًا.";
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "أصلح البوت وطوّره بالكامل", ctx, tools: shamToolDefs(false), budgetMs: 60000,
+      ask: script([say(menu), say("بدأتُ بالعمل الآن وسأقرأ الملف الأول قريبًا جدًا."), say("سأقرأ الملف الأول الآن ثم أعدّله وأختبر التعديل.")], seen),
+    }));
+    expect(seen.length).toBeGreaterThanOrEqual(2);                         // the menu was not accepted as the end
+    expect(seen[1]).toContain("authorised you to ACT");
+    expect(r).toMatchObject({ kind: "text" });
+  });
+
+  it("never nudges a greeting, a question or a plain request for words", async () => {
+    for (const text of ["مرحبا", "ما عاصمة سوريا؟", "اشرح لي ما هو الذكاء الاصطناعي"]) {
+      const seen: string[] = [];
+      const r = await shamVariant.run("v2", () => shamAgentRun({
+        text, ctx, tools: shamToolDefs(false), budgetMs: 30000,
+        ask: script([say("جواب عادي طويل بما يكفي ليكون إجابة كاملة على سؤالك هنا.")], seen),
+      }));
+      expect(seen).toHaveLength(1);
+      expect(r).toMatchObject({ kind: "text" });
+    }
+  });
+});
