@@ -337,6 +337,12 @@ def _load(model_dir: Path) -> None:
             _say(f"self-test ({'llama.cpp ' + str(STATE.get('fast_decode')) if _prebuilt is not None else 'PyTorch'}): 64-token prefill {_pre:.1f}s, one token {'with' if _prebuilt is not None else 'without'} cache {_dec:.2f}s | cpus {os.cpu_count()} threads {torch.get_num_threads()} load {os.getloadavg()[0]:.1f}")
         except Exception as exc:
             _say(f"self-test failed: {type(exc).__name__}: {str(exc)[:120]}")
+        if _prebuilt is not None:
+            try:
+                with _LOCK:
+                    _say(_tune_fast(_prebuilt, serve._state["text_tokenizer"]))
+            except Exception as exc:
+                _say(f"decode tuning failed: {type(exc).__name__}: {str(exc)[:160]}")
     # video: whether a motion tokenizer is loaded and whether Sham's own motion rows are trained for it (sham_motion_rows.py)
     STATE["video"] = {"motion_tokenizer": serve._state.get("motion_tokenizer") is not None,
                       **{k: v for k, v in (serve._state.get("motion_rows_status") or {}).items() if k in ("motion_rows", "motion_rows_metrics")}}
@@ -464,6 +470,12 @@ def _worker() -> None:
 def status() -> str:
     msg = dict(STATE)
     msg["model"] = MODEL_ID
+    try:
+        from sham_gguf import PREFILL
+        body = [p for p in PREFILL if p["tokens"] > 16]
+        msg["prefill"] = body[-6:]
+    except Exception:  # noqa: BLE001
+        pass
     try:        # the commit this container was BUILT from (written by the deploy's staging step): lets the deploy tell a stale cached build
         msg["build"] = (HERE / "BUILD_STAMP").read_text(encoding="utf-8").strip()[:40]
     except OSError:
@@ -696,6 +708,53 @@ def generate_tldm(
         return tldm.error_json(tldm.load_fail_message(f"{type(exc).__name__}: {exc}"))
     finally:
         _LOCK.release()
+
+
+def _tune_fast(fm, tok) -> str:
+    """Owner 2026-12-11 (speed AND quality): measured on THIS box at start, on a real Arabic chat prompt (identity + clock + user turn), greedy so every variant writes the same
+    answer: the thread count (2/3/4 on the 2-OCPU VM) and the draft on/off. The fastest is kept. The last run is left in llama.cpp's cache, so the first real turn reuses the
+    identity prefix instead of reading it again."""
+    import time as _t
+    import torch
+    from sham_studio_chat import _qwen3_prompt_ids
+    ids = _qwen3_prompt_ids(tok, "مرحبا، ما عاصمة سوريا؟ أجب بجملة واحدة.", think=False)
+    vocab = int(getattr(tok, "vocab_size", 0) or 0) or None
+
+    def run(n: int) -> tuple[float, float]:
+        fm.forget()
+        t0 = _t.time()
+        lg, _, past = fm(torch.tensor([ids]))
+        pre = _t.time() - t0
+        t0 = _t.time()
+        for _ in range(n):
+            nxt = int(torch.argmax(lg[0, -1, :vocab]))
+            lg, _, past = fm(torch.tensor([[nxt]]), past_key_values=past)
+        return pre, (_t.time() - t0) / n
+
+    draft = fm.draft
+    fm.draft = None
+    best, rows = None, []
+    for th in (2, 3, 4):
+        fm.set_threads(th)
+        pre, dec = run(12)
+        rows.append(f"{th} threads: prefill {len(ids)} tok {pre:.1f}s, {dec:.2f}s/token")
+        if best is None or dec < best[1]:
+            best = (th, dec)
+    fm.set_threads(best[0])
+    os.environ["SHAM_GGUF_THREADS"] = str(best[0])
+    pre, plain = run(24)
+    rows.append(f"no draft x24: {plain:.2f}s/token")
+    if draft is not None:
+        fm.draft = draft
+        draft.set_threads(best[0])
+        pre, spec = run(24)
+        rows.append(f"draft x24: {spec:.2f}s/token")
+        if spec >= plain * 0.95:
+            fm.draft = None
+            rows.append("draft off (not faster here)")
+            run(1)
+    STATE["fast_decode_tuning"] = rows
+    return "decode tuning: " + " | ".join(rows) + f" -> {best[0]} threads, draft {'on' if fm.draft is not None else 'off'}"
 
 
 def generate_chat(messages_json: str, max_new_tokens: float = 512, temperature: float = 0.6, think_tokens: float = 0) -> str:
