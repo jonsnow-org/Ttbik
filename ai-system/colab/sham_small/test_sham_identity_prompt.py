@@ -45,6 +45,16 @@ class Identity(unittest.TestCase):
         with self.assertRaises(ValueError):
             C._qwen3_messages_prompt_ids(Tok(), [{"role": "tool", "content": "x"}], 50)
 
+    def test_the_one_prompt_path_carries_the_identity(self):
+        """The site's chat, the stream and the agent step all go through _qwen3_prompt_ids: live 2026-12-10 the body answered "Alibaba Cloud" because only the message path had the identity."""
+        tok = Tok()
+        os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
+        ids = C._qwen3_prompt_ids(tok, "من أنت؟", think=False)
+        head = tok.encode("<|im_start|>system\n") + tok.encode("أنت شام برو") + tok.encode("<|im_end|>\n")
+        self.assertEqual(ids[: len(head)], head)
+        os.environ.pop("SHAM_PRO_IDENTITY_PROMPT")
+        self.assertNotEqual(C._qwen3_prompt_ids(tok, "من أنت؟", think=False)[: len(head)], head)
+
 
 if __name__ == "__main__":
     unittest.main()
