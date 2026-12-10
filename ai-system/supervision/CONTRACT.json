@@ -1047,6 +1047,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_pro_donor_arm_bench": {
+      "file": ".github/workflows/sham-pro-donor-arm-bench.yml",
+      "title": "قياس المانحين المرشحين لشام برو على معالج ARM بخيطين (مثل Oracle) عبر llama.cpp: المهام المحكَّمة نفسها والسرعة والذاكرة، مع خط أساس PyTorch fp32، للقراءة فقط",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub ARM)",
+      "reads": [],
+      "writes": []
+    },
     "sham_pro_body_build": {
       "file": ".github/workflows/sham-pro-body-build.yml",
       "title": "بناء جسم شام برو الجديد من مانح نقي (Qwen3-4B-Instruct-2507) ونشره مجموعةً مرشحة جديدة دون المساس بالجسم المخدوم",

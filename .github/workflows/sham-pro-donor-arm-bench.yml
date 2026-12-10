@@ -1,0 +1,102 @@
+name: "Sham Pro donor bench on ARM, 2 threads (Oracle-like; read-only)"
+# Owner 2026-12-10 (items 2+3): a better donor that runs better on the Oracle box (Ampere Altra = Neoverse N1, 2 OCPU, ~4-6 GB for Sham Pro). Each candidate answers the SAME scored
+# tasks as sham-pro-body-compare.yml (scripts/transplant/body_tasks.py) through llama.cpp on a GitHub ARM runner limited to 2 threads, with llama.cpp built for the N1 feature set
+# (armv8.2-a + dotprod + fp16: no i8mm / SVE the runner has and Oracle lacks), plus llama-bench speed and peak memory; a PyTorch fp32 job gives today's served engine as the baseline.
+# Manual only; nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "comma list of Hugging Face model ids"
+        default: "Qwen/Qwen3-1.7B,Qwen/Qwen3-4B-Instruct-2507,HuggingFaceTB/SmolLM3-3B,Qwen/Qwen3-0.6B,Qwen/Qwen3.5-2B,microsoft/Phi-4-mini-instruct"
+      quants:
+        description: "llama.cpp formats to measure"
+        default: "Q4_0 Q4_K_M"
+      torch_baseline:
+        description: "PyTorch fp32 baseline model (empty = skip)"
+        default: "Qwen/Qwen3-1.7B"
+permissions:
+  contents: read
+env:
+  LLAMA_TAG: v1.1.1
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      models: ${{ steps.m.outputs.models }}
+    steps:
+      - id: m
+        env:
+          MODELS: ${{ inputs.models }}
+        run: python3 -c "import json,os; print('models='+json.dumps([m.strip() for m in os.environ['MODELS'].split(',') if m.strip()]))" >> "$GITHUB_OUTPUT"
+  llama:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Build llama.cpp for the Neoverse N1 feature set
+        run: |
+          git clone -q --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp lc
+          cmake -S lc -B lc/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DBUILD_SHARED_LIBS=OFF >/dev/null
+          cmake --build lc/build -j 4 --target llama-server llama-bench llama-quantize 2>&1 | tail -2
+          mkdir bin && cp lc/build/bin/llama-server lc/build/bin/llama-bench lc/build/bin/llama-quantize bin/ && ls -la bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-n1
+          path: bin
+  bench:
+    needs: [plan, llama]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        model: ${{ fromJson(needs.plan.outputs.models) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: llama-n1
+          path: bin
+      - name: Install
+        run: |
+          chmod +x bin/*
+          git clone -q --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp lc
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -q ./lc/gguf-py transformers sentencepiece protobuf huggingface_hub safetensors numpy jinja2
+      - name: Convert, measure, answer
+        env:
+          MODEL: ${{ matrix.model }}
+          QUANTS: ${{ inputs.quants }}
+        run: |
+          set -o pipefail
+          hf download "$MODEL" --exclude "*.gguf" "*.pth" "original/*" --local-dir m >/dev/null 2>&1 || huggingface-cli download "$MODEL" --local-dir m >/dev/null
+          python lc/convert_hf_to_gguf.py m --outtype bf16 --outfile base.gguf 2>&1 | tail -1
+          rm -rf m/*.safetensors
+          for q in $QUANTS; do
+            ./bin/llama-quantize base.gguf "$q.gguf" "$q" >/dev/null 2>&1 || { echo "BODY | $MODEL $q | quantize FAILED"; continue; }
+            echo "BODY | $MODEL $q | file $(( $(stat -c %s "$q.gguf") >> 20 )) MiB"
+            ./bin/llama-bench -m "$q.gguf" -t 2 -p 64,512 -n 32 -r 2 -o md 2>/dev/null | grep -E "pp|tg" | sed "s/^/BODY | $MODEL $q | /" || true
+            ./bin/llama-server -m "$q.gguf" -t 2 -c 4096 -np 1 --no-mmap --cache-ram 0 --port 8090 >server.log 2>&1 &
+            pid=$!
+            for i in $(seq 1 120); do curl -fs localhost:8090/health >/dev/null 2>&1 && break; sleep 2; done
+            python scripts/transplant/body_compare_gguf.py "$MODEL" "$MODEL $q" 2>&1 | grep -E "BODY \||Error|Traceback" | cut -c1-400 || true
+            echo "BODY | $MODEL $q | peak RAM $(( $(awk '/VmHWM/{print $2}' /proc/$pid/status) >> 10 )) MiB"
+            kill $pid; wait $pid 2>/dev/null || true
+          done
+      - name: Raw llama-bench (all columns, for the record)
+        if: always()
+        run: for q in ${{ inputs.quants }}; do [ -f "$q.gguf" ] && ./bin/llama-bench -m "$q.gguf" -t 2 -p 512 -n 32 -r 1 2>/dev/null | grep -E "\|" ; done || true
+  torch:
+    if: inputs.torch_baseline != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install -q --index-url https://download.pytorch.org/whl/cpu torch && pip install -q transformers accelerate sentencepiece
+      - name: Today's engine (PyTorch fp32, 2 threads)
+        env:
+          BODY_THREADS: "2"
+          BODY_FP32: "1"
+          BODY_SPEED: "1"
+        run: python scripts/transplant/body_compare.py "${{ inputs.torch_baseline }}" 2>&1 | grep -E "BODY \||Error|Traceback" | cut -c1-400
