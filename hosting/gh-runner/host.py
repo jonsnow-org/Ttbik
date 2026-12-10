@@ -374,7 +374,7 @@ def launch_computer(port: str = "7880") -> None:
 def _log_hits() -> list:
     try:
         all_lines = (WORK / "server.log").read_text(errors="ignore").splitlines()
-        keys = ("self-test", "identity", "head", "motion", "tldm", "T-LDM", "video", "failed", "not applied", "INT8", "quantiz", "extended", "Killed", "MemoryError")
+        keys = ("llama", "GGUF", "gguf", "self-test", "identity", "head", "motion", "tldm", "T-LDM", "video", "failed", "not applied", "INT8", "quantiz", "extended", "Killed", "MemoryError")
         hits = [l[:240] for l in all_lines if any(k in l for k in keys)][-10:]
         noise = ("queue_join", "Deprecat", "'NoneType' object is not subscriptable")     # the same lines repeat per request and pushed the useful ones out of the 40-line tail
         errs = [l[:260] for l in all_lines if re.search(r"(Error|Exception)\b", l) and "ASGI" not in l and "uvicorn" not in l and not any(n in l for n in noise)][-8:]
@@ -590,7 +590,7 @@ def main() -> int:
             phase = "ready"        # the hub reports its own status shape, no phase field
         if phase == "ready":
             ready_since = ready_since or time.time()
-            publish(url, "ready", force=not published, tail=json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step")}, "log": _log_hits()}, ensure_ascii=False))
+            publish(url, "ready", force=not published, tail=json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step", "fast_decode", "int8_body", "video", "tldm_mesh")}, "log": _log_hits()}, ensure_ascii=False))
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
