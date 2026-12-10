@@ -19,6 +19,7 @@ wait_idle() {   # fail-open: any problem with the check means "idle"
   return 0
 }
 cd /opt/ttbik || exit 0
+bash "$OR/agent/ensure-model-port.sh" >/dev/null 2>&1 || true      # the reverse proxy reaches the Sham Pro host on this machine (port 7860, Docker ranges only)
 if ! git fetch -q --depth 1 origin "$BR" 2>/dev/null; then echo "$(now) fetch failed" > "$STATE/last_update"; report; exit 0; fi
 NEW=$(git rev-parse FETCH_HEAD); CUR=$(git rev-parse HEAD)
 # the site's settings come from Vercel with no hand copying, only inside the window the owner opens from the bot panel (agent/env-sync.sh)

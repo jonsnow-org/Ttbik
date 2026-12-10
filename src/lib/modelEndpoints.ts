@@ -32,7 +32,7 @@ export function derivedToken(model: EndpointModel, env: Record<string, string | 
 }
 
 function fresh(rec: Rec | null): rec is Rec {
-  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space|sprites\.app)(\/[a-z0-9_-]{1,24})?$/.test(rec.url) && Date.now() - rec.t * 1000 < (/\.(hf\.space|sprites\.app)$/.test(rec.url) ? FRESH_SPACE_MS : FRESH_MS));
+  return Boolean(rec && rec.phase === "ready" && /^https:\/\/[a-z0-9-]+\.(trycloudflare\.com|lhr\.life|hf\.space|sprites\.app|sslip\.io)(\/[a-z0-9_-]{1,24})?$/.test(rec.url) && Date.now() - rec.t * 1000 < (/\.(hf\.space|sprites\.app|sslip\.io)(\/|$)/.test(rec.url) ? FRESH_SPACE_MS : FRESH_MS));
 }
 
 async function load(model: EndpointModel): Promise<void> {
