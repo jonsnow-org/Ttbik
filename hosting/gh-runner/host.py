@@ -317,6 +317,36 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def free_app_port(model: str) -> None:
+    """Oracle, live 2026-12-10 14:50-15:00Z: an app.py of the PREVIOUS host kept port 7860 after a self-update restart, so every new app died on «Cannot find empty port 7860», the host
+    restarted every ~3 minutes (5 starts in 30 min = the body guard) while the orphan, running old code, answered. Before launching, stop any app.py of THIS model left behind
+    (matched by its own environment: same PORT and same SHAM_MS_MODEL; Sham 1's app is never touched)."""
+    want = "sham-v1-local" if model == "sham1" else "sham-v2-local"
+    me = os.getpid()
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) == me:
+            continue
+        try:
+            cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
+            if "modelscope-sham/app.py" not in cmd:
+                continue
+            env = dict(x.split("=", 1) for x in (d / "environ").read_bytes().decode(errors="ignore").split("\0") if "=" in x)
+        except Exception:  # noqa: BLE001 - gone, or not ours
+            continue
+        if env.get("PORT") == str(PORT) and env.get("SHAM_MS_MODEL") == want:
+            pid = int(d.name)
+            log(f"an earlier {model} app (pid {pid}) still holds port {PORT}: stopping it")
+            for sig, wait in ((15, 20), (9, 5)):
+                try:
+                    os.kill(pid, sig)
+                except OSError:
+                    break
+                for _ in range(wait):
+                    if not Path(f"/proc/{pid}").exists():
+                        break
+                    time.sleep(1)
+
+
 def launch_sham(model: str, token: str) -> subprocess.Popen:
     assets = WORK / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -390,6 +420,8 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         env.pop(k, None)
     for k in [k for k in env if k.startswith(("HOST_TOKEN_", "RELEASE_KEY_"))]:
         env.pop(k, None)
+    if ORACLE:
+        free_app_port(model)
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
 
@@ -547,6 +579,26 @@ def _localhost_run() -> tuple[subprocess.Popen, str] | None:
     return None
 
 
+class _NoTunnel:
+    """Stands in for the tunnel process when the model is reached at the machine's own public address."""
+    def poll(self):
+        return None
+    def terminate(self):
+        return None
+
+
+def oracle_public_url() -> str:
+    """Sham Pro on the Oracle box is served at <the box's public name>/sham-pro by the box's own reverse proxy (deploy/oracle/Caddyfile): a stable address, no Cloudflare quick tunnel
+    (those answered 429 and the model had no address at all). HOST_TUNNEL=1 brings the old tunnel back."""
+    if not ORACLE or MODEL != "shampro" or os.environ.get("HOST_TUNNEL") == "1":
+        return ""
+    try:
+        base = str(json.loads((ROOT / "deploy/hosting/site.json").read_text(encoding="utf-8")).get("oracleUrl") or "").rstrip("/")
+    except Exception:  # noqa: BLE001
+        return ""
+    return base + "/sham-pro" if base.startswith("https://") else ""
+
+
 def start_tunnel() -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
     errors = []
@@ -665,8 +717,9 @@ def main() -> int:
             time.sleep(60)
             if isinstance(app, subprocess.Popen) and app.poll() is not None:
                 raise SystemExit("app exited")
-    tunnel, url = start_tunnel()
-    log(f"tunnel {url}")
+    own = oracle_public_url()
+    tunnel, url = (_NoTunnel(), own) if own else start_tunnel()
+    log(f"{'public address' if own else 'tunnel'} {url}")
     ready_since = None
     successor = False
     published = False

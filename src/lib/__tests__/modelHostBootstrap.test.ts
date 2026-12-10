@@ -50,4 +50,9 @@ describe("model hosts", () => {
     expect(modelHostAllowed("https://sprites.app.evil.com")).toBe(false);
     expect(modelHostAllowed("https://evilsprites.app")).toBe(false);
   });
+  it("accepts the Oracle box's own public name (Sham Pro at /sham-pro) and rejects look-alikes", () => {
+    expect(modelHostAllowed("https://89-168-89-15.sslip.io/sham-pro")).toBe(true);
+    expect(modelHostAllowed("https://sslip.io.evil.com/sham-pro")).toBe(false);
+    expect(modelHostAllowed("https://evilsslip.io")).toBe(false);
+  });
 });

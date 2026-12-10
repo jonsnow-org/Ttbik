@@ -1,8 +1,10 @@
 name: CI
 
+# The production branch's push runs are never cancelled by a newer push: a cancelled run is never "success", so the mirror to main
+# (sync-main.yml, which Oracle pulls) skipped for hours while merges kept arriving. Other branches and PRs still cancel superseded runs.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref == 'refs/heads/claude/free-services-marketplace-h6rwk2' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/claude/free-services-marketplace-h6rwk2' }}
 
 on:
   push:

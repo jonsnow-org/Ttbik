@@ -155,7 +155,7 @@ describe("delegate: helper agents inside Sham v2", () => {
     const parentSecond = seen.filter((p) => !/\[مهمة وكيل\]/.test(p))[1];
     expect(parentSecond).toContain("تقرير: الواجهة مبنية بـ React.");                            // both reports reached the parent
     expect(parentSecond).toContain("تقرير: الخادم مبني بـ Node.");
-    expect(parentSecond).toMatch(/## وكيل 1: قارئ الواجهة — DONE/);
+    expect(parentSecond).toMatch(/## وكيل 1 \(reader\): قارئ الواجهة — DONE/);
     expect(ev).toContain("step:tool_start");
     expect(ev.some((e) => /وصلت تقارير الوكلاء \(2\/2\)/.test(e))).toBe(true);
   });
