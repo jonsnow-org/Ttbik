@@ -3,6 +3,7 @@
 // replaces its weights when ready: it is never a separate entry); "Sham" is hidden until the owner turns it on.
 // Users only ever get { id, name, desc, price_stars, selected } — never the serving address or the model behind it.
 import { secretCached } from "@/lib/hostedSecrets";
+import { registryValue, refreshEndpoint } from "@/lib/modelEndpoints";
 import { freeIOn } from "@/lib/aiAgentBridge";
 import { novaLegacy, defaultModelId } from "@/lib/defaultModel";
 import { nova2TokenSet, nova2Urls } from "@/lib/openCoderStudio";
@@ -52,6 +53,7 @@ function ensureTable(db: Db): Promise<void> {
 const cleanStars = (v: unknown): number | null => (v === null || v === "" || v === undefined || !(Number(v) > 0) ? null : Math.min(100000, Math.floor(Number(v))));
 
 export async function listModels(db: Db = prismaDb): Promise<CoderModel[]> {
+  if (process.env.NODE_ENV !== "test") await refreshEndpoint("shampro").catch(() => undefined);   // readiness reads the registry synchronously: make sure it is loaded
   const legacy = novaLegacy();
   const byId = new Map<string, CoderModel>(DEFAULT_MODELS.filter((m) => (m.id !== "freei" || freeIOn()) && (m.id !== "coder" || legacy)).map((m) => [m.id, { ...m, isDefault: m.id === defaultModelId(), sort: !legacy && m.id === "sham_v2" ? 0 : m.sort }]));    // "free i" is not offered while it is off (src/lib/aiAgentBridge.ts)
   try {
@@ -133,9 +135,11 @@ const shamV1Ready = (): boolean => {
     return Boolean(String(token).trim());
   });
 };
+/** A configured address only counts when it is an allowed https model host; a stale/invalid one (old tunnel, http, ModelScope) must not hide the fresh registry address. */
+const usableUrl = (v: string): string => (lightningConfigured(v) ? v : "");
 const studioTokenSet = (id?: string): boolean => {
   if (id === "sham") return shamV1Ready();
-  return lightningConfigured(process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "")
+  return lightningConfigured(usableUrl(process.env.SHAM_V2_URL || "") || usableUrl(secretCached("AI_SHAM_V2_LIGHTNING_URL") || "") || registryValue("AI_SHAM_V2_LIGHTNING_URL") || "")
     && Boolean((process.env.SHAM_V2_LIGHTNING_TOKEN || secretCached("AI_SHAM_V2_LIGHTNING_TOKEN") || "").trim());
 };
 /** The model id Nova's own engine is given: Sham models are never served by Nova's engine (they run on Sham's own path), so they map to Nova's default. */

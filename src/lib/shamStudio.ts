@@ -10,6 +10,7 @@ import { vetMedia } from "@/lib/mediaQuality";
 import { orderV2, tracked } from "@/lib/shamPool";
 import { isRetryableStreamError } from "@/lib/shamLiveReply";
 import { getSecret, secretCached } from "@/lib/hostedSecrets";
+import { registryValue, refreshEndpoint } from "@/lib/modelEndpoints";
 // Calls each owner's Sham model through its dedicated Lightning Studio using the Gradio call protocol.
 // POST {base}/gradio_api/call/v2/<api> -> {event_id}; GET {base}/gradio_api/call/<api>/<event_id> streams `data:` lines holding a list.
 // Exception: generate_tldm is posted positionally to /gradio_api/call/generate_tldm (not the named /v2/ route).
@@ -90,13 +91,21 @@ export function shamV2DefaultUrl(): string {
 /** Which Sham a call goes to: "v1" = the current Sham Studio, "v2" = the new body's Studio. Set around a call with shamVariant.run("v2", fn) (the engine does it for the sham_v2 model). */
 export const shamVariant = new AsyncLocalStorage<"v1" | "v2">();
 
+/** Sham Pro's address candidates, best first: the configured SHAM_V2_URL, the stored secret, and the fresh public registry record
+ *  (https://89-168-89-15.sslip.io/sham-pro). They are joined with commas so the caller's own allow-list filter drops a stale or invalid
+ *  configured address (an old tunnel, http, ModelScope) instead of letting it hide the live registry address. */
+function shamProRaw(): string {
+  return [process.env.SHAM_V2_URL || "", secretCached("AI_SHAM_V2_LIGHTNING_URL") || "", registryValue("AI_SHAM_V2_LIGHTNING_URL") || ""]
+    .map((x) => x.trim()).filter(Boolean).join(",");
+}
+
 /** Synchronous endpoint/token access for the model-owned computer surface. No ModelScope defaults. */
 export function shamEndpointFor(variant: "v1" | "v2"): string {
   // The owner stores Sham 1's Chinese Studio as AI_SHAM_V1_URL from the Athar bot (/secret), so the
   // synchronous path must read that name too instead of only the Lightning-pool names.
   const raw = variant === "v1"
     ? process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || ""
-    : process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+    : shamProRaw();
   return raw.split(",").map(x => x.trim().replace(/\/+$/, ""))
     .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
 }
@@ -109,7 +118,8 @@ export async function shamEndpointForAsync(variant: "v1" | "v2"): Promise<string
   const altEnv = variant === "v1" ? "SHAM_V1_URL" : "";
   const secretKey = variant === "v1" ? "AI_SHAM_V1_LIGHTNING_URLS" : "AI_SHAM_V2_LIGHTNING_URL";
   const altSecret = variant === "v1" ? (secretCached("AI_SHAM_V1_URL") || await getSecret("AI_SHAM_V1_URL")) : "";
-  const raw = process.env[envKey] || (altEnv ? process.env[altEnv] : "") || secretCached(secretKey) || await getSecret(secretKey) || altSecret || "";
+  if (variant === "v2") await refreshEndpoint("shampro").catch(() => undefined);
+  const raw = (variant === "v2" ? shamProRaw() : "") || process.env[envKey] || (altEnv ? process.env[altEnv] : "") || secretCached(secretKey) || await getSecret(secretKey) || altSecret || "";
   return String(raw).split(",").map(x => x.trim().replace(/\/+$/, ""))
     .find(x => { try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, variant); } catch { return false; } }) || "";
 }
@@ -225,7 +235,7 @@ export function shamBases(v2UrlOverride = ""): string[] {
   // encrypted secret configured resolve no endpoint at all.
   const override = (v2UrlOverride || "").trim();
   const configuredRaw = override || (v2
-    ? process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || ""
+    ? shamProRaw()
     : process.env.SHAM_V1_LIGHTNING_URLS || process.env.SHAM_V1_URL || secretCached("AI_SHAM_V1_LIGHTNING_URLS") || secretCached("AI_SHAM_V1_URL") || "");
   const configured = configuredRaw.split(",").map((x) => x.trim().replace(/\/+$/, "")).filter((x) => {
     try { return /^https:$/.test(new URL(x).protocol) && shamHostAllowed(x, selectedVariant); } catch { return false; }
@@ -247,8 +257,8 @@ export function shamStudioEnabled(): boolean {
     return Boolean(urls.split(",").map(x => x.trim()).filter(Boolean).some(url => shamStudioToken(url)));
   }
   if (variant === "v2") {
-    const url = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
-    return Boolean(url && shamStudioToken(url));
+    const url = shamProRaw();
+    return Boolean(url && url.split(",").some((u) => u.trim() && shamStudioToken(u.trim())));
   }
   return false;
 }
@@ -263,7 +273,8 @@ export async function shamBasesAsync(): Promise<string[]> {
     return shamBases(stored);
   }
   if (variant === "v2") {
-    const current = process.env.SHAM_V2_URL || secretCached("AI_SHAM_V2_LIGHTNING_URL") || "";
+    await refreshEndpoint("shampro").catch(() => undefined);
+    const current = shamProRaw();
     const stored = current || await getSecret("AI_SHAM_V2_LIGHTNING_URL");
     return shamBases(stored);
   }
