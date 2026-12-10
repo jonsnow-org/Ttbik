@@ -19,7 +19,7 @@ import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { isPlainQuestion, needsFreshFacts, requiresProgressCard, resolveProfile } from "@/lib/modes";
 import { forcedMode } from "@/lib/modeForce";
 import { generateShamMediaThroughRoute } from "@/lib/shamMediaRoutes";
-import { SHAM_CODE_NOTE, brokenCallAttempt, codeNotTried, normaliseShamArgs, parseShamToolCalls, shamCorrectionNote, shamToolConversation, validateShamCall } from "@/lib/shamTools";
+import { SHAM_CODE_NOTE, brokenCallAttempt, codeNotTried, normaliseShamArgs, parseShamToolCalls, shamCorrectionNote, shamToolBlock, shamToolConversation, validateShamCall } from "@/lib/shamTools";
 import { shamKnobs, type ShamMode } from "@/lib/shamModes";
 import { isSelfDevelopmentRequest, ownerAnswerFromTool, savedSkillsNote, stripInternal } from "@/lib/shamSkills";
 import { SHAM_HELPER_IDS, SHAM_TESTER_TOOLS, normalizeShamTasks, shamHelperPrompt, shamHelperSteps } from "@/lib/shamHelpers";
@@ -518,7 +518,11 @@ async function shamAgentRunInner(opts: {
     const bare = prof.lite && !selfDev && steps === 0 && !opts.resume && recoveries === 0;
     const toolsNow = bare ? [] : opts.tools;
     const head = [k.note, toolsNow.length && v2 ? await selfNoteOf() : ""].filter(Boolean).join("\n");
-    const prompt = head ? `${head}\n${shamToolConversation(messages, toolsNow, lim)}` : shamToolConversation(messages, toolsNow, lim);
+    // 2026-12-11 (speed): the tool block comes FIRST and is the same text every step of a request, so the body's llama.cpp cache keeps it (identity + tools are read once);
+    // the notes and the conversation, which change, follow it.
+    const block = toolsNow.length ? shamToolBlock(toolsNow) + "\n\n" : "";
+    const conv = shamToolConversation(messages, [], { ...lim, maxChars: Math.max(4000, lim.maxChars - block.length) });
+    const prompt = `${block}${head ? `${head}\n` : ""}${conv}`;
     let reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
     if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
     // every Studio is on other people's work: the request WAITS in line (the user sees the position, never "busy") and is asked again; out of time it moves to the next background leg
