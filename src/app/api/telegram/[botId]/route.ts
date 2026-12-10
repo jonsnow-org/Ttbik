@@ -183,6 +183,13 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         })().catch(() => null);
         return NextResponse.json({ status: "ok" });
       }
+      // The buttons under a secretary notice (pause / resume replies, mute one contact): acted on here, by the linked account's own user only (src/lib/tgBusiness.ts).
+      if (botRow.template === "NOVA_BOT" && /^biz:(off|on|mu|um):/.test(String(body.callback_query?.data || ""))) {
+        const B = await import("@/lib/tgBusiness");
+        const { Api } = await import("grammy");
+        await B.handleBusinessCallback(new Api(botRow.token) as never, body.callback_query).catch(() => null);
+        return NextResponse.json({ status: "ok" });
+      }
       if (botRow.template === "NOVA_BOT") { const { rememberThread } = await import("@/lib/tgThread"); rememberThread(body); }
       // Guest mode (Bot API 10.0, panel switch, off by default): someone mentioned the bot in a chat it is not in; one short, tool-less answer (src/lib/tgGuest.ts).
       if (body.guest_message && botRow.template === "NOVA_BOT") {
