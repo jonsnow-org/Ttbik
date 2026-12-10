@@ -1,0 +1,41 @@
+name: "Sham Pro runtime wheel for the Oracle box (llama-cpp-python, aarch64, Neoverse N1)"
+# Owner 2026-12-10 (items 2+3): the Oracle box (Ampere Altra = Neoverse N1, glibc, Python 3.12 venv, no root, no compiler assumed) decodes Sham Pro through llama.cpp.
+# PyPI has only the source, and the old x86 wheel lived on the banned ModelScope account. So the wheel is BUILT here inside manylinux_2_28_aarch64 (loads on any newer glibc) for the
+# N1 feature set (armv8.2-a + dotprod + fp16; no i8mm / SVE that N1 lacks), no OpenMP, checked to load in a plain python:3.12 arm64 container, and attached to the GitHub release
+# `sham-runtime` (hosting/gh-runner/host.py installs it from there on aarch64). Manual.
+on:
+  workflow_dispatch: {}
+concurrency:
+  group: sham-runtime-wheel-arm
+  cancel-in-progress: false
+permissions:
+  contents: write
+env:
+  LLAMA_CPP_PYTHON: "0.3.38"
+jobs:
+  wheel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - name: Build the glibc wheel (manylinux_2_28 aarch64, N1)
+        run: |
+          mkdir -p wheels
+          docker run --rm -v "$PWD/wheels:/out" -e V="$LLAMA_CPP_PYTHON" quay.io/pypa/manylinux_2_28_aarch64 bash -lc '
+            set -e
+            export CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DGGML_OPENMP=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF"
+            export CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)
+            /opt/python/cp312-cp312/bin/pip wheel --no-deps --no-binary llama-cpp-python "llama-cpp-python==$V" -w /out'
+          ls -la wheels
+      - name: Load in a plain python:3.12 arm64 container
+        run: |
+          W=$(ls wheels/*.whl | head -1); echo "WHEEL=$(basename "$W")" >> "$GITHUB_ENV"
+          docker run --rm -v "$PWD/wheels:/w" python:3.12-slim bash -c 'set -e; pip install -q /w/*.whl gguf numpy; python -c "import llama_cpp; print(\"llama_cpp\", llama_cpp.__version__, \"loaded\"); print(llama_cpp.llama_print_system_info().decode()[:300])"'
+      - name: Attach to the release sham-runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum "wheels/$WHEEL" | tee "wheels/$WHEEL.sha256"
+          echo "$WHEEL" > wheels/wheel-name-aarch64.txt          # the host reads the file name from here (hosting/gh-runner/host.py)
+          gh release view sham-runtime -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create sham-runtime -R "$GITHUB_REPOSITORY" --prerelease --title "Sham Pro runtime (Oracle aarch64)" --notes "llama-cpp-python built for the Oracle box (Neoverse N1). Written by sham-runtime-wheel-arm.yml."
+          gh release upload sham-runtime -R "$GITHUB_REPOSITORY" --clobber "wheels/$WHEEL" "wheels/$WHEEL.sha256" wheels/wheel-name-aarch64.txt
+          echo "uploaded $WHEEL"
