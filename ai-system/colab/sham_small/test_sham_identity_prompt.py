@@ -38,7 +38,7 @@ class Identity(unittest.TestCase):
 
     def test_clock_line(self):
         import datetime
-        self.assertEqual(C.clock_line(datetime.datetime(2026, 12, 10, 23, 45)), "التاريخ والوقت الآن (Europe/Istanbul): الخميس 2026-12-10 23:45")
+        self.assertTrue(C.clock_line(datetime.datetime(2026, 12, 11, 0, 45)).startswith("التاريخ والوقت الآن (Europe/Istanbul): الجمعة 2026-12-11 00:45 ("))
 
     def test_system_is_first_in_the_prompt_and_survives_trimming(self):
         tok = Tok()

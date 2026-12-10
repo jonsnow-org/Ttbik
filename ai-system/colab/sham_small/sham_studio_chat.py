@@ -188,7 +188,8 @@ def clock_line(now=None) -> str:
     except Exception:  # noqa: BLE001     no zone files in the container: Turkey is UTC+3 all year
         off = 3 if tz_name == "Europe/Istanbul" else 0
         now = now or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=off)))
-    return f"التاريخ والوقت الآن ({tz_name}): {_AR_DAYS[now.weekday()]} {now:%Y-%m-%d %H:%M}"
+    # live 2026-12-11: the T-LDM turn read `date` from a computer still in UTC (and older turns of its session) and answered «الخميس 2026-12-10»: this line says it wins
+    return f"التاريخ والوقت الآن ({tz_name}): {_AR_DAYS[now.weekday()]} {now:%Y-%m-%d %H:%M} (هذا هو الصحيح؛ أي تاريخ آخر في المحادثة أو من أوامر الحاسوب قديم أو بتوقيت UTC)"
 
 
 def _with_identity(messages: list[dict]) -> list[dict]:
