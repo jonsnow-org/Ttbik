@@ -70,15 +70,24 @@ jobs:
       - name: Convert, measure, answer
         env:
           MODEL: ${{ matrix.model }}
+          PRE: ""
           QUANTS: ${{ inputs.quants }}
           EVAL: ${{ inputs.eval }}
         run: |
           set -o pipefail
-          python -c "import os; from huggingface_hub import snapshot_download as s; s(os.environ['MODEL'], local_dir='m', ignore_patterns=['*.gguf', '*.pth', 'original/*'])" >/dev/null
-          python lc/convert_hf_to_gguf.py m --outtype bf16 --outfile base.gguf 2>&1 | tail -1
-          rm -rf m/*.safetensors
+          # "hf-id|gguf-repo": the publisher's own quantised file is measured as it is (no conversion; a big multimodal checkpoint can exhaust the runner while converting)
+          PRE="${MODEL#*|}"; [ "$PRE" = "$MODEL" ] && PRE=""; MODEL="${MODEL%%|*}"
+          if [ -n "$PRE" ]; then
+            python -c "import os,glob,shutil; from huggingface_hub import snapshot_download as s; d=s(os.environ['PRE'], allow_patterns=['*.gguf'], ignore_patterns=['*mmproj*']); f=sorted(glob.glob(d+'/*.gguf'))[0]; shutil.copy(f, 'prebuilt.gguf'); print(os.path.basename(f))"
+            QUANTS="prebuilt"
+          else
+            python -c "import os; from huggingface_hub import snapshot_download as s; s(os.environ['MODEL'], local_dir='m', ignore_patterns=['*.gguf', '*.pth', 'original/*'])" >/dev/null
+            python lc/convert_hf_to_gguf.py m --outtype bf16 --outfile base.gguf 2>&1 | tail -1
+            rm -rf m/*.safetensors
+          fi
           for q in $QUANTS; do
-            ./bin/llama-quantize base.gguf "$q.gguf" "$q" >/dev/null 2>&1 || { echo "BODY | $MODEL $q | quantize FAILED"; continue; }
+            if [ "$q" = "prebuilt" ]; then mv prebuilt.gguf "$q.gguf"; else
+            ./bin/llama-quantize base.gguf "$q.gguf" "$q" >/dev/null 2>&1 || { echo "BODY | $MODEL $q | quantize FAILED"; continue; }; fi
             echo "BODY | $MODEL $q | file $(( $(stat -c %s "$q.gguf") >> 20 )) MiB"
             ./bin/llama-bench -m "$q.gguf" -t 2 -p 64,512 -n 32 -r 2 -o md >bench.txt 2>bench.err || tail -5 bench.err | sed "s/^/BODY | $MODEL $q | bench error | /"
             grep -E "pp|tg" bench.txt | sed "s/^/BODY | $MODEL $q | /" || true
@@ -93,7 +102,7 @@ jobs:
           done
       - name: Answers (every prompt and reply, for the record)
         if: always()
-        run: echo "ARTIFACT=answers-$(echo '${{ matrix.model }}' | tr '/' '_')" >> "$GITHUB_ENV"
+        run: echo "ARTIFACT=answers-$(echo '${{ matrix.model }}' | tr '/|' '__')" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
