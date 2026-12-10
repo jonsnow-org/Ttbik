@@ -32,3 +32,8 @@ n/m: the bench step only measures converted files, so there is no llama-bench fi
 Self-test per token with cache: 0.69 s (Q4_0) -> 0.43 s (Q4_0 + draft k=4); 64-token prefill 7.0 s -> 2.5 s. RAM free after load: 5134 of 11927 MB.
 Path probe end-to-end (s, Space queue + prefill included) Q4_0 / +draft (warm second run): chat 10/9, stream 4/5, agent 9/14, T-LDM 8/8, image 91/89, audio 26/28.
 Target (Arabic median ≤1.5 s, tool ≤3 s) not reached end-to-end: the probe time is dominated by the prompt read, not by token generation. Next: trim the system/tool prompt.
+
+## Live after #1797 (2026-12-11 00:15 Istanbul): start-up tuning on the Oracle box
+Real Arabic prompt, greedy: 2 threads 0.15 s/token (~6.5 tok/s), 3 threads 1.44, 4 threads 2.12 (oversubscribed 2-OCPU VM); draft 0.26 vs 0.16 without -> draft off by itself.
+The earlier 0.43-0.69 s "one token" self-test figure was not decode speed (random ids through the draft path). Prefill 138 tokens 5.8 s cold; next turns reuse 152 of 153 tokens (0.04 s).
+Path probe (s): chat 5, stream 3, agent 10, T-LDM 6, image 89, audio 28. RAM free 3755 of 11927 MB with mlock.
