@@ -121,6 +121,10 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("github_create_branch", "Create a branch (from `from`, default the repository default branch). The user is asked first.", obj({ repo: REPO, branch: s("new branch name"), from: s("source branch, optional") }, ["repo", "branch"])),
   tool("github_write_files", "Create or update several files in ONE commit on a branch (the branch is created from the default branch when missing). The user is asked first.", obj({ repo: REPO, branch: s("target branch"), message: s("commit message"), files: { type: "array", description: "files to write", items: obj({ path: s("path inside the repository"), content: s("full file content") }, ["path", "content"]) } }, ["repo", "branch", "message", "files"])),
   tool("github_edit_file", "Change a file in a repository by replacing an exact piece of text that occurs exactly once, and commit it to an existing branch. The user is asked first.", obj({ repo: REPO, branch: s("existing branch"), path: s("file path"), old: s("exact text to replace (must be unique)"), new: s("replacement"), message: s("commit message") }, ["repo", "branch", "path", "old", "new"])),
+  tool("github_delete_files", "Delete files from a branch in ONE commit. The user is asked first.", obj({ repo: REPO, branch: s("existing branch"), message: s("commit message"), paths: { type: "array", description: "file paths to delete", items: s("path inside the repository") } }, ["repo", "branch", "paths"])),
+  tool("github_delete_branch", "Delete a branch (never the default branch). The user is asked first.", obj({ repo: REPO, branch: s("branch to delete") }, ["repo", "branch"])),
+  tool("github_create_release", "Create a release for a tag (draft: true keeps it unpublished). The user is asked first.", obj({ repo: REPO, tag: s("tag name"), name: s("title"), body: s("release notes"), target: s("branch or sha, optional"), draft: { type: "boolean" }, prerelease: { type: "boolean" } }, ["repo", "tag"])),
+  tool("github_delete_release", "Delete a release by id. The user is asked first.", obj({ repo: REPO, id: n("release id") }, ["repo", "id"])),
   tool("github_create_pr", "Open a pull request FROM `head` INTO `base`. Name `base` (the branch the user said); head must already hold the changes. The user is asked first.", obj({ repo: REPO, head: s("source branch"), base: s("target branch (required)"), title: s("title"), body: s("description") }, ["repo", "head", "base", "title"])),
   tool("github_merge_pr", "Merge a pull request. The user is asked first.", obj({ repo: REPO, number: n("PR number"), method: s("merge | squash | rebase") }, ["repo", "number"])),
   tool("github_create_issue", "Open an issue in a repository. The user is asked first.", obj({ repo: REPO, title: s("title"), body: s("description") }, ["repo", "title"])),
@@ -138,7 +142,7 @@ export const SHAM_TOOLS: CoderTool[] = [
 ];
 
 /** Calls that change the user's repositories: they wait for the user's tap. */
-export const SHAM_NEEDS_OK = new Set(["computer_publish", "sandbox_push", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "mcp_call"]);
+export const SHAM_NEEDS_OK = new Set(["computer_publish", "sandbox_push", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "github_delete_files", "github_delete_branch", "github_create_release", "github_delete_release", "mcp_call"]);
 /** Does this call change something outside the chat? Those wait for the user's tap: the fixed write tools, an MCP call, and a connector call that is not a plain read. */
 export function shamNeedsOk(call: CoderToolCall): boolean {
   if (SHAM_NEEDS_OK.has(call.function.name)) return true;
@@ -148,7 +152,7 @@ export function shamNeedsOk(call: CoderToolCall): boolean {
   try { return !/^(GET|HEAD)$/i.test(String((JSON.parse(call.function.arguments || "{}") as { method?: string }).method || "GET")); } catch { return true; }
 }
 const CONNECTOR_TOOL_NAMES = new Set(["connector_api", "mcp_list_tools", "mcp_call", "outreach"]);
-const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "computer_publish", "sandbox_push"]);
+const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "github_delete_files", "github_delete_branch", "github_create_release", "github_delete_release", "computer_publish", "sandbox_push"]);
 
 /** The tools shown to Sham: GitHub ones only when this chat has a linked token. */
 /** Tools only Sham Pro has: its own writable skill file and the review of its own record. */
@@ -363,6 +367,29 @@ async function githubTool(ctx: ShamCtx, name: string, a: Record<string, any>): P
       if (count !== 1) return `error: the text to replace occurs ${count} times in ${path} (it must occur exactly once): make \`old\` longer so it is unique`;
       const r = await publishComputerChanges(ctx, a.repo, branch, String(a.message || `edit ${path}`), [{ path, content: text.replace(a.old, () => a.new) }]);
       return clip(r.error ? `error: ${r.error}` : `edited ${path} on ${r.branch}: ${String(r.commit).slice(0, 10)}`);
+    }
+    case "github_delete_files": {
+      const paths = (Array.isArray(a.paths) ? a.paths : []).map((x: unknown) => String(x || ""));
+      if (!paths.length) return "error: no paths";
+      const r = await publishComputerChanges(ctx, a.repo, String(a.branch || ""), String(a.message || "delete files"), paths.map((p: string) => ({ path: p, content: null })));
+      return clip(r.error ? `error: ${r.error}` : `deleted ${paths.join(", ")} on ${r.branch}: ${String(r.commit).slice(0, 10)}`);
+    }
+    case "github_delete_branch": {
+      const branch = String(a.branch || "");
+      if (!/^[A-Za-z0-9._\/-]{1,200}$/.test(branch)) return "error: give a valid branch name";
+      if (branch === (await defaultBranch(ctx, a.repo))) return "error: the default branch is never deleted";
+      const r = await gh(ctx, "DELETE", `${R}/git/refs/heads/${enc(branch)}`);
+      return r.status < 300 ? `deleted branch ${branch}` : clip(`error ${r.status}: ${r.data?.message}`);
+    }
+    case "github_create_release": {
+      const tag = String(a.tag || "").trim();
+      if (!tag) return "error: tag is required";
+      const r = await gh(ctx, "POST", `${R}/releases`, { tag_name: tag, name: a.name || tag, body: a.body || "", target_commitish: a.target || undefined, draft: Boolean(a.draft), prerelease: Boolean(a.prerelease) });
+      return r.status < 300 ? `release ${r.data.id} ${r.data.html_url}` : clip(`error ${r.status}: ${r.data?.message}`);
+    }
+    case "github_delete_release": {
+      const r = await gh(ctx, "DELETE", `${R}/releases/${Number(a.id)}`);
+      return r.status < 300 ? `deleted release ${a.id}` : clip(`error ${r.status}: ${r.data?.message}`);
     }
     case "github_create_issue": {
       const r = await gh(ctx, "POST", `${R}/issues`, { title: a.title, body: a.body || "" });
@@ -655,6 +682,10 @@ export function shamConfirmText(call: CoderToolCall): string {
     : call.function.name === "github_create_branch" ? `إنشاء الفرع ${a.branch} في ${a.repo}`
     : call.function.name === "github_write_files" ? `كتابة ${Array.isArray(a.files) ? a.files.length : 0} ملف في الفرع ${a.branch} في ${a.repo}\nرسالة الحفظ: ${String(a.message || "").slice(0, 200)}`
     : call.function.name === "github_edit_file" ? `تعديل الملف ${a.path} في الفرع ${a.branch} في ${a.repo}`
+    : call.function.name === "github_delete_files" ? `حذف ${Array.isArray(a.paths) ? a.paths.length : 0} ملف من الفرع ${a.branch} في ${a.repo}: ${(Array.isArray(a.paths) ? a.paths : []).slice(0, 5).join("، ")}`
+    : call.function.name === "github_delete_branch" ? `حذف الفرع ${a.branch} في ${a.repo}`
+    : call.function.name === "github_create_release" ? `${a.draft ? "إنشاء مسودة إصدار" : "نشر إصدار"} ${a.tag} في ${a.repo}`
+    : call.function.name === "github_delete_release" ? `حذف الإصدار رقم ${a.id} في ${a.repo}`
     : call.function.name === "github_run_workflow" ? `تشغيل سير العمل ${a.workflow} في ${a.repo} على ${a.ref}`
     : call.function.name === "github_create_pr" ? `فتح طلب دمج في ${a.repo}: ${a.head} ← ${a.base}\n${String(a.title || "").slice(0, 200)}`
     : call.function.name === "tldm_confirm" ? `أمر على حاسوب شام برو الداخلي يحتاج موافقتك:\n${String(a.command || a.question || "").slice(0, 400)}`

@@ -25,10 +25,10 @@ export function shamCategoryOf(call: ShamToolCall): Category | "" {
   const n = call.function.name;
   let a: Record<string, unknown> = {};
   try { a = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>; } catch { /* no args */ }
-  if (/^github_delete_/.test(n)) return "delete";
+  if (/^github_delete_(files|branch|release)$/.test(n)) return "delete";
   if (n === "github_merge_pr") return "merge";
   if (n === "github_run_workflow") return "deploy";
-  if (n === "github_create_release") return "release";
+  if (n === "github_create_release") return a.draft === true ? "edit" : "release";
   if (EDIT.has(n)) return "edit";
   if (n === "mcp_call") return "external";
   if (n === "outreach") return String(a.action) === "send" ? "external" : "";

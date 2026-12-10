@@ -19,6 +19,8 @@ function fakeGithub(files: Record<string, string> = {}) {
     if (path === "/repos/o/r/git/trees") return ok({ sha: "tree1" }, 201);
     if (path === "/repos/o/r/git/commits") return ok({ sha: "commit1234567890" }, 201);
     if (path.startsWith("/repos/o/r/git/refs/heads/")) return ok({ ok: true });
+    if (path === "/repos/o/r/releases") return ok({ id: 91, html_url: "https://github.com/o/r/releases/tag/v1" }, 201);
+    if (path.startsWith("/repos/o/r/releases/")) return ok({}, 200);
     const m = path.match(/^\/repos\/o\/r\/contents\/(.+?)\?ref=/);
     if (m && files[decodeURIComponent(m[1])] !== undefined) return ok({ content: Buffer.from(files[decodeURIComponent(m[1])]).toString("base64") });
     return ok({ message: "Not Found" }, 404);
@@ -67,4 +69,27 @@ it("without the user's tap a write never reaches GitHub", async () => {
   const out = await shamVariant.run("v2", () => shamRunTool(call("github_write_files", { repo: "o/r", branch: "feat", message: "m", files: [{ path: "a", content: "x" }] }), mkCtx(g.fetchImpl)));
   expect(out).toMatch(/^error: this changes/);
   expect(g.reqs.length).toBe(0);
+});
+
+describe("Sham Pro delete and release GitHub tools", () => {
+  it("delete tools, release tools: listed, wait for the tap, and act through the API", async () => {
+    for (const n of ["github_delete_files", "github_delete_branch", "github_create_release", "github_delete_release"]) {
+      expect(shamTools(true).some((t) => t.function.name === n)).toBe(true);
+      expect(shamTools(false).some((t) => t.function.name === n)).toBe(false);
+      expect(shamNeedsOk(call(n, {}))).toBe(true);
+    }
+    expect(shamConfirmText(call("github_delete_branch", { repo: "o/r", branch: "old" }))).toContain("حذف الفرع old");
+    expect(shamConfirmText(call("github_create_release", { repo: "o/r", tag: "v1", draft: true }))).toContain("مسودة");
+    const g = fakeGithub({ __branch: "1" });
+    expect(await run("github_delete_files", { repo: "o/r", branch: "feat", message: "rm", paths: ["a.txt", "d/b.txt"] }, g.fetchImpl)).toContain("deleted a.txt, d/b.txt");
+    const tree = g.reqs.find((r) => r.path.endsWith("/git/trees"))!.body.tree;
+    expect(tree).toEqual([{ path: "a.txt", mode: "100644", type: "blob", sha: null }, { path: "d/b.txt", mode: "100644", type: "blob", sha: null }]);
+    expect(await run("github_delete_files", { repo: "o/r", branch: "feat", paths: [] }, g.fetchImpl)).toBe("error: no paths");
+    expect(await run("github_delete_branch", { repo: "o/r", branch: "main" }, g.fetchImpl)).toBe("error: the default branch is never deleted");
+    expect(await run("github_delete_branch", { repo: "o/r", branch: "old" }, g.fetchImpl)).toBe("deleted branch old");
+    expect(await run("github_create_release", { repo: "o/r", tag: "v1", name: "One" }, g.fetchImpl)).toContain("release 91");
+    expect(g.reqs.find((r) => r.path === "/repos/o/r/releases")?.body).toMatchObject({ tag_name: "v1", name: "One", draft: false });
+    expect(await run("github_create_release", { repo: "o/r", tag: "" }, g.fetchImpl)).toBe("error: tag is required");
+    expect(await run("github_delete_release", { repo: "o/r", id: 91 }, g.fetchImpl)).toBe("deleted release 91");
+  });
 });

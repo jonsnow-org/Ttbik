@@ -105,6 +105,9 @@ function rawLabel(name: string, args?: unknown): string {
     case "github_edit_file": return `تعديل ملف ${withRepo(a, a.path)}`;
     case "sandbox_write_file": return `كتابة ملف ${short(a.path)}`;
     case "github_write_files": return `كتابة تعديلات في ${short(a.repo || "المستودع", 40)}${a.branch ? ` (${short(a.branch, 30)})` : ""}`;
+    case "github_delete_branch": return `حذف فرع ${short(a.branch)} من ${short(a.repo || "المستودع", 40)}`;
+    case "github_create_release": return `إنشاء إصدار ${short(a.tag)}`;
+    case "github_delete_release": return `حذف إصدار ${short(a.id)}`;
     case "github_delete_files": return `حذف ملفات من ${short(a.repo || "المستودع", 40)}`;
     case "sandbox_exec": return `تشغيل أمر: ${short(a.command, 80)}`;
     case "sandbox_wait": return "انتظار انتهاء الأمر";
