@@ -170,6 +170,33 @@ def stage_new_body(assets: Path, env: dict, dataset: str, stamp: str = "") -> bo
     return True
 
 
+def lineage_gguf(assets: Path, env: dict, stamp: str) -> bool:
+    """The trained lineage serves: its llama.cpp file (dataset lineage.LINEAGE_GGUF) is staged when it was built from the same step; otherwise none (the fp32 body serves as before)."""
+    step = int(stamp.rsplit("@", 1)[-1]) if "@" in stamp else -1
+    if any(assets.glob("sham_body*.gguf")) and (assets / "GGUF_STAMP").exists() and (assets / "GGUF_STAMP").read_text().strip() == stamp:
+        return True
+    tmp = WORK / "kg_gguf"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    r = sh(f"timeout 1800 kaggle datasets download -d jonsnowjonsnow/{lineage.LINEAGE_GGUF} -p {tmp} --unzip -q", check=False, env=env)
+    info_f = next(iter(tmp.rglob("body_info.json")), None)
+    try:
+        info = json.loads(info_f.read_text()) if (r.returncode == 0 and info_f) else {}
+    except Exception:  # noqa: BLE001
+        info = {}
+    ok = lineage.gguf_matches(info, step) and (tmp / info["gguf"]).is_file() if info.get("gguf") else False
+    if ok:
+        for f in assets.glob("sham_body*.gguf"):
+            f.unlink()
+        shutil.move(str(tmp / info["gguf"]), str(assets / info["gguf"]))
+        (assets / "GGUF_STAMP").write_text(stamp)
+        log(f"the lineage's llama.cpp file {info['gguf']} (step {step}) staged")
+    else:
+        log(f"no llama.cpp file for the lineage at step {step} (found {info.get('lineage_step')}): the fp32 body serves")
+    shutil.rmtree(tmp, ignore_errors=True)
+    return ok
+
+
 def llama_runtime() -> str:
     """llama-cpp-python for THIS process tree only (a folder on PYTHONPATH, not the shared venv: Sham 1 on the same box must not start building its own llama.cpp copy).
     aarch64 (the Oracle box): the wheel built for Neoverse N1 by sham-runtime-wheel-arm.yml (release sham-runtime). Elsewhere: the CPU wheel index. '' when unavailable."""
@@ -270,6 +297,8 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
         global BODY_STAMP
         BODY_STAMP = stamp
         if stage_new_body(assets, env, new_body, stamp):
+            if new_body == lineage.LINEAGE:
+                lineage_gguf(assets, env, stamp)
             return
     else:
         drop_new_body(assets)

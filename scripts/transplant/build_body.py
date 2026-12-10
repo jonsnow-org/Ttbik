@@ -5,6 +5,7 @@ Qwen3-1.7B arithmetic 5/6, greeting right; Qwen3-4B-Instruct-2507 tools 6/6). So
 16 GB runner), in Sham's own class (the donor's tokenizer, Sham's picture / sound ranges above the text rows).
 
   python scripts/transplant/build_body.py Qwen/Qwen3-1.7B sham-pro-body-1p7b [--no-publish]
+  python scripts/transplant/build_body.py kaggle:sham-v2-checkpoint sham-v2-checkpoint-gguf --gguf=q4_k_m   (the trained lineage's llama.cpp file only)
 Prints `BODY |` lines: parameters, answers of Sham's own chat path, tokens/s, peak memory, the folder's files."""
 import json
 import os
@@ -35,10 +36,25 @@ from text_tokenizer import ShamTextTokenizer                   # noqa: E402
 from huggingface_hub import snapshot_download                  # noqa: E402
 
 t0 = time.time()
-model = native_model(LazyDonor(donor), chat_format="qwen3")
-model.train(False)
-tok_json = Path(snapshot_download(donor, allow_patterns=["tokenizer.json", "tokenizer_config.json"])) / "tokenizer.json"
-tok = ShamTextTokenizer.load(str(tok_json))
+LINEAGE_STEP = None
+if donor.startswith("kaggle:"):
+    # Owner 2026-12-10: the trained lineage (hosting/gh-runner/lineage.py) serves when it beats the pristine donor; it must decode through llama.cpp on the Oracle box too, so its
+    # llama.cpp file is built here from ITS checkpoint (same checks as a pristine body) and published alone, stamped with the lineage step it was built from (host.py lineage_gguf).
+    from checkpoint import load_checkpoint                     # noqa: E402
+    from sham_inputs import fetch_dataset as _fetch            # noqa: E402
+    _root = Path(_fetch(donor.split(":", 1)[1]) or "/nonexistent")
+    _ck = next(iter(sorted(_root.rglob("final_merged.pt"))))
+    model, _step, _extra = load_checkpoint(str(_ck))
+    model = model.to(torch.bfloat16)
+    model.train(False)
+    tok = ShamTextTokenizer.load(str(next(iter(sorted(_root.rglob("sham_small_tokenizer.json"))))))
+    _hist = next(iter(sorted(_root.rglob("v2_history.json"))), None)
+    LINEAGE_STEP = int((json.loads(_hist.read_text(encoding="utf-8")) or [{}])[-1].get("step") or 0) if _hist else 0
+else:
+    model = native_model(LazyDonor(donor), chat_format="qwen3")
+    model.train(False)
+    tok_json = Path(snapshot_download(donor, allow_patterns=["tokenizer.json", "tokenizer_config.json"])) / "tokenizer.json"
+    tok = ShamTextTokenizer.load(str(tok_json))
 n = sum(p.numel() for p in model.parameters())
 print(f"BODY | {donor} | built in Sham's class in {time.time() - t0:.0f}s | {n / 1e9:.2f}B parameters | d_model {model.cfg.d_model} layers {model.cfg.n_layers}", flush=True)
 
@@ -104,6 +120,17 @@ if GGUF:
                 print(f"BODY | gguf-answer {th} threads | [{p}] {k} tokens in {time.time() - t3:.1f}s -> {a[:90]!r}", flush=True)
             fm2.llm.close()
         sham_gguf._FAST.clear()
+if LINEAGE_STEP is not None:
+    # only the llama.cpp file and its stamp: the checkpoint itself stays in the lineage dataset the notebooks write
+    if not any(out.glob("sham_body*.gguf")):
+        print("BODY | lineage gguf refused or not built: nothing published", flush=True)
+        sys.exit(1)
+    (out / "body_info.json").write_text(json.dumps({"source": donor.split(":", 1)[1], "lineage_step": LINEAGE_STEP, "gguf": next(f.name for f in out.glob("sham_body*.gguf"))}))
+    print("BODY | folder | " + ", ".join(f"{p.name} {p.stat().st_size / 1e6:.0f}MB" for p in sorted(out.iterdir())), flush=True)
+    if publish:
+        from sham_inputs import publish_dataset                # noqa: E402
+        print(f"BODY | published | {publish_dataset(out, dataset, f'llama.cpp file of {donor} at step {LINEAGE_STEP}')}", flush=True)
+    sys.exit(0)
 tok.save(str(out / "sham_small_tokenizer.json"))
 save_checkpoint(out / "final_merged.pt", model, 0, extra={"native_tokenizer": True, "donor": donor, **stamp(tok)})
 del model
