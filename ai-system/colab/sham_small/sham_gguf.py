@@ -155,9 +155,62 @@ class LlamaCppModel:
         # turns) reads only the new tail. Llama.eval drops every cached position from n_tokens on, so keeping the common prefix is exact (same logits as a full re-read).
         self.reuse_prefix = reuse_prefix
         self.reused = 0
+        self.path = str(path)
+        self._pin = None          # (token prefix every Sham Pro prompt starts with, llama.cpp state after reading it): see pin()
 
     def eval(self):
         return self
+
+    def _state_bytes(self) -> bytes:
+        import ctypes
+        import llama_cpp
+        ctx = self.llm._ctx.ctx
+        size = llama_cpp.llama_state_get_size(ctx)
+        buf = (ctypes.c_uint8 * int(size))()
+        n = llama_cpp.llama_state_get_data(ctx, buf, size)
+        return bytes(buf[:n])
+
+    def _restore(self, prefix: list[int], data: bytes) -> None:
+        import ctypes
+        import llama_cpp
+        buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
+        llama_cpp.llama_state_set_data(self.llm._ctx.ctx, buf, len(data))
+        self.llm.input_ids[: len(prefix)] = prefix
+        self.llm.n_tokens = len(prefix)
+        self._pend = None
+
+    def pin(self, prefix: list[int], cache_dir: str | Path | None = None) -> str:
+        """Owner 2026-12-11: the identity prefix (system message up to the clock line) is read ONCE. Its llama.cpp state is kept in memory, so a turn that comes after a
+        picture / a T-LDM head prompt (which overwrite the cache) restores it instead of reading ~120 tokens again (~5 s on the Oracle box), and on disk (cache_dir),
+        so the first turn after a restart does not read it either. The file is keyed by the GGUF file and the exact tokens, so a changed identity or body never loads a stale one."""
+        import hashlib
+        prefix = [int(t) for t in prefix]
+        if len(prefix) < 8:
+            return "pin: prefix too short"
+        key = hashlib.sha1((Path(self.path).name + ":" + str(Path(self.path).stat().st_size) + ":" + ",".join(map(str, prefix))).encode()).hexdigest()[:16]
+        f = Path(cache_dir or os.environ.get("SHAM_GGUF_PIN_DIR", str(Path.home() / ".sham_pin"))) / f"pin_{key}.bin"
+        how = "read"
+        data = None
+        if f.exists():
+            try:
+                data = f.read_bytes()
+                self._restore(prefix, data)
+                how = "loaded from disk"
+            except Exception:  # noqa: BLE001
+                data = None
+        if data is None:
+            self.llm.reset()
+            self.llm.eval(prefix)
+            data = self._state_bytes()
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                for old in f.parent.glob("pin_*.bin"):
+                    old.unlink()
+                f.write_bytes(data)
+            except OSError:
+                pass
+        self._pin = (prefix, data)
+        return f"pin: {len(prefix)} tokens {how} ({len(data) >> 20} MiB)"
 
     def set_threads(self, n: int) -> None:
         import llama_cpp
@@ -258,6 +311,10 @@ class LlamaCppModel:
                 lim = min(len(have), len(toks) - 1)          # at least one token is read, so llama.cpp computes the next-token logits
                 while keep < lim and have[keep] == toks[keep]:
                     keep += 1
+            pin = self._pin
+            if pin and keep < len(pin[0]) < len(toks) and toks[: len(pin[0])] == pin[0]:
+                self._restore(pin[0], pin[1])          # the cache holds another prompt (a picture, a head prompt): the identity prefix comes back without being read
+                keep = len(pin[0])
             if keep:
                 self.llm.n_tokens = keep
                 toks = toks[keep:]

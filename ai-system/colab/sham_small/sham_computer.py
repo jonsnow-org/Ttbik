@@ -126,6 +126,15 @@ def _clip(text: str, n: int = OUT_MAX) -> str:
     return text if len(text) <= n else text[: n // 2] + f"\n…[{len(text) - n} chars cut]…\n" + text[-n // 2:]
 
 
+
+def clock_tz() -> str:
+    """The owner's zone for the model's computer (`date` answered in UTC: «الخميس 2026-12-10» at 00:20 on Friday in Istanbul, live 2026-12-11). Without zone files
+    in the container a POSIX rule is used (Turkey is UTC+3 all year)."""
+    tz = os.environ.get("SHAM_CLOCK_TZ", "Europe/Istanbul")
+    if os.path.exists("/usr/share/zoneinfo/" + tz):
+        return tz
+    return "<+03>-3" if tz == "Europe/Istanbul" else tz
+
 class Computer:
     def __init__(self, session: str = "default", root: str | Path | None = None, mem_mb: int = 3072, cpu_s: int = 300):
         _hide_server_environment()
@@ -153,7 +162,7 @@ class Computer:
         return ["bash", "-c", command]               # no namespaces on this host: still runs (env is empty and the server is non-dumpable)
 
     def _env(self) -> dict:
-        return {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(self.home), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
+        return {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(self.home), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "TZ": clock_tz()}
 
     def run(self, command: str, cwd: str | None = None, timeout: float = 30) -> str:
         refused = egress_gate()
