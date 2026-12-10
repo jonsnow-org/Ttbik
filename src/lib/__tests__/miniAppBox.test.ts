@@ -22,10 +22,10 @@ it("owner runs a command on a model's computer (private session = chat:model); a
   await expect(appOp({ chatId: USER, tier: "user" }, "box", { model: "coder", args: { action: "run", command: "id" } }, d as any)).rejects.toThrow(AppError);
 });
 
-it("Sham v2 never uses Nova's hub: the headless-browser op is refused (it browses inside its own embedded computer); the op stays owner-only", async () => {
+it("Sham (v1) never uses the hub: the headless-browser op is refused; Sham Pro browses on the hub in its own session (owner 2026-12-10); the op stays owner-only", async () => {
   const { browserOwnStudioFor } = await import("@/lib/browserComputer");
-  expect(browserOwnStudioFor("sham_v2")).toBeNull();
   expect(browserOwnStudioFor("sham")).toBeNull();
+  expect(browserOwnStudioFor("sham_v2")).toBe(browserOwnStudioFor("coder"));      // the shared hub, whatever it is configured as here
   const db: any = pgDb(); const { bot } = fakeBot();
   const calls: string[] = [];
   const fetchImpl = (async (url: string, init?: any) => {
@@ -34,8 +34,11 @@ it("Sham v2 never uses Nova's hub: the headless-browser op is refused (it browse
     return new Response(`event: complete\ndata: ${JSON.stringify([JSON.stringify({ ok: true, url: "https://example.com/", title: "Example", screenshot_b64: "QUJD", text: "hi", elements: "[1] link" })])}\n\n`, { status: 200 });
   }) as unknown as typeof fetch;
   const d = { db, bot, botRow, fetchImpl };
-  await expect(appOp({ chatId: OWNER, tier: "owner" }, "browser", { model: "sham_v2", args: { action: "open", url: "https://example.com" } }, d as any)).rejects.toThrow(AppError);
+  await expect(appOp({ chatId: OWNER, tier: "owner" }, "browser", { model: "sham", args: { action: "open", url: "https://example.com" } }, d as any)).rejects.toThrow(AppError);
   expect(calls).toHaveLength(0);
+  const pro: any = await appOp({ chatId: OWNER, tier: "owner" }, "browser", { model: "sham_v2", args: { action: "open", url: "https://example.com" } }, d as any);
+  expect(pro).toMatchObject({ ok: true, title: "Example" });
+  expect(calls.length).toBeGreaterThan(0);
   const r: any = await appOp({ chatId: OWNER, tier: "owner" }, "browser", { model: "coder", args: { action: "open", url: "https://example.com" } }, d as any);
   expect(r).toMatchObject({ ok: true, title: "Example", screenshot_b64: "QUJD" });
   await expect(appOp({ chatId: USER, tier: "user" }, "browser", { model: "coder", args: { action: "look" } }, d as any)).rejects.toThrow(AppError);

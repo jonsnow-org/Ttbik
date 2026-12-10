@@ -1,7 +1,7 @@
 // The owner's isolated graphical Linux desktop: Nova 1 uses the shared hub; Nova 2 requires its own configured Studio.
 // A verified user+model session owns its own display, home directory and UID;
 // only bounded input actions and JPEG frames cross the authenticated Gradio API.
-import { browserStudioFor, studioCall, studioStream } from "@/lib/browserComputer";
+import { browserStudioFor, sharedHubStudio, studioCall, studioStream } from "@/lib/browserComputer";
 import { shamEndpointFor, shamTokenFor, shamEndpointForAsync, shamTokenForAsync } from "@/lib/shamStudio";
 
 export type DesktopArgs = {
@@ -25,6 +25,10 @@ export type DesktopArgs = {
 /** Nova 1 uses the shared computer hub; Nova 2 uses only NOVA2_COMPUTER_STUDIO_URL.
  *  Sham/Sham Pro use their own embedded model Studio. The Mini App is a viewer/controller, not a shared backend. */
 export function desktopTargetFor(modelId: string | undefined): { base: string; own: boolean } | null {
+  if (modelId === "sham_v2") {      // owner 2026-12-10: Sham Pro's desktop and browser run on the strong shared hub (its own session), its own Studio is the fallback
+    const hub = sharedHubStudio();
+    if (hub) return { base: hub, own: false };
+  }
   if (modelId === "sham" || modelId === "sham_v2") {
     const url = shamEndpointFor(modelId === "sham_v2" ? "v2" : "v1");
     return url ? { base: url, own: true } : null;
@@ -34,6 +38,10 @@ export function desktopTargetFor(modelId: string | undefined): { base: string; o
 }
 
 export async function desktopTargetForAsync(modelId: string | undefined): Promise<{ base: string; own: boolean } | null> {
+  if (modelId === "sham_v2") {
+    const hub = sharedHubStudio();
+    if (hub) return { base: hub, own: false };
+  }
   if (modelId === "sham" || modelId === "sham_v2") {
     const variant = modelId === "sham_v2" ? "v2" : "v1";
     const base = await shamEndpointForAsync(variant);
@@ -121,8 +129,8 @@ export async function desktopLive(
     { session, seconds: duration },
     fetchImpl,
     (duration + 15) * 1000,
-    modelId === "sham_v2", // only Sham 2 retries 412 when the Studio explicitly reports a transient warm-up/deploy state
-    modelId === "sham" || modelId === "sham_v2" ? await shamTokenForAsync(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
+    modelId === "sham_v2" && target.own, // only Sham 2 retries 412 when the Studio explicitly reports a transient warm-up/deploy state
+    target.own && (modelId === "sham" || modelId === "sham_v2") ? await shamTokenForAsync(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
   );
   return studioStream(base, "live", {
     session,
@@ -147,7 +155,7 @@ export async function desktopDo(
   // Sham 2's own Studio viewer API accepts "state" for a screen read; "frame"
   // is the Nova hub's action name. Translate only this viewer fallback, never
   // the model's learned desktop tool or any other model's computer path.
-  const studioArgs = modelId === "sham_v2" && clean.action === "frame"
+  const studioArgs = modelId === "sham_v2" && target.own && clean.action === "frame"
     ? { ...clean, action: "state" }
     : clean;
   try {
@@ -157,7 +165,7 @@ export async function desktopDo(
       { ...studioArgs, session },
       fetchImpl,
       45000,
-      modelId === "sham" || modelId === "sham_v2" ? shamTokenFor(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
+      target.own && (modelId === "sham" || modelId === "sham_v2") ? shamTokenFor(modelId === "sham_v2" ? "v2" : "v1", base) : undefined,
     );
   } catch (error) {
     return { ok: false, error: String((error as Error)?.message || error).slice(0, 240) };

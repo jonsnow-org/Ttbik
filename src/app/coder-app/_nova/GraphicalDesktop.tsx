@@ -11,7 +11,7 @@ import { desktopStreamMode, type DesktopStreamMode } from "@/lib/desktopStream";
 // tapping the screen; nothing here sits beside it (owner's order 2026-11-09).
 
 function computerPlace(model: string, ar: boolean): string {
-  if (model === "sham_v2") return ar ? "استوديو شام برو" : "Sham Pro's own Studio";
+  if (model === "sham_v2") return ar ? "حاسوب شام برو (الحاسوب المركزي القوي، جلسة خاصة به)" : "Sham Pro's computer (the strong hub, a private session)";
   if (model === "sham") return ar ? "استوديو شام" : "Sham's own Studio";
   if (model === "nova2") return ar ? "حاسوب نوفا 2 الخاص" : "Nova 2's own computer";
   return ar ? "الحاسوب المركزي المشترك" : "the shared computer hub";

@@ -599,10 +599,11 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
       // The Shams' computer runs INSIDE the model's own loop (sham_embedded_tools.py); a call that still reaches the app is not run anywhere else.
       return "error: Sham's computer runs inside the model itself; this call was not executed here. Write the call again and the model will run it.";
     }
-    if (name === "browser" && (ctx.modelId === "sham" || ctx.modelId === "sham_v2")) {
+    const hubFor = async (m: string) => m === "sham_v2" && Boolean((await import("@/lib/computerBox")).boxStudioFor("sham_v2"));      // Sham Pro's browser and desktop run on the hub when it is configured
+    if (name === "browser" && (ctx.modelId === "sham" || ctx.modelId === "sham_v2") && !(await hubFor(ctx.modelId))) {
       return "error: Sham's browser runs inside the model itself; this call was not executed here. Write the call again and the model will run it.";
     }
-    if (name === "desktop" && (ctx.modelId === "sham" || ctx.modelId === "sham_v2")) {
+    if (name === "desktop" && (ctx.modelId === "sham" || ctx.modelId === "sham_v2") && !(await hubFor(ctx.modelId))) {
       return "error: Sham's desktop runs inside the model itself; this call was not executed here. Write the call again and the model will run it.";
     }
     if (name.startsWith("computer_")) {

@@ -21,7 +21,7 @@ export default function FreeComputer({ lang, model, home, modelLabel }: { lang: 
   }, [model, home]);
   useEffect(() => { void loadStatus(); }, [loadStatus]);
   const where = home === "embedded"
-    ? (ar ? "الحاسوب الداخلي المدمج في النموذج" : "the model's own embedded computer")
+    ? (ar ? "حاسوب هذا النموذج الخاص: جلسة خاصة به وحده، لا يشاركه نموذج آخر" : "this model's own computer: a session private to it, shared with no other model")
     : (ar ? "حاسوب التطبيق المصغّر · جلسة خاصة بهذا النموذج" : "the Mini App computer · a session private to this model");
   return (
     <div className="n-page">

@@ -91,7 +91,15 @@ describe("the model's own browser", () => {
     // Sham and Sham v2 have no browser Studio: their browser runs inside the model's own loop (owner 2026-11-08), so nothing is sent
     const before = calls.length;
     expect(await browserDo("sham", "1:sham", { action: "look" }, fetchImpl)).toMatch(/no browser Studio/);
-    expect(await browserDo("sham_v2", "1:v2", { action: "look" }, fetchImpl)).toMatch(/no browser Studio/);
+    const hubWas = [process.env.COMPUTER_STUDIO_URL, process.env.NOVA_COMPUTER_STUDIO_URL];
+    delete process.env.COMPUTER_STUDIO_URL; delete process.env.NOVA_COMPUTER_STUDIO_URL;
+    expect(await browserDo("sham_v2", "1:v2", { action: "look" }, fetchImpl)).toMatch(/no browser Studio/);      // no hub configured: Sham Pro browses inside its own loop
     expect(calls.length).toBe(before);
+    process.env.COMPUTER_STUDIO_URL = "https://nova-computer.lightning.ai";
+    await browserDo("sham_v2", "1:sham_v2", { action: "look" }, fetchImpl);                                      // owner 2026-12-10: with the hub configured it browses there, in its OWN session
+    expect(calls.length).toBe(before + 2);      // submit + stream
+    expect(JSON.parse(Buffer.from(calls[before].body.data[0].slice(4), "base64").toString("utf8")).session).toBe("1:sham_v2");
+    if (hubWas[0] === undefined) delete process.env.COMPUTER_STUDIO_URL; else process.env.COMPUTER_STUDIO_URL = hubWas[0];
+    if (hubWas[1] === undefined) delete process.env.NOVA_COMPUTER_STUDIO_URL; else process.env.NOVA_COMPUTER_STUDIO_URL = hubWas[1];
   });
 });
