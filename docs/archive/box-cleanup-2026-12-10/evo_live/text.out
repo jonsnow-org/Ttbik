@@ -1,0 +1,6 @@
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+
+reading: 41 passages, 20 worth learning
+
+
+{"did": "cycle", "decision": "candidate", "reason": "(0, mlp) would exceed the total alpha cap 0.1", "promoted": false} 555 s

@@ -1,0 +1,5 @@
+base2 {'wall': 34.8, 'pp_ms': 1517, 'gen_tps': 2.37, 'n': 80, 'draft_n': None, 'draft_acc': None}
+base2 {'wall': 33.9, 'pp_ms': 1291, 'gen_tps': 2.43, 'n': 80, 'draft_n': None, 'draft_acc': None}
+base2 {'wall': 35.5, 'pp_ms': 1422, 'gen_tps': 2.32, 'n': 80, 'draft_n': None, 'draft_acc': None}
+base2 {'wall': 34.1, 'pp_ms': 1355, 'gen_tps': 2.42, 'n': 80, 'draft_n': None, 'draft_acc': None}
+

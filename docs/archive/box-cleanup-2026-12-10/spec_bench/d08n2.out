@@ -1,0 +1,5 @@
+d08n2 {'wall': 33.0, 'pp_ms': 1580, 'gen_tps': 2.52, 'n': 80, 'draft_n': 57, 'draft_acc': 35}
+d08n2 {'wall': 42.2, 'pp_ms': 1476, 'gen_tps': 1.95, 'n': 80, 'draft_n': 64, 'draft_acc': 22}
+d08n2 {'wall': 26.3, 'pp_ms': 1555, 'gen_tps': 3.22, 'n': 80, 'draft_n': 53, 'draft_acc': 46}
+d08n2 {'wall': 36.6, 'pp_ms': 1504, 'gen_tps': 2.23, 'n': 79, 'draft_n': 62, 'draft_acc': 29}
+

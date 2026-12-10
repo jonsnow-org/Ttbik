@@ -1,0 +1,5 @@
+ngramsimple {'wall': 34.9, 'pp_ms': 1436, 'gen_tps': 2.36, 'n': 80, 'draft_n': None, 'draft_acc': None}
+ngramsimple {'wall': 68.6, 'pp_ms': 1390, 'gen_tps': 2.43, 'n': 80, 'draft_n': None, 'draft_acc': None}
+ngramsimple {'wall': 69.2, 'pp_ms': 1455, 'gen_tps': 2.39, 'n': 80, 'draft_n': None, 'draft_acc': None}
+ngramsimple {'wall': 68.3, 'pp_ms': 1385, 'gen_tps': 2.39, 'n': 80, 'draft_n': None, 'draft_acc': None}
+

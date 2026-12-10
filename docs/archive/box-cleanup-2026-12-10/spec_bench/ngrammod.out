@@ -1,0 +1,5 @@
+ngrammod {'wall': 34.2, 'pp_ms': 1575, 'gen_tps': 2.42, 'n': 80, 'draft_n': None, 'draft_acc': None}
+ngrammod {'wall': 34.4, 'pp_ms': 1429, 'gen_tps': 2.4, 'n': 80, 'draft_n': None, 'draft_acc': None}
+ngrammod {'wall': 34.8, 'pp_ms': 1591, 'gen_tps': 2.38, 'n': 80, 'draft_n': None, 'draft_acc': None}
+ngrammod {'wall': 34.5, 'pp_ms': 1436, 'gen_tps': 2.39, 'n': 80, 'draft_n': None, 'draft_acc': None}
+
