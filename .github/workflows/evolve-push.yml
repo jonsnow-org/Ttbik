@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "nova | sham_pro"
+        description: "sham_pro (nova is retired)"
         required: true
-        default: nova
+        default: sham_pro
 permissions:
   contents: read
 jobs:

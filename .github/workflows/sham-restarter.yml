@@ -77,6 +77,7 @@ jobs:
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=1" --jq '.workflow_runs[0].created_at // ""' 2>/dev/null || echo "")
             age=999999; [ -n "$last" ] && age=$(( $(date +%s) - $(date -d "$last" +%s) ))
             if [ "$active" -gt 0 ]; then echo "$wf: a round is active"; elif [ "$age" -lt 21600 ]; then echo "$wf: last round ${age}s ago, not due"; else
-              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" -f ref=claude/free-services-marketplace-h6rwk2 && echo "$wf: started"
+              inputs=(); [ "$wf" = evolve-push.yml ] && inputs=(-f model=sham_pro)
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" -f ref=claude/free-services-marketplace-h6rwk2 "${inputs[@]}" && echo "$wf: started"
             fi
           done
