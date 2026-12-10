@@ -620,7 +620,7 @@ export async function preview(store: Store, chatId: string, projectId: number, c
   const t = await store.target(chatId);
   const p = (await store.projects()).find((x) => x.id === projectId);
   if (!t || !p) throw new Error("unknown group or project");
-  const used = compose === undefined ? novaComposeFor(normInstructions(await store.getState("instructions"))) : compose;
+  const used = compose === undefined ? (await import("@/lib/promoStrategy")).shamComposeFor(normInstructions(await store.getState("instructions"))) : compose;      // Sham Pro writes the preview (Nova is retired)
   return composeFor(p, t, await store.logs(200, chatId), used, Math.floor(Math.random() * 1000));
 }
 

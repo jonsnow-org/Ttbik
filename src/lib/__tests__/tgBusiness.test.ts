@@ -50,11 +50,11 @@ describe("Telegram Business (shared bot replies inside a linked account)", () =>
   const all = async () => "all" as const;
   const noDeny = async () => [] as string[];
 
-  it("keeps only known rights that are true; Sham Pro maps to Sham Pro, everything else to Nova", () => {
+  it("keeps only known rights that are true; Sham Pro is the only secretary (Nova is retired)", () => {
     expect(normRights({ can_reply: true, can_read_messages: false, bogus: true })).toEqual({ can_reply: true });
     expect(businessModelFor("sham_v2")).toBe("sham_v2");
-    expect(businessModelFor("sham")).toBe("coder");
-    expect(businessModelFor(undefined)).toBe("coder");
+    expect(businessModelFor("sham")).toBe("sham_v2");
+    expect(businessModelFor(undefined)).toBe("sham_v2");
   });
 
   it("a new connection takes the model active at link time; an edit keeps the user's choice", async () => {
@@ -80,24 +80,19 @@ describe("Telegram Business (shared bot replies inside a linked account)", () =>
     expect((await getConnection("bc1", db))!.model).toBe("sham_v2");
   });
 
-  it("replies through business_connection_id with the chosen model, logs the model, and reads history from that model only", async () => {
+  it("replies through business_connection_id with Sham Pro, logs the model, and reads history from that model only", async () => {
     const db = fakeDb(); const { api, calls } = fakeApi();
-    await handleBusinessConnection(api, BC(), { db, audience: all, activeModel: async () => "coder" });
+    await handleBusinessConnection(api, BC(), { db, audience: all, activeModel: async () => "coder" });   // a chat still on the retired Nova reads as Sham Pro
     const seen: any[] = [];
     const generate = async (model: any, _s: string, history: any[], incoming: string) => { seen.push({ model, history, incoming }); return `reply by ${model}`; };
     const r1 = await handleBusinessMessage(api, MSG("hello"), { db, audience: all, deny: noDeny, generate });
     expect(r1.result).toBe("replied");
     const send = calls.filter((c) => c.m === "sendMessage" && c.p.business_connection_id);
-    expect(send[0].p).toEqual({ business_connection_id: "bc1", chat_id: 9001, text: "reply by coder" });
+    expect(send[0].p).toEqual({ business_connection_id: "bc1", chat_id: 9001, text: "reply by sham_v2" });
     expect(calls.some((c) => c.m === "readBusinessMessage")).toBe(true);
-    // switch to Sham Pro: its history starts empty (Nova's turns are not handed over)
-    await setConnectionModel(5001, "bc1", "sham_v2", true, db);
-    await handleBusinessMessage(api, MSG("second", { chat: { id: 9002, type: "private" }, from: { id: 9002, is_bot: false } }), { db, audience: all, deny: noDeny, generate });   // another contact: the same chat would be held back by the 8-minute rule
-    expect(seen[1].model).toBe("sham_v2");
-    expect(seen[1].history).toEqual([]);
+    expect(seen[0].model).toBe("sham_v2");
     const act = await activityOf(5001, "bc1", db);
-    // a successful send is logged as `sent`, with Telegram's own message id in the note
-    expect(act.filter((a) => a.dir === "sent").map((a) => a.model).sort()).toEqual(["coder", "sham_v2"]);
+    expect(act.filter((a) => a.dir === "sent").map((a) => a.model)).toEqual(["sham_v2"]);
   });
 
   it("checks the can_reply right before sending", async () => {

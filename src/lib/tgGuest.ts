@@ -61,8 +61,8 @@ export type GuestModel = "coder" | "sham_v2";
 async function callerModel(uid: number): Promise<GuestModel> {
   const C = await import("@/lib/coderSections");
   const O = await import("@/lib/openCoderStudio");
-  const st = await O.withEngineModel("coder", () => C.loadStateStrict(uid));
-  return (st as { model?: string }).model === "sham_v2" ? "sham_v2" : "coder";
+  void C; void O;
+  return "sham_v2";      // Nova is retired (owner order 2026-12-07): a guest answer comes from Sham Pro
 }
 /** One short answer from THAT model only (our own model servers; no tools, no memory). */
 async function defaultAnswer(model: GuestModel, question: string): Promise<string> {
