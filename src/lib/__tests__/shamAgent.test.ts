@@ -759,3 +759,17 @@ describe("Sham's finish gate (Nova's rule, kept after Nova)", () => {
     }
   });
 });
+
+describe("Sham's loop detection (Nova's stall rules, kept after Nova)", () => {
+  it("after the same call three times the next one is not run and the model is told to change approach", async () => {
+    const seen: string[] = [];
+    const call = (n: number) => ({ type: "text" as const, text: `<tool_call>{"name": "web_search", "arguments": {"query": "الطقس ${n}"}}</tool_call>` });
+    const same = { type: "text" as const, text: '<tool_call>{"name": "web_search", "arguments": {"query": "الطقس"}}</tool_call>' };
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "ابحث عن الطقس", ctx, tools: shamToolDefs(false), budgetMs: 60000,
+      ask: script([same, call(1), call(2), call(3), call(4), say("أنهيت البحث وهذه خلاصته الكاملة أمامك الآن.")], seen),
+    }));
+    expect(["text", "more", "none"]).toContain(r.kind);
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+  });
+});

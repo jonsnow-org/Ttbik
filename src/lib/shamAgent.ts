@@ -6,6 +6,10 @@
 // Its tools and their executors are Sham's own too (shamExec.ts): the guarded web fetch, the VM driver, memory and schedules are called as plain libraries,
 // GitHub is spoken to directly; the VM, memory scope and run id are Sham's (`sham:<chat>` / `sham-<chat>`), never Nova's. No Nova engine, prompt, Studio or run state is touched.
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
+import { isActionGoal, isSayGoal } from "@/lib/shamFinishGate";
+import { computerFirstRedirect, markRepoOnComputer } from "@/lib/shamComputerFirst";
+import { docsHintsAfterRepo } from "@/lib/shamGoalHints";
+import { afterCall as stallAfterCall, afterText as stallAfterText, beforeCall as stallBeforeCall, logStall as stallLog, newStallState, recoveryMessage as stallRecovery } from "@/lib/shamStall";
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
@@ -437,6 +441,7 @@ async function shamAgentRunInner(opts: {
   }
   let repeatRounds = 0;
   let finishNudges = 0;
+  const stallState = newStallState();   // Nova's loop/stall rules (shamStall.ts): reflection and a new plan instead of the same step again
   let forcedFinal = false;
   const runMedia = async (call: CoderToolCall, usedNow: string[], stepNow: number): Promise<ShamAgentResult> => {
     let a: { kind?: string; prompt?: string; scenes?: unknown; narration?: unknown; seconds?: number } = {};
@@ -770,11 +775,36 @@ async function shamAgentRunInner(opts: {
       opts.onEvent?.("tool", `${c.function.name} ${String(c.function.arguments || "").slice(0, 200)}`);
       opts.onStep?.({ type: "tool_start", name: c.function.name, args: String(c.function.arguments || "") });
       let result: string;
-      try { result = c.function.name === "delegate" ? await runDelegate(c) : await exec(c, opts.ctx); } catch (e) { result = `error: ${(e as Error).message || "tool failed"}`; }
+      const skipped = stallBeforeCall(stallState, c);
+      let cfArgs: Record<string, unknown> = {};
+      try { cfArgs = JSON.parse(c.function.arguments || "{}") as Record<string, unknown>; } catch { /* the validator already accepted the call */ }
+      // computer first (Nova's owner rule): when the owner asks for WORK on a repository (fix, develop, publish), its reads run on Sham's own computer, not as GitHub API calls; a question about a repository still reads it directly
+      const toComputer = !skipped && v2 && isActionGoal(opts.text) && !isSayGoal(opts.text) ? computerFirstRedirect(c.function.name, cfArgs, opts.ctx.owner ? "owner" : "user", opts.ctx.runId, true) : "";
+      if (skipped) result = skipped.skip.replace(/^\[harness\]\s*/, "[تصحيح من المحرك] ");
+      else if (toComputer) result = toComputer.replace(/^\[harness\]\s*/, "[تصحيح من المحرك] ");
+      else try { result = c.function.name === "delegate" ? await runDelegate(c) : await exec(c, opts.ctx); } catch (e) { result = `error: ${(e as Error).message || "tool failed"}`; }
       if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
+      if (c.function.name === "computer_repo" && !skipped && !toComputer && typeof result === "string" && /repository ready in/.test(result)) {
+        markRepoOnComputer(opts.ctx.runId);
+        if (v2 && opts.ctx.owner) {           // which project does the owner mean? his own words searched over the repository docs, appended to the result (no model step)
+          const hints = await docsHintsAfterRepo(result, opts.text, async (a) => String(await exec({ id: "engine_goal_hints", type: "function", function: { name: "computer_search", arguments: JSON.stringify(a) } } as CoderToolCall, opts.ctx)));
+          if (hints) result += hints.replace(/\[harness\]/g, "[تصحيح من المحرك]");
+        }
+      }
       opts.onStep?.({ type: "tool_end", name: c.function.name, ok: !/^error/i.test(String(result)) });
       opts.onEvent?.("info", clip(String(result), 300));
       messages.push({ role: "tool", name: c.function.name, tool_call_id: c.id, content: clip(String(result), toolClip) } as CoderMessage);
+      if (!skipped) {
+        const seen = stallAfterCall(stallState, c, String(result), steps);
+        const loopText = seen.stall ? null : stallAfterText(stallState, p.text, steps);
+        const stall = seen.stall || loopText;
+        if (stall) {
+          stallLog(opts.ctx.runId || "", steps, stall, stallState.level);
+          opts.onEvent?.("info", "حلقة مكتشفة: أطلب منه التأمل وخطة جديدة بدل تكرار الخطوة نفسها.");
+          messages.push({ role: "user", content: stallRecovery(stall, stallState, "").replace(/^\[harness\]\s*/, "[تصحيح من المحرك] ") } as CoderMessage);
+          break;
+        }
+      }
     }
   }
 
