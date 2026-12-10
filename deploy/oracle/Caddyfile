@@ -15,6 +15,15 @@
 		reverse_proxy coder-sandbox-runner:8790
 	}
 
+	# Sham Pro's model host (hosting/gh-runner/host.py, HOST_ORACLE) runs on this machine itself, outside Docker, on port 7860 and checks its own bearer
+	# token on every call. It is reached here at /sham-pro instead of through a Cloudflare quick tunnel (those answered 429 and left it with no address).
+	# No buffering: the answer is streamed. Long answers are allowed (no upstream timeout).
+	handle_path /sham-pro/* {
+		reverse_proxy host.docker.internal:7860 {
+			flush_interval -1
+		}
+	}
+
 	handle {
 		reverse_proxy site:3000
 	}

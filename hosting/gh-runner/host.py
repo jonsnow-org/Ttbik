@@ -547,6 +547,26 @@ def _localhost_run() -> tuple[subprocess.Popen, str] | None:
     return None
 
 
+class _NoTunnel:
+    """Stands in for the tunnel process when the model is reached at the machine's own public address."""
+    def poll(self):
+        return None
+    def terminate(self):
+        return None
+
+
+def oracle_public_url() -> str:
+    """Sham Pro on the Oracle box is served at <the box's public name>/sham-pro by the box's own reverse proxy (deploy/oracle/Caddyfile): a stable address, no Cloudflare quick tunnel
+    (those answered 429 and the model had no address at all). HOST_TUNNEL=1 brings the old tunnel back."""
+    if not ORACLE or MODEL != "shampro" or os.environ.get("HOST_TUNNEL") == "1":
+        return ""
+    try:
+        base = str(json.loads((ROOT / "deploy/hosting/site.json").read_text(encoding="utf-8")).get("oracleUrl") or "").rstrip("/")
+    except Exception:  # noqa: BLE001
+        return ""
+    return base + "/sham-pro" if base.startswith("https://") else ""
+
+
 def start_tunnel() -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
     errors = []
@@ -665,8 +685,9 @@ def main() -> int:
             time.sleep(60)
             if isinstance(app, subprocess.Popen) and app.poll() is not None:
                 raise SystemExit("app exited")
-    tunnel, url = start_tunnel()
-    log(f"tunnel {url}")
+    own = oracle_public_url()
+    tunnel, url = (_NoTunnel(), own) if own else start_tunnel()
+    log(f"{'public address' if own else 'tunnel'} {url}")
     ready_since = None
     successor = False
     published = False

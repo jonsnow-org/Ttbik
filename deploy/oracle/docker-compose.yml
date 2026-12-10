@@ -14,6 +14,8 @@ services:
       - "443:443"
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?set PUBLIC_HOST in .env (run bootstrap.sh)}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"     # the Sham Pro model host runs on this machine (Caddyfile: /sham-pro)
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
