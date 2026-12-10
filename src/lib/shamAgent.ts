@@ -436,6 +436,7 @@ async function shamAgentRunInner(opts: {
     if (Array.isArray(calls)) for (const c of calls) seenCalls.add(callSig(c));
   }
   let repeatRounds = 0;
+  let finishNudges = 0;
   let forcedFinal = false;
   const runMedia = async (call: CoderToolCall, usedNow: string[], stepNow: number): Promise<ShamAgentResult> => {
     let a: { kind?: string; prompt?: string; scenes?: unknown; narration?: unknown; seconds?: number } = {};
@@ -644,6 +645,19 @@ async function shamAgentRunInner(opts: {
         return { kind: "text", text: "لم يُنفّذ الاستدعاء الأخير: لم أتمكّن من تكوين طلب صالح للأداة. أعد المحاولة أو حدّد المعلومات الناقصة.", used, steps: steps + 1 };
       }
       const final = p.text.trim();
+      // Finish gate (Nova's rule, owner order 2026-11-15, moved here so it survives Nova's removal): for the OWNER an action request is already an authorisation. An answer that
+      // ends in a menu of options, or claims a fix that no tool call made, goes back to work (at most twice); the harness line comes from coderFinishGate.ts.
+      if (opts.ctx.owner && final && finishNudges < 2 && left() > 12000) {
+        const G = await import("@/lib/coderFinishGate");
+        const nudge = G.isChitChat(opts.text) || G.isQuestionLike(opts.text) ? "" : G.finishNudge(opts.text, G.toolNamesIn(messages as never), final, finishNudges, messages as never);
+        if (nudge) {
+          finishNudges++;
+          opts.onEvent?.("info", "بوابة الإنهاء: الإجابة لم تُنفّذ شيئًا؛ أُعيدها إلى العمل.");
+          messages.push({ role: "assistant", content: final } as CoderMessage);
+          messages.push({ role: "user", content: nudge.replace(/^\[harness\]\s*/, "[تصحيح من المحرك] ") } as CoderMessage);   // the Sham prompt drops lines that start with [harness]
+          continue;
+        }
+      }
       if (!final) shamNoteFailure("the Studio answered with empty text (raw: " + JSON.stringify(text).slice(0, 80) + ")");
       // Explicit VERIFY phase: cross-check the proposed final answer against tool outputs.
       // Never claim a write, test, or deployment succeeded without a successful tool result.
