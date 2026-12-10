@@ -675,12 +675,12 @@ def _studio_body_paths() -> None:
             sys.path.insert(0, s)
 
 
-def _body_chat(body, tok, messages: list, max_new: int = 128) -> str:
+def _body_chat(body, tok, messages: list, max_new: int = 128, temperature: float = 0.6) -> str:
     if body is None or tok is None:
         return ""
     _studio_body_paths()
     from sham_studio_chat import qwen3_chat_messages
-    return str(qwen3_chat_messages(body, tok, messages, max_new, temperature=0.6) or "").strip()
+    return str(qwen3_chat_messages(body, tok, messages, max_new, temperature=temperature) or "").strip()
 
 
 def answer_from_body(body, tok, message: str, hist, session: str = "default", messages=None, max_new: int = 128) -> tuple[str, list]:
@@ -727,8 +727,12 @@ def answer_from_body(body, tok, message: str, hist, session: str = "default", me
         msgs = [{"role": "user", "content": user}]
 
     n = max(16, min(int(max_new or 128), 128))
+    temp = 0.6
+    if len(str(message or "").strip()) <= 60:
+        # a short question gets a short, steady answer (live 2026-12-11: «ما تاريخ اليوم؟» was answered, then followed by an unrelated prayer up to the token limit)
+        n, temp = min(n, 64), 0.3
     try:
-        text = _body_chat(body, tok, msgs, n)
+        text = _body_chat(body, tok, msgs, n, temperature=temp)
     except Exception:
         text = ""
     if is_head_failure(text):

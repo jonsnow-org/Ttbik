@@ -185,8 +185,9 @@ def clock_line(now=None) -> str:
     try:
         from zoneinfo import ZoneInfo
         now = now or datetime.datetime.now(ZoneInfo(tz_name))
-    except Exception:  # noqa: BLE001
-        now = now or datetime.datetime.now()
+    except Exception:  # noqa: BLE001     no zone files in the container: Turkey is UTC+3 all year
+        off = 3 if tz_name == "Europe/Istanbul" else 0
+        now = now or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=off)))
     return f"التاريخ والوقت الآن ({tz_name}): {_AR_DAYS[now.weekday()]} {now:%Y-%m-%d %H:%M}"
 
 

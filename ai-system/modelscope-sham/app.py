@@ -753,6 +753,22 @@ def _tune_fast(fm, tok) -> str:
             fm.draft = None
             rows.append("draft off (not faster here)")
             run(1)
+    try:
+        import sham_studio_chat as _sc
+        real = _sc.clock_line
+        try:
+            _sc.clock_line = lambda now=None: "التاريخ والوقت الآن (x): 1"
+            a = _qwen3_prompt_ids(tok, "أ", think=False)
+            _sc.clock_line = lambda now=None: "التاريخ والوقت الآن (y): 2"
+            b = _qwen3_prompt_ids(tok, "ب", think=False)
+        finally:
+            _sc.clock_line = real
+        k = 0
+        while k < min(len(a), len(b)) and a[k] == b[k]:
+            k += 1
+        rows.append(fm.pin(a[: max(0, k - 1)]))          # one token short: a merged boundary token is never part of the pinned prefix
+    except Exception as exc:  # noqa: BLE001
+        rows.append(f"pin failed: {type(exc).__name__}: {str(exc)[:100]}")
     STATE["fast_decode_tuning"] = rows
     return "decode tuning: " + " | ".join(rows) + f" -> {best[0]} threads, draft {'on' if fm.draft is not None else 'off'}"
 
