@@ -18,6 +18,12 @@ on:
       eval:
         description: "v2 = the 80-item fixed set: scripts/transplant/body_eval_v2.py, 40 Arabic, 20 Sham tool calls, 20 English/code | v1 = the 16-item tasks"
         default: "v2"
+      draft:
+        description: "speculative decoding: Hugging Face id of a draft model with the same tokenizer (empty = none), e.g. Qwen/Qwen3-0.6B"
+        default: ""
+      spec:
+        description: "draft settings to measure, separated by ';' (each a llama-server flag set)"
+        default: "--draft-max 8 --draft-min 1;--draft-max 16 --draft-min 2"
 permissions:
   contents: read
 env:
@@ -73,6 +79,8 @@ jobs:
           PRE: ""
           QUANTS: ${{ inputs.quants }}
           EVAL: ${{ inputs.eval }}
+          DRAFT: ${{ inputs.draft }}
+          SPEC: ${{ inputs.spec }}
         run: |
           set -o pipefail
           # "hf-id|gguf-repo": the publisher's own quantised file is measured as it is (no conversion; a big multimodal checkpoint can exhaust the runner while converting)
@@ -99,6 +107,27 @@ jobs:
             else python scripts/transplant/body_compare_gguf.py "$MODEL" "$MODEL $q" 2>&1 | grep -E "BODY \||Error|Traceback" | cut -c1-400 || true; fi
             hwm=$(awk '/VmHWM/{print $2}' /proc/$pid/status 2>/dev/null); echo "BODY | $MODEL $q | peak RAM $(( ${hwm:-0} / 1024 )) MiB"
             kill $pid; wait $pid 2>/dev/null || true
+            if [ -n "$DRAFT" ]; then
+              # speculative decoding (owner 2026-12-10: speed AND quality): a small draft of the same tokenizer proposes tokens, the body checks them in one pass. Greedy, so the answers are the body's own.
+              if [ ! -f draft.gguf ]; then
+                python -c "import os; from huggingface_hub import snapshot_download as s; s(os.environ['DRAFT'], local_dir='d', ignore_patterns=['*.gguf', '*.pth', 'original/*'])" >/dev/null
+                python lc/convert_hf_to_gguf.py d --outtype bf16 --outfile draft_base.gguf 2>&1 | tail -1; rm -rf d
+                ./bin/llama-quantize draft_base.gguf draft.gguf Q4_0 >/dev/null 2>&1 && rm -f draft_base.gguf
+                echo "BODY | draft $DRAFT Q4_0 | file $(( $(stat -c %s draft.gguf) >> 20 )) MiB"
+              fi
+              IFS=';' read -ra SETS <<<"$SPEC"
+              for sp in "${SETS[@]}"; do
+                ./bin/llama-server -m "$q.gguf" -md draft.gguf -t 2 -td 2 -c 4096 -cd 4096 -np 1 $sp --load-mode none --cache-ram 0 --port 8090 >server.log 2>&1 &
+                pid=$!
+                for i in $(seq 1 120); do curl -fs localhost:8090/health >/dev/null 2>&1 && break; sleep 2; done
+                curl -fs localhost:8090/health >/dev/null 2>&1 || tail -8 server.log | sed "s/^/BODY | $MODEL $q spec | server error | /"
+                tag="$q + draft ($sp)"
+                python scripts/transplant/body_eval_v2.py "$MODEL" "$MODEL $tag" "answers_${q}_spec.jsonl" 2>&1 | grep -E "SCORE|Error|Traceback" | cut -c1-500 || true
+                grep -E "draft acceptance|accept" server.log | tail -2 | sed "s/^/BODY | $MODEL $tag | /" | cut -c1-300 || true
+                hwm=$(awk '/VmHWM/{print $2}' /proc/$pid/status 2>/dev/null); echo "BODY | $MODEL $tag | peak RAM $(( ${hwm:-0} / 1024 )) MiB"
+                kill $pid; wait $pid 2>/dev/null || true
+              done
+            fi
           done
       - name: Answers (every prompt and reply, for the record)
         if: always()
