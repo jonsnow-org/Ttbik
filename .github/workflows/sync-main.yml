@@ -23,7 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: claude/free-services-marketplace-h6rwk2
+          # the commit CI actually passed on (not whatever the branch head is by now); a manual run mirrors the branch head
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'claude/free-services-marketplace-h6rwk2' }}
           fetch-depth: 0
       - name: Fast-forward main only when histories are aligned
         run: |
@@ -31,7 +32,10 @@ jobs:
           git fetch -q origin main
           HEAD_SHA=$(git rev-parse HEAD)
           MAIN_SHA=$(git rev-parse origin/main)
-          if [ "$MAIN_SHA" != "$HEAD_SHA" ]; then
+          if [ "$MAIN_SHA" != "$HEAD_SHA" ] && git merge-base --is-ancestor "$HEAD_SHA" "$MAIN_SHA"; then
+            echo "main is already ahead of $HEAD_SHA (a newer green commit was mirrored); nothing to do."
+            HEAD_SHA="$MAIN_SHA"
+          elif [ "$MAIN_SHA" != "$HEAD_SHA" ]; then
             if ! git merge-base --is-ancestor "$MAIN_SHA" "$HEAD_SHA"; then
               echo "::error::Branch divergence detected: main contains commits that are not in the production branch."
               echo "::error::No branch was changed. Open a recovery PR from main into claude/free-services-marketplace-h6rwk2, run CI, then let this mirror workflow retry."
