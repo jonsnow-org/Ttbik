@@ -22,7 +22,7 @@ export default function OwnerPromo({ ar, api, haptic }: { ar: boolean; api: Api;
   const [np, setNp] = useState({ title: "", link: "", pitch: "" });
   const [sugg, setSugg] = useState<{ title: string; link: string; template: string }[] | null>(null);
   const [prev, setPrev] = useState<{ chatId: string; text: string; composer: string } | null>(null);
-  const [model, setModel] = useState<"coder" | "sham_v2">("sham_v2");
+  const [model, setModel] = useState<"sham_v2">("sham_v2");
   const [wh, setWh] = useState({ name: "", url: "" });
   const [instr, setInstr] = useState<string | null>(null);
   const [nc, setNc] = useState({ kind: "webhook", name: "", target: "", secret: "" });
@@ -47,7 +47,7 @@ export default function OwnerPromo({ ar, api, haptic }: { ar: boolean; api: Api;
       <Section header={ar ? "📣 مشرف الترويج" : "📣 Promotion supervisor"}
         footer={ar ? "لمشرف الترويج (تعليماته وموصلاته وجدولته وسجله). شام برو يتولى ذلك بإعداداته وحده. ينشر البوت نفسه — لا حسابك الشخصي ولا userbot — في المجموعات العامة إن كان عضواً فيها ويُسمح للأعضاء بالنشر، أو إن كان مشرفاً، وبعد تأكيدك أن قوانينها (بما فيها الرسالة المثبتة) تسمح بالروابط. المنشورات التي تخرج باسمك على الموصلات (يوتيوب، فيسبوك، إكس، جيميل، أو بوابة HTTPS) تُحفظ كمسودة حتى توافق. المفتاح مغلق افتراضياً وللمالك فقط."
           : "The supervisor has its own (instructions, connectors, schedule, log). Sham Pro handles it with its own settings only. The bot itself — never your personal account and never a userbot — posts in public groups where it is a member and members may post, or where it is an admin, after you confirm the rules (including the pinned message) allow links. Posts that go out in your name on linked outlets (YouTube, Facebook, X, Gmail, or an HTTPS webhook) are saved as a draft until you approve them. Default off, owner only."}>
-        <Select header={ar ? "المشرف" : "Supervisor"} value={model} disabled={!!busy} onChange={(e) => setModel(e.target.value as "coder" | "sham_v2")}>
+        <Select header={ar ? "المشرف" : "Supervisor"} value={model} disabled={!!busy} onChange={(e) => setModel(e.target.value as "sham_v2")}>
           <option value="sham_v2">{ar ? "شام برو" : "Sham Pro"}</option>
         </Select>
         <Select header={ar ? "الحالة" : "Status"} value={d.on} disabled={busy === "switch"} onChange={(e) => void act("switch", { what: "switch", value: e.target.value })}>
