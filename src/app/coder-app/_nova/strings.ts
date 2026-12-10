@@ -10,14 +10,14 @@ const ar = {
   h_skill: "المهارات", h_skillSub: "مهارات جاهزة تُضاف بنقرة، وتعمل بموعدها وحدها",
   h_mem: "ماذا يتذكر {m}", h_memSub: "تفضيلاتك وقراراتك وحقائق مشاريعك",
   tools: "الأدوات", toolsSub: "اربط خدماتك ليعمل عليها {m}", showAll: "عرض الكل", cat_dev: "تطوير", cat_prod: "إنتاجية",
-  can: "ما يقدر عليه نوفا", 
+  can: "ما يقدر عليه شام برو", 
   
   
   ch_search: "ابحث في المحادثات", ch_select: "تحديد", ch_done: "تم", ch_delSel: "حذف المحدد", ch_selected: "محدد", ch_manage: "تنظيف القائمة", ch_delArch: "حذف المؤرشفة / المنتهية", ch_delOld: "حذف الأقدم من 30 يوماً", ch_delAll: "حذف الكل (عدا المثبّتة والحالية)", ch_pin: "تثبيت", ch_unpin: "إلغاء التثبيت", ch_archive: "أرشفة", ch_unarchive: "إلغاء الأرشفة", ch_archived: "المؤرشفة", ch_active: "النشطة", ch_cont: "تابع هذه المحادثة", ch_contHint: "ترسل رسالتك التالية في البوت فتكمل من حيث توقفت، بكامل السجل.", ch_noMatch: "لا توجد محادثات مطابقة", ch_sure: "هل أنت متأكد؟ لا يمكن التراجع.", ch_pinned: "مثبّتة",
   m_title: "الذاكرة والحفظ", m_remember: "تذكّر ما أقوله", m_rememberSub: "يتعلّم معلومات ثابتة عني من المحادثات", m_recall: "استخدم ما تتذكّره", m_recallSub: "يستفيد مما تعلّمه عني في إجاباته", m_save: "احفظ المحادثات", m_saveSub: "تبقى المحادثة في قائمة محادثاتي بعد الانتهاء", m_known: "ما تعرفه عني", m_forget: "انسَ ما تعلّمته عني", m_forgetQ: "سيُنسى الاسم والمدينة وغيرها، وتبقى المحادثات.", m_none: "لا شيء بعد",
   chatsTitle: "المحادثات", startChat: "ابدأ محادثة جديدة", goChat: "اذهب إلى الدردشة", messages: "رسالة", tasksFallback: "سجل الطلبات",
   schedTitle: "الجدولة", paused: "متوقفة", nextRun: "التالي",
-  schedOff: "الجدولة خاصة بكل نموذج، وهذا النموذج لا يملك مهامًا مجدولة. اختر نوفا من شريط النموذج أعلاه لتجدولة مهمة أو لتفعيل مهارة.",
+  schedOff: "الجدولة خاصة بكل نموذج، وهذا النموذج لا يملك مهامًا مجدولة. اختر شام برو من شريط النموذج أعلاه لتجدولة مهمة أو لتفعيل مهارة.",
   skillsTitle: "المهارات", skillsSub: "مهارات جاهزة، ومهارة تصنعها بنفسك", skillsCreate: "أنشئ مهارة", skillsSearch: "ابحث في المهارات", skillsAll: "الكل",
   skillsMine: "مهاراتي", skillsMineCap: "مهارات مفعّلة على هذا النموذج، كل واحدة مهمة مجدولة في حسابك", skillsNone: "لا مهارة مفعّلة بعد. أضف واحدة من «استكشف» بنقرة.",
   skillsExplore: "استكشف", skillsExploreCap: "تُضاف بنقرة واحدة ثم تعمل بموعدها وحدها", skillsNoMatch: "لا مهارة تطابق بحثك.", skillsNoSchedules: "جدولة المهام غير مفعّلة على هذا النموذج، والمهارات تعمل عليها.", skillsAdd: "أضف",
@@ -40,14 +40,14 @@ const en: typeof ar = {
   h_skill: "Skills", h_skillSub: "Ready-made skills added with a tap, running on their own schedule",
   h_mem: "What {m} remembers", h_memSub: "Your preferences, decisions and project facts",
   tools: "Tools", toolsSub: "Connect your services so {m} can work on them", showAll: "Show all", cat_dev: "Dev", cat_prod: "Productivity",
-  can: "What Nova can do", 
+  can: "What Sham Pro can do", 
   
   
   ch_search: "Search chats", ch_select: "Select", ch_done: "Done", ch_delSel: "Delete selected", ch_selected: "selected", ch_manage: "Clean up the list", ch_delArch: "Delete archived / finished", ch_delOld: "Delete older than 30 days", ch_delAll: "Delete all (except pinned and the open one)", ch_pin: "Pin", ch_unpin: "Unpin", ch_archive: "Archive", ch_unarchive: "Unarchive", ch_archived: "Archived", ch_active: "Active", ch_cont: "Continue this chat", ch_contHint: "Send your next message in the bot and it carries on from here, with the full history.", ch_noMatch: "No matching chats", ch_sure: "Are you sure? This cannot be undone.", ch_pinned: "Pinned",
   m_title: "Memory & saving", m_remember: "Remember what I say", m_rememberSub: "Learns lasting facts about me from chats", m_recall: "Use what it remembers", m_recallSub: "Uses what it learned about me in its answers", m_save: "Save conversations", m_saveSub: "A chat stays in my chat list after it ends", m_known: "What it knows about me", m_forget: "Forget what it learned about me", m_forgetQ: "Name, city and the rest are forgotten; the chats stay.", m_none: "Nothing yet",
   chatsTitle: "Chats", startChat: "Start a new chat", goChat: "Go to the chat", messages: "messages", tasksFallback: "Request history",
   schedTitle: "Schedules", paused: "Paused", nextRun: "Next",
-  schedOff: "Scheduling belongs to each model, and this one has no scheduled tasks. Pick Nova in the model pill above to schedule a task or switch a skill on.",
+  schedOff: "Scheduling belongs to each model, and this one has no scheduled tasks. Pick Sham Pro in the model pill above to schedule a task or switch a skill on.",
   skillsTitle: "Skills", skillsSub: "Ready-made skills, and one you write yourself", skillsCreate: "Create a skill", skillsSearch: "Search skills", skillsAll: "All",
   skillsMine: "My skills", skillsMineCap: "Skills switched on for this model — each one is a scheduled task in your account", skillsNone: "No skill is on yet. Add one from Explore with a tap.",
   skillsExplore: "Explore", skillsExploreCap: "Added with one tap, then they run on their own schedule", skillsNoMatch: "No skill matches your search.", skillsNoSchedules: "Scheduled tasks are not enabled on this model; skills run on them.", skillsAdd: "Add",
