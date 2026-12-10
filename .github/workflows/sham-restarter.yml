@@ -29,7 +29,7 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read      # the watcher leaves a Kaggle slot free while Sham Pro's evolve-push run waits for one
+  actions: write     # reads the evolve-push run (the watcher leaves a Kaggle slot free while it waits), and starts the rounds that are due (last step)
 
 jobs:
   watch:
@@ -60,3 +60,23 @@ jobs:
           SHAM_RESTART_TRACKS: ${{ github.event.inputs.tracks || '' }}
           SHAM_RESTART_LIVE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.live || vars.SHAM_RESTART_LIVE }}
         run: python ai-system/supervision/sham_restarter.py
+      - name: Start the self-improvement rounds that are due
+        # GitHub's own `schedule:` never fired in this repository (qalam-selfimprove and evolve-push show only workflow_dispatch runs since they were created), so a round that is due
+        # is started from here, which does run every few minutes. A round is due when none is queued or running and the last one started more than 6 hours ago.
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QALAM_PAUSE: ${{ vars.QALAM_PAUSE }}
+        run: |
+          for wf in qalam-selfimprove.yml evolve-push.yml; do
+            [ "$wf" = qalam-selfimprove.yml ] && [ "${QALAM_PAUSE:-}" = "1" ] && { echo "$wf: paused (QALAM_PAUSE=1)"; continue; }
+            active=0
+            for st in queued in_progress; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=1" --jq .total_count 2>/dev/null || echo 0); active=$((active + n))
+            done
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=1" --jq '.workflow_runs[0].created_at // ""' 2>/dev/null || echo "")
+            age=999999; [ -n "$last" ] && age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+            if [ "$active" -gt 0 ]; then echo "$wf: a round is active"; elif [ "$age" -lt 21600 ]; then echo "$wf: last round ${age}s ago, not due"; else
+              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/dispatches" -f ref=claude/free-services-marketplace-h6rwk2 && echo "$wf: started"
+            fi
+          done
