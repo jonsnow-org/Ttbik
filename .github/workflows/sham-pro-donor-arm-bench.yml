@@ -70,7 +70,7 @@ jobs:
           QUANTS: ${{ inputs.quants }}
         run: |
           set -o pipefail
-          hf download "$MODEL" --exclude "*.gguf" "*.pth" "original/*" --local-dir m >/dev/null 2>&1 || huggingface-cli download "$MODEL" --local-dir m >/dev/null
+          python -c "import os; from huggingface_hub import snapshot_download as s; s(os.environ['MODEL'], local_dir='m', ignore_patterns=['*.gguf', '*.pth', 'original/*'])" >/dev/null
           python lc/convert_hf_to_gguf.py m --outtype bf16 --outfile base.gguf 2>&1 | tail -1
           rm -rf m/*.safetensors
           for q in $QUANTS; do
