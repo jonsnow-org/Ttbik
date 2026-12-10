@@ -37,7 +37,7 @@ jobs:
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install transformers tokenizers numpy requests pillow accelerate huggingface_hub kaggle six datasets soundfile beautifulsoup4 imageio-ffmpeg av fastapi uvicorn python-multipart
           pip install --only-binary=llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu "llama-cpp-python==0.3.38" gguf
-      - name: Free disk (a 4B body: f16 GGUF + bf16 checkpoint + quantised copy)
+      - name: "Free disk (a 4B body: f16 GGUF + bf16 checkpoint + quantised copy)"
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h / | tail -1
       - name: Build, look, publish
         env:
