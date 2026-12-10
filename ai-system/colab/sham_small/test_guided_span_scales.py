@@ -43,3 +43,32 @@ def test_scalar_unchanged_and_uncond_stops():
 if __name__ == "__main__":
     test_scalar_unchanged_and_uncond_stops()
     print("test_guided_span_scales OK")
+
+
+def test_span_goes_through_the_llama_cpp_pair_when_the_body_has_one():
+    """The body's llama.cpp copy writes the conditional pass and its second context the unconditional one; same tokens as PyTorch (here the 'copy' IS the PyTorch model)."""
+    import sham_gguf
+    torch.manual_seed(0)
+    m = ShamSmall(ShamSmallConfig(vocab_size=300, d_model=32, n_layers=2, n_heads=4, n_kv_heads=2, mlp_hidden=64, max_seq_len=256)).eval()
+    cond, uncond = torch.tensor([[1, 5, 6, 7]]), torch.tensor([[1, 5]])
+    forced, allowed = [None] * 8, [(10, 200)] * 8
+    torch.manual_seed(5)
+    ref = guided_span(m, cond, uncond, forced, allowed, scale=3.0)
+
+    class Fast(Counting):
+        n_ctx = 256
+
+        def side(self):
+            return self.s
+
+    fast, side = Fast(m), Counting(m)
+    side.n_ctx = 64
+    fast.s = side
+    sham_gguf._FAST[(id(m), "prebuilt")] = fast
+    try:
+        torch.manual_seed(5)
+        out = guided_span(m, cond, uncond, forced, allowed, scale=3.0)
+    finally:
+        sham_gguf._FAST.pop((id(m), "prebuilt"), None)
+    assert torch.equal(out, ref)
+    assert len(fast.calls) == 8 and len(side.calls) == 8

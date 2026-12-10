@@ -222,6 +222,24 @@ def _media_plan(kind: str, n: int, per_frame: int = 0):
 
 
 @torch.no_grad()
+def _fast_pair(model, n_cond: int, n_uncond: int, n_span: int):
+    """(conditional decoder, unconditional decoder). Sham Pro's body on the Oracle box decodes through its prebuilt llama.cpp file and keeps the PyTorch weights only
+    memory-mapped in bf16: a picture written through PyTorch (512 forwards) took past the 240 s limit on the 1.7B body (live 2026-12-10) and cannot run at all on the 4B one.
+    So a span is written through the llama.cpp copy (same weights, checked against PyTorch when the file was built) and a second context over it for the unconditional pass.
+    PyTorch stays the path for a model without that copy, an identity turn, or a span longer than the second context."""
+    if not hasattr(model, "layers") or getattr(model, "_identity_active", False):
+        return model, model
+    try:
+        from sham_gguf import cached_fast
+        fm = cached_fast(model)
+        side = fm.side() if fm is not None and hasattr(fm, "side") else None
+        if side is not None and n_uncond + n_span <= side.n_ctx and n_cond + n_span <= int(getattr(fm, "n_ctx", 0) or 0):
+            return fm, side
+    except Exception:  # noqa: BLE001
+        pass
+    return model, model
+
+
 def guided_span(model, cond_ids: torch.Tensor, uncond_ids: torch.Tensor, forced_ids, allowed_ranges,
                 scale=3.0, temperature: float = 1.0, top_k: int | None = 40) -> torch.Tensor:
     """cond_ids/uncond_ids: (1, len), both already ending in the span's start
@@ -229,6 +247,7 @@ def guided_span(model, cond_ids: torch.Tensor, uncond_ids: torch.Tensor, forced_
     `scale`: one guidance scale, or one per step. A step at scale 1.0 is plain conditional sampling (u + 1*(c - u) = c); once every remaining
     step is at 1.0 the unconditional pass stops (half the forwards: Sham Pro's video motion tokens, 2026-11-25)."""
     model.eval()
+    mc, mu = _fast_pair(model, int(cond_ids.shape[1]), int(uncond_ids.shape[1]), len(forced_ids))
     scales = list(scale) if isinstance(scale, (list, tuple)) else [float(scale)] * len(forced_ids)
     need_u = [False] * len(scales)
     tail = False
@@ -239,10 +258,10 @@ def guided_span(model, cond_ids: torch.Tensor, uncond_ids: torch.Tensor, forced_
     nc, nu = cond_ids, uncond_ids
     out = []
     for step, forced in enumerate(forced_ids):
-        lc, _, past_c = model(nc, past_key_values=past_c, use_cache=True, **last_only_kwargs(model))
+        lc, _, past_c = mc(nc, past_key_values=past_c, use_cache=True, **last_only_kwargs(mc))
         lu = None
         if need_u[step]:
-            lu, _, past_u = model(nu, past_key_values=past_u, use_cache=True, **last_only_kwargs(model))
+            lu, _, past_u = mu(nu, past_key_values=past_u, use_cache=True, **last_only_kwargs(mu))
         if forced is not None:
             tok = forced
         else:

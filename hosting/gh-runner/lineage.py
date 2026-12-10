@@ -16,20 +16,26 @@ import tempfile
 from pathlib import Path
 
 LINEAGE = "sham-v2-checkpoint"
-PRISTINE = "sham-pro-body-1p7b-q4"   # same Qwen3-1.7B body in Sham's class + its llama.cpp q4_k_m file (2026-12-10)
-DONOR = "Qwen/Qwen3-1.7B"
+# Owner 2026-12-10 (a better donor, then apply everything to it): Qwen3-4B-Instruct-2507 scored 67/80 against Qwen3-1.7B's 42/80 on the fixed 80-item eval (docs/DONOR_EVAL.md:
+# Arabic 33 vs 16, Sham tool calls 15 vs 10), measured on ARM with 2 threads through llama.cpp, 3.4 GB peak. It is the donor now: a lineage trained on another donor never replaces it.
+PRISTINE = "sham-pro-body-4b-q4"     # Qwen3-4B-Instruct-2507 built in Sham's class + its llama.cpp q4_k_m file (build_body.py, checked against PyTorch)
+DONOR = "Qwen/Qwen3-4B-Instruct-2507"
+# The previous donor body is the fallback the Oracle guards stage when the 4B body cannot be carried (hosting/oracle/run.sh body_off): there the old rule holds (its own trained lineage
+# serves when it beats the 1.7B donor), so a fallback is exactly what served before the switch.
+FALLBACK = "sham-pro-body-1p7b-q4"
+DONOR_OF = {PRISTINE: DONOR, FALLBACK: "Qwen/Qwen3-1.7B"}
 LINEAGE_GGUF = "sham-v2-checkpoint-gguf"      # the lineage's llama.cpp file, built by build_body.py kaggle:sham-v2-checkpoint, stamped with the step it was built from
 MIN_TOOL_GAIN = 2
 BPB_SLACK = 1.02
 
 
-def adopt(history: list) -> tuple[bool, str, int]:
-    """(serve the trained lineage?, why in one line, its step)."""
+def adopt(history: list, donor: str = DONOR) -> tuple[bool, str, int]:
+    """(serve the trained lineage?, why in one line, its step). `donor`: the donor of the pristine body it competes with; a lineage trained on another donor never serves."""
     if not history:
         return False, "no history", 0
     first, last = history[0], history[-1]
     step = int(last.get("step") or 0)
-    if last.get("donor") != DONOR or first.get("donor") != DONOR:
+    if last.get("donor") != donor or first.get("donor") != donor:
         return False, f"trained on another donor ({last.get('donor')})", step
     if not (last.get("gate") or {}).get("ok"):
         return False, "the last session's gate did not accept it", step
@@ -63,10 +69,10 @@ def gguf_matches(info: dict, step: int) -> bool:
     return bool(info.get("gguf")) and int(info.get("lineage_step") or -1) == int(step)
 
 
-def choose(env: dict | None = None) -> tuple[str, str]:
-    """(dataset to serve, a marker that changes when a better trained version appears, why)."""
-    ok, why, step = adopt(fetch_history(env))
-    return (LINEAGE, f"{LINEAGE}@{step}", why) if ok else (PRISTINE, PRISTINE, why)
+def choose(env: dict | None = None, pristine: str = PRISTINE) -> tuple[str, str, str]:
+    """(dataset to serve, a marker that changes when a better trained version appears, why). `pristine`: the body the guards staged (PRISTINE, or FALLBACK when switched off)."""
+    ok, why, step = adopt(fetch_history(env), DONOR_OF.get(pristine, DONOR))
+    return (LINEAGE, f"{LINEAGE}@{step}", why) if ok else (pristine, pristine, why)
 
 
 if __name__ == "__main__":

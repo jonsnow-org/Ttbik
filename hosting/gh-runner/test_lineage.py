@@ -43,6 +43,23 @@ class Adopt(unittest.TestCase):
 
 
 
+class DonorSwitch(unittest.TestCase):
+    def test_the_1p7b_lineage_never_overrides_the_4b_donor(self):
+        # the served lineage today: trained on Qwen3-1.7B and better than THAT donor; against the 4B donor it is "trained on another donor"
+        h = [entry(144, 34, donor="Qwen/Qwen3-1.7B"), entry(900, 40, donor="Qwen/Qwen3-1.7B")]
+        self.assertFalse(L.adopt(h)[0])
+        self.assertTrue(L.adopt(h, L.DONOR_OF[L.FALLBACK])[0])
+        orig = L.fetch_history
+        L.fetch_history = lambda env=None: h
+        try:
+            self.assertEqual(L.choose()[0], L.PRISTINE)                     # the 4B body serves
+            self.assertEqual(L.choose(None, L.FALLBACK)[0], L.LINEAGE)      # switched off by the guards: exactly what served before the switch
+        finally:
+            L.fetch_history = orig
+        self.assertEqual(L.PRISTINE, "sham-pro-body-4b-q4")
+        self.assertEqual(L.DONOR, "Qwen/Qwen3-4B-Instruct-2507")
+
+
 class LineageGguf(unittest.TestCase):
     def test_only_the_same_step(self):
         self.assertTrue(L.gguf_matches({"gguf": "sham_body.q4_k_m.gguf", "lineage_step": 7}, 7))

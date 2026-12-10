@@ -74,6 +74,7 @@ def release_overrides(assets: Path, key: bytes) -> None:
 
 
 BODY_STAMP = ""      # what is staged now: the dataset, plus @step for the trained lineage
+PRISTINE_SERVED = ""  # the pristine body the lineage competes with (lineage.PRISTINE, or lineage.FALLBACK when the Oracle guards switched the new body off)
 
 
 def head_published(dataset: str) -> bool:
@@ -92,7 +93,7 @@ def lineage_watch(assets: Path, interval_s: int = 3 * 3600) -> None:
         while True:
             time.sleep(interval_s)
             try:
-                _, stamp, why = lineage.choose({**os.environ})
+                _, stamp, why = lineage.choose({**os.environ}, PRISTINE_SERVED or lineage.PRISTINE)
                 if BODY_STAMP and stamp != BODY_STAMP:
                     log(f"the body to serve changed ({BODY_STAMP} -> {stamp}: {why}): restarting to stage it")
                     os._exit(0)
@@ -298,8 +299,10 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
     new_body = os.environ.get("HOST_PRO_BODY", "").strip()
     if new_body:
         stamp = new_body
-        if new_body == lineage.PRISTINE:      # the trained lineage serves instead when its own measurements beat the pristine donor (hosting/gh-runner/lineage.py)
-            chosen, stamp, why = lineage.choose({**os.environ, **env})
+        if new_body in lineage.DONOR_OF:      # the trained lineage serves instead only when its own measurements beat THIS pristine body's donor (hosting/gh-runner/lineage.py)
+            global PRISTINE_SERVED
+            PRISTINE_SERVED = new_body
+            chosen, stamp, why = lineage.choose({**os.environ, **env}, new_body)
             log(f"body choice: {chosen} ({why})")
             new_body = chosen
         global BODY_STAMP

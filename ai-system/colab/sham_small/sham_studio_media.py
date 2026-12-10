@@ -283,10 +283,17 @@ def make_media(model, tokenizer, image_tokenizer, audio_tokenizer, kind: str, ca
     raise ValueError(kind)
 
 
+def _first_logits(model, wrapped: list[int]) -> torch.Tensor:
+    """The next-token logits after the user's turn, through the body's llama.cpp copy when it has one (sham_studio_chat._decoder: the same weights; the PyTorch body
+    on the Oracle box is only memory-mapped, and reading all of it for one choice cost every message several seconds and gigabytes of resident pages)."""
+    from sham_studio_chat import _decoder
+    return _decoder(model)(torch.tensor([wrapped], dtype=torch.long))[0][0, -1].float()
+
+
 @torch.no_grad()
 def first_choice(model, wrapped: list[int], text_vocab: int, temperature: float = 0.6, top_k: int = 40, generator=None) -> int:
     """The model's own first token after the user's turn, sampled from text ∪ {the three media starts}."""
-    logits = model(torch.tensor([wrapped], dtype=torch.long))[0][0, -1].float()
+    logits = _first_logits(model, wrapped)
     allowed = torch.zeros_like(logits, dtype=torch.bool)
     allowed[:text_vocab] = True
     for t in MEDIA_STARTS:
@@ -306,7 +313,7 @@ def media_preference(model, tokenizer, prompt: str, today=None) -> str:
     from sham_decoding import chat_prompt_ids
     from sham_studio_chat import build_user_text
     wrapped = chat_prompt_ids(tokenizer.encode(build_user_text(prompt, today))[-384:])
-    logits = model(torch.tensor([wrapped], dtype=torch.long))[0][0, -1].float()
+    logits = _first_logits(model, wrapped)
     allowed = torch.zeros_like(logits, dtype=torch.bool)
     allowed[:tokenizer.vocab_size] = True
     for t in MEDIA_STARTS:
