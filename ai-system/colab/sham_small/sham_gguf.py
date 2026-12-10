@@ -213,9 +213,6 @@ class _SideContext:
         self.ctx = _internals.LlamaContext(model=fm.llm._model, params=cp, verbose=False)
         self.batch = _internals.LlamaBatch(n_tokens=512, embd=0, n_seq_max=1, verbose=False)
 
-    def eval(self):
-        return self
-
     def parameters(self):
         yield torch.empty(0)
 
