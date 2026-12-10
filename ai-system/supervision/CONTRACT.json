@@ -1063,6 +1063,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_lineage_peek": {
+      "file": ".github/workflows/sham-lineage-peek.yml",
+      "title": "قراءة سجل نقاط حفظ دفاتر الأدوات والوسائط لشام برو (للقراءة فقط): ما قاسته كل جلسة وهل قبلت البوابة",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_v2_media_check": {
       "file": ".github/workflows/sham-v2-media-check.yml",
       "title": "فحص وسائط شام v2 الحقيقية على استوديوه للقراءة فقط (صورة/كلام/فيديو)",
