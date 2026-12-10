@@ -1,1 +1,1 @@
-{"model": "shampro", "url": "", "t": 1796895207, "started": 1796895182, "run": "oracle", "phase": "booting", "tail": "fetching T-LDM head from ModelScope cn"}
+{"model": "shampro", "url": "", "t": 1796895217, "started": 1796895182, "run": "oracle", "phase": "booting", "tail": "fetching motion tokenizer/rows from ModelScope cn"}
