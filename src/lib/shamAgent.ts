@@ -646,9 +646,9 @@ async function shamAgentRunInner(opts: {
       }
       const final = p.text.trim();
       // Finish gate (Nova's rule, owner order 2026-11-15, moved here so it survives Nova's removal): for the OWNER an action request is already an authorisation. An answer that
-      // ends in a menu of options, or claims a fix that no tool call made, goes back to work (at most twice); the harness line comes from coderFinishGate.ts.
+      // ends in a menu of options, or claims a fix that no tool call made, goes back to work (at most twice); the harness line comes from shamFinishGate.ts.
       if (opts.ctx.owner && final && finishNudges < 2 && left() > 12000) {
-        const G = await import("@/lib/coderFinishGate");
+        const G = await import("@/lib/shamFinishGate");
         const nudge = G.isChitChat(opts.text) || G.isQuestionLike(opts.text) ? "" : G.finishNudge(opts.text, G.toolNamesIn(messages as never), final, finishNudges, messages as never);
         if (nudge) {
           finishNudges++;
