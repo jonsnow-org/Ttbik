@@ -35,6 +35,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum "wheels/$WHEEL" | tee "wheels/$WHEEL.sha256"
+          echo "$WHEEL" > wheels/wheel-name-aarch64.txt          # the host reads the file name from here (hosting/gh-runner/host.py)
           gh release view sham-runtime -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create sham-runtime -R "$GITHUB_REPOSITORY" --prerelease --title "Sham Pro runtime (Oracle aarch64)" --notes "llama-cpp-python built for the Oracle box (Neoverse N1). Written by sham-runtime-wheel-arm.yml."
-          gh release upload sham-runtime -R "$GITHUB_REPOSITORY" --clobber "wheels/$WHEEL" "wheels/$WHEEL.sha256"
+          gh release upload sham-runtime -R "$GITHUB_REPOSITORY" --clobber "wheels/$WHEEL" "wheels/$WHEEL.sha256" wheels/wheel-name-aarch64.txt
           echo "uploaded $WHEEL"
