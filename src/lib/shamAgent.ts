@@ -6,6 +6,7 @@
 // Its tools and their executors are Sham's own too (shamExec.ts): the guarded web fetch, the VM driver, memory and schedules are called as plain libraries,
 // GitHub is spoken to directly; the VM, memory scope and run id are Sham's (`sham:<chat>` / `sham-<chat>`), never Nova's. No Nova engine, prompt, Studio or run state is touched.
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
+import { loadShamPrefs, shamPolicyFor, CATEGORY_AR, type PrefRule } from "@/lib/shamPrefs";
 import { isActionGoal, isSayGoal } from "@/lib/shamFinishGate";
 import { computerFirstRedirect, markRepoOnComputer } from "@/lib/shamComputerFirst";
 import { docsHintsAfterRepo } from "@/lib/shamGoalHints";
@@ -441,6 +442,7 @@ async function shamAgentRunInner(opts: {
   }
   let repeatRounds = 0;
   let finishNudges = 0;
+  let prefRules: PrefRule[] | null = null;
   const stallState = newStallState();   // Nova's loop/stall rules (shamStall.ts): reflection and a new plan instead of the same step again
   let forcedFinal = false;
   const runMedia = async (call: CoderToolCall, usedNow: string[], stepNow: number): Promise<ShamAgentResult> => {
@@ -762,7 +764,16 @@ async function shamAgentRunInner(opts: {
       }
       return { kind: "ask", question: q, used, steps: steps + 1 };
     }
-    const write = valid.find((c) => shamNeedsOk(c));
+    // The user's own confirmation policy (Nova's coderPrefs, kept): an "allow" rule runs without asking, "deny" refuses and tells the model, "ask" always asks; no rule = the standing behaviour.
+    prefRules ||= await loadShamPrefs(opts.ctx.db, opts.ctx.prefsKey);
+    const decided = valid.map((c) => ({ c, ...shamPolicyFor(c, prefRules!) }));
+    const denied = decided.find((d) => d.policy === "deny");
+    if (denied) {
+      messages.push({ role: "assistant", content: p.text, tool_calls: [denied.c] } as CoderMessage);
+      messages.push({ role: "tool", name: denied.c.function.name, tool_call_id: denied.c.id, content: `error: the user's own rule denies "${CATEGORY_AR[denied.category as keyof typeof CATEGORY_AR] || denied.category}" actions; this call was not run. Adapt: do not retry it, do the rest or say so.` } as CoderMessage);
+      continue;
+    }
+    const write = decided.find((d) => d.policy === "ask" || (d.policy === "default" && shamNeedsOk(d.c)))?.c;
     if (write) return { kind: "confirm", call: write, used, steps: steps + 1 };
     if (valid.every((c) => seenCalls.has(callSig(c)))) {
       repeatRounds++;

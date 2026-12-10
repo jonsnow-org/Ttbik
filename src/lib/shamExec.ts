@@ -49,7 +49,7 @@ let hostImpl: ShamHost | null = null;
 export const setShamHost = (h: ShamHost | null) => { hostImpl = h; };
 const host = async (): Promise<ShamHost> => hostImpl || (hostImpl = (await import("@/lib/shamHost")).shamHost);
 
-export type ShamCtx = { sendFile?: (name: string, bytes: Buffer, caption?: string) => Promise<void>; chatId: number; botId?: string; db: Db; githubToken: string | null; connectors?: string[]; chatKey: string; runId: string; modelId: string; owner: boolean; fetchImpl?: typeof fetch };
+export type ShamCtx = { sendFile?: (name: string, bytes: Buffer, caption?: string) => Promise<void>; chatId: number; botId?: string; db: Db; githubToken: string | null; connectors?: string[]; chatKey: string; runId: string; modelId: string; owner: boolean; prefsKey?: string; fetchImpl?: typeof fetch };
 
 // What a tool result may cost the model: Sham reads on a CPU (a 2048-4096 token window, tens of tokens a second), so every extra character is seconds of waiting before the answer starts.
 // 2026-11-09: 7000 -> 4500 (the research result is also built to fit, instead of being built at 24000 and cut).
@@ -167,7 +167,7 @@ export async function shamContext(chatId: number, botId?: string, db: Db = prism
   if (variant !== "v1" && variant !== "v2") throw new Error("Missing selected Sham variant; refusing to create a shared runtime context.");
   const a = await (await host()).account(chatId, db);
   // The user's linked connectors remain account-level, but Sham's VM, task bank and memory-tool namespace are model-specific.
-  return { chatId, botId, db, githubToken: a.githubToken, connectors: a.connectors, chatKey: `sham:${a.chatKey}:${variant}`, runId: `sham-${chatId}-${variant}`, modelId: variant === "v2" ? "sham_v2" : "sham", owner: a.owner };
+  return { chatId, botId, db, githubToken: a.githubToken, connectors: a.connectors, chatKey: `sham:${a.chatKey}:${variant}`, prefsKey: a.chatKey, runId: `sham-${chatId}-${variant}`, modelId: variant === "v2" ? "sham_v2" : "sham", owner: a.owner };
 }
 
 // ---------------------------------------------------------------- GitHub (Sham's own small client)

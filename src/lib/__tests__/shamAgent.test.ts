@@ -773,3 +773,20 @@ describe("Sham's loop detection (Nova's stall rules, kept after Nova)", () => {
     expect(seen.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("Sham obeys the user's own confirmation rules", () => {
+  const write = { type: "text" as const, text: '<tool_call>{"name": "github_create_issue", "arguments": {"repo": "a/b", "title": "x", "body": "y"}}</tool_call>' };
+  const withRules = (rows: Array<{ category: string; repo: string; context: string; policy: string }>) =>
+    ({ ...ctx, prefsKey: "tgc:k", db: { exec: async () => undefined, query: async () => rows } }) as unknown as ShamCtx;
+
+  it("with no rule a write still asks for the user's OK", async () => {
+    const r = await shamVariant.run("v2", () => shamAgentRun({ text: "افتح مشكلة في المستودع", ctx: withRules([]), tools: shamToolDefs(true), budgetMs: 60000, ask: script([write]) }));
+    expect(r.kind).toBe("confirm");
+  });
+
+  it("a deny rule refuses the call and tells the model", async () => {
+    const seen: string[] = [];
+    await shamVariant.run("v2", () => shamAgentRun({ text: "افتح مشكلة في المستودع", ctx: withRules([{ category: "edit", repo: "*", context: "*", policy: "deny" }]), tools: shamToolDefs(true), budgetMs: 60000, ask: script([write, say("لم أستطع لأن قاعدتك تمنع ذلك وسأكتفي بالشرح.")], seen) }));
+    expect(seen[1]).toContain("user's own rule denies");
+  });
+});
