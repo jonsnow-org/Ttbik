@@ -1055,6 +1055,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_pro_head_train": {
+      "file": ".github/workflows/sham-pro-head-train.yml",
+      "title": "تدريب رأس T-LDM وهوية شام برو على الجسم المخدوم الحالي، ونشره مشفرًا فقط إن اجتاز بوابة المجموعتين المجمّدتين",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_v2_media_check": {
       "file": ".github/workflows/sham-v2-media-check.yml",
       "title": "فحص وسائط شام v2 الحقيقية على استوديوه للقراءة فقط (صورة/كلام/فيديو)",

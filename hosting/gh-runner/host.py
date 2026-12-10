@@ -76,6 +76,26 @@ IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه 
             "إن سُئلت من أنت فقل إنك شام برو. لا تذكر أنك نموذج من شركة أخرى.")
 
 
+def fetch_body_head(assets: Path, dataset: str) -> bool:
+    """The T-LDM head (and identity adapter) TRAINED ON THIS BODY: workflow sham-pro-head-train.yml publishes it as the ciphertext release asset `sham2_heads__<dataset>.pt`. A head trained on another body is never
+    used (it was removed just before). No asset yet = no head: the body then runs without T-LDM and the site does not call it (status says tldm false)."""
+    try:
+        if not (os.environ.get("CRON_SECRET") or os.environ.get("RELEASE_KEY_SHAMPRO")):
+            return False
+        sys.path.insert(0, str(ROOT / "hosting/hf-space"))
+        from assetcrypt import decrypt_file, derive_key
+        key = bytes.fromhex(os.environ["RELEASE_KEY_SHAMPRO"]) if os.environ.get("RELEASE_KEY_SHAMPRO") else derive_key(os.environ["CRON_SECRET"], "shampro")
+        name = f"sham2_heads__{dataset}.pt"
+        tmp = WORK / (name + ".enc")
+        urllib.request.urlretrieve(f"https://github.com/{REPO}/releases/download/sham-pro-enc/{name}.enc", str(tmp))
+        decrypt_file(str(tmp), str(assets / "sham2_heads.pt"), key, name)
+        tmp.unlink()
+        log(f"T-LDM head trained on {dataset} staged")
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def stage_new_body(assets: Path, env: dict, dataset: str) -> bool:
     """Owner 2026-12-09: the served body lost quality in training, the pristine donor answers what it fails (scripts/transplant/body_compare.py), so the body is replaced by a pristine, stronger
     donor built in Sham's class (scripts/transplant/build_body.py -> the Kaggle dataset `dataset`). Its hidden width differs from the old body's, so the old T-LDM head / identity adapter / motion
@@ -104,6 +124,7 @@ def stage_new_body(assets: Path, env: dict, dataset: str) -> bool:
         log(f"staged the new body {dataset}")
     for n in HEAD_FILES:
         (assets / n).unlink(missing_ok=True)
+    fetch_body_head(assets, dataset)
     env["SHAM_PRO_IDENTITY_PROMPT"] = IDENTITY
     env["SHAM_INT8_BODY"] = "0"        # INT8 was measured on this box (self-test 2026-12-09): 70 s for a 64-token prefill on the 1.7B, far slower than fp32 served before; the body runs fp32
     return True
