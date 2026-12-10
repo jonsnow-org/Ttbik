@@ -3,6 +3,9 @@
 import { shamGenerateAgentStep, shamGenerateChat, shamGenerateTldm, shamGenerateChatStream, shamLastFailure, shamVariant } from "@/lib/shamStudio";
 import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
 import { generateShamMediaThroughRoute } from "@/lib/shamMediaRoutes";
+import { desktopDo } from "@/lib/desktopComputer";
+import { browserDo } from "@/lib/browserComputer";
+import { boxDo, boxActionFor } from "@/lib/computerBox";
 
 jest.setTimeout(3_000_000);
 (process.env as any).NODE_ENV = "production";
@@ -29,6 +32,10 @@ it("each Sham Pro endpoint", async () => {
     };
     await timed("make image", () => media("image", "قطة صغيرة تجلس على نافذة"));
     await timed("make audio", () => media("audio", "مرحبا بكم في شام"));
+    // Sham Pro's computer on the strong hub (its own session): shell, browser and desktop
+    await timed("computer_run (hub)", async () => { const m = boxActionFor("computer_run", { command: "echo hub-ok; nproc; free -m | head -2" }); return m ? String(await boxDo("sham_v2", "probe:sham_v2", m)).slice(0, 140) : "no action"; });
+    await timed("browser open (hub)", async () => String(await browserDo("sham_v2", "probe:sham_v2", { action: "open", url: "https://example.com" })).slice(0, 140));
+    await timed("desktop status (hub)", async () => JSON.stringify(await desktopDo("sham_v2", "probe:sham_v2", { action: "status" })).slice(0, 160));
     await timed("generate_tldm (date)", () => shamGenerateTldm([{ role: "user", content: "ما تاريخ اليوم؟" }], "probe-tldm2", 170000, { owner: true }));
   });
 });

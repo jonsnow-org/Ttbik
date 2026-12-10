@@ -1,5 +1,11 @@
 import { cleanDesktopArgs, desktopDo, desktopLive } from "@/lib/desktopComputer";
 
+const HUB_ENV = ["COMPUTER_STUDIO_URL", "NOVA_COMPUTER_STUDIO_URL"];
+let savedHubEnv: Record<string, string | undefined> = {};
+beforeEach(() => { savedHubEnv = Object.fromEntries(HUB_ENV.map((k) => [k, process.env[k]])); });
+afterEach(() => { for (const k of HUB_ENV) { if (savedHubEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedHubEnv[k]; } });
+const noHub = () => { for (const k of HUB_ENV) delete process.env[k]; };
+
 describe("the graphical Linux desktop RPC contract", () => {
   test("opens the bounded live stream using the selected model's private session", async () => {
     const previousUrl = process.env.COMPUTER_STUDIO_URL;
@@ -73,9 +79,9 @@ describe("the graphical Linux desktop RPC contract", () => {
     }
   });
 
-  test("retries a transient 412 while opening Sham 2's own live desktop stream, never the hub", async () => {
+  test("retries a transient 412 while opening Sham 2's own live desktop stream (no hub configured)", async () => {
     const saved = { hub: process.env.COMPUTER_STUDIO_URL, v2: process.env.SHAM_V2_URL, v2Token: process.env.SHAM_V2_LIGHTNING_TOKEN };
-    process.env.COMPUTER_STUDIO_URL = "https://hub.test.lightning.ai";
+    noHub();
     process.env.SHAM_V2_URL = "https://sham2.test.lightning.ai"; process.env.SHAM_V2_LIGHTNING_TOKEN = "test-token";
     try {
       const calls: Array<{ url: string; method: string }> = [];
@@ -124,7 +130,7 @@ describe("the graphical Linux desktop RPC contract", () => {
 
   test("translates the Mini App frame fallback to Sham 2's supported state read only", async () => {
     const saved = { hub: process.env.COMPUTER_STUDIO_URL, v2: process.env.SHAM_V2_URL };
-    process.env.COMPUTER_STUDIO_URL = "https://hub.test.lightning.ai";
+    noHub();
     process.env.SHAM_V2_URL = "https://sham2.lightning.ai";
     try {
       const calls: Array<{ url: string; args?: Record<string, unknown> }> = [];
@@ -209,16 +215,19 @@ describe("richer desktop input actions", () => {
   });
 });
 
-describe("the shared hub's desktop is Nova's only", () => {
-  test("Sham and Sham v2 reach THEIR OWN Studio (desktop_do / desktop_live), never the hub; Nova reaches the hub", async () => {
-    const saved = { hub: process.env.COMPUTER_STUDIO_URL, v1: process.env.SHAM_V1_LIGHTNING_URLS, v2: process.env.SHAM_V2_URL };
-    process.env.COMPUTER_STUDIO_URL = "https://hub.test.lightning.ai";
+describe("where each model's graphical desktop runs", () => {
+  test("Sham (v1) reaches its OWN Studio; Sham Pro and Nova reach the shared hub when one is configured; Sham Pro falls back to its own Studio without a hub", async () => {
+    const saved = { v1: process.env.SHAM_V1_LIGHTNING_URLS, v2: process.env.SHAM_V2_URL };
     process.env.SHAM_V1_LIGHTNING_URLS = "https://sham1.lightning.ai";
     process.env.SHAM_V2_URL = "https://sham2.lightning.ai";
     try {
       const { desktopTargetFor, desktopDo } = await import("@/lib/desktopComputer");
+      noHub();
       expect(desktopTargetFor("sham")).toEqual({ base: "https://sham1.lightning.ai", own: true });
-      expect(desktopTargetFor("sham_v2")).toEqual({ base: "https://sham2.lightning.ai", own: true });
+      expect(desktopTargetFor("sham_v2")).toEqual({ base: "https://sham2.lightning.ai", own: true });      // no hub: its own Studio
+      process.env.COMPUTER_STUDIO_URL = "https://hub.test.lightning.ai";
+      expect(desktopTargetFor("sham")).toEqual({ base: "https://sham1.lightning.ai", own: true });          // Sham 1 never uses the hub
+      expect(desktopTargetFor("sham_v2")).toEqual({ base: "https://hub.test.lightning.ai", own: false });   // owner 2026-12-10: Sham Pro's desktop runs on the strong hub (its own session)
       expect(desktopTargetFor("coder")).toEqual({ base: "https://hub.test.lightning.ai", own: false });
       expect(desktopTargetFor("nope")).toBeNull();
       const urls: string[] = [];
@@ -228,19 +237,14 @@ describe("the shared hub's desktop is Nova's only", () => {
         return new Response('event: complete\ndata: ["{\\"ok\\":true,\\"phase\\":\\"stopped\\"}"]\n\n', { status: 200, headers: { "content-type": "text/event-stream" } });
       }) as typeof fetch;
       await desktopDo("sham_v2", "1:sham_v2", { action: "status" }, fetchMock);
-      expect(urls[0]).toBe("https://sham2.lightning.ai/gradio_api/call/desktop_do");
-      const live = await desktopLive("sham", "1:sham", 5, fetchMock);
-      expect(live.ok).toBe(true);
-      expect(urls.some((u) => u.includes("sham1.lightning.ai/gradio_api/call/desktop_live"))).toBe(true);
-      expect(urls.every((u) => !u.includes("hub.test.lightning.ai"))).toBe(true);
+      expect(urls[0]).toBe("https://hub.test.lightning.ai/gradio_api/call/desktop_do");
+      urls.length = 0;
+      await desktopDo("sham", "1:sham", { action: "status" }, fetchMock);
+      expect(urls[0]).toBe("https://sham1.lightning.ai/gradio_api/call/desktop_do");
     } finally {
-      for (const [k, v] of [["COMPUTER_STUDIO_URL", saved.hub], ["SHAM_V1_LIGHTNING_URLS", saved.v1], ["SHAM_V2_URL", saved.v2]] as const) {
+      for (const [k, v] of [["SHAM_V1_LIGHTNING_URLS", saved.v1], ["SHAM_V2_URL", saved.v2]] as const) {
         if (v === undefined) delete process.env[k]; else process.env[k] = v;
       }
     }
-  });
-
-  test("the text-state read is an allowed action (a text-only model reads the windows instead of pixels)", () => {
-    expect(cleanDesktopArgs({ action: "state" })).toEqual({ action: "state" });
   });
 });

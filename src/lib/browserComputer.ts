@@ -20,7 +20,8 @@ const ACTIONS = new Set(["open", "look", "click", "type", "press", "scroll", "ba
 /** Each model uses its own computer endpoint. Nova 2 is unavailable until a dedicated computer Studio exists. */
 export function browserStudioFor(modelId: string | undefined): string | null {
   if (!modelId || !COMPUTER_MODELS.has(modelId)) return null;
-  if (modelId === "sham" || modelId === "sham_v2") return null;
+  if (modelId === "sham") return null;
+  if (modelId === "sham_v2") return sharedHubStudio();     // owner 2026-12-10: Sham Pro's browser and desktop run on the strong computer hub too (its OWN session `${chat}:sham_v2`); no hub configured = its own Studio
   if (modelId === "nova2") {
     const configured = nova2ComputerUrl();
     if (!configured || /^(off|none|0)$/i.test(configured) || !/^https:\/\//i.test(configured)) return null;
@@ -121,9 +122,9 @@ export async function readComplete(res: Response): Promise<unknown> {
   throw new Error("the browser Studio sent no answer");
 }
 
-/** Sham and Sham v2 have no browser Studio: their browser runs inside the model's own loop (sham_embedded_tools.py); the hub is Nova's only. */
+/** Sham has no browser Studio: its browser runs inside the model's own loop (sham_embedded_tools.py). Sham Pro uses the shared hub (its own session) when one is configured; without it, also its own loop. */
 export function browserOwnStudioFor(modelId: string | undefined): string | null {
-  if (modelId === "sham" || modelId === "sham_v2") return null;
+  if (modelId === "sham") return null;
   return browserStudioFor(modelId);
 }
 

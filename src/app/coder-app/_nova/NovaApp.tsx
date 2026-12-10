@@ -362,7 +362,7 @@ export function Home({ c, firstName, models, modelsError, modelsLoading, reloadM
         <Head lang={lang} title={n.highlights} />
         <Card>
           {me.features?.computer && <Row icon="💻" title={`${lang === "ar" ? "حاسوب" : "Computer of"} ${modelName(models, lang)}`} sub={c.bind.computer.home === "embedded"
-            ? (lang === "ar" ? "الحاسوب الداخلي المدمج في هذا النموذج: سطح مكتب وملفات ومهام خاصة به" : "This model's own embedded computer: its desktop, files and jobs")
+            ? (lang === "ar" ? "حاسوب هذا النموذج الخاص: سطح مكتب وملفات ومهام بجلسة خاصة به وحده" : "This model's own computer: its desktop, files and jobs, in a session private to it")
             : (lang === "ar" ? "حاسوب التطبيق المصغّر، بجلسة خاصة بهذا النموذج وحده" : "The Mini App computer, in a session private to this model")} onClick={() => go("computer")} />}
           {gh.linked
             ? <Row icon="🐙" title={n.h_repo} sub={n.h_repoSub} value={<span dir="ltr">{me.settings.repo || gh.login || "—"}</span>} onClick={() => open({ k: "connect" })} />
