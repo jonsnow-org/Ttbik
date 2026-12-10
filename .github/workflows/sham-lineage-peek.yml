@@ -1,0 +1,37 @@
+name: "Sham Pro lineage peek (read only): the tools/media notebooks' checkpoint history"
+# Reads v2_history.json of the Kaggle dataset the tools / media notebooks publish (sham-v2-checkpoint): what each session measured and whether the gate accepted it. Nothing is written.
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "Kaggle dataset under jonsnowjonsnow"
+        default: "sham-v2-checkpoint"
+permissions:
+  contents: read
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --disable-pip-version-check kaggle six
+      - name: History
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          DS: ${{ inputs.dataset }}
+        run: |
+          kaggle datasets files "jonsnowjonsnow/$DS" 2>&1 | head -20
+          mkdir -p /tmp/h && kaggle datasets download -d "jonsnowjonsnow/$DS" -f v2_history.json -p /tmp/h --unzip -q 2>&1 | tail -2
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("/tmp/h/v2_history.json")
+          if not p.exists():
+              print("PEEK | no v2_history.json"); raise SystemExit
+          h = json.loads(p.read_text(encoding="utf-8"))
+          print("PEEK | entries", len(h))
+          for e in h[-4:]:
+              print("PEEK |", json.dumps({k: e.get(k) for k in ("step", "stage", "device", "donor", "tools_before", "tools_after", "gate", "bpb_before", "bpb_after", "dtype", "resident_gb")}, ensure_ascii=False)[:900])
+          PY
