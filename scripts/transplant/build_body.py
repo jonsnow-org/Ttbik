@@ -68,6 +68,42 @@ if "--measure-int8" in sys.argv:
 out = Path("/tmp/sham_pro_body")
 shutil.rmtree(out, ignore_errors=True)
 out.mkdir(parents=True)
+GGUF = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--gguf=")), "")
+if GGUF:
+    # Owner 2026-12-10: the Oracle box decodes the body through llama.cpp (app.py SHAM_BODY_GGUF). The file is written HERE from this same Sham-class body (sham_gguf.write_gguf),
+    # quantised, and must agree with the PyTorch body (agreement_verdict, 6 prompts) before it ships next to final_merged.pt; the box never builds one.
+    import sham_gguf                                           # noqa: E402
+    shutil.rmtree(Path.home() / ".cache" / "huggingface" / "hub", ignore_errors=True)     # the donor's files are no longer read: room for the f16 file
+    t4 = time.time()
+    gpath = out / f"sham_body.{GGUF}.gguf"
+    first = Path("/tmp/sham_body.f16.gguf")
+    sham_gguf.write_gguf(model, first, "f16")
+    sham_gguf.quantize_gguf(first, gpath, GGUF)
+    first.unlink()
+    fm = sham_gguf.LlamaCppModel(gpath, n_ctx=2048, threads=os.cpu_count() or 4)
+    g = torch.Generator().manual_seed(0)
+    pairs = []
+    for _ in range(6):
+        ids = torch.randint(4, 30000, (1, 32), generator=g)
+        with torch.no_grad():
+            pairs.append((model(ids)[0][0, -1].float(), fm(ids)[0][0, -1].float()))
+    ok, agree, why = sham_gguf.agreement_verdict(GGUF, pairs)
+    print(f"BODY | gguf | {gpath.name} {gpath.stat().st_size >> 20} MiB in {time.time() - t4:.0f}s | agrees with PyTorch on {agree}/6 ({why}) | {'OK' if ok else 'REFUSED'}", flush=True)
+    fm.llm.close()
+    del fm
+    if not ok:
+        gpath.unlink()
+    else:
+        for th in (2, os.cpu_count() or 4):
+            fm2 = sham_gguf.LlamaCppModel(gpath, n_ctx=4096, threads=th, reuse_prefix=True)
+            sham_gguf._FAST[(id(model), "prebuilt")] = fm2
+            for p in ("مرحبا", "كم يساوي 17 × 23؟", "من أنت؟"):
+                t3 = time.time()
+                a = studio_generate(model, tok, p, max_new_tokens=40, search_fn=None)
+                k = max(1, len(tok.encode(a)))
+                print(f"BODY | gguf-answer {th} threads | [{p}] {k} tokens in {time.time() - t3:.1f}s -> {a[:90]!r}", flush=True)
+            fm2.llm.close()
+        sham_gguf._FAST.clear()
 tok.save(str(out / "sham_small_tokenizer.json"))
 save_checkpoint(out / "final_merged.pt", model, 0, extra={"native_tokenizer": True, "donor": donor, **stamp(tok)})
 del model
@@ -82,7 +118,7 @@ for ds, names in (("sham-image-tokenizer-v2-checkpoint", ("image_tokenizer.pt",)
             shutil.copy2(src, out / name)
         else:
             print(f"BODY | warning | {name} not found in {ds}", flush=True)
-(out / "body_info.json").write_text(json.dumps({"donor": donor, "parameters": n, "dtype": "bfloat16", "d_model": 0}))
+(out / "body_info.json").write_text(json.dumps({"donor": donor, "parameters": n, "dtype": "bfloat16", "d_model": 0, "gguf": next((f.name for f in out.glob("sham_body*.gguf")), "")}))
 print("BODY | folder | " + ", ".join(f"{p.name} {p.stat().st_size / 1e6:.0f}MB" for p in sorted(out.iterdir())), flush=True)
 # the folder must load exactly as the host will load it
 import serve                                                   # noqa: E402

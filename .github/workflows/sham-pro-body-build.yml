@@ -14,6 +14,9 @@ on:
       publish:
         description: "true = publish; false = build and look only"
         default: "true"
+      gguf:
+        description: "llama.cpp format shipped with the body for the Oracle box (q4_k_m, q4_0, q8_0; empty = none)"
+        default: "q4_k_m"
       measure_int8:
         description: "true = quantize like the Oracle host does and time 2 threads (nothing is published)"
         default: "false"
@@ -33,6 +36,9 @@ jobs:
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install transformers tokenizers numpy requests pillow accelerate huggingface_hub kaggle six datasets soundfile beautifulsoup4 imageio-ffmpeg av fastapi uvicorn python-multipart
+          pip install --only-binary=llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu "llama-cpp-python==0.3.38" gguf
+      - name: Free disk (a 4B body: f16 GGUF + bf16 checkpoint + quantised copy)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h / | tail -1
       - name: Build, look, publish
         env:
           HF_TOKEN: ""
@@ -42,4 +48,5 @@ jobs:
           DATASET: ${{ inputs.dataset }}
           PUBLISH: ${{ inputs.publish }}
           MEASURE: ${{ inputs.measure_int8 }}
-        run: python scripts/transplant/build_body.py "$DONOR" "$DATASET" $([ "$PUBLISH" = "true" ] || echo --no-publish) $([ "$MEASURE" = "true" ] && echo --measure-int8) 2>&1 | grep -E "BODY \||Error|Traceback|error:" | cut -c1-500
+          GGUF: ${{ inputs.gguf }}
+        run: python scripts/transplant/build_body.py "$DONOR" "$DATASET" $([ "$PUBLISH" = "true" ] || echo --no-publish) $([ "$MEASURE" = "true" ] && echo --measure-int8) $([ -n "$GGUF" ] && echo "--gguf=$GGUF") 2>&1 | grep -E "BODY \||Error|Traceback|error:" | cut -c1-500

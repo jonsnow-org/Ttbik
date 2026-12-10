@@ -154,6 +154,11 @@ def stage_new_body(assets: Path, env: dict, dataset: str, stamp: str = "") -> bo
             if n in got:
                 (assets / n).unlink(missing_ok=True)
                 shutil.move(str(got[n]), str(assets / n))
+        for old in assets.glob("sham_body*.gguf"):             # the llama.cpp file belongs to the body it was built from
+            old.unlink()
+        for n, f in got.items():
+            if n.startswith("sham_body") and n.endswith(".gguf"):
+                shutil.move(str(f), str(assets / n))
         marker.write_text(stamp)
         shutil.rmtree(tmp, ignore_errors=True)
         log(f"staged the new body {dataset} ({stamp})")
@@ -165,6 +170,56 @@ def stage_new_body(assets: Path, env: dict, dataset: str, stamp: str = "") -> bo
     return True
 
 
+def llama_runtime() -> str:
+    """llama-cpp-python for THIS process tree only (a folder on PYTHONPATH, not the shared venv: Sham 1 on the same box must not start building its own llama.cpp copy).
+    aarch64 (the Oracle box): the wheel built for Neoverse N1 by sham-runtime-wheel-arm.yml (release sham-runtime). Elsewhere: the CPU wheel index. '' when unavailable."""
+    rt = WORK / "llama_rt"
+    probe = f"cd /tmp && PYTHONPATH={rt} {sys.executable} -c 'import llama_cpp' >/dev/null 2>&1"
+    if (rt / "llama_cpp").is_dir() and sh(probe, check=False).returncode == 0:
+        return str(rt)
+    shutil.rmtree(rt, ignore_errors=True)
+    try:
+        if platform.machine() in ("aarch64", "arm64"):
+            base = f"https://github.com/{REPO}/releases/download/sham-runtime"
+            name = urllib.request.urlopen(f"{base}/wheel-name-aarch64.txt", timeout=60).read().decode().strip()
+            if not name.endswith(".whl") or "/" in name:
+                return ""
+            src = WORK / name
+            urllib.request.urlretrieve(f"{base}/{name}", str(src))
+            want = urllib.request.urlopen(f"{base}/{name}.sha256", timeout=60).read().decode().split()[0]
+            if hashlib.sha256(src.read_bytes()).hexdigest() != want:
+                log("llama.cpp runtime wheel: sha256 mismatch, not installed")
+                return ""
+        else:
+            src = "llama-cpp-python==0.3.38"
+        r = sh(f"{sys.executable} -m pip install -q --target {rt} --no-deps --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu "
+               f"{src} diskcache jinja2 MarkupSafe typing_extensions", check=False)
+        if r.returncode == 0 and sh(probe, check=False).returncode == 0:
+            log(f"llama.cpp runtime ready ({Path(str(src)).name})")
+            return str(rt)
+    except Exception as exc:  # noqa: BLE001
+        log(f"llama.cpp runtime not installed ({type(exc).__name__}: {str(exc)[:120]})")
+    shutil.rmtree(rt, ignore_errors=True)
+    return ""
+
+
+def body_gguf(assets: Path, env: dict) -> str:
+    """The body's prebuilt llama.cpp file (scripts/transplant/build_body.py --gguf) and the runtime to read it: sets SHAM_BODY_GGUF so app.py decodes through it and keeps the
+    PyTorch body memory-mapped. HOST_PRO_GGUF=0 switches it off (the fp32 body serves as before). Returns the extra PYTHONPATH entry or ''."""
+    if os.environ.get("HOST_PRO_GGUF", "1").strip() == "0":
+        return ""
+    files = sorted(assets.glob("sham_body*.gguf"))
+    if not files:
+        return ""
+    rt = llama_runtime()
+    if not rt:
+        log("the body has a llama.cpp file but no runtime here: the fp32 body serves")
+        return ""
+    env["SHAM_BODY_GGUF"] = str(files[0])
+    log(f"the body decodes through {files[0].name}")
+    return rt
+
+
 def drop_new_body(assets: Path) -> None:
     """The new body is switched off (HOST_PRO_BODY empty): its files must not be taken for the old body's by the reuse rule."""
     marker = assets / "BODY"
@@ -172,6 +227,8 @@ def drop_new_body(assets: Path) -> None:
         marker.unlink()
         for n in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt", "motion_tokenizer.pt"):
             (assets / n).unlink(missing_ok=True)
+        for f in assets.glob("sham_body*.gguf"):
+            f.unlink()
         log("the new body is switched off: its files are removed so the old body is fetched")
 
 
@@ -282,6 +339,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     sh("pip install -q --index-url https://download.pytorch.org/whl/cpu torch")
     sh(f"grep -v '^torch$' {ROOT}/ai-system/modelscope-sham/requirements-lightning.txt > /tmp/req-sham.txt && pip install -q -r /tmp/req-sham.txt")
     env = dict(os.environ)
+    rt_path = ""
     if model == "sham1":
         sh("pip install -q kaggle six")
         env.update(KAGGLE_USERNAME="jonsnowjonsnow")
@@ -320,6 +378,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             link = app / name
             if not link.exists() and not link.is_symlink():
                 link.symlink_to(Path("..") / name, target_is_directory=True)
+        rt_path = body_gguf(assets, env) if BODY_STAMP else ""
         have_head = (assets / "sham2_heads.pt").exists()
         extra = dict(SHAM_TEXT_VOCAB="151936",      # Sham v2's text width (the Qwen3 donor's vocabulary): without it model.py assumes 32000 and every id above it is rejected ("tokenizer produced id 151644, outside [0, 32000)")
                      SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
@@ -341,7 +400,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     stage_bank(extra)
     env.update(extra, SHAM_LOCAL_MODEL_DIR=str(assets), SHAM_LIGHTNING_LOCAL_ONLY="1", SHAM_BANK=extra.get("SHAM_BANK", "0"),
                SHAM_LIGHTNING_REQUIRE_AUTH="1", SHAM_API_TOKEN=token, PORT=str(PORT),
-               PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small")
+               PYTHONPATH=f"{ROOT}/ai-system/modelscope-sham:{pkg}:{ROOT}/ai-system/colab/sham_small" + (f":{rt_path}" if model != "sham1" and rt_path else ""))
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "ASSET_KEY"):
         env.pop(k, None)
     for k in [k for k in env if k.startswith(("HOST_TOKEN_", "RELEASE_KEY_"))]:

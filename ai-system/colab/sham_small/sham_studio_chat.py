@@ -282,8 +282,9 @@ def qwen3_chat_messages(model, tokenizer, messages: list[dict], max_new_tokens: 
     ids = torch.tensor([prompt_ids], dtype=torch.long)
     end = tokenizer.encode("<|im_end|>")[-1]
     sample = dict(temperature=temperature or 1.0, top_k=1 if not temperature else 40, top_p=1.0 if not temperature else 0.9)
+    dec = _decoder(model)               # the llama.cpp copy when one is attached (the Oracle host's prebuilt body): the thinking span and the guarded tool-call loop are the slow ones
     if think:
-        out = generate_tokens(model, ids, max_new_tokens=think, eos_id=end, stop_ids={close[0]},
+        out = generate_tokens(dec, ids, max_new_tokens=think, eos_id=end, stop_ids={close[0]},
                               repetition_penalty=1.0, allowed_ranges=[(0, tokenizer.vocab_size)] * think, **sample)
         got = out[0, ids.shape[1]:].tolist()
         if close[0] not in got:
@@ -302,7 +303,7 @@ def qwen3_chat_messages(model, tokenizer, messages: list[dict], max_new_tokens: 
         plain = [t for t in _roll_tokens(model, ids[0].tolist(), tokenizer, max(1, int(max_new_tokens)), end, temperature,
                                          script_banned_ids(tokenizer, _message_texts(messages))) if t != end and t < tokenizer.vocab_size]
         return tokenizer.decode(plain).strip()
-    out = generate_tokens(model, ids, max_new_tokens=n, eos_id=end, repetition_penalty=1.0 if use else 1.05,
+    out = generate_tokens(dec, ids, max_new_tokens=n, eos_id=end, repetition_penalty=1.0 if use else 1.05,
                           allowed_ranges=[(0, tokenizer.vocab_size)] * n,
                           stop_ids={guard.close_id} if use else None, allowed_fn=guard if use else None, **sample)
     new = [i for i in out[0, ids.shape[1]:].tolist() if i != end and i < tokenizer.vocab_size]
@@ -367,6 +368,17 @@ def _message_texts(messages: list[dict]) -> list[str]:
         elif isinstance(c, list):
             out += [x.get("text", "") for x in c if isinstance(x, dict)]
     return out
+
+
+def _decoder(model):
+    """The model's llama.cpp copy when one is already built or attached (never builds one), else the model itself. An identity turn (adapter attached) stays in PyTorch."""
+    if hasattr(model, "layers") and not getattr(model, "_identity_active", False):
+        try:
+            from sham_gguf import cached_fast
+            return cached_fast(model) or model
+        except Exception:
+            return model
+    return model
 
 
 def _roll_tokens(model, ids: list[int], tokenizer, n: int, end: int, temperature: float, banned_ids: list[int] | None = None):

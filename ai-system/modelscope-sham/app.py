@@ -278,7 +278,24 @@ def _load(model_dir: Path) -> None:
             if target > current:
                 resize(target)
                 _say(f"extended Qwen3 context from {current} to {target} tokens (RoPE; weights unchanged)")
-    if _V2 and os.environ.get("SHAM_INT8_BODY", "0").strip().lower() not in ("1", "on", "true", "yes"):
+    _prebuilt = None
+    _gg = os.environ.get("SHAM_BODY_GGUF", "").strip() if _V2 else ""
+    if _gg and Path(_gg).is_file():
+        # Owner 2026-12-10 (a better donor on what Oracle offers): the body's llama.cpp file is built once on a big runner from this same Sham-class body and checked there against
+        # PyTorch (scripts/transplant/build_body.py --gguf). Every reply decodes through it (sham_studio_chat._decoder / _roll_tokens), so the PyTorch body stays memory-mapped
+        # bf16 (no fp32 copy of the weights; pages are read only for what still runs in PyTorch). Refused or unloadable = the fp32 body below, as before.
+        try:
+            from sham_gguf import attach_prebuilt
+            with _LOCK:
+                _prebuilt = attach_prebuilt(serve._state["model"], _gg)
+            if _prebuilt is not None:
+                from sham_gguf import fast_kind
+                STATE["fast_decode"] = f"llama.cpp ({fast_kind(serve._state['model'])})"
+                _say(f"body decodes through the prebuilt llama.cpp file {Path(_gg).name}")
+        except Exception as exc:
+            _say(f"prebuilt llama.cpp body not used ({type(exc).__name__}: {str(exc)[:120]}); PyTorch fp32 body")
+            _prebuilt = None
+    if _V2 and _prebuilt is None and os.environ.get("SHAM_INT8_BODY", "0").strip().lower() not in ("1", "on", "true", "yes"):
         # A bf16 body (the pristine Qwen3 bodies ship in bf16) has no fast matmul on the Oracle CPU: it must be fp32, like the body that served before.
         try:
             import torch
@@ -304,15 +321,20 @@ def _load(model_dir: Path) -> None:
         try:
             import time as _t
             import torch
-            _m = serve._state["model"]
+            _m = _prebuilt or serve._state["model"]
             _ids = torch.randint(0, 1000, (1, 64))
             with _LOCK, torch.no_grad():
-                _t0 = _t.time(); _m(_ids); _pre = _t.time() - _t0
+                _t0 = _t.time(); _out = _m(_ids); _pre = _t.time() - _t0
                 _t0 = _t.time()
                 for _ in range(4):
-                    _m(_ids[:, :1])
+                    if _prebuilt is not None:          # the llama.cpp copy keeps its cache: one real decoding step each
+                        _out = _m(_ids[:, :1], past_key_values=_out[2], use_cache=True)
+                    else:
+                        _m(_ids[:, :1])
                 _dec = (_t.time() - _t0) / 4
-            _say(f"self-test: 64-token prefill {_pre:.1f}s, one token without cache {_dec:.2f}s | cpus {os.cpu_count()} threads {torch.get_num_threads()} load {os.getloadavg()[0]:.1f}")
+                if _prebuilt is not None:
+                    _prebuilt.llm.reset()
+            _say(f"self-test ({'llama.cpp ' + str(STATE.get('fast_decode')) if _prebuilt is not None else 'PyTorch'}): 64-token prefill {_pre:.1f}s, one token {'with' if _prebuilt is not None else 'without'} cache {_dec:.2f}s | cpus {os.cpu_count()} threads {torch.get_num_threads()} load {os.getloadavg()[0]:.1f}")
         except Exception as exc:
             _say(f"self-test failed: {type(exc).__name__}: {str(exc)[:120]}")
     # video: whether a motion tokenizer is loaded and whether Sham's own motion rows are trained for it (sham_motion_rows.py)
@@ -333,7 +355,7 @@ def _load(model_dir: Path) -> None:
     # 2026-11-24: Sham Pro (v2) builds it too, by default: live probe run 45475040881 measured its PyTorch body at ~3 tokens/s (a code answer took 41-58 s). With the identity
     # adapter GATED (not merged) the body's plain projections are exactly the donor, so the q8_0 copy is that donor; an identity turn decodes in PyTorch with its adapter.
     _v2_fast = os.environ.get("SHAM_GGUF_V2", "1") == "1" and (not STATE.get("identity_lora") or bool(getattr(serve._state.get("model"), "_identity_gate", None)))
-    if os.environ.get("SHAM_GGUF", "1").strip().lower() not in ("0", "off", "false", "no") and (not _V2 or _v2_fast):      # both Shams decode through a llama.cpp copy (several times faster); built in the background, the first reply never waits for it; skipped when disk / memory are short
+    if _prebuilt is None and os.environ.get("SHAM_GGUF", "1").strip().lower() not in ("0", "off", "false", "no") and (not _V2 or _v2_fast):      # both Shams decode through a llama.cpp copy (several times faster); built in the background, the first reply never waits for it; skipped when disk / memory are short
         def _prepare_fast():
             try:
                 try:

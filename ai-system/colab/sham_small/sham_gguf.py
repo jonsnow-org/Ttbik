@@ -145,25 +145,68 @@ class LlamaCppModel:
     """Forward-compatible with ShamSmall for decoding: model(tokens, past_key_values=state, use_cache=True) -> (logits, None, state).
     The KV cache lives inside llama.cpp; `state` is just the number of tokens already read. A caller that restarts (rolling window) passes past_key_values=None."""
 
-    def __init__(self, path: str | Path, n_ctx: int = 2048, threads: int | None = None):
+    def __init__(self, path: str | Path, n_ctx: int = 2048, threads: int | None = None, reuse_prefix: bool = False):
         from llama_cpp import Llama
         self.llm = Llama(model_path=str(path), n_ctx=n_ctx, n_threads=threads or os.cpu_count() or 4, n_batch=2048, n_ubatch=1024, flash_attn=True,
                          logits_all=False, verbose=False)
         self.n_ctx = n_ctx
         self.cfg = type("Cfg", (), {"max_seq_len": n_ctx})()
+        # reuse_prefix (the prebuilt Sham Pro body, attach_prebuilt): a new turn that starts with the tokens already in llama.cpp's cache (system message + tool list + earlier
+        # turns) reads only the new tail. Llama.eval drops every cached position from n_tokens on, so keeping the common prefix is exact (same logits as a full re-read).
+        self.reuse_prefix = reuse_prefix
+        self.reused = 0
 
     def eval(self):
         return self
 
+    def parameters(self):
+        """generate.py moves the prompt to the model's device through its parameters: this copy lives on the CPU. (No token_embedding attribute on purpose: sham_stream
+        reads a missing one as "no bank keys", which is what a caller that passes none expects.)"""
+        yield torch.empty(0)
+
     def __call__(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
         toks = input_ids[0].tolist()
         if past_key_values is None:
-            self.llm.reset()
+            keep = 0
+            if self.reuse_prefix and self.llm.n_tokens:
+                have = self.llm.input_ids[: self.llm.n_tokens].tolist()
+                lim = min(len(have), len(toks) - 1)          # at least one token is read, so llama.cpp computes the next-token logits
+                while keep < lim and have[keep] == toks[keep]:
+                    keep += 1
+            if keep:
+                self.llm.n_tokens = keep
+                toks = toks[keep:]
+            else:
+                self.llm.reset()
+            self.reused = keep
         self.llm.eval(toks)
         n = self.llm.n_tokens
         # the last row of the context's output buffer (with logits_all=False this is the only row llama.cpp computes)
         row = np.ctypeslib.as_array(self.llm._ctx.get_logits(), shape=(self.llm.n_vocab(),))
         return torch.from_numpy(row.astype(np.float32, copy=True)).view(1, 1, -1), None, n
+
+
+def attach_prebuilt(model, path: str | Path, n_ctx: int | None = None, threads: int | None = None):
+    """Sham Pro's body as a llama.cpp file built ONCE on a big runner (scripts/transplant/build_body.py --gguf: written from this same Sham-class body with write_gguf, quantised,
+    and checked there against PyTorch with agreement_verdict). The host only maps it and registers it as the model's fast copy (cached_fast finds it), so the box never holds
+    the fp32 body nor builds a copy. Refused (None) when it does not read as this model: other vocabulary width or non-finite logits. n_ctx: SHAM_GGUF_CTX, default 8192
+    (the KV cache of a 4B body at 16384 positions alone is ~2.4 GB)."""
+    path = Path(path)
+    want = int(getattr(model.cfg, "vocab_size", 0) or 0)
+    ctx = int(n_ctx or os.environ.get("SHAM_GGUF_CTX", "8192"))
+    ctx = min(ctx, int(getattr(model.cfg, "max_seq_len", ctx) or ctx))
+    fm = LlamaCppModel(path, n_ctx=ctx, threads=threads or int(os.environ.get("SHAM_GGUF_THREADS", "0") or 0) or os.cpu_count() or 4,
+                       reuse_prefix=os.environ.get("SHAM_GGUF_PREFIX", "1") != "0")
+    logits = fm(torch.tensor([[1, 2, 3, 4]]))[0][0, -1]
+    if (want and logits.numel() != want) or not torch.isfinite(logits).all():
+        print(f"sham_gguf: prebuilt {path.name} refused (vocabulary {logits.numel()} vs the model's {want}, finite {bool(torch.isfinite(logits).all())})", flush=True)
+        fm.llm.close()
+        return None
+    kind = next((k for k in ("q4_k_m", "q4_0", "q5_k_m", "q6_k", "q8_0", "f16") if k in path.name.lower()), "gguf")
+    _FAST[(id(model), "prebuilt")] = fm
+    KIND[id(model)] = f"{kind}, prebuilt"
+    print(f"sham_gguf: decoding with the prebuilt llama.cpp body {path.name} ({path.stat().st_size >> 20} MiB, context {ctx}, prefix reuse {fm.reuse_prefix})", flush=True)
+    return fm
 
 
 _FAST: dict = {}
