@@ -33,6 +33,7 @@ BREAKER_AT = 2
 STATE_DATASET = "sham-keeper-state"
 STATE_FILE = "restarter_state.json"
 RUNNING = {"RUNNING", "QUEUED"}
+SNAPSHOT_LINES = int(os.environ.get("SHAM_SNAPSHOT_LINES", "60"))
 
 
 def _key(slug: str) -> str:
@@ -82,8 +83,10 @@ MAX_RUNNING = int(os.environ.get("SHAM_MAX_RUNNING", "5"))      # 2026-10-26 (ow
 
 
 def run(slugs: list[str], api, state: dict, resume, now: float | None = None, log=print, grace_s: float | None = None,
-        max_running: int | None = None, first: set | None = None, outside_running: int = 0, create=None, creatable: set | None = None) -> list[str]:
-    """`first`: slugs that get the free slots first (the important notebooks); `max_running`: never push a notebook while that many of the watched ones are already running."""
+        max_running: int | None = None, first: set | None = None, outside_running: int = 0, create=None, creatable: set | None = None, snapshot=None) -> list[str]:
+    """`first`: slugs that get the free slots first (the important notebooks); `max_running`: never push a notebook while that many of the watched ones are already running.
+    `snapshot(slug)`: text of the end of the finished session's log; printed just before the new version replaces it (a pushed version overwrites the previous session's log for good, which left
+    the reason a session did not publish unreadable: sham-one 2026-12-10, 11 h session, no new checkpoint)."""
     now = now or time.time()
     cap = MAX_RUNNING if max_running is None else max_running
     order = sorted(range(len(slugs)), key=lambda i: (0 if slugs[i] in (first or ()) else 1, i))
@@ -136,6 +139,13 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             notes.append(line)
             continue
         if action == "push":
+            if snapshot is not None:
+                try:
+                    tail = snapshot(slug)
+                except Exception as exc:                       # reading the old log must never stop the restart
+                    tail = f"(log not read: {type(exc).__name__})"
+                if tail:
+                    log(f"{label}: نهاية سجل الجلسة المنتهية ({status}):\n{tail}")
             try:
                 result = resume(slug, accel)
             except Exception as exc:
@@ -319,7 +329,20 @@ def main() -> int:
         err = getattr(out, "error", None) or (out.get("error") if isinstance(out, dict) else None)
         return f"failed: {str(err)[:160]}" if err else "pushed (new notebook)"
 
-    notes = run(watch, api, state, resume, first=first, outside_running=outside, max_running=cap, create=create, creatable=set(EXTRA_KERNELS))
+    def snapshot(slug):
+        """The last lines of the finished session's own text log (read-only; token-looking strings masked), taken before the push replaces it."""
+        if not live:
+            return ""
+        import tempfile
+        from sham_kernel_log import _kaggle, mask, tail_of_log
+        owner = os.environ.get("KAGGLE_USERNAME", "") or slug.split("/")[0]
+        name = slug.split("/")[-1]
+        with tempfile.TemporaryDirectory() as ld:
+            _kaggle(["kernels", "output", f"{owner}/{name}", "-p", ld, "--file-pattern", r".*\.log$"], timeout=120)
+            logs = sorted(Path(ld).rglob("*.log"))
+            return tail_of_log(logs[0].read_text(encoding="utf-8", errors="replace"), SNAPSHOT_LINES) if logs else mask("(no .log file in the finished session's output)")
+
+    notes = run(watch, api, state, resume, first=first, outside_running=outside, max_running=cap, create=create, creatable=set(EXTRA_KERNELS), snapshot=snapshot)
     notes = _nova_notes + notes
     if live or not files:
         up = work / "upload"
@@ -397,6 +420,15 @@ def _self_test() -> None:
     notes += run(["c/d"], api2, st2, resume, now=now, log=lambda *_: None, grace_s=15 * 60)
     assert len(pushed) == 2 and any("توقّف المراقب" in n for n in notes), (pushed, notes)
     assert "c/d" not in json.dumps(st2)                                # no real name in the saved state
+    # the finished session's log is read (and printed) before the push replaces it; a failing reader never stops the push
+    seen: list = []
+    pushed.clear()
+    run(["g/h"], Api({"g/h": "COMPLETE"}), {}, resume, now=t0, log=seen.append, grace_s=0, snapshot=lambda slug: "round: no-change -- the composed copy is not BETTER")
+    assert pushed == ["g/h"] and any("no-change" in m for m in seen), (pushed, seen)
+    def bad_snapshot(slug): raise OSError("x")
+    pushed.clear()
+    run(["g/h"], Api({"g/h": "COMPLETE"}), {}, resume, now=t0, log=lambda *_: None, grace_s=0, snapshot=bad_snapshot)
+    assert pushed == ["g/h"]
     # grace 0 (the default): a stopped notebook is pushed on its first sighting
     st3: dict = {}
     pushed.clear()

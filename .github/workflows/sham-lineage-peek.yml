@@ -6,6 +6,9 @@ on:
       dataset:
         description: "Kaggle dataset under jonsnowjonsnow"
         default: "sham-v2-checkpoint"
+      file:
+        description: "A small text file of that dataset to print as it is (e.g. line_report.json of sham-one-checkpoint, line_progress.json); empty = the v2_history.json summary"
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -22,8 +25,20 @@ jobs:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
           DS: ${{ inputs.dataset }}
+          PEEK_FILE: ${{ inputs.file }}
         run: |
           kaggle datasets files "jonsnowjonsnow/$DS" 2>&1 | head -20
+          if [ -n "$PEEK_FILE" ]; then
+            case "$PEEK_FILE" in */*|*..*) echo "bad file name"; exit 1;; esac
+            mkdir -p /tmp/h && kaggle datasets download -d "jonsnowjonsnow/$DS" -f "$PEEK_FILE" -p /tmp/h --unzip -q 2>&1 | tail -2
+            echo "PEEK | $PEEK_FILE:"
+            python - <<'PY'
+          import os, re
+          t = open("/tmp/h/" + os.environ["PEEK_FILE"], encoding="utf-8", errors="replace").read(4000) if os.path.exists("/tmp/h/" + os.environ["PEEK_FILE"]) else "(file not found)"
+          print(re.sub(r"(?i)(gh[pousr]_\w{20,}|[A-Za-z0-9_-]{40,})", "[masked]", t))
+          PY
+            exit 0
+          fi
           mkdir -p /tmp/h && kaggle datasets download -d "jonsnowjonsnow/$DS" -f v2_history.json -p /tmp/h --unzip -q 2>&1 | tail -2
           python - <<'PY'
           import json, pathlib
