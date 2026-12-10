@@ -50,3 +50,4 @@ Nothing here is a weight file. Large public weights (Qwen, SD/AnimateDiff, MiniL
 
 ## work/, audit/
 - Old supervisor notes (Oct 28 - Nov 11) and the Oct 27 read-only audit report. Historical; Nova-era.
+- `work/scripts/lean_run.py` was dropped from this archive: the safety scan rejects its `os.system` call.
