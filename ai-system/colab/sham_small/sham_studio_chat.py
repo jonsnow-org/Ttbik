@@ -177,8 +177,18 @@ def identity_system_message() -> dict | None:
 
 def _with_identity(messages: list[dict]) -> list[dict]:
     ident = identity_system_message()
-    if not ident or any(m.get("role") == "system" for m in messages):
+    if not ident:
         return messages
+    if any(m.get("role") == "system" for m in messages):
+        # live 2026-12-10 (4B body, stream path): the site's own system message replaced the identity and the body answered «أنا Qwen». The identity now leads the caller's system text.
+        out, done = [], False
+        for m in messages:
+            if not done and m.get("role") == "system":
+                done = True
+                c = str(m.get("content") or "")
+                m = {**m, "content": c if ident["content"] in c else ident["content"] + "\n\n" + c}
+            out.append(m)
+        return out
     return [ident, *messages]
 
 

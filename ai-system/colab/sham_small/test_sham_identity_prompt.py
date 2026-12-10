@@ -21,14 +21,16 @@ class Identity(unittest.TestCase):
         msgs = [{"role": "user", "content": "hi"}]
         self.assertEqual(C._with_identity(msgs), msgs)
 
-    def test_prompt_is_prepended_once_and_a_caller_system_message_wins(self):
+    def test_prompt_is_prepended_once_and_leads_a_caller_system_message(self):
         os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
         msgs = [{"role": "user", "content": "من أنت؟"}]
         out = C._with_identity(msgs)
         self.assertEqual(out[0], {"role": "system", "content": "أنت شام برو"})
         self.assertEqual(out[1:], msgs)
         own = [{"role": "system", "content": "x"}, *msgs]
-        self.assertEqual(C._with_identity(own), own)
+        self.assertEqual(C._with_identity(own), [{"role": "system", "content": "أنت شام برو\n\nx"}, *msgs])     # the caller's system text stays, after the identity
+        twice = C._with_identity(C._with_identity(own))
+        self.assertEqual(twice[0]["content"].count("أنت شام برو"), 1)
 
     def test_system_is_first_in_the_prompt_and_survives_trimming(self):
         tok = Tok()
