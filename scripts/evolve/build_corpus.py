@@ -11,6 +11,19 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, os.path.join(ROOT, "ai-system", "tldm", "data"))
 MIX = {"nova": {"code": 5, "terminal": 5, "arabic": 3, "english": 3}, "sham_pro": {"arabic": 4, "terminal": 2, "english": 2, "code": 2, "math": 3, "tools": 3}}   # per 16-window slice (weights)
+# Owner 2026-12-10: the evolution must spend more of its rounds where the model is WEAK. Per-domain scores of the served donor (Qwen3-4B-Instruct-2507) on the fixed 80-item eval
+# (docs/DONOR_EVAL.md: tools 15/20, Arabic MSA Q&A + summaries 15/20, reasoning 9/10, English 9/10, code 10/10). A domain's weight grows with its error:
+# weight = base x (1 + WEAK_GAIN x (1 - score)), so the measuring windows (scan / confirm / final / gap_pool) where a donor piece has to win lean towards tools and Arabic.
+# The guard sets keep their fixed size per domain: nothing may get worse anywhere.
+WEAK_SCORES = {"sham_pro": {"tools": 15 / 20, "arabic": 15 / 20, "math": 9 / 10, "english": 9 / 10, "code": 10 / 10}}
+WEAK_GAIN = 4.0
+
+
+def weighted_mix(model: str) -> dict:
+    sc = WEAK_SCORES.get(model, {})
+    return {d: round(w * (1 + WEAK_GAIN * (1 - sc[d])), 2) if d in sc else w for d, w in MIX[model].items()}
+
+
 SIZES = {"scan": 16, "confirm": 16, "final": 16, "audit": 16, "gap_pool": 24}
 GUARD = 12
 h = lambda s: int(hashlib.md5(s.encode()).hexdigest(), 16)
@@ -95,7 +108,8 @@ def take(pool: dict, used: set, counts: dict, n: int) -> list:
 def main(model: str, out_dir: str) -> dict:
     pool, used, rep = domains(), set(), {}
     os.makedirs(out_dir, exist_ok=True)
-    mix = MIX[model]
+    mix = weighted_mix(model)
+    rep["mix"] = mix
 
     def w(name, texts):
         with open(os.path.join(out_dir, name + ".jsonl"), "w", encoding="utf-8") as f:
