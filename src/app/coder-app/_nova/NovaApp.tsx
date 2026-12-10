@@ -174,7 +174,7 @@ function useModels() {
 const modelName = (d: Models | null, lang: Lang) => {
   const l = d ? d.owner || d.models : [];
   const m = l.find((x) => x.selected) || l[0];
-  return m ? m.name[lang] : "Nova AI";
+  return m ? m.name[lang] : lang === "ar" ? "شام برو" : "Sham Pro";
 };
 type Anchor = { top?: number; bottom?: number } | null;
 /** Under the anchor; if the anchor sits low on the screen, above it instead. */
@@ -1218,7 +1218,7 @@ export default function NovaApp() {
         {offer && offer.model === bound ? <GraphicalDesktop key={offer.model + offer.id} model={offer.model} ar={lang === "ar"} /> : null}
       </Sheet>
       {!page && ctx && (
-        <nav className="n-nav" aria-label="Nova">
+        <nav className="n-nav" aria-label="Sham Pro">
           {navTabs(ctx.me.features).map((id) => (
             <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={tab === id ? 2.4 : 1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_ICON[id]} /></svg>
