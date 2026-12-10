@@ -1,13 +1,17 @@
 name: "Sham Pro path probe (every endpoint once: seconds and failure note; read-only)"
 # Reads a slow or failing Sham Pro chat from numbers: generate_chat, the stream, agent_step and T-LDM, each one call with its time and the failure the client noted. Manual only; nothing is written.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "path = every endpoint once | ports = the Nova techniques ported into Sham Pro, against the live body (src/lib/__tests__/live/shamPortsProbe.live.ts)"
+        default: "path"
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -18,7 +22,9 @@ jobs:
       - name: Probe
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SUITE: ${{ inputs.suite || 'path' }}
         run: |
           cd athar
           set -o pipefail
-          npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/shamPathProbe.live.ts' 2>&1 | grep -E "PROBE|PASS|FAIL|Tests:" | cut -c1-500
+          case "$SUITE" in ports) FILE=shamPortsProbe ;; *) FILE=shamPathProbe ;; esac
+          npx jest --config ../jest.media.config.js --rootDir .. --testMatch "<rootDir>/src/lib/__tests__/live/$FILE.live.ts" 2>&1 | grep -E "PROBE|PASS|FAIL|Tests:" | cut -c1-500

@@ -9,6 +9,7 @@
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { shamVariant } from "@/lib/shamStudio";
 import { rescueShamXmlToolCalls } from "@/lib/shamXmlToolCalls";
+import { shamCheckpoint, shamTaskGoal } from "@/lib/shamSegments";
 
 export function shamToolsEnabled(): boolean {
   const t = (process.env.SHAM_TOOLS || "").trim().toLowerCase();
@@ -128,23 +129,45 @@ export function parseShamToolCalls(text: string, tools: CoderTool[]): { text: st
   return { text: rest.trim(), calls: calls.slice(0, 4) };
 }
 
-/** The conversation as Sham reads it, with the tool block first and earlier calls / results as plain lines. Bounded by `maxChars` (the END is kept). */
-export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number; toolChars?: number }): string {
-  const lines: string[] = [];
-  for (const m of messages.filter((x) => x.role !== "system").slice(-(opts.turns * 2 + 4))) {
+/** The conversation as Sham reads it, with the tool block first and earlier calls / results as plain lines. Bounded by `maxChars` (the END is kept).
+ *  When earlier turns do not fit, the window starts with the engine's checkpoint (shamSegments.ts: the request pinned, the calls already made, what they found). */
+export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number; toolChars?: number; goal?: string }): string {
+  const all = messages.filter((x) => x.role !== "system");
+  const shown = all.slice(-(opts.turns * 2 + 4));
+  const lineOf = (m: CoderMessage): string => {
     const c = String((m as { content?: string }).content || "").trim();
-    if (m.role === "user" && c.startsWith("[harness]")) continue;
-    if (m.role === "user") lines.push(`المستخدم: ${c.slice(0, opts.turnChars)}`);
-    else if (m.role === "tool") lines.push(`نتيجة الأداة ${(m as { name?: string }).name || ""}:\n${c.slice(0, Math.max(opts.toolChars || 0, opts.turnChars, 1200))}`);
-    else if (m.role === "assistant") {
+    if (m.role === "user" && c.startsWith("[harness]")) return "";
+    if (m.role === "user") return `المستخدم: ${c.slice(0, opts.turnChars)}`;
+    if (m.role === "tool") return `نتيجة الأداة ${(m as { name?: string }).name || ""}:\n${c.slice(0, Math.max(opts.toolChars || 0, opts.turnChars, 1200))}`;
+    if (m.role === "assistant") {
       const calls = ((m as { tool_calls?: CoderToolCall[] }).tool_calls || []).map((k) => `<tool_call>{"name": "${k.function.name}", "arguments": ${k.function.arguments || "{}"}}</tool_call>`);
-      if (c || calls.length) lines.push(`شام: ${[c.slice(0, opts.turnChars), ...calls].filter(Boolean).join(" ")}`);
+      if (c || calls.length) return `شام: ${[c.slice(0, opts.turnChars), ...calls].filter(Boolean).join(" ")}`;
     }
-  }
+    return "";
+  };
+  const lines = shown.map(lineOf);
   const head = tools.length ? shamToolBlock(tools) + "\n\n" : "";
-  const body = lines.join("\n");
+  const body = lines.filter(Boolean).join("\n");
   const room = Math.max(400, opts.maxChars - head.length - 6);
-  return `${head}${body.length > room ? body.slice(-room) : body}\nشام:`;
+  if (body.length <= room && shown.length === all.length) return `${head}${body}\nشام:`;
+  const goal = (opts.goal || shamTaskGoal(all)).trim();
+  // the request is still in the window: nothing is lost, the old cut stays
+  const tailOnly = body.length > room ? body.slice(-room) : body;
+  if (!goal || room < 2400 || tailOnly.includes(goal.slice(0, Math.min(200, goal.length)))) return `${head}${tailOnly}\nشام:`;
+  // keep whole newest turns in ~3/4 of the room, the checkpoint of everything before them in the rest
+  const keepRoom = Math.floor(room * 0.75);
+  let used = 0, from = shown.length;
+  while (from > 0) {
+    const l = lines[from - 1];
+    const add = l ? l.length + 1 : 0;
+    if (used + add > keepRoom && from < shown.length) break;
+    used += add; from--;
+  }
+  const keptBody = lines.slice(from).filter(Boolean).join("\n");
+  const tail = keptBody.length > keepRoom ? keptBody.slice(-keepRoom) : keptBody;
+  const dropped = [...all.slice(0, all.length - shown.length), ...shown.slice(0, from)];
+  const cp = shamCheckpoint(goal, dropped, room - tail.length - 2);
+  return `${head}${cp}\n\n${tail}\nشام:`;
 }
 
 
