@@ -148,7 +148,7 @@ class LlamaCppModel:
     def __init__(self, path: str | Path, n_ctx: int = 2048, threads: int | None = None, reuse_prefix: bool = False):
         from llama_cpp import Llama
         self.llm = Llama(model_path=str(path), n_ctx=n_ctx, n_threads=threads or os.cpu_count() or 4, n_batch=2048, n_ubatch=1024, flash_attn=True,
-                         logits_all=False, verbose=False)
+                         logits_all=False, verbose=False, use_mlock=os.environ.get("SHAM_GGUF_MLOCK", "0") == "1")   # mlock: the weights never page out under other containers' load
         self.n_ctx = n_ctx
         self.cfg = type("Cfg", (), {"max_seq_len": n_ctx})()
         # reuse_prefix (the prebuilt Sham Pro body, attach_prebuilt): a new turn that starts with the tokens already in llama.cpp's cache (system message + tool list + earlier
@@ -158,6 +158,18 @@ class LlamaCppModel:
 
     def eval(self):
         return self
+
+    def set_threads(self, n: int) -> None:
+        import llama_cpp
+        llama_cpp.llama_set_n_threads(self.llm._ctx.ctx, int(n), int(n))
+        self.threads = int(n)
+
+    def forget(self) -> None:
+        """Drop the cached tokens of the body and of its draft (the next call reads its whole prompt)."""
+        self.llm.reset()
+        self._pend = None
+        if self.draft is not None:
+            self.draft.llm.reset()
 
     def parameters(self):
         """generate.py moves the prompt to the model's device through its parameters: this copy lives on the CPU. (No token_embedding attribute on purpose: sham_stream
@@ -252,8 +264,13 @@ class LlamaCppModel:
             else:
                 self.llm.reset()
             self.reused = keep
+            t0 = time.time()
         self.llm.eval(toks)
         n = self.llm.n_tokens
+        if past_key_values is None:
+            # what each new turn really cost to read: whole prompt, the part reused from the cache, seconds (status "prefill", owner 2026-12-11)
+            PREFILL.append({"tokens": n, "reused": self.reused, "read": len(toks), "s": round(time.time() - t0, 2)})
+            del PREFILL[:-12]
         # the last row of the context's output buffer (with logits_all=False this is the only row llama.cpp computes)
         row = np.ctypeslib.as_array(self.llm._ctx.get_logits(), shape=(self.llm.n_vocab(),))
         return torch.from_numpy(row.astype(np.float32, copy=True)).view(1, 1, -1), None, n
@@ -347,6 +364,7 @@ def draft_file() -> Path | None:
 
 
 _FAST: dict = {}
+PREFILL: list = []      # the last prompts read by a reuse_prefix copy (the served body), newest last
 KIND: dict = {}           # id(model) -> the format the cached copy really uses (status shows it: "llama.cpp (q4_k_m)")
 _TMP_PREFIX = "sham_gguf_"
 

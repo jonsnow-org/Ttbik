@@ -25,12 +25,20 @@ class Identity(unittest.TestCase):
         os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
         msgs = [{"role": "user", "content": "من أنت؟"}]
         out = C._with_identity(msgs)
-        self.assertEqual(out[0], {"role": "system", "content": "أنت شام برو"})
+        self.assertTrue(out[0]["content"].startswith("أنت شام برو\nالتاريخ والوقت الآن (Europe/Istanbul): "))     # the clock comes last: the identity prefix never changes
+        self.assertEqual(out[0]["role"], "system")
         self.assertEqual(out[1:], msgs)
         own = [{"role": "system", "content": "x"}, *msgs]
-        self.assertEqual(C._with_identity(own), [{"role": "system", "content": "أنت شام برو\n\nx"}, *msgs])     # the caller's system text stays, after the identity
+        got = C._with_identity(own)
+        self.assertTrue(got[0]["content"].startswith("أنت شام برو\n\nx\nالتاريخ والوقت الآن"))
+        self.assertEqual(got[1:], msgs)     # the caller's system text stays, after the identity
         twice = C._with_identity(C._with_identity(own))
         self.assertEqual(twice[0]["content"].count("أنت شام برو"), 1)
+        self.assertEqual(twice[0]["content"].count("التاريخ والوقت الآن"), 1)
+
+    def test_clock_line(self):
+        import datetime
+        self.assertEqual(C.clock_line(datetime.datetime(2026, 12, 10, 23, 45)), "التاريخ والوقت الآن (Europe/Istanbul): الخميس 2026-12-10 23:45")
 
     def test_system_is_first_in_the_prompt_and_survives_trimming(self):
         tok = Tok()
@@ -52,7 +60,7 @@ class Identity(unittest.TestCase):
         tok = Tok()
         os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
         ids = C._qwen3_prompt_ids(tok, "من أنت؟", think=False)
-        head = tok.encode("<|im_start|>system\n") + tok.encode("أنت شام برو") + tok.encode("<|im_end|>\n")
+        head = tok.encode("<|im_start|>system\n") + tok.encode("أنت شام برو\n")
         self.assertEqual(ids[: len(head)], head)
         os.environ.pop("SHAM_PRO_IDENTITY_PROMPT")
         self.assertNotEqual(C._qwen3_prompt_ids(tok, "من أنت؟", think=False)[: len(head)], head)

@@ -794,7 +794,7 @@ def main() -> int:
             phase = "ready"        # the hub reports its own status shape, no phase field
         if phase == "ready":
             ready_since = ready_since or time.time()
-            publish(url, "ready", force=not published, tail=json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step", "fast_decode", "int8_body", "video", "tldm_mesh")}, "log": _log_hits()}, ensure_ascii=False))
+            publish(url, "ready", force=not published, tail=json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step", "fast_decode", "fast_decode_tuning", "prefill", "int8_body", "video", "tldm_mesh")}, "log": _log_hits()}, ensure_ascii=False))
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")

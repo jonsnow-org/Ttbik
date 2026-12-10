@@ -175,10 +175,26 @@ def identity_system_message() -> dict | None:
     return {"role": "system", "content": text} if text else None
 
 
+_AR_DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
+
+
+def clock_line(now=None) -> str:
+    """The real date and time (SHAM_CLOCK_TZ, default Europe/Istanbul), so the body never invents one (live 2026-12-10: «10:45 صباحًا، 5 أبريل 2025»).
+    It goes at the END of the system message: the identity before it stays the same token prefix every turn, so llama.cpp's prefix reuse still hits."""
+    tz_name = os.environ.get("SHAM_CLOCK_TZ", "Europe/Istanbul")
+    try:
+        from zoneinfo import ZoneInfo
+        now = now or datetime.datetime.now(ZoneInfo(tz_name))
+    except Exception:  # noqa: BLE001
+        now = now or datetime.datetime.now()
+    return f"التاريخ والوقت الآن ({tz_name}): {_AR_DAYS[now.weekday()]} {now:%Y-%m-%d %H:%M}"
+
+
 def _with_identity(messages: list[dict]) -> list[dict]:
     ident = identity_system_message()
     if not ident:
         return messages
+    clock = clock_line()
     if any(m.get("role") == "system" for m in messages):
         # live 2026-12-10 (4B body, stream path): the site's own system message replaced the identity and the body answered «أنا Qwen». The identity now leads the caller's system text.
         out, done = [], False
@@ -186,10 +202,14 @@ def _with_identity(messages: list[dict]) -> list[dict]:
             if not done and m.get("role") == "system":
                 done = True
                 c = str(m.get("content") or "")
-                m = {**m, "content": c if ident["content"] in c else ident["content"] + "\n\n" + c}
+                if ident["content"] not in c:
+                    c = ident["content"] + "\n\n" + c
+                if "التاريخ والوقت الآن" not in c:
+                    c = c + "\n" + clock
+                m = {**m, "content": c}
             out.append(m)
         return out
-    return [ident, *messages]
+    return [{"role": "system", "content": ident["content"] + "\n" + clock}, *messages]
 
 
 def _qwen3_messages_prompt_ids(tokenizer, messages: list[dict], max_context_tokens: int) -> list[int]:
@@ -431,14 +451,14 @@ def qwen3_chat_stream(model, tokenizer, messages: list[dict], max_new_tokens: in
         held.append(token)
         # Hold back the last token (a byte-level token can be the start of a multi-byte character) and yield only the
         # NEW text since the previous piece, so the caller appends deltas and never repeats the answer.
-        text = tokenizer.decode(held[:-1])
+        text = tokenizer.decode(held[:-1]).rstrip("\ufffd")       # an emoji / letter split over tokens waits until it is whole
         if len(text) > len(prev):
             yield text[len(prev):]
             prev = text
     # 2026-11-25 live probe: the held-back last token was never sent, so every streamed answer lost its final token («17 × 3 = 5» for 51).
     # The answer is finished here: flush whatever the last token completes.
     if held:
-        text = tokenizer.decode(held)
+        text = tokenizer.decode(held).rstrip("\ufffd")          # an answer cut mid-character (token limit) never ends in «�»
         if len(text) > len(prev) and text.startswith(prev):
             yield text[len(prev):]
 
