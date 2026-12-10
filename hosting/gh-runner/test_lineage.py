@@ -42,5 +42,14 @@ class Adopt(unittest.TestCase):
             L.fetch_history = orig
 
 
+
+class LineageGguf(unittest.TestCase):
+    def test_only_the_same_step(self):
+        self.assertTrue(L.gguf_matches({"gguf": "sham_body.q4_k_m.gguf", "lineage_step": 7}, 7))
+        self.assertFalse(L.gguf_matches({"gguf": "sham_body.q4_k_m.gguf", "lineage_step": 6}, 7))
+        self.assertFalse(L.gguf_matches({"lineage_step": 7}, 7))
+        self.assertFalse(L.gguf_matches({}, -1))
+
+
 if __name__ == "__main__":
     unittest.main()

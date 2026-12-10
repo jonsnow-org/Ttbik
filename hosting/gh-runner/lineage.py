@@ -18,6 +18,7 @@ from pathlib import Path
 LINEAGE = "sham-v2-checkpoint"
 PRISTINE = "sham-pro-body-1p7b-q4"   # same Qwen3-1.7B body in Sham's class + its llama.cpp q4_k_m file (2026-12-10)
 DONOR = "Qwen/Qwen3-1.7B"
+LINEAGE_GGUF = "sham-v2-checkpoint-gguf"      # the lineage's llama.cpp file, built by build_body.py kaggle:sham-v2-checkpoint, stamped with the step it was built from
 MIN_TOOL_GAIN = 2
 BPB_SLACK = 1.02
 
@@ -55,6 +56,11 @@ def fetch_history(env: dict | None = None) -> list:
         return json.loads((tmp / "v2_history.json").read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001
         return []
+
+
+def gguf_matches(info: dict, step: int) -> bool:
+    """The lineage's llama.cpp file is used only when it was built from exactly the step being served (an older file would decode another set of weights)."""
+    return bool(info.get("gguf")) and int(info.get("lineage_step") or -1) == int(step)
 
 
 def choose(env: dict | None = None) -> tuple[str, str]:
