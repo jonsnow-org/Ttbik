@@ -13,7 +13,6 @@ import { desktopStreamMode, type DesktopStreamMode } from "@/lib/desktopStream";
 function computerPlace(model: string, ar: boolean): string {
   if (model === "sham_v2") return ar ? "حاسوب شام برو (الحاسوب المركزي القوي، جلسة خاصة به)" : "Sham Pro's computer (the strong hub, a private session)";
   if (model === "sham") return ar ? "استوديو شام" : "Sham's own Studio";
-  if (model === "nova2") return ar ? "حاسوب نوفا 2 الخاص" : "Nova 2's own computer";
   return ar ? "الحاسوب المركزي المشترك" : "the shared computer hub";
 }
 

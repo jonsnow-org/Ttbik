@@ -759,8 +759,8 @@ function ThreadPage({ c, id, onGone }: { c: Ctx; id: string; onGone: () => void 
                 </div>
               </div>
             )}
-          <Row icon="📌" title={d.thread.pinned ? n.ch_unpin : n.ch_pin} chevron={false} onClick={async () => { await api("chat_pin", { model: "coder", id, pinned: !d.thread.pinned }); haptic("success"); void load(); }} />
-          <Row icon="🗄️" title={d.thread.archived ? n.ch_unarchive : n.ch_archive} chevron={false} onClick={async () => { await api("chat_archive", { model: "coder", id, archived: !d.thread.archived }); haptic("success"); void load(); }} />
+          <Row icon="📌" title={d.thread.pinned ? n.ch_unpin : n.ch_pin} chevron={false} onClick={async () => { await api("chat_pin", { model: c.bind.model, id, pinned: !d.thread.pinned }); haptic("success"); void load(); }} />
+          <Row icon="🗄️" title={d.thread.archived ? n.ch_unarchive : n.ch_archive} chevron={false} onClick={async () => { await api("chat_archive", { model: c.bind.model, id, archived: !d.thread.archived }); haptic("success"); void load(); }} />
           <Row icon="🗑" title={t.hideChat} sub={t.hideChatQ} tone="var(--n-danger)" chevron={false}
             onClick={async () => { if (!(await guard(t.hideChat))) return; await api("thread_delete", { id }); haptic("success"); onGone(); }} />
         </Card>
