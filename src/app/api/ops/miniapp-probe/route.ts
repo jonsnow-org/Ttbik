@@ -1,0 +1,66 @@
+// Live check of every Mini App screen for Sham Pro (owner item 5, 2026-12-10). READ-ONLY (GET): each op the Mini App calls to draw a screen is
+// run once on THIS server, through the same appOp the app uses, as the platform owner with the model Sham Pro (sham_v2). The answer is the op,
+// ok/error, seconds, the top-level keys, and whether the answer still names Nova or ModelScope, so a broken screen is read from numbers.
+// No write op is called (no send, no create, no switch); nothing of the answers' contents is returned except short shapes. Auth: CRON_SECRET or the ops key.
+import { NextRequest, NextResponse } from "next/server";
+import { Bot } from "grammy";
+import { prisma } from "@/lib/prisma";
+import { hookSecret, safeEqual } from "@/lib/mediaFrontDoor";
+import { appOp, AppError } from "@/lib/coderApp";
+import { ownerIds } from "@/lib/coderAuth";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+function authed(req: NextRequest): boolean {
+  const s = hookSecret();
+  const cron = process.env.CRON_SECRET || "";
+  return (!!s && safeEqual(req.headers.get("x-ops-key") || "", s)) || (!!cron && safeEqual(req.headers.get("authorization") || "", `Bearer ${cron}`));
+}
+
+/** Every screen-drawing op of src/app/coder-app (read-only bodies only). */
+const PROBE_OPS: [string, Record<string, unknown>][] = [
+  ["me", {}], ["models", {}], ["chats", {}], ["tasks", { limit: 5 }], ["screen_offer", {}], ["schedules", {}], ["sham_memory", {}],
+  ["billing", {}], ["connectors", {}], ["repos", {}], ["secret_list", {}], ["mesh_flag", {}], ["mesh_devices", {}],
+  ["panel", {}], ["promo", {}], ["biz", {}], ["tg_features", {}], ["lessons", {}], ["model_health", {}], ["media_status", {}],
+  ["qalam_status", {}], ["owner_training", {}], ["status", {}], ["stalls", {}],
+  ["desktop", { args: { action: "status" } }], ["sham_coordinate", { action: "status" }],
+];
+
+const NOVA = /nova|نوفا|modelscope|ms-?studio/i;
+
+export async function GET(req: NextRequest) {
+  if (!authed(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const owner = Number(ownerIds()[0] || 0);
+  if (!owner) return NextResponse.json({ error: "no owner id configured" }, { status: 503 });
+  const id = process.env.CODER_BOT_ID || "";
+  let botRow: any = id ? await prisma.bot.findUnique({ where: { id } }).catch(() => null) : null;
+  if (!botRow) botRow = await prisma.bot.findFirst({ where: { template: "NOVA_BOT", isActive: true }, orderBy: { created_at: "asc" } as any }).catch(() => null);
+  if (!botRow) return NextResponse.json({ error: "bot not configured" }, { status: 503 });
+  const only = (req.nextUrl.searchParams.get("ops") || "").split(",").filter(Boolean);
+  const deps = { bot: new Bot(botRow.token), botRow };
+  const out: Record<string, unknown>[] = [];
+  for (const [op, body] of PROBE_OPS) {
+    if (only.length && !only.includes(op)) continue;
+    const t0 = Date.now();
+    try {
+      const r = await Promise.race([
+        appOp({ chatId: owner, tier: "owner" }, op, { ...body, model: "sham_v2" }, deps as never),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout 90s")), 90_000)),
+      ]) as Record<string, unknown>;
+      const s = JSON.stringify(r) || "";
+      const hit = s.match(NOVA);
+      out.push({
+        op, ok: !(r && (r as any).ok === false), s: Math.round((Date.now() - t0) / 100) / 10, keys: Object.keys(r || {}).slice(0, 14), bytes: s.length,
+        ...(hit ? { mentions: s.slice(Math.max(0, (hit.index || 0) - 60), (hit.index || 0) + 60) } : {}),
+        ...((r as any)?.ok === false ? { error: String((r as any).error || "").slice(0, 200) } : {}),
+        ...(op === "me" ? { model: (r as any)?.settings?.model, features: (r as any)?.features } : {}),
+        ...(op === "models" ? { visible: ((r as any)?.owner || (r as any)?.models || []).map((m: any) => `${m.id}${m.selected ? "*" : ""}${m.visible === false ? "(hidden)" : ""}${m.ready === false ? "(not ready)" : ""}`) } : {}),
+        ...(op === "desktop" ? { phase: (r as any)?.phase, can_start: (r as any)?.can_start } : {}),
+      });
+    } catch (e) {
+      out.push({ op, ok: false, s: Math.round((Date.now() - t0) / 100) / 10, status: e instanceof AppError ? e.status : 500, error: String((e as Error)?.message || e).slice(0, 200) });
+    }
+  }
+  return NextResponse.json({ at: new Date().toISOString(), commit: (process.env.SOURCE_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 9), results: out }, { headers: { "Cache-Control": "no-store" } });
+}
