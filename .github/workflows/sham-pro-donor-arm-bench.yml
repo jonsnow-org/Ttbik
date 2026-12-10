@@ -16,7 +16,7 @@ on:
         description: "PyTorch fp32 baseline model (empty = skip)"
         default: ""
       eval:
-        description: "v2 = the 80-item fixed eval (scripts/transplant/body_eval_v2.py: 40 Arabic, 20 Sham tool calls, 20 English/code) | v1 = the 16-item tasks"
+        description: "v2 = the 80-item fixed set: scripts/transplant/body_eval_v2.py, 40 Arabic, 20 Sham tool calls, 20 English/code | v1 = the 16-item tasks"
         default: "v2"
 permissions:
   contents: read
