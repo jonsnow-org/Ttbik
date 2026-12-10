@@ -117,13 +117,13 @@ jobs:
               fi
               IFS=';' read -ra SETS <<<"$SPEC"
               for sp in "${SETS[@]}"; do
-                ./bin/llama-server -m "$q.gguf" -md draft.gguf -t 2 -td 2 -c 4096 -cd 4096 -np 1 $sp --load-mode none --cache-ram 0 --port 8090 >server.log 2>&1 &
+                ./bin/llama-server -m "$q.gguf" -md draft.gguf -t 2 -td 2 -c 4096 -np 1 $sp --load-mode none --cache-ram 0 --port 8090 >server.log 2>&1 &
                 pid=$!
                 for i in $(seq 1 120); do curl -fs localhost:8090/health >/dev/null 2>&1 && break; sleep 2; done
-                curl -fs localhost:8090/health >/dev/null 2>&1 || tail -8 server.log | sed "s/^/BODY | $MODEL $q spec | server error | /"
+                curl -fs localhost:8090/health >/dev/null 2>&1 || tail -8 server.log | sed "s#^#BODY | spec server error | #"
                 tag="$q + draft ($sp)"
                 python scripts/transplant/body_eval_v2.py "$MODEL" "$MODEL $tag" "answers_${q}_spec.jsonl" 2>&1 | grep -E "SCORE|Error|Traceback" | cut -c1-500 || true
-                grep -E "draft acceptance|accept" server.log | tail -2 | sed "s/^/BODY | $MODEL $tag | /" | cut -c1-300 || true
+                grep -E "draft acceptance|accept" server.log | tail -2 | sed "s#^#BODY | spec | #" | cut -c1-300 || true
                 hwm=$(awk '/VmHWM/{print $2}' /proc/$pid/status 2>/dev/null); echo "BODY | $MODEL $tag | peak RAM $(( ${hwm:-0} / 1024 )) MiB"
                 kill $pid; wait $pid 2>/dev/null || true
               done
