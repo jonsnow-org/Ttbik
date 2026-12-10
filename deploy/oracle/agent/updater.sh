@@ -128,4 +128,21 @@ if [ -f "$OR/agent/CODER_SANDBOX_ON" ] && [ -f "$OR/agent/install-coder-sandbox.
     if bash "$OR/agent/install-coder-sandbox.sh" > "$STATE/coder_sbx_install.log" 2>&1; then touch "$STATE/coder_sbx_ok_$CV"; else touch "$STATE/coder_sbx_fail_$CV"; fi
   fi
 fi
+# Qalam's inference server (qalam/serve/server.py, owner order 2026-12-10: Qalam must be testable in the Mini App). Enabled by agent/QALAM_ON; built and started on its own
+# (profile "qalam"), once per version of its files, a failed version retried at most every 6 hours. A failure here changes nothing else: the site and the media engine
+# are separate services. The image is small and the model lazy (loaded at the first message, dropped after 15 quiet minutes): see Dockerfile.qalam.
+if [ -f "$OR/agent/QALAM_ON" ] && [ -f "$OR/Dockerfile.qalam" ]; then
+  QV=$(cat "$OR/Dockerfile.qalam" /opt/ttbik/qalam/serve/server.py "$OR/docker-compose.yml" 2>/dev/null | sha1sum | cut -c1-12)
+  if [ ! -f "$STATE/qalam_ok_$QV" ] && [ -z "$(find "$STATE" -maxdepth 1 -name "qalam_fail_$QV" -mmin -360 2>/dev/null)" ]; then
+    if (cd "$OR" && docker compose --profile qalam up -d --build qalam > "$STATE/qalam.log" 2>&1); then
+      touch "$STATE/qalam_ok_$QV"; echo "$(now) OK" > "$STATE/qalam_status"
+      cid=$(cd "$OR" && docker compose ps -q caddy 2>/dev/null | head -1)      # the Caddyfile gained /qalam-srv/: restart Caddy once if it is older than the file (certificates persist)
+      cse=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$cid" 2>/dev/null)" +%s 2>/dev/null || echo 0)
+      [ -n "$cid" ] && [ "$(stat -c %Y "$OR/Caddyfile" 2>/dev/null || echo 0)" -gt "$cse" ] && (cd "$OR" && docker compose restart caddy >> "$STATE/qalam.log" 2>&1) || true
+    else
+      touch "$STATE/qalam_fail_$QV"; echo "$(now) FAILED: $(tail -3 "$STATE/qalam.log" | tr '\n' ' ' | mask | cut -c1-200)" > "$STATE/qalam_status"
+      tg_notify "تعذّر تشغيل خادم قلم. باقي الخدمات لم تتأثر."
+    fi
+  fi
+fi
 report

@@ -23,7 +23,7 @@ const PROBE_OPS: [string, Record<string, unknown>][] = [
   ["me", {}], ["models", {}], ["chats", {}], ["tasks", { limit: 5 }], ["screen_offer", {}], ["schedules", {}], ["sham_memory", {}],
   ["billing", {}], ["connectors", {}], ["repos", {}], ["secret_list", {}], ["mesh_flag", {}], ["mesh_devices", {}],
   ["panel", {}], ["promo", {}], ["biz", {}], ["tg_features", {}], ["lessons", {}], ["model_health", {}], ["media_status", {}],
-  ["qalam_status", {}], ["owner_training", {}], ["status", {}], ["stalls", {}],
+  ["qalam_status", {}], ["qalam_host", {}], ["owner_training", {}], ["status", {}], ["stalls", {}],
   ["desktop", { args: { action: "status" } }], ["sham_coordinate", { action: "status" }],
 ];
 

@@ -28,6 +28,9 @@ export const DEFAULT_MODELS: CoderModel[] = [
   // The order here is the order in the picker: Nova, owner-only Nova 2, Sham 1 and Sham Pro. Every model has its own route and state.
   { id: "sham", name: { ar: "شام (القديم)", en: "Sham (old)" }, desc: { ar: "نموذجنا الأصلي المبني من الصفر، بمساره واستوديوهاته الخاصة.", en: "Our original model, built from scratch, on its own path and Studios." }, price_stars: null, visible: false, ownerOnly: true, serveEnv: "SHAM_V1_LIGHTNING_URLS", sort: 2 },
   { id: "sham_v2", name: { ar: "شام برو", en: "Sham Pro" }, desc: { ar: "شام برو، نسخة من شام 1 بأوزان المانح ونظام T-LDM (يُفعَّل بمفتاح المالك عندما يكون الرأس جاهزًا) وبأدواته ووسائطه وحاسوبه الداخلي.", en: "Sham Pro, the copy of Sham 1 with donor weights and the T-LDM system (owner switch, once the trained head exists), with its own tools, media and internal computer." }, price_stars: null, visible: true, ownerOnly: false, publicRolloutVersion: 1, sort: 3 },
+  // Qalam (owner 2026-12-10: "it is in the Mini App but I cannot connect to it or pick it to test it"): the from-scratch model, trained in rounds by its own take-apart / repair / merge path. It has its OWN small server
+  // (qalam/serve/server.py, deploy/oracle profile "qalam") that answers from the newest published checkpoint. Owner-only until the owner switches it on; it is a base model that continues text, not an agent.
+  { id: "qalam", name: { ar: "قلم", en: "Qalam" }, desc: { ar: "نموذج قلم المبني من الصفر، قيد التدريب: يكمل النص من آخر نقطة تدريب منشورة (ليس وكيلاً بعد). للاختبار.", en: "Qalam, the from-scratch model, still in training: continues your text from the newest published checkpoint (not an agent yet). For testing." }, price_stars: null, visible: false, ownerOnly: true, sort: 4 },
   // The three donor candidates (Qwen3.5-9B, Gemma 4 E4B, MiniCPM-o 4.5) were removed on 2026-11-08 (owner's order): none beat Nova in the real task test.
   // "free i" (owner 2026-11-08): the AI Agent path as a picker entry. Picking it sends the owner's messages to the GitHub AI Agent (a free OpenRouter model) instead of any model of this app; owner-only.
   { id: "freei", name: { ar: "free i", en: "free i" }, desc: { ar: "وكيل مجاني عبر GitHub (OpenRouter): يجيب ويقترح، وقد يفتح طلب دمج. للمالك فقط.", en: "Free GitHub agent (OpenRouter): answers and proposes, may open a pull request. Owner only." }, price_stars: null, visible: false, ownerOnly: true, sort: 50 },
@@ -141,6 +144,7 @@ export const novaModelOf = (id: string | undefined): string | undefined => (id =
 export function modelReady(m: CoderModel): boolean {
   if (m.isDefault && m.id === "coder") return true;
   if (m.id === "sham" || m.id === "sham_v2") return studioTokenSet(m.id);
+  if (m.id === "qalam") return Boolean((process.env.CRON_SECRET || "").trim());   // its key is derived from CRON_SECRET; whether the host is up is a live status the picker shows (qalam_host), not a reason to hide the model from its owner
   if (m.id === "freei") return Boolean(secretCached("AI_GITHUB_TOKEN"));   // env or the secret stored from the Athar bot (src/lib/hostedSecrets.ts)
   if (m.id === "nova2") return nova2TokenSet() && nova2Urls().length > 0;
   return Boolean(m.serveEnv && (process.env[m.serveEnv] || "").trim());

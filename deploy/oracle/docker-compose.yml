@@ -123,6 +123,26 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # Qalam (the from-scratch model, owner 2026-12-10: it must be selectable and testable in the Mini App). Small and lazy: ~30 MB until the first message, one CPU, 1 GB at most,
+  # the model is dropped again after 15 quiet minutes. Reached by the site as http://qalam:8800 (no published port) and through Caddy at /qalam-srv/ with the derived key.
+  #   enable:  agent/QALAM_ON exists (the update agent then builds and runs it, on its own: a failure here never touches the site or the media engine)
+  qalam:
+    profiles: ["qalam"]
+    build:
+      context: ../../qalam
+      dockerfile: ../deploy/oracle/Dockerfile.qalam
+    restart: unless-stopped
+    environment:
+      QALAM_SEED: ${CRON_SECRET:-}          # the key is derived from it (same HMAC as the site); never printed
+      QALAM_THREADS: "1"
+    volumes:
+      - qalam_state:/var/lib/qalam
+    mem_limit: 1g
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
   # Replaces Vercel Cron: reads ../../vercel.json and calls each route on the same schedule (UTC).
   # START IT ONLY AT CUTOVER, after Vercel's crons are off — otherwise every job runs twice
   # (duplicate channel posts, double TON deposit checks).
@@ -139,5 +159,6 @@ services:
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
 
 volumes:
+  qalam_state:
   caddy_data:
   caddy_config:

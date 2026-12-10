@@ -4,7 +4,7 @@
 import { defaultModelId } from "@/lib/defaultModel";
 import { computerHomeOf, computerModelOf, computerSessionOf, type ComputerHome } from "@/lib/computerModels";
 
-export type ModelFamily = "nova" | "sham";
+export type ModelFamily = "nova" | "sham" | "qalam";
 export type MiniAppBinding = {
   /** The model every request of this screen names (canonical id). */
   model: string;
@@ -29,7 +29,7 @@ export const canonicalModel = (id: string | undefined | null): string => (id ===
 
 export function bindingFor(selected: string | undefined | null): MiniAppBinding {
   const model = canonicalModel(selected);
-  const family: ModelFamily = model === "sham" || model === "sham_v2" ? "sham" : "nova";
+  const family: ModelFamily = model === "sham" || model === "sham_v2" ? "sham" : model === "qalam" ? "qalam" : "nova";
   return {
     model,
     family,
@@ -37,7 +37,7 @@ export function bindingFor(selected: string | undefined | null): MiniAppBinding 
     threadPage: model === "coder",
     computer: { model: computerModelOf(model), home: computerHomeOf(model) },
     memory: family === "sham" ? "sham_memory" : "memories",
-    schedules: (family === "nova" && model !== "nova2") || model === "sham_v2",         // Sham Pro runs its own scheduled tasks (startScheduledRun routes to its starter)
+    schedules: (family === "nova" && model !== "nova2") || model === "sham_v2",         // Sham Pro runs its own scheduled tasks (startScheduledRun routes to its starter); Qalam has none (it has its own test screen)
     tldm: model === "sham_v2",
   };
 }
