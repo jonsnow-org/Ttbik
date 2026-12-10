@@ -233,7 +233,7 @@ def drop_new_body(assets: Path) -> None:
 
 
 def stage_sham_pro(assets: Path, env: dict) -> None:
-    """Body + tokenizers from Kaggle (works from runners); T-LDM head from the private cn ModelScope repo (repo API still answers, optional)."""
+    """Body + tokenizers from Kaggle (works from runners); T-LDM head / motion rows from the ciphertext release sham-pro-enc. Nothing from ModelScope (both accounts banned)."""
     need = ("final_merged.pt", "sham_small_tokenizer.json")
     if os.environ.get("ASSET_KEY"):            # Hugging Face Space: weights are AES-GCM ciphertext in a public repo; the key is a private Space secret (hosting/hf-space/assetcrypt.py)
         sys.path.insert(0, str(ROOT / "hosting/hf-space"))
@@ -305,31 +305,16 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
         sys.path.insert(0, str(ROOT / "hosting/hf-space"))
         from assetcrypt import derive_key
         release_overrides(assets, bytes.fromhex(os.environ["RELEASE_KEY_SHAMPRO"]) if os.environ.get("RELEASE_KEY_SHAMPRO") else derive_key(os.environ["CRON_SECRET"], "shampro"))
-    # head (optional): private cn repo; the repo API is not the blacklisted inference gateway
-    try:
-        publish("", "booting", force=True, tail="fetching T-LDM head from ModelScope cn")
-        sh("pip install -q modelscope", env=env)
-        sh(f"""timeout 600 python - <<'PY'
-import os
-from modelscope.hub.snapshot_download import snapshot_download
-d = snapshot_download("novaai2026/sham2-tldm-head", cache_dir="{WORK}/head", token=os.environ.get("MODELSCOPE_TOKEN"))
-import shutil, pathlib
-for f in pathlib.Path(d).iterdir():
-    if f.name in ("sham2_heads.pt","sham2_results.json","sham2_heads_body_sha256.txt","sham2_minilm_head.pt"):
-        shutil.copy(f, "{assets}/" + f.name)
-PY""", check=False, env=env)
-        publish("", "booting", force=True, tail="fetching motion tokenizer/rows from ModelScope cn")
-        sh(f"""timeout 900 python - <<'PY'
-import os, shutil, pathlib
-from modelscope.hub.snapshot_download import snapshot_download
-d = snapshot_download("novaai2026/sham-v2", cache_dir="{WORK}/mot", token=os.environ.get("MODELSCOPE_TOKEN"),
-                      allow_patterns=["motion_tokenizer.pt","motion_rows.pt","motion_*progress.json","media_stage_report.json"])
-for f in pathlib.Path(d).rglob("*"):
-    if f.is_file() and f.name in ("motion_tokenizer.pt","motion_rows.pt"):
-        shutil.copy(f, "{assets}/" + f.name)
-PY""", check=False, env=env)
-    except Exception:  # noqa: BLE001
-        pass
+    # Both ModelScope accounts are permanently banned (owner 2026-12-10): nothing is fetched from ModelScope. The head / motion rows come from the ciphertext release above
+    # (sham-pro-enc); the motion tokenizer from its Kaggle dataset when the body dataset did not carry it.
+    if not (assets / "motion_tokenizer.pt").exists():
+        tmp = WORK / "kg" / "motion"
+        tmp.mkdir(parents=True, exist_ok=True)
+        r = sh(f"timeout 900 kaggle datasets download -d jonsnowjonsnow/sham-motion-tokenizer-checkpoint -f motion_tokenizer.pt -p {tmp} --unzip -q", check=False, env=env)
+        got = next(iter(sorted(tmp.rglob("motion_tokenizer.pt"))), None)
+        if r.returncode == 0 and got:
+            shutil.move(str(got), str(assets / "motion_tokenizer.pt"))
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def launch_sham(model: str, token: str) -> subprocess.Popen:
