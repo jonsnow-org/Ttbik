@@ -23,6 +23,9 @@ setup() {
   [ -x "$B/venv/bin/python" ] || "$B/bin/uv" venv --seed --python 3.12 "$B/venv" >/dev/null 2>&1
 }
 
+# body_off names the body it switched off (an empty file is from before: the 1.7B body). A new default body starts with the guard clear.
+body_is_off() { [ -f "$B/body_off" ] || return 1; local b; b=$(cat "$B/body_off" 2>/dev/null); [ "${b:-sham-pro-body-1p7b}" = "$PRO_BODY_DEFAULT" ]; }
+
 alive() { local p; p=$(cat "$B/pid/$1" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 
 start_model() {
@@ -32,7 +35,7 @@ start_model() {
   ( set -a; . "$B/.env"; set +a
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
     # The 4B bf16 body on this CPU (no bf16 matmul, BLAS fallback) answered nothing inside 25 minutes: live 2026-12-09. INT8 per block (fp32 -> INT8, 4 GB), the old 1.7B fp32 body stays as it was.
-    if [ -f "$B/body_off" ]; then export HOST_PRO_BODY="" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0; fi
+    if body_is_off; then export HOST_PRO_BODY="" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0; fi
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
     setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
@@ -57,6 +60,7 @@ selfupdate() {
   git -C "$B/ttbik" reset -q --hard "$new" 2>/dev/null || return 0
   [ -z "$touched" ] && return 0
   echo "$(date -u +%FT%TZ) self-update ${old:0:8} -> ${new:0:8} ($touched): restarting $MODELS" >>"$B/log/ensure.log"
+  : >"$B/log/starts.log"      # a restart for new code is not a crash: it must not count towards the "5 starts in 30 minutes" body guard (live 2026-12-10: merges alone tripped it)
   for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done
   sleep 5
   exec env HOST_MODELS="$MODELS" bash "$B/ttbik/hosting/oracle/run.sh" ensure      # the new run.sh starts the models
@@ -78,12 +82,12 @@ ensure() {
   for m in $MODELS; do
     if alive "$m"; then
       p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
-      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; date +%s >>"$B/log/overcap.log"; recent=$(awk -v n="$(date +%s)" 'n-$1<10800' "$B/log/overcap.log" 2>/dev/null | wc -l); if [ "${recent:-0}" -ge 3 ] && [ ! -f "$B/body_off" ]; then touch "$B/body_off"; echo "$(date -u +%FT%TZ) the new Sham Pro body hit the memory cap 3 times in 3 h: switched off, the old body is staged again" >>"$B/log/ensure.log"; fi; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
+      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; date +%s >>"$B/log/overcap.log"; recent=$(awk -v n="$(date +%s)" 'n-$1<10800' "$B/log/overcap.log" 2>/dev/null | wc -l); if [ "${recent:-0}" -ge 3 ] && ! body_is_off; then echo "$PRO_BODY_DEFAULT" >"$B/body_off"; echo "$(date -u +%FT%TZ) the new Sham Pro body hit the memory cap 3 times in 3 h: switched off, the old body is staged again" >>"$B/log/ensure.log"; fi; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
     fi
     alive "$m" || {
       echo "$(date -u +%FT%TZ) start $m" >>"$B/log/ensure.log"; date +%s >>"$B/log/starts.log"
       rs=$(awk -v n="$(date +%s)" 'n-$1<1800' "$B/log/starts.log" 2>/dev/null | wc -l)
-      if [ "${rs:-0}" -ge 5 ] && [ ! -f "$B/body_off" ]; then touch "$B/body_off"; echo "$(date -u +%FT%TZ) 5 starts of $m in 30 minutes: the new body is switched off, the old body is staged again" >>"$B/log/ensure.log"; fi
+      if [ "${rs:-0}" -ge 5 ] && ! body_is_off; then echo "$PRO_BODY_DEFAULT" >"$B/body_off"; echo "$(date -u +%FT%TZ) 5 starts of $m in 30 minutes: the new body is switched off, the old body is staged again" >>"$B/log/ensure.log"; fi
       start_model "$m"
     }
   done
