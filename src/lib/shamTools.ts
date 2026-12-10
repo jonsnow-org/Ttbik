@@ -1,12 +1,14 @@
 // Sham's OWN tool bridge: Sham is shown the tools it can use (GitHub, its own embedded computer / terminal, web, memory, schedules, sub-agents, connectors...) and runs them through its own modules (shamExec.ts, shamAgent.ts). Nothing here goes through Nova's engine.
 // Sham has no OpenAI-style tool calling and its vocabulary is fixed (a live model), so the bridge is plain text in both directions:
 //   - Sham's own loop shows Sham the tools that are LOADED in the conversation (a short list, never all of them at once) and the call format;
-//   - Sham writes a call as text:  <tool_call>{"name": "...", "arguments": {...}}</tool_call>  (also accepted: a ```json fence, or a bare JSON object whose "name" is a loaded tool);
+//   - Sham writes a call as text:  <tool_call>{"name": "...", "arguments": {...}}</tool_call>  (also accepted: a ```json fence, a bare JSON object whose "name" is a loaded tool,
+//     or the Qwen XML form <function=name><parameter=k>v</parameter></function> that other donors write: shamXmlToolCalls.ts);
 //   - Sham's own loop runs it (its own permissions, sandbox and stall guard, no Nova code) and shows Sham the result next turn.
 // Nothing is decided here by rule: if Sham writes no call, its words are the answer. Off until SHAM_TOOLS=on or SHAM_LIMITS=open (an untrained Sham should not be
 // shown a format it cannot follow); SHAM_TOOLS=off always wins. The training side is ai-system/colab/sham_small/sham_tools_data.py (same text format).
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { shamVariant } from "@/lib/shamStudio";
+import { rescueShamXmlToolCalls } from "@/lib/shamXmlToolCalls";
 
 export function shamToolsEnabled(): boolean {
   const t = (process.env.SHAM_TOOLS || "").trim().toLowerCase();
@@ -106,6 +108,19 @@ export function parseShamToolCalls(text: string, tools: CoderTool[]): { text: st
       return true;
     } catch { return false; }
   };
+  // the XML form some donors write (<function=name><parameter=k>v</parameter></function>), also cut mid-closer: rescued for loaded tools only (Nova's rescue, Sham's copy)
+  if (/<function=/.test(rest)) {
+    const x = rescueShamXmlToolCalls(rest);
+    const mine = x.calls.filter((c) => known.has(c.function.name));
+    if (mine.length) {
+      for (const c of mine) {
+        let a: unknown = {};
+        try { a = normaliseShamArgs(JSON.parse(c.function.arguments || "{}")); } catch { /* the validator reports it */ }
+        calls.push({ id: `sham_${Date.now().toString(36)}_${calls.length}`, type: "function", function: { name: c.function.name, arguments: JSON.stringify(a) } });
+      }
+      rest = x.text;
+    }
+  }
   rest = rest.replace(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/g, (m, raw) => (take(raw) ? "" : m));
   if (!calls.length) rest = rest.replace(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/g, (m, raw) => (take(raw) ? "" : m));
   // the body often echoes its own speaker label in front of a bare call ("شام: {"name": ...}"): the label is not part of the call
@@ -173,7 +188,7 @@ export function validateShamCall(call: CoderToolCall, tools: CoderTool[]): strin
 /** A `<tool_call>` that is still in the words after parsing is a call Sham tried to write and did not get right (bad JSON, unknown tool). */
 export function brokenCallAttempt(leftover: string): boolean {
   // also a call that was CUT OFF by the Studio's answer limit (`{"name": "sandbox_write_file", "arguments": {"path": ...` with no end): it is shown to the user as raw JSON otherwise
-  return /<tool_call>/.test(leftover) || /^\s*(?:(?:شام|sham)\s*[:：]\s*)?(?:```(?:json)?\s*)?\{\s*"(?:name|tool)"\s*:\s*"[A-Za-z_][\w-]*"/i.test(leftover);
+  return /<tool_call>|<function=[\w.-]+>/.test(leftover) || /^\s*(?:(?:شام|sham)\s*[:：]\s*)?(?:```(?:json)?\s*)?\{\s*"(?:name|tool)"\s*:\s*"[A-Za-z_][\w-]*"/i.test(leftover);
 }
 
 /** What the engine tells Sham when its call cannot run. Not an answer to the user: only the reason, so the model rewrites the call (or asks the user for what is missing). */
