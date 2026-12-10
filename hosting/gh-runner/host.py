@@ -76,7 +76,17 @@ def release_overrides(assets: Path, key: bytes) -> None:
 BODY_STAMP = ""      # what is staged now: the dataset, plus @step for the trained lineage
 
 
-def lineage_watch(interval_s: int = 3 * 3600) -> None:
+def head_published(dataset: str) -> bool:
+    """True when the T-LDM head trained for this body exists as a ciphertext release asset (workflow sham-pro-head-train.yml)."""
+    try:
+        req = urllib.request.Request(f"https://github.com/{REPO}/releases/download/sham-pro-enc/sham2_heads__{dataset}.pt.enc", method="HEAD")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def lineage_watch(assets: Path, interval_s: int = 3 * 3600) -> None:
     """Every 3 hours look at the trained lineage's measurements again; when the body that should serve changed (a better version, or it fell behind), stop: ensure restarts the host and it stages the right one."""
     def loop():
         while True:
@@ -85,6 +95,10 @@ def lineage_watch(interval_s: int = 3 * 3600) -> None:
                 _, stamp, why = lineage.choose({**os.environ})
                 if BODY_STAMP and stamp != BODY_STAMP:
                     log(f"the body to serve changed ({BODY_STAMP} -> {stamp}: {why}): restarting to stage it")
+                    os._exit(0)
+                served = BODY_STAMP.split("@")[0]
+                if served and not (assets / "sham2_heads.pt").exists() and head_published(served):
+                    log(f"the T-LDM head trained on {served} is published: restarting to stage it")
                     os._exit(0)
             except Exception:  # noqa: BLE001
                 pass
@@ -298,7 +312,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         env["SHAM_LOCAL_MODEL_DIR"] = str(assets)
         stage_sham_pro(assets, env)
         if BODY_STAMP:
-            lineage_watch()
+            lineage_watch(assets)
         # sham_tldm_serve._on_path() looks for tldm/ and terminal/ BESIDE itself (the Studio layout); in the repository they sit one level up. Without them the head cannot load
         # ("No module named 'serve_adapter'", live 2026-12-07 on Oracle): link them the way the Studio deploy copies them.
         app = ROOT / "ai-system/modelscope-sham"
