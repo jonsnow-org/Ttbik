@@ -21,6 +21,12 @@ on:
       dtype:
         description: "the frozen body's compute dtype on the runner (fp32: the runner CPU has no fast bf16 matmul)"
         default: "fp32"
+      rewordings:
+        description: "training rewordings per command (configs/sham2.yaml rewordings_per_command); run 48558796257 with 48: held-out 0.667, held-out-2 0.571"
+        default: "96"
+      steps:
+        description: "writer training steps (configs/sham2.yaml steps)"
+        default: "600"
 permissions:
   contents: write
 jobs:
@@ -53,12 +59,23 @@ jobs:
           EPISODES: ${{ inputs.real_episodes }}
           STAGES: ${{ inputs.stages }}
           DTYPE: ${{ inputs.dtype }}
+          REWORDINGS: ${{ inputs.rewordings }}
+          WSTEPS: ${{ inputs.steps }}
         run: |
           # Run 48442682105 (stages=full, bf16) hit the 6 h job limit before writing anything (identity LoRA replays + loop + 200 real episodes on a 4-core runner, bf16 emulated).
           # The gate concerns the WRITER head only and the host serves a writer-only head file, so the writer is trained alone by default; the log streams (tee) so progress is visible.
           cd ai-system/tldm
           export PYTHONPATH="$PWD"
           mkdir -p /tmp/out
+          # the recipe's config with this run's data diversity / steps (the gate and everything else unchanged)
+          python - <<'PY'
+          import os, yaml
+          c = yaml.safe_load(open("configs/sham2.yaml"))
+          c["rewordings_per_command"] = int(os.environ.get("REWORDINGS") or c["rewordings_per_command"])
+          c["steps"] = int(os.environ.get("WSTEPS") or c["steps"])
+          yaml.safe_dump(c, open("/tmp/out/sham2_run.yaml", "w"))
+          print("config:", {k: c[k] for k in ("rewordings_per_command", "steps", "in_len", "block")})
+          PY
           case "$STAGES" in
             writer) EXTRA="" ;;
             loop) EXTRA="--loop --loop_seeds 1" ;;
@@ -66,7 +83,7 @@ jobs:
             *) echo "unknown stages: $STAGES"; exit 1 ;;
           esac
           set -o pipefail
-          python -u training/train_sham2.py --config configs/sham2.yaml \
+          python -u training/train_sham2.py --config /tmp/out/sham2_run.yaml \
             --donor /tmp/donor/final_merged.pt --tokenizer /tmp/donor/sham_small_tokenizer.json \
             --gate ../../docs/experiments/tldm_heldout_gate_2026-11-18.json --cached --dtype "$DTYPE" \
             --seeds "$SEEDS" $EXTRA \
