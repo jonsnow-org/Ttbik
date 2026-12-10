@@ -52,6 +52,47 @@ class V2FastPath(unittest.TestCase):
         self.assertEqual(plain, used)
         self.assertIsNone(sham_gguf.cached_fast(model))
 
+    def test_prebuilt_body_reuses_the_prefix_exactly_and_serves_the_guarded_loop(self):
+        """attach_prebuilt (the Oracle host's body): a second turn sharing the first turn's tokens reads only the tail, with the same logits as a full re-read; generate_tokens
+        (the tool-call loop) runs on the copy too."""
+        import sham_gguf
+        from generate import generate_tokens
+        model = self._model()
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "body.q8_0.gguf"
+            sham_gguf.write_gguf(model, p, "f32")
+            fm = sham_gguf.attach_prebuilt(model, p, n_ctx=256, threads=2)
+            try:
+                self.assertIsNotNone(fm)
+                self.assertIs(sham_gguf.cached_fast(model), fm)
+                self.assertEqual(sham_gguf.KIND[id(model)], "q8_0, prebuilt")
+                first = list(range(10, 60))
+                fm(torch.tensor([first]))
+                second = first + list(range(70, 80))
+                reused = fm(torch.tensor([second]))[0][0, -1]
+                self.assertEqual(fm.reused, len(first))
+                fresh = sham_gguf.LlamaCppModel(p, n_ctx=256, threads=2)
+                full = fresh(torch.tensor([second]))[0][0, -1]
+                self.assertTrue(torch.allclose(reused, full, atol=1e-3), (reused - full).abs().max())
+                with torch.no_grad():
+                    ref = model(torch.tensor([second]))[0][0, -1]
+                self.assertEqual(int(ref.argmax()), int(reused.argmax()))
+                a = generate_tokens(model, torch.tensor([first]), 8, temperature=1.0, top_k=1)
+                b = generate_tokens(fm, torch.tensor([first]), 8, temperature=1.0, top_k=1)
+                self.assertEqual(a.tolist(), b.tolist())
+            finally:
+                sham_gguf._FAST.pop((id(model), "prebuilt"), None)
+
+    def test_prebuilt_body_of_another_vocabulary_is_refused(self):
+        import sham_gguf
+        model = self._model()
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "body.gguf"
+            sham_gguf.write_gguf(model, p, "f32")
+            model.cfg.vocab_size = 600
+            self.assertIsNone(sham_gguf.attach_prebuilt(model, p, n_ctx=128, threads=2))
+            self.assertIsNone(sham_gguf.cached_fast(model))
+
     def _big_model(self):
         # k-quants work on 256-wide blocks: a body whose rows are multiples of 256, so q4_k_m really quantises (not a fallback type)
         from model import ShamSmall, ShamSmallConfig
