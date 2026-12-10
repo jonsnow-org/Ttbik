@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 LINEAGE = "sham-v2-checkpoint"
-PRISTINE = "sham-pro-body-1p7b"
+PRISTINE = "sham-pro-body-1p7b-q4"   # same Qwen3-1.7B body in Sham's class + its llama.cpp q4_k_m file (2026-12-10)
 DONOR = "Qwen/Qwen3-1.7B"
 MIN_TOOL_GAIN = 2
 BPB_SLACK = 1.02

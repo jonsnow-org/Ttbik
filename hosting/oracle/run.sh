@@ -11,7 +11,9 @@ set -u
 B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
 # Owner 2026-12-09: Sham Pro's body is a pristine Qwen3 built in Sham's class (Kaggle dataset below). The 4B body was measured on THIS box (host self-test): a 64-token prefill took 190 s and one token 25 s, 100x slower than on a GitHub runner, so 4B cannot be served here; the 1.7B body is the one that fits.
 # Two guards keep Sham Pro up if this box cannot carry a body: 3 memory-cap kills in 3 hours, or 5 starts in 30 minutes, write $B/body_off and the old body is staged again (host.py drop_new_body).
-PRO_BODY_DEFAULT="sham-pro-body-1p7b"
+# Owner 2026-12-10 (a professional donor on what Oracle offers): measured on ARM, 2 threads, llama.cpp (sham-pro-donor-arm-bench.yml): Qwen3-1.7B Q4_K_M answered arithmetic 6/6, tools 6/6, chat in 1.3 s at
+# 1.8 GB; Qwen3-4B-2507 was no better on the same tasks and 2.5x slower on tools. So the body is the same Sham-class Qwen3-1.7B with its prebuilt llama.cpp file (host.py body_gguf).
+PRO_BODY_DEFAULT="sham-pro-body-1p7b-q4"
 MAX_KB="${HOST_MAX_KB:-10800000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"
