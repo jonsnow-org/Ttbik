@@ -124,7 +124,7 @@ def write_gguf(model, path: str | Path, dtype: str = "f16") -> None:
     w.close()
 
 
-_FTYPE = {"q8_0": 7, "q4_0": 2, "q4_1": 3, "q5_0": 8, "q5_1": 9, "q4_k_m": 15, "q5_k_m": 17, "q6_k": 18}
+_FTYPE = {"q8_0": 7, "q4_0": 2, "iq4_nl": 25, "q4_1": 3, "q5_0": 8, "q5_1": 9, "q4_k_m": 15, "q5_k_m": 17, "q6_k": 18}
 
 
 def quantize_gguf(src: str | Path, dst: str | Path, kind: str = "q8_0", requantize: bool = False) -> None:
@@ -246,7 +246,7 @@ def attach_prebuilt(model, path: str | Path, n_ctx: int | None = None, threads: 
         print(f"sham_gguf: prebuilt {path.name} refused (vocabulary {logits.numel()} vs the model's {want}, finite {bool(torch.isfinite(logits).all())})", flush=True)
         fm.llm.close()
         return None
-    kind = next((k for k in ("q4_k_m", "q4_0", "q5_k_m", "q6_k", "q8_0", "f16") if k in path.name.lower()), "gguf")
+    kind = next((k for k in ("q4_k_m", "iq4_nl", "q4_0", "q5_k_m", "q6_k", "q8_0", "f16") if k in path.name.lower()), "gguf")
     _FAST[(id(model), "prebuilt")] = fm
     KIND[id(model)] = f"{kind}, prebuilt"
     print(f"sham_gguf: decoding with the prebuilt llama.cpp body {path.name} ({path.stat().st_size >> 20} MiB, context {ctx}, prefix reuse {fm.reuse_prefix})", flush=True)
