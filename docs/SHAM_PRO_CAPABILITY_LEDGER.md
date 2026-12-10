@@ -36,6 +36,7 @@
 | `coderGoalHints` | `shamGoalHints` (#1733) | يجد المشروع الذي يقصده المالك من وثائق المستودع |
 | `coderComputerFirst` | `shamComputerFirst` (#1733) | عمل المستودع على حاسوب شام لا بنداءات GitHub متتابعة (لطلبات العمل فقط) |
 | `coderLessons` | `shamLessons` (#1734) | نجاحات المالك الصافية تصير أمثلة تدريب في جدول `sham_lessons`، وتُصدَّر عبر `/api/sham/lessons` |
+| `coderXmlToolCalls` | `shamXmlToolCalls` | نداء الأداة بصيغة XML (`<function=..><parameter=..>`) التي تكتبها أجسام Qwen وغيرها، حتى المقطوع عند الإغلاق، يُنفَّذ للأدوات المحمّلة فقط؛ المعامل المقطوع لا يُنفَّذ أبدًا ويُعاد للتصحيح |
 | `load_tools` (تحميل مجموعات الأدوات كسولًا) | **لم يُنقل عمدًا** | نوفا نفسه تخلّى عنه: قائمة ثابتة واحدة تقرأ 24 رمزًا بدل 9000 لأن بداية الطلب لا تتغير؛ وشام برو يرسل قائمته ثابتة أيضًا |
 
 *بنية مشتركة تستعملها شام برو اليوم باسم نوفا (يجب **إعادة تسميتها** لا حذفها في المرحلة 2):* `coderApp` (لوحة التطبيق المصغر)، `coderAuth`، `coderChats`، `coderThreads`، `coderTasks`، `coderMemory`، `coderBank`، `coderPlans` وحصص الاشتراك، `coderStars` (الدفع بنجوم تيليجرام)، `coderGift`، `coderConnectors`، `coderSchedules` و`coderCron` و`coderTick`، `coderSandbox*`، `coderWeb`، `coderModels`، `coderPanel`، `coderRuntime`، `coderMediaFast`.
