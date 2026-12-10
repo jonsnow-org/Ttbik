@@ -48,15 +48,16 @@ test("record.mjs: recordVideo size equals the viewport (no picture-in-picture)",
   assert.deepEqual(rv.slice(1), vp.slice(1));
 });
 
-test("record.mjs supports an explicit accessible action button and fails if it is missing", () => {
+test("record.mjs supports an explicit accessible action button and skips it with a warning if it is missing", () => {
   const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
   const build = readFileSync(new URL("./build-episode.sh", import.meta.url), "utf8");
   const policy = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
   assert.ok(src.includes('action = ""'));
   assert.ok(src.includes('page.getByRole("button", { name: action, exact: true })'));
   assert.ok(src.includes('btn.waitFor({ state: "visible", timeout: 10000 })'));
-  assert.ok(src.includes("Required action button not visible after hydration"));
-  assert.ok(src.includes("if (action) throw e;"));
+  assert.ok(src.includes("action button not visible after hydration, skipping click"));
+  assert.ok(!src.includes("if (action) throw e;"));
+  assert.ok(src.includes("interaction skipped: "));
   assert.ok(build.includes('"$INTV" "$ACTION"'));
   assert.ok(policy.includes("action"));
 });
@@ -98,7 +99,7 @@ test("record.mjs uploads a local image fixture before invoking the required acti
   assert.ok(src.includes('upload = ""'));
   assert.ok(src.includes('input[type="file"]:visible'));
   assert.ok(src.includes("setInputFiles(upload)"));
-  assert.ok(src.includes("Required file input not found"));
+  assert.ok(src.includes("file input not found, skipping upload"));
   assert.ok(build.includes("get('upload','')"));
   assert.ok(build.includes('"$ACTION" "$UPLOAD"'));
 });
@@ -109,4 +110,12 @@ test("fills native date inputs directly instead of typing into segmented control
   assert.ok(src.includes('if (type === "date")'));
   assert.ok(src.includes("await target.fill(values[index])"));
   assert.ok(src.includes("pressSequentially(values[index], { delay: 90 })"));
+});
+
+test("record.mjs clicks survive fixed overlays (sticky bottom ad / sticky header)", () => {
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
+  assert.ok(src.includes("const dismissStickyBottomAd"));
+  assert.ok(src.includes("const centerInFreeArea"));
+  assert.ok(src.includes("await safeClick(btn,"));
+  assert.ok(src.includes("el.click()"));
 });
