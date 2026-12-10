@@ -160,7 +160,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("تنزيل البطاقة", share_card)
         recorder = (repo_root / "promo/remotion/scripts/record.mjs").read_text(encoding="utf-8")
         self.assertIn('btn.waitFor({ state: "visible", timeout: 10000 })', recorder)
-        self.assertIn("Required action button not visible after hydration", recorder)
+        self.assertIn("action button not visible after hydration, skipping click", recorder)
         self.assertIn('type="file"', image_component)
         self.assertIn("setFile(picked)", image_component)
         self.assertIn("canvas.toBlob", image_component)
