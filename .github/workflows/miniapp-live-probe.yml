@@ -1,0 +1,43 @@
+name: "Mini App live probe (every screen's op once, as the owner on Sham Pro; read-only)"
+# Owner item 5 (2026-12-10): is every Mini App screen working for Sham Pro? Runs each op the Mini App draws a screen from, once, on the live
+# Oracle server (/api/ops/miniapp-probe), and loads the Mini App page through the site and the gate. Read-only; no secret printed. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      ops:
+        description: "comma-separated ops (empty = all)"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Mini App page loads
+        run: |
+          for u in https://89-168-89-15.sslip.io/coder-app https://ttbik-gate.jonsnowx1r.workers.dev/coder-app; do
+            code=$(curl -sS -m 60 -o page.html -w '%{http_code}' "$u" || echo 000)
+            echo "PAGE $u HTTP $code bytes=$(wc -c < page.html) title=$(grep -o '<title>[^<]*' page.html | head -1)"
+          done
+      - name: Every screen's op
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          OPS: ${{ inputs.ops }}
+        run: |
+          set -eu
+          code=$(curl -sS -m 900 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" "https://89-168-89-15.sslip.io/api/ops/miniapp-probe?ops=${OPS}" || echo 000)
+          echo "HTTP ${code}"
+          [ "${code}" = "200" ] || { head -c 400 probe.json; exit 1; }
+          python3 - <<'PY'
+          import json
+          d = json.load(open("probe.json"))
+          print("at", d.get("at"), "commit", d.get("commit"))
+          bad = 0
+          for r in d["results"]:
+              ok = r.get("ok")
+              bad += 0 if ok else 1
+              extra = {k: v for k, v in r.items() if k not in ("op", "ok", "s")}
+              print(f"OP | {r['op']:<16} | {'OK ' if ok else 'ERR'} | {r['s']}s | {json.dumps(extra, ensure_ascii=False)[:600]}")
+          print("failed ops:", bad)
+          PY
