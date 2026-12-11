@@ -613,10 +613,15 @@ export async function shamGenerateChat(messages: ShamChatMessage[], maxNewTokens
     setFailure("generate_chat refused outside the Sham v2 variant");
     return null;
   }
+  const deadline = Date.now() + timeoutMs;
   // `direct`: the answer is written by Sham Pro's own body from a long tool result handed to it (the T-LDM head decided to call the tool; a 4.5M head cannot summarise a file).
   if (shamTldmOn() && !opts.direct) {
-    const headed = await shamGenerateTldm(messages, shamTldmSessionId(), timeoutMs, opts);
+    const headed = await shamGenerateTldm(messages, shamTldmSessionId(), Math.max(1500, deadline - Date.now()), opts);
     if (!tldmHeadOnlyText(headed)) return headed;
+    if (deadline - Date.now() < 1500) {
+      setFailure("generate_chat: budget exhausted after tldm head");
+      return null;
+    }
     // the head ran nothing: its text is a fixed line or a garbled command log, never an answer; Sham Pro's own body answers below (same model, same Studio)
   }
   const valid = messages.filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string");
@@ -630,12 +635,12 @@ export async function shamGenerateChat(messages: ShamChatMessage[], maxNewTokens
     max_new_tokens: maxNewTokens,
     temperature: knobs.temperature,
     think_tokens: knobs.thinkTokens,
-  }, timeoutMs);
+  }, Math.max(1500, deadline - Date.now()));
   let reply = body ? await vetShamReply(parseShamReply(body), opts) : null;
   const lastUser = valid[valid.length - 1].content;
   if (reply?.type === "text" && isPersianLeak(lastUser, String(reply.text || ""))) {
     const retryTurns = [...shamRecentChatTurns(valid).slice(0, -1), { role: "user" as const, content: lastUser + ARABIC_ONLY_NOTE }];
-    const again = await shamCall("generate_chat", { messages_json: JSON.stringify(retryTurns), max_new_tokens: maxNewTokens, temperature: knobs.temperature, think_tokens: knobs.thinkTokens }, timeoutMs);
+    const again = await shamCall("generate_chat", { messages_json: JSON.stringify(retryTurns), max_new_tokens: maxNewTokens, temperature: knobs.temperature, think_tokens: knobs.thinkTokens }, Math.max(1500, deadline - Date.now()));
     const fixed = again ? await vetShamReply(parseShamReply(again), opts) : null;
     if (fixed?.type === "text" && String(fixed.text || "").trim()) reply = fixed;
   }
