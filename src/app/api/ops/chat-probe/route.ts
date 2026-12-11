@@ -149,6 +149,19 @@ export async function GET(req: NextRequest) {
       )
       .then((rows: any[]) => rows.map((e) => ({ runId: e.run_id, kind: e.kind, text: String(e.text || "").slice(0, 300), at: e.created_at })))
       .catch(() => []);
+    // 2026-12-11: the streamed words arrive as one event per piece, so the ten newest events held only the end of an answer and a live check could not read how it began
+    // («أنا **أمي**» or «أنا شام برو»). The newest run's words are joined into one row at the head of chatEvents (kind "answer", `at` = its first word, `lastAt` = its last).
+    const newest = (out.chatTasks as any[])[0]?.runId;
+    if (newest && Array.isArray(out.chatEvents)) {
+      const answer = await prismaDb
+        .query<any>(`SELECT text, created_at FROM coder_task_events WHERE run_id = $1 AND kind = 'text' ORDER BY id ASC LIMIT 4000`, [newest])
+        .then((rows: any[]) => rows.length ? {
+          runId: newest, kind: "answer", text: rows.map((e) => String(e.text || "")).join("").slice(0, 1500),
+          at: rows[0]?.created_at ?? null, lastAt: rows[rows.length - 1]?.created_at ?? null,
+        } : null)
+        .catch(() => null);
+      if (answer) (out.chatEvents as any[]).unshift(answer);
+    }
   }
 
   out.business = await prismaDb
