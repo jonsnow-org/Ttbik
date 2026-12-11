@@ -195,50 +195,68 @@ def clock_line(now=None) -> str:
             f"{_AR_DAYS[now.weekday()]} {now:%Y-%m-%d %H:%M}")
 
 
+CLOCK_MARK = "التاريخ والوقت الآن"
+
+
 def _with_identity(messages: list[dict]) -> list[dict]:
+    """The identity leads the prompt (merged into the caller's first system message, if any); the clock is a system message of its own just before the LAST user turn.
+    2026-12-11 (owner, bot: ~96 s for one answer): with the clock at the end of the leading system message, every bot turn differed from the cached prompt at the minute, BEFORE the
+    whole history, so llama.cpp re-read all of it (status "prefill": 570 of 701 tokens, 27 s per turn on the N1). With the clock just before the new question, the history that came
+    before stays the same token prefix as the cached prompt, and a turn re-reads only the last exchange."""
     ident = identity_system_message()
     if not ident:
         return messages
-    clock = clock_line()
-    if any(m.get("role") == "system" for m in messages):
-        # live 2026-12-10 (4B body, stream path): the site's own system message replaced the identity and the body answered «أنا Qwen». The identity now leads the caller's system text.
-        out, done = [], False
-        for m in messages:
-            if not done and m.get("role") == "system":
-                done = True
-                c = str(m.get("content") or "")
-                if ident["content"] not in c:
-                    c = ident["content"] + "\n\n" + c
-                if "التاريخ والوقت الآن" not in c:
-                    c = c + "\n" + clock
-                m = {**m, "content": c}
-            out.append(m)
-        return out
-    return [{"role": "system", "content": ident["content"] + "\n" + clock}, *messages]
+    if any(m.get("role") == "system" and str(m.get("content") or "").startswith(CLOCK_MARK) for m in messages):
+        return messages                                    # already carries identity and clock (called twice)
+    out, done = [], False
+    for m in messages:
+        if not done and m.get("role") == "system":
+            # live 2026-12-10 (4B body, stream path): the site's own system message replaced the identity and the body answered «أنا Qwen». The identity now leads the caller's system text.
+            done = True
+            c = str(m.get("content") or "")
+            if ident["content"] not in c:
+                c = ident["content"] + "\n\n" + c
+            m = {**m, "content": c}
+        out.append(m)
+    if not done:
+        out.insert(0, dict(ident))
+    clock = {"role": "system", "content": clock_line()}
+    last_user = max((i for i, m in enumerate(out) if m.get("role") == "user"), default=-1)
+    if last_user > 0:
+        out.insert(last_user, clock)
+    else:
+        out.append(clock)
+    return out
 
 
 def _qwen3_messages_prompt_ids(tokenizer, messages: list[dict], max_context_tokens: int) -> list[int]:
     """Serialize actual user/assistant turns and trim oldest complete turns first. A leading system message is always kept (never trimmed) and its tokens come off the budget."""
     system_ids: list[int] = []
-    rest = []
-    for message in messages:
-        if message.get("role") == "system":
-            system_ids += tokenizer.encode("<|im_start|>system\n") + tokenizer.encode(str(message.get("content") or "")) + tokenizer.encode("<|im_end|>\n")
-        else:
-            rest.append(message)
+    sys_ids = lambda m: tokenizer.encode("<|im_start|>system\n") + tokenizer.encode(str(m.get("content") or "")) + tokenizer.encode("<|im_end|>\n")
+    i = 0
+    while i < len(messages) and messages[i].get("role") == "system":       # the leading system messages: always kept, never trimmed
+        system_ids += sys_ids(messages[i])
+        i += 1
     if system_ids:
         max_context_tokens = max(1, int(max_context_tokens) - len(system_ids))
-        messages = rest
+    messages = messages[i:]
     segments = []
+    carry: list[int] = []                 # a system message later in the conversation (the clock before the last question) stays in place, bound to the turn that follows it
     for message in messages:
         role = message.get("role")
+        if role == "system":
+            carry += sys_ids(message)
+            continue
         if role not in ("user", "assistant"):
             raise ValueError(f"unsupported Qwen3 chat role: {role!r}")
         content = str(message.get("content") or "")
-        head = tokenizer.encode(f"<|im_start|>{role}\n")
+        head = carry + tokenizer.encode(f"<|im_start|>{role}\n")
+        carry = []
         body = tokenizer.encode(content)
         tail = tokenizer.encode("<|im_end|>\n")
         segments.append((head, body, tail))
+    if carry:
+        segments.append((carry, [], []))
     assistant = tokenizer.encode("<|im_start|>assistant\n")
     budget = max(1, int(max_context_tokens) - len(assistant))
     selected = []

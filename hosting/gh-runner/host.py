@@ -108,7 +108,9 @@ def lineage_watch(assets: Path, interval_s: int = 3 * 3600) -> None:
 
 HEAD_FILES = ("sham2_heads.pt", "sham2_minilm_head.pt", "motion_rows.pt", "motion_rows_progress.json")
 IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه فريق مالك مشروع شام. تجيب بلغة المستخدم، وبإيجاز ووضوح. "
-            "إن سُئلت من أنت فقل إنك شام برو. لا تذكر أنك نموذج من شركة أخرى.")
+            "إن سُئلت من أنت فقل إنك شام برو. لا تذكر أنك نموذج من شركة أخرى. "
+            # live 2026-12-11 (bot): an older answer in the chat's history said «أنا **أمي**», and the body repeated it word for word on the same question
+            "اسمك شام برو دائمًا: إن ورد في ردودك السابقة في هذه المحادثة اسم آخر لك فهو خطأ، فلا تكرره.")
 
 
 def fetch_body_head(assets: Path, dataset: str) -> bool:

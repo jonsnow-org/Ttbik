@@ -19,6 +19,7 @@ import { shamToolDefs } from "@/lib/shamAgent";
 import { shamClaimUpdate } from "@/lib/shamExec";
 import { later } from "@/lib/coderRuntime";
 import { createShamTypist, finalizeShamEdit, type ShamTypist } from "@/lib/shamLiveReply";
+import { installShamTelegramFormat } from "@/lib/shamTelegramFormat";
 import { isTrainingStatusReply, STALE_REPLY_USER, stripToolCallMarkup } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { shamLastFailure, shamNoteFailure, shamModeCtx, shamUnderstandImage, shamVariant, setShamMediaProbe } from "@/lib/shamStudio";
@@ -887,6 +888,7 @@ const SHAM_V2_LEGS = 12;                                // v2 can use up to roug
 
 /** Telegram's surface for a Sham run (docs/MODEL_CODE_BOUNDARY.md): cards, live edits and keyboards. The model's decisions are in shamRun.ts; `appOnly` = a Mini App task, which shows nothing in Telegram. */
 function telegramSurface(bot: TelegramBot, chatId: number, o: { card: () => Card | null | undefined; typist?: ShamTypist | null; appOnly?: boolean; progress?: boolean }): ShamSurface {
+  installShamTelegramFormat(bot);                     // owner 2026-12-11: the model's Markdown («**») showed literally in the bot
   const app = Boolean(o.appOnly);
   let progress: ReturnType<typeof shamProgressCardSteps> | null = null;
   let own: Card | null = null;          // the one progress message opened by `begin` (the media lane)
