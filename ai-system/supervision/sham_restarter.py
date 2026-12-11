@@ -232,6 +232,10 @@ RETIRED_BRANCHES = {
 }
 SHAM_ONE = "jonsnowjonsnow/sham-one"
 SHAM_PRO_TOOLS = "jonsnowjonsnow/sham-v2-tools-train"      # Sham Pro's tool training: measured 2026-12-10 on CPU it gains ~2 correct tool choices per 470 steps, so it also takes the GPU when one is free
+# Owner's order 2026-12-11: the weekly GPU goes to Sham 1 first, then Sham Pro's tool training. sham-v2-tools-train still trains the Qwen3-1.7B lineage, while the served Sham Pro body is
+# Qwen3-4B-Instruct-2507 and hosting/gh-runner/lineage.adopt never serves a lineage trained on another donor: GPU hours spent there cannot reach the served model. Only Sham 1 asks for the
+# GPU until the tools training runs on the served donor; add SHAM_PRO_TOOLS back here then.
+GPU_FIRST = (SHAM_ONE,)
 
 
 class _RepoMetaApi:
@@ -315,7 +319,7 @@ def main() -> int:
         src = EXTRA_KERNELS.get(slug)
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
-                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=slug in (SHAM_ONE, SHAM_PRO_TOOLS))   # the one Sham 1 line, and Sham Pro's tool training: GPU when free, else CPU (owner 2026-12-09 / 2026-12-10)
+                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=slug in GPU_FIRST)   # GPU when free, else CPU; see GPU_FIRST
         return resume_kernel(slug, None, work_dir=work / _key(slug), api=api, auto_accelerator=True, state=accel,
                              runtime_fixes=True, prefer_gpu=slug in gpu_slugs, force_cpu=bool(gpu_slugs) and slug not in gpu_slugs)  # SHAM_SECRETS_FALLBACK (2026-10-15); GPU only for the important ones (2026-10-26)
 
@@ -513,6 +517,7 @@ def _self_test() -> None:
             _RepoMetaApi(NoPull(), src).kernels_pull(slug, d, metadata=True)
             meta = json.loads((Path(d) / "kernel-metadata.json").read_text(encoding="utf-8"))
             assert meta["id"] == slug and (Path(d) / meta["code_file"]).stat().st_size > 0, slug
+    assert GPU_FIRST == (SHAM_ONE,), GPU_FIRST                    # only Sham 1 spends the weekly GPU until the tools training uses the served 4B donor
     print("sham_restarter self-test OK")
 
 
