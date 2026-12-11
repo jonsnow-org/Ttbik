@@ -214,6 +214,10 @@
       "role": "مرمّز الحركة لشام برو (يُقرأ فقط من سير الجرد؛ كاتبه دفتر الحركة على المنصات الصينية سابقًا)",
       "writer": "sham_v2_media_train",
       "serialised": false
+    },
+    "sham-pro-4b-tools-checkpoint": {
+      "role": "نقطة حفظ إضافة الأدوات الصغيرة لجسم شام برو المنشور (Qwen3-4B-Instruct-2507، طبقات منخفضة الرتبة فوق المانح المجمّد)؛ لا تخدم إلا إذا تفوقت على الجسم المنشور في الأدوات والعربية والحساب (hosting/gh-runner/lineage.py)",
+      "writer": "sham_pro_4b_tools_train"
     }
   },
   "dynamic_dataset_patterns": [
@@ -1199,7 +1203,7 @@
     },
     "sham_v2_tools_train": {
       "file": "ai-system/colab/sham_small/kaggle_notebooks/sham_v2_tools/sham_v2_tools_train.ipynb",
-      "title": "شام v2 مرحلة الأدوات: الأدوات الـ49 ومسارات عملها (تُدفع يدويًا)",
+      "title": "شام v2 مرحلة الأدوات: الأدوات الـ49 ومسارات عملها (متوقفة منذ 2026-12-11: جسم 1.7B القديم لا يخدم على جسم 4B)",
       "kind": "notebook",
       "accelerator": "GPU (يعود إلى CPU)",
       "reads": [
@@ -1211,7 +1215,7 @@
     },
     "sham_v2_media_train": {
       "file": "ai-system/colab/sham_small/kaggle_notebooks/sham_v2_media/sham_v2_media_train.ipynb",
-      "title": "شام v2 مرحلة الوسائط: صور وصوت مع إعادة أدوات (تُدفع يدويًا)",
+      "title": "شام v2 مرحلة الوسائط: صور وصوت مع إعادة أدوات (متوقفة منذ 2026-12-11: جسم 1.7B القديم لا يخدم على جسم 4B)",
       "kind": "notebook",
       "accelerator": "GPU (يعود إلى CPU)",
       "reads": [
@@ -1221,6 +1225,18 @@
       ],
       "writes": [
         "sham-v2-checkpoint"
+      ]
+    },
+    "sham_pro_4b_tools_train": {
+      "file": "ai-system/colab/sham_small/kaggle_notebooks/sham_pro_4b_tools/sham_pro_4b_tools_train.ipynb",
+      "title": "شام برو 4B مرحلة الأدوات: إضافة صغيرة فوق جسم Qwen3-4B المنشور، تأخذ GPU بعد شام 1 (يديرها sham_restarter)",
+      "kind": "notebook",
+      "accelerator": "GPU بعد شام 1 (وإلا CPU)",
+      "reads": [
+        "sham-pro-4b-tools-checkpoint"
+      ],
+      "writes": [
+        "sham-pro-4b-tools-checkpoint"
       ]
     },
     "sham_v2_candidate_train": {
