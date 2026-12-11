@@ -1,0 +1,134 @@
+{
+  "note": "Qalam self-improve data mix (owner 2026-12-11: wider than Wikipedia). Each source is read through the Hugging Face datasets server; every round moves `stride` rows further into each source (rotating). The frozen held-out set is rows [0, frozen_rows) of each source, read once and kept, so rounds stay comparable. Licenses are the dataset cards' (checked 2026-12-11).",
+  "stride": 400,
+  "frozen_rows": 60,
+  "sources": [
+    {
+      "category": "arabic_web",
+      "domain": "ar",
+      "weight": 0.25,
+      "dataset": "HuggingFaceFW/fineweb-2",
+      "config": "arb_Arab",
+      "split": "train",
+      "fields": [
+        "text"
+      ],
+      "license": "ODC-By 1.0 + Common Crawl terms"
+    },
+    {
+      "category": "arabic_books_news_dialogue",
+      "domain": "ar",
+      "weight": 0.07,
+      "dataset": "wikimedia/wikipedia",
+      "config": "20231101.ar",
+      "split": "train",
+      "fields": [
+        "text"
+      ],
+      "license": "CC-BY-SA-3.0 / GFDL"
+    },
+    {
+      "category": "arabic_books_news_dialogue",
+      "domain": "ar",
+      "weight": 0.05,
+      "dataset": "Reverb/arabic-eou-conversations",
+      "config": "default",
+      "split": "train",
+      "fields": [
+        "text"
+      ],
+      "license": "MIT",
+      "context": "context",
+      "min_chars": 20
+    },
+    {
+      "category": "arabic_books_news_dialogue",
+      "domain": "ar",
+      "weight": 0.08,
+      "dataset": "2A2I/Arabic-OpenHermes-2.5",
+      "config": "default",
+      "split": "train",
+      "fields": [
+        "user",
+        "gpt"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "category": "english_web",
+      "domain": "en",
+      "weight": 0.1,
+      "dataset": "HuggingFaceFW/fineweb-edu",
+      "config": "sample-10BT",
+      "split": "train",
+      "fields": [
+        "text"
+      ],
+      "license": "ODC-By 1.0"
+    },
+    {
+      "category": "english_web",
+      "domain": "en",
+      "weight": 0.05,
+      "dataset": "wikimedia/wikipedia",
+      "config": "20231101.en",
+      "split": "train",
+      "fields": [
+        "text"
+      ],
+      "license": "CC-BY-SA-3.0 / GFDL"
+    },
+    {
+      "category": "code",
+      "domain": "code",
+      "weight": 0.1,
+      "dataset": "common-pile/stackv2_edu_filtered",
+      "config": "default",
+      "split": "train",
+      "fields": [
+        "text"
+      ],
+      "license": "openly licensed repositories only (Blue Oak Council list, per-document license in metadata)"
+    },
+    {
+      "category": "math",
+      "domain": "en",
+      "weight": 0.1,
+      "dataset": "open-r1/OpenR1-Math-220k",
+      "config": "default",
+      "split": "train",
+      "fields": [
+        "problem",
+        "solution"
+      ],
+      "license": "Apache-2.0"
+    },
+    {
+      "category": "instructions_tool_use",
+      "domain": "en",
+      "weight": 0.1,
+      "dataset": "HuggingFaceH4/ultrachat_200k",
+      "config": "default",
+      "split": "train_sft",
+      "fields": [
+        "prompt"
+      ],
+      "messages": "messages",
+      "license": "MIT"
+    },
+    {
+      "category": "instructions_tool_use",
+      "domain": "en",
+      "weight": 0.1,
+      "dataset": "Saxo/alpaca_function_calling_dataset",
+      "config": "default",
+      "split": "train",
+      "fields": [
+        "system",
+        "instruction",
+        "output"
+      ],
+      "license": "Apache-2.0"
+    }
+  ]
+}

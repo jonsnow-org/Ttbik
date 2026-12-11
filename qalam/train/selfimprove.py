@@ -94,7 +94,27 @@ def _domain_records(tok, cfg) -> dict[str, list[Record]]:
         recs = fetch_wikipedia(lang, ARTICLES, offset=off, cache=STATE / "raw")
         out[lang] = [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in recs]
     out["code"] = code_records([ROOT.parent / "src", ROOT / "src"])
+    if os.environ.get("QALAM_MIX", "1") != "0":
+        # owner 2026-12-11: wider than Wikipedia -- a rotating mix (qalam/data/mix.json: Arabic web, Arabic books/news/dialogue, English web, code, math,
+        # instructions/tool-use), each source at a new offset every round; the frozen held-out set is the first rows of each source, kept in the state.
+        try:
+            import mix_data  # noqa: PLC0415
+            from qalam.data import Record as _R  # noqa: PLC0415
+            mixed, rep = mix_data.rotating(STATE, ARTICLES, _R, say)
+            MIX_REPORT.clear()
+            MIX_REPORT.extend(rep)
+            for d in ("ar", "en", "code"):
+                out[d] = out[d] + mixed.get(d, []) if d == "code" else (mixed.get(d) or out[d])
+            fro = mix_data.frozen(STATE, _R, say)
+            FROZEN.clear()
+            FROZEN.update({d: [dataclasses.replace(r, text=r.text[:MAX_CHARS]) for r in fro.get(d, [])] for d in ("ar", "en", "code")})
+        except Exception as exc:  # noqa: BLE001
+            say(f"mix not used ({type(exc).__name__}: {str(exc)[:120]}); Wikipedia only")
     return out
+
+
+MIX_REPORT: list = []
+FROZEN: dict = {}
 
 
 def _admit_and_split(recs: list[Record], tiny: bool) -> tuple[list[Record], list[Record]]:
@@ -120,7 +140,12 @@ def build_domains(tok, cfg) -> dict[str, dict]:
         assert train and held, f"no {d} data"
         enc = lambda r: tok.encode(r.text)   # noqa: E731
         out[d] = {"train": pack(cfg, [enc(r) for r in train], SEQ), "held": pack(cfg, [enc(r) for r in held], SEQ)}
-        say(f"{d}: {len(train)} train / {len(held)} held-out documents")
+        say(f"{d}: {len(train)} train / {len(held)} rotating held-out documents")
+        fz = [r for r in FROZEN.get(d, []) if admit(r)[0]]
+        if fz:
+            out[d]["rotating_held"] = out[d]["held"]
+            out[d]["held"] = pack(cfg, [enc(r) for r in fz], SEQ)          # the measuring slices and guards read the frozen set: rounds stay comparable
+            say(f"{d}: {len(fz)} frozen held-out documents (measuring)")
     enc_s = tok.encode
     tr = toolcorpus.episodes(cfg, enc_s, per_tool=PER_TOOL, seed=1, shapes=toolcorpus.TRAIN_SHAPES)
     he = toolcorpus.episodes(cfg, enc_s, per_tool=max(2, PER_TOOL // 6), seed=2, shapes=toolcorpus.HELD_SHAPES)
@@ -282,7 +307,11 @@ def main() -> int:
         f.write(json.dumps({"step": step, "held_loss": round(gen, 4), "slice_steps": n_steps, "merged": merged, "t": int(time.time())}) + "\n")
     summary = {"path": "decompose", "decision": rnd.decision, "reason": rnd.reason, "merged_components": list(rnd.spec), "repaired": rnd.repaired, "end_step": step, "start_step": step - (n_steps if merged else 0),
                "total_steps": 0, "held_before": sum(before.values()) / len(before), "held_after": gen, "loss_before": before, "loss_after": after, "tool_choice_before": tool_acc_before,
-               "tool_choice_after": tool_acc_after, "tools": len(tools.ORDER), "seconds": round(time.time() - _T0), "t": int(time.time())}
+               "tool_choice_after": tool_acc_after, "tools": len(tools.ORDER), "seconds": round(time.time() - _T0), "t": int(time.time()), "data_mix": list(MIX_REPORT)}
+    rot = {d: domains[d]["rotating_held"] for d in DOMAINS if "rotating_held" in domains[d]}
+    if rot:                                                                    # the round's own (rotating) held-out rows, beside the frozen set the decision uses
+        summary["rotating_held_after"] = {d: mean_loss(live, rot[d]) for d in rot}
+        summary["held_kind"] = "frozen (rows 0..frozen_rows of each mix source); rotating_held_after = this round's own held-out rows"
     (STATE / "last_slice.json").write_text(json.dumps(summary), encoding="utf-8")
     print(json.dumps(summary), flush=True)
     return 0
