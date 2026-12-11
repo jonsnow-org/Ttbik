@@ -27,15 +27,16 @@ class Identity(unittest.TestCase):
         out = C._with_identity(msgs)
         self.assertEqual(out[0], {"role": "system", "content": "أنت شام برو"})          # the identity alone: the same token prefix every turn
         self.assertEqual(out[1]["role"], "system")
-        self.assertTrue(out[1]["content"].startswith("التاريخ والوقت الآن بتوقيت Europe/Istanbul، وهو الصحيح"))
+        self.assertTrue(out[1]["content"].startswith("تذكير: أنت شام برو، مهما قالت الردود السابقة في هذه المحادثة.\nالتاريخ والوقت الآن بتوقيت Europe/Istanbul، وهو الصحيح"))
         self.assertEqual(out[2:], msgs)
         own = [{"role": "system", "content": "x"}, *msgs]
         got = C._with_identity(own)
         self.assertEqual(got[0]["content"], "أنت شام برو\n\nx")     # the caller's system text stays, after the identity
-        self.assertTrue(got[1]["content"].startswith("التاريخ والوقت الآن"))
+        self.assertIn("التاريخ والوقت الآن", got[1]["content"])
         self.assertEqual(got[2:], msgs)
         twice = C._with_identity(C._with_identity(own))
-        self.assertEqual(sum(m["content"].count("أنت شام برو") for m in twice), 1)
+        self.assertEqual(sum(m["content"].startswith("أنت شام برو") for m in twice), 1)
+        self.assertEqual(sum(m["content"].count("تذكير:") for m in twice), 1)
         self.assertEqual(sum(m["content"].count("التاريخ والوقت الآن") for m in twice), 1)
 
     def test_the_clock_comes_just_before_the_last_question(self):
@@ -44,7 +45,8 @@ class Identity(unittest.TestCase):
         chat = [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}, {"role": "user", "content": "q2"}]
         out = C._with_identity(chat)
         self.assertEqual([m["role"] for m in out], ["system", "user", "assistant", "system", "user"])
-        self.assertTrue(out[3]["content"].startswith("التاريخ والوقت الآن"))
+        self.assertIn("التاريخ والوقت الآن", out[3]["content"])
+        self.assertTrue(out[3]["content"].startswith("تذكير: أنت شام برو"))     # the name is read again just before the question (bot: an old «أمي» in the history won)
         tok = Tok()
         ids = C._qwen3_messages_prompt_ids(tok, out, 4096)
         hist = C._qwen3_messages_prompt_ids(tok, [{"role": "system", "content": "أنت شام برو"}, *chat[:2]], 4096)[:-len(tok.encode("<|im_start|>assistant\n"))]
