@@ -14,9 +14,48 @@
    "id": "sham-multimodal-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12110437-sham-multimodal-checkpoi-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12110437-sham-multimodal-checkpoi-confirm",
+  "retried": false,
+  "scanned": 68,
+  "selected": [
+   {
+    "layer": 7,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00031,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00024,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 11,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00023,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 5,
+    "family": "attn",
+    "alpha": "0.05",
+    "diff": -0.00011,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "5,7,8,11",
+   "alphas": "0.05,0.1"
+  }
  },
  "history": [
   {
