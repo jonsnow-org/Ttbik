@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install Lightning SDK
-        run: python -m pip install --disable-pip-version-check --upgrade lightning-sdk
+        run: python -m pip install --disable-pip-version-check "lightning-sdk==2026.12.2"   # 2026.12.10 moved lightning_sdk.api: the probe could not import it (2026-12-11)
       - name: Inspect existing Lightning account and Studios (no mutations)
         env:
           LIGHTNING_USER_ID: ${{ secrets.LIGHTNING_USER_ID }}
