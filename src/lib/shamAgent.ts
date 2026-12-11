@@ -533,7 +533,8 @@ async function shamAgentRunInner(opts: {
       await new Promise((res) => setTimeout(res, process.env.NODE_ENV === "test" ? 0 : 4000 + Math.floor(Math.random() * 3000)));
       reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
     }
-    if (opts.continuable && (reply?.type === "busy" || reply?.type === "loading")) return { kind: "more", messages, used, steps };
+    if (opts.continuable && (reply?.type === "busy" || reply?.type === "loading") && (!opts.resume || used.length > 0 || steps > 0)) return { kind: "more", messages, used, steps };
+    if (reply?.type === "busy" || reply?.type === "loading") return { kind: "none", used, steps };
     // The Studio is slow (CPU) and can take minutes per call: a leg that already ran a tool answers with that real result instead of leaving the
     // owner with silence or «no answer from Sham in time» (live 2026-11-26: self_review's real report never reached him). With no work done yet,
     // the background leg is still the right place to wait longer.
