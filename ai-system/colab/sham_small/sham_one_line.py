@@ -185,9 +185,14 @@ def load_frozen_sets(supervision_dir: str | Path, scan: int = 96, confirm: int =
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the round
 def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, dict], alphas=(0.5, 1.0), family_wise: float = 0.05, min_gain: float = 2e-4,
-                    max_pieces: int = 24, max_repairs: int = 6, guard_slack: float = 0.0, deadline: float | None = None, log=print) -> dict:
+                    max_pieces: int = 24, max_repairs: int = 6, guard_slack: float = 0.0, deadline: float | None = None, hard_deadline: float | None = None, log=print) -> dict:
     """Take the trained copy (`cand_state`) apart, measure each piece against `live` (the line as it was), repair, and return the decision. `live` is left EXACTLY as it was;
-    apply `result["spec"]` with `Blender(live, cand_state).blend(spec); .keep()` to make the merge. {"decision": "candidate"|"no-change", "reason", "spec": {key: alpha}, ...}"""
+    apply `result["spec"]` with `Blender(live, cand_state).blend(spec); .keep()` to make the merge. {"decision": "candidate"|"no-change", "reason", "spec": {key: alpha}, ...}
+    `deadline` ends the scan; `hard_deadline` ends every later stage too (2026-12-11: the confirm / final / guard / repair stages had no clock, so a CPU session could run past Kaggle's
+    12 h limit and be killed before it published anything). Past `hard_deadline` the confirmation keeps what it has, and the final and repair stages answer "no-change"."""
+
+    def out_of_time() -> bool:
+        return hard_deadline is not None and time.time() > hard_deadline
     bl = Blender(live, cand_state)
     keys = [k for k, names in bl.groups.items() if any(n in cand_state for n in names)]
     pieces = taking_apart_levels(keys)
@@ -212,7 +217,7 @@ def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, d
     best: dict[str, dict] = {}
     cut_short = False
     for label, members, a in tests:
-        if deadline is not None and time.time() > deadline:
+        if (deadline is not None and time.time() > deadline) or out_of_time():
             cut_short = True
             break
         r = evaluate({m: a for m in members}, "scan")
@@ -224,15 +229,19 @@ def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, d
     ranked = sorted(best.items(), key=lambda kv: kv[1]["mean_diff"])[:max_pieces]
     res["selected"] = {label: v["alpha"] for label, v in ranked}
     if not ranked:
-        res["reason"] = "no (piece, strength) was BETTER on the scan slice"
+        res["reason"] = "no (piece, strength) was BETTER on the scan slice" + (" (time ran out)" if cut_short else "")
         return res
     confirmed: dict[str, float] = {}
     for label, v in ranked:                                       # winner's-curse guard: again, alone, on windows the selection never saw
+        if out_of_time():
+            log(f"confirm: time ran out after {len(confirmed)} confirmed piece(s)")
+            cut_short = True
+            break
         if verdict(evaluate({m: v["alpha"] for m in pieces[label]}, "confirm"), len(ranked), family_wise, min_gain) == "BETTER":
             confirmed[label] = v["alpha"]
     res["confirmed"] = dict(confirmed)
     if not confirmed:
-        res["reason"] = "nothing replicated on the confirmation slice (the scan wins were selection noise)"
+        res["reason"] = "time ran out before a piece was confirmed" if out_of_time() else "nothing replicated on the confirmation slice (the scan wins were selection noise)"
         return res
     spec: dict[Key, float] = {}
     for label, a in confirmed.items():                            # the most significant piece first; a component keeps the strength of the first piece that named it
@@ -241,6 +250,9 @@ def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, d
     guards = [n for n in sets if n.startswith("guard:")]
     worst = None
     for attempt in range(max_repairs + 1):
+        if out_of_time():
+            res["reason"] = "time ran out before the final and guard checks finished (the session limit comes first)"
+            return res
         fin = evaluate(spec, "final")
         res["final"] = {"parts": len(spec), **fin, "verdict": verdict(fin, 1, family_wise, min_gain)}
         if res["final"]["verdict"] != "BETTER":
