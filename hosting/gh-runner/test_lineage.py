@@ -53,12 +53,37 @@ class DonorSwitch(unittest.TestCase):
         L.fetch_history = lambda env=None: h
         try:
             self.assertEqual(L.choose()[0], L.PRISTINE)                     # the 4B body serves
-            self.assertEqual(L.choose(None, L.FALLBACK)[0], L.LINEAGE)      # switched off by the guards: exactly what served before the switch
+            self.assertEqual(L.choose(None, L.FALLBACK)[0], L.FALLBACK)     # switched off by the guards: the 1.7B body serves pristine (the lineage now trains on the 4B donor)
         finally:
             L.fetch_history = orig
         self.assertEqual(L.PRISTINE, "sham-pro-body-4b-q40")
         self.assertEqual(L.SAME_WEIGHTS[L.PRISTINE], "sham-pro-body-4b-q4")
         self.assertEqual(L.DONOR, "Qwen/Qwen3-4B-Instruct-2507")
+
+
+class FourB(unittest.TestCase):
+    def test_the_lineage_is_the_4b_tools_stage(self):
+        self.assertEqual(L.LINEAGE, "sham-pro-4b-tools-checkpoint")
+        self.assertEqual(L.LINEAGE_GGUF, "sham-pro-4b-tools-checkpoint-gguf")
+        self.assertEqual(L.LINEAGE_DONOR, L.DONOR_OF[L.PRISTINE])
+
+    def test_a_4b_lineage_never_serves_on_the_1p7b_fallback(self):
+        orig = L.fetch_history
+        L.fetch_history = lambda env=None: [entry(1, 30), entry(2, 38)]
+        try:
+            self.assertEqual(L.choose()[0], L.LINEAGE)
+            self.assertEqual(L.choose(None, L.FALLBACK)[0], L.FALLBACK)
+        finally:
+            L.fetch_history = orig
+
+    def test_arithmetic_must_not_fall(self):
+        h = [entry(1, 30), entry(2, 38)]
+        h[0]["reason_before"], h[1]["reason_after"] = {"cases": 20, "right": 14}, {"cases": 20, "right": 13}
+        ok, why, _ = L.adopt(h)
+        self.assertFalse(ok)
+        self.assertIn("arithmetic", why)
+        h[1]["reason_after"] = {"cases": 20, "right": 14}
+        self.assertTrue(L.adopt(h)[0])
 
 
 class LineageGguf(unittest.TestCase):

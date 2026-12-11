@@ -178,6 +178,41 @@ def measure_tools(model, tokenizer, n_cases: int = 24, seed: int = 4242, max_new
     return {"cases": n_cases, "valid": valid, "right": right, "asked": asked, "rows": rows}
 
 
+# Fixed arithmetic / short reasoning cases with one exact numeric answer (live 2026-12-11: Sham Pro answered 17 × 23 = 401). Never trained on: the gate only reads them.
+REASONING_CASES: list[tuple[str, int]] = [
+    ("كم يساوي 17 × 23؟ أجب بالرقم فقط.", 391), ("كم يساوي 48 + 76؟ أجب بالرقم فقط.", 124), ("كم يساوي 1000 - 387؟ أجب بالرقم فقط.", 613),
+    ("كم يساوي 144 ÷ 12؟ أجب بالرقم فقط.", 12), ("كم يساوي 25 × 25؟ أجب بالرقم فقط.", 625), ("كم يساوي 9 × 8 + 7؟ أجب بالرقم فقط.", 79),
+    ("اشترى أحمد 3 كتب سعر الواحد 45 ليرة، كم دفع؟ أجب بالرقم فقط.", 135), ("في صف 28 طالبًا غاب منهم 9، كم الحاضرون؟ أجب بالرقم فقط.", 19),
+    ("قطار يسير 80 كم في الساعة، كم كيلومترًا يقطع في 3 ساعات؟ أجب بالرقم فقط.", 240), ("كم دقيقة في ساعتين ونصف؟ أجب بالرقم فقط.", 150),
+    ("ما مربع العدد 13؟ أجب بالرقم فقط.", 169), ("كم يساوي 15% من 200؟ أجب بالرقم فقط.", 30), ("كم يساوي 2 أس 10؟ أجب بالرقم فقط.", 1024),
+    ("عمر سامي 12 سنة وعمر أبيه ثلاثة أضعاف عمره، كم عمر أبيه؟ أجب بالرقم فقط.", 36), ("ما مجموع الأعداد من 1 إلى 10؟ أجب بالرقم فقط.", 55),
+    ("What is 34 * 12? Answer with the number only.", 408), ("What is 503 - 278? Answer with the number only.", 225), ("What is 7 cubed? Answer with the number only.", 343),
+    ("A box holds 6 eggs. How many eggs are in 14 boxes? Answer with the number only.", 84), ("What is 81 divided by 9 plus 6? Answer with the number only.", 15),
+]
+
+
+def _answer_number(text: str) -> int | None:
+    """The LAST integer in the answer («17 × 23 = 391», «مربع 13 هو 169»): the result, not an operand repeated from the question. Arabic-Indic digits count."""
+    import re
+    t = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")).replace(",", "").replace("٬", "")
+    found = re.findall(r"-?\d+", t)
+    return int(found[-1]) if found else None
+
+
+@torch.no_grad()
+def measure_reasoning(model, tokenizer, max_new: int = 24) -> dict:
+    """The fixed arithmetic set through the Studio's own chat path: right = the last number in the answer is the exact result."""
+    from sham_studio_chat import qwen3_chat
+    model.train(False)
+    right, rows = 0, []
+    for q, want in REASONING_CASES:
+        out = qwen3_chat(model, tokenizer, q, max_new)
+        got = _answer_number(str(out or ""))
+        right += got == want
+        rows.append({"q": q[:40], "want": want, "got": got})
+    return {"cases": len(REASONING_CASES), "right": right, "rows": rows}
+
+
 def run_session(model, step: int, batches: list, device: str, hours: float, lr: float = 2e-4, ckpt_dir: str = "/kaggle/working/checkpoints") -> tuple[list[float], int]:
     """Train the media table on `batches` for at most `hours`. Returns (losses, final step)."""
     from train import TrainConfig, train
