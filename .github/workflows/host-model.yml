@@ -27,7 +27,11 @@ jobs:
             act=$(gh run list -R ${{ github.repository }} --workflow host-model.yml --json status,displayTitle -L 50 --jq "[.[]|select((.status==\"in_progress\" or .status==\"queued\") and (.displayTitle|contains(\"$m\")))]|length")
             echo "$m heartbeat_age=${t}s active_runs=$act"
             # a run that is still booting counts; only revive when nothing is active, or the active one is silent for >25 min
-            if { [ "$act" = "0" ] && [ "$t" -gt 400 ]; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then   # a fresh heartbeat (e.g. from the Oracle host, hosting/oracle/run.sh) means nothing to start gh workflow run host-model.yml -R ${{ github.repository }} -f model=$m; fi
+            # a fresh heartbeat (e.g. from the Oracle host, hosting/oracle/run.sh) means nothing to start
+            # (2026-12-11: this comment had swallowed "gh workflow run ...; fi" on the same line, so every scheduled tick failed with a bash syntax error since #1803)
+            if { [ "$act" = "0" ] && [ "$t" -gt 400 ]; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then
+              gh workflow run host-model.yml -R ${{ github.repository }} -f model=$m
+            fi
           done
   host:
     if: github.event_name == 'workflow_dispatch'
