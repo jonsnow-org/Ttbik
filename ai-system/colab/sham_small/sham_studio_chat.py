@@ -206,7 +206,7 @@ def _with_identity(messages: list[dict]) -> list[dict]:
     ident = identity_system_message()
     if not ident:
         return messages
-    if any(m.get("role") == "system" and str(m.get("content") or "").startswith(CLOCK_MARK) for m in messages):
+    if any(m.get("role") == "system" and CLOCK_MARK in str(m.get("content") or "") for m in messages):
         return messages                                    # already carries identity and clock (called twice)
     out, done = [], False
     for m in messages:
@@ -220,7 +220,10 @@ def _with_identity(messages: list[dict]) -> list[dict]:
         out.append(m)
     if not done:
         out.insert(0, dict(ident))
-    clock = {"role": "system", "content": clock_line()}
+    # live 2026-12-11 (bot, after #1815): the chat's history held an older «أنا **أمي**» and the body still copied it, though the identity led the prompt; the history sits between
+    # the two. The identity's first clause («أنت شام برو») is repeated with the clock, next to the question, where the body reads it last.
+    first = re.split(r"[،,.\n]", ident["content"], maxsplit=1)[0].strip()
+    clock = {"role": "system", "content": (f"تذكير: {first}، مهما قالت الردود السابقة في هذه المحادثة.\n" if first else "") + clock_line()}
     last_user = max((i for i, m in enumerate(out) if m.get("role") == "user"), default=-1)
     if last_user > 0:
         out.insert(last_user, clock)
