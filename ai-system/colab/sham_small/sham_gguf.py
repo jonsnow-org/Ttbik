@@ -216,7 +216,67 @@ class LlamaCppModel:
             except OSError:
                 pass
         self._pin = (prefix, data)
-        return f"pin: {len(prefix)} tokens {how} ({len(data) >> 20} MiB)"
+        loaded = self._load_states(f.parent)
+        return f"pin: {len(prefix)} tokens {how} ({len(data) >> 20} MiB)" + (f", {loaded} conversation(s) back from disk" if loaded else "")
+
+    # ---- conversations kept on disk (owner 2026-12-11: the first message after a restart waited 49 s while the chat's history was read again) ----------------------------
+    _MAGIC = b"SHST"
+
+    def _states_dir(self, base: Path | None = None) -> Path:
+        return Path(base or os.environ.get("SHAM_GGUF_PIN_DIR", str(Path.home() / ".sham_pin"))) / "states"
+
+    def _body_tag(self) -> str:
+        import hashlib
+        return hashlib.sha1((Path(self.path).name + ":" + str(Path(self.path).stat().st_size)).encode()).hexdigest()[:12]
+
+    def _save_state_file(self, toks: list[int], data: bytes) -> None:
+        """Write one kept conversation (its tokens and llama.cpp state) beside the pin, in the background; only the newest states_max files of this body stay."""
+        import hashlib
+        import struct
+        import threading
+
+        d, tag = self._states_dir(getattr(self, "_states_base", None)), self._body_tag()
+
+        def write():
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                f = d / f"state_{tag}_{hashlib.sha1(struct.pack(f'<{len(toks)}i', *toks)).hexdigest()[:16]}.bin"
+                tmp = f.with_suffix(".tmp")
+                with open(tmp, "wb") as out:
+                    out.write(self._MAGIC + struct.pack("<I", len(toks)) + struct.pack(f"<{len(toks)}i", *toks))
+                    out.write(data)
+                tmp.replace(f)
+                files = sorted(d.glob("state_*.bin"), key=lambda q: q.stat().st_mtime, reverse=True)
+                for i, q in enumerate(files):
+                    if not q.name.startswith(f"state_{tag}_") or i >= max(1, self.states_max) + 1:
+                        q.unlink(missing_ok=True)
+            except Exception as exc:  # noqa: BLE001     a full disk only means the next restart reads the chat again
+                print(f"sham_gguf: a conversation was not kept on disk ({type(exc).__name__})", flush=True)
+
+        threading.Thread(target=write, daemon=True).start()
+
+    def _load_states(self, base: Path | None = None) -> int:
+        """At start (pin): the conversations kept on disk for THIS body come back into RAM, newest first."""
+        import struct
+        self._states_base = base
+        if self.states_max <= 0:
+            return 0
+        d, tag = self._states_dir(base), self._body_tag()
+        got = 0
+        for f in sorted(d.glob(f"state_{tag}_*.bin"), key=lambda q: q.stat().st_mtime, reverse=True) if d.is_dir() else []:
+            if got >= self.states_max:
+                break
+            try:
+                raw = f.read_bytes()
+                if raw[:4] != self._MAGIC:
+                    continue
+                n = struct.unpack("<I", raw[4:8])[0]
+                toks = list(struct.unpack(f"<{n}i", raw[8:8 + 4 * n]))
+                self._states.append((toks, raw[8 + 4 * n:]))
+                got += 1
+            except Exception:  # noqa: BLE001
+                continue
+        return got
 
     @staticmethod
     def _common(a: list[int], b: list[int]) -> int:
@@ -234,6 +294,8 @@ class LlamaCppModel:
             self._states = [st for st in self._states if self._common(st[0], have) < len(st[0])]     # an older state this one extends is no longer needed
             try:
                 self._states.insert(0, (have, self._state_bytes()))
+                if os.environ.get("SHAM_GGUF_STATES_DISK", "1") != "0":
+                    self._save_state_file(have, self._states[0][1])          # survives a restart
             except Exception:  # noqa: BLE001     no room: nothing is kept, the turn reads as before
                 pass
             total = 0

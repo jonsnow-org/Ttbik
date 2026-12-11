@@ -213,6 +213,46 @@ def measure_reasoning(model, tokenizer, max_new: int = 24) -> dict:
     return {"cases": len(REASONING_CASES), "right": right, "rows": rows}
 
 
+# Arabic answers with one right word (2026-12-11, live bot: «عاصمة سوريا هي **الدمشق**»). right = the answer holds the expected word as a whole word and none of the
+# malformed forms (a wrong article on a proper noun). Words are compared without diacritics, tatweel or Markdown, with أ/إ/آ read as ا.
+ARABIC_CASES: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
+    ("ما عاصمة سوريا؟ أجب بكلمة واحدة.", ("دمشق",), ("الدمشق",)), ("ما عاصمة لبنان؟ أجب بكلمة واحدة.", ("بيروت",), ("البيروت",)),
+    ("ما عاصمة العراق؟ أجب بكلمة واحدة.", ("بغداد",), ("البغداد",)), ("ما عاصمة الأردن؟ أجب بكلمة واحدة.", ("عمان",), ("العمان",)),
+    ("ما عاصمة تركيا؟ أجب بكلمة واحدة.", ("انقرة",), ("الانقرة",)), ("ما عاصمة فرنسا؟ أجب بكلمة واحدة.", ("باريس",), ("الباريس",)),
+    ("ما عاصمة اليابان؟ أجب بكلمة واحدة.", ("طوكيو",), ("الطوكيو",)), ("ما عاصمة مصر؟ أجب بكلمة واحدة.", ("القاهرة",), ("قاهرة",)),
+    ("ما عاصمة السعودية؟ أجب بكلمة واحدة.", ("الرياض",), ("رياض",)), ("ما عاصمة المغرب؟ أجب بكلمة واحدة.", ("الرباط",), ("رباط",)),
+    ("ما جمع كلمة «كتاب»؟ أجب بكلمة واحدة.", ("كتب",), ()), ("ما مفرد كلمة «أقلام»؟ أجب بكلمة واحدة.", ("قلم",), ()),
+    ("ما عكس كلمة «طويل»؟ أجب بكلمة واحدة.", ("قصير",), ()), ("ما عكس كلمة «سريع»؟ أجب بكلمة واحدة.", ("بطيء", "بطيئ"), ()),
+    ("في أي قارة تقع سوريا؟ أجب بكلمة واحدة.", ("اسيا",), ()), ("كم عدد أيام الأسبوع؟ أجب بكلمة واحدة.", ("سبعة", "سبع", "7", "٧"), ()),
+]
+
+
+def _ar_words(text: str) -> set[str]:
+    import re
+    t = re.sub(r"[\u064B-\u0652\u0640]", "", str(text or ""))
+    t = t.translate(str.maketrans("أإآ", "ااا"))
+    return {w for w in re.split(r"[^\w]+", t) if w}
+
+
+def _arabic_right(answer: str, want: tuple[str, ...], bad: tuple[str, ...]) -> bool:
+    words = _ar_words(answer)
+    norm = lambda w: next(iter(_ar_words(w)), w)
+    return any(norm(w) in words for w in want) and not any(norm(b) in words for b in bad)
+
+
+def measure_arabic(model, tokenizer, max_new: int = 24) -> dict:
+    """The fixed Arabic set through the Studio's own chat path (one-word answers: capitals, plurals, opposites)."""
+    from sham_studio_chat import qwen3_chat
+    model.train(False)
+    right, rows = 0, []
+    for q, want, bad in ARABIC_CASES:
+        out = str(qwen3_chat(model, tokenizer, q, max_new) or "")
+        ok = _arabic_right(out, want, bad)
+        right += ok
+        rows.append({"q": q[:40], "ok": ok, "got": out[:40]})
+    return {"cases": len(ARABIC_CASES), "right": right, "rows": rows}
+
+
 def run_session(model, step: int, batches: list, device: str, hours: float, lr: float = 2e-4, ckpt_dir: str = "/kaggle/working/checkpoints") -> tuple[list[float], int]:
     """Train the media table on `batches` for at most `hours`. Returns (losses, final step)."""
     from train import TrainConfig, train
