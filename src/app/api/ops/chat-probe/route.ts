@@ -154,7 +154,7 @@ export async function GET(req: NextRequest) {
     const newest = (out.chatTasks as any[])[0]?.runId;
     if (newest && Array.isArray(out.chatEvents)) {
       const answer = await prismaDb
-        .query<any>(`SELECT text, created_at FROM coder_task_events WHERE run_id = $1 AND kind = 'text' ORDER BY id ASC LIMIT 4000`, [newest])
+        .query<any>(`SELECT text, created_at FROM coder_task_events WHERE run_id = $1 AND kind = 'text' ORDER BY id ASC LIMIT 4000`, newest)
         .then((rows: any[]) => rows.length ? {
           runId: newest, kind: "answer", text: rows.map((e) => String(e.text || "")).join("").slice(0, 1500),
           at: rows[0]?.created_at ?? null, lastAt: rows[rows.length - 1]?.created_at ?? null,
