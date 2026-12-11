@@ -5,9 +5,40 @@
    "id": "Qwen/Qwen3-0.6B",
    "kind": "hf"
   },
-  "stage": "scan",
-  "tag": "auto-12111552-Qwen3-0.6B-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12111552-Qwen3-0.6B-confirm",
+  "retried": false,
+  "scanned": 115,
+  "selected": [
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.02",
+    "diff": -0.00123,
+    "se": 0.00011,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "mlp",
+    "alpha": "0.05",
+    "diff": -0.00116,
+    "se": 0.00028,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "mlp",
+    "alpha": "0.02",
+    "diff": -0.00068,
+    "se": 0.0001,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "7,8,9",
+   "alphas": "0.02,0.05"
+  }
  },
  "history": [
   {
