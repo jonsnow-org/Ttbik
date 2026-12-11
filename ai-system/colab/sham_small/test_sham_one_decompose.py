@@ -114,6 +114,17 @@ class OneLine(unittest.TestCase):
         r = L.decompose_merge(base, cand.state_dict(), sets_for(7, 7), alphas=(1.0,), deadline=0.0, log=lambda *_: None)
         self.assertEqual(r["decision"], "no-change")
 
+    def test_hard_deadline_stops_every_stage_and_leaves_the_line_alone(self):
+        base = tiny()
+        cand = train(copy.deepcopy(base), pattern_windows(96, 7, 1), steps=200)
+        before = {k: v.clone() for k, v in base.state_dict().items()}
+        r = L.decompose_merge(base, cand.state_dict(), sets_for(7, 7), alphas=(1.0,), hard_deadline=0.0, log=lambda *_: None)
+        self.assertEqual(r["decision"], "no-change")
+        self.assertIn("time ran out", r["reason"])
+        self.assertEqual(r["spec"], {})
+        for k, v in base.state_dict().items():
+            self.assertTrue(torch.equal(v, before[k]), k)
+
 
 class Groups(unittest.TestCase):
     def test_shares_are_kept_and_a_small_group_is_cycled_not_exhausted(self):

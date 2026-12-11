@@ -145,6 +145,12 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             notes.append(line)
             continue
         action = decide(status, entry, now, GRACE_MINUTES * 60 if grace_s is None else grace_s)
+        backoff_until = float(state.get("kaggle_429_until") or 0)
+        if action == "push" and now < backoff_until:
+            line = f"{label}: {status} — ينتظر: رفض كاكل الطلبات (429) فلا دفع حتى {time.strftime('%H:%M', time.gmtime(backoff_until))}Z"
+            log(line)
+            notes.append(line)
+            continue
         if action == "push" and running >= cap:
             line = f"{label}: {status} — ينتظر: {running} دفاتر تعمل الآن (الحد {cap} في كاكل)"
             log(line)
@@ -177,7 +183,14 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
         if action == "push":
             res_str = str(result)
             if "429" in res_str or "RESOURCE_EXHAUSTED" in res_str:
+                # 2026-12-11: a restart every ~7 minutes kept Kaggle's limit exhausted for 10+ hours. Wait 30 min after the first refusal, doubling up to 4 h, and forget it after a success.
+                strikes = int(state.get("kaggle_429_strikes") or 0) + 1
+                state["kaggle_429_strikes"] = strikes
+                state["kaggle_429_until"] = now + min(30 * 60 * 2 ** (strikes - 1), 4 * 3600)
                 break
+            if res_str.startswith("pushed"):
+                state.pop("kaggle_429_strikes", None)
+                state.pop("kaggle_429_until", None)
             time.sleep(3)
     return notes
 
@@ -222,7 +235,11 @@ SHAM_PRO_TOOLS = "jonsnowjonsnow/sham-v2-tools-train"      # Sham Pro's tool tra
 
 
 class _RepoMetaApi:
-    """Wraps the Kaggle api: after kernels_pull, the repo's kernel-metadata.json replaces the pulled one."""
+    """Wraps the Kaggle api for a notebook whose source lives in this repository: "pulling" it copies the repo's kernel-metadata.json and notebook instead of calling Kaggle.
+
+    2026-12-11: every restart of sham-one, sham-v2-tools-train and sham-v2-media-train died in kernels_pull with "HTTP 429 Too many requests (RESOURCE_EXHAUSTED)" from 2026-12-10 ~19:55Z
+    (tools) and 00:50Z (sham-one) on, while evolve-push's plain `kaggle kernels push` from local files was accepted at 06:11Z. The pulled copy was thrown away anyway (the repo's metadata
+    and notebook replaced it), so the pull is dropped: one Kaggle call less per restart, and the push no longer depends on the rate-limited read."""
     def __init__(self, api, src: Path):
         self._api, self._src = api, src
 
@@ -230,9 +247,11 @@ class _RepoMetaApi:
         return getattr(self._api, name)
 
     def kernels_pull(self, slug, path, *a, **kw):
-        out = self._api.kernels_pull(slug, path, *a, **kw)
-        (Path(path) / "kernel-metadata.json").write_bytes((self._src / "kernel-metadata.json").read_bytes())
-        return out
+        meta = self._src / "kernel-metadata.json"
+        (Path(path) / "kernel-metadata.json").write_bytes(meta.read_bytes())
+        code = json.loads(meta.read_text(encoding="utf-8"))["code_file"]
+        (Path(path) / code).write_bytes((self._src / code).read_bytes())
+        return None
 
 
 def _evolve_push_waiting() -> bool:
@@ -270,6 +289,7 @@ def main() -> int:
     root = fetch_dataset(STATE_DATASET)
     files = sorted(root.rglob(STATE_FILE)) if root else []
     state = json.loads(files[0].read_text(encoding="utf-8")) if files else {}
+    loaded = json.dumps(state, ensure_ascii=False, sort_keys=True)
     work = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "restarter"
     work.mkdir(parents=True, exist_ok=True)
     today = time.strftime("%Y-%m-%d", time.gmtime())
@@ -361,7 +381,10 @@ def main() -> int:
 
     notes = run(watch, api, state, resume, first=first, outside_running=outside, max_running=cap, create=create, creatable=set(EXTRA_KERNELS), snapshot=snapshot)
     notes = _nova_notes + notes
-    if live or not files:
+    changed = json.dumps(state, ensure_ascii=False, sort_keys=True) != loaded
+    if live and files and not changed:
+        print("حالة المراقب لم تتغير — لا نسخة جديدة من sham-keeper-state (كل نسخة طلب إضافي على كاكل)")
+    if (live and changed) or not files:
         up = work / "upload"
         up.mkdir(exist_ok=True)
         (up / STATE_FILE).write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
@@ -467,6 +490,29 @@ def _self_test() -> None:
     pushed.clear()                                                  # one outside notebook (Nova 1) running: it takes a slot, so only four Sham pushes
     run(six, Api({k: "COMPLETE" for k in six}), {}, resume, now=t0, log=lambda *_: None, grace_s=0, outside_running=1)
     assert len(pushed) == 4, pushed
+    # a 429 from Kaggle: no further push in this run, and none until the back-off is over (30 min, then doubling); a success clears it
+    def refused(slug, accel):
+        pushed.append(slug)
+        return 'failed: HTTPError: HTTP 429: {"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}'
+    pushed.clear()
+    st8: dict = {}
+    run(["p/a", "p/b"], Api({"p/a": "COMPLETE", "p/b": "COMPLETE"}), st8, refused, now=t0, log=lambda *_: None, grace_s=0)
+    assert pushed == ["p/a"] and st8["kaggle_429_until"] == t0 + 1800, (pushed, st8)
+    run(["p/a"], Api({"p/a": "COMPLETE"}), st8, refused, now=t0 + 600, log=lambda *_: None, grace_s=0)
+    assert pushed == ["p/a"]                                                   # inside the back-off: nothing
+    run(["p/a"], Api({"p/a": "COMPLETE"}), st8, refused, now=t0 + 1900, log=lambda *_: None, grace_s=0)
+    assert pushed == ["p/a", "p/a"] and st8["kaggle_429_until"] == t0 + 1900 + 3600   # second refusal: 1 h
+    run(["p/a"], Api({"p/a": "COMPLETE"}), st8, resume, now=t0 + 9000, log=lambda *_: None, grace_s=0)
+    assert pushed[-1] == "p/a" and "kaggle_429_until" not in st8 and "kaggle_429_strikes" not in st8
+    # a repo notebook is "pulled" from the repository, never from Kaggle
+    import tempfile
+    class NoPull:
+        def kernels_pull(self, *a, **k): raise AssertionError("Kaggle pull called")
+    for slug, src in EXTRA_KERNELS.items():
+        with tempfile.TemporaryDirectory() as d:
+            _RepoMetaApi(NoPull(), src).kernels_pull(slug, d, metadata=True)
+            meta = json.loads((Path(d) / "kernel-metadata.json").read_text(encoding="utf-8"))
+            assert meta["id"] == slug and (Path(d) / meta["code_file"]).stat().st_size > 0, slug
     print("sham_restarter self-test OK")
 
 
