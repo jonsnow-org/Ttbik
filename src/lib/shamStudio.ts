@@ -379,6 +379,8 @@ export type ShamReply = {
   raw?: string;
   /** T-LDM paused a sensitive command for this chat's allow/deny (existing shamok/shamno flow). */
   command?: string; session?: string; computer?: string; tldm?: boolean;
+  /** T-LDM: Sham Pro's own body wrote `text` (not the head's command log). */
+  body?: boolean;
   tool_name?: string; tool_arguments?: Record<string, unknown>; tool_request_id?: string; tldmBase?: string;
   /** What T-LDM ran on its own computer inside the Studio this turn (the app never saw those calls; it shows them as computer_run steps). */
   computer_steps?: Array<{ command?: string; ok?: boolean; result?: string }>;
@@ -603,6 +605,9 @@ export async function shamCoordinate(
  *  Such a text is never shown as Sham Pro's answer; the body (same model) writes it. Confirmations, tool requests, errors and busy notices pass as they are. */
 export function tldmHeadOnlyText(reply: ShamReply | null | undefined): boolean {
   if (!reply || reply.type !== "text") return false;
+  // `body: true`: Sham Pro's own body already wrote this answer inside the T-LDM endpoint (sham_tldm_serve: a conversation turn, or the reply after the head's work).
+  // Live probe 2026-12-11: generate_chat threw that answer away and asked the body a second time (8 s instead of ~4 s for «مرحبا»).
+  if (reply.body === true && String(reply.text || "").trim()) return false;
   const worked = Array.isArray(reply.computer_steps) && reply.computer_steps.some((step) => step && step.ok !== false && String(step.command || "").trim());
   return !worked;
 }

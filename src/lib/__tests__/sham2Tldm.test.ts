@@ -183,6 +183,27 @@ describe("Sham 2 T-LDM owner path", () => {
     }
   });
 
+  it("an answer the body already wrote inside T-LDM (body: true) is returned as it is: the body is not asked a second time", async () => {
+    process.env.MODELSCOPE_API_TOKEN = "t";
+    const urls: string[] = [];
+    const real = global.fetch;
+    global.fetch = (async (input: any) => {
+      const u = String(input);
+      urls.push(u);
+      if (submitApi(u)) return { ok: true, json: async () => ({ event_id: "e1" }) } as any;
+      return sseFetch('data: [{"type":"text","text":"مرحبا! أنا شام برو.","tldm":true,"computer":"model_computer","body":true}]\n');
+    }) as any;
+    try {
+      const reply = await shamVariant.run("v2", () => shamTldmCtx.run(true, () => shamGenerateChat([{ role: "user", content: "مرحبا" }])));
+      expect(reply).toMatchObject({ type: "text", text: "مرحبا! أنا شام برو.", body: true });
+      expect(urls.some((u) => u.endsWith("/call/generate_tldm"))).toBe(true);
+      expect(urls.some((u) => u.includes("/call/generate_chat"))).toBe(false);
+    } finally {
+      global.fetch = real;
+      delete process.env.MODELSCOPE_API_TOKEN;
+    }
+  });
+
   it("the streamed path does not emit the head's fixed line either", async () => {
     process.env.MODELSCOPE_API_TOKEN = "t";
     const real = global.fetch;
@@ -212,6 +233,9 @@ describe("Sham 2 T-LDM owner path", () => {
     expect(tldmHeadOnlyText({ type: "confirm", text: "?" } as never)).toBe(false);
     expect(tldmHeadOnlyText({ type: "error", text: "e" } as never)).toBe(false);
     expect(tldmHeadOnlyText(null)).toBe(false);
+    // the body already wrote the answer inside the T-LDM endpoint: it is the answer, not a head line to throw away
+    expect(tldmHeadOnlyText({ type: "text", text: "مرحبا! أنا شام برو.", tldm: true, body: true } as never)).toBe(false);
+    expect(tldmHeadOnlyText({ type: "text", text: "  ", body: true } as never)).toBe(true);
   });
 
   it("refuses to run T-LDM on Sham 1", async () => {
