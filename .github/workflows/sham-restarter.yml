@@ -37,19 +37,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Skip a duplicate tick
+        # 2026-12-11: two overlapping sham1 hosts each wake this every 15 min, plus notebooks at the end of their sessions: 112 runs in 19 h, often two within a minute, and each run
+        # spends Kaggle calls (status, log, pull, push, state upload). Kaggle answered 429 for 10+ hours. A tick less than 8 min after the last finished one is skipped, unless a
+        # notebook asked for it with a delay (that one must see the new state).
+        id: dup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DELAY: ${{ github.event.inputs.delay || '0' }}
+        run: |
+          d=$(printf '%s' "$DELAY" | tr -cd '0-9'); if [ "${d:-0}" -gt 0 ]; then echo "skip=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # the newest earlier run that really watched (its "Watch and restart" step ran; a skipped tick does not count, or skips would chain)
+          last=""
+          for row in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sham-restarter.yml/runs?status=completed&per_page=6" --jq '.workflow_runs[] | "\(.id),\(.run_started_at)"' 2>/dev/null); do
+            id=${row%%,*}; [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            c=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '[.jobs[].steps[]? | select(.name == "Watch and restart") | .conclusion][0] // ""' 2>/dev/null || echo "")
+            if [ "$c" = success ] || [ "$c" = failure ]; then last=${row#*,}; break; fi
+          done
+          age=999999; [ -n "$last" ] && age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+          if [ "$age" -lt 480 ]; then echo "last real tick ${age}s ago: skipped"; echo "skip=1" >> "$GITHUB_OUTPUT"; else echo "skip=0" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v7
+        if: steps.dup.outputs.skip != '1'
         with:
           ref: claude/free-services-marketplace-h6rwk2
       - uses: actions/setup-python@v7
+        if: steps.dup.outputs.skip != '1'
         with:
           python-version: "3.11"
       - run: pip install kaggle six requests
+        if: steps.dup.outputs.skip != '1'
       - name: Optional delay (requested by a notebook at the end of its session)
+        if: steps.dup.outputs.skip != '1'
         env:
           DELAY: ${{ github.event.inputs.delay || '0' }}
         run: |
           d=$(printf '%s' "$DELAY" | tr -cd '0-9'); d=${d:-0}; [ "$d" -gt 900 ] && d=900; echo "delay ${d}s"; sleep "$d"
       - name: Watch and restart
+        if: steps.dup.outputs.skip != '1'
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           GH_TOKEN: ${{ github.token }}
@@ -63,7 +87,7 @@ jobs:
       - name: Start the self-improvement rounds that are due
         # GitHub's own `schedule:` never fired in this repository (qalam-selfimprove and evolve-push show only workflow_dispatch runs since they were created), so a round that is due
         # is started from here, which does run every few minutes. A round is due when none is queued or running and the last one started more than 6 hours ago.
-        if: ${{ always() }}
+        if: ${{ always() && steps.dup.outputs.skip != '1' }}
         env:
           GH_TOKEN: ${{ github.token }}
           QALAM_PAUSE: ${{ vars.QALAM_PAUSE }}
