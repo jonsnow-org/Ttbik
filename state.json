@@ -14,8 +14,8 @@
    "id": "sham-multimodal-checkpoint",
    "kind": "line"
   },
-  "stage": "confirm",
-  "tag": "auto-12110437-sham-multimodal-checkpoi-confirm",
+  "stage": "compose",
+  "tag": "auto-12110437-sham-multimodal-checkpoi-compose",
   "retried": false,
   "scanned": 68,
   "selected": [
@@ -54,8 +54,10 @@
   ],
   "redo": {
    "layers": "5,7,8,11",
-   "alphas": "0.05,0.1"
-  }
+   "alphas": "0.02,0.05,0.1",
+   "spec": "7:attn:0.1,8:attn:0.1,11:attn:0.1,5:attn:0.05"
+  },
+  "spec": "7:attn:0.1,8:attn:0.1,11:attn:0.1,5:attn:0.05"
  },
  "history": [
   {
