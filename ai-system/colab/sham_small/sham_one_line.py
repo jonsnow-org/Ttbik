@@ -34,7 +34,7 @@ def param_groups(model) -> dict[Key, list[str]]:
     groups: dict[Key, list[str]] = {}
     for name, _ in model.named_parameters():
         parts = name.split(".")
-        if parts[0] == "layers":
+        if parts[0] == "layers" and len(parts) >= 3:
             fam = "mlp" if (parts[2] == "mlp" or parts[2] == "post_attention_norm") else "attn"
             groups.setdefault(f"L{parts[1]}:{fam}", []).append(name)
         else:
@@ -124,7 +124,7 @@ def ragged_losses(model, rows: list, ignore_index: int = -100) -> torch.Tensor:
         y = torch.as_tensor(labels, dtype=torch.long).view(1, -1).to(dev)
         logits = model(x)[0]
         loss = F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]).float(), y[:, 1:].reshape(-1), ignore_index=ignore_index)
-        out.append(float(loss) if torch.isfinite(loss) else 0.0)
+        out.append(float(loss) if torch.isfinite(loss) else 1e9)
     model.train(was)
     return torch.tensor(out)
 
