@@ -10,8 +10,8 @@
    "id": "HuggingFaceTB/SmolLM2-135M",
    "kind": "hf"
   },
-  "stage": "confirm",
-  "tag": "auto-12111037-SmolLM2-135M-confirm",
+  "stage": "compose",
+  "tag": "auto-12111037-SmolLM2-135M-compose",
   "retried": false,
   "scanned": 118,
   "selected": [
@@ -42,8 +42,10 @@
   ],
   "redo": {
    "layers": "7,8,9",
-   "alphas": "0.02"
-  }
+   "alphas": "0.02,0.05,0.1",
+   "spec": "8:mlp:0.02,9:mlp:0.02,7:mlp:0.02"
+  },
+  "spec": "8:mlp:0.02,9:mlp:0.02,7:mlp:0.02"
  },
  "history": [
   {
