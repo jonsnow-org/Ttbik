@@ -757,9 +757,11 @@ def _tune_fast(fm, tok) -> str:
         import sham_studio_chat as _sc
         real = _sc.clock_line
         try:
-            _sc.clock_line = lambda now=None: "التاريخ والوقت الآن (x): 1"
+            # two real clock lines on different days: the pinned prefix runs to the end of the clock's fixed words (identity + the clock's note), so a turn re-reads only the date and time
+            import datetime as _dt
+            _sc.clock_line = lambda now=None: real(_dt.datetime(2001, 1, 1, 0, 0))
             a = _qwen3_prompt_ids(tok, "أ", think=False)
-            _sc.clock_line = lambda now=None: "التاريخ والوقت الآن (y): 2"
+            _sc.clock_line = lambda now=None: real(_dt.datetime(2002, 2, 2, 1, 1))
             b = _qwen3_prompt_ids(tok, "ب", think=False)
         finally:
             _sc.clock_line = real

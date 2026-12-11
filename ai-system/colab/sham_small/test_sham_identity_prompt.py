@@ -25,7 +25,7 @@ class Identity(unittest.TestCase):
         os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
         msgs = [{"role": "user", "content": "من أنت؟"}]
         out = C._with_identity(msgs)
-        self.assertTrue(out[0]["content"].startswith("أنت شام برو\nالتاريخ والوقت الآن (Europe/Istanbul): "))     # the clock comes last: the identity prefix never changes
+        self.assertTrue(out[0]["content"].startswith("أنت شام برو\nالتاريخ والوقت الآن بتوقيت Europe/Istanbul، وهو الصحيح"))     # the clock comes last: the identity prefix never changes
         self.assertEqual(out[0]["role"], "system")
         self.assertEqual(out[1:], msgs)
         own = [{"role": "system", "content": "x"}, *msgs]
@@ -38,7 +38,20 @@ class Identity(unittest.TestCase):
 
     def test_clock_line(self):
         import datetime
-        self.assertTrue(C.clock_line(datetime.datetime(2026, 12, 11, 0, 45)).startswith("التاريخ والوقت الآن (Europe/Istanbul): الجمعة 2026-12-11 00:45 ("))
+        line = C.clock_line(datetime.datetime(2026, 12, 11, 0, 45))
+        self.assertTrue(line.startswith("التاريخ والوقت الآن بتوقيت Europe/Istanbul، وهو الصحيح"), line)
+        self.assertTrue(line.endswith("): الجمعة 2026-12-11 00:45"), line)
+        self.assertIn("UTC", line)
+
+    def test_clock_changes_only_at_its_end(self):
+        """llama.cpp reuses the cached prompt up to the first differing token: everything before the day and time must be the same every minute."""
+        import datetime
+        a = C.clock_line(datetime.datetime(2026, 12, 11, 0, 45))
+        b = C.clock_line(datetime.datetime(2027, 3, 2, 23, 59))
+        fixed = a[: a.rindex("): ") + 3]
+        self.assertTrue(b.startswith(fixed))                                  # every word before the day is the same
+        self.assertEqual(a[len(fixed):], "الجمعة 2026-12-11 00:45")
+        self.assertEqual(b[len(fixed):], "الثلاثاء 2027-03-02 23:59")
 
     def test_system_is_first_in_the_prompt_and_survives_trimming(self):
         tok = Tok()

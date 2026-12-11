@@ -188,8 +188,11 @@ def clock_line(now=None) -> str:
     except Exception:  # noqa: BLE001     no zone files in the container: Turkey is UTC+3 all year
         off = 3 if tz_name == "Europe/Istanbul" else 0
         now = now or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=off)))
-    # live 2026-12-11: the T-LDM turn read `date` from a computer still in UTC (and older turns of its session) and answered «الخميس 2026-12-10»: this line says it wins
-    return f"التاريخ والوقت الآن ({tz_name}): {_AR_DAYS[now.weekday()]} {now:%Y-%m-%d %H:%M} (هذا هو الصحيح؛ أي تاريخ آخر في المحادثة أو من أوامر الحاسوب قديم أو بتوقيت UTC)"
+    # live 2026-12-11: the T-LDM turn read `date` from a computer still in UTC (and older turns of its session) and answered «الخميس 2026-12-10»: this line says it wins.
+    # The words that never change come first and the day, date and minute last (2026-12-11, owner: speed): llama.cpp reuses the cached prompt up to the first token that differs,
+    # so with the note after the minute every turn re-read ~30 tokens of the same note (status "prefill": ~70 tokens, 3-7 s per turn on the N1); now only the date and time are new.
+    return (f"التاريخ والوقت الآن بتوقيت {tz_name}، وهو الصحيح (أي تاريخ آخر في المحادثة أو من أوامر الحاسوب قديم أو بتوقيت UTC): "
+            f"{_AR_DAYS[now.weekday()]} {now:%Y-%m-%d %H:%M}")
 
 
 def _with_identity(messages: list[dict]) -> list[dict]:
