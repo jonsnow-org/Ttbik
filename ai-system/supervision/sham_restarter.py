@@ -174,6 +174,11 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             line = f"{label}: {status} — يعمل، لا إجراء"
         log(line)
         notes.append(line)
+        if action == "push":
+            res_str = str(result)
+            if "429" in res_str or "RESOURCE_EXHAUSTED" in res_str:
+                break
+            time.sleep(3)
     return notes
 
 
