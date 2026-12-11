@@ -230,6 +230,10 @@ RETIRED_BRANCHES = {
     "jonsnowjonsnow/notebook3-8", "jonsnowjonsnow/notebook", "jonsnowjonsnow/notebooka-bshamel",
     "jonsnowjonsnow/sham-arabic-sft", "jonsnowjonsnow/sham-repair-remerge",
 }
+# 2026-12-11 (owner's hand-off: "you review and decide"): Sham Pro's tools and media notebooks train the Qwen3-1.7B lineage, while the served body is Qwen3-4B-Instruct-2507 and
+# hosting/gh-runner/lineage.adopt never serves a lineage trained on another donor. They are no longer restarted (a running session finishes on its own; nothing is deleted on Kaggle
+# or here). Sham Pro's tool training moves to an adapter on the served 4B body; take a slug out of this set to watch it again.
+PAUSED = {"jonsnowjonsnow/sham-v2-tools-train", "jonsnowjonsnow/sham-v2-media-train"}
 SHAM_ONE = "jonsnowjonsnow/sham-one"
 SHAM_PRO_TOOLS = "jonsnowjonsnow/sham-v2-tools-train"      # Sham Pro's tool training: measured 2026-12-10 on CPU it gains ~2 correct tool choices per 470 steps, so it also takes the GPU when one is free
 # Owner's order 2026-12-11: the weekly GPU goes to Sham 1 first, then Sham Pro's tool training. sham-v2-tools-train still trains the Qwen3-1.7B lineage, while the served Sham Pro body is
@@ -303,7 +307,7 @@ def main() -> int:
         state["resolved"] = resolved
     else:
         print(f"المسارات محلولة اليوم: {len(resolved.get('refs', {}))} دفتراً")
-    watch = [w for w in dict.fromkeys(list(resolved.get("refs", {}).values()) + slugs + list(EXTRA_KERNELS)) if w not in RETIRED_BRANCHES]
+    watch = [w for w in dict.fromkeys(list(resolved.get("refs", {}).values()) + slugs + list(EXTRA_KERNELS)) if w not in RETIRED_BRANCHES and w not in PAUSED]
     print(f"عدد الدفاتر المراقَبة: {len(watch)} | الوضع: {'حي' if live else 'تجريبي (لا دفع)'}")
 
     # 2026-10-17 (owner): every main notebook was on CPU for weeks (~1,000 steps per 5 h), so the model did not move. The tracks named in SHAM_GPU_TRACKS
@@ -517,7 +521,8 @@ def _self_test() -> None:
             _RepoMetaApi(NoPull(), src).kernels_pull(slug, d, metadata=True)
             meta = json.loads((Path(d) / "kernel-metadata.json").read_text(encoding="utf-8"))
             assert meta["id"] == slug and (Path(d) / meta["code_file"]).stat().st_size > 0, slug
-    assert GPU_FIRST == (SHAM_ONE,), GPU_FIRST                    # only Sham 1 spends the weekly GPU until the tools training uses the served 4B donor
+    assert GPU_FIRST == (SHAM_ONE,), GPU_FIRST
+    assert SHAM_ONE not in PAUSED and SHAM_PRO_TOOLS in PAUSED      # Sham 1 is always watched; the 1.7B Sham Pro notebooks are not restarted                    # only Sham 1 spends the weekly GPU until the tools training uses the served 4B donor
     print("sham_restarter self-test OK")
 
 
