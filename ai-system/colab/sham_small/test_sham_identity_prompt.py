@@ -25,16 +25,36 @@ class Identity(unittest.TestCase):
         os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
         msgs = [{"role": "user", "content": "من أنت؟"}]
         out = C._with_identity(msgs)
-        self.assertTrue(out[0]["content"].startswith("أنت شام برو\nالتاريخ والوقت الآن بتوقيت Europe/Istanbul، وهو الصحيح"))     # the clock comes last: the identity prefix never changes
-        self.assertEqual(out[0]["role"], "system")
-        self.assertEqual(out[1:], msgs)
+        self.assertEqual(out[0], {"role": "system", "content": "أنت شام برو"})          # the identity alone: the same token prefix every turn
+        self.assertEqual(out[1]["role"], "system")
+        self.assertTrue(out[1]["content"].startswith("التاريخ والوقت الآن بتوقيت Europe/Istanbul، وهو الصحيح"))
+        self.assertEqual(out[2:], msgs)
         own = [{"role": "system", "content": "x"}, *msgs]
         got = C._with_identity(own)
-        self.assertTrue(got[0]["content"].startswith("أنت شام برو\n\nx\nالتاريخ والوقت الآن"))
-        self.assertEqual(got[1:], msgs)     # the caller's system text stays, after the identity
+        self.assertEqual(got[0]["content"], "أنت شام برو\n\nx")     # the caller's system text stays, after the identity
+        self.assertTrue(got[1]["content"].startswith("التاريخ والوقت الآن"))
+        self.assertEqual(got[2:], msgs)
         twice = C._with_identity(C._with_identity(own))
-        self.assertEqual(twice[0]["content"].count("أنت شام برو"), 1)
-        self.assertEqual(twice[0]["content"].count("التاريخ والوقت الآن"), 1)
+        self.assertEqual(sum(m["content"].count("أنت شام برو") for m in twice), 1)
+        self.assertEqual(sum(m["content"].count("التاريخ والوقت الآن") for m in twice), 1)
+
+    def test_the_clock_comes_just_before_the_last_question(self):
+        """Bot, live 2026-12-11: with the clock in the leading system message every turn re-read the whole history (570 of 701 tokens, 27 s). The history must come before the clock."""
+        os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
+        chat = [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}, {"role": "user", "content": "q2"}]
+        out = C._with_identity(chat)
+        self.assertEqual([m["role"] for m in out], ["system", "user", "assistant", "system", "user"])
+        self.assertTrue(out[3]["content"].startswith("التاريخ والوقت الآن"))
+        tok = Tok()
+        ids = C._qwen3_messages_prompt_ids(tok, out, 4096)
+        hist = C._qwen3_messages_prompt_ids(tok, [{"role": "system", "content": "أنت شام برو"}, *chat[:2]], 4096)[:-len(tok.encode("<|im_start|>assistant\n"))]
+        self.assertEqual(ids[: len(hist)], hist)                     # identity + earlier turns: the same tokens whatever the minute
+        clock = tok.encode("<|im_start|>system\n") + tok.encode(out[3]["content"]) + tok.encode("<|im_end|>\n")
+        self.assertEqual(ids[len(hist): len(hist) + len(clock)], clock)
+        trimmed = C._qwen3_messages_prompt_ids(tok, out, len(ids) - 3)       # too small for every turn: the oldest go, never the clock bound to the last question
+        tail = clock + tok.encode("<|im_start|>user\n") + tok.encode("q2") + tok.encode("<|im_end|>\n") + tok.encode("<|im_start|>assistant\n")
+        self.assertEqual(trimmed[-len(tail):], tail)
+        self.assertLess(len(trimmed), len(ids))
 
     def test_clock_line(self):
         import datetime
@@ -89,7 +109,7 @@ class Identity(unittest.TestCase):
         tok = Tok()
         os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
         ids = C._qwen3_prompt_ids(tok, "من أنت؟", think=False)
-        head = tok.encode("<|im_start|>system\n") + tok.encode("أنت شام برو\n")
+        head = tok.encode("<|im_start|>system\n") + tok.encode("أنت شام برو") + tok.encode("<|im_end|>\n")
         self.assertEqual(ids[: len(head)], head)
         os.environ.pop("SHAM_PRO_IDENTITY_PROMPT")
         self.assertNotEqual(C._qwen3_prompt_ids(tok, "من أنت؟", think=False)[: len(head)], head)

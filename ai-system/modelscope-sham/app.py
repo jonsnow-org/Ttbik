@@ -755,16 +755,9 @@ def _tune_fast(fm, tok) -> str:
             run(1)
     try:
         import sham_studio_chat as _sc
-        real = _sc.clock_line
-        try:
-            # two real clock lines on different days: the pinned prefix runs to the end of the clock's fixed words (identity + the clock's note), so a turn re-reads only the date and time
-            import datetime as _dt
-            _sc.clock_line = lambda now=None: real(_dt.datetime(2001, 1, 1, 0, 0))
-            a = _qwen3_prompt_ids(tok, "أ", think=False)
-            _sc.clock_line = lambda now=None: real(_dt.datetime(2002, 2, 2, 1, 1))
-            b = _qwen3_prompt_ids(tok, "ب", think=False)
-        finally:
-            _sc.clock_line = real
+        # the pinned prefix is the identity system message alone: a first question and a later turn (history before the clock) share exactly that much, so it is restored for both
+        a = _qwen3_prompt_ids(tok, "أ", think=False)
+        b = _sc._qwen3_messages_prompt_ids(tok, _sc._with_identity([{"role": "user", "content": "ب"}, {"role": "assistant", "content": "ج"}, {"role": "user", "content": "د"}]), 4096)
         k = 0
         while k < min(len(a), len(b)) and a[k] == b[k]:
             k += 1

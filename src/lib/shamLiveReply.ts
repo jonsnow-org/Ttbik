@@ -11,6 +11,7 @@
  * caller should finalize that message instead of sending a second copy.
  */
 import type { Bot as TelegramBot } from "grammy";
+import { installShamTelegramFormat } from "@/lib/shamTelegramFormat";
 
 export const SHAM_DRAFT_EVERY_MS = 1500;
 export const SHAM_DRAFT_MAX = 3600;
@@ -49,6 +50,7 @@ export function createShamTypist(
   chatId: number,
   opts: { state?: ShamLiveState; minIntervalMs?: number; now?: () => number } = {},
 ): ShamTypist {
+  installShamTelegramFormat(bot);
   const state: ShamLiveState = { ...(opts.state || {}) };
   const interval = opts.minIntervalMs ?? SHAM_DRAFT_EVERY_MS;
   const now = opts.now || Date.now;
