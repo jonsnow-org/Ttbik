@@ -107,6 +107,34 @@ class V2FastPath(unittest.TestCase):
             fm(torch.tensor([nxt]))
             self.assertEqual(fm.reused, 0)
 
+    def test_kept_conversations_come_back_after_a_restart(self):
+        """Owner 2026-12-11: the first message after a restart waited 49 s while the chat's history was read again. Kept conversations are written beside the pin and a new
+        process (pin at start) restores them: the next turn reads only its tail, with the same logits as a full re-read."""
+        import time
+        import sham_gguf
+        model = self._model()
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "body.q8_0.gguf"
+            sham_gguf.write_gguf(model, p, "f32")
+            pin_dir = Path(td) / "pin"
+            a = sham_gguf.LlamaCppModel(p, n_ctx=256, threads=2, reuse_prefix=True)
+            a.pin(list(range(10, 30)), cache_dir=pin_dir)
+            chat = list(range(10, 120))
+            a(torch.tensor([chat]))
+            a(torch.tensor([list(range(200, 290))]))          # another prompt: the chat is kept, and written to disk
+            for _ in range(50):
+                if list((pin_dir / "states").glob("state_*.bin")):
+                    break
+                time.sleep(0.1)
+            b = sham_gguf.LlamaCppModel(p, n_ctx=256, threads=2, reuse_prefix=True)          # a new process after a restart
+            note = b.pin(list(range(10, 30)), cache_dir=pin_dir)
+            self.assertIn("back from disk", note)
+            nxt = chat + list(range(130, 140))
+            got = b(torch.tensor([nxt]))[0][0, -1]
+            self.assertEqual(b.reused, len(chat))
+            full = sham_gguf.LlamaCppModel(p, n_ctx=256, threads=2)(torch.tensor([nxt]))[0][0, -1]
+            self.assertTrue(torch.allclose(got, full, atol=1e-3), (got - full).abs().max())
+
     def test_prebuilt_body_of_another_vocabulary_is_refused(self):
         import sham_gguf
         model = self._model()

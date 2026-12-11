@@ -86,6 +86,17 @@ class FourB(unittest.TestCase):
         self.assertTrue(L.adopt(h)[0])
 
 
+class ArabicGate(unittest.TestCase):
+    def test_arabic_answers_must_not_fall(self):
+        h = [entry(1, 30), entry(2, 38)]
+        h[0]["arabic_before"], h[1]["arabic_after"] = {"cases": 16, "right": 12}, {"cases": 16, "right": 11}
+        ok, why, _ = L.adopt(h)
+        self.assertFalse(ok)
+        self.assertIn("Arabic", why)
+        h[1]["arabic_after"] = {"cases": 16, "right": 13}
+        self.assertTrue(L.adopt(h)[0])
+
+
 class LineageGguf(unittest.TestCase):
     def test_only_the_same_step(self):
         self.assertTrue(L.gguf_matches({"gguf": "sham_body.q4_k_m.gguf", "lineage_step": 7}, 7))

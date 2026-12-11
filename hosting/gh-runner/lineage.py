@@ -54,6 +54,9 @@ def adopt(history: list, donor: str = DONOR) -> tuple[bool, str, int]:
     r0, r1 = first.get("reason_before") or {}, last.get("reason_after") or {}
     if r0 and r1 and int(r1.get("right", 0)) < int(r0.get("right", 0)):        # fixed arithmetic set (2026-12-11: 17 × 23 answered 401): never serve a body that got worse at it
         return False, f"arithmetic {r1.get('right')}/{r1.get('cases')} is worse than the donor's {r0.get('right')}", step
+    a0, a1 = first.get("arabic_before") or {}, last.get("arabic_after") or {}
+    if a0 and a1 and int(a1.get("right", 0)) < int(a0.get("right", 0)):        # one-word Arabic answers (2026-12-11: «الدمشق»): never serve a body that got worse at them
+        return False, f"Arabic answers {a1.get('right')}/{a1.get('cases')} are worse than the donor's {a0.get('right')}", step
     b0, b1 = first.get("bpb_before") or {}, last.get("bpb_after") or {}
     for lang in ("ar", "en"):
         if lang in b0 and lang in b1 and float(b1[lang]) > float(b0[lang]) * BPB_SLACK:
