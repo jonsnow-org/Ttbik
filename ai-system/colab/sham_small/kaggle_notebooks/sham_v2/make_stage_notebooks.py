@@ -102,7 +102,14 @@ def build() -> None:
     env = [json.loads(json.dumps(c)) for c in tools]
     env[0] = code(STAGE_ENV.format(stage="tools") + 'os.environ["SHAM_V2_DONOR"] = "HuggingFaceTB/SmolLM3-3B"\nos.environ["SHAM_V2_DATASET"] = "sham-v2-candidate-checkpoint"\nos.environ.setdefault("SHAM_V2_DTYPE", "bfloat16")\n')
     write(KS / "sham_v2_candidate_tools", "sham_v2_candidate_tools_train.ipynb", "jonsnowjonsnow/sham-v2-candidate-tools-train", "sham-v2-candidate-tools-train", env, META)
-    print("wrote the tools, media and candidate-tools stage notebooks")
+    # 2026-12-11 (owner's hand-off): the served Sham Pro body is Qwen3-4B-Instruct-2507, and a lineage serves only on the donor it competes with (hosting/gh-runner/lineage.py), so the
+    # tools stage trains low-rank adapters on THAT donor, in bfloat16 (fp32 does not fit), in its own lineage dataset. The restarter gives it the GPU only after Sham 1.
+    four = [json.loads(json.dumps(c)) for c in tools]
+    four[0] = code(STAGE_ENV.format(stage="tools") + 'os.environ["SHAM_V2_DONOR"] = "Qwen/Qwen3-4B-Instruct-2507"\nos.environ["SHAM_V2_DATASET"] = "sham-pro-4b-tools-checkpoint"\n'
+                   'os.environ.setdefault("SHAM_V2_DTYPE", "bfloat16")\n')
+    four[1] = md("# شام برو — مرحلة الأدوات على جسم 4B (إضافات صغيرة، الجسم الأصلي مجمّد)\n")
+    write(KS / "sham_pro_4b_tools", "sham_pro_4b_tools_train.ipynb", "jonsnowjonsnow/sham-pro-4b-tools-train", "sham-pro-4b-tools-train", four, META)
+    print("wrote the tools, media, candidate-tools and 4B tools stage notebooks")
 
 
 if __name__ == "__main__":

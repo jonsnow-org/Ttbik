@@ -222,6 +222,8 @@ EXTRA_KERNELS = {
     # 2026-11-29 (owner: "the monitor cycles the notebooks, add them"): Sham Pro's focused stages join the cycle (CPU only, resume from their own lineage dataset).
     "jonsnowjonsnow/sham-v2-tools-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_tools",
     "jonsnowjonsnow/sham-v2-media-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_media",
+    # 2026-12-11: Sham Pro's tools stage on the SERVED donor (Qwen3-4B-Instruct-2507, low-rank adapters, bfloat16), its own lineage dataset sham-pro-4b-tools-checkpoint.
+    "jonsnowjonsnow/sham-pro-4b-tools-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_pro_4b_tools",
 }
 
 # The notebooks that trained Sham 1 on separate copies (path A retires them: their copies could not be merged back, the gate refused all of them). They stay in the repository and on
@@ -240,6 +242,18 @@ SHAM_PRO_TOOLS = "jonsnowjonsnow/sham-v2-tools-train"      # Sham Pro's tool tra
 # Qwen3-4B-Instruct-2507 and hosting/gh-runner/lineage.adopt never serves a lineage trained on another donor: GPU hours spent there cannot reach the served model. Only Sham 1 asks for the
 # GPU until the tools training runs on the served donor; add SHAM_PRO_TOOLS back here then.
 GPU_FIRST = (SHAM_ONE,)
+SHAM_PRO_4B_TOOLS = "jonsnowjonsnow/sham-pro-4b-tools-train"
+
+
+def wants_gpu(slug: str, accel: dict) -> bool:
+    """Owner's order 2026-12-11: Sham 1 first, then Sham Pro's tools. Sham 1 always asks for the GPU; the 4B tools stage asks only while Sham 1's own last push got the GPU (its
+    accelerator memory has no quota fallback), so it never takes the weekly hours before Sham 1 does."""
+    if slug in GPU_FIRST:
+        return True
+    if slug == SHAM_PRO_4B_TOOLS:
+        one = dict.get(accel, _key(SHAM_ONE)) or {}
+        return bool(one) and not one.get("gpu_fallback_since")
+    return False
 
 
 class _RepoMetaApi:
@@ -323,7 +337,7 @@ def main() -> int:
         src = EXTRA_KERNELS.get(slug)
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
-                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=slug in GPU_FIRST)   # GPU when free, else CPU; see GPU_FIRST
+                                 sync_from_repo=True, auto_accelerator=True, state=accel, runtime_fixes=True, prefer_gpu=wants_gpu(slug, accel))   # GPU when free, else CPU; see wants_gpu
         return resume_kernel(slug, None, work_dir=work / _key(slug), api=api, auto_accelerator=True, state=accel,
                              runtime_fixes=True, prefer_gpu=slug in gpu_slugs, force_cpu=bool(gpu_slugs) and slug not in gpu_slugs)  # SHAM_SECRETS_FALLBACK (2026-10-15); GPU only for the important ones (2026-10-26)
 
@@ -521,8 +535,16 @@ def _self_test() -> None:
             _RepoMetaApi(NoPull(), src).kernels_pull(slug, d, metadata=True)
             meta = json.loads((Path(d) / "kernel-metadata.json").read_text(encoding="utf-8"))
             assert meta["id"] == slug and (Path(d) / meta["code_file"]).stat().st_size > 0, slug
-    assert GPU_FIRST == (SHAM_ONE,), GPU_FIRST
-    assert SHAM_ONE not in PAUSED and SHAM_PRO_TOOLS in PAUSED      # Sham 1 is always watched; the 1.7B Sham Pro notebooks are not restarted                    # only Sham 1 spends the weekly GPU until the tools training uses the served 4B donor
+    assert GPU_FIRST == (SHAM_ONE,), GPU_FIRST                     # only Sham 1 asks for the weekly GPU outright
+    assert SHAM_ONE not in PAUSED and SHAM_PRO_TOOLS in PAUSED      # Sham 1 is always watched; the 1.7B Sham Pro notebooks are not restarted
+    # the 4B tools stage takes the GPU only after Sham 1 got it
+    acc: dict = {}
+    assert wants_gpu(SHAM_ONE, acc) and not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                      # Sham 1 has not been pushed yet: the tools stage waits
+    acc[_key(SHAM_ONE)] = {"gpu_fallback_since": 1.0}
+    assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                                                        # Sham 1 is on CPU for lack of quota: the tools stage stays on CPU
+    acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
+    assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
+    assert SHAM_PRO_4B_TOOLS in EXTRA_KERNELS and SHAM_PRO_4B_TOOLS not in PAUSED
     print("sham_restarter self-test OK")
 
 

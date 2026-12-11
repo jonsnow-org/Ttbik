@@ -1,0 +1,17 @@
+{
+  "id": "jonsnowjonsnow/sham-pro-4b-tools-train",
+  "title": "sham-pro-4b-tools-train",
+  "code_file": "sham_pro_4b_tools_train.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "jonsnowjonsnow/sham-runtime-creds",
+    "jonsnowjonsnow/sham-image-tokenizer-checkpoint",
+    "jonsnowjonsnow/sham-audio-tokenizer-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}
