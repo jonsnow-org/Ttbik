@@ -83,6 +83,30 @@ class V2FastPath(unittest.TestCase):
             finally:
                 sham_gguf._FAST.pop((id(model), "prebuilt"), None)
 
+    def test_a_conversation_comes_back_after_another_prompt_overwrote_the_cache(self):
+        """Bot, live 2026-12-11: a probe between two turns of one chat overwrote llama.cpp's cache and the next turn re-read the whole history (643 tokens, 51 s).
+        The chat's state is kept and restored: the next turn reads only its new tail, with the same logits as a full re-read."""
+        import sham_gguf
+        model = self._model()
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "body.q8_0.gguf"
+            sham_gguf.write_gguf(model, p, "f32")
+            fm = sham_gguf.LlamaCppModel(p, n_ctx=256, threads=2, reuse_prefix=True)
+            chat = list(range(10, 120))                    # a conversation (history + answer)
+            fm(torch.tensor([chat]))
+            fm(torch.tensor([list(range(200, 290))]))      # another prompt (a probe) overwrites the cache
+            nxt = chat + list(range(130, 140))             # the same chat's next turn
+            got = fm(torch.tensor([nxt]))[0][0, -1]
+            self.assertEqual(fm.reused, len(chat))
+            fresh = sham_gguf.LlamaCppModel(p, n_ctx=256, threads=2)
+            full = fresh(torch.tensor([nxt]))[0][0, -1]
+            self.assertTrue(torch.allclose(got, full, atol=1e-3), (got - full).abs().max())
+            self.assertLessEqual(len(fm._states), fm.states_max)
+            fm.states_max = 0                              # switched off: the turn after another prompt reads it all, as before
+            fm(torch.tensor([list(range(200, 290))]))
+            fm(torch.tensor([nxt]))
+            self.assertEqual(fm.reused, 0)
+
     def test_prebuilt_body_of_another_vocabulary_is_refused(self):
         import sham_gguf
         model = self._model()

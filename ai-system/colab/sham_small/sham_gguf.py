@@ -157,6 +157,12 @@ class LlamaCppModel:
         self.reused = 0
         self.path = str(path)
         self._pin = None          # (token prefix every Sham Pro prompt starts with, llama.cpp state after reading it): see pin()
+        # 2026-12-11 (bot, live): a probe, a picture or another chat between two turns of one conversation overwrote the cache, and the next turn re-read the whole history
+        # (643 of 757 tokens, 51 s on the N1). The few latest conversations' states are kept in RAM (SHAM_GGUF_STATES, default 3, at most SHAM_GGUF_STATES_MB in all), and a
+        # turn restores the one that shares the most tokens with it instead of reading them again. Exact: the same state llama.cpp had after reading those tokens.
+        self._states: list[tuple[list[int], bytes]] = []
+        self.states_max = int(os.environ.get("SHAM_GGUF_STATES", "3"))
+        self.states_bytes = int(os.environ.get("SHAM_GGUF_STATES_MB", "600")) << 20
 
     def eval(self):
         return self
@@ -211,6 +217,43 @@ class LlamaCppModel:
                 pass
         self._pin = (prefix, data)
         return f"pin: {len(prefix)} tokens {how} ({len(data) >> 20} MiB)"
+
+    @staticmethod
+    def _common(a: list[int], b: list[int]) -> int:
+        n, lim = 0, min(len(a), len(b))
+        while n < lim and a[n] == b[n]:
+            n += 1
+        return n
+
+    def _from_states(self, toks: list[int], keep: int, pin_len: int) -> int:
+        """Before a new prompt overwrites the cache: keep the conversation it holds when the new prompt drops most of it, then restore the kept conversation that shares the most
+        tokens with the new prompt when that beats what the cache already shares. -> tokens now reusable from the cache."""
+        have_n = int(self.llm.n_tokens or 0)
+        if have_n > pin_len + 32 and keep < have_n - 64:
+            have = [int(t) for t in self.llm.input_ids[:have_n].tolist()]
+            self._states = [st for st in self._states if self._common(st[0], have) < len(st[0])]     # an older state this one extends is no longer needed
+            try:
+                self._states.insert(0, (have, self._state_bytes()))
+            except Exception:  # noqa: BLE001     no room: nothing is kept, the turn reads as before
+                pass
+            total = 0
+            for i, st in enumerate(self._states):
+                total += len(st[1])
+                if i >= self.states_max or total > self.states_bytes:
+                    del self._states[i:]
+                    break
+        lim = len(toks) - 1                              # at least one token is read, so llama.cpp computes the next-token logits
+        best, best_n = None, keep
+        for st in self._states:
+            n = min(self._common(st[0], toks), lim)
+            if n > best_n and n > pin_len:
+                best, best_n = st, n
+        if best is None:
+            return keep
+        self._restore(best[0], best[1])
+        self._states.remove(best)
+        self._states.insert(0, best)                     # most recently used first
+        return best_n
 
     def set_threads(self, n: int) -> None:
         import llama_cpp
@@ -312,6 +355,8 @@ class LlamaCppModel:
                 while keep < lim and have[keep] == toks[keep]:
                     keep += 1
             pin = self._pin
+            if self.reuse_prefix and self.states_max > 0:
+                keep = self._from_states(toks, keep, len(pin[0]) if pin else 0)
             if pin and keep < len(pin[0]) < len(toks) and toks[: len(pin[0])] == pin[0]:
                 self._restore(pin[0], pin[1])          # the cache holds another prompt (a picture, a head prompt): the identity prefix comes back without being read
                 keep = len(pin[0])
