@@ -821,6 +821,12 @@ def main() -> int:
     if not successor:
         dispatch_successor()
     tunnel.terminate()
+    if isinstance(app, subprocess.Popen) and app.poll() is None:
+        app.terminate()
+        try:
+            app.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            app.kill()
     return 0
 
 
