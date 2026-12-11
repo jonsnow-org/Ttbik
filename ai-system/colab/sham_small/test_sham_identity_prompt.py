@@ -40,6 +40,22 @@ class Identity(unittest.TestCase):
         import datetime
         self.assertTrue(C.clock_line(datetime.datetime(2026, 12, 11, 0, 45)).startswith("التاريخ والوقت الآن (Europe/Istanbul): الجمعة 2026-12-11 00:45 ("))
 
+    def test_the_streamed_chat_carries_the_identity(self):
+        """The app's plain chat is the streamed path: it must start with the same identity system message as the one-shot path."""
+        os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
+        tok = Tok()
+        tok.vocab_size = 997
+        tok.decode = lambda ids: ""
+        seen = {}
+        real = C._roll_tokens
+        C._roll_tokens = lambda model, ids, *a, **k: (seen.setdefault("ids", list(ids)), iter(()))[1]
+        try:
+            list(C.qwen3_chat_stream(object(), tok, [{"role": "user", "content": "من أنت؟"}], 8))
+        finally:
+            C._roll_tokens = real
+        head = tok.encode("<|im_start|>system\n") + tok.encode("أنت شام برو")
+        self.assertEqual(seen["ids"][: len(head)], head)
+
     def test_system_is_first_in_the_prompt_and_survives_trimming(self):
         tok = Tok()
         msgs = [{"role": "system", "content": "S" * 5}, {"role": "user", "content": "a" * 40}, {"role": "assistant", "content": "b" * 40}, {"role": "user", "content": "c" * 10}]

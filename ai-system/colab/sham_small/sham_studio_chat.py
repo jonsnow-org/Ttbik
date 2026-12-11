@@ -440,7 +440,9 @@ def qwen3_chat_stream(model, tokenizer, messages: list[dict], max_new_tokens: in
     by max_new_tokens, not by the 2048-token context."""
     context = int(getattr(getattr(model, "cfg", None), "max_seq_len", MAX_PROMPT_TOKENS))
     n = max(1, int(max_new_tokens))
-    prompt_ids = _qwen3_messages_prompt_ids(tokenizer, messages, qwen3_prompt_budget(context, n, rolling=True))
+    # live task suite 2026-12-11 16:21Z: «من أنت؟» on the app's streamed chat answered «أنا تونغ يي … علي بابا»: this path never added the identity system message that
+    # qwen3_chat_messages and _qwen3_prompt_ids add, so the pristine 4B body said its donor's name. The identity prefix is pinned in llama.cpp's cache, so it costs only the clock.
+    prompt_ids = _qwen3_messages_prompt_ids(tokenizer, _with_identity(messages), qwen3_prompt_budget(context, n, rolling=True))
     # 2026-11-11: this read " thinking\n\n</think>" (no "<think>"), unlike the non-streamed path — a malformed empty-thinking span in front of
     # every streamed answer. Both paths now give the model the same "<think>\n\n</think>\n\n".
     prompt_ids.extend(tokenizer.encode("<think>\n\n</think>\n\n"))
