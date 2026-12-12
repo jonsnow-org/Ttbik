@@ -428,6 +428,25 @@
       "voice": "ar-SA-ZariyahNeural",
       "rate": "-5%",
       "action": "نسخ النص"
+    },
+    {
+      "id": 30,
+      "path": "/free-tools/business-name-generator",
+      "title": "مولّد أسماء المشاريع",
+      "channel": "general",
+      "input": "متجر إلكتروني لبيع القهوة المختصة",
+      "lang": "ar",
+      "hook": "اسم لمشروعك في ثوانٍ",
+      "script": "تبحث عن اسم لمشروعك؟ افتح مولّد أسماء المشاريع في شام AI، واكتب فكرة مشروعك في جملة واحدة، ثم اضغط اقترح أسماء. تحصل على قائمة أسماء جاهزة تقرؤها وتقارنها، وتنسخ ما يعجبك. الأسماء مجرد اقتراحات للإلهام، وتحقق من توفر الاسم ومن حقوق العلامة قبل أن تعتمده.",
+      "caption": "Get project and brand name ideas from one sentence about your idea. Free, no sign-up. Suggestions are only inspiration: check availability and trademarks before you use a name.\nاحصل على أسماء مقترحة لمشروعك من جملة واحدة تصف فكرته، مجانًا وبلا تسجيل. الأسماء للإلهام فقط، فتحقق من توفر الاسم والعلامة التجارية قبل اعتماده.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/business-name-generator",
+      "brand": "شام AI",
+      "ctaTitle": "اختر اسمك",
+      "ctaLine": "ttbik-gate.jonsnowx1r.workers.dev",
+      "home": false,
+      "rec": true,
+      "voice": "ar-SA-ZariyahNeural",
+      "rate": "-5%",
+      "action": "اقترح أسماء الآن"
     }
   ]
 }
