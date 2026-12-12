@@ -162,6 +162,21 @@ def apt_update(timeout: int = 420) -> subprocess.CompletedProcess:
     return result
 
 
+def apt_repair_dpkg(timeout: int = 420) -> subprocess.CompletedProcess:
+    """Finish a package installation that was cut off. Live 2026-12-12 (hub desktop probe): every apt call answered «E: dpkg was interrupted, you must manually run 'dpkg --configure -a'»
+    (an earlier install had been killed by its timeout), so the desktop could never install and failed after minutes each time the owner pressed «تشغيل»."""
+    env = apt_environment()
+    env["DEBIAN_FRONTEND"] = "noninteractive"
+    first = subprocess.run(["dpkg", "--configure", "-a", "--force-confdef", "--force-confold"], capture_output=True, text=True, timeout=timeout, env=env)
+    if first.returncode != 0:
+        return first
+    return subprocess.run(["apt-get", "-o", "DPkg::Lock::Timeout=120", "-f", "install", "-y", "--no-install-recommends"], capture_output=True, text=True, timeout=timeout, env=env)
+
+
+def _dpkg_interrupted(result: subprocess.CompletedProcess) -> bool:
+    return "dpkg --configure -a" in ((result.stderr or "") + (result.stdout or "")) or "dpkg was interrupted" in ((result.stderr or "") + (result.stdout or ""))
+
+
 def apt_install(packages: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
     """Install trusted OS packages with a clean system environment, not a session sandbox."""
     if not is_root() or not shutil.which("apt-get"):
@@ -170,10 +185,17 @@ def apt_install(packages: list[str], timeout: int = 900) -> subprocess.Completed
         return subprocess.CompletedProcess(["apt-get", "install"], 0, "", "")
     # lowest CPU / disk priority: after every restart the tools are installed again, and at normal priority that starved the 2 vCPUs for many minutes (users' calls answered slowly or with nothing)
     prefix = ["nice", "-n", "19"] + (["ionice", "-c3"] if shutil.which("ionice") else []) if shutil.which("nice") else []
-    return subprocess.run(
-        [*prefix, "apt-get", "-o", "DPkg::Lock::Timeout=600", *apt_cache_options(), "install", "-y", "--no-install-recommends", *packages],
-        capture_output=True, text=True, timeout=timeout, env=apt_environment()
-    )
+    command = [*prefix, "apt-get", "-o", "DPkg::Lock::Timeout=600", *apt_cache_options(), "install", "-y", "--no-install-recommends", *packages]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=apt_environment())
+    if result.returncode != 0 and _dpkg_interrupted(result):
+        # an earlier install was cut off: finish it once, then try again (never in a loop)
+        try:
+            repaired = apt_repair_dpkg()
+        except subprocess.TimeoutExpired:
+            return result
+        if repaired.returncode == 0:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=apt_environment())
+    return result
 
 
 def apt_cache_dir() -> Path:
