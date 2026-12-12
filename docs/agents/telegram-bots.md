@@ -63,3 +63,7 @@ Chosen per section, only where the bot already owns the feature: **STREAK_BOT (@
   - **second wave:** two more switches, `tools` and `hub`: `/api/free-tools/{business-name,text-analyzer,writing-assistant}` (`src/lib/toolAi.ts`), the CV generator «✨ حسّن الملخص» (`/api/free-tools/cv-summary`), and the creator-hub generator (`hubGenerate`).
 - Left on purpose: `explainWhy` (dating «why this match») stays Groq-only with its 4 s budget; the Mini App switch does not cover it.
 - Still to build (needs a decision or data first): the paid smart matchmaker (Stars), advertiser performance report with advice (needs ad traffic), wanted<->listing matching, auto titles/tags for reels, channel-post hook through the bridge, quiz / word-of-day content batches.
+
+### Extra engines (2026-12-12, idea from LangBot's provider abstraction)
+- `src/lib/aiProviders.ts`: any OpenAI-compatible endpoint becomes an engine when its key is set in the server environment: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `CEREBRAS_API_KEY` (each with an optional `*_MODEL`), or `AI_CUSTOM_BASE_URL` + `AI_CUSTOM_API_KEY` + `AI_CUSTOM_MODEL`. Order in «Groq ثم شام برو» mode: Groq, then these in that order, then Sham Pro. «Groq فقط» and «شام برو فقط» are unchanged. The models Mini App status line and the test button list every configured engine.
+- The default model names are the providers' public names at the time of writing and may be retired: set `*_MODEL` to a current one when the test button shows an error. No key is stored in the repository.
