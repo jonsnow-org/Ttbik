@@ -32,6 +32,23 @@ case "$PROFILES" in *site*) PATHS='^(media-bot/|deploy/oracle/|src/|public/|pris
 [ -f "$OR/agent/SITE_ON" ] && PATHS="$PATHS|^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|vercel\.json|scripts/hosting/|deploy/hosting/)"
 if [ "$NEW" != "$CUR" ] || [ -f "$STATE/force-update" ]; then
   CHANGED=$(git diff --name-only "$CUR" "$NEW" 2>/dev/null | grep -E "$PATHS" || true)
+  # 2026-12-12 (owner: relieve Oracle): the machine has 2 ARM cores shared with Athar, the media engine and the model host, and the production line gets 2-4 commits an hour, each of
+  # which rebuilt the whole Next.js site (a load spike and a container swap every time). A change that touches ONLY the site's own sources waits until the last site build is at
+  # least SITE_REBUILD_MIN minutes old (default 45); nothing is reset meanwhile, so the next tick looks again and the accumulated changes go out together. Never held: a commit whose
+  # message carries [deploy], a forced update, and any change to media-bot/, athar/ or deploy/oracle/ (those are not site-only).
+  SITE_ONLY='^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|vercel\.json|scripts/hosting/|deploy/hosting/)'
+  if [ ! -f "$STATE/force-update" ] && [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -qvE "$SITE_ONLY"; then
+    case "$(git log -1 --format=%B FETCH_HEAD 2>/dev/null)" in
+      *"[deploy]"*) ;;
+      *)
+        LASTB=$(cat "$STATE/site_built_epoch" 2>/dev/null || echo 0); case "$LASTB" in ''|*[!0-9]*) LASTB=0;; esac
+        if [ $(( $(date +%s) - LASTB )) -lt $(( ${SITE_REBUILD_MIN:-45} * 60 )) ]; then
+          echo "$(now) site-only change held (last site build under ${SITE_REBUILD_MIN:-45} min ago)" > "$STATE/update_hold"
+          report; exit 0
+        fi;;
+    esac
+  fi
+  rm -f "$STATE/update_hold"
   git reset -q --hard "$NEW"
   bash "$OR/agent/ensure-sweeper.sh" >/dev/null 2>&1 || true
   bash "$OR/agent/migrate.sh" >/dev/null 2>&1 || true      # new database scripts (deploy/oracle/migrations) are applied here, once each
@@ -56,6 +73,7 @@ if [ "$NEW" != "$CUR" ] || [ -f "$STATE/force-update" ]; then
         echo "$(now) WAITING for the settings: tap «نقل الإعدادات إلى Oracle» in the bot panel" > "$STATE/site_status"
       elif docker compose --profile site up -d --build site > "$STATE/site.log" 2>&1; then
         echo "$(now) OK $(git -C /opt/ttbik rev-parse --short HEAD)" > "$STATE/site_status"
+        date +%s > "$STATE/site_built_epoch"
         [ -f "$STATE/site_was_ok" ] || { touch "$STATE/site_was_ok"; tg_notify "الموقع يعمل الآن على Oracle. جرّب /api/health?deep=1 ثم اختر الوضع من لوحة الاستضافة."; }
       else
         echo "$(now) FAILED: $(tail -3 "$STATE/site.log" | tr '\n' ' ' | mask | cut -c1-200)" > "$STATE/site_status"

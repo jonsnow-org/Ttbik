@@ -129,8 +129,11 @@ async function proxy(request, env, ctx) {
   const mode = await getMode(env);
   const now = Date.now();
   const standbyPaused = state.standbyPausedUntil > now;
-  const order = plan(mode, state.downUntil > now, standbyPaused, String(env.STANDBY || "").toLowerCase() === "off");
   const safe = request.method === "GET" || request.method === "HEAD";
+  // Scheduled jobs (GitHub site-crons -> /api/cron/*, /api/media-cleanup) do real work (on-chain sweeps, Telegram posts) and may run longer than a page: they get Oracle's full
+  // 120 s, and they are NEVER replayed on the standby (a timeout here would otherwise run the job a second time on Vercel: duplicate posts / payouts). 2026-12-12.
+  const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname);
+  const order = isJob && mode !== "vercel" ? ["oracle"] : plan(mode, state.downUntil > now, standbyPaused, String(env.STANDBY || "").toLowerCase() === "off");
   // video and audio are never carried through the gate (bandwidth, Range requests, Cloudflare's rules on streaming): the browser is sent straight to the active server
   if (safe && STREAM_PATHS.some((p) => gate.pathname.startsWith(p))) return Response.redirect(bases[order[0]] + gate.pathname + gate.search, 307);
   const isAsset = safe && gate.pathname.startsWith("/_next/static/");
@@ -141,7 +144,7 @@ async function proxy(request, env, ctx) {
   let last = null;
   for (let i = 0; i < order.length; i++) {
     const name = order[i], more = i < order.length - 1 && replayable;
-    const timeout = safe ? 20_000 : 50_000;
+    const timeout = isJob ? 115_000 : safe ? 20_000 : 50_000;
     try {
       const extra = isAsset ? { cf: { cacheEverything: true, cacheTtl: 31536000 } } : undefined;
       const fo = name === "vercel" && mode === "auto" && state.downUntil > Date.now();

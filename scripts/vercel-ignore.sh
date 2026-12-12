@@ -31,7 +31,7 @@ fi
 # 50-108 of them per day (free plan: 100 deployments/day and 6000 build minutes/month, "fair use" blocks the site with HTTP 402 when exceeded). A site commit builds only if the
 # last deployed commit is at least THROTTLE_MIN minutes older, or the commit message carries [deploy], or it touches build-critical files. A skipped commit is picked up by
 # the next commit after the window (the daily news commits guarantee one every few hours).
-THROTTLE_MIN="${THROTTLE_MIN:-60}"
+THROTTLE_MIN="${THROTTLE_MIN:-240}"   # was 60; 240 since 2026-12-12 (Vercel is only the standby: at most ~6 builds a day instead of ~24; [deploy] still forces one)
 msg="$(git log -1 --format=%B HEAD 2>/dev/null)"
 case "$msg" in *"[deploy]"*|*"[vercel]"*) exit 1;; esac
 if printf '%s\n' "$changed_files" | grep -qE '^(vercel\.json|package(-lock)?\.json|next\.config\.mjs|prisma/schema\.prisma|scripts/vercel-ignore\.sh)$'; then exit 1; fi
