@@ -57,6 +57,7 @@ async function notifyGrok(botId: string, template: string, ownerId: string, body
 
 import { handleZenobiaBotUpdate } from "@/lib/zenobiaBotLogic";
 import { handleHubBotUpdate, isHubTemplate } from "@/lib/hubBotLogic";
+import { handleFaqBotUpdate, isFaqTemplate } from "@/lib/faqBotLogic";
 
 export const maxDuration = 60;
 
@@ -290,6 +291,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         await handleZenobiaBotUpdate(bot, botRow, body);
       } else if (botRow.template === "ZNBT_PLATFORM_BOT") {
         await handlePlatformBotUpdate(bot, botRow, body);
+      } else if (isFaqTemplate(botRow.template)) {
+        await handleFaqBotUpdate(bot, botRow, body); // knowledge bot, tables created on first use
       } else if (isHubTemplate(botRow.template)) {
         await handleHubBotUpdate(bot, botRow, body); // creator hub (/create) templates, tables created on first use
       } else {
