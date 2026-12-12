@@ -97,6 +97,22 @@ describe("search result parsing", () => {
     expect(r.tried.join(" ")).toMatch(/brave:429/);
     expect(new Set(r.hits.map((h) => h.url)).size).toBe(r.hits.length);
   });
+  it("keeps the matching hits of a weak list when nothing better came back (Arabic question, English pages)", async () => {
+    const other = Array.from({ length: 9 }, (_, i) => ddg(`https://example.com/p${i}`, `page ${i}`, "unrelated words")).join("");
+    const { f } = router({
+      "search.brave.com": () => html("rate limited", 429),
+      "bing.com/search": () => html("rate limited", 429),
+      "duckduckgo.com": () => html(ddg("https://www.python.org/downloads/", "Download Python 2026", "Latest Python 3 Release - Python 3.15.3") + other),
+      "wikipedia.org": () => html("down", 500),
+    });
+    const r = await webSearch("أحدث إصدار python 2026", { fetchImpl: f, resolve: PUBLIC });
+    expect(r.hits.map((h) => h.url)).toContain("https://www.python.org/downloads/");
+    expect(r.hits.some((h) => /example\.com/.test(h.url))).toBe(false);
+  });
+  it("tells the model not to answer from memory when the search found nothing", async () => {
+    const { formatSearch } = await import("@/lib/coderWeb");
+    expect(formatSearch("x", { hits: [], tried: ["brave:429"] })).toMatch(/Do not answer from memory/);
+  });
   it("never throws when every engine fails", async () => {
     const { f } = router({});
     const r = await webSearch("anything at all", { fetchImpl: (async () => { throw new Error("offline"); }) as any, resolve: PUBLIC });
