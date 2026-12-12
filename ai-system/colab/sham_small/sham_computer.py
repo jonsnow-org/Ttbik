@@ -293,7 +293,13 @@ class Computer:
         return "\n".join(hits) or "no matches"
 
     def repo(self, url: str, ref: str | None = None) -> str:
-        m = re.match(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", (url or "").strip())
+        u = (url or "").strip()
+        # live mission 2026-12-12: the 4B wrote «Ttbك» (an ARABIC kaf for the last letter) in the URL; \w matched it, git said «not found» and the model went to web searches instead. A repository
+        # URL is Latin only: say which character is wrong, so the model can retype it.
+        bad = "".join(sorted({c for c in u if ord(c) > 127}))
+        if bad:
+            return f"error: the URL contains non-Latin character(s) «{bad}» (a repository URL is Latin letters, digits, - . _ only): retype it exactly, e.g. https://github.com/owner/repo"
+        m = re.match(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", u, re.ASCII)
         if not m:
             return "error: give a public repository URL like https://github.com/owner/repo"
         name = f"repos/{m.group(1)}-{m.group(2)}"
@@ -625,6 +631,7 @@ def _selftest() -> None:
         assert c.execute("computer_edit", {"path": "src/app/x.ts", "old": "fasting", "new": "reading"}) == "edited src/app/x.ts (1 replacement)"
         assert "reading prayer" in c.execute("computer_read", {"path": "repos/o-r/src/app/x.ts"})
         assert "repos/o-r" in c.execute("computer_read", {"path": "missing/y.ts"})
+        assert "non-Latin" in c.execute("computer_repo", {"url": "https://github.com/jonsnow-org/Ttb\u0643"})          # an Arabic letter inside a repository URL is named, not cloned
         out = c.execute("computer_search", {"pattern": "src/app/x.ts", "path": "src/app"})          # a file path as the pattern shows the file
         assert "file path" in out and "reading prayer" in out, out
         # escape attempts

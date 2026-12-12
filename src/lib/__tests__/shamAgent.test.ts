@@ -340,6 +340,20 @@ describe("Sham's own agent loop", () => {
     expect(prompts[2]).toContain("نفّذتَ هذا الاستدعاء نفسه");          // the repeat gets the finish-now note
   });
 
+  it("a computer step that fails is answered with a fix-it note, with the exact repository URL for a failed clone (live mission 2026-12-12: a mistyped URL, then web searches)", async () => {
+    const prompts: string[] = [];
+    const bad = { type: "embedded_step", text: "", tool_call: { id: "call_a", type: "function", function: { name: "computer_repo", arguments: JSON.stringify({ url: "https://github.com/jonsnow-org/Ttb\u0643" }) } }, result: "error: the URL contains non-Latin character(s)" };
+    const answers: any[] = [bad, say("صحّحتُ العنوان")];
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "حلّل المستودع jonsnow-org/Ttbik", ctx, tools: shamToolDefs(false), budgetMs: 60000, maxSteps: 6,
+      agentAsk: async (prompt) => { prompts.push(prompt); return answers.shift() ?? null; },
+    }));
+    expect(r).toMatchObject({ kind: "text" });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain("لا تتجه إلى بحث الويب");
+    expect(prompts[1]).toContain('computer_repo(url="https://github.com/jonsnow-org/Ttbik")');
+  });
+
   it("Sham v2 passes model-authored identity text through unchanged", async () => {
     const seen: string[] = [];
     const question = "من أنت؟";
