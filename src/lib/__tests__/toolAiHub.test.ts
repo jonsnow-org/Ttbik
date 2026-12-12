@@ -3,7 +3,6 @@ import { aiAssist } from "@/lib/aiAssist";
 import { runToolAi } from "@/lib/toolAi";
 import { hubGenerate } from "@/lib/hub/ai";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 const ask = aiAssist as jest.Mock;
 beforeEach(() => ask.mockReset());
@@ -31,7 +30,7 @@ describe("runToolAi (the three public tools)", () => {
   });
   it("the three routes use it and no longer call Groq themselves", () => {
     for (const r of ["business-name", "text-analyzer", "writing-assistant"]) {
-      const src = readFileSync(join(process.cwd(), `src/app/api/free-tools/${r}/route.ts`), "utf8");
+      const src = readFileSync(require.resolve(`../../app/api/free-tools/${r}/route.ts`), "utf8");
       expect(src).toMatch(/runToolAi\(/);
       expect(src).not.toMatch(/callGroq/);
     }
