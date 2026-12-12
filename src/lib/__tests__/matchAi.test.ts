@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { BIO_SYSTEM, OPENER_SYSTEM, buildOpenerInput, cleanBio, parseOpeners } from "@/lib/matchAi";
 
 describe("matchAi.parseOpeners", () => {
@@ -41,8 +40,8 @@ describe("matchAi prompts and input", () => {
 });
 
 describe("dating Mini App wiring", () => {
-  const route = readFileSync(join(process.cwd(), "src/app/api/match-app/[botId]/route.ts"), "utf8");
-  const ui = readFileSync(join(process.cwd(), "src/app/match-app/[botId]/MatchMiniApp.tsx"), "utf8");
+  const route = readFileSync(require.resolve("../../app/api/match-app/[botId]/route.ts"), "utf8");
+  const ui = readFileSync(require.resolve("../../app/match-app/[botId]/MatchMiniApp.tsx"), "utf8");
   it("ai_opener is a live-target action (an unapproved profile cannot be targeted) and both actions are rate limited", () => {
     expect(route).toMatch(/LIVE_TARGET_ACTIONS = new Set\(\[[^\]]*"ai_opener"/);
     expect(route).toMatch(/pgRateLimit\(`aibio:\$\{tg\.id\}`/);
