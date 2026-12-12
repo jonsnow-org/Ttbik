@@ -309,6 +309,23 @@ describe("Sham's own agent loop", () => {
     expect(directSeen).toHaveLength(0);
   });
 
+  it("a capability question that names the computer is a request to use it: the tool loop runs, not a chat guess (bot screenshot 2026-12-12)", async () => {
+    const directSeen: string[] = [], ran: string[] = [];
+    const answers: any[] = [
+      { type: "tool_calls", text: "", tool_calls: [{ id: "call_pwd", type: "function", function: { name: "computer_run", arguments: JSON.stringify({ command: "pwd" }) } }] },
+      say("فتحتُ الحاسوب ونفّذت pwd: الناتج /work."),
+    ];
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "هل تستطيع فتح الحاسوب", ctx, tools: shamToolDefs(false), budgetMs: 60000, maxSteps: 4,
+      ask: script([say("لا أستطيع فتح الحاسوب بذاتي")], directSeen),
+      agentAsk: async () => answers.shift() ?? null,
+      exec: async (call) => { ran.push(call.function.name); return "exit 0\n/work"; },
+    }));
+    // the question reached the tool loop (agentAsk), never the plain-chat guess; the computer's own steps run inside the model's loop, not through the app executor
+    expect(r).toMatchObject({ kind: "text", text: "فتحتُ الحاسوب ونفّذت pwd: الناتج /work." });
+    expect(directSeen).toHaveLength(0);
+  });
+
   it("Sham v2 passes model-authored identity text through unchanged", async () => {
     const seen: string[] = [];
     const question = "من أنت؟";

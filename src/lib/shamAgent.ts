@@ -163,7 +163,10 @@ async function shamAgentRunInner(opts: {
   const hasWorkspaceAction = /تحليل|حلل|افحص|راجع|اقرأ|تصفح|اعمل على|نفذ|نفّذ|ارفع|ادفع|انشر|نشر|دمج|افتح|أنشئ|أنشاء|analy[sz]e|inspect|review|read|scan|deploy|push|merge|create|open pull request|run workflow/i.test(opts.text);
   const hasRepositoryLocator = /\b[\w.-]+\x2f[\w.-]+\b/i.test(opts.text);
   const requiresWorkspaceAgent = hasRepositoryLocator || (hasWorkspaceTarget && hasWorkspaceAction);
-  const directCapability = isCapabilityQuestion(opts.text) && prof.klass !== "agentic" && !requiresWorkspaceAgent && !hasWorkspaceTarget;
+  // Owner 2026-12-12 (bot screenshot): «هل تستطيع فتح الحاسوب» was answered as chat («لا أستطيع فتح الحاسوب بذاتي…») and nothing opened. A capability question that names the computer, the
+  // terminal, the browser or the desktop is a request to use it: it goes to the tool loop, where the tool exists, instead of a guess about itself.
+  const computerCapabilityAsk = /(?:هل\s+(?:تستطيع|تقدر|يمكنك|بإمكانك|تجيد)|can\s+you|could\s+you|are\s+you\s+able)/i.test(opts.text) && /(?:حاسوب|كمبيوتر|الطرفي|ترمنال|المتصفح|سطح\s*المكتب|computer|terminal|browser|desktop)/i.test(opts.text) && opts.text.length <= 120;
+  const directCapability = isCapabilityQuestion(opts.text) && prof.klass !== "agentic" && !requiresWorkspaceAgent && !hasWorkspaceTarget && !computerCapabilityAsk;
   // Sham Pro: a plain knowledge question that only MENTIONS code words («ما الفرق بين بايثون وجافاسكربت؟») is conversation. Classed as code it went to the
   // tool loop and timed out with no answer after ~150 s (live repeat probe 2026-11-25). Sham-only rule: the shared classifier (modes.ts) is not changed.
   const plainKnowledgeQuestion = v2 && prof.klass === "code" && isPlainQuestion(opts.text) && !/```|\n/.test(opts.text) && opts.text.length <= 240;
@@ -195,7 +198,7 @@ async function shamAgentRunInner(opts: {
       messages.push({ role: "tool", name: "self_review", tool_call_id: selfReviewCall.id, content: clip(real, 5000) } as CoderMessage);
     }
   }
-  const directChatIntent = !requiresWorkspaceAgent && !selfDev &&
+  const directChatIntent = !requiresWorkspaceAgent && !selfDev && !computerCapabilityAsk &&
     (prof.klass === "chat" || prof.klass === "trivial" || directCapability || plainKnowledgeQuestion);
   // 2026-11-24 (live probe run 45475040881): every message went to the T-LDM head first (~3.4 s), and on ordinary questions the 4.5M head wrote broken commands
   // («python3 -c "pornt iu…"») whose garbled text («الخرج: 811») became the reply; a plain answer then waited for the WHOLE non-streamed body answer (~17 s mean,
