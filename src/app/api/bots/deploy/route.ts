@@ -41,6 +41,8 @@ const PASSWORD_TEMPLATES = [
   "HUB_DIALECT_BOT",
   "HUB_REPURPOSE_BOT",
   "HUB_POINTS_BOT",
+  // knowledge bot (answers from the owner's documents) — src/lib/faqBotLogic.ts
+  "FAQ_BOT",
 ] as const;
 
 const ALLOWED_TEMPLATES = new Set<string>([...PUBLIC_TEMPLATES, ...PASSWORD_TEMPLATES]);

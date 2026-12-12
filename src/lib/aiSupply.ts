@@ -11,13 +11,13 @@
  */
 import { prismaDb, type Db } from "@/lib/coderAuth";
 
-export const AI_PROJECTS = ["match", "ads", "media", "store", "tools", "hub"] as const;
+export const AI_PROJECTS = ["match", "ads", "media", "store", "tools", "hub", "faq"] as const;
 export type AiProject = (typeof AI_PROJECTS)[number];
 export const AI_ENGINE_MODES = ["groq_first", "groq_only", "sham_only"] as const;
 export type AiEngineMode = (typeof AI_ENGINE_MODES)[number];
 export type AiSupply = { projects: Record<AiProject, boolean>; engine: AiEngineMode };
 
-export const DEFAULT_SUPPLY: AiSupply = { projects: { match: true, ads: true, media: true, store: true, tools: true, hub: true }, engine: "groq_first" };
+export const DEFAULT_SUPPLY: AiSupply = { projects: { match: true, ads: true, media: true, store: true, tools: true, hub: true, faq: true }, engine: "groq_first" };
 
 const KEY = "ai_supply";
 const TTL = 20_000;
