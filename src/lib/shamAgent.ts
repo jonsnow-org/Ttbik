@@ -552,6 +552,10 @@ async function shamAgentRunInner(opts: {
       // stayed "running" for ~50 minutes). The caller reports honestly instead of handing over an empty leg.
       return { kind: "none", used, steps };
     }
+    if (reply.type === "tool_call_error") {
+      // the raw text the body wrote is kept in the task events: a refused call («لم يُنفّذ الاستدعاء») used to leave nothing to read (live mission 2026-12-12, step 3)
+      opts.onEvent?.("info", "استدعاء غير صالح، ما كتبه النموذج: " + String((reply as { raw?: unknown }).raw || reply.text || "").replace(/\s+/g, " ").slice(0, 400));
+    }
     if (reply.type === "tool_call_error" && left() > 6000) {
       opts.onEvent?.("info", "استدعاء الأداة لم يجتز فحص الصيغة؛ طلبت من شام تصحيحه ولم أنفّذ شيئاً.");
       const retry = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\n[تصحيح من المحرك] لم يُنفّذ أي استدعاء. أعد بناء استدعاء واحد لأداة موجودة في القائمة بصيغة JSON صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
