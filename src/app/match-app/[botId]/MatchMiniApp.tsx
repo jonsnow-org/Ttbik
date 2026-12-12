@@ -1214,6 +1214,7 @@ function MeTab({ api, say, me, reload, onInfo }: { api: any; say: any; me: any; 
           <Field label="التعليم" value={profile.education} onChange={set(profile, setProfile, "education")} />
           <Field label="الحالة الاجتماعية" value={profile.maritalStatus} onChange={set(profile, setProfile, "maritalStatus")} />
           <Field label="نبذة (بدون أرقام أو حسابات)" area value={profile.attributes} onChange={set(profile, setProfile, "attributes")} />
+          <AiBioButton api={api} say={say} text={profile.attributes} onText={(v: string) => setProfile({ ...profile, attributes: v })} />
           <p className="mb-2 text-xs text-white/50">وسيلة التواصل — لا تُكشف إلا بموافقة الطرفين</p>
           <div className="mb-3 flex gap-2">
             <Pill active={profile.contactMethod === "TELEGRAM"} onClick={() => setProfile({ ...profile, contactMethod: "TELEGRAM" })}>تلجرام</Pill>
@@ -1924,6 +1925,27 @@ function InfoSheet({ card, api, say, reasons, onClose, onMessage }: { card: Card
   );
 }
 
+
+// ✨ Bio writer: improves what the member wrote (server: ai_bio; the Mini App switch for the dating project and the daily allowance apply). The old text can be restored.
+function AiBioButton({ api, say, text, onText }: { api: any; say: any; text: string; onText: (v: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [prev, setPrev] = useState<string | null>(null);
+  if ((text || "").trim().length < 10 && prev === null) return null;
+  const run = async () => {
+    setBusy(true);
+    const r = await api("ai_bio", { text });
+    setBusy(false);
+    if (!r?.ok) { say(r?.error || "تعذّر التحسين الآن", "error"); return; }
+    setPrev(text); onText(r.text); say("✨ حسّنتُ نبذتك، راجعها وعدّل ما تريد");
+  };
+  return (
+    <div className="mb-3 flex gap-2" data-testid="ai-bio">
+      <button type="button" onClick={run} disabled={busy} className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/75 disabled:opacity-50">{busy ? "جارٍ التحسين…" : "✨ حسّن نبذتي"}</button>
+      {prev !== null && <button type="button" onClick={() => { onText(prev); setPrev(null); }} className="rounded-full px-3 py-1 text-xs text-white/50 underline">↩️ النص الأصلي</button>}
+    </div>
+  );
+}
+
 // 💬 Direct messages: matches free; strangers 3 per side, then unlock (balance) or Gold.
 function ChatSheet({ card, api, say, onClose, onUpgrade }: { card: Card; api: any; say: any; onClose: () => void; onUpgrade: () => void }) {
   type DM = { id: number; mine: boolean; text: string; at: string; read: boolean };
@@ -1954,6 +1976,15 @@ function ChatSheet({ card, api, say, onClose, onUpgrade }: { card: Card; api: an
     const r = await api("dm_unlock", { target: card.ref });
     if (!r.ok) { say(r.error, "error"); return; }
     say(r.message); setState(r.state);
+  };
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const [ideasBusy, setIdeasBusy] = useState(false);
+  const suggest = async () => {
+    setIdeasBusy(true); setIdeas([]);
+    const r = await api("ai_opener", { target: card.ref });
+    setIdeasBusy(false);
+    if (!r?.ok) { say(r?.error || "تعذّر الاقتراح الآن", "error"); return; }
+    setIdeas(r.options || []);
   };
   const locked = state && !state.allowed;
   return (
@@ -1987,10 +2018,20 @@ function ChatSheet({ card, api, say, onClose, onUpgrade }: { card: Card; api: an
           </div>
         </div>
       ) : (
-        <div className="flex gap-2 p-3" style={{ paddingBottom: "max(12px, var(--match-safe-bottom))" }}>
+        <div className="p-3" style={{ paddingBottom: "max(12px, var(--match-safe-bottom))" }}>
+        {ideas.length > 0 && (
+          <div className="mb-2 flex flex-col gap-1.5" data-testid="dm-ideas">
+            {ideas.map((o, i) => (<button key={i} onClick={() => { setText(o); setIdeas([]); }} className="rounded-2xl border border-pink-300/30 bg-white/5 px-3 py-2 text-start text-xs">{o}</button>))}
+          </div>
+        )}
+        {msgs.length === 0 && ideas.length === 0 && (
+          <button onClick={suggest} disabled={ideasBusy} className="mb-2 rounded-full border border-white/15 px-3 py-1 text-xs text-white/70 disabled:opacity-50" data-testid="dm-suggest">{ideasBusy ? "جارٍ الاقتراح…" : "✨ اقترح بداية"}</button>
+        )}
+        <div className="flex gap-2">
           <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} maxLength={1000} placeholder="اكتب رسالة…" aria-label="رسالة"
             className="flex-1 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none focus:border-pink-400/60" />
           <button onClick={send} disabled={busy || !text.trim()} className={`rounded-2xl px-4 font-bold disabled:opacity-40 ${GRAD}`}>إرسال</button>
+        </div>
         </div>
       )}
     </motion.div>
