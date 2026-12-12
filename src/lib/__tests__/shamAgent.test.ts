@@ -326,6 +326,20 @@ describe("Sham's own agent loop", () => {
     expect(directSeen).toHaveLength(0);
   });
 
+  it("a computer step the model repeats with the same result is answered with a finish-now note (live suite 2026-12-12: the same command ran three times, no answer)", async () => {
+    const prompts: string[] = [];
+    const step = { type: "embedded_step", text: "", tool_call: { id: "call_a", type: "function", function: { name: "computer_run", arguments: JSON.stringify({ command: "echo $((2*3))" }) } }, result: "exit code 0\n6" };
+    const answers: any[] = [step, { ...step, tool_call: { ...step.tool_call, id: "call_b" } }, say("الناتج 6")];
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "شغّل الأمر echo $((2*3)) على حاسوبك واذكر ناتجه", ctx, tools: shamToolDefs(false), budgetMs: 60000, maxSteps: 6,
+      agentAsk: async (prompt) => { prompts.push(prompt); return answers.shift() ?? null; },
+    }));
+    expect(r).toMatchObject({ kind: "text", text: "الناتج 6" });
+    expect(prompts).toHaveLength(3);
+    expect(prompts[1]).not.toContain("نفّذتَ هذا الاستدعاء نفسه");     // the first run is normal
+    expect(prompts[2]).toContain("نفّذتَ هذا الاستدعاء نفسه");          // the repeat gets the finish-now note
+  });
+
   it("Sham v2 passes model-authored identity text through unchanged", async () => {
     const seen: string[] = [];
     const question = "من أنت؟";
