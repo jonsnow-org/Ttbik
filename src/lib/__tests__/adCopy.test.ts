@@ -31,7 +31,8 @@ describe("adCopy.cleanAbout / system prompt", () => {
     expect(cleanAbout(undefined)).toBe("");
   });
   it("the system prompt forbids invented numbers and guaranteed-profit claims", () => {
-    expect(AD_COPY_SYSTEM).toMatch(/لا تخترع/);
+    expect(AD_COPY_SYSTEM).toMatch(/لا تضف مدنًا أو دولًا/);
+    expect(AD_COPY_SYSTEM).toMatch(/غير مذكورة في الوصف/);
     expect(AD_COPY_SYSTEM).toMatch(/أرباح/);
   });
 });
