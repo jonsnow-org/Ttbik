@@ -464,6 +464,21 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             if not link.exists() and not link.is_symlink():
                 link.symlink_to(Path("..") / name, target_is_directory=True)
         rt_path = body_gguf(assets, env) if BODY_STAMP else ""
+        # owner 2026-12-12 («لا، طوّر الحالي»): Sham Pro's picture engine (SDXS-512, one step, float32 on the CPU), drawn from the body's own English description
+        # (ai-system/colab/sham_small/sham_image_engine.py). Public weights, staged once; a failed download leaves pictures on the old path.
+        try:
+            eng = assets / "sdxs"
+            if not (eng / "model_index.json").exists():
+                for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+                    os.environ.pop(k, None)
+                from huggingface_hub import snapshot_download
+                snapshot_download("IDKiro/sdxs-512-dreamshaper", local_dir=str(eng),
+                                  allow_patterns=["*.json", "*.txt", "tokenizer/*", "unet/*.safetensors", "text_encoder/*.safetensors", "vae/*.safetensors"])
+            if (eng / "model_index.json").exists():
+                env["SHAM_IMAGE_ENGINE_DIR"] = str(eng)
+                log("picture engine staged (SDXS-512)")
+        except Exception as e:  # noqa: BLE001
+            log(f"picture engine not staged ({type(e).__name__}: {str(e)[:120]})")
         # Owner 2026-12-12 («الاداء سيء جدا لايوجد شيء يعمل»): the T-LDM head runs the PyTorch body for its features on every agent turn. On this 2-core box without a bf16
         # matmul a single head step took 224 s to 23 min (log 2026-12-11), held the one lock (image requests answered «مشغول»), and its head was trained on the 1.7B
         # body's features, not the served 4B body's. Off by default here: every request goes through the llama.cpp body and its own tool loop. SHAM_PRO_TLDM=1 turns it back on.
