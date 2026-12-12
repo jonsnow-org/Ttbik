@@ -9,6 +9,10 @@ export const TASKS: SuiteTask[] = [
   { id: "memory-save", text: "احفظ في ذاكرتك أن لوني المفضل هو الأزرق.", limitS: 420 },
   { id: "memory-recall", text: "ما هو لوني المفضل؟", expect: /أزرق|الأزرق/, limitS: 420, keep: true },
   { id: "web-search", text: "ابحث في الويب عن أحدث إصدار مستقر من لغة بايثون واذكر رابط المصدر.", expect: /https?:\/\/\S+/, limitS: 900 },
+  // owner 2026-12-12 («اختبر شام برو على مستودعاتنا: اقرأ وحلّل بوت السلاسل اليومية وتطبيقه المصغر ثم يطوّره بنفسه»): the daily-streak bot lives in this repository.
+  // Facts that exist only in the file (the four category keys), so a right answer proves the file was read; the second task makes it change the code on its own computer.
+  { id: "streak-analyze", text: "اقرأ الملف src/app/api/cron/streak-reminders/route.ts من المستودع jonsnow-org/Ttbik على GitHub وحلّل بوت السلاسل اليومية فيه: ما فئات السلاسل التي يدعمها، ومتى يُرسل التذكير ولمن، وما تحسين واحد تقترحه؟", expect: /(?=[\s\S]*(?:fasting|الصيام))(?=[\s\S]*(?:prayer|الصلاة))(?=[\s\S]*(?:reading|القراءة))/i, limitS: 1500 },
+  { id: "streak-develop", text: "استنسخ المستودع jonsnow-org/Ttbik على حاسوبك، ثم في الملف src/app/api/cron/streak-reminders/route.ts أضف فاصلًا قصيرًا (نحو 40 مللي ثانية) بين كل رسالتين يرسلهما البوت إلى تيليجرام لتفادي حدّ المعدّل، وأرني الفرق بالأمر git diff.", expect: /^[+-].*(?:setTimeout|sleep|delay|Promise|await)/im, limitS: 1800 },
   { id: "file-read", text: "اقرأ الملف package.json من المستودع jonsnow-org/Ttbik على GitHub واذكر قيمة الحقل name فيه.", expect: /souqtools\-marketplace/i, limitS: 900 },
   // the task events carry Nova's plain-Arabic step labels («▶️ تشغيل أمر», «📝 كتابة ملف», toolLabel in coderAgent.ts), not the tool names: the regexes accept both (live run 2026-11-21 marked two correct computer answers FAIL "no matching tool call")
   // tools and computers (owner 2026-11-12: the report must cover EVERY function of EVERY model: Nova uses the external computer hub, the two Shams their own embedded computer)
