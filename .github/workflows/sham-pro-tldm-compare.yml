@@ -55,7 +55,7 @@ jobs:
       - name: Time one real request end to end (2 threads, like Oracle)
         run: |
           cd ai-system/tldm
-          export PYTHONPATH="$PWD:$GITHUB_WORKSPACE/ai-system/modelscope-sham:$GITHUB_WORKSPACE/ai-system/colab/sham_small"
+          export PYTHONPATH="$PWD:$PWD/data:$PWD/terminal:$PWD/gate:$PWD/scripts:$GITHUB_WORKSPACE/ai-system/modelscope-sham:$GITHUB_WORKSPACE/ai-system/colab/sham_small"
           OMP_NUM_THREADS=2 python - <<'PY'
           import json, sys, time, torch
           torch.set_num_threads(2)
