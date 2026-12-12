@@ -145,9 +145,15 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             notes.append(line)
             continue
         queued_too_long = False
+        if status != "QUEUED":
+            entry.pop("queued_since", None)
         if status == "QUEUED" and wants_gpu(slug, accel):
             gpu_entry = dict.setdefault(accel, _key(slug), {})      # the keys are already hashed: HashedState.setdefault would hash them again
-            last_push = float(entry.get("last_push") or 0)
+            # 2026-12-12 (live): the tick at 22:05Z saw sham-one QUEUED with NO last_push in the saved state (an empty state file), so the rule never fired. The first tick that sees it queued
+            # starts the clock (queued_since); the earliest known time (our last push, or that first sight) is what the limit counts from.
+            entry.setdefault("queued_since", now)
+            known = [t for t in (float(entry.get("last_push") or 0), float(entry.get("queued_since") or 0)) if t]
+            last_push = min(known) if known else 0
             if last_push and now - last_push > QUEUED_GPU_MAX_MIN * 60 and not gpu_entry.get("gpu_fallback_since"):
                 gpu_entry["gpu_fallback_since"] = now            # resume() then pushes the CPU version
                 queued_too_long = True
@@ -572,6 +578,14 @@ def _self_test() -> None:
     assert q_pushed == [], q_pushed                                                                      # still inside the wait
     run([SHAM_ONE], QApi(), qst, q_resume, now=qt0 + (QUEUED_GPU_MAX_MIN + 5) * 60, log=lambda *_: None, grace_s=0)
     assert q_pushed == [(SHAM_ONE, True)], q_pushed                                                      # too long: pushed with the GPU fallback set (CPU)
+    # an EMPTY saved state (no last_push at all): the first sight starts the clock, and the push comes QUEUED_GPU_MAX_MIN later
+    q_pushed.clear()
+    est: dict = {"notebooks": {}, "accelerator": {_key(SHAM_ONE): {"gpu_machine_shape": "NvidiaTeslaT4"}}}
+    run([SHAM_ONE], QApi(), est, q_resume, now=qt0, log=lambda *_: None, grace_s=0)
+    run([SHAM_ONE], QApi(), est, q_resume, now=qt0 + (QUEUED_GPU_MAX_MIN - 5) * 60, log=lambda *_: None, grace_s=0)
+    assert q_pushed == [], q_pushed
+    run([SHAM_ONE], QApi(), est, q_resume, now=qt0 + (QUEUED_GPU_MAX_MIN + 5) * 60, log=lambda *_: None, grace_s=0)
+    assert q_pushed == [(SHAM_ONE, True)], q_pushed
     print("sham_restarter self-test OK")
 
 
