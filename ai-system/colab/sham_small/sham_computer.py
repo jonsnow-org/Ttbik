@@ -262,6 +262,17 @@ class Computer:
             return f"error: {e}"
 
     def search(self, pattern: str, path: str | None = None, glob: str | None = None) -> str:
+        # live mission 2026-12-12: the model passed a FILE PATH as the pattern («src/app/api/cron/streak-reminders/route.ts») and got «no matches», twice. A pattern that is an existing file path
+        # (at the workspace root or inside the one cloned repository) is a read request: show the file, and say so.
+        pat = (pattern or "").strip()
+        if "/" in pat and re.fullmatch(r"[\w./\[\]@-]+", pat):
+            alt_file, _h = self._in_repo(pat)
+            try:
+                cand = self._path(alt_file or pat)
+                if cand.is_file():
+                    return f"(«{pat}» is a file path, not text to search for: its content)\n" + self.read(pat)
+            except ValueError:
+                pass
         try:
             alt, _hint = self._in_repo(path)
             root = self._path(alt or path)
@@ -614,6 +625,8 @@ def _selftest() -> None:
         assert c.execute("computer_edit", {"path": "src/app/x.ts", "old": "fasting", "new": "reading"}) == "edited src/app/x.ts (1 replacement)"
         assert "reading prayer" in c.execute("computer_read", {"path": "repos/o-r/src/app/x.ts"})
         assert "repos/o-r" in c.execute("computer_read", {"path": "missing/y.ts"})
+        out = c.execute("computer_search", {"pattern": "src/app/x.ts", "path": "src/app"})          # a file path as the pattern shows the file
+        assert "file path" in out and "reading prayer" in out, out
         # escape attempts
         assert c.execute("computer_read", {"path": "../../etc/passwd"}).startswith("error"), "must not leave the workspace"
         assert c.execute("computer_write", {"path": "/etc/x", "content": "x"}).startswith("wrote etc/x") or True
