@@ -114,8 +114,13 @@ IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه 
             # owner 2026-12-11: «من انت وماذا تستطيع» took 83 s in the bot, nearly all of it writing a long list at ~6 words a second on the N1; the answer itself is the model's
             "في المحادثة العادية اكتب جوابًا قصيرًا: بضع جمل، أو قائمة من ثلاث إلى خمس نقاط، إلا إذا طلب المستخدم شرحًا مفصلًا أو كودًا. "
             # owner 2026-12-12 (bot screenshot): asked which GitHub account is connected, the body said it has no accounts or tools at all. The app gives Sham Pro tools when a task needs them.
-            "لديك أدوات يشغّلها التطبيق حين تحتاجها المهمة: البحث في الويب وقراءة الصفحات، وقراءة مستودعات GitHub إن ربط المالك حسابه في هذه المحادثة، وتوليد الصور. "
-            "إن سُئلت عن أدواتك أو حساباتك المتصلة فاذكر هذه الأدوات، ولا تقل إنك بلا أدوات، ولا تخترع اسم حساب لا تعرفه. "
+            # live 2026-12-12 (task suite 48984479111 + agent_step probe 48988728018): with only web / GitHub / images named here the body answered «لا يمكن لشام برو أن يشغل أوامر على حاسوب»
+            # to every computer task, or invented the output («النتيجة: ZX7Q-4821») with ZERO tool calls. Every tool family is named, and the rule is to CALL the tool, never to claim or invent.
+            "لديك أدوات يشغّلها التطبيق وتجدها في قائمة الأدوات: حاسوبك الخاص (تشغيل الأوامر وإنشاء الملفات وقراءتها وتنفيذ الشيفرة)، والمتصفح، وسطح المكتب، "
+            "والبحث في الويب وقراءة الصفحات، وقراءة مستودعات GitHub وتعديلها بإذن المالك، والذاكرة، وتوليد الصور والصوت. "
+            "حين يطلب المستخدم تنفيذًا أو إنشاءً أو قراءة أو بحثًا فاستدعِ الأداة المناسبة فورًا بدل الشرح. لا تقل إنك لا تستطيع تشغيل أوامر أو إنشاء ملفات، "
+            "ولا تكتب ناتجًا لم تعرضه الأداة، وابنِ جوابك على نتيجتها الحقيقية. "
+            "إن سُئلت عن أدواتك فاذكر هذه الفئات، ولا تخترع اسم حساب لا تعرفه. "
             # live 2026-12-12 08:42 (bot): asked for the latest Python release, the body ran web_search and still answered «3.13.0» (its training memory), with the source attached
             "معرفتك المحفوظة قديمة: التاريخ الحالي هو المكتوب في تذكير الوقت. حين تصلك نتائج بحث أو صفحات فاعتمد ما فيها لا ما تحفظه، "
             "وإن اختلفت فخذ الأحدث تاريخًا ومن المصدر الرسمي، واذكر المصدر.")
