@@ -142,6 +142,18 @@ if [ -f "$OR/agent/ZENOBIA_ON" ] && [ -f "$OR/agent/install-zenobia.sh" ]; then
     fi
   fi
 fi
+# Encrypted off-box copy of everything that exists only on this disk (owner's order 2026-12-12, before the 100 GB rebuild; deploy/oracle/migrate/).
+# Runs only while agent/MIGRATE_EXPORT_ON exists AND the owner's PUBLIC key is committed at migrate/owner_pub.pem (only the owner's private key opens the
+# bundle). Once per content of the flag file (put the word "final" in it for the last copy, which pauses the two writer containers for a moment).
+if [ -f "$OR/agent/MIGRATE_EXPORT_ON" ] && [ -s "$OR/migrate/owner_pub.pem" ] && [ -f "$OR/migrate/export.sh" ]; then
+  MV=$(sha1sum "$OR/agent/MIGRATE_EXPORT_ON" | cut -c1-12)
+  if [ ! -f "$STATE/migrate_export_ok_$MV" ] && [ -z "$(find "$STATE" -maxdepth 1 -name "migrate_export_fail_$MV" -mmin -120 2>/dev/null)" ]; then
+    MARGS="--telegram"; grep -qi final "$OR/agent/MIGRATE_EXPORT_ON" && MARGS="--final --telegram"
+    if bash "$OR/migrate/export.sh" $MARGS > "$STATE/migrate_export.log" 2>&1 && ! grep -q "FAILED\|failed" "$STATE/migrate_export.log"; then
+      touch "$STATE/migrate_export_ok_$MV"; tg_notify "اكتمل تصدير نسخة الانتقال المشفّرة وأُرسلت إلى هذه المحادثة. لا يفتحها إلا مفتاحك الخاص."
+    else touch "$STATE/migrate_export_fail_$MV"; tg_notify "تعذّر تصدير نسخة الانتقال. السجل على الخادم: migrate_export.log"; fi
+  fi
+fi
 # The coder sandbox runner (agent/install-coder-sandbox.sh, owner-approved 2026-10-21; isolated like the two above). Once per version of its
 # files; a failed version is retried at most every 6 hours. A failure here changes nothing else.
 if [ -f "$OR/agent/CODER_SANDBOX_ON" ] && [ -f "$OR/agent/install-coder-sandbox.sh" ]; then
