@@ -11,7 +11,7 @@ import { shamGenerateChat, shamStudioEnabled, shamStudioEnabledAsync, shamVarian
 import { aiSupply, aiSupplySync, type AiEngineMode, type AiProject } from "@/lib/aiSupply";
 
 export type AiEngine = "groq" | "sham_pro";
-export type AiTask = { project: AiProject; system: string; input: string; maxTokens?: number; userKey?: string };
+export type AiTask = { project: AiProject; system: string; input: string; maxTokens?: number; userKey?: string; /** override of the daily allowance for this call (e.g. free users 3, subscribers 30) */ dailyLimit?: number };
 export type AiFailReason = "off" | "no_engine" | "limit" | "failed" | "empty";
 export type AiResult = { ok: true; text: string; engine: AiEngine; ms: number } | { ok: false; reason: AiFailReason; error: string };
 
@@ -38,12 +38,12 @@ export function aiAvailableSync(project: AiProject): boolean {
 const DAILY = Math.max(1, Number(process.env.AI_ASSIST_DAILY) || 30);
 const used = new Map<string, number>();
 const dayKey = (): string => new Date().toISOString().slice(0, 10);
-function takeAllowance(project: AiProject, userKey?: string): boolean {
+function takeAllowance(project: AiProject, userKey?: string, limit: number = DAILY): boolean {
   if (!userKey) return true;
   const k = `${dayKey()}|${project}|${userKey}`;
   if (used.size > 5000) for (const key of used.keys()) if (!key.startsWith(dayKey())) used.delete(key);
   const n = (used.get(k) || 0) + 1;
-  if (n > DAILY) return false;
+  if (n > limit) return false;
   used.set(k, n);
   return true;
 }
@@ -85,7 +85,7 @@ export async function aiAssist(task: AiTask): Promise<AiResult> {
   if (!s.projects[task.project]) return { ok: false, reason: "off", error: "مساعد الذكاء متوقف حاليًا." };
   const engines = enginesFor(s.engine, groqReady(), shamReadySync());
   if (!engines.length) return { ok: false, reason: "no_engine", error: "مساعد الذكاء غير متاح الآن." };
-  if (!takeAllowance(task.project, task.userKey)) return { ok: false, reason: "limit", error: "وصلت حدّك اليومي من المساعد. جرّب غدًا." };
+  if (!takeAllowance(task.project, task.userKey, task.dailyLimit && task.dailyLimit > 0 ? task.dailyLimit : DAILY)) return { ok: false, reason: "limit", error: "وصلت حدّك اليومي من المساعد. جرّب غدًا." };
   const input = String(task.input || "").slice(0, 4000);
   const max = Math.max(60, Math.min(Number(task.maxTokens) || 500, 800));
   for (const engine of engines) {

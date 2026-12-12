@@ -39,9 +39,9 @@ class _Resp:
 class AiSummaryTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_secret_or_no_text_means_none_without_a_call(self):
         with mock.patch.object(ai_mod, "_secret", return_value=""):
-            self.assertIsNone(await ai_mod.ai_summary("t", "نص", 1))
+            self.assertEqual(await ai_mod.ai_summary("t", "نص", 1), (None, None))
         with mock.patch.object(ai_mod, "_secret", return_value="s"):
-            self.assertIsNone(await ai_mod.ai_summary("t", "   ", 1))
+            self.assertEqual(await ai_mod.ai_summary("t", "   ", 1), (None, None))
 
     async def _run(self, responses):
         calls = []
@@ -71,18 +71,18 @@ class AiSummaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_returns_the_text_from_the_first_address(self):
         out, calls = await self._run([_Resp(200, {"text": " • نقطة "})])
-        self.assertEqual(out, "• نقطة")
+        self.assertEqual(out, ("• نقطة", None))
         self.assertEqual(calls, [("https://a/api/media-ai", "s")])
 
     async def test_next_address_is_tried_after_a_failure(self):
         out, calls = await self._run([RuntimeError("down"), _Resp(200, {"text": "ok"})])
-        self.assertEqual(out, "ok")
+        self.assertEqual(out, ("ok", None))
         self.assertEqual(len(calls), 2)
 
     async def test_switched_off_or_over_the_allowance_stops_at_once(self):
         for code in (403, 429):
             out, calls = await self._run([_Resp(code)])
-            self.assertIsNone(out)
+            self.assertEqual(out, (None, "limit" if code == 429 else "off"))
             self.assertEqual(len(calls), 1)
 
 

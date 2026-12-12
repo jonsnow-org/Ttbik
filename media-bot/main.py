@@ -866,13 +866,16 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await query.edit_message_text("تعذر جلب ترجمة.", reply_markup=quality_keyboard(show_summary=False))
             return
         # the real summary comes from the site's AI (Groq, Sham Pro as the backup); without it the old three-sentence extract is shown
-        ai = await ai_summary("", sample_for_ai(plain), user_id)
+        is_prem = store.is_premium(user_id) or user_id == cfg.owner_id
+        ai, why = await ai_summary("", sample_for_ai(plain), user_id, premium=is_prem)
         if ai:
             await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{ai[:3500]}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False))
             return
         points = summarize_points(plain, 3)
         body = "\n".join(f"• {p}" for p in points)
-        await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{body}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False))
+        # a free member who used the day's AI summaries still gets the short extract, with the way to more
+        nudge = "\n\n⭐ وصلت حدّ الملخصات الذكية المجانية اليوم. الاشتراك المميز (/premium) يعطيك ملخصات أكثر." if why == "limit" and not is_prem else ""
+        await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{body}{nudge}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False))
         return
 
     url = _pending_url.get(user_id)
