@@ -22,8 +22,8 @@
    "id": "sham-checkpoint",
    "kind": "line"
   },
-  "stage": "confirm",
-  "tag": "auto-12121145-sham-checkpoint-confirm",
+  "stage": "compose",
+  "tag": "auto-12121145-sham-checkpoint-compose",
   "retried": false,
   "scanned": 125,
   "selected": [
@@ -126,8 +126,10 @@
   ],
   "redo": {
    "layers": "7,8,9,10,11,15,19",
-   "alphas": "0.1"
-  }
+   "alphas": "0.02,0.05,0.1",
+   "spec": "11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,10:attn:0.1,9:attn:0.1,8:mlp:0.1,7:attn:0.1,8:attn:0.1,11:attn:0.1,7:mlp:0.1,19:mlp:0.1,15:mlp:0.1"
+  },
+  "spec": "11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,10:attn:0.1,9:attn:0.1,8:mlp:0.1,7:attn:0.1,8:attn:0.1,11:attn:0.1,7:mlp:0.1,19:mlp:0.1,15:mlp:0.1"
  },
  "history": [
   {
