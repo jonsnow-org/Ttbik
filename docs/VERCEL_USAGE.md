@@ -29,3 +29,9 @@ Consequence to know: the last commit of a burst may not be deployed to Vercel un
 
 ## 4. If it happens again
 Open Usage, find the meter at 100%, then use the table in section 1. Do not set the gate to "Vercel only" while Vercel answers 402; keep it on "auto".
+
+## 5. 2026-12-12: Vercel is back as the standby, so the load rules were tightened
+- Gate: scheduled jobs (`/api/cron/*`, `/api/media-cleanup`) get Oracle's full 115 s (the 20 s page timeout cut `auto-money` and `media-cleanup` with a false 504) and are **never replayed on Vercel** (a timeout used to fail over and run the job twice).
+- `scripts/vercel-ignore.sh`: build throttle 60 -> 240 minutes (about 6 Vercel builds a day at most). `[deploy]` still forces one.
+- Oracle updater: a change touching only the site's sources waits until the last site build is 45 minutes old (`SITE_REBUILD_MIN`); media-bot, Athar and deploy changes, `[deploy]` messages and forced updates go out at once. The hold is visible in `/var/lib/ttbik/update_hold`.
+- Measured on Oracle (2026-12-12 12:31 UTC, from its own report): memory 7.1 of 11.9 GB, disk 62 of 193 GB, load 1.80 right after a site rebuild. No container needed deleting.

@@ -21,7 +21,7 @@ function repo() {
   return { d, git, commit };
 }
 const run = (d, prev, env = {}) => spawnSync("sh", ["ignore.sh"], { cwd: d, env: { ...process.env, VERCEL_GIT_PREVIOUS_SHA: prev || "", VERCEL_ENV: "production", ...env } }).status;
-const T0 = "2026-11-08T10:00:00Z", T10 = "2026-11-08T10:10:00Z", T3H = "2026-11-08T13:00:00Z";
+const T0 = "2026-11-08T10:00:00Z", T10 = "2026-11-08T10:10:00Z", T3H = "2026-11-08T15:00:00Z"; /* 5 h: past the 240-minute throttle */
 
 test("docs/ai-system-only commits are skipped", () => {
   const { d, commit } = repo(); const a = commit("src/lib/x.ts", "site", T0); const b = commit("ai-system/train.py", "sham", T3H);

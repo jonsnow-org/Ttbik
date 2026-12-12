@@ -184,4 +184,15 @@ reset("vercel");
 r = await get("/pinned-vercel", undefined, offEnv);
 assert.equal(await r.text(), "oracle ok", "a pinned vercel mode is ignored when the standby is off"); assert.ok(calls.every((c) => c.url.startsWith(P)));
 
+
+// 2026-12-12: scheduled jobs (/api/cron/*, /api/media-cleanup) are never replayed on the standby, even when Oracle fails
+reset();
+script.oracle = () => new Response("down", { status: 502 });
+script.vercel = () => new Response("vercel ran the job", { status: 200 });
+r = await get("/api/cron/auto-money");
+assert.ok(calls.every((c) => c.url.startsWith(P)), "a cron job is only ever sent to Oracle");
+assert.notEqual(await r.text(), "vercel ran the job");
+reset();
+r = await get("/api/media-cleanup");
+assert.equal(await r.text(), "oracle ok", "a healthy Oracle still serves the job");
 console.log("site-gate selftest: all checks passed");
