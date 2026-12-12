@@ -447,6 +447,7 @@ async function shamAgentRunInner(opts: {
   let repeatRounds = 0;
   let finishNudges = 0;
   let prefRules: PrefRule[] | null = null;
+  const embeddedRuns = new Map<string, string>();   // computer / browser steps the model ran inside its own loop: signature -> its result (a repeat is not progress)
   const stallState = newStallState();   // Nova's loop/stall rules (shamStall.ts): reflection and a new plan instead of the same step again
   let forcedFinal = false;
   const runMedia = async (call: CoderToolCall, usedNow: string[], stepNow: number): Promise<ShamAgentResult> => {
@@ -590,6 +591,13 @@ async function shamAgentRunInner(opts: {
       }
       messages.push({ role: "assistant", content: String(reply.text || ""), tool_calls: [c] } as CoderMessage);
       messages.push({ role: "tool", name: c.function.name, tool_call_id: c.id, content: clip(result, toolClip) } as CoderMessage);
+      // Live suite 2026-12-12 (computer-file, code-run): the body ran the SAME command three times and never answered, so the steps ran out. These steps never pass the stall check below
+      // (they ran inside the Studio), so a repeat of an identical call that already succeeded is answered here: the result is in the transcript, finish or do something different.
+      const sig = callSig(c);
+      if (embeddedRuns.has(sig) && !/^error/i.test(result)) {
+        messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
+      }
+      embeddedRuns.set(sig, result);
       continue;
     }
     if (reply.type !== "text" && reply.type !== "tool_calls") return { kind: "reply", reply, used, steps };
