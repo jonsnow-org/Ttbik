@@ -528,8 +528,23 @@ def launch_computer(port: str = "7880") -> None:
     env.update(PORT=port, BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA", "HOST_TOKEN_COMPUTER", "ASSET_KEY"):
         env.pop(k, None)
+    # owner 2026-12-12: the sessions' files used to die with each runner (replaced every ~6 h). They are restored before the hub starts and saved again while it runs (hosting/gh-runner/ws_checkpoint.py);
+    # host.py holds the secrets, the hub process has none. Off with HOST_WS_CHECKPOINTS=0; any failure is logged and never stops the hub.
+    ws_on = os.environ.get("HOST_WS_CHECKPOINTS", "1") != "0" and bool(os.environ.get("CRON_SECRET")) and bool(os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"))
+    if ws_on:
+        try:
+            import ws_checkpoint
+            ws_checkpoint.restore_all(root / "box", REPO, log)
+        except Exception as exc:  # noqa: BLE001
+            log(f"workspace checkpoints: restore skipped ({type(exc).__name__}: {str(exc)[:100]})")
     subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/computer_studio_app.py")], env=env, stdout=open(WORK.parent / "computer.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
     log(f"computer hub started on {port}")
+    if ws_on:
+        try:
+            import ws_checkpoint
+            ws_checkpoint.start_background(root / "box", Path(env.get("BOX_FAST", "/tmp/computer-fast")), REPO, log)
+        except Exception as exc:  # noqa: BLE001
+            log(f"workspace checkpoints: saving not started ({type(exc).__name__}: {str(exc)[:100]})")
 
 
 # ---------------------------------------------------------------- health, tunnel, registry
