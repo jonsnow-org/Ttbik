@@ -1,0 +1,84 @@
+name: "Sham Pro T-LDM: the fast MiniLM-reader head vs the slow body-reader head (measured, read-only)"
+# Owner 2026-12-12: «ربما مسار tldm مبني بالفعل ويعمل — جرّب الحالتين لنرى أيهما أفضل وأسرع».
+# Path A (built, published 2026-12-10, run 48625228509): the head reads Sham Pro's 4B body in PyTorch. Measured there: 668 texts in 211 s on 4 cores (bf16), and on the 2-core Oracle one head step took 224 s - 23 min.
+# Path B (this run): the SAME head recipe on a small frozen reader (paraphrase-multilingual-MiniLM-L12-v2, 12 layers, width 384), which needs no body at all, so it fits beside the llama.cpp body.
+# This trains B (same configs/sham2.yaml, same held-out sets), prints held-out / held-out-2 same-effect, and times a real request end to end with 2 threads (the Oracle box has 2 cores).
+# Publishes nothing and touches no host.
+on:
+  workflow_dispatch:
+    inputs:
+      seeds: {description: "writer seeds", default: "2"}
+      rewordings: {description: "rewordings per command (the body-reader run used 96)", default: "96"}
+      steps: {description: "writer steps (the body-reader run used 600)", default: "600"}
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install transformers tokenizers numpy requests pyyaml safetensors huggingface_hub
+      - name: The frozen reader (public weights)
+        run: |
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", local_dir="/tmp/minilm",
+                            allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json", "sentencepiece.bpe.model"])
+          PY
+          ls -la /tmp/minilm
+      - name: Train the head on MiniLM features (path B)
+        env:
+          REWORDINGS: ${{ inputs.rewordings }}
+          WSTEPS: ${{ inputs.steps }}
+          SEEDS: ${{ inputs.seeds }}
+        run: |
+          cd ai-system/tldm
+          export PYTHONPATH="$PWD"
+          mkdir -p /tmp/out
+          python - <<'PY'
+          import os, yaml
+          c = yaml.safe_load(open("configs/sham2.yaml"))
+          c["rewordings_per_command"] = int(os.environ["REWORDINGS"]); c["steps"] = int(os.environ["WSTEPS"])
+          yaml.safe_dump(c, open("/tmp/out/run.yaml", "w"))
+          PY
+          set -o pipefail
+          OMP_NUM_THREADS=2 python -u training/train_gguf_head.py --reader minilm --donor /tmp/minilm --tokenizer /tmp/minilm/tokenizer.json \
+            --config /tmp/out/run.yaml --seeds "$SEEDS" --out /tmp/out/minilm_head.pt --json /tmp/out/report.json 2>&1 | tee /tmp/out/train.log | grep -v -E "^\s*$" | cut -c1-300
+      - name: Time one real request end to end (2 threads, like Oracle)
+        run: |
+          cd ai-system/tldm
+          export PYTHONPATH="$PWD:$GITHUB_WORKSPACE/ai-system/modelscope-sham:$GITHUB_WORKSPACE/ai-system/colab/sham_small"
+          OMP_NUM_THREADS=2 python - <<'PY'
+          import json, sys, time, torch
+          torch.set_num_threads(2)
+          r = json.load(open("/tmp/out/report.json"))
+          print("RESULT | held-out", r["heldout"]["mean"], "| held-out-2", r["heldout2"]["mean"], "| verdicts", r["heldout"].get("verdict_mean"), r["heldout2"].get("verdict_mean"))
+          from tokenizers import Tokenizer
+          from sham_tldm.minilm_reader import MiniLMReader
+          payload = torch.load("/tmp/out/minilm_head.pt", map_location="cpu", weights_only=False)
+          print("RESULT | payload reader", payload.get("reader"), "| heads", list(payload["heads"].keys()), "| feature_width", payload.get("feature_width"))
+          import sham_tldm_serve as S
+          writer = S.make_minilm_writer(payload)
+          tasks = ["list the files in the current directory", "اعرض الملفات في المجلد الحالي", "what is today's date", "create a file named a.txt"]
+          for rep in range(2):
+              for q in tasks:
+                  t0 = time.time()
+                  try:
+                      out = writer(q, [])
+                  except Exception as exc:
+                      out = f"ERROR {type(exc).__name__}: {str(exc)[:120]}"
+                  print(f"RESULT | rep {rep} {time.time() - t0:6.2f} s | {q[:40]!r} -> {str(out)[:100]!r}")
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tldm-minilm-compare
+          path: /tmp/out/
