@@ -275,6 +275,12 @@ def make_media(model, tokenizer, image_tokenizer, audio_tokenizer, kind: str, ca
             return dict(NO_VIDEO)
         cond, uncond = media_prompts("image", tokenizer.encode(caption)[:200], tokenizer, chat=True)
         return _video_result(model, image_tokenizer, motion_tokenizer, cond, uncond, num_frames or _video_frames())
+    if kind == "image":
+        # owner 2026-12-12: a CPU host with a staged picture engine draws with it (the served 4B body cannot write image tokens); none staged = the token generator as before
+        from sham_image_engine import image_result
+        drawn = image_result(model, tokenizer, caption)
+        if drawn is not None:
+            return drawn
     cond, uncond = media_prompts(kind, tokenizer.encode(caption)[:200], tokenizer, chat=True)
     if kind == "image":
         return _image_result(model, image_tokenizer, cond, uncond)
