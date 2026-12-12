@@ -282,6 +282,44 @@ def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, d
     return res
 
 
+def whole_copy_check(live, cand_state: dict[str, torch.Tensor], sets: dict[str, dict], final_windows: int = 64, guard_windows: int = 32, tolerance: float = 0.01,
+                     deadline: float | None = None, log=print) -> dict:
+    """The fast first check (owner 2026-12-12: «منذ خمس شهور نقوم بتدريب شام 1 ... دون تقدم حقيقي»). The take-apart merge measures every piece of the copy on hundreds of
+    windows; on Kaggle's CPU it never finished: session 2026-12-11 trained 412 steps for 8.4 h, then the merge ran 2.7 h and ended on «time ran out before the final and guard
+    checks finished», so the session's training was dropped, like the sessions before it. Here the WHOLE copy is measured once against the line on a slice of the frozen
+    yardstick and of every guard (minutes on a CPU). It passes when no mean loss is worse than the line's by more than `tolerance` (the yardstick) or 3 x `tolerance` (a
+    guard, fewer windows). -> the same shape as decompose_merge: {"decision": "candidate"|"no-change", "reason", "spec": {key: 1.0 for every piece}, "checks"}."""
+    bl = Blender(live, cand_state)
+    spec = {k: 1.0 for k, names in bl.groups.items() if any(n in cand_state for n in names)}
+    res: dict = {"decision": "no-change", "reason": "", "spec": {}, "checks": {}, "final": {}, "guards": {}, "repaired": []}
+    names = (["final"] if "final" in sets else []) + sorted(g for g in sets if g.startswith("guard:"))
+    for name in names:
+        if deadline is not None and time.time() > deadline:
+            res["reason"] = f"the whole-copy check ran out of time at {name}"
+            return res
+        st = sets[name]
+        cut = final_windows if name == "final" else guard_windows
+        sub = {"kind": "fixed", "windows": st["windows"][:cut]} if st["kind"] == "fixed" else {"kind": "ragged", "rows": list(st["rows"])[:cut]}
+        base = float(set_losses(live, sub).mean())
+        bl.blend(spec)
+        try:
+            cand = float(set_losses(live, sub).mean())
+        finally:
+            bl.restore()
+        rel = (cand - base) / max(abs(base), 1e-6)
+        res["checks"][name] = {"line": round(base, 5), "copy": round(cand, 5), "relative": round(rel, 5)}
+        log(f"whole copy vs line on {name}: {base:.4f} -> {cand:.4f} ({rel:+.2%})")
+        if rel > (tolerance if name == "final" else 3 * tolerance):
+            res["reason"] = f"the whole copy is worse on {name} ({rel:+.2%})"
+            return res
+    if not names:
+        res["reason"] = "no frozen set to measure"
+        return res
+    res.update(decision="candidate", spec=spec, final=res["checks"].get("final", {}), guards={k: v for k, v in res["checks"].items() if k != "final"},
+               reason="the whole copy is no worse than the line on the frozen yardstick and every guard")
+    return res
+
+
 def apply_spec(live, cand_state: dict[str, torch.Tensor], spec: dict[Key, float]) -> None:
     """Make a passed spec the line's weights for good."""
     bl = Blender(live, cand_state)

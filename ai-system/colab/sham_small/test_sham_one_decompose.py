@@ -166,3 +166,30 @@ class Mix(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WholeCopyCheck(unittest.TestCase):
+    """2026-12-12 (owner: five months of Sham 1 sessions without real progress): the take-apart merge ran out of time on Kaggle's CPU and every session's training was dropped."""
+
+    def test_a_better_copy_passes_at_once_and_the_line_is_untouched(self):
+        line = tiny()
+        before = {k: v.clone() for k, v in line.state_dict().items()}
+        cand = train(copy.deepcopy(line), pattern_windows(256, 7, 1), steps=120)
+        r = L.whole_copy_check(line, {k: v.detach().clone() for k, v in cand.state_dict().items()}, sets_for(7, 7), log=lambda *_: None)
+        self.assertEqual(r["decision"], "candidate", r["reason"])
+        self.assertEqual(set(r["spec"]), set(L.param_groups(line)))
+        self.assertTrue(all(torch.equal(before[k], v) for k, v in line.state_dict().items()))      # measuring changes nothing
+        L.apply_spec(line, {k: v.detach() for k, v in cand.state_dict().items()}, r["spec"])
+        self.assertTrue(all(torch.allclose(cand.state_dict()[k], v) for k, v in line.state_dict().items()))
+
+    def test_a_copy_that_breaks_a_guard_does_not_pass(self):
+        line = train(tiny(), pattern_windows(256, 5, 2), steps=150)                 # the line knows the guard's pattern
+        cand = train(copy.deepcopy(line), pattern_windows(256, 7, 1), steps=200, lr=1e-2)
+        r = L.whole_copy_check(line, {k: v.detach().clone() for k, v in cand.state_dict().items()}, sets_for(7, 5), log=lambda *_: None)
+        self.assertEqual(r["decision"], "no-change")
+        self.assertIn("guard:other", r["reason"])
+
+    def test_out_of_time_is_no_change(self):
+        line = tiny()
+        r = L.whole_copy_check(line, dict(line.state_dict()), sets_for(7, 7), deadline=0.0, log=lambda *_: None)
+        self.assertEqual(r["decision"], "no-change")
