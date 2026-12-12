@@ -8,7 +8,7 @@
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
 import { loadShamPrefs, shamPolicyFor, CATEGORY_AR, type PrefRule } from "@/lib/shamPrefs";
 import { isActionGoal, isSayGoal } from "@/lib/shamFinishGate";
-import { computerFirstRedirect, markRepoOnComputer } from "@/lib/shamComputerFirst";
+import { computerFirstRedirect, markRepoOnComputer, repoTaskNote } from "@/lib/shamComputerFirst";
 import { docsHintsAfterRepo } from "@/lib/shamGoalHints";
 import { afterCall as stallAfterCall, afterText as stallAfterText, beforeCall as stallBeforeCall, logStall as stallLog, newStallState, recoveryMessage as stallRecovery } from "@/lib/shamStall";
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
@@ -521,7 +521,8 @@ async function shamAgentRunInner(opts: {
     // a greeting or a plain code question: no tool block in the prompt (about 1,000 tokens fewer to read); only on the very first step of a fresh request
     const bare = prof.lite && !selfDev && steps === 0 && !opts.resume && recoveries === 0;
     const toolsNow = bare ? [] : opts.tools;
-    const head = [k.note, toolsNow.length && v2 ? await selfNoteOf() : ""].filter(Boolean).join("\n");
+    const repoNote = v2 && toolsNow.some((t) => t.function?.name === "computer_repo") ? repoTaskNote(opts.text, opts.ctx.runId) : "";
+    const head = [k.note, toolsNow.length && v2 ? await selfNoteOf() : "", repoNote].filter(Boolean).join("\n");
     // 2026-12-11 (speed): the tool block comes FIRST and is the same text every step of a request, so the body's llama.cpp cache keeps it (identity + tools are read once);
     // the notes and the conversation, which change, follow it.
     const block = toolsNow.length ? shamToolBlock(toolsNow) + "\n\n" : "";
