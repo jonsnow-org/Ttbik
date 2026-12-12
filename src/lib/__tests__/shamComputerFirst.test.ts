@@ -48,3 +48,23 @@ describe("single-file GitHub reads once the repository is on the computer", () =
     expect(computerFirstRedirect("github_read_file", {}, "owner", "other-run", true)).toBe("");
   });
 });
+
+describe("repoTaskNote (live mission 2026-12-12: clone first, never the web)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { repoTaskNote, repoFromRequest, markRepoOnComputer } = require("@/lib/shamComputerFirst");
+  it("finds the repository named in the request, ignoring plain file paths", () => {
+    expect(repoFromRequest("اقرأ وحلّل بوت السلاسل في المستودع jonsnow-org/Ttbik: الملفات src/app/api/cron/streak-reminders/route.ts")).toBe("jonsnow-org/Ttbik");
+    expect(repoFromRequest("افتح https://github.com/owner/name.git واقرأه")).toBe("owner/name");
+    expect(repoFromRequest("اقرأ الملف src/app/page.tsx")).toBe("");
+    expect(repoFromRequest("مرحبا")).toBe("");
+  });
+  it("before the clone: clone first; after the clone: read inside the checkout", () => {
+    const text = "حلّل المستودع jonsnow-org/Ttbik";
+    expect(repoTaskNote(text, "run-1")).toContain('computer_repo(url="https://github.com/jonsnow-org/Ttbik")');
+    markRepoOnComputer("run-1");
+    const after = repoTaskNote(text, "run-1");
+    expect(after).toContain("repos/jonsnow-org-Ttbik");
+    expect(after).toContain("computer_read");
+    expect(repoTaskNote("مرحبا", "run-1")).toBe("");
+  });
+});

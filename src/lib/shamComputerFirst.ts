@@ -17,6 +17,31 @@ export function markRepoOnComputer(runId: string | undefined): void {
   if (repoReady.size > 500) for (const k of [...repoReady].slice(0, 250)) repoReady.delete(k);
 }
 
+/** Live mission 2026-12-12 (owner: «حلّل بوت السلاسل في مستودعنا ثم طوّره»): Sham Pro's first step was computer_search with a FILE PATH as the pattern, then three web searches for the
+ *  repository on the open web, and only on the fifth step the clone. A request that names a repository gets the plan as a note in the step prompt: clone first, read by path inside the
+ *  checkout, never the web. Once the clone is on the computer the note says where it is and what computer_search is for. Returns "" when no repository is named. */
+const REPO_WORDS = /(?:مستودع|ريبو|repo|repository|github|جيتهوب|جيت هب)/i;
+export function repoFromRequest(text: string): string {
+  const url = /github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?=$|[\s/?#"'`،,.؛:)\]])/i.exec(text);
+  if (url) return `${url[1]}/${url[2]}`;
+  if (!REPO_WORDS.test(text)) return "";
+  for (const raw of text.split(/\s+/)) {
+    const tok = raw.replace(/^[^\w]+|[^\w]+$/g, "");
+    const m = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_-]+)$/.exec(tok);
+    if (m && !/^(?:src|app|lib|api|docs|public|components|athar|ai-system|scripts)$/i.test(m[1])) return `${m[1]}/${m[2]}`;
+  }
+  return "";
+}
+export function repoTaskNote(text: string, runId: string | undefined): string {
+  const repo = repoFromRequest(String(text || ""));
+  if (!repo) return "";
+  const dir = `repos/${repo.replace("/", "-")}`;
+  if (runId && repoReady.has(runId)) {
+    return `المستودع ${repo} مستنسخ على حاسوبك في ${dir}. اقرأ ملفاته بـ computer_read(path="${dir}/<المسار>") أو computer_run(command="cat ${dir}/<المسار>")؛ computer_search يبحث عن نصّ داخل الملفات لا عن اسم ملف. لا تبحث عنه في الويب.`;
+  }
+  return `المستودع ${repo} ليس على حاسوبك بعد. خطوتك الأولى: computer_repo(url="https://github.com/${repo}") ثم اقرأ ملفاته من ${dir}/. لا تبحث عنه في الويب ولا تستعمل computer_search قبل الاستنساخ.`;
+}
+
 export function isGithubRead(name: string): boolean {
   return GITHUB_READ.has(name);
 }
