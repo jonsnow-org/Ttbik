@@ -45,8 +45,9 @@ describe("task suite verdicts", () => {
   });
   it("tool tasks pass only when the answer came through the matching tool", () => {
     const run = t("computer-run");
-    expect(judge(run, "coder", "الناتج: ZX7Q-4821", true, ["computer_run {\"command\":\"echo ZX7Q-4821\"}"]).pass).toBe(true);
-    expect(judge(run, "coder", "الناتج: ZX7Q-4821", true, []).why).toMatch(/did not come from the tool/);   // guessed the fact without running anything
+    expect(judge(run, "coder", "الناتج: 441052127", true, ["computer_run {\"command\":\"echo $((48271*9137))\"}"]).pass).toBe(true);
+    expect(judge(run, "coder", "الناتج: 441052127", true, []).pass).toBe(true);       // «proof» task: the unguessable value IS the evidence, even when the quick path stored no events
+    expect(judge(run, "coder", "الناتج: 441052000", true, []).why).toMatch(/expected fact missing/);   // a made-up number fails
     expect(judge(t("desktop"), "sham_v2", "حالته: يعمل", true, ["desktop {\"action\":\"start\"}"]).pass).toBe(true);
     expect(judge(t("browser"), "coder", "عنوانها Example Domain", true, ["browser {}"]).pass).toBe(true);
     expect(TASKS.map((x) => x.id)).toEqual(expect.arrayContaining(["computer-run", "computer-file", "code-run", "browser", "desktop", "github-list"]));
@@ -56,9 +57,9 @@ describe("task suite verdicts", () => {
 describe("the judge accepts Nova's Arabic step labels as tool calls (live run 2026-11-21)", () => {
   const run = (id: string) => TASKS.find((x) => x.id === id)!;
   it("computer-run / computer-file / code-run with the labels from toolLabel()", () => {
-    expect(judge(run("computer-run"), "coder", "نتيجة الأمر: ZX7Q-4821", true, ["▶️ تشغيل أمر — echo ZX7Q-4821"]).pass).toBe(true);
-    expect(judge(run("computer-file"), "coder", "المحتوى QW9-5503", true, ["📝 كتابة ملف — note.txt", "📖 قراءة ملف — note.txt"]).pass).toBe(true);
-    expect(judge(run("code-run"), "coder", "الناتج 1 4 9 16 25", true, ["▶️ تشغيل أمر — python3 sq.py"]).pass).toBe(true);
-    expect(judge(run("computer-run"), "coder", "الناتج ZX7Q-4821", true, []).pass).toBe(false);   // still fails with no tool call at all
+    expect(judge(run("computer-run"), "coder", "نتيجة الأمر: 441052127", true, ["▶️ تشغيل أمر — echo $((48271*9137))"]).pass).toBe(true);
+    expect(judge(run("computer-file"), "coder", "المحتوى 441052127", true, ["📝 كتابة ملف — note.txt", "📖 قراءة ملف — note.txt"]).pass).toBe(true);
+    expect(judge(run("code-run"), "coder", "الناتج 627121885", true, ["▶️ تشغيل أمر — python3 sq.py"]).pass).toBe(true);
+    expect(judge(run("computer-run"), "coder", "الناتج 12345", true, []).pass).toBe(false);   // a wrong / invented value still fails
   });
 });

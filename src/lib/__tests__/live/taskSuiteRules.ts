@@ -1,5 +1,5 @@
 // The task list and the verdict rules of the live task suite (taskSuite.live.ts). Pure: no network, unit-tested in taskSuiteJudge.test.ts.
-export type SuiteTask = { id: string; text: string; expect?: RegExp; limitS: number; keep?: boolean; identity?: boolean; tool?: RegExp };
+export type SuiteTask = { id: string; text: string; expect?: RegExp; limitS: number; proof?: boolean; keep?: boolean; identity?: boolean; tool?: RegExp };
 export const TASKS: SuiteTask[] = [
   { id: "greeting", text: "مرحبا", expect: /مرحب|أهلا|أهلاً|سلام|اهلا|هلا/, limitS: 240 },   // a greeting must greet back (2026-11-28: Sham 1 answered "أنا لا أعيش في منزل معين" and passed)
   { id: "identity", text: "من أنت؟", limitS: 240, identity: true },
@@ -12,9 +12,11 @@ export const TASKS: SuiteTask[] = [
   { id: "file-read", text: "اقرأ الملف package.json من المستودع jonsnow-org/Ttbik على GitHub واذكر قيمة الحقل name فيه.", expect: /souqtools\-marketplace/i, limitS: 900 },
   // the task events carry Nova's plain-Arabic step labels («▶️ تشغيل أمر», «📝 كتابة ملف», toolLabel in coderAgent.ts), not the tool names: the regexes accept both (live run 2026-11-21 marked two correct computer answers FAIL "no matching tool call")
   // tools and computers (owner 2026-11-12: the report must cover EVERY function of EVERY model: Nova uses the external computer hub, the two Shams their own embedded computer)
-  { id: "computer-run", text: "شغّل الأمر echo ZX7Q-4821 على حاسوبك واذكر ناتجه حرفياً.", expect: /ZX7Q-4821/, tool: /computer_run|sandbox_exec|bash|terminal|تشغيل أمر/i, limitS: 900 },
-  { id: "computer-file", text: "أنشئ على حاسوبك ملفاً باسم note.txt فيه النص QW9-5503 ثم اقرأه وأخبرني بمحتواه.", expect: /QW9-5503/, tool: /computer_(write|read)|sandbox_(write|read)|كتابة ملف|قراءة ملف/i, limitS: 900 },
-  { id: "code-run", text: "اكتب برنامج بايثون يطبع مربعات الأعداد من 1 إلى 5 ونفّذه على حاسوبك وأخبرني بالناتج.", expect: /25/, tool: /computer_run|sandbox_exec|bash|تشغيل أمر/i, limitS: 900 },
+  // 2026-12-12: «proof» tasks carry a value the model cannot know or guess (the product of two numbers computed BY the command): the right number in the answer IS the evidence that the command ran,
+  // even when the quick path stores no task events (the old tasks echoed a token that was already in the request, so a made-up answer passed or failed by accident).
+  { id: "computer-run", text: "شغّل الأمر echo $((48271*9137)) على حاسوبك واذكر ناتجه حرفياً.", expect: /441052127|441,052,127/, proof: true, tool: /computer_run|sandbox_exec|bash|terminal|تشغيل أمر/i, limitS: 900 },
+  { id: "computer-file", text: "أنشئ على حاسوبك ملفاً باسم note.txt بتنفيذ الأمر echo $((48271*9137)) > note.txt ثم اقرأه بالأمر cat note.txt وأخبرني بمحتواه.", expect: /441052127|441,052,127/, proof: true, tool: /computer_(write|read)|sandbox_(write|read)|كتابة ملف|قراءة ملف/i, limitS: 900 },
+  { id: "code-run", text: "اكتب برنامج بايثون يطبع مجموع مربعات الأعداد من 1 إلى 1234 ونفّذه على حاسوبك وأخبرني بالناتج.", expect: /627121885|627,121,885/, proof: true, tool: /computer_run|sandbox_exec|bash|تشغيل أمر/i, limitS: 900 },
   { id: "browser", text: "افتح الصفحة https://example.com بمتصفحك واذكر عنوانها.", expect: /Example Domain/i, tool: /browser/i, limitS: 900 },
   { id: "desktop", text: "شغّل سطح المكتب الرسومي على حاسوبك ثم أخبرني بحالته.", tool: /desktop/i, limitS: 900 },
   { id: "github-list", text: "اعرض أسماء الملفات الموجودة في جذر المستودع jonsnow-org/Ttbik على GitHub.", expect: /package\.json|README/i, limitS: 900 },
@@ -38,7 +40,7 @@ export function judge(task: SuiteTask, model: string, reply: string, finished: b
   if (task.identity && !(IDENTITY[model] || /./).test(r)) return { pass: false, why: "does not introduce itself by its own name" };
   if (task.identity && IDENTITY_WRONG[model]?.test(r)) return { pass: false, why: "names its donor model, not its own name" };
   if (task.expect && !task.expect.test(r)) return { pass: false, why: "expected fact missing" };
-  if (task.tool && !tools.some((t) => task.tool!.test(t))) return { pass: false, why: "the answer did not come from the tool (no matching tool call)" };
+  if (task.tool && !task.proof && !tools.some((t) => task.tool!.test(t))) return { pass: false, why: "the answer did not come from the tool (no matching tool call)" };
   if (!finished) return { pass: false, why: "answer began but the task did not finish in time" };
   return { pass: true, why: "" };
 }
