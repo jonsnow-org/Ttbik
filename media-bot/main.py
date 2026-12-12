@@ -52,7 +52,8 @@ from services.archive import (
 from services.store import store, persist, load_from_archive, PREMIUM_DAILY_LIMIT
 from services.feed import publish_feed_item, find_local, increment_clone, list_unstreamable, replace_file
 from services.compress import make_stream_copy, drop_stream_copy
-from services.subtitles import youtube_subtitle_summary, guess_tags
+from services.subtitles import youtube_subtitle_text, summarize_points, sample_for_ai, guess_tags
+from services.ai import ai_summary
 from services.premium import verify_premium_code, sync_premium_grant
 from services import notify_prefs
 
@@ -860,10 +861,16 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await query.edit_message_text("انتهت صلاحية الطلب.")
             return
         await query.edit_message_text("🧠 جاري التلخيص...")
-        points, lang = await youtube_subtitle_summary(normalize_url(url))
-        if not points:
+        plain, lang = await youtube_subtitle_text(normalize_url(url))
+        if not plain:
             await query.edit_message_text("تعذر جلب ترجمة.", reply_markup=quality_keyboard(show_summary=False))
             return
+        # the real summary comes from the site's AI (Groq, Sham Pro as the backup); without it the old three-sentence extract is shown
+        ai = await ai_summary("", sample_for_ai(plain), user_id)
+        if ai:
+            await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{ai[:3500]}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False))
+            return
+        points = summarize_points(plain, 3)
         body = "\n".join(f"• {p}" for p in points)
         await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{body}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False))
         return
