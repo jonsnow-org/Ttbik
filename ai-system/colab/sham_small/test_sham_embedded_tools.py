@@ -135,6 +135,9 @@ class HandoffPage(unittest.TestCase):
         one = N.extract_tool_call('<tool_call>{"name": "computer_run", "arguments": {"command": "pwd"}}</tool_call>', prompt, None)
         self.assertEqual(one["arguments"], {"command": "pwd"})
         self.assertIsNone(N.extract_tool_call("لا يوجد استدعاء هنا", prompt, None))
+        # a complete bare call followed by a stray closing tag still runs
+        stray = N.extract_tool_call('{"name": "computer_run", "arguments": {"command": "pwd"}} </tool_call>', prompt, ["computer_run"])
+        self.assertEqual(stray["arguments"], {"command": "pwd"})
 
 
 if __name__ == "__main__":

@@ -110,7 +110,8 @@ def extract_tool_call(text: str, prompt: str, available_tool_names: list[str] | 
         elif repaired.startswith("{") and repaired.endswith("}"):
             payload_text = repaired
         else:
-            return _python_style_tool_call(repaired, prompt, available_tool_names)
+            # live mission 2026-12-12: a complete call followed by a stray «</tool_call>» ({"name": "web_search", "arguments": {...}} </tool_call>) is not «bare JSON» to the check above
+            return _python_style_tool_call(repaired, prompt, available_tool_names) or _first_valid_call(raw, prompt, available_tool_names)
 
     try:
         payload = json.loads(payload_text)

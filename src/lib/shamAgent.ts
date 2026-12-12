@@ -8,7 +8,7 @@
 // A write to the user's repository (push, open / merge a pull request) ends the round with kind "confirm": the user taps before anything runs.
 import { loadShamPrefs, shamPolicyFor, CATEGORY_AR, type PrefRule } from "@/lib/shamPrefs";
 import { isActionGoal, isSayGoal } from "@/lib/shamFinishGate";
-import { computerFirstRedirect, markRepoOnComputer, repoTaskNote } from "@/lib/shamComputerFirst";
+import { computerFirstRedirect, markRepoOnComputer, repoFromRequest, repoTaskNote } from "@/lib/shamComputerFirst";
 import { docsHintsAfterRepo } from "@/lib/shamGoalHints";
 import { afterCall as stallAfterCall, afterText as stallAfterText, beforeCall as stallBeforeCall, logStall as stallLog, newStallState, recoveryMessage as stallRecovery } from "@/lib/shamStall";
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
@@ -599,6 +599,11 @@ async function shamAgentRunInner(opts: {
         messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
       }
       embeddedRuns.set(sig, result);
+      // a step that ended in an error: fix THAT call (live mission 2026-12-12: the clone failed on a mistyped URL and the model went to four web searches instead). A repository clone gets the exact URL.
+      if (/^error/i.test(result)) {
+        const named = c.function.name === "computer_repo" ? repoFromRequest(opts.text) : "";
+        messages.push({ role: "user", content: `[تصحيح من المحرك] فشلت الخطوة الأخيرة (${c.function.name}) بخطأ. اقرأ رسالة الخطأ وأعد الاستدعاء مصحّحًا؛ لا تتجه إلى بحث الويب بدل إصلاحه.${named ? ` العنوان الصحيح بالضبط: computer_repo(url="https://github.com/${named}")` : ""}` } as CoderMessage);
+      }
       continue;
     }
     if (reply.type !== "text" && reply.type !== "tool_calls") return { kind: "reply", reply, used, steps };
