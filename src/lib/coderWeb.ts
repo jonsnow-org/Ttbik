@@ -314,14 +314,18 @@ async function spaced(name: string): Promise<void> {
   nextSlot.set(name, at + (GAP_MS[name] || 500));
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
-export function relevance(q: string, hits: SearchHit[]): number {
+/** The hits that mention at least two of the query's words (or all of them, for a one-word query). */
+export function matching(q: string, hits: SearchHit[]): SearchHit[] {
   const qt = terms(q).map((t) => t.replace(/[.()]/g, ""));
-  if (!hits.length || !qt.length) return hits.length ? 1 : 0;
-  const ok = hits.filter((h) => {
+  if (!qt.length) return hits;
+  return hits.filter((h) => {
     const t = `${h.title} ${h.snippet} ${h.url}`.toLowerCase();
     return qt.filter((x) => x && t.includes(x)).length >= Math.min(2, qt.length);
-  }).length;
-  return ok / hits.length;
+  });
+}
+export function relevance(q: string, hits: SearchHit[]): number {
+  if (!hits.length || !terms(q).length) return hits.length ? 1 : 0;
+  return matching(q, hits).length / hits.length;
 }
 
 /**
@@ -333,6 +337,9 @@ export async function webSearch(query: string, opts: FetchOpts & { limit?: numbe
   const lang = opts.lang || langOf(q);
   const limit = Math.max(1, Math.min(20, opts.limit || 8));
   const tried: string[] = [];
+  // live 2026-12-12 (bot): «أحدث إصدار مستقر من بايثون 2026» -- duckduckgo gave 10 English hits at relevance 0.1-0.2 (the Arabic words are not in English pages), every list was dropped,
+  // and Sham Pro answered from its old memory. The hits of a rejected list that DO match the query are kept aside and used when nothing better came back.
+  const partial: SearchHit[] = [];
   const ask = (list: Provider[]) =>
     Promise.all(
       list.map(async (p) => {
@@ -343,6 +350,7 @@ export async function webSearch(query: string, opts: FetchOpts & { limit?: numbe
           const rel = relevance(q, got);
           tried.push(`${p.name}:${r.status}/${got.length}${got.length ? `@${rel.toFixed(1)}` : ""}`);
           mark(p.name, got.length > 0 && rel >= 0.3);
+          if (rel < 0.3 && rel > 0) partial.push(...matching(q, got));
           return rel >= 0.3 ? got : [];
         } catch (e) {
           tried.push(`${p.name}:error(${String((e as Error)?.message || e).slice(0, 60)})`);
@@ -373,6 +381,7 @@ export async function webSearch(query: string, opts: FetchOpts & { limit?: numbe
     hits.push(h);
   };
   for (let i = 0; i < 20; i++) for (const l of lists) if (l[i]) add(l[i]);
+  if (hits.length < 3) partial.forEach(add);
   if (hits.length < 3) {
     try {
       const w = await wikipedia(q, lang, opts);
@@ -575,6 +584,8 @@ export function formatResearch(r: Awaited<ReturnType<typeof deepResearch>>, maxC
 }
 
 export function formatSearch(q: string, r: { hits: SearchHit[]; tried: string[] }): string {
-  if (!r.hits.length) return `No results for "${q}" (tried ${r.tried.join(", ")}). Try other words, or fetch_page a known URL.`;
+  if (!r.hits.length)
+    return `No results for "${q}" (tried ${r.tried.join(", ")}). Try other words (for an Arabic question, also the English name of the thing), or fetch_page a known URL. ` +
+      "Do not answer from memory as if this search had found it, and do not cite a source that is not in a tool result.";
   return [`Results for "${q}":`, ...r.hits.map((h, i) => `${i + 1}. ${h.title}\n   ${h.url}\n   ${h.snippet.slice(0, 300)}`)].join("\n");
 }
