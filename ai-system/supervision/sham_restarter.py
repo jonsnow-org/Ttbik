@@ -144,7 +144,16 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             log(line)
             notes.append(line)
             continue
-        action = decide(status, entry, now, GRACE_MINUTES * 60 if grace_s is None else grace_s)
+        queued_too_long = False
+        if status == "QUEUED" and wants_gpu(slug, accel):
+            gpu_entry = dict.setdefault(accel, _key(slug), {})      # the keys are already hashed: HashedState.setdefault would hash them again
+            last_push = float(entry.get("last_push") or 0)
+            if last_push and now - last_push > QUEUED_GPU_MAX_MIN * 60 and not gpu_entry.get("gpu_fallback_since"):
+                gpu_entry["gpu_fallback_since"] = now            # resume() then pushes the CPU version
+                queued_too_long = True
+                running -= 1                                      # the queued session is replaced, it does not take a second slot
+                log(f"{label}: QUEUED منذ أكثر من {QUEUED_GPU_MAX_MIN} دقيقة بعد طلب GPU — يُدفع على المعالج بدل الانتظار")
+        action = "push" if queued_too_long else decide(status, entry, now, GRACE_MINUTES * 60 if grace_s is None else grace_s)
         backoff_until = float(state.get("kaggle_429_until") or 0)
         if action == "push" and now < backoff_until:
             line = f"{label}: {status} — ينتظر: رفض كاكل الطلبات (429) فلا دفع حتى {time.strftime('%H:%M', time.gmtime(backoff_until))}Z"
@@ -242,6 +251,9 @@ SHAM_PRO_TOOLS = "jonsnowjonsnow/sham-v2-tools-train"      # Sham Pro's tool tra
 # Qwen3-4B-Instruct-2507 and hosting/gh-runner/lineage.adopt never serves a lineage trained on another donor: GPU hours spent there cannot reach the served model. Only Sham 1 asks for the
 # GPU until the tools training runs on the served donor; add SHAM_PRO_TOOLS back here then.
 GPU_FIRST = (SHAM_ONE,)
+# 2026-12-12: sham-one sat QUEUED for 3 h+ after a GPU request (Kaggle: queued counts as running, so the restarter never acted) and the line published nothing for 2.5 days.
+# A GPU notebook still QUEUED this long after OUR push is pushed again on the CPU (the existing GPU_RETRY_HOURS rule asks for the GPU again later).
+QUEUED_GPU_MAX_MIN = int(os.environ.get("SHAM_QUEUED_GPU_MAX_MIN", "45"))
 SHAM_PRO_4B_TOOLS = "jonsnowjonsnow/sham-pro-4b-tools-train"
 
 
@@ -545,6 +557,21 @@ def _self_test() -> None:
     acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
     assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
     assert SHAM_PRO_4B_TOOLS in EXTRA_KERNELS and SHAM_PRO_4B_TOOLS not in PAUSED
+    # a GPU request still QUEUED after QUEUED_GPU_MAX_MIN minutes is pushed again on the CPU (once), never inside the limit
+    q_pushed: list = []
+    def q_resume(slug, accel_state):
+        q_pushed.append((slug, bool((accel_state.get(_key(slug)) or {}).get("gpu_fallback_since"))))
+        return "pushed"
+    qt0 = 1_800_000_000.0
+    qst: dict = {"notebooks": {_key(SHAM_ONE): {"last_push": qt0}}, "accelerator": {_key(SHAM_ONE): {"gpu_machine_shape": "NvidiaTeslaT4"}}}
+    class QApi:
+        def kernels_status(self, slug):
+            class S: status = "KernelWorkerStatus.QUEUED"
+            return S()
+    run([SHAM_ONE], QApi(), qst, q_resume, now=qt0 + (QUEUED_GPU_MAX_MIN - 5) * 60, log=lambda *_: None, grace_s=0)
+    assert q_pushed == [], q_pushed                                                                      # still inside the wait
+    run([SHAM_ONE], QApi(), qst, q_resume, now=qt0 + (QUEUED_GPU_MAX_MIN + 5) * 60, log=lambda *_: None, grace_s=0)
+    assert q_pushed == [(SHAM_ONE, True)], q_pushed                                                      # too long: pushed with the GPU fallback set (CPU)
     print("sham_restarter self-test OK")
 
 
