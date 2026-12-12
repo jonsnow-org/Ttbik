@@ -113,6 +113,18 @@ describe("search result parsing", () => {
     const { formatSearch } = await import("@/lib/coderWeb");
     expect(formatSearch("x", { hits: [], tried: ["brave:429"] })).toMatch(/Do not answer from memory/);
   });
+  it("asks every engine for strict safe search and drops adult hits", async () => {
+    const { f, calls } = router({
+      "search.brave.com": () => html("rate limited", 429),
+      "bing.com/search": () => html("rate limited", 429),
+      "duckduckgo.com": () => html(ddg("https://www.porzo.com/ar/", "أفلام إباحية", "x") + ddg("https://www.python.org/downloads/", "Download Python release", "Latest Python release 3.15.3")),
+      "wikipedia.org": () => html("down", 500),
+    });
+    const r = await webSearch("python release", { fetchImpl: f, resolve: PUBLIC });
+    expect(r.hits.some((h) => /porzo/.test(h.url))).toBe(false);
+    expect(r.hits.map((h) => h.url)).toContain("https://www.python.org/downloads/");
+    expect(calls.filter((u) => /duckduckgo/.test(u)).every((u) => /kp=1/.test(u))).toBe(true);
+  });
   it("never throws when every engine fails", async () => {
     const { f } = router({});
     const r = await webSearch("anything at all", { fetchImpl: (async () => { throw new Error("offline"); }) as any, resolve: PUBLIC });
