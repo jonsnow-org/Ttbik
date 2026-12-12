@@ -58,6 +58,30 @@ class Identity(unittest.TestCase):
         self.assertEqual(trimmed[-len(tail):], tail)
         self.assertLess(len(trimmed), len(ids))
 
+    def test_a_long_last_turn_carries_the_clock_at_its_end(self):
+        """Agent step, live 2026-12-12: the tool block led one long user turn and the clock before it made every minute re-read 2,274 tokens (151 s)."""
+        os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
+        long = "TOOLS " * 400 + "\nسؤال"
+        out = C._with_identity([{"role": "user", "content": long}])
+        self.assertEqual([m["role"] for m in out], ["system", "user"])
+        self.assertTrue(out[1]["content"].startswith(long))
+        self.assertIn("التاريخ والوقت الآن", out[1]["content"][len(long):])
+        self.assertTrue(out[1]["content"].endswith("]"))
+        again = C._with_identity(out)
+        self.assertEqual(again, out)                                   # called twice: one clock
+        tok = Tok()
+        a = C._qwen3_messages_prompt_ids(tok, out, 8192)
+        b = C._qwen3_messages_prompt_ids(tok, C._with_identity([{"role": "user", "content": long}]), 8192)
+        head = C._qwen3_messages_prompt_ids(tok, [{"role": "system", "content": "أنت شام برو"}, {"role": "user", "content": long}], 8192)
+        n = len(tok.encode("<|im_start|>system\n")) + len(tok.encode("أنت شام برو")) + len(tok.encode(long))
+        self.assertEqual(a[:n], head[:n])                              # identity + tool block: the same tokens whatever the minute
+        self.assertEqual(a[:n], b[:n])
+
+    def test_a_user_who_types_the_clock_words_still_gets_the_identity(self):
+        os.environ["SHAM_PRO_IDENTITY_PROMPT"] = "أنت شام برو"
+        out = C._with_identity([{"role": "user", "content": "ما التاريخ والوقت الآن؟"}])
+        self.assertEqual(out[0], {"role": "system", "content": "أنت شام برو"})
+
     def test_clock_line(self):
         import datetime
         line = C.clock_line(datetime.datetime(2026, 12, 11, 0, 45))

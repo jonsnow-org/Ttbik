@@ -198,6 +198,13 @@ def clock_line(now=None) -> str:
 CLOCK_MARK = "التاريخ والوقت الآن"
 
 
+def _clock_tail_chars() -> int:
+    try:
+        return max(200, int(os.environ.get("SHAM_CLOCK_TAIL_CHARS", "1200")))
+    except ValueError:
+        return 1200
+
+
 def _with_identity(messages: list[dict]) -> list[dict]:
     """The identity leads the prompt (merged into the caller's first system message, if any); the clock is a system message of its own just before the LAST user turn.
     2026-12-11 (owner, bot: ~96 s for one answer): with the clock at the end of the leading system message, every bot turn differed from the cached prompt at the minute, BEFORE the
@@ -206,7 +213,9 @@ def _with_identity(messages: list[dict]) -> list[dict]:
     ident = identity_system_message()
     if not ident:
         return messages
-    if any(m.get("role") == "system" and CLOCK_MARK in str(m.get("content") or "") for m in messages):
+    if any((m.get("role") == "system" and CLOCK_MARK in str(m.get("content") or ""))
+           or (m.get("role") == "user" and CLOCK_MARK in str(m.get("content") or "").rsplit("\n\n[", 1)[-1] and "\n\n[" in str(m.get("content") or ""))
+           for m in messages):
         return messages                                    # already carries identity and clock (called twice)
     out, done = [], False
     for m in messages:
@@ -225,7 +234,13 @@ def _with_identity(messages: list[dict]) -> list[dict]:
     first = re.split(r"[،,.\n]", ident["content"], maxsplit=1)[0].strip()
     clock = {"role": "system", "content": (f"تذكير: {first}، مهما قالت الردود السابقة في هذه المحادثة.\n" if first else "") + clock_line()}
     last_user = max((i for i, m in enumerate(out) if m.get("role") == "user"), default=-1)
-    if last_user > 0:
+    # live 2026-12-12 (agent step, bot «ابحث في الويب…»): the agent's prompt is ONE long user turn that starts with the tool block (~2,000 tokens, the same every step). With the
+    # clock before it, every new minute re-read the whole block (status "prefill": 2,274 of 2,622 tokens, 151 s) and the step timed out. A long last turn carries the clock
+    # at its END instead, so the identity and the tool block stay one cached prefix.
+    if last_user >= 0 and len(str(out[last_user].get("content") or "")) >= _clock_tail_chars():
+        m = out[last_user]
+        out[last_user] = {**m, "content": f"{m.get('content') or ''}\n\n[{clock['content']}]"}
+    elif last_user > 0:
         out.insert(last_user, clock)
     else:
         out.append(clock)
