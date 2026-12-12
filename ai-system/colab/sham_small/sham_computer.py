@@ -148,6 +148,21 @@ class Computer:
             os.chmod(self.home, 0o777)
 
     # ------------------------------------------------------------ paths
+    def _in_repo(self, p: str | None) -> tuple[str | None, str]:
+        """Live 2026-12-12 (streak-bot task): the model cloned a repository (repos/<owner>-<name>) and then read «src/app/...», which does not exist at the workspace root: «error: not found»,
+        and it stopped. A relative path that is missing at the root but exists inside exactly one checkout under repos/ is that checkout's file. Returns (resolved relative path or None, hint)."""
+        rel = (p or "").strip().lstrip("/")
+        if not rel or rel.startswith("repos/") or (self.home / rel).exists():
+            return None, ""
+        repos = self.home / "repos"
+        if not repos.is_dir():
+            return None, ""
+        hits = [d for d in sorted(repos.iterdir()) if d.is_dir() and (d / rel).exists()]
+        if len(hits) == 1:
+            return f"repos/{hits[0].name}/{rel}", ""
+        names = ", ".join(f"repos/{d.name}" for d in sorted(repos.iterdir()) if d.is_dir())[:200]
+        return None, f" (a file inside a cloned repository starts with its folder: {names}/<path>)" if names else ""
+
     def _path(self, p: str | None, default: str = ".") -> Path:
         rel = (p or default).strip() or default
         target = (self.home / rel.lstrip("/")).resolve()          # an absolute path is taken as relative to the workspace
@@ -210,21 +225,23 @@ class Computer:
 
     def read(self, path: str | None = None) -> str:
         try:
-            f = self._path(path)
+            alt, hint = self._in_repo(path)
+            f = self._path(alt or path)
             if f.is_dir():
                 items = sorted(f.iterdir())[:200]
                 return "\n".join(i.name + ("/" if i.is_dir() else "") for i in items) or "(empty folder)"
             if not f.exists():
-                return "error: not found"
+                return "error: not found" + hint
             return _clip(f.read_text(encoding="utf-8", errors="replace"), 8000)
         except (ValueError, OSError) as e:
             return f"error: {e}"
 
     def edit(self, path: str, old: str = "", new: str = "", replace_all: bool = False, edits: list | None = None) -> str:
         try:
-            f = self._path(path)
+            alt, hint = self._in_repo(path)
+            f = self._path(alt or path)
             if not f.is_file():
-                return "error: not found"
+                return "error: not found" + hint
             text = f.read_text(encoding="utf-8")
             todo = edits or [{"old": old, "new": new}]
             total = 0
@@ -246,7 +263,8 @@ class Computer:
 
     def search(self, pattern: str, path: str | None = None, glob: str | None = None) -> str:
         try:
-            root = self._path(path)
+            alt, _hint = self._in_repo(path)
+            root = self._path(alt or path)
             rx = re.compile(pattern)
         except (ValueError, re.error) as e:
             return f"error: {e}"
@@ -590,6 +608,12 @@ def _selftest() -> None:
         assert "hello.py" in c.execute("computer_read", {"path": "a"})
         assert c.execute("computer_edit", {"path": "a/hello.py", "old": "2+3", "new": "6*7"}) == "edited a/hello.py (1 replacement)"
         assert "hello.py:1" in c.execute("computer_search", {"pattern": "6\\*7"})
+        # live 2026-12-12: a path that exists only inside the one cloned repository resolves to it (read / edit / search), and a miss says where repositories are
+        c.execute("computer_write", {"path": "repos/o-r/src/app/x.ts", "content": "fasting prayer\n"})
+        assert "fasting prayer" in c.execute("computer_read", {"path": "src/app/x.ts"})
+        assert c.execute("computer_edit", {"path": "src/app/x.ts", "old": "fasting", "new": "reading"}) == "edited src/app/x.ts (1 replacement)"
+        assert "reading prayer" in c.execute("computer_read", {"path": "repos/o-r/src/app/x.ts"})
+        assert "repos/o-r" in c.execute("computer_read", {"path": "missing/y.ts"})
         # escape attempts
         assert c.execute("computer_read", {"path": "../../etc/passwd"}).startswith("error"), "must not leave the workspace"
         assert c.execute("computer_write", {"path": "/etc/x", "content": "x"}).startswith("wrote etc/x") or True
