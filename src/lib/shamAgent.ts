@@ -430,7 +430,7 @@ async function shamAgentRunInner(opts: {
   }
 
   // Sham Pro's Studio window is 16,384 (native 32,768). These limits fill that window; they are not a second, tighter cap.
-  const lim = v2 ? { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 16000, goal: opts.text } : { turns: 6, turnChars: 400, maxChars: 3600, goal: opts.text };
+  const lim = v2 ? { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 6000, goal: opts.text } : { turns: 6, turnChars: 400, maxChars: 3600, goal: opts.text };
   const toolClip = v2 ? 16000 : 1800;
   let recoveries = 0;
   let mediaRefused = false;

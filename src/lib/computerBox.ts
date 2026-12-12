@@ -13,7 +13,7 @@ export function boxStudioFor(modelId: string | undefined): string | null {
 }
 
 export type BoxArgs = {
-  action?: string; signed_url?: string; env?: Record<string, string>; bank_action?: string; command?: string; cwd?: string; timeout?: number; path?: string; source_path?: string; output_path?: string; content?: string; text?: string; id?: string; item_id?: string; name?: string; bank?: string; target_bank?: string; relation?: string; note?: string; category?: string; description?: string; kind?: string; query?: string; metadata?: Record<string, unknown>; confirm?: boolean; include_related?: boolean; tail?: number; since?: number; limit?: number; offset?: number; url?: string; ref?: string; pattern?: string; glob?: string; old?: string; new?: string; replace_all?: boolean; edits?: { old: string; new: string; replace_all?: boolean }[]; repo?: string; dir?: string; diff?: string; steps?: BoxArgs[]; continue_on_error?: boolean;
+  action?: string; start_line?: number; max_lines?: number; signed_url?: string; env?: Record<string, string>; bank_action?: string; command?: string; cwd?: string; timeout?: number; path?: string; source_path?: string; output_path?: string; content?: string; text?: string; id?: string; item_id?: string; name?: string; bank?: string; target_bank?: string; relation?: string; note?: string; category?: string; description?: string; kind?: string; query?: string; metadata?: Record<string, unknown>; confirm?: boolean; include_related?: boolean; tail?: number; since?: number; limit?: number; offset?: number; url?: string; ref?: string; pattern?: string; glob?: string; old?: string; new?: string; replace_all?: boolean; edits?: { old: string; new: string; replace_all?: boolean }[]; repo?: string; dir?: string; diff?: string; steps?: BoxArgs[]; continue_on_error?: boolean;
 };
 
 const ACTIONS = new Set(["run", "write", "read", "job_start", "job_log", "job_stop", "job_list", "repo", "search", "edit", "changes", "status", "activity", "patch", "test", "tools", "apps", "bank", "batch"]);
@@ -23,7 +23,7 @@ const BATCH_TOOLS = new Set(["computer_run", "computer_write", "computer_read", 
 export function boxActionFor(tool: string, a: Record<string, unknown>): BoxArgs | null {
   if (tool === "computer_run") return { action: "run", command: a.command as string, cwd: a.cwd as string, timeout: a.timeout as number };
   if (tool === "computer_write") return { action: "write", path: a.path as string, content: a.content as string };
-  if (tool === "computer_read") return { action: "read", path: (a.path as string) || "." };
+  if (tool === "computer_read") return { action: "read", path: (a.path as string) || ".", start_line: a.start_line as number, max_lines: a.max_lines as number };
   if (tool === "computer_edit") return { action: "edit", path: a.path as string, old: a.old as string, new: a.new as string, replace_all: Boolean(a.replace_all), edits: Array.isArray(a.edits) ? (a.edits as any[]) : undefined };
   if (tool === "computer_repo") return { action: "repo", url: a.url as string, ref: a.ref as string, signed_url: a.signed_url as string };
   if (tool === "computer_search") return { action: "search", pattern: a.pattern as string, path: (a.path as string) || ".", glob: a.glob as string };
@@ -141,7 +141,7 @@ function renderBody(action: string, r: Record<string, any>): string {
       return `wrote ${r.path} (${r.bytes} bytes)`;
     case "read":
       if (r.kind === "folder") return `folder ${r.path}:\n` + (((r.entries as string[]) || []).join("\n") || "(empty)");
-      return String(r.text ?? "") + (r.cut ? "\n…(file continues; read part of it with `sed -n 'A,Bp'` through computer_run)" : "");
+      return String(r.text ?? "") + (r.next_start_line ? `\n…[الملف طويل: المعروض ${r.lines}. للتالي اقرأ بـ computer_read مع start_line=${r.next_start_line}]` : r.cut ? "\n…(file continues; read part of it with `sed -n 'A,Bp'` through computer_run)" : "");
     case "job_start":
       return `job ${r.id} started. Read it with computer_job action=log id=${r.id}.`;
     case "job_log":

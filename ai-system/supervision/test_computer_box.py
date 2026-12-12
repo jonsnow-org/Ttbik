@@ -277,6 +277,24 @@ class Running(Box):
 
 
 class Jobs(Box):
+    def test_a_long_file_is_read_in_parts_with_the_next_start_line(self):
+        big = "\n".join(f"line {k:04d} " + "x" * 60 for k in range(1, 301))
+        self.run_box(session="u:m", action="write", path="big.txt", content=big)
+        first = self.run_box(session="u:m", action="read", path="big.txt")
+        self.assertTrue(first["ok"] and first["cut"])
+        self.assertLess(len(first["text"]), 4600)
+        self.assertIn("line 0001", first["text"])
+        self.assertNotIn("line 0300", first["text"])
+        nxt = first["next_start_line"]
+        part = self.run_box(session="u:m", action="read", path="big.txt", start_line=nxt, max_lines=5)
+        self.assertTrue(part["text"].startswith(f"line {nxt:04d}"))
+        self.assertIn(f"line {nxt + 4:04d}", part["text"])
+        self.assertNotIn(f"line {nxt + 5:04d}", part["text"])
+        last = self.run_box(session="u:m", action="read", path="big.txt", start_line=300)
+        self.assertTrue(last["text"].startswith("line 0300"))
+        self.assertNotIn("next_start_line", last)
+        self.assertEqual(self.run_box(session="u:m", action="read", path="big.txt", start_line=nxt, max_lines=0)["text"].split("\n")[0][:4], "line")
+
     def test_a_job_outlives_the_call_and_can_be_read_and_stopped(self):
         started = self.run_box(session="u:m", action="job_start", command="for i in 1 2 3; do echo tick$i; sleep 0.3; done; sleep 30")
         self.assertTrue(started["ok"])
