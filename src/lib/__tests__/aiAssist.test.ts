@@ -4,7 +4,7 @@ jest.mock("@/lib/shamStudio", () => {
   return { shamVariant: new AsyncLocalStorage(), shamStudioEnabled: jest.fn(), shamStudioEnabledAsync: jest.fn(), shamGenerateChat: jest.fn() };
 });
 jest.mock("@/lib/aiSupply", () => {
-  let cur: any = { projects: { match: true, ads: true, media: true, store: true }, engine: "groq_first" };
+  let cur: any = { projects: { match: true, ads: true, media: true, store: true, tools: true, hub: true }, engine: "groq_first" };
   return { aiSupply: jest.fn(async () => cur), aiSupplySync: jest.fn(() => cur), _set: (v: any) => { cur = v; } };
 });
 
@@ -14,7 +14,7 @@ import * as supply from "@/lib/aiSupply";
 import { aiAssist, aiAvailableSync, enginesFor, _resetAssistForTests } from "@/lib/aiAssist";
 import { askNovaAssist, improveListingText, isAskLabel, novaAssistConfigured } from "@/lib/novaAssist";
 
-const set = (engine: string, projects: Record<string, boolean> = {}) => (supply as any)._set({ projects: { match: true, ads: true, media: true, store: true, ...projects }, engine });
+const set = (engine: string, projects: Record<string, boolean> = {}) => (supply as any)._set({ projects: { match: true, ads: true, media: true, store: true, tools: true, hub: true, ...projects }, engine });
 const task = { project: "ads" as const, system: "sys", input: "نص", userKey: "u1" };
 
 beforeEach(() => {

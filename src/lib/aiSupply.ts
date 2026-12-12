@@ -1,5 +1,5 @@
 /**
- * The owner's switches for the AI supply of the projects (owner, 2026-12-12): which projects get AI (dating, ads, media, store) and which engine feeds them.
+ * The owner's switches for the AI supply of the projects (owner, 2026-12-12): which projects get AI (dating, ads, media, store, then the site tools and the creator hub) and which engine feeds them.
  * Controlled from the models Mini App (OwnerModelsPanel, ops `ai_supply` / `ai_supply_test`); stored in coder_flags (key ai_supply) like the mesh and T-LDM switches.
  *
  *   groq_first (default): Groq answers; Sham Pro is the backup when Groq fails or is out of quota.
@@ -11,13 +11,13 @@
  */
 import { prismaDb, type Db } from "@/lib/coderAuth";
 
-export const AI_PROJECTS = ["match", "ads", "media", "store"] as const;
+export const AI_PROJECTS = ["match", "ads", "media", "store", "tools", "hub"] as const;
 export type AiProject = (typeof AI_PROJECTS)[number];
 export const AI_ENGINE_MODES = ["groq_first", "groq_only", "sham_only"] as const;
 export type AiEngineMode = (typeof AI_ENGINE_MODES)[number];
 export type AiSupply = { projects: Record<AiProject, boolean>; engine: AiEngineMode };
 
-export const DEFAULT_SUPPLY: AiSupply = { projects: { match: true, ads: true, media: true, store: true }, engine: "groq_first" };
+export const DEFAULT_SUPPLY: AiSupply = { projects: { match: true, ads: true, media: true, store: true, tools: true, hub: true }, engine: "groq_first" };
 
 const KEY = "ai_supply";
 const TTL = 20_000;

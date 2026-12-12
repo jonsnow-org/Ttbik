@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callGroq } from "@/lib/groq";
+import { runToolAi } from "@/lib/toolAi";
 
 // This tool is genuinely free and unlimited-use (no order code), so the
 // rate limit here protects the shared Groq quota from abuse — generous
@@ -33,13 +33,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "طلب غير صالح" }, { status: 400 });
   }
 
-  try {
-    const output = await callGroq(SYSTEM_PROMPT, description.slice(0, 200), 600);
-    return NextResponse.json({ output });
-  } catch (e: any) {
-    if (e.message === "NO_API_KEY") {
-      return NextResponse.json({ error: "الأداة غير مفعّلة بعد على هذا السيرفر" }, { status: 503 });
-    }
-    return NextResponse.json({ error: "تعذّر توليد الأسماء الآن، حاول لاحقاً", code: typeof e?.status === "number" ? e.status : undefined }, { status: 502 });
-  }
+  return runToolAi(ip, SYSTEM_PROMPT, description.slice(0, 200), 600, "تعذّر توليد الأسماء الآن، حاول لاحقاً");
 }

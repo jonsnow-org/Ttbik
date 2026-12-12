@@ -120,7 +120,7 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
           ? "مفتاح لكل مشروع: يوقف أو يشغّل أزرار الذكاء (المساعد وتحسين النص) في بوتاته وتطبيقاته. المحرك: Groq أولًا وشام برو احتياطًا (الافتراضي)، أو Groq فقط، أو شام برو فقط (أبطأ لكن على خادمنا)."
           : "One switch per project turns the AI buttons (assistant, improve my text) in its bots and apps on or off. Engine: Groq first with Sham Pro as the backup (default), Groq only, or Sham Pro only (slower, on our server)."}
       >
-        {([["match", ar ? "💞 التعارف" : "💞 Dating"], ["ads", ar ? "📢 الإعلانات" : "📢 Ads"], ["media", ar ? "🎬 الوسائط" : "🎬 Media"], ["store", ar ? "🛒 المتجر والوظائف" : "🛒 Store & jobs"]] as const).map(([id, label]) => (
+        {([["match", ar ? "💞 التعارف" : "💞 Dating"], ["ads", ar ? "📢 الإعلانات" : "📢 Ads"], ["media", ar ? "🎬 الوسائط" : "🎬 Media"], ["store", ar ? "🛒 المتجر والوظائف" : "🛒 Store & jobs"], ["tools", ar ? "🧰 أدوات الموقع" : "🧰 Site tools"], ["hub", ar ? "🧩 بوتات صنّاع المحتوى" : "🧩 Creator-hub bots"]] as const).map(([id, label]) => (
           <Cell key={id} Component="label" after={<Switch checked={aiSupply ? aiSupply.projects[id] !== false : true} disabled={!aiSupply || busy === "ai"}
             onChange={(e) => void saveAi({ projects: { [id]: e.currentTarget.checked } })} />}>{label}</Cell>
         ))}
