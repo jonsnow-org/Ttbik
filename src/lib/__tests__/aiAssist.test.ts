@@ -8,7 +8,10 @@ jest.mock("@/lib/aiSupply", () => {
   return { aiSupply: jest.fn(async () => cur), aiSupplySync: jest.fn(() => cur), _set: (v: any) => { cur = v; } };
 });
 
+jest.mock("@/lib/aiProviders", () => ({ configuredProviders: jest.fn(() => []), callOpenAiCompat: jest.fn() }));
+
 import { callGroq } from "@/lib/groq";
+import { callOpenAiCompat, configuredProviders } from "@/lib/aiProviders";
 import { shamGenerateChat, shamStudioEnabled, shamStudioEnabledAsync } from "@/lib/shamStudio";
 import * as supply from "@/lib/aiSupply";
 import { aiAssist, aiAvailableSync, enginesFor, _resetAssistForTests } from "@/lib/aiAssist";
@@ -19,6 +22,7 @@ const task = { project: "ads" as const, system: "sys", input: "نص", userKey: "
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (configuredProviders as jest.Mock).mockReturnValue([]);
   _resetAssistForTests();
   set("groq_first");
   process.env.GROQ_API_KEY = "test";
@@ -35,6 +39,12 @@ describe("enginesFor (pure)", () => {
     expect(enginesFor("groq_first", false, true)).toEqual(["sham_pro"]);
     expect(enginesFor("groq_only", false, true)).toEqual([]);
     expect(enginesFor("sham_only", true, false)).toEqual([]);
+  });
+  it("extra cloud engines sit between Groq and Sham Pro, only in groq_first", () => {
+    expect(enginesFor("groq_first", true, true, ["gemini", "cerebras"])).toEqual(["groq", "gemini", "cerebras", "sham_pro"]);
+    expect(enginesFor("groq_first", false, true, ["gemini"])).toEqual(["gemini", "sham_pro"]);
+    expect(enginesFor("groq_only", true, true, ["gemini"])).toEqual(["groq"]);
+    expect(enginesFor("sham_only", true, true, ["gemini"])).toEqual(["sham_pro"]);
   });
 });
 
@@ -127,5 +137,29 @@ describe("aiAssist per-call allowance", () => {
     expect((await aiAssist(t)).ok).toBe(true);
     expect(await aiAssist(t)).toMatchObject({ ok: false, reason: "limit" });
     expect((await aiAssist({ ...t, dailyLimit: 30 })).ok).toBe(true);   // the same person as a subscriber is under a bigger limit
+  });
+});
+
+describe("aiAssist with an extra engine", () => {
+  it("Groq fails -> the extra engine answers before Sham Pro is asked", async () => {
+    (configuredProviders as jest.Mock).mockReturnValue([{ id: "gemini", label: "Gemini", baseUrl: "https://x", apiKey: "k", model: "m" }]);
+    (callGroq as jest.Mock).mockRejectedValue(new Error("429"));
+    (callOpenAiCompat as jest.Mock).mockResolvedValue("جواب جيميناي");
+    const r = await aiAssist({ project: "ads", system: "s", input: "i" });
+    expect(r).toMatchObject({ ok: true, text: "جواب جيميناي", engine: "gemini" });
+    expect(shamGenerateChat).not.toHaveBeenCalled();
+  });
+  it("the extra engine alone keeps the AI available when Groq has no key", async () => {
+    delete process.env.GROQ_API_KEY;
+    (shamStudioEnabled as jest.Mock).mockReturnValue(false);
+    (configuredProviders as jest.Mock).mockReturnValue([{ id: "openrouter", label: "OpenRouter", baseUrl: "https://x", apiKey: "k", model: "m" }]);
+    expect(aiAvailableSync("ads")).toBe(true);
+  });
+  it("all engines fail -> failed (the callers keep their plain behaviour)", async () => {
+    (configuredProviders as jest.Mock).mockReturnValue([{ id: "gemini", label: "Gemini", baseUrl: "https://x", apiKey: "k", model: "m" }]);
+    (callGroq as jest.Mock).mockRejectedValue(new Error("a"));
+    (callOpenAiCompat as jest.Mock).mockRejectedValue(new Error("b"));
+    (shamGenerateChat as jest.Mock).mockResolvedValue(null);
+    expect(await aiAssist({ project: "ads", system: "s", input: "i" })).toMatchObject({ ok: false, reason: "failed" });
   });
 });

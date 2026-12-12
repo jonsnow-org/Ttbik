@@ -27,6 +27,7 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
   // the AI supply of the projects (src/lib/aiSupply.ts): one switch per project and the engine order (Groq first, Sham Pro as the backup)
   type AiSupplyState = { projects: Record<string, boolean>; engine: string };
   type AiStats = Record<string, { ok: boolean; ms: number; at: number; error?: string }>;
+  const engineLabel = (k: string) => ({ groq: "Groq", sham_pro: "Sham Pro", gemini: "Gemini", openrouter: "OpenRouter", cerebras: "Cerebras", custom: "Custom" } as Record<string, string>)[k] || k;
   const [aiSupply, setAiSupply] = useState<AiSupplyState | null>(null);
   const [aiStats, setAiStats] = useState<AiStats>({});
   const [aiPing, setAiPing] = useState<Record<string, { configured: boolean; ok: boolean; ms: number; error?: string }> | null>(null);
@@ -130,8 +131,8 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
           ))}
         </Cell>
         <Cell multiline subtitle={aiPing
-          ? (["groq", "sham_pro"] as const).map((k) => `${k === "groq" ? "Groq" : "Sham Pro"}: ${!aiPing[k]?.configured ? (ar ? "غير مهيأ" : "not set up") : aiPing[k].ok ? `✅ ${aiPing[k].ms} ms` : `❌ ${aiPing[k].error || ""}`}`).join("  ·  ")
-          : (["groq", "sham_pro"] as const).filter((k) => aiStats[k]).map((k) => `${k === "groq" ? "Groq" : "Sham Pro"}: ${aiStats[k].ok ? "✅" : "❌"} ${aiStats[k].ms} ms`).join("  ·  ") || (ar ? "لا استدعاءات بعد على هذا الخادم" : "No calls yet on this server")}
+          ? Object.entries(aiPing).map(([k, v]) => `${engineLabel(k)}: ${!v.configured ? (ar ? "غير مهيأ" : "not set up") : v.ok ? `✅ ${v.ms} ms` : `❌ ${v.error || ""}`}`).join("  ·  ")
+          : Object.entries(aiStats).map(([k, v]) => `${engineLabel(k)}: ${v.ok ? "✅" : "❌"} ${v.ms} ms`).join("  ·  ") || (ar ? "لا استدعاءات بعد على هذا الخادم" : "No calls yet on this server")}
           after={<Button size="s" mode="bezeled" loading={busy === "ai-test"} onClick={() => void testAi()}>{ar ? "اختبار" : "Test"}</Button>}>
           {ar ? "حالة المحركات" : "Engine status"}
         </Cell>
