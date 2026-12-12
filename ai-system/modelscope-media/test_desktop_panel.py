@@ -145,5 +145,44 @@ class AptTests(unittest.TestCase):
         self.assertIn("DPkg::Lock::Timeout=120", seen["cmd"])
 
 
+class AptRepairTests(unittest.TestCase):
+    """Live 2026-12-12: «E: dpkg was interrupted» made the hub desktop fail on every start; apt_install now finishes the cut-off install once and retries."""
+
+    def test_interrupted_dpkg_is_repaired_once_then_the_install_is_retried(self):
+        import subprocess
+        import computer_box as box
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(list(cmd))
+            if "install" in cmd and "-f" not in cmd and len([c for c in calls if "xterm" in c]) == 1:
+                return subprocess.CompletedProcess(cmd, 100, "", "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem.")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        old = (box.subprocess.run, box.is_root, box.shutil.which)
+        box.subprocess.run, box.is_root, box.shutil.which = fake_run, (lambda: True), (lambda name: "/usr/bin/" + name)
+        try:
+            result = box.apt_install(["xterm"])
+        finally:
+            box.subprocess.run, box.is_root, box.shutil.which = old
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(any(c[:2] == ["dpkg", "--configure"] for c in calls), calls)
+        self.assertEqual(len([c for c in calls if "xterm" in c]), 2, calls)
+
+    def test_other_failures_are_not_retried(self):
+        import subprocess
+        import computer_box as box
+        calls = []
+        old = (box.subprocess.run, box.is_root, box.shutil.which)
+        box.subprocess.run = lambda cmd, **kw: (calls.append(list(cmd)), subprocess.CompletedProcess(cmd, 100, "", "E: Unable to locate package nope"))[1]
+        box.is_root, box.shutil.which = (lambda: True), (lambda name: "/usr/bin/" + name)
+        try:
+            result = box.apt_install(["nope"])
+        finally:
+            box.subprocess.run, box.is_root, box.shutil.which = old
+        self.assertEqual(result.returncode, 100)
+        self.assertEqual(len(calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
