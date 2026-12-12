@@ -143,6 +143,7 @@ type PendingAction =
   | { mode: "professional_search_category_custom" }
   | { mode: "professional_search_region"; category: string }
   | { mode: "store_listing_wizard"; step: StoreListingStep; data: StoreListingDraft; editingId?: string }
+  | { mode: "store_listing_description_review"; step: StoreListingStep; data: StoreListingDraft; editingId?: string; suggested: string }
   | { mode: "store_wanted_wizard"; step: StoreWantedStep; data: StoreWantedDraft; editingId?: string }
   | { mode: "report_reason"; targetId: string; targetKind: "profile" | "posting" | "listing" | "wanted" }
   | { mode: "report_evidence"; targetId: string; targetKind: "profile" | "posting" | "listing" | "wanted"; reason: string }
@@ -934,6 +935,20 @@ async function consumeStoreListingStep(bot: TelegramBot, chatId: number, userId:
     data.title = text;
   } else if (step === "description") {
     data.description = isSkip(text) ? undefined : text;
+    // the AI assistant (project "store", owner's switch in the models Mini App): a clearer, more attractive description sells faster. The seller picks which one is published.
+    if (data.description && novaAssistConfigured("store")) {
+      await bot.api.sendChatAction(chatId, "typing").catch(() => null);
+      const suggestion = await improveListingText(userId, `وصف منتج للبيع بعنوان «${String(data.title || "").slice(0, 80)}»`, data.description, "store");
+      if (suggestion.ok && suggestion.text && suggestion.text !== data.description) {
+        await setPending(userId, { mode: "store_listing_description_review", step, data, editingId: pending.editingId, suggested: suggestion.text });
+        await bot.api.sendMessage(
+          chatId,
+          `📝 وصفك:\n${data.description}\n\n✨ اقتراح الذكاء لتحسينه:\n${suggestion.text}\n\nأي نسخة تريد نشرها؟`,
+          { reply_markup: new InlineKeyboard().text("📝 وصفي الأصلي", "sli_use|orig").row().text("✨ النسخة المحسّنة بالذكاء", "sli_use|ai") }
+        );
+        return;
+      }
+    }
   } else if (step === "price") {
     const price = Number(text.replace(/[^0-9.]/g, ""));
     if (!Number.isFinite(price) || price <= 0) {
@@ -960,16 +975,19 @@ async function consumeStoreListingStep(bot: TelegramBot, chatId: number, userId:
     data.paymentMethod = "ESCROW";
   }
 
+  await advanceStoreListingStep(bot, chatId, userId, step, data, pending.editingId);
+}
+async function advanceStoreListingStep(bot: TelegramBot, chatId: number, userId: string, step: StoreListingStep, data: StoreListingDraft, editingId?: string) {
   const next = nextStoreListingStep(step);
   if (!next) {
     // Saved through the shared rule (src/lib/jobs/core.ts): «تاجر» only, and an edit lands only on the owner's ACTIVE/PAUSED listing
     // (a stale edit wizard can no longer rewrite a listing that was sold or removed meanwhile).
-    const r = await saveListingCore(userId, data, pending.editingId);
+    const r = await saveListingCore(userId, data, editingId);
     await setPending(userId, null);
     await bot.api.sendMessage(chatId, !r.ok ? r.error : r.created ? "✅ تم نشر المنتج في المتجر." : "✅ تم تحديث منتجك.", { reply_markup: mainMenu() });
     return;
   }
-  await setPending(userId, { mode: "store_listing_wizard", step: next, data, editingId: pending.editingId });
+  await setPending(userId, { mode: "store_listing_wizard", step: next, data, editingId });
   await askStoreListingStep(bot, chatId, next);
 }
 
@@ -1589,6 +1607,10 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
     await bot.api.sendMessage(chatId, "اختر إحدى النسختين بالضغط على أحد الزرين أعلاه.");
     return;
   }
+  if (pending?.mode === "store_listing_description_review") {
+    await bot.api.sendMessage(chatId, "اختر إحدى النسختين بالضغط على أحد الزرين أعلاه.");
+    return;
+  }
   if (pending?.mode === "store_listing_wizard") return consumeStoreListingStep(bot, chatId, tgUserId, pending, text);
   if (pending?.mode === "store_wanted_wizard") return consumeStoreWantedStep(bot, chatId, tgUserId, pending, text);
   if (pending?.mode === "job_search_keyword") {
@@ -2030,6 +2052,19 @@ async function handleJobsCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
     const draft = pending.data;
     if (choice === "ai") draft.description = pending.suggested;
     await advanceJobPostingStep(bot, chatId, tgUserId, "description", draft);
+    await bot.api.answerCallbackQuery(cq.id, { text: choice === "ai" ? "✅ استُخدمت النسخة المحسّنة" : "✅ استُخدم النص الأصلي" }).catch(() => null);
+    return;
+  }
+  if (data.startsWith("sli_use|")) {
+    const choice = data.split("|")[1];
+    const pending = (await prisma.jobsUser.findUnique({ where: { id: tgUserId } }))?.pendingAction as PendingAction | null;
+    if (pending?.mode !== "store_listing_description_review") {
+      await bot.api.answerCallbackQuery(cq.id).catch(() => null);
+      return;
+    }
+    const draft = pending.data;
+    if (choice === "ai") draft.description = pending.suggested;
+    await advanceStoreListingStep(bot, chatId, tgUserId, pending.step, draft, pending.editingId);
     await bot.api.answerCallbackQuery(cq.id, { text: choice === "ai" ? "✅ استُخدمت النسخة المحسّنة" : "✅ استُخدم النص الأصلي" }).catch(() => null);
     return;
   }
