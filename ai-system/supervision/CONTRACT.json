@@ -1083,6 +1083,14 @@
       "reads": [],
       "writes": []
     },
+    "sham_pro_tldm_compare": {
+      "file": ".github/workflows/sham-pro-tldm-compare.yml",
+      "title": "قياس رأس T-LDM السريع (قارئ MiniLM الصغير) على مهام الحجز نفسها ودقته وزمن الطلب بخيطين، مقابل رأس الجسم البطيء، للقراءة فقط (لا ينشر شيئًا)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_lineage_peek": {
       "file": ".github/workflows/sham-lineage-peek.yml",
       "title": "قراءة سجل نقاط حفظ دفاتر الأدوات والوسائط لشام برو (للقراءة فقط): ما قاسته كل جلسة وهل قبلت البوابة",
