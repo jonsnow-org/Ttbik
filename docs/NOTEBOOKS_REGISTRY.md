@@ -1,5 +1,27 @@
 # سجل دفاتر كاكل ومخرجاتها (ملاحظة ثابتة)
 
+## تحديث 2026-12-12 (أرشفة ثم حذف، تشغيل `kaggle-archive-outputs` رقم 48942198250)
+كل دفتر أدناه نُزّل نتاجه وكوده، وحُفظ في مجموعة بيانات خاصة باسم `sham-archive-<الدفتر>`، وتُحقّق من جاهزيتها وقائمة ملفاتها، ثم حُذف الدفتر. لا يُحذف دفتر لم يتحقّق أرشيفه.
+| الدفتر المحذوف | ما حُفظ | مجموعة الأرشيف |
+|---|---|---|
+| `notebook3-8` (الشامل) | 17 ملفًا، 826 MB | `sham-archive-notebook3-8` |
+| `notebook` (محادثة + مرمّزات) | 1824 ملفًا، 305 MB | `sham-archive-notebook` |
+| `sham-arabic-sft` | 12 ملفًا، 3.0 GB | `sham-archive-sham-arabic-sft` |
+| `sham-repair-remerge` | 18 ملفًا، 4.1 GB | `sham-archive-sham-repair-remerge` |
+| `sham-v2-train` | 7082 ملفًا، 651 MB | `sham-archive-sham-v2-train` |
+| `sham-v2-candidate-train` | 7082 ملفًا، 657 MB | `sham-archive-sham-v2-candidate-train` |
+| `sham-v2-candidate-tools-train` | 4 ملفات، 17 MB | `sham-archive-sham-v2-candidate-tools-train` |
+| `nova-evolve` | 8 ملفات، 128 KB | `sham-archive-nova-evolve` |
+| `nova1-coder` | 12 ملفًا، 122 MB | `sham-archive-nova1-coder` |
+| `sham-2` (المرحلة 2) | 8 ملفات، 14 GB | `sham-archive-sham-2` |
+
+بقيت (لم تُحذف):
+- `notebooka-bshamel`: فشل تنزيل نتاجه، فبقي كما هو.
+- تعمل اليوم ومحمية من الحذف: `sham-one` (شام 1، خط واحد، GPU T4 منذ 09:03 UTC)، `sham-pro-4b-tools-train` (أدوات شام برو على جسم 4B)، `sham-pro-evolve`، `sham-creds-probe`.
+- `sham-v2-tools-train` و`sham-v2-media-train`: كانا يعملان عند بدء الأرشفة فتُركا؛ يدرّبان سلالة 1.7B القديمة، ويُؤرشفان في جولة لاحقة.
+- الجرد أدناه (2026-11-23) تاريخي: بعض ما فيه حُذف اليوم.
+
+
 آخر جرد مقروء: 2026-11-23 07:44 UTC من سجل `sham-kaggle-inspect` (تشغيل 45132593431). الحساب: `jonsnowjonsnow` على Kaggle.
 الرابط: `https://www.kaggle.com/code/jonsnowjonsnow/<الاسم>`. يُجدَّد هذا الجرد بتشغيل `sham-kaggle-inspect.yml` (قراءة فقط، يطبع الأسماء الحقيقية)؛ والمراقب `sham-restarter.yml` يطبع الاسم والرابط أيضًا.
 
