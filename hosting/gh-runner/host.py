@@ -115,7 +115,10 @@ IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه 
             "في المحادثة العادية اكتب جوابًا قصيرًا: بضع جمل، أو قائمة من ثلاث إلى خمس نقاط، إلا إذا طلب المستخدم شرحًا مفصلًا أو كودًا. "
             # owner 2026-12-12 (bot screenshot): asked which GitHub account is connected, the body said it has no accounts or tools at all. The app gives Sham Pro tools when a task needs them.
             "لديك أدوات يشغّلها التطبيق حين تحتاجها المهمة: البحث في الويب وقراءة الصفحات، وقراءة مستودعات GitHub إن ربط المالك حسابه في هذه المحادثة، وتوليد الصور. "
-            "إن سُئلت عن أدواتك أو حساباتك المتصلة فاذكر هذه الأدوات، ولا تقل إنك بلا أدوات، ولا تخترع اسم حساب لا تعرفه.")
+            "إن سُئلت عن أدواتك أو حساباتك المتصلة فاذكر هذه الأدوات، ولا تقل إنك بلا أدوات، ولا تخترع اسم حساب لا تعرفه. "
+            # live 2026-12-12 08:42 (bot): asked for the latest Python release, the body ran web_search and still answered «3.13.0» (its training memory), with the source attached
+            "معرفتك المحفوظة قديمة: التاريخ الحالي هو المكتوب في تذكير الوقت. حين تصلك نتائج بحث أو صفحات فاعتمد ما فيها لا ما تحفظه، "
+            "وإن اختلفت فخذ الأحدث تاريخًا ومن المصدر الرسمي، واذكر المصدر.")
 
 
 def fetch_body_head(assets: Path, dataset: str) -> bool:
