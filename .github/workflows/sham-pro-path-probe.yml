@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "path = every endpoint once | ports = the Nova techniques ported into Sham Pro, against the live body (src/lib/__tests__/live/shamPortsProbe.live.ts)"
+        description: "path = every endpoint once | ports = the Nova techniques ported into Sham Pro, against the live body (src/lib/__tests__/live/shamPortsProbe.live.ts) | desktop = the hub's graphical desktop only (desktopProbe.live.ts)"
         default: "path"
 permissions:
   contents: read
@@ -26,5 +26,5 @@ jobs:
         run: |
           cd athar
           set -o pipefail
-          case "$SUITE" in ports) FILE=shamPortsProbe ;; *) FILE=shamPathProbe ;; esac
-          npx jest --config ../jest.media.config.js --rootDir .. --testMatch "<rootDir>/src/lib/__tests__/live/$FILE.live.ts" 2>&1 | grep -E "PROBE|PASS|FAIL|Tests:" | cut -c1-500
+          case "$SUITE" in ports) FILE=shamPortsProbe ;; desktop) FILE=desktopProbe ;; *) FILE=shamPathProbe ;; esac
+          npx jest --config ../jest.media.config.js --rootDir .. --testMatch "<rootDir>/src/lib/__tests__/live/$FILE.live.ts" 2>&1 | grep -E "PROBE|DESK|PASS|FAIL|Tests:" | cut -c1-500
