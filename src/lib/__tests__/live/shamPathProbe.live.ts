@@ -6,6 +6,8 @@ import { generateShamMediaThroughRoute } from "@/lib/shamMediaRoutes";
 import { desktopDo } from "@/lib/desktopComputer";
 import { browserDo } from "@/lib/browserComputer";
 import { boxDo, boxActionFor } from "@/lib/computerBox";
+import { shamTools } from "@/lib/shamExec";
+import { shamConversationPrompt } from "@/lib/shamPrompt";
 
 jest.setTimeout(3_000_000);
 (process.env as any).NODE_ENV = "production";
@@ -24,6 +26,12 @@ it("each Sham Pro endpoint", async () => {
     await timed("generate_chat (short)", () => shamGenerateChat([{ role: "user", content: "مرحبا" }], 40, 120000));
     await timed("generate_chat_stream (short)", () => { let n = 0; return shamGenerateChatStream([{ role: "user", content: "مرحبا" }], 40, 120000, () => { n++; }, { direct: true }).then((r) => ({ r, pieces: n })); });
     await timed("agent_step", () => shamGenerateAgentStep("مرحبا", [], 40, 120000, "probe"));
+    // 2026-12-12: the live suite answered computer tasks with an invented result and ZERO tool calls («النتيجة: ZX7Q-4821»): print what agent_step really returns for the same prompt and tool block
+    for (const task of ["شغّل الأمر echo ZX7Q-4821 على حاسوبك واذكر ناتجه حرفياً.", "أنشئ على حاسوبك ملفاً باسم note.txt فيه النص QW9-5503 ثم اقرأه وأخبرني بمحتواه."]) {
+      const t0 = Date.now();
+      const r = await shamGenerateAgentStep(shamConversationPrompt([{ role: "user", content: task }] as never), shamTools(false) as never, 160, 280000, "probe-tools");
+      console.log(`PROBE-TOOLS | ${Math.round((Date.now() - t0) / 1000)}s | ${task.slice(0, 24)} | type=${(r as { type?: string } | null)?.type} | ${JSON.stringify(r).slice(0, 700)} | note: ${shamLastFailure()}`);
+    }
     await timed("generate_tldm (greeting)", () => shamGenerateTldm([{ role: "user", content: "مرحبا" }], "probe-tldm", 170000, { owner: true }));
     // media through the same route the bot uses (own token generator on the Studio): what comes back, its size and the route
     const media = async (kind: "image" | "audio", prompt: string) => {
