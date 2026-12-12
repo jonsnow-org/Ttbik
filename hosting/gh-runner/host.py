@@ -112,7 +112,10 @@ IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه 
             # live 2026-12-11 (bot): an older answer in the chat's history said «أنا **أمي**», and the body repeated it word for word on the same question
             "اسمك شام برو دائمًا: إن ورد في ردودك السابقة في هذه المحادثة اسم آخر لك فهو خطأ، فلا تكرره. "
             # owner 2026-12-11: «من انت وماذا تستطيع» took 83 s in the bot, nearly all of it writing a long list at ~6 words a second on the N1; the answer itself is the model's
-            "في المحادثة العادية اكتب جوابًا قصيرًا: بضع جمل، أو قائمة من ثلاث إلى خمس نقاط، إلا إذا طلب المستخدم شرحًا مفصلًا أو كودًا.")
+            "في المحادثة العادية اكتب جوابًا قصيرًا: بضع جمل، أو قائمة من ثلاث إلى خمس نقاط، إلا إذا طلب المستخدم شرحًا مفصلًا أو كودًا. "
+            # owner 2026-12-12 (bot screenshot): asked which GitHub account is connected, the body said it has no accounts or tools at all. The app gives Sham Pro tools when a task needs them.
+            "لديك أدوات يشغّلها التطبيق حين تحتاجها المهمة: البحث في الويب وقراءة الصفحات، وقراءة مستودعات GitHub إن ربط المالك حسابه في هذه المحادثة، وتوليد الصور. "
+            "إن سُئلت عن أدواتك أو حساباتك المتصلة فاذكر هذه الأدوات، ولا تقل إنك بلا أدوات، ولا تخترع اسم حساب لا تعرفه.")
 
 
 def fetch_body_head(assets: Path, dataset: str) -> bool:
@@ -461,7 +464,10 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             if not link.exists() and not link.is_symlink():
                 link.symlink_to(Path("..") / name, target_is_directory=True)
         rt_path = body_gguf(assets, env) if BODY_STAMP else ""
-        have_head = (assets / "sham2_heads.pt").exists()
+        # Owner 2026-12-12 («الاداء سيء جدا لايوجد شيء يعمل»): the T-LDM head runs the PyTorch body for its features on every agent turn. On this 2-core box without a bf16
+        # matmul a single head step took 224 s to 23 min (log 2026-12-11), held the one lock (image requests answered «مشغول»), and its head was trained on the 1.7B
+        # body's features, not the served 4B body's. Off by default here: every request goes through the llama.cpp body and its own tool loop. SHAM_PRO_TLDM=1 turns it back on.
+        have_head = (assets / "sham2_heads.pt").exists() and os.environ.get("SHAM_PRO_TLDM", "0").strip() == "1"
         extra = dict(SHAM_TEXT_VOCAB="151936",      # Sham v2's text width (the Qwen3 donor's vocabulary): without it model.py assumes 32000 and every id above it is rejected ("tokenizer produced id 151644, outside [0, 32000)")
                      SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
                      SHAM_TLDM_LOCAL_ONLY="1", SHAM_GGUF_V2="0",
