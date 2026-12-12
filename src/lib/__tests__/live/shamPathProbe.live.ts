@@ -7,7 +7,7 @@ import { desktopDo } from "@/lib/desktopComputer";
 import { browserDo } from "@/lib/browserComputer";
 import { boxDo, boxActionFor } from "@/lib/computerBox";
 import { shamTools } from "@/lib/shamExec";
-import { shamConversationPrompt } from "@/lib/shamPrompt";
+import { shamToolBlock, shamToolConversation } from "@/lib/shamTools";
 
 jest.setTimeout(3_000_000);
 (process.env as any).NODE_ENV = "production";
@@ -26,11 +26,15 @@ it("each Sham Pro endpoint", async () => {
     await timed("generate_chat (short)", () => shamGenerateChat([{ role: "user", content: "مرحبا" }], 40, 120000));
     await timed("generate_chat_stream (short)", () => { let n = 0; return shamGenerateChatStream([{ role: "user", content: "مرحبا" }], 40, 120000, () => { n++; }, { direct: true }).then((r) => ({ r, pieces: n })); });
     await timed("agent_step", () => shamGenerateAgentStep("مرحبا", [], 40, 120000, "probe"));
-    // 2026-12-12: the live suite answered computer tasks with an invented result and ZERO tool calls («النتيجة: ZX7Q-4821»): print what agent_step really returns for the same prompt and tool block
+    // 2026-12-12: the live suite answers computer tasks with an invented result and ZERO tool calls («النتيجة: ZX7Q-4821»). The REAL prompt the agent sends (the tool block first, then the conversation,
+    // exactly as shamAgent.ts builds it) goes to agent_step, and what the body wrote is printed raw.
+    const lim = { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 16000, goal: "" };
     for (const task of ["شغّل الأمر echo ZX7Q-4821 على حاسوبك واذكر ناتجه حرفياً.", "أنشئ على حاسوبك ملفاً باسم note.txt فيه النص QW9-5503 ثم اقرأه وأخبرني بمحتواه."]) {
+      const tools = shamTools(false);
+      const prompt = `${shamToolBlock(tools)}\n\n${shamToolConversation([{ role: "user", content: task }] as never, [], { ...lim, goal: task })}`;
       const t0 = Date.now();
-      const r = await shamGenerateAgentStep(shamConversationPrompt([{ role: "user", content: task }] as never), shamTools(false) as never, 160, 280000, "probe-tools");
-      console.log(`PROBE-TOOLS | ${Math.round((Date.now() - t0) / 1000)}s | ${task.slice(0, 24)} | type=${(r as { type?: string } | null)?.type} | ${JSON.stringify(r).slice(0, 700)} | note: ${shamLastFailure()}`);
+      const r = await shamGenerateAgentStep(prompt, tools as never, 160, 280000, "probe-tools-real");
+      console.log(`PROBE-TOOLS | ${Math.round((Date.now() - t0) / 1000)}s | ${task.slice(0, 24)} | type=${(r as { type?: string } | null)?.type} | promptChars=${prompt.length} | ${JSON.stringify(r).slice(0, 900)} | note: ${shamLastFailure()}`);
     }
     await timed("generate_tldm (greeting)", () => shamGenerateTldm([{ role: "user", content: "مرحبا" }], "probe-tldm", 170000, { owner: true }));
     // media through the same route the bot uses (own token generator on the Studio): what comes back, its size and the route
