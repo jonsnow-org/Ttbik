@@ -119,3 +119,13 @@ describe("novaAssist (the bots' entry)", () => {
     expect(typeof off.error).toBe("string");
   });
 });
+
+describe("aiAssist per-call allowance", () => {
+  it("dailyLimit overrides the default for that call (free members 1, then the limit)", async () => {
+    (callGroq as jest.Mock).mockResolvedValue("ok");
+    const t = { project: "media" as const, system: "s", input: "نص", userKey: "tg:77", dailyLimit: 1 };
+    expect((await aiAssist(t)).ok).toBe(true);
+    expect(await aiAssist(t)).toMatchObject({ ok: false, reason: "limit" });
+    expect((await aiAssist({ ...t, dailyLimit: 30 })).ok).toBe(true);   // the same person as a subscriber is under a bigger limit
+  });
+});
