@@ -16,6 +16,36 @@ class PanelTests(unittest.TestCase):
         self.assertIn(f"panel_size = 100% {d.PANEL_HEIGHT}", text)
         self.assertIn("panel_position = bottom center horizontal", text)
 
+    def test_a_hub_that_has_the_programs_never_runs_apt(self):
+        # live 2026-12-12: which("xvfb") never finds the program (it is Xvfb), so every start ran apt-get update and failed
+        have = {"Xvfb", "xauth", "openbox", "xterm", "xdotool", "pcmanfm", "xclip", "tint2", "xsetroot"}
+        calls = []
+        old_which, old_update, old_install = d.shutil.which, d.box.apt_update, d.box.apt_install
+        d.shutil.which = lambda name: "/usr/bin/" + name if name in have else None
+        d.box.apt_update = lambda **k: calls.append("update")
+        d.box.apt_install = lambda *a, **k: calls.append("install")
+        try:
+            d._install_packages()
+        finally:
+            d.shutil.which, d.box.apt_update, d.box.apt_install = old_which, old_update, old_install
+        self.assertEqual(calls, [])
+
+    def test_an_optional_package_that_cannot_install_does_not_stop_the_desktop(self):
+        import subprocess
+        have = {"Xvfb", "xauth", "openbox", "xterm", "xdotool", "tint2", "xsetroot"}          # pcmanfm and xclip are missing
+        old_which, old_update, old_install, old_root = d.shutil.which, d.box.apt_update, d.box.apt_install, d.box.is_root
+        d.shutil.which = lambda name: "/usr/bin/" + name if name in have or name == "apt-get" else None
+        d.box.is_root = lambda: True
+        d.box.apt_update = lambda **k: subprocess.CompletedProcess([], 100, "", "timed out")
+        d.box.apt_install = lambda *a, **k: subprocess.CompletedProcess([], 100, "", "E: dpkg was interrupted")
+        try:
+            d._install_packages()           # must not raise
+            have.discard("Xvfb")
+            with self.assertRaises(RuntimeError):
+                d._install_packages()      # a program the desktop needs is still absent: the error stays
+        finally:
+            d.shutil.which, d.box.apt_update, d.box.apt_install, d.box.is_root = old_which, old_update, old_install, old_root
+
     def test_terminal_leaves_room_for_the_panel(self):
         cmd = d._terminal_command()
         geometry = cmd[cmd.index("-geometry") + 1]

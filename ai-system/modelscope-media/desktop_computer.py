@@ -50,6 +50,8 @@ def ui() -> dict:
 MAX_FRAME_BYTES = 560_000
 INPUT_ACTIONS = {"click", "dblclick", "move", "drag", "mousedown", "mouseup", "type", "key", "scroll", "clipboard_get", "clipboard_set"}
 PACKAGES = ("xvfb", "xauth", "openbox", "xterm", "xdotool", "pcmanfm", "xclip")   # xclip: copy / paste between the Mini App and the desktop (optional)
+ESSENTIAL = ("Xvfb", "xauth", "openbox", "xterm", "xdotool")                         # the programs the desktop cannot start without
+PROGRAM = {"xvfb": "Xvfb"}                                                           # the package xvfb installs the program Xvfb (capital X): which("xvfb") never finds it
 
 _LOCK = threading.RLock()
 _INSTALL_LOCK = threading.Lock()
@@ -115,7 +117,7 @@ def _install_panel_package() -> None:
 
 
 def _install_packages() -> None:
-    missing = [name for name in PACKAGES if not shutil.which(name)]
+    missing = [name for name in PACKAGES if not shutil.which(PROGRAM.get(name, name))]   # live 2026-12-12: "xvfb" was always «missing», so every start ran apt-get update and failed on a hub that already had everything
     if not missing:
         _install_panel_package()
         return
@@ -129,10 +131,13 @@ def _install_packages() -> None:
         # a failed or slow index refresh is not fatal: the package lists and the download cache of the earlier boots are usually enough
         update_note = " (the index refresh failed: " + (update.stderr or update.stdout or "no diagnostic").strip()[-200:] + ")"
     result = box.apt_install(missing, timeout=900)
+    if result.returncode != 0 and all(shutil.which(name) for name in ESSENTIAL):
+        _install_panel_package()      # only an optional program (file manager, clipboard) could not be installed: the desktop starts without it
+        return
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "APT returned no diagnostic").strip()
         raise RuntimeError("Desktop packages could not be installed" + update_note + ": " + detail[-900:])
-    still_missing = [name for name in ("Xvfb", "xauth", "openbox", "xterm", "xdotool") if not shutil.which(name)]
+    still_missing = [name for name in ESSENTIAL if not shutil.which(name)]
     if still_missing:
         raise RuntimeError("Desktop packages remain unavailable: " + ", ".join(still_missing))
     _install_panel_package()
