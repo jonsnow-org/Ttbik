@@ -1,51 +1,35 @@
-// Shared cross-bot bridge to the Nova AI FastAPI brain (ai-system/), so
-// AD_BOT/JOBS_BOT/MARRIAGE_BOT can offer a real "improve this text with
-// AI" step instead of duplicating any LLM logic in this repo. Reuses
-// the exact TELEGRAM channel resolveOrCreateUser path Nova's own bot
-// uses (see ai-system/app/quota.py) — a user's Telegram id is globally
-// unique across every bot they talk to, so this intentionally shares
-// the SAME NovaUser account, daily free quota and PRO subscription as
-// if they messaged NOVA_BOT directly. That's a deliberate design
-// choice, not a shortcut: it's the one honest way to let every bot
-// benefit from Nova without creating a second, ownerless quota system
-// bots could be used to bypass.
-import { NOVA_LEGACY_BACKEND_PAUSED } from "@/lib/novaPause";
+// The AI assistant step of the bots («✨ مساعد الذكاء» and «improve my text»). Until 2026-12-12 this called the old Nova FastAPI backend, which is paused
+// (NOVA_LEGACY_BACKEND_PAUSED), so the buttons were hidden in every bot. It now goes through the one bridge src/lib/aiAssist.ts (Groq first, Sham Pro as the
+// backup, switches in the models Mini App). The file name and the three exports are kept so the bots only had to say which project they belong to.
+import { aiAssist, aiAvailableSync } from "@/lib/aiAssist";
+import type { AiProject } from "@/lib/aiSupply";
 
-const FASTAPI_URL = process.env.NOVA_FASTAPI_URL || "";
-const INTERNAL_SECRET = process.env.NOVA_INTERNAL_SECRET || "";
+export type { AiProject };
+export const AI_ASK_LABEL = "✨ مساعد الذكاء";
+/** the label the bots showed before: still accepted, so an old keyboard on a user's screen keeps working */
+export const AI_ASK_LABEL_OLD = "✨ اسأل نوفا (ذكاء اصطناعي)";
+export const isAskLabel = (text: string): boolean => text === AI_ASK_LABEL || text === AI_ASK_LABEL_OLD;
 
-export function novaAssistConfigured(): boolean {
-  return !NOVA_LEGACY_BACKEND_PAUSED && Boolean(FASTAPI_URL && INTERNAL_SECRET);
+const ASK_SYSTEM: Record<AiProject, string> = {
+  match: "أنت مساعد لطيف داخل بوت تعارف وزواج عربي. ساعد المستخدم بإجابات قصيرة وعملية: كتابة نبذة جذابة عن نفسه، أسئلة للتعارف، أول رسالة مهذبة، نصائح للحوار. لا تطلب بيانات شخصية ولا تذكر أرقامًا أو أسماء حقيقية.",
+  ads: "أنت مساعد إعلانات وتسويق داخل منصة عربية. ساعد المستخدم بنصوص إعلانية قصيرة جذابة وواضحة، وبأفكار للاستهداف والعرض، بلغته نفسها وبلا وعود بأرباح مضمونة.",
+  media: "أنت مساعد داخل بوت وسائط عربي. لخّص وصف الفيديو أو اقترح عنوانًا ووسومًا بالعربية بإيجاز.",
+  store: "أنت مساعد بيع وشراء وفرص عمل داخل بوت عربي. ساعد بصياغة إعلان واضح (عنوان، وصف، سعر مقترح) أو رسالة تفاوض مهذبة، بلا اختراع تفاصيل غير معطاة.",
+};
+
+export function novaAssistConfigured(project: AiProject = "ads"): boolean {
+  return aiAvailableSync(project);
 }
 
-export async function askNovaAssist(telegramId: string, message: string): Promise<{ ok: boolean; text?: string; error?: string }> {
-  if (!novaAssistConfigured()) {
-    return { ok: false, error: "مساعد الذكاء الاصطناعي غير مُفعّل حالياً." };
-  }
-  try {
-    const res = await fetch(`${FASTAPI_URL}/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Internal-Secret": INTERNAL_SECRET },
-      body: JSON.stringify({ channel: "TELEGRAM", telegram_id: telegramId, message }),
-      signal: AbortSignal.timeout(55000),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      // 429 here means the user hit Nova's own free daily quota (shared
-      // across every bot) — a normal, expected outcome, not an error to
-      // hide: the caller should let the user keep their original text.
-      return { ok: false, error: data?.detail || "تعذّر الحصول على اقتراح الذكاء الاصطناعي الآن." };
-    }
-    return { ok: true, text: String(data.answer || "").trim() };
-  } catch {
-    return { ok: false, error: "تعذّر الاتصال بمساعد الذكاء الاصطناعي حالياً." };
-  }
+export async function askNovaAssist(telegramId: string, message: string, project: AiProject = "ads"): Promise<{ ok: boolean; text?: string; error?: string }> {
+  const r = await aiAssist({ project, system: ASK_SYSTEM[project], input: message, maxTokens: 600, userKey: String(telegramId) });
+  return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.error };
 }
 
-export async function improveListingText(telegramId: string, kind: string, draft: string): Promise<{ ok: boolean; text?: string; error?: string }> {
-  const instruction =
-    `حسّن نص ${kind} التالي ليكون أكثر احترافية ووضوحاً وجاذبية، بنفس اللغة التي كُتب بها، ` +
-    `دون اختراع تفاصيل أو أرقام غير موجودة في النص الأصلي، وبدون أي مقدمة أو تعليق منك — ` +
-    `أعد النص المحسّن فقط:\n\n"""${draft}"""`;
-  return askNovaAssist(telegramId, instruction);
+export async function improveListingText(telegramId: string, kind: string, draft: string, project: AiProject = "ads"): Promise<{ ok: boolean; text?: string; error?: string }> {
+  const system =
+    `حسّن نص ${kind} الذي يعطيك إياه المستخدم ليكون أكثر احترافية ووضوحًا وجاذبية، بنفس اللغة التي كُتب بها، ` +
+    `دون اختراع تفاصيل أو أرقام غير موجودة في النص الأصلي، وبدون أي مقدمة أو تعليق منك: أعد النص المحسّن فقط.`;
+  const r = await aiAssist({ project, system, input: draft, maxTokens: 500, userKey: String(telegramId) });
+  return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.error };
 }

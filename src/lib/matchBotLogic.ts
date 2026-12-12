@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import type { Bot as BotRow, MatchProfile, MatchUser, PartnerPreference } from "@prisma/client";
 import { getMasterHotWalletAddress, isNativeTonConfigured } from "@/services/ton-service";
 import { getOrCreateMatchTonMemo } from "@/services/marriageTonService";
-import { askNovaAssist, improveListingText, novaAssistConfigured } from "@/lib/novaAssist";
+import { askNovaAssist, improveListingText, novaAssistConfigured, AI_ASK_LABEL, isAskLabel } from "@/lib/novaAssist";
 import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { startGuide } from "@/lib/botStartGuide";
@@ -237,7 +237,7 @@ function upgradesMenu(discount = false): Keyboard {
 }
 function infoMenu(): Keyboard {
   const kb = new Keyboard().text("📩 مراسلة الأدمن").text("🔗 دعوة رابط البوت").row().text(DIGEST_BUTTON_ON).row();
-  if (novaAssistConfigured()) kb.text("✨ اسأل نوفا (ذكاء اصطناعي)").row();
+  if (novaAssistConfigured("match")) kb.text(AI_ASK_LABEL).row();
   return kb.text(backLabel()).resized();
 }
 function adminMenu(botId?: string): Keyboard {
@@ -551,15 +551,15 @@ async function consumeProfileStep(bot: TelegramBot, chatId: number, userId: stri
     data.education = isSkip(text) ? null : text;
   } else if (step === "attributes") {
     data.attributes = isSkip(text) ? null : text;
-    if (data.attributes && novaAssistConfigured()) {
+    if (data.attributes && novaAssistConfigured("match")) {
       await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-      const suggestion = await improveListingText(userId, "نبذة تعريفية شخصية", data.attributes);
+      const suggestion = await improveListingText(userId, "نبذة تعريفية شخصية", data.attributes, "match");
       if (suggestion.ok && suggestion.text && suggestion.text !== data.attributes) {
         await setPending(userId, { mode: "attributes_ai_review", data, step, suggested: suggestion.text });
         await bot.api.sendMessage(
           chatId,
-          `📝 نبذتك:\n${data.attributes}\n\n✨ اقتراح نوفا (ذكاء اصطناعي) لتحسينها:\n${suggestion.text}\n\nأي نسخة تريد استخدامها؟`,
-          { reply_markup: new InlineKeyboard().text("📝 نبذتي الأصلية", "matai_use|orig").row().text("✨ نسخة نوفا المحسّنة", "matai_use|ai") }
+          `📝 نبذتك:\n${data.attributes}\n\n✨ اقتراح الذكاء لتحسينها:\n${suggestion.text}\n\nأي نسخة تريد استخدامها؟`,
+          { reply_markup: new InlineKeyboard().text("📝 نبذتي الأصلية", "matai_use|orig").row().text("✨ النسخة المحسّنة بالذكاء", "matai_use|ai") }
         );
         return;
       }
@@ -3411,11 +3411,11 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
     return;
   }
 
-  if (text === "✨ اسأل نوفا (ذكاء اصطناعي)") {
+  if (isAskLabel(text)) {
     await setPending(tgUserId, { mode: "ask_nova" });
     await bot.api.sendMessage(
       chatId,
-      "✨ اكتب سؤالك وسيجيبك نوفا (نفس مساعد الذكاء الاصطناعي في بوت Nova AI) — يشاركك نفس رصيدك المجاني اليومي هناك.",
+      "✨ اكتب سؤالك وسيجيبك مساعد الذكاء: نبذة، نص إعلان، أول رسالة، أو أي سؤال يخص عملك هنا.",
       { reply_markup: plainBackMenu() }
     );
     return;
@@ -3423,7 +3423,7 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
   if (pending?.mode === "ask_nova") {
     if (!text) return;
     await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-    const result = await askNovaAssist(tgUserId, text);
+    const result = await askNovaAssist(tgUserId, text, "match");
     await bot.api.sendMessage(chatId, result.ok ? result.text! : (result.error || "تعذّر الحصول على رد الآن."), { reply_markup: plainBackMenu() });
     return;
   }

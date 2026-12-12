@@ -16,7 +16,7 @@ import { prisma } from "@/lib/prisma";
 import { recordAssetPhoneContact } from "@/lib/channels/assetMarket";
 import type { Bot as BotRow, Prisma } from "@prisma/client";
 import { t, type Lang, DEFAULT_LANG } from "@/lib/i18n";
-import { askNovaAssist, improveListingText, novaAssistConfigured } from "@/lib/novaAssist";
+import { askNovaAssist, improveListingText, novaAssistConfigured, AI_ASK_LABEL_OLD } from "@/lib/novaAssist";
 import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
@@ -408,7 +408,7 @@ function mainMenu(lang: Lang): Keyboard {
   // report, 2026-09-14: confusing to see it while already home). Every
   // real sub-screen (walletMenu, typeMenu, etc.) still has one, since
   // those genuinely need a way back.
-  if (novaAssistConfigured()) kb.text(t(lang, "btnAskNova")).row();
+  if (novaAssistConfigured("ads")) kb.text(t(lang, "btnAskNova")).row();
   return kb.resized();
 }
 function accountsMenu(lang: Lang, linked: boolean): Keyboard {
@@ -1050,7 +1050,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     await bot.api.sendMessage(chatId, t(lang, "freeToolsPromo", { link: `${site}/free-tools?utm_source=adbot&utm_medium=telegram` }));
     return;
   }
-  if (text === t(lang, "btnAskNova")) {
+  if ((text === t(lang, "btnAskNova") || text === AI_ASK_LABEL_OLD)) {
     await setPending(user.id, { mode: "ask_nova" });
     await bot.api.sendMessage(chatId, t(lang, "askNovaPrompt"), { reply_markup: new Keyboard().text(backLabel(lang)).resized() });
     return;
@@ -1812,7 +1812,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   if (pending?.mode === "ask_nova") {
     if (!text) return;
     await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-    const result = await askNovaAssist(user.id, text);
+    const result = await askNovaAssist(user.id, text, "ads");
     const fallbackError = lang === "ar" ? "حدث خطأ — حاول مرة أخرى." : "Something went wrong — try again.";
     await bot.api.sendMessage(chatId, result.ok ? result.text! : (result.error || fallbackError), { reply_markup: mainMenu(lang) });
     await setPending(user.id, null);
@@ -1867,15 +1867,15 @@ async function consumeCreateAdStep(bot: TelegramBot, chatId: number, user: any, 
       return;
     }
     updated.description = text;
-    if (novaAssistConfigured()) {
+    if (novaAssistConfigured("ads")) {
       await bot.api.sendChatAction(chatId, "typing").catch(() => null);
       const kindLabel = lang === "ar" ? "إعلان" : "ad";
-      const suggestion = await improveListingText(String(user.id), kindLabel, text);
+      const suggestion = await improveListingText(String(user.id), kindLabel, text, "ads");
       if (suggestion.ok && suggestion.text && suggestion.text !== text) {
         await setPending(user.id, { mode: "ad_description_review", type, step, collected: updated, suggested: suggestion.text });
         const label = lang === "ar" ? "أي نسخة تريد استخدامها؟" : "Which version do you want to use?";
         const origLabel = lang === "ar" ? "📝 نصي الأصلي" : "📝 My original";
-        const aiLabel = lang === "ar" ? "✨ نسخة نوفا المحسّنة" : "✨ Nova's improved version";
+        const aiLabel = lang === "ar" ? "✨ النسخة المحسّنة بالذكاء" : "✨ AI-improved version";
         await bot.api.sendMessage(
           chatId,
           `📝 ${text}\n\n✨ ${suggestion.text}\n\n${label}`,

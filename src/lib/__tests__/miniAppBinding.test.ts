@@ -168,6 +168,7 @@ test("owner panel layout: T-LDM has no switch, pricing lives only inside the pan
   expect(pricing).toMatch(/plan_assign/);
   expect(pricing).toMatch(/model_update/);
   expect(panel).toMatch(/mesh_devices/);                              // the mesh switch is still there
+  expect(panel).toMatch(/ai_supply/);                                 // the AI supply switches for the projects (Groq first, Sham Pro backup)
 });
 
 test("the owner panel has a Telegram tab with a real switch for every new Telegram feature (rich messages, topics, guest mode) and the invite link", () => {

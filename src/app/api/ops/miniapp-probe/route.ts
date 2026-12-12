@@ -21,7 +21,7 @@ function authed(req: NextRequest): boolean {
 /** Every screen-drawing op of src/app/coder-app (read-only bodies only). */
 const PROBE_OPS: [string, Record<string, unknown>][] = [
   ["me", {}], ["models", {}], ["chats", {}], ["tasks", { limit: 5 }], ["screen_offer", {}], ["schedules", {}], ["sham_memory", {}],
-  ["billing", {}], ["connectors", {}], ["repos", {}], ["secret_list", {}], ["mesh_flag", {}], ["mesh_devices", {}],
+  ["billing", {}], ["connectors", {}], ["repos", {}], ["secret_list", {}], ["mesh_flag", {}], ["ai_supply", {}], ["mesh_devices", {}],
   ["panel", {}], ["promo", {}], ["biz", {}], ["tg_features", {}], ["lessons", {}], ["model_health", {}], ["media_status", {}],
   ["qalam_status", {}], ["qalam_host", {}], ["owner_training", {}], ["status", {}], ["stalls", {}],
   ["desktop", { args: { action: "status" } }], ["sham_coordinate", { action: "status" }],

@@ -41,10 +41,10 @@ export const STR: Dict = {
   youtubeNeedLinkAlert: { ar: "اربط يوتيوب أولاً", en: "Link YouTube first" },
   youtubeNotSubscribedAlert: { ar: "لم يظهر اشتراك في هذه القناة", en: "No subscription to this channel" },
   btnFaq: { ar: "❓ الأسئلة الشائعة", en: "❓ FAQ" },
-  btnAskNova: { ar: "✨ اسأل نوفا (ذكاء اصطناعي)", en: "✨ Ask Nova (AI)" },
+  btnAskNova: { ar: "✨ مساعد الذكاء", en: "✨ AI assistant" },
   askNovaPrompt: {
-    ar: "✨ اكتب سؤالك وسيجيبك نوفا (نفس مساعد الذكاء الاصطناعي في بوت Nova AI) — يشاركك نفس رصيدك المجاني اليومي هناك.",
-    en: "✨ Type your question and Nova (the same AI assistant behind the Nova AI bot) will answer — it shares your same free daily quota there.",
+    ar: "✨ اكتب سؤالك وسيجيبك مساعد الذكاء: نبذة، نص إعلان، أول رسالة، أو أي سؤال يخص عملك هنا.",
+    en: "✨ Type your question and the AI assistant will answer: a bio, ad copy, a first message, or any question about your work here.",
   },
   btnDeposit: { ar: "📥 إيداع", en: "📥 Deposit" },
   btnStarsDeposit: { ar: "⭐ إيداع بنجوم تيليجرام", en: "⭐ Deposit with Telegram Stars" },
