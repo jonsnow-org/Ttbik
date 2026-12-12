@@ -54,6 +54,8 @@ jobs:
           echo "Branch parity verified: production and main both point to $HEAD_SHA"
       - name: Wait for Oracle to report the synced main commit and a healthy site build
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ORACLE="$(jq -r '.oracleUrl // empty' deploy/hosting/site.json)"
@@ -93,6 +95,24 @@ jobs:
             else
               echo "Oracle status endpoint HTTP $code (attempt $attempt/45)"
             fi
+              # Oracle holds changes that touch ONLY the site's own sources until 45 minutes after its last site build (deploy/oracle/agent/updater.sh, SITE_REBUILD_MIN):
+              # such a main commit is legitimately not served yet, so the mirror is done and the hold is by design. Any other change must be served at once.
+              if [ "${#got}" -ge 7 ] && [[ "$MAIN_SHA" != "$got"* ]] && [ -n "$age" ] && [ "$age" -le 10 ] && [[ "$site" == *" OK "* ]]; then
+                built="${site%% *}"
+                built_s=$(date -u -d "$built" +%s 2>/dev/null || echo 0)
+                now_s=$(date -u +%s)
+                if [ "$built_s" -gt 0 ] && [ $((now_s - built_s)) -lt 2760 ]; then
+                  got_full=$(gh api "repos/$GITHUB_REPOSITORY/commits/$got" --jq .sha 2>/dev/null || true)
+                  files=$(gh api "repos/$GITHUB_REPOSITORY/compare/${got_full:-$got}...${MAIN_SHA}" --jq '.files[].filename' 2>/dev/null || echo "__compare_failed__")
+                  if [ -n "$got_full" ] && [ "$files" != "__compare_failed__" ]; then
+                    relevant=$(printf '%s\n' "$files" | grep -E '^(media-bot/|deploy/oracle/|athar/|src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|vercel\.json|scripts/hosting/|deploy/hosting/)' || true)
+                    if [ -n "$relevant" ] && ! printf '%s\n' "$relevant" | grep -qvE '^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|vercel\.json|scripts/hosting/|deploy/hosting/)'; then
+                      echo "::notice::Oracle holds site-only changes until 45 minutes after its last site build ($built). main is mirrored; the hold is by design."
+                      exit 0
+                    fi
+                  fi
+                fi
+              fi
             sleep 20
           done
           echo "::error::Oracle did not confirm the synced main commit and a healthy site build within 15 minutes."
