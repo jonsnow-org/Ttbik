@@ -72,7 +72,7 @@ export interface ShamSteps { onStep?: (e: ShamStepEvent) => void; open?: () => v
 /** Platform services a run needs (the task rows of the Mini App, the signed hand-over to the next leg). Implemented once, in shamHost.ts. */
 export interface ShamRunHost {
   task: { event(runId: string, kind: string, text: string, db?: unknown): Promise<void>; status(runId: string, status: string, steps?: number, db?: unknown): Promise<void>; touch(runId: string): Promise<void>; isActive(runId: string): Promise<boolean> };
-  /** open a task row for this run (the Mini App lists it); close the chat's own tasks that went silent for 15 minutes */
+  /** open a task row for this run (the Mini App lists it); close the chat's own tasks that went silent for 15 minutes or outlived their last leg (50 minutes) */
   startTask(chatId: number, t: { runId: string; variant: "v1" | "v2"; title: string; botId?: string; threadId?: string }, db?: unknown): Promise<void>;
   /** may this chat start a Sham task with this model (usable by its tier, settings loaded, daily task limit not used up)? Counts the task. Throws the user-facing reason. */
   appTaskGate(chatId: number, modelId: string, tz: string | undefined, db?: unknown): Promise<{ variant: "v1" | "v2"; mode: Record<string, unknown> }>;
@@ -293,7 +293,7 @@ export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: str
   const runId = opts.runId || `sham-${chatId}-${Date.now().toString(36)}`;
   const variant = shamVariant.getStore() || "v1";
   if (!opts.runId) {
-    await P.closeStaleTasks(chatId);                                                  // only a task that has been silent for 15 minutes is closed; a live long task is left alone
+    await P.closeStaleTasks(chatId);                                                  // a task silent for 15 minutes, or older than 50 minutes (past its last leg), is closed; a live long task is left alone
     const threadId = await P.threadId(chatId, variant);
     await P.startTask(chatId, { runId, variant, title: text.slice(0, 120), botId, threadId: threadId || undefined });
   }

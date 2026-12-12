@@ -131,7 +131,9 @@ export const shamRunHost: import("@/lib/shamRun").ShamRunHost = {
     return { variant: sham.variant, mode: sham.mode as Record<string, unknown> };
   },
   closeStaleTasks: async (chatId) => {
-    await platformDb.exec(`UPDATE coder_tasks SET status = 'stopped', finished_at = now() WHERE chat_key = $1 AND run_id LIKE 'sham-%' AND status IN ('running', 'waiting') AND updated_at < now() - interval '15 minutes'`, coderChatKey(chatId)).catch(() => null);
+    // live 2026-12-12: a Sham Pro task started while the site rebuilt kept its heartbeat for over 50 minutes with no step recorded, and new requests on the same 2-core model were slow meanwhile.
+    // Its 12 legs end by ~48 minutes, so a task older than 50 minutes is stopped too (its loop sees the status and quits at the next check).
+    await platformDb.exec(`UPDATE coder_tasks SET status = 'stopped', finished_at = now() WHERE chat_key = $1 AND run_id LIKE 'sham-%' AND status IN ('running', 'waiting') AND (updated_at < now() - interval '15 minutes' OR started_at < now() - interval '50 minutes')`, coderChatKey(chatId)).catch(() => null);
   },
   threadId: async (chatId, variant, db) => (await (await import("@/lib/coderChats")).shamOpenThreadId(chatId, variant === "v2" ? "sham_v2" : "sham", db ? d(db) : platformDb).catch(() => null)) || null,
   draftStopped: (chatId) => draftStoppedFlag(chatId),
