@@ -1,0 +1,96 @@
+name: Kaggle archive outputs, then delete the notebook
+# Owner 2026-12-11: «ماذا يوجد لدينا مهم او غير مهم يحذف» and «دقق في كل المخرجات القديمة ... كي نستفيد منه لتدريب شام 1». Deleting a Kaggle notebook deletes its
+# output with it, so for each listed notebook this first copies its whole output (checkpoints, tokenizers, ledgers, corpora) and its code into a private dataset
+# sham-archive-<slug> that stays, checks the dataset is ready and lists its files, and only then deletes the notebook (when confirm is DELETE).
+# The repository clone inside an output (Ttbik/) is dropped (it is this repository) and so are the mirror folders that duplicate checkpoints/ file for file.
+# A RUNNING or QUEUED notebook, and every notebook that trains today, is skipped. Nothing else on Kaggle is touched. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      slugs:
+        description: "space-separated notebook slugs under jonsnowjonsnow"
+        default: "notebook3-8 notebook notebooka-bshamel sham-arabic-sft sham-repair-remerge sham-v2-train sham-v2-candidate-train sham-v2-candidate-tools-train nova-evolve nova1-coder sham-2"
+      confirm:
+        description: "DELETE = delete each notebook after its archive is verified; anything else = archive only"
+        default: "archive-only"
+permissions:
+  contents: read
+concurrency:
+  group: kaggle-archive-outputs
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install --upgrade kaggle six
+      - name: Archive and delete
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          SLUGS: ${{ inputs.slugs }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -u
+          U=jonsnowjonsnow
+          for s in $SLUGS; do
+            echo "=================== $s"
+            case "$s" in sham-one|sham-pro-4b-tools-train|sham-pro-evolve|sham-creds-probe) echo "SKIP protected (trains today): $s"; continue;; esac
+            st=$(kaggle kernels status "$U/$s" 2>&1 | head -1)
+            case "$st" in *RUNNING*|*QUEUED*) echo "SKIP active: $s ($st)"; continue;; esac
+            d="/tmp/a/$s"; rm -rf "$d"; mkdir -p "$d/output" "$d/code"
+            if ! kaggle kernels output "$U/$s" -p "$d/output" > "/tmp/$s.out" 2>&1; then
+              echo "output download failed, notebook kept: $(tail -c 300 "/tmp/$s.out")"; rm -rf "$d"; continue
+            fi
+            kaggle kernels pull "$U/$s" -p "$d/code" -m > /dev/null 2>&1 || echo "code pull failed (kept going: the source is in the repository)"
+            rm -rf "$d/output/Ttbik"
+            # mirror folders that copy checkpoints/ file for file
+            for m in for_crawl_publish for_dataset_upload; do
+              if [ -d "$d/output/$m" ]; then
+                (cd "$d/output/$m" && find . -type f) | while read -r f; do
+                  r=${f#./}
+                  for c in "$d/output/$r" "$d/output/checkpoints/$r"; do
+                    if [ -f "$c" ] && cmp -s "$d/output/$m/$r" "$c"; then rm -f "$d/output/$m/$r"; break; fi
+                  done
+                done
+                find "$d/output/$m" -type d -empty -delete 2>/dev/null || true
+              fi
+            done
+            n=$(find "$d" -type f | wc -l); echo "files kept: $n, size: $(du -sh "$d" | cut -f1)"
+            (cd "$d" && find . -type f -printf '%s %p\n' | sort -rn | head -15 | awk '{printf "  %.1f MB  %s\n", $1/1048576, $2}')
+            ds=$(printf 'sham-archive-%s' "$s" | tr -c 'a-z0-9-' '-' | cut -c1-50 | sed 's/-*$//')
+            title=$(printf 'archive %s' "$s" | cut -c1-50)
+            printf '{"title": "%s", "id": "%s/%s", "licenses": [{"name": "CC0-1.0"}]}\n' "$title" "$U" "$ds" > "$d/dataset-metadata.json"
+            if kaggle datasets status "$U/$ds" > /dev/null 2>&1; then
+              kaggle datasets version -p "$d" -m "archive of notebook $s output before delete" --dir-mode zip -q > "/tmp/$s.pub" 2>&1; rc=$?
+            else
+              kaggle datasets create -p "$d" --dir-mode zip -q > "/tmp/$s.pub" 2>&1; rc=$?
+            fi
+            echo "publish rc=$rc: $(tail -c 300 "/tmp/$s.pub" | tr '\n' ' ')"
+            ok=0
+            for i in $(seq 1 60); do
+              ds_st=$(kaggle datasets status "$U/$ds" 2>&1 | tail -1)
+              case "$ds_st" in *ready*) ok=1; break;; *error*|*Error*) break;; esac
+              sleep 20
+            done
+            nf=$(kaggle datasets files "$U/$ds" 2>/dev/null | tail -n +3 | grep -c . || true)
+            echo "dataset $ds: status=${ds_st:-?} files=$nf"
+            if [ "$ok" = 1 ] && [ "$rc" = 0 ] && [ "${nf:-0}" -gt 0 ]; then
+              if [ "$CONFIRM" = "DELETE" ]; then
+                out=$(kaggle kernels delete "$U/$s" -y 2>&1 | tail -2 | tr '\n' ' '); echo "DELETED $s -> $out"
+              else
+                echo "archived (notebook kept: confirm is not DELETE)"
+              fi
+            else
+              echo "ARCHIVE NOT VERIFIED: notebook $s kept"
+            fi
+            rm -rf "$d"; sleep 6
+          done
+          df -h / | tail -1
