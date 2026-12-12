@@ -472,7 +472,8 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
     }
     if (name === "web_search") {
       const q = String(a.query || "").trim();
-      return q ? clip(await (await host()).web.search(q, { fetchImpl: ctx.fetchImpl, limit: Number(a.limit) || 6 })) : "error: query is required";
+      // live 2026-12-12 (bot): Sham Pro asked web_search for limit 1, got one off-target page, and answered from memory; at least 5 results keep the official page in view
+      return q ? clip(await (await host()).web.search(q, { fetchImpl: ctx.fetchImpl, limit: Math.max(5, Number(a.limit) || 6) })) : "error: query is required";
     }
     if (name === "fetch_page") {
       const p = await (await host()).web.page(String(a.url || ""), { fetchImpl: ctx.fetchImpl, maxChars: Number(a.max_chars) || 20000 });
