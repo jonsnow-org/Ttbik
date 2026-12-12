@@ -27,9 +27,11 @@ describe("Sham research speed", () => {
     await shamRunTool(call("deep_research", { question: "q", max_sources: 15 }), ctx());
     expect(seen[1]).toMatchObject({ maxSources: 8 });
   });
-  it("web_search asks for 6 results by default", async () => {
+  it("web_search asks for 6 results by default, and never fewer than 5", async () => {
     await shamRunTool(call("web_search", { query: "q" }), ctx());
     await shamRunTool(call("web_search", { query: "q", limit: 3 }), ctx());
-    expect(searches).toEqual([6, 3]);
+    await shamRunTool(call("web_search", { query: "q", limit: 8 }), ctx());
+    // live 2026-12-12: limit 1 left Sham Pro one off-target page; the cut only trims the merged list, so 5 costs no extra request
+    expect(searches).toEqual([6, 5, 8]);
   });
 });
