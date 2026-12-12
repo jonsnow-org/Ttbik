@@ -191,7 +191,7 @@ describe("the Sham v2 Studio exposes native chat and structured agent APIs", () 
     expect(agentSource).not.toContain("SHAM_QWEN3_SYSTEM");
     expect(shamRun).toMatch(/const SHAM_V2_LEGS = 12/);
     expect(shamRun).toMatch(/run\.variant === "v2" \? SHAM_V2_LEGS : SHAM_LEGS/);
-    expect(shamRun).toContain("budgetMs: v2 ? (detailedReply ? 170000 : 125000)");
+    expect(shamRun).toContain("budgetMs: v2 ? 270000 : (detailedReply ? 95000 : 50000), askMs: v2 ? 250000");   // 2026-12-12: the first tool step reads ~2,300 tokens (~170 s on Oracle)
   });
   it("publishes native generate_chat independently of the structured tools flag", () => {
     expect(app).toMatch(/def generate_chat\(/);
