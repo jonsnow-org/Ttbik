@@ -28,6 +28,10 @@ export const stripTags = (s: string) => decodeEntities(s.replace(/<[^>]*>/g, " "
 
 // ---------------------------------------------------------------- address safety
 const BLOCKED_TLD = /\.(onion|i2p|loki|bit|exit)\.?$/i;
+// live 2026-12-12 (bot): an Arabic query about Python versions got a pornography site as hit 1 from duckduckgo. Every engine is asked for strict safe search, and a hit whose address or title
+// names adult content is dropped (a children's / family bot must never be shown one).
+const ADULT_HIT = /\b(porn|porno|xxx|xvideos|xnxx|xhamster|pornhub|redtube|youporn|onlyfans|hentai|camgirl|sexcam)\w*|porzo|إباحي|إباحية|اباحي|اباحية|سكس/i;
+export const adultHit = (h: { url: string; title: string; snippet?: string }) => ADULT_HIT.test(`${h.url} ${h.title} ${h.snippet || ""}`);
 export function privateIp(ip: string): boolean {
   if (isIP(ip) === 4) {
     const [a, b] = ip.split(".").map(Number);
@@ -250,17 +254,17 @@ type Provider = { name: string; tier: "primary" | "backup"; url: (q: string, lan
  *  Optional: CODER_SEARXNG_URLS = comma list of SearXNG instances with the JSON format enabled (e.g. self-hosted on free compute). */
 export function providers(): Provider[] {
   const list: Provider[] = [
-    { name: "brave", tier: "primary", url: (q) => `https://search.brave.com/search?q=${encodeURIComponent(q)}&source=web`, parse: parseBrave },
-    { name: "bing", tier: "primary", url: (q, lang) => `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=${lang}&count=15`, parse: parseBing },
-    { name: "duckduckgo", tier: "primary", url: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, parse: parseDdg },
-    { name: "duckduckgo-lite", tier: "backup", url: (q) => `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}`, parse: parseDdgLite },
+    { name: "brave", tier: "primary", url: (q) => `https://search.brave.com/search?q=${encodeURIComponent(q)}&source=web&safesearch=strict`, parse: parseBrave },
+    { name: "bing", tier: "primary", url: (q, lang) => `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=${lang}&count=15&adlt=strict`, parse: parseBing },
+    { name: "duckduckgo", tier: "primary", url: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&kp=1`, parse: parseDdg },
+    { name: "duckduckgo-lite", tier: "backup", url: (q) => `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}&kp=1`, parse: parseDdgLite },
   ];
   (process.env.CODER_SEARXNG_URLS || "")
     .split(",")
     .map((x) => x.trim().replace(/\/+$/, ""))
     .filter((x) => /^https:\/\//.test(x))
     .slice(0, 3)
-    .forEach((base, i) => list.push({ name: `searxng${i + 1}`, tier: "backup", url: (q, lang) => `${base}/search?q=${encodeURIComponent(q)}&format=json&language=${lang}`, parse: parseSearx, accept: "application/json" }));
+    .forEach((base, i) => list.push({ name: `searxng${i + 1}`, tier: "backup", url: (q, lang) => `${base}/search?q=${encodeURIComponent(q)}&format=json&language=${lang}&safesearch=2`, parse: parseSearx, accept: "application/json" }));
   return list;
 }
 
@@ -376,7 +380,7 @@ export async function webSearch(query: string, opts: FetchOpts & { limit?: numbe
   const hits: SearchHit[] = [];
   const add = (h: SearchHit) => {
     const k = normUrl(h.url);
-    if (!h.url || seen.has(k) || BLOCKED_TLD.test(safeHost(h.url))) return;
+    if (!h.url || seen.has(k) || BLOCKED_TLD.test(safeHost(h.url)) || adultHit(h)) return;
     seen.add(k);
     hits.push(h);
   };
