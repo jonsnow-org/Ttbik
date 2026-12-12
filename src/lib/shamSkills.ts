@@ -52,6 +52,8 @@ export function ensureSkillTable(db: Db): Promise<void> {
   let ready = readyBy.get(db) || null;
   if (!ready) {
     ready = db.exec(`CREATE TABLE IF NOT EXISTS sham_skills (model TEXT NOT NULL, name TEXT NOT NULL, title TEXT NOT NULL, when_hint TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, source_chat TEXT NOT NULL DEFAULT '', uses INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (model, name))`)
+      // owner 2026-12-12 (idea from LangBot's versioned skill packages): every replaced version is kept, so a skill can be reviewed and rolled back
+      .then(() => db.exec(`CREATE TABLE IF NOT EXISTS sham_skill_versions (model TEXT NOT NULL, name TEXT NOT NULL, version INT NOT NULL, title TEXT NOT NULL, when_hint TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, source_chat TEXT NOT NULL DEFAULT '', saved_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (model, name, version))`))
       .then(() => undefined)
       .catch((e) => { readyBy.delete(db); throw e; });
     readyBy.set(db, ready);
@@ -81,6 +83,7 @@ export async function saveShamSkill(db: Db, model: string, chatKey: string, a: {
       const count = await db.query<{ n: string | number }>(`SELECT count(*) AS n FROM sham_skills WHERE model=$1`, model);
       if (Number(count[0]?.n || 0) >= SHAM_SKILLS_MAX) return `error: لم يُحفظ شيء. لديك ${SHAM_SKILLS_MAX} مهارة مسجَّلة وهي الحد الأقصى؛ احذف واحدة بـ skill_delete أولاً.`;
     }
+    if (found.length) await archiveSkillVersion(db, model, s.name);
     await db.exec(
       `INSERT INTO sham_skills (model, name, title, when_hint, steps, source_chat, updated_at) VALUES ($1, $2, $3, $4, $5, $6, now())
        ON CONFLICT (model, name) DO UPDATE SET title=EXCLUDED.title, when_hint=EXCLUDED.when_hint, steps=EXCLUDED.steps, source_chat=EXCLUDED.source_chat, updated_at=now()`,
@@ -90,6 +93,55 @@ export async function saveShamSkill(db: Db, model: string, chatKey: string, a: {
     return `حُفظت المهارة «${s.name}» في ملف مهاراتك (${found.length ? "حُدِّثت" : "جديدة"}) وتُفتح في أي محادثة لاحقة بـ skill(name="${s.name}"). عنوانها: ${s.title}`;
   } catch (e) {
     return `error: لم يُحفظ شيء. تعذّر الوصول إلى مخزن المهارات: ${String((e as Error)?.message || e).slice(0, 200)}`;
+  }
+}
+
+export const SHAM_SKILL_VERSIONS_KEPT = 10;
+
+/** Copies the CURRENT row of a skill into its history (next version number) and keeps the newest SHAM_SKILL_VERSIONS_KEPT. */
+async function archiveSkillVersion(db: Db, model: string, name: string): Promise<void> {
+  const cur = await db.query<{ title: string; when_hint: string; steps: string; source_chat: string }>(`SELECT title, when_hint, steps, source_chat FROM sham_skills WHERE model=$1 AND name=$2`, model, name);
+  if (!cur.length) return;
+  const top = await db.query<{ v: string | number | null }>(`SELECT max(version) AS v FROM sham_skill_versions WHERE model=$1 AND name=$2`, model, name);
+  const next = (Number(top[0]?.v) || 0) + 1;
+  await db.exec(`INSERT INTO sham_skill_versions (model, name, version, title, when_hint, steps, source_chat, saved_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())`, model, name, next, cur[0].title, cur[0].when_hint, cur[0].steps, cur[0].source_chat);
+  if (next > SHAM_SKILL_VERSIONS_KEPT) await db.exec(`DELETE FROM sham_skill_versions WHERE model=$1 AND name=$2 AND version <= $3`, model, name, next - SHAM_SKILL_VERSIONS_KEPT);
+}
+
+/** `skill_history`: the earlier versions of a skill YOU saved (the current one is not in the list), newest first. */
+export async function skillHistory(db: Db, model: string, name: string): Promise<string> {
+  const n = String(name || "").trim().toLowerCase();
+  if (!SKILL_NAME.test(n)) return `error: اسم غير صالح «${n.slice(0, 40)}».`;
+  try {
+    await ensureSkillTable(db);
+    const cur = await db.query<{ name: string }>(`SELECT name FROM sham_skills WHERE model=$1 AND name=$2`, model, n);
+    const rows = await db.query<{ version: number | string; title: string; when_hint: string }>(`SELECT version, title, when_hint FROM sham_skill_versions WHERE model=$1 AND name=$2 ORDER BY version DESC`, model, n);
+    if (!cur.length && !rows.length) return `error: لا مهارة محفوظة بهذا الاسم عندك: «${n}».`;
+    if (!rows.length) return `المهارة «${n}» لها نسخة واحدة فقط (لم تُعدَّل بعد).`;
+    return `نسخ المهارة «${n}» السابقة (الأحدث أولًا)، وكل تعديل جديد يحفظ الحالية قبل استبدالها:\n${rows.map((r) => `- v${r.version}: ${String(r.title || "").slice(0, 80)} | متى: ${String(r.when_hint || "").slice(0, 60)}`).join("\n")}\nللتراجع: skill_restore(name="${n}", version=<رقم>).`;
+  } catch (e) {
+    return `error: تعذّر قراءة النسخ: ${String((e as Error)?.message || e).slice(0, 200)}`;
+  }
+}
+
+/** `skill_restore`: puts an earlier version back as the current skill. The version it replaces is archived first, so a restore can be undone too. */
+export async function restoreSkillVersion(db: Db, model: string, name: string, version: unknown): Promise<string> {
+  const n = String(name || "").trim().toLowerCase();
+  const v = Math.floor(Number(version));
+  if (!SKILL_NAME.test(n)) return `error: اسم غير صالح «${n.slice(0, 40)}».`;
+  if (!Number.isFinite(v) || v < 1) return "error: أعطِ رقم نسخة صحيحًا (انظر skill_history).";
+  try {
+    await ensureSkillTable(db);
+    const old = await db.query<{ title: string; when_hint: string; steps: string; source_chat: string }>(`SELECT title, when_hint, steps, source_chat FROM sham_skill_versions WHERE model=$1 AND name=$2 AND version=$3`, model, n, v);
+    if (!old.length) return `error: لا نسخة v${v} للمهارة «${n}». استخدم skill_history لمعرفة النسخ.`;
+    await archiveSkillVersion(db, model, n);
+    await db.exec(
+      `INSERT INTO sham_skills (model, name, title, when_hint, steps, source_chat, updated_at) VALUES ($1, $2, $3, $4, $5, $6, now())
+       ON CONFLICT (model, name) DO UPDATE SET title=EXCLUDED.title, when_hint=EXCLUDED.when_hint, steps=EXCLUDED.steps, source_chat=EXCLUDED.source_chat, updated_at=now()`,
+      model, n, old[0].title, old[0].when_hint, old[0].steps, old[0].source_chat);
+    return `أُعيدت النسخة v${v} من المهارة «${n}» وصارت هي الحالية (والنسخة التي استُبدلت حُفظت في السجل).`;
+  } catch (e) {
+    return `error: تعذّر التراجع: ${String((e as Error)?.message || e).slice(0, 200)}`;
   }
 }
 

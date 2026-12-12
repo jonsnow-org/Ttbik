@@ -1,20 +1,23 @@
 // Sham Pro's own skill file and self-review (owner 2026-11-26): the model claimed eight skills it had \"added\" and nothing was stored. A skill is a row
 // it writes with skill_save, opens later with skill, and a review is numbers from its own tables — never an opinion about itself. Fake SQL engine, no DB.
-import { cleanSkill, ensureSkillTable, isSelfDevelopmentRequest, listShamSkills, OWNER_MARK, ownerAnswerFromTool, removeShamSkill, saveShamSkill, savedSkillText, savedSkillsNote, selfReviewAnswer, shamSelfReview, shamSelfReviewData, SHAM_SKILLS_MAX, stripInternal } from "@/lib/shamSkills";
+import { restoreSkillVersion, skillHistory, SHAM_SKILL_VERSIONS_KEPT, cleanSkill, ensureSkillTable, isSelfDevelopmentRequest, listShamSkills, OWNER_MARK, ownerAnswerFromTool, removeShamSkill, saveShamSkill, savedSkillText, savedSkillsNote, selfReviewAnswer, shamSelfReview, shamSelfReviewData, SHAM_SKILLS_MAX, stripInternal } from "@/lib/shamSkills";
 import { setShamHost, shamRunTool, shamTools, type ShamHost } from "@/lib/shamExec";
 import { shamVariant } from "@/lib/shamStudio";
 import type { Db } from "@/lib/shamDb";
 
 type SkillRow = { model: string; name: string; title: string; when_hint: string; steps: string; source_chat: string; uses: number };
 type TurnRow = { chat_key: string; question: string; answer: string };
+type VersionRow = { model: string; name: string; version: number; title: string; when_hint: string; steps: string; source_chat: string };
 
 /** The few statements shamSkills.ts issues, answered from two arrays. `fail` makes every statement throw (a database that is down). */
 function fakeDb(opts: { fail?: boolean } = {}) {
   const skills: SkillRow[] = [];
   const turns: TurnRow[] = [];
   const tasks: string[] = [];
+  const versions: VersionRow[] = [];
   const db = Object.assign(Object.create(null), {
     ddl: true,
+    versions,
     skills,
     turns,
     tasks,
@@ -22,6 +25,14 @@ function fakeDb(opts: { fail?: boolean } = {}) {
       if (opts.fail) throw new Error("connection refused");
       const a = args as unknown[];
       if (sql.startsWith("CREATE")) return undefined;
+      if (sql.startsWith("INSERT INTO sham_skill_versions")) {
+        versions.push({ model: String(a[0]), name: String(a[1]), version: Number(a[2]), title: String(a[3]), when_hint: String(a[4]), steps: String(a[5]), source_chat: String(a[6]) });
+        return undefined;
+      }
+      if (sql.startsWith("DELETE FROM sham_skill_versions")) {
+        for (let i = versions.length - 1; i >= 0; i--) if (versions[i].model === a[0] && versions[i].name === a[1] && versions[i].version <= Number(a[2])) versions.splice(i, 1);
+        return undefined;
+      }
       if (sql.startsWith("INSERT INTO sham_skills")) {
         const row: SkillRow = { model: String(a[0]), name: String(a[1]), title: String(a[2]), when_hint: String(a[3]), steps: String(a[4]), source_chat: String(a[5]), uses: 0 };
         const i = skills.findIndex((s) => s.model === row.model && s.name === row.name);
@@ -44,6 +55,9 @@ function fakeDb(opts: { fail?: boolean } = {}) {
     query: async <T,>(sql: string, ...args: unknown[]): Promise<T[]> => {
       if (opts.fail) throw new Error("connection refused");
       const a = args as unknown[];
+      if (sql.includes("max(version)")) { const v = versions.filter((x) => x.model === a[0] && x.name === a[1]).map((x) => x.version); return [{ v: v.length ? Math.max(...v) : null }] as T[]; }
+      if (sql.includes("FROM sham_skill_versions WHERE model=$1 AND name=$2 AND version=$3")) return versions.filter((x) => x.model === a[0] && x.name === a[1] && x.version === Number(a[2])) as T[];
+      if (sql.includes("FROM sham_skill_versions WHERE model=$1 AND name=$2 ORDER BY")) return versions.filter((x) => x.model === a[0] && x.name === a[1]).sort((p, q) => q.version - p.version) as T[];
       if (sql.includes("FROM sham_skills WHERE model=$1 AND name=$2")) return skills.filter((s) => s.model === a[0] && s.name === a[1]) as T[];
       if (sql.includes("SELECT count(*) AS n FROM sham_skills")) return [{ n: skills.filter((s) => s.model === a[0]).length }] as T[];
       if (sql.includes("FROM sham_skills WHERE model=$1 ORDER BY")) return skills.filter((s) => s.model === a[0]).slice().reverse() as T[];
@@ -81,6 +95,36 @@ describe("Sham Pro writes its own skills", () => {
     expect(again).toContain("حُدِّثت");
     expect(db.skills).toHaveLength(1);
     expect(db.skills[0].title).toBe("Answer briefly");
+  });
+
+  it("every edit keeps the version it replaces; skill_history lists them and skill_restore brings one back (and can itself be undone)", async () => {
+    const db = fakeDb();
+    await saveShamSkill(db, "sham_v2", "c", SKILL);
+    expect(db.versions).toHaveLength(0);                                                   // the first save has nothing to archive
+    await saveShamSkill(db, "sham_v2", "c", { ...SKILL, title: "Answer in three lines" });
+    await saveShamSkill(db, "sham_v2", "c", { ...SKILL, title: "Answer in one line" });
+    expect(db.versions.map((v) => [v.version, v.title])).toEqual([[1, "Answer in two lines"], [2, "Answer in three lines"]]);
+    const hist = await skillHistory(db, "sham_v2", SKILL.name);
+    expect(hist).toContain("v2: Answer in three lines");
+    expect(hist).toContain("v1: Answer in two lines");
+    expect(await restoreSkillVersion(db, "sham_v2", SKILL.name, 1)).toContain("أُعيدت النسخة v1");
+    expect(db.skills.find((x) => x.name === SKILL.name)?.title).toBe("Answer in two lines");
+    expect(db.versions.map((v) => v.title)).toContain("Answer in one line");               // the replaced version was archived: the restore can be undone
+    expect(await restoreSkillVersion(db, "sham_v2", SKILL.name, 99)).toMatch(/^error: لا نسخة v99/);
+    expect(await skillHistory(db, "sham_v2", "nope_skill")).toMatch(/^error/);
+  });
+
+  it(`keeps only the newest ${SHAM_SKILL_VERSIONS_KEPT} versions of a skill`, async () => {
+    const db = fakeDb();
+    for (let i = 0; i <= SHAM_SKILL_VERSIONS_KEPT + 3; i++) await saveShamSkill(db, "sham_v2", "c", { ...SKILL, title: `Answer in two lines, take ${i}` });
+    expect(db.versions.length).toBe(SHAM_SKILL_VERSIONS_KEPT);
+    expect(Math.min(...db.versions.map((v) => v.version))).toBe(4);
+  });
+
+  it("skill_restore is owner-only and skill_history is a Sham Pro self tool", async () => {
+    const names = (variant: "v1" | "v2") => shamVariant.run(variant, () => shamTools(false).map((t) => t.function.name));
+    expect(names("v2")).toEqual(expect.arrayContaining(["skill_history", "skill_restore"]));
+    expect(names("v1")).not.toContain("skill_history");
   });
 
   it("no row, no claim: a database that is down returns an error line, never 'saved'", async () => {
