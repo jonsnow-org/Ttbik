@@ -23,6 +23,9 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
   const [msg, setMsg] = useState("");
   const [usdt, setUsdt] = useState<{ amount: string; address: string; expiresInMin: number } | null>(null);
   const [paid, setPaid] = useState(false);
+  const [about, setAbout] = useState("");
+  const [options, setOptions] = useState<{ title: string; text: string }[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
   const price = useMemo(() => PLANS.find((p) => p.days === days)?.price || 0, [days]);
 
   async function upload(picked: File) {
@@ -50,6 +53,17 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
     if (!res.ok) return setMsg(data.error || (ar ? "تعذر الحفظ" : "Could not save"));
     setCode(data.code);
     setConfirm(data.code);
+  }
+
+  async function suggest() {
+    setMsg(""); setSuggesting(true); setOptions([]);
+    try {
+      const res = await fetch("/api/ads/suggest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ about }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setMsg(data.error || (ar ? "تعذر الاقتراح الآن" : "Could not suggest now"));
+      else setOptions(Array.isArray(data.options) ? data.options : []);
+    } catch { setMsg(ar ? "تعذر الاقتراح الآن" : "Could not suggest now"); }
+    setSuggesting(false);
   }
 
   async function pay() {
@@ -111,6 +125,22 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
       <label className="block text-sm font-bold">{ar ? "الرابط المستهدف" : "Target URL"}
         <input dir="ltr" className="mt-1 w-full rounded-xl border px-3 py-2 text-left" value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} placeholder="https://" />
       </label>
+      <div className="rounded-xl border border-dashed p-3 space-y-2">
+        <label className="block text-sm font-bold">{ar ? "✨ اكتب لي نص الإعلان (اختياري)" : "✨ Write my ad copy (optional)"}
+          <input className="mt-1 w-full rounded-xl border px-3 py-2 font-normal" value={about} maxLength={300} onChange={(e) => setAbout(e.target.value)}
+            placeholder={ar ? "مثال: متجر قهوة مختصة في إسطنبول يوصّل للمنازل" : "e.g. a specialty coffee shop that delivers to homes"} />
+        </label>
+        <button type="button" disabled={suggesting || about.trim().length < 6} onClick={() => void suggest()} className="rounded-full bg-slate-900 px-4 py-1 text-sm font-bold text-white disabled:opacity-50">
+          {suggesting ? (ar ? "جارٍ الكتابة…" : "Writing…") : (ar ? "اقترح ٣ صيغ" : "Suggest 3 options")}
+        </button>
+        {options.map((o, i) => (
+          <button key={i} type="button" onClick={() => { setAltText(o.title); if (kind === "code") setBannerUrl(o.text); }}
+            className="block w-full rounded-xl bg-slate-50 p-2 text-start text-sm hover:bg-slate-100">
+            <b>{o.title}</b>{o.text !== o.title && <span className="block text-xs text-slate-600">{o.text}</span>}
+            <span className="block text-[11px] text-slate-400">{ar ? "اضغط للاستخدام" : "tap to use"}</span>
+          </button>
+        ))}
+      </div>
       <label className="block text-sm font-bold">{ar ? "عنوان الإعلان" : "Title"}
         <input className="mt-1 w-full rounded-xl border px-3 py-2" value={altText} onChange={(e) => setAltText(e.target.value)} />
       </label>
