@@ -26,11 +26,13 @@ describe("Sham Pro host", () => {
     expect(host).toContain("def stage_new_body");
     expect(host).toContain("HEAD_FILES");
     expect(host).toContain("SHAM_PRO_IDENTITY_PROMPT");
-    expect(host).toContain("def drop_new_body");                       // switched off -> the old body's files are fetched again, never the 4B's taken for them
     const sh = read("hosting/oracle/run.sh");
-    expect(sh).toContain("body_off");
     expect(sh).toContain('PRO_BODY_DEFAULT="sham-pro-body-4b-q40"');
-    expect(sh).toContain('PRO_BODY_FALLBACK="sham-pro-body-1p7b-q4"');   // the guards stage the previous body, not an empty one
+    // owner 2026-12-12: the 1.7B body is removed for good: there is no fallback body, no guard writes body_off, and a body that cannot be staged fails loudly
+    expect(sh).not.toContain("PRO_BODY_FALLBACK=");
+    expect(sh).not.toContain('>"$B/body_off"');
+    expect(host).toContain("no other body is served");
+    expect(host).not.toContain("lineage.choose({**os.environ, **env}");
     expect(read("src/lib/shamHost.ts")).toContain("shamStudioTldmReady");
     expect(read("src/lib/shamStudio.ts")).toMatch(/ready = st\.tldm === true/);
   });
