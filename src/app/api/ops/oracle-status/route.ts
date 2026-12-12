@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const raw = await req.text();
-  if (raw.length > 20_000) return NextResponse.json({ error: "too large" }, { status: 413 });
+  if (raw.length > 60_000) return NextResponse.json({ error: "too large" }, { status: 413 });
   let body: any;
   try { body = JSON.parse(raw); } catch { return NextResponse.json({ error: "bad json" }, { status: 400 }); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "invalid report" }, { status: 400 });

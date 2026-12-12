@@ -51,6 +51,10 @@ db_fingerprint() {
 
 report() { # report  -> POST a masked health summary to the site (read by the supervisor)
   [ -n "$BOT_TOKEN" ] || return 0
+  # Size-only disk inventory for the rebuild plan: refreshed at most every 6 h (du over big trees is not free), never blocks the report.
+  if [ ! -s "$STATE/inventory.json" ] || [ -n "$(find "$STATE/inventory.json" -mmin +360 2>/dev/null)" ]; then
+    ( timeout 240 bash "$(dirname "${BASH_SOURCE[0]}")/inventory.sh" > "$STATE/inventory.json.tmp" 2>/dev/null && mv -f "$STATE/inventory.json.tmp" "$STATE/inventory.json" ) || rm -f "$STATE/inventory.json.tmp"
+  fi
   local key; key=$(printf %s "$BOT_TOKEN" | sha256sum | cut -c1-48)
   python3 - "$OR" "$STATE" "$BK" <<'PY' 2>/dev/null | curl -s -m 20 -o /dev/null -X POST "$SITE_URL/api/ops/oracle-status" -H "x-ops-key: $key" -H 'content-type: application/json' --data-binary @- || true
 import json,subprocess,sys,os,re,time
@@ -97,6 +101,7 @@ out={
      "site": re.sub(r'^(https?://[^/]+).*', r'\1', sh("docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' zenobia-ledger | sed -n 's/^ZNB_SITE=//p'")),
      "log_tail": mask(sh("docker logs --tail 8 zenobia-ledger 2>&1"))[-1500:],
    } if st is not None else None)((lambda t: json.loads(t) if t.strip().startswith("{") else None)(rd("/var/lib/zenobia/status.json"))),
+ "inventory": (lambda t: json.loads(t) if t.strip().startswith("{") else None)(rd(f"{STATE}/inventory.json")),
  "sent_at": time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
 }
 print(json.dumps(out))
