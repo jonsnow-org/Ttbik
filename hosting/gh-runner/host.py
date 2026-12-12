@@ -73,6 +73,7 @@ def release_overrides(assets: Path, key: bytes) -> None:
             pass
 
 
+PRO_BODY = "sham-pro-body-4b-q40"   # the one body Sham Pro serves (mirrors hosting/oracle/run.sh PRO_BODY_DEFAULT)
 BODY_STAMP = ""      # what is staged now: the dataset, plus @step for the trained lineage
 PRISTINE_SERVED = ""  # the pristine body the lineage competes with (lineage.PRISTINE, or lineage.FALLBACK when the Oracle guards switched the new body off)
 
@@ -93,10 +94,6 @@ def lineage_watch(assets: Path, interval_s: int = 3 * 3600) -> None:
         while True:
             time.sleep(interval_s)
             try:
-                _, stamp, why = lineage.choose({**os.environ}, PRISTINE_SERVED or lineage.PRISTINE)
-                if BODY_STAMP and stamp != BODY_STAMP:
-                    log(f"the body to serve changed ({BODY_STAMP} -> {stamp}: {why}): restarting to stage it")
-                    os._exit(0)
                 served = BODY_STAMP.split("@")[0]
                 if served and served != lineage.LINEAGE and not (assets / "sham2_heads.pt").exists() and (head_published(served) or (served in lineage.SAME_WEIGHTS and head_published(lineage.SAME_WEIGHTS[served]))):
                     log(f"the T-LDM head trained on {served} is published: restarting to stage it")
@@ -334,65 +331,14 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
         if missing:
             raise RuntimeError("Sham Pro mirror is missing: " + ", ".join(missing))
         return
-    new_body = os.environ.get("HOST_PRO_BODY", "").strip()
-    if new_body:
-        stamp = new_body
-        if new_body in lineage.DONOR_OF:      # the trained lineage serves instead only when its own measurements beat THIS pristine body's donor (hosting/gh-runner/lineage.py)
-            global PRISTINE_SERVED
-            PRISTINE_SERVED = new_body
-            chosen, stamp, why = lineage.choose({**os.environ, **env}, new_body)
-            log(f"body choice: {chosen} ({why})")
-            new_body = chosen
-        global BODY_STAMP
-        BODY_STAMP = stamp
-        if stage_new_body(assets, env, new_body, stamp):
-            if new_body == lineage.LINEAGE:
-                lineage_gguf(assets, env, stamp)
-            return
-    else:
-        drop_new_body(assets)
-    sh("pip install -q kaggle six", env=env)
-    env.update(KAGGLE_USERNAME="jonsnowjonsnow")
-    wanted = {"sham-v2-checkpoint": ("final_merged.pt", "sham_small_tokenizer.json"), "sham-image-tokenizer-v2-checkpoint": ("image_tokenizer.pt",),
-              "sham-audio-tokenizer-v2-checkpoint": ("audio_tokenizer.pt",)}
-    for ds in ("sham-v2-checkpoint", "sham-image-tokenizer-v2-checkpoint", "sham-audio-tokenizer-v2-checkpoint"):
-        # Oracle keeps its files between restarts: every code update restarted the host and re-downloaded ~14 minutes of weights it already had (live 2026-12-07, each restart = an outage).
-        # Files younger than 12 hours are reused; older ones are fetched again so a newer checkpoint still arrives.
-        have = [assets / n for n in wanted[ds]]
-        if ORACLE and all(f.exists() and time.time() - f.stat().st_mtime < 12 * 3600 for f in have):
-            log(f"{ds}: reusing the files already here (younger than 12 h)")
-            continue
-        tmp = WORK / "kg" / ds
-        tmp.mkdir(parents=True, exist_ok=True)
-        publish("", "booting", force=True, tail=f"downloading {ds} from Kaggle")
-        r = sh(f"timeout 1500 kaggle datasets download -d jonsnowjonsnow/{ds} -p {tmp} --unzip -q", check=False, env=env)
-        for f in tmp.rglob("*"):
-            if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt",
-                                          "motion_tokenizer.pt", "motion_rows.pt"):
-                dest = assets / f.name
-                if ORACLE:
-                    dest.unlink(missing_ok=True)       # a stale copy is replaced by the fresh download (a failed download leaves the old file in place)
-                if not dest.exists():
-                    shutil.move(str(f), str(dest))
-        shutil.rmtree(tmp, ignore_errors=True)
-    missing = [n for n in need if not (assets / n).exists()]
-    if missing:
-        raise RuntimeError("Sham Pro body assets missing after Kaggle download: " + ", ".join(missing))
-    if os.environ.get("CRON_SECRET") or os.environ.get("RELEASE_KEY_SHAMPRO"):   # head/rows come from the ciphertext release: key from CRON_SECRET (runner) or the ready-made derived key (Oracle host, CRON_SECRET stays on the server)
-        sh("pip install -q cryptography", check=False)
-        sys.path.insert(0, str(ROOT / "hosting/hf-space"))
-        from assetcrypt import derive_key
-        release_overrides(assets, bytes.fromhex(os.environ["RELEASE_KEY_SHAMPRO"]) if os.environ.get("RELEASE_KEY_SHAMPRO") else derive_key(os.environ["CRON_SECRET"], "shampro"))
-    # Both ModelScope accounts are permanently banned (owner 2026-12-10): nothing is fetched from ModelScope. The head / motion rows come from the ciphertext release above
-    # (sham-pro-enc); the motion tokenizer from its Kaggle dataset when the body dataset did not carry it.
-    if not (assets / "motion_tokenizer.pt").exists():
-        tmp = WORK / "kg" / "motion"
-        tmp.mkdir(parents=True, exist_ok=True)
-        r = sh(f"timeout 900 kaggle datasets download -d jonsnowjonsnow/sham-motion-tokenizer-checkpoint -f motion_tokenizer.pt -p {tmp} --unzip -q", check=False, env=env)
-        got = next(iter(sorted(tmp.rglob("motion_tokenizer.pt"))), None)
-        if r.returncode == 0 and got:
-            shutil.move(str(got), str(assets / "motion_tokenizer.pt"))
-        shutil.rmtree(tmp, ignore_errors=True)
+    # Owner 2026-12-12 («1.7B: أزلها نهائيًا منعًا للاختلاط والأخطاء»): Sham Pro has ONE body, the Qwen3-4B-Instruct-2507 build. There is no fallback body and no trained 1.7B lineage here:
+    # when the body cannot be staged the host fails loudly (not ready, tried again by ensure) instead of quietly serving a weaker model under the same name.
+    new_body = os.environ.get("HOST_PRO_BODY", "").strip() or PRO_BODY
+    global BODY_STAMP
+    BODY_STAMP = new_body
+    if stage_new_body(assets, env, new_body, new_body):
+        return
+    raise RuntimeError(f"the Sham Pro body {new_body} could not be staged (Kaggle download failed); no other body is served")
 
 
 def free_app_port(model: str) -> None:

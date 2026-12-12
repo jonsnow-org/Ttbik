@@ -17,7 +17,7 @@ B="$HOME/models"; REPO="jonsnow-org/ttbik"; MODELS="${HOST_MODELS:-shampro}"
 # on ARM with 2 threads at 3.4 GB peak (the 190 s / 25 s above was the PyTorch fp32 path, which this body no longer decodes through). So the 4B body serves; when the guards below switch
 # it off, the previous body (the 1.7B, and its trained lineage when it beats that donor: hosting/gh-runner/lineage.py) is staged again.
 PRO_BODY_DEFAULT="sham-pro-body-4b-q40"   # same 4B body, its llama.cpp file in q4_0 (online repack for the N1: faster, same score)
-PRO_BODY_FALLBACK="sham-pro-body-1p7b-q4"
+# Owner 2026-12-12: the 1.7B body is removed for good. There is NO fallback body: a guard that trips is logged, the host is restarted, and the 4B body is staged again.
 MAX_KB="${HOST_MAX_KB:-10800000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"
@@ -30,7 +30,7 @@ setup() {
 }
 
 # body_off names the body it switched off (an empty file is from before: the 1.7B body). A new default body starts with the guard clear.
-body_is_off() { [ -f "$B/body_off" ] || return 1; local b; b=$(cat "$B/body_off" 2>/dev/null); [ "${b:-sham-pro-body-1p7b}" = "$PRO_BODY_DEFAULT" ]; }
+body_is_off() { return 1; }   # no fallback body exists any more (owner 2026-12-12)
 
 alive() { local p; p=$(cat "$B/pid/$1" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 
@@ -41,7 +41,7 @@ start_model() {
   ( set -a; . "$B/.env"; set +a
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
     # The 4B bf16 body on this CPU (no bf16 matmul, BLAS fallback) answered nothing inside 25 minutes: live 2026-12-09. INT8 per block (fp32 -> INT8, 4 GB), the old 1.7B fp32 body stays as it was.
-    if body_is_off; then export HOST_PRO_BODY="$PRO_BODY_FALLBACK" SHAM_INT8_BODY=0; else export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0
+    if true; then export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0
       # speculative decoding on the 4B body (sham_gguf.attach_draft): Qwen3-0.6B (same tokenizer) guesses 4 tokens, the body checks them in one pass; answers stay the body's own,
       # and it switches itself off when fewer than 1 in 4 guesses are kept. ~0.6 GB file + ~0.45 GB cache. The fallback body runs without it.
       export SHAM_GGUF_DRAFT="${SHAM_GGUF_DRAFT-Qwen/Qwen3-0.6B-GGUF:Qwen3-0.6B-Q8_0.gguf}"
@@ -94,12 +94,12 @@ ensure() {
   for m in $MODELS; do
     if alive "$m"; then
       p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
-      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; date +%s >>"$B/log/overcap.log"; recent=$(awk -v n="$(date +%s)" 'n-$1<10800' "$B/log/overcap.log" 2>/dev/null | wc -l); if [ "${recent:-0}" -ge 3 ] && ! body_is_off; then echo "$PRO_BODY_DEFAULT" >"$B/body_off"; echo "$(date -u +%FT%TZ) the new Sham Pro body hit the memory cap 3 times in 3 h: switched off, the old body is staged again" >>"$B/log/ensure.log"; fi; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
+      if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; date +%s >>"$B/log/overcap.log"; recent=$(awk -v n="$(date +%s)" 'n-$1<10800' "$B/log/overcap.log" 2>/dev/null | wc -l); if [ "${recent:-0}" -ge 3 ] && ! body_is_off; then echo "$(date -u +%FT%TZ) the new Sham Pro body hit the memory cap 3 times in 3 h: switched off, the old body is staged again" >>"$B/log/ensure.log"; fi; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
     fi
     alive "$m" || {
       echo "$(date -u +%FT%TZ) start $m" >>"$B/log/ensure.log"; date +%s >>"$B/log/starts.log"
       rs=$(awk -v n="$(date +%s)" 'n-$1<1800' "$B/log/starts.log" 2>/dev/null | wc -l)
-      if [ "${rs:-0}" -ge 5 ] && ! body_is_off; then echo "$PRO_BODY_DEFAULT" >"$B/body_off"; echo "$(date -u +%FT%TZ) 5 starts of $m in 30 minutes: the new body is switched off, the old body is staged again" >>"$B/log/ensure.log"; fi
+      if [ "${rs:-0}" -ge 5 ] && ! body_is_off; then echo "$(date -u +%FT%TZ) 5 starts of $m in 30 minutes: logged only: no fallback body exists, the 4B body is staged again" >>"$B/log/ensure.log"; fi
       start_model "$m"
     }
   done
