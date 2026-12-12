@@ -34,6 +34,9 @@ import { PRICE_CARD_GENDER } from "@/lib/match/entitlementRules";
 import { dmState, dmThread, dmThreads, dmUnreadCount, notificationFeed, pushNotification, sendDm, unlockDm } from "@/lib/match/social";
 import { miniAppUrl } from "@/lib/match/hybrid";
 import { GIFTS, giftOf, giftsReceived, recordGift, QUIZ, explainWhy, identitiesOf, identityOf, inviteStats, quizOf, saveQuiz, validQuizAnswers, valuesPercent, verifyByTelegram } from "@/lib/match/extras";
+import { aiAssist } from "@/lib/aiAssist";
+import { improveListingText } from "@/lib/novaAssist";
+import { OPENER_SYSTEM, buildOpenerInput, parseOpeners, cleanBio } from "@/lib/matchAi";
 
 const REPORT_REASONS: Record<string, string> = { fake: "ملف مزيّف", photo: "صورة غير لائقة", harass: "تحرّش أو إزعاج", scam: "احتيال أو طلب مال", minor: "قاصر (أقل من 18)", other: "سبب آخر" };
 
@@ -54,7 +57,7 @@ function insufficientMsg(needed: number, balance: number): string {
   return `رصيدك $${balance.toFixed(2)} لا يكفي (المطلوب $${needed.toFixed(2)}). اشحن رصيدك من الأسفل.`;
 }
 /** Target actions that need a live (APPROVED) profile. Report/block/existing threads stay possible. */
-const LIVE_TARGET_ACTIONS = new Set(["photo", "seen", "swipe", "request", "photo_request", "compliment", "dm_unlock", "dm_send", "gift_send"]);
+const LIVE_TARGET_ACTIONS = new Set(["photo", "seen", "swipe", "request", "photo_request", "compliment", "dm_unlock", "dm_send", "gift_send", "ai_opener"]);
 
 function purchaseError(r: Exclude<Purchase, { ok: true }>): string {
   if (r.reason === "insufficient") return `رصيدك $${r.balance.toFixed(2)} لا يكفي (المطلوب $${r.needed.toFixed(2)}). اشحن رصيدك من الأسفل.`;
@@ -301,6 +304,14 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       return NextResponse.json({ ok: true, address: getMasterHotWalletAddress(), memo: await getOrCreateMatchTonMemo(tg.id) });
     }
 
+    if (action === "ai_bio") {
+      // «✨ حسّن نبذتي»: works before the profile exists too (the form is where people write it)
+      if (!(await pgRateLimit(`aibio:${tg.id}`, 6, 600))) return err("تمهّل قليلاً");
+      const text = cleanBio(body.text);
+      if (text.length < 10) return err("اكتب نبذة قصيرة أولاً ثم اضغط التحسين.");
+      const r = await improveListingText(tg.id, "نبذة تعريفية شخصية لتطبيق تعارف", text, "match");
+      return r.ok && r.text ? NextResponse.json({ ok: true, text: cleanBio(r.text) }) : err(r.error || "تعذّر التحسين الآن");
+    }
     if (action === "saveProfile") {
       const v = validateProfileInput(body.profile);
       if (!v.ok) return err(v.error);
@@ -605,6 +616,18 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       await pushNotification(target, "gift", `🎁 وصلتك هدية ${g.emoji} ${g.name} من ${cardName(user.profile?.name) ?? "أحد المتطابقين معك"}`).catch(() => null);
       after(() => bot.api.sendMessage(Number(target), `🎁 وصلتك هدية ${g.emoji} ${g.name}! افتح التطبيق لتراها.`).catch(() => null));
       return NextResponse.json({ ok: true, message: `🎁 أُرسلت ${g.emoji} ${g.name}` });
+    }
+
+    if (action === "ai_opener") {
+      // «✨ اقترح بداية»: three opening lines from the other person's PUBLIC card facts only (src/lib/matchAi.ts)
+      if (!(await pgRateLimit(`aiop:${tg.id}`, 8, 600))) return err("تمهّل قليلاً");
+      const r = await aiAssist({
+        project: "match", system: OPENER_SYSTEM, maxTokens: 260, userKey: tg.id,
+        input: buildOpenerInput(user.profile?.gender, targetProfile.gender, { age: targetProfile.age, country: targetProfile.country, city: targetProfile.city, job: targetProfile.job, education: targetProfile.education, maritalStatus: targetProfile.maritalStatus }),
+      });
+      if (!r.ok) return err(r.error);
+      const options = parseOpeners(r.text);
+      return options.length ? NextResponse.json({ ok: true, options }) : err("لم أستطع صياغة اقتراح، حاول مرة أخرى.");
     }
 
     if (action === "why") {
