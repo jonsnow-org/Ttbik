@@ -1313,7 +1313,10 @@ def write_file(session: str, path: str, content: str) -> dict:
     return {"ok": True, "path": str(target.relative_to(session_home(session))), "bytes": len(data.encode("utf-8"))}
 
 
-def read_path(session: str, path: str) -> dict:
+READ_PROMPT = 4500   # a model reads CPU-slow: a big file arrives in parts, each part is one prefill
+
+
+def read_path(session: str, path: str, start_line=None, max_lines=None) -> dict:
     ensure_home(session)
     try:
         target = safe_path(session, path)
@@ -1334,6 +1337,25 @@ def read_path(session: str, path: str) -> dict:
     reply = {"ok": True, "kind": "file", "path": str(target.relative_to(home)), "bytes": target.stat().st_size, "text": text[:MAX_READ]}
     if len(text) > MAX_READ or target.stat().st_size > len(data):
         reply["cut"] = True
+    if start_line or max_lines or len(text) > READ_PROMPT:
+        lines = text.split("\n")
+        try:
+            first = max(1, int(start_line or 1))
+            count = max(1, min(int(max_lines or 400), 400))
+        except (TypeError, ValueError):
+            first, count = 1, 400
+        picked, size, i = [], 0, first - 1
+        while i < len(lines) and len(picked) < count and size + len(lines[i]) + 1 <= READ_PROMPT:
+            picked.append(lines[i]); size += len(lines[i]) + 1; i += 1
+        if not picked and i < len(lines):
+            picked = [lines[i][:READ_PROMPT]]; i += 1
+        reply["text"] = "\n".join(picked)
+        reply["lines"] = f"{first}-{first + len(picked) - 1} of {len(lines)}"
+        if i < len(lines):
+            reply["next_start_line"] = i + 1
+            reply["cut"] = True
+        else:
+            reply.pop("cut", None) if target.stat().st_size <= len(data) else None
     return reply
 
 
@@ -1850,7 +1872,7 @@ def _dispatch_inner(session: str, action: str, job: dict) -> dict:
     elif action == "write":
         out = write_file(session, job.get("path", ""), job.get("content", ""))
     elif action == "read":
-        out = read_path(session, job.get("path", "."))
+        out = read_path(session, job.get("path", "."), job.get("start_line"), job.get("max_lines"))
     elif action == "job_start":
         out = job_start(session, job.get("command", ""), job.get("name", ""))
     elif action == "job_log":

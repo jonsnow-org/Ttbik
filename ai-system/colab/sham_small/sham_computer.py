@@ -40,6 +40,7 @@ from pathlib import Path
 
 TOOL_NAMES = ("computer_run", "computer_write", "computer_read", "computer_edit", "computer_search", "computer_job", "computer_repo", "computer_patch", "computer_test", "computer_bank", "computer_apps", "computer_batch")
 OUT_MAX = int(os.environ.get("SHAM_COMPUTER_OUT_MAX", "3000"))
+READ_PROMPT = 4500
 FILE_MAX = 200_000
 _ISOLATION: str | None = None
 
@@ -223,7 +224,7 @@ class Computer:
         except (ValueError, OSError) as e:
             return f"error: {e}"
 
-    def read(self, path: str | None = None) -> str:
+    def read(self, path: str | None = None, start_line=None, max_lines=None) -> str:
         try:
             alt, hint = self._in_repo(path)
             f = self._path(alt or path)
@@ -232,7 +233,25 @@ class Computer:
                 return "\n".join(i.name + ("/" if i.is_dir() else "") for i in items) or "(empty folder)"
             if not f.exists():
                 return "error: not found" + hint
-            return _clip(f.read_text(encoding="utf-8", errors="replace"), 8000)
+            text = f.read_text(encoding="utf-8", errors="replace")
+            if not start_line and not max_lines and len(text) <= READ_PROMPT:
+                return text
+            # CPU prefill is the cost of every character shown: a long file arrives in parts of ~READ_PROMPT chars, each ends with the next start_line
+            lines = text.split("\n")
+            try:
+                first = max(1, int(start_line or 1))
+                count = max(1, min(int(max_lines or 400), 400))
+            except (TypeError, ValueError):
+                first, count = 1, 400
+            picked, size, i = [], 0, first - 1
+            while i < len(lines) and len(picked) < count and size + len(lines[i]) + 1 <= READ_PROMPT:
+                picked.append(lines[i]); size += len(lines[i]) + 1; i += 1
+            if not picked and i < len(lines):
+                picked = [lines[i][:READ_PROMPT]]; i += 1
+            out = "\n".join(picked)
+            if i < len(lines):
+                out += f"\n…[الملف طويل: المعروض {first}-{first + len(picked) - 1} من {len(lines)} سطرًا. للتالي اقرأ بـ computer_read مع start_line={i + 1}]"
+            return out
         except (ValueError, OSError) as e:
             return f"error: {e}"
 
@@ -492,7 +511,7 @@ class Computer:
             if name == "computer_write":
                 return self.write(str(a.get("path", "")), str(a.get("content", "")))
             if name == "computer_read":
-                return self.read(a.get("path"))
+                return self.read(a.get("path"), a.get("start_line"), a.get("max_lines"))
             if name == "computer_edit":
                 return self.edit(str(a.get("path", "")), str(a.get("old", "")), str(a.get("new", "")), bool(a.get("replace_all")), a.get("edits"))
             if name == "computer_search":
@@ -622,6 +641,14 @@ def _selftest() -> None:
     with tempfile.TemporaryDirectory() as td:
         c = Computer("t1", root=td)
         assert c.execute("computer_write", {"path": "a/hello.py", "content": "print(2+3)\n"}).startswith("wrote a/hello.py")
+        big = "\n".join(f"line {k:04d} " + "x" * 60 for k in range(1, 301))
+        c.execute("computer_write", {"path": "big.txt", "content": big})
+        part1 = c.execute("computer_read", {"path": "big.txt"})
+        assert len(part1) < 5200 and "line 0001" in part1 and "start_line=" in part1 and "line 0300" not in part1, "a long file arrives in a part with the next start_line"
+        nxt = int(part1.rsplit("start_line=", 1)[1].split("]")[0])
+        part2 = c.execute("computer_read", {"path": "big.txt", "start_line": nxt, "max_lines": 5})
+        assert part2.startswith(f"line {nxt:04d}") and f"line {nxt + 4:04d}" in part2 and f"line {nxt + 5:04d}" not in part2, "start_line / max_lines read the asked part"
+        assert c.execute("computer_read", {"path": "big.txt", "start_line": 300}).startswith("line 0300")
         assert "hello.py" in c.execute("computer_read", {"path": "a"})
         assert c.execute("computer_edit", {"path": "a/hello.py", "old": "2+3", "new": "6*7"}) == "edited a/hello.py (1 replacement)"
         assert "hello.py:1" in c.execute("computer_search", {"pattern": "6\\*7"})
