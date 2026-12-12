@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callGroq } from "@/lib/groq";
+import { runToolAi } from "@/lib/toolAi";
 
 // Consolidates the other 2 of the old paid catalog's dead-on-arrival AI
 // services (text-summarizer, review-analyzer) into one free, genuinely
@@ -52,13 +52,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "طلب غير صالح" }, { status: 400 });
   }
 
-  try {
-    const output = await callGroq(config.system, input.slice(0, 2500), config.maxTokens);
-    return NextResponse.json({ output });
-  } catch (e: any) {
-    if (e.message === "NO_API_KEY") {
-      return NextResponse.json({ error: "الأداة غير مفعّلة بعد على هذا السيرفر" }, { status: 503 });
-    }
-    return NextResponse.json({ error: "تعذّر تحليل النص الآن، حاول لاحقاً", code: typeof e?.status === "number" ? e.status : undefined }, { status: 502 });
-  }
+  return runToolAi(ip, config.system, input.slice(0, 2500), config.maxTokens, "تعذّر تحليل النص الآن، حاول لاحقاً");
 }

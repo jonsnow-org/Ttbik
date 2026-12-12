@@ -10,7 +10,7 @@ describe("aiSupply.parseSupply", () => {
   });
   it("keeps a project the owner switched off and leaves the others on", () => {
     const s = parseSupply(JSON.stringify({ projects: { match: false }, engine: "sham_only" }));
-    expect(s.projects).toEqual({ match: false, ads: true, media: true, store: true });
+    expect(s.projects).toEqual({ match: false, ads: true, media: true, store: true, tools: true, hub: true });
     expect(s.engine).toBe("sham_only");
   });
   it("an unknown engine or a non-boolean switch is ignored", () => {
