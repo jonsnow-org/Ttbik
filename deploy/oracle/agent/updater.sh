@@ -101,6 +101,9 @@ if [ "$NEW" != "$CUR" ] || [ -f "$STATE/force-update" ]; then
         if [ -s "$OR/agent/ATHAR_TEST_ADMIN" ]; then
           export ATHAR_TEST_ADMIN="$(tr -d ' \r\n' < "$OR/agent/ATHAR_TEST_ADMIN")"
           if docker compose --profile athar up -d --build athar-web-test > "$STATE/athar_test.log" 2>&1; then echo "$(now) OK" > "$STATE/athar_test_status"; else echo "$(now) FAILED: $(tail -3 "$STATE/athar_test.log" | tr '\n' ' ' | mask | cut -c1-200)" > "$STATE/athar_test_status"; fi
+        else
+          # owner order 2026-12-12: the test twin is retired (no file = no container): stop and remove it, once, quietly
+          docker compose --profile athar rm -sf athar-web-test >/dev/null 2>&1 || true; rm -f "$STATE/athar_test_status" "$STATE/athar_test.log"
         fi
         # Caddyfile is a single-file bind mount: git replaces the file, so the container keeps seeing the old one
         # until it restarts. Restart Caddy only when the file is newer than the running container (certificates persist).
