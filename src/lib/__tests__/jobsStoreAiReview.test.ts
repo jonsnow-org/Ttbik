@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
 // The store listing wizard offers the AI-improved description (project "store") exactly like the job posting flow does. The bot file is too large to run
 // end to end here, so this pins the wiring: the pending mode, the two buttons, the callback that resumes the wizard, and the typed-text guard.
-const src = readFileSync(join(process.cwd(), "src/lib/jobsBotLogic.ts"), "utf8");
+const src = readFileSync(require.resolve("../jobsBotLogic.ts"), "utf8");
 
 describe("jobs bot: store listing AI description review", () => {
   it("has a pending mode that remembers the step, the draft and the suggestion", () => {
