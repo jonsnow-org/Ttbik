@@ -6,7 +6,7 @@
 import { HANDOFF_KINDS, HANDOFF_TOOL_DESCRIPTION, HANDOFF_TOOL_NAME } from "@/lib/computerHandoff";
 import { SHAM_SKILL_NAMES, shamSkillText } from "@/lib/skillsSham";
 import { SHAMPRO_SKILL_NAMES, shamproSkillText } from "@/lib/skillsShamPro";
-import { removeShamSkill, saveShamSkill, savedSkillText, listShamSkills, shamSelfReview } from "@/lib/shamSkills";
+import { removeShamSkill, restoreSkillVersion, saveShamSkill, savedSkillText, skillHistory, listShamSkills, shamSelfReview } from "@/lib/shamSkills";
 import { prismaDb, type Db } from "@/lib/shamDb";
 import { knowledgeSave, knowledgeSearch } from "@/lib/shamKnowledge";
 import type { ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
@@ -107,6 +107,8 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("skill_save", "Save a NEW skill for yourself: a procedure you really worked out (name, when to use it, the ordered steps with the real tool names). It is stored in your own skill file and loaded later with skill(name) in any chat. The owner's chat only.", obj({ name: s("lowercase id: letters, digits, - and _, 2-32"), title: s("what it does, one line"), when: s("when to use it"), steps: s("the ordered how-to, with the real tool names and arguments") }, ["name", "title", "when", "steps"])),
   tool("skill_list", "List your skills: the built-in ones and the ones you saved yourself, with when to use each and how many times it was opened.", obj({})),
   tool("skill_delete", "Delete a skill YOU saved (a built-in one cannot be deleted).", obj({ name: s("skill id") }, ["name"])),
+  tool("skill_history", "List the earlier versions of a skill YOU saved (every edit keeps the version it replaces).", obj({ name: s("skill id") }, ["name"])),
+  tool("skill_restore", "Put an earlier version of a skill YOU saved back as the current one (see skill_history for the numbers).", obj({ name: s("skill id"), version: n("version number from skill_history") }, ["name", "version"])),
   tool("self_review", "Read the real record of your own work instead of guessing: stored turns, short and repeated answers, what this chat asked, and your saved skills with their use counts. It returns numbers; propose one fix per problem it shows.", obj({})),
   tool("browser", "Control this Sham model's persistent headless browser with saved logins and tabs. Open/inspect/click/type/press/scroll/back/wait/aria; manage tabs; select/check/hover forms; upload from the private computer; download into it; inspect console and failed network requests. Localhost is allowed only for a server owned by this exact user+model session; private LAN, metadata and other sessions remain blocked.", obj({ action: { type: "string", enum: ["open", "look", "click", "type", "press", "scroll", "back", "wait", "aria", "tabs", "new_tab", "switch_tab", "close_tab", "upload", "download", "select", "check", "uncheck", "hover", "console", "network"] }, url: s("URL for open"), id: n("element number"), x: n("x for a drawn area"), y: n("y for a drawn area"), selector: s("CSS selector if no numbered element exists"), text: s("text to type or wait for"), enter: { type: "boolean" }, key: s("key name"), dy: n("scroll pixels"), seconds: n("wait seconds, 1-20"), file_path: s("upload source path inside private computer"), output_path: s("download destination inside private computer"), value: s("select option value"), index: n("tab index"), screenshot: { type: "boolean" } }, ["action"])),
   tool("desktop", "Operate your private graphical Linux desktop. Start a display with action=start; use state to read the screen as text (windows, focus, pointer) or frame for the picture; stop when finished; launch terminal, files, browser, LibreOffice Writer/Calc/Impress/Draw, Inkscape, GIMP or Audacity when installed; click, double-click, drag, move, mouse-down/up, type, press keys, scroll, inspect pointer, and use the session clipboard. Inspect screenshots after GUI actions; check computer_apps before launching optional apps.", obj({ action: { type: "string", enum: ["start", "status", "frame", "stop", "launch", "click", "dblclick", "move", "drag", "mousedown", "mouseup", "type", "key", "scroll", "pointer", "clipboard_set", "clipboard_get"] }, app: { type: "string", enum: ["browser", "terminal", "files", "writer", "calc", "impress", "draw", "inkscape", "gimp", "audacity"] }, url: s("URL when launching browser"), x: n("x coordinate from latest screenshot"), y: n("y coordinate"), x2: n("drag destination x"), y2: n("drag destination y"), button: { type: "string", enum: ["left", "middle", "right"] }, text: s("text to type or set on clipboard"), key: s("key name, e.g. Enter, Ctrl+L"), direction: { type: "string", enum: ["up", "down", "left", "right"] }, amount: n("scroll amount 1-8") }, ["action"])),
@@ -156,7 +158,7 @@ const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_r
 
 /** The tools shown to Sham: GitHub ones only when this chat has a linked token. */
 /** Tools only Sham Pro has: its own writable skill file and the review of its own record. */
-export const SHAM_SELF_TOOLS: ReadonlySet<string> = new Set(["skill_save", "skill_list", "skill_delete", "self_review", "outreach"]);
+export const SHAM_SELF_TOOLS: ReadonlySet<string> = new Set(["skill_save", "skill_list", "skill_delete", "skill_history", "skill_restore", "self_review", "outreach"]);
 
 export function shamTools(github: boolean, connectors = false): CoderTool[] {
   const proSkill = shamVariant.getStore() === "v2";
@@ -532,6 +534,11 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
     if (name === "skill_delete") {
       if (!ctx.owner) return "error: الحذف متاح في محادثة المالك فقط.";
       return await removeShamSkill(ctx.db, ctx.modelId, String(a.name || ""));
+    }
+    if (name === "skill_history") return await skillHistory(ctx.db, ctx.modelId, String(a.name || ""));
+    if (name === "skill_restore") {
+      if (!ctx.owner) return "error: التراجع بين نسخ المهارات متاح في محادثة المالك فقط.";
+      return await restoreSkillVersion(ctx.db, ctx.modelId, String(a.name || ""), a.version);
     }
     if (name === "self_review") {
       // A row left «running» by a dead leg is closed by the same lease rule every other screen uses BEFORE the numbers are counted,

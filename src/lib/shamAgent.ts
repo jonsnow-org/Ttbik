@@ -879,7 +879,7 @@ async function shamAgentRunInner(opts: {
 const SELF_REVIEW_UNREADABLE = "تعذّر قراءة سجلّي الآن، فلا أستطيع إعطاء أرقام حقيقية بدل الأرقام. أعد المحاولة بعد قليل.";
 
 /** Tools whose own output IS what the owner asked for (a report), not a step on the way to one. */
-const REPORT_TOOLS = new Set(["self_review", "skill_list", "skill", "skill_delete"]);
+const REPORT_TOOLS = new Set(["self_review", "skill_list", "skill", "skill_delete", "skill_history", "skill_restore"]);
 
 /** A recorded tool result can be handed over as the answer when the leg cannot write one: a report the owner asked for, the last leg, or a self-development turn. */
 function answersDirectly(result: string, used: string[], selfDev: boolean, continuable: boolean): boolean {
