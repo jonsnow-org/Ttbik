@@ -24,6 +24,25 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
   const [meshNodes, setMeshNodes] = useState<Record<string, number>>({});
   const [denyText, setDenyText] = useState("");
   const [denySaved, setDenySaved] = useState("");
+  // the AI supply of the projects (src/lib/aiSupply.ts): one switch per project and the engine order (Groq first, Sham Pro as the backup)
+  type AiSupplyState = { projects: Record<string, boolean>; engine: string };
+  type AiStats = Record<string, { ok: boolean; ms: number; at: number; error?: string }>;
+  const [aiSupply, setAiSupply] = useState<AiSupplyState | null>(null);
+  const [aiStats, setAiStats] = useState<AiStats>({});
+  const [aiPing, setAiPing] = useState<Record<string, { configured: boolean; ok: boolean; ms: number; error?: string }> | null>(null);
+  useEffect(() => { void api<{ supply?: AiSupplyState; stats?: AiStats }>("ai_supply").then((r) => { if (r.supply) setAiSupply(r.supply); setAiStats(r.stats || {}); }).catch(() => null); }, [api]);
+  const saveAi = async (patch: { projects?: Record<string, boolean>; engine?: string }) => {
+    setBusy("ai"); setErr("");
+    try { const r = await api<{ supply?: AiSupplyState; stats?: AiStats }>("ai_supply", patch); if (r.supply) setAiSupply(r.supply); setAiStats(r.stats || {}); haptic("success"); }
+    catch (e: any) { setErr(String(e?.message || e)); haptic("error"); }
+    setBusy("");
+  };
+  const testAi = async () => {
+    setBusy("ai-test"); setErr(""); setAiPing(null);
+    try { const r = await api<{ ping?: Record<string, { configured: boolean; ok: boolean; ms: number; error?: string }> }>("ai_supply_test"); setAiPing(r.ping || null); haptic("success"); }
+    catch (e: any) { setErr(String(e?.message || e)); haptic("error"); }
+    setBusy("");
+  };
   const name = (m: { id: string; name?: { ar: string; en: string } }) => (m.name && (ar ? m.name.ar : m.name.en)) || m.id;
   useEffect(() => { void api<{ policy?: { deny?: string[] } }>("tldm_policy", { for: "all" }).then((r) => {
     const d = (r.policy?.deny || []).join("\n");
@@ -94,6 +113,28 @@ export default function OwnerModelsPanel({ ar, api, haptic, models, reload }: { 
             catch (err: any) { setErr(String(err?.message || err)); haptic("error"); }
             setBusy("");
           }}>{ar ? "حفظ المنع" : "Save list"}</Button>} />
+      </Section>
+      <Section
+        header={ar ? "🤖 إمداد المشاريع بالذكاء" : "🤖 AI supply for the projects"}
+        footer={ar
+          ? "مفتاح لكل مشروع: يوقف أو يشغّل أزرار الذكاء (المساعد وتحسين النص) في بوتاته وتطبيقاته. المحرك: Groq أولًا وشام برو احتياطًا (الافتراضي)، أو Groq فقط، أو شام برو فقط (أبطأ لكن على خادمنا)."
+          : "One switch per project turns the AI buttons (assistant, improve my text) in its bots and apps on or off. Engine: Groq first with Sham Pro as the backup (default), Groq only, or Sham Pro only (slower, on our server)."}
+      >
+        {([["match", ar ? "💞 التعارف" : "💞 Dating"], ["ads", ar ? "📢 الإعلانات" : "📢 Ads"], ["media", ar ? "🎬 الوسائط" : "🎬 Media"], ["store", ar ? "🛒 المتجر والوظائف" : "🛒 Store & jobs"]] as const).map(([id, label]) => (
+          <Cell key={id} Component="label" after={<Switch checked={aiSupply ? aiSupply.projects[id] !== false : true} disabled={!aiSupply || busy === "ai"}
+            onChange={(e) => void saveAi({ projects: { [id]: e.currentTarget.checked } })} />}>{label}</Cell>
+        ))}
+        <Cell multiline subtitle={ar ? "اختر ما يُسأل أولًا" : "Choose what is asked first"}>
+          {([["groq_first", ar ? "Groq ثم شام برو" : "Groq, then Sham Pro"], ["groq_only", ar ? "Groq فقط" : "Groq only"], ["sham_only", ar ? "شام برو فقط" : "Sham Pro only"]] as const).map(([id, label]) => (
+            <Button key={id} size="s" mode={aiSupply?.engine === id ? "filled" : "bezeled"} disabled={!aiSupply || busy === "ai"} style={{ margin: 2 }} onClick={() => void saveAi({ engine: id })}>{label}</Button>
+          ))}
+        </Cell>
+        <Cell multiline subtitle={aiPing
+          ? (["groq", "sham_pro"] as const).map((k) => `${k === "groq" ? "Groq" : "Sham Pro"}: ${!aiPing[k]?.configured ? (ar ? "غير مهيأ" : "not set up") : aiPing[k].ok ? `✅ ${aiPing[k].ms} ms` : `❌ ${aiPing[k].error || ""}`}`).join("  ·  ")
+          : (["groq", "sham_pro"] as const).filter((k) => aiStats[k]).map((k) => `${k === "groq" ? "Groq" : "Sham Pro"}: ${aiStats[k].ok ? "✅" : "❌"} ${aiStats[k].ms} ms`).join("  ·  ") || (ar ? "لا استدعاءات بعد على هذا الخادم" : "No calls yet on this server")}
+          after={<Button size="s" mode="bezeled" loading={busy === "ai-test"} onClick={() => void testAi()}>{ar ? "اختبار" : "Test"}</Button>}>
+          {ar ? "حالة المحركات" : "Engine status"}
+        </Cell>
       </Section>
       </>}
     </>

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import type { Bot as BotRow, JobsProfile, JobsUser } from "@prisma/client";
 import { getMasterHotWalletAddress, isNativeTonConfigured } from "@/services/ton-service";
 import { getOrCreateJobsTonMemo } from "@/services/jobsTonService";
-import { askNovaAssist, improveListingText, novaAssistConfigured } from "@/lib/novaAssist";
+import { askNovaAssist, improveListingText, novaAssistConfigured, AI_ASK_LABEL, isAskLabel } from "@/lib/novaAssist";
 import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { startGuide } from "@/lib/botStartGuide";
@@ -176,7 +176,7 @@ function skipMenu(): Keyboard {
 }
 function infoMenu(): Keyboard {
   const kb = new Keyboard().text("💡 اقتراح").text("📩 مراسلة الأدمن").row();
-  if (novaAssistConfigured()) kb.text("✨ اسأل نوفا (ذكاء اصطناعي)").row();
+  if (novaAssistConfigured("store")) kb.text(AI_ASK_LABEL).row();
   return kb.text("🔗 مشاركة الرابط").row().text(backLabel()).resized();
 }
 function plainBackMenu(): Keyboard {
@@ -525,15 +525,15 @@ async function consumeJobPostingStep(bot: TelegramBot, chatId: number, userId: s
     data.city = text;
   } else if (step === "description") {
     data.description = isSkip(text) ? undefined : text;
-    if (data.description && novaAssistConfigured()) {
+    if (data.description && novaAssistConfigured("store")) {
       await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-      const suggestion = await improveListingText(userId, "إعلان وظيفة", data.description);
+      const suggestion = await improveListingText(userId, "إعلان وظيفة", data.description, "store");
       if (suggestion.ok && suggestion.text && suggestion.text !== data.description) {
         await setPending(userId, { mode: "job_posting_description_review", data, suggested: suggestion.text });
         await bot.api.sendMessage(
           chatId,
-          `📝 وصفك:\n${data.description}\n\n✨ اقتراح نوفا (ذكاء اصطناعي) لتحسينه:\n${suggestion.text}\n\nأي نسخة تريد نشرها؟`,
-          { reply_markup: new InlineKeyboard().text("📝 وصفي الأصلي", "jai_use|orig").row().text("✨ نسخة نوفا المحسّنة", "jai_use|ai") }
+          `📝 وصفك:\n${data.description}\n\n✨ اقتراح الذكاء لتحسينه:\n${suggestion.text}\n\nأي نسخة تريد نشرها؟`,
+          { reply_markup: new InlineKeyboard().text("📝 وصفي الأصلي", "jai_use|orig").row().text("✨ النسخة المحسّنة بالذكاء", "jai_use|ai") }
         );
         return;
       }
@@ -1686,7 +1686,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   if (pending?.mode === "ask_nova") {
     if (!text) return;
     await bot.api.sendChatAction(chatId, "typing").catch(() => null);
-    const result = await askNovaAssist(tgUserId, text);
+    const result = await askNovaAssist(tgUserId, text, "store");
     await bot.api.sendMessage(chatId, result.ok ? result.text! : (result.error || "تعذّر الحصول على رد الآن."), {
       reply_markup: plainBackMenu(),
     });
@@ -1796,11 +1796,11 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
     await bot.api.sendMessage(chatId, "✍️ اكتب رسالتك للإدارة:", { reply_markup: plainBackMenu() });
     return;
   }
-  if (text === "✨ اسأل نوفا (ذكاء اصطناعي)") {
+  if (isAskLabel(text)) {
     await setPending(tgUserId, { mode: "ask_nova" });
     await bot.api.sendMessage(
       chatId,
-      "✨ اكتب سؤالك وسيجيبك نوفا (نفس مساعد الذكاء الاصطناعي في بوت Nova AI) — يشاركك نفس رصيدك المجاني اليومي هناك.",
+      "✨ اكتب سؤالك وسيجيبك مساعد الذكاء: نبذة، نص إعلان، أول رسالة، أو أي سؤال يخص عملك هنا.",
       { reply_markup: plainBackMenu() }
     );
     return;
@@ -2030,7 +2030,7 @@ async function handleJobsCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
     const draft = pending.data;
     if (choice === "ai") draft.description = pending.suggested;
     await advanceJobPostingStep(bot, chatId, tgUserId, "description", draft);
-    await bot.api.answerCallbackQuery(cq.id, { text: choice === "ai" ? "✅ استُخدمت نسخة نوفا" : "✅ استُخدم النص الأصلي" }).catch(() => null);
+    await bot.api.answerCallbackQuery(cq.id, { text: choice === "ai" ? "✅ استُخدمت النسخة المحسّنة" : "✅ استُخدم النص الأصلي" }).catch(() => null);
     return;
   }
   if (data === "jsuggestion_confirm") {

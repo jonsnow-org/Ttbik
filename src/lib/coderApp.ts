@@ -418,6 +418,19 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       if (typeof body.on === "boolean") await M.setMeshDevices(body.on, db);
       return { on: await M.meshDevicesOn(db, true) };
     }
+    case "ai_supply": {
+      // owner's switches for the AI supply of the projects (dating, ads, media, store) and the engine order (Groq first, Sham Pro as the backup): src/lib/aiSupply.ts
+      if (user.tier !== "owner") throw new AppError(403, "owner only");
+      const S = await import("@/lib/aiSupply");
+      if (body.projects !== undefined || body.engine !== undefined) await S.setAiSupply({ projects: body.projects as any, engine: body.engine as any }, db);
+      const A = await import("@/lib/aiAssist");
+      return { supply: await S.aiSupply(db, true), stats: A.aiEngineStats() };
+    }
+    case "ai_supply_test": {
+      if (user.tier !== "owner") throw new AppError(403, "owner only");
+      const A = await import("@/lib/aiAssist");
+      return { ping: await A.aiPing() };
+    }
     case "mesh_vet": {
       // Device mesh nodes (src/lib/meshNode.ts, on for everybody only while the owner's switch is on): the owner deny list applies to every
       // user's node, but its patterns stay private, so the device sends the commands of the lessons it would keep or share and gets back
