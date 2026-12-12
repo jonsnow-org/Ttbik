@@ -15,6 +15,19 @@ export default function CvGenerator() {
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
   const [summary, setSummary] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiPrev, setAiPrev] = useState<string | null>(null);
+  const [aiMsg, setAiMsg] = useState("");
+  async function improveSummary() {
+    setAiBusy(true); setAiMsg("");
+    try {
+      const res = await fetch("/api/free-tools/cv-summary", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ summary, jobTitle }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.output) setAiMsg(data.error || "تعذّر التحسين الآن");
+      else { setAiPrev(summary); setSummary(String(data.output).trim()); }
+    } catch { setAiMsg("تعذّر التحسين الآن"); }
+    setAiBusy(false);
+  }
   const [education, setEducation] = useState<Edu[]>([emptyEdu()]);
   const [experience, setExperience] = useState<Exp[]>([emptyExp()]);
   const [skills, setSkills] = useState("");
@@ -148,6 +161,14 @@ export default function CvGenerator() {
             placeholder="ملخص مهني قصير..."
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
           />
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => void improveSummary()} disabled={aiBusy || summary.trim().length < 15}
+              className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              {aiBusy ? "جارٍ التحسين…" : "✨ حسّن الملخص"}
+            </button>
+            {aiPrev !== null && <button type="button" onClick={() => { setSummary(aiPrev); setAiPrev(null); }} className="text-xs text-slate-500 underline">↩️ النص الأصلي</button>}
+            {aiMsg && <span className="text-xs text-red-600">{aiMsg}</span>}
+          </div>
         </div>
 
         <div>

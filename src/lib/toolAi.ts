@@ -10,3 +10,15 @@ export async function runToolAi(ip: string, system: string, input: string, maxTo
   if (r.reason === "limit") return NextResponse.json({ error: r.error }, { status: 429 });
   return NextResponse.json({ error: failMessage }, { status: 502 });
 }
+
+// A small per-address limit for the public tool routes that do not carry their own (in memory, per server instance).
+const hits = new Map<string, { n: number; reset: number }>();
+export function toolRateLimited(ip: string, bucket: string, limit = 10, windowMs = 10 * 60 * 1000): boolean {
+  const now = Date.now();
+  if (hits.size > 3000) for (const [k, v] of hits) if (now > v.reset) hits.delete(k);
+  const key = `${bucket}|${ip.split(",")[0].trim()}`;
+  const e = hits.get(key);
+  if (!e || now > e.reset) { hits.set(key, { n: 1, reset: now + windowMs }); return false; }
+  e.n += 1;
+  return e.n > limit;
+}
