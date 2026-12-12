@@ -50,7 +50,7 @@ export async function getMode(env, now = Date.now()) {
 
 /** Which servers to try, in order. `down` = the primary failed less than DOWN_MS ago. */
 export function plan(mode, down, standbyPaused = false, standbyOff = false) {
-  if (standbyOff) return ["oracle"];     // owner 2026-11-29: Vercel is banned (HTTP 402). With the variable STANDBY=off nothing is ever sent to it, whatever the mode
+  if (standbyOff) return ["oracle"];     // owner 2026-11-29 (lifted 2026-12-12 when Vercel came back): with the variable STANDBY=off nothing is ever sent to it, whatever the mode
   if (mode === "oracle") return ["oracle"];
   if (mode === "vercel") return ["vercel"];
   if (standbyPaused) return ["oracle"]; // a paused standby only answers 402: never fail over to it (and never leave Oracle for it)

@@ -8,7 +8,8 @@
   "kv_namespaces": [{ "binding": "GATE", "id": "8e190df2c9184c9cb94aab2f55724503" }],
   "vars": {
     "PRIMARY_ORIGIN": "https://89-168-89-15.sslip.io",
-    "SECONDARY_ORIGIN": "https://ttbik.vercel.app",
-    "STANDBY": "off"
+    "SECONDARY_ORIGIN": "https://ttbik.vercel.app"
+    // Owner order 2026-12-12: Vercel is back (200 on pages, API and DB), so the standby is ON again (Oracle first, Vercel only when Oracle fails).
+    // If Vercel answers 402 again the gate remembers it for 5 minutes and stays on Oracle (worker.js standbyPaused). To ban it again add: "STANDBY": "off"
   }
 }
