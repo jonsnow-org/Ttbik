@@ -57,6 +57,37 @@ def _python_style_tool_call(raw: str, prompt: str, available_tool_names: list[st
         return None
     return {"name": name, "arguments": arguments, "text": ""}
 
+
+def _first_valid_call(text: str, prompt: str, available_tool_names: list[str] | None) -> dict | None:
+    """Several calls in one answer (live 2026-12-12: «{"name": "computer_write"...}» bare, then two <tool_call> blocks, the last one cut): the engine runs ONE step per Studio call, so the FIRST
+    complete call whose tool exists is the step. Every `{` is tried with a JSON decoder; text after that call is dropped (the model writes the next call after the result)."""
+    allowed = set(tool_names_from_prompt(prompt))
+    if available_tool_names is not None:
+        allowed.intersection_update(str(item).strip() for item in available_tool_names)
+    decoder = json.JSONDecoder()
+    raw = str(text or "")
+    i = raw.find("{")
+    while i >= 0:
+        try:
+            payload, end = decoder.raw_decode(raw, i)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            i = raw.find("{", i + 1)
+            continue
+        if isinstance(payload, dict):
+            name = str(payload.get("name") or payload.get("tool") or "").strip()
+            arguments = payload.get("arguments", payload.get("args", payload.get("parameters", {})))
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    arguments = None
+            if name and name in allowed and isinstance(arguments, dict):
+                before = raw[:i].replace(OPEN_TAG, "").replace(CLOSE_TAG, "").strip()
+                return {"name": name, "arguments": arguments, "text": before}
+        i = raw.find("{", end if isinstance(payload, dict) else i + 1)
+    return None
+
+
 def extract_tool_call(text: str, prompt: str, available_tool_names: list[str] | None = None) -> dict | None:
     """Return one allowed call as {name, arguments, text}; reject unknown names or invalid arguments."""
     raw = str(text or "").strip()
@@ -84,24 +115,24 @@ def extract_tool_call(text: str, prompt: str, available_tool_names: list[str] | 
     try:
         payload = json.loads(payload_text)
     except (TypeError, ValueError, json.JSONDecodeError):
-        return None
+        return _first_valid_call(raw, prompt, available_tool_names)
     if not isinstance(payload, dict):
-        return None
+        return _first_valid_call(raw, prompt, available_tool_names)
 
     name = str(payload.get("name") or payload.get("tool") or "").strip()
     allowed = set(tool_names_from_prompt(prompt))
     if available_tool_names is not None:
         allowed.intersection_update(str(item).strip() for item in available_tool_names)
     if not name or name not in allowed:
-        return None
+        return _first_valid_call(raw, prompt, available_tool_names)
 
     arguments = payload.get("arguments", payload.get("args", payload.get("parameters", {})))
     if isinstance(arguments, str):
         try:
             arguments = json.loads(arguments)
         except (TypeError, ValueError, json.JSONDecodeError):
-            return None
+            return _first_valid_call(raw, prompt, available_tool_names)
     if not isinstance(arguments, dict):
-        return None
+        return _first_valid_call(raw, prompt, available_tool_names)
 
     return {"name": name, "arguments": arguments, "text": remainder}

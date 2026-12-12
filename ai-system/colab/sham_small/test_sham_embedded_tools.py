@@ -118,6 +118,24 @@ class HandoffPage(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["kind"], "signin")
 
+    def test_several_calls_in_one_answer_run_the_first_complete_one(self):
+        # live 2026-12-12 (agent_step probe): a bare JSON call followed by two <tool_call> blocks, the last one cut. One step per Studio call: the FIRST valid call is the step.
+        import sham_native_tools as N
+        prompt = "الأدوات المتاحة لك:\n- computer_write(path, content)\n- computer_read(path)\n- computer_run(command)\n"
+        raw = ('{"name": "computer_write", "arguments": {"path": "note.txt", "content": "QW9-5503"}}\n\n'
+               '<tool_call>{"name": "computer_read", "arguments": {"path": "note.txt"}}\n\n'
+               '<tool_call>{"name": "computer_run", "arguments": {"command": "cat note.txt"}')
+        call = N.extract_tool_call(raw, prompt, ["computer_write", "computer_read", "computer_run"])
+        self.assertEqual(call["name"], "computer_write")
+        self.assertEqual(call["arguments"], {"path": "note.txt", "content": "QW9-5503"})
+        # an unknown first tool is skipped: the next valid one runs
+        call2 = N.extract_tool_call(raw.replace("computer_write", "no_such_tool"), prompt, ["computer_read", "computer_run"])
+        self.assertEqual(call2["name"], "computer_read")
+        # a single well-formed call is unchanged, and plain text is still no call
+        one = N.extract_tool_call('<tool_call>{"name": "computer_run", "arguments": {"command": "pwd"}}</tool_call>', prompt, None)
+        self.assertEqual(one["arguments"], {"command": "pwd"})
+        self.assertIsNone(N.extract_tool_call("لا يوجد استدعاء هنا", prompt, None))
+
 
 if __name__ == "__main__":
     unittest.main()
