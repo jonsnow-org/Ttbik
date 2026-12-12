@@ -11,7 +11,7 @@ function longTask(steps: number): ShamMessage[] {
   }
   return m;
 }
-const lim = { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 16000 };
+const lim = { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 6000 };
 
 describe("Sham's long-task checkpoint (Nova's segments, Sham's own copy)", () => {
   it("a short task reads exactly as before (no checkpoint)", () => {

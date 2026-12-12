@@ -49,7 +49,7 @@ describe("Sham Pro caps (t122u: no ceiling that fails a long task or a short rep
       msgs.push({ role: "tool" as const, name: "github_read_file", tool_call_id: `c${i}`, content: `FILE_${i}_START ` + "د".repeat(3980) + ` FILE_${i}_END` });
     }
     const oldLim = { turns: 10, turnChars: 1400, maxChars: 10000 };
-    const newLim = { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 16000 };
+    const newLim = { turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 6000 };
     const before = shamToolConversation(msgs as never, [], oldLim);
     const after = shamToolConversation(msgs as never, [], newLim);
     expect(before.length).toBeLessThanOrEqual(10020);
@@ -68,7 +68,7 @@ describe("Sham Pro caps (t122u: no ceiling that fails a long task or a short rep
     expect(studio).not.toMatch(/valid\.slice\(-12\)/);
     expect(agent).not.toMatch(/\.slice\(-12\)/);
     expect(app).not.toMatch(/at most 24 turns/);
-    expect(agent).toMatch(/turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 16000/);
+    expect(agent).toMatch(/turns: 40, turnChars: 4000, maxChars: 48000, toolChars: 6000/);
     expect(agent).toMatch(/variant === "v2" \? 4096 : 160/);
   });
 });
