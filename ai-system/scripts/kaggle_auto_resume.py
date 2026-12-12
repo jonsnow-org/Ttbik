@@ -91,7 +91,10 @@ def _load_kaggle_api():
     return api
 
 
-GPU_RETRY_HOURS = 24
+# 2026-12-12 (owner: «منذ خمس شهور نقوم بتدريب شام 1 ... دون تقدم حقيقي»): with 24 h, one refused GPU push kept Sham 1 on the CPU for a whole day, and its sessions
+# went on running on the CPU (~0.015 steps/s) while Kaggle's settings page showed the weekly GPU quota unused (00:00 of 30 h). A refused GPU push costs nothing (the
+# same push then goes to the CPU), so the GPU is asked again after 3 h.
+GPU_RETRY_HOURS = 3
 # GPU/accelerator AND quota wording -- a plain "time limit exceeded" must not count.
 _GPU_QUOTA = re.compile(r"(gpu|accelerator).*(quota|exceed|limit)|(quota|limit).*(gpu|accelerator)", re.IGNORECASE)
 
