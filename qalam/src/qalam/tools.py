@@ -197,6 +197,8 @@ _ALL += _t("files", "read", "file_diff", "path:path, other:path", "the differenc
 _ALL += _t("files", "exec", "chart_create", "path:path, kind:enum(line|bar|scatter|pie|hist), out:path, x?:str, y?:str, title?:str", "a chart image from a csv / json data file")
 _ALL += _t("schedule", "write", "notify_user", "text:str", "send the person a message on their own channel")
 _ALL += _t("web", "external", "outreach", "action:enum(prepare|send|status), plan_id?:str, audience?:str, message?:str", "write to people who would genuinely want a project: prepare a plan, then send only after approval")
+_ALL += _t("selfdev", "read", "skill_history", "name:str", "every saved version of one skill (number, description) and which one is active")
+_ALL += _t("selfdev", "write", "skill_restore", "name:str, version:int", "make an earlier saved version of a skill the active one again (nothing is deleted)")
 
 REGISTRY: dict[str, ToolSpec] = {}
 for _s in _ALL:
@@ -244,7 +246,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "install_packages": ("manager", "packages"), "deploy": ("target", "path"), "download_file": ("url", "path"), "upload_file": ("url", "path"),
     "send_email": ("to", "subject", "body"), "form_submit": ("url", "fields"), "rss_read": ("url",), "screenshot_url": ("url",),
     "web_search": ("query",), "deep_research": ("query",), "recall": ("query",), "memory_search": ("query",), "knowledge_search": ("query",),
-    "conversation_search": ("query",), "skill_save": ("name", "code", "tests"), "skill_delete": ("name",), "notebook_read": ("path",), "notebook_edit": ("path", "ops"),
+    "conversation_search": ("query",), "skill_save": ("name", "code", "tests"), "skill_delete": ("name",), "skill_history": ("name",), "skill_restore": ("name", "version"), "notebook_read": ("path",), "notebook_edit": ("path", "ops"),
     "file_diff": ("path", "other"), "chart_create": ("path", "kind", "out"), "notify_user": ("text",), "outreach": ("action",),
     "mcp_call": ("server", "tool"), "connector_api": ("server", "method", "path"), "view_image": ("path",), "view_video": ("path",), "listen_audio": ("path",),
 }

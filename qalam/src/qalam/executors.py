@@ -401,7 +401,7 @@ _AGENT = set("load_tools plan ask_user think skill request_secret delegate".spli
 _RUNTIME = set("browser desktop screenshot_url computer_bank computer_repo computer_publish sandbox_clone sandbox_wait sandbox_push deploy web_search deep_research".split())
 _MODEL = set("view_image view_video listen_audio generate_image generate_video generate_audio edit_image".split())
 _CONNECTOR = {"mcp_list_tools", "mcp_call", "connector_api", "trade_live_positions", "trade_live_balance", "trade_live_cancel", "market_data"}
-_SELFDEV = {"current_time", "skill_list", "self_review", "skill_save", "skill_delete"}
+_SELFDEV = {"current_time", "skill_list", "self_review", "skill_save", "skill_delete", "skill_history", "skill_restore"}
 _FINANCE = {n for n, s in tools.REGISTRY.items() if s.group == "finance"} - _CONNECTOR
 
 
@@ -444,6 +444,23 @@ def _selfdev(rt: Runtime, name: str, a: dict) -> tuple[bool, str]:
         hits = lib.search(q, 20) if q else [(d.name, "") for d in sorted(lib.root.iterdir()) if (d / "meta.json").exists()]
         rows = [f"{n}: {(d or '')[:80]} (uses {lib.stats(n)['uses']}, success {lib.stats(n)['success_rate']:.2f}{', needs rework' if lib.stats(n)['needs_rework'] else ''})" for n, d, *_ in [tuple(h) + ("",) for h in hits]]
         return True, "\n".join(rows) or "no skills saved yet"
+    if name in ("skill_history", "skill_restore"):
+        d = lib._dir(str(a["name"]))
+        if not (d / "meta.json").exists() or d.resolve().parent != lib.root.resolve():
+            return False, f"no skill named {a['name']!r}"
+        meta = lib._meta(str(a["name"]))
+        if name == "skill_history":
+            rows = [f"v{x['v']}{' (active)' if x['v'] == meta['active'] else ''}: {(x.get('description') or '')[:80]}" for x in meta["versions"]]
+            return True, "\n".join(rows) or "no versions"
+        try:
+            want = int(a["version"])
+        except (TypeError, ValueError):
+            return False, "version must be a whole number"
+        if want not in {x["v"] for x in meta["versions"]}:
+            return False, f"{a['name']} has no version {want} (it has {', '.join('v%d' % x['v'] for x in meta['versions'])})"
+        meta["active"] = want                                   # nothing is deleted: every version stays on disk, the choice is only which one runs
+        (d / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        return True, f"{a['name']} v{want} active again"
     if name == "skill_delete":
         d = lib._dir(str(a["name"]))
         if not (d / "meta.json").exists() or d.resolve().parent != lib.root.resolve():
