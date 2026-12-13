@@ -30,21 +30,34 @@ class PanelTests(unittest.TestCase):
             d.shutil.which, d.box.apt_update, d.box.apt_install = old_which, old_update, old_install
         self.assertEqual(calls, [])
 
-    def test_an_optional_package_that_cannot_install_does_not_stop_the_desktop(self):
-        import subprocess
+    def test_a_missing_optional_package_never_triggers_apt_when_the_essentials_are_there(self):
         have = {"Xvfb", "xauth", "openbox", "xterm", "xdotool", "tint2", "xsetroot"}          # pcmanfm and xclip are missing
+        calls = []
+        old_which, old_update, old_install, old_root = d.shutil.which, d.box.apt_update, d.box.apt_install, d.box.is_root
+        d.shutil.which = lambda name: "/usr/bin/" + name if name in have or name == "apt-get" else None
+        d.box.is_root = lambda: True
+        d.box.apt_update = lambda **k: calls.append("update")
+        d.box.apt_install = lambda *a, **k: calls.append("install")
+        try:
+            d._install_packages()
+        finally:
+            d.shutil.which, d.box.apt_update, d.box.apt_install, d.box.is_root = old_which, old_update, old_install, old_root
+        self.assertEqual(calls, [])
+
+    def test_a_missing_essential_still_installs_and_names_itself_in_the_error(self):
+        import subprocess
+        have = {"xauth", "openbox", "xterm", "xdotool"}                                      # Xvfb is missing
         old_which, old_update, old_install, old_root = d.shutil.which, d.box.apt_update, d.box.apt_install, d.box.is_root
         d.shutil.which = lambda name: "/usr/bin/" + name if name in have or name == "apt-get" else None
         d.box.is_root = lambda: True
         d.box.apt_update = lambda **k: subprocess.CompletedProcess([], 100, "", "timed out")
         d.box.apt_install = lambda *a, **k: subprocess.CompletedProcess([], 100, "", "E: dpkg was interrupted")
         try:
-            d._install_packages()           # must not raise
-            have.discard("Xvfb")
-            with self.assertRaises(RuntimeError):
-                d._install_packages()      # a program the desktop needs is still absent: the error stays
+            with self.assertRaises(RuntimeError) as ctx:
+                d._install_packages()
         finally:
             d.shutil.which, d.box.apt_update, d.box.apt_install, d.box.is_root = old_which, old_update, old_install, old_root
+        self.assertIn("absent: Xvfb", str(ctx.exception))
 
     def test_terminal_leaves_room_for_the_panel(self):
         cmd = d._terminal_command()
