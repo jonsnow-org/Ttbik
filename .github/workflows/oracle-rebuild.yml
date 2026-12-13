@@ -1,0 +1,48 @@
+name: oracle-rebuild
+# Rebuild of the two free Oracle servers after the old one was deleted (owner, 2026-12-13): runs by itself, with no session open.
+# Every 20 minutes: try to create sham-web and sham-pro at full size (2 OCPU / 12 GB each, never smaller) in every Frankfurt
+# availability and fault domain; each new server restores itself from the private backup bucket on first boot
+# (deploy/oracle/rebuild/*.sh as cloud-init). Once the site answers on the new address, relink.sh moves the links to it.
+# Needs the repository secrets OCI_CLI_USER, OCI_CLI_TENANCY, OCI_CLI_FINGERPRINT, OCI_CLI_KEY_CONTENT, OCI_CLI_REGION (added by the owner);
+# without them every run ends at once. When both servers exist and the links are moved, the runs only check and exit.
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: oracle-rebuild
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    env:
+      OCI_CLI_USER: ${{ secrets.OCI_CLI_USER }}
+      OCI_CLI_TENANCY: ${{ secrets.OCI_CLI_TENANCY }}
+      OCI_CLI_FINGERPRINT: ${{ secrets.OCI_CLI_FINGERPRINT }}
+      OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_CLI_KEY_CONTENT }}
+      OCI_CLI_REGION: ${{ secrets.OCI_CLI_REGION }}
+      OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: 'True'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Oracle CLI
+        if: env.OCI_CLI_USER != ''
+        run: pip install -q oci-cli
+      - name: Create the servers (full size only)
+        if: env.OCI_CLI_USER != ''
+        run: bash deploy/oracle/rebuild/launch.sh
+      - name: Move the links to the new server
+        if: env.OCI_CLI_USER != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
+        run: bash deploy/oracle/rebuild/relink.sh
+      - name: No Oracle key yet
+        if: env.OCI_CLI_USER == ''
+        run: echo "OCI_CLI_* secrets are not set yet; nothing to do."
