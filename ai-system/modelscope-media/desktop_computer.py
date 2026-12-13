@@ -51,6 +51,7 @@ MAX_FRAME_BYTES = 560_000
 INPUT_ACTIONS = {"click", "dblclick", "move", "drag", "mousedown", "mouseup", "type", "key", "scroll", "clipboard_get", "clipboard_set"}
 PACKAGES = ("xvfb", "xauth", "openbox", "xterm", "xdotool", "pcmanfm", "xclip")   # xclip: copy / paste between the Mini App and the desktop (optional)
 ESSENTIAL = ("Xvfb", "xauth", "openbox", "xterm", "xdotool")                         # the programs the desktop cannot start without
+CODE_MARK = "desktop-2026-12-13-no-apt"                                              # the status says which version of this file the hub runs
 PROGRAM = {"xvfb": "Xvfb"}                                                           # the package xvfb installs the program Xvfb (capital X): which("xvfb") never finds it
 
 _LOCK = threading.RLock()
@@ -703,6 +704,8 @@ def _desktop_status(session: str) -> dict:
         "minimum_available_mb": MIN_AVAILABLE_MB,
         "can_start": can_start,
         "packages": pkgs,
+        "essentials": {name: bool(shutil.which(name)) for name in ESSENTIAL},      # what this process really finds on its PATH (diagnostic: live 2026-12-13)
+        "code": CODE_MARK,
         "width": WIDTH,
         "height": HEIGHT,
         "idle_seconds": max(0, int(time.time() - _LAST_USED)) if own and _LAST_USED else 0,
