@@ -111,12 +111,17 @@ def _install_panel_package() -> None:
     if (shutil.which("tint2") and shutil.which("xsetroot")) or not box.is_root() or not shutil.which("apt-get"):
         return
     try:
-        box.apt_install(["tint2", "x11-xserver-utils"], timeout=420)      # x11-xserver-utils provides xsetroot (the wallpaper colour)
+        box.apt_install(["tint2", "x11-xserver-utils"], timeout=120)      # x11-xserver-utils provides xsetroot (the wallpaper colour)
     except Exception:  # noqa: BLE001
         pass
 
 
 def _install_packages() -> None:
+    if all(shutil.which(name) for name in ESSENTIAL):
+        # the desktop's own programs are there: never refresh the package index for an optional extra (live 2026-12-12: a hub with everything installed spent 240 s
+        # in apt-get update, then failed on «dpkg was interrupted» and the desktop never started)
+        _install_panel_package()
+        return
     missing = [name for name in PACKAGES if not shutil.which(PROGRAM.get(name, name))]   # live 2026-12-12: "xvfb" was always «missing», so every start ran apt-get update and failed on a hub that already had everything
     if not missing:
         _install_panel_package()
@@ -131,12 +136,10 @@ def _install_packages() -> None:
         # a failed or slow index refresh is not fatal: the package lists and the download cache of the earlier boots are usually enough
         update_note = " (the index refresh failed: " + (update.stderr or update.stdout or "no diagnostic").strip()[-200:] + ")"
     result = box.apt_install(missing, timeout=900)
-    if result.returncode != 0 and all(shutil.which(name) for name in ESSENTIAL):
-        _install_panel_package()      # only an optional program (file manager, clipboard) could not be installed: the desktop starts without it
-        return
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "APT returned no diagnostic").strip()
-        raise RuntimeError("Desktop packages could not be installed" + update_note + ": " + detail[-900:])
+        absent = [name for name in ESSENTIAL if not shutil.which(name)]
+        raise RuntimeError("Desktop packages could not be installed (absent: " + (", ".join(absent) or "none") + ")" + update_note + ": " + detail[-900:])
     still_missing = [name for name in ESSENTIAL if not shutil.which(name)]
     if still_missing:
         raise RuntimeError("Desktop packages remain unavailable: " + ", ".join(still_missing))
