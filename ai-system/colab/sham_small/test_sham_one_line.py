@@ -78,3 +78,36 @@ class OneLine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CarriedCandidate(unittest.TestCase):
+    """2026-12-13: the line had no new version since 2026-12-10 because a session whose merge passed nothing threw its training away. The notebook now carries the copy to the next session."""
+
+    @staticmethod
+    def _code():
+        import json as _j
+        nb = _j.loads((Path(__file__).parent / "kaggle_notebooks" / "sham_one" / "sham_one.ipynb").read_text(encoding="utf-8"))
+        return ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+
+    def test_the_candidate_is_fetched_after_the_lineage_and_only_resumed_on_the_same_line(self):
+        cells = self._code()
+        self.assertIn("sham-one-candidate", cells[2])
+        self.assertIn('int(CANDIDATE["meta"].get("base_step", -1)) == int(LINE_STEP)', cells[7])
+        self.assertIn("LINE_BEFORE = copy.deepcopy(model).cpu()", cells[7])
+        self.assertLess(cells[7].index("LINE_BEFORE = copy.deepcopy(model).cpu()"), cells[7].index("CAND_RESUMED = False"))   # the merge baseline is the published line, set before the copy swaps to the candidate
+        self.assertIn("progress = CANDIDATE", cells[7])
+
+    def test_a_session_that_publishes_nothing_carries_its_copy(self):
+        cell = self._code()[11]
+        head, rest = cell.split("else:\n    import json as _json", 1)
+        self.assertIn("sham-one-candidate", head)
+        self.assertIn("candidate.pt", head)
+        self.assertIn("candidate_meta.json", head)
+        self.assertIn('"base_step": int(LINE_STEP)', head)
+        self.assertNotIn("sham-one-candidate", rest)       # the served line is never the candidate
+        self.assertIn("result = None", head)               # the session still reports "not published"
+
+    def test_every_cell_still_parses(self):
+        import ast
+        for i, c in enumerate(self._code()):
+            ast.parse("\n".join(l for l in c.split("\n") if not l.lstrip().startswith(("!", "%"))))
+
