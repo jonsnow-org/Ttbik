@@ -10,7 +10,13 @@ export PATH="$H/venv/bin:$PATH" PYTHONUNBUFFERED=1
 case "${1:-}" in
   hub)
     # update the code on every start (public repository, no credentials)
-    git -C "$R" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 && git -C "$R" reset -q --hard FETCH_HEAD
+    # the service runs as root while the checkout belongs to the sprite user: git refuses such a repository («dubious ownership») and, with -q, said nothing, so the hub kept the code of 2026-12-10 for days
+    # (live 2026-12-13: the desktop fixes never arrived). safe.directory=* is allowed here: the checkout is this machine's own and the remote is the public repository.
+    if git -c safe.directory='*' -C "$R" fetch -q --depth 1 origin claude/free-services-marketplace-h6rwk2 && git -c safe.directory='*' -C "$R" reset -q --hard FETCH_HEAD; then
+      echo "hub code updated to $(git -c safe.directory='*' -C "$R" rev-parse --short HEAD)"
+    else
+      echo "WARNING: hub code NOT updated (fetch or reset failed); running $(git -c safe.directory='*' -C "$R" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    fi
     # the hub must never see the bearer that guards it
     unset HOST_TOKEN_COMPUTER
     export PORT=7880 BOX_STORE="$H/box" BROWSER_STORE="$H/browser"
