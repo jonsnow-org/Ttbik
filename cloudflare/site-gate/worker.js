@@ -16,6 +16,8 @@ const MODES = ["auto", "oracle", "vercel"];
 const BLIP_PAUSE_MS = 400;            // one quick second try on Oracle before failing over (see proxy)
 const isBlip = (st) => [502, 503, 504].includes(st) || (st >= 520 && st <= 530);
 const DOWN_MS = 30_000;                 // after a failure, the primary is skipped for this long, then tried again
+const DOWN_LONG_MS = 120_000;           // ...but when the primary did not answer AT ALL (timeout / Cloudflare 52x): skip it for 2 min, shared by every instance through KV (2026-12-13: Oracle deleted, every new instance waited 20 s)
+const ORACLE_FAST_MS = 8_000;           // a page that has a standby behind it gives Oracle 8 s (it normally answers in under a second), not 20
 const MODE_TTL_MS = 15_000;             // each server instance re-reads the mode from KV at most this often
 const BUFFER_LIMIT = 5 * 1024 * 1024;   // request bodies up to this size can be replayed on the standby
 const PIN_HOURS = 12;                   // a pinned mode returns to auto after this long
@@ -41,7 +43,7 @@ export async function getMode(env, now = Date.now()) {
   if (now - state.modeAt >= MODE_TTL_MS) {
     let m = "auto", until = 0;
     try {
-      if (env.GATE) { const v = await env.GATE.get("mode"); if (MODES.includes(v)) m = v; until = Number(await env.GATE.get("until")) || 0; }
+      if (env.GATE) { const v = await env.GATE.get("mode"); if (MODES.includes(v)) m = v; until = Number(await env.GATE.get("until")) || 0; const d = Number(await env.GATE.get("down_until")) || 0; if (d > state.downUntil) state.downUntil = d; }
     } catch { m = state.mode; until = state.until; }
     state.mode = m; state.until = until; state.modeAt = now;
   }
@@ -124,6 +126,14 @@ async function serveIcon(request, env, ctx) {
   return iconResponse(Uint8Array.from(atob(ICON_FALLBACK_B64), (c) => c.charCodeAt(0)), "builtin");
 }
 
+
+// Remember that the primary is unreachable: this instance skips it, and (once per window) every other instance too, through KV.
+function markOracleDown(env, ctx, ms) {
+  const until = Date.now() + ms, fresh = state.downUntil < Date.now();
+  state.downUntil = Math.max(state.downUntil, until);
+  if (fresh && ms >= DOWN_LONG_MS && env.GATE && ctx && ctx.waitUntil) ctx.waitUntil(env.GATE.put("down_until", String(until), { expirationTtl: 120 }).catch(() => {}));
+}
+
 async function proxy(request, env, ctx) {
   const gate = new URL(request.url), bases = origins(env);
   const mode = await getMode(env);
@@ -144,7 +154,7 @@ async function proxy(request, env, ctx) {
   let last = null;
   for (let i = 0; i < order.length; i++) {
     const name = order[i], more = i < order.length - 1 && replayable;
-    const timeout = isJob ? 115_000 : safe ? 20_000 : 50_000;
+    const timeout = isJob ? 115_000 : safe ? (name === "oracle" && more ? ORACLE_FAST_MS : 20_000) : 50_000;
     try {
       const extra = isAsset ? { cf: { cacheEverything: true, cacheTtl: 31536000 } } : undefined;
       const fo = name === "vercel" && mode === "auto" && state.downUntil > Date.now();
@@ -179,7 +189,7 @@ async function proxy(request, env, ctx) {
       // the server answered but is down behind its proxy (Caddy answers 502/503/504 when the app is not running), or Cloudflare itself could not reach it and answers with
       // its own page (520-530: «Error 1016 Origin DNS error» when sslip.io's DNS fails for a moment, 522 timeout, 523 unreachable...): the owner saw that page inside the Mini App
       if (([502, 503, 504].includes(r.status) || (r.status >= 520 && r.status <= 530)) && more) {
-        if (name === "oracle" && mode === "auto") state.downUntil = Date.now() + DOWN_MS;
+        if (name === "oracle" && mode === "auto") markOracleDown(env, ctx, r.status >= 520 && r.status <= 530 ? DOWN_LONG_MS : DOWN_MS);
         last = r; continue;
       }
       return finish(r, name, bases, gate.origin);
@@ -187,7 +197,7 @@ async function proxy(request, env, ctx) {
       const timedOut = e && e.name === "AbortError";
       // never replay a request that may already be running (a timeout on a write); a refused connection never reached the server
       if (more && (!timedOut || safe)) {
-        if (name === "oracle" && mode === "auto") state.downUntil = Date.now() + DOWN_MS;
+        if (name === "oracle" && mode === "auto") markOracleDown(env, ctx, timedOut ? DOWN_LONG_MS : DOWN_MS);
         continue;
       }
       if (safe && name === "oracle" && mode === "auto" && standbyPaused) {

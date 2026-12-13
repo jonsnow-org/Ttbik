@@ -195,4 +195,16 @@ assert.notEqual(await r.text(), "vercel ran the job");
 reset();
 r = await get("/api/media-cleanup");
 assert.equal(await r.text(), "oracle ok", "a healthy Oracle still serves the job");
+
+// 2026-12-13: Oracle deleted. A page must not wait 20 s for it: Oracle gets 8 s when a standby exists, the failure is remembered for 2 min and shared through KV
+reset();
+let sawTimeout = 0;
+script.oracle = (u, init) => { sawTimeout = (init.signal ? 1 : 0); const e = new Error("t"); e.name = "AbortError"; throw e; };
+r = await get("/");
+assert.equal(await r.text(), "vercel ok", "a page whose Oracle times out is served by the standby");
+assert.ok(kvData.get("down_until") && Number(kvData.get("down_until")) > Date.now() + 100_000, "the outage is shared with every instance through KV");
+calls = []; script.oracle = () => new Response("should not be asked", { status: 200 });
+r = await get("/");
+assert.equal(await r.text(), "vercel ok", "while Oracle is marked down the next page goes straight to the standby");
+assert.ok(calls.every((c) => !c.url.startsWith(P)), "Oracle is not asked again inside the window");
 console.log("site-gate selftest: all checks passed");
