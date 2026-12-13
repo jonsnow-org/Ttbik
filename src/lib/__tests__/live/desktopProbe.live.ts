@@ -3,6 +3,7 @@
 // desktop and follows its phase for up to 12 minutes. It never touches the Oracle host (the model); the hub is a separate machine.
 import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
 import { desktopDo } from "@/lib/desktopComputer";
+import { boxDo } from "@/lib/computerBox";
 
 jest.setTimeout(1_500_000);
 (process.env as any).NODE_ENV = "production";
@@ -12,6 +13,12 @@ const show = (label: string, r: unknown) => console.log(`DESK | ${label} | ${JSO
 it("the hub's graphical desktop: full status, start, follow", async () => {
   console.log("DESK | endpoints synced:", (await syncEndpointEnv()).join(","));
   const session = "probe:sham_v2";
+  // what this hub really runs: the studio process and its file, the programs the desktop needs, and the package manager's state (diagnostic, 2026-12-13)
+  const diag = "ps -eo pid,args | grep -E 'computer_studio_app|host.py' | grep -v grep | head -3; "
+    + "for p in $(ps -eo args | grep -oE '[^ ]*computer_studio_app.py' | head -1); do d=$(dirname $p); echo FILE $d; grep -c CODE_MARK $d/desktop_computer.py; done; "
+    + "for n in Xvfb xauth openbox xterm xdotool pcmanfm xclip tint2; do printf '%s=%s ' $n \"$(command -v $n || echo none)\"; done; echo; "
+    + "(dpkg --audit 2>&1 | head -3) || true; ls /var/lib/dpkg/updates 2>/dev/null | head -3; id -u; echo PATH=$PATH";
+  console.log("DESK | diag |", String(await boxDo("sham_v2", session, { action: "run", command: diag, timeout: 40 } as never)).slice(0, 1500));
   show("status before", await desktopDo("sham_v2", session, { action: "status" }));
   show("start", await desktopDo("sham_v2", session, { action: "start" }));
   let last = "";
