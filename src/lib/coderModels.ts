@@ -52,6 +52,10 @@ function ensureTable(db: Db): Promise<void> {
 const cleanStars = (v: unknown): number | null => (v === null || v === "" || v === undefined || !(Number(v) > 0) ? null : Math.min(100000, Math.floor(Number(v))));
 
 export async function listModels(db: Db = prismaDb): Promise<CoderModel[]> {
+  // The models' addresses and tokens come from the public endpoint registry (modelEndpointsEnv). On a long-lived server a timer keeps process.env current; on Vercel (the backup while Oracle is
+  // down) a cold function starts with empty values and timers do not run between requests, so «is this model usable?» said no and the owner could not even switch to Sham Pro (live 2026-12-13:
+  // HTTP 409 «model not available to the owner» for a host that was ready). The registry read is cached ~30 s, so this costs nothing on a warm function.
+  try { const { syncEndpointEnv } = await import("@/lib/modelEndpointsEnv"); await syncEndpointEnv(); } catch { /* the stored or last values stay */ }
   const legacy = novaLegacy();
   const byId = new Map<string, CoderModel>(DEFAULT_MODELS.filter((m) => (m.id !== "freei" || freeIOn()) && (m.id !== "coder" || legacy)).map((m) => [m.id, { ...m, isDefault: m.id === defaultModelId(), sort: !legacy && m.id === "sham_v2" ? 0 : m.sort }]));    // "free i" is not offered while it is off (src/lib/aiAgentBridge.ts)
   try {
