@@ -1,1 +1,1 @@
-{"model": "shampro", "url": "", "t": 1797190042, "started": 1797189973, "run": "49153166484", "phase": "booting", "tail": "downloading the new Sham Pro body sham-pro-body-4b-q40 from Kaggle"}
+{"model": "shampro", "url": "https://responsibilities-maker-comparing-rendering.trycloudflare.com", "t": 1797190200, "started": 1797189973, "run": "49153166484", "phase": "unreachable:URLError::", "tail": "[sham] 19:29:55 using explicit local Sham Pro asset directory /mnt/models-host/shampro/assets; ModelScope download disabled | RAM free 14347 of 15983 MB"}
