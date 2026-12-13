@@ -111,3 +111,9 @@ class CarriedCandidate(unittest.TestCase):
         for i, c in enumerate(self._code()):
             ast.parse("\n".join(l for l in c.split("\n") if not l.lstrip().startswith(("!", "%"))))
 
+    def test_the_session_log_is_written_into_the_output_from_the_first_line(self):
+        first = self._code()[0]
+        self.assertIn("/kaggle/working/sham_one_session.log", first)
+        self.assertLess(first.index("_SessionTee"), first.index("from kaggle_secrets"))     # before anything that can crash
+        self.assertIn("buffering=1", first)                                                  # every line is flushed: a crash still leaves the log
+
