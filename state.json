@@ -1,39 +1,6 @@
 {
  "queue": [],
- "current": {
-  "donor": {
-   "id": "Qwen/Qwen3-0.6B",
-   "kind": "hf"
-  },
-  "stage": "compose",
-  "tag": "auto-12131357-Qwen3-0.6B-compose",
-  "retried": false,
-  "scanned": 119,
-  "selected": [
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00086,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00046,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "8,9",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "9:mlp:0.02,8:mlp:0.02"
-  },
-  "spec": "9:mlp:0.02,8:mlp:0.02"
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -237,6 +204,12 @@
    "donor": "HuggingFaceTB/SmolLM2-135M",
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1797170256,
+   "stage": "compose"
+  },
+  {
+   "donor": "Qwen/Qwen3-0.6B",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1797186118,
    "stage": "compose"
   }
  ],
