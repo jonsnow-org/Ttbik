@@ -21,80 +21,7 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-research-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12140233-sham-research-track-chec-compose",
-  "retried": false,
-  "scanned": 120,
-  "selected": [
-   {
-    "layer": 13,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00015,
-    "se": 1e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 18,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00012,
-    "se": 1e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 19,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00012,
-    "se": 1e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 12,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00012,
-    "se": 0.0,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 14,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00011,
-    "se": 0.0,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 15,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.0001,
-    "se": 0.0,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "attn",
-    "alpha": "0.05",
-    "diff": -0.0001,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "12,13,14,15,18,19",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "13:mlp:0.1,18:mlp:0.1,19:mlp:0.1,12:mlp:0.1,14:mlp:0.1,15:mlp:0.1"
-  },
-  "spec": "13:mlp:0.1,18:mlp:0.1,19:mlp:0.1,12:mlp:0.1,14:mlp:0.1,15:mlp:0.1"
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -310,6 +237,12 @@
    "donor": "sham-cpu-track-checkpoint-v2",
    "note": "APPLIED to the Kaggle live line: 11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,18:mlp:0.1,20:attn:0.1,13:mlp:0.1,14:mlp:0.1,15:mlp:0.1,19:mlp:0.1,12:mlp:0.1,6:mlp:0.1 (diff -0.00224); ModelScope Studio sync deferred because provider accounts are blocked",
    "at": 1797215600,
+   "stage": "compose"
+  },
+  {
+   "donor": "sham-research-track-checkpoint-v2",
+   "note": "APPLIED to the Kaggle live line: 13:mlp:0.1,18:mlp:0.1,19:mlp:0.1,12:mlp:0.1,14:mlp:0.1,15:mlp:0.1 (diff -0.00038); ModelScope Studio sync deferred because provider accounts are blocked",
+   "at": 1797248139,
    "stage": "compose"
   }
  ],
