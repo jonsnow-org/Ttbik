@@ -117,3 +117,12 @@ class CarriedCandidate(unittest.TestCase):
         self.assertLess(first.index("_SessionTee"), first.index("from kaggle_secrets"))     # before anything that can crash
         self.assertIn("buffering=1", first)                                                  # every line is flushed: a crash still leaves the log
 
+    def test_the_loss_of_every_session_travels_with_the_line_and_the_candidate(self):
+        cells = self._code()
+        self.assertIn("LOSS_HISTORY = []", cells[7])
+        self.assertIn("loss_history.json", cells[7])
+        self.assertIn("LOSS_HISTORY.append", cells[9])
+        head = cells[11].split("else:\n    import json as _json", 1)[0]
+        self.assertIn('"loss_history": LOSS_HISTORY', head)            # the candidate carries it
+        self.assertIn('upload_dir / "loss_history.json"', cells[11])   # the published line carries it
+
