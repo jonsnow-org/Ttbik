@@ -26,8 +26,8 @@
    "id": "sham-research-track-checkpoint-v2",
    "kind": "line"
   },
-  "stage": "confirm",
-  "tag": "auto-12140233-sham-research-track-chec-confirm",
+  "stage": "compose",
+  "tag": "auto-12140233-sham-research-track-chec-compose",
   "retried": false,
   "scanned": 120,
   "selected": [
@@ -89,9 +89,11 @@
    }
   ],
   "redo": {
-   "layers": "8,12,13,14,15,18,19",
-   "alphas": "0.05,0.1"
-  }
+   "layers": "12,13,14,15,18,19",
+   "alphas": "0.02,0.05,0.1",
+   "spec": "13:mlp:0.1,18:mlp:0.1,19:mlp:0.1,12:mlp:0.1,14:mlp:0.1,15:mlp:0.1"
+  },
+  "spec": "13:mlp:0.1,18:mlp:0.1,19:mlp:0.1,12:mlp:0.1,14:mlp:0.1,15:mlp:0.1"
  },
  "history": [
   {
