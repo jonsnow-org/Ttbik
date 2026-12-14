@@ -5,6 +5,7 @@ import { preCheckout } from "@/lib/atharStars";
 import { noteFailover } from "@/lib/hostingOps";
 import { ATHAR_SITE } from "@/lib/atharMirror";
 import { Bot as TelegramBot } from "grammy";
+import { isUserUnreachableError } from "@/lib/telegramErrors";
 import { logSends, noteInbound } from "@/lib/tgSendLog";
 import { prisma } from "@/lib/prisma";
 import { handleAdBotUpdate } from "@/lib/adBotLogic";
@@ -308,6 +309,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     }
     return NextResponse.json({ status: "ok" });
   } catch (error) {
+    // A person who blocked the bot (or deleted their account) is not an error: no owner message, no auto-error issue. The update is dropped, as before.
+    if (isUserUnreachableError(error)) {
+      console.warn("Webhook: user unreachable (blocked the bot)", botRow?.template ?? "?");
+      return NextResponse.json({ status: "ok" });
+    }
     console.error("Webhook Error:", error);
     void reportError(`bot:${botRow?.template ?? "?"}`, error, { botId: params.botId });
     const superAdminId = process.env.SUPER_ADMIN_TELEGRAM_ID;
