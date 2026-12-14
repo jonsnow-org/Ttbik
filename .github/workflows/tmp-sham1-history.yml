@@ -1,0 +1,26 @@
+name: tmp sham1 history (read-only)
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six
+      - name: read
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          for d in sham-one-checkpoint sham-merged-checkpoint sham-cpu-track-checkpoint-v2 sham-chat-checkpoint sham-checkpoint sham-repair-remerge-checkpoint; do
+            echo "=========== $d"
+            kaggle datasets files "jonsnowjonsnow/$d" --page-size 100 2>&1 | head -40
+            kaggle datasets metadata "jonsnowjonsnow/$d" -p /tmp/md_$d >/dev/null 2>&1 || true
+            kaggle datasets list --user jonsnowjonsnow -s "$d" 2>&1 | head -3
+            sleep 8
+          done
