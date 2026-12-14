@@ -263,6 +263,13 @@ QUEUED_GPU_MAX_MIN = int(os.environ.get("SHAM_QUEUED_GPU_MAX_MIN", "45"))
 SHAM_PRO_4B_TOOLS = "jonsnowjonsnow/sham-pro-4b-tools-train"
 
 
+def cpu_hold(slug: str, accel: dict) -> bool:
+    """2026-12-14: sham-pro-4b-tools-train ran on the CPU (Sham 1 had no GPU quota) for 12 h and Kaggle killed it with nothing saved (version 5: the measurements before
+    training alone took 5.5 h of the 4B model on the CPU, the same again after training plus the 8 GB save did not fit). Its dataset was never created. On the CPU the
+    tools stage is therefore not pushed at all; it waits until it may ask for the GPU (wants_gpu), and keeps the CPU slot free for the notebooks that do progress there."""
+    return slug == SHAM_PRO_4B_TOOLS and not wants_gpu(slug, accel)
+
+
 def wants_gpu(slug: str, accel: dict) -> bool:
     """Owner's order 2026-12-11: Sham 1 first, then Sham Pro's tools. Sham 1 always asks for the GPU; the 4B tools stage asks only while Sham 1's own last push got the GPU (its
     accelerator memory has no quota fallback), so it never takes the weekly hours before Sham 1 does."""
@@ -352,6 +359,8 @@ def main() -> int:
     def resume(slug, accel):
         if not live:
             return "dry-run"
+        if cpu_hold(slug, accel):
+            return "held: waits for the GPU (on the CPU a 4B session cannot measure, train, measure again and save inside Kaggle's 12 h)"
         src = EXTRA_KERNELS.get(slug)
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
@@ -408,7 +417,7 @@ def main() -> int:
 
     def snapshot(slug):
         """The last lines of the finished session's own text log (read-only; token-looking strings masked), taken before the push replaces it."""
-        if not live:
+        if not live or cpu_hold(slug, state.get("accelerator") or {}):
             return ""
         import tempfile
         from sham_kernel_log import _kaggle, mask, tail_of_log
@@ -559,9 +568,11 @@ def _self_test() -> None:
     acc: dict = {}
     assert wants_gpu(SHAM_ONE, acc) and not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                      # Sham 1 has not been pushed yet: the tools stage waits
     acc[_key(SHAM_ONE)] = {"gpu_fallback_since": 1.0}
-    assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                                                        # Sham 1 is on CPU for lack of quota: the tools stage stays on CPU
+    assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                                                        # Sham 1 is on CPU for lack of quota: the tools stage stays off the GPU
+    assert cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                            # ... and is not pushed on the CPU at all (12 h, nothing saved)
     acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
     assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
+    assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold("x/other", acc)                       # ... and is pushed again
     assert SHAM_PRO_4B_TOOLS in EXTRA_KERNELS and SHAM_PRO_4B_TOOLS not in PAUSED
     # a GPU request still QUEUED after QUEUED_GPU_MAX_MIN minutes is pushed again on the CPU (once), never inside the limit
     q_pushed: list = []
