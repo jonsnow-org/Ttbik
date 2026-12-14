@@ -88,16 +88,39 @@ def head_published(dataset: str) -> bool:
         return False
 
 
+SUCCESSOR_SENT = False          # a successor host was already dispatched by this one (the watch below or the main loop): never two
+
+
 def lineage_watch(assets: Path, interval_s: int = 3 * 3600) -> None:
-    """Every 3 hours look at the trained lineage's measurements again; when the body that should serve changed (a better version, or it fell behind), stop: ensure restarts the host and it stages the right one."""
+    """Every 3 hours look whether a T-LDM head for the served body was PUBLISHED SINCE THIS HOST STARTED; if so the host must restart to stage it.
+    Live 2026-12-13: this watch killed the GitHub host after exactly 3 h («the T-LDM head ... is published: restarting to stage it», then os._exit(0)): on Oracle `ensure` brings the host back, but
+    a GitHub runner has nobody to restart it, so Sham Pro went dark (the step ended «success», no successor). Worse, the head was already published at boot and the host serves WITHOUT it
+    (SHAM_PRO_TLDM is off), so the restart would never have staged anything and would have repeated every 3 h on Oracle too (about 10 minutes dark each time). Now:
+    - nothing to watch unless the head is actually served here (SHAM_PRO_TLDM=1);
+    - only a head published AFTER this host started counts (a restart cannot stage what was already there);
+    - Oracle exits (its cron restarts it); a GitHub host dispatches its successor and keeps serving until the successor takes over."""
+    if os.environ.get("SHAM_PRO_TLDM", "0").strip() != "1":
+        log("lineage watch off: the T-LDM head is not served here (SHAM_PRO_TLDM is not 1), so a published head never needs a restart")
+        return
+
     def loop():
+        served0 = BODY_STAMP.split("@")[0]
+        try:
+            at_boot = bool(served0) and (head_published(served0) or (served0 in lineage.SAME_WEIGHTS and head_published(lineage.SAME_WEIGHTS[served0])))
+        except Exception:  # noqa: BLE001
+            at_boot = True          # unknown: never restart on a guess
         while True:
             time.sleep(interval_s)
             try:
                 served = BODY_STAMP.split("@")[0]
-                if served and served != lineage.LINEAGE and not (assets / "sham2_heads.pt").exists() and (head_published(served) or (served in lineage.SAME_WEIGHTS and head_published(lineage.SAME_WEIGHTS[served]))):
-                    log(f"the T-LDM head trained on {served} is published: restarting to stage it")
-                    os._exit(0)
+                if at_boot or not served or served == lineage.LINEAGE or (assets / "sham2_heads.pt").exists():
+                    continue
+                if head_published(served) or (served in lineage.SAME_WEIGHTS and head_published(lineage.SAME_WEIGHTS[served])):
+                    log(f"the T-LDM head trained on {served} was published after this host started: staging it needs a restart")
+                    if ORACLE:
+                        os._exit(0)                      # its cron (run.sh ensure) starts a new host that stages the head
+                    dispatch_successor()                  # a GitHub host: the successor stages it and takes the record; this one keeps serving until then
+                    return
             except Exception:  # noqa: BLE001
                 pass
     threading.Thread(target=loop, daemon=True).start()
@@ -732,8 +755,12 @@ def oracle_serves() -> bool:
 
 
 def dispatch_successor() -> None:
+    global SUCCESSOR_SENT
     if ORACLE:
         return          # the Oracle host never ends by itself; its cron brings it back after a restart
+    if SUCCESSOR_SENT:
+        return
+    SUCCESSOR_SENT = True
     try:
         sh(f"gh workflow run host-model.yml -R {REPO} -f model={MODEL}", check=False)
         log("successor dispatched")
@@ -804,7 +831,7 @@ def main() -> int:
             log("tunnel died"); break
         if isinstance(app, subprocess.Popen) and app.poll() is not None:
             log("app exited"); break
-        if not successor and time.time() - START > SUCCESSOR_AT:
+        if not successor and not SUCCESSOR_SENT and time.time() - START > SUCCESSOR_AT:
             dispatch_successor(); successor = True
         if MODEL == "sham1" and not ORACLE and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs
             last_beat = time.time()
@@ -812,7 +839,7 @@ def main() -> int:
             log("woke sham-restarter")
         time.sleep(60)
     log("lifetime over; stopping")
-    if not successor:
+    if not successor and not SUCCESSOR_SENT:
         dispatch_successor()
     tunnel.terminate()
     if isinstance(app, subprocess.Popen) and app.poll() is None:
