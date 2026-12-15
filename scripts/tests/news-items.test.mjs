@@ -365,3 +365,33 @@ test("15 December South Korea AI for All launch is bilingual, source-aligned and
   assert.match(en.body.join(" "), /outside South Korea/);
   assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
 });
+
+test("15 December ESA space-exploration resolution is bilingual and distinguishes preparation from full approval", () => {
+  const slug = "esa-space-exploration-resolution-2026-12-15";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic ESA report");
+  assert.ok(en, "missing English ESA report");
+  assert.equal(ar.dateIso, "2026-12-15");
+  assert.equal(en.date, "15 December 2026");
+  assert.equal(ar.paragraphs.length, 6);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href.includes("esa.int/articles/esa-member-states")));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/business/aerospace-defense/esa-chief")));
+  assert.ok(ar.sources.some((source) => source.href.includes("admin.ch/en/newnsb/")));
+  assert.match(ar.contextDateLabel, /15 ديسمبر 2026.*روما/);
+  assert.match(en.contextDateLabel, /15 December 2026.*Rome/);
+  assert.match(ar.paragraphs.join(" "), /260 مليون يورو/);
+  assert.match(en.body.join(" "), /€260 million/);
+  assert.match(ar.paragraphs.join(" "), /100 مليون يورو.*100 مليون يورو.*60 مليون يورو/);
+  assert.match(en.body.join(" "), /€100 million.*€100 million.*€60 million/);
+  assert.match(ar.paragraphs.join(" "), /لا يوافق على برنامج تطوير كامل/);
+  assert.match(en.body.join(" "), /does not approve a complete development programme/i);
+  assert.match(ar.paragraphs.join(" "), /إعادة توزيع لأموال استكشاف موجودة/);
+  assert.match(en.body.join(" "), /reallocation of existing exploration funds/i);
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
