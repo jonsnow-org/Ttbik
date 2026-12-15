@@ -849,3 +849,9 @@ test("18 December observances are upcoming and expired campaigns are classified 
   assert.match(enList, /revalidate = 300/);
   assert.match(enDetail, /revalidate = 300/);
 });
+
+test("channel-audit copy does not guarantee paid ads or income", () => {
+  const page = readFileSync(new URL("../../src/app/channel-audit/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /مضمونة|guaranteed/i);
+  assert.match(page, /لا يوجد ضمان لعدد الطلبات أو الدخل/);
+});
