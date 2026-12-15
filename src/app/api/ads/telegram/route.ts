@@ -147,7 +147,7 @@ export async function POST(req: NextRequest) {
     const code = String(sp.invoice_payload).slice(SITE_AD_STARS_PREFIX.length);
     const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } }).catch(() => null);
     if (ad && Number(sp.total_amount) >= adStars(ad.totalPrice)) {
-      const r = await markSiteAdPaid(code, `Stars ${sp.total_amount}⭐ ${String(sp.telegram_payment_charge_id || "").slice(0, 24)}`);
+      const r = await markSiteAdPaid(code, `Stars ${sp.total_amount}⭐ ${String(sp.telegram_payment_charge_id || "").slice(0, 24)}`, String(sp.telegram_payment_charge_id || "") || null);
       const report = adReportUrl(code);
       await send(update.message.chat.id, `✅ وصل الدفع (${sp.total_amount} ⭐) للإعلان ${code}.${r.first ? " يُراجع الآن ثم يُفعَّل." : ""}${report ? `\n📊 تقرير المشاهدات والنقرات:\n${report}` : ""}`).catch(() => null);
     }
