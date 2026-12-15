@@ -93,7 +93,7 @@ export default function EventsHubPage() {
             title={e.title}
             blurb={e.blurb}
             dateLabel={e.dateLabel}
-            badge={isEventCurrent(e, today) ? (e.dateIso === today ? "اليوم" : "جارٍ") : e.dateIso > today ? "قادم" : e.category === "حدث اليوم" ? "فضاء" : e.category || "حدث"}
+            badge={isEventCurrent(e, today) ? (e.dateIso === today ? "اليوم" : "جارٍ") : e.dateIso > today ? "قادم" : "منتهٍ"}
             badgeTone="indigo"
             imageUrl={e.imageUrl}
             imageAlt={e.title}
