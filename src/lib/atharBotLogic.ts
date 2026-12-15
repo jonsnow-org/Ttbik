@@ -14,7 +14,7 @@ import { checkPayments, dayKey, daySummary, fetchBalance, fetchIncoming, loadWat
  * The bot holds no logic: it opens the mini app (served from our own server) and everything else happens inside it and on the chain.
  * Everyone meets the bot in ENGLISH first; the 🌐 button switches between five languages and the choice is remembered.
  */
-export const ATHAR_URL = (process.env.NEXT_PUBLIC_ATHAR_URL || "https://athar.89-168-89-15.sslip.io").replace(/\/$/, "");
+export const ATHAR_URL = (process.env.NEXT_PUBLIC_ATHAR_URL || "https://athar-meta.jonsnowx1r.workers.dev").replace(/\/$/, "");
 
 export const LANGS = [
   { code: "en", name: "English" },
