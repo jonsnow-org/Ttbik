@@ -1,7 +1,7 @@
 import { youtubeStartUrl, hasYoutubeLink } from "./youtubeLink";
 import { isServicesRequest } from "@/lib/servicesInTelegram";
 import { APP_BUTTON, APP_INTRO, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload } from "@/lib/botApp/buttons";
-import { GETBOT_BUTTON, creatorPct, splitCreatorCut } from "@/lib/botSales";
+import { GETBOT_BUTTON, codeMessage, creatorPct, freeCode, splitCreatorCut } from "@/lib/botSales";
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, isGetbotRequest, sendPlans, type Tg } from "@/lib/botSalesChat";
 import { isRenewRequest, isTemplatesRequest, sendCatalog, sendRenewMenu } from "@/lib/templateSalesChat";
 import { botAppUrl, isOwnerBot, ownerBotGetbotLink, setBotAppMenu } from "@/lib/builderOwnerBot";
@@ -308,6 +308,11 @@ export async function checkAndMarkContestWinner(
   const winnersSoFar = await prisma.user.count({ where: { botId: botRow.id, contestWinnerAt: { not: null } } });
   if (winnersSoFar >= REFERRAL_CONTEST_MAX_WINNERS) return false;
   await prisma.user.update({ where: { id: user.id }, data: { contestWinnerAt: new Date() } });
+  // Automatic prize (owner, 2026-12-15: nothing waits for a person): the winner gets a free activation code at once (one per person, src/lib/botSales.ts).
+  const prize = await freeCode(user.id).catch(() => null);
+  if (prize) {
+    await bot.api.sendMessage(Number(user.id), `🏆 مبروك! أنت من فائزي المسابقة.\n\n${codeMessage(prize.code, user.id, SITE_URL.replace(/\/$/, ""), true)}`).catch(() => null);
+  }
   if (SUPER_ADMIN_ID) {
     await bot.api
       .sendMessage(
