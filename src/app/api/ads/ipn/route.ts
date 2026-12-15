@@ -86,6 +86,6 @@ export async function POST(req: NextRequest) {
   if (!ad) return NextResponse.json({ ok: true, ignored: "unknown order" });
   const paid = Number(body.price_amount);
   if (Number.isFinite(paid) && paid + 0.01 < ad.totalPrice) return NextResponse.json({ ok: true, ignored: "underpaid" });
-  const r = await markSiteAdPaid(code, "NOWPayments");
+  const r = await markSiteAdPaid(code, "NOWPayments", String(body.payin_hash || body.payment_id || "") || null);
   return NextResponse.json({ ok: true, duplicate: !r.first });
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { activateAd, creditBanner } from "@/lib/siteAds";
+import { logPayment } from "@/lib/moneyLog";
 import { adDailyStats, adReportUrl, slaState, totals, MODERATION_SLA_HOURS } from "@/lib/adStats";
 
 // 🛡 Promo moderation queue (protected by src/middleware.ts, /api/admin/:path*).
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
     // the moderator saw the manual USDT/bank transfer arrive
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { paymentStatus: "PAID", adStatus: ad.adStatus === "PENDING_PAYMENT" ? "PENDING_APPROVAL" : ad.adStatus } });
     await creditBanner(code).catch(() => null);
+    await logPayment("banner", code, ad.totalPrice, "admin_manual", null);
   } else if (action === "activate") {
     if (ad.paymentStatus !== "PAID") return NextResponse.json({ error: "غير مدفوع بعد — أكّد الدفع أولاً" }, { status: 400 });
     await activateAd(code);
