@@ -9,6 +9,7 @@
  */
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { logPayment, viaOf } from "@/lib/moneyLog";
 
 export type PromoKind = "listing" | "posting";
 export type PromoPlan = "day" | "week" | "month";
@@ -20,6 +21,7 @@ export const PROMO_PLANS: Record<PromoPlan, { days: number; usd: number; label: 
 export const KIND_CODE: Record<string, PromoKind> = { s: "listing", j: "posting" };
 export const CODE_OF: Record<PromoKind, string> = { listing: "s", posting: "j" };
 export const PROMO_USDT_PREFIX = "promo:";
+export const PROMO_STARS_PREFIX = "PRM:";
 export const PROMO_ORDER_PREFIX = "PRM-";
 export const PROMO_CALLBACK = /^pm:[A-Za-z0-9_:.-]{1,60}$/;
 
@@ -96,6 +98,7 @@ export async function markPromoPaid(id: string, via: string, db: any = prisma): 
   const cur = (await db.$queryRaw`SELECT until FROM promo_active WHERE kind = ${o.kind} AND ref_id = ${o.ref_id}`)[0] as { until: Date } | undefined;
   const until = promoUntil(cur?.until ?? null, o.plan);
   await db.$executeRaw`INSERT INTO promo_active (kind, ref_id, until) VALUES (${o.kind}, ${o.ref_id}, ${until}) ON CONFLICT (kind, ref_id) DO UPDATE SET until = ${until}, updated_at = now()`;
+  await logPayment("promo", id, o.usd, viaOf(via), via);
   return { first: true, order: { ...o, status: "PAID" }, until };
 }
 export const promoPaidMessage = (o: { kind: PromoKind; plan: PromoPlan }, until: Date | null) =>
