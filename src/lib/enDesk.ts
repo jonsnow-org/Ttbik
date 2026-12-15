@@ -16,6 +16,37 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "esa-space-exploration-resolution-2026-12-15",
+  "title": "ESA reallocates €260 million to prepare for greater European autonomy in space",
+  "date": "15 December 2026",
+  "dateLabel": "15 December 2026",
+  "contextDateLabel": "Decision date: 15 December 2026, at the European Space Agency ministerial meeting in Rome. The ESA and Swiss government releases are dated 15 December but show no publication time. Reuters is also dated 15 December and its main article page displays no publication time. The decision reallocates existing exploration funds; it does not approve a complete crewed-spacecraft development programme.",
+  "dek": "European Space Agency member states have reallocated €260 million from existing exploration budgets to prepare for a crew vehicle, robotic lunar activity and work linked to NASA's Artemis programme. The decision funds preparation and studies, not a fully approved spacecraft programme or crewed-flight date.",
+  "category": "Science & Space",
+  "body": [
+    "Ministers from the European Space Agency's member states adopted a resolution in Rome on 15 December 2026 to strengthen Europe's role in human and robotic space exploration. The Swiss government said ministers from all 23 member states attended the meeting. ESA described the resolution as a step towards greater European autonomy while maintaining international partnerships.",
+    "The resolution reallocates €260 million from existing exploration budgets: €100 million for studies and technology development towards a European crew transportation capability for low Earth orbit, using Ariane 6 as the reference launcher; €100 million for robotic lunar activities, including Luna Bridge in cooperation with Japan; and €60 million for industrial work related to European Service Modules 7 and 8 within NASA's Artemis programme.",
+    "For low Earth orbit, ESA will examine ways to maintain a European presence after the International Space Station, including commercial stations, partner-led destinations or a possible European-led outpost. Lunar work covers transportation, landing, communications, navigation and surface operations, alongside cooperation on Artemis.",
+    "For Mars, ESA said it will prioritise the Rosalind Franklin mission, scheduled for launch in 2028, while preparing studies and technology for a future orbiter and a precision lander. These are preparatory activities; they do not mean that every mission or its schedule has received final funding approval.",
+    "Crucially, the resolution does not approve a complete development programme for a crewed spacecraft. It funds technology maturation and assessments of industrial, procurement, cost and risk options before larger commitments are considered. Reuters reported that a full programme could ultimately cost about €10 billion over a decade; major funding decisions are expected at the agency's 2028 ministerial meeting.",
+    "The decision moves the policy from political ambition towards practical preparation, but it does not mean Europe can already launch its astronauts independently or that a crewed flight date has been set. The €260 million is a reallocation of existing exploration funds, not full new funding for the complete programme."
+  ],
+  "sources": [
+    {
+      "href": "https://www.esa.int/articles/esa-member-states-make-historic-decision-for-europe-s-future-in-space-exploration",
+      "label": "European Space Agency — resolution, funding breakdown and programme caveats, 15 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/aerospace-defense/esa-chief-seeks-backing-independent-human-spaceflight-2026-12-15/",
+      "label": "Reuters — member-state approval, €260 million reallocation and limits of the decision, 15 December 2026"
+    },
+    {
+      "href": "https://www.admin.ch/en/newnsb/U8NlZ4h1glA2",
+      "label": "Swiss government — official account of the member-state meeting and resolution, 15 December 2026"
+    }
+  ]
+},
+{
   "slug": "south-korea-ai-for-all-agents-launch-2026-12-15",
   "title": "South Korea launches three AI assistants under its “AI for All” initiative",
   "date": "15 December 2026",
