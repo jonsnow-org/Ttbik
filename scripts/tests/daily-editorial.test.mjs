@@ -644,8 +644,8 @@ test("16 Days campaign is upcoming and then current only within its official dat
   assert.equal(english.endDate, "2026-12-10");
   assert.equal(arabic.dateLabel, "25 نوفمبر – 10 ديسمبر 2026");
   assert.equal(english.dateLabel, "25 November – 10 December 2026");
-  assert.match(arabic.paragraphs.join(" "), /الحالة بتاريخ 25 نوفمبر 2026: جارية، بدأت اليوم/);
-  assert.match(english.body.join(" "), /Status as of 25 November 2026: ongoing; it began today/);
+  assert.match(arabic.paragraphs.join(" "), /الحالة بتاريخ 15 ديسمبر 2026: منتهية؛ انتهت الحملة في 10 ديسمبر/);
+  assert.match(english.body.join(" "), /Status as of 15 December 2026: concluded on 10 December/);
   assert.doesNotMatch(arabic.paragraphs.join(" "), /الحالة بتاريخ 24 نوفمبر 2026: قادمة/);
   assert.doesNotMatch(english.body.join(" "), /Status as of 24 November 2026: upcoming/);
   assert.deepEqual(sourceUrls(arabic), sourceUrls(english));
