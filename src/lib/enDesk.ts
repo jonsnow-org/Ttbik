@@ -16,6 +16,37 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "south-korea-ai-for-all-agents-launch-2026-12-15",
+  "title": "South Korea launches three AI assistants under its “AI for All” initiative",
+  "date": "15 December 2026",
+  "dateLabel": "15 December 2026",
+  "contextDateLabel": "Launch date: 15 December 2026 in South Korea. Yonhap publication: 15 December 2026 at 10:00 Korea Standard Time (01:00 UTC; 04:00 Istanbul). The Financial Times report is dated 15 December 2026 and displays no publication time. Performance figures are based on internal evaluations by participating companies, not an independent benchmark.",
+  "dek": "South Korea has launched three AI assistants developed by SK Telecom, KT and Kakao under a government initiative for public-facing services built on domestic models. The programme aims to provide free general-purpose AI, but some specialised services may be paid, and the reported performance comparison comes from the companies themselves.",
+  "category": "Technology & Public Services",
+  "body": [
+    "South Korea officially launched three artificial intelligence assistants on 15 December 2026 under the government-led “AI for All” initiative, overseen by the Ministry of Science and ICT. The services were developed by consortia led by SK Telecom, KT and Kakao, using domestic AI models.",
+    "The three services are A.ll from SK Telecom, eeumcube from KT and Dr.TalkTalk from Kakao. Yonhap reported that A.ll and eeumcube can be accessed by text message and telephone, while Dr.TalkTalk operates through the KakaoTalk messenger app.",
+    "The initiative is intended to go beyond chat: the assistants are designed to carry out tasks related to public services, including booking train tickets and finding government benefits. The launch follows an earlier selection process in which the ministry chose the three consortia to develop services based on domestic models.",
+    "The participating companies said their internal evaluations put the services at around 90 percent of the performance level of global free AI services. This is a company-reported estimate, not a published independent comparison, and should not be treated as a neutral ranking or a guarantee of quality across tasks.",
+    "Yonhap reported that the government plans to allocate 250 billion won next year to support unlimited access to general-purpose assistants and services connected to government systems until at least 2030. Some specialised services, including health counselling and education assistants, may be monetised, according to the ministry. Calling the initiative free therefore does not mean every add-on service will necessarily be free.",
+    "The launch concerns services developed for the South Korean market and links to its public systems; the available reports do not establish that the assistants are accessible outside South Korea. Nor does the launch announcement alone establish their accuracy, privacy protections or reliability. Yonhap reported that the prime minister asked agencies to examine answer accuracy, access stability and the protection of personal information."
+  ],
+  "sources": [
+    {
+      "href": "https://en.yna.co.kr/view/AEN20261215001300320",
+      "label": "Yonhap — official launch of the three assistants, 15 December 2026, 10:00 KST"
+    },
+    {
+      "href": "https://www.ft.com/content/afccdd30-4dc7-4f22-91e4-2749d60fc13e",
+      "label": "Financial Times — independent report on the launch of Modu AI, 15 December 2026"
+    },
+    {
+      "href": "https://www.msit.go.kr/eng/bbs/view.do?bbsSeqNo=42&mId=4&mPid=2&nttSeqNo=1285&sCode=eng",
+      "label": "South Korea Ministry of Science and ICT — selection of the three consortia and project framework"
+    }
+  ]
+},
+{
   "slug": "post-quantum-cryptography-ai-discoveries-2026-12-03",
   "title": "Tech firms and US agencies urge faster migration to post-quantum cryptography",
   "date": "3 December 2026",
@@ -1835,38 +1866,7 @@ export const EN_EVENTS: DeskItem[] = [
       "The observance highlights hunger, food waste and agriculture. It is not a price bulletin and not a product advertisement.",
     ],
     tool: "/en/events",
-  },,
-{
-  "slug": "south-korea-ai-for-all-agents-launch-2026-12-15",
-  "title": "South Korea launches three AI assistants under its “AI for All” initiative",
-  "date": "15 December 2026",
-  "dateLabel": "15 December 2026",
-  "contextDateLabel": "Launch date: 15 December 2026 in South Korea. Yonhap publication: 15 December 2026 at 10:00 Korea Standard Time (01:00 UTC; 04:00 Istanbul). The Financial Times report is dated 15 December 2026 and displays no publication time. Performance figures are based on internal evaluations by participating companies, not an independent benchmark.",
-  "dek": "South Korea has launched three AI assistants developed by SK Telecom, KT and Kakao under a government initiative for public-facing services built on domestic models. The programme aims to provide free general-purpose AI, but some specialised services may be paid, and the reported performance comparison comes from the companies themselves.",
-  "category": "Technology & Public Services",
-  "body": [
-    "South Korea officially launched three artificial intelligence assistants on 15 December 2026 under the government-led “AI for All” initiative, overseen by the Ministry of Science and ICT. The services were developed by consortia led by SK Telecom, KT and Kakao, using domestic AI models.",
-    "The three services are A.ll from SK Telecom, eeumcube from KT and Dr.TalkTalk from Kakao. Yonhap reported that A.ll and eeumcube can be accessed by text message and telephone, while Dr.TalkTalk operates through the KakaoTalk messenger app.",
-    "The initiative is intended to go beyond chat: the assistants are designed to carry out tasks related to public services, including booking train tickets and finding government benefits. The launch follows an earlier selection process in which the ministry chose the three consortia to develop services based on domestic models.",
-    "The participating companies said their internal evaluations put the services at around 90 percent of the performance level of global free AI services. This is a company-reported estimate, not a published independent comparison, and should not be treated as a neutral ranking or a guarantee of quality across tasks.",
-    "Yonhap reported that the government plans to allocate 250 billion won next year to support unlimited access to general-purpose assistants and services connected to government systems until at least 2030. Some specialised services, including health counselling and education assistants, may be monetised, according to the ministry. Calling the initiative free therefore does not mean every add-on service will necessarily be free.",
-    "The launch concerns services developed for the South Korean market and links to its public systems; the available reports do not establish that the assistants are accessible outside South Korea. Nor does the launch announcement alone establish their accuracy, privacy protections or reliability. Yonhap reported that the prime minister asked agencies to examine answer accuracy, access stability and the protection of personal information."
-  ],
-  "sources": [
-    {
-      "href": "https://en.yna.co.kr/view/AEN20261215001300320",
-      "label": "Yonhap — official launch of the three assistants, 15 December 2026, 10:00 KST"
-    },
-    {
-      "href": "https://www.ft.com/content/afccdd30-4dc7-4f22-91e4-2749d60fc13e",
-      "label": "Financial Times — independent report on the launch of Modu AI, 15 December 2026"
-    },
-    {
-      "href": "https://english.msit.go.kr/eng/bbs/view.do;jsessionid=kA4byazwawnVYrF4RmAcxNGh865mUXM4PPpN0sO4.AP_msit_1?bbsSeqNo=42&mId=4&mPid=2&nttSeqNo=1300&sCode=eng",
-      "label": "South Korea Ministry of Science and ICT — selection of the three consortia and project framework"
-    }
-  ]
-}
+  },
 ];
 
 export const EN_ARTICLES: DeskItem[] = [
