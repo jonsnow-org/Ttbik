@@ -181,7 +181,9 @@ async function proxy(request, env, ctx) {
   const safe = request.method === "GET" || request.method === "HEAD";
   // Scheduled jobs (GitHub site-crons -> /api/cron/*, /api/media-cleanup) do real work (on-chain sweeps, Telegram posts) and may run longer than a page: they get Oracle's full
   // 120 s, and they are NEVER replayed on the standby (a timeout here would otherwise run the job a second time on Vercel: duplicate posts / payouts). 2026-12-12.
-  const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname);
+  // Exception (owner 2026-12-15, Oracle gone): /api/cron/auto-money is idempotent by design (USDT matches, prize retries, ad review: each step claims its row first, see its header),
+  // so while Oracle is down it may run on the standby; otherwise every payment sweep would stop with Oracle.
+  const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname) && gate.pathname !== "/api/cron/auto-money";
   const chain = chainOf(env), downs = new Set(chain.filter((n) => isDown(n, now)));
   const standbyOff = String(env.STANDBY || "").toLowerCase() === "off";
   // a job goes to ONE of our own servers (the first one not marked down; a pinned one when pinned), never to the standby, never replayed

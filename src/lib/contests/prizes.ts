@@ -186,8 +186,11 @@ export async function retryPendingPrizes(): Promise<number> {
     FROM contest_prizes p JOIN khatma_sponsors s ON s.code = p.sponsor_code WHERE p.status = 'FAILED_FUNDS' AND p.created_at > now() - make_interval(days => ${CLAIM_DAYS}::int) ORDER BY p.id LIMIT 20`;
   let n = 0;
   for (const p of rows) {
+    // claim the row first: two sweeps running at once (Oracle's and the standby's, 2026-12-15) must never send the same prize twice
+    const claimed = await prisma.$queryRaw<{ id: bigint }[]>`UPDATE contest_prizes SET status = 'SENDING' WHERE id = ${p.id} AND status = 'FAILED_FUNDS' RETURNING id`;
+    if (!claimed.length) continue;
     const st = await deliver(bot.token, p, p).catch(() => "FAILED_FUNDS");
-    if (st !== p.status) await setStatus(p.id, st);
+    await setStatus(p.id, st);
     if (st === "SENT") n++;
   }
   return n;

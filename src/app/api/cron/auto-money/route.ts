@@ -3,6 +3,7 @@ import { sweepSponsorUsdt } from "@/lib/khatma/khatma";
 import { retryPendingPrizes, settleDueSponsors } from "@/lib/contests/prizes";
 import { remitSweep } from "@/lib/remit/listings";
 import { sweepSiteAdUsdt } from "@/lib/siteAds";
+import { sweepAdReviews } from "@/lib/adAutoReview";
 import { deliverBotCode } from "@/lib/botSalesChat";
 import { codeMessage, sweepBotOrdersUsdt } from "@/lib/botSales";
 import { gateUrl } from "@/lib/hostingOps";
@@ -18,11 +19,12 @@ export async function GET(req: NextRequest) {
   const step = async <T,>(f: () => Promise<T>) => f().catch((e) => ({ error: String(e?.message || e).slice(0, 120) }));
   const sponsorsPaid = await step(sweepSponsorUsdt);
   const siteAdsPaid = await step(sweepSiteAdUsdt);
+  const adReviews = await step(sweepAdReviews);
   const botCodes = await step(async () => {
     return sweepBotOrdersUsdt((buyerId, code) => deliverBotCode(buyerId, codeMessage(code, buyerId, gateUrl(), false)));
   });
   const contests = await step(settleDueSponsors);
   const prizeRetries = await step(retryPendingPrizes);
   const remit = await step(remitSweep);
-  return NextResponse.json({ ok: true, sponsorsPaid, siteAdsPaid, botCodes, contests, prizeRetries, remit });
+  return NextResponse.json({ ok: true, sponsorsPaid, siteAdsPaid, adReviews, botCodes, contests, prizeRetries, remit });
 }
