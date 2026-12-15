@@ -23,10 +23,12 @@ export ATHAR_ADMIN_PATH="$(cat "$STATE/athar_admin_path" 2>/dev/null)" ATHAR_TUR
 export ATHAR_META_BASE="$(tr -d ' \r\n' < "$OR/agent/ATHAR_META_BASE" 2>/dev/null)" ATHAR_ADMIN="$(tr -d ' \r\n' < "$OR/agent/ATHAR_ADMIN" 2>/dev/null)"
 case "$SVC" in *athar-web*) [ -n "$ATHAR_META_BASE" ] || { echo "$(now) ATHAR_META_BASE missing: Athar not rebuilt" >> "$LOG"; SVC=${SVC/athar-web/}; };; esac
 cd "$OR"
+# Docker keeps images and the build cache on the 16 GB system disk (containerd); a Next.js build needs several GB, so make room first.
+[ "$(df --output=avail -k / | tail -1)" -lt 6000000 ] && docker builder prune -af >/dev/null 2>&1
 DC="docker compose -f docker-compose.yml -f ../instabox/docker-compose.instabox.yml --profile site --profile athar"
 for s in $SVC; do   # one at a time: the machine has 8 GB
   if $DC build "$s" >> "$LOG" 2>&1 && $DC up -d --no-deps "$s" >> "$LOG" 2>&1; then echo "$(now) $(git -C "$R" rev-parse --short HEAD) $s OK" >> "$LOG"
   else echo "$(now) $(git -C "$R" rev-parse --short HEAD) $s FAILED (old container kept)" >> "$LOG"; fi
 done
-docker image prune -f >/dev/null 2>&1; docker builder prune -f --keep-storage 6GB >/dev/null 2>&1 || true
+docker image prune -f >/dev/null 2>&1; docker builder prune -f --keep-storage 2GB >/dev/null 2>&1 || true
 tail -n 400 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
