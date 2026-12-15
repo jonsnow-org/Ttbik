@@ -805,3 +805,47 @@ test("1 December Estonia border closure is bilingual and distinguishes road traf
   assert.match(arabic.paragraphs.join(" "), /تنفي روسيا/);
   assert.match(english.body.join(" "), /Russia denies involvement/);
 });
+
+test("18 December observances are upcoming and expired campaigns are classified as past", () => {
+  const arabicDay = EVENT_EXTRAS.find((event) => event.slug === "world-arabic-language-day-2026");
+  const migrantsDay = EVENT_EXTRAS.find((event) => event.slug === "international-migrants-day-2026");
+  const oldCampaign = EVENT_EXTRAS.find((event) => event.slug === "sixteen-days-activism-gender-based-violence-2026");
+  const englishDay = EN_EVENTS.find((event) => event.slug === "world-arabic-language-day-2026");
+  const englishMigrants = EN_EVENTS.find((event) => event.slug === "international-migrants-day-2026");
+  const englishOld = EN_EVENTS.find((event) => event.slug === "sixteen-days-activism-gender-based-violence-2026");
+
+  assert.ok(arabicDay && migrantsDay && oldCampaign);
+  assert.ok(englishDay && englishMigrants && englishOld);
+  for (const [ar, en] of [[arabicDay, englishDay], [migrantsDay, englishMigrants]]) {
+    assert.equal(ar.dateIso, "2026-12-18");
+    assert.equal(en.date, "2026-12-18");
+    assert.deepEqual(sourceUrls(ar), sourceUrls(en));
+    assert.equal(isEventUpcomingOrCurrent(ar, "2026-12-15"), true);
+    assert.equal(isEventCurrent(ar, "2026-12-15"), false);
+    assert.equal(isUpcomingDate(en, "2026-12-15"), true);
+    assert.equal(isUpcomingDate(en, "2026-12-19"), false);
+  }
+  assert.match(arabicDay.paragraphs.join(" "), /13:00–19:00 بتوقيت إسطنبول/);
+  assert.match(englishDay.body.join(" "), /13:00–19:00 in Istanbul/);
+  assert.match(arabicDay.paragraphs.join(" "), /11:00.*17:00.*CET/);
+  assert.match(englishDay.body.join(" "), /11:00.*17:00.*CET/);
+  assert.match(migrantsDay.paragraphs.join(" "), /ما وراء الرحلة/);
+  assert.match(englishMigrants.body.join(" "), /Beyond the Journey/);
+
+  assert.equal(oldCampaign.endDateIso, "2026-12-10");
+  assert.equal(isEventCurrent(oldCampaign, "2026-12-15"), false);
+  assert.equal(isEventUpcomingOrCurrent(oldCampaign, "2026-12-15"), false);
+  assert.match(oldCampaign.paragraphs.join(" "), /منتهية/);
+  assert.match(englishOld.body.join(" "), /concluded/i);
+
+  const arList = readFileSync(new URL("../../src/app/events/(index)/page.tsx", import.meta.url), "utf8");
+  const enList = readFileSync(new URL("../../src/app/en/events/page.tsx", import.meta.url), "utf8");
+  const arDetail = readFileSync(new URL("../../src/app/events/[slug]/page.tsx", import.meta.url), "utf8");
+  const enDetail = readFileSync(new URL("../../src/app/en/events/[slug]/page.tsx", import.meta.url), "utf8");
+  assert.match(arList, /"منتهٍ"/);
+  assert.match(enList, /"Past"/);
+  assert.match(arDetail, /"منتهٍ"/);
+  assert.match(enDetail, /"Past"/);
+  assert.match(enList, /revalidate = 300/);
+  assert.match(enDetail, /revalidate = 300/);
+});
