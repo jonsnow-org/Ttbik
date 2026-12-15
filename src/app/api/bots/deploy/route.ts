@@ -1,4 +1,5 @@
 import { publicSiteUrl } from "@/lib/siteUrl";
+import { checkCode as checkTemplateCode, grantLicense, isSellable } from "@/lib/templateSales";
 import { NextRequest, NextResponse } from "next/server";
 import { Bot } from "grammy";
 import crypto from "crypto";
@@ -131,7 +132,17 @@ export async function POST(req: NextRequest) {
     }
 
     let purchase: { id: string; amount: number } | null = null;
-    if (tpl === "CHANNEL_PUBLISH_BOT") {
+    // 🧩 a paid template code (src/lib/templateSales.ts): the whole gate for a sellable template, valid for its buyer only, once
+    let tplOrder: Awaited<ReturnType<typeof checkTemplateCode>> extends infer R ? (R extends { ok: true; order: infer O } ? O : never) | null : never = null;
+    const tplCode = String(activationCode || "").trim().toUpperCase();
+    if (isSellable(tpl) && tplCode && !creatorPasswordOk(tpl, password)) {
+      const c = await checkTemplateCode(tplCode, ownerId, tpl);
+      if (!c.ok) return NextResponse.json({ success: false, error: c.error }, { status: 400 });
+      tplOrder = c.order;
+    }
+    if (tplOrder) {
+      /* paid license: no other gate */
+    } else if (tpl === "CHANNEL_PUBLISH_BOT") {
       if (ownerId !== "420066855" && ownerId !== process.env.SUPER_ADMIN_TELEGRAM_ID) {
         return NextResponse.json({ success: false, error: "هذا القالب للمالك فقط." }, { status: 403 });
       }
@@ -255,6 +266,15 @@ export async function POST(req: NextRequest) {
       throw createErr;
     }
 
+    if (tplOrder) {
+      const g = await grantLicense(tplOrder, newBot.id);
+      if (!g.ok) {
+        // the same code was redeemed at the same moment by another request: undo this bot
+        await prisma.bot.delete({ where: { id: newBot.id } }).catch(() => null);
+        await tempBot.api.deleteWebhook().catch(() => null);
+        return NextResponse.json({ success: false, error: "كود التفعيل استُعمل للتو." }, { status: 400 });
+      }
+    }
     if (purchase) {
       await prisma.botPurchase.update({ where: { id: purchase.id }, data: { status: "REDEEMED" } });
       // free code → the supervisor's 10% share; paid → the normal 20% (src/lib/botSales.ts)

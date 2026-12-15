@@ -22,15 +22,19 @@ export function isGetbotRequest(text: string, button: string): boolean {
 }
 
 export async function sendPlans(tg: Tg, chatId: string | number): Promise<void> {
-  await tg("sendMessage", { chat_id: chatId, text: PLANS_TEXT, reply_markup: { inline_keyboard: [[{ text: "🆓 مجاني", callback_data: "bs:free" }, { text: `💎 مدفوع ${BOT_PAID_USD}$`, callback_data: "bs:paid" }]] } }).catch(() => null);
+  await tg("sendMessage", { chat_id: chatId, text: PLANS_TEXT, reply_markup: { inline_keyboard: [[{ text: "🆓 مجاني", callback_data: "bs:free" }, { text: `💎 مدفوع ${BOT_PAID_USD}$`, callback_data: "bs:paid" }], [{ text: "🧩 قوالب بوتات أخرى", callback_data: "ts:l" }]] } }).catch(() => null);
 }
 
-export const BOT_SALE_CALLBACK = /^bs:(free|paid|usdt|np|st|chk)(?::([0-9a-f-]{36}))?$/;
+export const BOT_SALE_CALLBACK = /^(?:bs:(free|paid|usdt|np|st|chk)(?::([0-9a-f-]{36}))?|ts:[A-Za-z0-9_:.-]{1,60})$/;
 
 /** Handles a `bs:*` button. Returns false when `data` is not one. Each order belongs to the user who taps. */
 export async function handleBotSaleCallback(tg: Tg, chat: string | number, who: string, data: string, o: SalesOpts): Promise<boolean> {
   const bs = BOT_SALE_CALLBACK.exec(String(data || ""));
   if (!bs) return false;
+  if (String(data).startsWith("ts:")) { // the template store (src/lib/templateSalesChat.ts)
+    const { handleTemplateSaleCallback } = await import("@/lib/templateSalesChat");
+    return handleTemplateSaleCallback(tg, chat, who, String(data), o);
+  }
   if (!chat || !who) return true;
   const send = (text: string) => tg("sendMessage", { chat_id: chat, text, ...(o.replyMarkup ? { reply_markup: o.replyMarkup } : {}) }).catch(() => null);
   const raw = (body: Record<string, unknown>, method = "sendMessage") => tg(method, { chat_id: chat, ...body }).catch(() => null);

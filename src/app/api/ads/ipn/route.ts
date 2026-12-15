@@ -54,6 +54,19 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ ok: true, duplicate: !r.first });
   }
+  // 🧩 bot template orders (TPL-<order id>): a new bot gets its activation code, a renewal extends the license
+  if (code.startsWith("TPL-")) {
+    if (status !== "finished" && status !== "confirmed") return NextResponse.json({ ok: true, ignored: status });
+    const { markOrderPaid, orderById, tplCodeMessage, renewedMessage } = await import("@/lib/templateSales");
+    const orderId = String(body.order_id).slice(4).toLowerCase();
+    const o = await orderById(orderId).catch(() => null);
+    const paid = Number(body.price_amount);
+    if (!o) return NextResponse.json({ ok: true, ignored: "unknown order" });
+    if (Number.isFinite(paid) && paid + 0.01 < o.usd) return NextResponse.json({ ok: true, ignored: "underpaid" });
+    const r = await markOrderPaid(orderId, "NOWPayments").catch(() => ({ first: false, order: null, code: null, expiresAt: null }));
+    if (r.first && r.order) await deliverBotCode(r.order.buyer_id, r.code ? tplCodeMessage(r.code, r.order.buyer_id, gateUrl(), r.order) : renewedMessage(r.order, r.expiresAt)).catch(() => null);
+    return NextResponse.json({ ok: true, duplicate: !r.first });
+  }
   if (!code.startsWith("ADV-")) return NextResponse.json({ ok: true });
   if (status !== "finished" && status !== "confirmed") return NextResponse.json({ ok: true, ignored: status });
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
