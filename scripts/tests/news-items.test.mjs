@@ -346,13 +346,21 @@ test("15 December South Korea AI for All launch is bilingual, source-aligned and
     (en.sources || []).map((source) => source.href).sort()
   );
   assert.ok(ar.sources.some((source) => source.href.includes("en.yna.co.kr/view/AEN20261215001300320")));
-  assert.ok(ar.sources.some((source) => source.href.includes("ft.com/content/afccdd30-4dc7-4f22-91e4-2749d60fc13e")));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/business/media-telecom/south-korea-launch-free-homegrown-ai-service")));
+  assert.ok(ar.sources.some((source) => source.href.includes("youtube.com/watch?v=4x0XYXGqAAU")));
+  assert.ok(ar.sources.some((source) => source.href.includes("msit.go.kr/eng/bbs/view.do")));
   assert.match(ar.contextDateLabel, /01:00 UTC.*04:00/);
   assert.match(en.contextDateLabel, /01:00 UTC.*04:00/);
   assert.match(ar.paragraphs.join(" "), /تقييماتها الداخلية/);
   assert.match(en.body.join(" "), /internal evaluations/);
   assert.match(ar.paragraphs.join(" "), /بعض الخدمات المتخصصة.*مدفوعة/);
   assert.match(en.body.join(" "), /specialised services.*may be monetised/i);
+  assert.match(ar.paragraphs.join(" "), /اضطرابات مؤقتة/);
+  assert.match(en.body.join(" "), /temporary disruptions/i);
+  assert.match(ar.paragraphs.join(" "), /مقياسان مختلفان/);
+  assert.match(en.body.join(" "), /different measures/i);
+  assert.match(ar.paragraphs.join(" "), /170 ملياراً للبنية التحتية/);
+  assert.match(en.body.join(" "), /170 billion won for infrastructure/i);
   assert.match(ar.paragraphs.join(" "), /خارج كوريا/);
   assert.match(en.body.join(" "), /outside South Korea/);
   assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
