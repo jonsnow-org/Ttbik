@@ -17,7 +17,7 @@ export default function ChannelAuditHome() {
       <ul className="mt-6 list-disc space-y-1 pr-5 text-sm text-slate-600">
         <li>يعمل على القنوات العامة فقط، ويقرأ آخر المنشورات من معاينة تيليجرام العامة.</li>
         <li>نسبة مشاهدة أقل من 3% في قناة كبيرة علامة على مشتركين غير نشطين أو مشترَين.</li>
-        <li>صاحب قناة؟ <a className="font-bold text-amber-700 underline" href="/channels#join">اعرض قناتك في بورصة القنوات</a> واستلم إعلانات مدفوعة مضمونة.</li>
+        <li>صاحب قناة؟ <a className="font-bold text-amber-700 underline" href="/channels#join">اعرض قناتك في بورصة القنوات</a> وقد تصلك طلبات إعلانية مدفوعة بحسب الطلب المتاح؛ لا يوجد ضمان لعدد الطلبات أو الدخل.</li>
       </ul>
     </main>
   );
