@@ -189,7 +189,7 @@ assert.equal(await r.text(), "oracle ok", "a pinned vercel mode is ignored when 
 reset();
 script.oracle = () => new Response("down", { status: 502 });
 script.vercel = () => new Response("vercel ran the job", { status: 200 });
-r = await get("/api/cron/auto-money");
+r = await get("/api/cron/telegram-post");
 assert.ok(calls.every((c) => c.url.startsWith(P)), "a cron job is only ever sent to Oracle");
 assert.notEqual(await r.text(), "vercel ran the job");
 reset();
@@ -243,4 +243,10 @@ r = await get("/__gate/apply", { method: "POST", body: JSON.stringify({ nonce: N
 reset(); j = await (await get("/__gate/state", undefined, xEnv)).json(); assert.deepEqual(j.servers, ["instabox", "modal", "oracle"]); assert.deepEqual(j.effective, ["instabox", "modal", "oracle", "vercel"]);
 // without EXTRA_ORIGINS nothing changed: Oracle first
 reset(); r = await get("/p6"); assert.equal(await r.text(), "oracle ok");
+// 2026-12-15: the idempotent payment sweep may fail over; every other job still may not
+reset();
+script.oracle = () => new Response("down", { status: 502 });
+script.vercel = () => new Response("vercel swept", { status: 200 });
+r = await get("/api/cron/auto-money");
+assert.equal(await r.text(), "vercel swept", "auto-money runs on the standby when Oracle is down");
 console.log("site-gate selftest: all checks passed");

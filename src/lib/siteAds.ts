@@ -126,6 +126,19 @@ export async function notifyAdmin(text: string, code: string) {
   return { ok: res.ok };
 }
 
+/** Plain admin message; `buttons`: "stop" = a single «إيقاف» button (reject after the fact), "none" = no buttons. */
+export async function notifyAdminText(text: string, code: string, buttons: "stop" | "none" = "none") {
+  const token = await siteBotToken();
+  const chat = process.env.TELEGRAM_ADMIN_CHAT_ID || process.env.SUPER_ADMIN_TELEGRAM_ID;
+  if (!token || !chat) return { ok: false, error: "telegram-not-configured" };
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: chat, text, ...(buttons === "stop" ? { reply_markup: { inline_keyboard: [[{ text: "⛔ إيقاف الإعلان", callback_data: `reject:${code}` }]] } } : {}) }),
+  });
+  return { ok: res.ok };
+}
+
 export async function activateAd(code: string) {
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
   if (!ad) return null;
@@ -200,7 +213,11 @@ export async function markSiteAdPaid(code: string, via: string): Promise<{ ok: b
   });
   await creditBanner(code).catch(() => null);
   if (moved.count === 1) {
-    await notifyAdmin(`دُفع إعلان ${code} (${via})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);
+    // the owner's order 2026-12-15: nothing waits for a person. Review by rules first; only when automation is switched off (or the review could not run) does the old approve/reject message go out.
+    const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
+    const r = await autoReviewSiteAd(code).catch(() => "manual" as const);
+    if (r === "manual" || r === "skipped") await notifyAdmin(`دُفع إعلان ${code} (${via})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);
+    else if (r === "held") await notifyAdminText(`⏳ دُفع إعلان ${code} (${via}) وهو قيد إعادة الفحص الآلي (موقع الوجهة أو ملف البانر لم يستجب). يُقرَّر وحده خلال 24 ساعة.`, code, "none").catch(() => null);
   }
   return { ok: true, first: moved.count === 1, ad };
 }
@@ -228,7 +245,9 @@ export async function checkSiteAdUsdt(code: string): Promise<{ paid: boolean }> 
     // already PAID in the claim transaction; this records revenue, moves it to review and tells the owner (once)
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { adStatus: "PENDING_APPROVAL" } }).catch(() => null);
     await creditBanner(code).catch(() => null);
-    await notifyAdmin(`💵 دُفع إعلان ${code} تلقائياً بـ USDT TRC20 (${hash.slice(0, 16)})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);
+    const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
+    const auto = await autoReviewSiteAd(code).catch(() => "manual" as const);
+    if (auto === "manual" || auto === "skipped") await notifyAdmin(`💵 دُفع إعلان ${code} تلقائياً بـ USDT TRC20 (${hash.slice(0, 16)})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);
   }
   return { paid: r.paid };
 }
