@@ -17,6 +17,10 @@ const MODES = ["auto", "oracle", "vercel"];
 // EXTRA_ORIGINS = "instabox=https://3000-xxxx.instabox.tech,modal=https://..." (in priority order). Unset = the old behaviour exactly.
 // A machine that sleeps when idle (InstaBox free plan) wakes on the first request, so it gets WAKE_MS before the next server is asked.
 const WAKE_MS = 12_000;
+// 2026-12-15 (owner): "Vercel is the primary; when it falls, the backups take over, each one passing to the next". VERCEL_FIRST="on" puts Vercel
+// in front of our own servers (then EXTRA_ORIGINS in order, then Oracle). Scheduled jobs and video/audio streams still go to our own servers.
+// A Vercel that answers 402 (account paused), 5xx or nothing is skipped for a while and the next server serves.
+const VERCEL_FAST_MS = 10_000;          // a page with a backup behind it gives Vercel 10 s (cold start), then the next server
 const NAME_RE = /^[a-z][a-z0-9]{1,15}$/;
 const BLIP_PAUSE_MS = 400;            // one quick second try on Oracle before failing over (see proxy)
 const isBlip = (st) => [502, 503, 504].includes(st) || (st >= 520 && st <= 530);
@@ -61,6 +65,7 @@ const origins = (env) => ({
 const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), "oracle"];
 const modesOf = (env) => [...MODES, ...extraOrigins(env).map(([n]) => n)];
 const isDown = (name, now = Date.now()) => (name === "oracle" ? state.downUntil : state.down[name] || 0) > now;
+const vercelFirstOf = (env) => ["on", "1", "true", "yes"].includes(String((env && env.VERCEL_FIRST) || "").toLowerCase());
 
 export async function getMode(env, now = Date.now()) {
   if (now - state.modeAt >= MODE_TTL_MS) {
@@ -69,7 +74,7 @@ export async function getMode(env, now = Date.now()) {
       if (env.GATE) {
         const v = await env.GATE.get("mode"); if (modesOf(env).includes(v)) m = v; until = Number(await env.GATE.get("until")) || 0;
         const d = Number(await env.GATE.get("down_until")) || 0; if (d > state.downUntil) state.downUntil = d;
-        for (const [n] of extraOrigins(env)) { const x = Number(await env.GATE.get("down_until_" + n)) || 0; if (x > (state.down[n] || 0)) state.down[n] = x; }
+        for (const n of [...extraOrigins(env).map(([e]) => e), "vercel"]) { const x = Number(await env.GATE.get("down_until_" + n)) || 0; if (x > (state.down[n] || 0)) state.down[n] = x; }
       }
     } catch { m = state.mode; until = state.until; }
     state.mode = m; state.until = until; state.modeAt = now;
@@ -79,11 +84,13 @@ export async function getMode(env, now = Date.now()) {
 
 /** Which servers to try, in order, with any number of our own servers (`chain`, in priority order) in front of the standby.
  *  Servers marked down go after the standby (they are still tried last). With chain = ["oracle"] this is exactly plan() below. */
-export function planChain(mode, chain, downs, standbyPaused = false, standbyOff = false) {
+export function planChain(mode, chain, downs, standbyPaused = false, standbyOff = false, vercelFirst = false) {
   if (mode !== "auto" && mode !== "vercel" && chain.includes(mode)) return [mode];
   const up = chain.filter((n) => !downs.has(n)), down = chain.filter((n) => downs.has(n));
   if (standbyOff || standbyPaused) return [...up, ...down];
   if (mode === "vercel") return ["vercel"];
+  // Vercel first; when it was down a moment ago our servers go first and Vercel is asked again after them
+  if (vercelFirst) return downs.has("vercel") ? [...up, "vercel", ...down] : ["vercel", ...up, ...down];
   return up.length ? [...up, "vercel", ...down] : ["vercel", ...down];
 }
 
@@ -184,14 +191,15 @@ async function proxy(request, env, ctx) {
   // Exception (owner 2026-12-15, Oracle gone): /api/cron/auto-money is idempotent by design (USDT matches, prize retries, ad review: each step claims its row first, see its header),
   // so while Oracle is down it may run on the standby; otherwise every payment sweep would stop with Oracle.
   const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname) && gate.pathname !== "/api/cron/auto-money";
-  const chain = chainOf(env), downs = new Set(chain.filter((n) => isDown(n, now)));
+  const chain = chainOf(env), vercelFirst = vercelFirstOf(env), downs = new Set([...chain, ...(vercelFirst ? ["vercel"] : [])].filter((n) => isDown(n, now)));
   const standbyOff = String(env.STANDBY || "").toLowerCase() === "off";
   // a job goes to ONE of our own servers (the first one not marked down; a pinned one when pinned), never to the standby, never replayed
   const jobTo = chain.includes(mode) ? mode : chain.find((n) => !downs.has(n)) || chain[0];
-  const order = isJob && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff);
+  const order = isJob && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff, vercelFirst);
   const owned = (n) => n !== "vercel";
+  const first = vercelFirst && !standbyOff && !standbyPaused ? "vercel" : chain[0];   // the server that should answer when all is well
   // video and audio are never carried through the gate (bandwidth, Range requests, Cloudflare's rules on streaming): the browser is sent straight to the active server
-  if (safe && STREAM_PATHS.some((p) => gate.pathname.startsWith(p))) return Response.redirect(bases[order[0]] + gate.pathname + gate.search, 307);
+  if (safe && STREAM_PATHS.some((p) => gate.pathname.startsWith(p))) return Response.redirect(bases[order.find(owned) || order[0]] + gate.pathname + gate.search, 307);
   const isAsset = safe && gate.pathname.startsWith("/_next/static/");
   const len = Number(request.headers.get("content-length") || 0);
   let body;
@@ -200,10 +208,11 @@ async function proxy(request, env, ctx) {
   let last = null;
   for (let i = 0; i < order.length; i++) {
     const name = order[i], more = i < order.length - 1 && replayable;
-    const timeout = isJob ? 115_000 : safe ? (owned(name) && more ? (name === "oracle" ? ORACLE_FAST_MS : WAKE_MS) : 20_000) : 50_000;
+    const timeout = isJob ? 115_000 : safe ? (more ? (name === "vercel" ? VERCEL_FAST_MS : name === "oracle" ? ORACLE_FAST_MS : WAKE_MS) : 20_000) : 50_000;
+    const tracked = (n) => owned(n) || (vercelFirst && n === "vercel");   // servers whose outage is remembered
     try {
       const extra = isAsset ? { cf: { cacheEverything: true, cacheTtl: 31536000 } } : undefined;
-      const fo = mode === "auto" && name !== chain[0] && isDown(chain[0]);   // the first-choice server is down: the one answering tells the owner
+      const fo = mode === "auto" && name !== first && isDown(first);   // the first-choice server is down: the one answering tells the owner
       let r;
       // A one-second blip (sslip.io's DNS answering late = Cloudflare 1016/530, a refused connection while Caddy reloads) must not flip the whole site to the standby and message the owner:
       // for a read-only request ask Oracle once more after a short pause before giving up on it. Writes are never replayed.
@@ -219,6 +228,7 @@ async function proxy(request, env, ctx) {
       // the standby's account is paused (HTTP 402): it can never serve this, remember that and go back to Oracle / show the update page
       if (name === "vercel" && mode === "auto" && r.status === 402) {
         state.standbyPausedUntil = Date.now() + PAUSE_MS;
+        if (vercelFirst) markDown("vercel", env, ctx, DOWN_LONG_MS);
         if (more) { last = null; continue; }
         return updatingPage();
       }
@@ -237,7 +247,7 @@ async function proxy(request, env, ctx) {
       // an extra server's own platform says it is asleep and cannot wake yet (InstaBox: 409 machine cooldown) or is gone (410): next server
       if (owned(name) && name !== "oracle" && [409, 410].includes(r.status) && more) { if (mode === "auto") markDown(name, env, ctx, DOWN_LONG_MS); last = r; continue; }
       if (([502, 503, 504].includes(r.status) || (r.status >= 520 && r.status <= 530)) && more) {
-        if (owned(name) && mode === "auto") markDown(name, env, ctx, r.status >= 520 && r.status <= 530 ? DOWN_LONG_MS : DOWN_MS);
+        if (tracked(name) && mode === "auto") markDown(name, env, ctx, r.status >= 520 && r.status <= 530 ? DOWN_LONG_MS : DOWN_MS);
         last = r; continue;
       }
       return finish(r, name, bases, gate.origin);
@@ -245,7 +255,7 @@ async function proxy(request, env, ctx) {
       const timedOut = e && e.name === "AbortError";
       // never replay a request that may already be running (a timeout on a write); a refused connection never reached the server
       if (more && (!timedOut || safe)) {
-        if (owned(name) && mode === "auto") markDown(name, env, ctx, timedOut ? DOWN_LONG_MS : DOWN_MS);
+        if (tracked(name) && mode === "auto") markDown(name, env, ctx, timedOut ? DOWN_LONG_MS : DOWN_MS);
         continue;
       }
       if (safe && owned(name) && mode === "auto" && standbyPaused) {
@@ -312,7 +322,7 @@ async function admin(request, env) {
     state.modeAt = 0;
     const mode = await getMode(env);
     const chain = chainOf(env);
-    return json({ mode, until: state.until || 0, effective: planChain(mode, chain, new Set(chain.filter((n) => isDown(n)))), downUntil: state.downUntil || 0, down: state.down, servers: chain, kv: !!env.GATE });
+    return json({ mode, until: state.until || 0, effective: planChain(mode, chain, new Set([...chain, "vercel"].filter((n) => isDown(n))), state.standbyPausedUntil > Date.now(), String(env.STANDBY || "").toLowerCase() === "off", vercelFirstOf(env)), vercelFirst: vercelFirstOf(env), downUntil: state.downUntil || 0, down: state.down, servers: chain, kv: !!env.GATE });
   }
   // the owner's bot created a nonce in our database and asks the gate to apply it
   if (u.pathname === "/__gate/apply" && request.method === "POST") {
@@ -331,7 +341,7 @@ async function admin(request, env) {
     const mode = await getMode(env), bases = origins(env);
     const names = Object.keys(bases), probes = await Promise.all(names.map((n) => probe(bases[n], "/api/health")));
     const chain = chainOf(env);
-    return json({ mode, until: state.until || 0, effective: planChain(mode, chain, new Set(chain.filter((n) => isDown(n)))), ...Object.fromEntries(names.map((n, i) => [n, probes[i]])), origins: bases, kv: !!env.GATE });
+    return json({ mode, until: state.until || 0, effective: planChain(mode, chain, new Set([...chain, "vercel"].filter((n) => isDown(n))), state.standbyPausedUntil > Date.now(), String(env.STANDBY || "").toLowerCase() === "off", vercelFirstOf(env)), ...Object.fromEntries(names.map((n, i) => [n, probes[i]])), origins: bases, kv: !!env.GATE });
   }
   if (u.pathname === "/__gate/mode" && request.method === "POST") {
     const b = await request.json().catch(() => ({}));
