@@ -10,6 +10,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { promotedIds } from "@/lib/promote";
 
 export const RESULTS_PAGE_SIZE = 5;
 export const MAX_PHOTOS = 5;
@@ -435,7 +436,18 @@ export async function searchJobPostings(viewerId: string, keyword: string, offse
     where: { status: "OPEN", posterId: { notIn: blocked }, OR: [{ title: { contains: kw, mode: "insensitive" } }, { keywords: { contains: kw, mode: "insensitive" } }] },
     orderBy: { created_at: "desc" }, skip: offset, take: take + 1,
   });
-  return { rows: rows.slice(0, take), more: rows.length > take };
+  let out = rows.slice(0, take);
+  if (offset === 0) { // 🚀 paid promotions lead page one (src/lib/promote.ts)
+    const ids = await promotedIds("posting");
+    if (ids.length) {
+      const lead = await prisma.jobPosting.findMany({ where: { id: { in: ids }, status: "OPEN", posterId: { notIn: blocked }, OR: [{ title: { contains: kw, mode: "insensitive" } }, { keywords: { contains: kw, mode: "insensitive" } }] } });
+      const order = new Map(ids.map((id, i) => [id, i]));
+      lead.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+      const seen = new Set(lead.map((x) => x.id));
+      out = [...lead, ...out.filter((x) => !seen.has(x.id))].slice(0, take);
+    }
+  }
+  return { rows: out, more: rows.length > take };
 }
 export async function searchProfessionals(viewerId: string, category: string, region: string, offset: number, take = 20) {
   const cat = clean(category, 60), reg = clean(region, 60);
