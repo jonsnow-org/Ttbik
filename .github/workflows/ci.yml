@@ -142,6 +142,8 @@ jobs:
       - run: npm run build
       - name: Test Cloudflare gate failover with simulated origin outages
         run: node cloudflare/site-gate/selftest.mjs
+      - name: Test Athar front door failover between our servers
+        run: node cloudflare/athar-front/selftest.mjs
 
   lint:
     timeout-minutes: 25
