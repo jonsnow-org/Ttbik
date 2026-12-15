@@ -1,14 +1,16 @@
 // Chat side of the direct-pay promotion (src/lib/promote.ts): `pm:*` buttons. Transport-agnostic: the caller passes a `tg(method, body)` bound to its own bot.
-import { CODE_OF, KIND_CODE, PROMO_CALLBACK, PROMO_ORDER_PREFIX, PROMO_PLANS, checkPromoUsdt, createPromoOrder, promoOrder, promoPaidMessage, promoUsdtQuote, type PromoKind, type PromoPlan } from "@/lib/promote";
+import { CODE_OF, KIND_CODE, PROMO_CALLBACK, PROMO_ORDER_PREFIX, PROMO_STARS_PREFIX, PROMO_PLANS, checkPromoUsdt, createPromoOrder, promoOrder, promoPaidMessage, promoUsdtQuote, type PromoKind, type PromoPlan } from "@/lib/promote";
 import { createInvoice, isNowPaymentsConfigured } from "@/lib/nowpayments";
 import { publicSiteUrl } from "@/lib/siteUrl";
+import { starsForUsd } from "@/lib/starsPayment";
 
 export type PromoTg = (method: string, body: Record<string, unknown>) => Promise<unknown>;
 export const promoteButton = (kind: PromoKind, refId: string) => ({ text: "🚀 روّج (دفع مباشر)", data: `pm:m:${CODE_OF[kind]}:${refId}` });
 export { PROMO_CALLBACK };
 
 /** Handles a `pm:*` button. Returns false when `data` is not one. Each order belongs to the user who tapped. */
-export async function handlePromoCallback(tg: PromoTg, chat: string | number, who: string, data: string, botId: string | null): Promise<boolean> {
+/** `stars`: offer ⭐ Telegram Stars too — only from a bot whose own webhook confirms PRM: payments (the jobs bot). The buyer picks the method. */
+export async function handlePromoCallback(tg: PromoTg, chat: string | number, who: string, data: string, botId: string | null, stars = false): Promise<boolean> {
   if (!PROMO_CALLBACK.test(String(data || ""))) return false;
   if (!chat || !who) return true;
   const send = (text: string, reply_markup?: unknown) => tg("sendMessage", { chat_id: chat, text, ...(reply_markup ? { reply_markup } : {}) }).catch(() => null);
@@ -28,6 +30,7 @@ export async function handlePromoCallback(tg: PromoTg, chat: string | number, wh
     if (!r || !r.ok) { await send(r && !r.ok ? r.error : "تعذّر إنشاء الطلب الآن."); return true; }
     const b = [[{ text: "💵 USDT (TRC20) مباشرة", callback_data: `pm:u:${r.order.id}` }]];
     if (isNowPaymentsConfigured()) b.push([{ text: "💎 عملات رقمية أخرى", callback_data: `pm:n:${r.order.id}` }]);
+    if (stars) b.push([{ text: `⭐ نجوم تيليجرام (${starsForUsd(r.order.usd)}⭐)`, callback_data: `pm:s:${r.order.id}` }]);
     await send(`المبلغ: ${r.order.usd}$ (${PROMO_PLANS[r.order.plan].label}). اختر طريقة الدفع، ويُفعَّل الترويج فور تأكيد الدفع:`, { inline_keyboard: b });
     return true;
   }
@@ -44,6 +47,11 @@ export async function handlePromoCallback(tg: PromoTg, chat: string | number, wh
     const r = await checkPromoUsdt(o.id).catch(() => null);
     if (r?.first && r.order) await send(promoPaidMessage(r.order, r.until));
     else await send("لم يصل بعد. تأكيد الشبكة يأخذ دقيقة أو اثنتين؛ وسيُفعَّل الترويج وتصلك رسالة تلقائيًا حتى لو لم تضغط.", { inline_keyboard: [[{ text: "🔄 تحقّق مرة أخرى", callback_data: `pm:c:${o.id}` }]] });
+    return true;
+  }
+  if (act === "s") {
+    if (!stars) { await send("الدفع بالنجوم غير متاح هنا، اختر USDT."); return true; }
+    await tg("sendInvoice", { chat_id: chat, title: "ترويج إعلان", description: `ترويج ${o.kind === "listing" ? "منتج" : "وظيفة"} (${PROMO_PLANS[o.plan].label})`, payload: `${PROMO_STARS_PREFIX}${o.id}`, currency: "XTR", prices: [{ label: "ترويج", amount: starsForUsd(o.usd) }] }).catch(() => null);
     return true;
   }
   if (act === "n") {

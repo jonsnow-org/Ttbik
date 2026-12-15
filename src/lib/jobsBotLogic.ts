@@ -13,7 +13,7 @@ import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { FEATURE_CALLBACK, SHOP_BUTTON, parseShopStart, withFeaturedFirst } from "@/lib/jobs/shopRules";
 import { handlePromoCallback, promoteButton, PROMO_CALLBACK } from "@/lib/promoteChat";
-import { promotedIds } from "@/lib/promote";
+import { PROMO_STARS_PREFIX, markPromoPaid, promoOrder, promoPaidMessage, promotedIds } from "@/lib/promote";
 import { featureButton, featureListing, featuredListingIds, featuredUntil, sendMyShop, sendShopInBot } from "@/lib/jobs/shop";
 import {
   PROFESSIONAL_CATEGORIES, acceptOfferCore, blockedPeerIds, chargeJobsUser, confirmReceivedCore, counterOfferCore, createOfferCore, deleteListingCore, jobsStoreCommission, jobsStoreCommissionPercent, escrowFeeBreakdown,
@@ -26,7 +26,7 @@ import { APP_BUTTON, EXCHANGE_BUTTON, EXCHANGE_INTRO, remitPayPayload } from "@/
 import { REMIT_BUTTON, REMIT_INTRO } from "@/lib/remit/remit";
 import { setBotAppMenu } from "@/lib/builderOwnerBot";
 import { gateUrl } from "@/lib/hostingOps";
-import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment, depositChoicesText } from "@/lib/starsPayment";
+import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, starsForUsd, creditStarsPayment, depositChoicesText } from "@/lib/starsPayment";
 import {
   TENDER_MENU_LABEL, isTenderMenuText, isTenderPending, handleTenderMenu, handleTenderPending,
   handleTenderCallback, tenderStatsLine, type TenderPending,
@@ -1305,6 +1305,16 @@ async function handleJobsStarsPayment(bot: TelegramBot, botRow: BotRow, msg: any
   const tgUserId = String(msg.from.id);
   await ensureJobsUser(botRow.id, tgUserId);
   const sp = msg.successful_payment;
+  // 🚀 a promotion paid in Stars (src/lib/promote.ts): the order must exist, be the payer's and be covered by the amount
+  if (String(sp.invoice_payload || "").startsWith(PROMO_STARS_PREFIX)) {
+    const id = String(sp.invoice_payload).slice(PROMO_STARS_PREFIX.length);
+    const o = await promoOrder(id).catch(() => null);
+    if (o && o.owner_id === tgUserId && Number(sp.total_amount) >= starsForUsd(o.usd)) {
+      const r = await markPromoPaid(id, `Stars ${sp.total_amount}⭐ ${String(sp.telegram_payment_charge_id || "").slice(0, 40)}`).catch(() => ({ first: false, order: null, until: null }));
+      if (r.first && r.order) await bot.api.sendMessage(chatId, promoPaidMessage(r.order, r.until)).catch(() => null);
+    }
+    return;
+  }
   const parsed = parseStarsPayload(String(sp.invoice_payload || ""));
   if (parsed?.kind === "JOBS_DEPOSIT" && parsed.userId === tgUserId) {
     const usd = usdForStars(Number(sp.total_amount || 0));
@@ -1946,7 +1956,7 @@ async function handleJobsCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   // 🚀 direct-pay promotion of a listing or a posting (src/lib/promoteChat.ts)
   if (PROMO_CALLBACK.test(data)) {
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
-    await handlePromoCallback((method, body) => (bot.api.raw as any)[method](body), chatId, tgUserId, data, botRow.id);
+    await handlePromoCallback((method, body) => (bot.api.raw as any)[method](body), chatId, tgUserId, data, botRow.id, true);
     return;
   }
 
