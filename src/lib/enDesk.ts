@@ -1613,19 +1613,72 @@ export const EN_NEWS: DeskItem[] = [
 
 export const EN_EVENTS: DeskItem[] = [
 {
+  "slug": "world-arabic-language-day-2026",
+  "title": "World Arabic Language Day 2026 at UNESCO: cultural diversity and dialogue",
+  "date": "2026-12-18",
+  "dateLabel": "18 December 2026 · 11:00–17:00 CET",
+  "category": "UNESCO cultural event",
+  "dek": "UNESCO will mark World Arabic Language Day on 18 December 2026 under the theme “Arabic Language and Cultural Diversity: Celebrating Dialogue and Mutual Understanding,” with an in-person programme in Paris.",
+  "body": [
+    "World Arabic Language Day is observed every year on 18 December and has been celebrated by UNESCO since 2012. The date marks the day in 1973 when the UN General Assembly adopted Arabic as an official and sixth language of the Organization.",
+    "UNESCO's 2026 theme is “Arabic Language and Cultural Diversity: Celebrating Dialogue and Mutual Understanding.” It highlights the diversity of Arabic forms, oral traditions and histories, and the language's role in connecting communities, sharing knowledge and fostering intercultural dialogue.",
+    "UNESCO will hold an in-person programme at its headquarters in Paris on Friday, 18 December 2026, from 11:00 to 17:00 Central European Time (CET, UTC+1), equivalent to 13:00–19:00 in Istanbul (UTC+3). Doors open at 10:00 Paris time, or 12:00 in Istanbul; the main symposium is listed for Room II.",
+    "The event page lists Arabic, English and French among the programme languages and provides a webcast link. The Paris programme is one part of a wider global observance, not the only activity taking place in other countries.",
+    "Date: Friday, 18 December 2026. Location: UNESCO Headquarters, Paris, France. Time: 11:00–17:00 CET (13:00–19:00 Istanbul). Status as of 15 December 2026: upcoming."
+  ],
+  "sources": [
+    {
+      "href": "https://www.unesco.org/ar/articles/alywm-alalmy-llght-alrbyt-lam-2026",
+      "label": "UNESCO — 2026 World Arabic Language Day programme in Arabic, 18 December, Paris"
+    },
+    {
+      "href": "https://www.unesco.org/en/articles/world-arabic-language-day-2026",
+      "label": "UNESCO — World Arabic Language Day 2026 event details, 18 December, 11:00–17:00 Paris time"
+    },
+    {
+      "href": "https://www.unesco.org/en/world-arabic-language-day",
+      "label": "UNESCO — annual observance date and 2026 theme"
+    }
+  ]
+},
+{
+  "slug": "international-migrants-day-2026",
+  "title": "International Migrants Day 2026: “Beyond the Journey”",
+  "date": "2026-12-18",
+  "dateLabel": "18 December 2026",
+  "category": "Global UN observance",
+  "dek": "International Migrants Day falls on 18 December. The UN's 2026 theme, “Beyond the Journey,” highlights migrants' identities, aspirations, contributions and rights.",
+  "body": [
+    "International Migrants Day is observed every year on 18 December. The UN General Assembly proclaimed the day in December 2000, choosing the date on which the Assembly adopted the International Convention on the Protection of the Rights of All Migrant Workers and Members of Their Families in 1990.",
+    "The UN's 2026 theme is “Beyond the Journey.” It asks audiences to see migrants as people with identities, aspirations, contributions and relationships, rather than defining them only by the experience of moving.",
+    "The UN links safe, orderly and regular migration with human rights, development and cooperation between states. Migration is shaped by multiple factors, including conflict, climate impacts and economic conditions; dignity and rights remain central regardless of a person's legal status or reason for moving.",
+    "Date: Friday, 18 December 2026. Location: a global observance marked by countries and communities in many places. There is no single worldwide start time or unified event schedule; local organisations may announce separate activities."
+  ],
+  "sources": [
+    {
+      "href": "https://www.un.org/en/observances/migrants-day",
+      "label": "United Nations — International Migrants Day and the 2026 “Beyond the Journey” theme"
+    },
+    {
+      "href": "https://www.un.org/en/observances/migrants-day/background",
+      "label": "United Nations — background to the 18 December observance and resolution A/RES/55/93"
+    }
+  ]
+},
+{
   "slug": "sixteen-days-activism-gender-based-violence-2026",
   "title": "16 Days of Activism against Gender-Based Violence 2026",
   "date": "2026-11-25",
   "endDate": "2026-12-10",
   "dateLabel": "25 November – 10 December 2026",
   "category": "Global UN campaign",
-  "dek": "The global campaign runs from 25 November, the International Day for the Elimination of Violence against Women, through 10 December, Human Rights Day. Its 2026 theme calls for justice, survivor protection and an end to impunity.",
+  "dek": "The global campaign ran from 25 November through 10 December 2026, ending on Human Rights Day. Its 2026 theme called for justice, survivor protection and an end to impunity.",
   "body": [
     "WHO lists the 2026 16 Days of Activism against Gender-Based Violence campaign among its events for 25 November to 10 December 2026. It begins on the International Day for the Elimination of Violence against Women and ends on Human Rights Day.",
     "UN Women's official 2026 concept note sets the global theme: 'UNiTE to End Violence Against Women and Girls: Ensure Justice, Protect Survivors, End Impunity.'",
     "The campaign is global and multi-country, not a single venue-based conference. Local organizations may hold different events during the period; WHO's listing gives no single start time or time zone.",
-    "Status as of 25 November 2026: ongoing; it began today and runs through 10 December. Location: global. No unified time has been published.",
-    "Campaign period: 25 November–10 December 2026. This is the global campaign window, not a common timetable for every local activity."
+    "Status as of 15 December 2026: concluded on 10 December. Location: global and multi-country. No unified time was published.",
+    "Campaign period: 25 November–10 December 2026. This was the global campaign window, not a common timetable for local activities."
   ],
   "sources": [
     {
@@ -1636,7 +1689,8 @@ export const EN_EVENTS: DeskItem[] = [
       "href": "https://chile.unwomen.org/sites/default/files/2026-08/unite_2026_concept_note_en.pdf",
       "label": "UN Women — 2026 UNiTE campaign concept note and global theme"
     }
-  ]
+  ],
+  "faq": []
 },
 
   {
