@@ -1,0 +1,66 @@
+name: deploy-site-gate
+# Deploys the site gate (cloudflare/site-gate -> ttbik-gate.jonsnowx1r.workers.dev) straight from GitHub.
+# Why (2026-12-15): Cloudflare's own Workers Builds for ttbik-gate and athar-meta started failing on every commit from #1899 on, a change that
+# touched neither Worker, so the gate stopped receiving its updates (the owner's "Vercel first" order among them). This workflow does not
+# depend on Workers Builds: it runs the gate's self-test, prints the last Workers Builds log when the token may read it, then deploys.
+# Uses the same two repository secrets as deploy-media-stream-worker.yml (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID). The gate's KV and its
+# optional GATE_KEY secret stay in Cloudflare and are never touched by a deploy. athar-meta is not deployed here (Athar's front door).
+on:
+  push:
+    branches: [claude/free-services-marketplace-h6rwk2]
+    paths:
+      - cloudflare/site-gate/**
+      - .github/workflows/deploy-site-gate.yml
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: deploy-site-gate
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: gate self-test
+        run: node cloudflare/site-gate/selftest.mjs
+      - name: are the Cloudflare secrets set?
+        id: have
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$T" ] && [ -n "$A" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else
+            echo "go=0" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not deployed: the repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are missing."
+          fi
+      - name: why Workers Builds fails (last build log, if the token may read it)
+        if: steps.have.outputs.go == '1'
+        continue-on-error: true
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          api() { curl -s -m 30 -H "Authorization: Bearer $T" "https://api.cloudflare.com/client/v4/accounts/$A/$1"; }
+          for s in ttbik-gate athar-meta; do
+            echo "== $s"
+            api "builds/workers/$s/builds?per_page=1" | jq -c '.result[0] // . | {build_uuid, status, build_outcome, created_on, errors}' 2>/dev/null || true
+            id=$(api "builds/workers/$s/builds?per_page=1" | jq -r '.result[0].build_uuid // empty' 2>/dev/null)
+            [ -n "$id" ] && api "builds/builds/$id/logs" | jq -r '.result.lines[]? | .[1]' 2>/dev/null | tail -40 || echo "(no build list for this token)"
+          done
+      - name: deploy the gate
+        if: steps.have.outputs.go == '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --config cloudflare/site-gate/wrangler.jsonc
+      - name: the gate answers with the new order
+        if: steps.have.outputs.go == '1'
+        run: |
+          sleep 8
+          curl -s -m 30 https://ttbik-gate.jonsnowx1r.workers.dev/__gate/state; echo
+          echo "health -> $(curl -s -m 40 -o /dev/null -w '%{http_code}' https://ttbik-gate.jonsnowx1r.workers.dev/api/health)"
