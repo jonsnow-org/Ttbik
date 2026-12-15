@@ -65,6 +65,11 @@ jobs:
           echo "Waiting for Oracle to pull main commit $EXPECTED and finish its site build."
           for attempt in $(seq 1 45); do
             code=$(curl -sS --connect-timeout 8 --max-time 20 -o oracle-status.json -w '%{http_code}' "$ORACLE/api/ops/oracle-status" || true)
+            # A failed/timeout request skips JSON parsing; initialize these before the branch
+            # so set -u does not abort on the first unreachable Oracle response.
+            got=""
+            age=""
+            site=""
             if [ "$code" = "200" ]; then
               readarray -t status < <(python3 - <<'PY'
           import json
