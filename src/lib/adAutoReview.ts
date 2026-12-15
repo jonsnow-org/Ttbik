@@ -8,8 +8,8 @@
  *             rejected by itself after 24 h so nothing ever sits waiting for a person.
  *
  * The rules are deliberately plain and public in this file. The owner's switch (coder_flags key `ad_review`):
- *   { "auto": true, "adult": "reject" | "allow" }   — adult defaults to "reject": explicit banners on pages that are opened inside Telegram Mini
- *   Apps put the bots at risk of a Telegram ban. `auto: false` returns to the old manual queue.
+ *   { "auto": true }   — `auto: false` returns to the old manual queue.
+ * Owner's decision 2026-12-15: banner titles that only hint at adult content to attract subscribers are allowed; there is no adult rule for banners.
  * The pure part (`classifyAd`) has no I/O and is unit-tested; `autoReviewSiteAd` adds the two network checks (target page, banner file).
  */
 import { prisma } from "@/lib/prisma";
@@ -18,10 +18,9 @@ import { publicSiteUrl } from "@/lib/siteUrl";
 
 export type AdInput = { targetUrl: string; altText: string; bannerUrl: string; kind: string };
 export type Verdict = { verdict: "approve" | "reject" | "hold"; reasons: string[]; soft: string[] };
-export type ReviewConfig = { auto: boolean; adult: "reject" | "allow" };
-export const DEFAULT_REVIEW: ReviewConfig = { auto: true, adult: "reject" };
+export type ReviewConfig = { auto: boolean };
+export const DEFAULT_REVIEW: ReviewConfig = { auto: true };
 
-const ADULT = /(\bporn|\bxxx\b|\bsex(?:y|ual)?\b|\bnude|\bnaked|\bnsfw\b|\bhentai\b|\bescort|\b18\s*\+|\bonlyfans\b)|🔞|سكس|نيك|عاري|عارية|اباحي|إباحي|بورن|شرموط|محارم|مثير(?:ة|ات)?\s+(?:جدا|جداً|للغاية)|ما\s+قدر[تن]ش\s+تمسك/i;
 const SCAM = /(seed\s*phrase|recovery\s*phrase|private\s*key|connect\s+(?:your\s+)?wallet\s+to\s+claim|claim\s+(?:your\s+)?(?:airdrop|reward)|double\s+your\s+(?:btc|eth|usdt|crypto)|عبارة\s+الاسترداد|كلمات\s+الاسترجاع|المفتاح\s+الخاص|ضاعف\s+(?:أموالك|اموالك|عملاتك))/i;
 const ILLEGAL = /(\bcvv\b|\bfullz\b|\bcarding\b|stolen\s+(?:cards?|accounts?)|fake\s+(?:passport|id\b)|مخدرات\s+للبيع|حشيش\s+للبيع|بطاقات\s+مسروقة|جواز\s+مزور)/i;
 const SHORTENER = /^(?:bit\.ly|t\.co|tinyurl\.com|goo\.gl|cutt\.ly|is\.gd|rb\.gy|shorturl\.at|ow\.ly|tiny\.cc)$/i;
@@ -43,7 +42,6 @@ export function classifyAd(ad: AdInput, page: { status: number; text: string } |
   const own = `${ad.altText || ""}`;
   const pageText = page && page !== "unreachable" ? page.text : "";
   const hay = `${own}\n${decodeURIComponent(safe(ad.targetUrl))}\n${pageText}`;
-  if (ADULT.test(hay) && cfg.adult === "reject") reasons.push("محتوى للبالغين غير مسموح");
   if (SCAM.test(hay)) reasons.push("نمط احتيال محتمل (مفاتيح أو عبارات استرداد أو وعود مضاعفة)");
   if (ILLEGAL.test(hay)) reasons.push("محتوى غير قانوني");
   if (page && page !== "unreachable" && (page.status === 404 || page.status === 410)) reasons.push("رابط الوجهة لا يعمل (404)");
@@ -55,7 +53,7 @@ function safe(s: string): string { try { return decodeURIComponent(String(s || "
 
 export function parseReviewConfig(raw: string | null | undefined): ReviewConfig {
   let o: any = null; try { o = raw ? JSON.parse(raw) : null; } catch { o = null; }
-  return { auto: o?.auto === false ? false : true, adult: o?.adult === "allow" ? "allow" : "reject" };
+  return { auto: o?.auto === false ? false : true };
 }
 export async function reviewConfig(): Promise<ReviewConfig> {
   try {

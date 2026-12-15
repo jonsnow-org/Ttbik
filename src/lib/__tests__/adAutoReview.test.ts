@@ -8,13 +8,9 @@ describe("classifyAd", () => {
   it("approves a plain, healthy banner", () => {
     expect(classifyAd(ok, page).verdict).toBe("approve");
   });
-  it("rejects the explicit banner the owner saw live (text with the 18+ mark and explicit words)", () => {
+  it("allows a banner whose title only hints at adult content to attract subscribers (owner decision 2026-12-15)", () => {
     const v = classifyAd({ ...ok, kind: "video", altText: "🔞 She couldn't control herself جارتي ما قدرتش تمسك نفسها", targetUrl: "https://blog.example.com/2026/11/x.html" }, page);
-    expect(v.verdict).toBe("reject");
-    expect(v.reasons.join(" ")).toMatch(/للبالغين/);
-  });
-  it("lets the owner allow adult banners with the switch", () => {
-    expect(classifyAd({ ...ok, altText: "🔞 test" }, page, { auto: true, adult: "allow" }).verdict).toBe("approve");
+    expect(v.verdict).toBe("approve");
   });
   it("rejects bad destinations: not http, IP, localhost, credentials, executables, admin paths", () => {
     for (const u of ["javascript:alert(1)", "ftp://x.com/a", "http://192.168.1.5/a", "http://localhost/x", "https://user:pw@example.com/", "https://example.com/app.apk", "https://ttbik.vercel.app/admin/ads"]) {
@@ -37,10 +33,10 @@ describe("classifyAd", () => {
 });
 
 describe("review config and wiring", () => {
-  it("defaults to automatic with adult rejected; tolerates junk", () => {
-    expect(parseReviewConfig(undefined)).toEqual({ auto: true, adult: "reject" });
-    expect(parseReviewConfig("not json")).toEqual({ auto: true, adult: "reject" });
-    expect(parseReviewConfig('{"auto":false,"adult":"allow"}')).toEqual({ auto: false, adult: "allow" });
+  it("defaults to automatic; tolerates junk", () => {
+    expect(parseReviewConfig(undefined)).toEqual({ auto: true });
+    expect(parseReviewConfig("not json")).toEqual({ auto: true });
+    expect(parseReviewConfig('{"auto":false}')).toEqual({ auto: false });
   });
   it("every payment path reviews before it asks the owner, and the cron sweeps the waiting ones", () => {
     const ads = fs.readFileSync(require.resolve("../siteAds.ts"), "utf8");
