@@ -4,5 +4,10 @@
   "name": "athar-meta",
   "main": "../athar-front-worker.js",
   "compatibility_date": "2026-10-01",
-  "workers_dev": true
+  "workers_dev": true,
+  // Our Athar servers in priority order (2026-12-15: InstaBox first, Oracle as backup). Pages and the app's API go to the first that
+  // answers; token metadata asks them in this order, then the Vercel mirror, then the kept copy. Empty/unset = Oracle only.
+  "vars": {
+    "ATHAR_APP_ORIGINS": "https://3100-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech,https://athar.89-168-89-15.sslip.io"
+  }
 }
