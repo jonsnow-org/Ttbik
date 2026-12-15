@@ -20,29 +20,37 @@ export const EN_NEWS: DeskItem[] = [
   "title": "South Korea launches three AI assistants under its “AI for All” initiative",
   "date": "15 December 2026",
   "dateLabel": "15 December 2026",
-  "contextDateLabel": "Launch date: 15 December 2026 in South Korea. Yonhap publication: 15 December 2026 at 10:00 Korea Standard Time (01:00 UTC; 04:00 Istanbul). The Financial Times report is dated 15 December 2026 and displays no publication time. Performance figures are based on internal evaluations by participating companies, not an independent benchmark.",
-  "dek": "South Korea has launched three AI assistants developed by SK Telecom, KT and Kakao under a government initiative for public-facing services built on domestic models. The programme aims to provide free general-purpose AI, but some specialised services may be paid, and the reported performance comparison comes from the companies themselves.",
+  "contextDateLabel": "Event date: official launch on 15 December 2026 at 10:00 Korea Standard Time (KST). Yonhap publication: 15 December 2026, 10:00 KST = 01:00 UTC = 04:00 Istanbul. Pre-launch coverage: Reuters and Yonhap on 14 December 2026. KBS launch-day report: 15 December 2026; the video page shows no publication time. The 90% figure comes from company internal evaluations; the Artificial Analysis index reported by Reuters measures underlying models on a different scale, so the figures are not directly comparable.",
+  "dek": "South Korea has launched three government-backed AI assistants built on domestic models for public-facing tasks. Reports say some specialised functions may be paid, while early coverage on launch day described temporary disruption to some services.",
   "category": "Technology & Public Services",
   "body": [
-    "South Korea officially launched three artificial intelligence assistants on 15 December 2026 under the government-led “AI for All” initiative, overseen by the Ministry of Science and ICT. The services were developed by consortia led by SK Telecom, KT and Kakao, using domestic AI models.",
-    "The three services are A.ll from SK Telecom, eeumcube from KT and Dr.TalkTalk from Kakao. Yonhap reported that A.ll and eeumcube can be accessed by text message and telephone, while Dr.TalkTalk operates through the KakaoTalk messenger app.",
-    "The initiative is intended to go beyond chat: the assistants are designed to carry out tasks related to public services, including booking train tickets and finding government benefits. The launch follows an earlier selection process in which the ministry chose the three consortia to develop services based on domestic models.",
-    "The participating companies said their internal evaluations put the services at around 90 percent of the performance level of global free AI services. This is a company-reported estimate, not a published independent comparison, and should not be treated as a neutral ranking or a guarantee of quality across tasks.",
-    "Yonhap reported that the government plans to allocate 250 billion won next year to support unlimited access to general-purpose assistants and services connected to government systems until at least 2030. Some specialised services, including health counselling and education assistants, may be monetised, according to the ministry. Calling the initiative free therefore does not mean every add-on service will necessarily be free.",
-    "The launch concerns services developed for the South Korean market and links to its public systems; the available reports do not establish that the assistants are accessible outside South Korea. Nor does the launch announcement alone establish their accuracy, privacy protections or reliability. Yonhap reported that the prime minister asked agencies to examine answer accuracy, access stability and the protection of personal information."
+    "South Korea launched three artificial intelligence assistants on Tuesday, 15 December 2026, under the government-led “AI for All” initiative. The services use domestic models and were developed by consortia led by SK Telecom, KT and Kakao, under the Ministry of Science and ICT.",
+    "The services are A.ll from SK Telecom, eeumcube from KT and Dr.TalkTalk from Kakao. Yonhap reported that A.ll and eeumcube can be reached by text message and telephone through dedicated numbers, while Dr.TalkTalk operates through the KakaoTalk messenger app.",
+    "The project is designed to go beyond chat by letting assistants carry out public and commercial tasks with user authorisation and identity checks. Pre-launch reports cited examples including issuing public certificates, booking trains and checking eligibility for government benefits. Available functions differ by service, so users should not assume every task is supported by every assistant.",
+    "The companies said their internal evaluations put the services at around 90% of the level of global free AI services. Reuters, however, cited Artificial Analysis scores of 8 to 11 for the underlying models used by the operators, compared with 65 for the top model on that index at the time. These are different measures: the index scores the underlying models, not each complete assistant, and the companies' 90% figure is not an independent evaluation.",
+    "The government allocated 250 billion won for the initiative in 2027, including 170 billion won for infrastructure, according to Yonhap's pre-launch report. A public trial is scheduled for 15–30 December to gather feedback on accuracy, safety, bias and usability. The ministry has said some specialised services, including health counselling and education assistants, may be monetised; free access to general assistants therefore does not guarantee that every specialised add-on is free.",
+    "On launch day, KBS reported temporary disruptions and sign-up problems affecting some users, with officials attributing them to a surge in demand. This is a report about the first day and does not establish that outages continued or affected every service. The available sources also do not establish availability outside South Korea; users should review each service's terms and data policy before entering sensitive information."
   ],
   "sources": [
     {
       "href": "https://en.yna.co.kr/view/AEN20261215001300320",
-      "label": "Yonhap — official launch of the three assistants, 15 December 2026, 10:00 KST"
+      "label": "Yonhap — official launch, assistant names and access channels, 15 December 2026, 10:00 KST"
     },
     {
-      "href": "https://www.ft.com/content/afccdd30-4dc7-4f22-91e4-2749d60fc13e",
-      "label": "Financial Times — independent report on the launch of Modu AI, 15 December 2026"
+      "href": "https://en.yna.co.kr/view/AEN20261214006751320",
+      "label": "Yonhap — pre-launch capabilities, budget and public-trial details, 14 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/media-telecom/south-korea-launch-free-homegrown-ai-service-challenge-foreign-rivals-2026-12-14/",
+      "label": "Reuters — launch details and independent index scores for underlying models, 14 December 2026"
+    },
+    {
+      "href": "https://www.youtube.com/watch?v=4x0XYXGqAAU",
+      "label": "KBS News — launch-day report of temporary service disruptions, 15 December 2026"
     },
     {
       "href": "https://www.msit.go.kr/eng/bbs/view.do?bbsSeqNo=42&mId=4&mPid=2&nttSeqNo=1285&sCode=eng",
-      "label": "South Korea Ministry of Science and ICT — selection of the three consortia and project framework"
+      "label": "South Korea Ministry of Science and ICT — official AI for All project framework, 13 July 2026"
     }
   ]
 },
