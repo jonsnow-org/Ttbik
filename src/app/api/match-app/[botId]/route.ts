@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import { classifyProfile } from "@/lib/profileAutoReview";
 import { randomInt } from "crypto";
 import sharp from "sharp";
 import { Bot as TelegramBot } from "grammy";
@@ -317,10 +318,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       if (!v.ok) return err(v.error);
       const existing = user.profile;
       const status = nextProfileStatus(existing?.status); // same rule as the bot wizard
-      const sensitiveChanged = !existing || existing.name !== v.value.name || (existing.attributes ?? null) !== v.value.attributes;
+      // 🤖 automatic review (src/lib/profileAutoReview.ts): a profile that breaks a plain rule is refused right here with the reasons, so the member fixes it at once
+      const auto = classifyProfile(v.value as any);
+      if (!auto.ok) return err(`لم يُقبل الملف: ${auto.reasons.join("، ")}`);
       const saved = await prisma.matchProfile.upsert({ where: { userId: tg.id }, update: { ...v.value, status }, create: { userId: tg.id, ...v.value, status } });
       if (status === "APPROVED" && !existing) await grantReferralReward(bot, tg.id).catch(() => null);
-      if (process.env.SUPER_ADMIN_TELEGRAM_ID && (status === "PENDING" || sensitiveChanged)) await notifyAdminNewProfile(bot, saved).catch(() => null);
+      if (process.env.SUPER_ADMIN_TELEGRAM_ID && status === "PENDING") await notifyAdminNewProfile(bot, saved).catch(() => null);
       return NextResponse.json({ ok: true, status });
     }
     if (action === "savePref") {

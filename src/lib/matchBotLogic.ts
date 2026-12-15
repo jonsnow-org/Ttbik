@@ -1,5 +1,6 @@
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { ownerGate } from "@/lib/ownerPanel";
+import { classifyProfile } from "@/lib/profileAutoReview";
 import { endVoice, keepVoiceForReview, referralRewardAllowed, verifyByTelegram } from "@/lib/match/extras";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -468,14 +469,20 @@ async function saveProfile(bot: TelegramBot, chatId: number, userId: string, dat
   // to manual review (so a rejection cannot be bypassed by re-saving).
   const existing = await prisma.matchProfile.findUnique({ where: { userId } });
   const status = nextProfileStatus(existing?.status);
-  const sensitiveChanged =
-    !existing || existing.name !== shared.name || (existing.attributes ?? null) !== shared.attributes || !!data.photoFileId || !!data.voiceFileId;
   await prisma.matchProfile.upsert({
     where: { userId },
     update: { ...shared, status, ...(data.photoFileId ? { photoFileId: data.photoFileId } : {}), ...(data.voiceFileId ? { voiceFileId: data.voiceFileId } : {}) },
     create: { userId, ...shared, status, photoFileId: data.photoFileId ?? null, voiceFileId: data.voiceFileId ?? null },
   });
   await setPending(userId, null);
+  // 🤖 automatic review (src/lib/profileAutoReview.ts): a profile that breaks a plain rule is rejected on the spot and the member is told why; a clean one needs nobody.
+  const auto = classifyProfile({ name: shared.name, job: shared.job, education: shared.education, attributes: shared.attributes, city: shared.city, age: shared.age });
+  if (!auto.ok) {
+    await prisma.matchProfile.update({ where: { userId }, data: { status: "REJECTED" } });
+    await bot.api.sendMessage(chatId, `❌ لم يُقبل ملفك للأسباب التالية:\n• ${auto.reasons.join("\n• ")}\n\nعدّل ما سبق من «✏️ تعديل ملفي» واحفظ، وسيُفحص تلقائيًا من جديد.`, { reply_markup: mainMenu() }).catch(() => null);
+    if (SUPER_ADMIN_ID) await bot.api.sendMessage(Number(SUPER_ADMIN_ID), `⛔ رُفض ملف تلقائيًا #${shortId(userId)}: ${auto.reasons.join("، ")}`).catch(() => null);
+    return;
+  }
   await bot.api.sendMessage(
     chatId,
     status === "APPROVED"
@@ -484,7 +491,9 @@ async function saveProfile(bot: TelegramBot, chatId: number, userId: string, dat
     { reply_markup: mainMenu() }
   );
   if (status === "APPROVED" && !existing) await grantReferralReward(bot, userId);
-  if (SUPER_ADMIN_ID && (status === "PENDING" || sensitiveChanged)) {
+  // a clean text-only new or changed profile is no longer sent to the owner (automatic review above)
+  // a new photo or voice cannot be read by a rule, so those (and the rare previously-rejected profile) still reach the owner with ✅/❌
+  if (SUPER_ADMIN_ID && (status === "PENDING" || !!data.photoFileId || !!data.voiceFileId)) {
     const profile = await prisma.matchProfile.findUnique({ where: { userId } });
     if (profile) await notifyAdminNewProfile(bot, profile);
   }

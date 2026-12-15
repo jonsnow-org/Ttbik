@@ -9,7 +9,7 @@ jest.mock("@/lib/khatma/khatma", () => ({ ensureKhatmaTables: jest.fn(async () =
 jest.mock("@/lib/contests/contests", () => ({ ensureContestTables: jest.fn(async () => {}) }));
 import { chooseGift, MIN_POINTS, pickWinners, prizeFor, settleDueSponsors, retryPendingPrizes } from "@/lib/contests/prizes";
 import { parseRefCommand } from "@/lib/remit/refLinks";
-import { autoApprove, secretOk, validateApplication } from "@/lib/remit/listings";
+import { autoApprove, remitRuleViolation, secretOk, validateApplication } from "@/lib/remit/listings";
 import { botParam, isRemitRequest, PROVIDERS, providerLink, remitAppUrl } from "@/lib/remit/remit";
 import { changenowLinkId, pickWidget } from "@/lib/remit/widgets";
 
@@ -115,9 +115,12 @@ describe("remittance listings and referral links", () => {
     expect(v.ok && v.v.contact).toBe("@cham_exchange");
     expect(v.ok && v.v.plan).toBe("FEATURED");
   });
-  it("keeps auto-approve off unless the owner turns it on, and checks the private key", () => {
-    expect(autoApprove({})).toBe(false);
-    expect(autoApprove({ REMIT_AUTO_APPROVE: "1" })).toBe(true);
+  it("approves automatically unless the owner turns it off (2026-12-15), applies plain rules, and checks the private key", () => {
+    expect(autoApprove({})).toBe(true);
+    expect(autoApprove({ REMIT_AUTO_APPROVE: "0" })).toBe(false);
+    expect(remitRuleViolation({ name: "Cham Exchange", license: "MSB 123", corridors: "DE→SY", url: "https://cham.example" })).toBeNull();
+    expect(remitRuleViolation({ name: "Cham", license: "x", corridors: "double your usdt now", url: "" })).toBeTruthy();
+    expect(remitRuleViolation({ name: "Cham", license: "x", corridors: "", url: "http://cham.example" })).toBeTruthy();
     expect(secretOk({ secret: "abc" }, "abc")).toBe(true);
     expect(secretOk({ secret: "abc" }, "abd")).toBe(false);
     expect(secretOk(null, "abc")).toBe(false);

@@ -12,6 +12,7 @@ import { gateUrl } from "@/lib/hostingOps";
 import { createInvoice, isNowPaymentsConfigured } from "@/lib/nowpayments";
 import { adStars, bindSiteBot, findSiteBot, siteAdStarsEnabled } from "@/lib/siteAds";
 import { openPayers, usdtCheck, usdtQuote } from "@/lib/payments/usdtOrders";
+import { ADULT, SCAM, ILLEGAL, MONEY_ASK } from "@/lib/contentRules";
 
 export const REMIT_PREFIX = "RMT-";
 export const REMIT_STARS_PREFIX = "RMT:";
@@ -56,7 +57,17 @@ export function validateApplication(i: ApplyInput): { ok: true; v: { name: strin
   return { ok: true, v: { name, country, license, corridors, url, contact: i.contact.trim().replace(/^@?/, "@"), plan: isPlan(i.plan) ? i.plan : "BASIC" } };
 }
 
-export const autoApprove = (env: Record<string, string | undefined> = process.env) => env.REMIT_AUTO_APPROVE === "1";
+/** Automatic since 2026-12-15 (owner: nothing waits for a person); REMIT_AUTO_APPROVE=0 returns to the manual queue. */
+export const autoApprove = (env: Record<string, string | undefined> = process.env) => env.REMIT_AUTO_APPROVE !== "0";
+/** Plain rules on an application's text (src/lib/contentRules.ts): a listing that breaks one is rejected instead of approved. */
+export function remitRuleViolation(v: { name: string; license: string; corridors: string; url: string }): string | null {
+  const text = `${v.name}\n${v.license}\n${v.corridors}\n${v.url}`;
+  if (ADULT.test(text)) return "محتوى غير لائق";
+  if (SCAM.test(text) || MONEY_ASK.test(text)) return "نمط احتيال";
+  if (ILLEGAL.test(text)) return "محتوى غير قانوني";
+  if (v.url && !/^https:\/\//i.test(v.url)) return "رابط الموقع يجب أن يبدأ بـ https";
+  return null;
+}
 const site = () => publicSiteUrl();
 export const listingUrl = (code: string, secret: string) => `${SITE_URL}/remit/listing/${code}?k=${secret}`;
 
@@ -84,12 +95,14 @@ export async function applyListing(input: ApplyInput) {
   if (Number(dup[0]?.n || 0) > 0) return { ok: false as const, error: "هذه الشركة مسجّلة أو قيد المراجعة. استخدم رابط متابعتها." };
   const code = `${REMIT_PREFIX}${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
   const secret = crypto.randomBytes(12).toString("hex");
-  const status = autoApprove() ? "APPROVED" : "PENDING_REVIEW";
+  const violation = autoApprove() ? remitRuleViolation(v) : null;
+  const status = violation ? "REJECTED" : autoApprove() ? "APPROVED" : "PENDING_REVIEW";
   await prisma.$executeRaw`INSERT INTO remit_listings (code, secret, name, country, license, corridors, url, contact, plan, price, status, reviewed_at)
     VALUES (${code}, ${secret}, ${v.name}, ${v.country}, ${v.license}, ${v.corridors || null}, ${v.url || null}, ${v.contact}, ${v.plan}, ${PLANS[v.plan].price}, ${status}, ${status === "APPROVED" ? new Date() : null})`;
   const summary = `🏦 طلب إدراج في صفحة الحوالات (${code})\n${v.name} · ${v.country}\nالترخيص: ${v.license}\nالتحويل: ${v.corridors || "—"}\nالرابط: ${v.url || "—"} · ${v.contact}\nالباقة: ${v.plan} (${PLANS[v.plan].price}$)`;
+  if (status === "REJECTED") { await notifyOwner(`⛔ رُفض طلب إدراج تلقائيًا (${violation}): ${code}\n${v.name} · ${v.country}`).catch(() => null); return { ok: false as const, error: `لم يُقبل الطلب: ${violation}. صحّح البيانات وأعد الإرسال.` }; }
   if (status === "PENDING_REVIEW") await notifyOwner(`${summary}\n\nبضغطة واحدة: الموافقة تتيح للشركة الدفع، ثم تظهر تلقائياً.`, [[{ text: "✅ موافقة", callback_data: `rmt_ok:${code}` }, { text: "❌ رفض", callback_data: `rmt_no:${code}` }]]);
-  else await notifyOwner(`${summary}\n\n(موافقة تلقائية مفعّلة REMIT_AUTO_APPROVE=1)`, [[{ text: "⛔ إيقاف", callback_data: `rmt_no:${code}` }]]);
+  else await notifyOwner(`${summary}\n\n(موافقة تلقائية بعد فحص القواعد)`, [[{ text: "⛔ إيقاف", callback_data: `rmt_no:${code}` }]]);
   return { ok: true as const, code, secret, status, link: listingUrl(code, secret) };
 }
 
