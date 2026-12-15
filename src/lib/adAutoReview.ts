@@ -14,6 +14,7 @@
  */
 import { prisma } from "@/lib/prisma";
 import { prismaDb } from "@/lib/coderAuth";
+import { publicSiteUrl } from "@/lib/siteUrl";
 
 export type AdInput = { targetUrl: string; altText: string; bannerUrl: string; kind: string };
 export type Verdict = { verdict: "approve" | "reject" | "hold"; reasons: string[]; soft: string[] };
@@ -66,7 +67,7 @@ export async function reviewConfig(): Promise<ReviewConfig> {
 
 async function fetchPage(url: string): Promise<{ status: number; text: string } | "unreachable"> {
   try {
-    const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(7000), headers: { "user-agent": "ShamAdReview/1.0 (+https://ttbik.vercel.app)", accept: "text/html,*/*" } });
+    const r = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(7000), headers: { "user-agent": `ShamAdReview/1.0 (+${publicSiteUrl()})`, accept: "text/html,*/*" } });
     const ct = r.headers.get("content-type") || "";
     let text = "";
     if (/text|html|json|xml/i.test(ct)) text = (await r.text()).slice(0, 40_000).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -101,8 +102,8 @@ export async function autoReviewSiteAd(code: string): Promise<"approved" | "reje
   if (!cfg.auto) return "manual";
   const input: AdInput = { targetUrl: ad.targetUrl, altText: ad.altText || "", bannerUrl: ad.bannerUrl, kind: ad.kind };
   const [page, file] = await Promise.all([fetchPage(ad.targetUrl), bannerOk(input)]);
-  const host = (() => { try { return new URL(process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || "https://ttbik.vercel.app").hostname; } catch { return "ttbik.vercel.app"; } })();
-  let v = classifyAd(input, page, cfg, [host, "ttbik.vercel.app"]);
+  const host = (() => { try { return new URL(publicSiteUrl()).hostname; } catch { return ""; } })();
+  let v = classifyAd(input, page, cfg, host ? [host] : []);
   if (v.verdict === "approve" && !file) v = { verdict: "hold", reasons: ["ملف البانر غير قابل للقراءة الآن"], soft: v.soft };
   await ensureTable();
   const prev = await prismaDb.query<any>(`SELECT attempts, first_at FROM ad_reviews WHERE code = $1`, code).catch(() => [] as any[]);
