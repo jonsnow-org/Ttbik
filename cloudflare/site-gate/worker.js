@@ -13,6 +13,11 @@
 const DEFAULT_PRIMARY = "https://89-168-89-15.sslip.io";
 const DEFAULT_SECONDARY = "https://ttbik.vercel.app";
 const MODES = ["auto", "oracle", "vercel"];
+// 2026-12-15 (owner): more servers of our own (InstaBox now, Modal later) can stand IN FRONT of Oracle, Vercel stays the last standby.
+// EXTRA_ORIGINS = "instabox=https://3000-xxxx.instabox.tech,modal=https://..." (in priority order). Unset = the old behaviour exactly.
+// A machine that sleeps when idle (InstaBox free plan) wakes on the first request, so it gets WAKE_MS before the next server is asked.
+const WAKE_MS = 12_000;
+const NAME_RE = /^[a-z][a-z0-9]{1,15}$/;
 const BLIP_PAUSE_MS = 400;            // one quick second try on Oracle before failing over (see proxy)
 const isBlip = (st) => [502, 503, 504].includes(st) || (st >= 520 && st <= 530);
 const DOWN_MS = 30_000;                 // after a failure, the primary is skipped for this long, then tried again
@@ -24,7 +29,7 @@ const PIN_HOURS = 12;                   // a pinned mode returns to auto after t
 const STREAM_PATHS = ["/api/media-stream"];
 const PAUSE_MS = 5 * 60_000;            // the standby answered 402 (its account is paused): do not ask it again for this long
 const WAIT_STEPS_MS = [700, 1500, 3000]; // Oracle is the only usable server: a read-only request waits for it through a restart (a deploy swaps the container in a few seconds)
-const state = { mode: "auto", until: 0, modeAt: 0, downUntil: 0, standbyPausedUntil: 0 };
+const state = { mode: "auto", until: 0, modeAt: 0, downUntil: 0, standbyPausedUntil: 0, down: {} };   // downUntil = Oracle; down[name] = an extra server
 
 const enc = new TextEncoder();
 function safeEqual(a, b) {
@@ -34,20 +39,52 @@ function safeEqual(a, b) {
   for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
   return d === 0;
 }
+/** The extra servers of our own, in priority order: [[name, base], ...]. Bad entries are ignored. */
+export function extraOrigins(env) {
+  const out = [];
+  for (const part of String((env && env.EXTRA_ORIGINS) || "").split(",")) {
+    const i = part.indexOf("=");
+    if (i < 0) continue;
+    const name = part.slice(0, i).trim().toLowerCase(), base = part.slice(i + 1).trim().replace(/\/$/, "");
+    if (!NAME_RE.test(name) || name === "oracle" || name === "vercel" || out.some(([n]) => n === name)) continue;
+    if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(base)) continue;
+    out.push([name, base]);
+  }
+  return out;
+}
 const origins = (env) => ({
+  ...Object.fromEntries(extraOrigins(env)),
   oracle: String(env.PRIMARY_ORIGIN || DEFAULT_PRIMARY).replace(/\/$/, ""),
   vercel: String(env.SECONDARY_ORIGIN || DEFAULT_SECONDARY).replace(/\/$/, ""),
 });
+/** Our own servers in the order they are tried (extras first, then Oracle). Vercel is the standby, never in this list. */
+const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), "oracle"];
+const modesOf = (env) => [...MODES, ...extraOrigins(env).map(([n]) => n)];
+const isDown = (name, now = Date.now()) => (name === "oracle" ? state.downUntil : state.down[name] || 0) > now;
 
 export async function getMode(env, now = Date.now()) {
   if (now - state.modeAt >= MODE_TTL_MS) {
     let m = "auto", until = 0;
     try {
-      if (env.GATE) { const v = await env.GATE.get("mode"); if (MODES.includes(v)) m = v; until = Number(await env.GATE.get("until")) || 0; const d = Number(await env.GATE.get("down_until")) || 0; if (d > state.downUntil) state.downUntil = d; }
+      if (env.GATE) {
+        const v = await env.GATE.get("mode"); if (modesOf(env).includes(v)) m = v; until = Number(await env.GATE.get("until")) || 0;
+        const d = Number(await env.GATE.get("down_until")) || 0; if (d > state.downUntil) state.downUntil = d;
+        for (const [n] of extraOrigins(env)) { const x = Number(await env.GATE.get("down_until_" + n)) || 0; if (x > (state.down[n] || 0)) state.down[n] = x; }
+      }
     } catch { m = state.mode; until = state.until; }
     state.mode = m; state.until = until; state.modeAt = now;
   }
   return state.mode !== "auto" && state.until && now > state.until ? "auto" : state.mode;
+}
+
+/** Which servers to try, in order, with any number of our own servers (`chain`, in priority order) in front of the standby.
+ *  Servers marked down go after the standby (they are still tried last). With chain = ["oracle"] this is exactly plan() below. */
+export function planChain(mode, chain, downs, standbyPaused = false, standbyOff = false) {
+  if (mode !== "auto" && mode !== "vercel" && chain.includes(mode)) return [mode];
+  const up = chain.filter((n) => !downs.has(n)), down = chain.filter((n) => downs.has(n));
+  if (standbyOff || standbyPaused) return [...up, ...down];
+  if (mode === "vercel") return ["vercel"];
+  return up.length ? [...up, "vercel", ...down] : ["vercel", ...down];
 }
 
 /** Which servers to try, in order. `down` = the primary failed less than DOWN_MS ago. */
@@ -112,7 +149,8 @@ async function serveIcon(request, env, ctx) {
   const at = kept ? Number(kept.headers.get("x-kept-at") || 0) : 0;
   if (kept && at && Date.now() / 1000 - at < ICON_FRESH_S) return iconResponse(await kept.arrayBuffer(), "kept-fresh");
   const gate = new URL(request.url), bases = origins(env), mode = await getMode(env);
-  for (const name of plan(mode === "auto" ? "auto" : mode, state.downUntil > Date.now())) {
+  const chain = chainOf(env);
+  for (const name of planChain(mode, chain, new Set(chain.filter((n) => isDown(n))))) {
     try {
       const r = await callOrigin(bases[name], new Request(request.url, { method: "GET" }), undefined, gate.host, 8000, undefined, name, false);
       if (r.ok && (r.headers.get("content-type") || "").includes("image")) {
@@ -128,10 +166,11 @@ async function serveIcon(request, env, ctx) {
 
 
 // Remember that the primary is unreachable: this instance skips it, and (once per window) every other instance too, through KV.
-function markOracleDown(env, ctx, ms) {
-  const until = Date.now() + ms, fresh = state.downUntil < Date.now();
-  state.downUntil = Math.max(state.downUntil, until);
-  if (fresh && ms >= DOWN_LONG_MS && env.GATE && ctx && ctx.waitUntil) ctx.waitUntil(env.GATE.put("down_until", String(until), { expirationTtl: 120 }).catch(() => {}));
+function markDown(name, env, ctx, ms) {
+  const until = Date.now() + ms, prev = name === "oracle" ? state.downUntil : state.down[name] || 0, fresh = prev < Date.now();
+  if (name === "oracle") state.downUntil = Math.max(state.downUntil, until); else state.down[name] = Math.max(prev, until);
+  const key = name === "oracle" ? "down_until" : "down_until_" + name;
+  if (fresh && ms >= DOWN_LONG_MS && env.GATE && ctx && ctx.waitUntil) ctx.waitUntil(env.GATE.put(key, String(until), { expirationTtl: 120 }).catch(() => {}));
 }
 
 async function proxy(request, env, ctx) {
@@ -143,7 +182,12 @@ async function proxy(request, env, ctx) {
   // Scheduled jobs (GitHub site-crons -> /api/cron/*, /api/media-cleanup) do real work (on-chain sweeps, Telegram posts) and may run longer than a page: they get Oracle's full
   // 120 s, and they are NEVER replayed on the standby (a timeout here would otherwise run the job a second time on Vercel: duplicate posts / payouts). 2026-12-12.
   const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname);
-  const order = isJob && mode !== "vercel" ? ["oracle"] : plan(mode, state.downUntil > now, standbyPaused, String(env.STANDBY || "").toLowerCase() === "off");
+  const chain = chainOf(env), downs = new Set(chain.filter((n) => isDown(n, now)));
+  const standbyOff = String(env.STANDBY || "").toLowerCase() === "off";
+  // a job goes to ONE of our own servers (the first one not marked down; a pinned one when pinned), never to the standby, never replayed
+  const jobTo = chain.includes(mode) ? mode : chain.find((n) => !downs.has(n)) || chain[0];
+  const order = isJob && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff);
+  const owned = (n) => n !== "vercel";
   // video and audio are never carried through the gate (bandwidth, Range requests, Cloudflare's rules on streaming): the browser is sent straight to the active server
   if (safe && STREAM_PATHS.some((p) => gate.pathname.startsWith(p))) return Response.redirect(bases[order[0]] + gate.pathname + gate.search, 307);
   const isAsset = safe && gate.pathname.startsWith("/_next/static/");
@@ -154,19 +198,19 @@ async function proxy(request, env, ctx) {
   let last = null;
   for (let i = 0; i < order.length; i++) {
     const name = order[i], more = i < order.length - 1 && replayable;
-    const timeout = isJob ? 115_000 : safe ? (name === "oracle" && more ? ORACLE_FAST_MS : 20_000) : 50_000;
+    const timeout = isJob ? 115_000 : safe ? (owned(name) && more ? (name === "oracle" ? ORACLE_FAST_MS : WAKE_MS) : 20_000) : 50_000;
     try {
       const extra = isAsset ? { cf: { cacheEverything: true, cacheTtl: 31536000 } } : undefined;
-      const fo = name === "vercel" && mode === "auto" && state.downUntil > Date.now();
+      const fo = mode === "auto" && name !== chain[0] && isDown(chain[0]);   // the first-choice server is down: the one answering tells the owner
       let r;
       // A one-second blip (sslip.io's DNS answering late = Cloudflare 1016/530, a refused connection while Caddy reloads) must not flip the whole site to the standby and message the owner:
       // for a read-only request ask Oracle once more after a short pause before giving up on it. Writes are never replayed.
       try { r = await callOrigin(bases[name], request, body, gate.host, timeout, extra, name, fo); } catch (e) {
-        if (!(safe && name === "oracle" && more && !(e && e.name === "AbortError"))) throw e;
+        if (!(safe && owned(name) && more && !(e && e.name === "AbortError"))) throw e;
         await new Promise((ok) => setTimeout(ok, BLIP_PAUSE_MS));
         r = await callOrigin(bases[name], request, body, gate.host, timeout, extra, name, fo);
       }
-      if (safe && name === "oracle" && more && isBlip(r.status)) {
+      if (safe && owned(name) && more && isBlip(r.status)) {
         await new Promise((ok) => setTimeout(ok, BLIP_PAUSE_MS));
         try { const again = await callOrigin(bases[name], request, body, gate.host, timeout, extra, name, fo); if (!isBlip(again.status)) r = again; } catch { /* keep the first answer and fail over */ }
       }
@@ -177,7 +221,7 @@ async function proxy(request, env, ctx) {
         return updatingPage();
       }
       // Oracle is the only usable server (standby paused): a read-only request waits for it through a restart instead of failing at once
-      if (safe && name === "oracle" && !more && mode === "auto" && standbyPaused && isBlip(r.status)) {
+      if (safe && owned(name) && !more && mode === "auto" && standbyPaused && isBlip(r.status)) {
         for (const ms of WAIT_STEPS_MS) {
           await new Promise((ok) => setTimeout(ok, ms));
           try { const again = await callOrigin(bases[name], request, body, gate.host, timeout, extra, name, fo); if (!isBlip(again.status)) { r = again; break; } } catch { /* keep waiting */ }
@@ -188,8 +232,10 @@ async function proxy(request, env, ctx) {
       if (isAsset && r.status === 404 && more) { last = r; continue; }
       // the server answered but is down behind its proxy (Caddy answers 502/503/504 when the app is not running), or Cloudflare itself could not reach it and answers with
       // its own page (520-530: «Error 1016 Origin DNS error» when sslip.io's DNS fails for a moment, 522 timeout, 523 unreachable...): the owner saw that page inside the Mini App
+      // an extra server's own platform says it is asleep and cannot wake yet (InstaBox: 409 machine cooldown) or is gone (410): next server
+      if (owned(name) && name !== "oracle" && [409, 410].includes(r.status) && more) { if (mode === "auto") markDown(name, env, ctx, DOWN_LONG_MS); last = r; continue; }
       if (([502, 503, 504].includes(r.status) || (r.status >= 520 && r.status <= 530)) && more) {
-        if (name === "oracle" && mode === "auto") markOracleDown(env, ctx, r.status >= 520 && r.status <= 530 ? DOWN_LONG_MS : DOWN_MS);
+        if (owned(name) && mode === "auto") markDown(name, env, ctx, r.status >= 520 && r.status <= 530 ? DOWN_LONG_MS : DOWN_MS);
         last = r; continue;
       }
       return finish(r, name, bases, gate.origin);
@@ -197,10 +243,10 @@ async function proxy(request, env, ctx) {
       const timedOut = e && e.name === "AbortError";
       // never replay a request that may already be running (a timeout on a write); a refused connection never reached the server
       if (more && (!timedOut || safe)) {
-        if (name === "oracle" && mode === "auto") markOracleDown(env, ctx, timedOut ? DOWN_LONG_MS : DOWN_MS);
+        if (owned(name) && mode === "auto") markDown(name, env, ctx, timedOut ? DOWN_LONG_MS : DOWN_MS);
         continue;
       }
-      if (safe && name === "oracle" && mode === "auto" && standbyPaused) {
+      if (safe && owned(name) && mode === "auto" && standbyPaused) {
         for (const ms of WAIT_STEPS_MS) {
           await new Promise((ok) => setTimeout(ok, ms));
           try { const again = await callOrigin(bases[name], request, body, gate.host, timeout, undefined, name, false); if (!isBlip(again.status)) return finish(again, name, bases, gate.origin); } catch { /* keep waiting */ }
@@ -244,7 +290,7 @@ async function setMode(env, mode) {
 // Ask the servers whether this one-time nonce was created by the owner's bot (they consume it) and what it allows: "mode:auto|oracle|vercel".
 async function verifyNonce(env, nonce) {
   const bases = origins(env);
-  for (const name of ["oracle", "vercel"]) {
+  for (const name of [...chainOf(env), "vercel"]) {
     try {
       const r = await fetch(`${bases[name]}/api/ops/gate-verify?nonce=${encodeURIComponent(nonce)}`, { signal: AbortSignal.timeout(6000), headers: { "x-gate": "verify" } });
       if (r.status >= 500) continue;           // that server is down: ask the other one (they share the database)
@@ -263,7 +309,8 @@ async function admin(request, env) {
   if (u.pathname === "/__gate/state" && request.method === "GET") {
     state.modeAt = 0;
     const mode = await getMode(env);
-    return json({ mode, until: state.until || 0, effective: plan(mode, state.downUntil > Date.now()), downUntil: state.downUntil || 0, kv: !!env.GATE });
+    const chain = chainOf(env);
+    return json({ mode, until: state.until || 0, effective: planChain(mode, chain, new Set(chain.filter((n) => isDown(n)))), downUntil: state.downUntil || 0, down: state.down, servers: chain, kv: !!env.GATE });
   }
   // the owner's bot created a nonce in our database and asks the gate to apply it
   if (u.pathname === "/__gate/apply" && request.method === "POST") {
@@ -271,8 +318,8 @@ async function admin(request, env) {
     const nonce = String(b.nonce || "");
     if (!/^[0-9a-f]{32,64}$/.test(nonce)) return json({ error: "bad nonce" }, 400);
     const action = await verifyNonce(env, nonce);
-    const m = /^mode:(auto|oracle|vercel)$/.exec(action || "");
-    if (!m) return json({ error: "not authorised" }, 403);
+    const m = /^mode:([a-z][a-z0-9]{1,15})$/.exec(action || "");
+    if (!m || !modesOf(env).includes(m[1])) return json({ error: "not authorised" }, 403);
     try { const until = await setMode(env, m[1]); return json({ ok: true, mode: m[1], until }); } catch (e) { return json({ error: String(e && e.message || e) }, 500); }
   }
   // optional extra control for someone holding the (optional) secret GATE_KEY
@@ -280,12 +327,13 @@ async function admin(request, env) {
   if (u.pathname === "/__gate/status" && request.method === "GET") {
     state.modeAt = 0;
     const mode = await getMode(env), bases = origins(env);
-    const [oracle, vercel] = await Promise.all([probe(bases.oracle, "/api/health"), probe(bases.vercel, "/api/health")]);
-    return json({ mode, until: state.until || 0, effective: plan(mode, state.downUntil > Date.now()), oracle, vercel, origins: bases, kv: !!env.GATE });
+    const names = Object.keys(bases), probes = await Promise.all(names.map((n) => probe(bases[n], "/api/health")));
+    const chain = chainOf(env);
+    return json({ mode, until: state.until || 0, effective: planChain(mode, chain, new Set(chain.filter((n) => isDown(n)))), ...Object.fromEntries(names.map((n, i) => [n, probes[i]])), origins: bases, kv: !!env.GATE });
   }
   if (u.pathname === "/__gate/mode" && request.method === "POST") {
     const b = await request.json().catch(() => ({}));
-    if (!MODES.includes(b.mode)) return json({ error: "bad mode" }, 400);
+    if (!modesOf(env).includes(b.mode)) return json({ error: "bad mode" }, 400);
     try { await setMode(env, b.mode); return json({ ok: true, mode: b.mode }); } catch (e) { return json({ error: String(e && e.message || e) }, 500); }
   }
   return json({ error: "not found" }, 404);

@@ -1,21 +1,21 @@
 // Run: node cloudflare/site-gate/selftest.mjs   (no network: fake origins, fake KV)
 import assert from "node:assert/strict";
-import gate, { _state } from "./worker.js";
+import gate, { _state, extraOrigins, planChain } from "./worker.js";
 
 const kvData = new Map();
 const env = { GATE: { get: async (k) => kvData.get(k) ?? null, put: async (k, v) => { kvData.set(k, v); } } };
-const P = "https://89-168-89-15.sslip.io", S = "https://ttbik.vercel.app";
+const P = "https://89-168-89-15.sslip.io", S = "https://ttbik.vercel.app", X = "https://3000-abc.instabox.tech", M = "https://x--web.modal.run";
 const NONCE = "a".repeat(32);
 let calls = [], script = {};
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
   calls.push({ url: u, method: init.method || "GET", body: init.body, headers: init.headers });
-  const o = u.startsWith(P) ? "oracle" : "vercel";
+  const o = u.startsWith(P) ? "oracle" : u.startsWith(X) ? "instabox" : u.startsWith(M) ? "modal" : "vercel";
   const s = script[o] ?? (() => new Response(o + " ok"));
   return s(u, init);
 };
 const ctx = { waitUntil: (p) => p };
-const reset = (mode = "auto") => { calls = []; script = {}; kvData.clear(); kvData.set("mode", mode); _state.modeAt = 0; _state.downUntil = 0; _state.until = 0; _state.standbyPausedUntil = 0; };
+const reset = (mode = "auto") => { calls = []; script = {}; kvData.clear(); kvData.set("mode", mode); _state.modeAt = 0; _state.downUntil = 0; _state.until = 0; _state.standbyPausedUntil = 0; _state.down = {}; };
 const get = (path, init, e = env) => gate.fetch(new Request("https://gate.test" + path, init), e, ctx);
 const hdr = (i) => new Headers(calls[i].headers);
 
@@ -207,4 +207,40 @@ calls = []; script.oracle = () => new Response("should not be asked", { status: 
 r = await get("/");
 assert.equal(await r.text(), "vercel ok", "while Oracle is marked down the next page goes straight to the standby");
 assert.ok(calls.every((c) => !c.url.startsWith(P)), "Oracle is not asked again inside the window");
+
+// 2026-12-15 (owner): servers of our own in front of Oracle (InstaBox now, Modal later), Vercel the last standby
+const xEnv = { ...env, EXTRA_ORIGINS: "instabox=" + X + ", modal=" + M + ", bad name=https://e.x, oracle=https://evil.x, junk=http://plain.x" };
+assert.deepEqual(extraOrigins(xEnv), [["instabox", X], ["modal", M]], "only well-formed https extras, never a second oracle/vercel");
+reset(); r = await get("/p1", undefined, xEnv);
+assert.equal(await r.text(), "instabox ok"); assert.equal(r.headers.get("x-gate-origin"), "instabox"); assert.equal(calls.length, 1);
+assert.equal(hdr(0).get("x-gate-failover"), null, "the first server serving is not a failover");
+// InstaBox asleep in its forced cooldown (409): Modal answers at once, InstaBox is remembered as down (and shared through KV)
+reset(); script.instabox = () => new Response("machine_cooldown", { status: 409 });
+r = await get("/p2", undefined, xEnv); assert.equal(await r.text(), "modal ok");
+assert.equal(hdr(1).get("x-gate-failover"), "1"); assert.ok(_state.down.instabox > Date.now() + 100_000); assert.ok(Number(kvData.get("down_until_instabox")) > Date.now());
+calls = []; r = await get("/p3", undefined, xEnv); assert.equal(await r.text(), "modal ok"); assert.ok(calls.every((c) => !c.url.startsWith(X)), "a sleeping InstaBox is skipped");
+// every server of ours down -> the standby, then ours again as a last try
+reset(); for (const k of ["instabox", "modal", "oracle"]) script[k] = () => { throw new TypeError("refused"); };
+r = await get("/p4", undefined, xEnv); assert.equal(await r.text(), "vercel ok");
+assert.deepEqual(planChain("auto", ["instabox", "modal", "oracle"], new Set(["instabox", "oracle"])), ["modal", "vercel", "instabox", "oracle"]);
+assert.deepEqual(planChain("auto", ["oracle"], new Set()), ["oracle", "vercel"], "one server: the old order");
+assert.deepEqual(planChain("auto", ["oracle"], new Set(["oracle"])), ["vercel", "oracle"]);
+// an application error (500) on InstaBox is not retried elsewhere; a write that timed out is never replayed
+reset(); script.instabox = () => new Response("boom", { status: 500 }); r = await get("/p5", undefined, xEnv); assert.equal(r.status, 500); assert.equal(calls.length, 1);
+reset(); script.instabox = () => { const e = new Error("t"); e.name = "AbortError"; throw e; };
+r = await get("/hook", { method: "POST", body: "{}" }, xEnv); assert.equal(r.status, 504); assert.equal(calls.length, 1);
+// a job goes to ONE server of ours (the first not marked down), never to the standby
+reset(); r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "instabox ok");
+reset(); _state.down.instabox = Date.now() + 60_000; script.modal = () => new Response("down", { status: 502 });
+r = await get("/api/cron/x", undefined, xEnv); assert.ok(calls.length === 1 && calls[0].url.startsWith(M), "a failed job is never replayed");
+// pin a server of ours through a nonce; an unknown name is refused
+reset("instabox"); r = await get("/pinned", undefined, xEnv); assert.equal(await r.text(), "instabox ok");
+reset(); script.instabox = (u) => u.includes("gate-verify") ? Response.json({ ok: true, action: "mode:modal" }) : new Response("x");
+r = await get("/__gate/apply", { method: "POST", body: JSON.stringify({ nonce: NONCE }) }, xEnv); assert.equal(r.status, 200); assert.equal(kvData.get("mode"), "modal");
+reset(); script.instabox = () => Response.json({ ok: true, action: "mode:nosuch" });
+r = await get("/__gate/apply", { method: "POST", body: JSON.stringify({ nonce: NONCE }) }, xEnv); assert.equal(r.status, 403);
+// the public state lists the servers
+reset(); j = await (await get("/__gate/state", undefined, xEnv)).json(); assert.deepEqual(j.servers, ["instabox", "modal", "oracle"]); assert.deepEqual(j.effective, ["instabox", "modal", "oracle", "vercel"]);
+// without EXTRA_ORIGINS nothing changed: Oracle first
+reset(); r = await get("/p6"); assert.equal(await r.text(), "oracle ok");
 console.log("site-gate selftest: all checks passed");
