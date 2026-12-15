@@ -22,7 +22,7 @@ import { latestNewsItem } from "@/lib/newsItems";
 
 export const revalidate = 30;
 
-const ATHAR_APP_URL = (process.env.NEXT_PUBLIC_ATHAR_URL || "https://athar.89-168-89-15.sslip.io").replace(/\/$/, "");
+const ATHAR_APP_URL = (process.env.NEXT_PUBLIC_ATHAR_URL || "https://athar-meta.jonsnowx1r.workers.dev").replace(/\/$/, "");
 const ATHAR_BOT_URL = (process.env.NEXT_PUBLIC_ATHAR_BOT_URL || "https://t.me/AtharDaysBot").trim();
 
 export default async function HomePage() {

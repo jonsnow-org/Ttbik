@@ -90,9 +90,13 @@ describe("gateMenuUrl", () => {
     expect(gateMenuUrl("https://ttbik.vercel.app/fadaa?bot=7#x", gate)).toBe(`${gate}/fadaa?bot=7#x`);
     expect(gateMenuUrl("https://ttbik-vvggghh.vercel.app/", gate)).toBe(`${gate}/`);
   });
+  test("the old single-server Athar link moves to Athar's permanent front door", () => {
+    expect(gateMenuUrl("https://athar.89-168-89-15.sslip.io/?lang=en", gate)).toBe("https://athar-meta.jonsnowx1r.workers.dev?lang=en");
+    expect(gateMenuUrl("https://athar.89-168-89-15.sslip.io/date/5", gate)).toBe("https://athar-meta.jonsnowx1r.workers.dev/date/5");
+  });
   test("a link already on the gate, or on another host, is left alone", () => {
     expect(gateMenuUrl(`${gate}/zenobia/coins.html`, gate)).toBeNull();
-    expect(gateMenuUrl("https://athar.89-168-89-15.sslip.io/?lang=en", gate)).toBeNull();
+    expect(gateMenuUrl("https://athar-meta.jonsnowx1r.workers.dev?lang=en", gate)).toBeNull();
     expect(gateMenuUrl("not a url", gate)).toBeNull();
   });
 });

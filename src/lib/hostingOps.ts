@@ -136,9 +136,14 @@ export type RehookRow = { id: string; template: string; from: string; to: string
 
 /** A Mini App link that still names a Vercel address (a menu button saved when Vercel was the front) is moved to the gate, keeping its path: a link to *.vercel.app
  *  cannot fail over when Vercel is paused (HTTP 402/503 "deployment is temporarily paused"), a link to the gate can. Anything else is left alone. */
+// Owner order 2026-12-15: the Athar mini app lives behind its permanent front door (Cloudflare Worker athar-meta, which serves it from
+// whichever of our servers is up). A menu still pointing at the old single-server address is moved there, keeping path and query.
+export const ATHAR_FRONT = "https://athar-meta.jonsnowx1r.workers.dev";
+const OLD_ATHAR_HOSTS = new Set(["athar.89-168-89-15.sslip.io"]);
 export function gateMenuUrl(url: string, gateBase: string): string | null {
   try {
     const u = new URL(url), g = new URL(gateBase);
+    if (OLD_ATHAR_HOSTS.has(u.hostname)) return `${ATHAR_FRONT}${u.pathname === "/" ? "" : u.pathname}${u.search}${u.hash}`;
     if (!u.hostname.endsWith(".vercel.app") || u.hostname === g.hostname) return null;
     return `${g.origin}${u.pathname}${u.search}${u.hash}`;
   } catch { return null; }
