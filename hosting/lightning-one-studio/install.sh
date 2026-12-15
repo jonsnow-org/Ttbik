@@ -12,4 +12,9 @@ B="$HOME/models"; mkdir -p "$B"
 if [ ! -d "$B/ttbik/.git" ]; then
   git clone -q --depth 1 --branch claude/free-services-marketplace-h6rwk2 https://github.com/jonsnow-org/ttbik.git "$B/ttbik"
 fi
+# Auto-start (owner 2026-12-15: not by hand): a Lightning Studio runs .lightning_studio/on_start.sh every time it starts, so a Studio that went to sleep and was started again
+# brings the model back by itself. UNVERIFIED until the first real restart of the Studio (the file name is from Lightning's Studio convention, not from a test).
+for d in "$HOME/.lightning_studio" "/teamspace/studios/this_studio/.lightning_studio"; do
+  { mkdir -p "$d" 2>/dev/null && printf '#!/usr/bin/env bash\nHOST_MODELS=%s bash %s ensure >>%s 2>&1 &\n' "'$HOST_MODELS'" "'$B/ttbik/hosting/oracle/run.sh'" "'$B/log/on_start.log'" >"$d/on_start.sh" && chmod +x "$d/on_start.sh"; } 2>/dev/null || true
+done
 exec bash "$B/ttbik/hosting/oracle/run.sh" install
