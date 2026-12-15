@@ -1,0 +1,19 @@
+# InstaBox machine "sham-backup" (owner order 2026-12-15: InstaBox first, Oracle as backup). Used with deploy/oracle/docker-compose.yml:
+#   docker compose -f docker-compose.yml -f ../instabox/docker-compose.instabox.yml --profile site --profile athar up -d site athar-web media-engine
+# No Caddy here: InstaBox publishes ports 3000 (site), 3100 (Athar) and 10000 (media engine) on its own https addresses, and the Cloudflare
+# gate (site) and athar-meta (Athar) put them behind our permanent addresses. Only these three run here; Oracle-only jobs (wallet ledgers,
+# Sham runner, backups) are never started on this machine, so a returning Oracle cannot run them twice.
+services:
+  media-engine:
+    ports: ["10000:10000"]
+    environment:
+      WEBHOOK_BASE_URL: https://10000-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech
+    mem_limit: 2g
+  site:
+    ports: ["3000:3000"]
+    mem_limit: 3g
+  athar-web:
+    ports: ["3100:3100"]
+    build:
+      args:
+        NEXT_PUBLIC_SITE_URL: https://athar-meta.jonsnowx1r.workers.dev
