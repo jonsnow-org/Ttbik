@@ -330,3 +330,30 @@ test("3 December post-quantum cryptography coverage preserves the two distinct U
   assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
 });
 
+
+test("15 December South Korea AI for All launch is bilingual, source-aligned and keeps the performance/free-service caveats", () => {
+  const slug = "south-korea-ai-for-all-agents-launch-2026-12-15";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic launch report");
+  assert.ok(en, "missing English launch report");
+  assert.equal(ar.dateIso, "2026-12-15");
+  assert.equal(en.date, "15 December 2026");
+  assert.equal(ar.paragraphs.length, 6);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href.includes("en.yna.co.kr/view/AEN20261215001300320")));
+  assert.ok(ar.sources.some((source) => source.href.includes("ft.com/content/afccdd30-4dc7-4f22-91e4-2749d60fc13e")));
+  assert.match(ar.contextDateLabel, /01:00 UTC.*04:00/);
+  assert.match(en.contextDateLabel, /01:00 UTC.*04:00/);
+  assert.match(ar.paragraphs.join(" "), /تقييماتها الداخلية/);
+  assert.match(en.body.join(" "), /internal evaluations/);
+  assert.match(ar.paragraphs.join(" "), /بعض الخدمات المتخصصة.*مدفوعة/);
+  assert.match(en.body.join(" "), /specialised services.*may be monetised/i);
+  assert.match(ar.paragraphs.join(" "), /خارج كوريا/);
+  assert.match(en.body.join(" "), /outside South Korea/);
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
