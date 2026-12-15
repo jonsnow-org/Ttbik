@@ -54,6 +54,19 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ ok: true, duplicate: !r.first });
   }
+  // 🚀 direct-pay promotion of a store listing / job posting (PRM-<order id>): live the moment the payment is confirmed
+  if (code.startsWith("PRM-")) {
+    if (status !== "finished" && status !== "confirmed") return NextResponse.json({ ok: true, ignored: status });
+    const { markPromoPaid, promoOrder, promoPaidMessage, notifyPromoOwner } = await import("@/lib/promote");
+    const orderId = String(body.order_id).slice(4).toLowerCase();
+    const o = await promoOrder(orderId).catch(() => null);
+    const paid = Number(body.price_amount);
+    if (!o) return NextResponse.json({ ok: true, ignored: "unknown order" });
+    if (Number.isFinite(paid) && paid + 0.01 < o.usd) return NextResponse.json({ ok: true, ignored: "underpaid" });
+    const r = await markPromoPaid(orderId, "NOWPayments").catch(() => ({ first: false, order: null, until: null }));
+    if (r.first && r.order) await notifyPromoOwner(r.order, promoPaidMessage(r.order, r.until));
+    return NextResponse.json({ ok: true, duplicate: !r.first });
+  }
   // 🧩 bot template orders (TPL-<order id>): a new bot gets its activation code, a renewal extends the license
   if (code.startsWith("TPL-")) {
     if (status !== "finished" && status !== "confirmed") return NextResponse.json({ ok: true, ignored: status });

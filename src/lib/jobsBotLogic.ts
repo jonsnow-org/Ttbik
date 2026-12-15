@@ -12,6 +12,8 @@ import { startGuide } from "@/lib/botStartGuide";
 import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { FEATURE_CALLBACK, SHOP_BUTTON, parseShopStart, withFeaturedFirst } from "@/lib/jobs/shopRules";
+import { handlePromoCallback, promoteButton, PROMO_CALLBACK } from "@/lib/promoteChat";
+import { promotedIds } from "@/lib/promote";
 import { featureButton, featureListing, featuredListingIds, featuredUntil, sendMyShop, sendShopInBot } from "@/lib/jobs/shop";
 import {
   PROFESSIONAL_CATEGORIES, acceptOfferCore, blockedPeerIds, chargeJobsUser, confirmReceivedCore, counterOfferCore, createOfferCore, deleteListingCore, jobsStoreCommission, jobsStoreCommissionPercent, escrowFeeBreakdown,
@@ -586,14 +588,25 @@ async function sendJobPostingResults(bot: TelegramBot, chatId: number, keyword: 
     skip: offset,
     take: RESULTS_PAGE_SIZE,
   });
+  if (offset === 0) { // 🚀 paid promotions lead page one (src/lib/promote.ts)
+    const ids = await promotedIds("posting");
+    if (ids.length) {
+      const lead = await prisma.jobPosting.findMany({ where: { id: { in: ids }, status: "OPEN", posterId: { notIn: blocked }, OR: [{ title: { contains: keyword, mode: "insensitive" } }, { keywords: { contains: keyword, mode: "insensitive" } }] } });
+      const order = new Map(ids.map((id, i) => [id, i]));
+      lead.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+      const seen = new Set(lead.map((x) => x.id));
+      postings.splice(0, postings.length, ...[...lead, ...postings.filter((x) => !seen.has(x.id))].slice(0, RESULTS_PAGE_SIZE));
+    }
+  }
   if (postings.length === 0) {
     await bot.api.sendMessage(chatId, offset === 0 ? "😔 لا توجد وظائف مطابقة حالياً." : "🔚 لا يوجد المزيد من النتائج.", { reply_markup: mainMenu() });
     return;
   }
+  const promotedSet = new Set(await promotedIds("posting"));
   const kb = new InlineKeyboard();
   const lines = postings.map((p, i) => {
     kb.text(`👁 عرض ${i + 1}`, `jview|posting|${p.id}`).row();
-    return `${i + 1}. 🏢 ${p.title} — ${p.city} — عدد المطلوب: ${p.workersCount}`;
+    return `${i + 1}. ${promotedSet.has(p.id) ? "⭐ " : ""}🏢 ${p.title} — ${p.city} — عدد المطلوب: ${p.workersCount}`;
   });
   if (postings.length === RESULTS_PAGE_SIZE) kb.text("➡️ 5 نتائج أخرى", `jmore|posting|${encodeURIComponent(keyword)}|${offset + RESULTS_PAGE_SIZE}`);
   await bot.api.sendMessage(chatId, `🔍 نتائج البحث عن "${keyword}":\n\n${lines.join("\n")}`, { reply_markup: kb });
@@ -782,8 +795,9 @@ async function sendJobPostingCard(bot: TelegramBot, chatId: number, id: string, 
     `📢 ${p.title}\n📍 ${p.governorate}، ${p.city}\n👥 عدد المطلوب: ${p.workersCount}\n` +
     (p.description ? `📝 ${p.description}\n` : "") + `🏷 ${p.keywords}\n${relativeTime(p.created_at)}`;
   const kb = new InlineKeyboard()
-    .url("💬 تواصل", contactUrl).row()
-    .text("🚩 إبلاغ", `jreport|posting|${p.posterId}`).text("⛔ حظر", `jblock|${p.posterId}`);
+    .url("💬 تواصل", contactUrl).row();
+  if (viewerId === p.posterId && p.status === "OPEN") { const pb = promoteButton("posting", p.id); kb.text(pb.text, pb.data).row(); }
+  kb.text("🚩 إبلاغ", `jreport|posting|${p.posterId}`).text("⛔ حظر", `jblock|${p.posterId}`);
   await bot.api.sendMessage(chatId, text, { reply_markup: kb });
 }
 
@@ -830,6 +844,8 @@ async function sendStoreListingCard(bot: TelegramBot, chatId: number, id: string
     if (l.status === "ACTIVE") {
       const fb = featureButton(l.id);
       kb.text(featuredTill ? `⭐ مميّز حتى ${featuredTill.toISOString().slice(0, 10)} · مدّد` : fb.text, fb.data).row();
+      const pb = promoteButton("listing", l.id);
+      kb.text(pb.text, pb.data).row();
     }
     if (l.status === "ACTIVE" || l.status === "PAUSED") {
       kb.text("✏️ تعديل", `jeditlisting|${l.id}`).row();
@@ -1926,6 +1942,13 @@ async function handleJobsCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   const tgUserId = String(cq.from.id);
   const data = String(cq.data || "");
   if (!chatId) return;
+
+  // 🚀 direct-pay promotion of a listing or a posting (src/lib/promoteChat.ts)
+  if (PROMO_CALLBACK.test(data)) {
+    await bot.api.answerCallbackQuery(cq.id).catch(() => null);
+    await handlePromoCallback((method, body) => (bot.api.raw as any)[method](body), chatId, tgUserId, data, botRow.id);
+    return;
+  }
 
   if (data.startsWith("jstars|")) {
     const stars = Number(data.split("|")[1] || 0);

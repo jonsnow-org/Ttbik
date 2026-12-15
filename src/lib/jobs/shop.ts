@@ -1,6 +1,7 @@
 /** «متجري» server side: own tables (created on first use), shop page data, featured listings. */
 import crypto from "crypto";
 import { InlineKeyboard, type Bot as TelegramBot } from "grammy";
+import { promotedIds, promotedUntil } from "@/lib/promote";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/siteUrl";
 import {
@@ -43,13 +44,17 @@ export async function sellerBySlug(slug: string): Promise<string | null> {
 export async function featuredListingIds(): Promise<string[]> {
   await ensureShopTables();
   const r = await prisma.$queryRaw<{ listing_id: string }[]>`SELECT listing_id FROM jobs_featured WHERE until > now() ORDER BY updated_at DESC LIMIT 50`;
-  return r.map((x) => x.listing_id);
+  // direct-pay promotions (src/lib/promote.ts) lead too, newest first
+  const direct = await promotedIds("listing");
+  return [...new Set([...direct, ...r.map((x) => x.listing_id)])].slice(0, 50);
 }
 
 export async function featuredUntil(listingId: string): Promise<Date | null> {
   await ensureShopTables();
   const r = await prisma.$queryRaw<{ until: Date }[]>`SELECT until FROM jobs_featured WHERE listing_id = ${listingId}`;
-  return r[0]?.until && r[0].until > new Date() ? r[0].until : null;
+  const a = r[0]?.until && r[0].until > new Date() ? r[0].until : null;
+  const b = await promotedUntil("listing", listingId);
+  return a && b ? (a > b ? a : b) : a || b;
 }
 
 let cachedUsername: { v: string; at: number } | null = null;
