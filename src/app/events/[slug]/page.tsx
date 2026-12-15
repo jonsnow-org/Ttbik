@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AdSlot from "@/components/AdSlot";
-import { getExtraEvent, EVENT_EXTRAS } from "@/lib/eventsExtra";
+import { getExtraEvent, EVENT_EXTRAS, isEventCurrent } from "@/lib/eventsExtra";
 import { EVENT_ITEMS, getEvent } from "@/lib/eventsIndex";
 import { EN_EVENTS, bySlug } from "@/lib/enDesk";
 import { SITE_URL } from "@/lib/siteUrl";
 
 const SITE = SITE_URL;
-export const revalidate = 3600;
+
+function istanbulToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+export const revalidate = 300;
 // Every slug comes from a static list (generateStaticParams). Unknown slugs must answer a real 404: the section's
 // loading.tsx starts streaming first, so notFound() inside the page could only send «not found» with status 200.
 export const dynamicParams = false;
@@ -45,6 +49,8 @@ export default async function EventArticlePage(props: { params: Promise<{ slug: 
   const params = await props.params;
   const e = resolve(params.slug);
   if (!e) notFound();
+  const today = istanbulToday();
+  const status = e.dateIso > today ? "قادم" : isEventCurrent(e, today) ? (e.dateIso === today ? "اليوم" : "جارٍ") : "منتهٍ";
 
   const articleLd = {
     "@context": "https://schema.org",
@@ -98,7 +104,7 @@ export default async function EventArticlePage(props: { params: Promise<{ slug: 
           <div className="p-5 sm:p-7">
             <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] font-bold">
               {e.category && <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-indigo-800 ring-1 ring-indigo-100">{e.category}</span>}
-              <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-sky-800 ring-1 ring-sky-100">حدث</span>
+              <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-sky-800 ring-1 ring-sky-100">{status}</span>
               <span className="text-slate-500">{e.dateLabel}</span>
             </div>
             <h1 className="text-2xl font-black leading-10 text-slate-900 sm:text-[1.7rem]">{e.title}</h1>
