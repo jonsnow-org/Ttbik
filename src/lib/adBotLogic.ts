@@ -3,6 +3,7 @@ import { isServicesRequest } from "@/lib/servicesInTelegram";
 import { APP_BUTTON, APP_INTRO, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload } from "@/lib/botApp/buttons";
 import { GETBOT_BUTTON, creatorPct, splitCreatorCut } from "@/lib/botSales";
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, isGetbotRequest, sendPlans, type Tg } from "@/lib/botSalesChat";
+import { isRenewRequest, isTemplatesRequest, sendCatalog, sendRenewMenu } from "@/lib/templateSalesChat";
 import { botAppUrl, isOwnerBot, ownerBotGetbotLink, setBotAppMenu } from "@/lib/builderOwnerBot";
 import { isOwnerUser, ownerGate, ownerId, ownerInUserView } from "@/lib/ownerPanel";
 import { gateUrl } from "@/lib/hostingOps";
@@ -783,6 +784,12 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   // 🤖 «احصل على بوت مشابه» (/start getbot, /getbot): the checkout on the owner bot, a link to it from every other builder bot.
   if (isGetbotRequest(text, GETBOT_BUTTON)) {
     await sendWantOwnBot(bot, botRow, chatId, tgUserId);
+    return;
+  }
+  // 🧩 the template store and renewals (src/lib/templateSalesChat.ts): on the builder's owner bot only, like the checkout above
+  if ((isTemplatesRequest(text) || isRenewRequest(text)) && (await isOwnerBot(botRow.id))) {
+    const tg = tgFor(botRow.token);
+    if (isRenewRequest(text)) await sendRenewMenu(tg, chatId, tgUserId); else await sendCatalog(tg, chatId);
     return;
   }
 

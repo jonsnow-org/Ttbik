@@ -11,6 +11,7 @@ import { parseRefCommand, runRefCommand } from "@/lib/remit/refLinks";
 import { officeCallback, officeStart, officeText, OFFICE_BUTTON } from "@/lib/remit/office";
 import { BOT_PAID_USD, BOTBUY_STARS_PREFIX, GETBOT_BUTTON, botOrder, codeMessage, manualCode, markBotOrderPaid, parseCodeCommand } from "@/lib/botSales";
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, type Tg } from "@/lib/botSalesChat";
+import { TPL_STARS_PREFIX, markOrderPaid, orderById, renewedMessage, tplCodeMessage } from "@/lib/templateSales";
 import { ownerBotGetbotLink } from "@/lib/builderOwnerBot";
 import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeyboard } from "@/lib/servicesInTelegram";
 
@@ -64,6 +65,9 @@ export async function POST(req: NextRequest) {
     } else if (payload.startsWith(BOTBUY_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const o = await botOrder(payload.slice(BOTBUY_STARS_PREFIX.length));
       ok = !!o && o.status === "PENDING" && o.transferReference === "auto" && Number(pcq.total_amount) >= adStars(BOT_PAID_USD);
+    } else if (payload.startsWith(TPL_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
+      const o = await orderById(payload.slice(TPL_STARS_PREFIX.length));
+      ok = !!o && o.status === "PENDING" && String(pcq.from?.id || "") === o.buyer_id && Number(pcq.total_amount) >= adStars(o.usd);
     } else if (payload.startsWith(REMIT_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const l = await listingByCode(payload.slice(REMIT_STARS_PREFIX.length)).catch(() => null);
       ok = !!l && ["APPROVED", "ACTIVE", "EXPIRED"].includes(l.status) && Number(pcq.total_amount) >= adStars(l.price);
@@ -95,6 +99,16 @@ export async function POST(req: NextRequest) {
     if (!siteAdStarsEnabled() || sp.currency !== "XTR" || Number(sp.total_amount) < adStars(BOT_PAID_USD)) return NextResponse.json({ ok: true });
     const r = await markBotOrderPaid(String(sp.invoice_payload).slice(BOTBUY_STARS_PREFIX.length), `Stars ${String(sp.telegram_payment_charge_id || "").slice(0, 60)}`).catch(() => ({ first: false, code: null, buyerId: null }));
     if (r.first && r.code && r.buyerId) await send(update.message.chat.id, codeMessage(r.code, r.buyerId, SITE, false)).catch(() => null);
+    return NextResponse.json({ ok: true });
+  }
+  // 🧩 bot template order paid in Stars: the code (or the renewal) goes out at once
+  if (sp && String(sp.invoice_payload || "").startsWith(TPL_STARS_PREFIX)) {
+    const id = String(sp.invoice_payload).slice(TPL_STARS_PREFIX.length);
+    const o = await orderById(id).catch(() => null);
+    if (siteAdStarsEnabled() && sp.currency === "XTR" && o && Number(sp.total_amount) >= adStars(o.usd)) {
+      const r = await markOrderPaid(id, `Stars ${String(sp.telegram_payment_charge_id || "").slice(0, 60)}`).catch(() => ({ first: false, order: null, code: null, expiresAt: null }));
+      if (r.first && r.order) await send(update.message.chat.id, r.code ? tplCodeMessage(r.code, r.order.buyer_id, SITE, r.order) : renewedMessage(r.order, r.expiresAt)).catch(() => null);
+    }
     return NextResponse.json({ ok: true });
   }
   // 🏦 remittance listing paid in Stars: live at once (src/lib/remit/listings.ts)

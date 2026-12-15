@@ -6,6 +6,10 @@ import { noteFailover } from "@/lib/hostingOps";
 import { ATHAR_SITE } from "@/lib/atharMirror";
 import { Bot as TelegramBot } from "grammy";
 import { isUserUnreachableError } from "@/lib/telegramErrors";
+import { botLicense, renewalMessage } from "@/lib/templateSales";
+import { publicSiteUrl } from "@/lib/siteUrl";
+
+const expiredNotice = new Map<string, number>(); // last renewal notice per bot+chat (license expiry)
 import { logSends, noteInbound } from "@/lib/tgSendLog";
 import { prisma } from "@/lib/prisma";
 import { handleAdBotUpdate } from "@/lib/adBotLogic";
@@ -109,6 +113,19 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     const body = await req.json().catch(() => null);
     rawBody = body;
     if (body && botRow.template === "NOVA_BOT") noteInbound(body);
+    // 🧩 a bot sold on a time-limited license (src/lib/templateSales.ts): after the 3-day grace it only answers with the renewal message (once an hour per chat).
+    // Bots without a license row (the owner's own) are never touched. Reads are cached 60 s and a database error means "keep serving".
+    if (body && !body.pre_checkout_query && !body.successful_payment) {
+      const lic = await botLicense(botRow.id);
+      if (lic.state === "expired") {
+        const chat = body.message?.chat?.id ?? body.callback_query?.message?.chat?.id;
+        if (chat && !(body.message?.chat?.type === "channel")) {
+          const k = `${botRow.id}:${chat}`, last = expiredNotice.get(k) || 0;
+          if (Date.now() - last > 3_600_000) { expiredNotice.set(k, Date.now()); await bot.api.sendMessage(chat, renewalMessage(publicSiteUrl())).catch(() => null); }
+        }
+        return NextResponse.json({ status: "ok" });
+      }
+    }
     if (body) {
       void notifyGrok(botRow.id, botRow.template, botRow.ownerId, rawBody);
       // Telegram Stars (XTR): the pre-checkout handshake is identical for

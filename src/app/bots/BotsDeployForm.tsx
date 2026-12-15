@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getCategoryTheme } from "@/lib/categoryTheme";
 import SectionBackdrop from "@/components/SectionBackdrop";
 import { useTemplateReady } from "./useTemplateReady";
+import { CATALOG, PRICES, isSellable } from "@/lib/templateCatalog";
 
 const theme = getCategoryTheme("bots");
 
@@ -183,6 +184,9 @@ export default function BotsDeployForm({ isOwner, adSlot }: { isOwner: boolean; 
             {isOwner && <option value="HUB_REPURPOSE_BOT">المنشئ: محوّل المحتوى</option>}
             {isOwner && <option value="HUB_POINTS_BOT">المنشئ: النقاط والمكافآت</option>}
             {isOwner && <option value="FAQ_BOT">بوت المعرفة: يجيب أسئلة العملاء من مستنداتك</option>}
+            {!isOwner && CATALOG.filter((c) => !["QUIZ_BOT", "STREAK_BOT", "PRAYER_BOT", "CAPSULE_BOT"].includes(c.template)).map((c) => (
+              <option key={c.template} value={c.template}>{c.title} — من {Math.min(...Object.values(PRICES[c.tier]) as number[])}$ شهريًا</option>
+            ))}
           </select>
           {!isOwner && (
             <p className="mt-2 text-xs text-slate-500">
@@ -208,7 +212,7 @@ export default function BotsDeployForm({ isOwner, adSlot }: { isOwner: boolean; 
         </div>
         {template === "CHANNEL_PUBLISH_BOT" ? (
           <p className="text-xs text-slate-500">قالب المالك. يُفعّل بمعرف 420066855 بلا كود تفعيل.</p>
-        ) : template === "MARRIAGE_BOT" || template === "JOBS_BOT" || template === "MEDICAL_BOT" || template === "NOVA_BOT" || template === "CONFESSION_BOT" || template === "NAME_COMPAT_BOT" || template === "QUIZ_BOT" || template === "STREAK_BOT" || template === "PRAYER_BOT" || template === "CAPSULE_BOT" || template === "FAQ_BOT" || template.startsWith("HUB_") ? (
+        ) : !(!isOwner && isSellable(template)) && (template === "MARRIAGE_BOT" || template === "JOBS_BOT" || template === "MEDICAL_BOT" || template === "NOVA_BOT" || template === "CONFESSION_BOT" || template === "NAME_COMPAT_BOT" || template === "QUIZ_BOT" || template === "STREAK_BOT" || template === "PRAYER_BOT" || template === "CAPSULE_BOT" || template === "FAQ_BOT" || template.startsWith("HUB_")) ? (
           <div>
             <label className="mb-1 block text-sm font-medium">كلمة السر</label>
             <input
@@ -229,7 +233,7 @@ export default function BotsDeployForm({ isOwner, adSlot }: { isOwner: boolean; 
               disabled={loading}
               value={activationCode}
               onChange={(e) => setActivationCode(e.target.value.toUpperCase())}
-              placeholder="احصل عليه من داخل أي بوت على المنصة عبر زر «أريد بوتاً مماثلاً»"
+              placeholder={!isOwner && isSellable(template) ? "كود تفعيل القالب: اكتب /templates في بوت المنصة" : "احصل عليه من داخل أي بوت على المنصة عبر زر «أريد بوتاً مماثلاً»"}
               className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60"
             />
           </div>

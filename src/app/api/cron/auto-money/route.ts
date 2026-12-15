@@ -7,6 +7,7 @@ import { sweepAdReviews } from "@/lib/adAutoReview";
 import { deliverBotCode } from "@/lib/botSalesChat";
 import { codeMessage, sweepBotOrdersUsdt } from "@/lib/botSales";
 import { gateUrl } from "@/lib/hostingOps";
+import { sweepTemplateSales } from "@/lib/templateSales";
 
 // Everything that used to need the owner, done on a schedule (vercel.json crons, run by the site-crons workflow against the gate):
 // USDT (TRC20) payments matched on-chain and activated, ended contest slots settled and prizes delivered, remittance listings
@@ -23,6 +24,7 @@ export async function GET(req: NextRequest) {
   const botCodes = await step(async () => {
     return sweepBotOrdersUsdt((buyerId, code) => deliverBotCode(buyerId, codeMessage(code, buyerId, gateUrl(), false)));
   });
+  const templates = await step(() => sweepTemplateSales((chat, text) => deliverBotCode(chat, text), gateUrl()));
   const contests = await step(settleDueSponsors);
   const prizeRetries = await step(retryPendingPrizes);
   const remit = await step(remitSweep);
