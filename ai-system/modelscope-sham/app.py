@@ -672,10 +672,12 @@ def _with_live_facts(clean: list) -> list:
     return clean[:-1] + [{**clean[-1], "content": str(clean[-1].get("content") or "") + extra}]
 
 
-def _live_agent_step(user_text: str) -> str | None:
-    """agent_step on a live question with web_search in the app's tool list and no search result for it yet: the server searches NOW (live figures + web results) and returns the
-    step as an embedded web_search the app records like any tool it ran; the next step answers from it. When the server finds nothing, the app's own web_search runs instead
-    (a normal tool call). The 4B body was not left to choose: it answered from memory with no call (mission probe 49907110957, 2026-12-17)."""
+def _live_agent_step(user_text: str, max_new_tokens: int = 700, answer: bool = True) -> str | None:
+    """agent_step on a live question with web_search in the app's tool list and no search result for it yet: the server searches NOW (live figures + web results) and the body
+    answers from them in the SAME call, on a short prompt (identity + the question + what was found, no tool block). Live mission 2026-12-17 (run 49913204226): handing the
+    result back as a step cost 184 s — the next step re-read the whole tool block (85 s), searched the same query again, then a verify pass; this path is one body call.
+    When the body is busy or fails, the result goes back as an embedded web_search step (the app records it like any tool it ran and the next step answers from it);
+    when the server finds nothing, the app's own web_search runs instead (a normal tool call)."""
     live = _live()
     if not live:
         return None
@@ -691,6 +693,19 @@ def _live_agent_step(user_text: str) -> str | None:
     if not found.strip():
         return json.dumps({"type": "tool_calls", "embedded": [], "text": text, "tool_calls": [call],
                            "message": {"role": "assistant", "content": text, "tool_calls": [call]}}, ensure_ascii=False)
+    if answer and STATE.get("phase") == "ready" and _V2 and os.environ.get("SHAM_LIVE_ANSWER", "1").strip() != "0" and _LOCK.acquire(timeout=_busy_wait()):
+        try:
+            import serve
+            turn = [{"role": "user", "content": user_text + live.context_from(found, query)}]
+            with _identity(user_text):
+                said = str(_studio_chat().qwen3_chat_messages(serve._state["model"], serve._state["text_tokenizer"], turn, int(max(64, min(700, max_new_tokens))),
+                                                                temperature=0.3) or "").strip()
+            if said and not live.claims_future(said):
+                return json.dumps({"type": "text", "text": said, "live": {"query": query, "tool": "web_search"}}, ensure_ascii=False)
+        except Exception as exc:  # noqa: BLE001
+            print(f"live answer failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+        finally:
+            _LOCK.release()
     day = live.today_line()
     result = (f"تاريخ اليوم {day} (الحاضر، ليس مستقبلًا). ما وجدته الآن عن «{query}»:\n{found}\n"
               f"أجب المستخدم من هذه النتائج: الرقم أو الخبر كما ورد، وتاريخ اليوم {day}، والمصدر.")
@@ -931,7 +946,7 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
     user_text, answered = live.agent_turn(str(prompt or "")) if live else ("", True)
     offered = '"web_search"' in str(tools_json or "")
     if live and offered and user_text and not answered and live.live_question(user_text):
-        step = _live_agent_step(user_text)
+        step = _live_agent_step(user_text, n)
         if step:
             return step
     if not _LOCK.acquire(timeout=_busy_wait()):
@@ -1000,7 +1015,7 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         raw_text = str(raw or "").strip()
         # the body answered from memory that today's date is «in the future» / it cannot check: the turn is searched (once) instead of returning that text
         if live and "web_search" in active_names and user_text and not answered and live.claims_future(raw_text):
-            step = _live_agent_step(user_text)
+            step = _live_agent_step(user_text, n, answer=False)       # the model lock is held here: the next step answers from the embedded result
             if step:
                 return step
         fenced_call = raw_text.startswith(chr(96) * 3) and '"name"' in raw_text
