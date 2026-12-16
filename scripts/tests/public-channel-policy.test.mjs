@@ -36,7 +36,7 @@ test("coin-channel copy rejects any Arabic script in every public field", () => 
 });
 
 test("general-channel messages receive an English first line without rewriting bilingual messages", () => {
-  assert.equal(ensureEnglishFirst("خبر بالعربية"), "Sham AI update\n\nخبر بالعربية");
+  assert.equal(ensureEnglishFirst("خبر بالعربية"), "Sham AI ✦\n\nخبر بالعربية");
   assert.equal(ensureEnglishFirst("<b>Tool update</b>\nأداة جديدة"), "<b>Tool update</b>\nأداة جديدة");
   assert.equal(ensureEnglishFirst(""), "");
 });

@@ -1,26 +1,45 @@
 #!/bin/sh
 # Full free pipeline for one episode (run from promo/remotion). Expects episode.json.
+# Order: narration first (its length sets how long the screen is recorded), then the sharp screen recording, music, render, cover.
 set -e
-SITE=$(python3 -c "import json;print(json.load(open('episode.json'))['site'])")
-P=$(python3 -c "import json;print(json.load(open('episode.json'))['path'])")
-IN=$(python3 -c "import json;print(json.load(open('episode.json'))['input'])")
-TXT=$(python3 -c "import json;print(json.load(open('episode.json'))['script'])")
-VOICE=$(python3 -c "import json;print(json.load(open('episode.json'))['voice'])")
-LANGV=$(python3 -c "import json;print(json.load(open('episode.json')).get('lang','ar'))")
+ep() { python3 -c "import json,sys;print(json.load(open('episode.json')).get(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else ''))" "$@"; }
+SITE=$(ep site)
+P=$(ep path)
+IN=$(ep input)
+TXT=$(ep script)
+VOICE=$(ep voice)
+LANGV=$(ep lang ar)
 HOMEV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get('home') is False else '1')")
 RECV=$(python3 -c "import json;print('1' if json.load(open('episode.json')).get('rec') else '0')")
 INTV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get('interact') is False else '1')")
-ACTION=$(python3 -c "import json;print(json.load(open('episode.json')).get('action',''))")
-UPLOAD=$(python3 -c "import json;print(json.load(open('episode.json')).get('upload',''))")
-RATE=$(python3 -c "import json;print(json.load(open('episode.json'))['rate'])")
-mkdir -p out rec
-node scripts/record.mjs "$SITE" "$P" "$IN" rec "$LANGV" "$HOMEV" "$RECV" "$INTV" "$ACTION" "$UPLOAD"
-# drop the blank first ~1.5s of page load, encode to h264 for Remotion (1080x1920, sharp)
-ffmpeg -y -loglevel error -ss 1.5 -i rec/screen.webm -vf "fps=30,scale=1080:1920:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -crf 16 -an public/screen.mp4
+ACTION=$(ep action)
+UPLOAD=$(ep upload)
+RATE=$(ep rate)
+mkdir -p out rec public
+
+# 1. narration (free edge-tts), loudness-normalised so the voice stays clear over the music
 python3 scripts/tts.py "$TXT" "$VOICE" "$RATE" public
-# Normalize voice so narration stays clear over the music bed
-ffmpeg -y -loglevel error -i public/voice.mp3 -af "loudnorm=I=-16:TP=-1.5:LRA=11" public/voice-norm.mp3 && mv public/voice-norm.mp3 public/voice.mp3
-sh scripts/music.sh
+ffmpeg -y -loglevel error -i public/voice.mp3 -af "loudnorm=I=-15:TP=-1.5:LRA=9" -ar 44100 public/voice-norm.mp3 && mv public/voice-norm.mp3 public/voice.mp3
+VOICE_SEC=$(ffprobe -v error -show_entries format=duration -of csv=p=0 public/voice.mp3)
+NEED=$(python3 -c "print(round(float('$VOICE_SEC') + 4.5, 1))")
+
+# 2. sharp screen recording of the live page, at least as long as the narration
+node scripts/record.mjs "$SITE" "$P" "$IN" rec "$LANGV" "$HOMEV" "$RECV" "$INTV" "$ACTION" "$UPLOAD" "$NEED"
+if [ -f rec/frames/list.ffconcat ]; then
+  (cd rec/frames && ffmpeg -y -loglevel error -f concat -safe 0 -i list.ffconcat \
+    -vf "fps=30,scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:0:color=white,format=yuv420p" \
+    -c:v libx264 -preset medium -crf 15 -an ../../public/screen.raw.mp4)
+else
+  ffmpeg -y -loglevel error -ss 1.0 -i rec/screen.webm -vf "fps=30,scale=1080:1920:flags=lanczos,format=yuv420p" -c:v libx264 -crf 16 -an public/screen.raw.mp4
+fi
+# never let the screen end before the video: hold the last frame as long as needed
+ffmpeg -y -loglevel error -i public/screen.raw.mp4 -vf "tpad=stop_mode=clone:stop_duration=12" -c:v libx264 -crf 15 -pix_fmt yuv420p -an public/screen.mp4
+rm -f public/screen.raw.mp4
+
+# 3. original music bed (generated here, royalty-free); the old pad is the fallback
+python3 scripts/music.py public/music.mp3 48 || sh scripts/music.sh
+
+# 4. captions/props, render, cover image
 python3 scripts/finalize_words.py
-npx remotion render Promo out/promo.mp4 --props=props.json
-npx remotion still Promo out/thumb.jpg --props=props.json --frame=75
+npx remotion render Promo out/promo.mp4 --props=props.json --crf=18
+npx remotion still Cover out/thumb.jpg --props=props.json --frame=0 --jpeg-quality=90

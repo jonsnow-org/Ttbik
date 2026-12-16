@@ -1,0 +1,51 @@
+# TEMPORARY (removed before merge): renders sample promo videos, covers and channel cards from this branch as artifacts. Publishes nothing.
+name: promo-preview-tmp
+on:
+  push:
+    branches: [claude/promo-quality-1216]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: promo/remotion
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: promo/remotion/package-lock.json
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
+          pip install -q edge-tts numpy
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Channel cards
+        run: node scripts/channel-cards.mjs ../../preview/cards
+      - name: Render sample episodes
+        run: |
+          mkdir -p ../../preview
+          for ID in $(cat ../../.github/preview-ids.txt 2>/dev/null || echo "33 35"); do
+            rm -rf out rec public/screen.mp4 public/voice.mp3 public/music.mp3 props.json episode.json
+            python3 scripts/prepare.py "" "$ID"
+            if ./scripts/build-episode.sh > ../../preview/build-$ID.log 2>&1; then
+              cp out/promo.mp4 ../../preview/ep-$ID.mp4; cp out/thumb.jpg ../../preview/ep-$ID-cover.jpg
+            else
+              echo "episode $ID failed"; tail -40 ../../preview/build-$ID.log
+            fi
+            cp rec/first.png ../../preview/ep-$ID-first.png 2>/dev/null || true
+            python3 ../../scripts/promo/remotion_publish.py episode.json telegram > ../../preview/ep-$ID-telegram.txt
+            python3 ../../scripts/promo/remotion_publish.py episode.json youtube > ../../preview/ep-$ID-youtube.txt
+            python3 ../../scripts/promo/remotion_publish.py episode.json button > ../../preview/ep-$ID-button.txt
+          done
+          ls -la ../../preview
+      - uses: actions/upload-artifact@v7
+        with:
+          name: promo-preview
+          path: preview
+          retention-days: 3

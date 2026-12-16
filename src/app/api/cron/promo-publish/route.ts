@@ -10,7 +10,12 @@ export const maxDuration = 60;
 /**
  * Posts a rendered promo video (a pre-release asset of this repository, see .github/workflows/promo-remotion.yml) to a Telegram channel.
  * ?tag=promo-ep-N&asset=file.mp4&to=general|coins|youtube&caption=...&title=... ; to=youtube uploads to YouTube (Data API v3) instead of Telegram; the site fetches the public asset itself and sends it with the channel's own bot.
+ * Telegram extras (2026-12-16): &link=https://…&button=label puts the link in a button under the video (no raw address in the caption);
+ * &cover=file.jpg (an image asset of the same release) becomes the video's cover instead of Telegram's first-frame preview.
+ * YouTube extra: &description=… replaces the caption-built description. ?to=caps answers which extras this deployment supports,
+ * so the workflow can fall back to the old caption-with-link shape on a host that runs an older build.
  */
+const PROMO_PUBLISH_CAPS = ["button", "cover", "description"];
 const REPO = "jonsnow-org/Ttbik";
 const CHANNELS = { youtube: () => "", general: () => process.env.TELEGRAM_CHANNEL_ID || "@ttbik5", coins: () => process.env.TELEGRAM_COINS_CHANNEL_ID || "@Zenobiaton" } as const;
 
@@ -20,7 +25,13 @@ export async function GET(req: NextRequest) {
   if (!process.env.CRON_SECRET || (auth !== `Bearer ${process.env.CRON_SECRET}`)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  if (q.get("to") === "caps") return NextResponse.json({ ok: true, caps: PROMO_PUBLISH_CAPS });
   const tag = q.get("tag") || "", asset = q.get("asset") || "", to = (q.get("to") || "general") as keyof typeof CHANNELS;
+  const coverAsset = q.get("cover") || "";
+  if (coverAsset && !/^[\w.-]+\.jpe?g$/i.test(coverAsset)) return NextResponse.json({ ok: false, reason: "bad-cover" }, { status: 400 });
+  const buttonLink = (q.get("link") || "").trim();
+  const buttonLabel = (q.get("button") || "").trim().slice(0, 40);
+  const validLink = (() => { try { return new URL(buttonLink).protocol === "https:"; } catch { return false; } })();
   // Rewrite stale links to the configured public site; the mutation below is sent exactly once.
   let caption = rewriteLegacyLinks(q.get("caption") || "").slice(0, 1000);
   if (!/^promo-ep-\d{1,4}$/.test(tag) || !/^[\w.-]+\.mp4$/.test(asset) || !Object.prototype.hasOwnProperty.call(CHANNELS, to)) return NextResponse.json({ ok: false, reason: "bad-request" }, { status: 400 });
@@ -40,21 +51,45 @@ export async function GET(req: NextRequest) {
   if (yt) {
     const title = (q.get("title") || "").slice(0, 80) || "Palmyra Launch";
     const link = (q.get("link") || "").trim();
-    const description = [caption, link && !caption.includes(link) ? link : "", "#Shorts"].filter(Boolean).join("\n\n");
+    const given = rewriteLegacyLinks(q.get("description") || "").slice(0, 4800);
+    if (given && !isSafeForChannel(given)) return NextResponse.json({ ok: false, reason: "description-blocked" }, { status: 400 });
+    const body = given || caption;
+    const description = [body, link && !body.includes(link) ? link : "", "#Shorts"].filter(Boolean).join("\n\n");
     const r = await uploadVideo(bytes, { title: `${title} #Shorts`, description, privacy: process.env.YOUTUBE_PRIVACY === "unlisted" ? "unlisted" : "public", lang: q.get("lang") || "en" });
     if (!r.ok) return NextResponse.json(r);
     const commentText = link ? `الرابط: ${link}` : caption.slice(0, 200);
     const c = await commentWithLink(r.id, commentText).catch((e) => ({ ok: false as const, reason: String(e).slice(0, 80) }));
     return NextResponse.json({ ok: true, to, id: r.id, comment: c.ok ? "posted" : c.reason });
   }
-  const form = new FormData();
-  form.append("chat_id", CHANNELS[to]());
-  form.append("caption", caption);
-  form.append("supports_streaming", "true");
-  form.append("width", "1080");
-  form.append("height", "1920");
-  form.append("video", new Blob([bytes], { type: "video/mp4" }), asset);
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendVideo`, { method: "POST", body: form }).catch(() => null);
-  const data = res ? await res.json().catch(() => null) : null;
-  return NextResponse.json(data?.ok === true ? { ok: true, to } : { ok: false, reason: `telegram: ${String(data?.description || "request-failed").slice(0, 160)}` });
+  let cover: Uint8Array<ArrayBuffer> | null = null;
+  if (coverAsset) {
+    // The designed cover replaces Telegram's first-frame preview; a missing cover never blocks the post.
+    const img = await fetch(`https://github.com/${REPO}/releases/download/${tag}/${coverAsset}`).catch(() => null);
+    if (img?.ok) {
+      const b = new Uint8Array(await img.arrayBuffer());
+      if (b.length > 0 && b.length < 9 * 1024 * 1024) cover = b;
+    }
+  }
+  const markup = buttonLabel && validLink && isSafeForChannel(`${buttonLabel}\n${buttonLink}`)
+    ? JSON.stringify({ inline_keyboard: [[{ text: buttonLabel, url: buttonLink }]] }) : "";
+  const send = async (withCover: boolean) => {
+    const form = new FormData();
+    form.append("chat_id", CHANNELS[to]());
+    form.append("caption", caption);
+    form.append("supports_streaming", "true");
+    form.append("width", "1080");
+    form.append("height", "1920");
+    form.append("video", new Blob([bytes], { type: "video/mp4" }), asset);
+    if (markup) form.append("reply_markup", markup);
+    if (withCover && cover) {
+      form.append("cover", "attach://cover_image");
+      form.append("cover_image", new Blob([cover], { type: "image/jpeg" }), coverAsset);
+    }
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendVideo`, { method: "POST", body: form }).catch(() => null);
+    return res ? await res.json().catch(() => null) : null;
+  };
+  let data = await send(true);
+  // Only an explicit rejection is safe to retry (an unknown result may already be posted): try once more without the cover.
+  if (cover && data?.ok === false) data = await send(false);
+  return NextResponse.json(data?.ok === true ? { ok: true, to, button: Boolean(markup), cover: Boolean(cover) } : { ok: false, reason: `telegram: ${String(data?.description || "request-failed").slice(0, 160)}` });
 }
