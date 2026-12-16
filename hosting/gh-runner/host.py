@@ -21,6 +21,8 @@ MODEL = sys.argv[1] if len(sys.argv) > 1 else ""
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/ttbik")
 RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
 PORT = 7861 if os.environ.get("HOST_MODE") == "space" else 7860      # in a Space the proxy (hosting/hf-space/mux.py) owns 7860
+if MODEL == "qalam":        # Qalam is small and lazy: it shares a box with Sham Pro (Lightning Studio), so it gets its own port
+    PORT = int(os.environ.get("HOST_PORT_QALAM", "7865"))
 LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
 SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
@@ -625,6 +627,29 @@ def local_status(token: str) -> dict:
         return {"phase": f"unreachable:{type(e).__name__}:{getattr(e, 'code', '')}:{body}"}
 
 
+def launch_qalam(token: str) -> subprocess.Popen:
+    """Qalam's own server (qalam/serve/server.py, stdlib; torch is imported only at the first message). The key is the host's derived token, CRON_SECRET never enters the box."""
+    sh(f"{sys.executable} -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch", check=False)
+    sh(f"{sys.executable} -m pip install -q numpy pyyaml tokenizers", check=False)
+    state = WORK / "state"
+    state.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in ("CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN") and not k.startswith("HOST_TOKEN")}
+    env.update(QALAM_PORT=str(PORT), QALAM_KEY=token, QALAM_STATE_DIR=str(state), QALAM_THREADS=os.environ.get("QALAM_THREADS", "2"), PYTHONUNBUFFERED="1")
+    p = subprocess.Popen([sys.executable, str(ROOT / "qalam/serve/server.py")], env=env, stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "qalam"))
+    log(f"qalam server started on {PORT}")
+    return p
+
+
+def qalam_status() -> dict:
+    """Qalam answers /health without a key. idle (not loaded yet), loading, ready and busy all mean the server is up: it loads the model on the first message."""
+    try:
+        d = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=10).read())
+        ph = str(d.get("phase", "?"))
+        return {"phase": "ready" if ph in ("idle", "loading", "ready", "busy") else ph, "model": "qalam", "step": d.get("step"), "detail": ph}
+    except Exception as e:  # noqa: BLE001
+        return {"phase": f"unreachable:{type(e).__name__}"}
+
+
 def _cloudflared() -> tuple[subprocess.Popen, str] | None:
     binp = WORK / "cloudflared"
     arch = "arm64" if platform.machine() in ("aarch64", "arm64") else "amd64"
@@ -770,8 +795,8 @@ def dispatch_successor() -> None:
 
 # ---------------------------------------------------------------- main
 def main() -> int:
-    if MODEL not in ("sham1", "shampro", "media", "computer"):
-        raise SystemExit("usage: host.py sham1|shampro|media|computer")
+    if MODEL not in ("sham1", "shampro", "media", "computer", "qalam"):
+        raise SystemExit("usage: host.py sham1|shampro|media|computer|qalam")
     WORK.mkdir(parents=True, exist_ok=True)
     if not ORACLE and not SPACE_MODE and oracle_serves():
         log("the Oracle host serves this model: nothing to do here"); return 0
@@ -787,6 +812,8 @@ def main() -> int:
         if MODEL == "media":
             launch_media(str(PORT), token)
             app = None
+        elif MODEL == "qalam":
+            app = launch_qalam(token)
         elif MODEL == "computer":      # the hub has no auth of its own: the guard proxy owns the public port and checks the derived bearer
             launch_computer("7880")
             app = subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], env={**os.environ, "MUX_DEFAULT_PORT": "7880", "MUX_GUARD_DEFAULT_TOKEN": token}, stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
@@ -809,7 +836,7 @@ def main() -> int:
     published = False
     last_beat = 0.0
     while time.time() - START < LIFETIME:
-        st = local_status(token)
+        st = qalam_status() if MODEL == "qalam" else local_status(token)
         phase = str(st.get("phase", "?"))
         if MODEL == "computer" and st and phase == "?":
             phase = "ready"        # the hub reports its own status shape, no phase field

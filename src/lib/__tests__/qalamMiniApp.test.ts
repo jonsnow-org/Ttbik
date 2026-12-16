@@ -108,6 +108,8 @@ describe("the host client", () => {
   it("tries the internal address, then the public one; QALAM_URL overrides; no CRON_SECRET means no key", async () => {
     expect(qalamBases({})).toEqual(["http://qalam:8800", "https://89-168-89-15.sslip.io/qalam-srv"]);
     expect(qalamBases({ QALAM_URL: "https://a.test/x/, https://b.test" })).toEqual(["https://a.test/x", "https://b.test"]);
+    // a live model host (Lightning Studio, GitHub runner) is tried first, then the Oracle addresses
+    expect(qalamBases({ QALAM_HOST_URL: "https://h.trycloudflare.com/" })).toEqual(["https://h.trycloudflare.com", "http://qalam:8800", "https://89-168-89-15.sslip.io/qalam-srv"]);
     expect(qalamKey({})).toBe("");
     const seen: string[] = [];
     const f = (async (u: string) => { seen.push(String(u)); if (String(u).startsWith("http://")) throw new TypeError("no route"); return new Response(JSON.stringify({ ok: true, model: "qalam", phase: "ready", loaded: true, step: 9, sha: "x", error: null }), { status: 200 }); }) as unknown as typeof fetch;

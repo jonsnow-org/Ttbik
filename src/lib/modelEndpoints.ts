@@ -4,7 +4,7 @@
 // The bearer token is derived on both sides from CRON_SECRET (HMAC) and is never published.
 import { createHmac } from "crypto";
 
-export type EndpointModel = "sham1" | "shampro" | "nova" | "media" | "computer";
+export type EndpointModel = "sham1" | "shampro" | "nova" | "media" | "computer" | "qalam";
 const RAW = process.env.MODEL_ENDPOINTS_BASE || "https://raw.githubusercontent.com/jonsnow-org/Ttbik/model-endpoints";
 const FRESH_MS = 15 * 60_000;
 const FRESH_SPACE_MS = 12 * 3_600_000;   // a Space keeps one fixed URL and GitHub cron is unreliable (one scheduled keeper run in 8 h on 2026-12-06): an old record still points at the live Space
