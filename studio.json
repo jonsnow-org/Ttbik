@@ -1,13 +1,13 @@
 {
- "t": 1797426810,
- "uptime_s": 194,
+ "t": 1797428025,
+ "uptime_s": 1409,
  "cpus": 4,
- "mem": "Mem:           15990        2470         973           2       12886       13520",
+ "mem": "Mem:           15990        9575         297           1        8719        6414",
  "disk_home_gb": [
   395.2,
-  338.7
+  326.4
  ],
- "disk": "overlay                      369G   34G  316G  10% /\n/dev/mapper/vg_data-lv_data  369G   34G  316G  10% /teamspace",
+ "disk": "overlay                      369G   46G  304G  13% /\n/dev/mapper/vg_data-lv_data  369G   46G  304G  13% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
  "node": "v22.23.5\n10.9.9",
@@ -15,10 +15,9 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n143156     73 /opt/lightning-server studio-setup\n140012     16 /opt/lightning-server start\n100268     69 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n77216      68 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n73996      69 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n72484      69 /usr/bin/dockerd\n43588      69 /usr/bin/containerd",
+ "procs": "RSS ELAPSED COMMAND\n6925012  1008 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n149040   1288 /opt/lightning-server studio-setup\n137852   1231 /opt/lightning-server start\n90560    1284 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n62956    1284 /usr/bin/dockerd\n54888    1283 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n48512    1284 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh",
  "on_start": [],
  "ensure": [
-  "2026-12-16T02:40:33Z loop started pid 4463",
   "2026-12-16T02:40:34Z start shampro",
   "2026-12-16T03:07:43Z loop started pid 15267",
   "2026-12-16T03:07:43Z start shampro",
@@ -41,6 +40,8 @@
   "2026-12-16T08:56:36Z start shampro",
   "2026-12-16T08:57:00Z start qalam",
   "2026-12-16T13:13:16Z loop started pid 2308",
-  "2026-12-16T13:13:29Z start shampro"
+  "2026-12-16T13:13:29Z start shampro",
+  "2026-12-16T13:14:01Z start qalam",
+  "2026-12-16T13:14:47Z start shampro"
  ]
 }
