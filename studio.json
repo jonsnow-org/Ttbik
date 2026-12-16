@@ -1,21 +1,21 @@
 {
- "t": 1797402725,
- "uptime_s": 14233,
+ "t": 1797403927,
+ "uptime_s": 199,
  "cpus": 4,
- "mem": "Mem:           15990        9553         246           1        8792        6436",
+ "mem": "Mem:           15990        2539         176           2       13615       13450",
  "disk_home_gb": [
   395.2,
-  329.0
+  336.2
  ],
- "disk": "overlay                      369G   43G  307G  13% /\n/dev/mapper/vg_data-lv_data  369G   43G  307G  13% /teamspace",
+ "disk": "overlay                      369G   37G  314G  11% /\n/dev/mapper/vg_data-lv_data  369G   37G  314G  11% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
- "node": "/bin/sh: 1: node: not found\n/bin/sh: 1: npm: not found",
+ "node": "v22.23.5\n10.9.9",
  "python": "Python 3.12.16",
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6925864  4865 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n199228   6287 /usr/lib/code-server/lib/node --dns-result-order=ipv4first /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=extension\n164256  14111 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n141776  14115 /opt/lightning-server studio-setup\n138328   3798 /opt/lightning-server start\n93536    6273 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=fileWatcher\n65412    6276 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/extensions/json-language-features/server/dist/node/jsonServerMai",
+ "procs": "RSS ELAPSED COMMAND\n145372    112 /opt/lightning-server studio-setup\n139544     50 /opt/lightning-server start\n100176    109 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n98332       0 /opt/lightning-server git-credential store\n76944     107 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n74236     108 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n71028     108 /usr/bin/dockerd",
  "on_start": [],
  "ensure": [
   "2026-12-16T02:40:33Z loop started pid 4463",
@@ -29,6 +29,9 @@
   "2026-12-16T05:11:51Z no token for qalam yet: not started",
   "2026-12-16T05:12:36Z no token for qalam yet: not started",
   "2026-12-16T05:13:22Z token for qalam added",
-  "2026-12-16T05:13:23Z start qalam"
+  "2026-12-16T05:13:23Z start qalam",
+  "2026-12-16T06:51:21Z loop started pid 2354",
+  "2026-12-16T06:52:00Z start shampro",
+  "2026-12-16T06:52:01Z start qalam"
  ]
 }
