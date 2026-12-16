@@ -213,18 +213,20 @@ def live_block(text: str, search=web_results, get=_get_json) -> str:
     return "\n\n".join(parts)
 
 
-def live_context(text: str, search=web_results, get=_get_json) -> str:
-    """The block appended to a live question on the direct chat path, or '' (not live, or the search found nothing: the body then says it could not reach the web)."""
-    if not live_question(text):
-        return ""
-    q = search_query(text)
-    found = live_block(text, search=search, get=get)
+def context_from(found: str, query: str) -> str:
+    """The block appended to the user's live question: what was found (or that nothing came back), today's date, and how to answer."""
     day = today_line()
-    if not found.strip():
-        return (f"\n\n[بحثتُ في الويب الآن ({day}) عن «{q}» ولم تصل نتائج. قل ذلك بصدق، ولا تخترع رقمًا، ولا تقل إن التاريخ الحالي في المستقبل.]")
-    return (f"\n\n[ما وجدتُه حيًّا في الويب الآن، تاريخ اليوم {day}، عن «{q}»:\n{found}\n"
+    if not (found or "").strip():
+        return (f"\n\n[بحثتُ في الويب الآن ({day}) عن «{query}» ولم تصل نتائج. قل ذلك بصدق، ولا تخترع رقمًا، ولا تقل إن التاريخ الحالي في المستقبل.]")
+    return (f"\n\n[ما وجدتُه حيًّا في الويب الآن، تاريخ اليوم {day}، عن «{query}»:\n{found}\n"
             f"أجب من هذه النتائج: اذكر الرقم أو الخبر كما ورد، وتاريخ اليوم {day}، والمصدر. التاريخ الحالي هو الحاضر وليس مستقبلًا.]")
 
+
+def live_context(text: str, search=web_results, get=_get_json) -> str:
+    """The block appended to a live question on the direct chat path, or '' (not live). When the search found nothing the block says so (the body must not invent a figure)."""
+    if not live_question(text):
+        return ""
+    return context_from(live_block(text, search=search, get=get), search_query(text))
 
 def _selftest() -> None:
     os.environ.pop("SHAM_LIVE_FACTS", None)
