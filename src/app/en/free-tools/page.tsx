@@ -7,7 +7,7 @@ import { SITE_URL } from "@/lib/siteUrl";
 export const metadata: Metadata = {
   title: { absolute: "Free browser tools with no signup | Sham AI" },
   description: "Free English tools: JSON formatter, AI writer, business name generator, QR codes, short links, BMI, VAT, zakat, Hijri dates, invoices and CVs. No account required.",
-  alternates: { canonical: `${SITE_URL}/en/free-tools`, languages: { en: `${SITE_URL}/en/free-tools`, ar: `${SITE_URL}/tools` } },
+  alternates: { canonical: `${SITE_URL}/en/free-tools`, languages: { en: `${SITE_URL}/en/free-tools`, ar: `${SITE_URL}/tools`, "x-default": `${SITE_URL}/tools` } },
   openGraph: { title: "Free browser tools with no signup | Sham AI", description: "English tools that run in the browser.", url: `${SITE_URL}/en/free-tools`, locale: "en_US", type: "website" },
 };
 
