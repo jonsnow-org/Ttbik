@@ -1,0 +1,6 @@
+[Unit]
+Description=Sham AI InstaBox updater (pull the production branch and rebuild what changed)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/ttbik/deploy/instabox/updater.sh
