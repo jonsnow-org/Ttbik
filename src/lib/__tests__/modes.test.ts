@@ -401,6 +401,10 @@ describe("small talk is not a fresh-facts request (live 2026-12-07: «ماذا �
       expect(needsFreshFacts(t)).toBe(false);
       expect(requiresProgressCard(t)).toBe(false);
     }
-    for (const t of ["ما سعر الذهب اليوم؟", "ما أخبار اليوم", "ما آخر إصدار من بايثون", "الطقس في دمشق", "what is the latest news"]) expect(needsFreshFacts(t)).toBe(true);
+    for (const t of ["ما سعر الذهب اليوم؟", "ما أخبار اليوم", "ما آخر إصدار من بايثون", "الطقس في دمشق", "what is the latest news", "طقس دمشق اليوم", "ما حالة الطقس غدا في حلب", "weather in Istanbul"]) expect(needsFreshFacts(t)).toBe(true);
+    for (const t of ["ما الفرق بين الطقس والمناخ؟", "اشرح كيف يتكون الطقس", "ما هو سعر الصرف؟", "explain the difference between weather and climate"]) {
+      expect(needsFreshFacts(t)).toBe(false);
+      expect(requiresProgressCard(t)).toBe(false);
+    }
   });
 });
