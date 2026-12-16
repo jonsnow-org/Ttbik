@@ -28,6 +28,13 @@ SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
 ORACLE = os.environ.get("HOST_ORACLE") == "1"      # the owner's Oracle server (hosting/oracle/run.sh): no gh CLI, no successor, arm64
 WORK = Path(os.environ.get("HOST_WORK", "/tmp/models-host" if SPACE_MODE else "/mnt/models-host")) / MODEL
+# Speed round 2026-12-16 (owner: the bots and the Mini Apps are slow). Measured: Sham Pro's first word took 70-145 s on the Lightning Studio (prompt read at ~11 tok/s,
+# 4 tok/s writing, load 13 on 4 CPUs), while a free GitHub runner reads the same 4B body at 33 tok/s with the prebuilt wheel and 72 tok/s with a native build
+# (llama-cpu-speed-bench.yml). So for these models a GitHub runner is the PRIMARY host and an always-on host (Studio / Oracle) is the warm STANDBY: it keeps the
+# model loaded and takes the record only while no runner serves. HOST_RUNNER_FIRST="" restores the old order (always-on host first).
+RUNNER_FIRST = {m.strip() for m in os.environ.get("HOST_RUNNER_FIRST", "shampro").split(",") if m.strip()}
+STANDBY = ORACLE and MODEL in RUNNER_FIRST
+RUNNER_FRESH_S = 240          # a runner writes its record every ~60-90 s; silent for longer than this = gone, the standby serves
 START = time.time()
 
 
@@ -269,6 +276,15 @@ def lineage_gguf(assets: Path, env: dict, stamp: str) -> bool:
 def llama_runtime() -> str:
     """llama-cpp-python for THIS process tree only (a folder on PYTHONPATH, not the shared venv: Sham 1 on the same box must not start building its own llama.cpp copy).
     aarch64 (the Oracle box): the wheel built for Neoverse N1 by sham-runtime-wheel-arm.yml (release sham-runtime). Elsewhere: the CPU wheel index. '' when unavailable."""
+    import llama_native
+    nat = Path(os.environ.get("HOST_LLAMA_NATIVE_DIR", str(WORK.parent / "llama_native")))
+    if platform.machine() not in ("aarch64", "arm64"):
+        if llama_native.usable(nat):
+            log("llama.cpp runtime: native build for this CPU")
+            return str(nat)
+        building = nat.with_name(nat.name + ".build")
+        if ORACLE and not (building.exists() and time.time() - building.stat().st_mtime < 2400):     # always-on host: build it in the background at the lowest priority, the next restart uses it (the prebuilt wheel serves meanwhile)
+            sh(f"setsid nohup nice -n 19 {sys.executable} {Path(__file__).resolve().parent / 'llama_native.py'} build {nat} >>{WORK.parent / 'llama_native.log'} 2>&1 &", check=False)
     rt = WORK / "llama_rt"
     probe = f"cd /tmp && PYTHONPATH={rt} {sys.executable} -c 'import llama_cpp' >/dev/null 2>&1"
     if (rt / "llama_cpp").is_dir() and sh(probe, check=False).returncode == 0:
@@ -729,7 +745,14 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
         sh(f"git clone -q --depth 1 --branch model-endpoints https://x-access-token:{token}@github.com/{REPO}.git {d} 2>/dev/null || "
            f"(git init -q {d} && git -C {d} checkout -q -b model-endpoints && git -C {d} remote add origin https://x-access-token:{token}@github.com/{REPO}.git)", check=False)
         f = d / f"{MODEL}.json"
-        if f.exists() and not ORACLE:       # a serving Oracle host keeps the record: a GitHub host (its successors always start later) must never take it back
+        if STANDBY and f.exists():          # warm standby: a runner that serves (fresh, ready) keeps the record
+            try:
+                cur1 = json.loads(f.read_text())
+                if str(cur1.get("run")) not in ("oracle", RUN_ID) and cur1.get("phase") == "ready" and time.time() - cur1.get("t", 0) < RUNNER_FRESH_S:
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        if f.exists() and not ORACLE and MODEL not in RUNNER_FIRST:       # a serving Oracle host keeps the record: a GitHub host (its successors always start later) must never take it back
             try:
                 cur0 = json.loads(f.read_text())
                 if str(cur0.get("run")) == "oracle" and cur0.get("phase") == "ready" and time.time() - cur0.get("t", 0) < 600:
@@ -798,7 +821,7 @@ def main() -> int:
     if MODEL not in ("sham1", "shampro", "media", "computer", "qalam"):
         raise SystemExit("usage: host.py sham1|shampro|media|computer|qalam")
     WORK.mkdir(parents=True, exist_ok=True)
-    if not ORACLE and not SPACE_MODE and oracle_serves():
+    if not ORACLE and not SPACE_MODE and MODEL not in RUNNER_FIRST and oracle_serves():
         log("the Oracle host serves this model: nothing to do here"); return 0
     if SPACE_MODE:
         subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)

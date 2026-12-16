@@ -88,6 +88,7 @@ jobs:
           python hosting/gh-runner/test_ws_checkpoint.py
           python hosting/gh-runner/test_lineage.py   # which Sham Pro body serves: pristine or the trained lineage (owner 2026-12-10)
           python hosting/gh-runner/test_lineage_watch.py   # the 3-hourly watch never ends a GitHub host with nobody to restart it (live 2026-12-13)
+          python hosting/gh-runner/test_llama_native.py   # llama.cpp built for this CPU is used only on the same CPU (speed round 2026-12-16)
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py -v)    # Sham Pro coordinator (its own copy)
           if [ -f ai-system/lightning/nova_deploy.py ]; then
             python -m py_compile ai-system/lightning/nova_deploy.py

@@ -319,7 +319,10 @@ class LlamaCppModel:
 
     def set_threads(self, n: int) -> None:
         import llama_cpp
-        llama_cpp.llama_set_n_threads(self.llm._ctx.ctx, int(n), int(n))
+        # Speed round 2026-12-16: n is the best count for WRITING (one token at a time, memory-bound, measured by app.py _tune_fast). READING a prompt is compute-bound
+        # and was held at the same 2 threads; it gets every CPU (bench: batch on 4 threads is the fastest prefill on the runner and on the Studio).
+        nb = max(int(n), int(os.environ.get("SHAM_GGUF_BATCH_THREADS", "0") or 0) or (os.cpu_count() or int(n)))
+        llama_cpp.llama_set_n_threads(self.llm._ctx.ctx, int(n), nb)
         self.threads = int(n)
 
     def forget(self) -> None:
