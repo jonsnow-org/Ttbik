@@ -1,13 +1,13 @@
 {
- "t": 1797425106,
- "uptime_s": 13875,
+ "t": 1797426810,
+ "uptime_s": 194,
  "cpus": 4,
- "mem": "Mem:           15990        9588         260           1        8744        6401",
+ "mem": "Mem:           15990        2470         973           2       12886       13520",
  "disk_home_gb": [
   395.2,
-  326.4
+  338.7
  ],
- "disk": "overlay                      369G   46G  304G  13% /\n/dev/mapper/vg_data-lv_data  369G   46G  304G  13% /teamspace",
+ "disk": "overlay                      369G   34G  316G  10% /\n/dev/mapper/vg_data-lv_data  369G   34G  316G  10% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
  "node": "v22.23.5\n10.9.9",
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6995608 13545 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n143188  13770 /opt/lightning-server studio-setup\n137408   3469 /opt/lightning-server start\n50572   13771 /usr/lib/systemd/systemd-journald\n37976   13545 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37120   13655 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78\n30472   13766 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry",
+ "procs": "RSS ELAPSED COMMAND\n143156     73 /opt/lightning-server studio-setup\n140012     16 /opt/lightning-server start\n100268     69 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n77216      68 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n73996      69 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n72484      69 /usr/bin/dockerd\n43588      69 /usr/bin/containerd",
  "on_start": [],
  "ensure": [
   "2026-12-16T02:40:33Z loop started pid 4463",
@@ -39,6 +39,8 @@
   "2026-12-16T07:38:55Z start qalam",
   "2026-12-16T08:56:30Z loop started pid 2179",
   "2026-12-16T08:56:36Z start shampro",
-  "2026-12-16T08:57:00Z start qalam"
+  "2026-12-16T08:57:00Z start qalam",
+  "2026-12-16T13:13:16Z loop started pid 2308",
+  "2026-12-16T13:13:29Z start shampro"
  ]
 }
