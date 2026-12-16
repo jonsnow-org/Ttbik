@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Chips, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, money, useApp } from "./ui";
 import { ago, useInit } from "./JobsMiniApp";
+import { ShowcaseList, useShowcase } from "./Showcase";
 
 function Report({ kind, target }: { kind: string; target: string }) {
   const { api, toast, confirm, back } = useApp();
@@ -57,6 +58,9 @@ function JobsList() {
     setMore(r.more);
   }, [api, toast]);
   useEffect(() => { void load(0); }, [load]);
+  const [shownQ, setShownQ] = useState("");
+  useEffect(() => { if (items !== null) setShownQ(qRef.current); }, [items]);
+  const sc = useShowcase("jobs", items !== null && !more, shownQ);
   return (
     <>
       <form onSubmit={(e) => { e.preventDefault(); void load(0); }} className="mb-3 flex items-center gap-2 rounded-2xl px-3 py-2.5" style={{ background: "var(--app-card)" }}>
@@ -66,6 +70,12 @@ function JobsList() {
         <Section>{items.map((j) => <Row key={j.id} icon="💼" title={j.title} sub={`📍 ${j.governorate}، ${j.city} · 👥 ${j.workers} · ${ago(j.at)}`} onClick={() => push({ name: "job", params: { id: j.id } })} />)}</Section>
       )}
       {more && <Btn className="mt-2 w-full" kind="soft" onClick={() => void load(items?.length || 0)}>عرض المزيد</Btn>}
+      {sc && <div className="mt-4">
+        <ShowcaseList title="🌍 وظائف عن بُعد من مصادر عامة" items={sc.external} />
+        {sc.external.length > 0 && <p className="-mt-2 mb-4 px-1 text-[11px] leading-5" style={{ color: "var(--app-hint)" }}>وظائف حقيقية تُجلب من مواقع عامة مجانية (Remotive وArbeitnow) وتُحدَّث كل بضع ساعات؛ التقديم يتم في الموقع الأصلي.</p>}
+        <ShowcaseList title="🧰 خدمات من مشاريع شام AI" items={sc.house} />
+        {items?.length === 0 && <ShowcaseList title="📘 أمثلة توضيحية" items={sc.educational} />}
+      </div>}
     </>
   );
 }
