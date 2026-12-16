@@ -55,5 +55,5 @@ jobs:
           echo "studio $STUDIO: $s"
           case "$s" in
             running|pending|starting*) ;;
-            *) timeout 240 lightning studio start "$STUDIO" --create --machine cpu-4 2>&1 | tail -2 | cut -c1-220 ;;
+            *) timeout 240 lightning studio start "$STUDIO" --create 2>&1 | tail -2 | cut -c1-220 ;;
           esac
