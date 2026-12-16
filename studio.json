@@ -1,13 +1,13 @@
 {
- "t": 1797403927,
- "uptime_s": 199,
+ "t": 1797405157,
+ "uptime_s": 1429,
  "cpus": 4,
- "mem": "Mem:           15990        2539         176           2       13615       13450",
+ "mem": "Mem:           15990        9653         366           1        8572        6337",
  "disk_home_gb": [
   395.2,
-  336.2
+  326.4
  ],
- "disk": "overlay                      369G   37G  314G  11% /\n/dev/mapper/vg_data-lv_data  369G   37G  314G  11% /teamspace",
+ "disk": "overlay                      369G   46G  304G  13% /\n/dev/mapper/vg_data-lv_data  369G   46G  304G  13% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
  "node": "v22.23.5\n10.9.9",
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n145372    112 /opt/lightning-server studio-setup\n139544     50 /opt/lightning-server start\n100176    109 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n98332       0 /opt/lightning-server git-credential store\n76944     107 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n74236     108 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n71028     108 /usr/bin/dockerd",
+ "procs": "RSS ELAPSED COMMAND\n6925656  1058 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n150036   1340 /opt/lightning-server studio-setup\n138048   1278 /opt/lightning-server start\n84200    1337 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n62576    1337 /usr/bin/dockerd\n57836    1336 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n42708    1337 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh",
  "on_start": [],
  "ensure": [
   "2026-12-16T02:40:33Z loop started pid 4463",
@@ -32,6 +32,7 @@
   "2026-12-16T05:13:23Z start qalam",
   "2026-12-16T06:51:21Z loop started pid 2354",
   "2026-12-16T06:52:00Z start shampro",
-  "2026-12-16T06:52:01Z start qalam"
+  "2026-12-16T06:52:01Z start qalam",
+  "2026-12-16T06:52:53Z start qalam"
  ]
 }
