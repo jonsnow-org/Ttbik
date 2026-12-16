@@ -1,8 +1,8 @@
 {
- "t": 1797444464,
- "uptime_s": 2617,
+ "t": 1797445690,
+ "uptime_s": 3843,
  "cpus": 4,
- "mem": "Mem:           15990       10122         263           1        8208        5867",
+ "mem": "Mem:           15990        9624         201           1        8767        6365",
  "disk_home_gb": [
   395.2,
   326.4
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6932692  2254 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n146672   2513 /opt/lightning-server studio-setup\n137436   2458 /opt/lightning-server start\n75908    2510 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n68620    2509 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n41484    2510 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n41036    2510 /usr/bin/dockerd",
+ "procs": "RSS ELAPSED COMMAND\n6939456  3480 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n146720   3739 /opt/lightning-server studio-setup\n137412   3685 /opt/lightning-server start\n71836    3736 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n66076    3735 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n41512    3736 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n38024    3608 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78",
  "on_start": [],
  "ensure": [
   "2026-12-16T05:10:19Z no token for qalam yet: not started",
