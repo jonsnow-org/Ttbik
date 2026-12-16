@@ -36,7 +36,8 @@ jobs:
           LIGHTNING_CLI_NO_MODIFY_PATH=1 LIGHTNING_CLI_DISABLE_UPDATE=1 sh install.sh >/dev/null 2>&1 || { echo "CLI install failed"; exit 1; }
           export PATH="$HOME/.local/bin:$PATH"
           code=$(curl -s -o blob.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "$SITE/api/ops/lightning-login")
-          [ "$code" = 200 ] || { echo "no stored Lightning login (HTTP $code): send /secret AI_LIGHTNING_LOGIN to the bot"; exit 0; }
+          # a 200 that is an HTML page (the route is not deployed yet, or a gate page) is NOT a login: the stored value must be a JSON object
+          { [ "$code" = 200 ] && head -c 1 blob.json | grep -q '{'; } || { echo "no stored Lightning login (HTTP $code): send /secret AI_LIGHTNING_LOGIN to the bot, and the site must have /api/ops/lightning-login deployed"; exit 0; }
           mkdir -p "$HOME/.lightning"; install -m 600 blob.json "$HOME/.lightning/login.json"; cp "$HOME/.lightning/login.json" before.json
           lightning auth token >/dev/null 2>err.txt || { echo "refresh failed: $(head -c 200 err.txt)"; exit 1; }
           if ! cmp -s before.json "$HOME/.lightning/login.json"; then
