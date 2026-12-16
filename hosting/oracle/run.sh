@@ -21,6 +21,24 @@ PRO_BODY_DEFAULT="sham-pro-body-4b-q40"   # same 4B body, its llama.cpp file in 
 MAX_KB="${HOST_MAX_KB:-10800000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"
+# Owner 2026-12-16: on the Lightning Studio the list of models comes from the repository (hosting/lightning-one-studio/MODELS), so a model is added there by a commit, with nobody
+# at the Studio's terminal. A model whose token the box does not hold yet is fetched once from the site with the token of a model it already serves (/api/model-host/extend,
+# only small owner-only models such as Qalam). Oracle and the GitHub runners keep HOST_MODELS as before.
+if [ -d /teamspace/studios ] && [ -f "$B/ttbik/hosting/lightning-one-studio/MODELS" ]; then
+  want=$(tr -s ' \n' ' ' <"$B/ttbik/hosting/lightning-one-studio/MODELS" | sed 's/^ //; s/ $//')
+  [ -n "$want" ] && MODELS="$want"
+  for m in $MODELS; do
+    up=$(echo "$m" | tr a-z A-Z)
+    [ -f "$B/.env" ] && ! grep -q "^HOST_TOKEN_${up}=" "$B/.env" || continue
+    have=$(grep -o '^HOST_TOKEN_[A-Z0-9]*=' "$B/.env" | head -1 | sed 's/^HOST_TOKEN_//; s/=$//' | tr A-Z a-z); [ -n "$have" ] || continue
+    tok=$(grep "^HOST_TOKEN_$(echo "$have" | tr a-z A-Z)=" "$B/.env" | head -1 | cut -d= -f2-)
+    site=$(grep '^HOST_SITE=' "$B/.env" 2>/dev/null | cut -d= -f2-); site="${site:-${HOST_SITE:-https://ttbik.vercel.app}}"
+    ( umask 077; curl -fsS -m 30 -X POST -H 'content-type: application/json' -H "x-host-model: $have" -H "authorization: Bearer $tok" -d "{\"models\":[\"$m\"]}" "$site/api/model-host/extend" -o "$B/.env.add" ) 2>/dev/null \
+      && grep -q "^HOST_TOKEN_${up}=" "$B/.env.add" && cat "$B/.env.add" >>"$B/.env" && echo "$(date -u +%FT%TZ) token for $m added" >>"$B/log/ensure.log" \
+      || { MODELS=$(echo " $MODELS " | sed "s/ $m / /; s/^ //; s/ $//"); echo "$(date -u +%FT%TZ) no token for $m yet: not started" >>"$B/log/ensure.log"; }
+    rm -f "$B/.env.add"
+  done
+fi
 
 setup() {
   [ -x "$B/bin/uv" ] || { curl -fsSL https://astral.sh/uv/install.sh | UV_UNMANAGED_INSTALL="$B/bin" sh >/dev/null 2>&1; }
@@ -91,6 +109,10 @@ ensure() {
   exec 9>"$B/ensure.lock"; flock -n 9 || exit 0
   start_loop
   selfupdate
+  # the Studio reports what it can do and how it is doing (studio.json on the model-endpoints branch), at most every 20 minutes
+  if [ -d /teamspace/studios ] && [ -f "$B/.env" ] && [ -z "$(find "$B/log/report.stamp" -mmin -20 2>/dev/null)" ]; then
+    touch "$B/log/report.stamp"; ( set -a; . "$B/.env"; set +a; HOST_MODELS="$MODELS" timeout 120 python3 "$B/ttbik/hosting/lightning-one-studio/report.py" ) >/dev/null 2>&1 &
+  fi
   for m in $MODELS; do
     if alive "$m"; then
       p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')

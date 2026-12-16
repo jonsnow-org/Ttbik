@@ -42,7 +42,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install transformers tokenizers numpy requests pyyaml pillow accelerate huggingface_hub kaggle six datasets soundfile beautifulsoup4 imageio-ffmpeg av fastapi uvicorn python-multipart cryptography
+          pip install transformers "tokenizers<1" numpy requests pyyaml pillow accelerate huggingface_hub kaggle six datasets soundfile beautifulsoup4 imageio-ffmpeg av fastapi uvicorn python-multipart cryptography
       - name: Fetch the body (read only)
         env:
           KAGGLE_USERNAME: jonsnowjonsnow

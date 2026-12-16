@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""What the Lightning Studio can do and how it is doing, written to studio.json on the model-endpoints branch (owner 2026-12-16: our sites and projects
+should run on Lightning too; nobody can run commands in the Studio from outside, so the Studio reports itself). No secret is read into the report:
+log lines are cut and any long hex/base64 run is masked."""
+import base64, json, os, re, shutil, subprocess, time, urllib.request
+
+B = os.path.expanduser("~/models")
+REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/ttbik")
+
+
+def run(cmd: str, t: int = 20) -> str:
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=t).stdout.strip()[-1500:]
+    except Exception as e:  # noqa: BLE001
+        return f"error: {type(e).__name__}"
+
+
+def clean(s: str) -> str:
+    return re.sub(r"[A-Za-z0-9_\-+/=]{32,}", "<masked>", s)
+
+
+def tail(path: str, n: int = 25) -> list:
+    try:
+        return [clean(l[:200]) for l in open(path, errors="ignore").read().splitlines()[-n:]]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def main() -> int:
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not token:
+        return 0
+    du = shutil.disk_usage(os.path.expanduser("~"))
+    rep = {
+        "t": int(time.time()), "uptime_s": int(float(open("/proc/uptime").read().split()[0])),
+        "cpus": os.cpu_count(), "mem": run("free -m | sed -n 2p"), "disk_home_gb": [round(du.total / 1e9, 1), round(du.free / 1e9, 1)],
+        "disk": run("df -h / /teamspace 2>/dev/null | tail -n +2"),
+        "docker": run("docker info --format '{{.ServerVersion}} {{.Driver}}' 2>&1 | head -2"),
+        "sudo": run("sudo -n true 2>&1 && echo yes || echo no"),
+        "node": run("node -v 2>&1; npm -v 2>&1"), "python": run("python3 -V 2>&1"),
+        "os": run(". /etc/os-release; echo $PRETTY_NAME"), "arch": run("uname -m"),
+        "models": os.environ.get("HOST_MODELS", ""), "procs": run("ps -eo rss,etimes,args --sort=-rss | head -8 | cut -c1-140"),
+        "on_start": tail(f"{B}/log/on_start.log", 10), "ensure": tail(f"{B}/log/ensure.log", 25),
+    }
+    body = json.dumps(rep, ensure_ascii=False, indent=1).encode()
+    api = f"https://api.github.com/repos/{REPO}/contents/studio.json"
+    h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "sham-ai-studio"}
+    sha = ""
+    try:
+        sha = json.loads(urllib.request.urlopen(urllib.request.Request(api + "?ref=model-endpoints", headers=h), timeout=20).read()).get("sha", "")
+    except Exception:  # noqa: BLE001
+        pass
+    data = {"message": "studio report", "branch": "model-endpoints", "content": base64.b64encode(body).decode()}
+    if sha:
+        data["sha"] = sha
+    try:
+        urllib.request.urlopen(urllib.request.Request(api, data=json.dumps(data).encode(), method="PUT", headers={**h, "Content-Type": "application/json"}), timeout=30)
+    except Exception:  # noqa: BLE001
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -44,7 +44,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install tokenizers pillow numpy requests beautifulsoup4 kaggle six datasets soundfile
+          pip install "tokenizers<1" pillow numpy requests beautifulsoup4 kaggle six datasets soundfile
 
       - name: Fetch Sham 1's live checkpoint and the teacher pool
         env:

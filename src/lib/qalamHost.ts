@@ -18,7 +18,9 @@ export function qalamBases(env: Record<string, string | undefined> = process.env
   const custom = (env.QALAM_URL || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
   if (custom.length) return custom;
   const pub = (env.QALAM_PUBLIC_URL || "https://89-168-89-15.sslip.io/qalam-srv").trim().replace(/\/+$/, "");
-  return ["http://qalam:8800", pub];
+  // a model host (Lightning Studio, GitHub runner) registers its live address; src/lib/modelEndpointsEnv.ts writes it into QALAM_HOST_URL every minute
+  const host = (env.QALAM_HOST_URL || "").trim().replace(/\/+$/, "");
+  return [...(host ? [host] : []), "http://qalam:8800", pub];
 }
 
 const j = async (res: Response) => res.json().catch(() => null) as Promise<Record<string, any> | null>;
