@@ -2,7 +2,7 @@
 # Speed round 2026-12-16: time-to-first-byte of the pages and Mini Apps through the gate, Vercel and InstaBox (3 tries each: the first shows a cold start).
 G=https://ttbik-gate.jonsnowx1r.workers.dev; V=https://ttbik.vercel.app; I=https://3000-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech
 PATHS="/ /en /free-tools /en/free-tools /ai-tools /coder-app /mini-app /match-app /bot-app /zenobia /fadaa /khatma /prayer-times /prices /news /api/health /api/free-tools"
-for p in $PATHS; do
+for p in $([ -n "$QUICK" ] && echo / || echo $PATHS); do
   for base in $G $V $I; do
     line="$(printf '%-14s %-22s' "$(echo $base | sed -E 's#https://([^.-]+).*#\1#')" "$p")"
     for i in 1 2 3; do
