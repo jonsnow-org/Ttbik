@@ -144,6 +144,12 @@ async function saveToSupabase(item: FeedItem): Promise<{ id: string | null; erro
       ? String(existingRow.squad_code || item.squad_code || "")
       : String(item.squad_code || "");
 
+    // 2026-12-17: a NEW post is moderated automatically (src/lib/autoApprove/mediaAuto.ts); a re-feed keeps its state.
+    let autoHidden = false;
+    if (!existingRow) {
+      const { autoReviewMediaPost } = await import("@/lib/autoApprove/mediaAuto");
+      autoHidden = (await autoReviewMediaPost({ id: item.id, title: item.title, thumbnail: item.thumbnail, sharer_id: item.sharer_id }).catch(() => ({ hidden: false }))).hidden;
+    }
     const row: Record<string, unknown> = {
       id: item.id,
       file_id: item.file_id,
@@ -161,7 +167,7 @@ async function saveToSupabase(item: FeedItem): Promise<{ id: string | null; erro
       duration_sec: item.duration_sec || 0,
       quality: item.quality || "",
       // Keep the existing moderation state on re-feed; new rows start visible.
-      hidden: existingRow ? !!existingRow.hidden : false,
+      hidden: existingRow ? !!existingRow.hidden : autoHidden,
       created_at: new Date((item.created_at || Math.floor(Date.now() / 1000)) * 1000).toISOString(),
     };
 
@@ -181,7 +187,7 @@ async function saveToSupabase(item: FeedItem): Promise<{ id: string | null; erro
         sharer_id: item.sharer_id,
         clones: item.clones || 0,
         squad_code: effectiveSquadCode,
-        hidden: existingRow ? !!existingRow.hidden : false,
+        hidden: existingRow ? !!existingRow.hidden : autoHidden,
         created_at: row.created_at,
       };
       const r2 = await db.from("media_feed").upsert(minimal, { onConflict: "id" }).select("id").single();

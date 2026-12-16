@@ -1,4 +1,5 @@
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
+import { autoCheckJobPosting } from "@/lib/autoApprove/jobsAuto";
 import { ownerGate } from "@/lib/ownerPanel";
 import { SERVICES_BUTTON, isServicesRequest, sendServices } from "@/lib/servicesInTelegram";
 import { prisma } from "@/lib/prisma";
@@ -558,6 +559,13 @@ async function consumeJobPostingStep(bot: TelegramBot, chatId: number, userId: s
 async function advanceJobPostingStep(bot: TelegramBot, chatId: number, userId: string, step: JobPostingStep, data: JobPostingDraft) {
   const next = nextJobPostingStep(step);
   if (!next) {
+    // 2026-12-17: moderated automatically before it goes live (src/lib/autoApprove/jobsAuto.ts); a refusal says what to fix.
+    const verdict = await autoCheckJobPosting(userId, data);
+    if (!verdict.ok) {
+      await setPending(userId, null);
+      await bot.api.sendMessage(chatId, "❌ لم تُنشر الوظيفة للأسباب التالية:\n• " + verdict.reasons.join("\n• ") + "\n\nعدّل ما سبق وأعد النشر من «نشر وظيفة».", { reply_markup: mainMenu() });
+      return;
+    }
     await prisma.jobPosting.create({
       data: {
         posterId: userId, title: data.title!, keywords: data.keywords!, workersCount: data.workersCount ?? 1,

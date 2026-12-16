@@ -14,6 +14,7 @@ import OwnerModelsPanel from "./OwnerModelsPanel";
 import OwnerPricing from "./OwnerPricing";
 import OwnerTelegram from "./OwnerTelegram";
 import OwnerPromo from "./OwnerPromo";
+import OwnerAutoDecisions from "./OwnerAutoDecisions";
 import { bindBack, bindMain, getLaunch, guard, haptic, openExternal, payInvoice, rawInitData } from "../_tma/sdk";
 
 export type Mem = { id: number; scope: string; kind: "preference" | "fact" | "decision"; text: string; source_run: string | null; created_at: string; updated_at: string };
@@ -554,7 +555,7 @@ export function PanelPage({ lang }: { lang: Lang }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [tab, setTab] = useState<PanelTab>("models");
-  const [tgPart, setTgPart] = useState<"settings" | "promo">("settings");
+  const [tgPart, setTgPart] = useState<"settings" | "promo" | "auto">("settings");
   const [fail, setFail] = useState("");
   const load = useCallback(async () => {
     setFail("");
@@ -598,9 +599,10 @@ export function PanelPage({ lang }: { lang: Lang }) {
           <SegmentedControl>
             <SegmentedControl.Item selected={tgPart === "settings"} onClick={() => setTgPart("settings")}>{ar ? "إعدادات البوت" : "Bot settings"}</SegmentedControl.Item>
             <SegmentedControl.Item selected={tgPart === "promo"} onClick={() => setTgPart("promo")}>📣 {ar ? "الترويج" : "Promotion"}</SegmentedControl.Item>
+            <SegmentedControl.Item selected={tgPart === "auto"} onClick={() => setTgPart("auto")}>🤖 {ar ? "القرارات الآلية" : "Auto decisions"}</SegmentedControl.Item>
           </SegmentedControl>
         </Section>
-        {tgPart === "settings" ? <OwnerTelegram ar={ar} api={api} haptic={haptic} /> : <OwnerPromo ar={ar} api={api} haptic={haptic} />}
+        {tgPart === "settings" ? <OwnerTelegram ar={ar} api={api} haptic={haptic} /> : tgPart === "auto" ? <OwnerAutoDecisions ar={ar} api={api} /> : <OwnerPromo ar={ar} api={api} haptic={haptic} />}
       </>)}
       {tab === "pricing" && (<>
         <OwnerPricing lang={lang} api={api} haptic={haptic} models={models} reload={load} />

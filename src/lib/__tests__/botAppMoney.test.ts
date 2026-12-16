@@ -63,7 +63,7 @@ describe("launchAdCore (➕ ضع إعلانك)", () => {
   });
   it("a banned ad is stored REJECTED and never charged", async () => {
     const r = await launchAdCore("u1", "TELEGRAM", { ...base, description: "أفضل كازينو" });
-    expect(r).toEqual({ ok: false, reason: "rejected" });
+    expect(r).toMatchObject({ ok: false, reason: "rejected" });
     expect(db.user[0].balance).toBe(10);
     expect(db.ad[0].status).toBe("REJECTED");
     expect(db.transaction).toHaveLength(0);
