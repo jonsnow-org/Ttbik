@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "colab", "sham_small"))
 from sham_toolcall import CLOSE_TAG, OPEN_TAG  # noqa: E402
 
 # The web app's rule (src/lib/shamExec.ts, SHAM_NEEDS_OK and shamNeedsOk). test_app_port.py fails if the TypeScript set changes and this one does not.
-NEEDS_OK = frozenset({"computer_publish", "sandbox_push", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "mcp_call"})
+NEEDS_OK = frozenset({"computer_publish", "sandbox_push", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "github_delete_files", "github_delete_branch", "github_create_release", "github_delete_release", "mcp_call"})
 METHOD_TOOLS = frozenset({"http_request", "connector_api"})          # need the user's yes unless the method is GET / HEAD
 
 # Embedded in Sham's own code (sham_embedded_tools.EMBEDDED); read from the module when it imports, this list otherwise.
