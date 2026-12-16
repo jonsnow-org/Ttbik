@@ -121,7 +121,7 @@ def web_results(query: str, max_results: int = 5, max_chars: int = 1800) -> str:
             continue
         src = str(h.get("href") or h.get("url") or h.get("link") or "").strip()
         title = re.sub(r"\s+", " ", str(h.get("title") or "")).strip()
-        lines.append(f"- {title[:120]}: {body[:400]}" + (f" ({src[:160]})" if src else ""))
+        lines.append(f"- {title[:120]}: {body[:400]}" + (f" ({src[:160]})" if src.startswith("http") else ""))
     return "\n".join(lines)[:max_chars]
 
 
@@ -145,6 +145,47 @@ def _get_json(url: str, timeout: float = 8.0):
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
+def local_time(stamp: str) -> str:
+    """A source's UTC stamp («2026-12-16T21:21:36Z», «Thu, 17 Dec 2026 00:02:31 +0000») in the clock's zone, «2026-12-17 00:21». Live 2026-12-17: the body read the UTC
+    date (a day behind Istanbul after 21:00) beside «today» and wrote four different years. One date, in the user's zone, removes the conflict. '' when unreadable."""
+    s = (stamp or "").strip()
+    if not s:
+        return ""
+    dt = None
+    try:
+        dt = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            from email.utils import parsedate_to_datetime
+            dt = parsedate_to_datetime(s)
+        except Exception:  # noqa: BLE001
+            return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        dt = dt.astimezone(ZoneInfo(os.environ.get("SHAM_CLOCK_TZ", "Europe/Istanbul")))
+    except Exception:  # noqa: BLE001
+        dt = dt.astimezone(datetime.timezone(datetime.timedelta(hours=3)))
+    return f"{dt:%Y-%m-%d %H:%M}"
+
+
+def wrong_years(answer: str, found: str = "") -> bool:
+    """The answer names a year that is neither this year nor one the live results name (live 2026-12-17: «2016… 2006… 2036… 2025» around a correct figure)."""
+    this = today_line()[:4]
+    allowed = {this} | set(re.findall(r"\b(?:19|20)\d\d\b", found or ""))
+    return any(y not in allowed for y in re.findall(r"\b(?:19|20)\d\d\b", answer or ""))
+
+
+def plain_answer(found: str, query: str) -> str:
+    """The figures themselves when the body's own wording cannot be trusted: today's date, the live lines, their sources."""
+    lines = [l.strip() for l in (found or "").splitlines() if l.strip() and not l.strip().endswith(":")]
+    figures = [l for l in lines if re.search(r"\d", l)]
+    quotes = [l for l in figures if not l.startswith("-")]          # the live quotes come first and carry their source and local time
+    figures = quotes + [l for l in figures if l.startswith("-")][: (1 if quotes else 3)]
+    return f"بتاريخ اليوم {today_line()}، ما وجدته الآن عن «{query}»:\n" + "\n".join(("• " + l.lstrip("-• ")) for l in figures)
+
+
 def _fmt(x: float) -> str:
     return f"{x:,.2f}" if x >= 1 else f"{x:,.6f}"
 
@@ -159,10 +200,10 @@ def live_quotes(text: str, get=_get_json) -> str:
         try:
             d = get("https://open.er-api.com/v6/latest/USD")
             rates = d.get("rates") or {}
-            when = str(d.get("time_last_update_utc") or "")[:25]
+            when = local_time(str(d.get("time_last_update_utc") or ""))
             pairs = [c for c in fiat if c != "USD" and c in rates]
             if pairs and not (_GOLD.search(t) or _SILVER.search(t)):
-                out.append("أسعار الصرف (ExchangeRate-API, open.er-api.com، آخر تحديث " + when + "): " + "، ".join(f"1 USD = {_fmt(float(rates[c]))} {c}" for c in pairs))
+                out.append("أسعار الصرف (ExchangeRate-API, open.er-api.com، آخر تحديث " + when + " بتوقيت " + os.environ.get("SHAM_CLOCK_TZ", "Europe/Istanbul") + "): " + "، ".join(f"1 USD = {_fmt(float(rates[c]))} {c}" for c in pairs))
         except Exception as exc:  # noqa: BLE001
             print(f"live quotes (rates) failed: {type(exc).__name__}: {str(exc)[:100]}", flush=True)
     for sym, name, pat in (("XAU", "الذهب", _GOLD), ("XAG", "الفضة", _SILVER)):
@@ -172,7 +213,7 @@ def live_quotes(text: str, get=_get_json) -> str:
             d = get(f"https://api.gold-api.com/price/{sym}")
             oz = float(d["price"])
             g24 = oz / _OZ_G
-            line = f"سعر {name} الفوري ({sym}/USD، gold-api.com، {str(d.get('updatedAt') or '')[:16].replace('T', ' ')} UTC): الأونصة {_fmt(oz)} دولار، الغرام عيار 24 {_fmt(g24)} دولار"
+            line = f"سعر {name} الفوري ({sym}/USD، gold-api.com، {local_time(str(d.get('updatedAt') or ''))}): الأونصة {_fmt(oz)} دولار، الغرام عيار 24 {_fmt(g24)} دولار"
             if sym == "XAU":
                 line += f"، عيار 21 {_fmt(g24 * 0.875)} دولار، عيار 18 {_fmt(g24 * 0.75)} دولار"
             for c in [c for c in fiat if c != "USD" and c in rates][:3]:
@@ -219,7 +260,7 @@ def context_from(found: str, query: str) -> str:
     if not (found or "").strip():
         return (f"\n\n[بحثتُ في الويب الآن ({day}) عن «{query}» ولم تصل نتائج. قل ذلك بصدق، ولا تخترع رقمًا، ولا تقل إن التاريخ الحالي في المستقبل.]")
     return (f"\n\n[ما وجدتُه حيًّا في الويب الآن، تاريخ اليوم {day}، عن «{query}»:\n{found}\n"
-            f"أجب من هذه النتائج: اذكر الرقم أو الخبر كما ورد، وتاريخ اليوم {day}، والمصدر. التاريخ الحالي هو الحاضر وليس مستقبلًا.]")
+            f"أجب باختصار من هذه النتائج فقط: ابدأ بـ«بتاريخ اليوم {day}» ثم الرقم أو الخبر كما ورد حرفيًا والمصدر. لا تكتب أي سنة أو تاريخ غير الموجود هنا. التاريخ الحالي هو الحاضر وليس مستقبلًا.]")
 
 
 def live_context(text: str, search=web_results, get=_get_json) -> str:
@@ -273,6 +314,11 @@ def _selftest() -> None:
     assert live_quotes("سعر الفضة", get=fake_get) == ""          # the source failed: nothing invented
     ctx = live_context("ما سعر الذهب اليوم؟", search=lambda q: "", get=fake_get)
     assert "3,657.82" in ctx and "لم تصل" not in ctx, ctx
+    assert local_time("2026-12-16T21:21:36Z") == "2026-12-17 00:21", local_time("2026-12-16T21:21:36Z")
+    assert local_time("Thu, 17 Dec 2026 00:02:31 +0000") == "2026-12-17 03:02" and local_time("x") == ""
+    y = today_line()[:4]
+    assert wrong_years(f"التاريخ 2016 والسعر 3,658", "") and not wrong_years(f"بتاريخ اليوم {y}-12-17 السعر 3,658", "")
+    assert "3,657.82" in plain_answer("أرقام حيّة:\n" + live_quotes("سعر الذهب", get=fake_get), "سعر الذهب")
     os.environ["SHAM_LIVE_FACTS"] = "0"
     assert not live_question("ما سعر الذهب اليوم؟")
     os.environ.pop("SHAM_LIVE_FACTS", None)

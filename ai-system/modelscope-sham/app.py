@@ -21,6 +21,7 @@ Nothing here answers by rule: every reply is the trained model's own generation.
 import json
 import os
 import hmac
+import re
 import shutil
 import subprocess
 import sys
@@ -699,7 +700,11 @@ def _live_agent_step(user_text: str, max_new_tokens: int = 700, answer: bool = T
             turn = [{"role": "user", "content": user_text + live.context_from(found, query)}]
             with _identity(user_text):
                 said = str(_studio_chat().qwen3_chat_messages(serve._state["model"], serve._state["text_tokenizer"], turn, int(max(64, min(700, max_new_tokens))),
-                                                                temperature=0.3) or "").strip()
+                                                                temperature=0.0) or "").strip()
+            # a figure with a stray year beside it is worse than the plain figures: they go out as they are (live 2026-12-17, run 49922175037)
+            if said and (live.claims_future(said) or live.wrong_years(said, found)):
+                print("live answer: the body's wording named a wrong year or 'the future'; the plain live figures are sent", flush=True)
+                said = live.plain_answer(found, query) if re.search(r"\d", found) else ""
             if said and not live.claims_future(said):
                 return json.dumps({"type": "text", "text": said, "live": {"query": query, "tool": "web_search"}}, ensure_ascii=False)
         except Exception as exc:  # noqa: BLE001
