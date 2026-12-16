@@ -31,9 +31,12 @@ export function toolMeta(slug: string, meta: Metadata): Metadata {
     ...meta,
     ...(title ? { title: { absolute: title } } : {}),
     // the English version of the same tool, when there is one (hreflang: search engines show each visitor the page in their language)
-    alternates: meta.alternates ?? (() => {
+    // a page that sets only its canonical keeps it and still gets the pair (7 Arabic tools had no hreflang, live 2026-12-17)
+    alternates: (() => {
       const en = EN_TOOL_PAGES.find((t) => t.ar === slug);
-      return en ? { canonical: url, languages: { ar: url, en: `${SITE_URL}/en/free-tools/${en.slug}`, "x-default": url } } : { canonical: url };
+      const own = meta.alternates;
+      if (own?.languages || !en) return own ?? { canonical: url };
+      return { ...own, canonical: own?.canonical ?? url, languages: { ar: url, en: `${SITE_URL}/en/free-tools/${en.slug}`, "x-default": url } };
     })(),
     openGraph: {
       type: "website",

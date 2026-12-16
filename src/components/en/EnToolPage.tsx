@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import AdSlot from "@/components/AdSlot";
+import ToolSponsor from "@/components/ToolSponsor";
+import ToolSupportBar from "@/components/ToolSupportBar";
+import { SPONSOR_TOOL_IDS } from "@/lib/sponsorTools";
 import EnglishDeskNav from "@/components/EnglishDeskNav";
 import { EN_TOOL_PAGES } from "@/lib/enToolSeo";
 import { SITE_URL } from "@/lib/siteUrl";
@@ -69,6 +72,8 @@ export default function EnToolPage({ slug, children }: { slug: string; children:
       <h1 className="mb-2 text-2xl font-extrabold">{t.h1}</h1>
       <p className="mb-4 text-sm leading-7 text-slate-600">{t.intro}</p>
       {children}
+      {/* the same sponsor line as the Arabic page (one booking shows on both); empty slots invite a sponsor */}
+      {t.ar && SPONSOR_TOOL_IDS.has(t.ar) ? <ToolSponsor tool={t.ar} en /> : null}
       <AdSlot position="in-content" label="Below English tool" />
       <section className="mt-8 space-y-3 text-[15px] leading-8 text-slate-700">
         <h2 className="text-xl font-extrabold text-slate-900">About this tool</h2>
@@ -91,6 +96,7 @@ export default function EnToolPage({ slug, children }: { slug: string; children:
         ))}
         <Link className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold text-slate-700" href="/en/free-tools">All English tools</Link>
       </div>
+      <ToolSupportBar en />
     </main>
   );
 }

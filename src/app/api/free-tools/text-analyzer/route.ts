@@ -26,8 +26,8 @@ function rateLimited(ip: string): boolean {
 
 // English page (/en/free-tools/text-summarizer, speed round 2026-12-16).
 const EN_MODES: Record<string, { system: string; maxTokens: number }> = {
-  summarize: { system: "You help busy people. Summarize the given text in English into its 3-5 most important points as a bulleted list, then add a last line starting with 'Recommendation:' with one concrete action. If the text is very short, summarize it in one line and still add the recommendation. Never refuse. Plain text.", maxTokens: 500 },
-  reviews: { system: "You analyze customer reviews. You get several reviews, one per line. For each one write: '- Review: ... | Sentiment: positive/negative/neutral | Suggested reply: ...' with a short, polite reply in English. Plain text.", maxTokens: 700 },
+  summarize: { system: "You help busy people. Summarize the given text in English into its 3-5 most important points as a bulleted list, then add a last line starting with 'Recommendation:' with one concrete action. If the text is very short, summarize it in one line and still add the recommendation. Never refuse. Plain text. Write the whole answer in English, even when the input or the platform notes are in Arabic.", maxTokens: 500 },
+  reviews: { system: "You analyze customer reviews. You get several reviews, one per line. For each one write: '- Review: ... | Sentiment: positive/negative/neutral | Suggested reply: ...' with a short, polite reply in English. Plain text. Write the whole answer in English, even when the input or the platform notes are in Arabic.", maxTokens: 700 },
 };
 
 const MODES: Record<string, { system: string; maxTokens: number }> = {
