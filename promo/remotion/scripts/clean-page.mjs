@@ -2,7 +2,7 @@
 // fixed bottom bars and pop-ups, and marks how far the camera may scroll (window.__recStop: the first "more tools / embed / FAQ / share" heading).
 // Pass it to browserContext.addInitScript(): it runs in every page before the page's own scripts and keeps running, because ads arrive late.
 export const cleanPage = () => {
-  const STOP_HEADINGS = /(ضمّن هذه الأداة|ضمن هذه الأداة|أدوات مجانية أخرى|استكشف أيضاً|استكشف أيضا|أسئلة شائعة|شارك الصفحة|More free tools|Embed this tool|Frequently asked)/;
+  const STOP_HEADINGS = /(ضمّن هذه الأداة|ضمن هذه الأداة|ضع مواقيت|أدوات مجانية أخرى|أدوات مكملة|استكشف أيضاً|استكشف أيضا|أسئلة شائعة|شارك الصفحة|عن اختصار|More free tools|Embed this tool|Frequently asked)/;
   const css = `
     iframe, ins, [rel~="sponsored"], a[href$="/advertise"], a[href*="/advertise?"], [aria-label*="شريط أسعار"],
     [id*="adsterra" i], [class*="adsterra" i], [data-ad], [data-ads] { display: none !important; }
@@ -36,10 +36,16 @@ export const cleanPage = () => {
       const overlay = r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.8;
       if (bottomBar || overlay) hide(el);
     }
-    // The furthest the camera may go: the first "more tools / embed / FAQ / share" heading.
+    // The furthest the camera may go: the first "more tools / embed / FAQ / share / explore" heading, whatever tag the page uses for it.
     let stop = 0;
-    for (const h of document.querySelectorAll("h2, h3, h4, summary")) {
-      if (STOP_HEADINGS.test(h.textContent || "")) { const y = h.getBoundingClientRect().top + window.scrollY; if (!stop || y < stop) stop = y; }
+    for (const h of document.querySelectorAll("h1, h2, h3, h4, h5, summary, p, div, span, strong, b, a")) {
+      if (h.childElementCount > 3) continue;
+      const text = (h.textContent || "").trim();
+      if (!text || text.length > 60 || !STOP_HEADINGS.test(text)) continue;
+      const r = h.getBoundingClientRect();
+      if (r.height <= 0) continue;
+      const y = r.top + window.scrollY;
+      if (y > 200 && (!stop || y < stop)) stop = y;
     }
     window.__recStop = stop;
   };

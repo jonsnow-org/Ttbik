@@ -42,8 +42,8 @@ test("preserves the four profit-margin calculator inputs in recorder order", () 
 // Playwright never upscales a recording: a video size different from the viewport draws the page in a corner of a bigger frame.
 test("record.mjs: recordVideo size equals the viewport (no picture-in-picture)", () => {
   const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
-  const vp = /viewport:\s*\{\s*width:\s*(\d+),\s*height:\s*(\d+)/.exec(src);
-  const rv = /recordVideo:\s*\{[^}]*size:\s*\{\s*width:\s*(\d+),\s*height:\s*(\d+)/.exec(src);
+  const vp = /viewport:\s*\{\s*width:\s*(\w+),\s*height:\s*(\w+)/.exec(src);
+  const rv = /recordVideo:\s*\{[^}]*size:\s*\{\s*width:\s*(\w+),\s*height:\s*(\w+)/.exec(src);
   assert.ok(vp && rv);
   assert.deepEqual(rv.slice(1), vp.slice(1));
 });

@@ -528,7 +528,8 @@
       "button": "🕌 مواقيت الرياض",
       "ctaTitle": "احفظ المواقيت",
       "ytTitle": "مواقيت الصلاة في الرياض اليوم مع العد التنازلي | شام AI",
-      "site": "https://ttbik-gate.jonsnowx1r.workers.dev"
+      "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
+      "coverAt": 2.5
     },
     {
       "channel": "general",
@@ -661,7 +662,8 @@
       "button": "🕌 مواقيت القاهرة",
       "ctaTitle": "احفظ المواقيت",
       "ytTitle": "مواقيت الصلاة في القاهرة اليوم مع العد التنازلي | شام AI",
-      "site": "https://ttbik-gate.jonsnowx1r.workers.dev"
+      "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
+      "coverAt": 2.5
     },
     {
       "channel": "general",

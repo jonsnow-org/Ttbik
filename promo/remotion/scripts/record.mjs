@@ -16,11 +16,14 @@ import { cleanPage } from "./clean-page.mjs";
 const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1", action = "", upload = "", minSecArg = "0"] = process.argv.slice(2);
 const minSec = Math.max(0, Number(minSecArg) || 0);
 const browser = await chromium.launch();
+// A real phone width (390 CSS px) so the page's text is phone-sized and readable inside the video's phone frame;
+// the device pixel ratio brings the screencast frames to 1080x1920.
+const VW = 390, VH = 693;
 const ctx = await browser.newContext({
-  viewport: { width: 540, height: 960 },
-  deviceScaleFactor: 2,
+  viewport: { width: VW, height: VH },
+  deviceScaleFactor: 1080 / VW,
   // Playwright never upscales: the video size MUST equal the viewport, otherwise the page is drawn in the top-left corner of a bigger black frame (picture-in-picture).
-  recordVideo: { dir: out, size: { width: 540, height: 960 } },
+  recordVideo: { dir: out, size: { width: VW, height: VH } },
   locale: lang === "en" ? "en-US" : "ar",
   isMobile: true,
   hasTouch: true,
@@ -168,8 +171,10 @@ try {
     if (typed > 0) await focusOn(fields.nth(typed - 1), 0.16, 1300);
     else await scrollBy(380, 1300);
   } else {
-    // Project pages: the first button there is usually "Connect Wallet", so the camera only glides.
-    await scrollBy(420, 1600);
+    // Read-only pages (prayer times, projects; the first button there may be "Connect Wallet"): hold on the top, then glide
+    // down through the content in calm steps, never past the tool area.
+    await wait(1200);
+    for (let i = 0; i < 3; i++) { await scrollBy(260, 1800); await wait(1700); }
   }
 } catch (e) {
   warn("interaction skipped: " + String(e.message || e).split("\n")[0]);
