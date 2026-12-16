@@ -1,8 +1,8 @@
 {
- "t": 1797430478,
- "uptime_s": 3862,
+ "t": 1797431707,
+ "uptime_s": 5091,
  "cpus": 4,
- "mem": "Mem:           15990        9874         501           0        8217        6116",
+ "mem": "Mem:           15990       10071         242           1        8279        5919",
  "disk_home_gb": [
   395.2,
   326.4
@@ -15,10 +15,9 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6941920  3461 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n148304   3741 /opt/lightning-server studio-setup\n137832   3683 /opt/lightning-server start\n57372    3737 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n48716    3736 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n37584    3461 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37412    3601 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78",
+ "procs": "RSS ELAPSED COMMAND\n6925628   830 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n141688   4969 /opt/lightning-server studio-setup\n127268   4912 /opt/lightning-server start\n38000     830 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37620    4690 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n23996    4971 /usr/lib/systemd/systemd-journald\n22788    4830 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78",
  "on_start": [],
  "ensure": [
-  "2026-12-16T02:40:34Z start shampro",
   "2026-12-16T03:07:43Z loop started pid 15267",
   "2026-12-16T03:07:43Z start shampro",
   "2026-12-16T05:10:14Z self-update 0baed2e4 -> 7075cb2d (<masked>.py): restarting shampro",
@@ -42,6 +41,7 @@
   "2026-12-16T13:13:16Z loop started pid 2308",
   "2026-12-16T13:13:29Z start shampro",
   "2026-12-16T13:14:01Z start qalam",
-  "2026-12-16T13:14:47Z start shampro"
+  "2026-12-16T13:14:47Z start shampro",
+  "2026-12-16T14:20:42Z start shampro"
  ]
 }
