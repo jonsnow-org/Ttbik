@@ -46,7 +46,7 @@ def run(hours: float = 5.0, work: str = "") -> dict:
 
     # ----- notebook cell 7 -----
     import subprocess
-    subprocess.run(["pip", "install", "-q", "tokenizers", "soundfile", "safetensors", "transformers", "datasets", "accelerate", "huggingface_hub", "pillow"], check=True)
+    subprocess.run(["pip", "install", "-q", "tokenizers<1", "soundfile", "safetensors", "transformers", "datasets", "accelerate", "huggingface_hub", "pillow"], check=True)
     print("المكتبات جاهزة.")
 
     # ----- notebook cell 9 -----

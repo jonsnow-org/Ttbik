@@ -7,7 +7,7 @@ import { HOST_MODELS } from "@/lib/modelHostBootstrap";
 // The host proves itself with the derived token of a model it already serves; only models in EXTENDABLE can be added this way (low-risk, owner-only models).
 // Nothing else is returned: no GitHub or Kaggle token, no CRON_SECRET. A new box still needs a one-time code (/api/model-host/bootstrap).
 export const dynamic = "force-dynamic";
-export const EXTENDABLE: EndpointModel[] = ["qalam"];
+const EXTENDABLE: EndpointModel[] = ["qalam"];
 
 const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && x.length > 0 && timingSafeEqual(x, y); };
 

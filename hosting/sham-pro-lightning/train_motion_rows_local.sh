@@ -25,7 +25,7 @@ export TOKENIZERS_PARALLELISM=false
 export PYTHONUNBUFFERED=1
 export SHAM_TEXT_VOCAB="${SHAM_TEXT_VOCAB:-151936}"
 cd "$ROOT"
-python -m pip install --disable-pip-version-check -q tokenizers numpy pillow transformers sentencepiece datasets av
+python -m pip install --disable-pip-version-check -q "tokenizers<1" numpy pillow transformers sentencepiece datasets av
 python -u scripts/transplant/train_sham_v2_motion_rows.py \
   --model_dir "$ASSETS" --out "$OUT" \
   --clips "${SHAM_MOTION_ROWS_CLIPS:-200}" \

@@ -630,7 +630,7 @@ def local_status(token: str) -> dict:
 def launch_qalam(token: str) -> subprocess.Popen:
     """Qalam's own server (qalam/serve/server.py, stdlib; torch is imported only at the first message). The key is the host's derived token, CRON_SECRET never enters the box."""
     sh(f"{sys.executable} -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch", check=False)
-    sh(f"{sys.executable} -m pip install -q numpy pyyaml tokenizers", check=False)
+    sh(f"{sys.executable} -m pip install -q numpy pyyaml 'tokenizers<1'", check=False)
     state = WORK / "state"
     state.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in ("CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN") and not k.startswith("HOST_TOKEN")}

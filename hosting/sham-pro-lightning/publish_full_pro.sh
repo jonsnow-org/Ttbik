@@ -149,7 +149,7 @@ if [[ "$TOK_OK" == "1" ]]; then
   log "Stage 2/7 already complete: matching trained v2 image/audio codecs are cached."
 else
   log "Stage 2/7: resuming or training Sham Pro's own image/audio v2 codecs on real media."
-  python -m pip install --disable-pip-version-check --no-warn-script-location tokenizers numpy pillow transformers sentencepiece datasets soundfile librosa
+  python -m pip install --disable-pip-version-check --no-warn-script-location "tokenizers<1" numpy pillow transformers sentencepiece datasets soundfile librosa
   SHAM_FACTORY_DIR="$TRAIN/tokenizers" SHAM_TOK_HOURS="${SHAM_TOK_HOURS:-3.3}" \
     python -u "$ROOT/ai-system/lightning/tokenizer_job.py" 2>&1 | tee -a "$LOG"
 fi
