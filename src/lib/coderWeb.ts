@@ -344,6 +344,9 @@ export async function webSearch(query: string, opts: FetchOpts & { limit?: numbe
   // live 2026-12-12 (bot): «أحدث إصدار مستقر من بايثون 2026» -- duckduckgo gave 10 English hits at relevance 0.1-0.2 (the Arabic words are not in English pages), every list was dropped,
   // and Sham Pro answered from its old memory. The hits of a rejected list that DO match the query are kept aside and used when nothing better came back.
   const partial: SearchHit[] = [];
+  // owner screenshot 2026-12-17: «سعر الذهب اليوم» came back as a Syrian dollar page and the model said 2026 was "the future". A price / rate / weather query
+  // also asks the free live sources (markets.ts) in parallel; their numbers lead the results, with the source and the update time.
+  const live: Promise<SearchHit[]> = import("@/lib/markets").then((m) => m.liveSearchHits(q, { fetchImpl: opts.fetchImpl as typeof fetch | undefined })).catch(() => []);
   const ask = (list: Provider[]) =>
     Promise.all(
       list.map(async (p) => {
@@ -384,6 +387,7 @@ export async function webSearch(query: string, opts: FetchOpts & { limit?: numbe
     seen.add(k);
     hits.push(h);
   };
+  (await live).forEach(add);
   for (let i = 0; i < 20; i++) for (const l of lists) if (l[i]) add(l[i]);
   if (hits.length < 3) partial.forEach(add);
   if (hits.length < 3) {

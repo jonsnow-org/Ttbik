@@ -8,6 +8,7 @@
 // shown a format it cannot follow); SHAM_TOOLS=off always wins. The training side is ai-system/colab/sham_small/sham_tools_data.py (same text format).
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { shamVariant } from "@/lib/shamStudio";
+import { shamClockLine } from "@/lib/shamPrompt";
 import { rescueShamXmlToolCalls } from "@/lib/shamXmlToolCalls";
 import { shamCheckpoint, shamTaskGoal } from "@/lib/shamSegments";
 
@@ -131,7 +132,7 @@ export function parseShamToolCalls(text: string, tools: CoderTool[]): { text: st
 
 /** The conversation as Sham reads it, with the tool block first and earlier calls / results as plain lines. Bounded by `maxChars` (the END is kept).
  *  When earlier turns do not fit, the window starts with the engine's checkpoint (shamSegments.ts: the request pinned, the calls already made, what they found). */
-export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number; toolChars?: number; goal?: string }): string {
+export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number; toolChars?: number; goal?: string; clock?: boolean }): string {
   const all = messages.filter((x) => x.role !== "system");
   const shown = all.slice(-(opts.turns * 2 + 4));
   const lineOf = (m: CoderMessage): string => {
@@ -147,13 +148,15 @@ export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[
   };
   const lines = shown.map(lineOf);
   const head = tools.length ? shamToolBlock(tools) + "\n\n" : "";
+  // the real clock rides next to the newest turn (owner screenshot 2026-12-17: «2026 تاريخ مستقبلي»); at the end, so the cached history before it never changes
+  const clock = opts.clock === false ? "" : `\n${shamClockLine()}`;
   const body = lines.filter(Boolean).join("\n");
-  const room = Math.max(400, opts.maxChars - head.length - 6);
-  if (body.length <= room && shown.length === all.length) return `${head}${body}\nشام:`;
+  const room = Math.max(400, opts.maxChars - head.length - clock.length - 6);
+  if (body.length <= room && shown.length === all.length) return `${head}${body}${clock}\nشام:`;
   const goal = (opts.goal || shamTaskGoal(all)).trim();
   // the request is still in the window: nothing is lost, the old cut stays
   const tailOnly = body.length > room ? body.slice(-room) : body;
-  if (!goal || room < 2400 || tailOnly.includes(goal.slice(0, Math.min(200, goal.length)))) return `${head}${tailOnly}\nشام:`;
+  if (!goal || room < 2400 || tailOnly.includes(goal.slice(0, Math.min(200, goal.length)))) return `${head}${tailOnly}${clock}\nشام:`;
   // keep whole newest turns in ~3/4 of the room, the checkpoint of everything before them in the rest
   const keepRoom = Math.floor(room * 0.75);
   let used = 0, from = shown.length;
@@ -167,7 +170,7 @@ export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[
   const tail = keptBody.length > keepRoom ? keptBody.slice(-keepRoom) : keptBody;
   const dropped = [...all.slice(0, all.length - shown.length), ...shown.slice(0, from)];
   const cp = shamCheckpoint(goal, dropped, room - tail.length - 2);
-  return `${head}${cp}\n\n${tail}\nشام:`;
+  return `${head}${cp}\n\n${tail}${clock}\nشام:`;
 }
 
 
