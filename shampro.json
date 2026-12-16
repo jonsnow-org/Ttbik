@@ -1,1 +1,1 @@
-{"model": "shampro", "url": "", "t": 1797447872, "started": 1797447796, "run": "49878542828", "phase": "booting", "tail": "downloading the new Sham Pro body sham-pro-body-4b-q40 from Kaggle"}
+{"model": "shampro", "url": "https://players-proposition-beaver-earrings.trycloudflare.com", "t": 1797448021, "started": 1797447796, "run": "49878542828", "phase": "unreachable:URLError::", "tail": "[sham] 19:06:57 using explicit local Sham Pro asset directory /mnt/models-host/shampro/assets; ModelScope download disabled | RAM free 14126 of 15983 MB"}
