@@ -21,12 +21,16 @@ jobs:
           cache-dependency-path: promo/remotion/package-lock.json
       - name: Install deps
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji >/dev/null
           pip install -q edge-tts numpy
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Channel cards
         run: node scripts/channel-cards.mjs ../../preview/cards
+      - name: Tool cards
+        run: |
+          SITE=$(python3 -c "import json;print(json.load(open('episodes.json'))['site'])")
+          node scripts/tool-cards.mjs "$SITE" ../../preview/tools
       - name: Render sample episodes
         run: |
           mkdir -p ../../preview

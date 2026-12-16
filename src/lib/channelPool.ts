@@ -6,6 +6,8 @@ import { EVENT_EXTRAS } from "@/lib/eventsExtra";
 import { ARTICLE_ITEMS } from "@/lib/articlesIndex";
 import { SITE_URL } from "@/lib/siteUrl";
 import { EXCLUDED_PUBLIC_BOT_SLUGS, ensureEnglishFirst } from "@/lib/publicChannelPolicy";
+// One designed card per free tool (promo/remotion/scripts/tool-cards.mjs): tool name and promise beside the real page in a phone.
+import TOOL_CARDS from "../../public/promo/tools/manifest.json";
 
 // Everything the channel can promote, built from the site's own data so a new
 // tool, bot page, news item, event or article joins the rotation by itself.
@@ -21,6 +23,7 @@ export type PoolItem = {
   target?: { url: string; label: string }; // optional second button (e.g. the bot itself)
   tags: string[];
   emoji?: string; // leading emoji of the headline (taken from the source title when it has one)
+  image?: string; // a designed card for this item (absolute URL); the post goes out as a photo with the text as its caption
   en?: string; // one short English line that opens the post (the public channel is English-first); item-specific, never a generic header
   // Evergreen content (tools, bots) may repeat after this many days; dated
   // content (news/events/articles) is posted once.
@@ -72,6 +75,7 @@ export function buildPool(flags: PoolFlags = { znbt: false, platform: false }): 
     emoji: leadEmoji(t.title) || "🛠",
     blurb: short(t.desc, 190),
     url: `${SITE_URL}${t.href}`,
+    image: (TOOL_CARDS as Record<string, string>)[t.href] ? `${SITE_URL}${(TOOL_CARDS as Record<string, string>)[t.href]}` : undefined,
     cta: "🚀 جرّب الأداة الآن",
     tags: ["#أدوات_مجانية", "#شام_AI"],
     repeatDays: 7,

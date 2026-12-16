@@ -306,18 +306,22 @@ async function sendPost(item: PoolItem, text: string): Promise<{ ok: boolean; er
   if (!token) return { ok: false, error: "no-bot-token" };
   const rows: { text: string; url: string }[][] = [[{ text: item.cta, url: item.url }]];
   if (item.target) rows.unshift([{ text: item.target.label, url: item.target.url }]);
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chat_id: channelId(),
-      text: safeText,
-      parse_mode: "HTML",
-      reply_markup: { inline_keyboard: rows },
-      link_preview_options: { url: item.url, prefer_large_media: true, show_above_text: true },
-    }),
-  }).catch(() => null);
-  const data = res ? await res.json().catch(() => null) : null;
+  const call = async (method: string, body: Record<string, unknown>) => {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: channelId(), parse_mode: "HTML", reply_markup: { inline_keyboard: rows }, ...body }),
+    }).catch(() => null);
+    return res ? await res.json().catch(() => null) : null;
+  };
+  // A designed card goes out as a photo with the text as its caption (Telegram allows 1024 characters there).
+  if (item.image && safeText.length <= 1024) {
+    const photo = await call("sendPhoto", { photo: item.image, caption: safeText });
+    if (photo?.ok === true) return { ok: true };
+    // Only an explicit rejection (e.g. the image could not be fetched) is safe to fall back from; an unknown result may already be posted.
+    if (photo?.ok !== false) return { ok: false, error: "telegram-photo-unknown" };
+  }
+  const data = await call("sendMessage", { text: safeText, link_preview_options: { url: item.url, prefer_large_media: true, show_above_text: true } });
   return data?.ok === true ? { ok: true } : { ok: false, error: String(data?.description || "telegram-request-failed").slice(0, 160) };
 }
 

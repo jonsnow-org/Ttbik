@@ -113,8 +113,8 @@ test("fills native date inputs directly instead of typing into segmented control
 });
 
 test("record.mjs hides ads and fixed bars, stays on the tool and still clicks through overlays", () => {
-  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
-  assert.ok(src.includes("addInitScript"));
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8") + readFileSync(new URL("./clean-page.mjs", import.meta.url), "utf8");
+  assert.ok(src.includes("addInitScript(cleanPage)"));
   assert.ok(src.includes('[rel~="sponsored"]'));
   assert.ok(src.includes("const bottomBar ="));
   assert.ok(src.includes("window.__recStop"));
