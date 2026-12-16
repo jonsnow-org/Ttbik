@@ -1,8 +1,8 @@
 {
- "t": 1797417750,
- "uptime_s": 6519,
+ "t": 1797418976,
+ "uptime_s": 7745,
  "cpus": 4,
- "mem": "Mem:           15990        9699         210           1        8687        6290",
+ "mem": "Mem:           15990        9675         267           1        8650        6314",
  "disk_home_gb": [
   395.2,
   326.4
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6953172  6189 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n144220   6414 /opt/lightning-server studio-setup\n138364   1237 /opt/lightning-server start\n60180    6410 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n37904    6189 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37740    6299 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78\n35076    6411 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh",
+ "procs": "RSS ELAPSED COMMAND\n6960056  7415 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n144240   7640 /opt/lightning-server studio-setup\n138380   2462 /opt/lightning-server start\n48608    7636 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n37904    7415 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37740    7525 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78\n35016    7637 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh",
  "on_start": [],
  "ensure": [
   "2026-12-16T02:40:33Z loop started pid 4463",
