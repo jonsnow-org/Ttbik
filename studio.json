@@ -1,13 +1,13 @@
 {
- "t": 1797439068,
- "uptime_s": 12452,
+ "t": 1797442017,
+ "uptime_s": 170,
  "cpus": 4,
- "mem": "Mem:           15990        9538         229           0        8825        6452",
+ "mem": "Mem:           15990        2471        2984           2       10874       13518",
  "disk_home_gb": [
   395.2,
-  326.4
+  339.5
  ],
- "disk": "overlay                      369G   46G  304G  13% /\n/dev/mapper/vg_data-lv_data  369G   46G  304G  13% /teamspace",
+ "disk": "overlay                      369G   34G  317G  10% /\n/dev/mapper/vg_data-lv_data  369G   34G  317G  10% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
  "node": "v22.23.5\n10.9.9",
@@ -15,11 +15,9 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6965760  8192 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n142056  12331 /opt/lightning-server studio-setup\n138020   2015 /opt/lightning-server start\n42932   12332 /usr/lib/systemd/systemd-journald\n37980    8192 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37652   12051 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n25588   12333 journalctl --follow -o cat -u studio-setup.service",
+ "procs": "RSS ELAPSED COMMAND\n141608     67 /opt/lightning-server studio-setup\n139820     12 /opt/lightning-server start\n100040     64 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n77868      63 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n73704      64 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n70664      64 /usr/bin/dockerd\n42936      64 /usr/bin/containerd",
  "on_start": [],
  "ensure": [
-  "2026-12-16T03:07:43Z loop started pid 15267",
-  "2026-12-16T03:07:43Z start shampro",
   "2026-12-16T05:10:14Z self-update 0baed2e4 -> 7075cb2d (<masked>.py): restarting shampro",
   "2026-12-16T05:10:19Z no token for qalam yet: not started",
   "2026-12-16T05:10:19Z start shampro",
@@ -42,6 +40,8 @@
   "2026-12-16T13:13:29Z start shampro",
   "2026-12-16T13:14:01Z start qalam",
   "2026-12-16T13:14:47Z start shampro",
-  "2026-12-16T14:20:42Z start shampro"
+  "2026-12-16T14:20:42Z start shampro",
+  "2026-12-16T17:26:46Z loop started pid 2185",
+  "2026-12-16T17:26:56Z start shampro"
  ]
 }
