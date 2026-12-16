@@ -16,6 +16,58 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+    "slug": "openai-foundation-200m-tb-newborn-health-grants-2026-12-16",
+    "title": "OpenAI Foundation announces $200 million in grants for TB and newborn health research",
+    "date": "16 December 2026",
+    "dateLabel": "16 December 2026",
+    "contextDateLabel": "Announcement date: 16 December 2026. The OpenAI Foundation published its announcement at 14:00 UTC (17:00 Istanbul); Reuters published its report at 14:04 UTC (17:04 Istanbul). These are source publication times, not the time of a separate field event.",
+    "dek": "The OpenAI Foundation announced an initial $200 million research-grant programme using AI in work on tuberculosis and newborn mortality. The funding supports research and development; it does not establish that the proposed tools have already improved clinical outcomes.",
+    "category": "Technology & Health",
+    "body": [
+      "On 16 December 2026, the OpenAI Foundation announced an initial $200 million grant programme to develop AI-enabled health tools for high-burden diseases, starting with tuberculosis and newborn mortality. The foundation says the programme will support interventions including therapeutics, vaccines, diagnostics and clinical decision-support tools.",
+      "The foundation says it selects areas that cause more than 500,000 deaths a year or equivalent major ill-health, where research and development is underfunded relative to its potential value. The first grants focus on tuberculosis, which remains a leading infectious cause of death, and earlier detection of newborn deterioration.",
+      "Reuters reported that the largest grants include $77.2 million to the University of Cape Town and collaborators for TB-vaccine research, and $37.4 million to Northwestern University for an early-warning system to help health workers identify newborns at risk. The foundation also describes projects to accelerate TB treatment development and improve the analysis of clinical data.",
+      "The programme includes $18.6 million for Simprints to build a dataset of facial images and clinical growth measurements for about 25,000 children in Ghana, Ethiopia, South Sudan and Bangladesh. The foundation and the organisation say consent and privacy are built into the work; Reuters noted that collecting children's facial data raises privacy questions requiring clear oversight.",
+      "These are research and development grants, not evidence that clinical or diagnostic benefits have already been achieved. Any tool will still require clinical validation, protection of patient and child data, meaningful consent and safeguards ensuring automated systems support rather than replace health workers."
+    ],
+    "sources": [
+      {
+        "href": "https://openaifoundation.org/news/high-burden-diseases",
+        "label": "OpenAI Foundation — official high-burden diseases programme and grant announcement, 16 December 2026"
+      },
+      {
+        "href": "https://www.reuters.com/business/healthcare-pharmaceuticals/openai-foundation-commits-200-million-grants-fight-tb-newborn-deaths-2026-12-16/",
+        "label": "Reuters — grant details, research teams and child-data privacy questions, 16 December 2026"
+      }
+    ]
+  },
+{
+    "slug": "bhutan-who-malaria-free-certification-2026-12-16",
+    "title": "WHO certifies Bhutan as malaria-free",
+    "date": "16 December 2026",
+    "dateLabel": "16 December 2026",
+    "contextDateLabel": "Announcement date: 16 December 2026. The WHO statement is dated that day but gives no precise publication time. UN News published its report on 16 December at 12:02 UTC (15:02 Istanbul). Bhutan's last locally transmitted case was recorded in November 2021; that is the date of the last case, not the certification.",
+    "dek": "The World Health Organization certified Bhutan as malaria-free after decades of prevention, surveillance and cross-border cooperation. Certification does not eliminate the risk of imported cases; it requires a functioning system to prevent local transmission from returning.",
+    "category": "Health & Humanitarian",
+    "body": [
+      "On 16 December 2026, the World Health Organization announced that it had certified Bhutan as malaria-free, following six decades of political commitment, public-health measures and cross-border cooperation. The country reported nearly 40,000 cases at the height of its malaria burden in 1994.",
+      "WHO said Bhutan's last locally transmitted malaria case was recorded in November 2021. Certification is granted when a country demonstrates that local transmission has been interrupted nationwide for at least three consecutive years and maintains an effective surveillance and response system to prevent re-establishment.",
+      "Bhutan launched its national malaria programme in 1964, intensified control efforts from the mid-1990s and received support from the Global Fund from 2006. WHO and UN News report that cases fell by more than 95% between 2006 and 2012, alongside stronger cooperation with India in border areas.",
+      "Measures included screening foreign workers at entry points, starting free treatment on the day of diagnosis and screening surrounding households within 24 to 48 hours after a case was detected. These steps help contain imported cases before they lead to local transmission.",
+      "The certification is a public-health achievement, not a guarantee that future risk has disappeared; imported cases remain possible. WHO says continued surveillance, rapid diagnosis and response are essential, particularly along the border with areas where malaria remains endemic."
+    ],
+    "sources": [
+      {
+        "href": "https://www.who.int/news/item/16-12-2026-bhutan-certified-malaria-free-by-who",
+        "label": "World Health Organization — certification announcement and malaria-free criteria, 16 December 2026"
+      },
+      {
+        "href": "https://news.un.org/en/story/2026/12/1169011",
+        "label": "UN News — independent report on Bhutan's surveillance and cooperation with India, 16 December 2026"
+      }
+    ]
+  },
+{
   "slug": "esa-space-exploration-resolution-2026-12-15",
   "title": "ESA reallocates €260 million to prepare for greater European autonomy in space",
   "date": "15 December 2026",
