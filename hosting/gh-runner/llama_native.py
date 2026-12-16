@@ -41,6 +41,11 @@ def usable(d: str | Path) -> bool:
             return False
     except OSError:
         return False
+    if not list((d / "llama_cpp" / "lib").glob("libllama*")):
+        return False
+    # llama_cpp imports numpy, which the model's own environment provides (the workflow step that builds runs before it is installed)
+    if subprocess.run(f"cd /tmp && {sys.executable} -c 'import numpy'", shell=True, capture_output=True, timeout=60).returncode != 0:
+        return True
     r = subprocess.run(f"cd /tmp && PYTHONPATH={d} {sys.executable} -c 'import llama_cpp'", shell=True, capture_output=True, timeout=120)
     return r.returncode == 0
 
