@@ -1,1 +1,1 @@
-{"model": "media", "url": "", "t": 1797382860, "started": 1797382860, "run": "49688771529", "phase": "booting", "tail": "starting"}
+{"model": "media", "url": "https://performer-slides-peripherals-hosted.trycloudflare.com", "t": 1797383040, "started": 1797382860, "run": "49688771529", "phase": "loading models", "tail": "* Running on local URL:  http://0.0.0.0:7860\n* To create a public link, set `share=True` in `launch()`."}
