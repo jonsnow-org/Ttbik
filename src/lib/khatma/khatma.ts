@@ -7,6 +7,7 @@ import crypto from "crypto";
 import type { Bot as TelegramBot } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { sharedCachedString } from "@/lib/sharedCache";
 import { SITE_URL, publicSiteUrl } from "@/lib/siteUrl";
 import { createInvoice, isNowPaymentsConfigured } from "@/lib/nowpayments";
 import { adStars, bindSiteBot, findSiteBot, siteAdStarsEnabled } from "@/lib/siteAds";
@@ -605,6 +606,11 @@ let cachedUsername: { v: string; at: number } | null = null;
 /** @username of the live STREAK_BOT (the khatma bot), for links on the public pages. */
 export async function khatmaBotUsername(): Promise<string> {
   if (cachedUsername && Date.now() - cachedUsername.at < 3600_000) return cachedUsername.v;
+  const shared = await sharedCachedString("bot-username:STREAK_BOT", () => khatmaBotUsernameLive(), 6 * 3600);
+  if (shared) cachedUsername = { v: shared, at: Date.now() };
+  return shared;
+}
+async function khatmaBotUsernameLive(): Promise<string> {
   const row = await prisma.bot.findFirst({ where: { template: "STREAK_BOT", isActive: true }, orderBy: { created_at: "asc" }, select: { token: true } }).catch(() => null);
   if (!row) return "";
   const r = await fetch(`https://api.telegram.org/bot${row.token}/getMe`, { signal: AbortSignal.timeout(5000) }).then((x) => x.json()).catch(() => null);

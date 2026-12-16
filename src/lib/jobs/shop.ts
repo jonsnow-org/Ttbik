@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { InlineKeyboard, type Bot as TelegramBot } from "grammy";
 import { promotedIds, promotedUntil } from "@/lib/promote";
 import { prisma } from "@/lib/prisma";
+import { sharedCachedString } from "@/lib/sharedCache";
 import { SITE_URL } from "@/lib/siteUrl";
 import {
   FEATURE_CALLBACK, FEATURE_DAYS, FEATURE_PRICE_USD, botLink, itemStart, makeShopSlug, nextFeatureUntil, shopShareText, shopStart, isListingId, isShopSlug,
@@ -61,6 +62,11 @@ let cachedUsername: { v: string; at: number } | null = null;
 /** @username of the live JOBS_BOT, for links on the public shop page. */
 export async function jobsBotUsername(): Promise<string> {
   if (cachedUsername && Date.now() - cachedUsername.at < 3600_000) return cachedUsername.v;
+  const shared = await sharedCachedString("bot-username:JOBS_BOT", () => jobsBotUsernameLive(), 6 * 3600);
+  if (shared) cachedUsername = { v: shared, at: Date.now() };
+  return shared;
+}
+async function jobsBotUsernameLive(): Promise<string> {
   const row = await prisma.bot.findFirst({ where: { template: "JOBS_BOT", isActive: true }, orderBy: { created_at: "asc" }, select: { token: true } }).catch(() => null);
   if (!row) return "";
   const r = await fetch(`https://api.telegram.org/bot${row.token}/getMe`, { signal: AbortSignal.timeout(5000) }).then((x) => x.json()).catch(() => null);
