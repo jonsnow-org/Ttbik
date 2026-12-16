@@ -21,6 +21,14 @@ const WAKE_MS = 12_000;
 // in front of our own servers (then EXTRA_ORIGINS in order, then Oracle). Scheduled jobs and video/audio streams still go to our own servers.
 // A Vercel that answers 402 (account paused), 5xx or nothing is skipped for a while and the next server serves.
 const VERCEL_FAST_MS = 10_000;          // a page with a backup behind it gives Vercel 10 s (cold start), then the next server
+// 2026-12-17: an API call is not a page. A slow API answer on Vercel (a model call, the Mini App probe: maxDuration up to 300 s) used to be cut at 10 s,
+// replayed on InstaBox and the dead Oracle (40 s, then 504) and, worse, marked Vercel down for 2 minutes for EVERY user through KV. Now an API read on
+// Vercel waits for its own answer (the origin's own limit), is never replayed after a timeout and never marks Vercel down. A refused connection or a
+// 5xx/402 still fails over at once. Pages keep the 10 s cold-start cap, and a page timeout skips Vercel for 30 s on this instance only.
+const API_WAIT_MS = 300_000;            // = the longest maxDuration of our routes
+const WRITE_MS = 50_000;                // webhooks (Telegram, payments) answer fast; their work runs after the answer
+const isApiPath = (p) => p.startsWith("/api/");
+const isHookPath = (p) => /^\/api\/(telegram\/|payments\/|orders\/payment-webhook|media-bot\/webhook|vercel\/deployment-webhook)/.test(p) || /webhook/.test(p);
 const NAME_RE = /^[a-z][a-z0-9]{1,15}$/;
 const BLIP_PAUSE_MS = 400;            // one quick second try on Oracle before failing over (see proxy)
 const isBlip = (st) => [502, 503, 504].includes(st) || (st >= 520 && st <= 530);
@@ -93,7 +101,9 @@ const origins = (env) => ({
   vercel: String(env.SECONDARY_ORIGIN || DEFAULT_SECONDARY).replace(/\/$/, ""),
 });
 /** Our own servers in the order they are tried (extras first, then Oracle). Vercel is the standby, never in this list. */
-const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), "oracle", ...liveRegistry(env)];
+// PRIMARY_ORIGIN = "off": Oracle is not asked at all (2026-12-17: the VM is deleted, its old address only cost every request a timeout). Set the new address to bring it back.
+export const oracleOff = (env) => /^(off|none|disabled?)$/i.test(String((env && env.PRIMARY_ORIGIN) || "").trim());
+const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), ...(oracleOff(env) ? [] : ["oracle"]), ...liveRegistry(env)];
 const modesOf = (env) => [...MODES, ...extraOrigins(env).map(([n]) => n)];
 const isDown = (name, now = Date.now()) => (name === "oracle" ? state.downUntil : state.down[name] || 0) > now;
 const vercelFirstOf = (env) => ["on", "1", "true", "yes"].includes(String((env && env.VERCEL_FIRST) || "").toLowerCase());
@@ -226,7 +236,8 @@ async function proxy(request, env, ctx) {
   const standbyOff = String(env.STANDBY || "").toLowerCase() === "off";
   // a job goes to ONE of our own servers (the first one not marked down; a pinned one when pinned), never to the standby, never replayed
   const jobTo = chain.includes(mode) ? mode : chain.find((n) => !downs.has(n)) || chain[0];
-  const order = isJob && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff, vercelFirst);
+  const order = isJob && jobTo && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff, vercelFirst);
+  const api = isApiPath(gate.pathname), hook = !safe && isHookPath(gate.pathname);
   const owned = (n) => n !== "vercel";
   const first = vercelFirst && !standbyOff && !standbyPaused ? "vercel" : chain[0];   // the server that should answer when all is well
   // video and audio are never carried through the gate (bandwidth, Range requests, Cloudflare's rules on streaming): the browser is sent straight to the active server
@@ -239,7 +250,8 @@ async function proxy(request, env, ctx) {
   let last = null;
   for (let i = 0; i < order.length; i++) {
     const name = order[i], more = i < order.length - 1 && replayable;
-    const timeout = isJob ? 115_000 : safe ? (more ? (name === "vercel" ? VERCEL_FAST_MS : name === "oracle" ? ORACLE_FAST_MS : WAKE_MS) : 20_000) : 50_000;
+    const waitAll = api && !isJob && name === "vercel" && (safe || !hook);   // an API call on Vercel: wait for its own answer, never replay it after a timeout
+    const timeout = isJob ? 115_000 : waitAll ? API_WAIT_MS : safe ? (more ? (name === "vercel" ? VERCEL_FAST_MS : name === "oracle" ? ORACLE_FAST_MS : WAKE_MS) : 20_000) : (api && !hook ? API_WAIT_MS : WRITE_MS);
     const tracked = (n) => owned(n) || (vercelFirst && n === "vercel");   // servers whose outage is remembered
     try {
       const extra = isAsset ? { cf: { cacheEverything: true, cacheTtl: 31536000 } } : undefined;
@@ -284,9 +296,9 @@ async function proxy(request, env, ctx) {
       return finish(r, name, bases, gate.origin);
     } catch (e) {
       const timedOut = e && e.name === "AbortError";
-      // never replay a request that may already be running (a timeout on a write); a refused connection never reached the server
-      if (more && (!timedOut || safe)) {
-        if (tracked(name) && mode === "auto") markDown(name, env, ctx, timedOut ? DOWN_LONG_MS : DOWN_MS);
+      // never replay a request that may already be running (a timeout on a write, or a slow API answer on Vercel); a refused connection never reached the server
+      if (more && (!timedOut || (safe && !waitAll))) {
+        if (tracked(name) && mode === "auto") markDown(name, env, ctx, timedOut && name !== "vercel" ? DOWN_LONG_MS : DOWN_MS);
         continue;
       }
       if (safe && owned(name) && mode === "auto" && standbyPaused) {

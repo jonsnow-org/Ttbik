@@ -7,7 +7,9 @@
   "workers_dev": true,
   "kv_namespaces": [{ "binding": "GATE", "id": "8e190df2c9184c9cb94aab2f55724503" }],
   "vars": {
-    "PRIMARY_ORIGIN": "https://89-168-89-15.sslip.io",
+    // 2026-12-17: "off" = Oracle is not asked at all. The VM was deleted on 2026-12-13 and its address dropped packets, so a request that reached it
+    // waited 8-20 s for nothing. When the relaunched VM is up, put its new address here (https://<new-ip-with-dashes>.sslip.io).
+    "PRIMARY_ORIGIN": "off",
     "SECONDARY_ORIGIN": "https://ttbik.vercel.app",
     // Our own servers, in order (Oracle stays the backup even once it is back).
     // A sleeping/cooling InstaBox machine (409/410, no answer) is marked down for a while and the next server serves.

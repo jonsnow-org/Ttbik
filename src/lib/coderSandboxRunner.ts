@@ -14,6 +14,7 @@
 //                 CODER_CODESPACES_TOKEN (fine-grained PAT: Codespaces read/write + Codespaces lifecycle admin) + CODER_CODESPACES_REPO
 //                 (owner/name) + CODER_CODESPACES_RUNNER_SECRET (the repo's Codespaces secret CODER_SANDBOX_SECRET).
 import { createHash } from "node:crypto";
+import { isRetiredUrl } from "@/lib/retiredHosts";
 import type { ExecResult, SbxDriver, SbxHandle } from "@/lib/coderSandbox";
 
 type Fetch = typeof fetch;
@@ -98,7 +99,9 @@ async function waitHealthy(t: RunnerTarget, tries = 30): Promise<void> {
 // ---------------------------------------------------------------- 1. Oracle (capped containers)
 export function oracleUrl(): string {
   const host = env("PUBLIC_HOST").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-  return env("CODER_SANDBOX_ORACLE_URL") || (host ? `https://${host}/coder-sbx` : "");
+  const url = env("CODER_SANDBOX_ORACLE_URL") || (host ? `https://${host}/coder-sbx` : "");
+  // 2026-12-17: an address of the deleted Oracle VM counts as "not configured": it dropped packets, so every task waited 15 s (get) + 90 s (create) before the next backend
+  return url && isRetiredUrl(url) ? "" : url;
 }
 export function oracleSecret(): string {
   const set = env("CODER_SANDBOX_ORACLE_SECRET");
