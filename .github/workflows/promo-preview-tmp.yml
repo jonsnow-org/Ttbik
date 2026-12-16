@@ -4,7 +4,7 @@ on:
   push:
     branches: [claude/promo-quality-1216]
 permissions:
-  contents: read
+  contents: write
 jobs:
   preview:
     runs-on: ubuntu-24.04
@@ -48,8 +48,11 @@ jobs:
             python3 ../../scripts/promo/remotion_publish.py episode.json button > ../../preview/ep-$ID-button.txt
           done
           ls -la ../../preview
-      - uses: actions/upload-artifact@v7
-        with:
-          name: promo-preview
-          path: preview
-          retention-days: 3
+      - name: Keep the preview as a draft release (not public)
+        if: always()
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd preview && rm -f tools/manifest.json && zip -qr ../preview.zip . && cd ..
+          gh release create "promo-preview-${{ github.run_id }}" -R "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "promo preview (temporary)" --notes "temporary preview, deleted after review" preview.zip
