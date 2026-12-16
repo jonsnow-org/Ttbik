@@ -7,7 +7,8 @@ Live 2026-12-17 (path probe 49908958435): «شغّل الأمر echo ZX7Q-482» 
                               computer before the body writes anything, and the body answers from the real output.
   asks_execution(text)     -> the turn asks to run / create / read / install something on the computer.
   claims_result(text)      -> the reply states an output or a done action.
-  turn_results(prompt)     -> the tools whose results are in the prompt after the last user turn.
+  turn_results(prompt)     -> the tools whose results are in the prompt after the user's last turn (engine notes are not user turns).
+  run_output / answer_from_output -> a named command's reply is written from its real output, with no body call.
 Offline self-test: python sham_exec_guard.py
 """
 from __future__ import annotations
@@ -46,11 +47,46 @@ def claims_result(text: str) -> bool:
     return bool(_CLAIM.search(text or ""))
 
 
+def user_start(prompt: str) -> int:
+    """Where the user's own last turn starts in the app's agent prompt, or -1. The engine's notes are written as user lines too («المستخدم: [تصحيح من المحرك] …»,
+    live 2026-12-17 mission 49934847133: the guard took that note for the request); they are skipped."""
+    p = prompt or ""
+    for m in reversed(list(re.finditer(r"(?:^|\n)المستخدم: ", p))):
+        s = m.start() + (1 if p[m.start()] == "\n" else 0)
+        if not p.startswith("المستخدم: [", s):
+            return s
+    return -1
+
+
 def turn_results(prompt: str) -> set[str]:
     p = prompt or ""
-    i = p.rfind("\nالمستخدم: ")
-    after = p[i + 1:] if i >= 0 else (p if p.startswith("المستخدم: ") else "")
-    return set(re.findall(r"نتيجة الأداة (\S+?):", after))
+    i = user_start(p)
+    return set(re.findall(r"نتيجة الأداة (\S+?):", p[i:])) if i >= 0 else set()
+
+
+def run_output(prompt: str, tool: str) -> str | None:
+    """The newest result of tool in this turn, as the app put it in the prompt, or None."""
+    p = prompt or ""
+    i = user_start(p)
+    if i < 0:
+        return None
+    k = p.rfind(f"نتيجة الأداة {tool}:", i)
+    if k < 0:
+        return None
+    rest = p[k + len(f"نتيجة الأداة {tool}:"):]
+    cut = min([j for j in (rest.find(x) for x in ("\nشام:", "\nالمستخدم: ", "\nنتيجة الأداة ")) if j >= 0] or [len(rest)])
+    return rest[:cut].strip()
+
+
+def answer_from_output(cmd: str, out: str) -> str:
+    """The reply to a command the user named, written from the tool's real output only (no body call, so nothing can be invented)."""
+    out = (out or "").strip()
+    if re.match(r"error", out, re.I):
+        return f"لم ينجح تنفيذ الأمر \x60{cmd}\x60 على حاسوبي. رسالة الأداة كما هي:\n\x60\x60\x60\n{out[:3000]}\n\x60\x60\x60"
+    m = re.match(r"exit code (-?\d+)\s*(.*)", out, re.S | re.I)
+    code, text = (m.group(1), m.group(2).strip()) if m else ("", out)
+    head = f"نفّذتُ الأمر \x60{cmd}\x60 على حاسوبي" + (f" (رمز الخروج {code})" if code else "") + "، وهذا ناتجه الحقيقي:"
+    return f"{head}\n\x60\x60\x60\n{text[:3000] or '(لا ناتج)'}\n\x60\x60\x60"
 
 
 def exec_tool(active_names) -> str:
@@ -74,6 +110,10 @@ def _selftest() -> None:
     p = "- computer_run(command) — x\n\nالمستخدم: شغّل الأمر echo A\nشام: <tool_call>{}</tool_call>\nنتيجة الأداة computer_run:\nA\nشام:"
     assert turn_results(p) == {"computer_run"}
     assert turn_results("المستخدم: قديم\nنتيجة الأداة computer_run:\nx\nالمستخدم: جديد\nشام:") == set()
+    note = "المستخدم: شغّل الأمر echo A\nشام: <tool_call>{}</tool_call>\nنتيجة الأداة computer_run:\nexit code 0\nA\nالمستخدم: [تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه\nشام:"
+    assert turn_results(note) == {"computer_run"} and run_output(note, "computer_run") == "exit code 0\nA"
+    assert "A" in answer_from_output("echo A", "exit code 0\nA") and "رمز الخروج 0" in answer_from_output("echo A", "exit code 0 A")
+    assert run_output("المستخدم: شغّل الأمر ls\nشام:", "computer_run") is None
     assert exec_tool(["web_search", "computer_run"]) == "computer_run" and exec_tool(["web_search"]) == ""
     assert offers_exec(["computer_write"]) and not offers_exec(["web_search"])
     print("sham_exec_guard self-test OK")

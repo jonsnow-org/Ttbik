@@ -997,6 +997,12 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
                                "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
                                              "function": {"name": run_tool, "arguments": json.dumps({"command": cmd}, ensure_ascii=False, separators=(",", ":"))}},
                                "result": str(ran)[:3500]}, ensure_ascii=False)
+        # ...and once that command's real output is in the prompt, the reply is written from it here, with no body call: nothing to invent, no second identical run
+        # (live 2026-12-17 mission 49934847133: the body re-ran the same echo and the step ended 98 s later without an answer).
+        if cmd and run_tool and run_tool in done_tools:
+            out = exg.run_output(str(prompt or ""), run_tool)
+            if out is not None:
+                return json.dumps({"type": "text", "text": exg.answer_from_output(cmd, out)}, ensure_ascii=False)
         # The computer and the browser are part of the model's own loop (owner 2026-11-08): when the model writes a call to one of them it runs HERE. ONE step per Studio call:
         # the app keeps its own loop (progress cards between steps, streamed reports, the task carried across its background legs), so no call here ever runs long enough
         # to cut the connection. Every other tool is returned to the web app as before.
