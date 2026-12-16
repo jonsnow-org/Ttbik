@@ -40,6 +40,13 @@ def main() -> int:
         "node": run("node -v 2>&1; npm -v 2>&1"), "python": run("python3 -V 2>&1"),
         "os": run(". /etc/os-release; echo $PRETTY_NAME"), "arch": run("uname -m"),
         "models": os.environ.get("HOST_MODELS", ""), "procs": run("ps -eo rss,etimes,args --sort=-rss | head -8 | cut -c1-140"),
+        # 2026-12-16 speed round: who uses the CPU (the model's self-test saw load 13 on 4 cpus) and what the CPU can do (llama.cpp speed depends on AVX2 / AVX-512 / AMX)
+        "load": run("cat /proc/loadavg"),
+        "cpu_top": run("top -b -n 2 -d 3 -w 160 | awk '/^top -/{n++} n==2' | sed -n '7,22p' | cut -c1-150"),
+        "threads": run("ps -eo nlwp,pcpu,ni,args --sort=-pcpu | head -10 | cut -c1-140"),
+        "cpu_model": run("lscpu | grep -E 'Model name|Thread|Core|Socket|MHz' | head -6"),
+        "cpu_flags": run("grep -m1 -o -w -E 'avx2|avx512f|avx512_vnni|avx512_bf16|amx_tile|amx_int8|f16c|fma' /proc/cpuinfo | sort -u | tr '\\n' ' '"),
+        "cgroup_cpu": run("cat /sys/fs/cgroup/cpu.max 2>/dev/null; cat /sys/fs/cgroup/cpu.stat 2>/dev/null | head -6"),
         "on_start": tail(f"{B}/log/on_start.log", 10), "ensure": tail(f"{B}/log/ensure.log", 25),
     }
     body = json.dumps(rep, ensure_ascii=False, indent=1).encode()
