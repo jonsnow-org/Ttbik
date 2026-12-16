@@ -656,6 +656,16 @@ def _live():
         return None
 
 
+def _exec_guard():
+    """sham_small/sham_exec_guard.py: named commands run for real; claimed tool results without a tool call are refused (None when it cannot load)."""
+    try:
+        import sham_exec_guard
+        return sham_exec_guard
+    except Exception as exc:  # noqa: BLE001
+        print(f"sham_exec_guard unavailable ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return None
+
+
 def _with_live_facts(clean: list) -> list:
     """Direct chat (generate_chat / its stream): a live question («ما سعر الذهب اليوم») gets the live figures and web results appended to its own turn, so the body answers
     from them with today's date instead of from its training memory (live 2026-12-17: «لا توجد معلومات عن سعر الذهب في 2026 لأن هذا التاريخ مستقبلي»). Only the last turn
@@ -975,6 +985,18 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         from sham_toolcall import OPEN_TAG
         from sham_native_tools import extract_tool_call
         import sham_embedded_tools as embedded
+        # A command the user NAMED («شغّل الأمر echo X») runs on the model's own computer before the body writes a word, and the body answers from the real output
+        # (live 2026-12-17, path probe 49908958435: «الناتج: ZX7Q-4821» with no call — an invented, and wrong, output).
+        exg = _exec_guard()
+        done_tools = exg.turn_results(str(prompt or "")) if exg else set()
+        cmd = exg.explicit_command(user_text) if exg and user_text else ""
+        run_tool = exg.exec_tool(active_names) if exg else ""
+        if cmd and run_tool and not done_tools and embedded.enabled():
+            ran = embedded.run_call({"name": run_tool, "arguments": {"command": cmd}}, str(session or "default"))
+            return json.dumps({"type": "embedded_step", "text": f"أنفّذ الأمر: {cmd}",
+                               "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                             "function": {"name": run_tool, "arguments": json.dumps({"command": cmd}, ensure_ascii=False, separators=(",", ":"))}},
+                               "result": str(ran)[:3500]}, ensure_ascii=False)
         # The computer and the browser are part of the model's own loop (owner 2026-11-08): when the model writes a call to one of them it runs HERE. ONE step per Studio call:
         # the app keeps its own loop (progress cards between steps, streamed reports, the task carried across its background legs), so no call here ever runs long enough
         # to cut the connection. Every other tool is returned to the web app as before.
@@ -1023,6 +1045,12 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
             step = _live_agent_step(user_text, n, answer=False)       # the model lock is held here: the next step answers from the embedded result
             if step:
                 return step
+        # a stated output / done action that no tool of THIS turn produced is never returned as the answer: the app asks the body for the real call (one retry), else says nothing ran
+        if exg and user_text and not done_tools and exg.offers_exec(active_names) and exg.asks_execution(user_text) and exg.claims_result(raw_text):
+            print("agent_step: the reply states a tool result no tool produced; refused", flush=True)
+            return json.dumps({"type": "tool_call_error",
+                               "text": "كتب شام نتيجة لم تُنتجها أي أداة، فلم تُعرض. لم يُنفَّذ شيء بعد: استدعِ الأداة المناسبة (مثل computer_run) ثم أجب من نتيجتها الحقيقية.",
+                               "raw": raw_text[:240]}, ensure_ascii=False)
         fenced_call = raw_text.startswith(chr(96) * 3) and '"name"' in raw_text
         if OPEN_TAG in raw_text or raw_text.startswith('{"name"') or fenced_call:
             return json.dumps({

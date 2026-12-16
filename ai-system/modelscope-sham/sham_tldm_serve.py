@@ -32,9 +32,11 @@ DEFAULT_REPO = "novaai2026/sham2-tldm-head"
 HEAD_FILE = "sham2_heads.pt"                 # trainer Studio output (modelscope-trainer/app.py run_sham2)
 LEGACY_HEAD_FILE = "head_and_adapters.pt"     # train_sham2.py full-LoRA mode
 HEAD_FILES = (HEAD_FILE, LEGACY_HEAD_FILE)
+# ModelScope is banned (2026-12-02): the head is never fetched from it. Its copy lives in this repository's GitHub release `sham-pro-enc` (encrypted asset
+# sham2_heads__<body>.pt.enc, published by sham-pro-head-train.yml); the host stages it as SHAM_TLDM_CKPT when SHAM_PRO_TLDM=1 (hosting/gh-runner/host.py fetch_body_head).
 MISSING = (
-    "مسار T-LDM لشام 2 غير جاهز: لم يُعثر على رأس التدريب في المستودع الخاص "
-    "{repo} (أو في SHAM_TLDM_CKPT). لم يُستخدم شام 1، ولا يوجد تحويل صامت."
+    "مسار T-LDM لشام برو غير مفعّل على هذا الخادم: رأس التدريب محفوظ في إصدار GitHub ‏sham-pro-enc (لا ModelScope)، "
+    "ويُحمَّل فقط حين SHAM_PRO_TLDM=1 عبر SHAM_TLDM_CKPT. لم يُستخدم شام 1، ولا يوجد تحويل صامت."
 )
 LOAD_FAIL = (
     "مسار T-LDM لشام 2 تعذّر تحميل رأس التدريب ({why}). لم يُستخدم شام 1، ولا يوجد تحويل صامت."
@@ -98,34 +100,11 @@ def _find_local_head() -> Path | None:
 
 
 def download_head(token: str | None = None) -> Path | None:
-    """Fetch the head (sham2_heads.pt, or legacy head_and_adapters.pt) from the private ModelScope repo. None if it is not there."""
+    """The head (sham2_heads.pt, or legacy head_and_adapters.pt) from SHAM_TLDM_CKPT or the local head folders. None if it is not there (never ModelScope: banned 2026-12-02)."""
     local = _find_local_head()
     if local is not None:
         return local
-    # A Lightning local-assets deployment must never fall back to ModelScope.
-    if os.environ.get("SHAM_TLDM_LOCAL_ONLY", "").strip() == "1":
-        return None
-    tok = (token or os.environ.get("MODELSCOPE_API_TOKEN") or os.environ.get("MODELSCOPE_TOKEN") or "").strip()
-    repo = repo_id()
-    cache = Path(os.environ.get("SHAM_TLDM_CACHE") or (Path("/mnt/workspace/sham2_tldm_cache") if Path("/mnt/workspace").is_dir() else (HERE / "tldm_head_cache")))
-    cache.mkdir(parents=True, exist_ok=True)
-    try:
-        try:
-            from modelscope_hub.compat import snapshot_download
-        except ImportError:
-            from modelscope import snapshot_download  # type: ignore
-        path = Path(snapshot_download(repo, cache_dir=str(cache), token=tok or None))
-    except Exception:
-        return None
-    if not path.is_dir():
-        return path if path.is_file() else None
-    for name in HEAD_FILES:
-        hit = path / name
-        if hit.is_file():
-            return hit
-        found = next(iter(sorted(path.rglob(name))), None)
-        if found and found.is_file():
-            return found
+    # ModelScope is banned: no remote fetch here at all. The host stages the head from the GitHub release (SHAM_TLDM_CKPT) or the head is absent.
     return None
 
 
