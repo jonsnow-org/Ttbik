@@ -109,6 +109,10 @@ ensure() {
   exec 9>"$B/ensure.lock"; flock -n 9 || exit 0
   start_loop
   selfupdate
+  # the Studio reports what it can do and how it is doing (studio.json on the model-endpoints branch), at most every 20 minutes
+  if [ -d /teamspace/studios ] && [ -f "$B/.env" ] && [ -z "$(find "$B/log/report.stamp" -mmin -20 2>/dev/null)" ]; then
+    touch "$B/log/report.stamp"; ( set -a; . "$B/.env"; set +a; HOST_MODELS="$MODELS" timeout 120 python3 "$B/ttbik/hosting/lightning-one-studio/report.py" ) >/dev/null 2>&1 &
+  fi
   for m in $MODELS; do
     if alive "$m"; then
       p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
