@@ -13,15 +13,7 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-chat-checkpoint",
-   "kind": "line"
-  },
-  "stage": "scan",
-  "tag": "auto-12160718-sham-chat-checkpoint-scan",
-  "retried": false
- },
+ "current": null,
  "history": [
   {
    "donor": "sham-cpu-track-checkpoint-v2",
@@ -292,6 +284,12 @@
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1797405512,
    "stage": "compose"
+  },
+  {
+   "donor": "sham-chat-checkpoint",
+   "note": "no component beat the head by >= 0.0001 (68 tests)",
+   "at": 1797419180,
+   "stage": "scan"
   }
  ],
  "last_error": {
