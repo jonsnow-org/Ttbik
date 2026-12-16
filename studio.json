@@ -1,8 +1,8 @@
 {
- "t": 1797407924,
- "uptime_s": 1400,
+ "t": 1797409151,
+ "uptime_s": 2627,
  "cpus": 4,
- "mem": "Mem:           15990        9298         243           1        9051        6691",
+ "mem": "Mem:           15990        9322         225           1        9045        6667",
  "disk_home_gb": [
   395.2,
   321.0
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6925792  1033 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n154372   1294 /opt/lightning-server studio-setup\n137168   1232 /opt/lightning-server start\n89784    1291 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n67780    1290 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n64296    1291 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n54012    1291 /usr/bin/dockerd",
+ "procs": "RSS ELAPSED COMMAND\n6932248  2260 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n154500   2521 /opt/lightning-server studio-setup\n137180   2459 /opt/lightning-server start\n82768    2518 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n68296    2517 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n62660    2518 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n47024    2517 /usr/bin/dockerd",
  "on_start": [],
  "ensure": [
   "2026-12-16T02:40:33Z loop started pid 4463",
