@@ -6,6 +6,7 @@
  * Remittances (src/lib/remit/office.ts, ChangeNOW partner fee) and the channels & groups exchange (src/lib/channels/exchange.ts,
  * 15% escrow commission) earn 100% for the platform: no supervisor or user share is created for them here.
  */
+import { autoProcessWithdrawal } from "@/lib/autoApprove/withdrawAuto";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
@@ -15,7 +16,7 @@ import {
   AD_TYPES, MIN_CPC_BY_TYPE, MIN_WITHDRAWAL, MYADS_DELETABLE_STATUSES, MYADS_LIST_STATUSES, REFERRAL_CONTEST_TARGET, TYPE_LABEL, WATCH_TIMER_SECONDS,
   applyChainDeposit, buildAdQueue, cancelAdCore, checkAndMarkContestWinner, countAdClicks, countReferrals, ensureUser, isAdVerifiedByUser, isBotHandle,
   isChannelMember, isOwnPlatformBotChatId, isPrivateBot, launchAdCore, mintAdClick, normalizeChannelHandle, payoutTask, reportAdCore,
-  requestUserWithdrawalCore, round2, sendCampaignEndedReport, shortId, topupAdCore, userWithdrawalAdminText, type AdTypeStr, type CreateAdCollected,
+  requestUserWithdrawalCore, withdrawNotify, round2, sendCampaignEndedReport, shortId, topupAdCore, userWithdrawalAdminText, type AdTypeStr, type CreateAdCollected,
 } from "@/lib/adBotLogic";
 import { timedClickStatus } from "@/lib/watchTarget";
 import { socialStartUrl, hasSocialLink, type SocialPlatform } from "@/lib/socialProof";
@@ -244,7 +245,7 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
       if (c.cpc! > c.budget!) return fail(t(lang, "adCpcOverBudgetError"));
       const r = await launchAdCore(tgId, type, c, botRow.id);
       if (!r.ok && r.reason === "insufficient") return fail(`رصيدك ${r.balance.toFixed(2)}$ لا يكفي ميزانية ${r.budget.toFixed(2)}$. اشحن محفظتك ثم أكّد.`, "insufficient", { balance: r.balance, budget: r.budget });
-      if (!r.ok) return fail(t(lang, "adAutoRejected"), "rejected");
+      if (!r.ok) return fail(t(lang, "adAutoRejected") + (r.reason === "rejected" && r.reasons?.length ? " — " + r.reasons.join("، ") : ""), "rejected");
       return { ok: true, budget: r.budget };
     }
 
@@ -348,7 +349,7 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
       const amount = num(body?.amount);
       const r = await requestUserWithdrawalCore(tgId, address, amount);
       if (!r.ok) return fail(r.reason === "min" ? t(lang, "withdrawMinError", { min: MIN_WITHDRAWAL }) : t(lang, "withdrawInsufficient", { balance: `$${r.balance.toFixed(2)}` }));
-      if (SUPER_ADMIN_ID) await bot.api.sendMessage(Number(SUPER_ADMIN_ID), userWithdrawalAdminText(tgId, amount, address, r.isAudit, r.id)).catch(() => null);
+      await autoProcessWithdrawal(r.id, withdrawNotify(bot)).catch((e) => console.error("[auto withdrawal]", e)); // 2026-12-17: rules decide, not the owner
       return { ok: true, message: t(lang, "withdrawSent", { amount: `$${amount.toFixed(2)}` }) };
     }
 

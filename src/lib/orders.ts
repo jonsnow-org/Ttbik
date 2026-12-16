@@ -37,10 +37,12 @@ export async function decideOrder(orderId: string, decision: Decision, note?: st
       decided_at: new Date().toISOString(),
     })
     .eq("id", orderId)
+    .eq("status", "pending") // compare-and-set: two deciders at once (cron + status poll + admin) can never both decide
     .select()
-    .single();
+    .maybeSingle();
 
   if (updateError) throw updateError;
+  if (!updated) return order; // someone else decided it a moment ago
 
   await db.from("notifications").insert({
     order_id: orderId,

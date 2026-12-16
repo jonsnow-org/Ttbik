@@ -201,7 +201,7 @@ export async function POST(req: NextRequest) {
       case "report": {
         const reason = String(body.reason || "");
         if (!postId || !REPORT_REASONS[reason]) return bad("invalid report");
-        const { data: post } = await db.from("media_feed").select("id,title,sharer_id").eq("id", postId).maybeSingle();
+        const { data: post } = await db.from("media_feed").select("id,title,sharer_id,thumbnail").eq("id", postId).maybeSingle();
         if (!post) return bad("not found", 404);
         const row = {
           id: `${postId}_${me.id}`,
@@ -222,20 +222,24 @@ export async function POST(req: NextRequest) {
           .select("id", { count: "exact", head: true })
           .eq("post_id", postId)
           .eq("status", "open");
-        const autoHidden = (count || 0) >= AUTO_HIDE_REPORTS;
-        if (autoHidden) await db.from("media_feed").update({ hidden: true }).eq("id", postId);
+        // 2026-12-17: decided automatically (src/lib/autoApprove/mediaAuto.ts): a "sexual" report checks the image at once, 3 reports from
+        // different members hide the post; once hidden its reports are closed; below the threshold they only count, nothing waits for the owner.
+        const { autoDecideReport } = await import("@/lib/autoApprove/mediaAuto");
+        const decision = await autoDecideReport({ id: postId, title: (post as any).title, thumbnail: (post as any).thumbnail }, reason, count || 1).catch(() => ({ hidden: false, reasons: [] as string[] }));
+        const autoHidden = decision.hidden;
+        if (autoHidden) {
+          await db.from("media_feed").update({ hidden: true }).eq("id", postId);
+          await db.from("media_reports").update({ status: "hidden", resolved_at: new Date().toISOString() }).eq("post_id", postId).eq("status", "open");
+          await tgApi("sendMessage", {
+            chat_id: MEDIA_OWNER_ID,
+            text: `🤖 أُخفي منشور تلقائياً في تطبيق الوسائط
 
-        await tgApi("sendMessage", {
-          chat_id: MEDIA_OWNER_ID,
-          text:
-            `🚩 بلاغ جديد في تطبيق الوسائط\n\n` +
-            `المنشور: ${row.post_title || postId}\n` +
-            `السبب: ${REPORT_REASONS[reason]}\n` +
-            (row.details ? `التفاصيل: ${row.details}\n` : "") +
-            `عدد البلاغات المفتوحة عليه: ${count || 1}` +
-            (autoHidden ? `\n⚠️ أُخفي المنشور تلقائياً حتى تراجعه.` : "") +
-            `\n\nراجعه من تبويب «👑 أدمن» ← البلاغات.`,
-        }).catch(() => {});
+المنشور: ${row.post_title || postId}
+السبب: ${decision.reasons.join("، ")}
+
+(للعلم فقط؛ لا يلزم أي إجراء. السجل في /admin/auto-decisions)`,
+          }).catch(() => {});
+        }
         return ok({ auto_hidden: autoHidden });
       }
 

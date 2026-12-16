@@ -9,6 +9,7 @@ import { codeMessage, sweepBotOrdersUsdt } from "@/lib/botSales";
 import { gateUrl } from "@/lib/hostingOps";
 import { sweepTemplateSales } from "@/lib/templateSales";
 import { sweepPromoUsdt } from "@/lib/promote";
+import { runAutoApprovalSweeps } from "@/lib/autoApprove/sweeps";
 
 // Everything that used to need the owner, done on a schedule (vercel.json crons, run by the site-crons workflow against the gate):
 // USDT (TRC20) payments matched on-chain and activated, ended contest slots settled and prizes delivered, remittance listings
@@ -30,5 +31,7 @@ export async function GET(req: NextRequest) {
   const contests = await step(settleDueSponsors);
   const prizeRetries = await step(retryPendingPrizes);
   const remit = await step(remitSweep);
-  return NextResponse.json({ ok: true, sponsorsPaid, siteAdsPaid, adReviews, botCodes, contests, prizeRetries, remit });
+  // 2026-12-17: the automatic decisions of the bots (orders, bot purchases, withdrawals, dating photos/badges): src/lib/autoApprove/sweeps.ts
+  const autoApprovals = await step(runAutoApprovalSweeps);
+  return NextResponse.json({ ok: true, sponsorsPaid, siteAdsPaid, adReviews, botCodes, contests, prizeRetries, remit, autoApprovals });
 }

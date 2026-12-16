@@ -25,7 +25,7 @@ _TOPIC = re.compile(
     r"سعر|أسعار|اسعار|الأسعار|الاسعار|بكم\s+(?:الذهب|الدولار|اليورو|الليرة|البيتكوين|غرام|اونص|أونص)|كم\s+(?:سعر|يساوي\s+(?:الدولار|اليورو|الذهب|البيتكوين))|"
     r"صرف|الذهب\s+(?:اليوم|الآن|الان)|عيار\s*(?:18|21|24)|أونصة|اونصة|بيتكوين|البيتكوين|إيثريوم|العملات\s+الرقمية|البورصة|بورصة|الأسهم|الاسهم|مؤشر\s+(?:ناسداك|داو|إس)|"
     r"أخبار|اخبار|آخر\s+(?:خبر|الأخبار|الاخبار|المستجدات|التطورات|إصدار|اصدار|نسخة|تحديث)|اخر\s+(?:خبر|الاخبار|المستجدات|اصدار|نسخة|تحديث)|أحدث\s+(?:إصدار|اصدار|نسخة|خبر|الأخبار)|"
-    r"طقس|الطقس|درجة\s+الحرارة|درجات\s+الحرارة|حالة\s+الجو|أحوال\s+الجو|"
+    r"(?:الطقس|طقس)\s+(?:في|ب|اليوم|غدا|غدًا|الآن|الان|هذا|هذه|بكرة)|(?:حالة|أحوال|توقعات)\s+(?:الطقس|الجو)|درجة\s+الحرارة\s+(?:في|اليوم|الآن|الان|غدا)|درجات\s+الحرارة\s+(?:في|اليوم|غدا)|"
     r"مباراة|المباراة|نتيجة\s+(?:مباراة|المباراة|الديربي)|ترتيب\s+(?:الدوري|الفرق)|"
     r"\b(?:price|prices|exchange\s+rate|stock|stocks|market\s+cap|bitcoin|btc|gold|news|headlines|weather|forecast|temperature|score|scores|latest\s+(?:version|release|news)|"
     r"right\s+now|today'?s)\b",
@@ -37,6 +37,11 @@ _WORK = re.compile(
     r"computer|implement|write\s+a)\b",
     re.I,
 )
+# a question ABOUT a concept («ما الفرق بين الطقس والمناخ», «ما هو سعر الصرف») is knowledge, not today's figure — unless it also says now / today / latest
+# (live 2026-12-17: «ما الفرق بين الطقس والمناخ؟» was searched and answered with «بتاريخ اليوم …» and a 2015 source)
+_CONCEPT = re.compile(r"الفرق\s+بين|ما\s+(?:هو|هي|معنى|مفهوم|تعريف)|عرّ?ف|تعريف|اشرح|فسّ?ر|كيف\s+(?:يتكون|تتكون|يحدد|يتحدد|يعمل|تعمل)|لماذا\s+(?:يرتفع|ينخفض|ترتفع|تنخفض)|"
+                      r"\b(?:difference\s+between|what\s+is\s+(?:a|an|the)\s+\w+\s*\??$|define|explain)\b", re.I)
+_NOW = re.compile(r"اليوم|الآن|الان|حاليا|حاليًا|حالياً|هذا\s+الأسبوع|هذه\s+اللحظة|آخر|اخر|أحدث|today|now|current|latest|this\s+week", re.I)
 _SEARCH_ASK = re.compile(r"(?:ابحث|إبحث|تبحث|يبحث|نبحث|بحثت|تبحثي|search|look\s+up|find)\s+(?:لي\s+|لنا\s+)?(?:في\s+(?:الويب|الإنترنت|الانترنت|النت|جوجل|غوغل)\s+)?(?:عن\s+|for\s+|up\s+)?(.+)", re.I | re.S)
 _GREETING = re.compile(r"^(?:\s*(?:مرحب[اًا]?|أهلا|اهلا|أهلاً|اهلاً|هلا|السلام\s+عليكم|سلام|صباح\s+الخير|مساء\s+الخير|كيف\s+حالك|كيفك|شلونك|hi|hello|hey|how\s+are\s+you)[\s،,!.؟?]*)+", re.I)
 _FUTURE = re.compile(r"مستقبل|المستقبل|لم\s+(?:يأت|يأتِ|يحن)|بعد\s+تاريخ\s+(?:معرفتي|تدريبي)|حدود\s+معرفتي|تاريخ\s+قطع|in\s+the\s+future|future\s+date|knowledge\s+cutoff|"
@@ -47,6 +52,8 @@ _RESULT_NAMES = ("web_search", "fetch_page", "deep_research", "read_page", "brow
 def live_question(text: str) -> bool:
     t = (text or "").strip()
     if not t or os.environ.get("SHAM_LIVE_FACTS", "1").strip() == "0":
+        return False
+    if _CONCEPT.search(t) and not _NOW.search(t):
         return False
     return bool(_TOPIC.search(t)) and not _WORK.search(t)
 
@@ -249,6 +256,8 @@ def live_block(text: str, search=web_results, get=_get_json) -> str:
     except Exception as exc:  # noqa: BLE001
         print(f"live search failed: {type(exc).__name__}: {str(exc)[:120]}", flush=True)
         found = ""
+    if found.strip() and quotes:
+        found = "\n".join(found.splitlines()[:2])[:700]        # the figures are already here: two results are context enough, and each token costs prefill on the CPU body
     if found.strip():
         parts.append("نتائج البحث:\n" + found)
     return "\n\n".join(parts)
@@ -271,9 +280,9 @@ def live_context(text: str, search=web_results, get=_get_json) -> str:
 
 def _selftest() -> None:
     os.environ.pop("SHAM_LIVE_FACTS", None)
-    yes = ("كيف حالك لماذا لم تبحث عن سعر الذهب اليوم", "ما سعر الذهب اليوم؟", "كم سعر صرف الدولار مقابل الليرة التركية", "ما أخبار اليوم", "الطقس في دمشق غدا",
+    yes = ("كيف حالك لماذا لم تبحث عن سعر الذهب اليوم", "ما سعر الذهب اليوم؟", "كم سعر صرف الدولار مقابل الليرة التركية", "ما أخبار اليوم", "الطقس في دمشق غدا", "ما حالة الطقس اليوم في إسطنبول", "ما الفرق بين سعر الذهب اليوم وأمس",
            "ما آخر إصدار من بايثون", "what is the gold price today", "bitcoin price", "نتيجة مباراة ريال مدريد", "بكم الذهب عيار 21")
-    no = ("كيف حالك اليوم", "مرحبا", "اكتب كود بايثون يجلب سعر البيتكوين", "ماذا تفعل الآن", "ما عاصمة فرنسا؟", "اشرح لي التمثيل الضوئي", "شغّل الأمر ls على حاسوبك الآن")
+    no = ("كيف حالك اليوم", "مرحبا", "اكتب كود بايثون يجلب سعر البيتكوين", "ماذا تفعل الآن", "ما عاصمة فرنسا؟", "اشرح لي التمثيل الضوئي", "شغّل الأمر ls على حاسوبك الآن", "ما الفرق بين الطقس والمناخ؟", "ما هو سعر الصرف؟", "اشرح كيف يتحدد سعر الذهب")
     for t in yes:
         assert live_question(t), t
     for t in no:
