@@ -6,7 +6,7 @@
  *  - "external": real public job postings from free feeds that allow reuse (Remotive, Arbeitnow), each with its source and original link.
  *  - "educational": example items that show how a section looks. Every one carries the visible badge «محتوى تعليمي» / "Educational content",
  *    uses generic sample names marked as samples, can never be bought, ordered or applied to, and is never counted in any stat.
- * Nothing here creates a user, a listing, a sale, a review or a counter.
+ * Nothing here creates a user, a listing, a sale, a review or a counter. Tests: src/lib/__tests__/liveContentShowcase.test.ts.
  */
 import { FREE_TOOLS } from "@/lib/freeTools";
 import { LIVE_BOTS } from "@/lib/liveBots";
