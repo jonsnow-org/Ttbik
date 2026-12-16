@@ -395,3 +395,45 @@ test("15 December ESA space-exploration resolution is bilingual and distinguishe
   assert.match(en.body.join(" "), /reallocation of existing exploration funds/i);
   assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
 });
+
+ 
+test("16 December OpenAI Foundation grants and Bhutan malaria certification are bilingual, source-aligned and preserve limitations", () => {
+  for (const [slug, expectedParagraphs] of [
+    ["openai-foundation-200m-tb-newborn-health-grants-2026-12-16", 5],
+    ["bhutan-who-malaria-free-certification-2026-12-16", 5]
+  ]) {
+    const ar = getNewsItem(slug);
+    const en = EN_NEWS.find((item) => item.slug === slug);
+    assert.ok(ar, `missing Arabic item: ${slug}`);
+    assert.ok(en, `missing English item: ${slug}`);
+    assert.equal(ar.dateIso, "2026-12-16");
+    assert.equal(en.date, "16 December 2026");
+    assert.equal(ar.paragraphs.length, expectedParagraphs);
+    assert.equal(ar.paragraphs.length, en.body.length);
+    assert.deepEqual(
+      ar.sources.map((source) => source.href).sort(),
+      (en.sources || []).map((source) => source.href).sort()
+    );
+    assert.equal(ar.sources.length, 2);
+    assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+  }
+  const openaiAr = getNewsItem("openai-foundation-200m-tb-newborn-health-grants-2026-12-16");
+  const openaiEn = EN_NEWS.find((item) => item.slug === "openai-foundation-200m-tb-newborn-health-grants-2026-12-16");
+  assert.match(openaiAr.contextDateLabel, /14:00 UTC.*17:00/);
+  assert.match(openaiEn.contextDateLabel, /14:00 UTC.*17:00/);
+  assert.match(openaiAr.paragraphs.join(" "), /200 مليون دولار/);
+  assert.match(openaiEn.body.join(" "), /\$200 million/);
+  assert.match(openaiAr.paragraphs.join(" "), /صور وجوه.*25 ألف طفل/);
+  assert.match(openaiEn.body.join(" "), /facial images.*25,000 children/);
+  assert.match(openaiAr.paragraphs.join(" "), /ليست دليلاً على تحقق نتائج علاجية/);
+  assert.match(openaiEn.body.join(" "), /not evidence that clinical or diagnostic benefits have already been achieved/);
+
+  const bhutanAr = getNewsItem("bhutan-who-malaria-free-certification-2026-12-16");
+  const bhutanEn = EN_NEWS.find((item) => item.slug === "bhutan-who-malaria-free-certification-2026-12-16");
+  assert.match(bhutanAr.contextDateLabel, /نوفمبر 2021.*لا تاريخ الشهادة/);
+  assert.match(bhutanEn.contextDateLabel, /November 2021.*not the certification/);
+  assert.match(bhutanAr.paragraphs.join(" "), /ثلاث سنوات متتالية/);
+  assert.match(bhutanEn.body.join(" "), /three consecutive years/);
+  assert.match(bhutanAr.paragraphs.join(" "), /الحالات المستوردة/);
+  assert.match(bhutanEn.body.join(" "), /imported cases remain possible/);
+});
