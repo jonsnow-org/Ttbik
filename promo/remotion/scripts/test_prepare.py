@@ -201,9 +201,10 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(by_id[32]["input"], "10")
         self.assertEqual(by_id[32]["action"], "تحديث الأسعار")
         self.assertIn("ليست نصيحة استثمارية", by_id[32]["script"])
-        self.assertEqual(by_id[33]["input"], "https://ttbik-gate.jonsnowx1r.workers.dev/free-tools")
+        # the demo link typed on screen is a public project page, never the hosting address
+        self.assertEqual(by_id[33]["input"], "https://literium.ai.studio/")
         self.assertEqual(by_id[33]["action"], "اختصر الرابط")
-        self.assertIn("لا تضع روابط خاصة", by_id[33]["script"])
+        self.assertIn("روابط خاصة", by_id[33]["note"])
 
         done = set(range(1, 31))
         selected = []

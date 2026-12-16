@@ -31,8 +31,8 @@ export function buildCampaign(p) {
   const englishOnly = projectLanguage(p) === "en";
   const titleEn = projectName(p, "en");
   const titleAr = projectName(p, "ar");
-  const bulletsEn = (p.points || []).map((x) => `• ${clean(x[0])}`).join("\n");
-  const bulletsAr = (p.points || []).map((x) => `• ${clean(x[1])}`).join("\n");
+  const bulletsEn = (p.points || []).map((x) => `✔️ ${clean(x[0])}`).join("\n");
+  const bulletsAr = (p.points || []).map((x) => `✔️ ${clean(x[1])}`).join("\n");
   const url = pageUrl(p);
   const botLink = handleUrl(p.handle);
   const tags = TAGS[p.id] || "#Ttbik #Telegram";
@@ -64,12 +64,14 @@ export function buildCampaign(p) {
     tags,
   ].join("\n");
   const bilingual = englishOnly ? en : `${en}\n\n────────\n\n${ar}`;
-  const instagram = bilingual + (englishOnly ? "" : "\n\n#شام_AI");
+  // Social platforms grow by follows and shares: every pack ends with one clear ask.
+  const follow = englishOnly ? "🔔 Follow for more · 📤 Share with a friend who needs it" : "🔔 Follow for more · 📤 Share with a friend who needs it\n🔔 تابعنا ليصلك جديدنا · 📤 شاركه مع من يحتاجه";
+  const instagram = bilingual + "\n\n" + follow + (englishOnly ? "" : "\n#شام_AI");
   const tiktok = englishOnly
     ? `${titleEn}: ${introEn} ${ctaEn} · ${url} · ${tags}`
     : `${titleEn}: ${introEn}\n${titleAr}: ${introAr}\n${clean(p.cta?.[1])} · ${url}${botLink && botLink !== url ? ` · ${botLink}` : ""} · ${tags} #شام_AI`;
   const youtubeTitle = clean(`${titleEn} | ${introEn}`).slice(0, 100);
-  const youtubeDescription = bilingual;
+  const youtubeDescription = `${bilingual}\n\n${follow}`;
   return {
     id: p.id,
     language: englishOnly ? "en" : "en+ar",

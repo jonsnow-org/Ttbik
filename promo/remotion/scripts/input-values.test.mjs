@@ -42,8 +42,8 @@ test("preserves the four profit-margin calculator inputs in recorder order", () 
 // Playwright never upscales a recording: a video size different from the viewport draws the page in a corner of a bigger frame.
 test("record.mjs: recordVideo size equals the viewport (no picture-in-picture)", () => {
   const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
-  const vp = /viewport:\s*\{\s*width:\s*(\d+),\s*height:\s*(\d+)/.exec(src);
-  const rv = /recordVideo:\s*\{[^}]*size:\s*\{\s*width:\s*(\d+),\s*height:\s*(\d+)/.exec(src);
+  const vp = /viewport:\s*\{\s*width:\s*(\w+),\s*height:\s*(\w+)/.exec(src);
+  const rv = /recordVideo:\s*\{[^}]*size:\s*\{\s*width:\s*(\w+),\s*height:\s*(\w+)/.exec(src);
   assert.ok(vp && rv);
   assert.deepEqual(rv.slice(1), vp.slice(1));
 });
@@ -97,10 +97,10 @@ test("record.mjs uploads a local image fixture before invoking the required acti
   const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
   const build = readFileSync(new URL("./build-episode.sh", import.meta.url), "utf8");
   assert.ok(src.includes('upload = ""'));
-  assert.ok(src.includes('input[type="file"]:visible'));
+  assert.ok(src.includes('input[type="file"]'));
   assert.ok(src.includes("setInputFiles(upload)"));
   assert.ok(src.includes("file input not found, skipping upload"));
-  assert.ok(build.includes("get('upload','')"));
+  assert.ok(build.includes("UPLOAD=$(ep upload)"));
   assert.ok(build.includes('"$ACTION" "$UPLOAD"'));
 });
 
@@ -109,13 +109,30 @@ test("fills native date inputs directly instead of typing into segmented control
   assert.ok(src.includes('const type = await target.getAttribute("type")'));
   assert.ok(src.includes('if (type === "date")'));
   assert.ok(src.includes("await target.fill(values[index])"));
-  assert.ok(src.includes("pressSequentially(values[index], { delay: 90 })"));
+  assert.ok(src.includes("pressSequentially(values[index], { delay: 85 })"));
 });
 
-test("record.mjs clicks survive fixed overlays (sticky bottom ad / sticky header)", () => {
-  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
-  assert.ok(src.includes("const dismissStickyBottomAd"));
-  assert.ok(src.includes("const centerInFreeArea"));
-  assert.ok(src.includes("await safeClick(btn,"));
+test("record.mjs hides ads and fixed bars, stays on the tool and still clicks through overlays", () => {
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8") + readFileSync(new URL("./clean-page.mjs", import.meta.url), "utf8");
+  assert.ok(src.includes("addInitScript(cleanPage)"));
+  assert.ok(src.includes('[rel~="sponsored"]'));
+  assert.ok(src.includes("const bottomBar ="));
+  assert.ok(src.includes("window.__recStop"));
+  assert.ok(src.includes("const maxScroll"));
+  assert.ok(src.includes("return safeClick(btn,"));
   assert.ok(src.includes("el.click()"));
+});
+
+test("record.mjs records sharp DevTools frames and covers the whole narration", () => {
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
+  const build = readFileSync(new URL("./build-episode.sh", import.meta.url), "utf8");
+  assert.ok(src.includes('"Page.startScreencast"'));
+  assert.ok(src.includes("maxWidth: 1080, maxHeight: 1920"));
+  assert.ok(src.includes("list.ffconcat"));
+  assert.ok(src.includes("minSec"));
+  // the narration is made first so its length sets the recording length
+  assert.ok(build.indexOf("scripts/tts.py") < build.indexOf("scripts/record.mjs"));
+  assert.ok(build.includes('"$UPLOAD" "$NEED"'));
+  assert.ok(build.includes("tpad=stop_mode=clone"));
+  assert.ok(build.includes("remotion still Cover"));
 });

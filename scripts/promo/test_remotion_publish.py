@@ -1,6 +1,6 @@
 import unittest
 
-from remotion_publish import has_earnings_claim, public_caption
+from remotion_publish import button_label, has_earnings_claim, public_caption, youtube_description
 
 
 class RemotionPublishTests(unittest.TestCase):
@@ -18,10 +18,38 @@ class RemotionPublishTests(unittest.TestCase):
         value.update(overrides)
         return value
 
-    def test_general_channel_gets_english_first_but_keeps_arabic_copy(self):
+    def test_general_channel_opens_with_a_specific_english_line_and_keeps_arabic_copy(self):
         caption = public_caption(self.base())
-        self.assertTrue(caption.startswith("Sham AI update\n\n"))
+        self.assertTrue(caption.startswith("Free tool · Sham AI\n\n"))
+        self.assertNotIn("Sham AI update", caption)
         self.assertIn("أداة جديدة", caption)
+        # the link goes in the button under the video, not as a raw address
+        self.assertNotIn("https://", caption)
+        self.assertIn("#شام_AI", caption)
+
+    def test_general_caption_uses_bullets_and_drops_the_pasted_english_translation(self):
+        episode = self.base(
+            caption="نص عربي واضح.\nAn English translation of the same text.\nhttps://example.com/tool",
+            bullets=["فائدة أولى", "فائدة ثانية"],
+            note="تنبيه قصير",
+            kicker="Prayer times · Sham AI",
+        )
+        caption = public_caption(episode)
+        self.assertTrue(caption.startswith("Prayer times · Sham AI"))
+        self.assertIn("✔️ فائدة أولى", caption)
+        self.assertIn("ℹ️ تنبيه قصير", caption)
+        self.assertNotIn("An English translation", caption)
+        old = public_caption(self.base(caption="نص عربي واضح.\nAn English translation of the same text.\nhttps://example.com/tool"))
+        self.assertIn("نص عربي واضح.", old)
+        self.assertNotIn("An English translation", old)
+        self.assertNotIn("https://", old)
+
+    def test_link_fallback_and_youtube_description_carry_the_page(self):
+        self.assertIn("👉 https://example.com/tool", public_caption(self.base(), with_link=True))
+        description = youtube_description(self.base(bullets=["فائدة"]))
+        self.assertIn("https://example.com/tool", description)
+        self.assertIn("✔️ فائدة", description)
+        self.assertEqual(button_label(self.base(button="🕌 افتح المواقيت")), "🕌 افتح المواقيت")
 
     def test_coins_channel_requires_english_caption_and_narration(self):
         episode = self.base(
@@ -74,12 +102,12 @@ class RemotionPublishTests(unittest.TestCase):
 
         catalog_path = Path(__file__).resolve().parents[2] / "promo/remotion/episodes.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-        episode = next(item for item in catalog["episodes"] if int(item["id"]) == 25)
+        episode = {"site": catalog["site"], **next(item for item in catalog["episodes"] if int(item["id"]) == 25)}
         caption = public_caption(episode)
         self.assertNotIn("secret", caption.lower())
         self.assertNotIn("password", caption.lower())
-        self.assertIn("/free-tools/json-workbench", caption)
-        self.assertTrue(caption.startswith("Validate, format or minify JSON"))
+        self.assertTrue(caption.startswith("Free tool · Sham AI"))
+        self.assertIn("/free-tools/json-workbench", public_caption(episode, with_link=True))
 
 if __name__ == "__main__":
     unittest.main()
