@@ -1,8 +1,8 @@
 {
- "t": 1797445690,
- "uptime_s": 3843,
+ "t": 1797446899,
+ "uptime_s": 890,
  "cpus": 4,
- "mem": "Mem:           15990        9624         201           1        8767        6365",
+ "mem": "Mem:           15990        9568        1015           1        8008        6421",
  "disk_home_gb": [
   395.2,
   326.4
@@ -15,12 +15,9 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6939456  3480 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n146720   3739 /opt/lightning-server studio-setup\n137412   3685 /opt/lightning-server start\n71836    3736 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n66076    3735 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n41512    3736 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n38024    3608 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78",
+ "procs": "RSS ELAPSED COMMAND\n6920896   528 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n148332    786 /opt/lightning-server studio-setup\n138516    731 /opt/lightning-server start\n96288     783 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n72816     782 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n70384     783 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n62688     783 /usr/bin/dockerd",
  "on_start": [],
  "ensure": [
-  "2026-12-16T05:10:19Z no token for qalam yet: not started",
-  "2026-12-16T05:10:19Z start shampro",
-  "2026-12-16T05:11:05Z no token for qalam yet: not started",
   "2026-12-16T05:11:51Z no token for qalam yet: not started",
   "2026-12-16T05:12:36Z no token for qalam yet: not started",
   "2026-12-16T05:13:22Z token for qalam added",
@@ -42,6 +39,9 @@
   "2026-12-16T14:20:42Z start shampro",
   "2026-12-16T17:26:46Z loop started pid 2185",
   "2026-12-16T17:26:56Z start shampro",
-  "2026-12-16T17:27:24Z start qalam"
+  "2026-12-16T17:27:24Z start qalam",
+  "2026-12-16T18:36:10Z loop started pid 2220",
+  "2026-12-16T18:36:19Z start shampro",
+  "2026-12-16T18:36:46Z start qalam"
  ]
 }
