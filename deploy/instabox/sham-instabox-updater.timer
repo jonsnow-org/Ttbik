@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Sham AI InstaBox updater every 5 minutes and right after boot or wake
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

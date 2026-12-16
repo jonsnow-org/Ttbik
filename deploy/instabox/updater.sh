@@ -17,10 +17,17 @@ git reset -q --hard "$NEW"
 if [ -f "$R/deploy/instabox/sham-instabox.cron" ] && ! cmp -s "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null; then
   install -m 644 "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null && echo "$(now) schedule updated" >> "$LOG"
 fi
+# the machine has no cron daemon: the systemd timer is what actually runs this script, so keep its units in step too
+for u in sham-instabox-updater.service sham-instabox-updater.timer; do
+  if [ -f "$R/deploy/instabox/$u" ] && ! cmp -s "$R/deploy/instabox/$u" "/etc/systemd/system/$u" 2>/dev/null; then
+    install -m 644 "$R/deploy/instabox/$u" "/etc/systemd/system/$u" 2>/dev/null && TIMER_CHANGED=1
+  fi
+done
+[ -n "${TIMER_CHANGED:-}" ] && { systemctl daemon-reload; systemctl enable sham-instabox-updater.timer; echo "$(now) timer updated" >> "$LOG"; } >/dev/null 2>&1
 SVC=""
-printf '%s\n' "$CHANGED" | grep -qE '^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|Dockerfile|deploy/oracle/docker-compose\.yml|deploy/instabox/)' && SVC="$SVC site"
-printf '%s\n' "$CHANGED" | grep -qE '^(athar/|deploy/oracle/docker-compose\.yml|deploy/oracle/agent/ATHAR_|deploy/instabox/)' && SVC="$SVC athar-web"
-printf '%s\n' "$CHANGED" | grep -qE '^(media-bot/|deploy/oracle/docker-compose\.yml|deploy/instabox/)' && SVC="$SVC media-engine"
+printf '%s\n' "$CHANGED" | grep -qE '^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|Dockerfile|deploy/oracle/docker-compose\.yml|deploy/instabox/docker-compose)' && SVC="$SVC site"
+printf '%s\n' "$CHANGED" | grep -qE '^(athar/|deploy/oracle/docker-compose\.yml|deploy/oracle/agent/ATHAR_|deploy/instabox/docker-compose)' && SVC="$SVC athar-web"
+printf '%s\n' "$CHANGED" | grep -qE '^(media-bot/|deploy/oracle/docker-compose\.yml|deploy/instabox/docker-compose)' && SVC="$SVC media-engine"
 [ -f "$STATE/instabox-force" ] && SVC="site athar-web media-engine"
 rm -f "$STATE/instabox-force"
 [ -z "$SVC" ] && { echo "$(now) $(git rev-parse --short HEAD) nothing to rebuild" >> "$LOG"; exit 0; }
