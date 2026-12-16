@@ -1,0 +1,29 @@
+{
+ "t": 1797397819,
+ "uptime_s": 9328,
+ "cpus": 4,
+ "mem": "Mem:           15990        3495        5589           0        7243       12494",
+ "disk_home_gb": [
+  395.2,
+  329.1
+ ],
+ "disk": "overlay                      369G   43G  307G  13% /\n/dev/mapper/vg_data-lv_data  369G   43G  307G  13% /teamspace",
+ "docker": "28.0.1 overlay2",
+ "sudo": "yes",
+ "node": "/bin/sh: 1: node: not found\n/bin/sh: 1: npm: not found",
+ "python": "Python 3.12.16",
+ "os": "Ubuntu 24.04.5 LTS",
+ "arch": "x86_64",
+ "models": "shampro",
+ "procs": "RSS ELAPSED COMMAND\n198104   1382 /usr/lib/code-server/lib/node --dns-result-order=ipv4first /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=extension\n165624   9206 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n141496   9210 /opt/lightning-server studio-setup\n139408   4023 /opt/lightning-server start\n92392    1367 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=fileWatcher\n65112    1370 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/extensions/json-language-features/server/dist/node/jsonServerMai\n47320    9190 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=ptyHost --logsPath /teamspace/studios/",
+ "on_start": [],
+ "ensure": [
+  "2026-12-16T02:40:33Z loop started pid 4463",
+  "2026-12-16T02:40:34Z start shampro",
+  "2026-12-16T03:07:43Z loop started pid 15267",
+  "2026-12-16T03:07:43Z start shampro",
+  "2026-12-16T05:10:14Z self-update 0baed2e4 -> 7075cb2d (<masked>.py): restarting shampro",
+  "2026-12-16T05:10:19Z no token for qalam yet: not started",
+  "2026-12-16T05:10:19Z start shampro"
+ ]
+}
