@@ -1,0 +1,52 @@
+name: Lightning keeper (wakes the free Studio; keeps the CLI login alive)
+
+# Owner 2026-12-15: Lightning's free Studio is a backup model host and must come back by itself after it sleeps. The Studio cannot start itself and Lightning's API keys are revoked,
+# so the only credential is the interactive CLI login. It lasts 7 days from its LAST refresh and the refresh token rotates on every refresh, so this job (every 15 minutes) reads the
+# login from the site (AI_LIGHTNING_LOGIN, sealed, /api/ops/lightning-login), refreshes it, writes the new one back, and starts the Studio when it is stopped.
+# No login stored yet (or it expired) = it says so and exits: send /secret AI_LIGHTNING_LOGIN <login.json> to the bot, or log in again.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lightning-keeper
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SITE: https://ttbik.vercel.app
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
+      STUDIO: ecstatic-kirch-421
+    steps:
+      - name: Refresh the login and wake the Studio
+        run: |
+          set -u
+          [ -n "$CRON_SECRET" ] || { echo "no CRON_SECRET"; exit 0; }
+          cd "$RUNNER_TEMP"
+          curl -fsSL https://lightning.ai/cli/install.sh -o install.sh
+          LIGHTNING_CLI_NO_MODIFY_PATH=1 LIGHTNING_CLI_DISABLE_UPDATE=1 sh install.sh >/dev/null 2>&1 || { echo "CLI install failed"; exit 1; }
+          export PATH="$HOME/.local/bin:$PATH"
+          code=$(curl -s -o blob.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "$SITE/api/ops/lightning-login")
+          [ "$code" = 200 ] || { echo "no stored Lightning login (HTTP $code): send /secret AI_LIGHTNING_LOGIN to the bot"; exit 0; }
+          mkdir -p "$HOME/.lightning"; install -m 600 blob.json "$HOME/.lightning/login.json"; cp "$HOME/.lightning/login.json" before.json
+          lightning auth token >/dev/null 2>err.txt || { echo "refresh failed: $(head -c 200 err.txt)"; exit 1; }
+          if ! cmp -s before.json "$HOME/.lightning/login.json"; then
+            for i in 1 2 3; do
+              curl -fsS -X PUT -H "Authorization: Bearer $CRON_SECRET" --data-binary @"$HOME/.lightning/login.json" "$SITE/api/ops/lightning-login" >/dev/null && { echo "login refreshed and stored"; break; }
+              sleep 4
+            done
+          fi
+          s=$(lightning studio status "$STUDIO" 2>&1 | head -1)
+          echo "studio $STUDIO: $s"
+          case "$s" in
+            stopped|sleeping) timeout 200 lightning studio start "$STUDIO" --machine cpu-4 2>&1 | tail -2 | cut -c1-200 ;;
+          esac
