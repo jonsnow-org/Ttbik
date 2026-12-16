@@ -4,6 +4,7 @@ import { GRADE_LABEL, normalizeChannel, type Grade } from "@/lib/channels/auditR
 import { JoinForm, OrderForm } from "@/components/channels/ExchangeClient";
 import AuditForm from "@/components/channels/AuditForm";
 import { SITE_URL } from "@/lib/siteUrl";
+import { exchangeShowcase } from "@/lib/liveContent/channelShowcase";
 
 export const metadata: Metadata = {
   title: "بورصة القنوات: إعلانات تيليجرام بضمان الدفع",
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 const fmt = (n: number | null) => (n == null ? "—" : n.toLocaleString("ar-EG"));
 
 export default async function ChannelsExchange({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [listings, params] = await Promise.all([publicListings().catch(() => []), searchParams]);
+  const [listings, params, showcase] = await Promise.all([publicListings().catch(() => []), searchParams, exchangeShowcase("ar").catch(() => null)]);
   const rawChannel = typeof params.channel === "string" ? params.channel : "";
   const initialChannel = normalizeChannel(rawChannel) || "";
   return (
@@ -43,6 +44,36 @@ export default async function ChannelsExchange({ searchParams }: { searchParams:
           ))}
         </div>
       </section>
+      {showcase && listings.length < 4 && (
+        <section className="mt-6" aria-label="قنوات من مشاريع شام AI">
+          <h2 className="text-lg font-extrabold">📚 دليل: قنوات من مشاريع شام AI</h2>
+          <p className="mt-1 text-xs text-slate-500">قنوات حقيقية يديرها فريق شام AI، بأرقامها العامة من تيليجرام. هذا دليل وليس عرض بيع.</p>
+          <div className="mt-3 space-y-3">
+            {showcase.channels.map((c) => (
+              <a key={c.username} href={c.url} target="_blank" rel="noopener noreferrer" className="block rounded-2xl border bg-white p-4 hover:border-sky-400">
+                <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-800">{c.badge}</span>
+                <p className="mt-1 font-extrabold">{c.title} <span dir="ltr" className="text-sm text-sky-700">@{c.username}</span></p>
+                <p className="text-xs text-slate-500">{c.about}{c.subscribers ? " · مشتركون " + fmt(c.subscribers) : ""}{c.medianViews ? " · مشاهدات المنشور " + fmt(c.medianViews) : ""}</p>
+              </a>
+            ))}
+            {listings.length === 0 && showcase.educational.map((x) => (
+              <div key={x.id} className="rounded-2xl border border-dashed bg-amber-50/40 p-4" data-kind="educational">
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">{x.badge}</span>
+                <p className="mt-1 font-extrabold">{x.icon} {x.title}</p>
+                <p className="text-xs text-slate-500">{x.sub}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 rounded-2xl border bg-amber-50 p-4">
+            <p className="font-extrabold">📣 أعلن هنا</p>
+            <p className="mt-1 text-sm text-slate-600">ضع قناتك أو منتجك أمام جمهور حقيقي. الدفع بـ USDT (TRC20) أولاً.</p>
+            <div className="mt-2 flex flex-wrap gap-2 text-sm font-bold">
+              <a href="/sponsor" className="rounded-xl bg-amber-500 px-3 py-2 text-white">رعاية من $15</a>
+              <a href="/advertise" className="rounded-xl border px-3 py-2">كل الباقات</a>
+            </div>
+          </div>
+        </section>
+      )}
       <section id="join" className="mt-8 rounded-2xl border bg-white p-4">
         <h2 className="text-lg font-extrabold">صاحب قناة؟ اعرضها مجاناً</h2>
         <p className="mb-3 mt-1 text-sm text-slate-600">حدد سعر منشورك، أثبت ملكيتك بكود صغير في الوصف، واستلم طلبات مدفوعة مسبقاً. تستلم 85% بعد التحقق من النشر.</p>

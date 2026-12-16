@@ -13,7 +13,21 @@ import { familyBrief, mergePortfolio } from "@/lib/promoKnowledge";
 import type { Compose, Project, PromoLog, Target } from "@/lib/promoSupervisor";
 
 export type Plan = { projectId: number | null; text: string; reason: string };
-export type Strategist = (ctx: { portfolio: Project[]; target: Target; recent: PromoLog[] }) => Promise<Plan | null>;
+export type Strategist = (ctx: { portfolio: Project[]; target: Target; recent: PromoLog[]; performance?: string }) => Promise<Plan | null>;
+
+/** Click results of earlier tracked posts (promo_clicks), one short line per project for the strategist: what really brought people, overall and in this group. */
+export function performanceSummary(rows: { projectId: number; chatId: string; clicks: number }[], chatId: string, portfolio: Project[]): string {
+  const title = new Map(portfolio.map((p) => [p.id, p.title]));
+  const agg = new Map<number, { posts: number; clicks: number; here: number }>();
+  for (const r of rows) {
+    if (!title.has(r.projectId)) continue;
+    const a = agg.get(r.projectId) || { posts: 0, clicks: 0, here: 0 };
+    a.posts += 1; a.clicks += r.clicks; if (r.chatId === chatId) a.here += r.clicks;
+    agg.set(r.projectId, a);
+  }
+  return [...agg.entries()].sort((x, y) => y[1].clicks / y[1].posts - x[1].clicks / x[1].posts).slice(0, 12)
+    .map(([id, a]) => id + " | " + title.get(id) + " | " + a.posts + " posts, " + a.clicks + " clicks, " + a.here + " in this group").join("\n");
+}
 
 /** The site's free tools as projects of the portfolio (negative ids: stable by position in the tools list, never clashing with the owner's registered ids). */
 /** Registered projects plus the catalog and the free tools, de-duplicated. */
@@ -24,9 +38,9 @@ export function toolProjects(): Project[] {
   return FREE_TOOLS.map((t, i) => ({ id: -(i + 1), title: String(t.title).replace(/\s+/g, " ").trim().slice(0, 80), link: `${base}${t.href}`, pitch: String(t.desc || "").slice(0, 300), enabled: true }));
 }
 
-export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoLog[], instructions = ""): { system: string; user: string } {
+export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoLog[], instructions = "", performance = ""): { system: string; user: string } {
   const system = [
-    "You are the promotion engineer of our family of free projects (tools, Telegram bots, Nova and Sham Pro). You have read the briefing of our work. You choose, for ONE destination, the single project whose audience really matches it, or none.",
+    "You are the promotion engineer of our family of free projects (free tools, Telegram bots and their Mini Apps, and offers for advertisers). You have read the briefing of our work. You choose, for ONE destination, the single project whose audience really matches it, or none.",
     "If no project fits this group's topic and people, answer project_id null: skipping is better than a post that does not belong there.",
     "Write the post yourself: 3-5 short lines, in the group's language (Arabic unless the group is clearly in another language), friendly and honest, no exaggeration, no promises of profit or returns, at most 2 hashtags and 3 emojis, never copy an earlier post, and speak to what this group cares about. Include ONLY the chosen project's own link and no @mentions.",
     instructions.trim() ? "Follow the owner's instructions below for tone, content and limits. Do not violate them." : "",
@@ -40,6 +54,7 @@ export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoL
     `Already posted in this group:\n${prior}`,
     `Who we are and what we ship:\n${familyBrief()}`,
     `Portfolio (id | title | what it is | link):\n${list}`,
+    performance.trim() ? "Results of earlier tracked posts (id | title | posts, clicks). Prefer what really brings people when it fits this group; never force a weak fit.\n" + performance.trim() : "",
     instructions.trim() ? `Owner's instructions:\n${instructions.trim()}` : "",
   ].filter(Boolean).join("\n\n");
   return { system, user };
@@ -60,9 +75,9 @@ export function parsePlan(raw: string | null | undefined): Plan | null {
 
 /** Production strategist: our own Nova Studio (no external API). null = it did not answer in time. */
 export function novaStrategistFor(instructions = ""): Strategist {
-  return async ({ portfolio, target, recent }) => {
+  return async ({ portfolio, target, recent, performance }) => {
     const { coderChat } = await import("@/lib/openCoderStudio");
-    const { system, user } = strategistPrompt(portfolio, target, recent, instructions);
+    const { system, user } = strategistPrompt(portfolio, target, recent, instructions, performance);
     const o = await coderChat([{ role: "system", content: system }, { role: "user", content: user }] as never, { tools: [], maxTokens: 420, think: false, temperature: 0.7, waitS: 20, timeoutMs: 45000, model: "coder", tag: "promo-strategy" }).catch(() => null);
     const reply = (o as { reply?: { type?: string; text?: string } } | null)?.reply;
     return reply?.type === "done" ? parsePlan(String(reply.text || "")) : null;
@@ -88,9 +103,9 @@ export const shamCompose: Compose = shamComposeFor("");
 
 /** Sham Pro's own strategist (its Studio only, never Nova). */
 export function shamStrategistFor(instructions = ""): Strategist {
-  return async ({ portfolio, target, recent }) => {
+  return async ({ portfolio, target, recent, performance }) => {
     const S = await import("@/lib/shamStudio");
-    const { system, user } = strategistPrompt(portfolio, target, recent, instructions);
+    const { system, user } = strategistPrompt(portfolio, target, recent, instructions, performance);
     const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 420, 45000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
     const text = r && r.type === "text" ? String(r.text || "") : "";
     return text ? parsePlan(text) : null;

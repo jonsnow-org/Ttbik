@@ -28,6 +28,7 @@ import { getMasterHotWalletAddress, getOrCreateTonMemo, isNativeTonConfigured } 
 import { upsertAssetIdentity } from "@/lib/channels/assetMarket";
 import { rateLimit, type TgWebAppUser } from "@/lib/match/inline";
 import { handlePlatformServiceAction } from "@/lib/botApp/platformServices";
+import { advertiseLinks, educationalItems, houseAds } from "@/lib/liveContent/showcase";
 
 const SUPER_ADMIN_ID = process.env.SUPER_ADMIN_TELEGRAM_ID || "";
 const site = () => publicSiteUrl();
@@ -122,7 +123,9 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
       const ids = await buildAdQueue(tgId, body.type, botRow.id);
       const ads = ids.length ? await prisma.ad.findMany({ where: { id: { in: ids } } }) : [];
       const byId = new Map(ads.map((a) => [a.id, a]));
-      return { ok: true, ads: ids.map((id) => byId.get(id)).filter(Boolean).map((a) => earnCard(a, lang)) };
+      const cards = ids.map((id) => byId.get(id)).filter(Boolean).map((a) => earnCard(a, lang));
+      // Real house ads for Sham AI's own tools, bots and pages fill the feed honestly: labelled «مميز · من شام AI», no reward, never counted.
+      return { ok: true, ads: cards, house: cards.length < 3 ? houseAds(lang, 4) : [], advertise: advertiseLinks(lang) };
     }
     case "earn_open": {
       const ad = await eligibleAd(tgId, botRow.id, String(body?.adId || ""));
@@ -253,7 +256,7 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
         cpc: Number(a.cpc), total: Number(a.totalBudget), remaining: Number(a.remaining), spent: round2(Number(a.totalBudget) - Number(a.remaining)), clicks: await countAdClicks(a.id),
         scope: a.scope,
       })));
-      return { ok: true, ads: rows };
+      return { ok: true, ads: rows, examples: rows.length ? [] : educationalItems("ads", lang), advertise: advertiseLinks(lang) };
     }
     case "ad_op": {
       const ad = await prisma.ad.findUnique({ where: { id: String(body?.adId || "") } });

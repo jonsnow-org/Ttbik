@@ -24,6 +24,7 @@ import {
 import { BADGE_PRICE_USD, COMMISSION_RATE, MAX_DEAL_USD, MIN_DEAL_USD } from "@/lib/channels/auditRules";
 import { isValidTronPayoutAddress } from "@/lib/channels/payoutAddress";
 import { rateLimit, type TgWebAppUser } from "@/lib/match/inline";
+import { exchangeShowcase } from "@/lib/liveContent/channelShowcase";
 
 export type PlatformIdentity = {
   firstName: string;
@@ -215,10 +216,11 @@ export async function handlePlatformServiceAction(
     // ------------------------------------------------------------------ 📣 بورصة القنوات والجروبات (15% escrow commission, 100% platform)
     case "ex_list": {
       try {
-        const [listings, myDeals, myChannels] = await Promise.all([
-          publicListings(), dealsForAdvertiser(tgId), listingTokensForOwner(tgId),
+        const [listings, myDeals, myChannels, showcase] = await Promise.all([
+          publicListings(), dealsForAdvertiser(tgId), listingTokensForOwner(tgId), exchangeShowcase("ar").catch(() => null),
         ]);
-        return { ok: true, listings, myDeals, myChannels, rules: { commissionPct: Math.round(COMMISSION_RATE * 100), minPrice: MIN_DEAL_USD, maxPrice: MAX_DEAL_USD, badgePrice: BADGE_PRICE_USD } };
+        // showcase: Sham AI's own real channels (directory, not for sale) + labelled educational examples; never mixed into listings or stats.
+        return { ok: true, listings, myDeals, myChannels, showcase, rules: { commissionPct: Math.round(COMMISSION_RATE * 100), minPrice: MIN_DEAL_USD, maxPrice: MAX_DEAL_USD, badgePrice: BADGE_PRICE_USD } };
       } catch {
         return fail("تعذّر تحميل البورصة الآن. احتفظ بطلباتك وحاول التحديث بعد قليل.");
       }
