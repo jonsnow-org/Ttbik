@@ -17,6 +17,8 @@ jobs:
         run: bash scripts/speed/web_latency.sh
       - name: Free tools (pages + AI tools)
         run: bash scripts/speed/tools_probe.sh
+      - name: Sitemap URLs
+        run: bash scripts/speed/sitemap_check.sh
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 60
