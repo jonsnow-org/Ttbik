@@ -4,10 +4,17 @@ name: "llama.cpp CPU speed bench (prebuilt wheel vs native build, Qwen3-4B Q4_0)
 on:
   workflow_dispatch:
   pull_request:
-    paths: [".github/workflows/llama-cpu-speed-bench.yml", "scripts/speed/llama_cpu_bench.py"]
+    paths: [".github/workflows/llama-cpu-speed-bench.yml", "scripts/speed/**"]
 permissions:
   contents: read
 jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pages and Mini Apps, time to first byte (code:seconds:bytes x3)
+        run: bash scripts/speed/web_latency.sh
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 60
