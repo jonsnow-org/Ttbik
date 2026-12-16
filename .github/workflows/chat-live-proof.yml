@@ -50,7 +50,7 @@ jobs:
         run: |
           set -eu
           code=$(curl -sS -m 60 -o chat-before-switch.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" \
-            "https://89-168-89-15.sslip.io/api/ops/chat-probe?chat=${CHAT}" || echo 000)
+            "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe?chat=${CHAT}" || echo 000)
           echo "HTTP ${code}"
           python3 - <<'PY'
           import json
@@ -71,7 +71,7 @@ jobs:
           code=$(curl -sS -m 60 -o switch.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
             -d "{\"chat\":\"${CHAT}\",\"model\":\"${MODEL}\",\"inject\":false}" \
-            "https://89-168-89-15.sslip.io/api/ops/chat-probe" || echo 000)
+            "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe" || echo 000)
           echo "HTTP ${code}"; cat switch.json; echo
           [ "${code}" = "200" ] || exit 1
       - name: a snapshot to compare against
@@ -82,7 +82,7 @@ jobs:
         run: |
           set -eu
           curl -sS -m 60 -o chat-before.json -H "Authorization: Bearer ${CRON_SECRET}" \
-            "https://89-168-89-15.sslip.io/api/ops/chat-probe?chat=${CHAT}"
+            "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe?chat=${CHAT}"
           python3 -c 'import json;d=json.load(open("chat-before.json"));print("snapshot taken for model", (d.get("chat") or {}).get("model"))'
       - name: one message, through the path Telegram uses
         if: inputs.restore_only != '1'
@@ -96,7 +96,7 @@ jobs:
           code=$(curl -sS -m 150 -o inject.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
             --data-binary @<(python3 -c 'import json,os;print(json.dumps({"chat":os.environ["CHAT"],"text":os.environ["TEXT"],"via":os.environ["VIA"]}))') \
-            "https://89-168-89-15.sslip.io/api/ops/chat-probe" || echo 000)
+            "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe" || echo 000)
           echo "HTTP ${code}"; head -c 1200 inject.json; echo
       - name: watch the chat until the reply lands
         if: inputs.restore_only != '1'
@@ -108,7 +108,7 @@ jobs:
           set -eu
           python3 - <<'PY'
           import json, os, time, urllib.request
-          base = "https://89-168-89-15.sslip.io/api/ops/chat-probe"
+          base = "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe"
           chat, secret = os.environ["CHAT"], os.environ["CRON_SECRET"]
           deadline = time.time() + float(os.environ.get("WAIT") or 150)
 
@@ -168,7 +168,7 @@ jobs:
           code=$(curl -sS -m 60 -o restore.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
             -d "{\"chat\":\"${CHAT}\",\"model\":\"${RESTORE}\",\"inject\":false}" \
-            "https://89-168-89-15.sslip.io/api/ops/chat-probe" || echo 000)
+            "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe" || echo 000)
           echo "HTTP ${code}"; cat restore.json; echo
       - name: the chat, after the restore
         if: always()
@@ -178,5 +178,5 @@ jobs:
         run: |
           set -eu
           curl -sS -m 60 -o chat-after.json -H "Authorization: Bearer ${CRON_SECRET}" \
-            "https://89-168-89-15.sslip.io/api/ops/chat-probe?chat=${CHAT}"
+            "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe?chat=${CHAT}"
           python3 -c 'import json;d=json.load(open("chat-after.json"));c=d.get("chat") or {};print("model now =",c.get("model"),"freei =",c.get("freei"))'
