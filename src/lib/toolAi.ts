@@ -3,9 +3,14 @@
 import { NextResponse } from "next/server";
 import { aiAssist } from "@/lib/aiAssist";
 
+/** The tool pages show text as it is (whitespace-pre-wrap), so Markdown marks from the model («**bold**», «## heading») showed literally (live 2026-12-16). */
+export function plainToolText(t: string): string {
+  return String(t || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/[ \t]+$/gm, "").trim();
+}
+
 export async function runToolAi(ip: string, system: string, input: string, maxTokens: number, failMessage: string): Promise<NextResponse> {
   const r = await aiAssist({ project: "tools", system, input, maxTokens, userKey: `ip:${ip.split(",")[0].trim()}` });
-  if (r.ok) return NextResponse.json({ output: r.text });
+  if (r.ok) return NextResponse.json({ output: plainToolText(r.text) });
   if (r.reason === "off" || r.reason === "no_engine") return NextResponse.json({ error: "الأداة غير مفعّلة حاليًا" }, { status: 503 });
   if (r.reason === "limit") return NextResponse.json({ error: r.error }, { status: 429 });
   return NextResponse.json({ error: failMessage }, { status: 502 });
