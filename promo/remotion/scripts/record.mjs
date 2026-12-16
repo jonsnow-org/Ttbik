@@ -37,11 +37,11 @@ const page = await ctx.newPage();
 const wait = (ms) => page.waitForTimeout(ms);
 const warn = (msg) => console.warn("::warning::record.mjs: " + msg);
 
-// The lowest scrollY the camera may reach: the stop heading minus 55% of the screen, so it never shows in the upper half.
+// The lowest scrollY the camera may reach: the stop heading stays just below the bottom edge, so "more tools / share / FAQ" never shows.
 const maxScroll = async () => page.evaluate(() => {
   const vh = window.innerHeight, doc = Math.max(0, document.documentElement.scrollHeight - vh);
   const stop = window.__recStop || 0;
-  return Math.max(0, stop ? Math.min(doc, stop - vh * 0.55) : doc);
+  return Math.max(0, stop ? Math.min(doc, stop - vh * 0.97) : doc);
 }).catch(() => 0);
 // Eased scroll to an absolute position, clamped to the tool area.
 const scrollTo = async (y, ms = 1100) => {
@@ -174,7 +174,7 @@ try {
     // Read-only pages (prayer times, projects; the first button there may be "Connect Wallet"): hold on the top, then glide
     // down through the content in calm steps, never past the tool area.
     await wait(1200);
-    for (let i = 0; i < 3; i++) { await scrollBy(260, 1800); await wait(1700); }
+    for (let i = 0; i < 3; i++) { await scrollBy(170, 1800); await wait(2000); }
   }
 } catch (e) {
   warn("interaction skipped: " + String(e.message || e).split("\n")[0]);
@@ -184,7 +184,7 @@ try {
 await wait(2200);
 let dir = 1;
 while ((Date.now() - t0) / 1000 < minSec + 0.5) {
-  await scrollBy(dir * 140, 2200);
+  await scrollBy(dir * 110, 2400);
   await wait(1600);
   dir = -dir;
 }

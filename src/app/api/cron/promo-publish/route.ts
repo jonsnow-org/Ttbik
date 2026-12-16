@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
     }
   }
   const markup = buttonLabel && validLink && isSafeForChannel(`${buttonLabel}\n${buttonLink}`)
-    ? JSON.stringify({ inline_keyboard: [[{ text: buttonLabel, url: buttonLink }]] }) : "";
+    ? JSON.stringify({ inline_keyboard: [[{ text: buttonLabel, url: buttonLink }], [{ text: "📤 شاركها مع صديق", url: `https://t.me/share/url?url=${encodeURIComponent(buttonLink)}&text=${encodeURIComponent(buttonLabel)}` }]] }) : "";
   const send = async (withCover: boolean) => {
     const form = new FormData();
     form.append("chat_id", CHANNELS[to]());

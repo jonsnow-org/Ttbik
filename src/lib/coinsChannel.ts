@@ -73,7 +73,8 @@ export function coinsPool(flags: { znbt: boolean; platform: boolean }): Item[] {
   if (flags.platform) items.push({ id: "palmyra-launch", title: "Palmyra Launch", text: "Launch your own coin on TON in a few taps, or browse coins others launched. Fees are fixed and shown before you confirm. Not financial advice; crypto is risky.", url: `${G}/zenobia/coins.html?lang=en`, cta: "🪙 Open Palmyra Launch", target: { url: PLATFORM_BOT, label: "🤖 Palmyra Launch bot" }, tags: "#PalmyraLaunch #TON", repeatDays: 3 });
   return items.filter(isEnglishOnlyCoinsItem);
 }
-const fmtPost = (it: Item) => `<b>${esc(it.title)}</b>\n\n${esc(it.text)}\n\n${it.tags}`;
+// The contract address is set in <code> so it copies with one tap; a short nudge points at the buttons.
+const fmtPost = (it: Item) => `<b>${esc(it.title)}</b>\n\n${esc(it.text).replace(new RegExp(ZNB_CONTRACT, "g"), `<code>${ZNB_CONTRACT}</code>`)}\n\n👇 Tap a button below\n${it.tags}`;
 
 export async function publishCoinsChannel(opts: { dry?: boolean } = {}): Promise<CoinsResult> {
   const cfg = await getConfig().catch(() => null);
@@ -92,6 +93,7 @@ export async function publishCoinsChannel(opts: { dry?: boolean } = {}): Promise
   if (!token) return { ok: false, reason: "no-bot-token" };
   const rows: { text: string; url: string }[][] = [[{ text: pick.cta, url: pick.url }]];
   if (pick.target) rows.unshift([{ text: pick.target.label, url: pick.target.url }]);
+  rows.push([{ text: "📤 Share", url: `https://t.me/share/url?url=${encodeURIComponent(pick.url)}&text=${encodeURIComponent(pick.title)}` }]);
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: channelId(), text: text.slice(0, 4000), parse_mode: "HTML", reply_markup: { inline_keyboard: rows }, link_preview_options: { url: pick.url, prefer_large_media: true, show_above_text: true } }),

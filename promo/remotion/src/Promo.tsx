@@ -185,7 +185,7 @@ const CTA: React.FC<{ ctaTitle: string; ctaLine: string; brand: string; dir: "rt
         <span style={{ transform: `translateY(${bob}px)`, display: "inline-flex" }}><DownArrow size={56} color={INK} /></span>
       </div>
       <div dir={dir} style={{ fontFamily: FONT, fontWeight: 700, fontSize: 40, color: "rgba(255,255,255,0.75)",
-        opacity: interpolate(frame, [14, 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>{dir === "rtl" ? "مجاناً · بلا تسجيل" : "Free · no sign-up"}</div>
+        opacity: interpolate(frame, [14, 26], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>{dir === "rtl" ? "مجاناً · بلا تسجيل · اشترك ليصلك جديدنا" : "Free · no sign-up · Follow for more"}</div>
     </AbsoluteFill>
   );
 };

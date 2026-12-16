@@ -14,24 +14,38 @@ jobs:
         working-directory: promo/remotion
     steps:
       - uses: actions/checkout@v7
+      - name: Delete earlier preview drafts
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in $(gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName,isDraft -q '.[]|select(.isDraft and (.tagName|startswith("promo-preview-")))|.tagName'); do
+            gh release delete "$t" -R "$GITHUB_REPOSITORY" -y --cleanup-tag || true
+          done
+          if grep -q cleanup .github/preview-ids.txt; then echo "cleanup only"; echo "STOP=1" >> "$GITHUB_ENV"; fi
       - uses: actions/setup-node@v7
+        if: env.STOP != '1'
         with:
           node-version: 20
           cache: npm
           cache-dependency-path: promo/remotion/package-lock.json
       - name: Install deps
+        if: env.STOP != '1'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji >/dev/null
           pip install -q edge-tts numpy
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Channel cards
+        if: env.STOP != '1'
         run: node scripts/channel-cards.mjs ../../preview/cards
       - name: Tool cards
+        if: env.STOP != '1' && false
         run: |
           SITE=$(python3 -c "import json;print(json.load(open('episodes.json'))['site'])")
           node scripts/tool-cards.mjs "$SITE" ../../preview/tools
       - name: Render sample episodes
+        if: env.STOP != '1'
         run: |
           mkdir -p ../../preview
           for ID in $(cat ../../.github/preview-ids.txt 2>/dev/null || echo "33 35"); do
@@ -49,7 +63,7 @@ jobs:
           done
           ls -la ../../preview
       - name: Keep the preview as a draft release (not public)
-        if: always()
+        if: always() && env.STOP != '1'
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}

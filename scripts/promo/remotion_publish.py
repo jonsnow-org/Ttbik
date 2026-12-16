@@ -46,6 +46,7 @@ URL = re.compile(r"https?://\S+")
 GENERAL_TAGS = "#شام_AI #أدوات_مجانية"
 GENERAL_KICKER = "Free tool · Sham AI"
 FALLBACK_LINE = "Sham AI ✦"
+TELEGRAM_CHANNEL = "https://t.me/ttbik5"  # the public channel (TELEGRAM_CHANNEL_ID default)
 
 
 def has_arabic(text: Any) -> bool:
@@ -140,7 +141,7 @@ def public_caption(episode: dict[str, Any], with_link: bool = False) -> str:
     if with_link and link:
         parts += ["", f"👉 {link}"]
     else:
-        parts += ["", "👇 افتح الأداة من الزر تحت الفيديو"]
+        parts += ["", "👇 افتح الأداة من الزر تحت الفيديو، وشاركها مع من يحتاجها"]
     parts += [str(episode.get("tags") or GENERAL_TAGS)]
     caption = "\n".join(parts).strip()
     first = next((line.strip() for line in caption.splitlines() if line.strip()), "")
@@ -168,7 +169,14 @@ def youtube_description(episode: dict[str, Any]) -> str:
     note = str(episode.get("note") or "").strip()
     if note:
         parts += ["", f"ℹ️ {note}"]
-    parts += ["", str(episode.get("kicker") or "Sham AI · Free Arabic tools, no sign-up"), str(episode.get("tags") or GENERAL_TAGS)]
+    parts += [
+        "",
+        "🔔 اشترك في القناة ليصلك فيديو لأداة مجانية جديدة كل أسبوع.",
+        f"📢 قناتنا على تيليجرام: {TELEGRAM_CHANNEL}",
+        "",
+        str(episode.get("kicker") or "Sham AI · Free Arabic tools, no sign-up"),
+        str(episode.get("tags") or GENERAL_TAGS),
+    ]
     return "\n".join(parts).strip()[:4800]
 
 
