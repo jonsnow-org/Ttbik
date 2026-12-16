@@ -73,13 +73,14 @@ def search_query(text: str) -> str:
 def agent_turn(prompt: str) -> tuple[str, bool]:
     """The last «المستخدم: …» turn of the app's agent prompt and whether a search / page result came AFTER it (then the body answers from it, no second search)."""
     p = prompt or ""
-    i = max(p.rfind("\nالمستخدم: "), -1)
+    i = -1
+    for m in reversed(list(re.finditer(r"(?:^|\n)المستخدم: ", p))):     # the engine's own notes («المستخدم: [تصحيح من المحرك] …») are not the user's turn
+        s0 = m.start() + (1 if p[m.start()] == "\n" else 0)
+        if not p.startswith("المستخدم: [", s0):
+            i = s0
+            break
     if i < 0:
-        if not p.startswith("المستخدم: "):
-            return "", False
-        i = 0
-    else:
-        i += 1
+        return "", False
     rest = p[i + len("المستخدم: "):]
     cut = len(rest)
     for mark in ("\nشام:", "\nشام برو:", "\nنتيجة الأداة", "\n[تصحيح من المحرك]"):
@@ -197,6 +198,57 @@ def _fmt(x: float) -> str:
     return f"{x:,.2f}" if x >= 1 else f"{x:,.6f}"
 
 
+# Weather (live 2026-12-17 mission 49934830779: «طقس دمشق اليوم» -> «54° في دمشق، حسب AccuWeather», a Fahrenheit figure with no unit, from a search snippet): a named place gets
+# its own reading from Open-Meteo (free, no key), in °C, with the place's country so a same-named town is visible. The search results stay as the second source.
+_PLACE = re.compile(r"(?:طقس|الطقس|الجو|جو|درجة\s+الحرارة|درجات\s+الحرارة|حالة\s+الطقس|أحوال\s+الطقس|توقعات\s+الطقس)\s+(?:اليوم\s+|غدا\s+|غداً\s+|الآن\s+)?(?:في\s+|ب)?"
+                    r"(?P<place>[^\s،,؟?.!]+(?:\s+(?!اليوم|غدا|غداً|الآن|هذا|هذه|حاليا|حالياً|بكرة)[^\s،,؟?.!]+)?)", re.I)
+_PLACE_EN = re.compile(r"\b(?:weather|temperature|forecast)\s+(?:today\s+|now\s+|tomorrow\s+)?(?:in|for|at)\s+(?P<place>[A-Za-z][A-Za-z .'-]{1,40}?)(?=\s+(?:today|now|tomorrow)\b|[?.!,]|$)", re.I)
+_NOT_PLACE = {"اليوم", "غدا", "غداً", "الآن", "حاليا", "حالياً", "هذا", "هذه", "عندي", "عندنا", "هنا", "بكرة", "والمناخ"}
+_WMO = {0: "صحو", 1: "صحو غالبًا", 2: "غائم جزئيًا", 3: "غائم", 45: "ضباب", 48: "ضباب", 51: "رذاذ خفيف", 53: "رذاذ", 55: "رذاذ كثيف", 61: "مطر خفيف", 63: "مطر",
+        65: "مطر غزير", 71: "ثلج خفيف", 73: "ثلج", 75: "ثلج كثيف", 80: "زخات مطر", 81: "زخات مطر", 82: "زخات غزيرة", 95: "عاصفة رعدية", 96: "عاصفة رعدية مع برد", 99: "عاصفة رعدية مع برد"}
+
+
+def weather_place(text: str) -> str:
+    t = (text or "").strip()
+    m = _PLACE.search(t) or _PLACE_EN.search(t)
+    if not m:
+        return ""
+    place = m.group("place").strip()
+    words = [w for w in place.split() if w not in _NOT_PLACE]
+    return " ".join(words)[:60]
+
+
+def weather_quote(text: str, get=None) -> str:
+    """Open-Meteo reading for the place a weather question names ('' when it names none or the service fails)."""
+    get = get or _get_json
+    place = weather_place(text)
+    if not place:
+        return ""
+    try:
+        from urllib.parse import quote
+        lang = "ar" if re.search(r"[\u0600-\u06FF]", place) else "en"
+        g = (get(f"https://geocoding-api.open-meteo.com/v1/search?name={quote(place)}&count=1&language={lang}").get("results") or [None])[0]
+        if not g:
+            return ""
+        d = get(f"https://api.open-meteo.com/v1/forecast?latitude={g['latitude']}&longitude={g['longitude']}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
+                "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&timezone=auto&forecast_days=2")
+        where = "، ".join(x for x in (g.get("name"), g.get("country")) if x)
+        tomorrow = bool(re.search(r"غدا|غداً|بكرة|tomorrow", text or "", re.I))
+        dl = d.get("daily") or {}
+        k = 1 if tomorrow else 0
+        day = f"{dl['time'][k]}: العظمى {round(dl['temperature_2m_max'][k])}°م، الصغرى {round(dl['temperature_2m_min'][k])}°م، {_WMO.get(int(dl['weather_code'][k]), 'متغير')}"
+        if (dl.get("precipitation_probability_max") or [None, None])[k] is not None:
+            day += f"، احتمال الهطول {dl['precipitation_probability_max'][k]}%"
+        if tomorrow:
+            return f"طقس {where} غدًا (Open-Meteo) — {day}"
+        c = d.get("current") or {}
+        now = f"الآن ({str(c.get('time', '')).replace('T', ' ')} بتوقيت المكان): {round(c['temperature_2m'])}°م، {_WMO.get(int(c.get('weather_code', -1)), 'متغير')}، الرطوبة {c.get('relative_humidity_2m')}%، الرياح {round(c.get('wind_speed_10m', 0))} كم/س"
+        return f"طقس {where} (Open-Meteo) — {now}؛ اليوم {day}"
+    except Exception as exc:  # noqa: BLE001
+        print(f"live quotes (weather) failed: {type(exc).__name__}: {str(exc)[:100]}", flush=True)
+        return ""
+
+
 def live_quotes(text: str, get=_get_json) -> str:
     """Live figures the question names (gold / silver per ounce and per gram by karat, exchange rates, Bitcoin / Ether), each with its source and time; '' when none applies."""
     t = text or ""
@@ -237,6 +289,9 @@ def live_quotes(text: str, get=_get_json) -> str:
             out.append(f"سعر {sym} الفوري (Coinbase): {_fmt(float(d['data']['amount']))} دولار")
         except Exception as exc:  # noqa: BLE001
             print(f"live quotes ({sym}) failed: {type(exc).__name__}: {str(exc)[:100]}", flush=True)
+    wq = weather_quote(t, get)
+    if wq:
+        out.append(wq)
     return "\n".join(out)
 
 
@@ -279,6 +334,13 @@ def live_context(text: str, search=web_results, get=_get_json) -> str:
     return context_from(live_block(text, search=search, get=get), search_query(text))
 
 def _selftest() -> None:
+    assert weather_place("طقس دمشق اليوم") == "دمشق" and weather_place("ما حالة الطقس غدا في حلب") == "حلب" and weather_place("weather in Istanbul today") == "Istanbul"
+    assert weather_place("ما الفرق بين الطقس والمناخ؟") == "" and weather_place("كيف الجو اليوم") == ""
+    fake = {"geocoding": {"results": [{"name": "دمشق", "country": "سوريا", "latitude": 33.5, "longitude": 36.3}]},
+            "forecast": {"current": {"time": "2026-12-17T10:00", "temperature_2m": 9.4, "weather_code": 0, "relative_humidity_2m": 50, "wind_speed_10m": 7},
+                         "daily": {"time": ["2026-12-17", "2026-12-18"], "temperature_2m_max": [13.2, 12], "temperature_2m_min": [2.1, 3], "weather_code": [0, 3], "precipitation_probability_max": [0, 10]}}}
+    wq = weather_quote("طقس دمشق اليوم", lambda u: fake["geocoding" if "geocoding" in u else "forecast"])
+    assert "9°م" in wq and "العظمى 13°م" in wq and "سوريا" in wq, wq
     os.environ.pop("SHAM_LIVE_FACTS", None)
     yes = ("كيف حالك لماذا لم تبحث عن سعر الذهب اليوم", "ما سعر الذهب اليوم؟", "كم سعر صرف الدولار مقابل الليرة التركية", "ما أخبار اليوم", "الطقس في دمشق غدا", "طقس دمشق اليوم", "ما حالة الطقس اليوم في إسطنبول", "ما الفرق بين سعر الذهب اليوم وأمس",
            "ما آخر إصدار من بايثون", "what is the gold price today", "bitcoin price", "نتيجة مباراة ريال مدريد", "بكم الذهب عيار 21")
