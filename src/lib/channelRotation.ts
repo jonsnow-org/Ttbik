@@ -347,7 +347,7 @@ export async function publishRotation(slot: number, opts: { dry?: boolean } = {}
     // Whole-site rotation: tools, bots, news, events, articles (see channelPool.ts).
     const log = changelogItem(state);
     const pick: PoolItem | null = log
-      ? { kind: "tool", id: `log:${log.title}`, title: log.title, blurb: log.blurb, url: log.url, cta: "🚀 جرّبه الآن", tags: ["#جديد", "#شام_AI"], repeatDays: 3650 }
+      ? { kind: "tool", id: `log:${log.title}`, title: log.title, en: "New on Sham AI", blurb: log.blurb, url: log.url, cta: "🚀 جرّبه الآن", tags: ["#جديد", "#شام_AI"], repeatDays: 3650 }
       : pickPool(state);
     if (pick) {
       const text = formatPost(pick, state.cursor);
