@@ -56,13 +56,44 @@ export function extraOrigins(env) {
   }
   return out;
 }
+// 2026-12-16 (owner): Lightning is one more BACKUP after our servers. Its address changes (Cloudflare quick tunnel), so it is read from the model registry:
+// REGISTRY_ORIGINS = "lightning=lightning-site" -> https://raw.githubusercontent.com/<repo>/model-endpoints/lightning-site.json ({url, phase, t}).
+// Used only while phase is "ready" and the record is younger than 10 minutes. Re-read at most once a minute per instance. Unset = nothing changes.
+const REG_BASE = "https://raw.githubusercontent.com/jonsnow-org/ttbik/model-endpoints/";
+const reg = { at: 0, live: {} };
+export function registryOrigins(env) {
+  const out = [];
+  for (const part of String((env && env.REGISTRY_ORIGINS) || "").split(",")) {
+    const i = part.indexOf("=");
+    if (i < 0) continue;
+    const name = part.slice(0, i).trim().toLowerCase(), file = part.slice(i + 1).trim();
+    if (!NAME_RE.test(name) || ["oracle", "vercel"].includes(name) || extraOrigins(env).some(([n]) => n === name) || !/^[a-z0-9-]{1,40}$/.test(file)) continue;
+    out.push([name, file]);
+  }
+  return out;
+}
+export async function refreshRegistry(env, now = Date.now()) {
+  const list = registryOrigins(env);
+  if (!list.length || now - reg.at < 60_000) return;
+  reg.at = now;
+  await Promise.all(list.map(async ([name, file]) => {
+    try {
+      const r = await fetch(REG_BASE + file + ".json", { signal: AbortSignal.timeout(3000), cf: { cacheTtl: 30, cacheEverything: true } });
+      const d = r.ok ? await r.json() : null;
+      const url = String((d && d.url) || "").replace(/\/$/, "");
+      if (d && d.phase === "ready" && now / 1000 - Number(d.t || 0) < 600 && /^https:\/\/[a-z0-9.-]+$/i.test(url)) reg.live[name] = url; else delete reg.live[name];
+    } catch { /* keep the last answer until the next read */ }
+  }));
+}
+const liveRegistry = (env) => registryOrigins(env).map(([n]) => n).filter((n) => reg.live[n]);
 const origins = (env) => ({
   ...Object.fromEntries(extraOrigins(env)),
+  ...Object.fromEntries(liveRegistry(env).map((n) => [n, reg.live[n]])),
   oracle: String(env.PRIMARY_ORIGIN || DEFAULT_PRIMARY).replace(/\/$/, ""),
   vercel: String(env.SECONDARY_ORIGIN || DEFAULT_SECONDARY).replace(/\/$/, ""),
 });
 /** Our own servers in the order they are tried (extras first, then Oracle). Vercel is the standby, never in this list. */
-const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), "oracle"];
+const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), "oracle", ...liveRegistry(env)];
 const modesOf = (env) => [...MODES, ...extraOrigins(env).map(([n]) => n)];
 const isDown = (name, now = Date.now()) => (name === "oracle" ? state.downUntil : state.down[name] || 0) > now;
 const vercelFirstOf = (env) => ["on", "1", "true", "yes"].includes(String((env && env.VERCEL_FIRST) || "").toLowerCase());
@@ -354,9 +385,11 @@ async function admin(request, env) {
 export default {
   async fetch(request, env, ctx) {
     const u = new URL(request.url);
+    await refreshRegistry(env);
     if (u.pathname === "/__gate" || u.pathname.startsWith("/__gate/")) return admin(request, env);
     if (u.pathname === ICON_PATH && (request.method === "GET" || request.method === "HEAD")) return serveIcon(request, env, ctx);
     return proxy(request, env, ctx);
   },
 };
 export const _state = state;
+export const _reg = reg;
