@@ -16,7 +16,9 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: CPU
-        run: lscpu | grep -E 'Model name|^CPU\(s\)|Flags' | sed -E 's/Flags:(.*)/Flags: \1/' | grep -o -E 'Model name.*|CPU\(s\).*|avx2|avx512f|avx512_vnni|amx_tile' | sort -u | tr '\n' ' '; echo
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+          grep -m1 -o -w -E 'avx2|avx512f|avx512_vnni|amx_tile' /proc/cpuinfo | sort -u | tr '\n' ' '; echo
       - name: Model (Qwen3-4B Q4_0, public)
         run: |
           for u in https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen_Qwen3-4B-Q4_0.gguf; do
