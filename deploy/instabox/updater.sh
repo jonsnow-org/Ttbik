@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Pull-based auto-deploy for the InstaBox machine (every 5 minutes, deploy/instabox/install.sh). Follows `main` like Oracle does, but runs only
+# Pull-based auto-deploy for the InstaBox machine (every 5 minutes and on every boot, deploy/instabox/sham-instabox.cron). Follows the PRODUCTION branch
+# directly (2026-12-17: it followed `main`, whose mirror job hung on the deleted Oracle, and the backup served a days-old site), and runs only
 # the site, Athar and the media engine. A failed build leaves the running containers as they are.
 set -uo pipefail
 exec 9>/tmp/sham-instabox-updater.lock; flock -n 9 || exit 0
 R=/opt/ttbik; OR=$R/deploy/oracle; STATE=/var/lib/ttbik; LOG=/data/instabox-updater.log
 now() { date -u +%FT%TZ; }
 cd "$R" || exit 0
-timeout 120 git fetch -q --depth 1 origin main 2>/dev/null || { echo "$(now) fetch failed" >> "$LOG"; exit 0; }
+BRANCH="${INSTABOX_BRANCH:-claude/free-services-marketplace-h6rwk2}"
+timeout 120 git fetch -q --depth 1 origin "$BRANCH" 2>/dev/null || { echo "$(now) fetch $BRANCH failed" >> "$LOG"; exit 0; }
 NEW=$(git rev-parse FETCH_HEAD); CUR=$(git rev-parse HEAD)
 [ "$NEW" = "$CUR" ] && [ ! -f "$STATE/instabox-force" ] && exit 0
 CHANGED=$(git diff --name-only "$CUR" "$NEW" 2>/dev/null || true)
 git reset -q --hard "$NEW"
+# keep the machine's schedule in step with the repository (install.sh ran once; later schedule changes arrive here)
+if [ -f "$R/deploy/instabox/sham-instabox.cron" ] && ! cmp -s "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null; then
+  install -m 644 "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null && echo "$(now) schedule updated" >> "$LOG"
+fi
 SVC=""
 printf '%s\n' "$CHANGED" | grep -qE '^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|Dockerfile|deploy/oracle/docker-compose\.yml|deploy/instabox/)' && SVC="$SVC site"
 printf '%s\n' "$CHANGED" | grep -qE '^(athar/|deploy/oracle/docker-compose\.yml|deploy/oracle/agent/ATHAR_|deploy/instabox/)' && SVC="$SVC athar-web"
