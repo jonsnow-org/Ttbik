@@ -37,6 +37,16 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           code=$(curl -s -o blob.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "$SITE/api/ops/lightning-login")
           [ "$code" = 200 ] || { echo "no stored Lightning login (HTTP $code): send /secret AI_LIGHTNING_LOGIN to the bot"; exit 0; }
+          python3 - <<'PY'
+          import json,hashlib,time
+          raw=open("blob.json").read()
+          print("blob bytes",len(raw),"first char",repr(raw[:1]))
+          try:
+              d=json.loads(raw); h=lambda x:hashlib.sha256(x.encode()).hexdigest()[:8]
+              print("json ok keys",sorted(d.keys()),"rt",h(d.get("refresh_token","")),"at",h(d.get("access_token","")))
+              print("access expires in min",round((d.get("access_expires_at",0)-time.time())/60),"refresh in days",round((d.get("refresh_expires_at",0)-time.time())/86400,1),"storage",d.get("storage"))
+          except Exception as e: print("not json:",e)
+          PY
           mkdir -p "$HOME/.lightning"; install -m 600 blob.json "$HOME/.lightning/login.json"; cp "$HOME/.lightning/login.json" before.json
           lightning auth token >/dev/null 2>err.txt || { echo "refresh failed: $(head -c 200 err.txt)"; exit 1; }
           if ! cmp -s before.json "$HOME/.lightning/login.json"; then
