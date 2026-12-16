@@ -1,8 +1,8 @@
 {
- "t": 1797435387,
- "uptime_s": 8771,
+ "t": 1797436614,
+ "uptime_s": 9998,
  "cpus": 4,
- "mem": "Mem:           15990        9593         225           1        8773        6396",
+ "mem": "Mem:           15990        9531         208           1        8853        6458",
  "disk_home_gb": [
   395.2,
   326.4
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6945440  4510 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n141964   8649 /opt/lightning-server studio-setup\n138728   3461 /opt/lightning-server start\n37972    4510 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37632    8369 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n35352    8650 /usr/lib/systemd/systemd-journald\n22972    8510 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78",
+ "procs": "RSS ELAPSED COMMAND\n6952324  5737 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n142012   9876 /opt/lightning-server studio-setup\n138728   4688 /opt/lightning-server start\n80148       0 /opt/lightning-server git-credential store\n37972    5737 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37648    9596 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37292    9877 /usr/lib/systemd/systemd-journald",
  "on_start": [],
  "ensure": [
   "2026-12-16T03:07:43Z loop started pid 15267",
