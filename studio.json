@@ -1,8 +1,8 @@
 {
- "t": 1797401499,
- "uptime_s": 13007,
+ "t": 1797402725,
+ "uptime_s": 14233,
  "cpus": 4,
- "mem": "Mem:           15990        9641         184           0        8766        6348",
+ "mem": "Mem:           15990        9553         246           1        8792        6436",
  "disk_home_gb": [
   395.2,
   329.0
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6918980  3639 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n199072   5061 /usr/lib/code-server/lib/node --dns-result-order=ipv4first /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=extension\n164152  12885 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n141724  12889 /opt/lightning-server studio-setup\n138328   2572 /opt/lightning-server start\n93524    5047 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=fileWatcher\n65196    5050 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/extensions/json-language-features/server/dist/node/jsonServerMai",
+ "procs": "RSS ELAPSED COMMAND\n6925864  4865 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n199228   6287 /usr/lib/code-server/lib/node --dns-result-order=ipv4first /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=extension\n164256  14111 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n141776  14115 /opt/lightning-server studio-setup\n138328   3798 /opt/lightning-server start\n93536    6273 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/out/bootstrap-fork --type=fileWatcher\n65412    6276 /usr/lib/code-server/lib/node /usr/lib/code-server/lib/vscode/extensions/json-language-features/server/dist/node/jsonServerMai",
  "on_start": [],
  "ensure": [
   "2026-12-16T02:40:33Z loop started pid 4463",
