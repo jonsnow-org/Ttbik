@@ -19,6 +19,8 @@ jobs:
         run: bash scripts/speed/tools_probe.sh
       - name: Sitemap URLs
         run: bash scripts/speed/sitemap_check.sh
+      - name: Ad zones the pages load
+        run: bash scripts/speed/ads_check.sh
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 60
