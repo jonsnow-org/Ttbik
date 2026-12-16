@@ -57,7 +57,8 @@ test("media feed compatibility reads and writes always retain privacy columns", 
   // Refeeding an existing id may change the Telegram file, not its privacy state.
   assert.match(route, /select\("id,squad_code,hidden"\)/);
   assert.match(route, /const effectiveSquadCode = existingRow/);
-  assert.match(route, /hidden: existingRow \? !!existingRow\.hidden : false/);
+  assert.match(route, /hidden: existingRow \? !!existingRow\.hidden : autoHidden/); // new rows: automatic moderation verdict
+  assert.match(route, /if \(!existingRow\) \{/);
   assert.match(route, /squad_code: effectiveSquadCode/);
   assert.match(route, /persisted: false/);
 
