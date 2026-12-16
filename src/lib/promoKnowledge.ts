@@ -6,6 +6,7 @@
 import catalog from "../../scripts/promo/projects.json";
 import { FREE_TOOLS } from "@/lib/freeTools";
 import { publicSiteUrl } from "@/lib/siteUrl";
+import { LIVE_BOTS } from "@/lib/liveBots";
 import type { Project } from "@/lib/promoSupervisor";
 
 export type KnownItem = { id: string; title: string; pitch: string; link: string; kind: string };
@@ -81,6 +82,27 @@ export function toolItems(): KnownItem[] {
   }));
 }
 
+/**
+ * Growth items (owner, 2026-12-17: promote the Mini Apps and sites to bring real users and advertisers): the Mini Apps that need
+ * activity and the offers for advertisers, each saying WHO it is for so the strategist targets the right groups. Real links only;
+ * Sham Pro, Qalam, Sham 1 and Nova are not promoted as products here. Ids from -300 so they never clash with the other lists.
+ */
+export function growthItems(): KnownItem[] {
+  const b = base();
+  const bot = (re: RegExp) => (LIVE_BOTS.find((x) => re.test(x.href))?.href || "");
+  const list: KnownItem[] = [
+    { id: "growth:advertise", kind: "growth", title: "أعلن مع شام AI", link: b + "/advertise", pitch: "لمن: أصحاب المشاريع والمتاجر والقنوات. بنر في كل صفحات الموقع، رعاية أداة مجانية من $15، إعلان في قنوات تيليجرام بضمان، أو حملة «شاهد واربح». الدفع بـ USDT (TRC20) أولاً." },
+    { id: "growth:sponsor", kind: "growth", title: "رعاية أداة مجانية", link: b + "/sponsor", pitch: "لمن: العلامات التجارية والمتاجر الصغيرة. سطر «برعاية…» أعلى أداة يستخدمها الناس يومياً، من $15 لأسبوع، الدفع بـ USDT (TRC20)." },
+    { id: "growth:channels", kind: "growth", title: "بورصة القنوات", link: b + "/channels", pitch: "لمن: أصحاب قنوات تيليجرام والمعلنون. اعرض قناتك مجاناً واستلم طلبات مدفوعة مسبقاً، أو أعلن في قنوات بأرقام مشاهدة مفحوصة والمبلغ محفوظ حتى النشر." },
+    { id: "growth:audit", kind: "growth", title: "فحص قنوات تيليجرام مجاناً", link: b + "/channel-audit", pitch: "لمن: من يشتري إعلاناً في قناة. يعرض المشتركين والمشاهدات ونسبة الوصول قبل الدفع، مجاناً وبلا تسجيل." },
+    { id: "growth:jobs", kind: "growth", title: "بوت فرص العمل والمتجر", link: bot(/Saragptbotbot/), pitch: "لمن: الباحثون عن عمل وأصحاب العمل والتجار. وظائف ومهنيون ومتجر بيع وشراء بحجز آمن داخل تيليجرام، مع تطبيق مصغّر." },
+    { id: "growth:adsbot", kind: "growth", title: "بوت الإعلان والمهام", link: bot(/Sham_test0_bot/), pitch: "لمن: أصحاب القنوات والمشاريع الذين يريدون جمهوراً حقيقياً، ومن يريد تنفيذ مهام بسيطة. حملات «شاهد واربح» وبورصة القنوات في تطبيق مصغّر." },
+    { id: "growth:dating", kind: "growth", title: "بوت التعارف والزواج", link: bot(/Saragptbot$/), pitch: "لمن: الراغبون في الزواج والتعارف الجاد. ملف شخصي وتوافق بخصوصية داخل تيليجرام." },
+    { id: "growth:media", kind: "growth", title: "بوت تحميل الوسائط", link: bot(/ArabicAds_bot/), pitch: "لمن: كل من يحفظ فيديوهات وصوراً من مواقع التواصل. أرسل الرابط واستلم الملف." },
+  ];
+  return list.filter((x) => x.link.startsWith("http"));
+}
+
 /** Owner-registered projects first, then catalog + free tools, de-duplicated by normalised link. */
 export function mergePortfolio(owner: Project[]): Project[] {
   const seen = new Set<string>();
@@ -92,6 +114,7 @@ export function mergePortfolio(owner: Project[]): Project[] {
     out.push(p);
   };
   for (const p of owner) add(p);
+  for (const p of growthItems().map((x, i) => ({ id: -(300 + i), title: x.title, link: x.link, pitch: x.pitch, enabled: true }))) add(p);
   for (const p of catalogProjects()) add(p);
   for (const p of toolItems().map((x, i) => ({ id: -(i + 1), title: x.title, link: x.link, pitch: x.pitch, enabled: true }))) add(p);
   return out;
@@ -106,5 +129,7 @@ export function familyBrief(): string {
     models,
     "منتجاتنا ومواقعنا وبوتاتنا:",
     products,
+    "أولويتنا الآن: جلب مستخدمين حقيقيين للتطبيقات المصغّرة ومعلنين حقيقيين. اختر لكل مجموعة ما يناسب جمهورها (المعلنون وأصحاب القنوات لعروض الإعلان، الباحثون عن عمل لبوت الوظائف، وهكذا):",
+    growthItems().map((g) => "- " + g.title + ": " + g.pitch + " (" + g.link + ")").join("\n"),
   ].join("\n");
 }
