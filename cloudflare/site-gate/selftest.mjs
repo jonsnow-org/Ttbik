@@ -298,4 +298,16 @@ reset(); script.vercel = () => new Response("down", { status: 503 }); script.ins
 r = await get("/o1", undefined, oEnv); assert.equal(r.status, 409); assert.ok(!calls.some((c) => c.url.startsWith(P)), "Oracle off: never asked");
 reset(); r = await get("/api/cron/x", undefined, oEnv); assert.equal(await r.text(), "instabox ok");
 reset(); r = await get("/api/cron/x", undefined, { ...env, VERCEL_FIRST: "on", PRIMARY_ORIGIN: "off" }); assert.equal(await r.text(), "vercel ok", "no server of our own left: the job runs on Vercel");
+// a page missing on a stale backup while Vercel (first choice) is marked down: Vercel is asked after it; when Vercel is really gone the backup's 404 stands
+{
+  const vEnv = { ...env, VERCEL_FIRST: "on", EXTRA_ORIGINS: "instabox=" + X };
+  reset(); _reg.at = 0; _reg.live = {}; _state.down.vercel = Date.now() + 60_000; _state.downUntil = Date.now() + 60_000; script.instabox = () => new Response("missing", { status: 404 });
+  r = await get("/en/new-page", undefined, vEnv); assert.equal(await r.text(), "vercel ok", "a page the stale backup lacks is served by the next server");
+  reset(); _reg.at = 0; _reg.live = {}; _state.down.vercel = Date.now() + 60_000; _state.downUntil = Date.now() + 60_000; script.instabox = () => new Response("missing", { status: 404 }); script.vercel = () => { throw new TypeError("refused"); }; script.oracle = () => { throw new TypeError("refused"); };
+  r = await get("/en/new-page", undefined, vEnv); assert.equal(r.status, 404, "nothing else answers: the backup's 404 is returned");
+  reset(); _reg.at = 0; _reg.live = {}; script.vercel = () => new Response("missing", { status: 404 });
+  r = await get("/nope", undefined, vEnv); assert.equal(r.status, 404); assert.equal(calls.length, 1, "a 404 from the first-choice server is final");
+  _state.down = {};
+}
+console.log("site-gate selftest: all checks passed");
 console.log("site-gate selftest: all checks passed");

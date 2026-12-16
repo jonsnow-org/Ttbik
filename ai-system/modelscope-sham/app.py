@@ -645,6 +645,58 @@ def _chat_params(messages_json: str, max_new_tokens: float, temperature: float, 
 
 
 
+def _live():
+    """sham_small/sham_live_facts.py: which turns ask for a fact that changes by the day, and the live figures and search results for them (None when it cannot load)."""
+    try:
+        import sham_live_facts
+        return sham_live_facts
+    except Exception as exc:  # noqa: BLE001
+        print(f"sham_live_facts unavailable ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return None
+
+
+def _with_live_facts(clean: list) -> list:
+    """Direct chat (generate_chat / its stream): a live question («ما سعر الذهب اليوم») gets the live figures and web results appended to its own turn, so the body answers
+    from them with today's date instead of from its training memory (live 2026-12-17: «لا توجد معلومات عن سعر الذهب في 2026 لأن هذا التاريخ مستقبلي»). Only the last turn
+    changes, so the llama.cpp prefix cache of the history still hits. Runs OUTSIDE the model lock (the search takes seconds)."""
+    live = _live()
+    if not live or not clean or clean[-1].get("role") != "user":
+        return clean
+    try:
+        extra = live.live_context(str(clean[-1].get("content") or ""))
+    except Exception as exc:  # noqa: BLE001
+        print(f"live facts failed ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        extra = ""
+    if not extra:
+        return clean
+    return clean[:-1] + [{**clean[-1], "content": str(clean[-1].get("content") or "") + extra}]
+
+
+def _live_agent_step(user_text: str) -> str | None:
+    """agent_step on a live question with web_search in the app's tool list and no search result for it yet: the server searches NOW (live figures + web results) and returns the
+    step as an embedded web_search the app records like any tool it ran; the next step answers from it. When the server finds nothing, the app's own web_search runs instead
+    (a normal tool call). The 4B body was not left to choose: it answered from memory with no call (mission probe 49907110957, 2026-12-17)."""
+    live = _live()
+    if not live:
+        return None
+    query = live.search_query(user_text)
+    args = json.dumps({"query": query}, ensure_ascii=False, separators=(",", ":"))
+    call = {"id": "call_" + uuid.uuid4().hex[:16], "type": "function", "function": {"name": "web_search", "arguments": args}}
+    try:
+        found = live.live_block(user_text)
+    except Exception as exc:  # noqa: BLE001
+        print(f"live agent step failed ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        found = ""
+    text = f"أبحث الآن عن «{query}»."
+    if not found.strip():
+        return json.dumps({"type": "tool_calls", "embedded": [], "text": text, "tool_calls": [call],
+                           "message": {"role": "assistant", "content": text, "tool_calls": [call]}}, ensure_ascii=False)
+    day = live.today_line()
+    result = (f"تاريخ اليوم {day} (الحاضر، ليس مستقبلًا). ما وجدته الآن عن «{query}»:\n{found}\n"
+              f"أجب المستخدم من هذه النتائج: الرقم أو الخبر كما ورد، وتاريخ اليوم {day}، والمصدر.")
+    return json.dumps({"type": "embedded_step", "text": text, "tool_call": call, "result": result[:3500], "live": True}, ensure_ascii=False)
+
+
 def _tldm_user_text(messages_json: str) -> str:
     messages = json.loads(messages_json or "[]")
     if not isinstance(messages, list) or not messages:
@@ -784,6 +836,7 @@ def generate_chat(messages_json: str, max_new_tokens: float = 512, temperature: 
         clean, n, temp, thought = _chat_params(messages_json, max_new_tokens, temperature, think_tokens)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         return json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
+    clean = _with_live_facts(clean)
     if not _LOCK.acquire(timeout=_busy_wait()):
         return _busy()
     try:
@@ -837,6 +890,7 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         yield json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
         return
+    clean = _with_live_facts(clean)
     if not _LOCK.acquire(timeout=_busy_wait()):
         yield _busy()
         return
@@ -872,6 +926,14 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
     except (TypeError, ValueError):
         token_cap = 768
     n = int(max(1, min(MAX_NEW_TOKENS, token_cap, max_new_tokens)))
+    # a live question (price, rate, news, weather, results, latest release) with web_search offered and no search result for it yet: searched here, before the model lock
+    live = _live()
+    user_text, answered = live.agent_turn(str(prompt or "")) if live else ("", True)
+    offered = '"web_search"' in str(tools_json or "")
+    if live and offered and user_text and not answered and live.live_question(user_text):
+        step = _live_agent_step(user_text)
+        if step:
+            return step
     if not _LOCK.acquire(timeout=_busy_wait()):
         return _busy()
     try:
@@ -936,6 +998,11 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
                 "message": {"role": "assistant", "content": call.get("text", ""), "tool_calls": tool_calls},
             }, ensure_ascii=False)
         raw_text = str(raw or "").strip()
+        # the body answered from memory that today's date is «in the future» / it cannot check: the turn is searched (once) instead of returning that text
+        if live and "web_search" in active_names and user_text and not answered and live.claims_future(raw_text):
+            step = _live_agent_step(user_text)
+            if step:
+                return step
         fenced_call = raw_text.startswith(chr(96) * 3) and '"name"' in raw_text
         if OPEN_TAG in raw_text or raw_text.startswith('{"name"') or fenced_call:
             return json.dumps({
