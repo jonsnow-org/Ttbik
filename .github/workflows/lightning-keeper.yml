@@ -26,7 +26,7 @@ jobs:
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
       LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}   # a service-account key (Admin Center, Service accounts): long-lived, nothing to refresh
       LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
-      STUDIO: sham-host   # the service account's OWN Studio: the owner's ecstatic-kirch-421 is private to the owner (start -> 403 private Studio access is required)
+      STUDIO: ecstatic-kirch-421   # the owner's Studio (needs the service account to be Admin: Member may only manage what it created)
     steps:
       - name: Refresh the login and wake the Studio
         run: |
@@ -55,5 +55,5 @@ jobs:
           echo "studio $STUDIO: $s"
           case "$s" in
             running|pending|starting*) ;;
-            *) timeout 240 lightning studio start "$STUDIO" --create 2>&1 | tail -2 | cut -c1-220 ;;
+            *) timeout 240 lightning studio start "$STUDIO" 2>&1 | tail -2 | cut -c1-220 ;;
           esac
