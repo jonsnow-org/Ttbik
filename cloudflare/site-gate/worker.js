@@ -273,6 +273,9 @@ async function proxy(request, env, ctx) {
       }
       // a static file the other build does not have (the two servers can be on different builds): ask the other server
       if (isAsset && r.status === 404 && more) { last = r; continue; }
+      // a PAGE a backup server does not have while the first choice is only marked down (2026-12-17: InstaBox follows the stale `main` and answered 404 for the new
+      // English tools whenever Vercel blinked): ask the next server; if none answers, this 404 is still returned at the end
+      if (safe && r.status === 404 && more && owned(name) && name !== first) { last = r; continue; }
       // the server answered but is down behind its proxy (Caddy answers 502/503/504 when the app is not running), or Cloudflare itself could not reach it and answers with
       // its own page (520-530: «Error 1016 Origin DNS error» when sslip.io's DNS fails for a moment, 522 timeout, 523 unreachable...): the owner saw that page inside the Mini App
       // an extra server's own platform says it is asleep and cannot wake yet (InstaBox: 409 machine cooldown) or is gone (410): next server
@@ -296,6 +299,7 @@ async function proxy(request, env, ctx) {
         }
         return updatingPage();
       }
+      if (last && last.status === 404) return finish(last, "fallback", bases, gate.origin);   // a backup's real "not here" beats a generic error
       return new Response("upstream unavailable", { status: timedOut ? 504 : 502, headers: { "x-gate-origin": name, "cache-control": "no-store" } });
     }
   }
