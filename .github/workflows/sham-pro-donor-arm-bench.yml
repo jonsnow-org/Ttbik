@@ -42,7 +42,7 @@ jobs:
           cmake -S lc -B lc/build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DBUILD_SHARED_LIBS=OFF >/dev/null
           cmake --build lc/build -j 4 --target llama-server llama-bench llama-quantize 2>&1 | tail -2
           mkdir bin && cp lc/build/bin/llama-server lc/build/bin/llama-bench lc/build/bin/llama-quantize bin/ && ls -la bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: llama-n1
           path: bin
@@ -57,7 +57,7 @@ jobs:
         model: ${{ fromJson(needs.plan.outputs.models) }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: llama-n1
           path: bin
@@ -103,7 +103,7 @@ jobs:
       - name: Answers (every prompt and reply, for the record)
         if: always()
         run: echo "ARTIFACT=answers-$(echo '${{ matrix.model }}' | tr '/|' '__')" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ env.ARTIFACT }}

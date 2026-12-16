@@ -60,7 +60,7 @@ jobs:
       - name: restore llama.cpp native build
         id: llnat
         if: matrix.model == 'shampro'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /mnt/models-host/llama_native
           key: llama-native-${{ steps.cpu.outputs.sig }}
@@ -72,7 +72,7 @@ jobs:
       - name: save llama.cpp native build
         if: matrix.model == 'shampro' && steps.llnat.outputs.cache-hit != 'true' && steps.llbuild.outcome == 'success'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /mnt/models-host/llama_native
           key: llama-native-${{ steps.cpu.outputs.sig }}
