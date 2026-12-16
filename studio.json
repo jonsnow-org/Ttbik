@@ -1,11 +1,11 @@
 {
- "t": 1797409151,
- "uptime_s": 2627,
+ "t": 1797410378,
+ "uptime_s": 3855,
  "cpus": 4,
- "mem": "Mem:           15990        9322         225           1        9045        6667",
+ "mem": "Mem:           15990        9723         163           1        8705        6266",
  "disk_home_gb": [
   395.2,
-  321.0
+  320.9
  ],
  "disk": "overlay                      369G   51G  299G  15% /\n/dev/mapper/vg_data-lv_data  369G   51G  299G  15% /teamspace",
  "docker": "28.0.1 overlay2",
@@ -15,7 +15,7 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6932248  2260 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n154500   2521 /opt/lightning-server studio-setup\n137180   2459 /opt/lightning-server start\n82768    2518 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n68296    2517 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n62660    2518 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n47024    2517 /usr/bin/dockerd",
+ "procs": "RSS ELAPSED COMMAND\n6938900  3487 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n154596   3748 /opt/lightning-server studio-setup\n137184   3686 /opt/lightning-server start\n68388    3744 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n67192    3745 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n46464    3745 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n38276    3465 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:",
  "on_start": [],
  "ensure": [
   "2026-12-16T02:40:33Z loop started pid 4463",
