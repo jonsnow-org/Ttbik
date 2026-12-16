@@ -310,4 +310,3 @@ reset(); r = await get("/api/cron/x", undefined, { ...env, VERCEL_FIRST: "on", P
   _state.down = {};
 }
 console.log("site-gate selftest: all checks passed");
-console.log("site-gate selftest: all checks passed");
