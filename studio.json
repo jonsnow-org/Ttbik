@@ -1,11 +1,11 @@
 {
- "t": 1797448133,
- "uptime_s": 2124,
+ "t": 1797449367,
+ "uptime_s": 3359,
  "cpus": 4,
- "mem": "Mem:           15990       11087         767           0        7331        4903",
+ "mem": "Mem:           15990        9466         287           0        8837        6523",
  "disk_home_gb": [
   395.2,
-  325.9
+  326.2
  ],
  "disk": "overlay                      369G   46G  304G  14% /\n/dev/mapper/vg_data-lv_data  369G   46G  304G  14% /teamspace",
  "docker": "28.0.1 overlay2",
@@ -15,18 +15,15 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n7435656   545 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n335376     17 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12\n321696     24 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12\n158384      7 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12\n157848   2019 /opt/lightning-server studio-setup\n135864   1964 /opt/lightning-server start\n130728      4 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12",
- "load": "17.46 15.95 10.82 15/666 17031",
- "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n  10695 jonsnow+  39  19   19.5g   7.1g   2.8g S  77.1  45.4   9:06.38 python\n  16776 jonsnow+  39  19  375740 346876  24540 R  22.3   2.1   0:05.71 cc1plus\n  16914 jonsnow+  39  19  181692 158772  24216 R  20.3   1.0   0:01.83 cc1plus\n  16694 jonsnow+  39  19  343068 323080  25316 R  19.3   2.0   0:07.32 cc1plus\n  17146 jonsnow+  39  19   78432  46532  14752 R   8.0   0.3   0:00.24 cc1plus\n    363 jonsnow+  20   0 1508864 157852  92028 S   1.3   1.0   0:09.28 lightning-serve\n    180 root      19  -1   59148  19372  18444 S   1.0   0.1   0:04.21 systemd-journal\n  17033 jonsnow+  20   0   12336   5624   3476 R   0.3   0.0   0:00.01 top\n      1 root      20   0   21740  12156   9652 S   0.0   0.1   0:01.47 systemd\n     81 root      20   0   17148   5896   5892 S   0.0   0.0   0:00.00 sudo\n    106 jonsnow+  20   0   37440  13724  13572 S   0.0   0.1   0:00.21 journalctl\n    241 root      20   0   24984   4848   4032 S   0.0   0.0   0:00.16 systemd-udevd\n    248 systemd+  20   0   21336  12184  10344 S   0.0   0.1   0:00.16 systemd-resolve\n    361 message+  20   0    9456   3764   3476 S   0.0   0.0   0:00.01 dbus-daemon\n    362 jonsnow+  20   0    7740   3140   3132 S   0.0   0.0   0:00.00 bash",
- "threads": "NLWP %CPU  NI COMMAND\n  12 99.4  19 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n   1 27.3  19 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12\n   1 26.5  19 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12\n   1 25.0  19 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12\n   1 24.3  19 /usr/libexec/gcc/x86_64-linux-gnu/13/cc1plus -quiet -I /tmp/pip-install-9w_sej9k/llama-cpp-python_520801e8a26343e78c48c58e3f12\n   1  3.0  19 /teamspace/studios/this_studio/models/venv/bin/python hosting/gh-runner/host.py shampro\n   1  2.0   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n   1  0.9  19 /teamspace/studios/this_studio/models/venv/bin/python -m pip install -q --target /teamspace/studios/this_studio/models/work/ll\n  18  0.4   0 /opt/lightning-server studio-setup",
+ "procs": "RSS ELAPSED COMMAND\n6895548   793 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n142704   3253 /opt/lightning-server studio-setup\n126972   3198 /opt/lightning-server start\n37816     793 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n37268     807 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78\n23140     818 /teamspace/studios/this_studio/models/venv/bin/python hosting/gh-runner/host.py shampro\n21468     818 /teamspace/studios/this_studio/models/venv/bin/python hosting/gh-runner/host.py qalam",
+ "load": "1.46 2.98 6.29 1/649 24503",
+ "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n  20604 jonsnow+  39  19   17.0g   6.6g   2.3g S   5.3  42.1  13:11.08 python\n    363 jonsnow+  20   0 1508864 142704  90904 S   1.3   0.9   0:13.46 lightning-serve\n    180 root      19  -1   59148  21316  20428 S   1.0   0.1   0:06.01 systemd-journal\n  20239 jonsnow+  39  19   40384  23140   9776 S   0.7   0.1   0:17.18 python\n      1 root      20   0   21740  11588   9076 S   0.0   0.1   0:01.49 systemd\n     81 root      20   0   17148   5592   5588 S   0.0   0.0   0:00.00 sudo\n    106 jonsnow+  20   0   37440  15232  15080 S   0.0   0.1   0:00.29 journalctl\n    241 root      20   0   24984   4496   3936 S   0.0   0.0   0:00.16 systemd-udevd\n    248 systemd+  20   0   21336  11516   9912 S   0.0   0.1   0:00.16 systemd-resolve\n    361 message+  20   0    9456   3468   3448 S   0.0   0.0   0:00.01 dbus-daemon\n    362 jonsnow+  20   0    7740   3136   3132 S   0.0   0.0   0:00.00 bash\n    378 jonsnow+  20   0       0      0      0 Z   0.0   0.0   0:00.00 start-ssh.sh\n    558 root      20   0   12024   6164   6056 S   0.0   0.0   0:00.02 sshd\n    584 jonsnow+  20   0    7872   3212   3208 S   0.0   0.0   0:00.00 start-vscode.sh\n    588 jonsnow+  20   0   37124  14576  14404 S   0.0   0.1   0:00.08 journalctl",
+ "threads": "NLWP %CPU  NI COMMAND\n  10 99.2  19 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n   1  2.0  19 /teamspace/studios/this_studio/models/venv/bin/python hosting/gh-runner/host.py shampro\n   1  1.6   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n  18  0.4   0 /opt/lightning-server studio-setup\n   1  0.1  -1 /usr/lib/systemd/systemd-journald\n   1  0.1   0 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n   3  0.0   0 /usr/bin/oomd --interval 1 --config /etc/oomd/oomd.json\n   9  0.0   0 /usr/bin/containerd\n   1  0.0   0 /sbin/init --system --unit=studio-setup.service",
  "cpu_model": "Model name:                              AMD EPYC 7B13\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1",
  "cpu_flags": "avx2 f16c fma",
- "cgroup_cpu": "max 100000\nusage_usec 2201757052\nuser_usec 2002910083\nsystem_usec 198846969\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
+ "cgroup_cpu": "max 100000\nusage_usec 3695704131\nuser_usec 3414264625\nsystem_usec 281439506\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
  "on_start": [],
  "ensure": [
-  "2026-12-16T05:13:23Z start qalam",
-  "2026-12-16T06:51:21Z loop started pid 2354",
-  "2026-12-16T06:52:00Z start shampro",
   "2026-12-16T06:52:01Z start qalam",
   "2026-12-16T06:52:53Z start qalam",
   "2026-12-16T07:38:14Z loop started pid 2287",
@@ -48,6 +45,9 @@
   "2026-12-16T18:36:46Z start qalam",
   "2026-12-16T18:58:55Z self-update c14e7070 -> 01f667bd (<masked>.py): restarting shampro qalam",
   "2026-12-16T18:59:00Z start shampro",
-  "2026-12-16T18:59:00Z start qalam"
+  "2026-12-16T18:59:00Z start qalam",
+  "2026-12-16T19:15:42Z self-update 01f667bd -> 4a652b8b (hosting/gh-runner/llama_native.py): restarting shampro qalam",
+  "2026-12-16T19:15:48Z start shampro",
+  "2026-12-16T19:15:49Z start qalam"
  ]
 }
