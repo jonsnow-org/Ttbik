@@ -1689,8 +1689,7 @@ export const EN_EVENTS: DeskItem[] = [
       "href": "https://chile.unwomen.org/sites/default/files/2026-08/unite_2026_concept_note_en.pdf",
       "label": "UN Women — 2026 UNiTE campaign concept note and global theme"
     }
-  ],
-  "faq": []
+  ]
 },
 
   {
