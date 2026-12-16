@@ -225,26 +225,31 @@ async function shamAgentRunInner(opts: {
         opts.onEvent?.("info", clip(block, 300));
         used.push("web_search");
         const arabic = /[\u0600-\u06FF]/.test(opts.text);
+        const facts_text = M.liveFactsAnswer(facts, arabic);
+        // Sham Pro's body writes the conversational lead (a greeting back, what was fetched) in a short call; the numbers, the source and the time are the
+        // sourced block itself, exactly as fetched. Live suite 2026-12-17: letting the 4B body copy the table cost ~25 s of writing and garbled a label
+        // («عمر 21» for «عيار 21»), so the body never rewrites the numbers.
         const turns = shamDirectChatMessages(opts.history, opts.text).slice(-6);
         if (lastUserContent(turns) !== opts.text) turns.push({ role: "user", content: opts.text });
-        turns[turns.length - 1] = { role: "user", content: opts.text + "\n\n" + shamClockLine() + "\n[بيانات حية جُلبت الآن من مصادر مجانية]\n" + block + "\n\n" +
-          (arabic ? "أجب عن سؤالي أعلاه من هذه البيانات الحية وحدها، بأرقامها كما هي، واذكر المصدر ووقت التحديث. لا تقل إن التاريخ مستقبلي. بلغة سؤالي وباختصار ووضوح."
-                  : "Answer my question above from this live data only, with its exact numbers, and name the source and update time. Never say the date is in the future. Be brief.") };
-        const budget = Math.min(Number(process.env.SHAM_LIVE_ANSWER_MS) || 45000, Math.max(1000, left() - 1000));
+        turns[turns.length - 1] = { role: "user", content: opts.text + "\n\n" + shamClockLine() + "\n[جلب المحرك الآن هذه البيانات الحية وستُعرض بعد كلامك كما هي]\n" + block + "\n\n" +
+          (arabic ? "اكتب جملة أو جملتين فقط تمهيدًا للجواب: ردّ على تحيتي أو سؤالي إن وُجد، وقل إنك جلبت البيانات الحية الآن. لا تكتب أي رقم ولا جدولًا، ولا تقل إن التاريخ مستقبلي."
+                  : "Write only one or two sentences to lead into the answer: reply to my greeting or question if any, and say you fetched the live data now. Write no numbers and no table. Never say the date is in the future.") };
+        const budget = Math.min(Number(process.env.SHAM_LIVE_LEAD_MS) || 25000, Math.max(1000, left() - 1000));
         const stream = opts.onDelta && opts.onReplace ? opts.onDelta : undefined;
-        let written = "";
+        let lead = "";
         try {
           const r = await shamModeCtx.run(effMode, () => stream
-            ? shamGenerateChatStream(turns, 700, budget, stream, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
-            : shamGenerateChat(turns, 700, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true }));
-          written = r?.type === "text" ? stripSpeakerLabel(String(r.text || "").trim()) : "";
-        } catch { written = ""; }
-        const good = written && !claimsPresentIsFuture(written) && M.citesLiveNumber(written, facts);
-        const text = good ? written : M.liveFactsAnswer(facts, arabic);
-        if (!good) {
-          opts.onEvent?.("info", written ? "live lane: the body's text did not carry the live numbers (or called today the future); the sourced facts answer instead" : "live lane: the body did not answer in time; the sourced facts answer instead");
-          if (stream) opts.onReplace?.(text);
+            ? shamGenerateChatStream(turns, 120, budget, stream, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+            : shamGenerateChat(turns, 120, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true }));
+          lead = r?.type === "text" ? stripSpeakerLabel(String(r.text || "").trim()) : "";
+        } catch { lead = ""; }
+        const goodLead = Boolean(lead) && lead.length <= 400 && !/[0-9٠-٩]/.test(lead) && !claimsPresentIsFuture(lead) && !/<tool_call>|\{"name"/.test(lead);
+        const text = goodLead ? lead + "\n\n" + facts_text : facts_text;
+        if (stream) {
+          if (goodLead) stream("\n\n" + facts_text);
+          else opts.onReplace?.(text);
         }
+        if (!goodLead) opts.onEvent?.("info", lead ? "live lane: the body's lead was dropped (numbers, a future-date claim or markup); the sourced facts answer alone" : "live lane: no lead from the body in time; the sourced facts answer alone");
         return { kind: "text", text, used, steps: 1 };
       }
     }
