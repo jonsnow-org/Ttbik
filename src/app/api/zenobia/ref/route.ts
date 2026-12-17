@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     pending: acc ? fmtNano(acc.pending) : "0.000",
     paid: acc ? fmtNano(acc.paid) : "0.000",
     reserved: acc ? fmtNano(acc.reserved) : "0.000",
-    payoutsEnabled: await payoutsEnabled().catch(() => false),
+    payoutsEnabled: await payoutsEnabled().catch(() => null),
     sharePct: REWARD_SHARE_BPS / 100,
     days: REWARD_DAYS,
   });
