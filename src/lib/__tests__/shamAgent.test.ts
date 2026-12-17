@@ -632,6 +632,17 @@ describe("Sham's own agent loop", () => {
       expect(isEchoOfRequest("أي مستودع؟", "صلّح الأخطاء")).toBe(false);
     } finally { chat.mockRestore(); }
   });
+  it("Sham Pro: writing or fixing code it was not asked to run is answered in words, without the tool loop (live matrix C1/C2 2026-12-17)", async () => {
+    const tools = shamToolDefs(false);
+    for (const text of ["اكتب دالة بايثون تتحقق هل العدد أولي، مع مثال تشغيل", "صحّح هذا الكود:\ndef add(a, b)\n    return a + b"]) {
+      const seen: string[] = [];
+      let ran = 0;
+      const r = await shamVariant.run("v2", () => shamAgentRun({ text, ctx, tools, budgetMs: 60000, ask: script([say("def is_prime(n): ...")], seen), exec: async () => { ran++; return "ok"; } }));
+      expect(r).toMatchObject({ kind: "text", text: "def is_prime(n): ..." });
+      expect(ran).toBe(0);
+      expect(seen.length).toBe(1);
+    }
+  });
   it("stops at the step limit and asks for the final answer without tools", async () => {
     const tools = shamToolDefs(false), seen: string[] = [];
     const call = say('<tool_call>{"name":"web_search","arguments":{"query":"x"}}</tool_call>');

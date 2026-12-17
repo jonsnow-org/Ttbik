@@ -184,6 +184,15 @@ async function shamAgentRunInner(opts: {
   // Sham Pro: a plain knowledge question that only MENTIONS code words («ما الفرق بين بايثون وجافاسكربت؟») is conversation. Classed as code it went to the
   // tool loop and timed out with no answer after ~150 s (live repeat probe 2026-11-25). Sham-only rule: the shared classifier (modes.ts) is not changed.
   const plainKnowledgeQuestion = v2 && prof.klass === "code" && isPlainQuestion(opts.text) && !/```|\n/.test(opts.text) && opts.text.length <= 240;
+  // Sham Pro: writing, fixing or explaining a piece of code that the user does NOT ask to run, save or put in a project is answered in words, the code in the reply (streamed).
+  // Live matrix 2026-12-17 (C1 «اكتب دالة بايثون تتحقق هل العدد أولي، مع مثال تشغيل»): the tool loop ran the same snippet twice on the 2-core Studio and the run failed at 273 s
+  // with no answer. A request to run it («شغّل / نفّذ / على حاسوبك»), a file, a folder or a repository still goes to the tools.
+  const asksToRun = /شغّ?ل|نفّ?ذ|على\s+(?:حاسوبك|جهازك)|في\s+(?:الطرفية|حاسوبك)|\b(?:run|execute|on\s+your\s+(?:computer|machine)|in\s+the\s+terminal)\b/i.test(opts.text);
+  const touchesFiles = /ملف|ملفات|مجلد|مشروع|احفظ|ارفع|\b(?:file|files|folder|directory|project|save|upload)\b/i.test(opts.text);
+  // ...and only when the code is IN the message or the user asks to WRITE / explain some: «صلّح الأخطاء في الكود» / «أصلح البوت» mean their own project (tools).
+  const codeInMessage = /```|\n\s*(?:def |class |function |const |let |var |import |from |#include|public |return |for |while |if )|\bdef\s+\w+\s*\(|\bfunction\s+\w+\s*\(/.test(opts.text);
+  const writeAsk = /اكتب|أكتب|\bwrite\b|اشرح|\bexplain\b/i.test(opts.text) && !/البوت|بوتي|موقعي|الموقع|مشروعي|تطبيقي|التطبيق|\b(?:my\s+(?:bot|site|app|project))\b/i.test(opts.text);
+  const codeInWords = v2 && prof.klass === "code" && !asksToRun && !touchesFiles && (codeInMessage || writeAsk) && opts.text.length <= 4000;
   // «طوّر نفسك / أضف لنفسك مهارة / حلّل نفسك» is not ordinary chat: it must reach the loop where skill_save and self_review really exist
   // (live chat 2026-11-26: Sham Pro listed eight skills it had "added" and nothing was stored anywhere).
   const selfDev = isSelfDevelopmentRequest(opts.text);
@@ -287,7 +296,7 @@ async function shamAgentRunInner(opts: {
     }
   }
   const directChatIntent = !requiresWorkspaceAgent && !selfDev && !computerCapabilityAsk &&
-    (prof.klass === "chat" || prof.klass === "trivial" || directCapability || plainKnowledgeQuestion);
+    (prof.klass === "chat" || prof.klass === "trivial" || directCapability || plainKnowledgeQuestion || codeInWords);
   // 2026-11-24 (live probe run 45475040881): every message went to the T-LDM head first (~3.4 s), and on ordinary questions the 4.5M head wrote broken commands
   // («python3 -c "pornt iu…"») whose garbled text («الخرج: 811») became the reply; a plain answer then waited for the WHOLE non-streamed body answer (~17 s mean,
   // up to 41 s). A greeting / question / explanation is conversation: it goes straight to the body's streamed chat below (first words in ~2.4 s). Work
