@@ -15,6 +15,43 @@ export type DeskItem = {
 };
 
 export const EN_NEWS: DeskItem[] = [
+  {
+      "slug": "us-house-overrides-epstein-veto-senate-vote-2026-12-17",
+      "title": "US House overrides Trump veto on Epstein files bill; Senate vote under way",
+      "date": "17 December 2026",
+      "contextDateLabel": "Event times: the House override vote was recorded on 17 December 2026 at 10:46 a.m. Eastern (15:46 UTC; 18:46 Istanbul). The Senate began its override vote at 1:16 p.m. Eastern (18:16 UTC; 21:16 Istanbul). Sham AI publication: 17 December 2026, 21:59 Europe/Istanbul. The Guardian live report's latest visible update was about 18:52 UTC; the official Senate roll-call record had not yet posted a final result.",
+      "dek": "The US House voted 415–5 to override President Donald Trump's veto of H.R. 185, the Epstein Files Transparency Act II. The Senate later began its own override vote, but no official final tally was available when this article was published; the measure should not yet be described as law.",
+      "category": "US Politics & Law",
+      "body": [
+        "The Office of the Clerk records that House Roll Call 379 took place on 17 December 2026 at 10:46 a.m. Eastern. The result was 415 in favour and five against, with 12 members not voting. The question was whether to pass H.R. 185 despite the president's objections, not to repeat the bill's initial passage.",
+        "President Donald Trump returned H.R. 185, the Epstein Files Transparency Act II, without his signature on 16 December. In its veto message, the White House argued that the measure could expose sensitive personal information about victims and witnesses and that some of its enforcement provisions intruded on executive-branch authority. Those are the administration's stated arguments, not an independent finding about the bill's effects.",
+        "The measure had previously passed the House 419–4 on 1 December and the Senate by unanimous consent on 2 December. A veto override is a separate vote and requires a two-thirds majority in both chambers; the House result alone does not make the bill law.",
+        "The Senate Daily Press reported that the Senate began voting on the override at 1:16 p.m. Eastern (18:16 UTC; 21:16 Istanbul). At publication, 9:59 p.m. Istanbul, no final result had appeared in the official roll-call record. The Guardian's live coverage said the votes appeared sufficient but was still waiting for the numbers; that is a live report, not the official tally.",
+        "If the Senate also reaches two-thirds, the bill becomes law despite the veto and adds enforcement routes for Epstein survivors, members of Congress and state attorneys general to challenge records they believe were unlawfully withheld or redacted. That does not mean every document would be released immediately or that all redactions disappear; implementation and legal protections for victims still matter. A person's name appearing in Epstein-related records does not, by itself, establish wrongdoing."
+      ],
+      "sources": [
+        {
+          "href": "https://clerk.house.gov/Votes/2026379",
+          "label": "Office of the Clerk, U.S. House — Roll Call 379, 17 December 2026"
+        },
+        {
+          "href": "https://www.dailypress.senate.gov/thursday-december-17-2026/",
+          "label": "U.S. Senate Daily Press — session record and start of the veto-override vote, 17 December 2026"
+        },
+        {
+          "href": "https://www.whitehouse.gov/briefings-statements/2026/12/congressional-bill-h-r-185-vetoed/",
+          "label": "The White House — H.R. 185 veto message, 16 December 2026"
+        },
+        {
+          "href": "https://www.theguardian.com/us-news/live/2026/dec/17/donald-trump-vote-epstein-files-congress-reaction-howard-lutnick-ai-latest-news-updates",
+          "label": "The Guardian — live coverage of the Senate vote, 17 December 2026"
+        },
+        {
+          "href": "https://www.bbc.com/news/articles/c6x2wvzz2ez1o",
+          "label": "BBC — background on the veto and House vote, 17 December 2026"
+        }
+      ]
+    },
 {
   "slug": "post-quantum-cryptography-ai-discoveries-2026-12-03",
   "title": "Tech firms and US agencies urge faster migration to post-quantum cryptography",
