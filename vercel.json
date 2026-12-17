@@ -17,6 +17,7 @@
     }
   },
   "ignoreCommand": "sh scripts/vercel-ignore.sh",
+  "regions": ["fra1"],
   "crons": [
     {
       "path": "/api/media-cleanup",
