@@ -132,7 +132,21 @@ test("record.mjs records sharp DevTools frames and covers the whole narration", 
   assert.ok(src.includes("minSec"));
   // the narration is made first so its length sets the recording length
   assert.ok(build.indexOf("scripts/tts.py") < build.indexOf("scripts/record.mjs"));
-  assert.ok(build.includes('"$UPLOAD" "$NEED"'));
+  assert.ok(build.includes('"$UPLOAD" "$NEED" "$KEYS"'));
   assert.ok(build.includes("tpad=stop_mode=clone"));
   assert.ok(build.includes("remotion still Cover"));
+});
+
+
+test("record.mjs replays an Arabic keyboard guess and never silently skips required keys", () => {
+  const src = readFileSync(new URL("./record.mjs", import.meta.url), "utf8");
+  const build = readFileSync(new URL("./build-episode.sh", import.meta.url), "utf8");
+  assert.ok(src.includes('keys = ""'));
+  assert.ok(src.includes('if (action === "none") return false;'));
+  assert.ok(src.includes('for (const letter of [...keys])'));
+  assert.ok(src.includes('page.getByRole("button", { name: letter, exact: true })'));
+  assert.ok(src.includes('page.getByRole("button", { name: "تأكيد", exact: true })'));
+  assert.ok(src.includes("if (keys) throw e;"));
+  assert.ok(build.includes("KEYS=$(ep keys)"));
+  assert.ok(build.includes('"$NEED" "$KEYS"'));
 });
