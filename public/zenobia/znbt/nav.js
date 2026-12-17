@@ -78,7 +78,7 @@ window.ZJ = (function () {
       }));
       var mb = document.createElement('button'); mb.type = 'button'; mb.className = 'ibtn'; mb.setAttribute('aria-label', 'Menu'); mb.innerHTML = svg('dots').replace('<svg', '<svg width="20" height="20" style="fill:currentColor"');
       top.appendChild(dropdown(mb, function (m) {
-        [['Journey & rewards', '/zenobia/journey.html', ''], ['Terms & risks', '/zenobia/terms.html', ''], ['Telegram channel', 'https://t.me/Zenobiaton', '↗'], ['Telegram bot', 'https://t.me/PalmyraLaunchBot', '↗']].forEach(function (x) {
+        [['Creators', '/zenobia/creators.html', ''], ['Journey & rewards', '/zenobia/journey.html', ''], ['Terms & risks', '/zenobia/terms.html', ''], ['Telegram channel', 'https://t.me/Zenobiaton', '↗'], ['Telegram bot', 'https://t.me/PalmyraLaunchBot', '↗']].forEach(function (x) {
           var a = document.createElement('a'); a.href = x[1]; if (x[2]) { a.target = '_blank'; a.rel = 'noopener'; }
           a.innerHTML = '<span>' + x[0] + '</span><span class="mut">' + x[2] + '</span>'; m.appendChild(a);
         });
