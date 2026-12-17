@@ -71,9 +71,11 @@
       var available = el('div', 'jbal');
       available.append(el('span', 'mut', 'Available for payout'), el('b', null, (j.pending || '0.000') + ' GRAM'));
       box.append(available);
-      var payoutNote = j.payoutsEnabled
+      var payoutNote = j.payoutsEnabled === true
         ? 'Automatic payouts are ON. Transfers are subject to the 0.25 GRAM minimum and daily limits.'
-        : 'Automatic payouts are currently OFF. Your credited balance remains recorded; no automatic transfer is sent while this switch is off.';
+        : j.payoutsEnabled === false
+          ? 'Automatic payouts are currently OFF. Your credited balance remains recorded; no automatic transfer is sent while this switch is off.'
+          : 'Payout status could not be checked right now. Your credited balance remains recorded; refresh later to verify the transfer setting.';
       box.append(el('div', 'mut', payoutNote));
       if (Number(j.reserved || 0) > 0) {
         box.append(el('div', 'mut', 'A reserved or unconfirmed payout is not counted as available. The owner reviews unresolved transfers before another payout.'));
