@@ -21,7 +21,7 @@ export type BusinessDashboardMetrics = {
   wallets: { prepaidDeposits: number; currentBalances: number; creatorBalances: number; creatorPending: number; matchFeatureSpend: number; confessionFeatureSpend: number };
   obligations: { adBudgetRemaining: number; storeEscrow: number; pendingStoreFees: number; pendingWithdrawals: number };
   activity: { activeAds: number; storeListings: number; openJobs: number; jobsUsers: number; matchUsers: number; activeVip: number; confessionUsers: number; confessions: number; medicalFacilities: number; medicalAppointments: number };
-  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; updatedAt: number | null };
+  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; launchesOpen: boolean; updatedAt: number | null };
   zenobia: { members: number; passports: number; silkMinted: number; silkGrossGram: number };
   athar: { paidStars: number; minted: number; awaitingMint: number };
 };
@@ -51,11 +51,14 @@ function snapshotFromJson(raw: string | null | undefined): { coins: any[]; updat
 }
 
 async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
-  const [rows, reportRows] = await Promise.all([
+  const [rows, reportRows, configRows] = await Promise.all([
     safe(async () => await prisma.$queryRawUnsafe("SELECT snapshot FROM znbt_index WHERE id=1") as Array<{ snapshot: string }>, []),
     safe(async () => await prisma.$queryRawUnsafe("SELECT COUNT(DISTINCT curve)::int AS n FROM znbt_reports") as Array<{ n: unknown }>, []),
+    safe(async () => await prisma.$queryRawUnsafe("SELECT value FROM znbt_config WHERE key='override'") as Array<{ value: string }>, []),
   ]);
   const snapshot = snapshotFromJson(rows[0]?.snapshot);
+  let launchesOpen = false;
+  try { launchesOpen = JSON.parse(configRows[0]?.value || "{}").open === true; } catch {}
   const coins = snapshot.coins;
   let raisedNano = 0n;
   let graduated = 0;
@@ -112,7 +115,7 @@ export async function readBusinessDashboardMetrics(ownerTelegramId?: string): Pr
   const ownerId = ownerTelegramId || "__no_owner__";
 
   const [
-    botsTotal, botsActive, visits, newVisits, adsRevenue, pendingWithdrawals,
+    botsTotal, botsActive, visits, newVisits, adsRevenue, adDeposits, pendingWithdrawals,
     adAgg, creatorAgg, adUserBalance, jobsFees, pendingJobsFees, storeEscrow, storeListings, openJobs, jobsUsers,
     jobsDeposits, jobsBalance, matchUsers, activeVip, matchDeposits, matchSpend, matchBalance,
     confessionUsers, confessions, confessionDeposits, confessionSpend, confessionBalance,
@@ -123,6 +126,7 @@ export async function readBusinessDashboardMetrics(ownerTelegramId?: string): Pr
     safe(async () => (await prisma.botVisit.findMany({ where: { tgUserId: { not: ownerId } }, distinct: ["tgUserId"], select: { tgUserId: true } })).length, 0),
     safe(async () => (await prisma.botVisit.findMany({ where: { tgUserId: { not: ownerId }, firstSeenAt: { gte: since } }, distinct: ["tgUserId"], select: { tgUserId: true } })).length, 0),
     safe(() => prisma.bot.aggregate({ _sum: { totalRevenue: true } }), fallbackAgg),
+    safe(() => prisma.transaction.aggregate({ where: { type: "DEPOSIT", status: "COMPLETED" }, _sum: { amount: true } }), fallbackAgg),
     safe(() => prisma.transaction.aggregate({ where: { type: { in: ["WITHDRAWAL", "OWNER_WITHDRAWAL"] }, status: { in: ["PENDING", "PENDING_AUDIT"] } }, _sum: { amount: true } }), fallbackAgg),
     safe(() => prisma.ad.aggregate({ where: { status: "ACTIVE" }, _sum: { remaining: true }, _count: { _all: true } }), { _sum: { remaining: 0 }, _count: { _all: 0 } }),
     safe(() => prisma.bot.aggregate({ _sum: { ownerBalance: true, pendingBalance: true } }), fallbackAgg),
@@ -166,7 +170,7 @@ export async function readBusinessDashboardMetrics(ownerTelegramId?: string): Pr
       bannersPaidGross: sumOf(banners, "totalPrice"),
     },
     wallets: {
-      prepaidDeposits: sumOf(jobsDeposits, "amount") + sumOf(matchDeposits, "amount") + sumOf(confessionDeposits, "amount"),
+      prepaidDeposits: sumOf(adDeposits, "amount") + sumOf(jobsDeposits, "amount") + sumOf(matchDeposits, "amount") + sumOf(confessionDeposits, "amount"),
       currentBalances: sumOf(adUserBalance, "balance") + sumOf(jobsBalance, "balance") + sumOf(matchBalance, "balance") + sumOf(confessionBalance, "balance"),
       creatorBalances: sumOf(creatorAgg, "ownerBalance"),
       creatorPending: sumOf(creatorAgg, "pendingBalance"),
@@ -232,8 +236,9 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "• الخدمات الطبية: " + count(metrics.activity.medicalFacilities) + " منشأة · " + count(metrics.activity.medicalAppointments) + " حجزاً",
     "",
     "🪙 Palmyra Launch / ZNBt:",
-    "• العملات المفهرسة: " + count(metrics.palmyra.coins) + " · المتخرّجة: " + count(metrics.palmyra.graduated) + " · البلاغات: " + count(metrics.palmyra.reports),
+    "• إنشاء العملات: " + (metrics.palmyra.launchesOpen ? "مفتوح" : "مغلق") + " · العملات المفهرسة: " + count(metrics.palmyra.coins) + " · المتخرّجة: " + count(metrics.palmyra.graduated) + " · البلاغات: " + count(metrics.palmyra.reports),
     "• الموجود حالياً على منحنيات الإطلاق: " + metrics.palmyra.curveRaisedTon.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " TON (نشاط سوق، ليس إيراداً للمنصة)",
+    "• آخر تحديث للفهرس: " + (metrics.palmyra.updatedAt ? new Date(metrics.palmyra.updatedAt * 1000).toLocaleString("ar", { timeZone: "Europe/Istanbul" }) : "غير متاح") + (metrics.palmyra.updatedAt && Date.now() / 1000 - metrics.palmyra.updatedAt > 900 ? " · متأخر" : " · ضمن مهلة التحديث"),
     "• رسوم السلسلة لا تدخل إجمالي الدخل أعلاه؛ مراجعتها وسحبها من: " + (origin.endsWith("/") ? origin.slice(0, -1) : origin) + "/zenobia/earnings.html",
     "",
     "🏛 زنوبيا:",
