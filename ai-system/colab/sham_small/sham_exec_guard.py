@@ -33,10 +33,27 @@ def explicit_command(text: str) -> str:
     m = _TICKS.search(t) or _EXPLICIT.search(t)
     if not m:
         return ""
-    cmd = m.group("cmd").strip().strip("\x60«»\"'").strip()
+    cmd = _unwrap(m.group("cmd"))
     if not cmd or len(cmd) > 300 or "\n" in cmd:
         return ""
     return cmd
+
+
+def _unwrap(cmd: str) -> str:
+    """The command without the quotes the user wrapped it in. A quote that belongs to the command stays: live 2026-12-17 (matrix T1) «echo X && python3 -c 'print(6*7)'»
+    lost its closing «'» and bash failed with exit code 2. Only a wrapping pair, guillemets, or a quote left unbalanced at one end are removed."""
+    c = (cmd or "").strip().strip("«»").strip()
+    for _ in range(2):
+        for q in ("\x60", '"', "'"):
+            if len(c) >= 2 and c[0] == q and c[-1] == q and c[1:-1].count(q) % 2 == 0:
+                c = c[1:-1].strip()
+    for q in ("\x60", '"', "'"):
+        if c.count(q) % 2 == 1:
+            if c.endswith(q):
+                c = c[:-1].rstrip()
+            elif c.startswith(q):
+                c = c[1:].lstrip()
+    return c
 
 
 def asks_execution(text: str) -> bool:

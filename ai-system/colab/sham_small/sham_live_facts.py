@@ -49,12 +49,20 @@ _FUTURE = re.compile(r"مستقبل|المستقبل|لم\s+(?:يأت|يأتِ|�
 _RESULT_NAMES = ("web_search", "fetch_page", "deep_research", "read_page", "browser")
 
 
+# an explicit «ابحث في الإنترنت عن …» or a question about the latest release of something is a search even when it names a language or a tool («آخر إصدار من Python»):
+# live 2026-12-17 (matrix W1): «Python» counted as coding work, the body re-read the whole tool block (174 s) and the run failed with no answer. Writing / running code stays work.
+_CODE_ACT = re.compile(r"اكتب|برمج|نفّ?ذ|شغّ?ل|ثبّ?ت|أصلح|اصلح|صحّ?ح|عدّ?ل|\b(?:write|implement|run|install|fix|debug|refactor)\b", re.I)
+_RELEASE = re.compile(r"(?:آخر|اخر|أحدث|احدث)\s+(?:إصدار|اصدار|نسخة|تحديث)|(?:الإصدار|الاصدار|النسخة)\s+(?:الأحدث|الاحدث|الأخير|الاخير|الحالي)|\blatest\s+(?:[\w.+-]+\s+){0,2}(?:version|release)\b", re.I)
+
+
 def live_question(text: str) -> bool:
     t = (text or "").strip()
     if not t or os.environ.get("SHAM_LIVE_FACTS", "1").strip() == "0":
         return False
     if _CONCEPT.search(t) and not _NOW.search(t):
         return False
+    if (_SEARCH_ASK.match(_GREETING.sub("", t).strip()) or _RELEASE.search(t)) and not _CODE_ACT.search(t):
+        return True
     return bool(_TOPIC.search(t)) and not _WORK.search(t)
 
 
@@ -219,6 +227,24 @@ def weather_place(text: str) -> str:
     return " ".join(words)[:60]
 
 
+def place_spellings(place: str) -> list:
+    """The spellings a place name is looked up under, as written first: hamza forms swapped both ways, then the article «ال» dropped."""
+    out = [place]
+    plain = re.sub("[\u0625\u0623\u0622]", "\u0627", place)
+    out.append(plain)
+    if plain.startswith("\u0627"):
+        out.append("\u0623" + plain[1:])
+        out.append("\u0625" + plain[1:])
+    if plain.startswith("\u0627\u0644") and len(plain) > 4:
+        out.append(plain[2:])
+    seen, uniq = set(), []
+    for n in out:
+        if n and n not in seen:
+            seen.add(n)
+            uniq.append(n)
+    return uniq[:5]
+
+
 def weather_quote(text: str, get=None) -> str:
     """Open-Meteo reading for the place a weather question names ('' when it names none or the service fails)."""
     get = get or _get_json
@@ -228,7 +254,13 @@ def weather_quote(text: str, get=None) -> str:
     try:
         from urllib.parse import quote
         lang = "ar" if re.search(r"[\u0600-\u06FF]", place) else "en"
-        g = (get(f"https://geocoding-api.open-meteo.com/v1/search?name={quote(place)}&count=1&language={lang}").get("results") or [None])[0]
+        g = None
+        # Open-Meteo's geocoder knows «اسطنبول» but not «إسطنبول», «أنقرة» but not «انقرة» (live 2026-12-17: Istanbul's weather fell back to a 95 s web search):
+        # the place is tried as written, then with its hamza spelling changed, then without «ال».
+        for name in place_spellings(place):
+            g = (get(f"https://geocoding-api.open-meteo.com/v1/search?name={quote(name)}&count=1&language={lang}").get("results") or [None])[0]
+            if g:
+                break
         if not g:
             return ""
         d = get(f"https://api.open-meteo.com/v1/forecast?latitude={g['latitude']}&longitude={g['longitude']}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
@@ -348,6 +380,8 @@ def _selftest() -> None:
     yes = ("كيف حالك لماذا لم تبحث عن سعر الذهب اليوم", "ما سعر الذهب اليوم؟", "كم سعر صرف الدولار مقابل الليرة التركية", "ما أخبار اليوم", "الطقس في دمشق غدا", "طقس دمشق اليوم", "ما حالة الطقس اليوم في إسطنبول", "ما الفرق بين سعر الذهب اليوم وأمس",
            "ما آخر إصدار من بايثون", "what is the gold price today", "bitcoin price", "نتيجة مباراة ريال مدريد", "بكم الذهب عيار 21")
     no = ("كيف حالك اليوم", "مرحبا", "اكتب كود بايثون يجلب سعر البيتكوين", "ماذا تفعل الآن", "ما عاصمة فرنسا؟", "اشرح لي التمثيل الضوئي", "شغّل الأمر ls على حاسوبك الآن", "ما الفرق بين الطقس والمناخ؟", "ما هو سعر الصرف؟", "اشرح كيف يتحدد سعر الذهب")
+    yes = yes + ("ابحث في الإنترنت عن آخر إصدار مستقر من لغة Python واذكر المصدر", "what is the latest stable Python release?")
+    no = no + ("اكتب كود بايثون يطبع آخر إصدار", "ابحث في الكود عن الخطأ وأصلحه")
     for t in yes:
         assert live_question(t), t
     for t in no:

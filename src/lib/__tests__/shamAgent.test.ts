@@ -530,14 +530,25 @@ describe("Sham's own agent loop", () => {
     expect(text).not.toContain("14");
     expect(text).not.toContain("100%");
   });
-  it("with no tool result recorded, a broken call is still reported honestly", async () => {
+  it("with no tool result recorded, a broken call is answered in words, never with a raw tool error (owner 2026-12-17)", async () => {
     const r = await runV1({
       text: "افعلها", ctx, tools: shamToolDefs(false), budgetMs: 30000,
       ask: script([say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>')]),
       verifyAsk: async () => say("لا شيء"),
     });
     expect(r.kind).toBe("text");
-    expect((r as { text: string }).text).toContain("لم يُنفّذ الاستدعاء الأخير");
+    const text = (r as { text: string }).text;
+    expect(text).not.toContain("لم يُنفّذ الاستدعاء الأخير");
+    expect(text).not.toMatch(/tool_call|no_such_tool/);
+    expect(text.length).toBeGreaterThan(10);
+  });
+  it("a broken call with nothing recorded gets the body's plain answer when it can give one", async () => {
+    const r = await runV1({
+      text: "ما فائدة الاختبارات الآلية؟ نفّذ أداة لذلك", ctx, tools: shamToolDefs(false), budgetMs: 60000,
+      ask: script([say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>'), say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>'), say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>'), say("الاختبارات الآلية تكشف الأخطاء مبكرًا وتحمي من التراجع.")]),
+    });
+    expect(r.kind).toBe("text");
+    expect((r as { text: string }).text).not.toContain("لم يُنفّذ الاستدعاء الأخير");
   });
   it("Sham v2 consumes structured function calls without parsing a tool-call tag in the web app", async () => {
     const seen: string[] = [], ran: string[] = [];
@@ -620,6 +631,17 @@ describe("Sham's own agent loop", () => {
       expect(isEchoOfRequest("ما الفرق بين بايثون وجافاسكربت؟", "ما الفرق بين بايثون وجافاسكربت؟")).toBe(true);
       expect(isEchoOfRequest("أي مستودع؟", "صلّح الأخطاء")).toBe(false);
     } finally { chat.mockRestore(); }
+  });
+  it("Sham Pro: writing or fixing code it was not asked to run is answered in words, without the tool loop (live matrix C1/C2 2026-12-17)", async () => {
+    const tools = shamToolDefs(false);
+    for (const text of ["اكتب دالة بايثون تتحقق هل العدد أولي، مع مثال تشغيل", "صحّح هذا الكود:\ndef add(a, b)\n    return a + b"]) {
+      const seen: string[] = [];
+      let ran = 0;
+      const r = await shamVariant.run("v2", () => shamAgentRun({ text, ctx, tools, budgetMs: 60000, ask: script([say("def is_prime(n): ...")], seen), exec: async () => { ran++; return "ok"; } }));
+      expect(r).toMatchObject({ kind: "text", text: "def is_prime(n): ..." });
+      expect(ran).toBe(0);
+      expect(seen.length).toBe(1);
+    }
   });
   it("stops at the step limit and asks for the final answer without tools", async () => {
     const tools = shamToolDefs(false), seen: string[] = [];
