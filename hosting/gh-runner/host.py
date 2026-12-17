@@ -28,13 +28,32 @@ SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
 ORACLE = os.environ.get("HOST_ORACLE") == "1"      # the owner's Oracle server (hosting/oracle/run.sh): no gh CLI, no successor, arm64
 WORK = Path(os.environ.get("HOST_WORK", "/tmp/models-host" if SPACE_MODE else "/mnt/models-host")) / MODEL
-# Speed round 2026-12-16 (owner: the bots and the Mini Apps are slow). Measured: Sham Pro's first word took 70-145 s on the Lightning Studio (prompt read at ~11 tok/s,
-# 4 tok/s writing, load 13 on 4 CPUs), while a free GitHub runner reads the same 4B body at 33 tok/s with the prebuilt wheel and 72 tok/s with a native build
-# (llama-cpu-speed-bench.yml). So for these models a GitHub runner is the PRIMARY host and an always-on host (Studio / Oracle) is the warm STANDBY: it keeps the
-# model loaded and takes the record only while no runner serves. HOST_RUNNER_FIRST="" restores the old order (always-on host first).
-RUNNER_FIRST = {m.strip() for m in os.environ.get("HOST_RUNNER_FIRST", "shampro").split(",") if m.strip()}
+# Failover order (owner 2026-12-17: "Lightning is the current server and GitHub is the backup"). The always-on Lightning Studio runs this file through
+# hosting/oracle/run.sh (HOST_ORACLE=1, run "oracle") and is the PRIMARY host of Sham Pro; a GitHub runner is the warm FALLBACK: it keeps the model loaded and
+# takes the record only while the Studio has no fresh READY record (it stopped writing, is reloading after a self-update, or its tunnel died). The site reads one
+# record per model (src/lib/modelEndpoints.ts), so the handover needs no switch anywhere else.
+# (The 2026-12-16 speed round had it the other way round, runner first, because the Studio reads prompts slower: HOST_RUNNER_FIRST=shampro restores that order.)
+RUNNER_FIRST = {m.strip() for m in os.environ.get("HOST_RUNNER_FIRST", "").split(",") if m.strip()}
 STANDBY = ORACLE and MODEL in RUNNER_FIRST
 RUNNER_FRESH_S = 240          # a runner writes its record every ~60-90 s; silent for longer than this = gone, the standby serves
+PRIMARY_FRESH_S = 180         # the Studio writes its record every ~60-70 s; silent for longer than this = gone, the runner fallback serves
+
+
+def runner_standby(model: str, oracle: bool, space: bool, runner_first: set, standby_models: set) -> bool:
+    """True for a GitHub runner that is the warm fallback of an always-on primary host (Lightning) for this model."""
+    return not oracle and not space and model not in runner_first and model in standby_models
+
+
+def primary_holds(cur: dict, now: float) -> bool:
+    """True while the always-on primary (Lightning Studio, run "oracle") has a fresh READY record: a fallback runner then leaves the record alone."""
+    try:
+        return str(cur.get("run")) == "oracle" and cur.get("phase") == "ready" and now - float(cur.get("t", 0)) < PRIMARY_FRESH_S
+    except (TypeError, ValueError):
+        return False
+
+
+RUNNER_STANDBY = runner_standby(MODEL, ORACLE, SPACE_MODE, RUNNER_FIRST, {m.strip() for m in os.environ.get("HOST_RUNNER_STANDBY", "shampro").split(",") if m.strip()})
+HOST_KIND = "lightning" if Path("/teamspace/studios").is_dir() else "oracle" if ORACLE else "space" if SPACE_MODE else "github-runner"   # who serves, shown in the record
 START = time.time()
 
 
@@ -759,7 +778,13 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
                     return
             except Exception:  # noqa: BLE001
                 pass
-        if f.exists() and not ORACLE and MODEL not in RUNNER_FIRST:       # a serving Oracle host keeps the record: a GitHub host (its successors always start later) must never take it back
+        if RUNNER_STANDBY and f.exists():   # warm fallback: the serving Lightning Studio keeps the record; this runner takes it as soon as the Studio's record is stale or not ready
+            try:
+                if primary_holds(json.loads(f.read_text()), time.time()):
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        if f.exists() and not ORACLE and not RUNNER_STANDBY and MODEL not in RUNNER_FIRST:       # a serving Oracle host keeps the record: a GitHub host (its successors always start later) must never take it back
             try:
                 cur0 = json.loads(f.read_text())
                 if str(cur0.get("run")) == "oracle" and cur0.get("phase") == "ready" and time.time() - cur0.get("t", 0) < 600:
@@ -778,7 +803,7 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
                     return  # a booting successor never hides the serving host
             except Exception:  # noqa: BLE001
                 pass
-        f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase, "tail": tail}))
+        f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "host": HOST_KIND, "phase": phase, "tail": tail}))
         r = sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
                f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
                f"git -C {d} push -q origin model-endpoints 2>/dev/null", check=False)
@@ -828,7 +853,7 @@ def main() -> int:
     if MODEL not in ("sham1", "shampro", "media", "computer", "qalam"):
         raise SystemExit("usage: host.py sham1|shampro|media|computer|qalam")
     WORK.mkdir(parents=True, exist_ok=True)
-    if not ORACLE and not SPACE_MODE and MODEL not in RUNNER_FIRST and oracle_serves():
+    if not ORACLE and not SPACE_MODE and not RUNNER_STANDBY and MODEL not in RUNNER_FIRST and oracle_serves():
         log("the Oracle host serves this model: nothing to do here"); return 0
     if SPACE_MODE:
         subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
