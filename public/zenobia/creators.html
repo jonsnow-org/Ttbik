@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a12">
+  <title>Creators · Palmyra Launch</title>
+  <meta name="description" content="Explore public creator profiles and coin collections on Palmyra Launch.">
+  <link rel="stylesheet" href="/zenobia/znbt/style.css">
+  <script src="/zenobia/znbt/nav.js"></script>
+  <script src="/zenobia/znbt/lang.js"></script>
+  <style>
+    .creator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin:12px 0}
+    .creator-card{background:var(--s1);border:1px solid var(--line);border-radius:18px;padding:15px;min-width:0}
+    .creator-address{font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:var(--mut)}
+    .creator-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+    .creator-actions button,.creator-actions a{width:auto;margin:0;padding:9px 13px}
+    .creator-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+    .creator-metric{background:var(--s2);border-radius:13px;padding:10px;min-width:0}
+    .creator-metric b{display:block;font-size:18px;overflow-wrap:anywhere}
+    .creator-metric span{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+    .creator-coin{display:flex;gap:11px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+    .creator-coin:first-child{border-top:0}
+    .creator-coin .coin-copy{min-width:0;flex:1}
+    .creator-coin .coin-copy b,.creator-coin .coin-copy span{display:block;overflow-wrap:anywhere}
+    .creator-coin .coin-copy span{font-size:12px;color:var(--mut);margin-top:3px}
+    .creator-search{width:100%;box-sizing:border-box;margin:10px 0 4px}
+    .creator-note{font-size:12px;color:var(--mut);line-height:1.6}
+    .creator-empty{padding:18px;text-align:center;color:var(--mut)}
+  </style>
+</head>
+<body>
+<main id="creatorApp">
+  <div class="top">
+    <a class="brand" href="/zenobia/coins.html"><img src="/zenobia/znbt-coin-small.webp" alt="">Palmyra Launch</a>
+    <div id="connect"></div>
+  </div>
+  <h1 id="creatorTitle">Creators &amp; collections<br><span class="mut">صنّاع العملات ومجموعاتهم</span></h1>
+  <p class="mut" id="creatorIntro">Discover the people launching coins on Palmyra Launch. Open a public collection or share your own profile.</p>
+  <div class="stats" id="creatorStats"></div>
+  <div class="card">
+    <label for="creatorSearch">Find a creator</label>
+    <input id="creatorSearch" class="creator-search" type="search" autocomplete="off" placeholder="Search by wallet address, coin name or symbol">
+    <div id="creatorSearchHint" class="creator-note">Profiles are built from the public coin index. No wallet connection is required.</div>
+  </div>
+  <div id="creatorDirectory" class="creator-grid" aria-live="polite"><div class="creator-card creator-empty">Loading public creator data…</div></div>
+  <section id="creatorProfile" class="card" style="display:none" aria-live="polite"></section>
+  <div id="creatorMessage" class="card creator-note" role="status">Raised on curves is trading activity, not creator earnings, profit or a promise of returns.</div>
+  <div class="creator-actions">
+    <a class="btn" href="/zenobia/create.html">Launch a coin</a>
+    <a class="btn alt" href="/zenobia/coins.html">Explore all coins</a>
+  </div>
+</main>
+<script src="/zenobia/znbt/creators.js"></script>
+</body>
+</html>
