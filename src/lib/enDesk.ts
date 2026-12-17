@@ -17,17 +17,19 @@ export type DeskItem = {
 export const EN_NEWS: DeskItem[] = [
   {
       "slug": "us-house-overrides-epstein-veto-senate-vote-2026-12-17",
-      "title": "US House overrides Trump veto on Epstein files bill; Senate vote under way",
+      "title": "US Congress overrides Trump veto; Epstein files bill becomes law",
       "date": "17 December 2026",
-      "contextDateLabel": "Event times: the House override vote was recorded on 17 December 2026 at 10:46 a.m. Eastern (15:46 UTC; 18:46 Istanbul). The Senate began its override vote at 1:16 p.m. Eastern (18:16 UTC; 21:16 Istanbul). Sham AI publication: 17 December 2026, 21:59 Europe/Istanbul. The Guardian live report's latest visible update was about 18:52 UTC; the official Senate roll-call record had not yet posted a final result.",
-      "dek": "The US House voted 415–5 to override President Donald Trump's veto of H.R. 185, the Epstein Files Transparency Act II. The Senate later began its own override vote, but no official final tally was available when this article was published; the measure should not yet be described as law.",
+      "updatedDateIso": "2026-12-17",
+      "updatedDateLabel": "17 December 2026",
+      "contextDateLabel": "Event times: the House override vote was recorded on 17 December 2026 at 10:46 a.m. Eastern (15:46 UTC; 18:46 Istanbul). The Senate began its override vote at 1:16 p.m. Eastern (18:16 UTC; 21:16 Istanbul). Original Sham AI publication: 17 December 2026, 21:59 Europe/Istanbul. Editorial update: 17 December 2026, 22:07 Europe/Istanbul. The Guardian reported at 14:03 Eastern (19:03 UTC; 22:03 Istanbul) that the Senate had overridden the veto 98–1; the Associated Press independently confirmed the result.",
+      "dek": "The US House voted 415–5 and the Senate voted 98–1 to override President Donald Trump's veto of H.R. 185, the Epstein Files Transparency Act II. The measure therefore became law despite the veto.",
       "category": "US Politics & Law",
       "body": [
         "The Office of the Clerk records that House Roll Call 379 took place on 17 December 2026 at 10:46 a.m. Eastern. The result was 415 in favour and five against, with 12 members not voting. The question was whether to pass H.R. 185 despite the president's objections, not to repeat the bill's initial passage.",
         "President Donald Trump returned H.R. 185, the Epstein Files Transparency Act II, without his signature on 16 December. In its veto message, the White House argued that the measure could expose sensitive personal information about victims and witnesses and that some of its enforcement provisions intruded on executive-branch authority. Those are the administration's stated arguments, not an independent finding about the bill's effects.",
         "The measure had previously passed the House 419–4 on 1 December and the Senate by unanimous consent on 2 December. A veto override is a separate vote and requires a two-thirds majority in both chambers; the House result alone does not make the bill law.",
-        "The Senate Daily Press reported that the Senate began voting on the override at 1:16 p.m. Eastern (18:16 UTC; 21:16 Istanbul). At publication, 9:59 p.m. Istanbul, no final result had appeared in the official roll-call record. The Guardian's live coverage said the votes appeared sufficient but was still waiting for the numbers; that is a live report, not the official tally.",
-        "If the Senate also reaches two-thirds, the bill becomes law despite the veto and adds enforcement routes for Epstein survivors, members of Congress and state attorneys general to challenge records they believe were unlawfully withheld or redacted. That does not mean every document would be released immediately or that all redactions disappear; implementation and legal protections for victims still matter. A person's name appearing in Epstein-related records does not, by itself, establish wrongdoing."
+        "The Senate's override vote took place on 17 December. At 2:03 p.m. Eastern (19:03 UTC; 22:03 Istanbul), the Guardian reported that senators had approved the override 98–1. The Associated Press independently confirmed the same result. The Senate Daily Press page reviewed for this update had not yet displayed a final tally, so the result is attributed to the two independent reports rather than to an unavailable official roll-call record.",
+        "With both chambers exceeding the two-thirds threshold, the bill became law despite the veto. It adds enforcement routes for Epstein survivors, members of Congress and state attorneys general to challenge records they believe were unlawfully withheld or redacted. That does not mean every document would be released immediately or that all redactions disappear; implementation and legal protections for victims still matter. A person's name appearing in Epstein-related records does not, by itself, establish wrongdoing."
       ],
       "sources": [
         {
@@ -49,6 +51,10 @@ export const EN_NEWS: DeskItem[] = [
         {
           "href": "https://www.bbc.com/news/articles/c6x2wvzz2ez1o",
           "label": "BBC — background on the veto and House vote, 17 December 2026"
+        },
+        {
+          "href": "https://apnews.com/article/de06349c70ec020b657821abf48e9105",
+          "label": "Associated Press — Senate overrides veto 98–1, 17 December 2026"
         }
       ]
     },
