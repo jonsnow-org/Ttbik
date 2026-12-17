@@ -17,6 +17,16 @@ describe("Palmyra Launch creator sharing", () => {
     expect(html).toContain('new MutationObserver(sync)');
   });
 
+  it("explains creator and partner fee distribution and calculates illustrative scenarios", () => {
+    const createPage = fs.readFileSync(path.join(__dirname, "../../../public/zenobia/create.html"), "utf8");
+    expect(createPage).toContain('id="volume"');
+    expect(createPage).toContain('id="feeEstimate"');
+    expect(createPage).toContain("const creator = v * bps / 10000");
+    expect(createPage).toContain("const platform = v * 150 / 10000");
+    expect(createPage).toContain("Actual fees require real completed trades");
+    expect(createPage).toContain("Creator fee is distributed among the creator/partner wallets");
+  });
+
   it("adds a share action to each live coin card in the discovery list", () => {
     const coinsPage = fs.readFileSync(path.join(__dirname, "../../../public/zenobia/coins.html"), "utf8");
     expect(coinsPage).toContain("share-coin");
