@@ -5,7 +5,7 @@ const sample: BusinessDashboardMetrics = {
   bots: { total: 14, active: 12 },
   people: { total: 1200, new30d: 140 },
   revenue: { adsPlatform: 100, jobsFees: 25, channelFees: 5, channelBadges: 10, bannersPaidGross: 40 },
-  wallets: { prepaidDeposits: 500, currentBalances: 150, matchFeatureSpend: 20, confessionFeatureSpend: 8 },
+  wallets: { prepaidDeposits: 500, currentBalances: 150, creatorBalances: 25, creatorPending: 5, matchFeatureSpend: 20, confessionFeatureSpend: 8 },
   obligations: { adBudgetRemaining: 35, storeEscrow: 80, pendingStoreFees: 4, pendingWithdrawals: 12 },
   activity: { activeAds: 8, storeListings: 24, openJobs: 16, jobsUsers: 300, matchUsers: 500, activeVip: 12, confessionUsers: 100, confessions: 800, medicalFacilities: 4, medicalAppointments: 20 },
   palmyra: { coins: 6, graduated: 1, curveRaisedTon: 1234.5, reports: 0, updatedAt: 1797500000 },
