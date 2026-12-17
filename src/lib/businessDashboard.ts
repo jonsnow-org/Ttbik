@@ -281,7 +281,7 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "• طلبات سحب معلّقة: " + usd(metrics.obligations.pendingWithdrawals),
     "",
     "👥 الجذب والاستخدام:",
-    "• مستخدمون فريدون: " + count(metrics.people.total) + " · جدد آخر 30 يوماً: " + count(metrics.people.new30d),
+    "• زوار البوتات الفريدون: " + count(metrics.people.total) + " · جدد آخر 30 يوماً: " + count(metrics.people.new30d),
     "• البوتات: " + count(metrics.bots.active) + " نشطة من " + count(metrics.bots.total),
     "• الإعلانات النشطة: " + count(metrics.activity.activeAds),
     "• المتاجر: " + count(metrics.activity.storeListings) + " · الوظائف: " + count(metrics.activity.openJobs),
