@@ -1985,7 +1985,12 @@ export const EN_ARTICLES: DeskItem[] = [
 ];
 
 export function isUpcomingDate(item: Pick<DeskItem, "date" | "endDate">, today: string): boolean {
-  return item.endDate ? item.endDate >= today : item.date > today;
+  return item.endDate ? item.endDate >= today : item.date >= today;
+}
+
+export function eventStatusLabel(item: Pick<DeskItem, "date" | "endDate">, today: string): "Past" | "In progress" | "Upcoming" {
+  if (item.date > today) return "Upcoming";
+  return isUpcomingDate(item, today) ? "In progress" : "Past";
 }
 
 export function bySlug<T extends { slug: string }>(items: T[], slug: string): T | undefined {
