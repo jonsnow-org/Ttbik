@@ -1,3 +1,5 @@
+jest.mock("@/lib/prisma", () => ({ prisma: {} }));
+
 import { formatBusinessDashboard, trackedIncomeTotal, type BusinessDashboardMetrics } from "@/lib/businessDashboard";
 
 const sample: BusinessDashboardMetrics = {
