@@ -43,10 +43,10 @@
   function metrics(c) {
     var wrap = node('div', 'creator-metrics');
     wrap.append(
-      stat('Coins launched', c.coins.length),
-      stat('Graduated', c.graduated),
-      stat('Still on curve', c.active),
-      stat('Raised on curves · GRAM', amount(c.raised.toString(), 9))
+      stat('Coins launched · العملات المطلقة', c.coins.length),
+      stat('Graduated · متخرّجة', c.graduated),
+      stat('Still on curve · على المنحنى', c.active),
+      stat('Raised on curves · GRAM · المجمّع على المنحنيات', amount(c.raised.toString(), 9))
     );
     return wrap;
   }
@@ -69,7 +69,7 @@
         field.remove();
         if (!ok) throw new Error('Copy unavailable');
       }
-      $('creatorMessage').textContent = 'Copied.';
+      $('creatorMessage').textContent = 'Copied. · تم النسخ.';
     } catch (_) {
       $('creatorMessage').textContent = 'Copy is unavailable in this browser. Select the profile URL from the address bar.';
     }
@@ -103,10 +103,10 @@
     var box = $('creatorStats');
     box.replaceChildren();
     box.append(
-      stat('Creators indexed', rows.length),
-      stat('Coins indexed', rows.reduce(function (n, c) { return n + c.coins.length; }, 0)),
-      stat('Graduated coins', rows.reduce(function (n, c) { return n + c.graduated; }, 0)),
-      stat('Curve capital · GRAM', amount(totalRaised.toString(), 9))
+      stat('Creators indexed · صنّاع مفهرسون', rows.length),
+      stat('Coins indexed · عملات مفهرسة', rows.reduce(function (n, c) { return n + c.coins.length; }, 0)),
+      stat('Graduated coins · عملات متخرّجة', rows.reduce(function (n, c) { return n + c.graduated; }, 0)),
+      stat('Curve capital · GRAM · سيولة المنحنيات', amount(totalRaised.toString(), 9))
     );
   }
   function coinCard(coin) {
@@ -114,7 +114,7 @@
     var copy = node('div', 'coin-copy');
     var title = (coin.name || 'Unnamed coin') + (coin.symbol ? ' · ' + coin.symbol : '');
     copy.append(node('b', '', title));
-    var stage = Number(coin.state || 0) >= 2 ? 'Graduated' : (Number(coin.state || 0) === 1 ? 'On curve' : 'Status unavailable');
+    var stage = Number(coin.state || 0) >= 2 ? 'Graduated · متخرّجة' : (Number(coin.state || 0) === 1 ? 'On curve · على المنحنى' : 'Status unavailable · الحالة غير متاحة');
     copy.append(node('span', '', stage + ' · ' + amount(coin.raisedNano || '0', 9) + ' GRAM raised on curve'));
     row.append(copy, link('/zenobia/trade.html?c=' + encodeURIComponent(coin.curve || ''), 'Open coin', 'btn alt'));
     return row;
@@ -126,29 +126,29 @@
     $('creatorSearch').parentElement.style.display = 'none';
     $('creatorStats').style.display = 'none';
     if (!c) {
-      $('creatorTitle').textContent = 'Creator profile not found';
+      $('creatorTitle').textContent = 'Creator profile not found · لم يُعثر على صفحة الصانع';
       $('creatorIntro').textContent = 'This address has no launch in the current public index. Check the address or return to the creator directory.';
       box.style.display = '';
-      box.append(node('p', 'creator-empty', 'No indexed collection was found for this address.'), link('/zenobia/creators.html', 'Back to creators', 'btn'));
+      box.append(node('p', 'creator-empty', 'No indexed collection was found for this address. · لا توجد مجموعة مفهرسة لهذا العنوان.'), link('/zenobia/creators.html', 'Back to creators · العودة إلى الصنّاع', 'btn'));
       return;
     }
     document.title = shortAddress(c.address) + ' · Palmyra creator';
     $('creatorTitle').textContent = 'Creator collection';
     $('creatorIntro').textContent = 'Public launches linked to this creator wallet.';
     box.style.display = '';
-    box.append(node('h2', '', 'Creator wallet'), node('div', 'creator-address', c.address), metrics(c));
+    box.append(node('h2', '', 'Creator wallet · محفظة الصانع'), node('div', 'creator-address', c.address), metrics(c));
     var actions = node('div', 'creator-actions');
-    var copyAddress = node('button', 'alt', 'Copy wallet');
+    var copyAddress = node('button', 'alt', 'Copy wallet · نسخ المحفظة');
     copyAddress.type = 'button';
     copyAddress.onclick = function () { void copy(c.address); };
-    var shareProfile = node('button', '', 'Share collection');
+    var shareProfile = node('button', '', 'Share collection · مشاركة المجموعة');
     shareProfile.type = 'button';
     shareProfile.onclick = function () { share(profileUrl(c.address), 'Explore this creator’s public coin collection on Palmyra Launch.'); };
-    var copyProfile = node('button', 'alt', 'Copy profile link');
+    var copyProfile = node('button', 'alt', 'Copy profile link · نسخ رابط الصفحة');
     copyProfile.type = 'button';
     copyProfile.onclick = function () { void copy(profileUrl(c.address)); };
     actions.append(copyAddress, shareProfile, copyProfile);
-    box.append(actions, node('h2', '', 'Coins in this collection'));
+    box.append(actions, node('h2', '', 'Coins in this collection · عملات هذه المجموعة'));
     c.coins.slice().sort(function (a, b) { return Number(b.createdAt || 0) - Number(a.createdAt || 0); }).forEach(function (coin) { box.append(coinCard(coin)); });
   }
   function renderDirectory() {
@@ -163,18 +163,18 @@
       });
     });
     if (!selected.length) {
-      box.append(node('div', 'creator-card creator-empty', 'No matching creator. Try a wallet address, coin name or symbol.'));
+      box.append(node('div', 'creator-card creator-empty', 'No matching creator. Try a wallet address, coin name or symbol. · لم نجد صانعاً مطابقاً؛ جرّب عنوان المحفظة أو اسم العملة أو رمزها.'));
       return;
     }
     selected.slice(0, 100).forEach(function (c, index) {
       var card = node('article', 'creator-card');
-      card.append(node('div', 'creator-note', 'CREATOR COLLECTION · ' + (index + 1)));
+      card.append(node('div', 'creator-note', 'CREATOR COLLECTION · مجموعة الصانع · ' + (index + 1)));
       card.append(node('h2', '', shortAddress(c.address)));
       card.append(node('div', 'creator-address', c.address));
       card.append(metrics(c));
       var actions = node('div', 'creator-actions');
-      actions.append(link('/zenobia/creators.html?address=' + encodeURIComponent(c.address), 'View collection', 'btn'));
-      var shareButton = node('button', 'alt', 'Share');
+      actions.append(link('/zenobia/creators.html?address=' + encodeURIComponent(c.address), 'View collection · عرض المجموعة', 'btn'));
+      var shareButton = node('button', 'alt', 'Share · مشاركة');
       shareButton.type = 'button';
       shareButton.onclick = function () { share(profileUrl(c.address), 'Explore this creator’s public coin collection on Palmyra Launch.'); };
       actions.append(shareButton);
@@ -201,7 +201,7 @@
         renderDirectory();
       }
     } catch (error) {
-      $('creatorDirectory').replaceChildren(node('div', 'creator-card creator-empty', 'Creator data is temporarily unavailable. Please try again later.'));
+      $('creatorDirectory').replaceChildren(node('div', 'creator-card creator-empty', 'Creator data is temporarily unavailable. Please try again later. · بيانات الصنّاع غير متاحة حالياً؛ حاول لاحقاً.'));
       $('creatorMessage').textContent = 'Could not read the public coin index. No wallet connection or transaction is required on this page.';
       console.error('[palmyra-creators]', error);
     }
