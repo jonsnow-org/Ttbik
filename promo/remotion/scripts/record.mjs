@@ -193,8 +193,13 @@ try {
     for (let i = 0; i < 3; i++) { await scrollBy(170, 1800); await wait(2000); }
   }
 } catch (e) {
-  if (keys) throw e; // a required keyboard replay must not silently produce a blank game recording
-  warn("interaction skipped: " + String(e.message || e).split("\n")[0]);
+  const message = String(e.message || e).split("\n")[0];
+  if (keys) {
+    console.error("::error::required keyboard replay failed: " + message);
+    process.exitCode = 1; // finish browser cleanup, then fail the recording step
+  } else {
+    warn("interaction skipped: " + message);
+  }
 }
 
 // ---- 4. hold on the result; drift slowly inside the tool area until the narration is covered ----
