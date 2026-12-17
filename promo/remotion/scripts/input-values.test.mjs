@@ -146,7 +146,8 @@ test("record.mjs replays an Arabic keyboard guess and never silently skips requi
   assert.ok(src.includes('for (const letter of [...keys])'));
   assert.ok(src.includes('page.getByRole("button", { name: letter, exact: true })'));
   assert.ok(src.includes('page.getByRole("button", { name: "تأكيد", exact: true })'));
-  assert.ok(src.includes("if (keys) throw e;"));
+  assert.ok(src.includes("::error::required keyboard replay failed: "));
+  assert.ok(src.includes("process.exitCode = 1;"));
   assert.ok(build.includes("KEYS=$(ep keys)"));
   assert.ok(build.includes('"$NEED" "$KEYS"'));
 });
