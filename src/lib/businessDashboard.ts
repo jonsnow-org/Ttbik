@@ -20,8 +20,8 @@ export type BusinessDashboardMetrics = {
   wallets: { prepaidDeposits: number; currentBalances: number; creatorBalances: number; creatorPending: number; matchFeatureSpend: number; confessionFeatureSpend: number };
   obligations: { adBudgetRemaining: number; storeEscrow: number; pendingStoreFees: number; pendingWithdrawals: number };
   activity: { activeAds: number; storeListings: number; openJobs: number; jobsUsers: number; matchUsers: number; activeVip: number; confessionUsers: number; confessions: number; medicalFacilities: number; medicalAppointments: number };
-  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; launchesOpen: boolean; updatedAt: number | null };
-  zenobia: { members: number; passports: number; silkMinted: number; silkGrossGram: number };
+  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; launchesOpen: boolean; referrals: number; linkedWallets: number; referralBuys: number; referralFeesTon: number; referralRewardsTon: number; referralPaidTon: number; unresolvedPayouts: number; alertSubscribers: number; reactionVotes: number; updatedAt: number | null };
+  zenobia: { members: number; new30d: number; verifiedWallets: number; invitees: number; checkinsToday: number; streaks7d: number; seasons: number; znbConfigured: boolean; znbtConfigured: boolean; passports: number; silkMinted: number; silkGrossGram: number };
   athar: { paidStars: number; minted: number; awaitingMint: number };
 };
 
@@ -58,6 +58,19 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
   const snapshot = snapshotFromJson(rows[0]?.snapshot);
   let launchesOpen = false;
   try { launchesOpen = JSON.parse(configRows[0]?.value || "{}").open === true; } catch {}
+  const engagementRows = await safe(async () => await prisma.$queryRawUnsafe(
+    "SELECT (SELECT COUNT(*)::int FROM znbt_referrals) AS referrals, " +
+    "(SELECT COUNT(*)::int FROM znbt_wallets) AS linked_wallets, " +
+    "(SELECT COUNT(*)::int FROM znbt_ref_events) AS referral_buys, " +
+    "(SELECT COALESCE(SUM(fee_nano::numeric),0)::text FROM znbt_ref_events) AS referral_fees, " +
+    "(SELECT COALESCE(SUM(reward_nano::numeric),0)::text FROM znbt_ref_events) AS referral_rewards, " +
+    "(SELECT COALESCE(SUM(amount_nano::numeric),0)::text FROM znbt_ref_payouts WHERE status='sent') AS referral_paid, " +
+    "(SELECT COUNT(*)::int FROM znbt_ref_payouts WHERE status IN ('pending','unknown')) AS unresolved_payouts, " +
+    "(SELECT COUNT(DISTINCT tg_id)::int FROM znbt_alerts) AS alert_subscribers, " +
+    "(SELECT COUNT(*)::int FROM znbt_reactions) AS reaction_votes"
+  ) as Array<{ referrals: unknown; linked_wallets: unknown; referral_buys: unknown; referral_fees: unknown; referral_rewards: unknown; referral_paid: unknown; unresolved_payouts: unknown; alert_subscribers: unknown; reaction_votes: unknown }>, []);
+  const engagement = engagementRows[0] ?? {};
+  const nanoTon = (raw: unknown) => Number(raw ?? 0) / 1_000_000_000;
   const coins = snapshot.coins;
   let raisedNano = 0n;
   let graduated = 0;
@@ -71,20 +84,49 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
     curveRaisedTon: Number(raisedNano) / 1_000_000_000,
     reports: num(reportRows[0]?.n),
     launchesOpen,
+    referrals: num(engagement.referrals),
+    linkedWallets: num(engagement.linked_wallets),
+    referralBuys: num(engagement.referral_buys),
+    referralFeesTon: nanoTon(engagement.referral_fees),
+    referralRewardsTon: nanoTon(engagement.referral_rewards),
+    referralPaidTon: nanoTon(engagement.referral_paid),
+    unresolvedPayouts: num(engagement.unresolved_payouts),
+    alertSubscribers: num(engagement.alert_subscribers),
+    reactionVotes: num(engagement.reaction_votes),
     updatedAt: snapshot.updatedAt,
   };
 }
 
 async function readZenobia(): Promise<BusinessDashboardMetrics["zenobia"]> {
-  const [members, passports, silk] = await Promise.all([
+  const [members, passports, silk, community] = await Promise.all([
     safe(async () => await prisma.$queryRawUnsafe("SELECT COUNT(DISTINCT tg_user_id)::int AS n FROM zenobia_user") as Array<{ n: unknown }>, []),
     safe(async () => await prisma.$queryRawUnsafe("SELECT COUNT(*)::int AS n FROM zenobia_passport WHERE status='minted'") as Array<{ n: unknown }>, []),
     safe(async () => await prisma.$queryRawUnsafe(
       "SELECT COUNT(*) FILTER (WHERE status='minted')::int AS minted, COALESCE(SUM(CASE WHEN idx < 500 THEN 1 WHEN idx < 1500 THEN 2 ELSE 3 END) FILTER (WHERE status='minted' AND idx IS NOT NULL),0) AS gross_gram FROM zenobia_silk"
     ) as Array<{ minted: unknown; gross_gram: unknown }>, []),
+    safe(async () => await prisma.$queryRawUnsafe(
+      "SELECT COUNT(DISTINCT tg_user_id)::int AS members, " +
+      "COUNT(DISTINCT tg_user_id) FILTER (WHERE joined_at >= now() - interval '30 days')::int AS new30d, " +
+      "COUNT(DISTINCT tg_user_id) FILTER (WHERE wallet_verified=true)::int AS verified_wallets, " +
+      "COUNT(DISTINCT tg_user_id) FILTER (WHERE ref_by IS NOT NULL)::int AS invitees, " +
+      "COUNT(DISTINCT tg_user_id) FILTER (WHERE last_checkin=CURRENT_DATE)::int AS checkins_today, " +
+      "COUNT(DISTINCT tg_user_id) FILTER (WHERE streak>=7)::int AS streaks7d, " +
+      "(SELECT COUNT(*)::int FROM zenobia_season) AS seasons, " +
+      "(SELECT COUNT(DISTINCT bot_id)::int FROM zenobia_config WHERE k='jetton') AS znb_configured, " +
+      "(SELECT COUNT(DISTINCT bot_id)::int FROM zenobia_config WHERE k='jetton2') AS znbt_configured"
+    ) as Array<{ members: unknown; new30d: unknown; verified_wallets: unknown; invitees: unknown; checkins_today: unknown; streaks7d: unknown; seasons: unknown; znb_configured: unknown; znbt_configured: unknown }>, []),
   ]);
+  const com = community[0] ?? {};
   return {
-    members: num(members[0]?.n),
+    members: num(com.members ?? members[0]?.n),
+    new30d: num(com.new30d),
+    verifiedWallets: num(com.verified_wallets),
+    invitees: num(com.invitees),
+    checkinsToday: num(com.checkins_today),
+    streaks7d: num(com.streaks7d),
+    seasons: num(com.seasons),
+    znbConfigured: num(com.znb_configured) > 0,
+    znbtConfigured: num(com.znbt_configured) > 0,
     passports: num(passports[0]?.n),
     silkMinted: num(silk[0]?.minted),
     silkGrossGram: num(silk[0]?.gross_gram),
@@ -238,11 +280,17 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "🪙 Palmyra Launch / ZNBt:",
     "• إنشاء العملات: " + (metrics.palmyra.launchesOpen ? "مفتوح" : "مغلق") + " · العملات المفهرسة: " + count(metrics.palmyra.coins) + " · المتخرّجة: " + count(metrics.palmyra.graduated) + " · البلاغات: " + count(metrics.palmyra.reports),
     "• الموجود حالياً على منحنيات الإطلاق: " + metrics.palmyra.curveRaisedTon.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " TON (نشاط سوق، ليس إيراداً للمنصة)",
+    "• الدعوات: " + count(metrics.palmyra.referrals) + " · المحافظ المربوطة: " + count(metrics.palmyra.linkedWallets) + " · مشتريات الإحالة: " + count(metrics.palmyra.referralBuys),
+    "• رسوم مشتريات الإحالة: " + metrics.palmyra.referralFeesTon.toFixed(3) + " TON · مستحقات الدعوات: " + metrics.palmyra.referralRewardsTon.toFixed(3) + " TON · مدفوع: " + metrics.palmyra.referralPaidTon.toFixed(3) + " TON",
+    "• مشتركو التنبيهات: " + count(metrics.palmyra.alertSubscribers) + " · تفاعلات العملات: " + count(metrics.palmyra.reactionVotes) + " · صرف إحالة غير محسوم: " + count(metrics.palmyra.unresolvedPayouts),
     "• آخر تحديث للفهرس: " + (metrics.palmyra.updatedAt ? new Date(metrics.palmyra.updatedAt * 1000).toLocaleString("ar", { timeZone: "Europe/Istanbul" }) : "غير متاح") + (metrics.palmyra.updatedAt && Date.now() / 1000 - metrics.palmyra.updatedAt > 900 ? " · متأخر" : " · ضمن مهلة التحديث"),
     "• رسوم السلسلة لا تدخل إجمالي الدخل أعلاه؛ مراجعتها وسحبها من: " + (origin.endsWith("/") ? origin.slice(0, -1) : origin) + "/zenobia/earnings.html",
     "",
     "🏛 زنوبيا:",
-    "• أعضاء القافلة: " + count(metrics.zenobia.members) + " · جوازات القافلة: " + count(metrics.zenobia.passports),
+    "• أعضاء القافلة: " + count(metrics.zenobia.members) + " · جدد 30 يوماً: " + count(metrics.zenobia.new30d) + " · محافظ موثقة: " + count(metrics.zenobia.verifiedWallets),
+    "• إحالات: " + count(metrics.zenobia.invitees) + " · حضور اليوم: " + count(metrics.zenobia.checkinsToday) + " · سلاسل 7 أيام+: " + count(metrics.zenobia.streaks7d) + " · مواسم مغلقة: " + count(metrics.zenobia.seasons),
+    "• ربط ZNB: " + (metrics.zenobia.znbConfigured ? "موجود" : "غير مضبوط") + " · ربط ZNBt: " + (metrics.zenobia.znbtConfigured ? "موجود" : "غير مضبوط"),
+    "• جوازات القافلة: " + count(metrics.zenobia.passports),
     "• جوازات طريق الحرير المباعة/المصكوكة: " + count(metrics.zenobia.silkMinted) + " · إجماليها المسجل: " + metrics.zenobia.silkGrossGram.toLocaleString("en-US") + " GRAM",
     "",
     "📅 أثر · مدفوعات Stars فقط:",
