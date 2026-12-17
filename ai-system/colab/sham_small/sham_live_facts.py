@@ -190,7 +190,8 @@ def plain_answer(found: str, query: str) -> str:
     lines = [l.strip() for l in (found or "").splitlines() if l.strip() and not l.strip().endswith(":")]
     figures = [l for l in lines if re.search(r"\d", l)]
     quotes = [l for l in figures if not l.startswith("-")]          # the live quotes come first and carry their source and local time
-    figures = quotes + [l for l in figures if l.startswith("-")][: (1 if quotes else 3)]
+    # with live quotes present the search snippets are left out: they carry other units and stale figures (live 2026-12-17: «54°» from an AccuWeather snippet)
+    figures = quotes + [l for l in figures if l.startswith("-")][: (0 if quotes else 3)]
     return f"بتاريخ اليوم {today_line()}، ما وجدته الآن عن «{query}»:\n" + "\n".join(("• " + l.lstrip("-• ")) for l in figures)
 
 
@@ -334,6 +335,8 @@ def live_context(text: str, search=web_results, get=_get_json) -> str:
     return context_from(live_block(text, search=search, get=get), search_query(text))
 
 def _selftest() -> None:
+    pa = plain_answer("أرقام حيّة:\nطقس دمشق، سوريا (Open-Meteo) — الآن: 5°م، غائم\n\nنتائج البحث:\n- دمشق 54° AccuWeather", "طقس دمشق اليوم")
+    assert "5°م" in pa and "54" not in pa, pa
     assert weather_place("طقس دمشق اليوم") == "دمشق" and weather_place("ما حالة الطقس غدا في حلب") == "حلب" and weather_place("weather in Istanbul today") == "Istanbul"
     assert weather_place("ما الفرق بين الطقس والمناخ؟") == "" and weather_place("كيف الجو اليوم") == ""
     fake = {"geocoding": {"results": [{"name": "دمشق", "country": "سوريا", "latitude": 33.5, "longitude": 36.3}]},
