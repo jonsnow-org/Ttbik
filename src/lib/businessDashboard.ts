@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 
-type NumericAgg = { _sum?: Record<string, unknown> | null; _count?: { _all?: number } | number };
+type NumericAgg = { _sum?: any; _count?: any };
 const num = (value: unknown): number => {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -18,7 +18,7 @@ export type BusinessDashboardMetrics = {
   bots: { total: number; active: number };
   people: { total: number; new30d: number };
   revenue: { adsPlatform: number; jobsFees: number; channelFees: number; channelBadges: number; bannersPaidGross: number };
-  wallets: { prepaidDeposits: number; currentBalances: number; matchFeatureSpend: number; confessionFeatureSpend: number };
+  wallets: { prepaidDeposits: number; currentBalances: number; creatorBalances: number; creatorPending: number; matchFeatureSpend: number; confessionFeatureSpend: number };
   obligations: { adBudgetRemaining: number; storeEscrow: number; pendingStoreFees: number; pendingWithdrawals: number };
   activity: { activeAds: number; storeListings: number; openJobs: number; jobsUsers: number; matchUsers: number; activeVip: number; confessionUsers: number; confessions: number; medicalFacilities: number; medicalAppointments: number };
   palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; updatedAt: number | null };
@@ -31,7 +31,7 @@ const EMPTY: BusinessDashboardMetrics = {
   bots: { total: 0, active: 0 },
   people: { total: 0, new30d: 0 },
   revenue: { adsPlatform: 0, jobsFees: 0, channelFees: 0, channelBadges: 0, bannersPaidGross: 0 },
-  wallets: { prepaidDeposits: 0, currentBalances: 0, matchFeatureSpend: 0, confessionFeatureSpend: 0 },
+  wallets: { prepaidDeposits: 0, currentBalances: 0, creatorBalances: 0, creatorPending: 0, matchFeatureSpend: 0, confessionFeatureSpend: 0 },
   obligations: { adBudgetRemaining: 0, storeEscrow: 0, pendingStoreFees: 0, pendingWithdrawals: 0 },
   activity: { activeAds: 0, storeListings: 0, openJobs: 0, jobsUsers: 0, matchUsers: 0, activeVip: 0, confessionUsers: 0, confessions: 0, medicalFacilities: 0, medicalAppointments: 0 },
   palmyra: { coins: 0, graduated: 0, curveRaisedTon: 0, reports: 0, updatedAt: null },
@@ -126,7 +126,7 @@ export async function readBusinessDashboardMetrics(ownerTelegramId?: string): Pr
 
   const [
     botsTotal, botsActive, visits, newVisits, adsRevenue, pendingWithdrawals,
-    adAgg, jobsFees, pendingJobsFees, storeEscrow, storeListings, openJobs, jobsUsers,
+    adAgg, creatorAgg, adUserBalance, jobsFees, pendingJobsFees, storeEscrow, storeListings, openJobs, jobsUsers,
     jobsDeposits, jobsBalance, matchUsers, activeVip, matchDeposits, matchSpend, matchBalance,
     confessionUsers, confessions, confessionDeposits, confessionSpend, confessionBalance,
     medicalFacilities, medicalAppointments, banners, palmyra, zenobia, athar, channel,
@@ -138,6 +138,8 @@ export async function readBusinessDashboardMetrics(ownerTelegramId?: string): Pr
     safe(() => prisma.bot.aggregate({ _sum: { totalRevenue: true } }), fallbackAgg),
     safe(() => prisma.transaction.aggregate({ where: { type: { in: ["WITHDRAWAL", "OWNER_WITHDRAWAL"] }, status: { in: ["PENDING", "PENDING_AUDIT"] } }, _sum: { amount: true } }), fallbackAgg),
     safe(() => prisma.ad.aggregate({ where: { status: "ACTIVE" }, _sum: { remaining: true }, _count: { _all: true } }), { _sum: { remaining: 0 }, _count: { _all: 0 } }),
+    safe(() => prisma.bot.aggregate({ _sum: { ownerBalance: true, pendingBalance: true } }), fallbackAgg),
+    safe(() => prisma.user.aggregate({ _sum: { balance: true } }), fallbackAgg),
     safe(() => prisma.jobsTransaction.aggregate({ where: { type: "PLATFORM_FEE", status: "COMPLETED" }, _sum: { amount: true } }), fallbackAgg),
     safe(() => prisma.jobsTransaction.aggregate({ where: { type: "PLATFORM_FEE_PENDING", status: "PENDING" }, _sum: { amount: true } }), fallbackAgg),
     safe(() => prisma.storeOrder.aggregate({ where: { status: "ESCROWED" }, _sum: { amount: true }, _count: { _all: true } }), { _sum: { amount: 0 }, _count: { _all: 0 } }),
@@ -178,7 +180,9 @@ export async function readBusinessDashboardMetrics(ownerTelegramId?: string): Pr
     },
     wallets: {
       prepaidDeposits: sumOf(jobsDeposits, "amount") + sumOf(matchDeposits, "amount") + sumOf(confessionDeposits, "amount"),
-      currentBalances: sumOf(jobsBalance, "balance") + sumOf(matchBalance, "balance") + sumOf(confessionBalance, "balance"),
+      currentBalances: sumOf(adUserBalance, "balance") + sumOf(jobsBalance, "balance") + sumOf(matchBalance, "balance") + sumOf(confessionBalance, "balance"),
+      creatorBalances: sumOf(creatorAgg, "ownerBalance"),
+      creatorPending: sumOf(creatorAgg, "pendingBalance"),
       matchFeatureSpend: sumOf(matchSpend, "amount"),
       confessionFeatureSpend: sumOf(confessionSpend, "amount"),
     },
@@ -224,6 +228,7 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "💳 تمويل وأرصدة — لا تُحسب كربح:",
     "• إيداعات المحافظ المتراكمة: " + usd(metrics.wallets.prepaidDeposits),
     "• الأرصدة الداخلية الحالية: " + usd(metrics.wallets.currentBalances),
+    "• مستحقات منشئي البوتات: " + usd(metrics.wallets.creatorBalances) + " · معلّق 48 ساعة: " + usd(metrics.wallets.creatorPending),
     "• إنفاق مزايا التعارف: " + usd(metrics.wallets.matchFeatureSpend) + " · الاعترافات: " + usd(metrics.wallets.confessionFeatureSpend),
     "• ميزانيات «شاهد واربح» المتبقية: " + usd(metrics.obligations.adBudgetRemaining),
     "• مبالغ المتجر المحجوزة: " + usd(metrics.obligations.storeEscrow),
