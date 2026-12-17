@@ -1,0 +1,93 @@
+name: oracle-a1-ready
+# Runs when the relaunched Oracle A1 VM (sham-ai) reports healthy (repository_dispatch "oracle-a1-ready" with client_payload.ip),
+# sent by the VM's cloud-init or by the retry loop on micro #2. Then, in one PR against the production branch, merged after green CI:
+#   - live references to the deleted 89.168.89.15 move to the new IP (deploy/oracle/rebuild/relink-a1.sh),
+#   - the gate's PRIMARY_ORIGIN goes from "off" to the new VM (deployed by deploy-site-gate.yml on merge, or here with the same secrets),
+#   - the real Oracle host becomes first for Sham Pro (Lightning, then the GitHub runner, yield to a fresh Oracle record).
+# Manual test: workflow_dispatch with dry_run=true and a fake ip -> computes the change, prints the diff, pushes nothing, deploys nothing.
+on:
+  repository_dispatch:
+    types: [oracle-a1-ready]
+  workflow_dispatch:
+    inputs:
+      ip:
+        description: "new Oracle public IPv4"
+        required: true
+      dry_run:
+        description: "true = show the change only"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: oracle-a1-ready
+  cancel-in-progress: false
+jobs:
+  relink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: claude/free-services-marketplace-h6rwk2
+          fetch-depth: 0
+      - name: inputs
+        id: in
+        env:
+          EV: ${{ github.event_name }}
+          DIP: ${{ github.event.client_payload.ip }}
+          WIP: ${{ inputs.ip }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EV" = "repository_dispatch" ]; then IP="$DIP"; DRY=false; else IP="$WIP"; DRY="${DRY:-true}"; fi
+          [[ "$IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad ip"; exit 1; }
+          echo "ip=$IP" >> "$GITHUB_OUTPUT"; echo "dry=$DRY" >> "$GITHUB_OUTPUT"
+          echo "ip=$IP dry_run=$DRY"
+      - name: the new VM answers
+        if: steps.in.outputs.dry != 'true'
+        run: |
+          H="https://$(echo "${{ steps.in.outputs.ip }}" | tr . -).sslip.io"
+          for i in $(seq 1 30); do curl -fsS -m 20 -o /dev/null "$H/api/health" && { echo healthy; exit 0; }; sleep 60; done
+          echo "new VM not healthy at $H"; exit 1
+      - name: relink
+        env:
+          NEW_IP: ${{ steps.in.outputs.ip }}
+        run: bash deploy/oracle/rebuild/relink-a1.sh
+      - name: checks
+        run: |
+          node cloudflare/site-gate/selftest.mjs
+          python3 -m py_compile hosting/gh-runner/host.py
+      - name: dry run - show the change only
+        if: steps.in.outputs.dry == 'true'
+        run: git --no-pager diff
+      - name: open PR and merge after green CI
+        if: steps.in.outputs.dry != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet && { echo "nothing to change"; exit 0; }
+          BR="ops/oracle-a1-relink-$(echo "${{ steps.in.outputs.ip }}" | tr . -)"
+          git config user.name oracle-a1-ready; git config user.email noreply@github.com
+          git checkout -q -b "$BR"; git commit -qam "Oracle A1 back: links, gate PRIMARY_ORIGIN and Sham Pro order move to ${{ steps.in.outputs.ip }}"
+          git push -q origin "$BR"
+          gh pr create --base claude/free-services-marketplace-h6rwk2 --head "$BR" --title "Oracle A1 back: relink to ${{ steps.in.outputs.ip }}" --body "Automatic relink after the Oracle A1 VM became healthy (oracle-a1-ready). Athar files are not touched."
+          for i in $(seq 1 40); do
+            sleep 60
+            bad=$(gh pr checks "$BR" 2>/dev/null | awk -F'\t' '$2=="fail"{c++} END{print c+0}')
+            pend=$(gh pr checks "$BR" 2>/dev/null | awk -F'\t' '$2=="pending"{c++} END{print c+0}')
+            n=$(gh pr checks "$BR" 2>/dev/null | wc -l)
+            [ "$bad" -gt 0 ] && { echo "CI failed"; gh pr checks "$BR"; exit 1; }
+            [ "$n" -gt 0 ] && [ "$pend" -eq 0 ] && break
+          done
+          gh pr merge "$BR" --squash
+      - name: deploy the gate with the new PRIMARY_ORIGIN
+        if: steps.in.outputs.dry != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          git fetch -q origin claude/free-services-marketplace-h6rwk2 && git checkout -q origin/claude/free-services-marketplace-h6rwk2 -- cloudflare/site-gate
+          grep -q '"PRIMARY_ORIGIN": "https://' cloudflare/site-gate/wrangler.jsonc || { echo "PRIMARY_ORIGIN not updated on production branch; gate not deployed"; exit 1; }
+          npx --yes wrangler@4 deploy --config cloudflare/site-gate/wrangler.jsonc
+          sleep 8; curl -s -m 30 https://ttbik-gate.jonsnowx1r.workers.dev/__gate/state; echo
