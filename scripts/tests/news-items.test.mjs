@@ -330,3 +330,35 @@ test("3 December post-quantum cryptography coverage preserves the two distinct U
   assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
 });
 
+
+
+test("17 December House veto-override update has matching Arabic and English facts, dates and sources", () => {
+  const slug = "us-house-overrides-epstein-veto-senate-vote-2026-12-17";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic item");
+  assert.ok(en, "missing English item");
+  assert.equal(ar.dateIso, "2026-12-17");
+  assert.equal(ar.dateLabel, "17 ديسمبر 2026");
+  assert.equal(en.date, "17 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href === "https://clerk.house.gov/Votes/2026379"));
+  assert.ok(ar.sources.some((source) => source.href === "https://www.dailypress.senate.gov/thursday-december-17-2026/"));
+  assert.ok(ar.sources.some((source) => source.href === "https://www.whitehouse.gov/briefings-statements/2026/12/congressional-bill-h-r-185-vetoed/"));
+  assert.ok(ar.sources.some((source) => source.href === "https://www.theguardian.com/us-news/live/2026/dec/17/donald-trump-vote-epstein-files-congress-reaction-howard-lutnick-ai-latest-news-updates"));
+  assert.ok(ar.sources.some((source) => source.href === "https://www.bbc.com/news/articles/c6x2wvzz2ez1o"));
+  assert.match(ar.contextDateLabel, /21:16/);
+  assert.match(en.contextDateLabel, /21:16/);
+  assert.match(ar.contextDateLabel, /21:59/);
+  assert.match(en.contextDateLabel, /21:59/);
+  assert.ok(ar.paragraphs.join(" ").includes("415 صوتاً"));
+  assert.ok(en.body.join(" ").includes("415 in favour"));
+  assert.ok(ar.paragraphs.join(" ").includes("لم تكن النتيجة النهائية"));
+  assert.ok(en.body.join(" ").includes("no final result"));
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
