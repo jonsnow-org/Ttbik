@@ -71,7 +71,7 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
     "(SELECT COUNT(*)::int FROM znbt_ref_payouts WHERE status IN ('pending','unknown')) AS unresolved_payouts, " +
     "(SELECT COUNT(DISTINCT tg_id)::int FROM znbt_alerts) AS alert_subscribers, " +
     "(SELECT COUNT(*)::int FROM znbt_reactions) AS reaction_votes"
-  ) as Array<{ referrals: unknown; linked_wallets: unknown; referral_buys: unknown; referral_fees: unknown; referral_rewards: unknown; referral_paid: unknown; unresolved_payouts: unknown; alert_subscribers: unknown; reaction_votes: unknown }>, []);
+  ) as Array<{ referrals: unknown; linked_wallets: unknown; referral_buys: unknown; referral_fees: unknown; referral_rewards: unknown; referral_paid: unknown; referral_reserved: unknown; unresolved_payouts: unknown; alert_subscribers: unknown; reaction_votes: unknown }>, []);
   const engagement = engagementRows[0] ?? {};
   const payoutStateRows = await safe(async () => await prisma.$queryRawUnsafe("SELECT value FROM znbt_ref_state WHERE key='payouts'") as Array<{ value: string }>, []);
   const nanoTon = (raw: unknown) => Number(raw ?? 0) / 1_000_000_000;
