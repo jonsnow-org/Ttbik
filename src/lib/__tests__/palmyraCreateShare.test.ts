@@ -17,6 +17,13 @@ describe("Palmyra Launch creator sharing", () => {
     expect(html).toContain('new MutationObserver(sync)');
   });
 
+  it("adds a share action to each live coin card in the discovery list", () => {
+    const coinsPage = fs.readFileSync(path.join(__dirname, "../../../public/zenobia/coins.html"), "utf8");
+    expect(coinsPage).toContain("share-coin");
+    expect(coinsPage).toContain('querySelectorAll("a.coin")');
+    expect(coinsPage).toContain("https://t.me/share/url?url=");
+  });
+
   it("keeps the launch transaction and contract controls out of the share enhancement", () => {
     expect(html).toContain('<script src="/zenobia/znbt/create.js"></script>');
     expect(html).toContain('href="/zenobia/terms.html"');
