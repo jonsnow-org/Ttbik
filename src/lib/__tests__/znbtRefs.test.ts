@@ -1,8 +1,9 @@
-jest.mock("@/lib/prisma", () => ({ prisma: {} }));
+jest.mock("@/lib/prisma", () => ({ prisma: { $executeRawUnsafe: jest.fn(), $queryRawUnsafe: jest.fn() } }));
 jest.mock("@/lib/hostingOps", () => ({ HOSTING: { gateUrl: "https://x.test" } }));
 jest.mock("@/lib/znbtIndex", () => ({ ensureIndexTables: async () => undefined, readSnapshot: async () => null }));
 import { Address } from "@ton/core";
-import { GAS_ALLOWANCE_NANO, extractBuys, rewardFor } from "@/lib/znbtRefs";
+import { GAS_ALLOWANCE_NANO, accountOf, extractBuys, rewardFor } from "@/lib/znbtRefs";
+import { prisma } from "@/lib/prisma";
 
 const addr = (n: number) => new Address(0, Buffer.alloc(32, n));
 const me = addr(1), curve = addr(2), other = addr(3);
@@ -40,5 +41,30 @@ describe("extractBuys", () => {
   it("still counts a buy when only the small gas excess comes back", () => {
     const evs = [{ event_id: "f", timestamp: 9, actions: [transfer(me, curve, 5_000_000_000n), transfer(curve, me, 50_000_000n)] }];
     expect(extractBuys(evs, me.toString(), curves)).toHaveLength(1);
+  });
+});
+
+describe("referral account balances", () => {
+  beforeEach(() => {
+    (prisma.$executeRawUnsafe as jest.Mock).mockResolvedValue(0);
+    (prisma.$queryRawUnsafe as jest.Mock).mockImplementation(async (sql: string) => {
+      if (sql.includes("SELECT reward_nano")) return [{ reward_nano: "1000000000" }];
+      if (sql.includes("SELECT amount_nano")) return [
+        { amount_nano: "300000000", status: "sent" },
+        { amount_nano: "200000000", status: "pending" },
+        { amount_nano: "100000000", status: "unknown" },
+      ];
+      if (sql.includes("SELECT wallet")) return [{ wallet: "EQwallet" }];
+      return [];
+    });
+  });
+
+  it("separates sent payouts, reserved transfers and the remaining available balance", async () => {
+    const a = await accountOf("12345");
+    expect(a.earned).toBe(1_000_000_000n);
+    expect(a.paid).toBe(300_000_000n);
+    expect(a.reserved).toBe(300_000_000n);
+    expect(a.pending).toBe(400_000_000n);
+    expect(a.wallet).toBe("EQwallet");
   });
 });
