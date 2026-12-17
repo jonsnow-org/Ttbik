@@ -20,7 +20,7 @@ export type BusinessDashboardMetrics = {
   wallets: { prepaidDeposits: number; currentBalances: number; creatorBalances: number; creatorPending: number; matchFeatureSpend: number; confessionFeatureSpend: number };
   obligations: { adBudgetRemaining: number; storeEscrow: number; pendingStoreFees: number; pendingWithdrawals: number };
   activity: { activeAds: number; storeListings: number; openJobs: number; jobsUsers: number; matchUsers: number; activeVip: number; confessionUsers: number; confessions: number; medicalFacilities: number; medicalAppointments: number };
-  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; launchesOpen: boolean; referrals: number; linkedWallets: number; referralBuys: number; referralFeesTon: number; referralRewardsTon: number; referralPaidTon: number; unresolvedPayouts: number; alertSubscribers: number; reactionVotes: number; updatedAt: number | null };
+  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; znbtLaunched: boolean; launchesOpen: boolean; referrals: number; linkedWallets: number; referralBuys: number; referralFeesTon: number; referralRewardsTon: number; referralPaidTon: number; unresolvedPayouts: number; alertSubscribers: number; reactionVotes: number; updatedAt: number | null };
   zenobia: { members: number; new30d: number; verifiedWallets: number; invitees: number; checkinsToday: number; streaks7d: number; seasons: number; znbConfigured: boolean; znbtConfigured: boolean; passports: number; silkMinted: number; silkGrossGram: number };
   athar: { paidStars: number; minted: number; awaitingMint: number };
 };
@@ -56,8 +56,10 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
     safe(async () => await prisma.$queryRawUnsafe("SELECT value FROM znbt_config WHERE key='override'") as Array<{ value: string }>, []),
   ]);
   const snapshot = snapshotFromJson(rows[0]?.snapshot);
-  let launchesOpen = false;
-  try { launchesOpen = JSON.parse(configRows[0]?.value || "{}").open === true; } catch {}
+  let override: Record<string, unknown> = {};
+  try { override = JSON.parse(configRows[0]?.value || "{}") as Record<string, unknown>; } catch {}
+  const znbtLaunched = typeof override.curve === "string" && override.curve.trim().length > 0;
+  const launchesOpen = override.open === true;
   const engagementRows = await safe(async () => await prisma.$queryRawUnsafe(
     "SELECT (SELECT COUNT(*)::int FROM znbt_referrals) AS referrals, " +
     "(SELECT COUNT(*)::int FROM znbt_wallets) AS linked_wallets, " +
@@ -83,6 +85,7 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
     graduated,
     curveRaisedTon: Number(raisedNano) / 1_000_000_000,
     reports: num(reportRows[0]?.n),
+    znbtLaunched,
     launchesOpen,
     referrals: num(engagement.referrals),
     linkedWallets: num(engagement.linked_wallets),
@@ -278,7 +281,8 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "• الخدمات الطبية: " + count(metrics.activity.medicalFacilities) + " منشأة · " + count(metrics.activity.medicalAppointments) + " حجزاً",
     "",
     "🪙 Palmyra Launch / ZNBt:",
-    "• إنشاء العملات: " + (metrics.palmyra.launchesOpen ? "مفتوح" : "مغلق") + " · العملات المفهرسة: " + count(metrics.palmyra.coins) + " · المتخرّجة: " + count(metrics.palmyra.graduated) + " · البلاغات: " + count(metrics.palmyra.reports),
+    "• ZNBt: " + (metrics.palmyra.znbtLaunched ? "مُطلقة" : "لم تُطلق بعد") + " · إنشاء العملات العامة: " + (metrics.palmyra.launchesOpen ? "مفتوح" : "مغلق"),
+    "• العملات المفهرسة: " + count(metrics.palmyra.coins) + " · المتخرّجة: " + count(metrics.palmyra.graduated) + " · البلاغات: " + count(metrics.palmyra.reports),
     "• الموجود حالياً على منحنيات الإطلاق: " + metrics.palmyra.curveRaisedTon.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " TON (نشاط سوق، ليس إيراداً للمنصة)",
     "• الدعوات: " + count(metrics.palmyra.referrals) + " · المحافظ المربوطة: " + count(metrics.palmyra.linkedWallets) + " · مشتريات الإحالة: " + count(metrics.palmyra.referralBuys),
     "• رسوم مشتريات الإحالة: " + metrics.palmyra.referralFeesTon.toFixed(3) + " TON · مستحقات الدعوات: " + metrics.palmyra.referralRewardsTon.toFixed(3) + " TON · مدفوع: " + metrics.palmyra.referralPaidTon.toFixed(3) + " TON",
