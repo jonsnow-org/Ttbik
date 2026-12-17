@@ -10,7 +10,7 @@ const sample: BusinessDashboardMetrics = {
   wallets: { prepaidDeposits: 500, currentBalances: 150, creatorBalances: 25, creatorPending: 5, matchFeatureSpend: 20, confessionFeatureSpend: 8 },
   obligations: { adBudgetRemaining: 35, storeEscrow: 80, pendingStoreFees: 4, pendingWithdrawals: 12 },
   activity: { activeAds: 8, storeListings: 24, openJobs: 16, jobsUsers: 300, matchUsers: 500, activeVip: 12, confessionUsers: 100, confessions: 800, medicalFacilities: 4, medicalAppointments: 20 },
-  palmyra: { coins: 6, graduated: 1, curveRaisedTon: 1234.5, reports: 0, znbtLaunched: false, launchesOpen: false, referrals: 45, linkedWallets: 20, referralBuys: 12, referralFeesTon: 2.5, referralRewardsTon: 0.5, referralPaidTon: 0.25, unresolvedPayouts: 0, alertSubscribers: 14, reactionVotes: 30, updatedAt: 1797500000 },
+  palmyra: { coins: 6, graduated: 1, curveRaisedTon: 1234.5, reports: 0, znbtLaunched: false, launchesOpen: false, referrals: 45, linkedWallets: 20, referralBuys: 12, referralFeesTon: 2.5, referralRewardsTon: 0.5, referralPaidTon: 0.25, referralReservedTon: 0.1, referralAvailableTon: 0.15, referralPayoutsEnabled: false, unresolvedPayouts: 1, alertSubscribers: 14, reactionVotes: 30, updatedAt: 1797500000 },
   zenobia: { members: 75, new30d: 12, verifiedWallets: 30, invitees: 9, checkinsToday: 6, streaks7d: 4, seasons: 8, znbConfigured: true, znbtConfigured: false, passports: 1, silkMinted: 3, silkGrossGram: 3 },
   athar: { paidStars: 500, minted: 2, awaitingMint: 1 },
 };
@@ -33,6 +33,8 @@ describe("business dashboard accounting", () => {
     expect(text).toContain("Palmyra Launch / ZNBt");
     expect(text).toContain("ZNBt: لم تُطلق بعد · إنشاء العملات العامة: مغلق");
     expect(text).toContain("مشتريات الإحالة: 12");
+    expect(text).toContain("متاح: 0.150");
+    expect(text).toContain("صرف الإحالات: متوقف");
     expect(text).toContain("حضور اليوم: 6");
     expect(text).toContain("ربط ZNB: موجود");
     expect(text).toContain("زنوبيا");
