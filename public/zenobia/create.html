@@ -27,6 +27,32 @@
 <textarea id="split" style="display:none"></textarea></details></div>
 <div class="card"><div class="chk"><input id="agree" type="checkbox"><label for="agree">I understand: the contracts are experimental and unaudited; a launched coin cannot be deleted; the platform may hide coins from its pages; nothing here is financial advice (see the <a href="/zenobia/terms.html" target="_blank">terms</a>). · أفهم أن العقود تجريبية وغير مدقّقة، وأن العملة المطلقة لا تُحذف، وأن المنصة قد تخفي العملات من صفحاتها، وأن هذا ليس نصيحة مالية.</label></div>
 <button id="go">Create coin (≈1 GRAM + first buy) · أنشئ العملة</button></div>
-<div id="result" class="card" style="display:none"><b>Sent ✅</b><br><span class="mut">Coin address:</span><br><code id="resultAddr"></code><a id="resultLink" class="btn" href="#">Open the coin page · افتح صفحة العملة</a></div>
+<div id="result" class="card" style="display:none"><b>Sent ✅</b><br><span class="mut">Coin address:</span><br><code id="resultAddr"></code><a id="resultLink" class="btn" href="#">Open the coin page · افتح صفحة العملة</a><div class="chips" style="margin-top:10px"><a id="shareLaunch" class="btn alt" href="#" target="_blank" rel="noopener noreferrer">📤 Share on Telegram · شارك على تيليجرام</a><button id="copyCoinLink" class="alt" type="button">🔗 Copy coin link · انسخ رابط العملة</button></div><p id="shareStatus" class="mut" aria-live="polite"></p></div>
 <div class="card mut" id="log"></div>
-</main><script src="/zenobia/znbt/create.js"></script></body></html>
+</main><script src="/zenobia/znbt/create.js"></script><script>
+(() => {
+  const resultLink = document.getElementById("resultLink");
+  const shareLaunch = document.getElementById("shareLaunch");
+  const copyCoinLink = document.getElementById("copyCoinLink");
+  const status = document.getElementById("shareStatus");
+  const sync = () => {
+    const url = resultLink && resultLink.href;
+    if (!url || url.endsWith("#")) return;
+    const name = document.getElementById("name")?.value?.trim() || "My coin";
+    const symbol = document.getElementById("symbol")?.value?.trim()?.toUpperCase() || "";
+    const text = "🏛 Explore " + name + (symbol ? " (" + symbol + ")" : "") + " on Palmyra Launch.\nاكتشف العملة وتابع بياناتها على شبكة TON.";
+    shareLaunch.href = "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(text);
+    shareLaunch.style.display = "inline-flex";
+    copyCoinLink.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        status.textContent = "✅ Link copied · تم نسخ الرابط";
+      } catch {
+        status.textContent = url;
+      }
+    };
+  };
+  if (resultLink) new MutationObserver(sync).observe(resultLink, { attributes: true, attributeFilter: ["href"] });
+  sync();
+})();
+</script></body></html>
