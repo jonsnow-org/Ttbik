@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
 
-type NumericAgg = { _sum?: any; _count?: any };
 const num = (value: unknown): number => {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -11,7 +10,7 @@ const count = (value: number): string => Math.max(0, Math.trunc(num(value))).toL
 const safe = async <T>(work: () => Promise<T>, fallback: T): Promise<T> => {
   try { return await work(); } catch { return fallback; }
 };
-const sumOf = (agg: NumericAgg | null | undefined, key: string): number => num(agg?._sum?.[key]);
+const sumOf = (agg: any, key: string): number => num(agg?._sum?.[key]);
 
 export type BusinessDashboardMetrics = {
   asOf: string;
@@ -71,6 +70,7 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
     graduated,
     curveRaisedTon: Number(raisedNano) / 1_000_000_000,
     reports: num(reportRows[0]?.n),
+    launchesOpen,
     updatedAt: snapshot.updatedAt,
   };
 }
@@ -110,7 +110,7 @@ async function readChannelRevenue(): Promise<{ fees: number; badges: number }> {
 }
 
 export async function readBusinessDashboardMetrics(ownerTelegramId?: string): Promise<BusinessDashboardMetrics> {
-  const fallbackAgg = { _sum: { amount: 0, totalRevenue: 0, remaining: 0, balance: 0 } } as NumericAgg;
+  const fallbackAgg: any = { _sum: { amount: 0, totalRevenue: 0, remaining: 0, balance: 0, ownerBalance: 0, pendingBalance: 0 } };
   const since = new Date(Date.now() - 30 * 86400_000);
   const ownerId = ownerTelegramId || "__no_owner__";
 
