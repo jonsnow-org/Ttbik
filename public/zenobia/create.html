@@ -8,9 +8,11 @@
 <label for="desc">Description · الوصف</label><textarea id="desc" rows="3" maxlength="300"></textarea>
 <label for="image">Image link (https) · رابط الصورة</label><input id="image" inputmode="url" placeholder="https://…"></div>
 <div class="card"><h2>2 · Your earnings · أرباحك</h2>
-<div class="mut">You, the creator, earn this share of every buy and sell of your coin. It is paid to your wallet by the contract, forever. Traders also pay a 1.5% platform fee.</div>
-<label for="fee">Your creator fee per trade · نسبتك لكل صفقة</label><select id="fee"><option value="150">1.5%</option><option value="100">1%</option><option value="50">0.5%</option><option value="10">0.1%</option><option value="0">0%</option><option value="200">2%</option></select>
-<div class="mut">Example: <b id="feeEx">15 GRAM</b> for you on every 1,000 GRAM traded. Total paid by traders (platform + you): <b id="total">3%</b>. No income is promised: it depends on how much your coin is traded.</div></div>
+<div class="mut">The creator fee is shared by you and any partner wallets according to the split you set below. Traders also pay a fixed 1.5% platform fee. · تُوزّع رسوم المُطلِق بينك وبين محافظ الشركاء وفق التقسيم الذي تحدده أدناه، ويُضاف إليها رسم منصة ثابت 1.5%.</div>
+<label for="fee">Creator/partner fee per trade · نسبة المُطلِق والشركاء لكل صفقة</label><select id="fee"><option value="150">1.5%</option><option value="100">1%</option><option value="50">0.5%</option><option value="10">0.1%</option><option value="0">0%</option><option value="200">2%</option></select>
+<div class="mut">Example: <b id="feeEx">15 GRAM</b> in total creator/partner fees per 1,000 GRAM traded. Total paid by traders (platform + creator/partners): <b id="total">3%</b>. No income is promised; fees depend on actual trades. · مثال حسابي فقط وليس وعداً بالدخل.</div>
+<label for="volume">Example trading volume · حجم تداول افتراضي (GRAM)</label><input id="volume" type="number" inputmode="decimal" min="0" max="1000000000" step="100" value="1000">
+<div id="feeEstimate" class="card mut" aria-live="polite">Estimate updates when you change the fee or example volume. · يتحدث التقدير عند تغيير النسبة أو حجم التداول.</div></div>
 <div class="card"><h2>3 · Your first buy (optional) · شراؤك الأول</h2>
 <div class="mut">Creators get no free coins. If you want some of your own coin, buy it here at the lowest price, together with the launch.</div>
 <label for="dev">First buy, GRAM · شراؤك الأول</label><input id="dev" inputmode="decimal" value="0"><div class="chips" style="margin:-4px 0 8px"><button class="chip" type="button" onclick="document.getElementById('dev').value='1';document.getElementById('dev').dispatchEvent(new Event('input'))">1 GRAM</button><button class="chip" type="button" onclick="document.getElementById('dev').value='3';document.getElementById('dev').dispatchEvent(new Event('input'))">3 GRAM</button><button class="chip" type="button" onclick="document.getElementById('dev').value='10';document.getElementById('dev').dispatchEvent(new Event('input'))">10 GRAM</button></div><div id="est" class="mut"></div></div>
@@ -54,5 +56,44 @@
   };
   if (resultLink) new MutationObserver(sync).observe(resultLink, { attributes: true, attributeFilter: ["href"] });
   sync();
+})();
+</script><script>
+(() => {
+  const volume = document.getElementById("volume");
+  const fee = document.getElementById("fee");
+  const burn = document.getElementById("burn");
+  const split = document.getElementById("split");
+  const out = document.getElementById("feeEstimate");
+  if (!volume || !fee || !out) return;
+  const fmt = (n) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
+  const update = () => {
+    const v = Number(volume.value);
+    const bps = Number(fee.value);
+    if (!Number.isFinite(v) || v < 0 || v > 1000000000) {
+      out.textContent = "Enter a volume from 0 to 1,000,000,000 GRAM. · أدخل حجماً بين صفر ومليار GRAM.";
+      return;
+    }
+    const creator = v * bps / 10000;
+    const platform = v * 150 / 10000;
+    const total = creator + platform;
+    const partnerRows = (split?.value || "").trim().split(/\\n+/).filter(Boolean);
+    const mode = burn?.checked
+      ? "Creator fee is assigned to the contract's buyback & burn feature, not a normal wallet payout. · رسوم المُطلِق مخصصة لميزة الشراء والحرق وليست سحباً عادياً للمحفظة."
+      : partnerRows.length
+        ? "Creator fee is distributed among the creator/partner wallets using your configured split. · توزّع رسوم المُطلِق بين محافظك ومحافظ الشركاء حسب التقسيم المحدد."
+        : "Creator fee goes to the creator wallet. · تُحوّل رسوم المُطلِق إلى محفظة المُطلِق.";
+    out.textContent =
+      "Illustrative only · مثال افتراضي\n" +
+      "Creator/partner fee: " + fmt(creator) + " GRAM (" + (bps / 100).toFixed(2) + "%)\n" +
+      "Platform fee: " + fmt(platform) + " GRAM (1.5%)\n" +
+      "Total fees paid by traders: " + fmt(total) + " GRAM (" + (150 + bps) / 100 + "%)\n" +
+      mode + "\n" +
+      "Actual fees require real completed trades; this is not a forecast or promise of income. · لا تتحقق هذه الرسوم إلا من تداولات فعلية مكتملة، وهذا ليس توقعاً أو ضماناً للدخل.";
+  };
+  volume.addEventListener("input", update);
+  fee.addEventListener("change", update);
+  burn?.addEventListener("change", update);
+  split?.addEventListener("input", update);
+  update();
 })();
 </script></body></html>
