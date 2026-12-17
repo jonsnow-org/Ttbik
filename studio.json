@@ -1,13 +1,13 @@
 {
- "t": 1797520349,
- "uptime_s": 13649,
+ "t": 1797522138,
+ "uptime_s": 179,
  "cpus": 4,
- "mem": "Mem:           15990        9869         288           1        8436        6120",
+ "mem": "Mem:           15990        2256         185           2       13889       13734",
  "disk_home_gb": [
   395.2,
-  325.8
+  332.8
  ],
- "disk": "overlay                      369G   46G  304G  14% /\n/dev/mapper/vg_data-lv_data  369G   46G  304G  14% /teamspace",
+ "disk": "overlay                      369G   40G  310G  12% /\n/dev/mapper/vg_data-lv_data  369G   40G  310G  12% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
  "node": "v22.23.5\n10.9.9",
@@ -15,17 +15,15 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n7087848 13288 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n146964  13551 /opt/lightning-server studio-setup\n139600   3235 /opt/lightning-server start\n49804   13552 /usr/lib/systemd/systemd-journald\n37876   13288 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n33236   13411 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78\n30752   13547 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry",
- "load": "1.16 1.79 1.88 2/662 73163",
- "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n   3569 jonsnow+  39  19   17.2g   6.8g   2.3g S   4.7  43.3  18:52.87 python\n    588 root      20   0 1970144  16176   5344 S   0.7   0.1   0:10.80 containerd\n  73165 jonsnow+  20   0   12336   5708   3564 R   0.3   0.0   0:00.01 top\n      1 root      20   0   21880  12480   9560 S   0.0   0.1   0:01.65 systemd\n     81 root      20   0   17148   5848   5844 S   0.0   0.0   0:00.00 sudo\n     98 jonsnow+  20   0   61756  10716  10548 S   0.0   0.1   0:00.89 journalctl\n    180 root      19  -1  108220  49804  49228 S   0.0   0.3   0:16.89 systemd-journal\n    241 root      20   0   24988   6692   4364 S   0.0   0.0   0:00.18 systemd-udevd\n    249 systemd+  20   0   21336  11572  10484 S   0.0   0.1   0:00.16 systemd-resolve\n    360 message+  20   0    9456   3780   3744 S   0.0   0.0   0:00.01 dbus-daemon\n    362 jonsnow+  20   0    7740   3388   3108 S   0.0   0.0   0:00.01 bash\n    363 jonsnow+  20   0 1508864 146964  92244 S   0.0   0.9   0:42.17 lightning-serve\n    378 jonsnow+  20   0       0      0      0 Z   0.0   0.0   0:00.00 start-ssh.sh\n    553 root      20   0   12024   6136   6132 S   0.0   0.0   0:00.01 sshd\n    585 jonsnow+  20   0  191228   4676   2732 S   0.0   0.0   0:03.84 jupyter-lab",
- "threads": "NLWP %CPU  NI COMMAND\n  10  8.5  19 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n   1  1.6   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n  14  0.3   0 /opt/lightning-server studio-setup\n   1  0.2  19 /teamspace/studios/this_studio/models/venv/bin/python hosting/gh-runner/host.py shampro\n   1  0.1  -1 /usr/lib/systemd/systemd-journald\n  10  0.0   0 /usr/bin/containerd\n   3  0.0   0 /usr/bin/oomd --interval 1 --config /etc/oomd/oomd.json\n   9  0.0  10 /opt/lightning-server start\n   1  0.0   0 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t",
+ "procs": "RSS ELAPSED COMMAND\n143004     88 /opt/lightning-server studio-setup\n139180     23 /opt/lightning-server start\n100300     84 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n77328      83 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n74288      84 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n71812      84 /usr/bin/dockerd\n42700      84 /usr/bin/containerd",
+ "load": "13.55 3.73 1.29 15/597 2550",
+ "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n    361 jonsnow+  20   0 1508800 144004  93552 S   1.7   0.9   0:01.18 lightning-serve\n   2534 jonsnow+  20   0   13280   6020   4608 S   1.0   0.0   0:00.05 git\n    180 root      19  -1   42628  12700  11372 S   0.7   0.1   0:00.38 systemd-journal\n      1 root      20   0   21732  13136   9680 S   0.0   0.1   0:01.34 systemd\n     81 root      20   0   17148   7076   5872 S   0.0   0.0   0:00.00 sudo\n    101 jonsnow+  20   0   29248   8816   7884 S   0.0   0.1   0:00.02 journalctl\n    241 root      20   0   25252   7248   4700 S   0.0   0.0   0:00.15 systemd-udevd\n    248 systemd+  20   0   21336  12780  10704 S   0.0   0.1   0:00.14 systemd-resolve\n    359 message+  20   0    9456   5036   4488 S   0.0   0.0   0:00.01 dbus-daemon\n    360 jonsnow+  20   0    7740   3348   3072 S   0.0   0.0   0:00.00 bash\n    378 jonsnow+  20   0       0      0      0 Z   0.0   0.0   0:00.00 start-ssh.sh\n    559 root      20   0   12024   7972   6832 S   0.0   0.0   0:00.00 sshd\n    588 jonsnow+  20   0    7872   3564   3220 S   0.0   0.0   0:00.01 start-vscode.sh\n    590 jonsnow+  20   0   28932   8608   7688 S   0.0   0.1   0:00.01 journalctl\n    592 jonsnow+  20   0  191100 100300  18520 S   0.0   0.6   0:03.66 jupyter-lab",
+ "threads": "NLWP %CPU  NI COMMAND\n   1  100   0 ps -eo nlwp,pcpu,ni,args --sort=-pcpu\n   1  4.1   0 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n   1  2.6   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n   1  1.4   0 /sbin/init --system --unit=studio-setup.service\n  13  1.2   0 /opt/lightning-server studio-setup\n   9  1.2  10 /opt/lightning-server start\n   1  1.2   0 /bin/git -C /teamspace/studios/this_studio/models/ttbik reset -q --hard FETCH_HEAD\n  11  0.4   0 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n   1  0.4  -1 /usr/lib/systemd/systemd-journald",
  "cpu_model": "Model name:                              AMD EPYC 7B13\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1",
  "cpu_flags": "avx2 f16c fma",
- "cgroup_cpu": "max 100000\nusage_usec 1869738051\nuser_usec 1348756605\nsystem_usec 520981446\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
+ "cgroup_cpu": "max 100000\nusage_usec 30373609\nuser_usec 15072073\nsystem_usec 15301536\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
  "on_start": [],
  "ensure": [
-  "2026-12-17T01:12:51Z start qalam",
-  "2026-12-17T01:17:25Z self-update 89e3bf4d -> 1bd15d20 (hosting/gh-runner/host.py): restarting shampro qalam",
   "2026-12-17T01:17:30Z start shampro",
   "2026-12-17T01:17:30Z start qalam",
   "2026-12-17T02:58:29Z loop started pid 2231",
@@ -48,6 +46,8 @@
   "2026-12-17T10:34:57Z start shampro",
   "2026-12-17T11:27:42Z loop started pid 2278",
   "2026-12-17T11:27:58Z start shampro",
-  "2026-12-17T11:28:32Z start qalam"
+  "2026-12-17T11:28:32Z start qalam",
+  "2026-12-17T15:41:58Z loop started pid 2304",
+  "2026-12-17T15:42:17Z start shampro"
  ]
 }
