@@ -27,6 +27,16 @@ describe("Palmyra Launch creator sharing", () => {
     expect(createPage).toContain("Creator fee is distributed among the creator/partner wallets");
   });
 
+  it("shows transparent referral earnings and live payout status in the journey", () => {
+    const journey = fs.readFileSync(path.join(__dirname, "../../../public/zenobia/znbt/journey.js"), "utf8");
+    expect(journey).toContain("Paid to your wallet");
+    expect(journey).toContain("In payout / awaiting confirmation");
+    expect(journey).toContain("Available for payout");
+    expect(journey).toContain("payoutsEnabled === true");
+    expect(journey).toContain("payoutsEnabled === false");
+    expect(journey).toContain("Payout status could not be checked");
+  });
+
   it("adds a share action to each live coin card in the discovery list", () => {
     const coinsPage = fs.readFileSync(path.join(__dirname, "../../../public/zenobia/coins.html"), "utf8");
     expect(coinsPage).toContain("share-coin");
