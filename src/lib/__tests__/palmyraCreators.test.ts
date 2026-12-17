@@ -1,10 +1,15 @@
 import fs from "fs";
 import path from "path";
+import { Script } from "node:vm";
 
 const html = fs.readFileSync(path.join(__dirname, "../../../public/zenobia/creators.html"), "utf8");
 const script = fs.readFileSync(path.join(__dirname, "../../../public/zenobia/znbt/creators.js"), "utf8");
 
 describe("Palmyra public creator collections", () => {
+  it("parses the browser script as valid JavaScript", () => {
+    expect(() => new Script(script)).not.toThrow();
+  });
+
   it("publishes a searchable creator directory and shareable profile route", () => {
     expect(html).toContain('id="creatorSearch"');
     expect(html).toContain('id="creatorDirectory"');
