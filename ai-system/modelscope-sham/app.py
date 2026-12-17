@@ -704,6 +704,13 @@ def _live_agent_step(user_text: str, max_new_tokens: int = 700, answer: bool = T
     if not found.strip():
         return json.dumps({"type": "tool_calls", "embedded": [], "text": text, "tool_calls": [call],
                            "message": {"role": "assistant", "content": text, "tool_calls": [call]}}, ensure_ascii=False)
+    # Sourced live figures (Open-Meteo weather, gold-api, exchange rates, Coinbase) are the answer themselves: they go out as they are, with no body call. Live 2026-12-17
+    # (mission 49938492549): the body was busy with another request, the figures went back as an embedded step, and the body then searched twice more and ran a verify
+    # pass — 364 s for a weather reading that was already in hand at 28 s.
+    if answer and found.lstrip().startswith("أرقام حيّة:") and os.environ.get("SHAM_LIVE_FIGURES_DIRECT", "1").strip() != "0":
+        figures = live.plain_answer(found, query)
+        if figures and not live.claims_future(figures):
+            return json.dumps({"type": "text", "text": figures, "live": {"query": query, "tool": "web_search"}}, ensure_ascii=False)
     if answer and STATE.get("phase") == "ready" and _V2 and os.environ.get("SHAM_LIVE_ANSWER", "1").strip() != "0" and _LOCK.acquire(timeout=_busy_wait()):
         try:
             import serve

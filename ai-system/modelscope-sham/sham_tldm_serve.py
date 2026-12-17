@@ -793,14 +793,7 @@ def _minilm_dir() -> Path:
         hf_dl(repo_id=MINILM_REPO, local_dir=str(dest), allow_patterns=["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json", "sentencepiece.bpe.model", "special_tokens_map.json"])
     except Exception as exc:  # noqa: BLE001
         errors.append(f"hf:{type(exc).__name__}:{str(exc)[:100]}")
-        try:
-            from modelscope import snapshot_download as ms_dl
-            got = Path(ms_dl(MINILM_REPO, local_dir=str(dest)))
-            if got != dest:
-                import shutil
-                shutil.copytree(got, dest, dirs_exist_ok=True)
-        except Exception as exc2:  # noqa: BLE001
-            errors.append(f"ms:{type(exc2).__name__}:{str(exc2)[:100]}")
+        # ModelScope is banned (2026-12-02): no ModelScope fallback for the MiniLM reader either.
     if not (all((dest / f).is_file() for f in need) and any(dest.glob("*.safetensors"))):
         raise RuntimeError("the MiniLM reader could not be fetched (" + " | ".join(errors) + ")")
     return dest
