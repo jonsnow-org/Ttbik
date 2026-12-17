@@ -14,6 +14,10 @@ export function classifyPublishResponse(raw, { dry = false } = {}) {
   if (payload.ok === true && payload.skipped === "quiet-hours") {
     return { status: "skipped", reason: "quiet-hours" };
   }
+  // The cadence guard intentionally sends nothing when a recent post is still inside the minimum interval.
+  if (payload.reason === "too-soon") {
+    return { status: "skipped", reason: "too-soon" };
+  }
   if (dry && payload.ok === true && payload.reason === "dry-run") {
     return { status: "dry-run" };
   }
@@ -38,7 +42,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
       const result = classifyPublishResponse(readFileSync(file, "utf8"), { dry });
       console.log(result.status === "posted" ? "POST_CONFIRMED" :
-        result.status === "skipped" ? "POST_SKIPPED: quiet-hours" : "DRY_RUN_ONLY");
+        result.status === "skipped" ? `POST_SKIPPED: ${result.reason}` : "DRY_RUN_ONLY");
     } catch (error) {
       console.error(error instanceof Error ? error.message : "publish-response-invalid");
       process.exitCode = 1;
