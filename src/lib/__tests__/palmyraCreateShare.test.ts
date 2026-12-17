@@ -47,6 +47,10 @@ describe("Palmyra Launch creator sharing", () => {
   it("keeps the launch transaction and contract controls out of the share enhancement", () => {
     expect(html).toContain('<script src="/zenobia/znbt/create.js"></script>');
     expect(html).toContain('href="/zenobia/terms.html"');
-    expect(html).not.toMatch(/sendTransaction\\(.*shareLaunch/);
+    const shareScriptStart = html.indexOf("const shareLaunch");
+    const shareScriptEnd = html.indexOf("</script>", shareScriptStart);
+    expect(shareScriptStart).toBeGreaterThanOrEqual(0);
+    expect(shareScriptEnd).toBeGreaterThan(shareScriptStart);
+    expect(html.slice(shareScriptStart, shareScriptEnd)).not.toContain("sendTransaction");
   });
 });
