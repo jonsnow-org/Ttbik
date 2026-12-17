@@ -6,10 +6,24 @@ test("accepts only an explicit successful Telegram post", () => {
   assert.deepEqual(classifyPublishResponse({ ok: true, topic: "Example" }), { status: "posted" });
 });
 
-test("rejects HTTP-200 JSON that says no post happened", () => {
+test("treats the cadence guard as an intentional no-post skip", () => {
+  assert.deepEqual(
+    classifyPublishResponse({ ok: false, slot: 3, reason: "too-soon" }),
+    { status: "skipped", reason: "too-soon" }
+  );
+});
+
+test("keeps unrelated publishing failures fatal", () => {
   assert.throws(
-    () => classifyPublishResponse({ ok: false, slot: 3, reason: "too-soon" }),
-    /publish-not-confirmed:too-soon/
+    () => classifyPublishResponse({ ok: false, reason: "upstream-unavailable" }),
+    /publish-not-confirmed:upstream-unavailable/
+  );
+});
+
+test("does not confuse the disabled optional launch feed with a cadence skip", () => {
+  assert.deepEqual(
+    classifyPublishResponse({ ok: false, reason: "too-soon", launch: { ok: false, reason: "feed-off" } }),
+    { status: "skipped", reason: "too-soon" }
   );
 });
 
