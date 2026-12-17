@@ -1,5 +1,5 @@
 // Sharp mobile screen recording of the live site for promo videos (free, Playwright + Chrome DevTools screencast).
-// Usage: node record.mjs <site> <path> <input> <outDir> [lang] [home] [rec] [interact] [action] [upload] [minSec]
+// Usage: node record.mjs <site> <path> <input> <outDir> [lang] [home] [rec] [interact] [action] [upload] [minSec] [keys]
 //
 // 2026-12-16 (the owner called the videos poor):
 // - frames come from the DevTools screencast at the device pixel ratio (1080x1920 JPEG), not Playwright's 540x960 VP8 video, so text is sharp;
@@ -13,7 +13,7 @@ import pathLib from "node:path";
 import { splitInputValues } from "./input-values.mjs";
 import { cleanPage } from "./clean-page.mjs";
 
-const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1", action = "", upload = "", minSecArg = "0"] = process.argv.slice(2);
+const [site, path, input, out, lang = "ar", home = "1", rec = "0", interact = "1", action = "", upload = "", minSecArg = "0", keys = ""] = process.argv.slice(2);
 const minSec = Math.max(0, Number(minSecArg) || 0);
 const browser = await chromium.launch();
 // A real phone width (390 CSS px) so the page's text is phone-sized and readable inside the video's phone frame;
@@ -122,6 +122,7 @@ const safeClick = async (loc, label, timeout = 4000) => {
   }
 };
 const clickAction = async () => {
+  if (action === "none") return false;
   if (action) {
     const btn = page.getByRole("button", { name: action, exact: true }).first();
     try { await btn.waitFor({ state: "visible", timeout: 10000 }); }
@@ -160,10 +161,25 @@ try {
       }
       await wait(420);
     }
+    if (keys) {
+      for (const letter of [...keys]) {
+        const key = page.getByRole("button", { name: letter, exact: true }).first();
+        await key.waitFor({ state: "visible", timeout: 5000 });
+        if (!(await safeClick(key, `keyboard key "${letter}"`, 3000))) {
+          throw new Error(`keyboard-key-not-clicked:${letter}`);
+        }
+        await wait(180);
+      }
+      const submit = page.getByRole("button", { name: "تأكيد", exact: true }).first();
+      await submit.waitFor({ state: "visible", timeout: 5000 });
+      if (!(await safeClick(submit, "submit keyboard guess", 3000))) {
+        throw new Error("keyboard-submit-not-clicked");
+      }
+    }
     if (fieldCount || action) {
       await wait(450);
       await clickAction();
-    } else if (!values.length) {
+    } else if (!values.length && !keys) {
       await clickAction();
     }
     await wait(1500);
@@ -177,6 +193,7 @@ try {
     for (let i = 0; i < 3; i++) { await scrollBy(170, 1800); await wait(2000); }
   }
 } catch (e) {
+  if (keys) throw e; // a required keyboard replay must not silently produce a blank game recording
   warn("interaction skipped: " + String(e.message || e).split("\n")[0]);
 }
 
