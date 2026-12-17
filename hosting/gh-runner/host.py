@@ -480,6 +480,10 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         # Owner 2026-12-12 («الاداء سيء جدا لايوجد شيء يعمل»): the T-LDM head runs the PyTorch body for its features on every agent turn. On this 2-core box without a bf16
         # matmul a single head step took 224 s to 23 min (log 2026-12-11), held the one lock (image requests answered «مشغول»), and its head was trained on the 1.7B
         # body's features, not the served 4B body's. Off by default here: every request goes through the llama.cpp body and its own tool loop. SHAM_PRO_TLDM=1 turns it back on.
+        # Measured again 2026-12-17 (docs/experiments/TLDM_HEAD_INFERENCE_2026-12-17.md): the 224 s was INFERENCE, not training — BodyFeatures runs one full PyTorch forward of the
+        # 4B body per head step to read its features. Nothing trains on the reply path (sham-pro-head-train.yml trains offline). The head itself is fast (MiniLM reader: 5-23 ms per
+        # call, the 500-1139 tok/s benches), but it writes ONE shell command of at most 48 bytes, never prose: «ما الفرق بين الطقس والمناخ؟» -> «$ ls». A chat reply is still the
+        # body's autoregressive answer (answer_from_body), so the head cannot make replies faster; it only replaces the command-writing step, at held-out 0.75.
         have_head = (assets / "sham2_heads.pt").exists() and os.environ.get("SHAM_PRO_TLDM", "0").strip() == "1"
         extra = dict(SHAM_TEXT_VOCAB="151936",      # Sham v2's text width (the Qwen3 donor's vocabulary): without it model.py assumes 32000 and every id above it is rejected ("tokenizer produced id 151644, outside [0, 32000)")
                      SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
