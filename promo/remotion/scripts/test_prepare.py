@@ -235,6 +235,70 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("prisma.shortLink.create", short_api)
         self.assertIn("isSafeUrl", short_api)
 
+
+    def test_refill_after_episode_34_uses_three_unpublished_distinct_tools(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        episodes = catalog["episodes"]
+        by_id = {int(item["id"]): item for item in episodes}
+        done = set(range(1, 35))
+        ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
+
+        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44])
+        paths = [item["path"] for item in ready]
+        self.assertEqual(paths, [
+            "/guess-word",
+            "/free-tools/digital-card",
+            "/free-tools/pregnancy-calculator",
+        ])
+        self.assertEqual(len(set(paths)), 3)
+        published_paths = {item["path"] for item in episodes if int(item["id"]) in done}
+        self.assertFalse(set(paths) & published_paths)
+        selected = []
+        for _ in range(3):
+            item = select_episode(episodes, done)
+            self.assertIsNotNone(item)
+            selected.append(int(item["id"]))
+            done.add(int(item["id"]))
+        self.assertEqual(selected, [42, 43, 44])
+
+        guess = by_id[42]
+        self.assertEqual(guess["keys"], "مدرسة")
+        self.assertEqual(len(guess["keys"]), 5)
+        self.assertIn("ست محاولات", guess["script"])
+        self.assertIn("تتجدد كل يوم", guess["script"])
+
+        card = by_id[43]
+        self.assertEqual(len(card["input"].splitlines()), 6)
+        self.assertEqual(card["action"], "+ إضافة رابط")
+        self.assertIn("لا ننشئ صفحة عامة", card["note"])
+        self.assertNotEqual(card["action"], "إنشاء البطاقة")
+
+        pregnancy = by_id[44]
+        self.assertEqual(pregnancy["input"].splitlines(), ["2026-08-01", "28"])
+        self.assertEqual(pregnancy["action"], "none")
+        self.assertIn("تقديري", pregnancy["script"])
+        self.assertIn("لا يغني عن الفحص بالسونار", pregnancy["script"])
+
+        repo_root = Path(__file__).resolve().parents[3]
+        free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
+        word_logic = (repo_root / "src/lib/wordGame.ts").read_text(encoding="utf-8")
+        word_page = (repo_root / "src/app/guess-word/page.tsx").read_text(encoding="utf-8")
+        word_component = (repo_root / "src/components/WordGame.tsx").read_text(encoding="utf-8")
+        card_component = (repo_root / "src/app/free-tools/digital-card/DigitalCardForm.tsx").read_text(encoding="utf-8")
+        pregnancy_component = (repo_root / "src/app/free-tools/pregnancy-calculator/PregnancyCalculator.tsx").read_text(encoding="utf-8")
+
+        for path in paths:
+            self.assertIn(f'href: "{path}"', free_tools)
+        self.assertIn("MAX_GUESSES = 6", word_logic)
+        self.assertIn("MAX_GUESSES", word_page)
+        self.assertIn("onClick={() => press(k)}", word_component)
+        self.assertIn("onClick={submit}", word_component)
+        self.assertIn("function addLink()", card_component)
+        self.assertIn("onClick={addLink}", card_component)
+        self.assertIn("280 * DAY", pregnancy_component)
+        self.assertIn("لا يغني عن الفحص بالسونار", pregnancy_component)
+
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
         self.assertIn("FORCED_EPISODE_NOT_FOUND", no_episode_reason(self.episodes, set(), forced_id="99"))
