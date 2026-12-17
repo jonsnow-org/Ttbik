@@ -20,7 +20,7 @@ export type BusinessDashboardMetrics = {
   wallets: { prepaidDeposits: number; currentBalances: number; creatorBalances: number; creatorPending: number; matchFeatureSpend: number; confessionFeatureSpend: number };
   obligations: { adBudgetRemaining: number; storeEscrow: number; pendingStoreFees: number; pendingWithdrawals: number };
   activity: { activeAds: number; storeListings: number; openJobs: number; jobsUsers: number; matchUsers: number; activeVip: number; confessionUsers: number; confessions: number; medicalFacilities: number; medicalAppointments: number };
-  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; znbtLaunched: boolean; launchesOpen: boolean; referrals: number; linkedWallets: number; referralBuys: number; referralFeesTon: number; referralRewardsTon: number; referralPaidTon: number; unresolvedPayouts: number; alertSubscribers: number; reactionVotes: number; updatedAt: number | null };
+  palmyra: { coins: number; graduated: number; curveRaisedTon: number; reports: number; znbtLaunched: boolean; launchesOpen: boolean; referrals: number; linkedWallets: number; referralBuys: number; referralFeesTon: number; referralRewardsTon: number; referralPaidTon: number; referralReservedTon: number; referralAvailableTon: number; referralPayoutsEnabled: boolean; unresolvedPayouts: number; alertSubscribers: number; reactionVotes: number; updatedAt: number | null };
   zenobia: { members: number; new30d: number; verifiedWallets: number; invitees: number; checkinsToday: number; streaks7d: number; seasons: number; znbConfigured: boolean; znbtConfigured: boolean; passports: number; silkMinted: number; silkGrossGram: number };
   athar: { paidStars: number; minted: number; awaitingMint: number };
 };
@@ -67,12 +67,18 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
     "(SELECT COALESCE(SUM(fee_nano::numeric),0)::text FROM znbt_ref_events) AS referral_fees, " +
     "(SELECT COALESCE(SUM(reward_nano::numeric),0)::text FROM znbt_ref_events) AS referral_rewards, " +
     "(SELECT COALESCE(SUM(amount_nano::numeric),0)::text FROM znbt_ref_payouts WHERE status='sent') AS referral_paid, " +
+    "(SELECT COALESCE(SUM(amount_nano::numeric),0)::text FROM znbt_ref_payouts WHERE status IN ('pending','unknown')) AS referral_reserved, " +
     "(SELECT COUNT(*)::int FROM znbt_ref_payouts WHERE status IN ('pending','unknown')) AS unresolved_payouts, " +
     "(SELECT COUNT(DISTINCT tg_id)::int FROM znbt_alerts) AS alert_subscribers, " +
     "(SELECT COUNT(*)::int FROM znbt_reactions) AS reaction_votes"
   ) as Array<{ referrals: unknown; linked_wallets: unknown; referral_buys: unknown; referral_fees: unknown; referral_rewards: unknown; referral_paid: unknown; unresolved_payouts: unknown; alert_subscribers: unknown; reaction_votes: unknown }>, []);
   const engagement = engagementRows[0] ?? {};
+  const payoutStateRows = await safe(async () => await prisma.$queryRawUnsafe("SELECT value FROM znbt_ref_state WHERE key='payouts'") as Array<{ value: string }>, []);
   const nanoTon = (raw: unknown) => Number(raw ?? 0) / 1_000_000_000;
+  const referralRewardsTon = nanoTon(engagement.referral_rewards);
+  const referralPaidTon = nanoTon(engagement.referral_paid);
+  const referralReservedTon = nanoTon(engagement.referral_reserved);
+  const referralAvailableTon = Math.max(0, referralRewardsTon - referralPaidTon - referralReservedTon);
   const coins = snapshot.coins;
   let raisedNano = 0n;
   let graduated = 0;
@@ -91,8 +97,11 @@ async function readPalmyra(): Promise<BusinessDashboardMetrics["palmyra"]> {
     linkedWallets: num(engagement.linked_wallets),
     referralBuys: num(engagement.referral_buys),
     referralFeesTon: nanoTon(engagement.referral_fees),
-    referralRewardsTon: nanoTon(engagement.referral_rewards),
-    referralPaidTon: nanoTon(engagement.referral_paid),
+    referralRewardsTon,
+    referralPaidTon,
+    referralReservedTon,
+    referralAvailableTon,
+    referralPayoutsEnabled: payoutStateRows[0]?.value === "on",
     unresolvedPayouts: num(engagement.unresolved_payouts),
     alertSubscribers: num(engagement.alert_subscribers),
     reactionVotes: num(engagement.reaction_votes),
@@ -285,7 +294,8 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "• العملات المفهرسة: " + count(metrics.palmyra.coins) + " · المتخرّجة: " + count(metrics.palmyra.graduated) + " · البلاغات: " + count(metrics.palmyra.reports),
     "• الموجود حالياً على منحنيات الإطلاق: " + metrics.palmyra.curveRaisedTon.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " TON (نشاط سوق، ليس إيراداً للمنصة)",
     "• الدعوات: " + count(metrics.palmyra.referrals) + " · المحافظ المربوطة: " + count(metrics.palmyra.linkedWallets) + " · مشتريات الإحالة: " + count(metrics.palmyra.referralBuys),
-    "• رسوم مشتريات الإحالة: " + metrics.palmyra.referralFeesTon.toFixed(3) + " TON · مستحقات الدعوات: " + metrics.palmyra.referralRewardsTon.toFixed(3) + " TON · مدفوع: " + metrics.palmyra.referralPaidTon.toFixed(3) + " TON",
+    "• رسوم مشتريات الإحالة: " + metrics.palmyra.referralFeesTon.toFixed(3) + " TON · مكتسب: " + metrics.palmyra.referralRewardsTon.toFixed(3) + " · مدفوع: " + metrics.palmyra.referralPaidTon.toFixed(3) + " · محجوز: " + metrics.palmyra.referralReservedTon.toFixed(3) + " · متاح: " + metrics.palmyra.referralAvailableTon.toFixed(3),
+    "• صرف الإحالات: " + (metrics.palmyra.referralPayoutsEnabled ? "مفعّل" : "متوقف") + " · تحويلات غير محسومة: " + count(metrics.palmyra.unresolvedPayouts),
     "• مشتركو التنبيهات: " + count(metrics.palmyra.alertSubscribers) + " · تفاعلات العملات: " + count(metrics.palmyra.reactionVotes) + " · صرف إحالة غير محسوم: " + count(metrics.palmyra.unresolvedPayouts),
     "• آخر تحديث للفهرس: " + (metrics.palmyra.updatedAt ? new Date(metrics.palmyra.updatedAt * 1000).toLocaleString("ar", { timeZone: "Europe/Istanbul" }) : "غير متاح") + (metrics.palmyra.updatedAt && Date.now() / 1000 - metrics.palmyra.updatedAt > 900 ? " · متأخر" : " · ضمن مهلة التحديث"),
     "• رسوم السلسلة لا تدخل إجمالي الدخل أعلاه؛ مراجعتها وسحبها من: " + (origin.endsWith("/") ? origin.slice(0, -1) : origin) + "/zenobia/earnings.html",
