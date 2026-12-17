@@ -29,8 +29,8 @@ jobs:
             # a run that is still booting counts; only revive when nothing is active, or the active one is silent for >25 min
             # a fresh heartbeat (e.g. from the Oracle host, hosting/oracle/run.sh) means nothing to start
             # (2026-12-11: this comment had swallowed "gh workflow run ...; fi" on the same line, so every scheduled tick failed with a bash syntax error since #1803)
-            # Speed round 2026-12-16: Sham Pro runs on a runner FIRST (hosting/gh-runner/host.py RUNNER_FIRST); the always-on Studio keeps the heartbeat fresh as the standby,
-            # so for shampro "no active runner" alone starts one.
+            # Owner 2026-12-17: the Lightning Studio is Sham Pro's PRIMARY host and a runner is its warm FALLBACK (host.py RUNNER_STANDBY): the runner keeps the model loaded
+            # and takes the record only while the Studio's record is stale or not ready, so for shampro "no active runner" alone still starts one.
             if { [ "$act" = "0" ] && { [ "$t" -gt 400 ] || [ "$m" = "shampro" ]; }; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then
               gh workflow run host-model.yml -R ${{ github.repository }} -f model=$m
             fi
