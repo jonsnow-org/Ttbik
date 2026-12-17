@@ -26,19 +26,6 @@ export type BusinessDashboardMetrics = {
   athar: { paidStars: number; minted: number; awaitingMint: number };
 };
 
-const EMPTY: BusinessDashboardMetrics = {
-  asOf: "",
-  bots: { total: 0, active: 0 },
-  people: { total: 0, new30d: 0 },
-  revenue: { adsPlatform: 0, jobsFees: 0, channelFees: 0, channelBadges: 0, bannersPaidGross: 0 },
-  wallets: { prepaidDeposits: 0, currentBalances: 0, creatorBalances: 0, creatorPending: 0, matchFeatureSpend: 0, confessionFeatureSpend: 0 },
-  obligations: { adBudgetRemaining: 0, storeEscrow: 0, pendingStoreFees: 0, pendingWithdrawals: 0 },
-  activity: { activeAds: 0, storeListings: 0, openJobs: 0, jobsUsers: 0, matchUsers: 0, activeVip: 0, confessionUsers: 0, confessions: 0, medicalFacilities: 0, medicalAppointments: 0 },
-  palmyra: { coins: 0, graduated: 0, curveRaisedTon: 0, reports: 0, updatedAt: null },
-  zenobia: { members: 0, passports: 0, silkMinted: 0, silkGrossGram: 0 },
-  athar: { paidStars: 0, minted: 0, awaitingMint: 0 },
-};
-
 /** Revenue we can attribute to completed platform services. Deposits, wallet balances,
  * escrow, ad budgets and coin-curve capital are deliberately excluded. */
 export function trackedIncomeTotal(revenue: BusinessDashboardMetrics["revenue"]): number {
@@ -247,7 +234,7 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "🪙 Palmyra Launch / ZNBt:",
     "• العملات المفهرسة: " + count(metrics.palmyra.coins) + " · المتخرّجة: " + count(metrics.palmyra.graduated) + " · البلاغات: " + count(metrics.palmyra.reports),
     "• الموجود حالياً على منحنيات الإطلاق: " + metrics.palmyra.curveRaisedTon.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " TON (نشاط سوق، ليس إيراداً للمنصة)",
-    "• رسوم السلسلة لا تدخل إجمالي الدخل أعلاه؛ مراجعتها وسحبها من: " + origin.replace(/\\/$/, "") + "/zenobia/earnings.html",
+    "• رسوم السلسلة لا تدخل إجمالي الدخل أعلاه؛ مراجعتها وسحبها من: " + (origin.endsWith("/") ? origin.slice(0, -1) : origin) + "/zenobia/earnings.html",
     "",
     "🏛 زنوبيا:",
     "• أعضاء القافلة: " + count(metrics.zenobia.members) + " · جوازات القافلة: " + count(metrics.zenobia.passports),
@@ -258,7 +245,7 @@ export function formatBusinessDashboard(metrics: BusinessDashboardMetrics, origi
     "",
     "تنبيه محاسبي: الدخل أعلاه مجموع مصادر الإيراد المسجّلة فقط. لا يشمل الإيداعات غير المستهلكة، أرصدة العملاء، الأموال المحجوزة، المبالغ على منحنيات العملات أو رسوماً لم تُسحب من السلسلة."
   ];
-  return lines.join("\\n").slice(0, 3900);
+  return lines.join("\n").slice(0, 3900);
 }
 
 export async function buildBusinessDashboardMessage(origin: string, ownerTelegramId?: string): Promise<string> {
