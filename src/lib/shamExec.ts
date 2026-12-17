@@ -178,11 +178,18 @@ export async function shamContext(chatId: number, botId?: string, db: Db = prism
 
 // ---------------------------------------------------------------- GitHub (Sham's own small client)
 type GhRes = { status: number; data: any };
+/** The token a READ of a public repository goes out with when this chat linked no GitHub account: the owner's own server token for the owner, none for everyone else
+ *  (GitHub's public API answers unauthenticated reads of public repositories). Writes always need the chat's own linked token. */
+function readToken(ctx: ShamCtx): string {
+  if (ctx.githubToken) return ctx.githubToken;
+  return ctx.owner ? (process.env.PANEL_GITHUB_TOKEN || "").trim() : "";
+}
 async function gh(ctx: ShamCtx, method: string, path: string, body?: unknown): Promise<GhRes> {
-  if (!ctx.githubToken) return { status: 401, data: { message: "GitHub is not connected in this chat" } };
+  const token = method === "GET" ? readToken(ctx) : ctx.githubToken;
+  if (!token && method !== "GET") return { status: 401, data: { message: "GitHub is not connected in this chat" } };
   const res = await (ctx.fetchImpl || globalThis.fetch)(`https://api.github.com${path}`, {
     method,
-    headers: { Authorization: `Bearer ${ctx.githubToken}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sham-agent", ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sham-agent", ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(20000),
   });
@@ -194,6 +201,27 @@ async function gh(ctx: ShamCtx, method: string, path: string, body?: unknown): P
 const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 const repoOk = (r: unknown) => typeof r === "string" && /^[\w.-]+\/[\w.-]+$/.test(r);
 const defaultBranch = async (ctx: ShamCtx, repo: string) => String((await gh(ctx, "GET", `/repos/${repo}`)).data?.default_branch || "main");
+
+/** A repository the user named loosely («مستودعي ttbik», «Ttbik», a GitHub URL) as owner/name, or "" when nothing matches. Tried in order: an exact owner/name; the chat's own
+ *  repositories (linked account); the repository this site is built from (Vercel's VERCEL_GIT_REPO_* names); GitHub's public repository search (exact name first, most stars). */
+export async function resolveShamRepo(ctx: ShamCtx, name: string): Promise<string> {
+  const raw = String(name || "").trim().replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "").replace(/\.git$/i, "").replace(/[\/\s]+$/, "");
+  if (!raw) return "";
+  if (/^[\w.-]+\/[\w.-]+$/.test(raw)) return raw.split("/").slice(0, 2).join("/");
+  if (!/^[\w.-]{2,100}$/.test(raw)) return "";
+  const want = raw.toLowerCase();
+  if (ctx.githubToken) {
+    const mine = await gh(ctx, "GET", "/user/repos?per_page=100&sort=updated").catch(() => null);
+    const hit = Array.isArray(mine?.data) ? (mine!.data as any[]).find((r) => String(r?.name || "").toLowerCase() === want) : null;
+    if (hit?.full_name) return String(hit.full_name);
+  }
+  const homeOwner = (process.env.VERCEL_GIT_REPO_OWNER || "").trim(), homeSlug = (process.env.VERCEL_GIT_REPO_SLUG || "").trim();
+  if (homeOwner && homeSlug && homeSlug.toLowerCase() === want) return `${homeOwner}/${homeSlug}`;
+  const found = await gh(ctx, "GET", `/search/repositories?q=${encodeURIComponent(`${raw} in:name`)}&per_page=10`).catch(() => null);
+  const items: any[] = Array.isArray(found?.data?.items) ? found!.data.items : [];
+  const exact = items.filter((r) => String(r?.name || "").toLowerCase() === want).sort((x, y) => Number(y?.stargazers_count || 0) - Number(x?.stargazers_count || 0));
+  return exact[0]?.full_name ? String(exact[0].full_name) : "";
+}
 
 /** Commit persistent-computer changes in one Git-tree transaction. The GitHub token never enters the ModelScope Studio. */
 async function publishComputerChanges(
@@ -246,8 +274,11 @@ async function publishComputerChanges(
   return { ok: true, repo, branch, commit: commit.data.sha, files: files.map((file) => file.path) };
 }
 
+/** GitHub tools that only READ: they work on public repositories without a linked account (live 2026-12-17: «حلّل مستودعي ttbik» ended on a tool error). */
+export const SHAM_GITHUB_READ_TOOLS: ReadonlySet<string> = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci"]);
+
 async function githubTool(ctx: ShamCtx, name: string, a: Record<string, any>): Promise<string> {
-  if (!ctx.githubToken) return "error: GitHub is not connected in this chat";
+  if (!ctx.githubToken && !SHAM_GITHUB_READ_TOOLS.has(name)) return "error: GitHub is not connected in this chat";
   if (!repoOk(a.repo)) return "error: repo must be owner/name";
   const R = `/repos/${a.repo}`;
   switch (name) {

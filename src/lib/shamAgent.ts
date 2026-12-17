@@ -12,7 +12,9 @@ import { computerFirstRedirect, markRepoOnComputer, repoFromRequest, repoTaskNot
 import { docsHintsAfterRepo } from "@/lib/shamGoalHints";
 import { afterCall as stallAfterCall, afterText as stallAfterText, beforeCall as stallBeforeCall, logStall as stallLog, newStallState, recoveryMessage as stallRecovery } from "@/lib/shamStall";
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
-import { SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
+import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolveShamRepo, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
+import { clockAnswer } from "@/lib/shamClock";
+import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
 import { historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
@@ -148,6 +150,18 @@ async function shamAgentRunInner(opts: {
     return parseShamToolCalls(String(reply?.text || ""), availableTools);
   };
   const exec = opts.exec || ((c, x) => shamRunTool(c, x));
+  // Owner 2026-12-17: a tool error is never the answer. When no valid call could be made, the body answers the request in words (no tools, the same model); when even that
+  // fails, the user reads one clear line, never the engine's words about calls and formats.
+  const PLAIN_FALLBACK_LINE = "لم أستطع إتمام هذا الطلب بالأدوات الآن. أعد إرساله بعد قليل، أو اذكر تفاصيل أكثر (مثل الاسم الكامل للمستودع أو الرابط).";
+  const plainFallback = async (): Promise<string> => {
+    if (left() < 8000) return PLAIN_FALLBACK_LINE;
+    try {
+      const said = await ask(`${opts.text}\n\n[ملاحظة من المحرك: الأدوات لم تعمل لهذا الطلب الآن. أجب بما تعرفه بدقة وصدق، وقل بإيجاز ما لم تستطع التحقق منه. لا تكتب أي استدعاء أداة.]`, Math.min(maxNew, 700), Math.min(60000, left() - 1500));
+      const text = said?.type === "text" ? String(said.text || "").trim() : "";
+      if (text && !brokenCallAttempt(text)) return text;
+    } catch { /* the clear line below */ }
+    return PLAIN_FALLBACK_LINE;
+  };
   const maxSteps = opts.maxSteps ?? (v2 ? 8 : 4);
   const used: string[] = [];
   const messages: CoderMessage[] = opts.resume ? [...opts.resume] : [];
@@ -196,6 +210,80 @@ async function shamAgentRunInner(opts: {
       used.push("self_review");
       messages.push({ role: "assistant", content: "", tool_calls: [selfReviewCall] } as CoderMessage);
       messages.push({ role: "tool", name: "self_review", tool_call_id: selfReviewCall.id, content: clip(real, 5000) } as CoderMessage);
+    }
+  }
+  // Sham Pro's own clock (src/lib/shamClock.ts): a plain «ما تاريخ اليوم / كم الساعة» is answered from the server clock, at once and without a typo (matrix 2026-12-17: «2626»).
+  if (v2 && !opts.resume && !opts.ask) {
+    const said = clockAnswer(opts.text);
+    if (said) return { kind: "text", text: said, used, steps: 0 };
+  }
+  // A request about a GitHub repository can always READ public repositories, linked account or not (gh() in shamExec.ts reads without a token): the read-only tools are
+  // offered for this request only, so ordinary chat keeps its short tool block.
+  if (v2 && (requiresWorkspaceAgent || hasWorkspaceTarget) && !opts.tools.some((t) => SHAM_GITHUB_READ_TOOLS.has(t.function.name))) {
+    opts = { ...opts, tools: [...opts.tools, ...SHAM_TOOLS.filter((t) => SHAM_GITHUB_READ_TOOLS.has(t.function.name))] };
+  }
+  // «حلّل مستودعي ttbik واعطني اقتراحات» (owner 2026-12-17): the engine resolves the repository (owner/name, the chat's repos, this site's repo, GitHub search), reads it
+  // itself, and the body writes the analysis from a short prompt; the tool loop below stays the fallback (it then starts with these results in hand).
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && isRepoAnalysisRequest(opts.text)) {
+    let repo = "";
+    for (const name of repoNameCandidates(opts.text)) {
+      repo = await resolveShamRepo(opts.ctx, name).catch(() => "");
+      if (repo) break;
+    }
+    if (repo) {
+      const read = async (name: string, args: Record<string, unknown>): Promise<string> => {
+        const call: CoderToolCall = { id: `engine-${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } };
+        opts.onEvent?.("tool", `${name} ${call.function.arguments}`);
+        opts.onStep?.({ type: "tool_start", name, args: call.function.arguments });
+        let out = "";
+        try { out = String(await exec(call, opts.ctx)); } catch (e) { out = `error: ${String((e as Error)?.message || e).slice(0, 200)}`; }
+        opts.onStep?.({ type: "tool_end", name, ok: !/^error/i.test(out) });
+        opts.onEvent?.("info", clip(out, 300));
+        if (out && !/^error/i.test(out)) {
+          used.push(name);
+          messages.push({ role: "assistant", content: "", tool_calls: [call] } as CoderMessage);
+          messages.push({ role: "tool", name, tool_call_id: call.id, content: clip(out, 6000) } as CoderMessage);
+        }
+        return out;
+      };
+      const scan = await read("github_repo_scan", { repo });
+      const prs = /^error/i.test(scan) ? "" : await read("github_prs", { repo, state: "open" });
+      if (scan && !/^error/i.test(scan) && left() > 20000) {
+        const turns = [{ role: "user" as const, content: repoBriefTurn(opts.text, repo, scan, /^error/i.test(prs) ? "" : prs) }];
+        const budget = Math.max(1000, left() - 1500);
+        const spoken = opts.onDelta
+          ? await shamGenerateChatStream(turns, 700, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+          : await shamGenerateChat(turns, 700, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+        const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
+        if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
+        if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
+      }
+    }
+  }
+  // A page the user hands over to read is read by the engine (fetch_page), and the body answers from it (src/lib/shamRepoBrief.ts pageToRead).
+  const pageUrl = v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev ? pageToRead(opts.text) : "";
+  if (pageUrl) {
+    const call: CoderToolCall = { id: "engine-fetch_page", type: "function", function: { name: "fetch_page", arguments: JSON.stringify({ url: pageUrl, max_chars: 8000 }) } };
+    opts.onEvent?.("tool", `fetch_page ${call.function.arguments}`);
+    opts.onStep?.({ type: "tool_start", name: "fetch_page", args: call.function.arguments });
+    let page = "";
+    try { page = String(await exec(call, opts.ctx)); } catch (e) { page = `error: ${String((e as Error)?.message || e).slice(0, 200)}`; }
+    opts.onStep?.({ type: "tool_end", name: "fetch_page", ok: !/^error/i.test(page) });
+    opts.onEvent?.("info", clip(page, 300));
+    if (page && !/^error/i.test(page)) {
+      used.push("fetch_page");
+      messages.push({ role: "assistant", content: "", tool_calls: [call] } as CoderMessage);
+      messages.push({ role: "tool", name: "fetch_page", tool_call_id: call.id, content: clip(page, 8000) } as CoderMessage);
+      if (left() > 15000) {
+        const turns = [{ role: "user" as const, content: pageBriefTurn(opts.text, pageUrl, page) }];
+        const budget = Math.max(1000, left() - 1500);
+        const spoken = opts.onDelta
+          ? await shamGenerateChatStream(turns, 600, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+          : await shamGenerateChat(turns, 600, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+        const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
+        if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
+        if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
+      }
     }
   }
   const directChatIntent = !requiresWorkspaceAgent && !selfDev && !computerCapabilityAsk &&
@@ -557,7 +645,7 @@ async function shamAgentRunInner(opts: {
       const retry = await stepAsk(`${prompt.replace(/\nشام:$/, "")}\n[تصحيح من المحرك] لم يُنفّذ أي استدعاء. أعد بناء استدعاء واحد لأداة موجودة في القائمة بصيغة JSON صحيحة، أو أجب نصياً إذا لم تحتج أداة.\nشام:`, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
       if (retry) reply = retry;
     }
-    if (reply.type === "tool_call_error") return { kind: "text", text: "تعذّر إنشاء استدعاء أداة صالح بعد إعادة المحاولة؛ لم تُنفّذ أي أداة. أعد المحاولة أو اطلب المهمة بصياغة أوضح.", used, steps: steps + 1 };
+    if (reply.type === "tool_call_error") return { kind: "text", text: await plainFallback(), used, steps: steps + 1 };
     if (reply.type === "handoff") {
       const H = await import("@/lib/computerHandoff");
       const raw = reply.handoff || (() => { try { return JSON.parse(String(reply.result || "{}")); } catch { return {}; } })();
@@ -670,7 +758,7 @@ async function shamAgentRunInner(opts: {
             if (savedText && !brokenCallAttempt(savedText)) return { kind: "text", text: savedText, used, steps: steps + 1 };
           } catch { /* keep the honest error line below rather than lose the turn */ }
         }
-        return { kind: "text", text: "لم يُنفّذ الاستدعاء الأخير: لم أتمكّن من تكوين طلب صالح للأداة. أعد المحاولة أو حدّد المعلومات الناقصة.", used, steps: steps + 1 };
+        return { kind: "text", text: await plainFallback(), used, steps: steps + 1 };
       }
       const final = p.text.trim();
       // Finish gate (Nova's rule, owner order 2026-11-15, moved here so it survives Nova's removal): for the OWNER an action request is already an authorisation. An answer that

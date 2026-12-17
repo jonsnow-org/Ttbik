@@ -530,14 +530,25 @@ describe("Sham's own agent loop", () => {
     expect(text).not.toContain("14");
     expect(text).not.toContain("100%");
   });
-  it("with no tool result recorded, a broken call is still reported honestly", async () => {
+  it("with no tool result recorded, a broken call is answered in words, never with a raw tool error (owner 2026-12-17)", async () => {
     const r = await runV1({
       text: "افعلها", ctx, tools: shamToolDefs(false), budgetMs: 30000,
       ask: script([say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>')]),
       verifyAsk: async () => say("لا شيء"),
     });
     expect(r.kind).toBe("text");
-    expect((r as { text: string }).text).toContain("لم يُنفّذ الاستدعاء الأخير");
+    const text = (r as { text: string }).text;
+    expect(text).not.toContain("لم يُنفّذ الاستدعاء الأخير");
+    expect(text).not.toMatch(/tool_call|no_such_tool/);
+    expect(text.length).toBeGreaterThan(10);
+  });
+  it("a broken call with nothing recorded gets the body's plain answer when it can give one", async () => {
+    const r = await runV1({
+      text: "ما فائدة الاختبارات الآلية؟ نفّذ أداة لذلك", ctx, tools: shamToolDefs(false), budgetMs: 60000,
+      ask: script([say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>'), say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>'), say('<tool_call>{"name":"no_such_tool","arguments":{}}</tool_call>'), say("الاختبارات الآلية تكشف الأخطاء مبكرًا وتحمي من التراجع.")]),
+    });
+    expect(r.kind).toBe("text");
+    expect((r as { text: string }).text).not.toContain("لم يُنفّذ الاستدعاء الأخير");
   });
   it("Sham v2 consumes structured function calls without parsing a tool-call tag in the web app", async () => {
     const seen: string[] = [], ran: string[] = [];
