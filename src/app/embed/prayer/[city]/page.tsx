@@ -4,7 +4,6 @@ import { getPrayerCity } from "@/lib/prayerCities";
 import { PRAYER_LABELS, computePrayerTimes } from "@/lib/prayerCalc";
 import { SITE_URL } from "@/lib/siteUrl";
 import EmbedCountdown from "./EmbedCountdown";
-import AdsterraBanner from "@/components/AdsterraBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -55,9 +54,6 @@ export default async function PrayerEmbed(
       >
         المواقيت كاملة من شام AI ←
       </a>
-      <div className="mt-2 flex justify-center">
-        <AdsterraBanner adKey="560a1eb1632771185b888243a7d36a07" width={320} height={50} />
-      </div>
     </div>
   );
 }
