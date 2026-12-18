@@ -43,9 +43,9 @@ describe("no promo/link code emits ttbik.vercel.app", () => {
     if (e.isDirectory()) return e.name === "__tests__" || e.name === "node_modules" ? [] : walk(p);
     return /\.(ts|tsx|js|mjs|json|py)$/.test(e.name) ? [p] : [];
   });
-  // Left on purpose: comments and the protected Athar activation route (owner rule), and the hosting failover code that
-  // detects the old address in order to move it.
-  const ALLOW = [/src\/app\/api\/admin\/bots\/activate-athar\//, /src\/lib\/hostingOps\.ts$/, /src\/lib\/siteUrl\.ts$/];
+  // Left on purpose: comments and the protected Athar activation route (owner rule), the hosting failover code that
+  // detects the old address in order to move it, and the ad placement that recognises the address to pick its own Monetag zone (emits no link).
+  const ALLOW = [/src\/app\/api\/admin\/bots\/activate-athar\//, /src\/lib\/hostingOps\.ts$/, /src\/lib\/siteUrl\.ts$/, /src\/lib\/monetagGate\.ts$/];
   it("src/, promo/ and media-bot/ have no hardcoded old address outside comments", () => {
     const bad: string[] = [];
     for (const dir of ["src", "promo", "media-bot", "scripts/hosting"]) {
