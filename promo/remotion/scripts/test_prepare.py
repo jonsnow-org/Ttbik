@@ -244,7 +244,7 @@ class EpisodeQueueTests(unittest.TestCase):
         done = set(range(1, 35))
         ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
 
-        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44])
+        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45])
         paths = [item["path"] for item in ready]
         self.assertEqual(paths, [
             "/guess-word",
@@ -302,6 +302,36 @@ class EpisodeQueueTests(unittest.TestCase):
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
         self.assertIn("FORCED_EPISODE_NOT_FOUND", no_episode_reason(self.episodes, set(), forced_id="99"))
+
+
+    def test_refill_after_episode_44_adds_shared_costs_with_real_form_flow(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
+        by_id = {int(item["id"]): item for item in episodes}
+        episode = by_id[45]
+
+        self.assertTrue(is_ready(episode))
+        self.assertEqual(episode["path"], "/free-tools/shared-costs")
+        self.assertEqual(episode["input"].splitlines(), ["أحمد", "سارة", "محمد", "غداء جماعي", "300"])
+        self.assertEqual(episode["action"], "＋ إضافة المصروف")
+        self.assertIn("لا تنفذ تحويلات مالية", episode["script"])
+        self.assertIn("does not send", episode["caption"])
+        self.assertIn("تبقى في المتصفح", episode["note"])
+        self.assertFalse(episode["home"])
+        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 4)
+
+        repo_root = Path(__file__).resolve().parents[3]
+        free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
+        page = (repo_root / "src/app/free-tools/shared-costs/page.tsx").read_text(encoding="utf-8")
+        component = (repo_root / "src/app/free-tools/shared-costs/SharedCosts.tsx").read_text(encoding="utf-8")
+        self.assertIn('href: "/free-tools/shared-costs"', free_tools)
+        self.assertIn('import SharedCosts from "./SharedCosts";', page)
+        self.assertIn("parseLocalizedNumber(amountText", component)
+        self.assertIn("function addExpense()", component)
+        self.assertIn("setExpenses((old) => [...old", component)
+        self.assertIn("const share = e.amount / e.people.length", component)
+        self.assertIn("navigator.share", component)
+        self.assertIn("لا تنفّذ تحويلات مالية", component)
 
 
 if __name__ == "__main__":
