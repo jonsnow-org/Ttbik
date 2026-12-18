@@ -54,9 +54,9 @@ url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/media-tunnel.log" 2>
 
 step "engine"
 # 3. the engine (2 GB, 1.5 CPUs, low priority: Sham Pro is this Studio's first job)
-if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != "true" ]; then
-  docker rm -f "$NAME" >/dev/null 2>&1
-  ( umask 077; python3 - "$S/site.json" "$M/engine.env" <<'PY'
+# The settings file is written every run; the engine is made again when it changed, or when Docker keeps restarting it (live 2026-12-18: a
+# container that stopped on a bad setting was restarted by Docker with the same setting and never counted as stopped).
+( umask 077; python3 - "$S/site.json" "$M/engine.env" <<'PY'
 import json, re, sys
 s = json.load(open(sys.argv[1]))
 # the site may hold several owner ids ("1,2"); the engine wants one number (config.py): the first one (live 2026-12-18: the engine stopped on it)
@@ -64,9 +64,15 @@ owner = (re.search(r"\d+", s.get("OWNER_ID", "") or s.get("NEXT_PUBLIC_OWNER_ID"
 keep = {"BOT_TOKEN": s.get("BOT_TOKEN", ""), "FEED_SECRET": s.get("FEED_SECRET", ""), "NOVA_CREDENTIAL_KEY": s.get("NOVA_CREDENTIAL_KEY", ""), "OWNER_ID": owner}
 open(sys.argv[2], "w").write("".join(f"{k}={v}\n" for k, v in keep.items() if v and "\n" not in v))
 PY
-  )
-  grep -q '^BOT_TOKEN=' "$M/engine.env" || { log "no bot token in the settings"; exit 0; }
-  docker run -d --name "$NAME" --restart unless-stopped --memory 2g --cpus 1.5 --cpu-shares 256 -p 127.0.0.1:10000:10000 --env-file "$M/engine.env" \
+)
+grep -q '^BOT_TOKEN=' "$M/engine.env" || { log "no bot token in the settings"; exit 0; }
+envsum=$(sha256sum "$M/engine.env" | cut -c1-16)
+if [ "$(docker inspect -f '{{index .Config.Labels "sham.env"}}' "$NAME" 2>/dev/null)" != "$envsum" ] || [ "$(docker inspect -f '{{.RestartCount}}' "$NAME" 2>/dev/null || echo 0)" -ge 3 ]; then
+  docker rm -f "$NAME" >/dev/null 2>&1
+fi
+if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != "true" ]; then
+  docker rm -f "$NAME" >/dev/null 2>&1
+  docker run -d --name "$NAME" --label "sham.env=$envsum" --restart unless-stopped --memory 2g --cpus 1.5 --cpu-shares 256 -p 127.0.0.1:10000:10000 --env-file "$M/engine.env" \
     -e PORT=10000 -e MEDIA_ENGINE_ROLE=lightning -e MEDIA_ENGINE_ALWAYS_ON=1 -e WEBHOOK_BASE_URL="$url" -e MAX_CONCURRENT_DOWNLOADS=1 \
     -v "$M/state:/state" "$NAME:live" >/dev/null 2>>"$L/media.log" && log "engine started" || log "engine start failed"
   sleep 10
