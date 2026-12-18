@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { appSection, remitPayPayload } from "@/lib/botApp/buttons";
 import BotMiniApp from "./BotMiniApp";
@@ -21,15 +22,19 @@ export default async function BotAppPage({ params, searchParams }: { params: Pro
   const s = appSection(sp.s);
   const pay = typeof sp.pay === "string" ? remitPayPayload(`pay_${sp.pay}`) : null;
   const row = await prisma.bot.findUnique({ where: { id: botId }, select: { template: true } }).catch(() => null);
-  if (row?.template === "STREAK_BOT") {
+  if (!row) notFound();
+  if (row.template === "STREAK_BOT") {
     const k = typeof sp.k === "string" && /^[a-z2-9]{8}$|^\d{1,12}$/.test(sp.k) ? sp.k : null;
     return <StreakMiniApp botId={botId} section={s === "khatma" || s === "contests" ? s : "home"} khatma={k} />;
   }
-  if (row?.template === "JOBS_BOT") {
+  if (row.template === "JOBS_BOT") {
     const str = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : null);
     const jobsSections = ["store", "shops", "shop", "myshop", "orders", "work", "tenders", "account", "remit", "exchange"] as const;
     const js = (jobsSections as readonly string[]).includes(s) ? (s as (typeof jobsSections)[number]) : "home";
     return <JobsMiniApp botId={botId} section={js} slug={str(sp.slug, /^[a-z2-9]{7}$/)} item={str(sp.item, /^[0-9a-f-]{36}$/i)} pay={js === "remit" ? pay : null} />;
   }
-  return <BotMiniApp botId={botId} section={["home", "earn", "create", "ads", "wallet", "referrals", "remit", "exchange"].includes(s) ? s : "home"} pay={pay} />;
+  if (row.template === "AD_BOT") {
+    return <BotMiniApp botId={botId} section={["home", "earn", "create", "ads", "wallet", "referrals", "remit", "exchange"].includes(s) ? s : "home"} pay={pay} />;
+  }
+  notFound();
 }

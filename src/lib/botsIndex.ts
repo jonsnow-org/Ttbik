@@ -90,6 +90,17 @@ export const BOTS_INDEX: BotIndexEntry[] = [
     logicFile: "src/lib/hubBotLogic.ts",
     notes: "Creator hub templates. Tables created on first use.",
   },
+  {
+    template: "FAQ_BOT",
+    logicFile: "src/lib/faqBotLogic.ts",
+    notes: "Knowledge-base FAQ bot answering from owner documents using AI.",
+  },
+  {
+    template: "MEDIA_BOT",
+    logicFile: "media-bot/main.py",
+    landingSlug: "media-downloader",
+    notes: "Standalone Python service (@ArabicAds_bot) for video, audio, and image downloads.",
+  },
 ];
 
 /** Templates deliberately excluded from this index (owned by other sections). */
