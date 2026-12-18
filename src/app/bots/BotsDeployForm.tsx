@@ -190,7 +190,7 @@ export default function BotsDeployForm({ isOwner, adSlot }: { isOwner: boolean; 
           </select>
           {!isOwner && (
             <p className="mt-2 text-xs text-slate-500">
-              🔒 هذا هو القالب العام الوحيد المتاح للجميع. القوالب الخاصة تظهر بعد تسجيل الدخول من{" "}
+              القالب العام «بوت الإعلانات والمهام» متاح للجميع فوراً، وتتوفر القوالب الـ 11 المعروضة أعلاه للتفعيل عبر نجوم تليجرام أو NOWPayments أو USDT. القوالب الخاصة بالمالك تظهر بعد تسجيل الدخول من{" "}
               <a href="/admin" className="font-bold text-indigo-700 underline">
                 لوحة التحكم /admin
               </a>
