@@ -10,3 +10,8 @@ Owner 2026-12-16: Lightning is one more backup path for our sites, not a move. O
   4. writes `model-endpoints/lightning-site.json` (`ready` only when /api/health answers locally and through the tunnel).
 - Sham Pro stays the Studio's main job: the site is the first process the kernel stops if memory runs out.
 - To stop: delete `ON`. To give the settings again (a new Studio): delete the `host_env_taken_lightning` row in `hosting_flags`, with the owner's yes.
+
+## The media bot's engine (media.sh, on while `MEDIA_ON` exists)
+- Built from `media-bot/` with Docker on the Studio, run with `MEDIA_ENGINE_ROLE=lightning`: it never registers at the front door and never moves Telegram's webhook.
+- The site's front door (`src/lib/mediaFrontDoor.ts`) tries the primary, then the backup, then this engine, read from `model-endpoints/lightning-media.json` (ready, under 10 minutes old, a trycloudflare address only).
+- Settings: `BOT_TOKEN`, `FEED_SECRET`, `NOVA_CREDENTIAL_KEY`, `OWNER_ID` from the site's settings file. Not on Lightning: the archive channel and YouTube cookies (those stay on InstaBox), so YouTube downloads may fail on this copy.

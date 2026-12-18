@@ -83,7 +83,11 @@ def _squad_kb(user_id: int):
 cfg = Config.from_env()
 # "primary" = the always-on engine (Oracle); anything else = the sleeping backup (Render).
 # The Vercel front door sends updates to the primary and only falls back to the backup.
-ENGINE_ROLE = "primary" if os.environ.get("MEDIA_ENGINE_ROLE", "").strip().lower() == "primary" else "backup"
+# "lightning" (owner 2026-12-16/18) = the Lightning Studio's copy, the last backup: it never registers at the front door (both slots stay as they are)
+# and never moves Telegram's webhook. The site finds it through the public registry (model-endpoints/lightning-media.json) and sends it an update
+# only when the primary and the backup did not take it (src/lib/mediaFrontDoor.ts getEngineUrls).
+_ROLE = os.environ.get("MEDIA_ENGINE_ROLE", "").strip().lower()
+ENGINE_ROLE = _ROLE if _ROLE in ("primary", "lightning") else "backup"
 ALWAYS_ON = os.environ.get("MEDIA_ENGINE_ALWAYS_ON", "").strip().lower() in ("1", "true", "yes") or ENGINE_ROLE == "primary"
 # Render free tier OOM guard: one active download at a time. A bigger host (Oracle) can raise it.
 try:
@@ -1167,6 +1171,16 @@ async def _run_webhook() -> None:
     # Re-registered on every wake-up: cheap, and keeps the URL right after a
     # token change or service rename. Pending updates are kept (not dropped)
     # because the message that woke the service is one of them.
+    if ENGINE_ROLE == "lightning":
+        _hook_ready.set()
+        logger.info("Bot running (webhook mode, Lightning backup: updates arrive only from the front door).")
+        try:
+            await asyncio.Event().wait()
+        finally:
+            _hook_ready.clear()
+            await app.stop()
+            await app.shutdown()
+        return
     front_door = await _register_front_door()
     await app.bot.set_webhook(
         url=front_door or f"{WEBHOOK_BASE}{_HOOK_PATH}",
