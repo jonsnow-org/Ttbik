@@ -10,6 +10,28 @@ export function appOrigins(env) {
   const list = String((env && env.ATHAR_APP_ORIGINS) || "").split(",").map((x) => x.trim().replace(/\/$/, "")).filter((x) => /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(x));
   return list.length ? [...new Set(list)] : [ORACLE_APP];
 }
+// Owner 2026-12-18: one more Athar server after all of the above, the view-only backup on the Lightning Studio (no purchase opens there and its
+// API refuses writes). Its tunnel address is read from the public model registry, used only while "ready", under 10 minutes old and a
+// trycloudflare address. ATHAR_REGISTRY_ORIGINS = "lightning-athar" (file names on the model-endpoints branch); unset = nothing changes.
+const REG_BASE = "https://raw.githubusercontent.com/jonsnow-org/ttbik/model-endpoints/";
+const reg = { at: 0, urls: [] };
+export function _resetRegistry() { reg.at = 0; reg.urls = []; }
+export async function registryOrigins(env, now = Date.now()) {
+  const names = String((env && env.ATHAR_REGISTRY_ORIGINS) || "").split(",").map((x) => x.trim()).filter((x) => /^[a-z0-9-]{3,40}$/.test(x));
+  if (!names.length) return [];
+  if (reg.at && now - reg.at < 60_000) return reg.urls;
+  const urls = [];
+  for (const n of names) {
+    try {
+      const r = await fetch(REG_BASE + n + ".json", { signal: AbortSignal.timeout(3000), cf: { cacheTtl: 30 } });
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d && d.phase === "ready" && now / 1000 - Number(d.t || 0) < 600 && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(String(d.url || ""))) urls.push(d.url);
+    } catch { /* the registry is out of reach: no such server this minute */ }
+  }
+  reg.at = now; reg.urls = urls;
+  return urls;
+}
 const metaOrigins = (env) => [
   ...appOrigins(env).map((o) => (p) => o + "/api" + p),        // 1) our Athar servers, in order
   (p) => "https://ttbik.vercel.app/api/athar" + p,             // 2) the Vercel mirror (asks Oracle, else draws by itself)
@@ -21,7 +43,7 @@ const isDown = (st) => [409, 410, 502, 503, 504].includes(st) || (st >= 520 && s
 // The app itself: the first server that answers. Reads are tried on every server; a write is sent again only when the previous server
 // never took it (refused connection, or its platform said it is asleep/gone), never after a timeout (it may already be running).
 export async function serveApp(request, env) {
-  const u = new URL(request.url), origins = appOrigins(env);
+  const u = new URL(request.url), origins = [...new Set([...appOrigins(env), ...(await registryOrigins(env))])];
   const safe = request.method === "GET" || request.method === "HEAD";
   const len = Number(request.headers.get("content-length") || 0);
   if (!safe && len > BODY_LIMIT) return new Response("request too large", { status: 413 });

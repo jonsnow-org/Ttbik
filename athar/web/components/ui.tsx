@@ -59,6 +59,9 @@ export function WalletTip() {
   return <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>{t("ui.walletTip")}</p>;
 }
 
+/** Built into the view-only backup copy (hosting/lightning-site/athar.sh); every other build leaves it unset. */
+export const READ_ONLY = process.env.NEXT_PUBLIC_ATHAR_READ_ONLY === "1";
+
 /** Send one wallet request: opens the wallet to confirm and pay. Returns true if the user approved. */
 export function useSend() {
   const [ui] = useTonConnectUI();
@@ -68,6 +71,8 @@ export function useSend() {
   const [busy, setBusy] = useState(false);
   const setStuck = useContext(StuckCtx);
   const send = useCallback(async (messages: Msg[], okText?: string) => {
+    // The view-only backup on the Lightning Studio (owner 2026-12-18): no payment is opened there, because its records would not reach the main server.
+    if (READ_ONLY) { toast(t("ui.readOnly")); return false; }
     if (!address) { ui.openModal(); return false; }
     setBusy(true);
     const hint = setTimeout(() => toast(t("ui.walletWait")), 9000);      // the wallet prepares its own preview first (it simulates the purchase); a second try is instant

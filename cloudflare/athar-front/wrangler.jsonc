@@ -8,6 +8,8 @@
   // Our Athar servers in priority order (2026-12-15: InstaBox first, Oracle as backup). Pages and the app's API go to the first that
   // answers; token metadata asks them in this order, then the Vercel mirror, then the kept copy. Empty/unset = Oracle only.
   "vars": {
-    "ATHAR_APP_ORIGINS": "https://3100-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech,https://athar.89-168-89-15.sslip.io"
+    "ATHAR_APP_ORIGINS": "https://3100-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech,https://athar.89-168-89-15.sslip.io",
+    // Owner 2026-12-18: the view-only Athar backup on the Lightning Studio, after the servers above (address from model-endpoints/lightning-athar.json).
+    "ATHAR_REGISTRY_ORIGINS": "lightning-athar"
   }
 }

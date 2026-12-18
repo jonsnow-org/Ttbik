@@ -78,6 +78,9 @@ step "media hook"
 # the media bot's engine as the last backup (media.sh, its own lock), while MEDIA_ON exists
 if [ -f "$HERE/MEDIA_ON" ]; then ( setsid nohup bash "$HERE/media.sh" >>"$L/media-run.log" 2>&1 6>&- 7>&- 8>&- 9>&- & )
 elif [ -f "$B/media/tunnel.pid" ]; then bash "$HERE/media.sh" stop >>"$L/media-run.log" 2>&1 8>&-; fi
+# Athar's view-only copy (athar.sh, its own lock), while ATHAR_ON exists
+if [ -f "$HERE/ATHAR_ON" ]; then ( setsid nohup bash "$HERE/athar.sh" >>"$L/athar-run.log" 2>&1 5>&- 6>&- 7>&- 8>&- 9>&- & )
+elif [ -f "$B/athar/published" ]; then bash "$HERE/athar.sh" stop >>"$L/athar-run.log" 2>&1 8>&-; rm -f "$B/athar/published"; fi
 
 step "build check"
 # 2. a build when there is none, or the site's code moved on and the last one is 6 hours old (a backup may lag; the Studio's CPU is Sham Pro's first)

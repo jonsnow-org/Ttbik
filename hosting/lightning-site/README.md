@@ -15,3 +15,8 @@ Owner 2026-12-16: Lightning is one more backup path for our sites, not a move. O
 - Built from `media-bot/` with Docker on the Studio, run with `MEDIA_ENGINE_ROLE=lightning`: it never registers at the front door and never moves Telegram's webhook.
 - The site's front door (`src/lib/mediaFrontDoor.ts`) tries the primary, then the backup, then this engine, read from `model-endpoints/lightning-media.json` (ready, under 10 minutes old, a trycloudflare address only).
 - Settings: `BOT_TOKEN`, `FEED_SECRET`, `NOVA_CREDENTIAL_KEY`, `OWNER_ID` from the site's settings file. Not on Lightning: the archive channel and YouTube cookies (those stay on InstaBox), so YouTube downloads may fail on this copy.
+
+## Athar, view-only (athar.sh, on while `ATHAR_ON` exists)
+- Owner 2026-12-18 left the choice to us. Athar's purchase records and settings live on InstaBox only, so the Lightning copy is **view-only**: built with `NEXT_PUBLIC_ATHAR_READ_ONLY=1`, it opens no wallet payment (`athar/web/components/ui.tsx` useSend) and its API refuses every write (`athar/web/middleware.ts`). It has no admin path and no upload key, and an empty data folder of its own.
+- athar-meta tries it last, after InstaBox and Oracle (`ATHAR_REGISTRY_ORIGINS lightning-athar`, address from `model-endpoints/lightning-athar.json`, ready and under 10 minutes old).
+- The legal takedown list (`hidden.json`) lives on InstaBox; none exists today. If one is added there, copy it here too.

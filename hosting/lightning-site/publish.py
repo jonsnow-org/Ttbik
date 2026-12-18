@@ -12,7 +12,7 @@ def main() -> int:
     if not token or len(sys.argv) < 4:
         return 1
     url, phase, rev = sys.argv[1], sys.argv[2], sys.argv[3]
-    name = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] in ("lightning-site", "lightning-media") else "lightning-site"
+    name = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] in ("lightning-site", "lightning-media", "lightning-athar") else "lightning-site"
     rec = {"url": url, "phase": phase, "t": int(time.time()), "host": "lightning", "rev": rev[:12]}
     # the last lines of the script's own log (and, while it is not ready, the server's or engine's: once ready they could hold users' requests), so a copy that stays "starting" says why without the Studio report.
     # Long runs of letters and digits are masked and each line is cut, as in report.py: no value of the settings can leave this way.

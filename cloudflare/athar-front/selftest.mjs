@@ -1,6 +1,6 @@
 // node cloudflare/athar-front/selftest.mjs — Athar front door: app failover between our servers + metadata order (no network).
 import assert from "node:assert/strict";
-import worker, { appOrigins, serveApp } from "../athar-front-worker.js";
+import worker, { appOrigins, serveApp, registryOrigins, _resetRegistry } from "../athar-front-worker.js";
 
 const X = "https://3100-abc.instabox.tech", O = "https://athar.89-168-89-15.sslip.io", V = "https://ttbik.vercel.app/api/athar";
 let plan = {}, calls = [];
@@ -66,3 +66,21 @@ reset({});
 r = await worker.fetch(req("/m/7.json", { method: "POST", body: "x" }), env, ctx);
 assert.equal(r.status, 405);                          // metadata stays read-only
 console.log("athar-front: all checks passed");
+
+// the view-only Lightning backup from the registry: last, and only while ready, fresh and a tunnel address
+const L = "https://a-b-c.trycloudflare.com", REG = "https://raw.githubusercontent.com/jonsnow-org/ttbik/model-endpoints/";
+const regEnv = { ...env, ATHAR_REGISTRY_ORIGINS: "lightning-athar" };
+const realFetch = globalThis.fetch;
+const withReg = (rec) => { globalThis.fetch = async (url, init) => (String(url).startsWith(REG) ? new Response(JSON.stringify(rec), { status: 200 }) : realFetch(url, init)); };
+_resetRegistry(); withReg({ url: L, phase: "ready", t: Date.now() / 1000 });
+assert.deepEqual(await registryOrigins(regEnv), [L]);
+for (const rec of [{ url: L, phase: "starting", t: Date.now() / 1000 }, { url: L, phase: "ready", t: Date.now() / 1000 - 700 }, { url: "https://evil.example.com", phase: "ready", t: Date.now() / 1000 }]) {
+  _resetRegistry(); withReg(rec); assert.deepEqual(await registryOrigins(regEnv), []);
+}
+_resetRegistry(); withReg({ url: L, phase: "ready", t: Date.now() / 1000 });
+reset({ [X]: 409, [O]: "refuse", [L]: 200 });       // InstaBox and Oracle down -> the Lightning backup answers the read
+r = await serveApp(req("/ar"), regEnv);
+assert.equal(await r.text(), "from " + L); assert.equal(r.headers.get("x-athar-served-by"), "app-3");
+_resetRegistry(); globalThis.fetch = realFetch;
+assert.deepEqual(await registryOrigins(env), []);    // unset = nothing changes
+console.log("athar-front registry backup: ok");
