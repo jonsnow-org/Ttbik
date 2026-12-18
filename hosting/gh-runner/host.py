@@ -67,7 +67,7 @@ def newer_host_owns(cur: dict, now: float, run_id: str, start: float, standby: b
         return False
 
 
-RUNNER_STANDBY = runner_standby(MODEL, ORACLE, SPACE_MODE, RUNNER_FIRST, {m.strip() for m in os.environ.get("HOST_RUNNER_STANDBY", "shampro").split(",") if m.strip()})
+RUNNER_STANDBY = runner_standby(MODEL, ORACLE, SPACE_MODE, RUNNER_FIRST, {m.strip() for m in os.environ.get("HOST_RUNNER_STANDBY", "shampro,qalam").split(",") if m.strip()})
 HOST_KIND = "lightning" if Path("/teamspace/studios").is_dir() else "oracle" if ORACLE else "space" if SPACE_MODE else "github-runner"   # who serves, shown in the record
 START = time.time()
 
