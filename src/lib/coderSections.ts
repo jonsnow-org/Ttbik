@@ -413,6 +413,22 @@ async function canRouteSelectedSham(chatId: number, db: Db, owner: boolean, onSe
   return allowed;
 }
 
+/** Qalam (owner-picked, owner-only): its own server answers; the turn is kept in Qalam's own chat list and its run row lets the Mini App chat stream it.
+ *  Qalam does not run on Nova's engine, so it answers whether or not Nova is paused (owner 2026-12-18: Qalam must reply in the bot). */
+async function answerQalamTurn(bot: TelegramBot, botRow: BotRow, chatId: number, text: string, db: Db): Promise<true> {
+  const { listModels, modelUsableBy } = await import("@/lib/coderModels");
+  const qm = (await listModels(db)).find((x) => x.id === "qalam");
+  if (!qm || !modelUsableBy(qm, tierFor(chatId) === "owner")) { await send(bot, chatId, "🔒 قلم غير متاح لهذا الحساب."); return true; }
+  const Q = await import("@/lib/qalamRun");
+  const { later } = await import("@/lib/coderRuntime");
+  const { runId, threadId } = await Q.qalamBeginRun(chatId, text, botRow.id, db);
+  later(async () => {
+    const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db });
+    await send(bot, chatId, r.text);
+  });
+  return true;
+}
+
 // ---------------------------------------------------------------- entry from the Telegram route (true = handled here)
 /** The engine model whose Studio pool serves this chat (Nova or Nova 2); a sub-agent slot follows its own pick, else the chat's. */
 async function engineModelOf(chatId: number | string | undefined, db: Db, slot = ""): Promise<string | undefined> {
@@ -467,6 +483,13 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
   }
   if (!coderEnabled() && !modelPickerAction) {
     if (fromId === undefined) return false;
+    // A chat that picked Qalam is not a Nova chat: Qalam has its own server, so Nova's pause must not answer for it.
+    const qalamChat = update.message?.chat?.id;
+    const qalamText = typeof update.message?.text === "string" ? update.message.text.trim() : "";
+    if (qalamChat && qalamText && !qalamText.startsWith("/")) {
+      const qst = preloadedOwnerState ?? await loadStateStrict(qalamChat, db).catch(() => null);
+      if (qst?.model === "qalam") return answerQalamTurn(bot, botRow, qalamChat, qalamText, db);
+    }
     const chatId: number | undefined = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
     const text = typeof update.message?.text === "string" ? update.message.text.trim() : "";
     const shamCallback = Boolean(update.callback_query && /^sham(ok|no)\|/.test(String(update.callback_query.data || "")));
@@ -711,19 +734,7 @@ async function handleCoderSectionsInner(bot: TelegramBot, botRow: BotRow, update
     await send(bot, chatId, "📱 الإعدادات والذاكرة والجدولة والمهارات والصلاحيات والربط وسجل المهام كلها في تطبيق Nova AI.", { reply_markup: appButton(ROUTED[cmd]) });
     return true;
   }
-  if (st.model === "qalam" && text && !cmd.startsWith("/")) {          // Qalam (owner-picked, owner-only): its own server answers; the turn is kept in Qalam's own chat list and its run row lets the Mini App chat stream it
-    const { listModels, modelUsableBy } = await import("@/lib/coderModels");
-    const qm = (await listModels(db)).find((x) => x.id === "qalam");
-    if (!qm || !modelUsableBy(qm, tierFor(chatId) === "owner")) { await send(bot, chatId, "🔒 قلم غير متاح لهذا الحساب."); return true; }
-    const Q = await import("@/lib/qalamRun");
-    const { later } = await import("@/lib/coderRuntime");
-    const { runId, threadId } = await Q.qalamBeginRun(chatId, text, botRow.id, db);
-    later(async () => {
-      const r = await Q.qalamAnswerTurn({ chatId, text, runId, threadId, db });
-      await send(bot, chatId, r.text);
-    });
-    return true;
-  }
+  if (st.model === "qalam" && text && !cmd.startsWith("/")) return answerQalamTurn(bot, botRow, chatId, text, db);   // Qalam (owner-picked, owner-only): its own server answers
   if (st.mode === "sham") {
     const selected = st.model === "sham_v2" ? "sham_v2" : "sham";
     onShamRoute?.(selected);                                  // snapshot this message's model before the route reads settings again
