@@ -85,8 +85,9 @@ selfupdate() {
   local touched
   # Files that cannot change what the served model does never restart it (live 2026-12-09: every training-data / notebook / test merge reloaded the 12 GB model, and a chat that arrived during the
   # minutes of loading, or between submit and result, ended on "تعذّر مسار T-LDM"): tests, notebooks, the cell-sync table, and the self-update / donor-search code that runs on Kaggle only.
+  # 2026-12-18: also the three scripts that only GitHub workflows run (merge-eval, inventory, sanity check); a merge-memory fix to sham_ci_merge.py restarted Sham Pro and Qalam.
   touched=$(git -C "$B/ttbik" diff --name-only "$old" "$new" -- $WATCH ':!*test_*.py' ':!*.ipynb' ':!ai-system/colab/sham_small/kaggle_notebooks' ':!ai-system/colab/sham_small/sham_cell_updates.json' \
-    ':!ai-system/colab/sham_small/sham_one_line.py' ':!ai-system/modelscope-sham/sham_pro_donor_search.py' ':!ai-system/modelscope-sham/sham_pro_self_train.py' ':!ai-system/modelscope-sham/sham_pro_evolve.py' ':!ai-system/colab/sham_small/sham_*_data.py' ':!ai-system/colab/sham_small/*.md' 2>/dev/null | head -1)
+    ':!ai-system/colab/sham_small/sham_one_line.py' ':!ai-system/colab/sham_small/sham_ci_merge.py' ':!ai-system/colab/sham_small/sham_inventory.py' ':!ai-system/colab/sham_small/sham_sanity_check.py' ':!ai-system/modelscope-sham/sham_pro_donor_search.py' ':!ai-system/modelscope-sham/sham_pro_self_train.py' ':!ai-system/modelscope-sham/sham_pro_evolve.py' ':!ai-system/colab/sham_small/sham_*_data.py' ':!ai-system/colab/sham_small/*.md' 2>/dev/null | head -1)
   git -C "$B/ttbik" reset -q --hard "$new" 2>/dev/null || return 0
   [ -z "$touched" ] && return 0
   echo "$(date -u +%FT%TZ) self-update ${old:0:8} -> ${new:0:8} ($touched): restarting $MODELS" >>"$B/log/ensure.log"

@@ -38,6 +38,18 @@ class FailoverOrder(unittest.TestCase):
         self.assertFalse(host.primary_holds({"run": "49942040336", "phase": "ready", "t": 1000}, 1010))
         self.assertFalse(host.primary_holds({"run": "oracle", "phase": "ready", "t": "x"}, 1010))
 
+    def test_fallback_takes_the_record_from_a_restarting_studio(self):
+        # live 2026-12-18 01:31-01:37: the Studio restarted (newer "started"), loaded for 6 minutes, and the runner never stepped in
+        cur = {"run": "oracle", "phase": "loading", "t": 2000, "started": 1900}
+        self.assertFalse(host.newer_host_owns(cur, 2030, "50191324550", 1000, True))
+
+    def test_a_newer_host_still_keeps_its_record_otherwise(self):
+        self.assertTrue(host.newer_host_owns({"run": "oracle", "phase": "loading", "t": 2000, "started": 1900}, 2030, "1", 1000, False))
+        self.assertTrue(host.newer_host_owns({"run": "oracle", "phase": "ready", "t": 2000, "started": 1900}, 2030, "1", 1000, True))
+        self.assertTrue(host.newer_host_owns({"run": "777", "phase": "booting", "t": 2000, "started": 1900}, 2030, "1", 1000, True))
+        self.assertFalse(host.newer_host_owns({"run": "777", "phase": "ready", "t": 2000, "started": 900}, 2030, "1", 1000, True))
+        self.assertFalse(host.newer_host_owns({"run": "777", "phase": "ready", "t": 1000, "started": 1900}, 2030, "1", 1000, True))
+
 
 if __name__ == "__main__":
     unittest.main()

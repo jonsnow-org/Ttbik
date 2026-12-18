@@ -52,6 +52,21 @@ def primary_holds(cur: dict, now: float) -> bool:
         return False
 
 
+def newer_host_owns(cur: dict, now: float, run_id: str, start: float, standby: bool) -> bool:
+    """True when another host's fresh record, started after this one, must be left alone. A warm-fallback runner is the exception for the
+    primary's own record while it is not ready: a Studio that restarts counts as "newer" but serves nothing, and the fallback exists for exactly
+    that window (live 2026-12-18 01:31-01:37: the Studio reloaded for 6 minutes and the runner, started at 00:20, never took the record)."""
+    try:
+        other_fresh = str(cur.get("run")) != run_id and now - float(cur.get("t", 0)) < 600
+        if not (other_fresh and float(cur.get("started", 0)) > start):
+            return False
+        if standby and str(cur.get("run")) == "oracle" and cur.get("phase") != "ready":
+            return False
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 RUNNER_STANDBY = runner_standby(MODEL, ORACLE, SPACE_MODE, RUNNER_FIRST, {m.strip() for m in os.environ.get("HOST_RUNNER_STANDBY", "shampro").split(",") if m.strip()})
 HOST_KIND = "lightning" if Path("/teamspace/studios").is_dir() else "oracle" if ORACLE else "space" if SPACE_MODE else "github-runner"   # who serves, shown in the record
 START = time.time()
@@ -797,8 +812,8 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
             try:
                 cur = json.loads(f.read_text())
                 other_fresh = str(cur.get("run")) != RUN_ID and time.time() - cur.get("t", 0) < 600
-                if other_fresh and cur.get("started", 0) > START:
-                    return  # a newer host owns the record
+                if newer_host_owns(cur, time.time(), RUN_ID, START, RUNNER_STANDBY):
+                    return  # a newer host owns the record (not a restarting primary, for the warm fallback)
                 if other_fresh and cur.get("phase") == "ready" and phase != "ready":
                     return  # a booting successor never hides the serving host
             except Exception:  # noqa: BLE001
