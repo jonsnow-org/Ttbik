@@ -244,14 +244,15 @@ class EpisodeQueueTests(unittest.TestCase):
         done = set(range(1, 35))
         ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
 
-        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44])
+        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45])
         paths = [item["path"] for item in ready]
         self.assertEqual(paths, [
             "/guess-word",
             "/free-tools/digital-card",
             "/free-tools/pregnancy-calculator",
+            "/free-tools/text-analyzer",
         ])
-        self.assertEqual(len(set(paths)), 3)
+        self.assertEqual(len(set(paths)), 4)
         published_paths = {item["path"] for item in episodes if int(item["id"]) in done}
         self.assertFalse(set(paths) & published_paths)
         selected = []
@@ -302,6 +303,41 @@ class EpisodeQueueTests(unittest.TestCase):
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
         self.assertIn("FORCED_EPISODE_NOT_FOUND", no_episode_reason(self.episodes, set(), forced_id="99"))
+
+
+    def test_refill_after_episode_44_adds_text_analyzer_with_real_api_flow(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
+        by_id = {int(item["id"]): item for item in episodes}
+        episode = by_id[45]
+
+        self.assertTrue(is_ready(episode))
+        self.assertEqual(episode["path"], "/free-tools/text-analyzer")
+        self.assertIn("تقرير متجر تجريبي", episode["input"])
+        self.assertEqual(episode["action"], "حلّل الآن")
+        self.assertIn("توصية عملية واحدة", episode["script"])
+        self.assertIn("AI output needs review", episode["caption"])
+        self.assertIn("لا تلصق بيانات شخصية", episode["note"])
+        self.assertFalse(episode["home"])
+        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 4)
+
+        repo_root = Path(__file__).resolve().parents[3]
+        free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
+        page = (repo_root / "src/app/free-tools/text-analyzer/page.tsx").read_text(encoding="utf-8")
+        component = (repo_root / "src/app/free-tools/text-analyzer/TextAnalyzer.tsx").read_text(encoding="utf-8")
+        route = (repo_root / "src/app/api/free-tools/text-analyzer/route.ts").read_text(encoding="utf-8")
+        tool_ai = (repo_root / "src/lib/toolAi.ts").read_text(encoding="utf-8")
+
+        self.assertIn('href: "/free-tools/text-analyzer"', free_tools)
+        self.assertIn('import TextAnalyzer from "./TextAnalyzer";', page)
+        self.assertIn('fetch("/api/free-tools/text-analyzer"', component)
+        self.assertIn("async function analyze()", component)
+        self.assertIn("router.push", component)
+        self.assertIn("mode, input", component)
+        self.assertIn("حلّل الآن", component)
+        self.assertIn("disabled={loading || !input.trim()}", component)
+        self.assertIn("runToolAi(ip, config.system, input.slice(0, 2500)", route)
+        self.assertIn('project: "tools"', tool_ai)
 
 
 if __name__ == "__main__":
