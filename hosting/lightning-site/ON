@@ -1,0 +1,1 @@
+The site runs as one more backup on the Lightning Studio while this file exists (owner 2026-12-16 and 2026-12-18). Delete this file to stop it: the next minute the Studio stops the server and the tunnel and tells the gate "off".
