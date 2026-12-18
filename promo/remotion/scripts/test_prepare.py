@@ -250,6 +250,7 @@ class EpisodeQueueTests(unittest.TestCase):
             "/guess-word",
             "/free-tools/digital-card",
             "/free-tools/pregnancy-calculator",
+            "/free-tools/shared-costs",
         ])
         self.assertEqual(len(set(paths)), 3)
         published_paths = {item["path"] for item in episodes if int(item["id"]) in done}
