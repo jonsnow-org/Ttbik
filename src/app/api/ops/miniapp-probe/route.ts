@@ -83,6 +83,12 @@ export async function GET(req: NextRequest) {
         ...(op === "qalam_chat" ? { reply: String((r as any)?.reply ?? "").slice(0, 200), step: (r as any)?.step, total_ms: (r as any)?.totalMs, load_ms: (r as any)?.loadMs, new_tokens: (r as any)?.newTokens } : {}),
         ...(op === "qalam_host" ? { host: (r as any)?.host } : {}),
         ...(op === "desktop" ? { phase: (r as any)?.phase, can_start: (r as any)?.can_start } : {}),
+        // the owner's three Sham Pro features (owner 2026-12-18 round): counts and switches only, never names, messages or instructions
+        ...(op === "promo" ? { on: (r as any)?.on, projects: ((r as any)?.projects || []).length, targets: ((r as any)?.targets || []).length, outlets: ((r as any)?.outlets || []).length,
+          connectors: ((r as any)?.connectors || []).length, pendingDrafts: ((r as any)?.drafts || []).length, clicks: ((r as any)?.clicks || []).length,
+          lastLog: ((r as any)?.log || [])[0]?.at ?? ((r as any)?.log || [])[0]?.created_at ?? null, logLines: ((r as any)?.log || []).length } : {}),
+        ...(op === "biz" ? { available: (r as any)?.available, connections: ((r as any)?.connections || []).map((c: any) => ({ enabled: c.enabled, model: c.model, rights: Array.isArray(c.rights) ? c.rights.length : typeof c.rights === "object" && c.rights ? Object.values(c.rights).filter(Boolean).length : null, activity30d: Array.isArray(c.activity) ? c.activity.length : null })) } : {}),
+        ...(op === "mesh_flag" || op === "mesh_devices" ? { on: (r as any)?.on } : {}),
       });
     } catch (e) {
       out.push({ op, ok: false, s: Math.round((Date.now() - t0) / 100) / 10, status: e instanceof AppError ? e.status : 500, error: String((e as Error)?.message || e).slice(0, 200) });
