@@ -12,8 +12,11 @@ B="$HOME/models"; S="$B/site"; L="$B/log"; HERE="$B/ttbik/hosting/lightning-site
 mkdir -p "$S" "$L"; chmod 700 "$S"
 log() { echo "$(date -u +%FT%TZ) $*" >>"$L/site.log"; }
 kv() { grep -m1 "^$1=" "$B/.env" 2>/dev/null | cut -d= -f2-; }
-alive() { local p; p=$(cat "$S/$1.pid" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
-stopit() { local p; p=$(cat "$S/$1.pid" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$S/$1.pid"; }
+# Processes are found by what they run, not by a saved pid: the pid that `$!` saved could belong to a short-lived parent, so every run took the server
+# for dead and started another (live 2026-12-18 06:36: "server started" every 45 s while the first one served).
+pid_of() { case "$1" in server) pgrep -o -f "launch.mjs run $S/site.json" ;; tunnel) pgrep -o -f "$S/cloudflared tunnel .*127.0.0.1:3000" ;; esac; }
+alive() { [ -n "$(pid_of "$1")" ]; }
+stopit() { local p g; for p in $(pid_of "$1"); do g=$(ps -o pgid= -p "$p" 2>/dev/null | tr -d ' '); if [ "$g" = "$p" ]; then kill -TERM -- "-$p" 2>/dev/null; else kill -TERM "$p" 2>/dev/null; fi; done; rm -f "$S/$1.pid"; }
 publish() { NOTE="$(tail -n 4 "$L/site.log" 2>/dev/null; echo "step: $(cat "$S/step" 2>/dev/null)"; [ "$2" = ready ] || tail -n 3 "$L/site-server.log" 2>/dev/null)" GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$S/built" 2>/dev/null || echo none)" && date +%s >"$S/published.at" && echo "$1 $2" >"$S/published"; }
 mem_free_kb() { awk '/^MemAvailable:/{print $2}' /proc/meminfo; }
 
@@ -91,8 +94,9 @@ fi
 
 step "server"
 # 3. the server (127.0.0.1:3000), started with the settings by launch.mjs; the kernel stops it before the models if memory runs out
-if ! alive server; then
-  ( cd "$S/app" && setsid nohup bash -c 'echo 900 >/proc/self/oom_score_adj 2>/dev/null; exec nice -n 5 node "$0" run "$1" -- node server.js' "$HERE/launch.mjs" "$S/site.json" >>"$L/site-server.log" 2>&1 8>&- 9>&- & echo $! >"$S/server.pid" )
+if ! alive server && ! curl -fsS -m 5 -o /dev/null http://127.0.0.1:3000/api/health 2>/dev/null; then
+  ( cd "$S/app" && setsid nohup bash -c 'echo 900 >/proc/self/oom_score_adj 2>/dev/null; exec nice -n 5 node "$0" run "$1" -- node server.js' "$HERE/launch.mjs" "$S/site.json" >>"$L/site-server.log" 2>&1 8>&- 9>&- & )
+  touch "$S/server.pid"
   log "server started"; sleep 8
 fi
 
@@ -102,7 +106,7 @@ if ! alive tunnel; then
   cf="$S/cloudflared"
   [ -x "$cf" ] || { curl -fsSL -o "$cf" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x "$cf"; } || { log "no cloudflared"; exit 0; }
   : >"$L/site-tunnel.log"
-  setsid nohup "$cf" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:3000 >>"$L/site-tunnel.log" 2>&1 8>&- 9>&- & echo $! >"$S/tunnel.pid"
+  setsid nohup "$cf" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:3000 >>"$L/site-tunnel.log" 2>&1 8>&- 9>&- &
   for _ in $(seq 1 30); do grep -qoE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/site-tunnel.log" && break; sleep 1; done
   log "tunnel started"
 fi

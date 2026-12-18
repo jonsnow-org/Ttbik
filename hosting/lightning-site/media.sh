@@ -9,11 +9,12 @@ mkdir -p "$M/state"; chmod 700 "$M"
 log() { echo "$(date -u +%FT%TZ) $*" >>"$L/media.log"; }
 kv() { grep -m1 "^$1=" "$B/.env" 2>/dev/null | cut -d= -f2-; }
 publish() { NOTE="$(tail -n 4 "$L/media.log" 2>/dev/null; echo "step: $(cat "$M/step" 2>/dev/null)"; [ "$2" = ready ] || docker logs --tail 6 "$NAME" 2>&1 | cut -c1-200)" GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$M/image.tree" 2>/dev/null || echo none)" lightning-media && date +%s >"$M/published.at" && echo "$1 $2" >"$M/published"; }
-tun_alive() { local p; p=$(cat "$M/tunnel.pid" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+tun_pid() { pgrep -o -f "cloudflared tunnel .*127.0.0.1:10000"; }   # found by what it runs, not by a saved pid (site.sh, 2026-12-18)
+tun_alive() { [ -n "$(tun_pid)" ]; }
 NAME=sham-ai-media
 
 if [ "${1:-}" = stop ]; then
-  docker rm -f "$NAME" >/dev/null 2>&1; p=$(cat "$M/tunnel.pid" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$M/tunnel.pid"; publish "" off >/dev/null 2>&1; log stopped; exit 0
+  docker rm -f "$NAME" >/dev/null 2>&1; p=$(tun_pid) && kill -TERM "$p" 2>/dev/null; rm -f "$M/tunnel.pid"; publish "" off >/dev/null 2>&1; log stopped; exit 0
 fi
 # An earlier run of this script still alive after 45 minutes is stuck (live 2026-12-18: one run from 04:37 held the lock for 45 minutes and the
 # record went stale). Stop it (only the script: the server, tunnel or engine it started keep running) and use a new lock file.
@@ -44,7 +45,7 @@ step "tunnel"
 if ! tun_alive; then
   cf="$S/cloudflared"; [ -x "$cf" ] || exit 0
   : >"$L/media-tunnel.log"
-  setsid nohup "$cf" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:10000 >>"$L/media-tunnel.log" 2>&1 6>&- 8>&- 9>&- & echo $! >"$M/tunnel.pid"
+  setsid nohup "$cf" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:10000 >>"$L/media-tunnel.log" 2>&1 6>&- 8>&- 9>&- & touch "$M/tunnel.pid"
   for _ in $(seq 1 30); do grep -qoE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/media-tunnel.log" && break; sleep 1; done
   docker rm -f "$NAME" >/dev/null 2>&1; log "tunnel started"
 fi
@@ -56,9 +57,11 @@ step "engine"
 if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != "true" ]; then
   docker rm -f "$NAME" >/dev/null 2>&1
   ( umask 077; python3 - "$S/site.json" "$M/engine.env" <<'PY'
-import json, sys
+import json, re, sys
 s = json.load(open(sys.argv[1]))
-keep = {"BOT_TOKEN": s.get("BOT_TOKEN", ""), "FEED_SECRET": s.get("FEED_SECRET", ""), "NOVA_CREDENTIAL_KEY": s.get("NOVA_CREDENTIAL_KEY", ""), "OWNER_ID": s.get("OWNER_ID", "")}
+# the site may hold several owner ids ("1,2"); the engine wants one number (config.py): the first one (live 2026-12-18: the engine stopped on it)
+owner = (re.search(r"\d+", s.get("OWNER_ID", "") or s.get("NEXT_PUBLIC_OWNER_ID", "")) or [""])[0]
+keep = {"BOT_TOKEN": s.get("BOT_TOKEN", ""), "FEED_SECRET": s.get("FEED_SECRET", ""), "NOVA_CREDENTIAL_KEY": s.get("NOVA_CREDENTIAL_KEY", ""), "OWNER_ID": owner}
 open(sys.argv[2], "w").write("".join(f"{k}={v}\n" for k, v in keep.items() if v and "\n" not in v))
 PY
   )
