@@ -363,3 +363,109 @@ test("17 December House veto-override update has matching Arabic and English fac
   assert.ok(en.body.join(" ").includes("98–1"));
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+test("15 December South Korea AI for All launch is bilingual, source-aligned and keeps the performance/free-service caveats", () => {
+  const slug = "south-korea-ai-for-all-agents-launch-2026-12-15";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic launch report");
+  assert.ok(en, "missing English launch report");
+  assert.equal(ar.dateIso, "2026-12-15");
+  assert.equal(en.date, "15 December 2026");
+  assert.equal(ar.paragraphs.length, 6);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href.includes("en.yna.co.kr/view/AEN20261215001300320")));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/business/media-telecom/south-korea-launch-free-homegrown-ai-service")));
+  assert.ok(ar.sources.some((source) => source.href.includes("youtube.com/watch?v=4x0XYXGqAAU")));
+  assert.ok(ar.sources.some((source) => source.href.includes("msit.go.kr/eng/bbs/view.do")));
+  assert.match(ar.contextDateLabel, /01:00 UTC.*04:00/);
+  assert.match(en.contextDateLabel, /01:00 UTC.*04:00/);
+  assert.match(ar.paragraphs.join(" "), /تقييماتها الداخلية/);
+  assert.match(en.body.join(" "), /internal evaluations/);
+  assert.match(ar.paragraphs.join(" "), /بعض الخدمات المتخصصة.*مدفوعة/);
+  assert.match(en.body.join(" "), /specialised services.*may be monetised/i);
+  assert.match(ar.paragraphs.join(" "), /اضطرابات مؤقتة/);
+  assert.match(en.body.join(" "), /temporary disruptions/i);
+  assert.match(ar.paragraphs.join(" "), /مقياسان مختلفان/);
+  assert.match(en.body.join(" "), /different measures/i);
+  assert.match(ar.paragraphs.join(" "), /170 ملياراً للبنية التحتية/);
+  assert.match(en.body.join(" "), /170 billion won for infrastructure/i);
+  assert.match(ar.paragraphs.join(" "), /خارج كوريا/);
+  assert.match(en.body.join(" "), /outside South Korea/);
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
+
+test("15 December ESA space-exploration resolution is bilingual and distinguishes preparation from full approval", () => {
+  const slug = "esa-space-exploration-resolution-2026-12-15";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic ESA report");
+  assert.ok(en, "missing English ESA report");
+  assert.equal(ar.dateIso, "2026-12-15");
+  assert.equal(en.date, "15 December 2026");
+  assert.equal(ar.paragraphs.length, 6);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href.includes("esa.int/articles/esa-member-states")));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/business/aerospace-defense/esa-chief")));
+  assert.ok(ar.sources.some((source) => source.href.includes("admin.ch/en/newnsb/")));
+  assert.match(ar.contextDateLabel, /15 ديسمبر 2026.*روما/);
+  assert.match(en.contextDateLabel, /15 December 2026.*Rome/);
+  assert.match(ar.paragraphs.join(" "), /260 مليون يورو/);
+  assert.match(en.body.join(" "), /€260 million/);
+  assert.match(ar.paragraphs.join(" "), /100 مليون يورو.*100 مليون يورو.*60 مليون يورو/);
+  assert.match(en.body.join(" "), /€100 million.*€100 million.*€60 million/);
+  assert.match(ar.paragraphs.join(" "), /لا يوافق على برنامج تطوير كامل/);
+  assert.match(en.body.join(" "), /does not approve a complete development programme/i);
+  assert.match(ar.paragraphs.join(" "), /إعادة توزيع لأموال استكشاف موجودة/);
+  assert.match(en.body.join(" "), /reallocation of existing exploration funds/i);
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
+
+test("16 December OpenAI Foundation grants and Bhutan malaria certification are bilingual, source-aligned and preserve limitations", () => {
+  for (const [slug, expectedParagraphs] of [
+    ["openai-foundation-200m-tb-newborn-health-grants-2026-12-16", 5],
+    ["bhutan-who-malaria-free-certification-2026-12-16", 5]
+  ]) {
+    const ar = getNewsItem(slug);
+    const en = EN_NEWS.find((item) => item.slug === slug);
+    assert.ok(ar, `missing Arabic item: ${slug}`);
+    assert.ok(en, `missing English item: ${slug}`);
+    assert.equal(ar.dateIso, "2026-12-16");
+    assert.equal(en.date, "16 December 2026");
+    assert.equal(ar.paragraphs.length, expectedParagraphs);
+    assert.equal(ar.paragraphs.length, en.body.length);
+    assert.deepEqual(
+      ar.sources.map((source) => source.href).sort(),
+      (en.sources || []).map((source) => source.href).sort()
+    );
+    assert.equal(ar.sources.length, 2);
+    assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+  }
+  const openaiAr = getNewsItem("openai-foundation-200m-tb-newborn-health-grants-2026-12-16");
+  const openaiEn = EN_NEWS.find((item) => item.slug === "openai-foundation-200m-tb-newborn-health-grants-2026-12-16");
+  assert.match(openaiAr.contextDateLabel, /14:00 UTC.*17:00/);
+  assert.match(openaiEn.contextDateLabel, /14:00 UTC.*17:00/);
+  assert.match(openaiAr.paragraphs.join(" "), /200 مليون دولار/);
+  assert.match(openaiEn.body.join(" "), /\$200 million/);
+  assert.match(openaiAr.paragraphs.join(" "), /صور وجوه.*25 ألف طفل/);
+  assert.match(openaiEn.body.join(" "), /facial images.*25,000 children/);
+  assert.match(openaiAr.paragraphs.join(" "), /ليست دليلاً على تحقق نتائج علاجية/);
+  assert.match(openaiEn.body.join(" "), /not evidence that clinical or diagnostic benefits have already been achieved/);
+
+  const bhutanAr = getNewsItem("bhutan-who-malaria-free-certification-2026-12-16");
+  const bhutanEn = EN_NEWS.find((item) => item.slug === "bhutan-who-malaria-free-certification-2026-12-16");
+  assert.match(bhutanAr.contextDateLabel, /نوفمبر 2021.*لا تاريخ الشهادة/);
+  assert.match(bhutanEn.contextDateLabel, /November 2021.*not the certification/);
+  assert.match(bhutanAr.paragraphs.join(" "), /ثلاث سنوات متتالية/);
+  assert.match(bhutanEn.body.join(" "), /three consecutive years/);
+  assert.match(bhutanAr.paragraphs.join(" "), /الحالات المستوردة/);
+  assert.match(bhutanEn.body.join(" "), /imported cases remain possible/);
+});

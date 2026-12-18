@@ -4,10 +4,16 @@ import { notFound } from "next/navigation";
 import AdSlot from "@/components/AdSlot";
 import EnglishDeskNav from "@/components/EnglishDeskNav";
 import { englishCover } from "@/components/EnglishStoryCard";
-import { EN_EVENTS, bySlug } from "@/lib/enDesk";
+import { EN_EVENTS, bySlug, isUpcomingDate } from "@/lib/enDesk";
 import { getEvent } from "@/lib/eventsIndex";
 import { getExtraEvent } from "@/lib/eventsExtra";
 import { SITE_URL } from "@/lib/siteUrl";
+
+export const revalidate = 300;
+
+function istanbulToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
 
 export function generateStaticParams() {
   return EN_EVENTS.map((item) => ({ slug: item.slug }));
@@ -26,6 +32,8 @@ export default async function Page(props: { params: Promise<{ slug: string }> })
   const { slug } = await props.params;
   const item = bySlug(EN_EVENTS, slug);
   if (!item) notFound();
+  const today = istanbulToday();
+  const status = isUpcomingDate(item, today) ? (item.date === today ? "Today" : item.date > today ? "Upcoming" : "In progress") : "Past";
   return (
     <main className="mx-auto max-w-3xl px-4 py-8" lang="en">
       <EnglishDeskNav />
@@ -33,6 +41,7 @@ export default async function Page(props: { params: Promise<{ slug: string }> })
         <img src={englishCover(item.slug)} alt="" className="aspect-[21/9] w-full object-cover" />
         <div className="p-5 sm:p-7">
           <p className="text-xs font-bold text-sky-700">{item.dateLabel ?? (item.endDate && item.endDate !== item.date ? `${item.date} – ${item.endDate}` : item.date)}</p>
+          <p className="mt-1 text-xs font-bold text-sky-700">{status}</p>
           <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950">{item.title}</h1>
           <p className="mt-3 text-base leading-7 text-slate-600">{item.dek}</p>
           <AdSlot position="in-content" label="English date" />

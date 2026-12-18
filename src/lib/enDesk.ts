@@ -59,6 +59,128 @@ export const EN_NEWS: DeskItem[] = [
       ]
     },
 {
+    "slug": "openai-foundation-200m-tb-newborn-health-grants-2026-12-16",
+    "title": "OpenAI Foundation announces $200 million in grants for TB and newborn health research",
+    "date": "16 December 2026",
+    "dateLabel": "16 December 2026",
+    "contextDateLabel": "Announcement date: 16 December 2026. The OpenAI Foundation published its announcement at 14:00 UTC (17:00 Istanbul); Reuters published its report at 14:04 UTC (17:04 Istanbul). These are source publication times, not the time of a separate field event.",
+    "dek": "The OpenAI Foundation announced an initial $200 million research-grant programme using AI in work on tuberculosis and newborn mortality. The funding supports research and development; it does not establish that the proposed tools have already improved clinical outcomes.",
+    "category": "Technology & Health",
+    "body": [
+      "On 16 December 2026, the OpenAI Foundation announced an initial $200 million grant programme to develop AI-enabled health tools for high-burden diseases, starting with tuberculosis and newborn mortality. The foundation says the programme will support interventions including therapeutics, vaccines, diagnostics and clinical decision-support tools.",
+      "The foundation says it selects areas that cause more than 500,000 deaths a year or equivalent major ill-health, where research and development is underfunded relative to its potential value. The first grants focus on tuberculosis, which remains a leading infectious cause of death, and earlier detection of newborn deterioration.",
+      "Reuters reported that the largest grants include $77.2 million to the University of Cape Town and collaborators for TB-vaccine research, and $37.4 million to Northwestern University for an early-warning system to help health workers identify newborns at risk. The foundation also describes projects to accelerate TB treatment development and improve the analysis of clinical data.",
+      "The programme includes $18.6 million for Simprints to build a dataset of facial images and clinical growth measurements for about 25,000 children in Ghana, Ethiopia, South Sudan and Bangladesh. The foundation and the organisation say consent and privacy are built into the work; Reuters noted that collecting children's facial data raises privacy questions requiring clear oversight.",
+      "These are research and development grants, not evidence that clinical or diagnostic benefits have already been achieved. Any tool will still require clinical validation, protection of patient and child data, meaningful consent and safeguards ensuring automated systems support rather than replace health workers."
+    ],
+    "sources": [
+      {
+        "href": "https://openaifoundation.org/news/high-burden-diseases",
+        "label": "OpenAI Foundation — official high-burden diseases programme and grant announcement, 16 December 2026"
+      },
+      {
+        "href": "https://www.reuters.com/business/healthcare-pharmaceuticals/openai-foundation-commits-200-million-grants-fight-tb-newborn-deaths-2026-12-16/",
+        "label": "Reuters — grant details, research teams and child-data privacy questions, 16 December 2026"
+      }
+    ]
+  },
+{
+    "slug": "bhutan-who-malaria-free-certification-2026-12-16",
+    "title": "WHO certifies Bhutan as malaria-free",
+    "date": "16 December 2026",
+    "dateLabel": "16 December 2026",
+    "contextDateLabel": "Announcement date: 16 December 2026. The WHO statement is dated that day but gives no precise publication time. UN News published its report on 16 December at 12:02 UTC (15:02 Istanbul). Bhutan's last locally transmitted case was recorded in November 2021; that is the date of the last case, not the certification.",
+    "dek": "The World Health Organization certified Bhutan as malaria-free after decades of prevention, surveillance and cross-border cooperation. Certification does not eliminate the risk of imported cases; it requires a functioning system to prevent local transmission from returning.",
+    "category": "Health & Humanitarian",
+    "body": [
+      "On 16 December 2026, the World Health Organization announced that it had certified Bhutan as malaria-free, following six decades of political commitment, public-health measures and cross-border cooperation. The country reported nearly 40,000 cases at the height of its malaria burden in 1994.",
+      "WHO said Bhutan's last locally transmitted malaria case was recorded in November 2021. Certification is granted when a country demonstrates that local transmission has been interrupted nationwide for at least three consecutive years and maintains an effective surveillance and response system to prevent re-establishment.",
+      "Bhutan launched its national malaria programme in 1964, intensified control efforts from the mid-1990s and received support from the Global Fund from 2006. WHO and UN News report that cases fell by more than 95% between 2006 and 2012, alongside stronger cooperation with India in border areas.",
+      "Measures included screening foreign workers at entry points, starting free treatment on the day of diagnosis and screening surrounding households within 24 to 48 hours after a case was detected. These steps help contain imported cases before they lead to local transmission.",
+      "The certification is a public-health achievement, not a guarantee that future risk has disappeared; imported cases remain possible. WHO says continued surveillance, rapid diagnosis and response are essential, particularly along the border with areas where malaria remains endemic."
+    ],
+    "sources": [
+      {
+        "href": "https://www.who.int/news/item/16-12-2026-bhutan-certified-malaria-free-by-who",
+        "label": "World Health Organization — certification announcement and malaria-free criteria, 16 December 2026"
+      },
+      {
+        "href": "https://news.un.org/en/story/2026/12/1169011",
+        "label": "UN News — independent report on Bhutan's surveillance and cooperation with India, 16 December 2026"
+      }
+    ]
+  },
+{
+  "slug": "esa-space-exploration-resolution-2026-12-15",
+  "title": "ESA reallocates €260 million to prepare for greater European autonomy in space",
+  "date": "15 December 2026",
+  "dateLabel": "15 December 2026",
+  "contextDateLabel": "Decision date: 15 December 2026, at the European Space Agency ministerial meeting in Rome. The ESA and Swiss government releases are dated 15 December but show no publication time. Reuters is also dated 15 December and its main article page displays no publication time. The decision reallocates existing exploration funds; it does not approve a complete crewed-spacecraft development programme.",
+  "dek": "European Space Agency member states have reallocated €260 million from existing exploration budgets to prepare for a crew vehicle, robotic lunar activity and work linked to NASA's Artemis programme. The decision funds preparation and studies, not a fully approved spacecraft programme or crewed-flight date.",
+  "category": "Science & Space",
+  "body": [
+    "Ministers from the European Space Agency's member states adopted a resolution in Rome on 15 December 2026 to strengthen Europe's role in human and robotic space exploration. The Swiss government said ministers from all 23 member states attended the meeting. ESA described the resolution as a step towards greater European autonomy while maintaining international partnerships.",
+    "The resolution reallocates €260 million from existing exploration budgets: €100 million for studies and technology development towards a European crew transportation capability for low Earth orbit, using Ariane 6 as the reference launcher; €100 million for robotic lunar activities, including Luna Bridge in cooperation with Japan; and €60 million for industrial work related to European Service Modules 7 and 8 within NASA's Artemis programme.",
+    "For low Earth orbit, ESA will examine ways to maintain a European presence after the International Space Station, including commercial stations, partner-led destinations or a possible European-led outpost. Lunar work covers transportation, landing, communications, navigation and surface operations, alongside cooperation on Artemis.",
+    "For Mars, ESA said it will prioritise the Rosalind Franklin mission, scheduled for launch in 2028, while preparing studies and technology for a future orbiter and a precision lander. These are preparatory activities; they do not mean that every mission or its schedule has received final funding approval.",
+    "Crucially, the resolution does not approve a complete development programme for a crewed spacecraft. It funds technology maturation and assessments of industrial, procurement, cost and risk options before larger commitments are considered. Reuters reported that a full programme could ultimately cost about €10 billion over a decade; major funding decisions are expected at the agency's 2028 ministerial meeting.",
+    "The decision moves the policy from political ambition towards practical preparation, but it does not mean Europe can already launch its astronauts independently or that a crewed flight date has been set. The €260 million is a reallocation of existing exploration funds, not full new funding for the complete programme."
+  ],
+  "sources": [
+    {
+      "href": "https://www.esa.int/articles/esa-member-states-make-historic-decision-for-europe-s-future-in-space-exploration",
+      "label": "European Space Agency — resolution, funding breakdown and programme caveats, 15 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/aerospace-defense/esa-chief-seeks-backing-independent-human-spaceflight-2026-12-15/",
+      "label": "Reuters — member-state approval, €260 million reallocation and limits of the decision, 15 December 2026"
+    },
+    {
+      "href": "https://www.admin.ch/en/newnsb/U8NlZ4h1glA2",
+      "label": "Swiss government — official account of the member-state meeting and resolution, 15 December 2026"
+    }
+  ]
+},
+{
+  "slug": "south-korea-ai-for-all-agents-launch-2026-12-15",
+  "title": "South Korea launches three AI assistants under its “AI for All” initiative",
+  "date": "15 December 2026",
+  "dateLabel": "15 December 2026",
+  "contextDateLabel": "Event date: official launch on 15 December 2026 at 10:00 Korea Standard Time (KST). Yonhap publication: 15 December 2026, 10:00 KST = 01:00 UTC = 04:00 Istanbul. Pre-launch coverage: Reuters and Yonhap on 14 December 2026. KBS launch-day report: 15 December 2026; the video page shows no publication time. The 90% figure comes from company internal evaluations; the Artificial Analysis index reported by Reuters measures underlying models on a different scale, so the figures are not directly comparable.",
+  "dek": "South Korea has launched three government-backed AI assistants built on domestic models for public-facing tasks. Reports say some specialised functions may be paid, while early coverage on launch day described temporary disruption to some services.",
+  "category": "Technology & Public Services",
+  "body": [
+    "South Korea launched three artificial intelligence assistants on Tuesday, 15 December 2026, under the government-led “AI for All” initiative. The services use domestic models and were developed by consortia led by SK Telecom, KT and Kakao, under the Ministry of Science and ICT.",
+    "The services are A.ll from SK Telecom, eeumcube from KT and Dr.TalkTalk from Kakao. Yonhap reported that A.ll and eeumcube can be reached by text message and telephone through dedicated numbers, while Dr.TalkTalk operates through the KakaoTalk messenger app.",
+    "The project is designed to go beyond chat by letting assistants carry out public and commercial tasks with user authorisation and identity checks. Pre-launch reports cited examples including issuing public certificates, booking trains and checking eligibility for government benefits. Available functions differ by service, so users should not assume every task is supported by every assistant.",
+    "The companies said their internal evaluations put the services at around 90% of the level of global free AI services. Reuters, however, cited Artificial Analysis scores of 8 to 11 for the underlying models used by the operators, compared with 65 for the top model on that index at the time. These are different measures: the index scores the underlying models, not each complete assistant, and the companies' 90% figure is not an independent evaluation.",
+    "The government allocated 250 billion won for the initiative in 2027, including 170 billion won for infrastructure, according to Yonhap's pre-launch report. A public trial is scheduled for 15–30 December to gather feedback on accuracy, safety, bias and usability. The ministry has said some specialised services, including health counselling and education assistants, may be monetised; free access to general assistants therefore does not guarantee that every specialised add-on is free.",
+    "On launch day, KBS reported temporary disruptions and sign-up problems affecting some users, with officials attributing them to a surge in demand. This is a report about the first day and does not establish that outages continued or affected every service. The available sources also do not establish availability outside South Korea; users should review each service's terms and data policy before entering sensitive information."
+  ],
+  "sources": [
+    {
+      "href": "https://en.yna.co.kr/view/AEN20261215001300320",
+      "label": "Yonhap — official launch, assistant names and access channels, 15 December 2026, 10:00 KST"
+    },
+    {
+      "href": "https://en.yna.co.kr/view/AEN20261214006751320",
+      "label": "Yonhap — pre-launch capabilities, budget and public-trial details, 14 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/media-telecom/south-korea-launch-free-homegrown-ai-service-challenge-foreign-rivals-2026-12-14/",
+      "label": "Reuters — launch details and independent index scores for underlying models, 14 December 2026"
+    },
+    {
+      "href": "https://www.youtube.com/watch?v=4x0XYXGqAAU",
+      "label": "KBS News — launch-day report of temporary service disruptions, 15 December 2026"
+    },
+    {
+      "href": "https://www.msit.go.kr/eng/bbs/view.do?bbsSeqNo=42&mId=4&mPid=2&nttSeqNo=1285&sCode=eng",
+      "label": "South Korea Ministry of Science and ICT — official AI for All project framework, 13 July 2026"
+    }
+  ]
+},
+{
   "slug": "post-quantum-cryptography-ai-discoveries-2026-12-03",
   "title": "Tech firms and US agencies urge faster migration to post-quantum cryptography",
   "date": "3 December 2026",
@@ -1586,19 +1708,72 @@ export const EN_NEWS: DeskItem[] = [
 
 export const EN_EVENTS: DeskItem[] = [
 {
+  "slug": "world-arabic-language-day-2026",
+  "title": "World Arabic Language Day 2026 at UNESCO: cultural diversity and dialogue",
+  "date": "2026-12-18",
+  "dateLabel": "18 December 2026 · 11:00–17:00 CET",
+  "category": "UNESCO cultural event",
+  "dek": "UNESCO will mark World Arabic Language Day on 18 December 2026 under the theme “Arabic Language and Cultural Diversity: Celebrating Dialogue and Mutual Understanding,” with an in-person programme in Paris.",
+  "body": [
+    "World Arabic Language Day is observed every year on 18 December and has been celebrated by UNESCO since 2012. The date marks the day in 1973 when the UN General Assembly adopted Arabic as an official and sixth language of the Organization.",
+    "UNESCO's 2026 theme is “Arabic Language and Cultural Diversity: Celebrating Dialogue and Mutual Understanding.” It highlights the diversity of Arabic forms, oral traditions and histories, and the language's role in connecting communities, sharing knowledge and fostering intercultural dialogue.",
+    "UNESCO will hold an in-person programme at its headquarters in Paris on Friday, 18 December 2026, from 11:00 to 17:00 Central European Time (CET, UTC+1), equivalent to 13:00–19:00 in Istanbul (UTC+3). Doors open at 10:00 Paris time, or 12:00 in Istanbul; the main symposium is listed for Room II.",
+    "The event page lists Arabic, English and French among the programme languages and provides a webcast link. The Paris programme is one part of a wider global observance, not the only activity taking place in other countries.",
+    "Date: Friday, 18 December 2026. Location: UNESCO Headquarters, Paris, France. Time: 11:00–17:00 CET (13:00–19:00 Istanbul). Status as of 15 December 2026: upcoming."
+  ],
+  "sources": [
+    {
+      "href": "https://www.unesco.org/ar/articles/alywm-alalmy-llght-alrbyt-lam-2026",
+      "label": "UNESCO — 2026 World Arabic Language Day programme in Arabic, 18 December, Paris"
+    },
+    {
+      "href": "https://www.unesco.org/en/articles/world-arabic-language-day-2026",
+      "label": "UNESCO — World Arabic Language Day 2026 event details, 18 December, 11:00–17:00 Paris time"
+    },
+    {
+      "href": "https://www.unesco.org/en/world-arabic-language-day",
+      "label": "UNESCO — annual observance date and 2026 theme"
+    }
+  ]
+},
+{
+  "slug": "international-migrants-day-2026",
+  "title": "International Migrants Day 2026: “Beyond the Journey”",
+  "date": "2026-12-18",
+  "dateLabel": "18 December 2026",
+  "category": "Global UN observance",
+  "dek": "International Migrants Day falls on 18 December. The UN's 2026 theme, “Beyond the Journey,” highlights migrants' identities, aspirations, contributions and rights.",
+  "body": [
+    "International Migrants Day is observed every year on 18 December. The UN General Assembly proclaimed the day in December 2000, choosing the date on which the Assembly adopted the International Convention on the Protection of the Rights of All Migrant Workers and Members of Their Families in 1990.",
+    "The UN's 2026 theme is “Beyond the Journey.” It asks audiences to see migrants as people with identities, aspirations, contributions and relationships, rather than defining them only by the experience of moving.",
+    "The UN links safe, orderly and regular migration with human rights, development and cooperation between states. Migration is shaped by multiple factors, including conflict, climate impacts and economic conditions; dignity and rights remain central regardless of a person's legal status or reason for moving.",
+    "Date: Friday, 18 December 2026. Location: a global observance marked by countries and communities in many places. There is no single worldwide start time or unified event schedule; local organisations may announce separate activities."
+  ],
+  "sources": [
+    {
+      "href": "https://www.un.org/en/observances/migrants-day",
+      "label": "United Nations — International Migrants Day and the 2026 “Beyond the Journey” theme"
+    },
+    {
+      "href": "https://www.un.org/en/observances/migrants-day/background",
+      "label": "United Nations — background to the 18 December observance and resolution A/RES/55/93"
+    }
+  ]
+},
+{
   "slug": "sixteen-days-activism-gender-based-violence-2026",
   "title": "16 Days of Activism against Gender-Based Violence 2026",
   "date": "2026-11-25",
   "endDate": "2026-12-10",
   "dateLabel": "25 November – 10 December 2026",
   "category": "Global UN campaign",
-  "dek": "The global campaign runs from 25 November, the International Day for the Elimination of Violence against Women, through 10 December, Human Rights Day. Its 2026 theme calls for justice, survivor protection and an end to impunity.",
+  "dek": "The global campaign ran from 25 November through 10 December 2026, ending on Human Rights Day. Its 2026 theme called for justice, survivor protection and an end to impunity.",
   "body": [
     "WHO lists the 2026 16 Days of Activism against Gender-Based Violence campaign among its events for 25 November to 10 December 2026. It begins on the International Day for the Elimination of Violence against Women and ends on Human Rights Day.",
     "UN Women's official 2026 concept note sets the global theme: 'UNiTE to End Violence Against Women and Girls: Ensure Justice, Protect Survivors, End Impunity.'",
     "The campaign is global and multi-country, not a single venue-based conference. Local organizations may hold different events during the period; WHO's listing gives no single start time or time zone.",
-    "Status as of 25 November 2026: ongoing; it began today and runs through 10 December. Location: global. No unified time has been published.",
-    "Campaign period: 25 November–10 December 2026. This is the global campaign window, not a common timetable for every local activity."
+    "Status as of 15 December 2026: concluded on 10 December. Location: global and multi-country. No unified time was published.",
+    "Campaign period: 25 November–10 December 2026. This was the global campaign window, not a common timetable for local activities."
   ],
   "sources": [
     {
