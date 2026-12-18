@@ -18,7 +18,7 @@ jobs:
           python-version: "3.11"
       - run: |
           python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch
-          python -m pip install -q tokenizers huggingface_hub kaggle six requests numpy datasets
+          python -m pip install -q "tokenizers<1" huggingface_hub kaggle six requests numpy datasets
       - name: Build guard sets
         env:
           KAGGLE_USERNAME: jonsnowjonsnow

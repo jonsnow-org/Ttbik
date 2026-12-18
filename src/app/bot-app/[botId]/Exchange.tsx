@@ -4,8 +4,11 @@
 // (list and verify a channel, deliver posts, verified badge). The platform's 15% commission and the badge price are 100% platform.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, useApp, useInnerBack, useStore } from "./ui";
+import { AdvertiseCta, ShowcaseList, type ShowItem } from "./Showcase";
 
 type Listing = { username: string; title: string; price: number; status: string; verifiedUntil: string | null; subscribers: number | null; medianViews: number; reachPct: number | null; grade: string; postsSampled: number; auditedAt: string | null };
+type OwnerChannel = { username: string; title: string; about: string; subscribers: number | null; medianViews: number | null; url: string; badge: string };
+type Showcase = { channels: OwnerChannel[]; educational: ShowItem[]; advertise: { sponsor: string; advertise: string } } | null;
 type Rules = { commissionPct: number; minPrice: number; maxPrice: number; badgePrice: number };
 type Deal = { code: string; kind: string; channel: string; price: number; status: string; postLink: string | null; paymentReference?: string | null; settlementReference?: string | null; createdAt: string };
 type View = { v: "browse" } | { v: "channel"; l: Listing } | { v: "pay"; code: string; price: number; channel: string; kind: "AD" | "BADGE" } | { v: "deal"; code: string } | { v: "sell" } | { v: "manage"; token: string };
@@ -30,7 +33,7 @@ export default function ExchangeSection({ username }: { username: string }) {
   const { api } = useApp();
   const [tab, setTab] = useState<"buy" | "mine" | "sell" | "assets">("buy");
   const [view, setView] = useState<View>({ v: "browse" });
-  const [data, setData] = useState<{ listings: Listing[]; rules: Rules; myDeals?: string[]; myChannels?: string[] } | null>(null);
+  const [data, setData] = useState<{ listings: Listing[]; rules: Rules; myDeals?: string[]; myChannels?: string[]; showcase?: Showcase } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const deals = useList("ex_deals");
   const channels = useList("ex_channels");
@@ -64,7 +67,7 @@ export default function ExchangeSection({ username }: { username: string }) {
   );
 }
 
-function Browse({ data, onOpen, onReload }: { data: { listings: Listing[]; rules: Rules }; onOpen: (l: Listing) => void; onReload: () => void }) {
+function Browse({ data, onOpen, onReload }: { data: { listings: Listing[]; rules: Rules; showcase?: Showcase }; onOpen: (l: Listing) => void; onReload: () => void }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"best" | "cheap" | "big" | "reach">("best");
   const list = useMemo(() => {
@@ -112,6 +115,7 @@ function Browse({ data, onOpen, onReload }: { data: { listings: Listing[]; rules
           })}
         </div>
       )}
+      {data.listings.length < 4 && !q.trim() && <OwnShowcase sc={data.showcase} empty={data.listings.length === 0} />}
       <p className="mt-3 px-1 text-[11px] leading-5" style={{ color: "var(--app-hint)" }}>السعر يشمل عمولة المنصة {data.rules.commissionPct}%. أرقام الأداء تاريخية وتقديرية، ولا تضمن عدد النقرات أو المبيعات.</p>
     </>
   );
@@ -619,5 +623,38 @@ function AssetMarket() {
       )}
       <div className="mt-3 flex justify-end"><Btn small kind="ghost" onClick={() => void load()}>↻ تحديث سوق الأصول</Btn></div>
     </>
+  );
+}
+
+// Sham AI's own real channels as a directory (public numbers only, hidden when unknown or zero, never "for sale"), the «أعلن هنا»
+// call to action, and labelled educational examples while the exchange is still quiet. None of it is orderable or counted.
+function OwnShowcase({ sc, empty }: { sc?: Showcase; empty: boolean }) {
+  const { open } = useApp();
+  if (!sc) return null;
+  return (
+    <div className="mt-4">
+      {sc.channels.length > 0 && (
+        <Section title="📚 دليل: قنوات من مشاريع شام AI">
+          {sc.channels.map((c) => (
+            <button key={c.username} type="button" onClick={() => open(c.url)} className="flex w-full items-start gap-3 border-b px-4 py-3 text-start last:border-b-0 active:opacity-70" style={{ borderColor: "var(--app-sep)" }}>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg">📣</span>
+              <span className="min-w-0 flex-1">
+                <span className="mb-0.5 flex flex-wrap gap-1"><Pill tone="info">{c.badge}</Pill></span>
+                <span className="block truncate text-[15px] font-extrabold" style={{ color: "var(--app-text)" }}>{c.title}</span>
+                <span className="block text-xs" dir="ltr" style={{ color: "var(--app-hint)", textAlign: "right" }}>@{c.username}</span>
+                <span className="block text-xs leading-5" style={{ color: "var(--app-hint)" }}>{c.about}</span>
+                {(c.subscribers || c.medianViews) ? <span className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold" style={{ color: "var(--app-hint)" }}>
+                  {c.subscribers ? <span className="rounded-full px-2 py-0.5" style={{ background: "var(--app-chip)" }}>👥 {k(c.subscribers)}</span> : null}
+                  {c.medianViews ? <span className="rounded-full px-2 py-0.5" style={{ background: "var(--app-chip)" }}>👁 {k(c.medianViews)}/منشور</span> : null}
+                </span> : null}
+              </span>
+              <span className="self-center text-sm" style={{ color: "var(--app-link)" }}>↗</span>
+            </button>
+          ))}
+        </Section>
+      )}
+      <AdvertiseCta links={sc.advertise} />
+      {empty && <ShowcaseList title="📘 مثال توضيحي (غير قابل للطلب)" items={sc.educational} />}
+    </div>
   );
 }

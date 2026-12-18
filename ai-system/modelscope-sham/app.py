@@ -21,6 +21,7 @@ Nothing here answers by rule: every reply is the trained model's own generation.
 import json
 import os
 import hmac
+import re
 import shutil
 import subprocess
 import sys
@@ -645,6 +646,94 @@ def _chat_params(messages_json: str, max_new_tokens: float, temperature: float, 
 
 
 
+def _live():
+    """sham_small/sham_live_facts.py: which turns ask for a fact that changes by the day, and the live figures and search results for them (None when it cannot load)."""
+    try:
+        import sham_live_facts
+        return sham_live_facts
+    except Exception as exc:  # noqa: BLE001
+        print(f"sham_live_facts unavailable ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return None
+
+
+def _exec_guard():
+    """sham_small/sham_exec_guard.py: named commands run for real; claimed tool results without a tool call are refused (None when it cannot load)."""
+    try:
+        import sham_exec_guard
+        return sham_exec_guard
+    except Exception as exc:  # noqa: BLE001
+        print(f"sham_exec_guard unavailable ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        return None
+
+
+def _with_live_facts(clean: list) -> list:
+    """Direct chat (generate_chat / its stream): a live question («ما سعر الذهب اليوم») gets the live figures and web results appended to its own turn, so the body answers
+    from them with today's date instead of from its training memory (live 2026-12-17: «لا توجد معلومات عن سعر الذهب في 2026 لأن هذا التاريخ مستقبلي»). Only the last turn
+    changes, so the llama.cpp prefix cache of the history still hits. Runs OUTSIDE the model lock (the search takes seconds)."""
+    live = _live()
+    if not live or not clean or clean[-1].get("role") != "user":
+        return clean
+    try:
+        extra = live.live_context(str(clean[-1].get("content") or ""))
+    except Exception as exc:  # noqa: BLE001
+        print(f"live facts failed ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        extra = ""
+    if not extra:
+        return clean
+    return clean[:-1] + [{**clean[-1], "content": str(clean[-1].get("content") or "") + extra}]
+
+
+def _live_agent_step(user_text: str, max_new_tokens: int = 700, answer: bool = True) -> str | None:
+    """agent_step on a live question with web_search in the app's tool list and no search result for it yet: the server searches NOW (live figures + web results) and the body
+    answers from them in the SAME call, on a short prompt (identity + the question + what was found, no tool block). Live mission 2026-12-17 (run 49913204226): handing the
+    result back as a step cost 184 s — the next step re-read the whole tool block (85 s), searched the same query again, then a verify pass; this path is one body call.
+    When the body is busy or fails, the result goes back as an embedded web_search step (the app records it like any tool it ran and the next step answers from it);
+    when the server finds nothing, the app's own web_search runs instead (a normal tool call)."""
+    live = _live()
+    if not live:
+        return None
+    query = live.search_query(user_text)
+    args = json.dumps({"query": query}, ensure_ascii=False, separators=(",", ":"))
+    call = {"id": "call_" + uuid.uuid4().hex[:16], "type": "function", "function": {"name": "web_search", "arguments": args}}
+    try:
+        found = live.live_block(user_text)
+    except Exception as exc:  # noqa: BLE001
+        print(f"live agent step failed ({type(exc).__name__}: {str(exc)[:120]})", flush=True)
+        found = ""
+    text = f"أبحث الآن عن «{query}»."
+    if not found.strip():
+        return json.dumps({"type": "tool_calls", "embedded": [], "text": text, "tool_calls": [call],
+                           "message": {"role": "assistant", "content": text, "tool_calls": [call]}}, ensure_ascii=False)
+    # Sourced live figures (Open-Meteo weather, gold-api, exchange rates, Coinbase) are the answer themselves: they go out as they are, with no body call. Live 2026-12-17
+    # (mission 49938492549): the body was busy with another request, the figures went back as an embedded step, and the body then searched twice more and ran a verify
+    # pass — 364 s for a weather reading that was already in hand at 28 s.
+    if answer and found.lstrip().startswith("أرقام حيّة:") and os.environ.get("SHAM_LIVE_FIGURES_DIRECT", "1").strip() != "0":
+        figures = live.plain_answer(found, query)
+        if figures and not live.claims_future(figures):
+            return json.dumps({"type": "text", "text": figures, "live": {"query": query, "tool": "web_search"}}, ensure_ascii=False)
+    if answer and STATE.get("phase") == "ready" and _V2 and os.environ.get("SHAM_LIVE_ANSWER", "1").strip() != "0" and _LOCK.acquire(timeout=_busy_wait()):
+        try:
+            import serve
+            turn = [{"role": "user", "content": user_text + live.context_from(found, query)}]
+            with _identity(user_text):
+                said = str(_studio_chat().qwen3_chat_messages(serve._state["model"], serve._state["text_tokenizer"], turn, int(max(64, min(700, max_new_tokens))),
+                                                                temperature=0.0) or "").strip()
+            # a figure with a stray year beside it is worse than the plain figures: they go out as they are (live 2026-12-17, run 49922175037)
+            if said and (live.claims_future(said) or live.wrong_years(said, found)):
+                print("live answer: the body's wording named a wrong year or 'the future'; the plain live figures are sent", flush=True)
+                said = live.plain_answer(found, query) if re.search(r"\d", found) else ""
+            if said and not live.claims_future(said):
+                return json.dumps({"type": "text", "text": said, "live": {"query": query, "tool": "web_search"}}, ensure_ascii=False)
+        except Exception as exc:  # noqa: BLE001
+            print(f"live answer failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+        finally:
+            _LOCK.release()
+    day = live.today_line()
+    result = (f"تاريخ اليوم {day} (الحاضر، ليس مستقبلًا). ما وجدته الآن عن «{query}»:\n{found}\n"
+              f"أجب المستخدم من هذه النتائج: الرقم أو الخبر كما ورد، وتاريخ اليوم {day}، والمصدر.")
+    return json.dumps({"type": "embedded_step", "text": text, "tool_call": call, "result": result[:3500], "live": True}, ensure_ascii=False)
+
+
 def _tldm_user_text(messages_json: str) -> str:
     messages = json.loads(messages_json or "[]")
     if not isinstance(messages, list) or not messages:
@@ -784,6 +873,7 @@ def generate_chat(messages_json: str, max_new_tokens: float = 512, temperature: 
         clean, n, temp, thought = _chat_params(messages_json, max_new_tokens, temperature, think_tokens)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         return json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
+    clean = _with_live_facts(clean)
     if not _LOCK.acquire(timeout=_busy_wait()):
         return _busy()
     try:
@@ -837,6 +927,7 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         yield json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
         return
+    clean = _with_live_facts(clean)
     if not _LOCK.acquire(timeout=_busy_wait()):
         yield _busy()
         return
@@ -872,6 +963,14 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
     except (TypeError, ValueError):
         token_cap = 768
     n = int(max(1, min(MAX_NEW_TOKENS, token_cap, max_new_tokens)))
+    # a live question (price, rate, news, weather, results, latest release) with web_search offered and no search result for it yet: searched here, before the model lock
+    live = _live()
+    user_text, answered = live.agent_turn(str(prompt or "")) if live else ("", True)
+    offered = '"web_search"' in str(tools_json or "")
+    if live and offered and user_text and not answered and live.live_question(user_text):
+        step = _live_agent_step(user_text, n)
+        if step:
+            return step
     if not _LOCK.acquire(timeout=_busy_wait()):
         return _busy()
     try:
@@ -893,6 +992,24 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         from sham_toolcall import OPEN_TAG
         from sham_native_tools import extract_tool_call
         import sham_embedded_tools as embedded
+        # A command the user NAMED («شغّل الأمر echo X») runs on the model's own computer before the body writes a word, and the body answers from the real output
+        # (live 2026-12-17, path probe 49908958435: «الناتج: ZX7Q-4821» with no call — an invented, and wrong, output).
+        exg = _exec_guard()
+        done_tools = exg.turn_results(str(prompt or "")) if exg else set()
+        cmd = exg.explicit_command(user_text) if exg and user_text else ""
+        run_tool = exg.exec_tool(active_names) if exg else ""
+        if cmd and run_tool and not done_tools and embedded.enabled():
+            ran = embedded.run_call({"name": run_tool, "arguments": {"command": cmd}}, str(session or "default"))
+            return json.dumps({"type": "embedded_step", "text": f"أنفّذ الأمر: {cmd}",
+                               "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                             "function": {"name": run_tool, "arguments": json.dumps({"command": cmd}, ensure_ascii=False, separators=(",", ":"))}},
+                               "result": str(ran)[:3500]}, ensure_ascii=False)
+        # ...and once that command's real output is in the prompt, the reply is written from it here, with no body call: nothing to invent, no second identical run
+        # (live 2026-12-17 mission 49934847133: the body re-ran the same echo and the step ended 98 s later without an answer).
+        if cmd and run_tool and run_tool in done_tools:
+            out = exg.run_output(str(prompt or ""), run_tool)
+            if out is not None:
+                return json.dumps({"type": "text", "text": exg.answer_from_output(cmd, out)}, ensure_ascii=False)
         # The computer and the browser are part of the model's own loop (owner 2026-11-08): when the model writes a call to one of them it runs HERE. ONE step per Studio call:
         # the app keeps its own loop (progress cards between steps, streamed reports, the task carried across its background legs), so no call here ever runs long enough
         # to cut the connection. Every other tool is returned to the web app as before.
@@ -936,6 +1053,17 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
                 "message": {"role": "assistant", "content": call.get("text", ""), "tool_calls": tool_calls},
             }, ensure_ascii=False)
         raw_text = str(raw or "").strip()
+        # the body answered from memory that today's date is «in the future» / it cannot check: the turn is searched (once) instead of returning that text
+        if live and "web_search" in active_names and user_text and not answered and live.claims_future(raw_text):
+            step = _live_agent_step(user_text, n, answer=False)       # the model lock is held here: the next step answers from the embedded result
+            if step:
+                return step
+        # a stated output / done action that no tool of THIS turn produced is never returned as the answer: the app asks the body for the real call (one retry), else says nothing ran
+        if exg and user_text and not done_tools and exg.offers_exec(active_names) and exg.asks_execution(user_text) and exg.claims_result(raw_text):
+            print("agent_step: the reply states a tool result no tool produced; refused", flush=True)
+            return json.dumps({"type": "tool_call_error",
+                               "text": "كتب شام نتيجة لم تُنتجها أي أداة، فلم تُعرض. لم يُنفَّذ شيء بعد: استدعِ الأداة المناسبة (مثل computer_run) ثم أجب من نتيجتها الحقيقية.",
+                               "raw": raw_text[:240]}, ensure_ascii=False)
         fenced_call = raw_text.startswith(chr(96) * 3) and '"name"' in raw_text
         if OPEN_TAG in raw_text or raw_text.startswith('{"name"') or fenced_call:
             return json.dumps({

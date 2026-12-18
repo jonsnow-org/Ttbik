@@ -29,7 +29,7 @@ jobs:
       - run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install tokenizers pillow numpy requests beautifulsoup4 kaggle six datasets soundfile imageio imageio-ffmpeg av
+          pip install "tokenizers<1" pillow numpy requests beautifulsoup4 kaggle six datasets soundfile imageio imageio-ffmpeg av
       - name: Measure
         env:
           KAGGLE_USERNAME: jonsnowjonsnow

@@ -29,7 +29,9 @@ jobs:
             # a run that is still booting counts; only revive when nothing is active, or the active one is silent for >25 min
             # a fresh heartbeat (e.g. from the Oracle host, hosting/oracle/run.sh) means nothing to start
             # (2026-12-11: this comment had swallowed "gh workflow run ...; fi" on the same line, so every scheduled tick failed with a bash syntax error since #1803)
-            if { [ "$act" = "0" ] && [ "$t" -gt 400 ]; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then
+            # Owner 2026-12-17: the Lightning Studio is Sham Pro's PRIMARY host and a runner is its warm FALLBACK (host.py RUNNER_STANDBY): the runner keeps the model loaded
+            # and takes the record only while the Studio's record is stale or not ready, so for shampro "no active runner" alone still starts one.
+            if { [ "$act" = "0" ] && { [ "$t" -gt 400 ] || [ "$m" = "shampro" ]; }; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then
               gh workflow run host-model.yml -R ${{ github.repository }} -f model=$m
             fi
           done
@@ -49,6 +51,31 @@ jobs:
           python-version: "3.12"
       - name: free disk
         run: sudo mkdir -p /mnt/models-host && sudo chown -R "$USER" /mnt/models-host && df -h /mnt | tail -1
+      # Speed round 2026-12-16: llama.cpp built for this runner's CPU reads a prompt ~2.2x faster than the prebuilt wheel (llama-cpu-speed-bench.yml).
+      # Built once per CPU type (~3 min) and cached; host.py uses it when its CPU signature matches, the prebuilt wheel otherwise.
+      - name: cpu signature
+        id: cpu
+        if: matrix.model == 'shampro'
+        run: echo "sig=$(python3 hosting/gh-runner/llama_native.py sig)" >> "$GITHUB_OUTPUT"
+      - name: restore llama.cpp native build
+        id: llnat
+        if: matrix.model == 'shampro'
+        uses: actions/cache/restore@v6
+        with:
+          path: /mnt/models-host/llama_native
+          key: llama-native-${{ steps.cpu.outputs.sig }}
+      - name: build llama.cpp for this CPU
+        id: llbuild
+        if: matrix.model == 'shampro' && steps.llnat.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: timeout 1500 python3 hosting/gh-runner/llama_native.py build /mnt/models-host/llama_native
+      - name: save llama.cpp native build
+        if: matrix.model == 'shampro' && steps.llnat.outputs.cache-hit != 'true' && steps.llbuild.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: /mnt/models-host/llama_native
+          key: llama-native-${{ steps.cpu.outputs.sig }}
       - name: host
         env:
           GH_TOKEN: ${{ github.token }}

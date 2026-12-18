@@ -144,15 +144,17 @@ export async function syncReferrals(maxInvitees = 25): Promise<{ invitees: numbe
   return { invitees: rows.length, buys };
 }
 
-export type Account = { earned: bigint; paid: bigint; pending: bigint; wallet: string | null };
+export type Account = { earned: bigint; paid: bigint; reserved: bigint; pending: bigint; wallet: string | null };
 export async function accountOf(inviter: string): Promise<Account> {
   await ensureRefTables();
   const e = (await prisma.$queryRawUnsafe(`SELECT reward_nano FROM znbt_ref_events WHERE inviter=$1`, inviter)) as { reward_nano: string }[];
-  const p = (await prisma.$queryRawUnsafe(`SELECT amount_nano FROM znbt_ref_payouts WHERE inviter=$1 AND status IN ('sent','pending','unknown')`, inviter)) as { amount_nano: string }[];
+  const p = (await prisma.$queryRawUnsafe(`SELECT amount_nano, status FROM znbt_ref_payouts WHERE inviter=$1 AND status IN ('sent','pending','unknown')`, inviter)) as { amount_nano: string; status: string }[];
   const w = (await prisma.$queryRawUnsafe(`SELECT wallet FROM znbt_wallets WHERE tg_id=$1`, inviter)) as { wallet: string }[];
   const earned = e.reduce((a, x) => a + BigInt(x.reward_nano), 0n);
-  const paid = p.reduce((a, x) => a + BigInt(x.amount_nano), 0n);
-  return { earned, paid, pending: earned - paid, wallet: w[0]?.wallet ?? null };
+  const paid = p.filter((x) => x.status === "sent").reduce((a, x) => a + BigInt(x.amount_nano), 0n);
+  const reserved = p.filter((x) => x.status === "pending" || x.status === "unknown").reduce((a, x) => a + BigInt(x.amount_nano), 0n);
+  const remaining = earned - paid - reserved;
+  return { earned, paid, reserved, pending: remaining > 0n ? remaining : 0n, wallet: w[0]?.wallet ?? null };
 }
 export const fmtNano = (n: bigint) => (Number(n) / 1e9).toFixed(3);
 

@@ -60,9 +60,26 @@
       box.append(el('div', null, 'Friends who joined with your link: ' + invited));
       box.append(el('div', 'mut', 'You are credited ' + j.sharePct + '% of the platform fee on their buys for ' + j.days + ' days after they link their wallet. A share of fees, not of their trades.'));
       var bal = el('div', 'jbal');
-      bal.append(el('span', 'mut', 'Credited'), el('b', null, j.earned + ' GRAM'));
+      bal.append(el('span', 'mut', 'Total credited'), el('b', null, j.earned + ' GRAM'));
       box.append(bal);
-      box.append(el('div', 'mut', 'Credited rewards are paid out to your linked wallet automatically while payouts are active (minimum 0.25 GRAM, daily limits apply). Until then your balance keeps accumulating here.'));
+      var paid = el('div', 'jbal');
+      paid.append(el('span', 'mut', 'Paid to your wallet'), el('b', null, (j.paid || '0.000') + ' GRAM'));
+      box.append(paid);
+      var reserved = el('div', 'jbal');
+      reserved.append(el('span', 'mut', 'In payout / awaiting confirmation'), el('b', null, (j.reserved || '0.000') + ' GRAM'));
+      box.append(reserved);
+      var available = el('div', 'jbal');
+      available.append(el('span', 'mut', 'Available for payout'), el('b', null, (j.pending || '0.000') + ' GRAM'));
+      box.append(available);
+      var payoutNote = j.payoutsEnabled === true
+        ? 'Automatic payouts are ON. Transfers are subject to the 0.25 GRAM minimum and daily limits.'
+        : j.payoutsEnabled === false
+          ? 'Automatic payouts are currently OFF. Your credited balance remains recorded; no automatic transfer is sent while this switch is off.'
+          : 'Payout status could not be checked right now. Your credited balance remains recorded; refresh later to verify the transfer setting.';
+      box.append(el('div', 'mut', payoutNote));
+      if (Number(j.reserved || 0) > 0) {
+        box.append(el('div', 'mut', 'A reserved or unconfirmed payout is not counted as available. The owner reviews unresolved transfers before another payout.'));
+      }
       var wl = el('div', 'mut'); wl.style.marginTop = '8px';
       if (j.wallet) wl.textContent = 'Your linked wallet: ' + j.wallet.slice(0, 6) + '…' + j.wallet.slice(-4);
       else wl.textContent = 'Link your wallet so rewards can be credited to you and, if you were invited, so your buys are counted for the person who invited you.';

@@ -25,6 +25,11 @@ import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { availableChains, checkUserDeposits, createDepositRequest, CHAIN_LABEL, MIN_USD, MAX_USD, type Chain } from "@/lib/chainDeposits";
 import { ownerWalletSummary, sweepOwnerProfits, setPayoutsPaused } from "@/lib/ownerPayout";
 import { debitUserBalance, requestWithdrawal, claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
+import { logDecision } from "@/lib/autoApprove/audit";
+import { moderateAdTarget, moderateFields } from "@/lib/autoApprove/textRules";
+import { checkTrc20Transfer, claimChainTx } from "@/lib/usdtVerify";
+import { usdtAddress as usdtWalletAddress } from "@/lib/usdtWallet";
+import { autoProcessWithdrawal, type Notify as WithdrawNotify } from "@/lib/autoApprove/withdrawAuto";
 import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment } from "@/lib/starsPayment";
 import {
   getOrCreateTonMemo,
@@ -1311,57 +1316,9 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (text === "📊 الإحصائيات والأرباح" && tgUserId === SUPER_ADMIN_ID) {
-    // botVisit.count() (distinct real people who ever started ANY bot),
-    // not user.count() -- see recordBotVisit()/
-    // migration_31_bot_visit_tracking.sql for why user.count() alone
-    // undercounts (a person crossing between two AD_BOT deployments only
-    // ever gets one User row, tagged with whichever bot they started
-    // first).
-    const [botsCount, usersCount, revenueAgg, pendingWithdrawalsAgg, adGroups] = await Promise.all([
-      prisma.bot.count(),
-      // distinct people: BotVisit has one row per (bot, person), so a
-      // person who started two bots must count once on the platform total
-      prisma.botVisit
-        .findMany({ where: { tgUserId: { not: SUPER_ADMIN_ID || "__none__" } }, distinct: ["tgUserId"], select: { tgUserId: true } })
-        .then((rows) => rows.length),
-      prisma.bot.aggregate({ _sum: { totalRevenue: true } }),
-      prisma.transaction.aggregate({
-        where: { type: { in: ["WITHDRAWAL", "OWNER_WITHDRAWAL"] }, status: { in: ["PENDING", "PENDING_AUDIT"] } },
-        _sum: { amount: true },
-      }),
-      prisma.ad.groupBy({ by: ["type", "scope", "status"], _count: { _all: true } }),
-    ]);
-
-    // "شاهد واربح" inventory breakdown, by platform — added after a real
-    // incident (owner report, 2026-09-06): the carousel showed "no ads
-    // available" on every single platform for a real end-user, and there
-    // was no way for the owner to tell from inside the bot whether that
-    // meant a bug or simply an empty ad pool (zero forced ads ever created
-    // + zero real advertiser campaigns yet). This makes that instantly
-    // checkable without needing database access.
-    const activeByType: Record<string, { global: number; targeted: number }> = {};
-    for (const t of AD_TYPES) activeByType[t] = { global: 0, targeted: 0 };
-    let inactiveTotal = 0;
-    for (const row of adGroups) {
-      if (row.status !== "ACTIVE") {
-        inactiveTotal += row._count._all;
-        continue;
-      }
-      const bucket = activeByType[row.type as AdTypeStr];
-      if (!bucket) continue;
-      if (row.scope === "GLOBAL") bucket.global += row._count._all;
-      else bucket.targeted += row._count._all;
-    }
-    const inventoryLines = AD_TYPES.map((t) => {
-      const b = activeByType[t];
-      return `${TYPE_LABEL[t].ar}: ${b.global + b.targeted} نشط (${b.global} إجباري، ${b.targeted} من معلنين)`;
-    }).join("\n");
-
-    await bot.api.sendMessage(
-      chatId,
-      `📊 إحصائيات المنصة:\nعدد البوتات: ${botsCount}\nعدد المستخدمين: ${usersCount}\nأرباح المنصة التراكمية: ${fmt(Number(revenueAgg._sum.totalRevenue || 0))}\n💼 المحفظة المركزية — طلبات سحب معلّقة: ${fmt(Number(pendingWithdrawalsAgg._sum.amount || 0))}\n\n📦 مخزون «شاهد واربح» حسب المنصة:\n${inventoryLines}\n(إعلانات غير نشطة/مرفوضة/متوقفة: ${inactiveTotal})\n\n💡 أي منصة تظهر "0 نشط" ستعرض "لا مزيد من الإعلانات المتاحة" لكل المستخدمين — أضف لها إعلاناً إجبارياً من الزر أعلاه.`,
-      { reply_markup: ADMIN_MENU }
-    );
+    const dashboard = await import("@/lib/businessDashboard");
+    const message = await dashboard.buildBusinessDashboardMessage(gateUrl(), SUPER_ADMIN_ID);
+    await bot.api.sendMessage(chatId, message, { reply_markup: ADMIN_MENU });
     return;
   }
   // Real-time Telegram-side webhook diagnosis — added to actually settle
@@ -1651,22 +1608,14 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
       await bot.api.sendMessage(chatId, `رصيدك الحالي القابل للسحب ${fmt(Number(now?.ownerBalance || 0))} فقط.`);
       return;
     }
-    const tx = { id: created.id };
     await setPending(user.id, null);
     await bot.api.sendMessage(
       chatId,
-      `✅ تم إرسال طلب سحب ${fmt(amount)} إلى العنوان: ${pending.address}\nسيتم التحويل خلال 24-48 ساعة بعد المراجعة.`,
+      `✅ تم استلام طلب سحب ${fmt(amount)} إلى العنوان: ${pending.address}\nيُعالَج تلقائياً وتصلك النتيجة هنا.`,
       { reply_markup: ownerMainMenu(lang) }
     );
-    if (SUPER_ADMIN_ID) {
-      const auditNote = isAudit ? "\n🔺 يتجاوز 20$ — يتطلب تدقيقاً." : "";
-      await bot.api
-        .sendMessage(
-          Number(SUPER_ADMIN_ID),
-          `طلب سحب أرباح منشئ بوت\nالبوت: ${botRow.id}\nالمالك: ${user.id}\nالمبلغ: ${fmt(amount)}\nالعنوان: ${pending.address}${auditNote}\n\nللموافقة أرسل: موافقة ${shortId(tx.id)}\nللرفض أرسل: رفض ${shortId(tx.id)}`
-        )
-        .catch(() => null);
-    }
+    // 2026-12-17: decided by the withdrawal rules (src/lib/autoApprove/withdrawAuto.ts), not by the owner.
+    await autoProcessWithdrawal(created.id, withdrawNotify(bot)).catch((e) => console.error("[auto withdrawal]", e));
     return;
   }
   if (text === "📊 إحصائيات البوت" && tgUserId === botRow.ownerId) {
@@ -1845,15 +1794,9 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     });
     await setPending(user.id, null);
     const homeMenu = tgUserId === botRow.ownerId ? ownerMainMenu(lang) : mainMenu(lang);
-    await bot.api.sendMessage(chatId, t(lang, "purchaseSubmitted"), { reply_markup: homeMenu });
-    if (SUPER_ADMIN_ID) {
-      await bot.api
-        .sendMessage(
-          Number(SUPER_ADMIN_ID),
-          `🛒 طلب شراء بوت جديد\nالمشتري: ${user.id}\nالمبلغ: $100\nمرجع التحويل: ${text.trim()}\n\nللموافقة أرسل: موافقة شراء ${shortId(purchase.id)}\nللرفض أرسل: رفض شراء ${shortId(purchase.id)}`
-        )
-        .catch(() => null);
-    }
+    await bot.api.sendMessage(chatId, "🔎 جارٍ التحقق من التحويل على الشبكة تلقائياً…", { reply_markup: homeMenu });
+    const v = await autoDecideBotPurchase(purchase.id, (buyer, msg) => bot.api.sendMessage(Number(buyer), msg)).catch(() => "pending" as const);
+    if (v === "pending") await bot.api.sendMessage(chatId, "⏳ التحويل لم يكتمل تأكيده على الشبكة بعد. سيُعاد فحصه تلقائياً ويصلك كود التفعيل فور التأكيد.").catch(() => null);
     return;
   }
 
@@ -2051,10 +1994,16 @@ async function consumeWithdrawAmount(bot: TelegramBot, chatId: number, user: any
   }
   await setPending(user.id, null);
   await bot.api.sendMessage(chatId, t(lang, "withdrawSent", { amount: fmt(amount) }), { reply_markup: mainMenu(lang) });
+  // 2026-12-17: decided by the withdrawal rules (src/lib/autoApprove/withdrawAuto.ts), not by the owner.
+  await autoProcessWithdrawal(r.id, withdrawNotify(bot)).catch((e) => console.error("[auto withdrawal]", e));
+}
 
-  if (SUPER_ADMIN_ID) {
-    await bot.api.sendMessage(Number(SUPER_ADMIN_ID), userWithdrawalAdminText(user.id, amount, address, r.isAudit, r.id)).catch(() => null);
-  }
+/** How the automatic withdrawal decision talks: the member in this bot, the owner only for a TRC20 transfer he must send. */
+export function withdrawNotify(bot: TelegramBot): WithdrawNotify {
+  return {
+    user: (userId, text) => bot.api.sendMessage(Number(userId), text),
+    owner: (text) => (SUPER_ADMIN_ID ? bot.api.sendMessage(Number(SUPER_ADMIN_ID), text) : Promise.resolve(null)),
+  };
 }
 
 async function runBroadcast(bot: TelegramBot, chatId: number, text: string) {
@@ -2664,7 +2613,7 @@ async function advanceCarousel(
   }
 }
 
-export type LaunchAdResult = { ok: true; budget: number } | { ok: false; reason: "insufficient"; budget: number; balance: number } | { ok: false; reason: "rejected" };
+export type LaunchAdResult = { ok: true; budget: number } | { ok: false; reason: "insufficient"; budget: number; balance: number } | { ok: false; reason: "rejected"; reasons?: string[] };
 /**
  * The money core of «ضع إعلانك» → confirm, shared by the bot (confirmAd) and the Mini App: balance check, auto-moderation (a
  * rejected ad is saved REJECTED and never charged), then the charge and the ad row as one atomic step.
@@ -2684,11 +2633,19 @@ export async function launchAdCore(userId: string, type: AdTypeStr, collected: C
   // clean (stays ACTIVE, the schema default). A violation gets REJECTED
   // and never charges the advertiser.
   const scanText = [collected.target, collected.description].filter(Boolean).join(" ");
-  let rejected = containsBannedWords(scanText);
-  if (!rejected && type === "LINK" && collected.target) {
+  const reasons: string[] = [];
+  if (containsBannedWords(scanText)) reasons.push("كلمات محظورة في الإعلان");
+  // 2026-12-17: the shared deterministic rules too (src/lib/autoApprove/textRules.ts): target format, scam/illegal patterns, link spam.
+  const targetRule = moderateAdTarget(type === "LINK" || type === "TELEGRAM" ? type : "LINK", type === "LINK" && collected.target && !/^https?:\/\//i.test(collected.target) ? `https://${collected.target}` : String(collected.target || ""));
+  if (type === "LINK" || type === "TELEGRAM") reasons.push(...targetRule.reasons);
+  const descRule = moderateFields([{ label: "الوصف", value: collected.description, max: 1000, allowContact: true }], { adult: false });
+  reasons.push(...descRule.reasons);
+  if (!reasons.length && type === "LINK" && collected.target) {
     const url = /^https?:\/\//i.test(collected.target) ? collected.target : `https://${collected.target}`;
-    rejected = await isLinkUnsafe(url);
+    if (await isLinkUnsafe(url)) reasons.push("الرابط مصنّف غير آمن (تصيد أو برمجيات خبيثة)");
   }
+  const rejected = reasons.length > 0;
+  await logDecision({ bot: "ads", kind: "ad_campaign", ref: userId, verdict: rejected ? "reject" : "approve", reasons, meta: { type, target: String(collected.target || "").slice(0, 120) } });
 
   // The charge and the ad row are one atomic step: the balance check is part
   // of the UPDATE itself, so two quick confirms can't both launch an ad on the
@@ -2712,7 +2669,7 @@ export async function launchAdCore(userId: string, type: AdTypeStr, collected: C
   };
   if (rejected) {
     await prisma.ad.create({ data: adData });
-    return { ok: false, reason: "rejected" };
+    return { ok: false, reason: "rejected", reasons };
   }
   const launched = await prisma.$transaction(async (tx) => {
     if (!(await debitUserBalance(tx, userId, budget))) return false;
@@ -2734,7 +2691,8 @@ async function confirmAd(bot: TelegramBot, chatId: number, user: any, pending: E
   }
   await setPending(user.id, null);
   if (!r.ok) {
-    await bot.api.sendMessage(chatId, t(lang, "adAutoRejected"), { reply_markup: mainMenu(lang) });
+    const why = r.reason === "rejected" && r.reasons?.length ? "\n• " + r.reasons.join("\n• ") : "";
+    await bot.api.sendMessage(chatId, t(lang, "adAutoRejected") + why, { reply_markup: mainMenu(lang) });
     return;
   }
   await bot.api.sendMessage(chatId, t(lang, "adLaunched", { budget: fmt(r.budget) }), { reply_markup: mainMenu(lang) });
@@ -2919,6 +2877,53 @@ async function decideWithdrawal(bot: TelegramBot, chatId: number, txIdSuffix: st
     }
     await bot.api.sendMessage(chatId, tx.type === "OWNER_WITHDRAWAL" && tx.botId ? "❌ رُفض الطلب وأُعيد المبلغ لرصيد منشئ البوت." : "❌ رُفض الطلب وأُعيد المبلغ للمستخدم.");
   }
+}
+
+/**
+ * 2026-12-17: the $100 «أريد بوتاً مماثلاً» purchase is decided by the chain, not by «موافقة شراء». The reference must be the
+ * USDT-TRC20 transaction hash: TronGrid confirms recipient, amount, success and confirmations; the hash can pay for one purchase only
+ * (used_chain_tx). Unconfirmed = checked again by the cron; never found within 72 h or not matching = refused with the reason.
+ */
+export async function autoDecideBotPurchase(purchaseId: string, send: (buyerId: string, text: string) => Promise<unknown>): Promise<"approved" | "rejected" | "pending" | "skipped"> {
+  const purchase = await prisma.botPurchase.findUnique({ where: { id: purchaseId } });
+  if (!purchase || purchase.status !== "PENDING") return "skipped";
+  const ref = String(purchase.transferReference || "").trim().toLowerCase().replace(/^0x/, "");
+  const reject = async (reasons: string[]) => {
+    const n = await prisma.botPurchase.updateMany({ where: { id: purchase.id, status: "PENDING" }, data: { status: "REJECTED" } });
+    if (n.count !== 1) return "skipped" as const;
+    await logDecision({ bot: "ads", kind: "bot_purchase", ref: purchase.id, verdict: "reject", reasons, meta: { amount: purchase.amount } });
+    await send(purchase.buyerId, "❌ لم يُقبل طلب شراء البوت تلقائياً: " + reasons.join("، ") + "\nيمكنك إعادة الطلب برقم عملية USDT-TRC20 الصحيح.").catch(() => null);
+    return "rejected" as const;
+  };
+  if (!/^[0-9a-f]{64}$/.test(ref)) return reject(["المرجع ليس رقم عملية USDT-TRC20 (hash من 64 خانة)؛ التحويل البنكي لا يمكن التحقق منه آلياً"]);
+  const to = usdtWalletAddress();
+  let check: Awaited<ReturnType<typeof checkTrc20Transfer>>;
+  try { check = await checkTrc20Transfer(ref, to, Number(purchase.amount)); } catch { return "pending"; }   // TronGrid hiccup: the cron retries
+  const ageMs = Date.now() - new Date(purchase.created_at).getTime();
+  if (check.status === "pending") {
+    if (!check.found && ageMs > 72 * 3600_000) return reject(["لم يُعثر على التحويل على الشبكة خلال 72 ساعة"]);
+    return "pending";
+  }
+  if (check.status === "invalid") return reject([check.reason]);
+  if (!(await claimChainTx(ref, "bot_purchase", purchase.id))) return reject(["رقم العملية هذا استُخدم لدفعة أخرى"]);
+  const code = generatePurchaseCode();
+  const n = await prisma.botPurchase.updateMany({ where: { id: purchase.id, status: "PENDING" }, data: { status: "APPROVED", code } });
+  if (n.count !== 1) return "skipped";
+  await logDecision({ bot: "ads", kind: "bot_purchase", ref: purchase.id, verdict: "approve", reasons: ["تحقق على الشبكة"], meta: { amount: check.amount, confirmations: check.confirmations } });
+  const site = publicSiteUrl();
+  await send(purchase.buyerId, `✅ تأكد دفعك على الشبكة وتمت الموافقة تلقائياً!\n\nكود التفعيل الخاص بك:\n${code}\n\nخطوات تفعيل بوتك:\n1. أنشئ بوتاً جديداً عبر @BotFather واحصل على التوكن.\n2. افتح: ${site}/bots\n3. ضع توكن بوتك، آيديك (${purchase.buyerId})، وكود التفعيل أعلاه.\n4. اضغط "تفعيل البوت" — سيعمل بوتك فوراً.`).catch(() => null);
+  return "approved";
+}
+
+/** Cron: every purchase still PENDING is decided (or re-checked while its transfer gathers confirmations). */
+export async function sweepBotPurchases(send: (buyerId: string, text: string) => Promise<unknown>): Promise<{ approved: number; rejected: number; pending: number }> {
+  const out = { approved: 0, rejected: 0, pending: 0 };
+  const rows = await prisma.botPurchase.findMany({ where: { status: "PENDING" }, orderBy: { created_at: "asc" }, take: 20, select: { id: true } });
+  for (const r of rows) {
+    const v = await autoDecideBotPurchase(r.id, send).catch(() => "pending" as const);
+    if (v === "approved") out.approved++; else if (v === "rejected") out.rejected++; else if (v === "pending") out.pending++;
+  }
+  return out;
 }
 
 function generatePurchaseCode(): string {

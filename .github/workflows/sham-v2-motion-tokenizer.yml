@@ -39,7 +39,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
-          python -m pip install numpy pillow imageio imageio-ffmpeg av tokenizers requests modelscope
+          python -m pip install numpy pillow imageio imageio-ffmpeg av "tokenizers<1" requests modelscope
       - name: Train (and publish when it beats a slideshow on held-out clips)
         env:
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}

@@ -12,8 +12,8 @@ def restore_punctuation(words, script):
                 word["text"] = toks[k]; j = k + 1; break
     return words
 
-if ep.get("lang") == "en":
-    w = restore_punctuation(w, ep["script"])
+# Arabic boundaries drop punctuation too; restoring it lets caption pages end where the sentence does.
+w = restore_punctuation(w, ep["script"])
 out, i = [], 0
 while i < len(w):
     t = w[i]["text"].strip("،,.؟?!")
@@ -22,6 +22,8 @@ while i < len(w):
     out.append(w[i]); i += 1
 import subprocess
 dur = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0","public/voice.mp3"]).decode())
-extra = {k: ep[k] for k in ("lang", "brand", "ctaTitle", "ctaLine") if k in ep}
+extra = {k: ep[k] for k in ("lang", "brand", "ctaTitle", "ctaLine", "coverAt") if k in ep}
+# The cover shows the tool after it did its job: about half-way through the narration, unless the episode says when.
+extra.setdefault("coverAt", round(min(14.0, max(5.0, dur * 0.5)), 1))
 json.dump({"title": ep["title"], "hook": ep["hook"], "words": out, "voiceSec": dur, **extra}, open("props.json","w"), ensure_ascii=False)
 print("props ok", len(out), dur)

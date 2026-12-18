@@ -11,6 +11,7 @@ import { AD_STATUS, TX_LABEL, tr } from "./strings";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import RemitSection from "./Remit";
 import ExchangeSection from "./Exchange";
+import { AdvertiseCta, ShowcaseList, type ShowItem } from "./Showcase";
 
 type Init = {
   ok: boolean; error?: string; code?: string;
@@ -188,6 +189,7 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
   const { lang, api, open, toast, tg } = useApp();
   const [type, setType] = useState<string>(init.config.types[1]?.type || "TELEGRAM");
   const [cards, setCards] = useState<Card[] | null>(null);
+  const [house, setHouse] = useState<{ items: ShowItem[]; advertise: { sponsor: string; advertise: string } | null }>({ items: [], advertise: null });
   const [state, setState] = useState<Record<string, { until?: number; opened?: boolean; busy?: boolean; done?: number }>>({});
   const [need, setNeed] = useState<{ kind: "phone" | "link"; platform?: string } | null>(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
@@ -197,8 +199,9 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
   useEffect(() => { const i = window.setInterval(() => tick((x) => x + 1), 500); return () => window.clearInterval(i); }, []);
   const load = useCallback(async (t: string) => {
     setCards(null);
-    const r = await api<{ ads: Card[] }>("earn_list", { type: t });
+    const r = await api<{ ads: Card[]; house?: ShowItem[]; advertise?: { sponsor: string; advertise: string } }>("earn_list", { type: t });
     setCards(r.ok ? r.ads : []);
+    if (r.ok) setHouse({ items: r.house || [], advertise: r.advertise || null });
     if (!r.ok) toast(r.error || "", "err");
   }, [api, toast]);
   useEffect(() => { void load(type); }, [type, load]);
@@ -356,6 +359,10 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
       )}
       {!cards && <Loading lines={3} />}
       {cards && cards.length === 0 && <Section><Empty icon="🌙" title={tr(lang, "noAds")} sub={tr(lang, "noAdsSub")} /></Section>}
+      {cards && house.items.length > 0 && <>
+        <ShowcaseList lang={lang} title={lang === "en" ? "⭐ Featured from Sham AI (no reward)" : "⭐ مميز من شام AI (بلا مكافأة)"} items={house.items} />
+        <AdvertiseCta lang={lang} links={house.advertise} />
+      </>}
       <div className="space-y-3">
         {cards?.map((c) => {
           const st = state[c.id] || {};
@@ -475,7 +482,8 @@ function MyAds({ onChange }: { onChange: () => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [topup, setTopup] = useState("");
   const [loadError, setLoadError] = useState<string | null>(null);
-  const load = useCallback(async () => { const r = await api<{ ads: MyAd[] }>("my_ads"); if (r.ok) { setAds(r.ads); setLoadError(null); } else setLoadError(r.error || "تعذّر تحميل الحملات."); }, [api]);
+  const [examples, setExamples] = useState<{ items: ShowItem[]; advertise: { sponsor: string; advertise: string } | null }>({ items: [], advertise: null });
+  const load = useCallback(async () => { const r = await api<{ ads: MyAd[]; examples?: ShowItem[]; advertise?: { sponsor: string; advertise: string } }>("my_ads"); if (r.ok) { setAds(r.ads); setExamples({ items: r.examples || [], advertise: r.advertise || null }); setLoadError(null); } else setLoadError(r.error || "تعذّر تحميل الحملات."); }, [api]);
   useEffect(() => { void load(); }, [load]);
   const op = async (a: MyAd, o: string, amount?: string) => {
     if (o === "cancel" && !(await confirm(lang === "en" ? `Cancel and refund ${money(a.remaining)}?` : `إلغاء الحملة واسترداد ${money(a.remaining)} لرصيدك؟`))) return;
@@ -490,6 +498,7 @@ function MyAds({ onChange }: { onChange: () => void }) {
       {!ads && !loadError && <Loading />}
       {!ads && loadError && <Section><Empty icon="⚠️" title={lang === "en" ? "Could not load campaigns" : "تعذّر تحميل الحملات"} sub={loadError} action={<Btn onClick={() => void load()}>↻ {lang === "en" ? "Retry" : "إعادة المحاولة"}</Btn>} /></Section>}
       {ads && ads.length === 0 && <Section><Empty icon="📭" title={tr(lang, "emptyAds")} sub={tr(lang, "emptyAdsSub")} action={<Btn onClick={() => push({ name: "create" })}>➕ {tr(lang, "createAd")}</Btn>} /></Section>}
+      {ads && ads.length === 0 && <ShowcaseList lang={lang} title={lang === "en" ? "📘 What a campaign looks like" : "📘 هكذا تبدو الحملة"} items={examples.items} />}
       <div className="space-y-3">
         {ads?.map((a) => {
           const s = AD_STATUS[a.status] || [a.status, a.status, "neutral"];

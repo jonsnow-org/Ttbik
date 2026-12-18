@@ -141,7 +141,7 @@ async function shamItem(state: State): Promise<Item | null> {
         const top = s.items[0];
         const url = top.link;
         if (!seen(state, top.title, url)) {
-          return { kind, title: top.title, blurb: `${top.source}. عنوان من تغطية شام AI، بلا نسخ للمقال.`, url, label: "خبر" };
+          return { kind, title: top.title, blurb: `المصدر: ${top.source}`, url, label: "خبر" };
         }
       }
     } else if (kind === "event") {
@@ -186,8 +186,20 @@ function atharItem(): Item {
   };
 }
 
+/** Telegram's own share sheet for a page (the reader picks the chat). */
+export const shareUrl = (url: string, text: string) => `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+
+const escHtml = (v: string) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escAttr = (v: string) => escHtml(v).replace(/"/g, "&quot;");
+
+/** What the reader is invited to do with the link, per kind (the link is a short anchor text, never a raw URL). */
+const LINK_TEXT: Record<string, string> = { news: "اقرأ الخبر كاملاً", event: "تفاصيل المناسبة", article: "اقرأ المقال", tool: "جرّبها الآن مجاناً" };
+const EN_LINE: Record<string, string> = { news: "News · Sham AI", event: "Dates · Sham AI", article: "Guide · Sham AI", tool: "Free tool · Sham AI" };
+const KIND_EMOJI: Record<string, string> = { news: "📰", event: "📅", article: "📖", tool: "🛠" };
+
 function plainCaption(item: Item): string {
-  return `${item.title}\n\n${item.blurb}\n\n🔗 ${item.url}`;
+  const lead = /^\p{Extended_Pictographic}/u.test(item.title.trim()) ? "" : `${KIND_EMOJI[item.kind] || "✨"} `;
+  return `<i>${EN_LINE[item.kind] || "Sham AI"}</i>\n\n<b>${lead}${escHtml(item.title)}</b>\n\n${escHtml(item.blurb)}\n\n👉 <a href="${escAttr(item.url)}">${LINK_TEXT[item.kind] || "التفاصيل"}</a>`;
 }
 
 function captionOk(item: Item, text: string): boolean {
@@ -196,12 +208,20 @@ function captionOk(item: Item, text: string): boolean {
 
 async function caption(item: Item): Promise<string> {
   if (item.kind === "literium") {
-    return `📚 ليتيريوم: منصة عربية للأدب والمقالات\n\nمكان واحد تقرأ فيه نصوصاً وأفكاراً، وتنشر فيه مقالاتك وتغريداتك القصيرة.\n\n✍️ اقرأ · اكتب · شارك\n\n🔗 ${item.url}`;
+    return `<i>Literium · An Arabic home for reading and writing</i>\n\n<b>📚 ليتيريوم: حيث تلتقي الكلمة بالقرّاء</b>\n\nاقرأ كل يوم نصوصاً ومقالات وأفكاراً جديدة بالعربية، وانشر مقالاتك وخواطرك القصيرة، وتابع كتّابك المفضلين.\n\n✍️ اقرأ · اكتب · شارك\n👉 <a href="${escAttr(item.url)}">افتح ليتيريوم الآن</a>\n\n#ليتيريوم #أدب_عربي`;
   }
   if (item.kind === "athar") {
-    return `🗓 أثر: رمز على شبكة TON لكل يوم في التقويم، من 1950 إلى 2049\n\nصفحة المجموعة للعرض والتعريف فقط.\n\n🔗 ${item.url}`;
+    return `<i>Athar · One token for every day, on TON</i>\n\n<b>🗓 أثر: ليومك رمز لا يتكرر</b>\n\nلكل يوم في التقويم من 1950 إلى 2049 رمز واحد فقط على شبكة TON: يوم ميلادك، يوم زواجك، أو يوم لا تنساه.\n\n🔎 صفحة المجموعة للعرض والتعريف فقط.\n👉 <a href="${escAttr(item.url)}">شاهد المجموعة على Getgems</a>\n\n#أثر #TON`;
   }
   return plainCaption(item);
+}
+
+/** The button under an image post (a media group cannot carry one, its caption carries the link instead). */
+function buttonFor(item: Item): { text: string; url: string } {
+  // (the share row is added where the post is sent)
+  if (item.kind === "literium") return { text: "📚 افتح ليتيريوم", url: item.url };
+  if (item.kind === "athar") return { text: "🗓 شاهد المجموعة", url: item.url };
+  return { text: `👉 ${LINK_TEXT[item.kind] || "التفاصيل"}`, url: item.url };
 }
 
 /** Public, pre-rendered media for an item (served from /public/promo). */
@@ -213,7 +233,7 @@ function mediaFor(item: Item): { photo: string; video?: string } | null {
 
 const channelId = () => process.env.TELEGRAM_CHANNEL_ID || "@ttbik5";
 
-async function sendMedia(captionText: string, media: { photo: string; video?: string }): Promise<boolean> {
+async function sendMedia(captionText: string, media: { photo: string; video?: string }, button?: { text: string; url: string }): Promise<boolean> {
   const token = await channelBotToken();
   const channel = channelId();
   if (!token || !channel) return false;
@@ -234,7 +254,7 @@ async function sendMedia(captionText: string, media: { photo: string; video?: st
     // image + video in one album; the caption sits on the first item
     const result = await call("sendMediaGroup", {
       media: [
-        { type: "photo", media: media.photo, caption: cap },
+        { type: "photo", media: media.photo, caption: cap, parse_mode: "HTML" },
         { type: "video", media: media.video, supports_streaming: true, width: 720, height: 720 },
       ],
     });
@@ -242,10 +262,10 @@ async function sendMedia(captionText: string, media: { photo: string; video?: st
     // Only an explicit Telegram rejection is safe to fall back from. A timeout/unknown result may already be published.
     if (result === "unknown") return false;
   }
-  return (await call("sendPhoto", { photo: media.photo, caption: cap })) === "sent";
+  return (await call("sendPhoto", { photo: media.photo, caption: cap, parse_mode: "HTML", ...(button ? { reply_markup: { inline_keyboard: [[button], [{ text: "📤 شاركها مع صديق", url: shareUrl(button.url, button.text) }]] } } : {}) })) === "sent";
 }
 
-async function sendText(captionText: string): Promise<boolean> {
+async function sendText(captionText: string, button?: { text: string; url: string }): Promise<boolean> {
   const token = await channelBotToken();
   const channel = channelId();
   if (!token || !channel) return false;
@@ -254,7 +274,10 @@ async function sendText(captionText: string): Promise<boolean> {
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: channel, text: safeText, link_preview_options: { is_disabled: true } }),
+    body: JSON.stringify({
+      chat_id: channel, text: safeText, parse_mode: "HTML",
+      ...(button ? { reply_markup: { inline_keyboard: [[button], [{ text: "📤 شاركها مع صديق", url: shareUrl(button.url, button.text) }]] }, link_preview_options: { url: button.url, prefer_large_media: true, show_above_text: true } } : { link_preview_options: { is_disabled: true } }),
+    }),
   }).catch(() => null);
   const data = res ? await res.json().catch(() => null) : null;
   return data?.ok === true;
@@ -287,18 +310,24 @@ async function sendPost(item: PoolItem, text: string): Promise<{ ok: boolean; er
   if (!token) return { ok: false, error: "no-bot-token" };
   const rows: { text: string; url: string }[][] = [[{ text: item.cta, url: item.url }]];
   if (item.target) rows.unshift([{ text: item.target.label, url: item.target.url }]);
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      chat_id: channelId(),
-      text: safeText,
-      parse_mode: "HTML",
-      reply_markup: { inline_keyboard: rows },
-      link_preview_options: { url: item.url, prefer_large_media: true, show_above_text: true },
-    }),
-  }).catch(() => null);
-  const data = res ? await res.json().catch(() => null) : null;
+  // Every post can be passed on in one tap: shares are how a small channel reaches new readers.
+  rows.push([{ text: "📤 شاركها مع صديق", url: shareUrl(item.url, item.title) }]);
+  const call = async (method: string, body: Record<string, unknown>) => {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: channelId(), parse_mode: "HTML", reply_markup: { inline_keyboard: rows }, ...body }),
+    }).catch(() => null);
+    return res ? await res.json().catch(() => null) : null;
+  };
+  // A designed card goes out as a photo with the text as its caption (Telegram allows 1024 characters there).
+  if (item.image && safeText.length <= 1024) {
+    const photo = await call("sendPhoto", { photo: item.image, caption: safeText });
+    if (photo?.ok === true) return { ok: true };
+    // Only an explicit rejection (e.g. the image could not be fetched) is safe to fall back from; an unknown result may already be posted.
+    if (photo?.ok !== false) return { ok: false, error: "telegram-photo-unknown" };
+  }
+  const data = await call("sendMessage", { text: safeText, link_preview_options: { url: item.url, prefer_large_media: true, show_above_text: true } });
   return data?.ok === true ? { ok: true } : { ok: false, error: String(data?.description || "telegram-request-failed").slice(0, 160) };
 }
 
@@ -318,7 +347,7 @@ export async function publishRotation(slot: number, opts: { dry?: boolean } = {}
     // Whole-site rotation: tools, bots, news, events, articles (see channelPool.ts).
     const log = changelogItem(state);
     const pick: PoolItem | null = log
-      ? { kind: "tool", id: `log:${log.title}`, title: log.title, blurb: log.blurb, url: log.url, cta: "🚀 جرّبه الآن", tags: ["#جديد", "#شام_AI"], repeatDays: 3650 }
+      ? { kind: "tool", id: `log:${log.title}`, title: log.title, en: "New on Sham AI", blurb: log.blurb, url: log.url, cta: "🚀 جرّبه الآن", tags: ["#جديد", "#شام_AI"], repeatDays: 3650 }
       : pickPool(state);
     if (pick) {
       const text = formatPost(pick, state.cursor);
@@ -382,7 +411,7 @@ export async function publishRotation(slot: number, opts: { dry?: boolean } = {}
   if (opts.dry) return { ok: true, slot, topic: item.title, kind: item.kind, text, reason: "dry-run" };
 
   const media = mediaFor(item);
-  const posted = media ? await sendMedia(text, media) : await sendText(text);
+  const posted = media ? await sendMedia(text, media, buttonFor(item)) : await sendText(text, buttonFor(item));
   if (!posted) return { ok: false, slot, topic: item.title, kind: item.kind, reason: "media-failed" };
 
   const now = new Date().toISOString();

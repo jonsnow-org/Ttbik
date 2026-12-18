@@ -58,6 +58,9 @@ export default function AdminDashboard() {
           <Link href="/admin/revenue" className="text-sm font-semibold text-brand-700 hover:underline">
             💵 الإيرادات الحقيقية ←
           </Link>
+          <Link href="/admin/auto-decisions" className="text-sm font-semibold text-brand-700 hover:underline">
+            🤖 القرارات الآلية للبوتات ←
+          </Link>
           <Link href="/admin/promo" className="text-sm font-semibold text-brand-700 hover:underline">
             📣 طابور الترويج والإعلانات ←
           </Link>

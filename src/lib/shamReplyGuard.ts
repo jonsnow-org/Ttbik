@@ -178,3 +178,14 @@ export function visibleShamReply(text: string, history?: Array<{ q?: string; a?:
   if (isEchoedPriorReply(raw, history, question)) return { text: STALE_REPLY_USER, blocked: "echo" };
   return { text: raw, blocked: "" };
 }
+
+/** The answer treats the CURRENT year (or "this date") as the future: «لا توجد معلومات عن 2026 لأن هذا التاريخ مستقبلي» (owner screenshot 2026-12-17).
+ *  Past and current years are never "the future"; a real future year (next year and later) is not flagged. */
+export function claimsPresentIsFuture(text: string, now: Date = new Date()): boolean {
+  const t = String(text || "");
+  if (!/مستقبل|لم\s+(?:يأت|يأتِ|يحن|يحدث|يصل)|بعد\s+تاريخ\s+(?:تدريبي|معرفتي)|\bfuture\b|has\s*n[o']t\s+(?:happened|come)|not\s+(?:happened|occurred)\s+yet|beyond\s+my\s+(?:knowledge|training)/i.test(t)) return false;
+  const year = now.getUTCFullYear();
+  const years = (t.match(/(?:19|20)\d{2}/g) || []).map(Number);
+  if (years.some((y) => y <= year)) return true;
+  return /هذا\s+التاريخ|هذه\s+السنة|هذا\s+العام|العام\s+الحالي|السنة\s+الحالية|this\s+(?:date|year)|current\s+year/i.test(t);
+}

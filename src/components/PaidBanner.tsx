@@ -2,13 +2,18 @@
 
 import { useEffect, useState } from "react";
 
-type Active = { active: boolean; code?: string; bannerUrl?: string; targetUrl?: string; altText?: string; kind?: string };
+type One = { code?: string; bannerUrl?: string; targetUrl?: string; altText?: string; kind?: string };
+type Active = One & { active: boolean; ads?: One[] };
 
 export default function PaidBanner({ lang = "ar" }: { lang?: "ar" | "en" }) {
   const adWord = lang === "en" ? "Advertisement" : "إعلان";
   const [ad, setAd] = useState<Active>({ active: false });
   useEffect(() => {
-    fetch("/api/ads/active").then((r) => r.json()).then(setAd).catch(() => setAd({ active: false }));
+    fetch("/api/ads/active").then((r) => r.json()).then((d: Active) => {
+      // several paid banners share the slot: one at random per visit, so every advertiser gets an equal share of the views
+      const list = d.active && d.ads && d.ads.length ? d.ads : null;
+      setAd(list ? { active: true, ...list[Math.floor(Math.random() * list.length)] } : d);
+    }).catch(() => setAd({ active: false }));
   }, []);
   // proof of promotion: one view ping per render of a live ad; clicks go through /api/ads/go (counted, then redirected)
   useEffect(() => {

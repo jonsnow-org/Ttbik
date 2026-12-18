@@ -9,4 +9,34 @@
 <div id="list"><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div><div class="coin" style="opacity:1"><div class="ph sk"></div><div class="body"><div class="sk" style="height:16px;width:60%;margin-bottom:8px"></div><div class="sk" style="height:12px;width:80%"></div></div></div></div>
 <div class="card mut" id="log"></div>
 
-</main><script src="/zenobia/znbt/coins.js"></script></body></html>
+</main><script src="/zenobia/znbt/coins.js"></script>
+<script>
+(() => {
+  const list = document.getElementById("list");
+  if (!list) return;
+  const enhance = () => {
+    for (const card of list.querySelectorAll("a.coin")) {
+      const side = card.querySelector(".side");
+      if (!side || side.querySelector(".share-coin")) continue;
+      const share = document.createElement("button");
+      share.type = "button";
+      share.className = "chip share-coin";
+      share.textContent = "↗";
+      share.title = "Share this coin";
+      share.setAttribute("aria-label", "Share this coin");
+      share.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const url = card.href;
+        const symbol = card.querySelector(".sym")?.textContent?.trim() || "";
+        const text = "Explore " + (symbol ? symbol + " " : "") + "on Palmyra Launch · اكتشف العملة على منصة تدمر لانش";
+        const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(text);
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
+      };
+      side.append(share);
+    }
+  };
+  new MutationObserver(enhance).observe(list, { childList: true, subtree: true });
+  enhance();
+})();
+</script></body></html>

@@ -7,14 +7,18 @@
   "workers_dev": true,
   "kv_namespaces": [{ "binding": "GATE", "id": "8e190df2c9184c9cb94aab2f55724503" }],
   "vars": {
-    "PRIMARY_ORIGIN": "https://89-168-89-15.sslip.io",
+    // 2026-12-17: "off" = Oracle is not asked at all. The VM was deleted on 2026-12-13 and its address dropped packets, so a request that reached it
+    // waited 8-20 s for nothing. When the relaunched VM is up, put its new address here (https://<new-ip-with-dashes>.sslip.io).
+    "PRIMARY_ORIGIN": "off",
     "SECONDARY_ORIGIN": "https://ttbik.vercel.app",
     // Our own servers, in order (Oracle stays the backup even once it is back).
     // A sleeping/cooling InstaBox machine (409/410, no answer) is marked down for a while and the next server serves.
     "EXTRA_ORIGINS": "instabox=https://3000-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech",
     // Owner order 2026-12-15 (later the same day): Vercel is the PRIMARY. Order = Vercel, then InstaBox, then Oracle; each one that falls
     // passes to the next. Jobs (GitHub crons) and video/audio streams stay on our own servers. Remove this line to go back to "our servers first".
-    "VERCEL_FIRST": "on"
+    "VERCEL_FIRST": "on",
+    // Owner 2026-12-16: Lightning is one more backup, after all of the above. Its tunnel address is read from model-endpoints/lightning-site.json (used only while ready and fresh).
+    "REGISTRY_ORIGINS": "lightning=lightning-site"
     // Owner order 2026-12-12: Vercel is back (200 on pages, API and DB), so the standby is ON again (Oracle first, Vercel only when Oracle fails).
     // If Vercel answers 402 again the gate remembers it for 5 minutes and stays on Oracle (worker.js standbyPaused). To ban it again add: "STANDBY": "off"
   }

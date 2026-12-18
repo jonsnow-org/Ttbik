@@ -20,7 +20,7 @@ jobs:
           CHAT: ${{ inputs.chat }}
         run: |
           set -eu
-          code=$(curl -sS -m 60 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" "https://89-168-89-15.sslip.io/api/ops/chat-probe?chat=${CHAT}" || echo 000)
+          code=$(curl -sS -m 60 -o probe.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe?chat=${CHAT}" || echo 000)
           echo "HTTP ${code}"
           [ "${code}" = "200" ] || { head -c 300 probe.json; exit 1; }
           python3 - <<'PY'

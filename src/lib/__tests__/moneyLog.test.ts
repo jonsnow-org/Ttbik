@@ -1,0 +1,23 @@
+import fs from "fs";
+import { viaOf, WHERE_MONEY_SITS } from "@/lib/moneyLog";
+
+describe("payment ledger", () => {
+  it("maps every payment label the site uses to a method, unknown ones to admin_manual (unproven)", () => {
+    expect(viaOf("USDT TRC20 abcd1234")).toBe("usdt_chain");
+    expect(viaOf("NOWPayments")).toBe("nowpayments");
+    expect(viaOf("Stars 1200⭐ abc")).toBe("stars");
+    expect(viaOf("")).toBe("admin_manual");
+    expect(viaOf("manual")).toBe("admin_manual");
+  });
+  it("says where the money sits for every method", () => {
+    for (const v of ["usdt_chain", "nowpayments", "stars", "admin_manual"] as const) expect(WHERE_MONEY_SITS[v].length).toBeGreaterThan(10);
+  });
+  it("every banner payment path writes a proof row", () => {
+    const rd = (p: string) => fs.readFileSync(require.resolve(p), "utf8");
+    expect(rd("../siteAds.ts")).toContain('logPayment("banner", code, ad.totalPrice, viaOf(via)');
+    expect(rd("../siteAds.ts")).toContain('"usdt_chain", hash');
+    expect(rd("../../app/api/admin/ads/route.ts")).toContain('"admin_manual", null');
+    expect(rd("../../app/api/ads/ipn/route.ts")).toContain("payin_hash");
+    expect(rd("../../app/api/ads/telegram/route.ts")).toContain("telegram_payment_charge_id || \"\") || null");
+  });
+});

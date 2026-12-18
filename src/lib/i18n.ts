@@ -124,7 +124,7 @@ export const STR: Dict = {
   withdrawAmountPrompt: { ar: "أرسل المبلغ المراد سحبه بالدولار (الحد الأدنى ${min}):", en: "Send the amount to withdraw in USD (minimum ${min}):" },
   withdrawMinError: { ar: "الحد الأدنى للسحب ${min}. أرسل رقماً صحيحاً.", en: "Minimum withdrawal is ${min}. Send a valid number." },
   withdrawInsufficient: { ar: "رصيدك {balance} فقط.", en: "Your balance is only {balance}." },
-  withdrawSent: { ar: "تم إرسال طلب سحب {amount}. ستراجعه المنصة.", en: "Withdrawal request for {amount} sent. It will be reviewed by the platform." },
+  withdrawSent: { ar: "تم استلام طلب سحب {amount}، ويُعالَج تلقائياً وتصلك النتيجة هنا.", en: "Withdrawal request for {amount} received. It is processed automatically and you will get the result here." },
   withdrawAddressPrompt: { ar: "أرسل عنوان محفظتك (USDT-TRC20 أو TON) لاستلام السحب:", en: "Send your wallet address (USDT-TRC20 or TON) to receive the withdrawal:" },
   withdrawAddressError: { ar: "أرسل عنوان محفظة صالح.", en: "Send a valid wallet address." },
 

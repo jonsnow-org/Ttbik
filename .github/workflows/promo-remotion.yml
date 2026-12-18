@@ -54,8 +54,8 @@ jobs:
       - name: Install deps (free)
         if: steps.pick.outputs.id != ''
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
-          pip install -q edge-tts
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji >/dev/null
+          pip install -q edge-tts numpy
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Record + TTS + render
@@ -91,13 +91,22 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          # The site fetches the release asset and sends it with the channel's own bot.
+          # The site fetches the release assets and sends the video with the channel's own bot.
+          # A site build that supports it puts the link in a button under the video and the designed cover on it;
+          # an older build gets the previous caption shape with the link written out (no post is lost either way).
           ID=${{ steps.pick.outputs.id }}
           CH=$(python3 -c "import json;print(json.load(open('episode.json')).get('channel','general'))")
-          CAP=$(python3 ../../scripts/promo/remotion_publish.py episode.json)
+          CAPS=$(curl -sS -G "${SITE_BASE}/api/cron/promo-publish" -H "Authorization: Bearer ${CRON_SECRET}" --data-urlencode "to=caps" || true)
+          if [ "$CH" = "general" ] && echo "$CAPS" | grep -q '"button"'; then
+            CAP=$(python3 ../../scripts/promo/remotion_publish.py episode.json telegram)
+            BTN=$(python3 ../../scripts/promo/remotion_publish.py episode.json button)
+            LINK=$(python3 ../../scripts/promo/remotion_publish.py episode.json link)
+          else
+            CAP=$(python3 ../../scripts/promo/remotion_publish.py episode.json telegram-link); BTN=""; LINK=""
+          fi
           code=$(curl -sS -o resp.json -w "%{http_code}" -G "${SITE_BASE}/api/cron/promo-publish" -H "Authorization: Bearer ${CRON_SECRET}" \
-            --data-urlencode "tag=promo-ep-$ID" --data-urlencode "asset=sham-ai-ep-$ID.mp4" \
-            --data-urlencode "to=$CH" --data-urlencode "caption=$CAP")
+            --data-urlencode "tag=promo-ep-$ID" --data-urlencode "asset=sham-ai-ep-$ID.mp4" --data-urlencode "cover=sham-ai-ep-$ID.jpg" \
+            --data-urlencode "to=$CH" --data-urlencode "caption=$CAP" --data-urlencode "button=$BTN" --data-urlencode "link=$LINK")
           echo "HTTP $code"; cat resp.json; echo
           [ "$code" = "200" ] && grep -q '"ok":true' resp.json
       - name: Upload the video to YouTube (Data API v3, through the site)
@@ -107,13 +116,14 @@ jobs:
         run: |
           # Existing YouTube integration stays locked behind the owner's OAuth consent; it is not an additional automatic channel.
           ID=${{ steps.pick.outputs.id }}
-          TITLE=$(python3 -c "import json;e=json.load(open('episode.json'));print(e['title']+' | '+e.get('brand','Sham AI'))")
+          TITLE=$(python3 -c "import json;e=json.load(open('episode.json'));print(e.get('ytTitle') or (e['title']+' | '+(e.get('brand') or 'Sham AI')))")
           LANGC=$(python3 -c "import json;print(json.load(open('episode.json')).get('lang','ar'))")
           LINK=$(python3 -c "import json;e=json.load(open('episode.json'));print((e.get('site') or '').rstrip('/')+(e.get('path') or ''))")
-          CAP=$(python3 ../../scripts/promo/remotion_publish.py episode.json)
+          CAP=$(python3 ../../scripts/promo/remotion_publish.py episode.json telegram-link)
+          DESC=$(python3 ../../scripts/promo/remotion_publish.py episode.json youtube)
           code=$(curl -sS -o resp.json -w "%{http_code}" -G "${SITE_BASE}/api/cron/promo-publish" -H "Authorization: Bearer ${CRON_SECRET}" \
             --data-urlencode "tag=promo-ep-$ID" --data-urlencode "asset=sham-ai-ep-$ID.mp4" \
-            --data-urlencode "to=youtube" --data-urlencode "title=$TITLE" --data-urlencode "lang=$LANGC" --data-urlencode "caption=$CAP" --data-urlencode "link=$LINK") || true
+            --data-urlencode "to=youtube" --data-urlencode "title=$TITLE" --data-urlencode "lang=$LANGC" --data-urlencode "caption=$CAP" --data-urlencode "description=$DESC" --data-urlencode "link=$LINK") || true
           echo "HTTP $code"; cat resp.json; echo
           if [ "$code" = "200" ]; then
             if grep -q '"ok":true' resp.json; then echo "YouTube upload accepted by the authorized site integration."

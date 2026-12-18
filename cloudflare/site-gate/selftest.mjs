@@ -1,16 +1,17 @@
 // Run: node cloudflare/site-gate/selftest.mjs   (no network: fake origins, fake KV)
 import assert from "node:assert/strict";
-import gate, { _state, extraOrigins, planChain } from "./worker.js";
+import gate, { _state, _reg, extraOrigins, planChain, registryOrigins, oracleOff } from "./worker.js";
 
 const kvData = new Map();
 const env = { GATE: { get: async (k) => kvData.get(k) ?? null, put: async (k, v) => { kvData.set(k, v); } } };
 const P = "https://89-168-89-15.sslip.io", S = "https://ttbik.vercel.app", X = "https://3000-abc.instabox.tech", M = "https://x--web.modal.run";
 const NONCE = "a".repeat(32);
+const L = "https://abc-def.trycloudflare.com";
 let calls = [], script = {};
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
   calls.push({ url: u, method: init.method || "GET", body: init.body, headers: init.headers });
-  const o = u.startsWith(P) ? "oracle" : u.startsWith(X) ? "instabox" : u.startsWith(M) ? "modal" : "vercel";
+  const o = u.startsWith(P) ? "oracle" : u.startsWith(X) ? "instabox" : u.startsWith(M) ? "modal" : u.startsWith("https://raw.githubusercontent.com/") ? "registry" : u.startsWith(L) ? "lightning" : "vercel";
   const s = script[o] ?? (() => new Response(o + " ok"));
   return s(u, init);
 };
@@ -266,4 +267,46 @@ r = await get("/hook", { method: "POST", body: "{}" }, vEnv); assert.equal(r.sta
 reset(); j = await (await get("/__gate/state", undefined, vEnv)).json(); assert.deepEqual(j.effective, ["vercel", "instabox", "oracle"]); assert.equal(j.vercelFirst, true);
 assert.deepEqual(planChain("auto", ["instabox", "oracle"], new Set(["vercel"]), false, false, true), ["instabox", "oracle", "vercel"]);
 assert.deepEqual(planChain("auto", ["instabox", "oracle"], new Set(), true, false, true), ["instabox", "oracle"], "a paused Vercel is not asked");
+// 2026-12-16 (owner): Lightning is the last backup; its tunnel address comes from the model registry, only while ready and fresh
+const rEnv = { ...env, EXTRA_ORIGINS: "instabox=" + X, VERCEL_FIRST: "on", REGISTRY_ORIGINS: "lightning=lightning-site" };
+assert.deepEqual(registryOrigins(rEnv), [["lightning", "lightning-site"]]);
+assert.deepEqual(registryOrigins({ REGISTRY_ORIGINS: "oracle=x,bad name=y,ok=../etc" }), []);
+const regRec = (o) => () => Response.json({ url: L, phase: "ready", t: Math.floor(Date.now() / 1000), ...o });
+reset(); _reg.at = 0; _reg.live = {}; script.registry = regRec({});
+script.vercel = () => new Response("down", { status: 503 }); script.instabox = () => new Response("asleep", { status: 409 }); script.oracle = () => { throw new TypeError("refused"); };
+r = await get("/r1", undefined, rEnv); assert.equal(await r.text(), "lightning ok", "all others down: Lightning serves");
+j = await (await get("/__gate/state", undefined, rEnv)).json(); assert.ok(j.servers.includes("lightning"));
+reset(); _reg.at = 0; _reg.live = {}; script.registry = regRec({}); r = await get("/r2", undefined, rEnv); assert.equal(await r.text(), "vercel ok", "Vercel first while it is up");
+reset(); _reg.at = 0; _reg.live = {}; script.registry = regRec({ t: 1 }); j = await (await get("/__gate/state", undefined, rEnv)).json(); assert.ok(!j.servers.includes("lightning"), "a stale record is not used");
+reset(); _reg.at = 0; _reg.live = {}; script.registry = regRec({ phase: "booting" }); j = await (await get("/__gate/state", undefined, rEnv)).json(); assert.ok(!j.servers.includes("lightning"), "a booting host is not used");
+reset(); _reg.at = 0; _reg.live = {}; r = await get("/r3"); assert.equal(await r.text(), "oracle ok"); assert.ok(!calls.some((c) => c.url.startsWith("https://raw.githubusercontent.com/")), "no REGISTRY_ORIGINS: the registry is never read");
+// 2026-12-17: a slow API answer on Vercel is waited for (not cut at 10 s, not replayed on the other servers, Vercel not marked down)
+const slow = () => { const e = new Error("t"); e.name = "AbortError"; throw e; };
+reset(); let seen = 0; script.vercel = (u, init) => { seen = init.signal ? 1 : 0; return new Response("vercel slow ok"); };
+r = await get("/api/ops/miniapp-probe", undefined, vEnv); assert.equal(await r.text(), "vercel slow ok");
+reset(); script.vercel = slow; r = await get("/api/ops/miniapp-probe", undefined, vEnv);
+assert.equal(r.status, 504); assert.equal(calls.length, 1, "an API read that timed out on Vercel is not replayed"); assert.ok(!(_state.down.vercel > Date.now()), "a slow API answer does not mark Vercel down");
+reset(); script.vercel = () => { throw new TypeError("refused"); }; r = await get("/api/x", undefined, vEnv); assert.equal(await r.text(), "instabox ok", "a refused connection still fails over");
+reset(); script.vercel = slow; r = await get("/page", undefined, vEnv); assert.equal(await r.text(), "instabox ok", "a page still fails over after the cold-start cap");
+assert.ok(_state.down.vercel > Date.now() && _state.down.vercel < Date.now() + 31_000, "a page timeout skips Vercel for 30 s only"); assert.equal(kvData.get("down_until_vercel"), undefined, "...on this instance only");
+reset(); script.vercel = slow; r = await get("/api/telegram/abc", { method: "POST", body: "{}" }, vEnv); assert.equal(r.status, 504); assert.equal(calls.length, 1);
+// PRIMARY_ORIGIN = "off": Oracle is never asked
+const oEnv = { ...vEnv, PRIMARY_ORIGIN: "off" };
+assert.equal(oracleOff(oEnv), true); assert.equal(oracleOff(vEnv), false);
+reset(); j = await (await get("/__gate/state", undefined, oEnv)).json(); assert.deepEqual(j.effective, ["vercel", "instabox"]); assert.deepEqual(j.servers, ["instabox"]);
+reset(); script.vercel = () => new Response("down", { status: 503 }); script.instabox = () => new Response("asleep", { status: 409 });
+r = await get("/o1", undefined, oEnv); assert.equal(r.status, 409); assert.ok(!calls.some((c) => c.url.startsWith(P)), "Oracle off: never asked");
+reset(); r = await get("/api/cron/x", undefined, oEnv); assert.equal(await r.text(), "instabox ok");
+reset(); r = await get("/api/cron/x", undefined, { ...env, VERCEL_FIRST: "on", PRIMARY_ORIGIN: "off" }); assert.equal(await r.text(), "vercel ok", "no server of our own left: the job runs on Vercel");
+// a page missing on a stale backup while Vercel (first choice) is marked down: Vercel is asked after it; when Vercel is really gone the backup's 404 stands
+{
+  const vEnv = { ...env, VERCEL_FIRST: "on", EXTRA_ORIGINS: "instabox=" + X };
+  reset(); _reg.at = 0; _reg.live = {}; _state.down.vercel = Date.now() + 60_000; _state.downUntil = Date.now() + 60_000; script.instabox = () => new Response("missing", { status: 404 });
+  r = await get("/en/new-page", undefined, vEnv); assert.equal(await r.text(), "vercel ok", "a page the stale backup lacks is served by the next server");
+  reset(); _reg.at = 0; _reg.live = {}; _state.down.vercel = Date.now() + 60_000; _state.downUntil = Date.now() + 60_000; script.instabox = () => new Response("missing", { status: 404 }); script.vercel = () => { throw new TypeError("refused"); }; script.oracle = () => { throw new TypeError("refused"); };
+  r = await get("/en/new-page", undefined, vEnv); assert.equal(r.status, 404, "nothing else answers: the backup's 404 is returned");
+  reset(); _reg.at = 0; _reg.live = {}; script.vercel = () => new Response("missing", { status: 404 });
+  r = await get("/nope", undefined, vEnv); assert.equal(r.status, 404); assert.equal(calls.length, 1, "a 404 from the first-choice server is final");
+  _state.down = {};
+}
 console.log("site-gate selftest: all checks passed");

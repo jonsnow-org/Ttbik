@@ -1,20 +1,33 @@
 #!/usr/bin/env bash
-# Pull-based auto-deploy for the InstaBox machine (every 5 minutes, deploy/instabox/install.sh). Follows `main` like Oracle does, but runs only
+# Pull-based auto-deploy for the InstaBox machine (every 5 minutes and on every boot, deploy/instabox/sham-instabox.cron). Follows the PRODUCTION branch
+# directly (2026-12-17: it followed `main`, whose mirror job hung on the deleted Oracle, and the backup served a days-old site), and runs only
 # the site, Athar and the media engine. A failed build leaves the running containers as they are.
 set -uo pipefail
 exec 9>/tmp/sham-instabox-updater.lock; flock -n 9 || exit 0
 R=/opt/ttbik; OR=$R/deploy/oracle; STATE=/var/lib/ttbik; LOG=/data/instabox-updater.log
 now() { date -u +%FT%TZ; }
 cd "$R" || exit 0
-timeout 120 git fetch -q --depth 1 origin main 2>/dev/null || { echo "$(now) fetch failed" >> "$LOG"; exit 0; }
+BRANCH="${INSTABOX_BRANCH:-claude/free-services-marketplace-h6rwk2}"
+timeout 120 git fetch -q --depth 1 origin "$BRANCH" 2>/dev/null || { echo "$(now) fetch $BRANCH failed" >> "$LOG"; exit 0; }
 NEW=$(git rev-parse FETCH_HEAD); CUR=$(git rev-parse HEAD)
 [ "$NEW" = "$CUR" ] && [ ! -f "$STATE/instabox-force" ] && exit 0
 CHANGED=$(git diff --name-only "$CUR" "$NEW" 2>/dev/null || true)
 git reset -q --hard "$NEW"
+# keep the machine's schedule in step with the repository (install.sh ran once; later schedule changes arrive here)
+if [ -f "$R/deploy/instabox/sham-instabox.cron" ] && ! cmp -s "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null; then
+  install -m 644 "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null && echo "$(now) schedule updated" >> "$LOG"
+fi
+# the machine has no cron daemon: the systemd timer is what actually runs this script, so keep its units in step too
+for u in sham-instabox-updater.service sham-instabox-updater.timer; do
+  if [ -f "$R/deploy/instabox/$u" ] && ! cmp -s "$R/deploy/instabox/$u" "/etc/systemd/system/$u" 2>/dev/null; then
+    install -m 644 "$R/deploy/instabox/$u" "/etc/systemd/system/$u" 2>/dev/null && TIMER_CHANGED=1
+  fi
+done
+[ -n "${TIMER_CHANGED:-}" ] && { systemctl daemon-reload; systemctl enable sham-instabox-updater.timer; echo "$(now) timer updated" >> "$LOG"; } >/dev/null 2>&1
 SVC=""
-printf '%s\n' "$CHANGED" | grep -qE '^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|Dockerfile|deploy/oracle/docker-compose\.yml|deploy/instabox/)' && SVC="$SVC site"
-printf '%s\n' "$CHANGED" | grep -qE '^(athar/|deploy/oracle/docker-compose\.yml|deploy/oracle/agent/ATHAR_|deploy/instabox/)' && SVC="$SVC athar-web"
-printf '%s\n' "$CHANGED" | grep -qE '^(media-bot/|deploy/oracle/docker-compose\.yml|deploy/instabox/)' && SVC="$SVC media-engine"
+printf '%s\n' "$CHANGED" | grep -qE '^(src/|public/|prisma/|package(-lock)?\.json|next\.config\.mjs|Dockerfile|deploy/oracle/docker-compose\.yml|deploy/instabox/docker-compose)' && SVC="$SVC site"
+printf '%s\n' "$CHANGED" | grep -qE '^(athar/|deploy/oracle/docker-compose\.yml|deploy/oracle/agent/ATHAR_|deploy/instabox/docker-compose)' && SVC="$SVC athar-web"
+printf '%s\n' "$CHANGED" | grep -qE '^(media-bot/|deploy/oracle/docker-compose\.yml|deploy/instabox/docker-compose)' && SVC="$SVC media-engine"
 [ -f "$STATE/instabox-force" ] && SVC="site athar-web media-engine"
 rm -f "$STATE/instabox-force"
 [ -z "$SVC" ] && { echo "$(now) $(git rev-parse --short HEAD) nothing to rebuild" >> "$LOG"; exit 0; }

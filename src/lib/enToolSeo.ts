@@ -263,4 +263,132 @@ export const EN_TOOL_PAGES: EnTool[] = [
     ],
   },
 
+  {
+    slug: "json-formatter", ar: "json-workbench",
+    title: "JSON Formatter & Validator — Beautify, Minify, Sort Keys",
+    h1: "JSON formatter and validator",
+    desc: "Paste JSON to validate it, pretty-print it with 2 or 4 spaces, minify it or sort its keys. Errors show the line and column. Runs in your browser.",
+    intro: "Paste JSON and choose Format to check it and make it readable, Minify to remove spaces, or Sort keys to order every object alphabetically.",
+    about: [
+      "JSON (JavaScript Object Notation) is the text format most APIs and config files use. A single missing quote, comma or bracket makes the whole document invalid, so a validator that points to the exact line and column saves time.",
+      "Formatting adds indentation so nested objects are easy to read; minifying removes it to make the payload smaller. Sorting keys makes two versions of the same data easy to compare. Your JSON is processed in the browser tab and is never uploaded.",
+    ],
+    faq: [
+      { q: "Is my JSON sent to a server?", a: "No. Parsing, formatting and validation all run in your browser." },
+      { q: "Why is my JSON invalid?", a: "The most common causes are single quotes instead of double quotes, a trailing comma after the last item, unquoted keys and comments, which JSON does not allow." },
+      { q: "What is the difference between format and minify?", a: "Format adds line breaks and indentation for reading; minify removes all optional spaces to make the file as small as possible." },
+    ],
+  },
+  {
+    slug: "number-to-words", ar: "number-to-words",
+    title: "Number to Words Converter — Spell Out Numbers & Check Amounts",
+    h1: "Number to words converter",
+    desc: "Convert any number into English words, with decimals, or into check-writing format (dollars and cents). Free, instant, no signup.",
+    intro: "Type a number to see it spelled out in English, or switch to check writing to get the wording for a cheque or invoice.",
+    about: [
+      "English groups digits in threes: thousand, million, billion and trillion, and numbers from 21 to 99 are written with a hyphen, such as forty-two. Check writing spells the whole dollars and writes the cents as a fraction of 100, for example 'One thousand two hundred fifty dollars and 75/100'.",
+      "Spelled-out amounts are used on cheques, contracts and invoices because words are harder to alter than digits. Always compare the words with the figures before you sign.",
+    ],
+    faq: [
+      { q: "How do you write 1,250.75 in words?", a: "One thousand two hundred fifty point seven five, or for a cheque: One thousand two hundred fifty dollars and 75/100." },
+      { q: "Do you write 'and' in numbers?", a: "In US usage 'and' is usually kept for the decimal or cents part on cheques; British English often says 'one hundred and five'." },
+      { q: "How large a number can it convert?", a: "Up to 18 digits before the decimal point (quadrillions)." },
+    ],
+  },
+  {
+    slug: "hijri-converter", ar: "hijri-converter",
+    title: "Hijri Date Converter — Gregorian to Hijri and Back (Umm al-Qura)",
+    h1: "Hijri ↔ Gregorian date converter",
+    desc: "Convert any Gregorian date to the Islamic Hijri date and back, using the Umm al-Qura calendar. Shows the month name and weekday. Free.",
+    intro: "Pick a direction, enter the date, and get the matching Hijri or Gregorian date instantly.",
+    about: [
+      "The Hijri calendar is lunar: a year has 12 months of 29 or 30 days, about 354 days in total, so Islamic dates move about 11 days earlier each Gregorian year. This converter uses Umm al-Qura, the official calendar of Saudi Arabia.",
+      "Many countries start Ramadan, Shawwal and Dhu al-Hijjah by local moon sighting, which can differ from Umm al-Qura by a day. Check your local announcement for religious dates.",
+    ],
+    faq: [
+      { q: "Which Hijri calendar does this use?", a: "The Umm al-Qura calendar, as built into modern browsers." },
+      { q: "Why does my local date differ by one day?", a: "Local moon sighting can start a month a day earlier or later than the calculated calendar." },
+      { q: "How many days are in a Hijri year?", a: "354 or 355 days." },
+    ],
+  },
+  {
+    slug: "zakat-calculator", ar: "zakat-calculator",
+    title: "Zakat Calculator — Cash, Gold, Silver, Shares and Business",
+    h1: "Zakat calculator",
+    desc: "Calculate the zakat due on cash, gold, silver, investments and business stock, after debts, and check it against the gold and silver nisab.",
+    intro: "Enter what you own and what you owe, add today's gold and silver prices, and see whether zakat is due and how much.",
+    about: [
+      "Zakat is 2.5% of zakatable wealth that has stayed at or above the nisab for one lunar year. The nisab is commonly set at the value of 85 grams of gold or 595 grams of silver; this calculator shows both and uses gold for the result.",
+      "Zakatable wealth here is cash, gold, silver, investments, business stock and money you expect to be repaid, minus debts due now. Scholars differ on some assets such as worn jewellery and retirement funds, so ask a scholar you trust about your own case.",
+    ],
+    faq: [
+      { q: "How much is zakat?", a: "2.5% (one fortieth) of zakatable wealth held for a lunar year above the nisab." },
+      { q: "What is the nisab?", a: "The minimum amount: the value of 85 g of gold or 595 g of silver." },
+      { q: "Are debts deducted?", a: "Debts that are due now are commonly deducted before calculating zakat." },
+    ],
+  },
+  {
+    slug: "split-bill", ar: "shared-costs",
+    title: "Split Bill Calculator — Tip, Even Split and Settle Up",
+    h1: "Split the bill calculator",
+    desc: "Split a restaurant or trip bill with tip between friends, then settle up: enter who paid what and see the fewest payments that make everyone even.",
+    intro: "Split a bill evenly with tip, or list who paid what on a trip and get exactly who pays whom.",
+    about: [
+      "An even split divides the total with tip by the number of people. When several people paid different amounts, the fair share is the total divided by everyone; people who paid less pay the difference to people who paid more.",
+      "The settle-up list uses the fewest payments: the person who owes most pays the person who is owed most first, and so on. Nothing you type leaves your browser.",
+    ],
+    faq: [
+      { q: "How do I split a bill with tip?", a: "Multiply the bill by 1 plus the tip percentage, then divide by the number of people." },
+      { q: "How do I settle shared trip expenses?", a: "Enter what each person paid; the calculator finds each person's fair share and the payments that even it out." },
+      { q: "Is it free?", a: "Yes, free with no signup." },
+    ],
+  },
+  {
+    slug: "business-name-generator", ar: "business-name-generator",
+    title: "AI Business Name Generator — Free Brand Name Ideas",
+    h1: "AI business name generator",
+    desc: "Describe your business and get 10 short, catchy brand name ideas with a reason for each. Free AI tool, no signup.",
+    intro: "Write one sentence about what you sell and who it is for; the AI suggests names you can use for a brand, a shop or a domain.",
+    about: [
+      "Good business names are short, easy to say and spell, and hint at what you do or how it feels. Before you choose, check that the domain and social handles are free and that no one holds a trademark on the name in your market.",
+      "This free tool uses AI to brainstorm. Treat the names as ideas, not legal advice.",
+    ],
+    faq: [
+      { q: "Is the business name generator free?", a: "Yes, free with a fair-use limit of a few requests every 10 minutes." },
+      { q: "Can I use the names commercially?", a: "Yes, but check trademarks and domain availability first." },
+      { q: "How do I get better names?", a: "Describe the product, the customer and the feeling you want, for example 'playful vegan bakery for kids'." },
+    ],
+  },
+  {
+    slug: "ai-writer", ar: "writing-assistant",
+    title: "Free AI Writer — Captions, Blog Drafts, Product Descriptions, Translation",
+    h1: "Free AI writing assistant",
+    desc: "Write Instagram and TikTok captions, blog post drafts and product descriptions, or translate Arabic and English, with a free AI writer. No signup.",
+    intro: "Pick what you need, describe the topic or product, and get a ready draft in seconds.",
+    about: [
+      "The writer has four modes: social captions in three tones, a structured blog draft with headings, a short product description for an online store, and translation between Arabic and English that keeps the layout of your text.",
+      "AI drafts are a starting point. Check facts, prices and claims before you publish, and add your own voice.",
+    ],
+    faq: [
+      { q: "Is this AI writer free?", a: "Yes, with a fair-use limit of a few requests every 10 minutes." },
+      { q: "Does it translate Arabic to English?", a: "Yes. Arabic text is translated into English, and other text into Arabic." },
+      { q: "Can I publish the text directly?", a: "Review it first: AI can make mistakes and you are responsible for what you publish." },
+    ],
+  },
+  {
+    slug: "text-summarizer", ar: "text-analyzer",
+    title: "AI Text Summarizer & Review Analyzer — Free",
+    h1: "AI text summarizer and review analyzer",
+    desc: "Summarize a long text into key points with one recommendation, or analyze customer reviews and get a suggested reply for each. Free AI tool.",
+    intro: "Paste a report, an email thread or a list of reviews, choose the mode, and get the key points or a sentiment for each review.",
+    about: [
+      "Summarize turns a long text into 3-5 bullet points and one practical recommendation. Analyze reviews reads one review per line, marks each as positive, negative or neutral, and drafts a short polite reply you can edit.",
+      "AI summaries can miss nuance; keep the original for anything important.",
+    ],
+    faq: [
+      { q: "How long can the text be?", a: "Up to about 2,500 characters per request." },
+      { q: "How do I analyze several reviews?", a: "Put each review on its own line and choose Analyze reviews." },
+      { q: "Is it free?", a: "Yes, with a fair-use limit." },
+    ],
+  },
 ];

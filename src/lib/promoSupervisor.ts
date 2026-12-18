@@ -460,6 +460,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (model === "sham_v2" ? S.shamStrategistFor(instructions) : S.novaStrategistFor(instructions)) : null;
     const portfolio = strat ? S.fullPortfolio(registered.filter((p) => p.enabled)) : registered;
     const projects = portfolio;
+    let clickRows: { projectId: number; chatId: string; clicks: number }[] | null = null; // read once per tick, only when the strategist runs
     for (const t of dueTargets(await store.targets(), logs, now)) {
       let p = strat ? (portfolio[0] || null) : pickProject(projects, t.chatId, logs, now);
       if (!p) continue;
@@ -475,7 +476,12 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
       let planned: { text: string; composer: string; why?: string } | null = null;
       if (strat) {
         const here = logs.filter((l) => l.chatId === t.chatId);
-        const plan = await strat({ portfolio, target: v.t, recent: here }).catch(() => null);
+        if (clickRows === null) {
+          const cs = deps.clicks !== undefined ? deps.clicks : (deps.store ? null : (await import("@/lib/promoTrack")).sqlClicks());
+          clickRows = cs ? await cs.list({ model: deps.model || defaultModelId(), limit: 400 }).catch(() => []) : [];
+        }
+        const performance = S.performanceSummary(clickRows, t.chatId, portfolio);
+        const plan = await strat({ portfolio, target: v.t, recent: here, performance }).catch(() => null);
         if (plan) {
           const chosen = plan.projectId === null ? null : portfolio.find((x) => x.id === plan.projectId) || null;
           const sentHere = sentRows(here).filter((l) => l.projectId === (chosen?.id ?? null) && now.getTime() - Date.parse(l.at) < LIMITS.dedupDays * 86400_000);

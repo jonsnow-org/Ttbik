@@ -21,6 +21,24 @@ PRO_BODY_DEFAULT="sham-pro-body-4b-q40"   # same 4B body, its llama.cpp file in 
 MAX_KB="${HOST_MAX_KB:-10800000}"          # 9.5 GB per model process group (Sham Pro serves at ~6 GB; the old 6 GB cap killed it again and again once the lock fix let ensure run: live 2026-12-07)
 mkdir -p "$B/bin" "$B/work" "$B/log" "$B/pid"
 export PATH="$B/bin:$B/venv/bin:$PATH"
+# Owner 2026-12-16: on the Lightning Studio the list of models comes from the repository (hosting/lightning-one-studio/MODELS), so a model is added there by a commit, with nobody
+# at the Studio's terminal. A model whose token the box does not hold yet is fetched once from the site with the token of a model it already serves (/api/model-host/extend,
+# only small owner-only models such as Qalam). Oracle and the GitHub runners keep HOST_MODELS as before.
+if [ -d /teamspace/studios ] && [ -f "$B/ttbik/hosting/lightning-one-studio/MODELS" ]; then
+  want=$(tr -s ' \n' ' ' <"$B/ttbik/hosting/lightning-one-studio/MODELS" | sed 's/^ //; s/ $//')
+  [ -n "$want" ] && MODELS="$want"
+  for m in $MODELS; do
+    up=$(echo "$m" | tr a-z A-Z)
+    [ -f "$B/.env" ] && ! grep -q "^HOST_TOKEN_${up}=" "$B/.env" || continue
+    have=$(grep -o '^HOST_TOKEN_[A-Z0-9]*=' "$B/.env" | head -1 | sed 's/^HOST_TOKEN_//; s/=$//' | tr A-Z a-z); [ -n "$have" ] || continue
+    tok=$(grep "^HOST_TOKEN_$(echo "$have" | tr a-z A-Z)=" "$B/.env" | head -1 | cut -d= -f2-)
+    site=$(grep '^HOST_SITE=' "$B/.env" 2>/dev/null | cut -d= -f2-); site="${site:-${HOST_SITE:-https://ttbik.vercel.app}}"
+    ( umask 077; curl -fsS -m 30 -X POST -H 'content-type: application/json' -H "x-host-model: $have" -H "authorization: Bearer $tok" -d "{\"models\":[\"$m\"]}" "$site/api/model-host/extend" -o "$B/.env.add" ) 2>/dev/null \
+      && grep -q "^HOST_TOKEN_${up}=" "$B/.env.add" && cat "$B/.env.add" >>"$B/.env" && echo "$(date -u +%FT%TZ) token for $m added" >>"$B/log/ensure.log" \
+      || { MODELS=$(echo " $MODELS " | sed "s/ $m / /; s/^ //; s/ $//"); echo "$(date -u +%FT%TZ) no token for $m yet: not started" >>"$B/log/ensure.log"; }
+    rm -f "$B/.env.add"
+  done
+fi
 
 setup() {
   [ -x "$B/bin/uv" ] || { curl -fsSL https://astral.sh/uv/install.sh | UV_UNMANAGED_INSTALL="$B/bin" sh >/dev/null 2>&1; }
@@ -42,9 +60,9 @@ start_model() {
     export MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072   # glibc fragmentation made the model grow from ~6 GB to the 9.5 GB cap in under 2 h of chat (ensure.log 12:51: over cap)
     # The 4B bf16 body on this CPU (no bf16 matmul, BLAS fallback) answered nothing inside 25 minutes: live 2026-12-09. INT8 per block (fp32 -> INT8, 4 GB), the old 1.7B fp32 body stays as it was.
     if true; then export HOST_PRO_BODY="${HOST_PRO_BODY-$PRO_BODY_DEFAULT}" SHAM_INT8_BODY=0
-      # speculative decoding on the 4B body (sham_gguf.attach_draft): Qwen3-0.6B (same tokenizer) guesses 4 tokens, the body checks them in one pass; answers stay the body's own,
-      # and it switches itself off when fewer than 1 in 4 guesses are kept. ~0.6 GB file + ~0.45 GB cache. The fallback body runs without it.
-      export SHAM_GGUF_DRAFT="${SHAM_GGUF_DRAFT-Qwen/Qwen3-0.6B-GGUF:Qwen3-0.6B-Q8_0.gguf}"
+      # No draft model (owner decision: Qwen3-4B-Instruct-2507 Q4_0, 2 threads, draft off). Measured on the Lightning Studio 2026-12-17: draft x24 1.49 s/token vs 0.21 s/token
+      # without it, and the start-up tuning switched it off anyway after downloading ~0.6 GB and holding ~1 GB of RAM. SHAM_GGUF_DRAFT=<repo>:<file> in .env brings it back.
+      export SHAM_GGUF_DRAFT="${SHAM_GGUF_DRAFT-}"
       export SHAM_GGUF_MLOCK="${SHAM_GGUF_MLOCK-1}"   # ~5 GB free with the 4B body loaded: its 2.3 GB file stays in RAM (no page-out under the other containers)
     fi
     echo 500 >/proc/self/oom_score_adj 2>/dev/null || true   # the model is the process the kernel stops first if the box runs out of memory (never the site, the bots or the media engine); its guards then stage the fallback body
@@ -91,6 +109,10 @@ ensure() {
   exec 9>"$B/ensure.lock"; flock -n 9 || exit 0
   start_loop
   selfupdate
+  # the Studio reports what it can do and how it is doing (studio.json on the model-endpoints branch), at most every 20 minutes
+  if [ -d /teamspace/studios ] && [ -f "$B/.env" ] && [ -z "$(find "$B/log/report.stamp" -mmin -20 2>/dev/null)" ]; then
+    touch "$B/log/report.stamp"; ( set -a; . "$B/.env"; set +a; HOST_MODELS="$MODELS" timeout 120 python3 "$B/ttbik/hosting/lightning-one-studio/report.py" ) >/dev/null 2>&1 &
+  fi
   for m in $MODELS; do
     if alive "$m"; then
       p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')

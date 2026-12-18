@@ -38,7 +38,7 @@ export SHAM2_DTYPE="${SHAM2_DTYPE:-bf16}"
 export SHAM2_SEEDS="${SHAM2_SEEDS:-3}"
 
 cd "$ROOT/ai-system/modelscope-trainer"
-python -m pip install --disable-pip-version-check -q tokenizers numpy pillow transformers sentencepiece
+python -m pip install --disable-pip-version-check -q "tokenizers<1" numpy pillow transformers sentencepiece
 echo "Starting Sham Pro T-LDM head training on Lightning CPU; ModelScope is disabled." | tee -a "$LOG"
 python -u -c 'import app; print(app.run_sham2(hours=float(__import__("os").environ.get("SHAM2_HOURS","3.0"))))' 2>&1 | tee -a "$LOG"
 

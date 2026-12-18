@@ -36,9 +36,12 @@ CHECK_S = int(os.environ.get("QALAM_CHECK_S", "600"))
 MAX_NEW_CAP = int(os.environ.get("QALAM_MAX_NEW", "160"))
 THREADS = int(os.environ.get("QALAM_THREADS", "1"))
 SEED = os.environ.get("QALAM_SEED", "").strip()          # the site's CRON_SECRET; the key is derived from it, never stored
+KEY = os.environ.get("QALAM_KEY", "").strip()            # or the derived key itself (a model host: Lightning/GitHub runner hold only their own derived token)
 
 
 def expected_key() -> str:
+    if KEY:
+        return KEY
     return hmac.new(SEED.encode(), b"model-token:qalam", hashlib.sha256).hexdigest() if SEED else ""
 
 
@@ -194,7 +197,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if self.path.split("?")[0] != "/chat":
             return self._send(404, {"ok": False, "error": "not found"})
-        if not SEED:
+        if not expected_key():
             return self._send(503, {"ok": False, "error": "no key configured on this host"})
         if not self._authed():
             return self._send(401, {"ok": False, "error": "unauthorized"})

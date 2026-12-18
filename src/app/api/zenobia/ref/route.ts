@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { invitedCount, tgUserFromInit } from "@/lib/znbtEngage";
 import { REWARD_DAYS, REWARD_SHARE_BPS, accountOf, fmtNano } from "@/lib/znbtRefs";
+import { payoutsEnabled } from "@/lib/znbtPayout";
 
 // The user's own invite link, how many people joined through it, and the reward balance credited to them.
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
     earned: acc ? fmtNano(acc.earned) : "0.000",
     pending: acc ? fmtNano(acc.pending) : "0.000",
     paid: acc ? fmtNano(acc.paid) : "0.000",
+    reserved: acc ? fmtNano(acc.reserved) : "0.000",
+    payoutsEnabled: await payoutsEnabled().catch(() => null),
     sharePct: REWARD_SHARE_BPS / 100,
     days: REWARD_DAYS,
   });

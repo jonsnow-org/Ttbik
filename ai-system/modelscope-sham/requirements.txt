@@ -4,7 +4,7 @@ modelscope
 # Sham's own load path (serve.py imports all of these)
 torch
 fastapi
-tokenizers
+tokenizers<1
 numpy
 pillow
 soundfile

@@ -21,11 +21,39 @@ MODEL = sys.argv[1] if len(sys.argv) > 1 else ""
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/ttbik")
 RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
 PORT = 7861 if os.environ.get("HOST_MODE") == "space" else 7860      # in a Space the proxy (hosting/hf-space/mux.py) owns 7860
+if MODEL == "qalam":        # Qalam is small and lazy: it shares a box with Sham Pro (Lightning Studio), so it gets its own port
+    PORT = int(os.environ.get("HOST_PORT_QALAM", "7865"))
 LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
 SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
 ORACLE = os.environ.get("HOST_ORACLE") == "1"      # the owner's Oracle server (hosting/oracle/run.sh): no gh CLI, no successor, arm64
 WORK = Path(os.environ.get("HOST_WORK", "/tmp/models-host" if SPACE_MODE else "/mnt/models-host")) / MODEL
+# Failover order (owner 2026-12-17: "Lightning is the current server and GitHub is the backup"). The always-on Lightning Studio runs this file through
+# hosting/oracle/run.sh (HOST_ORACLE=1, run "oracle") and is the PRIMARY host of Sham Pro; a GitHub runner is the warm FALLBACK: it keeps the model loaded and
+# takes the record only while the Studio has no fresh READY record (it stopped writing, is reloading after a self-update, or its tunnel died). The site reads one
+# record per model (src/lib/modelEndpoints.ts), so the handover needs no switch anywhere else.
+# (The 2026-12-16 speed round had it the other way round, runner first, because the Studio reads prompts slower: HOST_RUNNER_FIRST=shampro restores that order.)
+RUNNER_FIRST = {m.strip() for m in os.environ.get("HOST_RUNNER_FIRST", "").split(",") if m.strip()}
+STANDBY = ORACLE and MODEL in RUNNER_FIRST
+RUNNER_FRESH_S = 240          # a runner writes its record every ~60-90 s; silent for longer than this = gone, the standby serves
+PRIMARY_FRESH_S = 180         # the Studio writes its record every ~60-70 s; silent for longer than this = gone, the runner fallback serves
+
+
+def runner_standby(model: str, oracle: bool, space: bool, runner_first: set, standby_models: set) -> bool:
+    """True for a GitHub runner that is the warm fallback of an always-on primary host (Lightning) for this model."""
+    return not oracle and not space and model not in runner_first and model in standby_models
+
+
+def primary_holds(cur: dict, now: float) -> bool:
+    """True while the always-on primary (Lightning Studio, run "oracle") has a fresh READY record: a fallback runner then leaves the record alone."""
+    try:
+        return str(cur.get("run")) == "oracle" and cur.get("phase") == "ready" and now - float(cur.get("t", 0)) < PRIMARY_FRESH_S
+    except (TypeError, ValueError):
+        return False
+
+
+RUNNER_STANDBY = runner_standby(MODEL, ORACLE, SPACE_MODE, RUNNER_FIRST, {m.strip() for m in os.environ.get("HOST_RUNNER_STANDBY", "shampro").split(",") if m.strip()})
+HOST_KIND = "lightning" if Path("/teamspace/studios").is_dir() else "oracle" if ORACLE else "space" if SPACE_MODE else "github-runner"   # who serves, shown in the record
 START = time.time()
 
 
@@ -143,7 +171,10 @@ IDENTITY = ("أنت شام برو، مساعد ذكاء اصطناعي صنعه 
             "إن سُئلت عن أدواتك فاذكر هذه الفئات، ولا تخترع اسم حساب لا تعرفه. "
             # live 2026-12-12 08:42 (bot): asked for the latest Python release, the body ran web_search and still answered «3.13.0» (its training memory), with the source attached
             "معرفتك المحفوظة قديمة: التاريخ الحالي هو المكتوب في تذكير الوقت. حين تصلك نتائج بحث أو صفحات فاعتمد ما فيها لا ما تحفظه، "
-            "وإن اختلفت فخذ الأحدث تاريخًا ومن المصدر الرسمي، واذكر المصدر.")
+            "وإن اختلفت فخذ الأحدث تاريخًا ومن المصدر الرسمي، واذكر المصدر. "
+            # live 2026-12-17 (owner, bot): «لماذا لم تبحث عن سعر الذهب اليوم» -> «لا توجد معلومات عن سعر الذهب في 2026 لأن هذا التاريخ مستقبلي», no search
+            "تاريخ تذكير الوقت هو الحاضر: لا تقل أبدًا إن هذا التاريخ أو ما قبله «في المستقبل». أي سؤال عن سعر أو سعر صرف أو خبر أو طقس أو نتيجة أو ما يجري اليوم أو الآن: "
+            "ابحث عنه بالأداة web_search أولًا، ثم أجب بالرقم الحي وتاريخ اليوم والمصدر.")
 
 
 def fetch_body_head(assets: Path, dataset: str) -> bool:
@@ -267,6 +298,15 @@ def lineage_gguf(assets: Path, env: dict, stamp: str) -> bool:
 def llama_runtime() -> str:
     """llama-cpp-python for THIS process tree only (a folder on PYTHONPATH, not the shared venv: Sham 1 on the same box must not start building its own llama.cpp copy).
     aarch64 (the Oracle box): the wheel built for Neoverse N1 by sham-runtime-wheel-arm.yml (release sham-runtime). Elsewhere: the CPU wheel index. '' when unavailable."""
+    import llama_native
+    nat = Path(os.environ.get("HOST_LLAMA_NATIVE_DIR", str(WORK.parent / "llama_native")))
+    if platform.machine() not in ("aarch64", "arm64"):
+        if llama_native.usable(nat):
+            log("llama.cpp runtime: native build for this CPU")
+            return str(nat)
+        building = nat.with_name(nat.name + ".build")
+        if ORACLE and not (building.exists() and time.time() - building.stat().st_mtime < 2400):     # always-on host: build it in the background at the lowest priority, the next restart uses it (the prebuilt wheel serves meanwhile)
+            sh(f"setsid nohup nice -n 19 {sys.executable} {Path(__file__).resolve().parent / 'llama_native.py'} build {nat} >>{WORK.parent / 'llama_native.log'} 2>&1 &", check=False)
     rt = WORK / "llama_rt"
     probe = f"cd /tmp && PYTHONPATH={rt} {sys.executable} -c 'import llama_cpp' >/dev/null 2>&1"
     if (rt / "llama_cpp").is_dir() and sh(probe, check=False).returncode == 0:
@@ -459,6 +499,10 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         # Owner 2026-12-12 («الاداء سيء جدا لايوجد شيء يعمل»): the T-LDM head runs the PyTorch body for its features on every agent turn. On this 2-core box without a bf16
         # matmul a single head step took 224 s to 23 min (log 2026-12-11), held the one lock (image requests answered «مشغول»), and its head was trained on the 1.7B
         # body's features, not the served 4B body's. Off by default here: every request goes through the llama.cpp body and its own tool loop. SHAM_PRO_TLDM=1 turns it back on.
+        # Measured again 2026-12-17 (docs/experiments/TLDM_HEAD_INFERENCE_2026-12-17.md): the 224 s was INFERENCE, not training — BodyFeatures runs one full PyTorch forward of the
+        # 4B body per head step to read its features. Nothing trains on the reply path (sham-pro-head-train.yml trains offline). The head itself is fast (MiniLM reader: 5-23 ms per
+        # call, the 500-1139 tok/s benches), but it writes ONE shell command of at most 48 bytes, never prose: «ما الفرق بين الطقس والمناخ؟» -> «$ ls». A chat reply is still the
+        # body's autoregressive answer (answer_from_body), so the head cannot make replies faster; it only replaces the command-writing step, at held-out 0.75.
         have_head = (assets / "sham2_heads.pt").exists() and os.environ.get("SHAM_PRO_TLDM", "0").strip() == "1"
         extra = dict(SHAM_TEXT_VOCAB="151936",      # Sham v2's text width (the Qwen3 donor's vocabulary): without it model.py assumes 32000 and every id above it is rejected ("tokenizer produced id 151644, outside [0, 32000)")
                      SHAM_MS_MODEL="sham-v2-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="1" if have_head else "0",
@@ -625,6 +669,29 @@ def local_status(token: str) -> dict:
         return {"phase": f"unreachable:{type(e).__name__}:{getattr(e, 'code', '')}:{body}"}
 
 
+def launch_qalam(token: str) -> subprocess.Popen:
+    """Qalam's own server (qalam/serve/server.py, stdlib; torch is imported only at the first message). The key is the host's derived token, CRON_SECRET never enters the box."""
+    sh(f"{sys.executable} -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch", check=False)
+    sh(f"{sys.executable} -m pip install -q numpy pyyaml 'tokenizers<1'", check=False)
+    state = WORK / "state"
+    state.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if k not in ("CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN") and not k.startswith("HOST_TOKEN")}
+    env.update(QALAM_PORT=str(PORT), QALAM_KEY=token, QALAM_STATE_DIR=str(state), QALAM_THREADS=os.environ.get("QALAM_THREADS", "2"), PYTHONUNBUFFERED="1")
+    p = subprocess.Popen([sys.executable, str(ROOT / "qalam/serve/server.py")], env=env, stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "qalam"))
+    log(f"qalam server started on {PORT}")
+    return p
+
+
+def qalam_status() -> dict:
+    """Qalam answers /health without a key. idle (not loaded yet), loading, ready and busy all mean the server is up: it loads the model on the first message."""
+    try:
+        d = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=10).read())
+        ph = str(d.get("phase", "?"))
+        return {"phase": "ready" if ph in ("idle", "loading", "ready", "busy") else ph, "model": "qalam", "step": d.get("step"), "detail": ph}
+    except Exception as e:  # noqa: BLE001
+        return {"phase": f"unreachable:{type(e).__name__}"}
+
+
 def _cloudflared() -> tuple[subprocess.Popen, str] | None:
     binp = WORK / "cloudflared"
     arch = "arm64" if platform.machine() in ("aarch64", "arm64") else "amd64"
@@ -704,7 +771,20 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
         sh(f"git clone -q --depth 1 --branch model-endpoints https://x-access-token:{token}@github.com/{REPO}.git {d} 2>/dev/null || "
            f"(git init -q {d} && git -C {d} checkout -q -b model-endpoints && git -C {d} remote add origin https://x-access-token:{token}@github.com/{REPO}.git)", check=False)
         f = d / f"{MODEL}.json"
-        if f.exists() and not ORACLE:       # a serving Oracle host keeps the record: a GitHub host (its successors always start later) must never take it back
+        if STANDBY and f.exists():          # warm standby: a runner that serves (fresh, ready) keeps the record
+            try:
+                cur1 = json.loads(f.read_text())
+                if str(cur1.get("run")) not in ("oracle", RUN_ID) and cur1.get("phase") == "ready" and time.time() - cur1.get("t", 0) < RUNNER_FRESH_S:
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        if RUNNER_STANDBY and f.exists():   # warm fallback: the serving Lightning Studio keeps the record; this runner takes it as soon as the Studio's record is stale or not ready
+            try:
+                if primary_holds(json.loads(f.read_text()), time.time()):
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        if f.exists() and not ORACLE and not RUNNER_STANDBY and MODEL not in RUNNER_FIRST:       # a serving Oracle host keeps the record: a GitHub host (its successors always start later) must never take it back
             try:
                 cur0 = json.loads(f.read_text())
                 if str(cur0.get("run")) == "oracle" and cur0.get("phase") == "ready" and time.time() - cur0.get("t", 0) < 600:
@@ -723,7 +803,7 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
                     return  # a booting successor never hides the serving host
             except Exception:  # noqa: BLE001
                 pass
-        f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "phase": phase, "tail": tail}))
+        f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "host": HOST_KIND, "phase": phase, "tail": tail}))
         r = sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
                f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
                f"git -C {d} push -q origin model-endpoints 2>/dev/null", check=False)
@@ -770,10 +850,10 @@ def dispatch_successor() -> None:
 
 # ---------------------------------------------------------------- main
 def main() -> int:
-    if MODEL not in ("sham1", "shampro", "media", "computer"):
-        raise SystemExit("usage: host.py sham1|shampro|media|computer")
+    if MODEL not in ("sham1", "shampro", "media", "computer", "qalam"):
+        raise SystemExit("usage: host.py sham1|shampro|media|computer|qalam")
     WORK.mkdir(parents=True, exist_ok=True)
-    if not ORACLE and not SPACE_MODE and oracle_serves():
+    if not ORACLE and not SPACE_MODE and not RUNNER_STANDBY and MODEL not in RUNNER_FIRST and oracle_serves():
         log("the Oracle host serves this model: nothing to do here"); return 0
     if SPACE_MODE:
         subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
@@ -787,6 +867,8 @@ def main() -> int:
         if MODEL == "media":
             launch_media(str(PORT), token)
             app = None
+        elif MODEL == "qalam":
+            app = launch_qalam(token)
         elif MODEL == "computer":      # the hub has no auth of its own: the guard proxy owns the public port and checks the derived bearer
             launch_computer("7880")
             app = subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], env={**os.environ, "MUX_DEFAULT_PORT": "7880", "MUX_GUARD_DEFAULT_TOKEN": token}, stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
@@ -809,7 +891,7 @@ def main() -> int:
     published = False
     last_beat = 0.0
     while time.time() - START < LIFETIME:
-        st = local_status(token)
+        st = qalam_status() if MODEL == "qalam" else local_status(token)
         phase = str(st.get("phase", "?"))
         if MODEL == "computer" and st and phase == "?":
             phase = "ready"        # the hub reports its own status shape, no phase field

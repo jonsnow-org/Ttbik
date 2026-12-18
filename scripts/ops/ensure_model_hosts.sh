@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Keeps a warm path for every model: when a model's registry heartbeat (model-endpoints/<model>.json) is stale and no host-model run is queued or running, start a runner host.
+# Same rule as the `ensure` job in host-model.yml, but started from the restarter tick (every ~15 minutes), because GitHub's own `schedule:` never fires in this repository
+# (live 2026-12-15: the media host died at 09:38 and nobody replaced it for 14 hours). Any host counts as the heartbeat: Oracle, the Lightning Studio or a runner.
+# env: GH_TOKEN, GITHUB_REPOSITORY
+set -u
+repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY not set}"
+ref="${HOST_REF:-claude/free-services-marketplace-h6rwk2}"
+for m in sham1 media shampro computer; do
+  t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/$repo/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']))" 2>/dev/null || echo 99999)
+  act=0
+  for st in queued in_progress; do
+    n=$(gh api "repos/$repo/actions/workflows/host-model.yml/runs?status=$st&per_page=50" --jq "[.workflow_runs[]|select(.display_title|contains(\"host-model $m\"))]|length" 2>/dev/null || echo 0)
+    act=$((act + n))
+  done
+  echo "$m heartbeat_age=${t}s active_runs=$act"
+  # nothing active and a silent registry, or an active run that has been silent for 25 minutes with fewer than two runs
+  if { [ "$act" = 0 ] && [ "$t" -gt 400 ]; } || { [ "$t" -gt 1500 ] && [ "$act" -lt 2 ]; }; then
+    gh api -X POST "repos/$repo/actions/workflows/host-model.yml/dispatches" -f ref="$ref" -f "inputs[model]=$m" >/dev/null && echo "$m: host started"
+  fi
+done

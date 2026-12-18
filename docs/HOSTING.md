@@ -89,6 +89,7 @@ Oracle is the primary site behind the Cloudflare gate. The code source and deplo
 
 - `claude/free-services-marketplace-h6rwk2` is the protected default branch and the **canonical code source**. PRs for normal product work target this branch.
 - `main` is an automatically maintained deployment mirror. The Oracle updater and the Cloudflare `site-gate` Workers Build follow `main`.
+- The InstaBox backup follows the production branch directly (2026-12-17, `deploy/instabox/updater.sh`), every 5 minutes and right after each boot/wake. The mirror job no longer waits on an Oracle that does not answer: 3 misses in a row are a warning, not a failure.
 - Vercel follows the default branch as a standby when that service is available. It is not the primary, and its deployment status does not determine whether Oracle is current.
 
 After CI succeeds on the default branch, `.github/workflows/sync-main.yml` fast-forwards `main` to the exact same SHA, verifies branch parity, and waits for Oracle to report that SHA plus a healthy site build. There is no routine manual sync PR in either direction.

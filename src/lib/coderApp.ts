@@ -1039,6 +1039,13 @@ export async function appOp(user: AppUser, op: string, body: Json, deps: AppDeps
       const { qalamStatus } = await import("@/lib/coderPanel");
       return await qalamStatus(deps.fetchImpl || globalThis.fetch) as Json;
     }
+    // the owner's view of the bots' automatic approvals (dating, ads, jobs, media, paid orders): src/lib/autoApprove/audit.ts. Read-only.
+    case "auto_decisions": {
+      if (user.tier !== "owner") throw new AppError(403, "owner only");
+      const A = await import("@/lib/autoApprove/audit");
+      const [rows, stats] = await Promise.all([A.listDecisions({ limit: Number(body.limit) || 60, bot: typeof body.bot === "string" ? body.bot : undefined }), A.decisionStats(7)]);
+      return { rows, stats } as unknown as Json;
+    }
     case "owner_training": {
       if (user.tier !== "owner") throw new AppError(403, "owner only");
       const { trainingOverview } = await import("@/lib/coderPanel");

@@ -6,12 +6,12 @@
 import { useState } from "react";
 import { trackEvent } from "@/lib/trackEvent";
 
-export default function ToolSupportBar() {
+export default function ToolSupportBar({ en = false }: { en?: boolean }) {
   const [copied, setCopied] = useState(false);
   const share = (net: "whatsapp" | "telegram" | "x" | "copy") => {
     const url = window.location.href.split("#")[0];
-    const title = document.title.split("|")[0].trim() || "أداة مجانية";
-    const text = `${title} — أداة مجانية بلا تسجيل:`;
+    const title = document.title.split("|")[0].trim() || (en ? "Free tool" : "أداة مجانية");
+    const text = en ? `${title}: free, no signup:` : `${title} — أداة مجانية بلا تسجيل:`;
     trackEvent(`share_${net}`);
     if (net === "copy") {
       navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
@@ -25,19 +25,23 @@ export default function ToolSupportBar() {
   };
   const btn = "rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800 transition hover:border-indigo-300 hover:bg-indigo-50";
   return (
-    <section dir="rtl" aria-label="شارك وادعم" className="mx-auto max-w-4xl px-4 pt-8">
+    <section dir={en ? "ltr" : "rtl"} aria-label={en ? "Share and support" : "شارك وادعم"} className="mx-auto max-w-4xl px-4 pt-8">
       <div className="rounded-2xl border border-indigo-100 bg-gradient-to-l from-indigo-50 to-amber-50 p-4">
-        <p className="text-sm font-extrabold text-slate-900">أعجبتك الأداة؟ شاركها مع من يحتاجها 👇</p>
+        <p className="text-sm font-extrabold text-slate-900">{en ? "Useful? Share it with someone who needs it 👇" : "أعجبتك الأداة؟ شاركها مع من يحتاجها 👇"}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => share("whatsapp")} className={btn}>واتساب</button>
-          <button type="button" onClick={() => share("telegram")} className={btn}>تيليجرام</button>
+          <button type="button" onClick={() => share("whatsapp")} className={btn}>{en ? "WhatsApp" : "واتساب"}</button>
+          <button type="button" onClick={() => share("telegram")} className={btn}>{en ? "Telegram" : "تيليجرام"}</button>
           <button type="button" onClick={() => share("x")} className={btn}>X</button>
-          <button type="button" onClick={() => share("copy")} className={btn}>{copied ? "✓ نُسخ الرابط" : "نسخ الرابط"}</button>
+          <button type="button" onClick={() => share("copy")} className={btn}>{copied ? (en ? "✓ Link copied" : "✓ نُسخ الرابط") : en ? "Copy link" : "نسخ الرابط"}</button>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-indigo-100 pt-3 text-sm text-slate-700">
-          <span>كل أدواتنا مجانية وتبقى مجانية.</span>
-          <a href="/coffee" onClick={() => trackEvent("support_coffee")} className="rounded-xl bg-amber-500 px-3 py-1.5 font-bold text-white hover:bg-amber-600">☕ ادعمنا بفنجان قهوة</a>
-          <a href="/bots" onClick={() => trackEvent("cta_bots")} className="rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700">🤖 بوتات تيليجرام</a>
+          <span>{en ? "All our tools are free and stay free." : "كل أدواتنا مجانية وتبقى مجانية."}</span>
+          <a href={en ? "/coffee?lang=en" : "/coffee"} onClick={() => trackEvent("support_coffee")} className="rounded-xl bg-amber-500 px-3 py-1.5 font-bold text-white hover:bg-amber-600">{en ? "☕ Buy us a coffee (USDT)" : "☕ ادعمنا بفنجان قهوة"}</a>
+          {en ? (
+            <a href="/en/advertise" onClick={() => trackEvent("cta_advertise")} className="rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700">📣 Advertise here</a>
+          ) : (
+            <a href="/bots" onClick={() => trackEvent("cta_bots")} className="rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700">🤖 بوتات تيليجرام</a>
+          )}
         </div>
       </div>
     </section>

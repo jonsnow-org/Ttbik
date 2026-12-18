@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { derivedToken, type EndpointModel } from "@/lib/modelEndpoints";
 import { getSecret } from "@/lib/hostedSecrets";
 
-export const HOST_MODELS: EndpointModel[] = ["sham1", "shampro", "nova", "media", "computer"];
+export const HOST_MODELS: EndpointModel[] = ["sham1", "shampro", "nova", "media", "computer", "qalam"];
 const TTL_MIN = 20;
 
 export const hashCode = (code: string): string => createHash("sha256").update("model-host-code|" + code.trim()).digest("hex");
@@ -20,7 +20,7 @@ export function parseModels(v: unknown): EndpointModel[] {
 
 /** The environment file the host needs (pure: no database). Values come from the caller; empty ones are left out. */
 /** Secrets a model host may receive. The computer hub runs commands written by a model, so it gets its bearer and NOTHING else (no GitHub token, no Kaggle token). */
-const NEEDS_GITHUB: EndpointModel[] = ["sham1", "shampro", "nova", "media"];      // they publish their tunnel address to the registry branch
+const NEEDS_GITHUB: EndpointModel[] = ["sham1", "shampro", "nova", "media", "qalam"];      // they publish their tunnel address to the registry branch
 const NEEDS_KAGGLE: EndpointModel[] = ["sham1", "shampro"];                         // they download their weights from Kaggle
 
 export function buildHostEnv(models: EndpointModel[], secrets: { githubToken?: string; kaggleToken?: string }, env: Record<string, string | undefined> = process.env): string {

@@ -1,6 +1,8 @@
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { ownerGate } from "@/lib/ownerPanel";
 import { classifyProfile } from "@/lib/profileAutoReview";
+import { autoReviewProfileMedia, autoDecideVerification, botIdForToken, VERIFY_SELFIE_PROMPT } from "@/lib/autoApprove/matchAuto";
+import { logDecision } from "@/lib/autoApprove/audit";
 import { endVoice, keepVoiceForReview, referralRewardAllowed, verifyByTelegram } from "@/lib/match/extras";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -468,7 +470,9 @@ async function saveProfile(bot: TelegramBot, chatId: number, userId: string, dat
   // an approved profile approved; only a previously REJECTED profile goes back
   // to manual review (so a rejection cannot be bypassed by re-saving).
   const existing = await prisma.matchProfile.findUnique({ where: { userId } });
-  const status = nextProfileStatus(existing?.status);
+  // 2026-12-17: a previously rejected profile no longer waits for the owner; the same automatic review below decides it again.
+  void nextProfileStatus;
+  const status = "APPROVED" as const;
   await prisma.matchProfile.upsert({
     where: { userId },
     update: { ...shared, status, ...(data.photoFileId ? { photoFileId: data.photoFileId } : {}), ...(data.voiceFileId ? { voiceFileId: data.voiceFileId } : {}) },
@@ -479,10 +483,11 @@ async function saveProfile(bot: TelegramBot, chatId: number, userId: string, dat
   const auto = classifyProfile({ name: shared.name, job: shared.job, education: shared.education, attributes: shared.attributes, city: shared.city, age: shared.age });
   if (!auto.ok) {
     await prisma.matchProfile.update({ where: { userId }, data: { status: "REJECTED" } });
+    await logDecision({ bot: "match", kind: "profile", ref: userId, verdict: "reject", reasons: auto.reasons });
     await bot.api.sendMessage(chatId, `❌ لم يُقبل ملفك للأسباب التالية:\n• ${auto.reasons.join("\n• ")}\n\nعدّل ما سبق من «✏️ تعديل ملفي» واحفظ، وسيُفحص تلقائيًا من جديد.`, { reply_markup: mainMenu() }).catch(() => null);
-    if (SUPER_ADMIN_ID) await bot.api.sendMessage(Number(SUPER_ADMIN_ID), `⛔ رُفض ملف تلقائيًا #${shortId(userId)}: ${auto.reasons.join("، ")}`).catch(() => null);
     return;
   }
+  await logDecision({ bot: "match", kind: "profile", ref: userId, verdict: "approve", meta: { edited: !!existing, wasRejected: existing?.status === "REJECTED" } });
   await bot.api.sendMessage(
     chatId,
     status === "APPROVED"
@@ -491,11 +496,10 @@ async function saveProfile(bot: TelegramBot, chatId: number, userId: string, dat
     { reply_markup: mainMenu() }
   );
   if (status === "APPROVED" && !existing) await grantReferralReward(bot, userId);
-  // a clean text-only new or changed profile is no longer sent to the owner (automatic review above)
-  // a new photo or voice cannot be read by a rule, so those (and the rare previously-rejected profile) still reach the owner with ✅/❌
-  if (SUPER_ADMIN_ID && (status === "PENDING" || !!data.photoFileId || !!data.voiceFileId)) {
-    const profile = await prisma.matchProfile.findUnique({ where: { userId } });
-    if (profile) await notifyAdminNewProfile(bot, profile);
+  // 2026-12-17: photos and the voice intro are reviewed automatically too (src/lib/autoApprove/matchAuto.ts); nothing goes to the owner.
+  if (data.photoFileId || data.voiceFileId) {
+    const botId = await botIdForToken(bot.token);
+    await autoReviewProfileMedia(bot, botId, chatId, userId, { photoFileId: data.photoFileId, voiceFileId: data.voiceFileId }).catch((e) => console.error("[match auto media]", e));
   }
 }
 
@@ -2916,25 +2920,29 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
     return;
   }
   if (msg.photo && pending?.mode === "verify_badge_photo") {
-    const fileId = msg.photo[msg.photo.length - 1].file_id;
-    // Claim-then-charge: a second photo (album / double send) finds the review slot taken and is not charged again.
+    const best = msg.photo[msg.photo.length - 1];
+    const fileId = best.file_id;
+    // 2026-12-17: decided automatically on the spot (src/lib/autoApprove/matchAuto.ts). Checked BEFORE charging: a refusal costs nothing.
+    const own = await prisma.matchProfile.findUnique({ where: { userId: tgUserId }, select: { verificationStatus: true } });
+    if (!own) { await setPending(tgUserId, null); await bot.api.sendMessage(chatId, "⚠️ يجب إنشاء ملفك الشخصي أولاً.", { reply_markup: mainMenu() }); return; }
+    if (own.verificationStatus === "VERIFIED" || own.verificationStatus === "PENDING") { await setPending(tgUserId, null); return; } // album / double send: the first photo is being decided
+    await bot.api.sendMessage(chatId, "🔎 جارٍ فحص الصورة تلقائياً…").catch(() => null);
+    const verdict = await autoDecideVerification(bot.token, { userId: tgUserId, fileId, fileUniqueId: best.file_unique_id, forwarded: !!(msg.forward_origin || msg.forward_from || msg.forward_date) });
+    if (!verdict.ok) {
+      // stay in the selfie step so the member can simply send a better photo
+      await bot.api.sendMessage(chatId, `❌ لم تُقبل صورة التوثيق:\n• ${verdict.reasons.join("\n• ")}\n\nلم يُخصم أي مبلغ. أرسل صورة سيلفي أخرى الآن، أو اضغط رجوع.`, { reply_markup: plainBackMenu() });
+      return;
+    }
+    // Claim-then-charge (submitVerificationPhoto): a second photo finds the slot taken and is not charged again.
     const sub = await submitVerificationPhoto(tgUserId, fileId);
+    await setPending(tgUserId, null);
     if (!sub.ok) {
-      await setPending(tgUserId, null);
       if (sub.reason === "insufficient") await bot.api.sendMessage(chatId, insufficientBalanceText(tgUserId, PRICE_VERIFIED_BADGE, sub.balance), { reply_markup: upgradesMenu() });
       else if (sub.reason === "no_profile") await bot.api.sendMessage(chatId, "⚠️ يجب إنشاء ملفك الشخصي أولاً.", { reply_markup: mainMenu() });
-      return; // "already": the first photo is already under review (its own confirmation was sent)
+      return;
     }
-    await setPending(tgUserId, null);
-    await bot.api.sendMessage(chatId, "✅ تم استلام طلب التوثيق، سيصلك إشعار خلال 48 ساعة.", { reply_markup: mainMenu() });
-    if (SUPER_ADMIN_ID) {
-      await bot.api
-        .sendPhoto(Number(SUPER_ADMIN_ID), fileId, {
-          caption: `☑️ طلب توثيق من #${shortId(tgUserId)}`,
-          reply_markup: new InlineKeyboard().text("✅ توثيق", `mverify_yes|${tgUserId}`).text("❌ رفض", `mverify_no|${tgUserId}`),
-        })
-        .catch(() => null);
-    }
+    await prisma.matchProfile.updateMany({ where: { userId: tgUserId, verificationStatus: "PENDING" }, data: { verificationStatus: "VERIFIED" } });
+    await bot.api.sendMessage(chatId, "☑️ تم توثيق ملفك تلقائياً! ستظهر الشارة بجانب اسمك في نتائج البحث.", { reply_markup: mainMenu() });
     return;
   }
   if (msg.photo && pending?.mode === "extra_photo_upload") {
@@ -2943,6 +2951,7 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
     await prisma.matchProfile.update({ where: { userId: tgUserId }, data: { [field]: fileId } });
     await setPending(tgUserId, null);
     await bot.api.sendMessage(chatId, "✅ تم إضافة الصورة.", { reply_markup: upgradesMenu() });
+    await autoReviewProfileMedia(bot, await botIdForToken(bot.token), chatId, tgUserId, { [field]: fileId }).catch((e) => console.error("[match auto media]", e));
     return;
   }
 
@@ -3289,7 +3298,7 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
     await setPending(tgUserId, { mode: "verify_badge_photo" });
     await bot.api.sendMessage(
       chatId,
-      `☑️ أرسل صورة واضحة لهويتك الرسمية (سيُخصم $${PRICE_VERIFIED_BADGE} عند الإرسال، رسم مراجعة غير قابل للاسترجاع — لن تُعرض الصورة لأي مستخدم آخر، للمراجعة الإدارية فقط):`,
+      VERIFY_SELFIE_PROMPT(PRICE_VERIFIED_BADGE),
       { reply_markup: plainBackMenu() }
     );
     return;

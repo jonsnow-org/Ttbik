@@ -8,6 +8,7 @@
  *    StoreOrder all succeed together or not at all, so a double tap or two offers accepted at once can never charge twice.
  *  - settleEscrow: only the caller that wins ESCROWED → RELEASED/REFUNDED pays.
  */
+import { autoCheckListing } from "@/lib/autoApprove/jobsAuto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { promotedIds } from "@/lib/promote";
@@ -167,6 +168,9 @@ export async function saveListingCore(userId: string, d: ListingInput, editingId
   if (!profile || profile.roleType !== "TRADER") return { ok: false as const, error: "⚠️ البيع متاح فقط لملفات «تاجر»." };
   const v = validateListing(d);
   if (!v.ok) return v;
+  // 2026-12-17: automatic moderation (src/lib/autoApprove/jobsAuto.ts), same for the chat and the Mini App
+  const mod = await autoCheckListing("listing", userId, { title: v.data.title, description: (v.data as { description?: string | null }).description ?? null }, editingId);
+  if (!mod.ok) return { ok: false as const, error: "❌ لم يُقبل المنتج: " + mod.reasons.join("، ") };
   if (editingId) {
     const n = await prisma.storeListing.updateMany({ where: { id: editingId, sellerId: userId, status: { in: ["ACTIVE", "PAUSED"] } }, data: { ...v.data, photoFileIds: v.data.photoFileIds as any } });
     if (n.count !== 1) return { ok: false as const, error: "لا يمكن تعديل هذا المنتج الآن." };
@@ -195,6 +199,8 @@ export async function saveWantedCore(userId: string, d: { title?: unknown; descr
   const title = clean(d.title, 100);
   if (!title) return { ok: false as const, error: "اكتب ما تريد شراءه." };
   const fields = { title, description: clean(d.description, 1500) || null, budget: d.budget === null || d.budget === undefined || d.budget === "" ? null : parsePrice(d.budget) };
+  const mod = await autoCheckListing("wanted", userId, { title: fields.title, description: fields.description }, editingId);
+  if (!mod.ok) return { ok: false as const, error: "❌ لم يُقبل الطلب: " + mod.reasons.join("، ") };
   if (editingId) {
     const n = await prisma.storeWantedListing.updateMany({ where: { id: editingId, buyerId: userId, status: { in: ["ACTIVE", "PAUSED"] } }, data: fields });
     if (n.count !== 1) return { ok: false as const, error: "لا يمكن تعديل هذا الطلب الآن." };

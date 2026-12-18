@@ -1,0 +1,5 @@
+# InstaBox schedule for machines that have cron (installed by install.sh, kept in step by updater.sh); the current InstaBox image has no cron, so sham-instabox-updater.timer does the same job. The free machine sleeps when idle and cron does not run while it sleeps,
+# so the updater also runs right after every boot/wake: a woken backup catches up with production at once instead of serving an old build.
+*/5 * * * * root bash /opt/ttbik/deploy/instabox/updater.sh
+@reboot root sleep 20; docker start ttbik-site-1 ttbik-athar-web-1 ttbik-media-engine-1 >> /data/instabox-updater.log 2>&1
+@reboot root sleep 60; bash /opt/ttbik/deploy/instabox/updater.sh

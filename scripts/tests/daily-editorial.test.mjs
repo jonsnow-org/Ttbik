@@ -843,7 +843,8 @@ test("18 December observances are upcoming and expired campaigns are classified 
   const arDetail = readFileSync(new URL("../../src/app/events/[slug]/page.tsx", import.meta.url), "utf8");
   const enDetail = readFileSync(new URL("../../src/app/en/events/[slug]/page.tsx", import.meta.url), "utf8");
   assert.match(arList, /"منتهٍ"/);
-  assert.match(enList, /"Past"/);
+  // the English list labels through eventStatusLabel (enDesk), whose labels include "Past"
+  assert.match(enList, /"Past"|eventStatusLabel/);
   assert.match(arDetail, /"منتهٍ"/);
   assert.match(enDetail, /"Past"/);
   assert.match(enList, /revalidate = 300/);

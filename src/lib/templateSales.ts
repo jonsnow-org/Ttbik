@@ -12,6 +12,7 @@
  */
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { logPayment, viaOf } from "@/lib/moneyLog";
 
 import { CATALOG, GRACE_DAYS, MAX_PRICE_USD, PLAN_DAYS, PLAN_LABEL, TPL_ORDER_PREFIX, TPL_STARS_PREFIX, TPL_USDT_PREFIX, catalogItem, catalogText, isSellable, licenseState, nextExpiry, planPrice, plansFor, type LicenseState, type PlanKey } from "@/lib/templateCatalog";
 export * from "@/lib/templateCatalog";
@@ -59,6 +60,7 @@ export async function markOrderPaid(id: string, via: string, db: any = prisma): 
     expiresAt = nextExpiry(o.plan as PlanKey, new Date(), cur?.expires_at ?? null);
     await db.$executeRaw`UPDATE bot_license SET plan = ${o.plan}, expires_at = ${expiresAt}, reminded = 0, notified_expired = false, updated_at = now() WHERE bot_id = ${o.bot_id}`;
   }
+  await logPayment("template", id, o.usd, viaOf(via), via);
   return { first: true, order: { ...o, status: "PAID", code }, code, expiresAt };
 }
 

@@ -50,7 +50,7 @@ jobs:
           # Oracle directly, not the gate: the front door gives a read-only request ~20 s and then answers its own
           # "site is updating" page, and gen=1 spends a model reply's time on top of the probes. Reading it through
           # the gate made this step fail every time gen=1 (HTTP 503, run 45831100238) instead of reporting the state.
-          url="https://89-168-89-15.sslip.io/api/ops/tg-business?probe=${PROBE:-1}&gen=${GEN:-0}"
+          url="https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/tg-business?probe=${PROBE:-1}&gen=${GEN:-0}"
           code=$(curl -sS -m 150 -o biz.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" "$url" || echo 000)
           echo "HTTP ${code}"
           head -c 4000 biz.json; echo
@@ -65,7 +65,7 @@ jobs:
           # Oracle directly: the webhook, the engine list and the Sham flags are per-server state.
           q=""; [ -n "${CHAT:-}" ] && q="?chat=${CHAT}"
           code=$(curl -sS -m 60 -o chat.json -w '%{http_code}' -H "Authorization: Bearer ${CRON_SECRET}" \
-            "https://89-168-89-15.sslip.io/api/ops/chat-probe${q}" || echo 000)
+            "https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe${q}" || echo 000)
           echo "HTTP ${code}"
           [ "${code}" = "200" ] || { head -c 500 chat.json 2>/dev/null; echo; exit 0; }
           python3 - <<'PY'
@@ -101,7 +101,7 @@ jobs:
           code=$(curl -sS -m 130 -o inject.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
             -d "{\"chat\":\"${CHAT}\",\"text\":\"اختبار: هل ترد؟\"}" \
-            https://89-168-89-15.sslip.io/api/ops/chat-probe || echo 000)
+            https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe || echo 000)
           echo "HTTP ${code}"
           head -c 1200 inject.json 2>/dev/null; echo
       - name: the same message again, through the public front door
@@ -116,7 +116,7 @@ jobs:
           code=$(curl -sS -m 130 -o gate.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
             -d "{\"chat\":\"${CHAT}\",\"via\":\"gate\",\"text\":\"اختبار البوابة: هل ترد؟\"}" \
-            https://89-168-89-15.sslip.io/api/ops/chat-probe || echo 000)
+            https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/chat-probe || echo 000)
           echo "HTTP ${code}"
           head -c 1200 gate.json 2>/dev/null; echo
       - name: the report, readable
@@ -171,7 +171,7 @@ jobs:
         run: |
           set -eu
           curl -sS -m 60 -X POST -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
-            -d '{"dbProbe":true}' https://89-168-89-15.sslip.io/api/ops/tg-business -o db.json --fail || true
+            -d '{"dbProbe":true}' https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/tg-business -o db.json --fail || true
           cat db.json 2>/dev/null; echo
       - name: one send through grammY, no model in the way
         if: ${{ always() && inputs.send == '1' }}
@@ -182,7 +182,7 @@ jobs:
           code=$(curl -sS -m 60 -o send.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
             -d '{"sendProbe":true}' \
-            https://89-168-89-15.sslip.io/api/ops/tg-business || echo 000)
+            https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/tg-business || echo 000)
           echo "HTTP ${code}"
           cat send.json; echo
           python3 - <<'PY'
@@ -204,7 +204,7 @@ jobs:
           code=$(curl -sS -m 200 -o prove.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" -H 'content-type: application/json' \
             -d "{\"model\":\"${MODEL}\"}" \
-            https://89-168-89-15.sslip.io/api/ops/tg-business || echo 000)
+            https://ttbik-gate.jonsnowx1r.workers.dev/api/ops/tg-business || echo 000)
           echo "HTTP ${code}"
           cat prove.json; echo
           [ "${code}" = "200" ] || exit 1

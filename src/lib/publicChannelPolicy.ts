@@ -15,6 +15,9 @@ export function isEnglishOnlyPublicText(...parts: unknown[]): boolean {
   return parts.every((part) => !hasArabicScript(part));
 }
 
+/** Last-resort opening line when a writer forgot its own English line (the old generic "Sham AI update" header read like a log line). */
+export const ENGLISH_FALLBACK_LINE = "Sham AI ✦";
+
 /** English public channel posts must begin with an English line before Arabic copy. */
 export function ensureEnglishFirst(text: string): string {
   const value = String(text ?? "").trim();
@@ -28,7 +31,7 @@ export function ensureEnglishFirst(text: string): string {
   const latin = firstVisibleLine.search(/[A-Za-z]/);
   const arabic = firstVisibleLine.search(ARABIC_SCRIPT);
   const englishFirst = latin >= 0 && (arabic < 0 || latin < arabic);
-  return englishFirst ? value : `Sham AI update\n\n${value}`;
+  return englishFirst ? value : `${ENGLISH_FALLBACK_LINE}\n\n${value}`;
 }
 
 /** Detect positive claims, not neutral mentions or explicit risk disclaimers. */

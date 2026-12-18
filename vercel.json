@@ -17,6 +17,7 @@
     }
   },
   "ignoreCommand": "sh scripts/vercel-ignore.sh",
+  "regions": ["fra1"],
   "crons": [
     {
       "path": "/api/media-cleanup",
@@ -225,6 +226,22 @@
     {
       "path": "/api/cron/bot-update-announcements",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/telegram-post",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/coins-channel-post",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/telegram-post",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron/coins-channel-post",
+      "schedule": "0 17 * * *"
     }
   ]
 }

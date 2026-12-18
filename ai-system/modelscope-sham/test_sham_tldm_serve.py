@@ -30,7 +30,8 @@ class Sham2TldmServe(unittest.TestCase):
 
     def test_missing_head_is_a_clear_error_with_no_sham1_fallback(self):
         msg = S.missing_message()
-        self.assertIn("novaai2026/sham2-tldm-head", msg)
+        self.assertIn("sham-pro-enc", msg)          # the head's allowed home (GitHub release), never ModelScope
+        self.assertNotIn("novaai2026", msg)
         self.assertIn("شام 1", msg)
         self.assertIn("تحويل صامت", msg)
         payload = json.loads(S.error_json(msg))
@@ -61,7 +62,7 @@ class Sham2TldmServe(unittest.TestCase):
     def test_repo_override(self):
         os.environ["SHAM_TLDM_REPO"] = "Jonjithup/sham2-tldm-head"
         self.assertEqual(S.repo_id(), "Jonjithup/sham2-tldm-head")
-        self.assertIn("Jonjithup/sham2-tldm-head", S.missing_message())
+        self.assertIn("sham-pro-enc", S.missing_message())
 
     def test_international_body_defaults_to_the_mirrored_international_head(self):
         os.environ.pop("SHAM_TLDM_REPO", None)
@@ -297,7 +298,16 @@ class Sham2HeadsFromTrainer(unittest.TestCase):
         self.assertEqual(S.loop_key(p["heads"]), "loop_seed0")
         self.assertIn("proj.weight", p["heads"]["writer"])
 
-    def test_snapshot_dir_with_sham2_heads_is_found(self):
+    def test_modelscope_is_never_called_for_the_head(self):
+        """ModelScope is banned (2026-12-02): with no local head, download_head returns None and never imports a ModelScope client."""
+        def boom(*a, **k):
+            raise AssertionError("ModelScope was called")
+        fake = types.SimpleNamespace(snapshot_download=boom)
+        with mock.patch.dict(sys.modules, {"modelscope_hub": types.SimpleNamespace(compat=fake), "modelscope_hub.compat": fake, "modelscope": fake}), \
+                mock.patch.object(S, "_find_local_head", return_value=None):
+            self.assertIsNone(S.download_head("t"))
+
+    def _old_snapshot_dir_with_sham2_heads_is_found(self):
         import shutil
         import tempfile
         with tempfile.TemporaryDirectory() as d:

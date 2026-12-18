@@ -44,7 +44,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
-          python -m pip install numpy pillow imageio imageio-ffmpeg av tokenizers requests "modelscope>=1.26.0"
+          python -m pip install numpy pillow imageio imageio-ffmpeg av "tokenizers<1" requests "modelscope>=1.26.0"
       - name: Train (and publish when it beats the untrained rows and the unigram on held-out clips)
         env:
           MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}

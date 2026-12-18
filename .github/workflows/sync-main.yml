@@ -19,7 +19,7 @@ jobs:
   ff:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,8 +63,16 @@ jobs:
           MAIN_SHA="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
           EXPECTED="${MAIN_SHA:0:8}"
           echo "Waiting for Oracle to pull main commit $EXPECTED and finish its site build."
-          for attempt in $(seq 1 45); do
-            code=$(curl -sS --connect-timeout 8 --max-time 20 -o oracle-status.json -w '%{http_code}' "$ORACLE/api/ops/oracle-status" || true)
+          # 2026-12-17: Oracle was deleted on 2026-12-13 and every run hung here until the 20-minute job limit cancelled it (main was already mirrored).
+          # An Oracle that does not answer 3 times in a row is reported as a warning and the run succeeds; a live Oracle is still checked as before.
+          misses=0
+          for attempt in $(seq 1 30); do
+            code=$(curl -sS --connect-timeout 6 --max-time 12 -o oracle-status.json -w '%{http_code}' "$ORACLE/api/ops/oracle-status" || true)
+            # A failed/timeout request skips JSON parsing; initialize these before the branch
+            # so set -u does not abort on the first unreachable Oracle response.
+            got=""
+            age=""
+            site=""
             if [ "$code" = "200" ]; then
               readarray -t status < <(python3 - <<'PY'
           import json
@@ -80,7 +88,7 @@ jobs:
               got="${status[0]:-}"
               age="${status[1]:-}"
               site="${status[2]:-}"
-              echo "Oracle report: commit=$got report_age_min=$age site_status=$site (attempt $attempt/45)"
+              echo "Oracle report: commit=$got report_age_min=$age site_status=$site (attempt $attempt/30)"
               if [ -n "$age" ] && [ "$age" -gt 180 ]; then
                 # Oracle's own status reporter has been silent for hours (its reports are posted to the Vercel site, which answers 402 while paused).
                 # The sync itself already succeeded above; waiting 15 minutes and failing only e-mailed the owner on every run.
@@ -93,8 +101,16 @@ jobs:
                 exit 0
               fi
             else
-              echo "Oracle status endpoint HTTP $code (attempt $attempt/45)"
+              echo "Oracle status endpoint HTTP $code (attempt $attempt/30)"
+              misses=$((misses + 1))
+              if [ "$misses" -ge 3 ]; then
+                echo "::warning::Oracle ($ORACLE) did not answer 3 times in a row: it is down or gone, so its build cannot be confirmed. main is mirrored; the other servers follow production directly."
+                exit 0
+              fi
+              sleep 10
+              continue
             fi
+            misses=0
               # Oracle holds changes that touch ONLY the site's own sources until 45 minutes after its last site build (deploy/oracle/agent/updater.sh, SITE_REBUILD_MIN):
               # such a main commit is legitimately not served yet, so the mirror is done and the hold is by design. Any other change must be served at once.
               if [ "${#got}" -ge 7 ] && [[ "$MAIN_SHA" != "$got"* ]] && [ -n "$age" ] && [ "$age" -le 10 ] && [[ "$site" == *" OK "* ]]; then
@@ -115,6 +131,6 @@ jobs:
               fi
             sleep 20
           done
-          echo "::error::Oracle did not confirm the synced main commit and a healthy site build within 15 minutes."
+          echo "::error::Oracle answers but did not confirm the synced main commit and a healthy site build within 10 minutes."
           if [ -f oracle-status.json ]; then cat oracle-status.json; fi
           exit 1

@@ -26,6 +26,7 @@ import { STAR_DEPOSIT_TIERS, STARS_PER_USD, starsPayload, usdForStars } from "@/
 import { getMasterHotWalletAddress, isNativeTonConfigured } from "@/services/ton-service";
 import { getOrCreateJobsTonMemo } from "@/services/jobsTonService";
 import { handlePlatformServiceAction, isPlatformServiceAction } from "@/lib/botApp/platformServices";
+import { educationalItems, externalJobs, houseProducts, houseServices } from "@/lib/liveContent/showcase";
 
 export type AppResult = { ok: true; [k: string]: unknown } | { ok: false; error: string; code?: string; [k: string]: unknown };
 const fail = (error: string, code?: string): AppResult => ({ ok: false, error, ...(code ? { code } : {}) });
@@ -368,6 +369,17 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       const q = String(body?.q || "").trim() || (profile.roleType === "SEEKER" ? profile.seekerProfession || "" : "");
       const r = await searchJobPostings(uid, q, Math.max(0, Number(body?.offset) || 0), PAGE);
       return { ok: true, q, more: r.more, items: r.rows.map((p) => ({ id: p.id, title: p.title, city: p.city, governorate: p.governorate, workers: p.workersCount, at: p.created_at.toISOString() })) };
+    }
+    // Honest filler for quiet screens: Sham AI's own real services/products, real sourced remote jobs, and labelled educational
+    // examples (never applyable/purchasable, never counted). Real postings always come first and are untouched.
+    case "showcase": {
+      const sec = String(body?.section || "");
+      if (sec === "jobs") {
+        const external = await externalJobs(String(body?.q || ""), 15).catch(() => []);
+        return { ok: true, house: houseServices("ar"), external, educational: educationalItems("jobs", "ar") };
+      }
+      if (sec === "store" || sec === "wanted" || sec === "shops") return { ok: true, house: sec === "shops" ? [] : houseProducts("ar"), external: [], educational: educationalItems(sec, "ar") };
+      return fail("قسم غير معروف.");
     }
     case "job_get": {
       const p = await prisma.jobPosting.findUnique({ where: { id: id(body?.id) } });

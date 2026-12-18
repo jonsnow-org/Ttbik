@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { gateUrl } from "@/lib/hostingOps";
+import { logPayment, viaOf } from "@/lib/moneyLog";
 
 export const AD_PLANS = [
   { days: 7, price: 15, label: "7 أيام" },
@@ -204,7 +205,7 @@ export async function siteAdStarsInvoice(ad: { reservationCode: string; totalPri
  * The single "money arrived" transition for a site ad, shared by the NOWPayments IPN and the Stars payment.
  * Only the first PENDING → PAID move puts the ad in the review queue and notifies the admin; re-deliveries change nothing.
  */
-export async function markSiteAdPaid(code: string, via: string): Promise<{ ok: boolean; first: boolean; ad: Awaited<ReturnType<typeof prisma.siteBannerAd.findUnique>> }> {
+export async function markSiteAdPaid(code: string, via: string, proof?: string | null): Promise<{ ok: boolean; first: boolean; ad: Awaited<ReturnType<typeof prisma.siteBannerAd.findUnique>> }> {
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
   if (!ad) return { ok: false, first: false, ad: null };
   const moved = await prisma.siteBannerAd.updateMany({
@@ -212,6 +213,7 @@ export async function markSiteAdPaid(code: string, via: string): Promise<{ ok: b
     data: { paymentStatus: "PAID", adStatus: "PENDING_APPROVAL" },
   });
   await creditBanner(code).catch(() => null);
+  if (moved.count === 1) await logPayment("banner", code, ad.totalPrice, viaOf(via), proof ?? null);
   if (moved.count === 1) {
     // the owner's order 2026-12-15: nothing waits for a person. Review by rules first; only when automation is switched off (or the review could not run) does the old approve/reject message go out.
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
@@ -245,6 +247,7 @@ export async function checkSiteAdUsdt(code: string): Promise<{ paid: boolean }> 
     // already PAID in the claim transaction; this records revenue, moves it to review and tells the owner (once)
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { adStatus: "PENDING_APPROVAL" } }).catch(() => null);
     await creditBanner(code).catch(() => null);
+    await logPayment("banner", code, ad.totalPrice, "usdt_chain", hash);
     const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
     const auto = await autoReviewSiteAd(code).catch(() => "manual" as const);
     if (auto === "manual" || auto === "skipped") await notifyAdmin(`💵 دُفع إعلان ${code} تلقائياً بـ USDT TRC20 (${hash.slice(0, 16)})\n${ad.totalPrice}$ لمدة ${ad.durationDays} يوم\n${ad.kind}/${ad.placement}\n${ad.targetUrl}`, code).catch(() => null);

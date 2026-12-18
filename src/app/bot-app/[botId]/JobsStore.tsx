@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, money, useApp } from "./ui";
 import { ago, photoUrl, shareLink, useInit } from "./JobsMiniApp";
+import { ShowcaseList, useShowcase } from "./Showcase";
 
 const STATUS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "info" | "neutral" }> = {
   ACTIVE: { label: "🟢 نشط", tone: "ok" }, PAUSED: { label: "⏸ متوقف", tone: "warn" }, SOLD: { label: "✅ مُباع", tone: "info" }, FULFILLED: { label: "✅ تم", tone: "info" },
@@ -76,6 +77,8 @@ export function StoreScreen({ tab: initialTab, otab }: { tab?: string; otab?: st
   }, [api, tab, filters, toast]);
   useEffect(() => { void load(0); }, [load]);
   const fCount = (filters.min ? 1 : 0) + (filters.max ? 1 : 0) + (filters.escrow ? 1 : 0) + (filters.shipping ? 1 : 0) + (filters.sort !== "new" ? 1 : 0);
+  const quiet = browse && items !== null && items.length < 4 && !qRef.current && !fCount;
+  const sc = useShowcase(tab === "buy" ? "wanted" : "store", quiet);
   return (
     <>
       <ScreenTitle icon="🛒" title="قسم المتجر" sub="تصفّح المنتجات وطلبات الشراء، وتفاوض على السعر بأمان." />
@@ -112,6 +115,10 @@ export function StoreScreen({ tab: initialTab, otab }: { tab?: string; otab?: st
       ) : (
         <Section>{items.map((w) => <Row key={w.id} icon="🛍" title={w.title} sub={`${w.budget != null ? `الميزانية ${money(w.budget)} · ` : ""}${w.buyer || ""} · ${ago(w.at)}`} onClick={() => push({ name: "wanted", params: { id: w.id } })} />)}</Section>
       )}
+      {quiet && sc && <div className="mt-4">
+        <ShowcaseList title="⭐ من مشاريع شام AI" items={sc.house} />
+        {items?.length === 0 && <ShowcaseList title="📘 أمثلة توضيحية (ليست للبيع)" items={sc.educational} />}
+      </div>}
       {more && <div className="mt-3"><Btn className="w-full" kind="soft" disabled={loadingMore} onClick={() => void load(items?.length || 0)}>{loadingMore ? "…" : "عرض المزيد"}</Btn></div>}
       {trader ? (
         <div className="mt-4 grid grid-cols-2 gap-2">
@@ -451,7 +458,8 @@ export function ShopsScreen() {
       <button type="button" onClick={() => push({ name: "myshop" })} className="mb-3 flex w-full items-center gap-3 rounded-2xl p-4 text-start" style={{ background: "linear-gradient(135deg,#d97706,#b45309)", color: "#fff" }}>
         <span className="text-2xl">🏪</span><span className="flex-1"><b className="block">متجري</b><span className="text-xs opacity-90">افتح متجرك، أضف منتجاتك بالصور، وشارك رابطه</span></span><span>‹</span>
       </button>
-      {shops === null ? <Loading lines={4} /> : shops.length === 0 ? <Empty icon="🏪" title={q ? "لا توجد متاجر مطابقة" : "لا توجد متاجر بعد"} sub="يظهر المتجر تلقائياً عندما ينشر البائع أول منتج." /> : (
+      {shops !== null && shops.length === 0 && !q && <ShopsExamples />}
+      {shops === null ? <Loading lines={4} /> : shops.length === 0 ? <Empty icon="🏪" title={q ? "لا توجد متاجر مطابقة" : "لا توجد متاجر بعد"} sub="يظهر المتجر تلقائياً عندما ينشر البائع أول منتج." action={<Btn onClick={() => push({ name: "myshop" })}>🏪 كن أول متجر</Btn>} /> : (
         <Section>{shops.map((s) => <Row key={s.slug} icon="🏪" title={<>{s.name}{s.mine && <span className="ms-1 text-xs" style={{ color: "var(--app-accent)" }}>(متجري)</span>}</>} sub={`${s.count} منتج${s.place ? ` · ${s.place}` : ""}`} onClick={() => push({ name: "shop", params: { slug: s.slug } })} />)}</Section>
       )}
     </>
@@ -721,4 +729,9 @@ function OrderCard({ o, reload }: { o: any; reload: () => Promise<void> }) {
       {d && d.status === "RESOLVED" && <div className="border-t px-3 py-2 text-xs" style={{ borderColor: "color-mix(in srgb, var(--app-hint) 18%, transparent)", color: "var(--app-hint)" }}>⚖️ حُسم النزاع: {d.resolution === "REFUNDED_TO_BUYER" ? "استرداد للمشتري" : "تحويل للبائع"}</div>}
     </div>
   );
+}
+
+function ShopsExamples() {
+  const sc = useShowcase("shops", true);
+  return sc ? <ShowcaseList title="📘 مثال توضيحي" items={sc.educational} /> : null;
 }

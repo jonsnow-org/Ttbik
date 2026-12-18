@@ -15,4 +15,12 @@ export const EN_FREE_TOOLS = [
   { href: "/en/free-tools/date-difference", title: "Days between dates", text: "Date gaps and adding days to a date." },
   { href: "/en/free-tools/pregnancy-calculator", title: "Pregnancy due date calculator", text: "Due date and week from your last period." },
   { href: "/en/free-tools/fancy-text", title: "Fancy text generator", text: "Cool fonts to copy for names and bios." },
+  { href: "/en/free-tools/json-formatter", title: "JSON formatter", text: "Validate, beautify, minify and sort JSON." },
+  { href: "/en/free-tools/ai-writer", title: "AI writer", text: "Captions, blog drafts, product text, translation." },
+  { href: "/en/free-tools/business-name-generator", title: "Business name generator", text: "Brand name ideas from one sentence." },
+  { href: "/en/free-tools/text-summarizer", title: "Text summarizer", text: "Key points from long text; review replies." },
+  { href: "/en/free-tools/number-to-words", title: "Number to words", text: "Spell out numbers and check amounts." },
+  { href: "/en/free-tools/hijri-converter", title: "Hijri date converter", text: "Gregorian to Hijri and back." },
+  { href: "/en/free-tools/zakat-calculator", title: "Zakat calculator", text: "Zakat on cash, gold, silver and stock." },
+  { href: "/en/free-tools/split-bill", title: "Split bill calculator", text: "Even split with tip, and settle up." },
 ] as const;

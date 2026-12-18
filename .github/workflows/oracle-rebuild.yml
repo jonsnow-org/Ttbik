@@ -27,7 +27,7 @@ jobs:
       OCI_CLI_REGION: ${{ secrets.OCI_CLI_REGION }}
       OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: 'True'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Oracle CLI
         if: env.OCI_CLI_USER != ''
         run: pip install -q oci-cli

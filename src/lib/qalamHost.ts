@@ -3,6 +3,7 @@
 // Two addresses are tried in order: the box's internal one (the site container sits on the same Docker network: http://qalam:8800) and the box's public HTTPS address (/qalam-srv/ in Caddy).
 // The bearer key is derived from CRON_SECRET (HMAC, the same derivation the server does), never stored or sent anywhere else.
 import { createHmac } from "crypto";
+import { isRetiredUrl } from "@/lib/retiredHosts";
 
 export type QalamHealth = { reachable: boolean; phase: "idle" | "loading" | "ready" | "busy" | "error" | "down"; loaded: boolean; step: number | null; sha: string | null; error: string | null; via: string };
 export type QalamAnswer = { ok: true; reply: string; step: number | null; sha: string; why: string | null; promptTokens: number; newTokens: number; loadMs: number; genMs: number; totalMs: number }
@@ -15,22 +16,31 @@ export const qalamKey = (env: Record<string, string | undefined> = process.env):
 
 /** Qalam's endpoints in the order they are tried. QALAM_URL (comma list) overrides; the defaults are the box's internal and public addresses. */
 export function qalamBases(env: Record<string, string | undefined> = process.env): string[] {
-  const custom = (env.QALAM_URL || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean);
+  const live = (x: string) => !isRetiredUrl(x, env);
+  const custom = (env.QALAM_URL || "").split(",").map((x) => x.trim().replace(/\/+$/, "")).filter(Boolean).filter(live);
   if (custom.length) return custom;
-  const pub = (env.QALAM_PUBLIC_URL || "https://89-168-89-15.sslip.io/qalam-srv").trim().replace(/\/+$/, "");
-  return ["http://qalam:8800", pub];
+  // 2026-12-17: no built-in public address any more. The old one (the deleted Oracle VM) dropped packets, so a Qalam chat waited up to 100 s on it.
+  // A public address is used only when QALAM_PUBLIC_URL names a live one.
+  const pub = (env.QALAM_PUBLIC_URL || "").trim().replace(/\/+$/, "");
+  // a model host (Lightning Studio, GitHub runner) registers its live address; src/lib/modelEndpointsEnv.ts writes it into QALAM_HOST_URL every minute
+  const host = (env.QALAM_HOST_URL || "").trim().replace(/\/+$/, "");
+  return [...(host && live(host) ? [host] : []), "http://qalam:8800", ...(pub && live(pub) ? [pub] : [])];
 }
 
 const j = async (res: Response) => res.json().catch(() => null) as Promise<Record<string, any> | null>;
 
 export async function qalamHealth(f: typeof fetch = fetch, env: Record<string, string | undefined> = process.env): Promise<QalamHealth> {
-  for (const base of qalamBases(env)) {
+  // every address is asked at once (one slow address no longer delays the next); the first good answer in list order wins
+  const answers = await Promise.all(qalamBases(env).map(async (base) => {
     try {
       const r = await f(`${base}/health`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
       const d = await j(r);
-      if (r.ok && d && d.model === "qalam") return { reachable: true, phase: d.phase || "idle", loaded: Boolean(d.loaded), step: typeof d.step === "number" ? d.step : null, sha: d.sha || null, error: d.error || null, via: base.startsWith("http://") ? "internal" : "public" };
+      if (r.ok && d && d.model === "qalam") return { reachable: true, phase: d.phase || "idle", loaded: Boolean(d.loaded), step: typeof d.step === "number" ? d.step : null, sha: d.sha || null, error: d.error || null, via: base.startsWith("http://") ? "internal" : "public" } as QalamHealth;
     } catch { /* the next address */ }
-  }
+    return null;
+  }));
+  const hit = answers.find((a) => a);
+  if (hit) return hit;
   return { reachable: false, phase: "down", loaded: false, step: null, sha: null, error: null, via: "" };
 }
 

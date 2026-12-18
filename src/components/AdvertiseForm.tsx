@@ -19,7 +19,7 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
   const [code, setCode] = useState("");
   const [report, setReport] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [method, setMethod] = useState<"nowpayments" | "usdt" | "stars">("nowpayments");
+  const [method, setMethod] = useState<"nowpayments" | "usdt" | "stars">("usdt");
   const [msg, setMsg] = useState("");
   const [usdt, setUsdt] = useState<{ amount: string; address: string; expiresInMin: number } | null>(null);
   const [paid, setPaid] = useState(false);
@@ -166,9 +166,9 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
         <div className="rounded-2xl border bg-white p-4">
           <p className="font-extrabold">{code}</p>
           <div className="mt-3 flex gap-2">
+            <button type="button" onClick={() => setMethod("usdt")} className={`rounded-full px-3 py-1 text-sm font-bold ${method === "usdt" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>USDT</button>
             <button type="button" onClick={() => setMethod("nowpayments")} className={`rounded-full px-3 py-1 text-sm font-bold ${method === "nowpayments" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>{ar ? "عملات رقمية" : "Crypto"}</button>
             <button type="button" onClick={() => setMethod("stars")} className={`rounded-full px-3 py-1 text-sm font-bold ${method === "stars" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>{ar ? `⭐ نجوم تيليجرام (${Math.ceil(price * 100)})` : `⭐ Telegram Stars (${Math.ceil(price * 100)})`}</button>
-            <button type="button" onClick={() => setMethod("usdt")} className={`rounded-full px-3 py-1 text-sm font-bold ${method === "usdt" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>USDT</button>
           </div>
           <button type="button" onClick={pay} className="mt-3 rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white">{ar ? "متابعة الدفع" : "Continue"}</button>
           {usdt && (

@@ -37,5 +37,11 @@ describe("buttons and wiring", () => {
     expect(bot).toContain("PROMO_CALLBACK.test(data)");
     expect(bot).toContain('promoteButton("listing"');
     expect(bot).toContain('promoteButton("posting"');
+    // Stars stay a choice (owner 2026-12-15): offered from the jobs bot and confirmed by its own webhook handler, with the payer and amount checked
+    expect(bot).toContain("botRow.id, true)");
+    expect(bot).toContain("PROMO_STARS_PREFIX");
+    expect(bot).toContain("starsForUsd(o.usd)");
+    expect(rd("../promoteChat.ts")).toContain("pm:s:");
+    expect(rd("../../components/AdvertiseForm.tsx")).toContain('setMethod("stars")');
   });
 });

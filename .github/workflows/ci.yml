@@ -28,7 +28,7 @@ jobs:
         run: |
           python -m pip install numpy pillow fastapi       # the media quality gate and Lightning auth type used by the Sham app import (media_quality.py) inspects pixels / samples
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch       # the Sham v1 tests (stream QAT, video, tools data) import torch: the same CPU build sham-ci.yml uses
-          python -m pip install 'tokenizers<1' imageio imageio-ffmpeg requests beautifulsoup4
+          python -m pip install "tokenizers==0.23.2" imageio imageio-ffmpeg requests beautifulsoup4
           python -m unittest discover -s ai-system/supervision -p 'test_sham_v2_media_smoke.py' -v
           python -m unittest discover -s ai-system/supervision -p 'test_sham_v2_chat_smoke.py' -v
           python -m unittest discover -s ai-system/supervision -p 'test_computer_hub_workflow.py' -v
@@ -88,6 +88,7 @@ jobs:
           python hosting/gh-runner/test_ws_checkpoint.py
           python hosting/gh-runner/test_lineage.py   # which Sham Pro body serves: pristine or the trained lineage (owner 2026-12-10)
           python hosting/gh-runner/test_lineage_watch.py   # the 3-hourly watch never ends a GitHub host with nobody to restart it (live 2026-12-13)
+          python hosting/gh-runner/test_llama_native.py   # llama.cpp built for this CPU is used only on the same CPU (speed round 2026-12-16)
           (cd ai-system/modelscope-sham && python -m unittest test_sham_pro_evolve.py -v)    # Sham Pro coordinator (its own copy)
           if [ -f ai-system/lightning/nova_deploy.py ]; then
             python -m py_compile ai-system/lightning/nova_deploy.py

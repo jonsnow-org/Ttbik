@@ -262,6 +262,30 @@ export async function sendTonWithdrawal(toAddress: string, amountTon: number): P
   });
 }
 
+/**
+ * Did the hot wallet already send ~amountTon to toAddress since sinceMs? Used by the automatic withdrawal payout (2026-12-17) to
+ * settle a send whose result was uncertain (timeout after broadcast) without ever paying twice. Null = could not read the chain.
+ */
+export async function findHotWalletTransfer(toAddress: string, amountTon: number, sinceMs: number): Promise<boolean | null> {
+  const hot = process.env.MASTER_HOT_WALLET_ADDRESS;
+  if (!hot) return null;
+  try {
+    const want = Address.parse(toAddress.trim());
+    const nano = toNano(amountTon.toFixed(4));
+    const txs = await getClient().getTransactions(Address.parse(hot), { limit: 40 });
+    for (const tx of txs) {
+      if (tx.now * 1000 < sinceMs - 60_000) continue;
+      for (const m of tx.outMessages.values()) {
+        if (m.info.type !== "internal") continue;
+        if (m.info.dest.equals(want) && m.info.value.coins === nano) return true;
+      }
+    }
+    return false;
+  } catch {
+    return null;
+  }
+}
+
 // Public on-chain balance of the shared hot wallet, in TON (read only). Null when the
 // wallet is not configured or the RPC does not answer.
 export async function getHotWalletBalanceTon(): Promise<number | null> {

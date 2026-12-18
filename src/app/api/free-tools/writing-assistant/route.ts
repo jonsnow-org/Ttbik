@@ -21,6 +21,14 @@ function rateLimited(ip: string): boolean {
   return entry.count > LIMIT;
 }
 
+// English page (/en/free-tools/ai-writer, speed round 2026-12-16): same modes, answers in English.
+const EN_MODES: Record<string, { system: string; maxTokens: number }> = {
+  caption: { system: "You are a social media marketer. From the product or topic given, write 3 ready-to-post captions for Instagram and TikTok in different tones (fun, professional, direct sales), each at most 4 lines with fitting emoji. Number them and separate them with a blank line. Plain text, no Markdown. Write the whole answer in English, even when the input or the platform notes are in Arabic.", maxTokens: 400 },
+  blog: { system: "You are a professional content writer. From the keyword or topic given, write a full blog post draft in English: a catchy title, a short introduction, then 3-4 sections with subheadings. Plain text, no Markdown symbols. It is a starting draft, not a final article. Write the whole answer in English, even when the input or the platform notes are in Arabic.", maxTokens: 700 },
+  "product-desc": { system: "You write product descriptions for online stores. From the product name and details given, write one persuasive paragraph (3-5 lines) in English that leads with the main benefit to the customer, ready for Shopify or Amazon. Plain text. Write the whole answer in English, even when the input or the platform notes are in Arabic.", maxTokens: 300 },
+  translate: { system: "You are a professional translator. Translate the given text accurately: Arabic into English, any other language into Arabic. Keep the structure (paragraphs, numbers, lists) and formal terms. Return only the translation.", maxTokens: 600 },
+};
+
 const MODES: Record<string, { system: string; maxTokens: number }> = {
   caption: {
     system:
@@ -50,8 +58,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "لقد تجاوزت الحد المسموح مؤقتاً، حاول بعد قليل" }, { status: 429 });
   }
 
-  const { mode, input } = await req.json().catch(() => ({}));
-  const config = typeof mode === "string" ? MODES[mode] : undefined;
+  const { mode, input, lang } = await req.json().catch(() => ({}));
+  const config = typeof mode === "string" ? (lang === "en" ? EN_MODES : MODES)[mode] : undefined;
   if (!config) {
     return NextResponse.json({ error: "نوع غير صالح" }, { status: 400 });
   }
@@ -59,5 +67,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "طلب غير صالح" }, { status: 400 });
   }
 
-  return runToolAi(ip, config.system, input.slice(0, 1500), config.maxTokens, "تعذّر توليد النص الآن، حاول لاحقاً");
+  return runToolAi(ip, config.system, input.slice(0, 1500), config.maxTokens, lang === "en" ? "Could not write the text now, please try again later." : "تعذّر توليد النص الآن، حاول لاحقاً");
 }

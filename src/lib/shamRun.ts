@@ -107,7 +107,15 @@ let hostImpl: ShamRunHost | null = null;
 export const setShamRunHost = (h: ShamRunHost | null): void => { hostImpl = h; };
 const host = async (): Promise<ShamRunHost> => hostImpl || (hostImpl = (await import("@/lib/shamHost")).shamRunHost);
 
-const ev = async (runId: string, kind: string, text: string): Promise<void> => { await (await host()).task.event(runId, kind, text).catch(() => null); };
+// One ordered writer per run. The streamed pieces are written fire-and-forget (one event per piece), and parallel inserts landed out of order: the Mini App's reopened chat and
+// every read-back joined them as «أنا! ب وكخيريف، حال شككر؟ًا» for «أنا بخير، شكرًا! وكيف حالك؟» (matrix 2026-12-17). Each write now waits for the one before it.
+const evChains = new Map<string, Promise<void>>();
+const ev = (runId: string, kind: string, text: string): Promise<void> => {
+  const next = (evChains.get(runId) || Promise.resolve()).then(async () => { await (await host()).task.event(runId, kind, text).catch(() => null); });
+  evChains.set(runId, next);
+  void next.then(() => { if (evChains.get(runId) === next) evChains.delete(runId); });
+  return next;
+};
 const st = async (runId: string, status: string, steps?: number): Promise<void> => { await (await host()).task.status(runId, status, steps).catch(() => null); };
 
 /** Hands a long task to its next leg (the signed continuation route). */

@@ -106,14 +106,18 @@ describe("a message to Qalam", () => {
 
 describe("the host client", () => {
   it("tries the internal address, then the public one; QALAM_URL overrides; no CRON_SECRET means no key", async () => {
-    expect(qalamBases({})).toEqual(["http://qalam:8800", "https://89-168-89-15.sslip.io/qalam-srv"]);
+    expect(qalamBases({})).toEqual(["http://qalam:8800"]);
+    expect(qalamBases({ QALAM_PUBLIC_URL: "https://89-168-89-15.sslip.io/qalam-srv" })).toEqual(["http://qalam:8800"]);   // the deleted VM is never asked
+    expect(qalamBases({ QALAM_PUBLIC_URL: "https://q.example.dev/qalam-srv/" })).toEqual(["http://qalam:8800", "https://q.example.dev/qalam-srv"]);
     expect(qalamBases({ QALAM_URL: "https://a.test/x/, https://b.test" })).toEqual(["https://a.test/x", "https://b.test"]);
+    // a live model host (Lightning Studio, GitHub runner) is tried first, then the Oracle addresses
+    expect(qalamBases({ QALAM_HOST_URL: "https://h.trycloudflare.com/" })).toEqual(["https://h.trycloudflare.com", "http://qalam:8800"]);
     expect(qalamKey({})).toBe("");
     const seen: string[] = [];
     const f = (async (u: string) => { seen.push(String(u)); if (String(u).startsWith("http://")) throw new TypeError("no route"); return new Response(JSON.stringify({ ok: true, model: "qalam", phase: "ready", loaded: true, step: 9, sha: "x", error: null }), { status: 200 }); }) as unknown as typeof fetch;
-    const h = await qalamHealth(f, {});
+    const h = await qalamHealth(f, { QALAM_PUBLIC_URL: "https://q.example.dev/qalam-srv" });
     expect(h).toMatchObject({ reachable: true, via: "public", step: 9 });
-    expect(seen).toEqual(["http://qalam:8800/health", "https://89-168-89-15.sslip.io/qalam-srv/health"]);
+    expect(seen.sort()).toEqual(["http://qalam:8800/health", "https://q.example.dev/qalam-srv/health"]);
     expect(await qalamChat("x", {}, f, {})).toMatchObject({ ok: false, status: 503 });
   });
 

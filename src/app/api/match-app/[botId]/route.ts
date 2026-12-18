@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { classifyProfile } from "@/lib/profileAutoReview";
+import { logDecision } from "@/lib/autoApprove/audit";
+import { VERIFY_SELFIE_PROMPT } from "@/lib/autoApprove/matchAuto";
 import { randomInt } from "crypto";
 import sharp from "sharp";
 import { Bot as TelegramBot } from "grammy";
@@ -204,8 +206,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         if (p.verificationStatus === "VERIFIED") return NextResponse.json({ ok: true, message: "✅ ملفك موثّق بالفعل." });
         if (p.verificationStatus === "PENDING") return NextResponse.json({ ok: true, message: "⏳ طلب التوثيق الخاص بك قيد المراجعة." });
         await prisma.matchUser.update({ where: { id: tg.id }, data: { pendingAction: { mode: "verify_badge_photo" } as any } });
-        await bot.api.sendMessage(Number(tg.id), `☑️ أرسل صورة واضحة لهويتك الرسمية (سيُخصم $${PRICE_VERIFIED_BADGE} عند الإرسال، رسم مراجعة غير قابل للاسترجاع — لن تُعرض الصورة لأي مستخدم آخر، للمراجعة الإدارية فقط):`, { reply_markup: plainBackMenu() }).catch(() => null);
-        return NextResponse.json({ ok: true, message: "☑️ افتح محادثة البوت وأرسل صورة الهوية", toBot: true });
+        await bot.api.sendMessage(Number(tg.id), VERIFY_SELFIE_PROMPT(PRICE_VERIFIED_BADGE), { reply_markup: plainBackMenu() }).catch(() => null);
+        return NextResponse.json({ ok: true, message: "☑️ افتح محادثة البوت وأرسل صورة سيلفي حديثة", toBot: true });
       }
       if (key === "incognito") { const r = await toggleIncognito(tg.id, typeof body.on === "boolean" ? body.on : undefined); return r.ok ? NextResponse.json({ ok: true, message: r.on ? "🕶 تم تفعيل وضع التخفي." : "👁 تم إيقاف وضع التخفي." }) : err(purchaseError(r)); }
       return err("ميزة غير معروفة");
@@ -317,13 +319,18 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       const v = validateProfileInput(body.profile);
       if (!v.ok) return err(v.error);
       const existing = user.profile;
-      const status = nextProfileStatus(existing?.status); // same rule as the bot wizard
-      // 🤖 automatic review (src/lib/profileAutoReview.ts): a profile that breaks a plain rule is refused right here with the reasons, so the member fixes it at once
+      // 🤖 automatic review (src/lib/profileAutoReview.ts): a profile that breaks a plain rule is refused right here with the reasons, so the member fixes it at once.
+      // 2026-12-17: a clean profile is approved even if it was rejected before (nextProfileStatus no longer sends it to the owner).
+      void nextProfileStatus; void notifyAdminNewProfile;
       const auto = classifyProfile(v.value as any);
-      if (!auto.ok) return err(`لم يُقبل الملف: ${auto.reasons.join("، ")}`);
-      const saved = await prisma.matchProfile.upsert({ where: { userId: tg.id }, update: { ...v.value, status }, create: { userId: tg.id, ...v.value, status } });
-      if (status === "APPROVED" && !existing) await grantReferralReward(bot, tg.id).catch(() => null);
-      if (process.env.SUPER_ADMIN_TELEGRAM_ID && status === "PENDING") await notifyAdminNewProfile(bot, saved).catch(() => null);
+      if (!auto.ok) {
+        await logDecision({ bot: "match", kind: "profile", ref: tg.id, verdict: "reject", reasons: auto.reasons, meta: { via: "app" } });
+        return err(`لم يُقبل الملف: ${auto.reasons.join("، ")}`);
+      }
+      const status = "APPROVED" as const;
+      await prisma.matchProfile.upsert({ where: { userId: tg.id }, update: { ...v.value, status }, create: { userId: tg.id, ...v.value, status } });
+      await logDecision({ bot: "match", kind: "profile", ref: tg.id, verdict: "approve", meta: { via: "app", edited: !!existing } });
+      if (!existing) await grantReferralReward(bot, tg.id).catch(() => null);
       return NextResponse.json({ ok: true, status });
     }
     if (action === "savePref") {

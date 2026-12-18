@@ -4,7 +4,7 @@
 // The bearer token is derived on both sides from CRON_SECRET (HMAC) and is never published.
 import { createHmac } from "crypto";
 
-export type EndpointModel = "sham1" | "shampro" | "nova" | "media" | "computer";
+export type EndpointModel = "sham1" | "shampro" | "nova" | "media" | "computer" | "qalam";
 const RAW = process.env.MODEL_ENDPOINTS_BASE || "https://raw.githubusercontent.com/jonsnow-org/Ttbik/model-endpoints";
 const FRESH_MS = 15 * 60_000;
 const FRESH_SPACE_MS = 12 * 3_600_000;   // a Space keeps one fixed URL and GitHub cron is unreliable (one scheduled keeper run in 8 h on 2026-12-06): an old record still points at the live Space
@@ -37,12 +37,16 @@ function fresh(rec: Rec | null): rec is Rec {
 
 async function load(model: EndpointModel): Promise<void> {
   const fixed = staticUrl(model);
-  if (fixed) { cache.set(model, { rec: { url: fixed, t: Math.floor(Date.now() / 1000), phase: "ready" }, at: Date.now() }); return; }
+  const asStatic = (): Rec => ({ url: fixed, t: Math.floor(Date.now() / 1000), phase: "ready" });
   try {
     const r = await fetch(`${RAW}/${model}.json?ts=${Math.floor(Date.now() / 30_000)}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
     const j = r.ok ? ((await r.json()) as Rec) : null;
-    cache.set(model, { rec: j && typeof j.url === "string" ? { url: j.url, t: Number(j.t) || 0, phase: String(j.phase || "") } : null, at: Date.now() });
+    const rec = j && typeof j.url === "string" ? { url: j.url, t: Number(j.t) || 0, phase: String(j.phase || "") } : null;
+    // A live runner record wins over the fixed address: the fixed one (the Sprite) can be blocked (Fly.io answered 402 billing_blocked on 2026-12-16 while a runner hub was live),
+    // and a fixed address used to hide the live record for good. The fixed address is the fallback when no record is fresh.
+    cache.set(model, { rec: fixed && !fresh(rec) ? asStatic() : rec, at: Date.now() });
   } catch {
+    if (fixed) { cache.set(model, { rec: asStatic(), at: Date.now() }); return; }
     const old = cache.get(model);
     cache.set(model, { rec: old?.rec ?? null, at: Date.now() - 20_000 });   // retry soon, keep the last good record
   }

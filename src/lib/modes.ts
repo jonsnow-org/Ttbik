@@ -45,7 +45,13 @@ const RUN_CUES = /شغّ?ل|شغل|نفّ?ذ|نفذ|جرّ?ب|جرب|اختبر�
 const ON_COMPUTER = /حاسوب|كمبيوتر|جهازك|الطرفية|ترمينال|\b(?:computer|terminal|shell|bash)\b/i;
 // A request needs today's facts only when it asks about something that changes (news, prices, weather, results, the latest version, a link). The bare time words «الآن / اليوم / حالياً»
 // are NOT a cue: «ماذا تفعل الآن وكيف حالك» is a chat, yet it showed the task card («جاري قراءة المهمة 0%») and, for Sham Pro, left the direct chat lane for the heavy agent (live 2026-12-07).
-const FRESH_FACTS = /أخبار|اخبار|سعر|أسعار|اسعار|طقس|مباراة|نتيجة|آخر (?:إصدار|اصدار|نسخة|خبر|أخبار|تحديث|إحصائ)|اخر (?:إصدار|اصدار|نسخة|خبر|اخبار)|أحدث|latest|price|weather|news|score|http|exchange rate|stock price/i;
+// Weather is live only with a place, a day or «now» («طقس دمشق اليوم», «الطقس في حلب»); «ما الفرق بين الطقس والمناخ؟» is knowledge and takes the fast streamed chat (live 2026-12-17:
+// the bare word sent it down the tool path, 101 s). Sham Pro's own server applies the same rule (sham_live_facts.py).
+const WEATHER_LIVE = /(?:ال)?طقس\s+(?:في|ب|اليوم|غدا|غدًا|الآن|الان|هذا|هذه|بكرة|[^\s؟?،,]+\s+(?:اليوم|غدا|غدًا|الآن|الان|بكرة))|(?:حالة|أحوال|توقعات)\s+(?:الطقس|الجو)|درجات?\s+الحرارة\s+(?:في|اليوم|الآن|الان|غدا)|\bweather\s+(?:in|today|now|tomorrow|for|forecast)\b|\b(?:today'?s|tomorrow'?s)\s+weather\b/i;
+const FRESH_FACTS = /أخبار|اخبار|سعر|أسعار|اسعار|مباراة|نتيجة|آخر (?:إصدار|اصدار|نسخة|خبر|أخبار|تحديث|إحصائ)|اخر (?:إصدار|اصدار|نسخة|خبر|اخبار)|أحدث|latest|price|news|score|http|exchange rate|stock price/i;
+/** A question ABOUT a concept («ما الفرق بين…», «ما هو…», «اشرح…») is knowledge unless it also says now / today / latest. */
+const CONCEPT_Q = /الفرق\s+بين|ما\s+(?:هو|هي|معنى|مفهوم|تعريف)\s|عرّ?ف\s|تعريف|اشرح|فسّ?ر|كيف\s+(?:يتكون|تتكون|يحدد|يتحدد|يعمل|تعمل)|\b(?:difference\s+between|define|explain)\b/i;
+const NOW_CUE = /اليوم|الآن|الان|حاليا|حاليًا|حالياً|هذا\s+الأسبوع|آخر|اخر|أحدث|today|now|current|latest|this\s+week/i;
 const CODE_CUES = /```|\b(?:def|class|function|const|import|return|npm|pip|git|docker|sql|api|json|regex|bug|error|exception|stack ?trace|compile|test|unit test|refactor|lint|typescript|javascript|python|java|rust|golang|css|html|react|next\.?js|node)\b|كود|برمج|دالة|دوال|سكربت|سكريبت|خطأ|اخطاء|أخطاء|اصلح|أصلح|صحح|صلح|اختبار|اختبارات|ترجم الكود|حلل الكود|اشرح الكود|خوارزمية|قاعدة بيانات|استعلام|بايثون|بايثن|بيثون|اكتب\s+(?:لي\s+)?(?:برنامج|برنامجا|برنامجاً)/i;
 const AGENT_CUES = /github\.com|\b[\w.-]+\/[\w.-]+\b.*\b(?:repo|repository|pr|pull|branch|commit)\b|\b(?:repo|repository|pull request|pr|merge|branch|commit|push|deploy|workflow|ci|issue|issues|readme|refactor the)\b|مستودع|ريبو|دمج|فرع|كوميت|ارفع|رفع|انشر|نشر|طلب دمج|مشكلة في المستودع|اقرأ (?:الملف|الملفات|ملف)|كل الملفات|المشروع كله|ثم |وبعد ذلك|خطوة بخطوة|حلل المشروع|راجع المشروع|اجدول|جدول|ذكرني|كل يوم|كل اسبوع|ابحث|بحث عميق|research/i;
 
@@ -58,7 +64,11 @@ const PLAIN_QUESTION = /[?؟]\s*$|^\s*(?:اشرح|فسّر|فسر|عرّف|عر�
 export const isPlainQuestion = (text: string): boolean => { const t = String(text || "").trim(); return t.length >= 12 && PLAIN_QUESTION.test(t); };
 
 /** Does the question need today's facts (so the web tools must stay)? */
-export const needsFreshFacts = (text: string): boolean => FRESH_FACTS.test(String(text || ""));
+export const needsFreshFacts = (text: string): boolean => {
+  const t = String(text || "");
+  if (CONCEPT_Q.test(t) && !NOW_CUE.test(t)) return false;
+  return FRESH_FACTS.test(t) || WEATHER_LIVE.test(t);
+};
 
 /** What kind of request is this? Pure text heuristics: cheap, deterministic, no model call. */
 export function classifyRequest(text: string): ReqClass {

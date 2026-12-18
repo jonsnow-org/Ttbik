@@ -300,8 +300,8 @@ describe("Sham's agent uses the same profile", () => {
   });
   it("only a greeting drops the tool block; agent work and code keep it", async () => {
     expect((await run("اقرأ README في مستودع octocat/Hello-World", {})).prompts[0]).toContain("الأدوات المتاحة");
-    expect((await run("اكتب دالة بايثون تعكس النص", { accuracy: "precise" })).prompts[0]).toContain("الأدوات المتاحة");
-    expect((await run("اكتب دالة بايثون تعكس النص", { accuracy: "balanced" })).prompts[0]).toContain("الأدوات المتاحة");
+    expect((await run("اكتب دالة بايثون تعكس النص وشغّلها على حاسوبك", { accuracy: "precise" })).prompts[0]).toContain("الأدوات المتاحة");
+    expect((await run("اكتب دالة بايثون تعكس النص وشغّلها على حاسوبك", { accuracy: "balanced" })).prompts[0]).toContain("الأدوات المتاحة");
   });
   it("the header of the real Studio call: no thought for a greeting, a short one for code with the switch", async () => {
     const seen: string[] = [];
@@ -312,7 +312,7 @@ describe("Sham's agent uses the same profile", () => {
       return new Response("{}", { status: 202 });
     });
     process.env.SHAM_V2_URL = "https://v2.test.lightning.ai";
-    for (const [text, think] of [["مرحبا", true], ["اكتب دالة بايثون تعكس النص", true]] as const) {
+    for (const [text, think] of [["مرحبا", true], ["اكتب دالة بايثون تعكس النص وشغّلها على حاسوبك", true]] as const) {
       await shamVariant.run("v2", () => shamModeCtx.run({ accuracy: "balanced", think }, () => shamAgentRun({ text, ctx, tools: shamToolDefs(false, false), budgetMs: 20000, maxSteps: 1, mode: shamModeCtx.getStore() })));
     }
     const heads = seen.filter((s) => s.startsWith("[[sham"));
@@ -401,6 +401,10 @@ describe("small talk is not a fresh-facts request (live 2026-12-07: «ماذا �
       expect(needsFreshFacts(t)).toBe(false);
       expect(requiresProgressCard(t)).toBe(false);
     }
-    for (const t of ["ما سعر الذهب اليوم؟", "ما أخبار اليوم", "ما آخر إصدار من بايثون", "الطقس في دمشق", "what is the latest news"]) expect(needsFreshFacts(t)).toBe(true);
+    for (const t of ["ما سعر الذهب اليوم؟", "ما أخبار اليوم", "ما آخر إصدار من بايثون", "الطقس في دمشق", "what is the latest news", "طقس دمشق اليوم", "ما حالة الطقس غدا في حلب", "weather in Istanbul"]) expect(needsFreshFacts(t)).toBe(true);
+    for (const t of ["ما الفرق بين الطقس والمناخ؟", "اشرح كيف يتكون الطقس", "ما هو سعر الصرف؟", "explain the difference between weather and climate"]) {
+      expect(needsFreshFacts(t)).toBe(false);
+      expect(requiresProgressCard(t)).toBe(false);
+    }
   });
 });

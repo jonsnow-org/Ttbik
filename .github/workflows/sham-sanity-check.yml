@@ -32,7 +32,7 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install tokenizers pillow numpy requests kaggle six datasets soundfile modelscope
+          pip install "tokenizers<1" pillow numpy requests kaggle six datasets soundfile modelscope
       - name: Check
         working-directory: ai-system/colab/sham_small
         env:
