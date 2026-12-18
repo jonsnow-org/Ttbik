@@ -14,8 +14,12 @@ describe("Adsterra keys per address", () => {
 
 import { inPagePushZone } from "../monetagGate";
 describe("In-Page Push placement", () => {
-  it("loads only on the gate's host and never on money, private or owner pages", () => {
-    expect(inPagePushZone("ttbik.vercel.app", "/")).toBeNull();
+  it("loads each address's own zone (gate, Vercel) and never on money, private or owner pages", () => {
+    expect(inPagePushZone("ttbik.vercel.app", "/")).toBe("11710148");
+    expect(inPagePushZone("ttbik.vercel.app", "/admin")).toBeNull();
+    expect(inPagePushZone("ttbik.vercel.app", "/zenobia/x.html")).toBeNull();
+    expect(inPagePushZone("ttbik-git-x.vercel.app", "/")).toBeNull();
+    expect(inPagePushZone("3000-x.instabox.tech", "/")).toBeNull();
     expect(inPagePushZone(GATE_HOST, "/")).toBe("12062586");
     expect(inPagePushZone(GATE_HOST, "/mini-app")).toBe("12062586");
     for (const p of ["/admin", "/admin/bots", "/match-app/x", "/pay/1", "/order/A", "/service/media-bot-premium", "/zenobia/x.html", "/api/x"]) expect(inPagePushZone(GATE_HOST, p)).toBeNull();
