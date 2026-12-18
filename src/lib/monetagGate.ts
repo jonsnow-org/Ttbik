@@ -1,21 +1,26 @@
-// Monetag In-Page Push (a small banner-like card inside the page; no new windows, no notification permission) for the gate's own site.
-// Zone 12062586 belongs to ttbik-gate.jonsnowx1r.workers.dev and 11710148 to ttbik.vercel.app, so each is loaded only on its own address. Never on pages where money, wallets or private
-// matters are handled, or in the owner's tools (owner directive 2026-09-24: nothing intrusive).
-import { GATE_HOST } from "@/lib/adsterraKeys";
-
-export const INPAGE_PUSH_ZONE = "12062586";
-// 2026-12-18: Vercel serves the site again and its address (ttbik.vercel.app) is the one search engines know, but the tag loaded on the gate only, so search
-// visitors never saw an ad (30 days to 2026-12-17: 209 loads, 1 impression, all on the gate). Monetag tags are tied to the site they were made for; the
-// Vercel address has its own verified site (3474962) with an In-Page Push zone of the same type (11710148).
+// Monetag is the site's only ad network (owner decision 2026-12-18). Every Monetag zone the code uses is in this file.
+// Monetag zones are tied to the site they were made for, so each address loads its own site's zones. No push-notification or
+// popunder zones (owner directive 2026-09-24). Never on pages where money, wallets or private matters are handled, or for the owner.
+export const GATE_HOST = "ttbik-gate.jonsnowx1r.workers.dev";
 export const VERCEL_HOST = "ttbik.vercel.app";
-export const VERCEL_INPAGE_PUSH_ZONE = "11710148";
-const ZONE_BY_HOST: Record<string, string> = { [GATE_HOST]: INPAGE_PUSH_ZONE, [VERCEL_HOST]: VERCEL_INPAGE_PUSH_ZONE };
-const NEVER_ON = ["/admin", "/match-app", "/pay", "/order", "/service", "/fadaa", "/verify", "/api", "/zenobia", "/s/", "/t/", "/c/"];
 
-/** The zone to load for this address and path, or null. */
-export function inPagePushZone(hostname: string, pathname: string): string | null {
-  const zone = ZONE_BY_HOST[hostname];
-  if (!zone) return null;
+/** Zones made 2026-12-18 in the Monetag dashboard. In-Page Push: a small card inside the page. Vignette: a full-screen card between pages. */
+export const SITE_ZONES: Record<string, { inPagePush: string; vignette: string }> = {
+  [VERCEL_HOST]: { inPagePush: "12517122", vignette: "12517123" },   // Monetag site 3474962
+  [GATE_HOST]: { inPagePush: "12517124", vignette: "12517129" },     // Monetag site 3538138
+};
+// Telegram Mini Apps (Monetag "Telegram Mini Apps" section, app 3498708): one zone serves the launch, between-section and rewarded ads.
+export const MINI_APP_REWARDED_ZONE = (process.env.NEXT_PUBLIC_MONETAG_ZONE_ID || "11847797").trim();
+const NEVER_ON = ["/admin", "/match-app", "/pay", "/order", "/service", "/fadaa", "/verify", "/api", "/zenobia", "/s/", "/t/", "/c/", "/remit", "/shop", "/store", "/coffee", "/sponsor", "/advertise"];
+
+/** The site zones to load for this address and path, or null. */
+export function siteZones(hostname: string, pathname: string): { inPagePush: string; vignette: string } | null {
+  const zones = SITE_ZONES[hostname];
+  if (!zones) return null;
   if (NEVER_ON.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : p + "/"))) return null;
-  return zone;
+  return zones;
+}
+/** Kept for callers that only need the In-Page Push zone. */
+export function inPagePushZone(hostname: string, pathname: string): string | null {
+  return siteZones(hostname, pathname)?.inPagePush ?? null;
 }

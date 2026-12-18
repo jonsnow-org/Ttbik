@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import MonetagInPagePush from "@/components/MonetagInPagePush";
+import { MonetagLaunchAd } from "@/components/MonetagAd";
 import { headers } from "next/headers";
 import "./globals.css";
 import Logo from "@/components/Logo";
@@ -14,7 +15,6 @@ import { fetchMarkets } from "@/lib/markets";
 import { fetchEnMarkets } from "@/lib/autoFeeds";
 import { withinMs } from "@/lib/lastGood";
 import PaidBanner from "@/components/PaidBanner";
-import StickyBottomAd from "@/components/StickyBottomAd";
 import TelegramSwipeLock from "@/components/TelegramSwipeLock";
 import { LIVE_BOTS } from "@/lib/liveBots";
 
@@ -63,7 +63,7 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
   },
   other: {
-    // two verification tags: the first for ttbik.vercel.app, the second for the gate address (ttbik-gate.jonsnowx1r.workers.dev); public/sw.js is the gate site's Monetag push worker
+    // two verification tags: the first for ttbik.vercel.app, the second for the gate address (ttbik-gate.jonsnowx1r.workers.dev)
     monetag: ["36da4061f0ef04286fa5040bef5547dc", "af3ca743d204313f459c35df00b83322"],
   },
 };
@@ -96,7 +96,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (pathname.startsWith("/coder-app")) {
     return (
       <html lang="ar" dir="rtl">
-        <body className="font-sans antialiased">{children}</body>
+        <body className="font-sans antialiased"><MonetagLaunchAd />{children}</body>
       </html>
     );
   }
@@ -108,6 +108,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <body className="font-sans antialiased" style={{ background: "var(--tg-theme-secondary-bg-color, #f1f2f6)" }}>
           {/* eslint-disable-next-line @next/next/no-sync-scripts */}
           <script src="https://telegram.org/js/telegram-web-app.js" />
+          <MonetagLaunchAd />
           {children}
         </body>
       </html>
@@ -119,6 +120,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <html lang="ar" dir="rtl">
               <body className="min-h-screen bg-[#e3f2fd] font-sans text-slate-800 antialiased">
           <TelegramSwipeLock />
+          {/* Mini Apps: one Monetag interstitial on the opening screen per session, never inside chats or money steps */}
+          <MonetagLaunchAd />
           {children}
         </body>
       </html>
@@ -142,7 +145,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <TelegramSwipeLock />
           <AdServiceWorker />
           <AnalyticsTracker isOwner={isOwner} />
-        {/* In-Page Push for the gate address only, never on money/private/owner pages (lib/monetagGate.ts) */}
+        {/* Monetag In-Page Push, never on money/private/owner pages (lib/monetagGate.ts) */}
         {!isOwner && <MonetagInPagePush />}
           <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
             <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5">
@@ -199,7 +202,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </div>
             </div>
           </footer>
-          <StickyBottomAd isOwner={isOwner} lang="en" />
         </body>
       </html>
     );
@@ -217,12 +219,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             actively removed, not just skipped going forward. */}
         <TelegramSwipeLock />
         <AdServiceWorker />
-        {/* Intrusive ad formats removed site-wide (owner directive
-            2026-09-24): Monetag In-Page Push (notification-style popups)
-            and Multitag (popunder / new-window / interstitial bundle).
-            Only non-intrusive placements remain: AdSlot banners and the
-            dismissible StickyBottomAd. Don't re-add push/popunder scripts. */}
+        {/* Monetag is the only ad network (owner decision 2026-12-18): its In-Page Push card (no new windows, no notification
+            permission) on every public page; AdSlot banners show the site's own offers. Until 2026-12-18 the Arabic pages, which are
+            nearly all the traffic, loaded no Monetag tag at all: it was only on /en. Don't re-add push-notification or popunder scripts. */}
         <AnalyticsTracker isOwner={isOwner} />
+        {!isOwner && <MonetagInPagePush />}
         {isOwner && (
           <div className="bg-emerald-600 py-1.5 text-center text-xs font-bold text-white">
             🔑 وضع المالك مفعّل — لديك وصول كامل لكل الخدمات والأدوات
@@ -299,7 +300,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </div>
         </footer>
-        <StickyBottomAd isOwner={isOwner} />
       </body>
     </html>
   );

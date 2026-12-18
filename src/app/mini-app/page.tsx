@@ -2,10 +2,9 @@
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { SERVICE_LINKS, chainsBotLink } from "@/config/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MonetagSdkLoader, MonetagBannerSlot, showRewardedAd } from "@/components/MonetagAd";
+import { MonetagSdkLoader, showRewardedAd, useSectionAd } from "@/components/MonetagAd";
 import { mediaStreamUrl } from "@/lib/mediaStream";
 import { migrateLegacyFollowIds } from "@/lib/mediaFollowMigration";
-import AdsterraBanner from "@/components/AdsterraBanner";
 import { AtharFeedCard, AtharProfileCard } from "@/components/AtharMediaCard";
 
 // "video" was a duplicate of Trending (both listed the latest downloads);
@@ -161,6 +160,7 @@ function Thumb({ item, onRatio }: { item: FeedItem; onRatio?: (w: number, h: num
 
 export default function MiniAppPage() {
   const [tab, setTab] = useState<Tab>("trending");
+  useSectionAd(tab, ["trending", "following", "audio", "me"]);   // Monetag between sections (never admin)
   const [trendKind, setTrendKind] = useState<"video" | "audio">("video");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
@@ -203,7 +203,6 @@ export default function MiniAppPage() {
   const [sysBusy, setSysBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [adNonce, setAdNonce] = useState(0);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const soundOnRef = useRef(false);
   const autoplayVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -785,7 +784,6 @@ export default function MiniAppPage() {
   const refreshAllRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     refreshAllRef.current = async () => {
-      setAdNonce((n) => n + 1);
       await Promise.all([load(), loadNotifs(), loadInbox()]);
     };
   }, [load, loadNotifs, loadInbox]);
@@ -1349,7 +1347,7 @@ export default function MiniAppPage() {
         <div className="flex items-center justify-between">
           <div><p className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-sky-500">TELEGRAM MINI APP <LiveDot online={botOnline} /></p><h1 className="text-base font-black leading-tight text-slate-800">{headerName ? `أهلاً ${headerName.split(" ")[0]}` : "موجز الوسائط"}</h1></div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => { haptic(); setAdNonce((n) => n + 1); void load(); }} title="تحديث" aria-label="تحديث الخلاصة" className="flex h-9 w-9 items-center justify-center rounded-2xl bg-teal-100 text-lg shadow-sm ring-1 ring-teal-200">🔄</button>
+            <button type="button" onClick={() => { haptic(); void load(); }} title="تحديث" aria-label="تحديث الخلاصة" className="flex h-9 w-9 items-center justify-center rounded-2xl bg-teal-100 text-lg shadow-sm ring-1 ring-teal-200">🔄</button>
             <button type="button" onClick={() => { haptic(); setSearchOpen((o) => !o); }} title="بحث" aria-label={searchOpen ? "إغلاق البحث" : "فتح البحث"} aria-pressed={searchOpen} aria-expanded={searchOpen} className={`relative flex h-9 w-9 items-center justify-center rounded-2xl text-lg shadow-sm ring-1 ${searchOpen ? "bg-sky-500 ring-sky-600" : "bg-sky-100 ring-sky-200"}`}>🔍{!searchOpen && search.trim() && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500" />}</button>
             <button type="button" title="الإشعارات" aria-label="الإشعارات" onClick={async () => { setShowNotifs(true); setShowInbox(false); setShowComments(false); await loadNotifs(); if (userId) { const ids = notifsRef.current.filter((n) => !n.read).map((n) => n.id); setFreshIds(new Set(ids)); if (ids.length) { const r = await fetch("/api/media-notifications", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ init_data: tgInitData(), ids }) }).catch(() => null); if (r && r.ok) setNotifs((prev) => prev.map((n) => (ids.includes(n.id) ? { ...n, read: true } : n))); } } }} className="relative flex h-9 w-9 items-center justify-center rounded-2xl bg-rose-100 text-lg shadow-sm ring-1 ring-rose-200">🔔{unreadCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-black text-white">{unreadCount}</span>}</button>
             <button type="button" title="الرسائل" aria-label="صندوق الرسائل" onClick={() => { setShowInbox(true); setChatPeer(null); setShowNotifs(false); setShowComments(false); void loadInbox(); }} className="relative flex h-9 w-9 items-center justify-center rounded-2xl bg-violet-100 text-lg shadow-sm ring-1 ring-violet-200">✉️{inboxUnread > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-black text-white">{inboxUnread}</span>}</button>
@@ -1414,8 +1412,6 @@ export default function MiniAppPage() {
         </div>
       )}
 
-      <MonetagBannerSlot className="mx-3 mt-2 overflow-hidden rounded-2xl" />
-      {!overlayOpen && tab !== "admin" && !reelsMode && <TopBannerAd reloadKey={adNonce} />}
 
       {showInbox && (
         <div className="relative z-10 mx-3 mt-3 overflow-hidden rounded-3xl border border-violet-200 bg-white shadow-xl">
@@ -1942,74 +1938,12 @@ function SheetButton({ icon, label, hint, color, onClick }: { icon: string; labe
 // when it scrolls near the screen so ads don't slow the first load.
 function FeedAdBefore({ index, createdAt, onOpenAthar, plain, children }: { index: number; createdAt?: number; onOpenAthar: (url: string, where: string) => void; plain?: boolean; children: React.ReactNode }) {
   // every 5th post is preceded by a card: an ad, and in between (5th, 15th, 25th ...) Athar's card for the post's own day;
-  // when Athar does not answer that slot shows the usual ad. Reels use their own full-screen ad card (ReelAd) every 6th reel.
+  // when Athar does not answer that slot shows nothing (Monetag only since 2026-12-18: its ad shows when the app opens).
   return (
     <>
-      {plain && index > 0 && index % 6 === 0 && <ReelAd />}
-      {!plain && index > 0 && index % 10 === 0 && <LazyFeedAd />}
-      {!plain && index > 0 && index % 10 === 5 && <AtharFeedCard createdAt={createdAt} onOpen={onOpenAthar} fallback={<LazyFeedAd />} />}
+      {!plain && index > 0 && index % 10 === 5 && <AtharFeedCard createdAt={createdAt} onOpen={onOpenAthar} fallback={null} />}
       {children}
     </>
-  );
-}
-function TopBannerAd({ reloadKey }: { reloadKey: number }) {
-  const [empty, setEmpty] = useState(false);
-  useEffect(() => { setEmpty(false); }, [reloadKey]);
-  if (empty) return null;
-  return (
-    <div className="mx-3 mt-2 flex justify-center overflow-hidden rounded-2xl bg-white/70 py-1 ring-1 ring-sky-100">
-      <AdsterraBanner
-        adKey="560a1eb1632771185b888243a7d36a07"
-        width={320}
-        height={50}
-        reloadKey={reloadKey}
-        onEmpty={() => setEmpty(true)}
-      />
-    </div>
-  );
-}
-/** One full-screen ad between reels (every 6th); vanishes when the network has nothing to show, so a swipe never lands on an empty card. */
-function ReelAd() {
-  const [empty, setEmpty] = useState(false);
-  if (empty) return null;
-  return (
-    <section className="media-reel-ad" aria-label="إعلان">
-      <p className="mb-2 text-[11px] font-bold text-white/60">إعلان · اسحب للمتابعة ↑</p>
-      <div className="overflow-hidden rounded-2xl bg-white/5 p-2">
-        <AdsterraBanner adKey="3ee970813986977775e962f26938d143" width={300} height={250} onEmpty={() => setEmpty(true)} />
-      </div>
-    </section>
-  );
-}
-function LazyFeedAd() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [show, setShow] = useState(false);
-  const [empty, setEmpty] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") { setShow(true); return; }
-    const o = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setShow(true); o.disconnect(); } }, { rootMargin: "400px" });
-    o.observe(el);
-    return () => o.disconnect();
-  }, []);
-  // Hide the whole slot when the network returns no fill — avoids a black box with a play icon.
-  if (empty) return null;
-  return (
-    <div ref={ref} className="overflow-hidden rounded-3xl bg-slate-50 p-2 shadow-sm ring-1 ring-sky-100">
-      <p className="mb-1 px-1 text-[10px] font-bold text-slate-400">إعلان</p>
-      <div className="flex min-h-[50px] items-center justify-center">
-        {show ? (
-          <AdsterraBanner
-            adKey="3ee970813986977775e962f26938d143"
-            width={300}
-            height={250}
-            onEmpty={() => setEmpty(true)}
-          />
-        ) : (
-          <div className="h-12 w-full animate-pulse rounded-xl bg-slate-100" />
-        )}
-      </div>
-    </div>
   );
 }
 function LoadMoreSentinel({ onVisible, loading }: { onVisible: () => void; loading: boolean }) {

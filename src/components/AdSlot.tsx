@@ -1,11 +1,9 @@
 import { isOwnerServer } from "@/lib/isOwner";
-import AdsterraSlot from "./AdsterraSlot";
+import HouseAdSlot from "./HouseAdSlot";
 
 /**
- * Named placement seam for ad networks. Each position currently maps to a
- * live Adsterra unit (see AdsterraSlot.tsx) — set to false here to fall
- * back to the owner-only dashed placeholder for a position with no code
- * yet (e.g. if a new placement is added before its ad code exists).
+ * Named placement seam. Each position shows the site's own offers (HouseAdSlot.tsx); network ads come only from
+ * Monetag (owner decision 2026-12-18). Set a position to false to fall back to the owner-only dashed placeholder.
  */
 const HAS_CODE: Record<string, boolean> = {
   "header-banner": true,
@@ -31,7 +29,7 @@ export default async function AdSlot({
     // Real visitors are completely unaffected -- this only checks the
     // owner's own cookie, never a visitor's.
     if (isOwner) return null;
-    return <AdsterraSlot position={position as "header-banner" | "in-content" | "footer-banner"} />;
+    return <HouseAdSlot position={position as "header-banner" | "in-content" | "footer-banner"} />;
   }
 
   if (!isOwner) return null;

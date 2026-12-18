@@ -1,21 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import AdsterraBanner from "./AdsterraBanner";
 
-// Adsterra ad-unit keys (verify domain registration matches active domain:
-// registered 2026-09-04 for ttbik.vercel.app — re-verify for ttbik-gate.jonsnowx1r.workers.dev).
-const KEY_320x50 = "560a1eb1632771185b888243a7d36a07";
-const KEY_300x250 = "3ee970813986977775e962f26938d143";
-const KEY_728x90 = "4f06d38f318a4c96638f8e2289f8ca0c";
-
+// The site's own banner slots (owner decision 2026-12-18: Monetag is the only ad network; Adsterra removed). These slots show the
+// site's own offers: booking a banner, sponsoring, the channel marketplace. Network ads come only from Monetag (MonetagInPagePush).
 type Position = "header-banner" | "in-content" | "footer-banner";
 type Lang = "ar" | "en";
 
-// House ads rendered as instant fallback when an ad blocker or empty Adsterra
-// slot would otherwise leave a blank "Advertisement · إعلان" box.
-// All targets settle via NOWPayments, Telegram Stars, or external crypto wallets
-// (no bank account required).
 const HOUSE_ADS: Record<Lang, { href: string; title: string; cta: string }[]> = {
   ar: [
     { href: "/advertise", title: "أعلن هنا أمام آلاف الزوار — الدفع بنجوم تليجرام أو USDT/NOWPayments", cta: "احجز الآن" },
@@ -31,55 +22,13 @@ const HOUSE_ADS: Record<Lang, { href: string; title: string; cta: string }[]> = 
   ],
 };
 
-export default function AdsterraSlot({
-  position,
-  lang = "ar",
-}: {
-  position: Position;
-  lang?: Lang;
-}) {
-  if (position === "in-content") {
-    return (
-      <div className="my-4">
-        <AdLabel lang={lang} />
-        <div className="relative flex min-h-[250px] items-center justify-center overflow-hidden rounded-xl bg-slate-50/70">
-          <HouseAdCard lang={lang} compact={false} />
-          <div className="relative z-10">
-            <AdsterraBanner adKey={KEY_300x250} width={300} height={250} />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return <ResponsiveBannerSlot lang={lang} />;
-}
-
-function ResponsiveBannerSlot({ lang }: { lang: Lang }) {
-  // undefined = SSR/first paint: keep height reserved to avoid CLS and show
-  // lightweight house ad immediately so users never see an empty box.
-  const [wide, setWide] = useState<boolean | undefined>(undefined);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 640px)");
-    const apply = () => setWide(mq.matches);
-    apply();
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, []);
-
+export default function HouseAdSlot({ position, lang = "ar" }: { position: Position; lang?: Lang }) {
+  const big = position === "in-content";
   return (
-    <div>
+    <div className={big ? "my-4" : undefined}>
       <AdLabel lang={lang} />
-      <div className="relative flex min-h-[50px] items-center justify-center overflow-hidden rounded-lg bg-slate-50/80 sm:min-h-[90px]">
-        <HouseAdCard lang={lang} compact />
-        <div className="relative z-10">
-          {wide === true ? (
-            <AdsterraBanner adKey={KEY_728x90} width={728} height={90} />
-          ) : wide === false ? (
-            <AdsterraBanner adKey={KEY_320x50} width={320} height={50} />
-          ) : null}
-        </div>
+      <div className={`relative flex items-center justify-center overflow-hidden rounded-xl bg-slate-50/80 ${big ? "min-h-[120px]" : "min-h-[50px]"}`}>
+        <HouseAdCard lang={lang} compact={!big} />
       </div>
     </div>
   );
