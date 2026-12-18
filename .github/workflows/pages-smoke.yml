@@ -1,0 +1,38 @@
+name: pages-smoke
+# Read-only: opens every sitemap page and the Mini App entry pages in headless Chromium and lists page errors, console errors and
+# same-site requests that failed or answered 4xx/5xx (scripts/ops/pages_smoke.py). Clicks and submits nothing. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "site address"
+        default: "https://ttbik.vercel.app"
+      max:
+        description: "most pages to open"
+        default: "400"
+      filter:
+        description: "only paths matching this regex (empty = all)"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q playwright==1.49.1 && python -m playwright install --with-deps chromium >/dev/null
+      - env:
+          BASE: ${{ inputs.base }}
+          MAX: ${{ inputs.max }}
+          FILTER: ${{ inputs.filter }}
+        run: python3 scripts/ops/pages_smoke.py "$BASE" "$MAX" "$FILTER"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pages-smoke
+          path: pages-smoke.json
+          if-no-files-found: ignore
