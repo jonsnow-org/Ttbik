@@ -17,21 +17,26 @@ stopit() { local p; p=$(cat "$S/$1.pid" 2>/dev/null) && kill -TERM -- "-$p" 2>/d
 publish() { GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$S/built" 2>/dev/null || echo none)" && date +%s >"$S/published.at" && echo "$1 $2" >"$S/published"; }
 mem_free_kb() { awk '/^MemAvailable:/{print $2}' /proc/meminfo; }
 
+# The build runs in one of two folders (slot a / slot b) and the server runs from that same folder: Next's standalone output links to the
+# build's own node_modules by absolute path, so a copy moved elsewhere fails with MODULE_NOT_FOUND (live 2026-12-18 04:19). The other slot keeps
+# the running build until the new one is done; $S/app is a link to the live one.
 build() {
   exec 7>"$S/build.lock"; flock -n 7 || exit 0
-  local rev src app
+  local rev cur slot
   rev=$(git -C "$B/ttbik" rev-parse HEAD) || exit 1
-  src="$S/src.new"; app="$S/app.new"
-  rm -rf "$src" "$app"; mkdir -p "$src"
-  git -C "$B/ttbik" archive HEAD | tar -x -C "$src" || { log "build: archive failed"; exit 1; }
-  log "build ${rev:0:8} started"
-  cd "$src" || exit 1
+  cur=$(readlink "$S/app" 2>/dev/null); case "$cur" in "$S/slot-a"/*) slot="$S/slot-b" ;; *) slot="$S/slot-a" ;; esac
+  rm -rf "$slot" "$S/src.new" "$S/app.new"; mkdir -p "$slot"
+  git -C "$B/ttbik" archive HEAD | tar -x -C "$slot" || { log "build: archive failed"; exit 1; }
+  log "build ${rev:0:8} started in ${slot##*/}"
+  cd "$slot" || exit 1
   export npm_config_cache="$S/npm-cache"
-  if ! nice -n 19 npm ci --no-audit --no-fund >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: npm ci failed"; rm -rf "$src"; date +%s >"$S/build.failed"; exit 1; fi
-  if ! nice -n 19 node "$HERE/launch.mjs" build "$S/site.json" -- npm run build >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: next build failed"; rm -rf "$src"; date +%s >"$S/build.failed"; exit 1; fi
-  mkdir -p "$app/.next" && cp -a .next/standalone/. "$app/" && cp -a .next/static "$app/.next/static" && cp -a public "$app/public" || { log "build: copy failed"; rm -rf "$src" "$app"; exit 1; }
-  cd "$S" && rm -rf "$S/app.old" && { [ -d "$S/app" ] && mv "$S/app" "$S/app.old"; mv "$app" "$S/app"; } && echo "$rev" >"$S/built" && rm -rf "$src" "$S/build.failed"
-  stopit server   # the next ensure starts the new build
+  if ! nice -n 19 npm ci --no-audit --no-fund >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: npm ci failed"; date +%s >"$S/build.failed"; exit 1; fi
+  if ! nice -n 19 node "$HERE/launch.mjs" build "$S/site.json" -- npm run build >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: next build failed"; date +%s >"$S/build.failed"; exit 1; fi
+  [ -f .next/standalone/server.js ] || { log "build ${rev:0:8}: no standalone server"; date +%s >"$S/build.failed"; exit 1; }
+  cp -a .next/static .next/standalone/.next/static && cp -a public .next/standalone/public || { log "build: copy failed"; exit 1; }
+  [ -d "$S/app" ] && [ ! -L "$S/app" ] && { stopit server; rm -rf "$S/app" "$S/app.old"; }   # the first version's copied folder
+  ln -sfn "$slot/.next/standalone" "$S/app.link" && mv -T "$S/app.link" "$S/app" && echo "$rev" >"$S/built" && rm -rf "$S/build.failed" "$S/app.old"
+  stopit server   # the next run starts the new build
   log "build ${rev:0:8} done"
 }
 
@@ -61,7 +66,7 @@ fi
 
 # 2. a build when there is none, or the site's code moved on and the last one is 6 hours old (a backup may lag; the Studio's CPU is Sham Pro's first)
 head=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null); built=$(cat "$S/built" 2>/dev/null)
-need=0; [ -d "$S/app" ] || need=1
+need=0; [ -L "$S/app" ] && [ -f "$S/app/server.js" ] || need=1
 [ "$need" = 0 ] && [ "$head" != "$built" ] && [ -n "$(find "$S/built" -mmin +360 2>/dev/null)" ] && need=1
 [ -n "$(find "$S/build.failed" -mmin -120 2>/dev/null)" ] && need=0     # a failed build waits two hours
 if [ "$need" = 1 ] && ! flock -n "$S/build.lock" true 2>/dev/null; then need=0; fi   # one is running
@@ -69,7 +74,7 @@ if [ "$need" = 1 ]; then
   if [ "$(mem_free_kb)" -ge 4700000 ]; then setsid nohup bash "$HERE/site.sh" build >>"$L/site-build.log" 2>&1 8>&- 9>&- & log "build queued (${head:0:8})"
   else [ -z "$(find "$S/lowmem.note" -mmin -60 2>/dev/null)" ] && { touch "$S/lowmem.note"; log "build waits: less than 4.5 GB free"; }; fi
 fi
-[ -d "$S/app" ] || exit 0
+[ -L "$S/app" ] && [ -f "$S/app/server.js" ] || exit 0
 
 # 3. the server (127.0.0.1:3000), started with the settings by launch.mjs; the kernel stops it before the models if memory runs out
 if ! alive server; then
