@@ -19,8 +19,8 @@
    "kind": "line"
   },
   "stage": "compose",
-  "tag": "auto-12181150-sham-chat-checkpoint-compose",
-  "retried": false,
+  "tag": "auto-12181150-sham-chat-checkpoint-composer",
+  "retried": true,
   "scanned": 71,
   "selected": [
    {
