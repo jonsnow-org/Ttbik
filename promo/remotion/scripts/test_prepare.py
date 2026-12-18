@@ -271,7 +271,7 @@ class EpisodeQueueTests(unittest.TestCase):
         card = by_id[43]
         self.assertEqual(len(card["input"].splitlines()), 6)
         self.assertEqual(card["action"], "+ إضافة رابط")
-        self.assertIn("لا ننشئ صفحة عامة", card["note"])
+        self.assertIn("لا ينشئ صفحة عامة", card["note"])
         self.assertNotEqual(card["action"], "إنشاء البطاقة")
 
         pregnancy = by_id[44]
