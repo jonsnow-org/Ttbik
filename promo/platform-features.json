@@ -1,6 +1,6 @@
 {
   "_readme": "Features of the coin platform (Palmyra Launch) that the coins channel announces, in English only, no promise of any return. src/lib/coinsChannel.ts turns each entry into a post (once the platform is live). scripts/promo/supervise.mjs reports any public page in public/zenobia/ that is neither listed under `pages` nor under `exempt`: add an entry here when a new page or feature ships.",
-  "exempt": ["terms.html", "link.html", "launch.html", "earnings.html", "hall.html", "silk.html", "create.html"],
+  "exempt": ["terms.html", "link.html", "launch.html", "earnings.html", "hall.html", "silk.html", "create.html", "creators.html"],
   "features": [
     {
       "id": "feature:explore",
