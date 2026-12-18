@@ -20,7 +20,8 @@ export const metadata: Metadata = {
     "شام AI",
   ],
   alternates: { canonical: `${SITE_URL}${PATH}` },
-  openGraph: { images: [{ url: "/og/cover.jpg", width: 1200, height: 630 }],
+  openGraph: {
+    images: [{ url: "/og/cover.jpg", width: 1200, height: 630 }],
     title: "أسعار الذهب والدولار والعملات الرقمية | شام AI",
     description: "مرجع يومي مجاني للذهب والعملات الرقمية والدولار مقابل عملات الشرق الأوسط.",
     url: `${SITE_URL}${PATH}`,
@@ -33,6 +34,24 @@ function cell(n: number | null, digits = 2) {
   if (n == null) return "غير متاح";
   return n.toLocaleString("en-US", { maximumFractionDigits: digits });
 }
+
+function formatUpdatedAt(iso: string) {
+  try {
+    return new Date(iso).toLocaleString("ar", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+const MARKET_ACTIONS = [
+  { href: "/free-tools/crypto-converter", title: "محوّل العملات الرقمية", desc: "تحويل فوري بين TON وBTC وETH وUSDT والدولار والريال.", cta: "احسب الآن" },
+  { href: "/remit", title: "خدمة التحويل والتبديل", desc: "تصفّح مكاتب التبديل ووسائل التحويل المتاحة عند التفعيل.", cta: "انتقل إلى /remit" },
+  { href: "/remit/join", title: "أضف مكتب الصرافة أو التحويل", desc: "اظهر أمام زوار الأسعار يومياً واجذب عملاء مباشرين.", cta: "قدّم طلبك" },
+  { href: "/channels", title: "بورصة القنوات بضمان", desc: "روّج لقناتك أو مشروعك المالي بضمان كامل (عمولة 15%).", cta: "تصفّح القنوات" },
+];
 
 export default async function MarketsPage() {
   const data = await fetchMarkets();
@@ -53,7 +72,7 @@ export default async function MarketsPage() {
         الشريط أعلى الموقع يتحدث كل خمس دقائق. الأرقام هنا نفسها: ذهب، ثلاث عملات رقمية، والدولار مقابل 14 عملة.
         ليست سعر بيع في محل، وليست توصية.
       </p>
-      <p className="mt-2 text-xs text-slate-500">آخر جلب: {data.updatedAt} · {data.note}</p>
+      <p className="mt-2 text-xs text-slate-500">آخر تحديث: {formatUpdatedAt(data.updatedAt)} · {data.note}</p>
 
       <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
@@ -73,6 +92,29 @@ export default async function MarketsPage() {
             <p className="mt-1 text-xl font-extrabold text-slate-900">{value}</p>
           </article>
         ))}
+      </section>
+
+      <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50/60 p-5" aria-label="أدوات وخدمات الأسعار">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">احجز رعاية صفحة الأسعار اليومية</h2>
+            <p className="mt-1 text-xs text-slate-600">
+              ظهور حصري أمام متابعي الذهب والدولار والعملات الرقمية. الدفع عبر NOWPayments أو نجوم تليجرام أو USDT (TRC20).
+            </p>
+          </div>
+          <Link href="/advertise" className="shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-center text-xs font-bold text-white hover:bg-amber-600">
+            احجز إعلانك الآن
+          </Link>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {MARKET_ACTIONS.map((a) => (
+            <Link key={a.href} href={a.href} className="flex flex-col rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-amber-400">
+              <p className="text-sm font-extrabold text-slate-900">{a.title}</p>
+              <p className="mt-1 flex-1 text-xs leading-5 text-slate-600">{a.desc}</p>
+              <span className="mt-2 text-xs font-bold text-amber-700">{a.cta} ←</span>
+            </Link>
+          ))}
+        </div>
       </section>
 
       <section className="mt-8">
