@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import MonetagInPagePush from "@/components/MonetagInPagePush";
+import { MonetagLaunchAd } from "@/components/MonetagAd";
 import { headers } from "next/headers";
 import "./globals.css";
 import Logo from "@/components/Logo";
@@ -95,7 +96,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (pathname.startsWith("/coder-app")) {
     return (
       <html lang="ar" dir="rtl">
-        <body className="font-sans antialiased">{children}</body>
+        <body className="font-sans antialiased"><MonetagLaunchAd />{children}</body>
       </html>
     );
   }
@@ -107,6 +108,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <body className="font-sans antialiased" style={{ background: "var(--tg-theme-secondary-bg-color, #f1f2f6)" }}>
           {/* eslint-disable-next-line @next/next/no-sync-scripts */}
           <script src="https://telegram.org/js/telegram-web-app.js" />
+          <MonetagLaunchAd />
           {children}
         </body>
       </html>
@@ -118,8 +120,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <html lang="ar" dir="rtl">
               <body className="min-h-screen bg-[#e3f2fd] font-sans text-slate-800 antialiased">
           <TelegramSwipeLock />
-          {/* the media Mini App gets the same Monetag card; /match-app and /fadaa are excluded in lib/monetagGate.ts */}
-          <MonetagInPagePush />
+          {/* Mini Apps: one Monetag interstitial on the opening screen per session, never inside chats or money steps */}
+          <MonetagLaunchAd />
           {children}
         </body>
       </html>

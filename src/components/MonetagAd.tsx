@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Script from "next/script";
 import { MINI_APP_REWARDED_ZONE } from "@/lib/monetagGate";
 
@@ -18,6 +19,7 @@ export function MonetagSdkLoader() {
   if (!ZONE_ID) return null;
   return (
     <Script
+      id="monetag-sdk"
       src="https://libtl.com/sdk.js"
       data-zone={ZONE_ID}
       data-sdk={`show_${ZONE_ID}`}
@@ -41,4 +43,34 @@ export async function showRewardedAd(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const LAUNCH_KEY = "sham_monetag_launch_ad";
+/** True on a Mini App's opening screen only: never inside a chat, a payment or an order step. */
+export function isMiniAppHome(pathname: string, search: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  const home = /^\/(mini-app|fadaa|coder-app)$/.test(path) || /^\/(match-app|bot-app)\/[^/]+$/.test(path);
+  return home && !/(pay|order|chat|wallet|withdraw)/i.test(search);
+}
+
+/**
+ * One Monetag interstitial when a Telegram Mini App opens on its home screen, once per session (owner 2026-12-18: Monetag ads in
+ * every Mini App, but never inside private chats or over money steps). Waits up to 10 s for the SDK; shows nothing if it never comes.
+ */
+export function MonetagLaunchAd() {
+  useEffect(() => {
+    if (!ZONE_ID || !isMiniAppHome(window.location.pathname, window.location.search)) return;
+    try { if (sessionStorage.getItem(LAUNCH_KEY)) return; } catch { /* storage blocked: still show once for this page */ }
+    let tries = 0;
+    const timer = setInterval(() => {
+      const fn = (window as unknown as Record<string, unknown>)[`show_${ZONE_ID}`];
+      if (typeof fn === "function") {
+        clearInterval(timer);
+        try { sessionStorage.setItem(LAUNCH_KEY, "1"); } catch { /* ignore */ }
+        Promise.resolve((fn as () => Promise<unknown>)()).catch(() => {});
+      } else if (++tries > 20) clearInterval(timer);
+    }, 500);
+    return () => clearInterval(timer);
+  }, []);
+  return <MonetagSdkLoader />;
 }
