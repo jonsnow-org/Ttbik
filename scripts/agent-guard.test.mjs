@@ -22,7 +22,7 @@ test("servers, the gate, workflows, pins and the database are NOT guarded any mo
 });
 test("a NEW file in a protected folder only warns; ordinary files are untouched", () => {
   assert.deepEqual(run("A\tpublic/zenobia/anim/new.webp").map((h) => h.level), ["warn"]);
-  assert.deepEqual(run("M\tsrc/lib/freeTools.ts\nM\tsrc/components/AdsterraSlot.tsx"), []);
+  assert.deepEqual(run("M\tsrc/lib/freeTools.ts\nM\tsrc/components/HouseAdSlot.tsx"), []);
 });
 test("the Sham AI model and the general notices are NOT protected (owner's order 2026-11-06: only Athar is hands-off)", () => {
   // No hands-off rule, and no Sham-specific rule: only the generic workflows caution may remain for a workflow file.

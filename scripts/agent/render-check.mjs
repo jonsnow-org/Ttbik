@@ -52,7 +52,7 @@ for (const url of urls) {
   const errors = [], failed = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });
-  page.on("requestfailed", (r) => { const u = r.url(); if (!/doubleclick|google-analytics|googletagmanager|adsterra|\/ccm\/collect/.test(u)) failed.push(`${r.failure()?.errorText} ${u.slice(0, 100)}`); });
+  page.on("requestfailed", (r) => { const u = r.url(); if (!/doubleclick|google-analytics|googletagmanager|monetag|nap5k|libtl|\/ccm\/collect/.test(u)) failed.push(`${r.failure()?.errorText} ${u.slice(0, 100)}`); });
   let status = 0;
   try {
     const resp = await page.goto(url, { waitUntil: "networkidle", timeout: 45000 });

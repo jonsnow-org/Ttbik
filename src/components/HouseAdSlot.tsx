@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-// The site's own banner slots (owner decision 2026-12-18: Monetag is the only ad network; Adsterra removed). These slots show the
+// The site's own banner slots (owner decision 2026-12-18: Monetag is the only ad network). These slots show the
 // site's own offers: booking a banner, sponsoring, the channel marketplace. Network ads come only from Monetag (MonetagInPagePush).
 type Position = "header-banner" | "in-content" | "footer-banner";
 type Lang = "ar" | "en";

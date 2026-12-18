@@ -9,7 +9,7 @@ Last updated 2026-10-20 (partly; the live status, models, secrets and open items
 
 ## 1. What this is
 One owner, a **zero-dollar budget** (no paid service, ever — never suggest one), several products on one codebase:
-1. **Website** `ttbik.vercel.app` (Arabic desk) + `/en` (English desk): news, articles, 30+ free browser tools, markets/prices, ads (Adsterra), tool embeds.
+1. **Website** `ttbik.vercel.app` (Arabic desk) + `/en` (English desk): news, articles, 30+ free browser tools, markets/prices, ads (Monetag only since 2026-12-18), tool embeds.
 2. **Hosted Telegram bots + Mini Apps**: a bot factory (one webhook, many templates), the dating/marriage bot and app, jobs, confession, quiz, prayer, media bot, the ads & earn builder (`AD_BOT`; its owner bot is config-driven, `src/lib/builderOwnerBot.ts`), creator hub bots. Separate from the factory: the site bot `@Admen10bot` (`/api/ads/telegram`, token in env `SITE_BOT_TOKEN` or table `site_bot`; not in the `Bot` table).
 3. **Coins on TON**: *Zenobia* (ZNB / the independent coin **ZNBt**, passports, caravan bot), **Palmyra Launch** (the bonding-curve launch platform where ZNBt lives; bot `@PalmyraLaunchBot`, coins channel `@Zenobiaton`, English only), and **Athar** (a real NFT token per calendar date, tagline «شام AI», live on mainnet with real money).
 4. **Promotion machine**: channel posts, promo videos (Telegram, GitHub Releases, YouTube v3), announcements, the daily promo supervisor.
@@ -23,7 +23,7 @@ Product rules (what we sell and don't): `docs/AGENT_BUS.md` and `README.md`. Nev
 |---|---|
 | `src/app/**` | Next.js 16 App Router: pages, API routes (`src/app/api/**`), cron endpoints (`api/cron/*`, secret-gated), ops endpoints (`api/ops/*`) |
 | `src/lib/**` | all server/shared logic. `*BotLogic.ts` per bot template; `match/**` dating bot; `znbt*`/`zenobia*` coins; `channel*`/`coinsChannel`/`announce` promo; `markets`/`autoFeeds`/`ecbRates` data feeds; `freeTools`/`toolSeo` tool registry |
-| `src/components/**` | site chrome (tickers, `AdSlot`/`AdsterraSlot`, banners), tool UI |
+| `src/components/**` | site chrome (tickers, `AdSlot`/`HouseAdSlot`, banners), tool UI |
 | `src/lib/__tests__/**` | the jest suite (≈ all server logic) |
 | `public/**` | static: `zenobia/` (coin/platform pages + **images**), `tools/` (model files), `promo/`, `og/`, `img/` |
 | `contracts/zenobia-curve` | Palmyra Launch contracts (Tolk), SDK, tests and **`web/`** (TypeScript for the platform pages, bundled into `public/zenobia/znbt/*.js`). `zenobia-coin`, `zenobia-passport`, `zenobia-silk`: coin/passport/silk contracts |
@@ -65,7 +65,7 @@ Telegram / browsers / Mini Apps / GitHub schedules
 ### 4.1 Website
 - Root layout `src/app/layout.tsx` is async/dynamic (reads `x-pathname`, owner cookie). It server-renders both **market tickers** with data (`fetchMarkets` / `fetchEnMarkets`, 2.5 s cap, last-good fallback in `src/lib/lastGood.ts`) — never regress to client-only (crawlers saw dashes).
 - Tools: registry `src/lib/freeTools.ts` (Arabic) / `enFreeTools.ts` (English); each tool = `src/app/free-tools/<slug>/page.tsx` + client component, SEO block in `toolSeo.ts` (`ToolSeoSection`), sitemap entry in `src/app/sitemap.ts`, optional embed in `embedTools.ts`. Registering in `freeTools.ts` also puts the tool in the **public channel rotation** (`channelPool.ts`) and in the supervisor's coverage check. Pure math belongs in `src/lib` with unit tests (`storeProfit.ts`, `lastGood.ts` are examples).
-- Ads: Adsterra units via `AdSlot` → `AdsterraSlot` (header banner, in-content under the result, footer; sticky dismissible mobile ad `StickyBottomAd`). Every slot shows "Advertisement · إعلان". No ads on owner/money/admin pages (`monetagGate.ts`, `siteAds.ts`).
+- Ads: Monetag only (owner 2026-12-18). All zones in `src/lib/monetagGate.ts`: In-Page Push + Vignette on public pages (`MonetagInPagePush`, never on money/private/admin pages or for the owner); Mini Apps use the Telegram Mini App zone (`MonetagLaunchAd` on open, `useSectionAd` between sections, rewarded button). `AdSlot` banner slots show the site's own offers (`HouseAdSlot`).
 - `/prices`: ECB daily table + USD-pegged Gulf/Jordan currencies computed from ECB EUR/USD and the official pegs (`ecbRates.ts`; floating currencies like EGP are deliberately absent).
 - News/articles: `newsItems`, `newsLive`, `newsRss`, `autoFeeds`, `articlesIndex`. Rules: headlines + link out, official embeds only; no copying publishers' text/images/videos. `llms.txt`, `indexNow` for crawlers.
 
