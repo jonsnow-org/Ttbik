@@ -54,7 +54,7 @@ if [ ! -s "$S/site.json" ]; then
     code=$(curl -sS -m 40 -o "$S/env.tmp" -w '%{http_code}' -X POST -H 'x-host-model: shampro' -H "authorization: Bearer $tok" "$site/api/ops/host-env" 2>/dev/null)
     if [ "$code" = "200" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d.get('ok') and isinstance(d.get('env'),dict) and d['env']; json.dump(d['env'],open(sys.argv[2],'w'))" "$S/env.tmp" "$S/site.json.tmp" 2>/dev/null; then
       mv "$S/site.json.tmp" "$S/site.json"; echo "$(date -u +%FT%TZ) settings received ($(python3 -c "import json,sys;print(len(json.load(open(sys.argv[1]))))" "$S/site.json") values)" >>"$L/site.log"
-    else echo "$(date -u +%FT%TZ) settings refused (HTTP ${code:-none})" >>"$L/site.log"; [ "$code" = "404" ] && rm -f "$S/env.tried"; fi   # 404: the site has not deployed the route yet, ask again soon
+    else echo "$(date -u +%FT%TZ) settings refused (HTTP ${code:-none})" >>"$L/site.log"; [ "$code" = "404" ] || [ "$code" = "200" ] && rm -f "$S/env.tried"; fi   # 404, or 200 that is not the settings (live 2026-12-18 02:41: an older deployment answered with a page): the site has not deployed the route yet, ask again soon; a 403 waits an hour
     rm -f "$S/env.tmp" "$S/site.json.tmp" )
   [ -s "$S/site.json" ] || exit 0
 fi
