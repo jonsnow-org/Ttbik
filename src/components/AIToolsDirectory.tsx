@@ -169,7 +169,7 @@ export default function AIToolsDirectory({ lang }: Props) {
 
       <div className="mt-4 flex items-center justify-between gap-3 text-xs text-slate-500" aria-live="polite">
         <span className="font-bold text-slate-700">
-          {visibleTools.length} {visibleTools.length === 1 ? copy.results : copy.resultsPlural}
+          {visibleTools.length} {lang === "en" ? (visibleTools.length === 1 ? copy.results : copy.resultsPlural) : (visibleTools.length >= 3 && visibleTools.length <= 10 ? copy.resultsPlural : copy.results)}
         </span>
         <span>{copy.curated} · {copy.thirdParty}</span>
       </div>
