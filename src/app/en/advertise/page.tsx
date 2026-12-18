@@ -16,7 +16,6 @@ const PACKAGES_EN = [
   { icon: "🌙", title: "Group Khatma Sponsorship", desc: "Exclusive sponsor line in group Quran-completion updates and memorial pages.", price: "$30 / 10 days", href: "/khatma#sponsor" },
   { icon: "🏆", title: "Group Contest Sponsorship", desc: "Your brand and prize across every quiz round and weekly leaderboard.", price: "$15 / week + prize", href: "/contests#sponsor" },
   { icon: "📣", title: "Watch & Earn Campaigns", desc: "Reach real Telegram users who visit your channel or link for a reward.", price: "From $0.003 / task", href: "/watch-and-earn" },
-  { icon: "🤖", title: "Ready Bot Templates & Mini Apps", desc: "Launch your own branded ads, jobs/store, streak, or FAQ bot (11+ templates).", price: "From $4 / mo · yearly & lifetime", href: "/bots" },
 ];
 
 const BUNDLES_EN = [
