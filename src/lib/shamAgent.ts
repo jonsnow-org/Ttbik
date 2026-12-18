@@ -16,8 +16,9 @@ import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolve
 import { clockAnswer } from "@/lib/shamClock";
 import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
-import { historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
+import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
+import { shamClockLine } from "@/lib/shamPrompt";
 import { isPlainQuestion, needsFreshFacts, requiresProgressCard, resolveProfile } from "@/lib/modes";
 import { forcedMode } from "@/lib/modeForce";
 import { generateShamMediaThroughRoute } from "@/lib/shamMediaRoutes";
@@ -303,6 +304,53 @@ async function shamAgentRunInner(opts: {
   // (code, computer, files, web, repositories) still goes through the T-LDM head first.
   const tldmComputerTask = /(?:حاسوب|كمبيوتر|الطرفية|ترمنال|terminal|shell|bash|سطر\s*الأوامر|نفذ|نفّذ|شغل|شغّل|ثبت|ثبّت|اعرض\s+(?:الملفات|المجلد|محتو)|ملف|ملفات|مجلد|المجلد|احذف|أنشئ\s+(?:ملف|مجلد)|\b(?:run|execute|install|ls|cd|mkdir|rm|cat|pip|npm|git|curl|wget|python3?|node)\b|\bfiles?\b|\bfolders?\b|\bdirector(?:y|ies)\b|ابحث|بحث|تصفح|الإنترنت|الانترنت|الويب|موقع|رابط|https?:\/\/|\b(?:search|browse|research|web|online|website|url)\b)/i.test(opts.text);
   const tldmPlainTurn = v2 && !opts.resume && directChatIntent && !needsFreshFacts(opts.text) && !tldmComputerTask;
+  // LIVE FACTS lane (owner screenshot 2026-12-17, «لماذا لم تبحث عن سعر الذهب اليوم»): the tool loop spent ~95 s deciding to search, its search returned a Syrian
+  // dollar page, a verify round took ~70 s more, and the answer called 2026 "the future". A price / rate / weather question is now answered from the free live
+  // sources first (markets.ts, ~0.5 s): Sham Pro's own body writes the reply from those numbers in ONE short call; when it cannot (busy, slow, or its text
+  // contradicts the numbers or the date), the sourced facts themselves are the answer. Never a guess from memory, never "the future".
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && !requiresWorkspaceAgent) {
+    const M = await import("@/lib/markets");
+    if (M.isLiveFactsAsk(opts.text)) {
+      const args = JSON.stringify({ query: opts.text.slice(0, 200), live: true });
+      opts.onEvent?.("tool", "web_search " + args);
+      opts.onStep?.({ type: "tool_start", name: "web_search", args });
+      const facts = await M.liveFacts(opts.text, { fetchImpl: opts.ctx.fetchImpl }).catch(() => null);
+      const got = Boolean(facts && facts.items.length);
+      opts.onStep?.({ type: "tool_end", name: "web_search", ok: got });
+      if (facts && got) {
+        const block = M.formatLiveFacts(facts);
+        opts.onEvent?.("info", clip(block, 300));
+        used.push("web_search");
+        const arabic = /[\u0600-\u06FF]/.test(opts.text);
+        const facts_text = M.liveFactsAnswer(facts, arabic);
+        // Sham Pro's body writes the conversational lead (a greeting back, what was fetched) in a short call; the numbers, the source and the time are the
+        // sourced block itself, exactly as fetched. Live suite 2026-12-17: letting the 4B body copy the table cost ~25 s of writing and garbled a label
+        // («عمر 21» for «عيار 21»), so the body never rewrites the numbers.
+        const turns = shamDirectChatMessages(opts.history, opts.text).slice(-6);
+        if (lastUserContent(turns) !== opts.text) turns.push({ role: "user", content: opts.text });
+        turns[turns.length - 1] = { role: "user", content: opts.text + "\n\n" + shamClockLine() + "\n[جلب المحرك الآن هذه البيانات الحية وستُعرض بعد كلامك كما هي]\n" + block + "\n\n" +
+          (arabic ? "اكتب جملة أو جملتين فقط تمهيدًا للجواب: ردّ على تحيتي أو سؤالي إن وُجد، وقل إنك جلبت البيانات الحية الآن. لا تكتب أي رقم ولا جدولًا، ولا تقل إن التاريخ مستقبلي."
+                  : "Write only one or two sentences to lead into the answer: reply to my greeting or question if any, and say you fetched the live data now. Write no numbers and no table. Never say the date is in the future.") };
+        const budget = Math.min(Number(process.env.SHAM_LIVE_LEAD_MS) || 25000, Math.max(1000, left() - 1000));
+        const stream = opts.onDelta && opts.onReplace ? opts.onDelta : undefined;
+        let lead = "";
+        try {
+          const r = await shamModeCtx.run(effMode, () => stream
+            ? shamGenerateChatStream(turns, 120, budget, stream, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+            : shamGenerateChat(turns, 120, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true }));
+          lead = r?.type === "text" ? stripSpeakerLabel(String(r.text || "").trim()) : "";
+        } catch { lead = ""; }
+        const goodLead = Boolean(lead) && lead.length <= 400 && !/[0-9٠-٩]/.test(lead) && !claimsPresentIsFuture(lead) && !/<tool_call>|\{"name"/.test(lead);
+        const text = goodLead ? lead + "\n\n" + facts_text : facts_text;
+        if (stream) {
+          if (goodLead) stream("\n\n" + facts_text);
+          else opts.onReplace?.(text);
+        }
+        if (!goodLead) opts.onEvent?.("info", lead ? "live lane: the body's lead was dropped (numbers, a future-date claim or markup); the sourced facts answer alone" : "live lane: no lead from the body in time; the sourced facts answer alone");
+        return { kind: "text", text, used, steps: 1 };
+      }
+    }
+  }
   // T-LDM, when on, is the tool loop: commands run on Sham 2's existing internal computer.
   // Sensitive commands return kind "confirm" so THIS chat (not a global owner inbox) can allow or deny.
   let tldmHandedOff = false;
@@ -543,6 +591,7 @@ async function shamAgentRunInner(opts: {
   }
   let repeatRounds = 0;
   let finishNudges = 0;
+  let futureNudges = 0;
   let prefRules: PrefRule[] | null = null;
   const embeddedRuns = new Map<string, string>();   // computer / browser steps the model ran inside its own loop: signature -> its result (a repeat is not progress)
   const stallState = newStallState();   // Nova's loop/stall rules (shamStall.ts): reflection and a new plan instead of the same step again
@@ -783,12 +832,24 @@ async function shamAgentRunInner(opts: {
           continue;
         }
       }
+      // owner screenshot 2026-12-17: «لا توجد معلومات عن 2026 لأن هذا التاريخ مستقبلي». Today is never the future: once, the answer goes back with the real clock
+      // and the tool to use, instead of reaching the user.
+      if (final && futureNudges < 1 && claimsPresentIsFuture(final) && left() > 15000) {
+        futureNudges++;
+        opts.onEvent?.("info", "بوابة التاريخ: الإجابة عدّت التاريخ الحالي مستقبلًا؛ أعيدها مع الوقت الحقيقي.");
+        messages.push({ role: "assistant", content: final } as CoderMessage);
+        messages.push({ role: "user", content: "[تصحيح من المحرك] " + shamClockLine() + " إجابتك عدّت هذا التاريخ مستقبلًا، وهذا خطأ: إنه اليوم الحالي. إن احتجت معلومة حالية فاستدعِ web_search ثم أجب بالأرقام والمصدر، وإلا فأجب مباشرة." } as CoderMessage);
+        continue;
+      }
       if (!final) shamNoteFailure("the Studio answered with empty text (raw: " + JSON.stringify(text).slice(0, 80) + ")");
       // Explicit VERIFY phase: cross-check the proposed final answer against tool outputs.
       // Never claim a write, test, or deployment succeeded without a successful tool result.
       // Tests injecting only ask preserve deterministic scripts unless a verifier is explicitly supplied.
       const verifier = opts.verifyAsk || (!opts.ask ? ask : undefined);
-      if (final && used.length && verifier && left() > 6500) {
+      // An answer that quotes the live numbers its search returned has nothing to verify (no write, test or deployment claimed; the numbers are the tool's own):
+      // the ~70 s verify round is skipped for it (owner 2026-12-17: the bots are slow).
+      const liveBacked = used.every((n) => n === "web_search" || n === "fetch_page") && messages.some((m) => m.role === "tool" && /بيانات حية الآن/.test(String(m.content || ""))) && /d{2,}/.test(final) && !claimsPresentIsFuture(final);
+      if (final && used.length && verifier && !liveBacked && left() > 6500) {
         opts.onEvent?.("info", "مرحلة التحقق: مراجعة الإجابة مقابل نتائج الأدوات المنفذة.");
         const verifyPrompt = [
           shamToolConversation(messages, [], lim).replace(/\nشام:$/, ""),

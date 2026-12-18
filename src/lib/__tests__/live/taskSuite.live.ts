@@ -29,7 +29,7 @@ jest.setTimeout(20_400_000);
 
 import { PROGRESS, TASKS, judge, type SuiteTask } from "./taskSuiteRules";
 
-async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first: number; total: number; reply: string; finished: boolean; tools: string[] }> {
+async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first: number; answer?: number; total: number; reply: string; finished: boolean; tools: string[] }> {
   const chat = 4242;
   const sham = model === "sham" || model === "sham_v2";
   if (!task.keep) {
@@ -67,6 +67,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
   }
   const answers = () => sent.filter((s: any) => s.text && !PROGRESS.test(s.text));
   let first = -1;
+  let answerAt = -1;     // seconds to the first real answer text (not a progress line): what the user waits for
   let finished = false;
   let stableSince = 0;
   let lastLen = -1;
@@ -76,6 +77,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
   while (Date.now() - t0 < task.limitS * 1000 && !finished) {
     await new Promise((r) => setTimeout(r, 1500));
     if (first < 0 && sent.length) first = Math.round((Date.now() - t0) / 1000);
+    if (answerAt < 0 && answers().length) answerAt = Math.round((Date.now() - t0) / 1000);
     const rows = (await db.query(`SELECT id, kind, text FROM coder_task_events WHERE id > $1 ORDER BY id`, lastEvent).catch(() => [])) as any[];
     for (const e of rows) {
       lastEvent = Number(e.id);
@@ -95,7 +97,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     for (const e of evs.slice(0, 60)) process.stderr.write(`SUITE_EVT | ${model} | ${task.id} | ${e.kind} | ${String(e.text || "").replace(/\s+/g, " ").slice(0, 200)}\n`);
     for (const m of sent.slice(0, 40)) process.stderr.write(`SUITE_MSG | ${model} | ${task.id} | ${String((m as any).text || "").replace(/\s+/g, " ").slice(0, 200)}\n`);
   } catch { /* diagnostics only */ }
-  return { first, total: Math.round((Date.now() - t0) / 1000), reply: answers().map((s: any) => String(s.text)).join("\n"), finished, tools };
+  return { first, answer: answerAt, total: Math.round((Date.now() - t0) / 1000), reply: answers().map((s: any) => String(s.text)).join("\n"), finished, tools };
 }
 
 test("task suite: every model separately", async () => {
@@ -115,7 +117,7 @@ test("task suite: every model separately", async () => {
       const v = judge(task, model, r.reply, r.finished, r.tools);
       const row = { model, task: task.id, pass: v.pass, first_s: r.first, total_s: r.total, why: v.why, tools: r.tools.length, reply: r.reply.replace(/\s+/g, " ").slice(0, 220) };
       rows.push(row);
-      process.stderr.write(`SUITE | ${model} | ${task.id} | ${v.pass ? "PASS" : "FAIL"} | first ${r.first}s | total ${r.total}s | ${v.why || "ok"} | tools ${r.tools.length} | ${row.reply}\n`);
+      process.stderr.write(`SUITE | ${model} | ${task.id} | ${v.pass ? "PASS" : "FAIL"} | first ${r.first}s | answer ${r.answer ?? -1}s | total ${r.total}s | ${v.why || "ok"} | tools ${r.tools.length} | ${row.reply}\n`);
     }
   }
   const out = process.env.PROBE_OUT || "/tmp";

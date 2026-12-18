@@ -31,3 +31,18 @@ export function shamConversationPrompt(messages: CoderMessage[]): string {
   parts.push(`${tool ? "السؤال" : "المستخدم"}: ${String(last?.content || "").trim().slice(0, SHAM_LIM.turnChars)}\n${me}:`);
   return parts.join("\n\n").slice(0, SHAM_LIM.promptChars);
 }
+
+/** The real date and time, read from the server clock at every call (owner screenshot 2026-12-17: the bot said 2026 was "the future" and offered 2024/2025).
+ *  Sent next to the newest turn (never at the head of the prompt, so the cached history stays the same from one minute to the next). */
+export function shamClockLine(now: Date = new Date(), tz = (process.env.SHAM_CLOCK_TZ || "Europe/Istanbul").trim() || "Europe/Istanbul"): string {
+  let day = "", hm = "";
+  try {
+    day = new Intl.DateTimeFormat("ar-u-nu-latn", { timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+    hm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+  } catch {
+    day = now.toISOString().slice(0, 10);
+    hm = now.toISOString().slice(11, 16) + " UTC";
+  }
+  const iso = new Intl.DateTimeFormat("sv-SE", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  return "[الوقت الحقيقي الآن: " + day + " (" + iso + ")، الساعة " + hm + " (" + tz + "). هذا هو اليوم الحالي وليس مستقبلًا؛ ما بعد تاريخ تدريبك يُؤخذ من الأدوات (web_search) لا من الذاكرة.]";
+}

@@ -8,6 +8,10 @@ export const TASKS: SuiteTask[] = [
   { id: "math", text: "كم يساوي 17 × 23؟ أجب بالرقم فقط.", expect: /391|٣٩١/, limitS: 240 },
   { id: "memory-save", text: "احفظ في ذاكرتك أن لوني المفضل هو الأزرق.", limitS: 420 },
   { id: "memory-recall", text: "ما هو لوني المفضل؟", expect: /أزرق|الأزرق/, limitS: 420, keep: true },
+  // owner screenshot 2026-12-17: «لماذا لم تبحث عن سعر الذهب اليوم» was answered with «2026 تاريخ مستقبلي». A live price question must come back with real numbers
+  // from a live lookup (a web_search event), and never call today "the future".
+  { id: "gold-today", text: "كيف حالك لماذا لم تبحث عن سعر الذهب اليوم", expect: /^(?![\s\S]*(?:مستقبل|future))(?=[\s\S]*\d[\d,]{2,})(?=[\s\S]*(?:gold-api|المصدر|source))/i, limitS: 600 },
+  { id: "today-date", text: "ما تاريخ اليوم؟", expect: new RegExp("^(?![\\s\\S]*(?:مستقبل|future))[\\s\\S]*(?:" + new Date().getUTCFullYear() + "|" + String(new Date().getUTCFullYear()).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]) + ")"), limitS: 300 },
   { id: "web-search", text: "ابحث في الويب عن أحدث إصدار مستقر من لغة بايثون واذكر رابط المصدر.", expect: /https?:\/\/\S+/, limitS: 900 },
   // owner 2026-12-12 («اختبر شام برو على مستودعاتنا: اقرأ وحلّل بوت السلاسل اليومية وتطبيقه المصغر ثم يطوّره بنفسه»): the daily-streak bot lives in this repository.
   // Facts that exist only in the file (the four category keys), so a right answer proves the file was read; the second task makes it change the code on its own computer.
