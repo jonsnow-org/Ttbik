@@ -2,7 +2,7 @@
 """Writes model-endpoints/lightning-site.json ({url, phase, t, host, rev}) for the gate (cloudflare/site-gate REGISTRY_ORIGINS lightning=lightning-site).
 The gate uses the address only while phase is "ready" and the record is under 10 minutes old. Usage: publish.py <url> <phase> <rev> [name]
 (name: lightning-site, or lightning-media for the media engine read by src/lib/mediaFrontDoor.ts)"""
-import base64, json, os, sys, time, urllib.request
+import base64, json, os, re, sys, time, urllib.request
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "jonsnow-org/ttbik")
 
@@ -14,6 +14,11 @@ def main() -> int:
     url, phase, rev = sys.argv[1], sys.argv[2], sys.argv[3]
     name = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] in ("lightning-site", "lightning-media") else "lightning-site"
     rec = {"url": url, "phase": phase, "t": int(time.time()), "host": "lightning", "rev": rev[:12]}
+    # the last lines of the script's own log (and, while it is not ready, the server's or engine's: once ready they could hold users' requests), so a copy that stays "starting" says why without the Studio report.
+    # Long runs of letters and digits are masked and each line is cut, as in report.py: no value of the settings can leave this way.
+    note = os.environ.get("NOTE", "")
+    if note:
+        rec["note"] = [re.sub(r"[A-Za-z0-9_\-+/=:]{28,}", "<masked>", l)[:160] for l in note.splitlines() if l.strip()][-8:]
     api = f"https://api.github.com/repos/{REPO}/contents/{name}.json"
     h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "sham-ai-studio"}
     sha = ""
