@@ -250,7 +250,7 @@ class EpisodeQueueTests(unittest.TestCase):
             "/guess-word",
             "/free-tools/digital-card",
             "/free-tools/pregnancy-calculator",
-            "/free-tools/shared-costs",
+            "/free-tools/text-analyzer",
         ])
         self.assertEqual(len(set(paths)), 4)
         published_paths = {item["path"] for item in episodes if int(item["id"]) in done}
@@ -316,23 +316,23 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(episode["input"].splitlines(), ["أحمد", "سارة", "محمد", "غداء جماعي", "300"])
         self.assertEqual(episode["action"], "＋ إضافة المصروف")
         self.assertIn("لا تنفذ تحويلات مالية", episode["script"])
-        self.assertIn("does not transfer money", episode["caption"])
-        self.assertIn("تبقى في المتصفح", episode["note"])
+        self.assertIn("AI output needs review", episode["caption"])
+        self.assertIn("لا تلصق بيانات شخصية", episode["note"])
         self.assertFalse(episode["home"])
         self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 4)
 
         repo_root = Path(__file__).resolve().parents[3]
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
-        page = (repo_root / "src/app/free-tools/shared-costs/page.tsx").read_text(encoding="utf-8")
-        component = (repo_root / "src/app/free-tools/shared-costs/SharedCosts.tsx").read_text(encoding="utf-8")
+        page = (repo_root / "src/app/free-tools/text-analyzer/page.tsx").read_text(encoding="utf-8")
+        component = (repo_root / "src/app/free-tools/text-analyzer/TextAnalyzer.tsx").read_text(encoding="utf-8")
         self.assertIn('href: "/free-tools/shared-costs"', free_tools)
-        self.assertIn('import SharedCosts from "./SharedCosts";', page)
-        self.assertIn("parseLocalizedNumber(amountText", component)
-        self.assertIn("function addExpense()", component)
-        self.assertIn("setExpenses((old) => [...old", component)
-        self.assertIn("const share = e.amount / e.people.length", component)
-        self.assertIn("navigator.share", component)
-        self.assertIn("لا تنفّذ تحويلات مالية", component)
+        self.assertIn('import TextAnalyzer from "./TextAnalyzer";', page)
+        self.assertIn('fetch("/api/free-tools/text-analyzer"', component)
+        self.assertIn("async function analyze()", component)
+        self.assertIn('fetch("/api/free-tools/text-analyzer"', component)
+        self.assertIn("router.push(`/free-tools/text-analyzer/result?", component)
+        self.assertIn("mode, input", component)
+        self.assertIn("حلّل الآن", component)
 
 
 if __name__ == "__main__":
