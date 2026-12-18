@@ -51,6 +51,10 @@ def main() -> int:
         # the backup site (hosting/lightning-site): its own log and the end of the last build, masked like the rest
         "site": tail(f"{B}/log/site.log", 15), "site_build": tail(f"{B}/log/site-build.log", 12), "site_server": tail(f"{B}/log/site-server.log", 8),
         "media": tail(f"{B}/log/media.log", 10), "media_build": tail(f"{B}/log/media-build.log", 6),
+        # what runs for the backups and what their scripts printed (a stuck script holds its lock and the records stop: live 2026-12-18 05:06)
+        "site_run": tail(f"{B}/log/site-run.log", 8), "media_run": tail(f"{B}/log/media-run.log", 8),
+        "site_procs": run("ps -eo pid,etimes,stat,args | grep -E 'lightning-site|cloudflared|server.js|docker (build|run)' | grep -v grep | cut -c1-170"),
+        "site_files": run("ls -la --time-style=+%H:%M ~/models/site ~/models/media 2>&1 | grep -v -E 'site.json|engine.env' | cut -c1-120"),
     }
     body = json.dumps(rep, ensure_ascii=False, indent=1).encode()
     api = f"https://api.github.com/repos/{REPO}/contents/studio.json"
