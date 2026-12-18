@@ -8,7 +8,7 @@ B="$HOME/models"; S="$B/site"; M="$B/media"; L="$B/log"; HERE="$B/ttbik/hosting/
 mkdir -p "$M/state"; chmod 700 "$M"
 log() { echo "$(date -u +%FT%TZ) $*" >>"$L/media.log"; }
 kv() { grep -m1 "^$1=" "$B/.env" 2>/dev/null | cut -d= -f2-; }
-publish() { GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$M/image.tree" 2>/dev/null || echo none)" lightning-media && date +%s >"$M/published.at" && echo "$1 $2" >"$M/published"; }
+publish() { NOTE="$(tail -n 4 "$L/media.log" 2>/dev/null; echo "step: $(cat "$M/step" 2>/dev/null)"; [ "$2" = ready ] || docker logs --tail 6 "$NAME" 2>&1 | cut -c1-200)" GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$M/image.tree" 2>/dev/null || echo none)" lightning-media && date +%s >"$M/published.at" && echo "$1 $2" >"$M/published"; }
 tun_alive() { local p; p=$(cat "$M/tunnel.pid" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 NAME=sham-ai-media
 
