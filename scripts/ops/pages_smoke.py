@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "https://ttbik.vercel.app").rstrip("/")
 MAX = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else 400
 FILTER = re.compile(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else None
-MINI_APPS = ["/mini-app", "/coder-app", "/match-app", "/fadaa", "/bashar", "/remit", "/apps"]
+MINI_APPS = ["/mini-app", "/coder-app", "/fadaa", "/bashar", "/remit"]   # /match-app/<bot> and /apps/<slug> need an id
 # third-party noise that says nothing about our pages (ads, analytics, Telegram's own script outside Telegram)
 NOISE = re.compile(r"monetag|libtl|gtag|googletagmanager|google-analytics|doubleclick|vercel-insights|_vercel/(insights|speed)|telegram-web-app|favicon", re.I)
 
@@ -61,8 +61,10 @@ def main() -> int:
             bad: list[str] = []
             page.on("pageerror", lambda e: errs.append(str(e)[:300]))
             page.on("console", lambda m: cons.append(m.text[:300]) if m.type == "error" and not NOISE.search(m.text) else None)
-            page.on("requestfailed", lambda r: bad.append(f"FAILED {r.url[:160]} {r.failure}") if urlparse(r.url).hostname == host and not NOISE.search(r.url) else None)
-            page.on("response", lambda r: bad.append(f"{r.status} {r.url[:160]}") if r.status >= 400 and urlparse(r.url).hostname == host and not NOISE.search(r.url) else None)
+            # a prefetch that the next navigation cancels (Next.js ?_rsc=) is not a failure
+            page.on("requestfailed", lambda r: bad.append(f"FAILED {r.url[:160]} {r.failure}") if urlparse(r.url).hostname == host and not NOISE.search(r.url) and not ("_rsc=" in r.url and "ABORTED" in str(r.failure)) else None)
+            # same-site 4xx/5xx always; another site's 4xx/5xx too (a broken image or file the page shows), its address shortened
+            page.on("response", lambda r: bad.append(f"{r.status} {r.url[:160] if urlparse(r.url).hostname == host else (urlparse(r.url).hostname or '') + ' (other site)'}") if r.status >= 400 and not NOISE.search(r.url) else None)
             status = 0
             try:
                 resp = page.goto(BASE + path, wait_until="load", timeout=45000)
