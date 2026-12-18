@@ -87,10 +87,32 @@ export async function setPrimaryUrl(url: string): Promise<boolean> {
   return !error;
 }
 
-/** Engines in the order updates should be tried: primary first, then the backup. */
+// Owner 2026-12-16/18: the Lightning Studio runs one more engine, the last backup (hosting/lightning-site/media.sh, MEDIA_ENGINE_ROLE=lightning).
+// It never registers itself here; its tunnel address is read from the public registry and used only while "ready" and under 10 minutes old.
+const LIGHTNING_MEDIA = "https://raw.githubusercontent.com/jonsnow-org/ttbik/model-endpoints/lightning-media.json";
+let lightning = { at: 0, url: "" };
+export function _resetLightningEngine(): void { lightning = { at: 0, url: "" }; }
+export async function getLightningEngineUrl(f: typeof fetch = fetch, now = Date.now()): Promise<string> {
+  if (lightning.at && now - lightning.at < 60_000) return lightning.url;
+  let url = "";
+  try {
+    const r = await f(LIGHTNING_MEDIA, { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      const d = (await r.json()) as { url?: unknown; phase?: unknown; t?: unknown };
+      const fresh = now / 1000 - Number(d?.t || 0) < 600;
+      if (d?.phase === "ready" && fresh && typeof d.url === "string" && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(d.url)) url = d.url;
+    }
+  } catch {
+    /* the registry is out of reach: no Lightning engine this minute */
+  }
+  lightning = { at: now, url };
+  return url;
+}
+
+/** Engines in the order updates should be tried: primary first, then the backup, then the Lightning Studio's engine. */
 export async function getEngineUrls(): Promise<string[]> {
-  const [primary, backup] = await Promise.all([getPrimaryUrl().catch(() => ""), getRenderUrl().catch(() => "")]);
-  return [primary, backup].filter((u, i, a) => !!u && a.indexOf(u) === i);
+  const [primary, backup, last] = await Promise.all([getPrimaryUrl().catch(() => ""), getRenderUrl().catch(() => ""), getLightningEngineUrl().catch(() => "")]);
+  return [primary, backup, last].filter((u, i, a) => !!u && a.indexOf(u) === i);
 }
 
 export async function tg(method: string, body: Record<string, unknown>): Promise<any> {

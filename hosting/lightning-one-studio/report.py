@@ -50,6 +50,7 @@ def main() -> int:
         "on_start": tail(f"{B}/log/on_start.log", 10), "ensure": tail(f"{B}/log/ensure.log", 25),
         # the backup site (hosting/lightning-site): its own log and the end of the last build, masked like the rest
         "site": tail(f"{B}/log/site.log", 15), "site_build": tail(f"{B}/log/site-build.log", 12), "site_server": tail(f"{B}/log/site-server.log", 8),
+        "media": tail(f"{B}/log/media.log", 10), "media_build": tail(f"{B}/log/media-build.log", 6),
     }
     body = json.dumps(rep, ensure_ascii=False, indent=1).encode()
     api = f"https://api.github.com/repos/{REPO}/contents/studio.json"

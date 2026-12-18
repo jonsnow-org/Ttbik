@@ -1,0 +1,1 @@
+The media bot's engine runs as the last backup on the Lightning Studio while this file exists (media.sh). Delete it to stop: the Studio removes the engine and its tunnel and writes "off" to lightning-media.json.

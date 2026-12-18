@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# The media bot's engine as the last backup on the Lightning Studio (owner 2026-12-16 and 2026-12-18). It runs MEDIA_ENGINE_ROLE=lightning: it never
+# registers at the front door and never moves Telegram's webhook. The site sends it an update only when the primary and the backup did not take it,
+# reading its address from model-endpoints/lightning-media.json (ready and under 10 minutes old). Started by site.sh while MEDIA_ON exists.
+# Settings: the media bot's own values out of the site's settings file (same bot token as the site, so the webhook secret matches).
+set -u
+B="$HOME/models"; S="$B/site"; M="$B/media"; L="$B/log"; HERE="$B/ttbik/hosting/lightning-site"
+mkdir -p "$M/state"; chmod 700 "$M"
+log() { echo "$(date -u +%FT%TZ) $*" >>"$L/media.log"; }
+kv() { grep -m1 "^$1=" "$B/.env" 2>/dev/null | cut -d= -f2-; }
+publish() { GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$M/image.tree" 2>/dev/null || echo none)" lightning-media && date +%s >"$M/published.at" && echo "$1 $2" >"$M/published"; }
+tun_alive() { local p; p=$(cat "$M/tunnel.pid" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+NAME=sham-ai-media
+
+if [ "${1:-}" = stop ]; then
+  docker rm -f "$NAME" >/dev/null 2>&1; p=$(cat "$M/tunnel.pid" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$M/tunnel.pid"; publish "" off >/dev/null 2>&1; log stopped; exit 0
+fi
+exec 6>"$M/lock"; flock -n 6 || exit 0
+[ -s "$S/site.json" ] || exit 0
+command -v docker >/dev/null 2>&1 || { log "no docker"; exit 0; }
+
+# 1. the image, from media-bot/ in the Studio's copy of the repository: built when missing, or when that folder changed and the last build is 6 hours old
+tree=$(git -C "$B/ttbik" rev-parse HEAD:media-bot 2>/dev/null); have=$(cat "$M/image.tree" 2>/dev/null)
+if [ -n "$tree" ] && [ "$tree" != "$have" ] && { [ -z "$have" ] || [ -n "$(find "$M/image.tree" -mmin +360 2>/dev/null)" ]; } \
+   && [ -z "$(find "$M/build.failed" -mmin -120 2>/dev/null)" ]; then
+  if [ "$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)" -ge 3000000 ]; then
+    log "image build started (${tree:0:8})"
+    if ( cd "$B/ttbik/media-bot" && nice -n 19 docker build -t "$NAME:next" . >>"$L/media-build.log" 2>&1 ) && docker tag "$NAME:next" "$NAME:live"; then
+      echo "$tree" >"$M/image.tree"; rm -f "$M/build.failed"; docker rm -f "$NAME" >/dev/null 2>&1; log "image built"
+    else date +%s >"$M/build.failed"; log "image build failed"; fi
+  fi
+fi
+docker image inspect "$NAME:live" >/dev/null 2>&1 || exit 0
+
+# 2. the tunnel first: its address is the engine's WEBHOOK_BASE_URL, so a new tunnel restarts the engine
+if ! tun_alive; then
+  cf="$S/cloudflared"; [ -x "$cf" ] || exit 0
+  : >"$L/media-tunnel.log"
+  setsid nohup "$cf" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:10000 >>"$L/media-tunnel.log" 2>&1 6>&- 8>&- 9>&- & echo $! >"$M/tunnel.pid"
+  for _ in $(seq 1 30); do grep -qoE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/media-tunnel.log" && break; sleep 1; done
+  docker rm -f "$NAME" >/dev/null 2>&1; log "tunnel started"
+fi
+url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/media-tunnel.log" 2>/dev/null | tail -1)
+[ -n "$url" ] || exit 0
+
+# 3. the engine (2 GB, 1.5 CPUs, low priority: Sham Pro is this Studio's first job)
+if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != "true" ]; then
+  docker rm -f "$NAME" >/dev/null 2>&1
+  ( umask 077; python3 - "$S/site.json" "$M/engine.env" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+keep = {"BOT_TOKEN": s.get("BOT_TOKEN", ""), "FEED_SECRET": s.get("FEED_SECRET", ""), "NOVA_CREDENTIAL_KEY": s.get("NOVA_CREDENTIAL_KEY", ""), "OWNER_ID": s.get("OWNER_ID", "")}
+open(sys.argv[2], "w").write("".join(f"{k}={v}\n" for k, v in keep.items() if v and "\n" not in v))
+PY
+  )
+  grep -q '^BOT_TOKEN=' "$M/engine.env" || { log "no bot token in the settings"; exit 0; }
+  docker run -d --name "$NAME" --restart unless-stopped --memory 2g --cpus 1.5 --cpu-shares 256 -p 127.0.0.1:10000:10000 --env-file "$M/engine.env" \
+    -e PORT=10000 -e MEDIA_ENGINE_ROLE=lightning -e MEDIA_ENGINE_ALWAYS_ON=1 -e WEBHOOK_BASE_URL="$url" -e MAX_CONCURRENT_DOWNLOADS=1 \
+    -v "$M/state:/state" "$NAME:live" >/dev/null 2>>"$L/media.log" && log "engine started" || log "engine start failed"
+  sleep 10
+fi
+
+# 4. ready only when the engine answers here and through the tunnel; publish on a change, or every 4 minutes
+phase=starting
+curl -fsS -m 10 -o /dev/null http://127.0.0.1:10000/ 2>/dev/null && curl -fsS -m 20 -o /dev/null "$url/" 2>/dev/null && phase=ready
+last=$(cat "$M/published" 2>/dev/null); at=$(cat "$M/published.at" 2>/dev/null || echo 0)
+if [ "$last" != "$url $phase" ] || [ $(( $(date +%s) - at )) -ge 240 ]; then publish "$url" "$phase" || log "publish failed"; fi

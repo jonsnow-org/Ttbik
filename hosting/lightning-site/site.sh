@@ -64,6 +64,10 @@ if [ ! -s "$S/site.json" ]; then
   [ -s "$S/site.json" ] || exit 0
 fi
 
+# the media bot's engine as the last backup (media.sh, its own lock), while MEDIA_ON exists
+if [ -f "$HERE/MEDIA_ON" ]; then ( setsid nohup bash "$HERE/media.sh" >>"$L/media-run.log" 2>&1 6>&- 7>&- 8>&- 9>&- & )
+elif [ -f "$B/media/tunnel.pid" ]; then bash "$HERE/media.sh" stop >>"$L/media-run.log" 2>&1 8>&-; fi
+
 # 2. a build when there is none, or the site's code moved on and the last one is 6 hours old (a backup may lag; the Studio's CPU is Sham Pro's first)
 head=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null); built=$(cat "$S/built" 2>/dev/null)
 need=0; [ -L "$S/app" ] && [ -f "$S/app/server.js" ] || need=1
