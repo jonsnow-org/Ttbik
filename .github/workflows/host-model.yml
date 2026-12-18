@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "sham1 | shampro | media | computer"
+        description: "sham1 | shampro | media | computer | qalam"
         required: true
   schedule:
     - cron: "7,37 * * * *"
@@ -22,7 +22,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for m in sham1 media shampro; do   # Hugging Face disabled the Spaces and the public ciphertext repo on 2026-12-06: every model is hosted on a runner now
+          for m in sham1 media shampro qalam; do   # 2026-12-18: Qalam gets the same warm runner fallback as Sham Pro (its Studio tunnel was refused for 429)
+            # Hugging Face disabled the Spaces and the public ciphertext repo on 2026-12-06: every model is hosted on a runner now
             t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/${{ github.repository }}/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']))" 2>/dev/null || echo 99999)
             act=$(gh run list -R ${{ github.repository }} --workflow host-model.yml --json status,displayTitle -L 50 --jq "[.[]|select((.status==\"in_progress\" or .status==\"queued\") and (.displayTitle|contains(\"$m\")))]|length")
             echo "$m heartbeat_age=${t}s active_runs=$act"
@@ -31,7 +32,7 @@ jobs:
             # (2026-12-11: this comment had swallowed "gh workflow run ...; fi" on the same line, so every scheduled tick failed with a bash syntax error since #1803)
             # Owner 2026-12-17: the Lightning Studio is Sham Pro's PRIMARY host and a runner is its warm FALLBACK (host.py RUNNER_STANDBY): the runner keeps the model loaded
             # and takes the record only while the Studio's record is stale or not ready, so for shampro "no active runner" alone still starts one.
-            if { [ "$act" = "0" ] && { [ "$t" -gt 400 ] || [ "$m" = "shampro" ]; }; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then
+            if { [ "$act" = "0" ] && { [ "$t" -gt 400 ] || [ "$m" = "shampro" ] || [ "$m" = "qalam" ]; }; } || [ "$t" -gt 1500 -a "$act" -lt 2 ]; then
               gh workflow run host-model.yml -R ${{ github.repository }} -f model=$m
             fi
           done

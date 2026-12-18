@@ -16,6 +16,11 @@ class FailoverOrder(unittest.TestCase):
         self.assertEqual(host.RUNNER_FIRST, set())
         self.assertTrue(host.runner_standby("shampro", False, False, set(), {"shampro"}))
 
+    def test_qalam_also_gets_a_warm_runner_fallback_by_default(self):
+        src = (HERE / "host.py").read_text(encoding="utf-8")
+        self.assertIn('"HOST_RUNNER_STANDBY", "shampro,qalam"', src)
+        self.assertTrue(host.runner_standby("qalam", False, False, set(), {"shampro", "qalam"}))
+
     def test_lightning_host_and_spaces_are_never_the_fallback(self):
         self.assertFalse(host.runner_standby("shampro", True, False, set(), {"shampro"}))
         self.assertFalse(host.runner_standby("shampro", False, True, set(), {"shampro"}))
