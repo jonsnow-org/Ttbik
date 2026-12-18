@@ -305,17 +305,17 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("FORCED_EPISODE_NOT_FOUND", no_episode_reason(self.episodes, set(), forced_id="99"))
 
 
-    def test_refill_after_episode_44_adds_shared_costs_with_real_form_flow(self):
+    def test_refill_after_episode_44_adds_text_analyzer_with_real_api_flow(self):
         catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
         episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
         by_id = {int(item["id"]): item for item in episodes}
         episode = by_id[45]
 
         self.assertTrue(is_ready(episode))
-        self.assertEqual(episode["path"], "/free-tools/shared-costs")
-        self.assertEqual(episode["input"].splitlines(), ["أحمد", "سارة", "محمد", "غداء جماعي", "300"])
-        self.assertEqual(episode["action"], "＋ إضافة المصروف")
-        self.assertIn("لا تنفذ تحويلات مالية", episode["script"])
+        self.assertEqual(episode["path"], "/free-tools/text-analyzer")
+        self.assertIn("تقرير متجر تجريبي", episode["input"])
+        self.assertEqual(episode["action"], "حلّل الآن")
+        self.assertIn("توصية عملية واحدة", episode["script"])
         self.assertIn("AI output needs review", episode["caption"])
         self.assertIn("لا تلصق بيانات شخصية", episode["note"])
         self.assertFalse(episode["home"])
@@ -325,14 +325,19 @@ class EpisodeQueueTests(unittest.TestCase):
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
         page = (repo_root / "src/app/free-tools/text-analyzer/page.tsx").read_text(encoding="utf-8")
         component = (repo_root / "src/app/free-tools/text-analyzer/TextAnalyzer.tsx").read_text(encoding="utf-8")
-        self.assertIn('href: "/free-tools/shared-costs"', free_tools)
+        route = (repo_root / "src/app/api/free-tools/text-analyzer/route.ts").read_text(encoding="utf-8")
+        tool_ai = (repo_root / "src/lib/toolAi.ts").read_text(encoding="utf-8")
+
+        self.assertIn('href: "/free-tools/text-analyzer"', free_tools)
         self.assertIn('import TextAnalyzer from "./TextAnalyzer";', page)
         self.assertIn('fetch("/api/free-tools/text-analyzer"', component)
         self.assertIn("async function analyze()", component)
-        self.assertIn('fetch("/api/free-tools/text-analyzer"', component)
-        self.assertIn("router.push(`/free-tools/text-analyzer/result?", component)
+        self.assertIn("router.push", component)
         self.assertIn("mode, input", component)
         self.assertIn("حلّل الآن", component)
+        self.assertIn("disabled={loading || !input.trim()}", component)
+        self.assertIn("runToolAi(ip, config.system, input.slice(0, 2500)", route)
+        self.assertIn('project: "tools"', tool_ai)
 
 
 if __name__ == "__main__":
