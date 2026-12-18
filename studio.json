@@ -1,13 +1,13 @@
 {
- "t": 1797565889,
- "uptime_s": 13706,
+ "t": 1797567585,
+ "uptime_s": 173,
  "cpus": 4,
- "mem": "Mem:           15990        8721        4768           0        5102        7268",
+ "mem": "Mem:           15990        2540        1454           2       12336       13450",
  "disk_home_gb": [
   395.2,
-  325.2
+  336.4
  ],
- "disk": "overlay                      369G   47G  303G  14% /\n/dev/mapper/vg_data-lv_data  369G   47G  303G  14% /teamspace",
+ "disk": "overlay                      369G   36G  314G  11% /\n/dev/mapper/vg_data-lv_data  369G   36G  314G  11% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
  "node": "v22.23.5\n10.9.9",
@@ -15,17 +15,15 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n5741704  4146 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n139452  13587 /opt/lightning-server studio-setup\n137092   3265 /opt/lightning-server start\n124644     46 next-server (v\n49880   13589 /usr/lib/systemd/systemd-journald\n40456      37 /teamspace/studios/this_studio/models/site/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:3000\n36184      46 node /teamspace/studios/this_studio/models/ttbik/hosting/lightning-site/launch.mjs run /teamspace/studios/this_studio/models/s",
- "load": "4.88 5.44 4.09 8/701 75768",
- "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n  52597 jonsnow+  39  19   17.1g   5.5g   2.3g S   6.6  35.1  14:23.22 python\n    370 jonsnow+  20   0 1509120 139452  90852 S   1.3   0.9   0:48.84 lightning-serve\n    180 root      19  -1  108324  49904  49228 S   0.3   0.3   0:20.99 systemd-journal\n      1 root      20   0   21876  11768   8852 S   0.0   0.1   0:01.84 systemd\n     81 root      20   0   17144   5744   5740 S   0.0   0.0   0:00.00 sudo\n     98 jonsnow+  20   0   61756  10468  10324 S   0.0   0.1   0:01.08 journalctl\n    241 root      20   0   24984   6764   4472 S   0.0   0.0   0:00.20 systemd-udevd\n    248 systemd+  20   0   21336   9864   9620 S   0.0   0.1   0:00.19 systemd-resolve\n    368 message+  20   0    9456   3500   3464 S   0.0   0.0   0:00.02 dbus-daemon\n    369 jonsnow+  20   0    7740   3120   3116 S   0.0   0.0   0:00.01 bash\n    379 jonsnow+  20   0       0      0      0 Z   0.0   0.0   0:00.00 start-ssh.sh\n    558 root      20   0   12024   6112   6108 S   0.0   0.0   0:00.01 sshd\n    586 jonsnow+  20   0  191120   4816   2772 S   0.0   0.0   0:04.40 jupyter-lab\n    587 jonsnow+  20   0    7872   3276   3272 S   0.0   0.0   0:00.01 start-vscode.sh\n    588 root      20   0 1970144  15064   4716 S   0.0   0.1   0:14.37 containerd",
- "threads": "NLWP %CPU  NI COMMAND\n   1 33.3   0 sudo tee -a /sys/fs/cgroup/workload.slice/wl-75681/cgroup.procs\n  10 20.8  19 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n  15  5.2   5 next-server (v\n   1  2.0   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n   1  0.5  19 /teamspace/studios/this_studio/models/venv/bin/python hosting/gh-runner/host.py shampro\n  10  0.4   0 /teamspace/studios/this_studio/models/site/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:3000\n  20  0.3   0 /opt/lightning-server studio-setup\n   1  0.1  -1 /usr/lib/systemd/systemd-journald\n   7  0.1   5 node /teamspace/studios/this_studio/models/ttbik/hosting/lightning-site/launch.mjs run /teamspace/studios/this_studio/models/s",
+ "procs": "RSS ELAPSED COMMAND\n143432     81 /opt/lightning-server studio-setup\n138428     19 /opt/lightning-server start\n100312     77 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n76864      76 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n74008      77 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n71260      77 /usr/bin/dockerd\n42076      77 /usr/bin/containerd",
+ "load": "6.52 2.06 0.73 3/570 2645",
+ "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n   2634 jonsnow+  20   0   13280   6020   4716 S   1.3   0.0   0:00.04 git\n    592 root      20   0 1896148  42076  30312 S   0.3   0.3   0:00.14 containerd\n   1040 root      20   0   92688   5864   5344 S   0.3   0.0   0:00.08 oomd\n      1 root      20   0   21872  13144   9660 S   0.0   0.1   0:01.31 systemd\n     81 root      20   0   17148   7016   5816 S   0.0   0.0   0:00.00 sudo\n    100 jonsnow+  20   0   29248   8864   7928 S   0.0   0.1   0:00.02 journalctl\n    180 root      19  -1   42764  12636  11288 S   0.0   0.1   0:00.37 systemd-journal\n    241 root      20   0   24924   6940   4660 S   0.0   0.0   0:00.15 systemd-udevd\n    248 systemd+  20   0   21336  12820  10744 S   0.0   0.1   0:00.15 systemd-resolve\n    361 message+  20   0    9456   5092   4544 S   0.0   0.0   0:00.01 dbus-daemon\n    362 jonsnow+  20   0    7740   3392   3116 S   0.0   0.0   0:00.00 bash\n    363 jonsnow+  20   0 1508544 143432  94244 S   0.0   0.9   0:01.11 lightning-serve\n    379 jonsnow+  20   0       0      0      0 Z   0.0   0.0   0:00.00 start-ssh.sh\n    559 root      20   0   12024   8116   6984 S   0.0   0.0   0:00.01 sshd\n    590 jonsnow+  20   0  191232 100312  18524 S   0.0   0.6   0:03.61 jupyter-lab",
+ "threads": "NLWP %CPU  NI COMMAND\n   1  4.4   0 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n   1  2.9   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n  10  1.5  10 /opt/lightning-server start\n   1  1.5   0 /sbin/init --system --unit=studio-setup.service\n  15  1.3   0 /opt/lightning-server studio-setup\n   1  1.1   0 /bin/git -C /teamspace/studios/this_studio/models/ttbik reset -q --hard FETCH_HEAD\n  11  0.4   0 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n   1  0.4  -1 /usr/lib/systemd/systemd-journald\n  11  0.3   0 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry",
  "cpu_model": "Model name:                              AMD EPYC 7B13\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1",
  "cpu_flags": "avx2 f16c fma",
- "cgroup_cpu": "max 100000\nusage_usec 4945096878\nuser_usec 4180406388\nsystem_usec 764690489\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
+ "cgroup_cpu": "max 100000\nusage_usec 29185773\nuser_usec 14126002\nsystem_usec 15059771\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
  "on_start": [],
  "ensure": [
-  "2026-12-17T10:15:56Z start shampro",
-  "2026-12-17T10:15:57Z start qalam",
   "2026-12-17T10:34:54Z shampro over cap (11448388 kB): restarting",
   "2026-12-17T10:34:57Z start shampro",
   "2026-12-17T11:27:42Z loop started pid 2278",
@@ -48,7 +46,9 @@
   "2026-12-18T02:10:37Z start qalam",
   "2026-12-18T02:41:41Z self-update 75f12ab9 -> 36bb7de6 (hosting/oracle/run.sh): restarting shampro qalam",
   "2026-12-18T02:41:46Z start shampro",
-  "2026-12-18T02:41:47Z start qalam"
+  "2026-12-18T02:41:47Z start qalam",
+  "2026-12-18T04:19:28Z loop started pid 2286",
+  "2026-12-18T04:19:45Z start shampro"
  ],
  "site": [
   "2026-12-18T02:41:47Z settings refused (HTTP 200)",
@@ -57,7 +57,8 @@
   "2026-12-18T03:42:25Z build ce223d0a started",
   "2026-12-18T03:50:21Z build ce223d0a done",
   "2026-12-18T03:50:44Z server started",
-  "2026-12-18T03:50:56Z tunnel started"
+  "2026-12-18T03:50:56Z tunnel started",
+  "2026-12-18T04:19:45Z server started"
  ],
  "site_build": [
   "├ ƒ /word-of-day",
@@ -74,10 +75,13 @@
   ""
  ],
  "site_server": [
-  "▲ Next.js 16.4.5",
-  "- Local:         http://127.0.0.1:3000",
-  "- Network:       http://127.0.0.1:3000",
-  "✓ Ready in 0ms",
-  "✓ Running next.config took 1.8ms"
+  "    at Object.<anonymous> (<masked>.js:16:1)",
+  "    at Module._compile (node:internal/modules/cjs/loader:1781:14)",
+  "    at Object..js (node:internal/modules/cjs/loader:1913:10) {",
+  "  code: 'MODULE_NOT_FOUND',",
+  "  requireStack: [ '<masked>.js' ]",
+  "}",
+  "",
+  "Node.js v22.23.5"
  ]
 }
