@@ -5,7 +5,7 @@ export const cleanPage = () => {
   const STOP_HEADINGS = /(ضمّن هذه الأداة|ضمن هذه الأداة|ضع مواقيت|أدوات مجانية أخرى|أدوات مكملة|استكشف أيضاً|استكشف أيضا|أسئلة شائعة|شارك الصفحة|عن اختصار|More free tools|Embed this tool|Frequently asked)/;
   const css = `
     iframe, ins, [rel~="sponsored"], a[href$="/advertise"], a[href*="/advertise?"], [aria-label*="شريط أسعار"],
-    [id*="adsterra" i], [class*="adsterra" i], [data-ad], [data-ads] { display: none !important; }
+    [data-ad], [data-ads] { display: none !important; }
     html { scroll-behavior: auto !important; }
     *::-webkit-scrollbar { display: none !important; }
   `;

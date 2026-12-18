@@ -24,3 +24,10 @@ export function siteZones(hostname: string, pathname: string): { inPagePush: str
 export function inPagePushZone(hostname: string, pathname: string): string | null {
   return siteZones(hostname, pathname)?.inPagePush ?? null;
 }
+
+/** True on a Mini App screen that may carry an ad: never a chat, payment, order, wallet, exchange, store checkout or admin screen. */
+export function isMiniAppHome(pathname: string, search: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  const app = /^\/(mini-app|fadaa|coder-app)$/.test(path) || /^\/(match-app|bot-app)\/[^/]+$/.test(path);
+  return app && !/(pay|order|chat|wallet|withdraw|deposit|remit|exchange|buy|sell|cart|checkout|admin|create)/i.test(search);
+}

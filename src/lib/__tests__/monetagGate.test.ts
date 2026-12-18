@@ -1,4 +1,4 @@
-import { inPagePushZone, siteZones, GATE_HOST, MINI_APP_REWARDED_ZONE } from "../monetagGate";
+import { inPagePushZone, siteZones, GATE_HOST, MINI_APP_REWARDED_ZONE, isMiniAppHome } from "../monetagGate";
 
 describe("Monetag zones", () => {
   it("loads each address's own zones and never on private or money pages", () => {
@@ -12,5 +12,12 @@ describe("Monetag zones", () => {
   });
   it("has a Mini App zone", () => {
     expect(MINI_APP_REWARDED_ZONE).toMatch(/^\d+$/);
+  });
+});
+
+describe("Mini App ad screens", () => {
+  it("shows ads on app screens but never on chats or money steps", () => {
+    for (const [p, q] of [["/mini-app", ""], ["/fadaa", ""], ["/match-app/x", ""], ["/bot-app/x", "?s=earn"], ["/bot-app/x", "?s=khatma"], ["/coder-app", ""]]) expect(isMiniAppHome(p, q)).toBe(true);
+    for (const [p, q] of [["/bot-app/x", "?s=wallet"], ["/bot-app/x", "?s=exchange"], ["/bot-app/x", "?s=remit"], ["/bot-app/x", "?pay=1"], ["/mini-app", "?chat=1"], ["/admin", ""], ["/pay/1", ""]]) expect(isMiniAppHome(p, q)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 # Athar inside the media bot's mini app (2026-10-18)
 
-**Analysis.** The media mini app (`src/app/mini-app/page.tsx`) is a light sky-blue feed of shared downloads with tabs (trending, following, audio, me), an ad slot at the top and an Adsterra card before every 5th post, plus a "me" tab with usage, rewards and the premium upgrade. Its people come to watch and save clips, so a sales panel or a modal would be noise. What fits is a *native card in the feed*, tied to the post, and one fuller card where people already look at themselves.
+**Analysis.** The media mini app (`src/app/mini-app/page.tsx`) is a light sky-blue feed of shared downloads with tabs (trending, following, audio, me), Monetag ads (on open and between sections) and a card before every 5th post, plus a "me" tab with usage, rewards and the premium upgrade. Its people come to watch and save clips, so a sales panel or a modal would be noise. What fits is a *native card in the feed*, tied to the post, and one fuller card where people already look at themselves.
 
 **Decision.**
 | Where | What | Why |

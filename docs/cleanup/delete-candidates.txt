@@ -13,7 +13,6 @@ ci/nova-fullloop
 claude/admin-panel-tidy
 claude/adopt-canonical-branch
 claude/ads-owner-bot
-claude/adsterra-gate
 claude/all-media-live
 claude/all-models
 claude/annot

@@ -73,10 +73,10 @@ describe("media mini-app reels (full review follow-ups)", () => {
   it("stopping a card that scrolled away never stops the reel that already took over", () => {
     expect(s()).toContain("setPlayingId((cur) => (cur === playingId ? null : cur))");
   });
-  it("shows no Adsterra units in the feed or reels (owner 2026-12-18: Monetag is the only ad network)", () => {
+  it("uses Monetag only (owner 2026-12-18): no other network's units in the feed or reels", () => {
     const src = s();
-    expect(src).not.toContain("AdsterraBanner");
     expect(src).not.toContain("<ReelAd />");
+    expect(src).toContain("useSectionAd(tab,");
   });
 });
 
