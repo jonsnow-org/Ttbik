@@ -2,7 +2,7 @@
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { SERVICE_LINKS, chainsBotLink } from "@/config/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MonetagSdkLoader, showRewardedAd } from "@/components/MonetagAd";
+import { MonetagSdkLoader, showRewardedAd, useSectionAd } from "@/components/MonetagAd";
 import { mediaStreamUrl } from "@/lib/mediaStream";
 import { migrateLegacyFollowIds } from "@/lib/mediaFollowMigration";
 import { AtharFeedCard, AtharProfileCard } from "@/components/AtharMediaCard";
@@ -160,6 +160,7 @@ function Thumb({ item, onRatio }: { item: FeedItem; onRatio?: (w: number, h: num
 
 export default function MiniAppPage() {
   const [tab, setTab] = useState<Tab>("trending");
+  useSectionAd(tab, ["trending", "following", "audio", "me"]);   // Monetag between sections (never admin)
   const [trendKind, setTrendKind] = useState<"video" | "audio">("video");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");

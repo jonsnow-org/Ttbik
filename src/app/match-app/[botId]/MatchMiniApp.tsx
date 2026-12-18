@@ -7,6 +7,7 @@
  * polling (no paid realtime). Telegram MainButton/BackButton/haptics wired.
  */
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
+import { useSectionAd } from "@/components/MonetagAd";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Tab = "anon" | "discover" | "chats" | "me" | "admin";
@@ -53,6 +54,7 @@ const FUNNEL_LABELS: Record<string, string> = {
 export default function MatchMiniApp({ botId }: { botId: string }) {
   const [boot, setBoot] = useState<"loading" | "outside" | "start" | "phone" | "ready">("loading");
   const [tab, setTab] = useState<Tab>("discover");
+  useSectionAd(tab, ["discover"]);   // Monetag between sections; never in chats, anonymous chat, upgrades (payments) or admin
   const [canTg, setCanTg] = useState(false);
   const [tgBusy, setTgBusy] = useState(false);
   const [me, setMe] = useState<any>(null);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Script from "next/script";
 import { MINI_APP_REWARDED_ZONE } from "@/lib/monetagGate";
 
@@ -73,4 +73,23 @@ export function MonetagLaunchAd() {
     return () => clearInterval(timer);
   }, []);
   return <MonetagSdkLoader />;
+}
+
+let lastSectionAd = 0;
+/**
+ * A Monetag interstitial between a Mini App's sections: on every 3rd move into one of the allowed sections, at most once a
+ * minute. Never call it with a chat, payment, wallet or admin section in `allowed`.
+ */
+export function useSectionAd(section: string, allowed: readonly string[]) {
+  const moves = useRef(-1);
+  useEffect(() => {
+    moves.current += 1;
+    if (!ZONE_ID || moves.current === 0 || !allowed.includes(section) || moves.current % 3 !== 0) return;
+    if (Date.now() - lastSectionAd < 60_000) return;
+    const fn = (window as unknown as Record<string, unknown>)[`show_${ZONE_ID}`];
+    if (typeof fn !== "function") return;
+    lastSectionAd = Date.now();
+    Promise.resolve((fn as () => Promise<unknown>)()).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
 }
