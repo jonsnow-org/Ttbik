@@ -81,6 +81,15 @@ export async function closeEnvWindow(): Promise<void> {
   await ensureHostingTables();
   await prisma.$executeRawUnsafe(`DELETE FROM hosting_flags WHERE key='env_window_until'`);
 }
+/** The Lightning Studio's one-time settings delivery (src/app/api/ops/host-env) closes on this date, and never carries these names. */
+export const HOST_ENV_CLOSES = Date.parse("2026-12-25T00:00:00Z");
+export const HOST_ENV_NEVER: readonly string[] = ["MASTER_TON_MNEMONIC"];
+/** One delivery of the site's settings to a named backup host (owner 2026-12-18: the Lightning Studio). True only for the first caller: the row is the lock. */
+export async function claimHostEnv(host: string): Promise<boolean> {
+  await ensureHostingTables();
+  const n = await prisma.$executeRawUnsafe(`INSERT INTO hosting_flags (key, value) VALUES ($1,$2) ON CONFLICT (key) DO NOTHING`, `host_env_taken_${host}`, new Date().toISOString());
+  return Number(n) === 1;
+}
 /** Only the names the site code reads, only the ones that have a value. */
 export function exportEnv(env: Record<string, string | undefined> = process.env): Record<string, string> {
   const out: Record<string, string> = {};

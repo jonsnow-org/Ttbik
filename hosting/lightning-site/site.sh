@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# The site as one more backup on the Lightning Studio (owner 2026-12-16: "تفعيل ليثنينك كمسار احتياطي للمواقع والمشاريع"; 2026-12-18: settings moved on the owner's yes).
+# Order stays: Vercel first, then InstaBox, then the other backups, Lightning last. The gate (cloudflare/site-gate) reads model-endpoints/lightning-site.json and uses this
+# copy only while it says "ready" and is under 10 minutes old. Sham Pro is this Studio's main job: the site never starts a build without 4.5 GB free, builds at nice 19,
+# and is the first process the kernel stops if memory runs out. Called every ~45 s by hosting/oracle/run.sh ensure (only while hosting/lightning-site/ON exists).
+# This folder is outside run.sh's WATCH list, so a change here never restarts the models.
+#   site.sh          settings once, keep the server and the tunnel up, publish the address
+#   site.sh build    build the site from the Studio's copy of the repository (run in the background by the line above)
+#   site.sh stop     stop the server and the tunnel, publish "off"
+set -u
+B="$HOME/models"; S="$B/site"; L="$B/log"; HERE="$B/ttbik/hosting/lightning-site"
+mkdir -p "$S" "$L"; chmod 700 "$S"
+log() { echo "$(date -u +%FT%TZ) $*" >>"$L/site.log"; }
+kv() { grep -m1 "^$1=" "$B/.env" 2>/dev/null | cut -d= -f2-; }
+alive() { local p; p=$(cat "$S/$1.pid" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+stopit() { local p; p=$(cat "$S/$1.pid" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$S/$1.pid"; }
+publish() { GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$S/built" 2>/dev/null || echo none)" && date +%s >"$S/published.at" && echo "$1 $2" >"$S/published"; }
+mem_free_kb() { awk '/^MemAvailable:/{print $2}' /proc/meminfo; }
+
+build() {
+  exec 7>"$S/build.lock"; flock -n 7 || exit 0
+  local rev src app
+  rev=$(git -C "$B/ttbik" rev-parse HEAD) || exit 1
+  src="$S/src.new"; app="$S/app.new"
+  rm -rf "$src" "$app"; mkdir -p "$src"
+  git -C "$B/ttbik" archive HEAD | tar -x -C "$src" || { log "build: archive failed"; exit 1; }
+  log "build ${rev:0:8} started"
+  cd "$src" || exit 1
+  export npm_config_cache="$S/npm-cache"
+  if ! nice -n 19 npm ci --no-audit --no-fund >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: npm ci failed"; rm -rf "$src"; date +%s >"$S/build.failed"; exit 1; fi
+  if ! nice -n 19 node "$HERE/launch.mjs" build "$S/site.json" -- npm run build >>"$L/site-build.log" 2>&1; then log "build ${rev:0:8}: next build failed"; rm -rf "$src"; date +%s >"$S/build.failed"; exit 1; fi
+  mkdir -p "$app/.next" && cp -a .next/standalone/. "$app/" && cp -a .next/static "$app/.next/static" && cp -a public "$app/public" || { log "build: copy failed"; rm -rf "$src" "$app"; exit 1; }
+  cd "$S" && rm -rf "$S/app.old" && { [ -d "$S/app" ] && mv "$S/app" "$S/app.old"; mv "$app" "$S/app"; } && echo "$rev" >"$S/built" && rm -rf "$src" "$S/build.failed"
+  stopit server   # the next ensure starts the new build
+  log "build ${rev:0:8} done"
+}
+
+stop_all() { stopit server; stopit tunnel; publish "" off >/dev/null 2>&1; log "stopped"; }
+
+case "${1:-ensure}" in
+  build) build; exit ;;
+  stop) exec 8>"$S/lock"; flock 8; stop_all; exit ;;
+esac
+
+exec 8>"$S/lock"; flock -n 8 || exit 0
+
+# 1. the settings, once, straight from the site (src/app/api/ops/host-env): tried at most once an hour until they arrive. Values are never printed.
+if [ ! -s "$S/site.json" ]; then
+  [ -n "$(find "$S/env.tried" -mmin -60 2>/dev/null)" ] && exit 0
+  touch "$S/env.tried"
+  tok=$(kv HOST_TOKEN_SHAMPRO); site=$(kv HOST_SITE); site="${site:-https://ttbik.vercel.app}"
+  [ -n "$tok" ] || { log "no Sham Pro token: no settings"; exit 0; }
+  ( umask 077
+    code=$(curl -sS -m 40 -o "$S/env.tmp" -w '%{http_code}' -X POST -H 'x-host-model: shampro' -H "authorization: Bearer $tok" "$site/api/ops/host-env" 2>/dev/null)
+    if [ "$code" = "200" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d.get('ok') and isinstance(d.get('env'),dict) and d['env']; json.dump(d['env'],open(sys.argv[2],'w'))" "$S/env.tmp" "$S/site.json.tmp" 2>/dev/null; then
+      mv "$S/site.json.tmp" "$S/site.json"; echo "$(date -u +%FT%TZ) settings received ($(python3 -c "import json,sys;print(len(json.load(open(sys.argv[1]))))" "$S/site.json") values)" >>"$L/site.log"
+    else echo "$(date -u +%FT%TZ) settings refused (HTTP ${code:-none})" >>"$L/site.log"; [ "$code" = "404" ] && rm -f "$S/env.tried"; fi   # 404: the site has not deployed the route yet, ask again soon
+    rm -f "$S/env.tmp" "$S/site.json.tmp" )
+  [ -s "$S/site.json" ] || exit 0
+fi
+
+# 2. a build when there is none, or the site's code moved on and the last one is 6 hours old (a backup may lag; the Studio's CPU is Sham Pro's first)
+head=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null); built=$(cat "$S/built" 2>/dev/null)
+need=0; [ -d "$S/app" ] || need=1
+[ "$need" = 0 ] && [ "$head" != "$built" ] && [ -n "$(find "$S/built" -mmin +360 2>/dev/null)" ] && need=1
+[ -n "$(find "$S/build.failed" -mmin -120 2>/dev/null)" ] && need=0     # a failed build waits two hours
+if [ "$need" = 1 ] && ! flock -n "$S/build.lock" true 2>/dev/null; then need=0; fi   # one is running
+if [ "$need" = 1 ]; then
+  if [ "$(mem_free_kb)" -ge 4700000 ]; then setsid nohup bash "$HERE/site.sh" build >>"$L/site-build.log" 2>&1 8>&- 9>&- & log "build queued (${head:0:8})"
+  else [ -z "$(find "$S/lowmem.note" -mmin -60 2>/dev/null)" ] && { touch "$S/lowmem.note"; log "build waits: less than 4.5 GB free"; }; fi
+fi
+[ -d "$S/app" ] || exit 0
+
+# 3. the server (127.0.0.1:3000), started with the settings by launch.mjs; the kernel stops it before the models if memory runs out
+if ! alive server; then
+  ( cd "$S/app" && setsid nohup bash -c 'echo 900 >/proc/self/oom_score_adj 2>/dev/null; exec nice -n 5 node "$0" run "$1" -- node server.js' "$HERE/launch.mjs" "$S/site.json" >>"$L/site-server.log" 2>&1 8>&- 9>&- & echo $! >"$S/server.pid" )
+  log "server started"; sleep 8
+fi
+
+# 4. the tunnel (a new address each time it starts)
+if ! alive tunnel; then
+  cf="$S/cloudflared"
+  [ -x "$cf" ] || { curl -fsSL -o "$cf" https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x "$cf"; } || { log "no cloudflared"; exit 0; }
+  : >"$L/site-tunnel.log"
+  setsid nohup "$cf" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:3000 >>"$L/site-tunnel.log" 2>&1 8>&- 9>&- & echo $! >"$S/tunnel.pid"
+  for _ in $(seq 1 30); do grep -qoE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/site-tunnel.log" && break; sleep 1; done
+  log "tunnel started"
+fi
+url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/site-tunnel.log" 2>/dev/null | tail -1)
+
+# 5. ready only when the page answers both here and through the tunnel; publish on a change, or every 4 minutes (the gate wants it under 10)
+phase=starting
+if curl -fsS -m 10 -o /dev/null http://127.0.0.1:3000/api/health 2>/dev/null; then
+  if [ -n "$url" ] && curl -fsS -m 20 -o /dev/null "$url/api/health" 2>/dev/null; then phase=ready
+  elif [ -n "$url" ]; then n=$(( $(cat "$S/tunnel.bad" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$S/tunnel.bad"; [ "$n" -ge 4 ] && { stopit tunnel; rm -f "$S/tunnel.bad"; log "tunnel not answering: restarted"; }; fi
+else
+  started=$(stat -c %Y "$S/server.pid" 2>/dev/null || echo 0)
+  [ $(( $(date +%s) - started )) -gt 300 ] && { stopit server; log "server not answering for 5 minutes: restarted"; }
+fi
+[ "$phase" = ready ] && rm -f "$S/tunnel.bad"
+last=$(cat "$S/published" 2>/dev/null); at=$(cat "$S/published.at" 2>/dev/null || echo 0)
+if [ "$last" != "$url $phase" ] || [ $(( $(date +%s) - at )) -ge 240 ]; then publish "$url" "$phase" || log "publish failed"; fi
