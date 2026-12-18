@@ -1937,7 +1937,7 @@ function SheetButton({ icon, label, hint, color, onClick }: { icon: string; labe
 // when it scrolls near the screen so ads don't slow the first load.
 function FeedAdBefore({ index, createdAt, onOpenAthar, plain, children }: { index: number; createdAt?: number; onOpenAthar: (url: string, where: string) => void; plain?: boolean; children: React.ReactNode }) {
   // every 5th post is preceded by a card: an ad, and in between (5th, 15th, 25th ...) Athar's card for the post's own day;
-  // when Athar does not answer that slot shows the usual ad. Reels use their own full-screen ad card (ReelAd) every 6th reel.
+  // when Athar does not answer that slot shows nothing (Monetag only since 2026-12-18: its ad shows when the app opens).
   return (
     <>
       {!plain && index > 0 && index % 10 === 5 && <AtharFeedCard createdAt={createdAt} onOpen={onOpenAthar} fallback={null} />}
