@@ -47,8 +47,15 @@ case "${1:-ensure}" in
   stop) exec 8>"$S/lock"; flock 8; stop_all; exit ;;
 esac
 
-exec 8>"$S/lock"; flock -n 8 || exit 0
+# An earlier run of this script still alive after 10 minutes is stuck (live 2026-12-18: one run from 04:37 held the lock for 45 minutes and the
+# record went stale). Stop it (only the script: the server, tunnel or engine it started keep running) and use a new lock file.
+for p in $(ps -eo pid=,etimes=,args= | awk -v me=$$ -v lim=600 '$1!=me && $2>lim && $3=="bash" && $4 ~ /lightning-site\/site\.sh$/ && NF==4 {print $1}'); do
+  log "a run stuck for $(ps -o etimes= -p "$p" | tr -d ' ')s at step '$(cat "$S/step" 2>/dev/null)' was stopped"; kill -TERM "$p" 2>/dev/null
+done
+exec 8>"$S/run.lock"; flock -n 8 || exit 0
+step() { echo "$*" >"$S/step"; }
 
+step "settings"
 # 1. the settings, once, straight from the site (src/app/api/ops/host-env): tried at most once an hour until they arrive. Values are never printed.
 if [ ! -s "$S/site.json" ]; then
   [ -n "$(find "$S/env.tried" -mmin -60 2>/dev/null)" ] && exit 0
@@ -64,10 +71,12 @@ if [ ! -s "$S/site.json" ]; then
   [ -s "$S/site.json" ] || exit 0
 fi
 
+step "media hook"
 # the media bot's engine as the last backup (media.sh, its own lock), while MEDIA_ON exists
 if [ -f "$HERE/MEDIA_ON" ]; then ( setsid nohup bash "$HERE/media.sh" >>"$L/media-run.log" 2>&1 6>&- 7>&- 8>&- 9>&- & )
 elif [ -f "$B/media/tunnel.pid" ]; then bash "$HERE/media.sh" stop >>"$L/media-run.log" 2>&1 8>&-; fi
 
+step "build check"
 # 2. a build when there is none, or the site's code moved on and the last one is 6 hours old (a backup may lag; the Studio's CPU is Sham Pro's first)
 head=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null); built=$(cat "$S/built" 2>/dev/null)
 need=0; [ -L "$S/app" ] && [ -f "$S/app/server.js" ] || need=1
@@ -80,12 +89,14 @@ if [ "$need" = 1 ]; then
 fi
 [ -L "$S/app" ] && [ -f "$S/app/server.js" ] || exit 0
 
+step "server"
 # 3. the server (127.0.0.1:3000), started with the settings by launch.mjs; the kernel stops it before the models if memory runs out
 if ! alive server; then
   ( cd "$S/app" && setsid nohup bash -c 'echo 900 >/proc/self/oom_score_adj 2>/dev/null; exec nice -n 5 node "$0" run "$1" -- node server.js' "$HERE/launch.mjs" "$S/site.json" >>"$L/site-server.log" 2>&1 8>&- 9>&- & echo $! >"$S/server.pid" )
   log "server started"; sleep 8
 fi
 
+step "tunnel"
 # 4. the tunnel (a new address each time it starts)
 if ! alive tunnel; then
   cf="$S/cloudflared"
@@ -97,6 +108,7 @@ if ! alive tunnel; then
 fi
 url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/site-tunnel.log" 2>/dev/null | tail -1)
 
+step "health and publish"
 # 5. ready only when the page answers both here and through the tunnel; publish on a change, or every 4 minutes (the gate wants it under 10)
 phase=starting
 if curl -fsS -m 10 -o /dev/null http://127.0.0.1:3000/api/health 2>/dev/null; then
@@ -109,3 +121,4 @@ fi
 [ "$phase" = ready ] && rm -f "$S/tunnel.bad"
 last=$(cat "$S/published" 2>/dev/null); at=$(cat "$S/published.at" 2>/dev/null || echo 0)
 if [ "$last" != "$url $phase" ] || [ $(( $(date +%s) - at )) -ge 240 ]; then publish "$url" "$phase" || log "publish failed"; fi
+step "done"

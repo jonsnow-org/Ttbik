@@ -15,10 +15,17 @@ NAME=sham-ai-media
 if [ "${1:-}" = stop ]; then
   docker rm -f "$NAME" >/dev/null 2>&1; p=$(cat "$M/tunnel.pid" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$M/tunnel.pid"; publish "" off >/dev/null 2>&1; log stopped; exit 0
 fi
-exec 6>"$M/lock"; flock -n 6 || exit 0
+# An earlier run of this script still alive after 45 minutes is stuck (live 2026-12-18: one run from 04:37 held the lock for 45 minutes and the
+# record went stale). Stop it (only the script: the server, tunnel or engine it started keep running) and use a new lock file.
+for p in $(ps -eo pid=,etimes=,args= | awk -v me=$$ -v lim=2700 '$1!=me && $2>lim && $3=="bash" && $4 ~ /lightning-site\/media\.sh$/ && NF==4 {print $1}'); do
+  log "a run stuck for $(ps -o etimes= -p "$p" | tr -d ' ')s at step '$(cat "$M/step" 2>/dev/null)' was stopped"; kill -TERM "$p" 2>/dev/null
+done
+exec 6>"$M/run.lock"; flock -n 6 || exit 0
+step() { echo "$*" >"$M/step"; }
 [ -s "$S/site.json" ] || exit 0
 command -v docker >/dev/null 2>&1 || { log "no docker"; exit 0; }
 
+step "image"
 # 1. the image, from media-bot/ in the Studio's copy of the repository: built when missing, or when that folder changed and the last build is 6 hours old
 tree=$(git -C "$B/ttbik" rev-parse HEAD:media-bot 2>/dev/null); have=$(cat "$M/image.tree" 2>/dev/null)
 if [ -n "$tree" ] && [ "$tree" != "$have" ] && { [ -z "$have" ] || [ -n "$(find "$M/image.tree" -mmin +360 2>/dev/null)" ]; } \
@@ -32,6 +39,7 @@ if [ -n "$tree" ] && [ "$tree" != "$have" ] && { [ -z "$have" ] || [ -n "$(find 
 fi
 docker image inspect "$NAME:live" >/dev/null 2>&1 || exit 0
 
+step "tunnel"
 # 2. the tunnel first: its address is the engine's WEBHOOK_BASE_URL, so a new tunnel restarts the engine
 if ! tun_alive; then
   cf="$S/cloudflared"; [ -x "$cf" ] || exit 0
@@ -43,6 +51,7 @@ fi
 url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$L/media-tunnel.log" 2>/dev/null | tail -1)
 [ -n "$url" ] || exit 0
 
+step "engine"
 # 3. the engine (2 GB, 1.5 CPUs, low priority: Sham Pro is this Studio's first job)
 if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != "true" ]; then
   docker rm -f "$NAME" >/dev/null 2>&1
@@ -60,8 +69,10 @@ PY
   sleep 10
 fi
 
+step "health and publish"
 # 4. ready only when the engine answers here and through the tunnel; publish on a change, or every 4 minutes
 phase=starting
 curl -fsS -m 10 -o /dev/null http://127.0.0.1:10000/ 2>/dev/null && curl -fsS -m 20 -o /dev/null "$url/" 2>/dev/null && phase=ready
 last=$(cat "$M/published" 2>/dev/null); at=$(cat "$M/published.at" 2>/dev/null || echo 0)
 if [ "$last" != "$url $phase" ] || [ $(( $(date +%s) - at )) -ge 240 ]; then publish "$url" "$phase" || log "publish failed"; fi
+step "done"
