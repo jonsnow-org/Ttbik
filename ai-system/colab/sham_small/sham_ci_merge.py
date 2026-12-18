@@ -236,12 +236,23 @@ def run(fetch=None, publish=None, gate_builder=default_gate, sources=None, devic
     # 2026-10-17: after the rule change every source is new at once; holding ALL their models in memory together (up to 12 x ~0.5 GB + the repair copies) starved the
     # runner twice ("received a shutdown signal" after 55-74 min, nothing published). Candidates are now merged through the gate in rounds of CHUNK and freed.
     chunk = max(1, int(os.environ.get("SHAM_MERGE_CHUNK", "3")))
+    # 2026-12-17: checkpoints grew (cpu-track 4.6 GB, sham-checkpoint 2.6 GB): three of them in one round, plus the base and the repair copies, outgrew the
+    # runner's 16 GB and the job was killed (exit 137, runs 50162385368 and the 11:56 one). A round now also closes once the candidates it holds reach a memory budget.
+    budget = float(os.environ.get("SHAM_MERGE_BUDGET_GB", "5")) * 1e9
+    held = 0
+
+    def _bytes(m) -> int:
+        try:
+            return sum(t.numel() * t.element_size() for t in m.state_dict().values())
+        except Exception:
+            return 0
 
     accepted_steps: list = []
     max_regress = float(os.environ.get("SHAM_PUBLISH_MAX_REGRESS", "0.002"))     # the publish gate's own limit (below), also the limit on drift while merging
 
     def flush():
-        nonlocal changed
+        nonlocal changed, held
+        held = 0
         if candidates:
             lines = guarded_merge(model, list(candidates), score, anchor=before, drift=max_regress)
             report.extend(lines)
@@ -289,11 +300,15 @@ def run(fetch=None, publish=None, gate_builder=default_gate, sources=None, devic
                           + " | الأساس: " + ", ".join(f"{k}={v:.3f}" for k, v in before.items()))
         except Exception as exc:
             report.append(f"⚠ تعذّر قياس {name} وحده: {type(exc).__name__}: {str(exc)[:80]}")
+        size = _bytes(other)
+        if candidates and held + size > budget:
+            flush()
         candidates.append((f"{name} (خطوة {other_step:,})", other.to(device), rows))
+        held += size
         tried_this_run += 1
         merged[name] = other_step
         shutil.rmtree(root, ignore_errors=True)
-        if len(candidates) >= chunk:
+        if len(candidates) >= chunk or held >= budget:
             flush()
     flush()
     after = score(model)
