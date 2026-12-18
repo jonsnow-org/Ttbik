@@ -9,6 +9,7 @@ import { BOT_LANDINGS } from "@/lib/botLanding";
 import { FREE_TOOLS } from "@/lib/freeTools";
 import { EN_FREE_TOOLS } from "@/lib/enFreeTools";
 import { PRAYER_CITIES } from "@/lib/prayerCities";
+import { withLanguagePairs } from "@/lib/sitemapPairs";
 
 export const revalidate = 30;
 
@@ -179,5 +180,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const seen = new Set<string>();
-  return [...staticRoutes, ...toolRoutes, ...enToolRoutes, ...serviceRoutes].filter((r) => !seen.has(r.url) && !!seen.add(r.url));
+  return withLanguagePairs([...staticRoutes, ...toolRoutes, ...enToolRoutes, ...serviceRoutes].filter((r) => !seen.has(r.url) && !!seen.add(r.url)), base);
 }

@@ -1,5 +1,9 @@
 import AdSlot from "@/components/AdSlot";
-export const metadata = { title: "سياسة الخصوصية" };
+export const metadata = {
+  title: "سياسة الخصوصية",
+  description: "ما البيانات التي يجمعها شام AI عند الطلب، وكيف تُستخدم وتُحفظ، ولماذا لا نبيعها أو نشاركها مع أي طرف آخر.",
+  alternates: { canonical: "/privacy" },
+};
 
 export default function PrivacyPage() {
   return (

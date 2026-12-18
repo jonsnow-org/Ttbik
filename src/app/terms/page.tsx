@@ -1,5 +1,9 @@
 import AdSlot from "@/components/AdSlot";
-export const metadata = { title: "الشروط وسياسة الاسترجاع" };
+export const metadata = {
+  title: "الشروط وسياسة الاسترجاع",
+  description: "شروط استخدام خدمات شام AI الرقمية: طبيعة الخدمات، طريقة الدفع والمراجعة، التسليم، وحالات استرجاع المبلغ.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function TermsPage() {
   return (
