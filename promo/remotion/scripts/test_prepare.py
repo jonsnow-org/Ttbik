@@ -252,7 +252,7 @@ class EpisodeQueueTests(unittest.TestCase):
             "/free-tools/pregnancy-calculator",
             "/free-tools/shared-costs",
         ])
-        self.assertEqual(len(set(paths)), 3)
+        self.assertEqual(len(set(paths)), 4)
         published_paths = {item["path"] for item in episodes if int(item["id"]) in done}
         self.assertFalse(set(paths) & published_paths)
         selected = []
@@ -316,7 +316,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(episode["input"].splitlines(), ["أحمد", "سارة", "محمد", "غداء جماعي", "300"])
         self.assertEqual(episode["action"], "＋ إضافة المصروف")
         self.assertIn("لا تنفذ تحويلات مالية", episode["script"])
-        self.assertIn("does not send", episode["caption"])
+        self.assertIn("does not transfer money", episode["caption"])
         self.assertIn("تبقى في المتصفح", episode["note"])
         self.assertFalse(episode["home"])
         self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 4)
