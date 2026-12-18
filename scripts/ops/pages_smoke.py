@@ -43,6 +43,28 @@ def sitemap_paths() -> list[str]:
     return seen
 
 
+def seo_report(report: list[dict]) -> None:
+    """Search basics per page that is meant to be indexed: title, description, canonical, Arabic/English alternates, one h1, image alt text."""
+    pages = [r for r in report if r.get("seo") and r["status"] and r["status"] < 400 and not r["seo"].get("noindex") and r["path"] not in MINI_APPS]
+    titles = Counter(r["seo"]["title"] for r in pages)
+    descs = Counter(r["seo"]["desc"] for r in pages if r["seo"]["desc"])
+    checks = {
+        "no description": [r["path"] for r in pages if not r["seo"]["desc"]],
+        "short description (<70)": [r["path"] for r in pages if r["seo"]["desc"] and len(r["seo"]["desc"]) < 70],
+        "duplicate title": [r["path"] for r in pages if titles[r["seo"]["title"]] > 1],
+        "duplicate description": [r["path"] for r in pages if r["seo"]["desc"] and descs[r["seo"]["desc"]] > 1],
+        "no canonical": [r["path"] for r in pages if not r["seo"]["canonical"]],
+        "canonical points elsewhere": [r["path"] for r in pages if r["seo"]["canonical"] and urlparse(r["seo"]["canonical"]).path.rstrip("/") != r["path"].rstrip("/")],
+        "no ar/en alternate": [r["path"] for r in pages if not r["seo"]["hreflang"]],
+        "h1 count not 1": [f'{r["path"]} ({r["seo"]["h1"]})' for r in pages if r["seo"]["h1"] != 1],
+        "images without alt": [f'{r["path"]} ({r["seo"]["imgsNoAlt"]})' for r in pages if r["seo"]["imgsNoAlt"]],
+        "lang attribute wrong": [f'{r["path"]} ({r["seo"]["lang"]})' for r in pages if (r["path"].startswith("/en") and not r["seo"]["lang"].startswith("en")) or (not r["path"].startswith("/en") and not r["seo"]["lang"].startswith("ar"))],
+    }
+    print(f"\nSEO {len(pages)} indexable pages")
+    for k, v in checks.items():
+        print(f"  {k}: {len(v)}" + (f"  e.g. {', '.join(v[:8])}" if v else ""))
+
+
 def main() -> int:
     paths = MINI_APPS + [p for p in sitemap_paths() if p not in MINI_APPS]
     if FILTER:
@@ -66,15 +88,26 @@ def main() -> int:
             # same-site 4xx/5xx always; another site's 4xx/5xx too (a broken image or file the page shows), its address shortened
             page.on("response", lambda r: bad.append(f"{r.status} {r.url[:160] if urlparse(r.url).hostname == host else (urlparse(r.url).hostname or '') + ' (other site)'}") if r.status >= 400 and not NOISE.search(r.url) else None)
             status = 0
+            seo = {}
             try:
                 resp = page.goto(BASE + path, wait_until="load", timeout=45000)
                 status = resp.status if resp else 0
                 page.wait_for_timeout(2500)
+                seo = page.evaluate("""() => ({
+                  title: document.title || "",
+                  desc: (document.querySelector('meta[name="description"]') || {}).content || "",
+                  canonical: (document.querySelector('link[rel="canonical"]') || {}).href || "",
+                  hreflang: [...document.querySelectorAll('link[rel="alternate"][hreflang]')].map(l => l.hreflang),
+                  h1: document.querySelectorAll('h1').length,
+                  lang: document.documentElement.lang || "",
+                  noindex: /noindex/i.test((document.querySelector('meta[name="robots"]') || {}).content || ""),
+                  imgsNoAlt: [...document.images].filter(i => !i.hasAttribute('alt')).length,
+                })""")
             except Exception as e:  # noqa: BLE001
                 errs.append(f"navigation: {str(e)[:200]}")
             page.close()
             ok = status and status < 400 and not errs and not cons and not bad
-            report.append({"path": path, "status": status, "pageErrors": errs, "consoleErrors": cons, "badRequests": bad})
+            report.append({"path": path, "status": status, "pageErrors": errs, "consoleErrors": cons, "badRequests": bad, "seo": seo})
             if not ok:
                 print(f"PAGE {path} HTTP {status} | errors={len(errs)} console={len(cons)} bad={len(bad)}")
                 for x in (errs + cons + bad)[:6]:
@@ -90,6 +123,7 @@ def main() -> int:
             kinds[re.sub(r"https?://[^/]+", "", re.sub(r"\d{3,}", "N", x))[:120]] += 1
     for k, n in kinds.most_common(25):
         print(f"  {n:>4}  {k}")
+    seo_report(report)
     json.dump(report, open("pages-smoke.json", "w"), ensure_ascii=False, indent=1)
     return 0
 
