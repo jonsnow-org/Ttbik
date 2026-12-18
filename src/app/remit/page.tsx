@@ -33,8 +33,7 @@ export default async function RemitPage({ searchParams }: { searchParams: Promis
           <SwapWidget w={widget} />
         </section>
       ) : earning.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed p-4 text-center text-sm text-slate-500">⏳ خدمة التبديل تُفعَّل خلال وقت قصير. عُد لاحقاً.</p>
-      ) : null}
+             <div className="mt-4 space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-5 text-center"><p className="text-sm font-bold text-slate-900">⏳ خدمة التبديل الفوري تُفعَّل قريباً</p><p className="text-xs leading-6 text-slate-600">تابع الأسعار الحية الآن أو أضف مكتب التحويل الخاص بك لتظهر أولاً أمام الزوار عند التفعيل.</p><div className="flex flex-wrap justify-center gap-2"><Link href="/remit/join" className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">أضف مكتب التحويل الآن</Link><Link href="/markets" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">أسعار العملات الحية</Link></div></div> )    : null}
       {earning.length > 0 && (
         <ul className="mt-4 space-y-2">
           {earning.map((p) => (
