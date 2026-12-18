@@ -1,4 +1,5 @@
 import { isOwnerServer } from "@/lib/isOwner";
+import { headers } from "next/headers";
 import HouseAdSlot from "./HouseAdSlot";
 
 /**
@@ -29,7 +30,10 @@ export default async function AdSlot({
     // Real visitors are completely unaffected -- this only checks the
     // owner's own cookie, never a visitor's.
     if (isOwner) return null;
-    return <HouseAdSlot position={position as "header-banner" | "in-content" | "footer-banner"} />;
+    // English desk pages (/en/*) get the English offers; every other page the Arabic ones.
+    const pathname = (await headers()).get("x-pathname") || "";
+    const lang = pathname === "/en" || pathname.startsWith("/en/") ? "en" : "ar";
+    return <HouseAdSlot position={position as "header-banner" | "in-content" | "footer-banner"} lang={lang} />;
   }
 
   if (!isOwner) return null;
