@@ -14,6 +14,7 @@ RECV=$(python3 -c "import json;print('1' if json.load(open('episode.json')).get(
 INTV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get('interact') is False else '1')")
 ACTION=$(ep action)
 UPLOAD=$(ep upload)
+KEYS=$(ep keys)
 RATE=$(ep rate)
 mkdir -p out rec public
 
@@ -24,7 +25,7 @@ VOICE_SEC=$(ffprobe -v error -show_entries format=duration -of csv=p=0 public/vo
 NEED=$(python3 -c "print(round(float('$VOICE_SEC') + 4.5, 1))")
 
 # 2. sharp screen recording of the live page, at least as long as the narration
-node scripts/record.mjs "$SITE" "$P" "$IN" rec "$LANGV" "$HOMEV" "$RECV" "$INTV" "$ACTION" "$UPLOAD" "$NEED"
+node scripts/record.mjs "$SITE" "$P" "$IN" rec "$LANGV" "$HOMEV" "$RECV" "$INTV" "$ACTION" "$UPLOAD" "$NEED" "$KEYS"
 if [ -f rec/frames/list.ffconcat ]; then
   (cd rec/frames && ffmpeg -y -loglevel error -f concat -safe 0 -i list.ffconcat \
     -vf "fps=30,scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:0:color=white,format=yuv420p" \
