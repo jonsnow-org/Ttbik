@@ -35,7 +35,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for t in nova sham; do
-            gh workflow run tldm-nova-minilm-head.yml -R "${{ github.repository }}" -f loop=true -f publish=true -f target=$t -f seeds=3
-            sleep 5
-          done
+          # Nova was retired (#1693) with its MiniLM head workflow, so this weekly job failed (HTTP 422). Sham Pro's head is now trained on the served body and
+          # published only past the gate by sham-pro-head-train.yml.
+          gh workflow run sham-pro-head-train.yml -R "${{ github.repository }}"
