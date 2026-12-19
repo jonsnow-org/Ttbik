@@ -4,7 +4,7 @@ import { SITE_URL } from "@/lib/siteUrl";
 
 export const metadata: Metadata = {
   title: "الإعلان على الموقع",
-  description: "احجز بنر يظهر في كل صفحات شام AI لسبعة أو خمسة عشر أو ثلاثين يوماً بسعر ثابت، وادفع بالعملة الرقمية أو بنجوم تيليجرام.",
+  description: "احجز بنر يظهر في كل صفحات شام AI لسبعة أو خمسة عشر أو ثلاثين يوماً بسعر ثابت، أو ارعَ أداة أو قناة، وادفع بالعملة الرقمية أو بنجوم تيليجرام.",
   alternates: { canonical: `${SITE_URL}/advertise`, languages: { ar: `${SITE_URL}/advertise`, en: `${SITE_URL}/en/advertise` } },
 };
 
@@ -21,10 +21,14 @@ const PACKAGES = [
 
 export default function AdvertisePage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
+    <main className="mx-auto max-w-4xl px-4 py-8">
       <h1 className="text-2xl font-extrabold">الإعلان على الموقع</h1>
-      <p className="mt-2 text-sm leading-7 text-slate-600">مكان واحد في كل الصفحات. السعر ثابت: 7 أيام 15 دولاراً، 15 يوماً 25، 30 يوماً 40. بعد الدفع يصل الطلب إلى تلجرام للموافقة بنقرة، ثم يظهر البنر.</p>
-      <section className="mt-6 grid gap-3 sm:grid-cols-2" aria-label="باقات الترويج">
+      <p className="mt-2 text-sm leading-7 text-slate-600">
+        مكان واحد في كل الصفحات أو حملة متكاملة عبر الأدوات وقنوات تيليجرام. السعر ثابت للبنر: 7 أيام $15، 15 يوماً $25، 30 يوماً $40. بعد الدفع يصل الطلب إلى تيليجرام للموافقة بنقرة.
+      </p>
+
+      <h2 className="mt-8 text-lg font-extrabold text-slate-900">المنتجات الإعلانية الفردية</h2>
+      <section className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="باقات الترويج">
         {PACKAGES.map((p) => (
           <a key={p.href} href={p.href} className="rounded-2xl border bg-white p-4 hover:border-amber-400">
             <p className="font-extrabold">{p.icon} {p.title}</p>
@@ -33,8 +37,11 @@ export default function AdvertisePage() {
           </a>
         ))}
       </section>
-      <p className="mt-3 text-xs text-slate-500">طرق الدفع: 💎 عملات رقمية (NOWPayments: USDT وTON وBTC وغيرها)، ⭐ نجوم تيليجرام، أو USDT (TRC20) مباشرة لمحفظتنا بمبلغ مميِّز. يُحتسب الدفع تلقائياً بعد تأكيد الشبكة أو مزوّد الدفع، ويحصل كل معلن على رابط تقرير خاص بالمشاهدات والنقرات.</p>
-      <div className="mt-6"><AdvertiseForm locale="ar" /></div>
+
+      <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-6 text-slate-600">
+        طرق الدفع المتاحة: 💎 عملات رقمية (NOWPayments: USDT وTON وBTC وغيرها)، ⭐ نجوم تيليجرام، أو USDT (TRC20) مباشرة لمحفظتنا بمبلغ مميِّز. يُحتسب الدفع تلقائياً بعد تأكيد الشبكة أو مزوّد الدفع، ويحصل كل معلن على رابط تقرير خاص بالمشاهدات والنقرات.
+      </p>
+      <div id="order" className="mt-6"><AdvertiseForm locale="ar" /></div>
     </main>
   );
 }
