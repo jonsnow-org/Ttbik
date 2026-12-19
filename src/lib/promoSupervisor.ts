@@ -89,6 +89,14 @@ const NO_LINKS = [
   /(لا|بدون)\s*(روابط|إعلانات|اعلانات|ترويج)/,
 ];
 export const forbidsLinks = (description: string): boolean => NO_LINKS.some((r) => r.test(String(description || "")));
+/** A group whose own rules say in so many words that ads, promotion or links are welcome (a promo/ads group). Only such words count: a group
+ *  that merely lets members write is not one (owner 2026-12-19: post where posting is allowed, without spamming groups that did not ask for it). */
+const ALLOWS_PROMO = [
+  /(ads?|advertis\w*|promo\w*|links?|marketing)\s+(are\s+)?(allowed|welcome|permitted|ok)/i, /(free|open)\s+(ads?|advertising|promotion)/i, /(post|share)\s+your\s+(links?|ads?|channels?|groups?|bots?)/i,
+  /(مسموح|يسمح|يُسمح)\s*(ب)?\s*(نشر\s*)?(ال)?(روابط|رابط|إعلان|اعلان|إعلانات|اعلانات|ترويج|تسويق)/, /(انشر|نشر)\s*(روابط|رابط)\s*(قناتك|قنواتك|مجموعتك|بوتك|بوتاتك)/,
+  /(مجموعة|كروب|قروب|جروب)\s*(لل)?(إعلانات|اعلانات|ترويج|تسويق|نشر\s*الروابط|تبادل\s*(ال)?(دعم|روابط))/, /(إعلانات|اعلانات|ترويج)\s*(مجاني[ةه]?|مجانا|مجانًا)/,
+];
+export const allowsPromo = (rules: string): boolean => !forbidsLinks(rules) && ALLOWS_PROMO.some((r) => r.test(String(rules || "")));
 
 export function hourIn(now: Date, tz = TZ): number {
   const h = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now);
@@ -219,13 +227,14 @@ type RawApi = { raw: Record<string, (p?: Record<string, unknown>) => Promise<unk
  */
 export async function handleMyChatMember(api: RawApi, upd: any, botId: string, store?: Store): Promise<"registered" | "updated" | "ignored"> {
   if (!store) {
-    const a = await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "coder"), true);
-    await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "sham_v2"), false);
-    return a;
+    // Sham Pro's supervisor is the one that may start a new group by itself (Nova is paused); Nova's keeps the old opt-in.
+    const b = await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "sham_v2"), true, true);
+    await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "coder"), false, false);
+    return b;
   }
-  return handleMyChatMemberOn(api, upd, botId, store, true);
+  return handleMyChatMemberOn(api, upd, botId, store, true, true);
 }
-async function handleMyChatMemberOn(api: RawApi, upd: any, botId: string, store: Store, notify: boolean): Promise<"registered" | "updated" | "ignored"> {
+async function handleMyChatMemberOn(api: RawApi, upd: any, botId: string, store: Store, notify: boolean, autoEnable: boolean): Promise<"registered" | "updated" | "ignored"> {
   try {
     const chat = upd?.chat;
     const type = String(chat?.type || "");
@@ -242,13 +251,26 @@ async function handleMyChatMemberOn(api: RawApi, upd: any, botId: string, store:
     if (!old) t.addedBy = by;
     if (!canWrite(status)) { t.enabled = false; t.note = status === "kicked" ? "the bot was removed from the group" : "the bot left the group"; }
     else if (upd?.new_chat_member?.status === "restricted" && upd?.new_chat_member?.can_send_messages === false) { t.enabled = false; t.note = "the bot may not send messages here"; }
-    else if (!old) t.note = "new: confirm that the group's rules allow links, then enable";
+    else if (!old) {
+      // Owner 2026-12-19: the supervisor works on its own. A group or channel the OWNER added the bot to is the owner's choice: it starts
+      // enabled. A group someone else added it to starts enabled only when its own rules say that ads or links are welcome. Either way
+      // verifyTarget re-reads the rules before every post and switches the group off if they forbid links; the owner can turn any group off.
+      const byOwner = Boolean(by) && tierFor(by) === "owner";
+      let rules = "";
+      if (autoEnable && !byOwner) {
+        const c = (await api.raw.getChat({ chat_id: Number(chatId) || chatId }).catch(() => null)) as any;
+        rules = `${String(c?.description || "")}\n${String(c?.pinned_message?.text || c?.pinned_message?.caption || "")}`;
+      }
+      if (autoEnable && (byOwner || allowsPromo(rules))) { t.enabled = true; t.allowLinks = true; t.note = byOwner ? "added by the owner: enabled" : "the group's rules welcome ads/links: enabled"; }
+      else t.note = "new: confirm that the group's rules allow links, then enable";
+    }
     await store.putTarget(t);
     await store.log({ chatId, projectId: null, status: "info", text: "", note: `bot status: ${status} (by ${by || "?"})`, composer: "", hash: "" });
     if (notify && by && tierFor(by) === "owner") {
       const name = t.title || chatId;
       const text = canWrite(status)
-        ? `📣 أُضيف البوت إلى «${name}». سُجِّلت مجموعة ترويج مُعطّلة.\nافتح التطبيق المصغّر ← لوحة المالك ← الترويج، وأكّد أن قوانين المجموعة تسمح بالروابط ثم فعّلها.`
+        ? t.enabled ? `📣 أُضيف البوت إلى «${name}»، وبدأ مشرف الترويج يختار له ما يناسبه وينشر فيه بهدوء (منشور واحد في اليوم على الأكثر). يمكنك إيقافه من لوحة المالك ← الترويج.`
+          : `📣 أُضيف البوت إلى «${name}». سُجِّلت مجموعة ترويج مُعطّلة.\nافتح التطبيق المصغّر ← لوحة المالك ← الترويج، وأكّد أن قوانين المجموعة تسمح بالروابط ثم فعّلها.`
         : `📣 خرج البوت من «${name}»؛ أُوقف النشر فيها.`;
       await api.raw.sendMessage({ chat_id: Number(by), text }).catch(() => null);
     }
