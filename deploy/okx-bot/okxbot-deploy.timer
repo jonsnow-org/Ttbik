@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the guarded OKX bot deploy every 5 minutes and after boot
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

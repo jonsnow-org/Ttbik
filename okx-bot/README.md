@@ -1,0 +1,91 @@
+# OKX trading Telegram bot
+
+A Telegram bot that links a user's OKX account with an **OAuth link + code** (no password, no API key), lets them pick an
+allocation (10 / 20 / 50 / 75 / 100 USDT or a custom amount) and a **trading method**, and then trades automatically by programmed rules.
+Real-money trading is **gated off by default** (`LIVE_ENABLED=false`): everyone starts in paper mode.
+
+> Risk: this is an experimental robot. Nothing here guarantees profit and users can lose money. Only one of the researched strategies
+> (daily trend) passed the fixed backtest rule, it trades rarely, and its yearly return is small.
+
+## Methods the user can choose (`/strategy`)
+| Method | Rules | Evidence (3 y OKX data, after fees) | Risk per trade |
+|---|---|---|---|
+| 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel | the only one that passed (BTC, ETH); 3-7 trades per window | 1.5%, leverage <= 3x |
+| 🎰 **Meme breakout** (`strategies/lottery.py`) | 20-day closing high on 2x volume, 11 liquid meme perps, stop 8%, exit below EMA10 | weak: ~30% win rate, median trade loses, lost money in 2026, survivor-biased list | 0.5%, leverage <= 2x |
+| 🤖 **Auto** (`regime.py`) | enables Trend when BTC ADX14 >= 25 or a trend signal exists; enables Meme breakout only with a signal and BTC above its daily EMA50; otherwise stays in cash | rules are simple and public (not a trained model); `/why` explains each decision | as the chosen method |
+
+## Engine (`engine.py`)
+`engine.tick()` evaluates every active user once (bounded parallelism). For each user: (1) manage open positions (paper: simulate stop/take-profit on
+closed hourly candles; live: reconcile with the exchange, apply channel exits), (2) risk gates (daily loss cap 5%, kill switch at 15% drawdown: close all and pause),
+(3) look for fresh signals (only within 18 h of the daily close, once per bar and instrument) and open positions sized by `risk.size_trade`.
+A live order always carries an exchange-side stop loss, never touches an instrument where the user already has a position, and is skipped if the available balance
+cannot cover the margin. Paper trades use the same 0.14% round-trip cost as the backtests.
+Hosts that stay awake: `bot.py` runs the engine in a background loop (every 60 s). Hosts that sleep: run `python tick.py` from a scheduler.
+
+## Menu (no typed commands)
+The whole UI is a persistent bottom keyboard (reply keyboard, like the other bots of this project), not inline buttons in the chat: link account, amount (10/20/50/75/100 or other), method, mode, start/pause, live prices (auto-refreshing message), status, positions, report, why (Auto), close-all and log-out (both ask to confirm), language, disclaimer. Every answer re-sends the keyboard; free text opens the menu; live confirmation is a button. The bot generates and executes its own signals every minute (engine loop) and sends a daily summary after 18:00 UTC.
+
+## Commands (shortcuts only)
+`/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live is gated) · `/resume` `/pause` ·
+`/status` · `/positions` · `/report` · `/why` (Auto reasoning) · `/panic` (stop + close all) · `/logout` (revoke + delete data) · `/lang` · `/disclaimer`.
+
+## Command details
+| Command | What it does |
+|---|---|
+| `/start` | shows the disclaimer; the user must accept before anything else works |
+| `/connect` | starts the OKX OAuth device flow: bot replies with a link and a code, then confirms when approved |
+| `/amount` | buttons 10/20/50/75/100 or "other" (typed amount, validated against min/max and the real balance) |
+| `/mode` | paper (default) or live; live needs `LIVE_ENABLED=true`, the user in the allowlist, a connected account, an amount and typing `LIVE` |
+| `/status` | link, mode, amount, trading state, and (read-only) balance and open positions |
+| `/pause` `/resume` | stop / allow new positions |
+| `/panic` | pause, switch to paper and close every open position (cancels attached TP/SL) |
+| `/logout` | revokes the bot's access and deletes that user's data directory |
+| `/disclaimer` `/lang` | disclaimer text, Arabic / English |
+
+## How login works (verified)
+`okx-auth login --site global --manual` registers an OAuth client and prints `{userCode, verificationUri, expiresIn}`;
+the user opens the link on okx.com and types the code; `okx-auth status` flips from `pending` to `logged_in`.
+Every Telegram user gets their own `HOME` (`DATA_DIR/users/<id>`), so each user has a separate OAuth client and
+tokens; the bot never sees a password. The `okx` CLI is then run with that user's `HOME`.
+
+## Security rules enforced in code
+- Command allowlist (`okx_client.run_okx`): only balance/positions/ticker/candles and swap place/close/cancel/orders.
+  There is no code path for withdrawals or transfers (tested).
+- Live trading is off unless the operator sets `LIVE_ENABLED=true` **and** the user is in `LIVE_ALLOWLIST`.
+- `risk.py`: max loss per trade 1.5% of the allocation, daily loss cap 5%, kill switch at 15% drawdown, leverage <= 3x,
+  an exchange-side stop loss is mandatory for every order, instrument allowlist, max 3 open positions.
+- Secrets only from environment variables (never committed). The httpx logger is muted because Telegram puts the
+  bot token in request URLs.
+- Known limits: the OAuth token OKX grants today also carries the `live:asset_transfer` scope and `okx-auth` has no
+  option to request fewer scopes. Treat the host as holding sensitive tokens: dedicated machine, `chmod 700` data dir,
+  no untrusted code on the same host, no auto-update from a branch.
+
+## Run locally
+```bash
+pip install -r requirements.txt
+export TELEGRAM_BOT_TOKEN=...   # from @BotFather
+python bot.py
+python -m unittest tests/test_all.py
+```
+Needs the OKX CLI on the machine: `npm i -g @okx_ai/okx-trade-cli` (downloads `okx-auth` for linux-arm64/x64).
+
+## Deploy (free, does not sleep): Oracle Cloud Always Free
+See `deploy/`. `sudo TELEGRAM_BOT_TOKEN=... ADMIN_IDS=... bash deploy/install-vm.sh` installs Docker, creates `/var/lib/okxbot` (700) and the compose
+project; fill `deploy/bot.env` (copy of `bot.env.example`), run the script again. Update manually after reviewing the diff.
+Do not use Render's free tier for this bot: it sleeps after 15 minutes and its 750 free hours are shared by the account.
+
+## Roadmap
+- **Phase 2:** strategy interface + backtest harness (reuse `../tools`), paper engine, risk manager wired to every order,
+  server-side OCO on every entry, daily report.
+- **Phase 3:** forward paper test for 2-4 weeks. A strategy is only enabled if it passes the fixed rule
+  (profit factor >= 1.3 in at least 2 of 3 windows after fees, drawdown <= 25%) **and** the paper test.
+- **Phase 4:** live with a tiny cap for the operator only, then decide about wider access (needs legal review: running
+  automated trading for other people's accounts may be a regulated activity in some countries).
+
+## Current hosting (2026-12-19): Ample server `okxbot` (1 vCPU / 1 GB, x86_64)
+- Set up with `deploy/ample-setup.sh` (Node 22 + OKX CLI + bot + venv under `/srv/okxbot`, data in `/var/lib/okxbot`). Verified there: unit tests pass and the OKX link+code login works.
+- The plan gives only 50 "background hours" a month and idle servers freeze after 60 s, so the bot runs in **webhook mode**
+  (`WEBHOOK_URL`, `WEBHOOK_SECRET`): Telegram's request wakes it. The login check is a button, not a background poll.
+- Still needed to go live: a new bot token from @BotFather delivered **without pasting it in a chat**, then
+  `ample service start` (kind web, public) with `TELEGRAM_BOT_TOKEN`, `WEBHOOK_URL`, `WEBHOOK_SECRET`, `ADMIN_IDS`, `LIVE_ENABLED=false`.
+- Oracle Always Free is still the better long-term home (no sleep, persistent disk): see `deploy/install-vm.sh`.

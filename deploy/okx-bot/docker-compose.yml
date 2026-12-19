@@ -1,0 +1,18 @@
+# Own compose project ("okxbot"): it never touches the "ttbik" project (site, Athar, media engine). Long polling: no ports, no domain.
+name: okxbot
+services:
+  okx-bot:
+    build: ../../okx-bot
+    restart: unless-stopped
+    env_file: /var/lib/ttbik/okxbot.env        # created once by the owner on the machine (bot token); never in the repository
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - /var/lib/ttbik/okxbot:/data            # per-user OAuth state + SQLite; mode 700
+    mem_limit: 384m
+    cpus: 0.5
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
