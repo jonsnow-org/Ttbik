@@ -288,7 +288,33 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
                 store.log(u["tg_id"], "tick_error", repr(e))
 
     await asyncio.gather(*(one(u) for u in users))
+    try:
+        await send_digests(store, notify, users, now_ms)
+    except Exception:
+        log.exception("digest failed")
     return done
+
+
+DIGEST_HOUR_UTC = 18
+
+
+async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) -> None:
+    """One short daily summary per active user (after 18:00 UTC): today's closed P&L, open positions, running totals."""
+    if datetime.fromtimestamp(now_ms / 1000, tz=timezone.utc).hour < DIGEST_HOUR_UTC:
+        return
+    today = _today(now_ms)
+    for u in users:
+        uid = u["tg_id"]
+        if store.user(uid)["digest_day"] == today:
+            continue
+        store.set(uid, digest_day=today)
+        closed = store.closed_positions(uid)
+        day_start = int(datetime.strptime(today, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000)
+        todays = [p for p in closed if (p["exit_ts"] or 0) >= day_start]
+        L = u["lang"]
+        await notify(uid, t(L, "digest", today=f"{sum(p['pnl'] or 0 for p in todays):+.2f}", n_today=len(todays),
+                            n_open=len(store.open_positions(uid)), total=f"{sum(p['pnl'] or 0 for p in closed):+.2f}",
+                            n_total=len(closed), wins=sum(1 for p in closed if (p['pnl'] or 0) > 0)))
 
 
 async def run_loop(store, notify: Notify, interval: int = 60) -> None:

@@ -14,9 +14,9 @@ TXT = {
         ),
         "agree": "✅ أفهم المخاطر وأوافق",
         "decline": "❌ لا أوافق",
-        "declined": "لا مشكلة. لن يعمل البوت دون موافقتك على إخلاء المسؤولية. اكتب /start عندما تريد.",
-        "welcome": "أهلاً بك. الأوامر:\n/connect ربط حساب OKX\n/amount تحديد المبلغ\n/mode الوضع (تجريبي/حقيقي)\n/status الحالة\n/pause /resume إيقاف واستئناف\n/panic إغلاق كل الصفقات وإيقاف التداول\n/logout إلغاء الوصول\n/disclaimer إخلاء المسؤولية\n/lang اللغة",
-        "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اكتب /start.",
+        "declined": "لا مشكلة. لن يعمل البوت دون موافقتك على إخلاء المسؤولية. اضغط زر الموافقة عندما تريد.",
+        "welcome": "أهلاً بك. استخدم أزرار القائمة بالأسفل 👇",
+        "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اضغط زر الموافقة أدناه.",
         "login_intro": "لربط حسابك:\n1) افتح الرابط:\n{url}\n2) أدخل الرمز: {code}\n3) وافق على الصلاحيات.\n4) ارجع هنا واضغط الزر أدناه.\n\nالرمز صالح {minutes} دقائق.\nلن أطلب منك أبداً كلمة مرور أو مفتاح API.",
         "check_btn": "✅ وافقت، تحقق من الربط",
         "not_yet": "لم تتم الموافقة بعد. أكمل الخطوات على موقع OKX ثم اضغط الزر مجدداً.",
@@ -67,9 +67,9 @@ TXT = {
         ),
         "agree": "✅ I understand the risks and agree",
         "decline": "❌ I do not agree",
-        "declined": "No problem. The bot will not work without your acceptance. Send /start when you are ready.",
-        "welcome": "Welcome. Commands:\n/connect link your OKX account\n/amount set the amount\n/mode paper/live mode\n/status status\n/pause /resume pause and resume\n/panic close all positions and stop trading\n/logout revoke access\n/disclaimer disclaimer\n/lang language",
-        "need_consent": "You must accept the disclaimer first. Send /start.",
+        "declined": "No problem. The bot will not work without your acceptance. Press the accept button when you are ready.",
+        "welcome": "Welcome. Use the menu buttons below 👇",
+        "need_consent": "You must accept the disclaimer first. Press the accept button below.",
         "login_intro": "To link your account:\n1) Open:\n{url}\n2) Enter the code: {code}\n3) Approve the permissions.\n4) Come back here and press the button below.\n\nThe code is valid for {minutes} minutes.\nI will never ask for a password or API key.",
         "check_btn": "✅ I approved, check the link",
         "not_yet": "Not approved yet. Finish the steps on the OKX site, then press the button again.",
@@ -158,7 +158,7 @@ TXT["ar"].update({
     "why_balance": "رصيدك المتاح لا يكفي للهامش المطلوب",
     "order_error": "تعذّر تنفيذ أمر {inst}. لم تُفتح صفقة.",
     "live_blocked": "التداول الحقيقي غير متاح لحسابك الآن، فتم التحويل إلى الوضع التجريبي.",
-    "kill_switch": "🛑 انخفض رصيدك التقديري 15% عن أعلى قمة، فأُغلقت كل الصفقات وأُوقف التداول. راجع /report ثم قرر.",
+    "kill_switch": "🛑 انخفض رصيدك التقديري 15% عن أعلى قمة، فأُغلقت كل الصفقات وأُوقف التداول. راجع «📑 التقرير» ثم قرر.",
     "daily_cap": "⏸ بلغت حد الخسارة اليومي (5% من المبلغ). لن تُفتح صفقات جديدة حتى الغد.",
     "mode_paper_short": "تجريبي", "mode_live_short": "حقيقي",
 })
@@ -204,7 +204,7 @@ TXT["en"].update({
     "why_balance": "your available balance does not cover the required margin",
     "order_error": "The order for {inst} failed. No position was opened.",
     "live_blocked": "Live trading is not available for your account now, so the mode was switched to paper.",
-    "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review /report, then decide.",
+    "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review «📑 Report», then decide.",
     "daily_cap": "⏸ Daily loss limit reached (5% of your amount). No new positions until tomorrow.",
     "mode_paper_short": "paper", "mode_live_short": "live",
 })
@@ -219,15 +219,16 @@ TXT["ar"].update({
     "btn_panic": "🛑 إغلاق الكل وإيقاف", "btn_lang": "🌐 اللغة", "btn_disclaimer": "⚠️ إخلاء المسؤولية", "btn_logout": "🚪 تسجيل خروج",
     "btn_home": "🏠 القائمة الرئيسية", "btn_cancel": "↩️ رجوع", "btn_yes_panic": "✅ نعم، أغلق كل شيء", "btn_yes_logout": "✅ نعم، سجّل الخروج",
     "btn_live_yes": "✅ أؤكد التداول الحقيقي",
+    "btn_prices": "💹 أسعار حية",
     "panic_confirm": "🛑 سيتم إيقاف التداول وإغلاق كل صفقاتك المفتوحة في حساب OKX (بما فيها ما فتحته يدوياً). هل أنت متأكد؟",
     "logout_confirm": "سيتم إلغاء وصول البوت وحذف بيانات الربط لديه. هل أنت متأكد؟",
     "welcome": "أهلاً بك. استخدم القائمة 👇",
-    "declined": "لا مشكلة. لن يعمل البوت دون موافقتك على إخلاء المسؤولية. اضغط /start عندما تريد.",
+    "declined": "لا مشكلة. لن يعمل البوت دون موافقتك على إخلاء المسؤولية. اضغط زر الموافقة عندما تريد.",
     "login_ok": "✅ تم ربط حسابك بنجاح. اختر المبلغ والطريقة من القائمة.",
     "login_timeout": "انتهت مهلة الرمز دون موافقة. اضغط «🔗 ربط حساب OKX» من القائمة لإصدار رمز جديد.",
     "already_connected": "حسابك مرتبط بالفعل. يمكنك رؤية حالته من «📊 الحالة».",
     "not_connected": "حسابك غير مرتبط. اضغط «🔗 ربط حساب OKX» من القائمة أولاً.",
-    "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اضغط /start.",
+    "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اضغط زر الموافقة أدناه.",
     "live_need_amount": "حدد المبلغ أولاً من «💰 المبلغ».",
     "live_confirm": "⚠️ تأكيد: لن يُنفذ تداول حقيقي إلا بوجود إشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على منصة OKX. اضغط الزر للتأكيد.",
     "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري استخدم «⏸ إيقاف» أو «🛑 إغلاق الكل» من القائمة.",
@@ -236,7 +237,7 @@ TXT["ar"].update({
     "resume_live_need": "الوضع الحقيقي يحتاج حساباً مربوطاً: اضغط «🔗 ربط حساب OKX».",
     "why_none": "لا يوجد قرار تلقائي مسجل بعد. اختر «🤖 تلقائي» من «🎯 طريقة التداول» ثم «▶️ بدء التداول».",
     "kill_switch": "🛑 انخفض رصيدك التقديري 15% عن أعلى قمة، فأُغلقت كل الصفقات وأُوقف التداول. راجع «📑 التقرير» ثم قرر.",
-    "logout_done": "تم إلغاء وصول البوت وحذف بيانات الربط. يمكنك أيضاً سحب الصلاحية من إعدادات حسابك في OKX. اضغط /start للبدء من جديد.",
+    "logout_done": "تم إلغاء وصول البوت وحذف بيانات الربط. يمكنك أيضاً سحب الصلاحية من إعدادات حسابك في OKX. استخدم «🔗 ربط حساب OKX» للربط من جديد.",
     "status": "الحالة:\n• الربط: {conn}\n• الوضع: {mode}\n• المبلغ: {amount}\n• التداول: {paused}",
 })
 TXT["en"].update({
@@ -247,15 +248,16 @@ TXT["en"].update({
     "btn_panic": "🛑 Close all and stop", "btn_lang": "🌐 Language", "btn_disclaimer": "⚠️ Disclaimer", "btn_logout": "🚪 Log out",
     "btn_home": "🏠 Main menu", "btn_cancel": "↩️ Back", "btn_yes_panic": "✅ Yes, close everything", "btn_yes_logout": "✅ Yes, log out",
     "btn_live_yes": "✅ I confirm live trading",
+    "btn_prices": "💹 Live prices",
     "panic_confirm": "🛑 Trading will stop and ALL your open positions in your OKX account will be closed (including ones you opened by hand). Are you sure?",
     "logout_confirm": "The bot's access will be revoked and its link data deleted. Are you sure?",
     "welcome": "Welcome. Use the menu 👇",
-    "declined": "No problem. The bot will not work without your acceptance. Press /start when you are ready.",
+    "declined": "No problem. The bot will not work without your acceptance. Press the accept button when you are ready.",
     "login_ok": "✅ Account linked. Choose your amount and method from the menu.",
     "login_timeout": "The code expired without approval. Press «🔗 Link OKX account» in the menu for a new code.",
     "already_connected": "Your account is already linked. See it under «📊 Status».",
     "not_connected": "Your account is not linked. Press «🔗 Link OKX account» in the menu first.",
-    "need_consent": "You must accept the disclaimer first. Press /start.",
+    "need_consent": "You must accept the disclaimer first. Press the accept button below.",
     "live_need_amount": "Set the amount first from «💰 Amount».",
     "live_confirm": "⚠️ Confirm: a real trade is placed only when a signal passes the risk rules, and every trade has a stop loss on OKX. Press the button to confirm.",
     "live_set": "✅ Mode is now: live. Allocated amount {amount} USDT. To stop immediately use «⏸ Pause» or «🛑 Close all» in the menu.",
@@ -264,6 +266,19 @@ TXT["en"].update({
     "resume_live_need": "Live mode needs a linked account: press «🔗 Link OKX account».",
     "why_none": "No Auto decision recorded yet. Choose «🤖 Auto» in «🎯 Trading method», then «▶️ Start trading».",
     "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review «📑 Report», then decide.",
-    "logout_done": "Bot access revoked and link data deleted. You can also revoke it in your OKX account settings. Press /start to begin again.",
+    "logout_done": "Bot access revoked and link data deleted. You can also revoke it in your OKX account settings. Use «🔗 Link OKX account» to link again.",
     "status": "Status:\n• Linked: {conn}\n• Mode: {mode}\n• Amount: {amount}\n• Trading: {paused}",
 })
+
+
+TXT["ar"].update({
+    "prices_title": "💹 الأسعار الحية (عقود OKX الدائمة)",
+    "prices_foot": "🔄 تتحدث تلقائياً كل بضع ثوانٍ لمدة دقيقة تقريباً • {time} UTC",
+})
+TXT["en"].update({
+    "prices_title": "💹 Live prices (OKX perpetuals)",
+    "prices_foot": "🔄 Updates automatically every few seconds for about a minute • {time} UTC",
+})
+
+TXT["ar"]["digest"] = "📬 ملخص اليوم\n• أرباح/خسائر الصفقات المغلقة اليوم: {today} USDT ({n_today} صفقة)\n• صفقات مفتوحة: {n_open}\n• الإجمالي منذ البدء: {total} USDT ({n_total} صفقة، رابحة: {wins})\n\nتذكير: النتائج السابقة لا تضمن المستقبل."
+TXT["en"]["digest"] = "📬 Daily summary\n• Closed P&L today: {today} USDT ({n_today} trades)\n• Open positions: {n_open}\n• Total since start: {total} USDT ({n_total} trades, winners: {wins})\n\nReminder: past results do not guarantee the future."

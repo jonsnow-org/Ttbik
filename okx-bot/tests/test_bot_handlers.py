@@ -5,24 +5,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 os.environ["TELEGRAM_BOT_TOKEN"] = "x"
 import bot, config
+from i18n import t
 from store import Store
 
 
 class Msg:
-    def __init__(self, out): self.out, self.text = out, ""
-    async def reply_text(self, text, reply_markup=None): self.out.append((text, reply_markup))
+    def __init__(self, out): self.out, self.text, self.message_id = out, "", 1
+    async def reply_text(self, text, reply_markup=None):
+        self.out.append((text, reply_markup)); return self
 
 
-def upd(uid, out, data=None, text=""):
+def upd(uid, out, text=""):
     m = Msg(out); m.text = text
-    q = None
-    if data is not None:
-        async def answer(*a, **k): out.append(("<answer>", a))
-        q = SimpleNamespace(data=data, from_user=SimpleNamespace(id=uid), message=m, answer=answer)
-    return SimpleNamespace(effective_user=SimpleNamespace(id=uid), effective_message=m, effective_chat=SimpleNamespace(id=uid), callback_query=q)
+    return SimpleNamespace(effective_user=SimpleNamespace(id=uid), effective_message=m, effective_chat=SimpleNamespace(id=uid), callback_query=None)
 
 
 CTX = SimpleNamespace(user_data={}, application=None)
+
+
+def labels(markup):
+    return [b if isinstance(b, str) else b.text for row in markup.keyboard for b in row]
 
 
 class HandlerTests(unittest.IsolatedAsyncioTestCase):
@@ -30,120 +32,137 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         bot.store = Store(Path(tempfile.mkdtemp()) / "t.sqlite3")
         self.uid = 77
         self.out = []
+        CTX.user_data.clear()
 
-    def last(self): return [o for o in self.out if o[0] != "<answer>"][-1][0]
+    def last(self): return self.out[-1]
+
+    async def tap(self, label):
+        await bot.on_text(upd(self.uid, self.out, text=label), CTX)
 
     async def consent(self):
         await bot.cmd_start(upd(self.uid, self.out), CTX)
-        await bot.on_consent(upd(self.uid, self.out, data="consent:yes"), CTX)
+        await self.tap(t("ar", "agree"))
 
-    async def test_commands_need_consent(self):
+    async def test_start_shows_consent_keyboard_and_commands_need_consent(self):
+        await bot.cmd_start(upd(self.uid, self.out), CTX)
+        self.assertIn(t("ar", "agree"), labels(self.last()[1]))
         await bot.cmd_strategy(upd(self.uid, self.out), CTX)
-        self.assertIn("/start", self.last())
+        self.assertIn("الموافقة", self.last()[0])
+        self.assertFalse(bot.consented(self.uid))
 
-    async def test_strategy_menu_lists_all_with_honest_text(self):
+    async def test_menu_is_a_persistent_bottom_keyboard_with_every_feature(self):
         await self.consent()
-        await bot.cmd_strategy(upd(self.uid, self.out), CTX)
-        text, markup = [o for o in self.out if o[0] != "<answer>"][-1]
+        text, markup = self.last()
+        self.assertIn("القائمة الرئيسية", text)
+        self.assertTrue(markup.is_persistent and markup.resize_keyboard)
+        got = labels(markup)
+        for key in ("btn_connect", "btn_amount", "btn_strategy", "btn_mode", "btn_resume", "btn_prices", "btn_status",
+                    "btn_positions", "btn_report", "btn_why", "btn_panic", "btn_lang", "btn_disclaimer", "btn_logout"):
+            self.assertIn(t("ar", key), got)
+
+    async def test_no_inline_buttons_anywhere(self):
+        await self.consent()
+        for key in ("btn_amount", "btn_strategy", "btn_mode", "btn_panic", "btn_logout", "btn_lang", "btn_status", "btn_report"):
+            await self.tap(t("ar", key))
+            self.assertFalse(hasattr(self.last()[1], "inline_keyboard"), key)
+
+    async def test_every_label_in_every_keyboard_is_routable(self):
+        await self.consent()
+        L = "ar"
+        kbs = [bot.main_kb(self.uid), bot.amount_kb(L), bot.strategy_kb(L), bot.mode_kb(L), bot.lang_kb(L), bot.login_kb(L),
+               bot.confirm_kb(L, "btn_yes_panic"), bot.confirm_kb(L, "btn_yes_logout"), bot.confirm_kb(L, "btn_live_yes"), bot.consent_kb(L)]
+        for k in kbs:
+            for lab in labels(k):
+                self.assertIn(lab, bot.LABELS, lab)
+
+    async def test_strategy_screen_lists_all_with_honest_text(self):
+        await self.consent()
+        await self.tap(t("ar", "btn_strategy"))
+        text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
-        self.assertEqual(len(markup.inline_keyboard), 4)                     # 3 methods + the home button
+        self.assertEqual(len(labels(markup)), 4)                              # 3 methods + back to menu
+        await self.tap(t("ar", "strat_auto"))
+        self.assertEqual(bot.S().user(self.uid)["strategy"], "auto")
+        self.assertIn(t("ar", "btn_strategy"), labels(self.last()[1]))      # main keyboard is back
+
+    async def test_amount_buttons_and_custom_amount(self):
+        await self.consent()
+        await self.tap(t("ar", "btn_amount"))
+        self.assertEqual(labels(self.last()[1])[:5], [bot._amt_label(a) for a in config.PRESET_AMOUNTS])
+        await self.tap(bot._amt_label(50))
+        self.assertEqual(bot.S().user(self.uid)["amount"], 50.0)
+        await self.tap(t("ar", "amount_other"))
+        self.assertTrue(CTX.user_data.get("await_amount"))
+        await self.tap("abc")                                                # invalid keeps waiting
+        self.assertTrue(CTX.user_data.get("await_amount"))
+        await self.tap("35,5")
+        self.assertEqual(bot.S().user(self.uid)["amount"], 35.5)
+        await self.tap(t("ar", "amount_other")); await self.tap(t("ar", "btn_cancel"))   # back cancels the typing state
+        self.assertFalse(CTX.user_data.get("await_amount"))
 
     async def test_full_flow_paper(self):
         await self.consent()
-        await bot.on_strategy(upd(self.uid, self.out, data="st:auto"), CTX)
-        self.assertEqual(bot.S().user(self.uid)["strategy"], "auto")
-        await bot.cmd_resume(upd(self.uid, self.out), CTX)                  # no amount yet
+        await self.tap(t("ar", "strat_auto"))
+        await self.tap(t("ar", "btn_resume"))                                # no amount yet
         self.assertEqual(bot.S().user(self.uid)["paused"], 1)
-        await bot._apply_amount(upd(self.uid, self.out), self.uid, 50.0)
-        await bot.cmd_resume(upd(self.uid, self.out), CTX)                  # paper needs no OKX link
+        await self.tap(bot._amt_label(50))
+        await self.tap(t("ar", "btn_resume"))                                # paper needs no OKX link
         self.assertEqual(bot.S().user(self.uid)["paused"], 0)
-        await bot.cmd_positions(upd(self.uid, self.out), CTX)
-        self.assertIn("No open", self.last()) if bot.S().user(self.uid)["lang"] == "en" else self.assertIn("لا توجد", self.last())
-        await bot.cmd_report(upd(self.uid, self.out), CTX)
-        self.assertIn("50", self.last())
-        await bot.cmd_why(upd(self.uid, self.out), CTX)
-        self.assertIn("طريقة التداول", self.last())                          # tells the user which button to press
+        self.assertIn(t("ar", "btn_pause"), labels(self.last()[1]))          # the toggle label flips
+        await self.tap(t("ar", "btn_positions")); self.assertIn("لا توجد", self.last()[0])
+        await self.tap(t("ar", "btn_report")); self.assertIn("50", self.last()[0])
+        await self.tap(t("ar", "btn_why")); self.assertIn("طريقة التداول", self.last()[0])
+        await self.tap(t("ar", "btn_pause"))
+        self.assertEqual(bot.S().user(self.uid)["paused"], 1)
 
-    async def test_live_resume_needs_link_and_live_mode_is_gated(self):
+    async def test_live_is_gated_even_with_the_confirm_button(self):
         await self.consent()
         bot.S().set(self.uid, strategy="trend", amount=20.0, mode="live")
-        await bot.cmd_resume(upd(self.uid, self.out), CTX)
-        self.assertEqual(bot.S().user(self.uid)["paused"], 1)
-        await bot.on_mode(upd(self.uid, self.out, data="mode:live"), CTX)
-        self.assertIn("معطل", self.last())                                   # LIVE_ENABLED is false by default
-        await bot.on_live_confirm(upd(self.uid, self.out, data="live:yes"), CTX)   # even the confirm button cannot bypass the gates
+        await self.tap(t("ar", "btn_resume"))
+        self.assertEqual(bot.S().user(self.uid)["paused"], 1)                # live needs a linked account
+        await self.tap(t("ar", "mode_live"))
+        self.assertIn("معطل", self.last()[0])                                # LIVE_ENABLED is false by default
+        await self.tap(t("ar", "btn_live_yes"))
         self.assertEqual(bot.S().user(self.uid)["mode"], "paper")
 
-    async def test_why_shows_recorded_decision(self):
+    async def test_why_shows_recorded_decision_in_user_language(self):
         await self.consent()
         bot.S().set(self.uid, last_decision="قرار عربي|||english decision")
-        await bot.cmd_why(upd(self.uid, self.out), CTX)
-        self.assertIn("قرار عربي", self.last())
-        bot.S().set(self.uid, lang="en")
-        await bot.cmd_why(upd(self.uid, self.out), CTX)
-        self.assertIn("english decision", self.last())
-
-    async def test_panic_pauses_and_goes_paper(self):
-        await self.consent()
-        bot.S().set(self.uid, paused=0, mode="live")
-        await bot.cmd_panic(upd(self.uid, self.out), CTX)
-        u = bot.S().user(self.uid)
-        self.assertEqual((u["paused"], u["mode"]), (1, "paper"))
-
-
-    # ---------- menu (no typed commands) ----------
-    def buttons(self, markup):
-        return [b.callback_data for row in markup.inline_keyboard for b in row]
-
-    async def test_menu_after_consent_has_every_feature_as_a_button(self):
-        await self.consent()
-        text, markup = [o for o in self.out if o[0] != "<answer>"][-1]
-        self.assertIn("القائمة الرئيسية", text)
-        data = self.buttons(markup)
-        for a in ("connect", "amount", "strategy", "mode", "toggle", "status", "positions", "report", "why", "panic", "lang", "disclaimer", "logout"):
-            self.assertIn("m:" + a, data)
-
-    async def test_free_text_shows_menu(self):
-        await self.consent()
-        n = len(self.out)
-        await bot.on_text(upd(self.uid, self.out, text="hello"), CTX)
-        self.assertGreater(len(self.out), n)
-        self.assertIn("m:status", self.buttons([o for o in self.out if o[0] != "<answer>"][-1][1]))
-
-    async def test_menu_buttons_dispatch_and_home_button_is_attached(self):
-        await self.consent()
-        await bot.on_menu(upd(self.uid, self.out, data="m:strategy"), CTX)
-        text, markup = [o for o in self.out if o[0] != "<answer>"][-1]
-        self.assertIn("يانصيب", text)
-        self.assertIn("st:auto", self.buttons(markup))
-        self.assertIn("m:home", self.buttons(markup))
-        await bot.on_menu(upd(self.uid, self.out, data="m:amount"), CTX)
-        self.assertIn("amt:50", self.buttons([o for o in self.out if o[0] != "<answer>"][-1][1]))
-        await bot.on_menu(upd(self.uid, self.out, data="m:status"), CTX)
-        self.assertIn("m:home", self.buttons([o for o in self.out if o[0] != "<answer>"][-1][1]))
-
-    async def test_toggle_button_pauses_and_resumes(self):
-        await self.consent()
-        bot.S().set(self.uid, strategy="trend", amount=20.0, paused=0)
-        await bot.on_menu(upd(self.uid, self.out, data="m:toggle"), CTX)
-        self.assertEqual(bot.S().user(self.uid)["paused"], 1)
-        await bot.on_menu(upd(self.uid, self.out, data="m:toggle"), CTX)
-        self.assertEqual(bot.S().user(self.uid)["paused"], 0)
+        await self.tap(t("ar", "btn_why")); self.assertIn("قرار عربي", self.last()[0])
+        await self.tap(t("ar", "btn_lang")); await self.tap("English")
+        self.assertEqual(bot.S().user(self.uid)["lang"], "en")
+        await self.tap(t("en", "btn_why")); self.assertIn("english decision", self.last()[0])
 
     async def test_panic_and_logout_need_confirmation(self):
         await self.consent()
         bot.S().set(self.uid, paused=0, mode="paper")
-        await bot.on_menu(upd(self.uid, self.out, data="m:panic"), CTX)
-        self.assertEqual(bot.S().user(self.uid)["paused"], 0)                # first press only asks
-        self.assertIn("m:panic_yes", self.buttons([o for o in self.out if o[0] != "<answer>"][-1][1]))
-        await bot.on_menu(upd(self.uid, self.out, data="m:panic_yes"), CTX)
+        await self.tap(t("ar", "btn_panic"))
+        self.assertEqual(bot.S().user(self.uid)["paused"], 0)                # first tap only asks
+        self.assertIn(t("ar", "btn_yes_panic"), labels(self.last()[1]))
+        await self.tap(t("ar", "btn_cancel"))
+        self.assertEqual(bot.S().user(self.uid)["paused"], 0)
+        await self.tap(t("ar", "btn_panic")); await self.tap(t("ar", "btn_yes_panic"))
         self.assertEqual(bot.S().user(self.uid)["paused"], 1)
-        await bot.on_menu(upd(self.uid, self.out, data="m:logout"), CTX)
-        self.assertIn("m:logout_yes", self.buttons([o for o in self.out if o[0] != "<answer>"][-1][1]))
+        await self.tap(t("ar", "btn_logout"))
+        self.assertIn(t("ar", "btn_yes_logout"), labels(self.last()[1]))
 
-    async def test_menu_without_consent_asks_for_consent(self):
-        await bot.on_menu(upd(self.uid, self.out, data="m:status"), CTX)
-        self.assertIn("consent:yes", self.buttons([o for o in self.out if o[0] != "<answer>"][-1][1]))
+    async def test_free_text_shows_menu_and_unconsented_text_asks_consent(self):
+        await bot.on_text(upd(self.uid, self.out, text="hello"), CTX)
+        self.assertIn(t("ar", "agree"), labels(self.last()[1]))
+        await self.consent()
+        await self.tap("hello")
+        self.assertIn("القائمة الرئيسية", self.last()[0])
+
+    async def test_prices_button_shows_live_prices(self):
+        await self.consent()
+        async def fake_ticker(inst): return {"last": 100.0, "open24h": 95.0}
+        orig = bot.marketdata.ticker; bot.marketdata.ticker = fake_ticker
+        try:
+            await self.tap(t("ar", "btn_prices"))
+        finally:
+            bot.marketdata.ticker = orig
+        self.assertIn("BTC", self.last()[0]); self.assertIn("+5.26%", self.last()[0])
+        self.assertNotIn("btn_signals", bot.LABELS.values())
 
 
 if __name__ == "__main__":

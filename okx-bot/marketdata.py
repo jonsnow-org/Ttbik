@@ -53,3 +53,18 @@ async def instrument(inst: str) -> dict:
         raise KeyError(inst)
     r = rows[0]
     return {"ctVal": float(r["ctVal"]), "minSz": float(r["minSz"]), "lotSz": float(r["lotSz"]), "tickSz": float(r["tickSz"])}
+
+
+async def ticker(inst: str) -> dict:
+    rows = await _get("/api/v5/market/ticker", {"instId": inst}, ttl=3)
+    r = rows[0]
+    return {"last": float(r["last"]), "open24h": float(r.get("open24h") or 0)}
+
+
+def fmt_price(x: float) -> str:
+    return f"{x:,.2f}" if x >= 100 else (f"{x:.4f}" if x >= 0.01 else f"{x:.8f}")
+
+
+def clear_cache(path_prefix: str = "") -> None:
+    for k in [k for k in _cache if k[0].startswith(path_prefix)]:
+        _cache.pop(k, None)

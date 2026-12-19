@@ -6,11 +6,11 @@ Telegram bot where a user links their OKX account with an OAuth **link + code** 
 Nothing here promises profit: only one researched strategy (daily trend) passed the fixed backtest, it trades rarely and its yearly return is small.
 
 ## What the bot does
-- Main menu (inline buttons): link account, amount, method, mode, start/pause, status, positions, report, "why" (Auto), close-all (confirmed), language, disclaimer, log out (confirmed). Slash commands remain only as shortcuts; `/start` and `/menu` open the menu.
+- Main menu (persistent bottom keyboard, no inline buttons, plus live prices and a daily 18:00 UTC summary): link account, amount, method, mode, start/pause, status, positions, report, "why" (Auto), close-all (confirmed), language, disclaimer, log out (confirmed). Slash commands remain only as shortcuts; `/start` and `/menu` open the menu.
 - Methods: **Trend** (daily Donchian 55/20 on BTC/ETH/SOL; the only one that passed), **Meme breakout** (weak evidence, 0.5% risk), **Auto** (`regime.py`: Trend when BTC ADX14 >= 25 or a trend signal exists; Meme breakout only with a signal and BTC above its daily EMA50; else cash; the "why" button explains).
 - `engine.py`: `tick()` manages positions, applies 5% daily-loss cap and 15% drawdown kill switch, opens sized positions. Paper mode simulates fills (0.14% cost like the backtests). Live mode (allowlisted users only) always sends an exchange-side stop loss, never touches an instrument the user already holds, and checks the margin first.
 - `bot.py` runs the engine loop every 60 s. `python tick.py` is the one-shot variant for hosts that sleep.
-- 53 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers/menu).
+- 54 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers/menu).
 
 ## Hosting: Oracle = primary, InstaBox = cold standby
 - Code: `okx-bot/` (vendored from Brnardtsho/grokyyy `tgbot/`). Deploy: `deploy/okx-bot/docker-compose.yml` (its OWN compose project `okxbot`, never `ttbik`) and `deploy/okx-bot/deploy.sh`.

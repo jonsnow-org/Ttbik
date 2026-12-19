@@ -7,8 +7,8 @@ import time
 from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
-           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL"}
+           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT"}
 
 
 class Store:

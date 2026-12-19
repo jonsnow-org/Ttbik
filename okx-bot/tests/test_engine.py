@@ -241,3 +241,22 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DigestTests(unittest.IsolatedAsyncioTestCase):
+    async def test_digest_once_per_day_after_cutoff(self):
+        import engine as eng
+        from store import Store as St
+        st = St(Path(tempfile.mkdtemp()) / "d.sqlite3")
+        st.set(5, consent_ts=1, consent_ver="v", lang="en", amount=20.0, strategy="trend", paused=0)
+        sent = []
+        async def notify(uid, text): sent.append(text)
+        users = [st.user(5)]
+        morning = 1_800_000_000 - (1_800_000_000 % 86400) + 3 * 3600          # 03:00 UTC: too early
+        await eng.send_digests(st, notify, users, morning * 1000)
+        self.assertEqual(sent, [])
+        evening = (morning + 16 * 3600) * 1000                                  # 19:00 UTC
+        await eng.send_digests(st, notify, users, evening)
+        await eng.send_digests(st, notify, users, evening + 60_000)            # same day: not again
+        self.assertEqual(len(sent), 1)
+        self.assertIn("Daily summary", sent[0])
