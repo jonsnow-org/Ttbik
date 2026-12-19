@@ -998,6 +998,7 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         done_tools = exg.turn_results(str(prompt or "")) if exg else set()
         cmd = exg.explicit_command(user_text) if exg and user_text else ""
         run_tool = exg.exec_tool(active_names) if exg else ""
+        run_tool_name = run_tool or "computer_run"
         if cmd and run_tool and not done_tools and embedded.enabled():
             ran = embedded.run_call({"name": run_tool, "arguments": {"command": cmd}}, str(session or "default"))
             return json.dumps({"type": "embedded_step", "text": f"أنفّذ الأمر: {cmd}",
@@ -1060,7 +1061,21 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
                 return step
         # a stated output / done action that no tool of THIS turn produced is never returned as the answer: the app asks the body for the real call (one retry), else says nothing ran
         if exg and user_text and not done_tools and exg.offers_exec(active_names) and exg.asks_execution(user_text) and exg.claims_result(raw_text):
-            print("agent_step: the reply states a tool result no tool produced; refused", flush=True)
+            print("agent_step: the reply states a tool result no tool produced; one retry with the call's opening forced", flush=True)
+            # the model's own retry (live 2026-12-19 path probe 50488957133: «أنشئ على حاسوبك ملفاً» answered «أنشأت note.txt» with no call, 33 s, then an error):
+            # the same body writes again, but its reply is made to START as a call to the execution tool, so it can only continue the call, not narrate a result
+            try:
+                forced = '<tool_call>{"name": "' + run_tool_name + '", "arguments": {"command": "'
+                raw2 = forced + str(_studio_chat().studio_generate(model, tok, str(prompt or "") + forced, n, search_fn=None) or "")
+                call2 = extract_tool_call(raw2, str(prompt or ""), active_names)
+                if call2 and call2["name"] in embedded.EMBEDDED:
+                    ran2 = embedded.run_call(call2, str(session or "default"))
+                    return json.dumps({"type": "embedded_step", "text": call2.get("text", ""),
+                                       "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                                     "function": {"name": call2["name"], "arguments": json.dumps(call2["arguments"], ensure_ascii=False, separators=(",", ":"))}},
+                                       "result": str(ran2)[:3500]}, ensure_ascii=False)
+            except Exception as exc2:  # noqa: BLE001
+                print("agent_step: the forced retry failed:", exc2, flush=True)
             return json.dumps({"type": "tool_call_error",
                                "text": "كتب شام نتيجة لم تُنتجها أي أداة، فلم تُعرض. لم يُنفَّذ شيء بعد: استدعِ الأداة المناسبة (مثل computer_run) ثم أجب من نتيجتها الحقيقية.",
                                "raw": raw_text[:240]}, ensure_ascii=False)
