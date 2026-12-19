@@ -10,7 +10,7 @@ export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: { absolute: "International public dates in English | Sham AI" },
-  description: "International dates with a public source, shown as image cards.",
+  description: "International days and public dates in English, each with its official source, shown as shareable image cards by Sham AI.",
   alternates: { canonical: `${SITE_URL}/en/events`, languages: { en: `${SITE_URL}/en/events`, ar: `${SITE_URL}/events` } },
   openGraph: { title: "International public dates in English | Sham AI", description: "Public dates with a source.", url: `${SITE_URL}/en/events`, locale: "en_US", type: "website" },
 };

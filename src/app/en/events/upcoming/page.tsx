@@ -10,7 +10,7 @@ export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: { absolute: "Current and upcoming public dates in English | Sham AI" },
-  description: "Current and future public dates with a named source.",
+  description: "International days happening now and coming next, each with a named public source, so you can plan posts and content ahead.",
   alternates: { canonical: `${SITE_URL}/en/events/upcoming`, languages: { en: `${SITE_URL}/en/events/upcoming`, ar: `${SITE_URL}/events/upcoming` } },
   openGraph: { title: "Current and upcoming public dates in English | Sham AI", description: "What is under way and what comes next on the English desk.", url: `${SITE_URL}/en/events/upcoming`, locale: "en_US", type: "website" },
 };

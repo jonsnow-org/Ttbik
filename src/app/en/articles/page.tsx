@@ -7,7 +7,7 @@ import { SITE_URL } from "@/lib/siteUrl";
 
 export const metadata: Metadata = {
   title: { absolute: "English how-to guides | Sham AI" },
-  description: "Practical English guides with a cover image and a tool at the end.",
+  description: "Practical English how-to guides on AI tools, Telegram bots and earning online, each with a cover image and a free tool to try at the end.",
   alternates: { canonical: `${SITE_URL}/en/articles`, languages: { en: `${SITE_URL}/en/articles`, ar: `${SITE_URL}/articles` } },
   openGraph: { title: "English how-to guides | Sham AI", description: "Practical English guides.", url: `${SITE_URL}/en/articles`, locale: "en_US", type: "website" },
 };

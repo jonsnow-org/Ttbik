@@ -30,13 +30,14 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const params = await props.params;
   const e = resolve(params.slug);
   if (!e) return { title: "حدث" };
+  const desc = e.description.length < 70 ? `${e.description} تعرّف على المناسبة ومصدرها الرسمي وأفكار للاحتفاء بها ومشاركتها على شام آي.` : e.description;
   return {
     title: e.title,
-    description: e.description,
+    description: desc,
     alternates: { canonical: `${SITE}/events/${e.slug}`, ...(bySlug(EN_EVENTS, e.slug) ? { languages: { ar: `${SITE}/events/${e.slug}`, en: `${SITE}/en/events/${e.slug}` } } : {}) },
     openGraph: {
       title: e.title,
-      description: e.description,
+      description: desc,
       url: `${SITE}/events/${e.slug}`,
       locale: "ar_AR",
       type: "article",

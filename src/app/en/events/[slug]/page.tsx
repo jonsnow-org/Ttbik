@@ -25,7 +25,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   if (!item) return {};
   const url = `${SITE_URL}/en/events/${item.slug}`;
   const arabic = getEvent(item.slug) || getExtraEvent(item.slug);
-  return { title: { absolute: `${item.title} | Sham AI` }, description: item.dek, alternates: { canonical: url, ...(arabic ? { languages: { en: url, ar: `${SITE_URL}/events/${arabic.slug}` } } : {}) } };
+  return { title: { absolute: `${item.title}: date and source | Sham AI` }, description: item.dek, alternates: { canonical: url, ...(arabic ? { languages: { en: url, ar: `${SITE_URL}/events/${arabic.slug}` } } : {}) } };
 }
 
 export default async function Page(props: { params: Promise<{ slug: string }> }) {
