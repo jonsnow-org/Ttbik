@@ -164,6 +164,30 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("BTC", self.last()[0]); self.assertIn("+5.26%", self.last()[0])
         self.assertNotIn("btn_signals", bot.LABELS.values())
 
+    async def test_feed_toggle_and_card_buttons(self):
+        await self.consent()
+        self.assertIsNone(bot.S().user(self.uid)["feed_on"])                  # default on
+        await self.tap(t("ar", "btn_feed"))
+        self.assertEqual(bot.S().user(self.uid)["feed_on"], 0)
+        await self.tap(t("ar", "btn_feed"))
+        self.assertEqual(bot.S().user(self.uid)["feed_on"], 1)
+        import signals_feed as sf
+        card = sf.Card("BTC-USDT-SWAP", 100.0, 3.2, 5, 70.0, 0.5)
+        kb = bot.card_kb("ar", card, 0)
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        self.assertEqual(data, ["sg:L:BTC-USDT-SWAP", "sg:n:1"])
+        self.assertIn("شراء قوي", bot.card_text("ar", card)); self.assertIn("🟢", bot.card_text("ar", card))
+        sf._cache.update(ts=__import__("time").time(), cards=[card])
+        m = Msg(self.out)
+        async def answer(*a, **k): pass
+        q = SimpleNamespace(data="sg:n:0", from_user=SimpleNamespace(id=self.uid), message=m, answer=answer)
+        up = SimpleNamespace(effective_user=SimpleNamespace(id=self.uid), effective_message=m, effective_chat=SimpleNamespace(id=self.uid), callback_query=q)
+        await bot.on_card_button(up, CTX)
+        self.assertIn("BTC", self.last()[0])
+        q.data = "sg:S:BTC-USDT-SWAP"                                           # side no longer matches the cached card: refused, no trade
+        await bot.on_card_button(up, CTX)
+        self.assertIn("انتهت صلاحية", self.last()[0]); self.assertEqual(bot.S().open_positions(self.uid), [])
+
 
 if __name__ == "__main__":
     unittest.main()

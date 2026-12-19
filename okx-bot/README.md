@@ -89,3 +89,7 @@ Do not use Render's free tier for this bot: it sleeps after 15 minutes and its 7
 - Still needed to go live: a new bot token from @BotFather delivered **without pasting it in a chat**, then
   `ample service start` (kind web, public) with `TELEGRAM_BOT_TOKEN`, `WEBHOOK_URL`, `WEBHOOK_SECRET`, `ADMIN_IDS`, `LIVE_ENABLED=false`.
 - Oracle Always Free is still the better long-term home (no sleep, persistent disk): see `deploy/install-vm.sh`.
+
+
+## Market signal cards (like a signal-feed bot)
+`signals_feed.py` scans gold, silver, oil, TSLA/NVDA/AAPL/SPX, HYPE, majors and memes on 1H candles (EMA 9/21/50, MACD, RSI, 24h momentum). Only strong consensus (|score| >= 4) becomes a card; flat markets (e.g. closed stock/gold perps at weekends) are skipped. The engine loop pushes at most one card per user every 3 h and 5 a day (05:00-22:00 UTC; "📡 Signal alerts" button turns it off). A card shows price, 24h change, indicator label, stop and target, with **Long/Short** and **Next signal** inline buttons. Tapping Long/Short opens a stop-protected trade in the user's mode (paper by default; live stays gated) with 1% risk of the user's amount, same risk gates as automatic trades, refused if the price moved > 0.4% since the card. Honest note: indicator consensus describes the current tape and was never shown profitable here.

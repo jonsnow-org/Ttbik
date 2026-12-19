@@ -11,7 +11,7 @@ import logging
 import os
 import time
 
-from telegram import ReplyKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 import config
@@ -19,6 +19,7 @@ import engine
 import marketdata
 import okx_client as okx
 import risk
+import signals_feed
 from i18n import TXT, t
 from store import Store
 
@@ -64,7 +65,7 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
         [t(L, "btn_resume") if u["paused"] else t(L, "btn_pause")],
         [t(L, "btn_prices"), t(L, "btn_status")],
         [t(L, "btn_positions"), t(L, "btn_report")],
-        [t(L, "btn_why")],
+        [t(L, "btn_why"), t(L, "btn_feed")],
         [t(L, "btn_panic")],
         [t(L, "btn_lang"), t(L, "btn_disclaimer"), t(L, "btn_logout")],
     ])
@@ -109,7 +110,7 @@ def _build_label_map() -> dict[str, str]:
 
     for key, action in [("btn_home", "home"), ("btn_cancel", "home"), ("btn_connect", "connect"), ("btn_amount", "amount"),
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
-                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_report", "report"), ("btn_why", "why"),
+                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
                         ("btn_yes_panic", "panic_yes"), ("btn_yes_logout", "logout_yes"), ("btn_live_yes", "live_yes"),
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
@@ -573,6 +574,61 @@ async def cmd_prices(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _live_tasks[uid] = ctx.application.create_task(_live_loop(ctx.application.bot, uid, update.effective_chat.id, msg.message_id, L))
 
 
+# ---------- market signal cards (pushed by the bot; one tap opens a stop-protected trade) ----------
+
+def card_text(L: str, c: signals_feed.Card) -> str:
+    stop, tp = signals_feed.trade_levels(c.price, c.atr_pct, c.side)
+    return t(L, "card", dot="🟢" if c.score > 0 else "🔴", sym=c.base, price=marketdata.fmt_price(c.price), chg=f"{c.chg24:+.1f}",
+             label=t(L, "label_" + c.label), rsi=f"{c.rsi:.0f}", stop=marketdata.fmt_price(stop), tp=marketdata.fmt_price(tp))
+
+
+def card_kb(L: str, c: signals_feed.Card, idx: int) -> InlineKeyboardMarkup:
+    go = InlineKeyboardButton(t(L, "btn_long" if c.score > 0 else "btn_short", sym=c.base), callback_data=f"sg:{'L' if c.score > 0 else 'S'}:{c.inst}")
+    return InlineKeyboardMarkup([[go], [InlineKeyboardButton(t(L, "btn_next"), callback_data=f"sg:n:{idx + 1}")]])
+
+
+def make_card_sender(app: Application):
+    async def send(uid: int, c: signals_feed.Card, idx: int):
+        L = lang_of(uid)
+        await app.bot.send_message(uid, card_text(L, c), reply_markup=card_kb(L, c, idx))
+    return send
+
+
+async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    L = lang_of(uid)
+    _, kind, rest = q.data.split(":", 2)
+    cards = await signals_feed.scan()
+    if kind == "n":
+        if not cards:
+            await q.message.reply_text(t(L, "card_none"))
+            return
+        i = int(rest) % len(cards)
+        await q.message.reply_text(card_text(L, cards[i]), reply_markup=card_kb(L, cards[i], i))
+        return
+    side = "long" if kind == "L" else "short"
+    c = next((x for x in cards if x.inst == rest and x.side == side), None)
+    if c is None:
+        await reply(update, t(L, "card_stale"))
+        return
+    res = await engine.open_from_card(S(), marketdata, make_notifier(ctx.application), uid, c.inst, side, c.price, c.atr_pct)
+    S().log(uid, "card_trade", f"{c.inst} {side} {res}")
+    if res != "ok":
+        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists"}.get(res, "card_blocked")))
+
+
+async def do_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    on = not (S().user(uid)["feed_on"] in (None, 1))
+    S().set(uid, feed_on=1 if on else 0)
+    await reply(update, t(lang_of(uid), "feed_on" if on else "feed_off"))
+
+
 # ---------- confirmations and dispatcher ----------
 
 async def ask_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -605,7 +661,7 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
     simple = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
-              "prices": cmd_prices, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
+              "prices": cmd_prices, "feed": do_feed, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check}
     if action in simple:
@@ -660,7 +716,7 @@ async def _post_init(app: Application):
     except Exception:
         log.warning("set_my_commands failed")
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
-        app.create_task(engine.run_loop(S(), make_notifier(app), interval=60))
+        app.create_task(engine.run_loop(S(), make_notifier(app), interval=60, send_card=make_card_sender(app)))
 
 
 def build_app() -> Application:
@@ -673,6 +729,7 @@ def build_app() -> Application:
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
                      ("prices", cmd_prices), ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(CallbackQueryHandler(on_card_button, pattern=r"^sg:"))
     app.add_handler(CallbackQueryHandler(on_legacy_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     return app

@@ -21,7 +21,9 @@ import okx_client
 import regime
 import risk
 from i18n import t
+import signals_feed
 from strategies import REGISTRY
+from strategies.base import Signal
 
 log = logging.getLogger("engine")
 okx = okx_client
@@ -260,12 +262,81 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 open_pos = store.open_positions(uid)
 
 
+async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
+    """Positions opened by tapping a signal card belong to users who may not be auto-trading: keep their stops/targets managed."""
+    for u in store.users_with_open_positions(config.DISCLAIMER_VERSION):
+        if u["tg_id"] in skip_ids:
+            continue
+        live = u["mode"] == "live" and config.LIVE_ENABLED and u["tg_id"] in config.LIVE_ALLOWLIST and bool(u["connected"])
+        try:
+            await manage_positions(store, md, notify, u, live)
+        except Exception:
+            log.exception("card-trade management failed for %s", u["tg_id"])
+
+
+class _CardStrategy:
+    risk_per_trade = 0.01       # tapping a card risks at most 1% of the user's amount
+    max_leverage = 3.0
+
+
+async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: str, seen_price: float, atr_pct: float,
+                         now: float | None = None) -> str:
+    """Execute a card tap with the same gates as automatic trades. Returns a short status code for the UI."""
+    u = store.user(uid)
+    if not u["amount"]:
+        return "need_amount"
+    live = u["mode"] == "live"
+    if live and not (config.LIVE_ENABLED and uid in config.LIVE_ALLOWLIST and u["connected"]):
+        store.set(uid, mode="paper")
+        live = False
+        await notify(uid, t(u["lang"], "live_blocked"))
+    price = await md.last_price(inst)
+    if abs(price / seen_price - 1) > 0.004:
+        return "stale"                                   # the card is older than the move: refuse instead of chasing
+    open_pos = store.open_positions(uid)
+    if any(p["inst"] == inst for p in open_pos):
+        return "already_open"
+    stop, tp = signals_feed.trade_levels(price, atr_pct, side)
+    sig = Signal("manual", inst, side, price, stop, tp, "signal card", int((now or time.time()) * 1000))
+    ok = await _open(store, md, notify, u, _CardStrategy(), sig, live, open_pos)
+    return "ok" if ok else "blocked"
+
+
+async def feed_tick(store, send, md=marketdata, now: float | None = None) -> int:
+    """Push at most one strong card per user every 3 hours and 5 a day (UTC quiet hours 22:00-05:00). `send(uid, card, index)`."""
+    now = now or time.time()
+    hour = datetime.fromtimestamp(now, tz=timezone.utc).hour
+    if hour >= 22 or hour < 5:
+        return 0
+    cards = await signals_feed.scan(md, now)
+    if not cards:
+        return 0
+    today, sent = _today(int(now * 1000)), 0
+    for u in store.feed_users(config.DISCLAIMER_VERSION):
+        uid = u["tg_id"]
+        count = (u.get("feed_count") or 0) if u.get("feed_day") == today else 0
+        if count >= 5 or now - (u.get("feed_last_ts") or 0) < 3 * 3600:
+            continue
+        idx = next((i for i, c in enumerate(cards) if c.inst != u.get("feed_last_inst")), None)
+        if idx is None:
+            continue
+        try:
+            await send(uid, cards[idx], idx)
+        except Exception:
+            log.warning("feed send to %s failed", uid)
+            continue
+        store.set(uid, feed_last_ts=int(now), feed_day=today, feed_count=count + 1, feed_last_inst=cards[idx].inst)
+        sent += 1
+    return sent
+
+
 # ---------------------------------------------------------------- public entry points
 async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -> int:
     """Evaluate all active users once. Returns the number of users processed."""
     now_ms = int((now or time.time()) * 1000)
     users = store.active_users(config.DISCLAIMER_VERSION)
     if not users:
+        await manage_card_trades(store, md, notify, set())
         return 0
     sigs = await gather_signals(md, now_ms)
     try:
@@ -288,6 +359,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
                 store.log(u["tg_id"], "tick_error", repr(e))
 
     await asyncio.gather(*(one(u) for u in users))
+    await manage_card_trades(store, md, notify, {u["tg_id"] for u in users})
     try:
         await send_digests(store, notify, users, now_ms)
     except Exception:
@@ -317,11 +389,16 @@ async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) ->
                             n_total=len(closed), wins=sum(1 for p in closed if (p['pnl'] or 0) > 0)))
 
 
-async def run_loop(store, notify: Notify, interval: int = 60) -> None:
+async def run_loop(store, notify: Notify, interval: int = 60, send_card=None) -> None:
     import asyncio
     while True:
         try:
             await tick(store, notify)
         except Exception:
             log.exception("tick failed")
+        if send_card:
+            try:
+                await feed_tick(store, send_card)
+            except Exception:
+                log.exception("feed tick failed")
         await asyncio.sleep(interval)

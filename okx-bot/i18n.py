@@ -219,7 +219,7 @@ TXT["ar"].update({
     "btn_panic": "🛑 إغلاق الكل وإيقاف", "btn_lang": "🌐 اللغة", "btn_disclaimer": "⚠️ إخلاء المسؤولية", "btn_logout": "🚪 تسجيل خروج",
     "btn_home": "🏠 القائمة الرئيسية", "btn_cancel": "↩️ رجوع", "btn_yes_panic": "✅ نعم، أغلق كل شيء", "btn_yes_logout": "✅ نعم، سجّل الخروج",
     "btn_live_yes": "✅ أؤكد التداول الحقيقي",
-    "btn_prices": "💹 أسعار حية",
+    "btn_prices": "💹 أسعار حية", "btn_feed": "📡 تنبيهات الإشارات",
     "panic_confirm": "🛑 سيتم إيقاف التداول وإغلاق كل صفقاتك المفتوحة في حساب OKX (بما فيها ما فتحته يدوياً). هل أنت متأكد؟",
     "logout_confirm": "سيتم إلغاء وصول البوت وحذف بيانات الربط لديه. هل أنت متأكد؟",
     "welcome": "أهلاً بك. استخدم القائمة 👇",
@@ -248,7 +248,7 @@ TXT["en"].update({
     "btn_panic": "🛑 Close all and stop", "btn_lang": "🌐 Language", "btn_disclaimer": "⚠️ Disclaimer", "btn_logout": "🚪 Log out",
     "btn_home": "🏠 Main menu", "btn_cancel": "↩️ Back", "btn_yes_panic": "✅ Yes, close everything", "btn_yes_logout": "✅ Yes, log out",
     "btn_live_yes": "✅ I confirm live trading",
-    "btn_prices": "💹 Live prices",
+    "btn_prices": "💹 Live prices", "btn_feed": "📡 Signal alerts",
     "panic_confirm": "🛑 Trading will stop and ALL your open positions in your OKX account will be closed (including ones you opened by hand). Are you sure?",
     "logout_confirm": "The bot's access will be revoked and its link data deleted. Are you sure?",
     "welcome": "Welcome. Use the menu 👇",
@@ -282,3 +282,20 @@ TXT["en"].update({
 
 TXT["ar"]["digest"] = "📬 ملخص اليوم\n• أرباح/خسائر الصفقات المغلقة اليوم: {today} USDT ({n_today} صفقة)\n• صفقات مفتوحة: {n_open}\n• الإجمالي منذ البدء: {total} USDT ({n_total} صفقة، رابحة: {wins})\n\nتذكير: النتائج السابقة لا تضمن المستقبل."
 TXT["en"]["digest"] = "📬 Daily summary\n• Closed P&L today: {today} USDT ({n_today} trades)\n• Open positions: {n_open}\n• Total since start: {total} USDT ({n_total} trades, winners: {wins})\n\nReminder: past results do not guarantee the future."
+
+TXT["ar"].update({
+    "card": "⚡ إشارة السوق\n\n{dot} {sym} ${price} · {chg}% خلال 24 ساعة\nالمؤشرات: {label}\nRSI {rsi} · وقف الخسارة {stop} · الهدف {tp}\n\n⚠️ مؤشرات فنية لا تضمن الربح. الضغط على الزر يفتح صفقة بوقف خسارة وفق وضعك (تجريبي أو حقيقي) ومبلغك، بمخاطرة 1% منه.",
+    "label_strong_buy": "شراء قوي", "label_strong_sell": "بيع قوي", "label_buy": "شراء", "label_sell": "بيع",
+    "btn_long": "↗️ شراء {sym} (Long)", "btn_short": "↘️ بيع {sym} (Short)", "btn_next": "الإشارة التالية ⚡",
+    "card_none": "لا توجد إشارة قوية الآن.", "card_stale": "تغيّر السعر أو انتهت صلاحية هذه الإشارة. اطلب «الإشارة التالية».",
+    "card_exists": "لديك صفقة مفتوحة على هذه الأداة بالفعل.", "card_blocked": "لم تُفتح الصفقة (قواعد المخاطرة أو الحجم أو الرصيد). التفاصيل في الرسالة السابقة إن وجدت.",
+    "feed_on": "✅ تنبيهات الإشارات: تعمل (بحد أقصى 5 يومياً، بين الساعة 05:00 و22:00 UTC).", "feed_off": "⏸ تنبيهات الإشارات: متوقفة.",
+})
+TXT["en"].update({
+    "card": "⚡ Market signal\n\n{dot} {sym} ${price} · {chg}% in 24h\nIndicators: {label}\nRSI {rsi} · stop {stop} · target {tp}\n\n⚠️ Technical indicators do not guarantee profit. The button opens a stop-protected trade in your mode (paper or live) and amount, risking 1% of it.",
+    "label_strong_buy": "strong buy", "label_strong_sell": "strong sell", "label_buy": "buy", "label_sell": "sell",
+    "btn_long": "↗️ Buy {sym} (Long)", "btn_short": "↘️ Sell {sym} (Short)", "btn_next": "Next signal ⚡",
+    "card_none": "No strong signal right now.", "card_stale": "The price moved or this signal expired. Ask for «Next signal».",
+    "card_exists": "You already have an open position on this instrument.", "card_blocked": "The trade was not opened (risk rules, size or balance). See the previous message if any.",
+    "feed_on": "✅ Signal alerts: on (max 5 a day, between 05:00 and 22:00 UTC).", "feed_off": "⏸ Signal alerts: off.",
+})

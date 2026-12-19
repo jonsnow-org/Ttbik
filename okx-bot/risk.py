@@ -12,7 +12,9 @@ MAX_LEVERAGE = 3
 MAX_OPEN_POSITIONS = 3
 from strategies import ALL_INSTRUMENTS  # noqa: E402  (strategies never import risk: no cycle)
 
-ALLOWED_INSTRUMENTS = frozenset(ALL_INSTRUMENTS)
+from signals_feed import UNIVERSE as _FEED_UNIVERSE  # noqa: E402
+
+ALLOWED_INSTRUMENTS = frozenset(ALL_INSTRUMENTS) | frozenset(_FEED_UNIVERSE)
 MAX_TRADE_LOSS_PCT = 0.05      # a minimum-size contract may exceed RISK_PER_TRADE_PCT, but never lose more than this share of the allocation
 
 

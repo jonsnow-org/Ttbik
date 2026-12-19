@@ -7,8 +7,8 @@ import time
 from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
-           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT"}
+           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day", "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT"}
 
 
 class Store:
@@ -82,6 +82,18 @@ class Store:
             rows = self._db.execute(
                 "SELECT * FROM users WHERE paused=0 AND amount IS NOT NULL AND strategy IS NOT NULL AND consent_ver=?", (consent_ver,)
             ).fetchall()
+        return [dict(r) for r in rows]
+
+    def feed_users(self, consent_ver: str) -> list[dict]:
+        """Consented users who did not switch the signal alerts off."""
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,1)=1", (consent_ver,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def users_with_open_positions(self, consent_ver: str) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')",
+                                    (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
     def delete_user(self, tg_id: int) -> None:
