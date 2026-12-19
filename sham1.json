@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "", "t": 1797706213, "started": 1797706213, "run": "50525933278", "host": "github-runner", "phase": "booting", "tail": "starting"}
+{"model": "sham1", "url": "https://accommodate-chris-image-requests.trycloudflare.com", "t": 1797706313, "started": 1797706213, "run": "50525933278", "host": "github-runner", "phase": "unreachable:URLError::", "tail": "[sham] 18:51:49 using explicit local Sham Pro asset directory /mnt/models-host/sham1/assets; ModelScope download disabled | RAM free 14298 of 15983 MB"}
