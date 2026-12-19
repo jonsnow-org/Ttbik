@@ -23,6 +23,8 @@ RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
 PORT = 7861 if os.environ.get("HOST_MODE") == "space" else 7860      # in a Space the proxy (hosting/hf-space/mux.py) owns 7860
 if MODEL == "qalam":        # Qalam is small and lazy: it shares a box with Sham Pro (Lightning Studio), so it gets its own port
     PORT = int(os.environ.get("HOST_PORT_QALAM", "7865"))
+if os.environ.get(f"HOST_PORT_{MODEL.upper()}", "").strip().isdigit():      # one box, several models (InstaBox 2026-12-19: Sham 1 and the computer both took 7860, so Sham 1's status check
+    PORT = int(os.environ[f"HOST_PORT_{MODEL.upper()}"])                    # reached the computer's guard and got 401 «Not authenticated» in a loop): each model can have its own port
 LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
 SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
