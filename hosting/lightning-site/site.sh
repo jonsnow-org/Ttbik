@@ -82,7 +82,7 @@ elif [ -f "$B/media/tunnel.pid" ]; then bash "$HERE/media.sh" stop >>"$L/media-r
 step "build check"
 # 2. a build when there is none, or the site's code moved on and the last one is 6 hours old (a backup may lag; the Studio's CPU is Sham Pro's first)
 head=$(git -C "$B/ttbik" rev-parse HEAD 2>/dev/null); built=$(cat "$S/built" 2>/dev/null)
-need=0; [ -L "$S/app" ] && [ -f "$S/app/server.js" ] || need=1
+need=0; [ -L "$S/app" ] && [ -f "$S/app/server.js" ] && [ -d "$S/app/node_modules/next" ] || need=1   # a Studio restart (live 2026-12-19 10:20) can leave server.js without its node_modules: 1329 "Cannot find module 'next'" restarts, so that counts as no build
 [ "$need" = 0 ] && [ "$head" != "$built" ] && [ -n "$(find "$S/built" -mmin +360 2>/dev/null)" ] && need=1
 [ -n "$(find "$S/build.failed" -mmin -120 2>/dev/null)" ] && need=0     # a failed build waits two hours
 if [ "$need" = 1 ] && ! flock -n "$S/build.lock" true 2>/dev/null; then need=0; fi   # one is running
@@ -90,7 +90,7 @@ if [ "$need" = 1 ]; then
   if [ "$(mem_free_kb)" -ge 4700000 ]; then setsid nohup bash "$HERE/site.sh" build >>"$L/site-build.log" 2>&1 8>&- 9>&- & log "build queued (${head:0:8})"
   else [ -z "$(find "$S/lowmem.note" -mmin -60 2>/dev/null)" ] && { touch "$S/lowmem.note"; log "build waits: less than 4.5 GB free"; }; fi
 fi
-[ -L "$S/app" ] && [ -f "$S/app/server.js" ] || exit 0
+[ -L "$S/app" ] && [ -f "$S/app/server.js" ] && [ -d "$S/app/node_modules/next" ] || exit 0
 
 step "server"
 # 3. the server (127.0.0.1:3000), started with the settings by launch.mjs; the kernel stops it before the models if memory runs out
