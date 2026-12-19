@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Logo from "@/components/Logo";
-import { SIDEBAR_EDITORIAL_SECTION, SIDEBAR_SERVICES_SECTION } from "@/config/navigation";
+import { SIDEBAR_EDITORIAL_SECTION, SIDEBAR_SERVICES_SECTION, TOOL_LINKS } from "@/config/navigation";
 
 /**
  * Mobile-only hamburger + slide-in drawer. The per-tool admin shortcuts
@@ -38,13 +38,7 @@ export default function MobileNav({ isOwner }: { isOwner?: boolean }) {
     },
     {
       label: "الأدوات",
-      links: [
-        { href: "/tools", label: "الأدوات المجانية" },
-        { href: "/ai-tools", label: "🧰 أدوات إضافية" },
-        { href: "/bashar", label: "💬 بَشَر" },
-        { href: "/guess-word", label: "🔤 خمّن الكلمة" },
-        { href: "/prayer-times", label: "🕌 مواقيت الصلاة" },
-      ],
+      links: TOOL_LINKS.map((l) => ({ href: l.href, label: l.label })),
     },
     {
       label: SIDEBAR_EDITORIAL_SECTION.label,

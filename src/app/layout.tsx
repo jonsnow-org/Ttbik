@@ -19,7 +19,7 @@ import TelegramSwipeLock from "@/components/TelegramSwipeLock";
 import { LIVE_BOTS } from "@/lib/liveBots";
 
 import { SITE_URL } from "@/lib/siteUrl";
-import { SERVICE_LINKS } from "@/config/navigation";
+import { SERVICE_LINKS, TOOL_LINKS } from "@/config/navigation";
 const SITE_TITLE = "شام AI — Sham AI | الذكاء الاصطناعي والتقنية والخدمات الرقمية المتكاملة";
 const SITE_DESCRIPTION =
   "مشروع شام للذكاء الاصطناعي والتقنية والخدمات الرقمية المتكاملة: خدمات وأدوات رقمية جاهزة (بوتات، أدوات ذكاء اصطناعي، أتمتة) بأسعار رمزية وتسليم فوري، بالإضافة لأدوات مجانية حقيقية تعمل مباشرة في متصفحك.";
@@ -238,7 +238,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <nav className="hidden min-w-0 flex-1 items-center gap-1 text-sm font-semibold text-slate-600 lg:flex">
               <a href="/tools" className="rounded-full px-3 py-1.5 text-emerald-700 transition hover:bg-emerald-50">🎁 الأدوات</a>
               <a href="/#services" className="rounded-full px-3 py-1.5 transition hover:bg-brand-50 hover:text-brand-700">الأقسام</a>
-              <a href="/ai-tools" className="rounded-full px-3 py-1.5 transition hover:bg-sky-50 hover:text-sky-800">🧰 المزيد</a>
+              <a href="/ai-tools" className="rounded-full px-3 py-1.5 transition hover:bg-sky-50 hover:text-sky-800">🤖 أدوات الذكاء</a>
               <a href="/bots" className="rounded-full px-3 py-1.5 transition hover:bg-brand-50 hover:text-brand-700">🤖 البوتات</a>
               <a href="/news" className="rounded-full px-3 py-1.5 transition hover:bg-brand-50 hover:text-brand-700">📰 الأخبار</a>
               <a href="/prayer-times" className="rounded-full px-3 py-1.5 transition hover:bg-brand-50 hover:text-brand-700">🕌 المواقيت</a>
@@ -275,9 +275,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Logo className="h-6 w-6" /> شام AI
               </a>
               <nav aria-label="أسفل الصفحة" className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm text-slate-500 sm:grid-cols-3">
-                <a href="/tools" className="hover:text-brand-700">أدوات مجانية</a>
-                <a href="/ai-tools" className="hover:text-brand-700">أدوات إضافية</a>
-                <a href="/prayer-times" className="hover:text-brand-700">مواقيت الصلاة</a>
+                {TOOL_LINKS.map((l) => (
+                  <a key={l.href} href={l.href} className="hover:text-brand-700">{l.label.replace(/^\S+\s/, "")}</a>
+                ))}
                 <a href="/news" className="hover:text-brand-700">الأخبار</a>
                 <a href="/events" className="hover:text-brand-700">الأحداث</a>
                 <a href="/articles" className="hover:text-brand-700">المقالات</a>

@@ -29,6 +29,23 @@ export const SIDEBAR_EDITORIAL_SECTION: NavSection = {
 };
 
 /**
+ * Every tool and AI page of the site in one list (owner 2026-12-19: «pages that show tools and AI models seem forgotten; make them
+ * reachable from every page»). One source for the side menu and the footer, which are on every page.
+ */
+export const TOOL_LINKS = [
+  { id: "tools", href: "/tools", label: "🎁 الأدوات المجانية" },
+  { id: "ai-tools", href: "/ai-tools", label: "🤖 دليل أدوات الذكاء الاصطناعي" },
+  { id: "bashar", href: "/bashar", label: "💬 بَشَر: يجيبك إنسان حقيقي" },
+  { id: "markets", href: "/markets", label: "📈 الذهب والدولار والعملات الرقمية" },
+  { id: "prices", href: "/prices", label: "💱 أسعار الصرف" },
+  { id: "digest", href: "/digest", label: "🗞 ملخص اليوم" },
+  { id: "word-of-day", href: "/word-of-day", label: "📝 كلمة اليوم" },
+  { id: "guess-word", href: "/guess-word", label: "🔤 خمّن الكلمة" },
+  { id: "prayer-times", href: "/prayer-times", label: "🕌 مواقيت الصلاة" },
+  { id: "watch-and-earn", href: "/watch-and-earn", label: "📺 شاهد واربح" },
+] as const;
+
+/**
  * Services that earn or help people directly (owner, 2026-11-10: «I could not find them from the site»).
  * One source for the side menu, the footer and the home page section.
  */
