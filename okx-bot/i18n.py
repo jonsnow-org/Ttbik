@@ -9,7 +9,7 @@ TXT = {
             "• الاختبارات السابقة لا تضمن النتائج المستقبلية، والاستراتيجيات المستخدمة لم تثبت ربحاً مستقراً.\n"
             "• أنت وحدك المسؤول عن قرار الاستخدام والمبلغ المخصص. لا تخصص مالاً لا تتحمل خسارته.\n"
             "• البوت يعمل افتراضياً بوضع تجريبي (ورقي) بلا أموال حقيقية، والتداول الحقيقي معطل حالياً أو مقيّد.\n"
-            "• لا يطلب البوت أبداً كلمة مرور أو مفتاح API. الوصول يتم برابط ورمز من موقع OKX الرسمي، ويمكنك إلغاؤه في أي وقت بالأمر /logout أو من إعدادات حسابك في OKX.\n"
+            "• لا يطلب البوت أبداً كلمة مرور أو مفتاح API. الوصول يتم برابط ورمز من موقع OKX الرسمي، ويمكنك إلغاؤه في أي وقت بزر «🚪 تسجيل خروج» في القائمة أو من إعدادات حسابك في OKX.\n"
             "• لا يستطيع البوت السحب، ولا يستدعي أي أمر سحب أو تحويل."
         ),
         "agree": "✅ أفهم المخاطر وأوافق",
@@ -62,7 +62,7 @@ TXT = {
             "• Past tests do not guarantee future results, and the strategies used have not shown stable profit.\n"
             "• You alone are responsible for using it and for the amount you allocate. Never allocate money you cannot afford to lose.\n"
             "• By default the bot runs in paper mode with no real money. Real trading is currently disabled or restricted.\n"
-            "• The bot never asks for a password or API key. Access is granted with a link and code on the official OKX site, and you can revoke it any time with /logout or in your OKX account settings.\n"
+            "• The bot never asks for a password or API key. Access is granted with a link and code on the official OKX site, and you can revoke it any time with the «🚪 Log out» button in the menu or in your OKX account settings.\n"
             "• The bot cannot withdraw and never calls withdraw or transfer commands."
         ),
         "agree": "✅ I understand the risks and agree",
@@ -133,7 +133,7 @@ TXT["ar"].update({
     "desc_auto": ("🤖 التلقائي: يحلل السوق ويختار.\n"
                   "• يفعّل الاتجاه عندما يكون BTC في اتجاه قوي (ADX≥25) أو توجد إشارة اتجاه.\n"
                   "• يفعّل اختراق الميم فقط عند وجود إشارة وBTC فوق متوسط 50 يوماً.\n"
-                  "• وإلا يبقى نقداً بلا تداول (وهذا قرار صحيح). اكتب /why لتعرف سبب آخر قرار.\n"
+                  "• وإلا يبقى نقداً بلا تداول (وهذا قرار صحيح). زر «🤖 لماذا قرر؟» يشرح سبب آخر قرار.\n"
                   "• لا يضمن ربحاً، وقواعده بسيطة ومعلنة، وليست نموذجاً ذكياً مدرباً."),
     "strategy_set": "✅ الطريقة المختارة: {name}.\nاكتب /resume لبدء التداول بالوضع الحالي. للتأكد من الوضع: /mode",
     "need_setup": "حدد المبلغ بـ /amount والطريقة بـ /strategy أولاً.",
@@ -179,7 +179,7 @@ TXT["en"].update({
     "desc_auto": ("🤖 Auto: analyses the market and chooses.\n"
                   "• Enables Trend when BTC is in a strong trend (ADX>=25) or a trend signal exists.\n"
                   "• Enables Meme breakout only with a signal and BTC above its 50-day average.\n"
-                  "• Otherwise it stays in cash (a valid decision). Send /why to see the last decision.\n"
+                  "• Otherwise it stays in cash (a valid decision). The «🤖 Why this decision?» button explains the last decision.\n"
                   "• No profit guarantee; the rules are simple and public, not a trained AI model."),
     "strategy_set": "✅ Chosen method: {name}.\nSend /resume to start trading in the current mode. Check the mode with /mode",
     "need_setup": "Set the amount with /amount and the method with /strategy first.",
@@ -207,4 +207,63 @@ TXT["en"].update({
     "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review /report, then decide.",
     "daily_cap": "⏸ Daily loss limit reached (5% of your amount). No new positions until tomorrow.",
     "mode_paper_short": "paper", "mode_live_short": "live",
+})
+
+
+# ---- menu / buttons (no typed commands needed) ----
+TXT["ar"].update({
+    "menu_title": "القائمة الرئيسية 👇\n\n💰 المبلغ: {amount}\n🎯 الطريقة: {strategy}\n⚙️ الوضع: {mode}\n▶️ التداول: {run}",
+    "btn_connect": "🔗 ربط حساب OKX", "btn_amount": "💰 المبلغ", "btn_strategy": "🎯 طريقة التداول", "btn_mode": "⚙️ الوضع",
+    "btn_pause": "⏸ إيقاف التداول", "btn_resume": "▶️ بدء التداول",
+    "btn_status": "📊 الحالة", "btn_positions": "📈 الصفقات", "btn_report": "📑 التقرير", "btn_why": "🤖 لماذا قرر؟",
+    "btn_panic": "🛑 إغلاق الكل وإيقاف", "btn_lang": "🌐 اللغة", "btn_disclaimer": "⚠️ إخلاء المسؤولية", "btn_logout": "🚪 تسجيل خروج",
+    "btn_home": "🏠 القائمة الرئيسية", "btn_cancel": "↩️ رجوع", "btn_yes_panic": "✅ نعم، أغلق كل شيء", "btn_yes_logout": "✅ نعم، سجّل الخروج",
+    "btn_live_yes": "✅ أؤكد التداول الحقيقي",
+    "panic_confirm": "🛑 سيتم إيقاف التداول وإغلاق كل صفقاتك المفتوحة في حساب OKX (بما فيها ما فتحته يدوياً). هل أنت متأكد؟",
+    "logout_confirm": "سيتم إلغاء وصول البوت وحذف بيانات الربط لديه. هل أنت متأكد؟",
+    "welcome": "أهلاً بك. استخدم القائمة 👇",
+    "declined": "لا مشكلة. لن يعمل البوت دون موافقتك على إخلاء المسؤولية. اضغط /start عندما تريد.",
+    "login_ok": "✅ تم ربط حسابك بنجاح. اختر المبلغ والطريقة من القائمة.",
+    "login_timeout": "انتهت مهلة الرمز دون موافقة. اضغط «🔗 ربط حساب OKX» من القائمة لإصدار رمز جديد.",
+    "already_connected": "حسابك مرتبط بالفعل. يمكنك رؤية حالته من «📊 الحالة».",
+    "not_connected": "حسابك غير مرتبط. اضغط «🔗 ربط حساب OKX» من القائمة أولاً.",
+    "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اضغط /start.",
+    "live_need_amount": "حدد المبلغ أولاً من «💰 المبلغ».",
+    "live_confirm": "⚠️ تأكيد: لن يُنفذ تداول حقيقي إلا بوجود إشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على منصة OKX. اضغط الزر للتأكيد.",
+    "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري استخدم «⏸ إيقاف» أو «🛑 إغلاق الكل» من القائمة.",
+    "strategy_set": "✅ الطريقة المختارة: {name}.\nاضغط «▶️ بدء التداول» من القائمة. وللتأكد من الوضع: «⚙️ الوضع».",
+    "need_setup": "حدد المبلغ من «💰 المبلغ» والطريقة من «🎯 طريقة التداول» أولاً.",
+    "resume_live_need": "الوضع الحقيقي يحتاج حساباً مربوطاً: اضغط «🔗 ربط حساب OKX».",
+    "why_none": "لا يوجد قرار تلقائي مسجل بعد. اختر «🤖 تلقائي» من «🎯 طريقة التداول» ثم «▶️ بدء التداول».",
+    "kill_switch": "🛑 انخفض رصيدك التقديري 15% عن أعلى قمة، فأُغلقت كل الصفقات وأُوقف التداول. راجع «📑 التقرير» ثم قرر.",
+    "logout_done": "تم إلغاء وصول البوت وحذف بيانات الربط. يمكنك أيضاً سحب الصلاحية من إعدادات حسابك في OKX. اضغط /start للبدء من جديد.",
+    "status": "الحالة:\n• الربط: {conn}\n• الوضع: {mode}\n• المبلغ: {amount}\n• التداول: {paused}",
+})
+TXT["en"].update({
+    "menu_title": "Main menu 👇\n\n💰 Amount: {amount}\n🎯 Method: {strategy}\n⚙️ Mode: {mode}\n▶️ Trading: {run}",
+    "btn_connect": "🔗 Link OKX account", "btn_amount": "💰 Amount", "btn_strategy": "🎯 Trading method", "btn_mode": "⚙️ Mode",
+    "btn_pause": "⏸ Pause trading", "btn_resume": "▶️ Start trading",
+    "btn_status": "📊 Status", "btn_positions": "📈 Positions", "btn_report": "📑 Report", "btn_why": "🤖 Why this decision?",
+    "btn_panic": "🛑 Close all and stop", "btn_lang": "🌐 Language", "btn_disclaimer": "⚠️ Disclaimer", "btn_logout": "🚪 Log out",
+    "btn_home": "🏠 Main menu", "btn_cancel": "↩️ Back", "btn_yes_panic": "✅ Yes, close everything", "btn_yes_logout": "✅ Yes, log out",
+    "btn_live_yes": "✅ I confirm live trading",
+    "panic_confirm": "🛑 Trading will stop and ALL your open positions in your OKX account will be closed (including ones you opened by hand). Are you sure?",
+    "logout_confirm": "The bot's access will be revoked and its link data deleted. Are you sure?",
+    "welcome": "Welcome. Use the menu 👇",
+    "declined": "No problem. The bot will not work without your acceptance. Press /start when you are ready.",
+    "login_ok": "✅ Account linked. Choose your amount and method from the menu.",
+    "login_timeout": "The code expired without approval. Press «🔗 Link OKX account» in the menu for a new code.",
+    "already_connected": "Your account is already linked. See it under «📊 Status».",
+    "not_connected": "Your account is not linked. Press «🔗 Link OKX account» in the menu first.",
+    "need_consent": "You must accept the disclaimer first. Press /start.",
+    "live_need_amount": "Set the amount first from «💰 Amount».",
+    "live_confirm": "⚠️ Confirm: a real trade is placed only when a signal passes the risk rules, and every trade has a stop loss on OKX. Press the button to confirm.",
+    "live_set": "✅ Mode is now: live. Allocated amount {amount} USDT. To stop immediately use «⏸ Pause» or «🛑 Close all» in the menu.",
+    "strategy_set": "✅ Chosen method: {name}.\nPress «▶️ Start trading» in the menu. Check the mode with «⚙️ Mode».",
+    "need_setup": "Set the amount from «💰 Amount» and the method from «🎯 Trading method» first.",
+    "resume_live_need": "Live mode needs a linked account: press «🔗 Link OKX account».",
+    "why_none": "No Auto decision recorded yet. Choose «🤖 Auto» in «🎯 Trading method», then «▶️ Start trading».",
+    "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review «📑 Report», then decide.",
+    "logout_done": "Bot access revoked and link data deleted. You can also revoke it in your OKX account settings. Press /start to begin again.",
+    "status": "Status:\n• Linked: {conn}\n• Mode: {mode}\n• Amount: {amount}\n• Trading: {paused}",
 })

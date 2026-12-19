@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy the OKX trading bot (guarded: inert unless deploy/okx-bot/ENABLED and /var/lib/ttbik/okxbot.env exist)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/ttbik/deploy/okx-bot/deploy.sh
+TimeoutStartSec=1100

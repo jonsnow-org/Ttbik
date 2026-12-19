@@ -1,8 +1,6 @@
-"""Telegram bot: OAuth link + code login to OKX, amount selection, paper/live mode, safety commands.
+"""Telegram bot: OAuth link + code login to OKX, amount, strategies (trend, meme breakout, Auto), paper + gated live engine.
 
-Phase 2: strategies (trend, meme breakout), Auto mode, paper + gated live engine (engine.py).
-Phase 1 scope: onboarding, consent, connect (device flow), amount, mode gates, status (read-only), pause,
-panic, logout. The trading engine (strategies + paper engine) is Phase 2 and is deliberately NOT here yet.
+Everything is driven by inline-keyboard menus (m:<action> callbacks); slash commands remain only as shortcuts.
 """
 from __future__ import annotations
 
@@ -41,11 +39,47 @@ def consented(uid: int) -> bool:
     return bool(u["consent_ts"]) and u["consent_ver"] == config.DISCLAIMER_VERSION
 
 
-async def reply(update: Update, text: str, markup=None):
+async def reply(update: Update, text: str, markup=None, home: bool = True):
+    if home:   # every answer carries a way back to the menu, so nobody has to type commands
+        try:
+            L = lang_of(update.effective_user.id)
+        except Exception:
+            L = "ar"
+        rows = [list(r) for r in markup.inline_keyboard] if markup else []
+        rows.append([InlineKeyboardButton(t(L, "btn_home"), callback_data="m:home")])
+        markup = InlineKeyboardMarkup(rows)
     if update.callback_query:
         await update.callback_query.message.reply_text(text, reply_markup=markup)
     else:
         await update.effective_message.reply_text(text, reply_markup=markup)
+
+
+def _b(text: str, data: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text, callback_data=data)
+
+
+async def show_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE = None):
+    """Main menu: every feature is a button (commands still work as shortcuts)."""
+    uid = update.effective_user.id
+    L = lang_of(uid)
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    u = S().user(uid)
+    run = t(L, "paused") if u["paused"] else t(L, "running")
+    strat = t(L, "name_" + u["strategy"]) if u["strategy"] else "-"
+    mode = t(L, "mode_live_short" if u["mode"] == "live" else "mode_paper_short")
+    amount = f"{u['amount']:g} USDT" if u["amount"] else "-"
+    rows = [
+        [_b(t(L, "btn_connect"), "m:connect"), _b(t(L, "btn_amount"), "m:amount")],
+        [_b(t(L, "btn_strategy"), "m:strategy"), _b(t(L, "btn_mode"), "m:mode")],
+        [_b(t(L, "btn_resume") if u["paused"] else t(L, "btn_pause"), "m:toggle")],
+        [_b(t(L, "btn_status"), "m:status"), _b(t(L, "btn_positions"), "m:positions")],
+        [_b(t(L, "btn_report"), "m:report"), _b(t(L, "btn_why"), "m:why")],
+        [_b(t(L, "btn_panic"), "m:panic")],
+        [_b(t(L, "btn_lang"), "m:lang"), _b(t(L, "btn_disclaimer"), "m:disclaimer"), _b(t(L, "btn_logout"), "m:logout")],
+    ]
+    await reply(update, t(L, "menu_title", amount=amount, strategy=strat, mode=mode, run=run), InlineKeyboardMarkup(rows), home=False)
 
 
 async def guard(update: Update) -> int | None:
@@ -63,11 +97,11 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     L = lang_of(uid)
     if consented(uid):
-        await reply(update, t(L, "welcome"))
+        await show_menu(update, ctx)
         return
     kb = InlineKeyboardMarkup([[InlineKeyboardButton(t(L, "agree"), callback_data="consent:yes"),
                                 InlineKeyboardButton(t(L, "decline"), callback_data="consent:no")]])
-    await reply(update, t(L, "disclaimer"), kb)
+    await reply(update, t(L, "disclaimer"), kb, home=False)
 
 
 async def cmd_disclaimer(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -82,10 +116,10 @@ async def on_consent(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if q.data == "consent:yes":
         S().set(uid, consent_ts=int(time.time()), consent_ver=config.DISCLAIMER_VERSION)
         S().log(uid, "consent", config.DISCLAIMER_VERSION)
-        await reply(update, t(L, "welcome"))
+        await show_menu(update, ctx)
     else:
         S().log(uid, "consent_declined")
-        await reply(update, t(L, "declined"))
+        await reply(update, t(L, "declined"), home=False)
 
 
 # ---------- connect (OAuth device flow) ----------
@@ -242,8 +276,7 @@ async def on_mode(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not u["amount"]:
         await reply(update, t(L, "live_need_amount"))
         return
-    ctx.user_data["await_live"] = True
-    await reply(update, t(L, "live_confirm"))
+    await reply(update, t(L, "live_confirm"), InlineKeyboardMarkup([[_b(t(L, "btn_live_yes"), "live:yes")]]))
 
 
 # ---------- free-text replies (custom amount, LIVE confirmation) ----------
@@ -262,15 +295,24 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         await _apply_amount(update, uid, amount)
         return
-    if ctx.user_data.pop("await_live", False):
-        u = S().user(uid)
-        if text == "LIVE" and config.LIVE_ENABLED and uid in config.LIVE_ALLOWLIST and u["connected"] and u["amount"]:
-            S().set(uid, mode="live", paused=0)
-            S().log(uid, "mode", "live")
-            await reply(update, t(L, "live_set", amount=f"{u['amount']:g}"))
-        else:
-            S().set(uid, mode="paper")
-            await reply(update, t(L, "live_cancelled"))
+    await show_menu(update, ctx)             # any other text: show the menu instead of staying silent
+
+
+async def on_live_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        return
+    L = lang_of(uid)
+    u = S().user(uid)
+    if config.LIVE_ENABLED and uid in config.LIVE_ALLOWLIST and u["connected"] and u["amount"]:
+        S().set(uid, mode="live", paused=0 if u["strategy"] else 1)
+        S().log(uid, "mode", "live")
+        await reply(update, t(L, "live_set", amount=f"{u['amount']:g}"))
+    else:
+        S().set(uid, mode="paper")
+        await reply(update, t(L, "live_cancelled"))
 
 
 # ---------- status / pause / panic / logout ----------
@@ -433,6 +475,43 @@ async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, t(L, "why_title") + "\n" + (ar if L == "ar" else en))
 
 
+# ---------- menu dispatcher ----------
+
+async def ask_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    L = lang_of(update.effective_user.id)
+    await reply(update, t(L, "panic_confirm"), InlineKeyboardMarkup([[_b(t(L, "btn_yes_panic"), "m:panic_yes"), _b(t(L, "btn_cancel"), "m:home")]]), home=False)
+
+
+async def ask_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    L = lang_of(update.effective_user.id)
+    await reply(update, t(L, "logout_confirm"), InlineKeyboardMarkup([[_b(t(L, "btn_yes_logout"), "m:logout_yes"), _b(t(L, "btn_cancel"), "m:home")]]), home=False)
+
+
+async def do_toggle(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    if S().user(uid)["paused"]:
+        await cmd_resume(update, ctx)
+    else:
+        await cmd_pause(update, ctx)
+
+
+async def on_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    action = q.data.split(":", 1)[1]
+    handlers = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "strategy": cmd_strategy, "mode": cmd_mode,
+                "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
+                "lang": cmd_lang, "disclaimer": cmd_disclaimer, "panic": ask_panic, "logout": ask_logout,
+                "panic_yes": cmd_panic, "logout_yes": cmd_logout}
+    fn = handlers.get(action)
+    if fn:
+        await fn(update, ctx)
+
+
 # ---------- language ----------
 
 async def cmd_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -446,7 +525,7 @@ async def on_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     uid = q.from_user.id
     S().set(uid, lang=q.data.split(":", 1)[1])
-    await reply(update, t(lang_of(uid), "welcome"))
+    await show_menu(update, ctx)
 
 
 # ---------- health endpoint (keeps free hosts such as Render awake when pinged) ----------
@@ -476,6 +555,10 @@ def make_notifier(app: Application):
 async def _post_init(app: Application):
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
         app.create_task(_health_server(config.HEALTH_PORT))
+    try:   # the only slash entries users ever need: the menu
+        await app.bot.set_my_commands([("start", "القائمة الرئيسية / Main menu"), ("menu", "القائمة / Menu")])
+    except Exception:
+        log.warning("set_my_commands failed")
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
         app.create_task(engine.run_loop(S(), make_notifier(app), interval=60))
 
@@ -486,9 +569,11 @@ def build_app() -> Application:
     app = Application.builder().token(config.TOKEN).post_init(_post_init).build()
     for name, fn in [("start", cmd_start), ("disclaimer", cmd_disclaimer), ("connect", cmd_connect), ("amount", cmd_amount),
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),
-                     ("panic", cmd_panic), ("logout", cmd_logout), ("lang", cmd_lang), ("help", cmd_start),
-                     ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why)]:
+                     ("panic", cmd_panic), ("logout", cmd_logout), ("lang", cmd_lang), ("help", show_menu),
+                     ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why), ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(CallbackQueryHandler(on_menu, pattern=r"^m:"))
+    app.add_handler(CallbackQueryHandler(on_live_confirm, pattern=r"^live:yes$"))
     app.add_handler(CallbackQueryHandler(on_strategy, pattern=r"^st:"))
     app.add_handler(CallbackQueryHandler(on_check, pattern=r"^chk:login$"))
     app.add_handler(CallbackQueryHandler(on_consent, pattern=r"^consent:"))

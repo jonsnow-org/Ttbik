@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Builds and starts the OKX trading bot on THIS machine. Called by deploy/instabox/updater.sh after every pull. Inert unless ALL hold:
+# Builds and starts the OKX trading bot on THIS machine. Called by the okxbot-deploy.timer (Oracle, primary) and by a hook in
+# deploy/instabox/updater.sh (InstaBox, standby). Inert unless ALL hold:
 #   1) deploy/okx-bot/ENABLED exists in the repository (the owner's switch, like agent/*_ON),
 #   2) /var/lib/ttbik/okxbot.env exists on the machine (TELEGRAM_BOT_TOKEN, ADMIN_IDS, LIVE_ENABLED=false ...), mode 600,
 #   3) enough free disk.
-# It runs in exactly one place (InstaBox): two machines polling the same Telegram token would fight (HTTP 409).
+# It must run in exactly one place at a time: two machines polling the same Telegram token would fight (HTTP 409).
+# Oracle is the primary; InstaBox stays a cold standby (no env file there = inert).
 # A failure here never touches the site, Athar or the media engine: separate compose project, retried at most every 6 hours per version.
 set -uo pipefail
 R="${R:-/opt/ttbik}"; D="$R/deploy/okx-bot"; STATE="${STATE:-/var/lib/ttbik}"; ENVF="$STATE/okxbot.env"
