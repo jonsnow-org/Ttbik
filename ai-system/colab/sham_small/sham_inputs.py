@@ -620,11 +620,24 @@ def resume_text_lineage(own: str, forks: list[str] | tuple[str, ...] = (),
     if not mine:
         # Own lineage not attached: download it (latest version) before considering
         # anything else, so a notebook never forks again once it has its own dataset.
-        for name in own_names:
-            x = pair_in(fetch_dataset(name), name)
-            if x:
-                mine = [x]
+        # A download that fails for a moment (Kaggle answers 429 when many notebooks call at once) is tried again before anything else is
+        # considered: a single line (SINGLE_LINES) that "found nothing" forked from another lineage and trained it for a whole session (2026-12-19).
+        for attempt in range(4 if own in SINGLE_LINES else 1):
+            for name in own_names:
+                x = pair_in(fetch_dataset(name, fresh=attempt > 0), name)
+                if x:
+                    mine = [x]
+                    break
+            if mine:
                 break
+            if own in SINGLE_LINES:
+                import time as _t
+                print(f"  ⚠ {own}: لم تُنزَّل بعد (محاولة {attempt + 1}) — إعادة بعد قليل")
+                _t.sleep(60 * (attempt + 1))
+        if not mine and own in SINGLE_LINES:
+            # This line exists and is the only one this notebook may train: never fork, never start from zero. Stop the session instead; the
+            # restarter runs it again later, when Kaggle answers.
+            raise RuntimeError(f"{own}: the line could not be downloaded; refusing to train another lineage in its place")
     if mine:
         picked = max(mine, key=lambda x: x["step"])
         picked["forked"] = False
@@ -646,6 +659,10 @@ def resume_text_lineage(own: str, forks: list[str] | tuple[str, ...] = (),
 
 
 HEAD_DATASET = "sham-merged-checkpoint"
+# Lines that, once they exist, continue ONLY themselves (owner 2026-12-09, Sham 1 path A: «starts once from the published head, afterwards continues
+# only itself»). Live 2026-12-19: a sham-one session moved to another copy at step 105,606 while its own line stood at 106,163, trained 400 steps the
+# line had already passed, and its result could not be carried (built on another line). Such a line never adopts the head and never forks.
+SINGLE_LINES = {"sham-one-checkpoint"}
 
 
 def adopt_published_head(picked: dict | None, pair_in=None) -> dict | None:
@@ -655,6 +672,8 @@ def adopt_published_head(picked: dict | None, pair_in=None) -> dict | None:
     distribution), the notebook continues FROM THE HEAD; otherwise it keeps its own lineage exactly as before. Any failure leaves `picked` untouched."""
     if picked is None or picked.get("dataset") == HEAD_DATASET or os.environ.get("SHAM_NO_HEAD") == "1":
         return picked
+    if picked.get("dataset") in SINGLE_LINES and not picked.get("forked"):
+        return picked                     # a single line continues only itself once it exists
     try:
         root = fetch_dataset(HEAD_DATASET)
         files = sorted(root.rglob("final_merged.pt")) if root else []     # the head's file is not named step_N.pt / final.pt
