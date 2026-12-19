@@ -33,3 +33,14 @@ export function isMiniAppHome(pathname: string, search: string): boolean {
     || /^\/(match-app|bot-app)\/[^/]+$/.test(path);
   return app && !/(pay|order|chat|wallet|withdraw|deposit|remit|exchange|buy|sell|cart|checkout|admin|create)/i.test(search);
 }
+
+/**
+ * True in an automated browser: our own page checks (pages-smoke, render-check, promo recording all drive Playwright, which sets
+ * navigator.webdriver), headless Chrome and crawlers. Found 2026-12-19: about 985 tag loads a day on ttbik.vercel.app came from
+ * pages-smoke runs (one country, one OS) and served 2 ads; Monetag can read such loads as invalid traffic, so no ad code loads there.
+ */
+export function isAutomatedBrowser(nav: { webdriver?: boolean; userAgent?: string } | undefined): boolean {
+  if (!nav) return true;
+  if (nav.webdriver) return true;
+  return /HeadlessChrome|sham-pages-smoke|Lighthouse|PageSpeed|bot|crawler|spider|slurp|facebookexternalhit|preview/i.test(nav.userAgent || "");
+}
