@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "", "t": 1797708202, "started": 1797708202, "run": "50529353631", "host": "github-runner", "phase": "booting", "tail": "starting"}
+{"model": "sham1", "url": "https://shaved-let-replied-wiki.trycloudflare.com", "t": 1797708293, "started": 1797708202, "run": "50529353631", "host": "github-runner", "phase": "unreachable:URLError::", "tail": "[sham] 19:24:49 using explicit local Sham Pro asset directory /mnt/models-host/sham1/assets; ModelScope download disabled | RAM free 14350 of 15983 MB"}
