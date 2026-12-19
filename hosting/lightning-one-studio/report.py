@@ -55,6 +55,9 @@ def main() -> int:
         "site_run": tail(f"{B}/log/site-run.log", 8), "media_run": tail(f"{B}/log/media-run.log", 8),
         "site_procs": run("ps -eo pid,etimes,stat,args | grep -E 'lightning-site|cloudflared|server.js|docker (build|run)' | grep -v grep | cut -c1-170"),
         "site_step": run("for f in ~/models/site/step ~/models/media/step; do [ -f $f ] && echo \"$f: $(cat $f) ($(stat -c %y $f | cut -c12-19))\"; done"),
+        # why the backup site's server stops (2026-12-19: MODULE_NOT_FOUND in a loop; the last 8 lines do not name the module)
+        "site_err": run(f"grep -E 'Cannot find module|Error:' {B}/log/site-server.log 2>/dev/null | sort | uniq -c | tail -4 | cut -c1-200"),
+        "site_slots": run("for s in a b; do d=~/models/site/slot-$s; echo \"slot-$s: $(ls $d/node_modules 2>/dev/null | wc -l) modules, standalone $(ls $d/.next/standalone/node_modules 2>/dev/null | wc -l), $(stat -c %y $d 2>/dev/null | cut -c1-16)\"; done; readlink ~/models/site/app"),
         "site_files": run("ls -la --time-style=+%H:%M ~/models/site ~/models/media 2>&1 | grep -v -E 'site.json|engine.env' | cut -c1-120"),
     }
     body = json.dumps(rep, ensure_ascii=False, indent=1).encode()
