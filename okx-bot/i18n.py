@@ -113,3 +113,98 @@ TXT = {
 def t(lang: str, key: str, **kw) -> str:
     text = TXT.get(lang, TXT["ar"]).get(key) or TXT["ar"][key]
     return text.format(**kw) if kw else text
+
+
+# ---- engine / strategy texts (Phase 2) ----
+TXT["ar"].update({
+    "welcome": "أهلاً بك. الأوامر:\n/connect ربط حساب OKX\n/amount تحديد المبلغ\n/strategy اختيار طريقة التداول (أو التلقائي 🤖)\n/mode الوضع (تجريبي/حقيقي)\n/resume بدء التداول  /pause إيقافه\n/status الحالة  /positions الصفقات المفتوحة\n/report الأداء  /why سبب قرار الوضع التلقائي\n/panic إغلاق كل الصفقات وإيقاف التداول\n/logout إلغاء الوصول\n/disclaimer إخلاء المسؤولية  /lang اللغة",
+    "strategy_pick": "اختر طريقة التداول. لا توجد طريقة تضمن ربحاً، واقرأ وصف كل واحدة:",
+    "strat_trend": "📈 الاتجاه (Donchian)", "strat_lottery": "🎰 اختراق الميم (يانصيب)", "strat_auto": "🤖 تلقائي (يحلل ويختار)",
+    "name_trend": "الاتجاه (Donchian)", "name_lottery": "اختراق الميم (يانصيب)", "name_auto": "التلقائي",
+    "desc_trend": ("📈 الاتجاه (Donchian يومي 55/20) على BTC وETH وSOL.\n"
+                   "• تدخل عند اختراق أعلى/أدنى 55 يوماً ووقف 2×ATR، وتخرج عند كسر قناة 20 يوماً.\n"
+                   "• الدليل: الوحيدة التي اجتازت اختباري الصارم (3 سنوات، بعد الرسوم) على BTC وETH.\n"
+                   "• العيب: بطيئة (3 إلى 7 صفقات فقط في كل فترة) والعائد السنوي صغير، وقد تمر أسابيع بلا صفقة.\n"
+                   "• المخاطرة: 1.5% من مبلغك لكل صفقة، ورافعة حتى 3x."),
+    "desc_lottery": ("🎰 اختراق الميم (يانصيب): شراء عملات ميم السائلة (PEPE وDOGE وWIF...) عند أعلى إغلاق 20 يوماً بحجم ضعف المعتاد.\n"
+                     "• وقف 8% ويخرج عند كسر EMA10، والمخاطرة 0.5% فقط لكل صفقة.\n"
+                     "• الدليل: ضعيف. حوالي 30% فقط من الصفقات تربح، والصفقة المتوسطة تخسر، والأرباح تأتي من صفقات نادرة ضخمة، وخسرت في 2026.\n"
+                     "• مناسبة فقط لمن يقبل خسائر متكررة صغيرة مقابل فرصة نادرة."),
+    "desc_auto": ("🤖 التلقائي: يحلل السوق ويختار.\n"
+                  "• يفعّل الاتجاه عندما يكون BTC في اتجاه قوي (ADX≥25) أو توجد إشارة اتجاه.\n"
+                  "• يفعّل اختراق الميم فقط عند وجود إشارة وBTC فوق متوسط 50 يوماً.\n"
+                  "• وإلا يبقى نقداً بلا تداول (وهذا قرار صحيح). اكتب /why لتعرف سبب آخر قرار.\n"
+                  "• لا يضمن ربحاً، وقواعده بسيطة ومعلنة، وليست نموذجاً ذكياً مدرباً."),
+    "strategy_set": "✅ الطريقة المختارة: {name}.\nاكتب /resume لبدء التداول بالوضع الحالي. للتأكد من الوضع: /mode",
+    "need_setup": "حدد المبلغ بـ /amount والطريقة بـ /strategy أولاً.",
+    "resume_live_need": "الوضع الحقيقي يحتاج حساباً مربوطاً بـ /connect.",
+    "positions_none": "لا توجد صفقات مفتوحة.",
+    "positions_title": "الصفقات المفتوحة:",
+    "pos_line": "• {inst} {side} | دخول {entry} | وقف {stop} | حجم {notional} USDT | الآن {pnl} USDT ({mode})",
+    "report": ("📊 الأداء ({mode}):\n• رأس المال المخصص: {alloc} USDT\n• الصفقات المغلقة: {n} (رابحة {wins})\n"
+               "• الربح/الخسارة المحققة: {realized} USDT\n• غير المحققة: {unreal} USDT\n• الرصيد التقديري: {equity} USDT"),
+    "why_none": "لا يوجد قرار تلقائي مسجل بعد. اختر الوضع التلقائي بـ /strategy ثم /resume.",
+    "why_title": "آخر قرار للوضع التلقائي:",
+    "opened": "📈 فُتحت صفقة ({mode}): {side} {inst}\nالحجم {notional} USDT | الدخول {entry} | الوقف {stop}\nالسبب: {reason}",
+    "closed": "📉 أُغلقت صفقة {inst}: {pnl} USDT ({reason})",
+    "closed_est": "📉 أُغلقت صفقة {inst} على المنصة: {pnl} USDT تقريباً ({reason})",
+    "side_long": "شراء", "side_short": "بيع",
+    "skip_size": "تعذّر الدخول على {inst}: {why}",
+    "why_min_contract_too_big": "الحد الأدنى للعقد أكبر من المبلغ المسموح تعريضه",
+    "why_min_contract_too_risky": "مبلغك صغير: أقل عقد يعني خسارة أكبر من 5% منه عند الوقف",
+    "why_no_exposure_left": "لا يوجد تعرّض متاح",
+    "why_bad_inputs": "بيانات غير صالحة",
+    "why_existing": "لديك صفقة مفتوحة على هذه الأداة في حسابك، ولن يلمسها البوت",
+    "why_balance": "رصيدك المتاح لا يكفي للهامش المطلوب",
+    "order_error": "تعذّر تنفيذ أمر {inst}. لم تُفتح صفقة.",
+    "live_blocked": "التداول الحقيقي غير متاح لحسابك الآن، فتم التحويل إلى الوضع التجريبي.",
+    "kill_switch": "🛑 انخفض رصيدك التقديري 15% عن أعلى قمة، فأُغلقت كل الصفقات وأُوقف التداول. راجع /report ثم قرر.",
+    "daily_cap": "⏸ بلغت حد الخسارة اليومي (5% من المبلغ). لن تُفتح صفقات جديدة حتى الغد.",
+    "mode_paper_short": "تجريبي", "mode_live_short": "حقيقي",
+})
+TXT["en"].update({
+    "welcome": "Welcome. Commands:\n/connect link your OKX account\n/amount set the amount\n/strategy choose how to trade (or Auto 🤖)\n/mode paper/live mode\n/resume start trading  /pause stop it\n/status status  /positions open positions\n/report performance  /why reason of the Auto decision\n/panic close all positions and stop trading\n/logout revoke access\n/disclaimer disclaimer  /lang language",
+    "strategy_pick": "Choose how to trade. No method guarantees profit: read each description:",
+    "strat_trend": "📈 Trend (Donchian)", "strat_lottery": "🎰 Meme breakout (lottery)", "strat_auto": "🤖 Auto (analyses and chooses)",
+    "name_trend": "Trend (Donchian)", "name_lottery": "Meme breakout (lottery)", "name_auto": "Auto",
+    "desc_trend": ("📈 Trend (daily Donchian 55/20) on BTC, ETH and SOL.\n"
+                   "• Enters on a break of the 55-day high/low with a 2xATR stop; exits when the 20-day channel breaks.\n"
+                   "• Evidence: the only one that passed my strict test (3 years, after fees) on BTC and ETH.\n"
+                   "• Weakness: slow (only 3 to 7 trades per window) and a small yearly return; weeks may pass without a trade.\n"
+                   "• Risk: 1.5% of your amount per trade, leverage up to 3x."),
+    "desc_lottery": ("🎰 Meme breakout (lottery): buys liquid meme coins (PEPE, DOGE, WIF...) at a 20-day closing high on 2x volume.\n"
+                     "• 8% stop, exits below EMA10, only 0.5% risk per trade.\n"
+                     "• Evidence: weak. Only about 30% of trades win, the median trade loses, profit comes from rare huge winners, and it lost money in 2026.\n"
+                     "• Only for those who accept frequent small losses for a rare big win."),
+    "desc_auto": ("🤖 Auto: analyses the market and chooses.\n"
+                  "• Enables Trend when BTC is in a strong trend (ADX>=25) or a trend signal exists.\n"
+                  "• Enables Meme breakout only with a signal and BTC above its 50-day average.\n"
+                  "• Otherwise it stays in cash (a valid decision). Send /why to see the last decision.\n"
+                  "• No profit guarantee; the rules are simple and public, not a trained AI model."),
+    "strategy_set": "✅ Chosen method: {name}.\nSend /resume to start trading in the current mode. Check the mode with /mode",
+    "need_setup": "Set the amount with /amount and the method with /strategy first.",
+    "resume_live_need": "Live mode needs a linked account (/connect).",
+    "positions_none": "No open positions.",
+    "positions_title": "Open positions:",
+    "pos_line": "• {inst} {side} | entry {entry} | stop {stop} | size {notional} USDT | now {pnl} USDT ({mode})",
+    "report": ("📊 Performance ({mode}):\n• Allocated: {alloc} USDT\n• Closed trades: {n} (winners {wins})\n"
+               "• Realised P&L: {realized} USDT\n• Unrealised: {unreal} USDT\n• Estimated equity: {equity} USDT"),
+    "why_none": "No Auto decision recorded yet. Choose Auto in /strategy and send /resume.",
+    "why_title": "Last Auto decision:",
+    "opened": "📈 Position opened ({mode}): {side} {inst}\nSize {notional} USDT | entry {entry} | stop {stop}\nReason: {reason}",
+    "closed": "📉 Position {inst} closed: {pnl} USDT ({reason})",
+    "closed_est": "📉 Position {inst} closed on the exchange: about {pnl} USDT ({reason})",
+    "side_long": "long", "side_short": "short",
+    "skip_size": "Could not enter {inst}: {why}",
+    "why_min_contract_too_big": "the minimum contract is larger than the exposure allowed",
+    "why_min_contract_too_risky": "your amount is small: the smallest contract would lose more than 5% of it at the stop",
+    "why_no_exposure_left": "no exposure left",
+    "why_bad_inputs": "invalid data",
+    "why_existing": "you already hold a position on this instrument in your account; the bot will not touch it",
+    "why_balance": "your available balance does not cover the required margin",
+    "order_error": "The order for {inst} failed. No position was opened.",
+    "live_blocked": "Live trading is not available for your account now, so the mode was switched to paper.",
+    "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review /report, then decide.",
+    "daily_cap": "⏸ Daily loss limit reached (5% of your amount). No new positions until tomorrow.",
+    "mode_paper_short": "paper", "mode_live_short": "live",
+})

@@ -33,7 +33,7 @@ class RiskTests(unittest.TestCase):
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 3, 0, True), (True, "ok"))
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 3, 0, False)[1], "stop_loss_required")
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 5, 0, True)[1], "leverage_too_high")
-        self.assertEqual(risk.order_allowed("PEPE-USDT-SWAP", 1, 0, True)[1], "instrument_not_allowed")
+        self.assertEqual(risk.order_allowed("FOO-USDT-SWAP", 1, 0, True)[1], "instrument_not_allowed")
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 3, True)[1], "too_many_positions")
 
 

@@ -22,6 +22,7 @@ _ALLOWED = {
     ("account", "balance"), ("account", "positions"),
     ("swap", "place"), ("swap", "close"), ("swap", "cancel"), ("swap", "orders"), ("swap", "positions"),
     ("market", "ticker"), ("market", "candles"),
+    ("swap", "leverage"), ("account", "config"),
 }
 
 
@@ -100,10 +101,11 @@ async def logout(tg_id: int) -> None:
 
 # ---------- guarded OKX commands ----------
 
-async def run_okx(tg_id: int, module: str, action: str, *args: str) -> object:
+async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool = False) -> object:
     if (module, action) not in _ALLOWED:
         raise OkxError("command_not_allowed")
-    rc, out, err = await _exec([config.OKX_BIN, "--json", module, action, *args], tg_id)
+    flag = ["--demo"] if demo else []
+    rc, out, err = await _exec([config.OKX_BIN, *flag, "--json", module, action, *args], tg_id)
     if rc != 0:
         raise OkxError((err or out).strip()[:200] or "okx_error")
     try:
@@ -138,3 +140,64 @@ async def close_all(tg_id: int) -> int:
         await run_okx(tg_id, "swap", "close", "--instId", p["instId"], "--mgnMode", p.get("mgnMode") or "isolated", "--autoCxl")
         n += 1
     return n
+
+
+# ---------- order helpers (pure builders are unit-tested; the async wrappers call run_okx) ----------
+from decimal import Decimal, ROUND_DOWN
+
+
+def fmt_num(x: float) -> str:
+    d = Decimal(str(x)).normalize()
+    return format(d, "f")
+
+
+def round_to_step(x: float, step: float) -> float:
+    """Round DOWN to a multiple of `step` (lot size / tick size), using Decimal to avoid float noise."""
+    st = Decimal(str(step))
+    return float((Decimal(str(x)) / st).to_integral_value(rounding=ROUND_DOWN) * st)
+
+
+def contracts_for(notional: float, price: float, ct_val: float, lot_sz: float, min_sz: float) -> float:
+    """Number of contracts for a notional (quote currency). 0 if below the exchange minimum."""
+    if price <= 0 or ct_val <= 0:
+        return 0.0
+    c = round_to_step(notional / (ct_val * price), lot_sz)
+    return c if c >= min_sz else 0.0
+
+
+def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float, pos_mode: str) -> list[str]:
+    """Market order with the stop loss (and optional take profit) attached on the exchange side. `--x=-1` forms are required by the CLI."""
+    args = ["--instId", inst, "--side", "buy" if side == "long" else "sell", "--ordType", "market", "--sz", fmt_num(contracts),
+            "--tdMode", "isolated", "--slTriggerPx", fmt_num(round_to_step(stop, tick)), "--slOrdPx=-1"]
+    if tp:
+        args += ["--tpTriggerPx", fmt_num(round_to_step(tp, tick)), "--tpOrdPx=-1"]
+    if pos_mode == "long_short_mode":
+        args += ["--posSide", "long" if side == "long" else "short"]
+    return args
+
+
+async def pos_mode(tg_id: int, demo: bool = False) -> str:
+    data = await run_okx(tg_id, "account", "config", demo=demo)
+    row = data[0] if isinstance(data, list) and data else data
+    return (row or {}).get("posMode", "net_mode")
+
+
+async def set_leverage(tg_id: int, inst: str, lever: int, mode: str, demo: bool = False) -> None:
+    args = ["--instId", inst, "--lever", str(int(lever)), "--mgnMode", "isolated"]
+    if mode == "long_short_mode":
+        for side in ("long", "short"):
+            await run_okx(tg_id, "swap", "leverage", *args, "--posSide", side, demo=demo)
+    else:
+        await run_okx(tg_id, "swap", "leverage", *args, demo=demo)
+
+
+async def place_market(tg_id: int, inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float,
+                       mode: str, demo: bool = False) -> object:
+    return await run_okx(tg_id, "swap", "place", *build_place_args(inst, side, contracts, stop, tp, tick, mode), demo=demo)
+
+
+async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool = False) -> object:
+    args = ["--instId", inst, "--mgnMode", "isolated", "--autoCxl"]
+    if mode == "long_short_mode":
+        args += ["--posSide", side]
+    return await run_okx(tg_id, "swap", "close", *args, demo=demo)

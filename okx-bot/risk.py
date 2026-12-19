@@ -10,9 +10,10 @@ DAILY_LOSS_CAP_PCT = 0.05      # stop trading for the day after losing this frac
 KILL_DRAWDOWN_PCT = 0.15       # close everything and pause after this drawdown from peak
 MAX_LEVERAGE = 3
 MAX_OPEN_POSITIONS = 3
-ALLOWED_INSTRUMENTS = frozenset({
-    "BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "DOGE-USDT-SWAP",
-})
+from strategies import ALL_INSTRUMENTS  # noqa: E402  (strategies never import risk: no cycle)
+
+ALLOWED_INSTRUMENTS = frozenset(ALL_INSTRUMENTS)
+MAX_TRADE_LOSS_PCT = 0.05      # a minimum-size contract may exceed RISK_PER_TRADE_PCT, but never lose more than this share of the allocation
 
 
 def validate_amount(amount: float, *, min_amount: float, max_amount: float, available: float | None = None) -> tuple[bool, str]:
@@ -62,3 +63,27 @@ def order_allowed(instrument: str, leverage: float, open_positions: int, has_sto
     if not has_stop_loss:
         return False, "stop_loss_required"
     return True, "ok"
+
+
+def size_trade(allocation: float, entry: float, stop: float, risk_fraction: float, leverage: float,
+               min_notional: float, open_notional: float = 0.0) -> tuple[float, str]:
+    """Notional to trade, or (0, reason). `risk_fraction` is the strategy's risk (<= RISK_PER_TRADE_PCT).
+
+    * normal case: size so a stop-out loses `risk_fraction` of the allocation, capped by leverage and by free exposure;
+    * if that is below the exchange minimum contract, use the minimum only if its stop-out loss <= MAX_TRADE_LOSS_PCT.
+    """
+    leverage = min(max(leverage, 1.0), MAX_LEVERAGE)
+    if allocation <= 0 or entry <= 0 or stop <= 0 or entry == stop:
+        return 0.0, "bad_inputs"
+    dist = abs(entry - stop) / entry
+    cap = max(allocation * leverage - open_notional, 0.0)
+    if cap <= 0:
+        return 0.0, "no_exposure_left"
+    want = min(allocation * min(risk_fraction, RISK_PER_TRADE_PCT) / dist, cap)
+    if want >= min_notional:
+        return want, "ok"
+    if min_notional > cap:
+        return 0.0, "min_contract_too_big"
+    if min_notional * dist <= allocation * MAX_TRADE_LOSS_PCT:
+        return min_notional, "min_contract"
+    return 0.0, "min_contract_too_risky"

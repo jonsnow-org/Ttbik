@@ -1,8 +1,14 @@
 # OKX trading bot (okx-bot) — how it is deployed / كيف يُنشر
 
 Telegram bot where a user links their OKX account with an OAuth link + code (no password, no API key), picks an amount
-(10/20/50/75/100 or custom) and the bot trades by programmed rules. **Phase 1 has no trading engine; real-money trading is OFF
+(10/20/50/75/100 or custom) and the bot trades by programmed rules. **It is a complete bot (onboarding, strategies, Auto mode, paper and gated live engine, risk gates); real-money trading is OFF
 (`LIVE_ENABLED=false`).** Nothing here promises profit: none of the researched strategies has shown a stable edge yet.
+
+## What the bot does
+- `/strategy`: the user chooses **Trend** (daily Donchian 55/20 on BTC/ETH/SOL; the only strategy that passed the fixed backtest rule), **Meme breakout** (weak evidence, 0.5% risk) or **Auto** (`regime.py`: enables Trend when BTC ADX14 >= 25 or a trend signal exists, Meme breakout only with a signal and BTC above its daily EMA50, otherwise cash; `/why` explains).
+- `engine.py`: `tick()` manages positions, applies the risk gates (5% daily loss cap, 15% drawdown kill switch) and opens sized positions. Paper mode simulates fills (0.14% cost like the backtests); live mode (allowlisted users only) always sends an exchange-side stop loss, never touches an instrument the user already holds, and checks the margin first.
+- `bot.py` runs the engine in a background loop every 60 s on a host that stays awake (InstaBox/Oracle). `python tick.py` is the one-shot version for sleeping hosts.
+- 47 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers).
 
 ## Where things are
 - Code: `okx-bot/` (vendored from Brnardtsho/grokyyy `tgbot/`; unit tests in `okx-bot/tests`).

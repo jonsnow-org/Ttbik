@@ -13,7 +13,7 @@ run() { if [ -n "${DRY_RUN:-}" ]; then echo "DRY: $*"; else "$@"; fi; }
 [ -f "$ENVF" ] || { echo "$(now) okxbot: $ENVF missing, not started" > "$STATE/okxbot_status" 2>/dev/null; exit 0; }
 grep -q '^TELEGRAM_BOT_TOKEN=.\+' "$ENVF" || { echo "$(now) okxbot: token empty" > "$STATE/okxbot_status" 2>/dev/null; exit 0; }
 [ "$(df --output=avail -k / | tail -1)" -ge 3000000 ] || { echo "$(now) okxbot: low disk, skipped" > "$STATE/okxbot_status"; exit 0; }
-V=$(cat "$R"/okx-bot/*.py "$R/okx-bot/Dockerfile" "$R/okx-bot/requirements.txt" "$D/docker-compose.yml" | sha1sum | cut -c1-12)
+V=$( (find "$R/okx-bot" -type f \( -name "*.py" -o -name Dockerfile -o -name requirements.txt \) | sort | xargs cat; cat "$D/docker-compose.yml") | sha1sum | cut -c1-12)
 [ -f "$STATE/okxbot_ok_$V" ] && exit 0
 [ -n "$(find "$STATE" -maxdepth 1 -name "okxbot_fail_$V" -mmin -360 2>/dev/null)" ] && exit 0
 chmod 600 "$ENVF" 2>/dev/null

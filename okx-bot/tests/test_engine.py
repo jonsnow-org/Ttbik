@@ -1,0 +1,243 @@
+import os, sys, tempfile, time, unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
+import config, engine
+from marketdata import Candle
+from store import Store
+
+DAY, HOUR = 86_400_000, 3_600_000
+BTC = "BTC-USDT-SWAP"
+
+
+class FakeMD:
+    def __init__(self):
+        self.c, self.px = {}, {}
+
+    async def candles(self, inst, bar="1D", limit=120):
+        return self.c.get((inst, bar), [])
+
+    async def last_price(self, inst):
+        return self.px[inst]
+
+    async def instrument(self, inst):
+        return {"ctVal": 0.01, "minSz": 0.01, "lotSz": 0.01, "tickSz": 0.1}
+
+
+def breakout_series(now_ms):
+    """80 flat bars then a breakout bar that closed 1h ago."""
+    last_ts = now_ms - DAY - HOUR
+    base = last_ts - 80 * DAY
+    cs = [Candle(base + i * DAY, 100, 101, 99, 100, 1000.0) for i in range(80)]
+    cs.append(Candle(last_ts, 100, 112, 100, 110, 2000.0))
+    return cs
+
+
+class Notes:
+    def __init__(self):
+        self.msgs = []
+
+    async def __call__(self, uid, text):
+        self.msgs.append((uid, text))
+
+
+def make_user(store, uid=1, amount=100.0, strategy="trend", mode="paper"):
+    store.set(uid, consent_ts=1, consent_ver=config.DISCLAIMER_VERSION, amount=amount, strategy=strategy, mode=mode, paused=0, lang="en")
+
+
+class PaperEngineTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "t.sqlite3")
+        self.md = FakeMD()
+        self.now = time.time()
+        self.md.c[(BTC, "1D")] = breakout_series(int(self.now * 1000))
+        self.md.px[BTC] = 110.0
+        self.notes = Notes()
+        make_user(self.store)
+
+    async def test_opens_one_sized_position_and_does_not_repeat(self):
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        pos = self.store.open_positions(1)
+        self.assertEqual(len(pos), 1)
+        p = pos[0]
+        self.assertEqual((p["inst"], p["side"], p["mode"]), (BTC, "long", "paper"))
+        dist = (p["entry"] - p["stop"]) / p["entry"]
+        self.assertAlmostEqual(p["notional"] * dist, 1.5, places=2)           # stop-out loses 1.5% of 100
+        self.assertLessEqual(p["notional"], 300.0)
+        self.assertTrue(any("Position opened" in m for _, m in self.notes.msgs))
+        await engine.tick(self.store, self.notes, self.md, self.now + 60)      # same bar: no second entry
+        self.assertEqual(len(self.store.open_positions(1)), 1)
+
+    async def test_stop_loss_closes_with_expected_loss(self):
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        p = self.store.open_positions(1)[0]
+        first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR
+        self.md.c[(BTC, "1H")] = [Candle(first_full_hour, 110, 110, p["stop"] - 1, p["stop"], 10.0)]
+        await engine.tick(self.store, self.notes, self.md, self.now + 3600)
+        self.assertEqual(self.store.open_positions(1), [])
+        closed = self.store.closed_positions(1)[0]
+        self.assertAlmostEqual(closed["exit_price"], p["stop"])
+        self.assertTrue(-1.8 < closed["pnl"] < -1.4)                          # about -1.5 plus costs
+        self.assertTrue(any("closed" in m for _, m in self.notes.msgs))
+
+    async def test_candle_before_entry_does_not_trigger_stop(self):
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        p = self.store.open_positions(1)[0]
+        before = ((p["opened_ts"]) // HOUR) * HOUR - HOUR                      # an hour that ended before entry
+        self.md.c[(BTC, "1H")] = [Candle(before, 110, 110, 1, 5, 10.0)]
+        await engine.tick(self.store, self.notes, self.md, self.now + 60)
+        self.assertEqual(len(self.store.open_positions(1)), 1)
+
+    async def test_daily_loss_cap_blocks_new_entries(self):
+        # day started at equity 100, an earlier closed loss of 6 => equity 94 (> 5% down)
+        pid = self.store.add_position(1, strategy="trend", inst="ETH-USDT-SWAP", side="long", mode="paper", notional=50, contracts=None,
+                                      entry=100, stop=90, tp=None, reason="x")
+        self.store.close_position(pid, 88.0, -6.0, "stop loss")
+        today = engine._today(int(self.now * 1000))
+        self.store.set(1, day_ts=today, day_start_equity=100.0)
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(self.store.open_positions(1), [])
+        self.assertTrue(any("Daily loss limit" in m for _, m in self.notes.msgs))
+
+    async def test_kill_switch_pauses_and_notifies(self):
+        pid = self.store.add_position(1, strategy="trend", inst="ETH-USDT-SWAP", side="long", mode="paper", notional=50, contracts=None,
+                                      entry=100, stop=90, tp=None, reason="x")
+        self.store.close_position(pid, 50.0, -16.0, "stop loss")
+        self.store.set(1, peak_equity=100.0)
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(self.store.user(1)["paused"], 1)
+        self.assertTrue(any("15%" in m for _, m in self.notes.msgs))
+        self.assertEqual(self.store.open_positions(1), [])
+
+    async def test_small_amount_that_cannot_size_is_skipped_with_reason(self):
+        make_user(self.store, uid=2, amount=10.0)
+        self.md.instrument = None
+        async def inst(_):
+            return {"ctVal": 1.0, "minSz": 1.0, "lotSz": 1.0, "tickSz": 0.1}   # min contract = 110 notional > 10*3
+        self.md.instrument = inst
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(self.store.open_positions(2), [])
+        self.assertTrue(any(u == 2 and "Could not enter" in m for u, m in self.notes.msgs))
+
+    async def test_paused_user_is_ignored(self):
+        self.store.set(1, paused=1)
+        n = await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual((n, self.store.open_positions(1)), (0, []))
+
+    async def test_auto_mode_records_decision(self):
+        self.store.set(1, strategy="auto")
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        d = self.store.user(1)["last_decision"]
+        self.assertIn("|||", d)
+        self.assertEqual(len(self.store.open_positions(1)), 1)                # trend signal enables the trend strategy
+
+
+class LiveGateTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "t.sqlite3")
+        self.md = FakeMD()
+        self.now = time.time()
+        self.md.c[(BTC, "1D")] = breakout_series(int(self.now * 1000))
+        self.md.px[BTC] = 110.0
+        self.notes = Notes()
+        make_user(self.store, mode="live")
+        self.store.set(1, connected=1)
+        self._saved = (config.LIVE_ENABLED, set(config.LIVE_ALLOWLIST), engine.okx)
+
+    def tearDown(self):
+        config.LIVE_ENABLED, config.LIVE_ALLOWLIST, engine.okx = self._saved[0], self._saved[1], self._saved[2]
+
+    async def test_live_blocked_by_default_falls_back_to_paper(self):
+        config.LIVE_ENABLED = False
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(self.store.user(1)["mode"], "paper")
+        self.assertTrue(any("Live trading is not available" in m for _, m in self.notes.msgs))
+        self.assertEqual(self.store.open_positions(1)[0]["mode"], "paper")
+
+    async def test_live_order_carries_stop_loss_and_uses_exchange_entry(self):
+        calls = []
+
+        class FakeOkx:
+            OkxError = Exception
+            contracts_for = staticmethod(engine.okx_client.contracts_for)
+            def __init__(self): self.open = []
+            async def open_positions(self, uid): return list(self.open)
+            async def pos_mode(self, uid): return "net_mode"
+            async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
+            async def set_leverage(self, uid, inst, lev, mode): calls.append(("lev", inst, lev))
+            async def place_market(self, uid, inst, side, contracts, stop, tp, tick, mode):
+                calls.append(("place", inst, side, contracts, stop, tp))
+                self.open = [{"instId": inst, "avgPx": "110.4", "pos": str(contracts)}]
+            async def close_position(self, uid, inst, mode, side): calls.append(("close", inst))
+
+        fake = FakeOkx()
+        engine.okx = fake
+        config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        place = [c for c in calls if c[0] == "place"]
+        self.assertEqual(len(place), 1)
+        self.assertEqual(place[0][2], "long")
+        self.assertLess(place[0][4], 110.0)                                     # a stop loss is always sent
+        self.assertIn(("lev", BTC, 3), calls)
+        p = self.store.open_positions(1)[0]
+        self.assertEqual((p["mode"], p["entry"]), ("live", 110.4))              # real fill price from the exchange
+        # the exchange closes it (stop hit): the next tick reconciles and records an estimated close
+        fake.open = []
+        first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR
+        self.md.c[(BTC, "1H")] = [Candle(first_full_hour, 110, 110, p["stop"] - 1, p["stop"], 1.0)]
+        await engine.tick(self.store, self.notes, self.md, self.now + 3600)
+        self.assertEqual(self.store.open_positions(1), [])
+        self.assertTrue(any("on the exchange" in m for _, m in self.notes.msgs))
+
+    async def test_live_order_failure_opens_nothing(self):
+        class BadOkx:
+            OkxError = RuntimeError
+            contracts_for = staticmethod(engine.okx_client.contracts_for)
+            async def open_positions(self, uid): return []
+            async def pos_mode(self, uid): return "net_mode"
+            async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
+            async def set_leverage(self, uid, *a): pass
+            async def place_market(self, *a): raise RuntimeError("rejected")
+        engine.okx = BadOkx()
+        config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(self.store.open_positions(1), [])
+        self.assertTrue(any("failed" in m for _, m in self.notes.msgs))
+
+    async def test_live_skips_instrument_the_user_already_holds(self):
+        calls = []
+
+        class HasPos:
+            OkxError = RuntimeError
+            contracts_for = staticmethod(engine.okx_client.contracts_for)
+            async def open_positions(self, uid): return [{"instId": BTC, "avgPx": "100", "pos": "1"}]
+            async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
+            async def pos_mode(self, uid): return "net_mode"
+            async def set_leverage(self, *a): calls.append("lev")
+            async def place_market(self, *a): calls.append("place")
+        engine.okx = HasPos()
+        config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(calls, [])                                             # never changed leverage nor placed an order
+        self.assertTrue(any("already hold a position" in m for _, m in self.notes.msgs))
+
+    async def test_live_skips_when_balance_cannot_cover_margin(self):
+        calls = []
+
+        class Poor:
+            OkxError = RuntimeError
+            contracts_for = staticmethod(engine.okx_client.contracts_for)
+            async def open_positions(self, uid): return []
+            async def usdt_balance(self, uid): return {"available": 0.5, "equity": 0.5}
+            async def pos_mode(self, uid): return "net_mode"
+            async def set_leverage(self, *a): calls.append("lev")
+            async def place_market(self, *a): calls.append("place")
+        engine.okx = Poor()
+        config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(calls, [])
+        self.assertTrue(any("does not cover the required margin" in m for _, m in self.notes.msgs))
+
+
+if __name__ == "__main__":
+    unittest.main()

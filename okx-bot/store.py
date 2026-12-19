@@ -1,4 +1,4 @@
-"""Small SQLite store: user settings, consent and an audit log. No tokens are kept here."""
+"""Small SQLite store: user settings, consent, positions, signals already acted on, and an audit log. No tokens are kept here."""
 from __future__ import annotations
 
 import sqlite3
@@ -6,7 +6,9 @@ import threading
 import time
 from pathlib import Path
 
-_FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected"}
+_FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
+           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL"}
 
 
 class Store:
@@ -14,7 +16,7 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.row_factory = sqlite3.Row
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         with self._lock:
             self._db.executescript(
                 """
@@ -31,10 +33,28 @@ class Store:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts INTEGER NOT NULL, tg_id INTEGER, event TEXT NOT NULL, detail TEXT
                 );
+                CREATE TABLE IF NOT EXISTS positions(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tg_id INTEGER NOT NULL, strategy TEXT NOT NULL, inst TEXT NOT NULL, side TEXT NOT NULL,
+                    mode TEXT NOT NULL, notional REAL NOT NULL, contracts REAL, entry REAL NOT NULL,
+                    stop REAL NOT NULL, tp REAL, opened_ts INTEGER NOT NULL, last_check_ts INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'open', exit_price REAL, exit_ts INTEGER, pnl REAL,
+                    reason_open TEXT, reason_close TEXT
+                );
+                CREATE INDEX IF NOT EXISTS pos_user ON positions(tg_id, status);
+                CREATE TABLE IF NOT EXISTS seen(
+                    tg_id INTEGER NOT NULL, strategy TEXT NOT NULL, inst TEXT NOT NULL, bar_ts INTEGER NOT NULL,
+                    PRIMARY KEY(tg_id, strategy, inst, bar_ts)
+                );
                 """
             )
+            cols = {r["name"] for r in self._db.execute("PRAGMA table_info(users)")}
+            for name, typ in _NEW_COLUMNS.items():
+                if name not in cols:
+                    self._db.execute(f"ALTER TABLE users ADD COLUMN {name} {typ}")
             self._db.commit()
 
+    # ---- users ----
     def user(self, tg_id: int) -> dict:
         with self._lock:
             row = self._db.execute("SELECT * FROM users WHERE tg_id=?", (tg_id,)).fetchone()
@@ -56,6 +76,21 @@ class Store:
             self._db.execute(f"UPDATE users SET {cols} WHERE tg_id=?", (*fields.values(), tg_id))
             self._db.commit()
 
+    def active_users(self, consent_ver: str) -> list[dict]:
+        """Users the engine may act for: consent given, amount and strategy chosen, not paused."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM users WHERE paused=0 AND amount IS NOT NULL AND strategy IS NOT NULL AND consent_ver=?", (consent_ver,)
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def delete_user(self, tg_id: int) -> None:
+        with self._lock:
+            for table in ("users", "positions", "seen"):
+                self._db.execute(f"DELETE FROM {table} WHERE tg_id=?", (tg_id,))
+            self._db.commit()
+
+    # ---- audit ----
     def log(self, tg_id: int | None, event: str, detail: str = "") -> None:
         with self._lock:
             self._db.execute("INSERT INTO audit(ts, tg_id, event, detail) VALUES(?,?,?,?)", (int(time.time()), tg_id, event, detail[:500]))
@@ -66,7 +101,46 @@ class Store:
             rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
         return [dict(r) for r in rows]
 
-    def delete_user(self, tg_id: int) -> None:
+    # ---- positions ----
+    def add_position(self, tg_id: int, *, strategy: str, inst: str, side: str, mode: str, notional: float, contracts: float | None,
+                     entry: float, stop: float, tp: float | None, reason: str) -> int:
+        now = int(time.time() * 1000)
         with self._lock:
-            self._db.execute("DELETE FROM users WHERE tg_id=?", (tg_id,))
+            cur = self._db.execute(
+                "INSERT INTO positions(tg_id,strategy,inst,side,mode,notional,contracts,entry,stop,tp,opened_ts,last_check_ts,reason_open) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (tg_id, strategy, inst, side, mode, notional, contracts, entry, stop, tp, now, now, reason))
+            self._db.commit()
+            return int(cur.lastrowid)
+
+    def open_positions(self, tg_id: int) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='open' ORDER BY id", (tg_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def closed_positions(self, tg_id: int, limit: int = 1000) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def touch_position(self, pos_id: int, last_check_ts: int) -> None:
+        with self._lock:
+            self._db.execute("UPDATE positions SET last_check_ts=? WHERE id=?", (last_check_ts, pos_id))
+            self._db.commit()
+
+    def close_position(self, pos_id: int, exit_price: float, pnl: float, reason: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE positions SET status='closed', exit_price=?, exit_ts=?, pnl=?, reason_close=? WHERE id=?",
+                             (exit_price, int(time.time() * 1000), pnl, reason, pos_id))
+            self._db.commit()
+
+    # ---- signals already acted on (one entry per bar per instrument) ----
+    def seen(self, tg_id: int, strategy: str, inst: str, bar_ts: int) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM seen WHERE tg_id=? AND strategy=? AND inst=? AND bar_ts=?",
+                                    (tg_id, strategy, inst, bar_ts)).fetchone() is not None
+
+    def mark_seen(self, tg_id: int, strategy: str, inst: str, bar_ts: int) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR IGNORE INTO seen(tg_id,strategy,inst,bar_ts) VALUES(?,?,?,?)", (tg_id, strategy, inst, bar_ts))
             self._db.commit()

@@ -1,5 +1,6 @@
 """Telegram bot: OAuth link + code login to OKX, amount selection, paper/live mode, safety commands.
 
+Phase 2: strategies (trend, meme breakout), Auto mode, paper + gated live engine (engine.py).
 Phase 1 scope: onboarding, consent, connect (device flow), amount, mode gates, status (read-only), pause,
 panic, logout. The trading engine (strategies + paper engine) is Phase 2 and is deliberately NOT here yet.
 """
@@ -14,6 +15,8 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 import config
+import engine
+import marketdata
 import okx_client as okx
 import risk
 from i18n import t
@@ -304,8 +307,12 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    if not S().user(uid)["connected"]:
-        await reply(update, t(L, "not_connected"))
+    u = S().user(uid)
+    if not u["amount"] or not u["strategy"]:
+        await reply(update, t(L, "need_setup"))
+        return
+    if u["mode"] == "live" and not u["connected"]:
+        await reply(update, t(L, "resume_live_need"))
         return
     S().set(uid, paused=0)
     S().log(uid, "resumed")
@@ -342,6 +349,90 @@ async def cmd_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, t(L, "logout_done"))
 
 
+# ---------- strategies, positions, report ----------
+
+STRATEGY_IDS = ("trend", "lottery", "auto")
+
+
+async def cmd_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    rows = [[InlineKeyboardButton(t(L, "strat_" + s), callback_data=f"st:{s}")] for s in STRATEGY_IDS]
+    await reply(update, t(L, "strategy_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in STRATEGY_IDS), InlineKeyboardMarkup(rows))
+
+
+async def on_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        return
+    sid = q.data.split(":", 1)[1]
+    if sid not in STRATEGY_IDS:
+        return
+    L = lang_of(uid)
+    S().set(uid, strategy=sid)
+    S().log(uid, "strategy", sid)
+    await reply(update, t(L, "strategy_set", name=t(L, "name_" + sid)))
+
+
+async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    pos = S().open_positions(uid)
+    if not pos:
+        await reply(update, t(L, "positions_none"))
+        return
+    lines = [t(L, "positions_title")]
+    for p in pos:
+        try:
+            now = engine.unrealized(p, await marketdata.last_price(p["inst"]))
+        except Exception:
+            now = 0.0
+        lines.append(t(L, "pos_line", inst=p["inst"], side=t(L, "side_" + p["side"]), entry=f"{p['entry']:g}", stop=f"{p['stop']:g}",
+                       notional=f"{p['notional']:.2f}", pnl=f"{now:+.2f}", mode=t(L, "mode_" + p["mode"] + "_short")))
+    await reply(update, "\n".join(lines))
+
+
+async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    u = S().user(uid)
+    if not u["amount"]:
+        await reply(update, t(L, "need_setup"))
+        return
+    closed = S().closed_positions(uid)
+    realized = sum(p["pnl"] or 0.0 for p in closed)
+    unreal = 0.0
+    for p in S().open_positions(uid):
+        try:
+            unreal += engine.unrealized(p, await marketdata.last_price(p["inst"]))
+        except Exception:
+            pass
+    await reply(update, t(L, "report", mode=t(L, "mode_" + u["mode"] + "_short"), alloc=f"{u['amount']:g}", n=len(closed),
+                          wins=sum(1 for p in closed if (p["pnl"] or 0) > 0), realized=f"{realized:+.2f}", unreal=f"{unreal:+.2f}",
+                          equity=f"{u['amount'] + realized + unreal:.2f}"))
+
+
+async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    d = S().user(uid)["last_decision"]
+    if not d:
+        await reply(update, t(L, "why_none"))
+        return
+    ar, _, en = d.partition("|||")
+    await reply(update, t(L, "why_title") + "\n" + (ar if L == "ar" else en))
+
+
 # ---------- language ----------
 
 async def cmd_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -373,9 +464,20 @@ async def _health_server(port: int):
         await server.serve_forever()
 
 
+def make_notifier(app: Application):
+    async def notify(uid: int, text: str):
+        try:
+            await app.bot.send_message(uid, text)
+        except Exception:
+            log.warning("notify %s failed", uid)
+    return notify
+
+
 async def _post_init(app: Application):
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
         app.create_task(_health_server(config.HEALTH_PORT))
+    if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
+        app.create_task(engine.run_loop(S(), make_notifier(app), interval=60))
 
 
 def build_app() -> Application:
@@ -384,8 +486,10 @@ def build_app() -> Application:
     app = Application.builder().token(config.TOKEN).post_init(_post_init).build()
     for name, fn in [("start", cmd_start), ("disclaimer", cmd_disclaimer), ("connect", cmd_connect), ("amount", cmd_amount),
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),
-                     ("panic", cmd_panic), ("logout", cmd_logout), ("lang", cmd_lang), ("help", cmd_start)]:
+                     ("panic", cmd_panic), ("logout", cmd_logout), ("lang", cmd_lang), ("help", cmd_start),
+                     ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why)]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(CallbackQueryHandler(on_strategy, pattern=r"^st:"))
     app.add_handler(CallbackQueryHandler(on_check, pattern=r"^chk:login$"))
     app.add_handler(CallbackQueryHandler(on_consent, pattern=r"^consent:"))
     app.add_handler(CallbackQueryHandler(on_amount, pattern=r"^amt:"))
