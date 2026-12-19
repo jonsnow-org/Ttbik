@@ -42,17 +42,25 @@ class MomentumBTCETH(TimeSeriesMomentum):
 
 def btc_gate(btc):
     """Regime filter: no new longs while BTC is below its 100-day EMA, no new shorts while above (trade with the market)."""
+    import bisect
     closes = [c.c for c in btc]
-    ts_i = {c.ts: i for i, c in enumerate(btc)}
+    stamps = [c.ts for c in btc]
 
     def gate(strat, sig, ts):
-        day = ts - ts % 86_400_000
-        i = ts_i.get(day)
-        if i is None or i < 100:
+        decided = ts + D.BAR_MS[strat.bar]                 # the signal is acted on after this bar closes
+        i = bisect.bisect_right(stamps, decided - D.BAR_MS["1D"]) - 1   # latest BTC daily candle CLOSED by then (no look-ahead)
+        if i < 100:
             return True
         up = closes[i] > ema(closes[max(0, i - 300):i + 1], 100)
         return up if sig.side == "long" else not up
     return gate
+
+
+class Momentum4HCore(TimeSeriesMomentum4H):
+    id = "momentum4h_core"
+    instruments = ("BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP")
+    max_positions = 3
+    risk_per_trade = 0.01
 
 
 CANDIDATES = [
@@ -63,6 +71,7 @@ CANDIDATES = [
     ("momentum core (BTC/ETH/SOL)", [MomentumBTCETH()], "1D", False),
     ("momentum 4H (10 coins)", [TimeSeriesMomentum4H()], "4H", False),
     ("momentum 4H + BTC regime filter", [TimeSeriesMomentum4H()], "4H", True),
+    ("momentum 4H core (BTC/ETH/SOL)", [Momentum4HCore()], "4H", False),
     ("mean reversion RSI2 (calm markets)", [MeanReversion()], "1D", False),
     ("trend + momentum together", [TrendDonchian(), TimeSeriesMomentum()], "1D", False),
 ]

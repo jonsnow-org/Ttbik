@@ -60,6 +60,7 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
     pending_entries: list = []        # (strategy, signal) to fill at next open
     pending_exits: dict[int, str] = {}  # id(trade) -> reason, fill at next open
     seen = set()
+    last_close: dict[str, tuple[int, float]] = {}
     for ts in times:
         if ts >= end_ts:
             break
@@ -113,7 +114,7 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
             i = idx[t.inst].get(ts)
             if s is None or i is None:
                 continue
-            ok, why = s.exit_for(t.side, t.entry_ts, t.entry, data[t.inst][max(0, i - 400):i + 1])
+            ok, why = s.exit_for(t.side, t.entry_ts, t.entry, data[t.inst][max(0, i - 300):i + 1])
             if ok:
                 pending_exits[id(t)] = why
         if active:
@@ -122,11 +123,15 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
                     i = idx.get(inst, {}).get(ts)
                     if i is None:
                         continue
-                    sig = s.signal_from(inst, data[inst][max(0, i - 400):i + 1])
+                    sig = s.signal_from(inst, data[inst][max(0, i - 300):i + 1])
                     if sig and (s.id, inst, sig.bar_ts) not in seen:
                         seen.add((s.id, inst, sig.bar_ts))
                         if gate is None or gate(s, sig, ts):
                             pending_entries.append((s, sig))
+        for inst in data:
+            i = idx[inst].get(ts)
+            if i is not None:
+                last_close[inst] = (ts, data[inst][i].c)
         # 4) mark to market
         unreal = 0.0
         for t in open_t:
@@ -136,6 +141,12 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
                 unreal += _dir(t.side) * (px - t.entry) / t.entry * t.notional - t.costs
         if active:
             res.equity.append((ts, allocation + realized + unreal))
+    for t in open_t:                       # window end: close what is still open at the last close, so every result is a realised one
+        ts_c, px = last_close.get(t.inst, (t.entry_ts, t.entry))
+        realized += _close(t, px, ts_c, "window end", fee_side)
+        res.trades.append(t)
+    if open_t and res.equity:
+        res.equity[-1] = (res.equity[-1][0], allocation + realized)
     return res
 
 
