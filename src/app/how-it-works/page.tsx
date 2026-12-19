@@ -5,7 +5,7 @@ import AdSlot from "@/components/AdSlot";
 
 export const metadata: Metadata = {
   title: "كيف يعمل الموقع؟",
-  description: "شرح كامل لطريقة الطلب والدفع والحصول على أدواتك وبوتاتك خطوة بخطوة.",
+  description: "شرح كامل لطريقة الطلب والدفع والحصول على أدواتك وبوتاتك في شام آي خطوة بخطوة، من اختيار الخدمة حتى استلامها وتشغيلها.",
 };
 
 const STEPS = [

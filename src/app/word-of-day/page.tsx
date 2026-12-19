@@ -11,7 +11,7 @@ export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "كلمة اليوم",
-  description: "كلمة عربية يومية بمعنى قصير ومثال استعمال. تتبدّل حسب تاريخ UTC.",
+  description: "كلمة عربية جديدة كل يوم مع معناها ومثال على استعمالها في جملة، لتوسيع مفرداتك بدقيقة واحدة يوميًا على شام آي.",
   alternates: { canonical: `${SITE}${PATH}` },
 };
 
