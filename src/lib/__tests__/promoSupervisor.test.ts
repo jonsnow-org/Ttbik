@@ -67,6 +67,20 @@ describe("promotion supervisor: groups", () => {
     await handleMyChatMember(api, { chat: { id: -200, type: "group", title: "H" }, from: { id: Number(OWNER) }, new_chat_member: { status: "administrator" } }, "bot1", store);
     expect(calls.filter((c) => c.m === "sendMessage")).toHaveLength(1);
   });
+  it("owner 2026-12-19: a group the owner added starts ENABLED; another starts enabled only when its rules welcome ads", async () => {
+    const store = memoryStore();
+    await handleMyChatMember(fakeApi().api, { chat: { id: -400, type: "supergroup", title: "Mine" }, from: { id: Number(OWNER) }, new_chat_member: { status: "member" } }, "bot1", store);
+    expect([(await store.target("-400"))!.enabled, (await store.target("-400"))!.allowLinks]).toEqual([true, true]);
+    await handleMyChatMember(fakeApi({ getChat: (p) => ({ id: p.chat_id, type: "supergroup", description: "مجموعة إعلانات مجانية: انشر روابط قناتك" }) }).api,
+      { chat: { id: -500, type: "supergroup", title: "Ads" }, from: { id: 999 }, new_chat_member: { status: "member" } }, "bot1", store);
+    expect((await store.target("-500"))!.enabled).toBe(true);
+    await handleMyChatMember(fakeApi({ getChat: (p) => ({ id: p.chat_id, type: "supergroup", description: "دردشة عامة للأصدقاء" }) }).api,
+      { chat: { id: -600, type: "supergroup", title: "Chat" }, from: { id: 999 }, new_chat_member: { status: "member" } }, "bot1", store);
+    expect((await store.target("-600"))!.enabled).toBe(false);                 // a group that only lets members write is not one that asked for ads
+    await handleMyChatMember(fakeApi({ getChat: (p) => ({ id: p.chat_id, type: "supergroup", description: "مجموعة إعلانات. يمنع نشر الروابط" }) }).api,
+      { chat: { id: -700, type: "supergroup", title: "NoLinks" }, from: { id: 999 }, new_chat_member: { status: "member" } }, "bot1", store);
+    expect((await store.target("-700"))!.enabled).toBe(false);
+  });
   it("private chats are ignored; being removed disables the group", async () => {
     const store = memoryStore(); const { api } = fakeApi();
     expect(await handleMyChatMember(api, { chat: { id: 5, type: "private" }, new_chat_member: { status: "member" } }, "bot1", store)).toBe("ignored");
