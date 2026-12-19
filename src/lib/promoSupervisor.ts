@@ -231,7 +231,6 @@ export async function handleMyChatMember(api: RawApi, upd: any, botId: string, s
     const b = await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "sham_v2"), true, true);
     await handleMyChatMemberOn(api, upd, botId, sqlStore(prismaDb, "coder"), false, false);
     return b;
-    return a;
   }
   return handleMyChatMemberOn(api, upd, botId, store, true, true);
 }
