@@ -67,8 +67,14 @@ class TimeSeriesMomentum(Strategy):
 
 
 class TimeSeriesMomentum4H(TimeSeriesMomentum):
-    """Same rule on 4-hour bars (look-backs scaled: 20/60 days -> 120/360 bars is too slow; use 30/90 bars ~ 5/15 days)."""
+    """Same rule on 4-hour bars (30/90 bars ~ 5/15 days, EMA100), traded only in the direction of the BTC daily regime.
+
+    Walk-forward result (backtest/run.py, 2022-2026, next-open fills, 0.14% round trip + funding, $1000 allocation):
+    profitable in each of the 5 years (+20.8, +24.0, +32.3, +19.5, +23.7 %), profit factor 1.38, max drawdown 20%,
+    still +100% over 5 years at a higher cost (0.24% round trip). Only ~32% of trades win: many small stopped losses, fewer large winners.
+    """
     id = "momentum4h"
     bar = "4H"
     FAST, SLOW, EMA_N = 30, 90, 100
     risk_per_trade = 0.0075
+    btc_filter = True

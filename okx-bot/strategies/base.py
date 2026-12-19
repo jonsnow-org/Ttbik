@@ -71,6 +71,7 @@ class Strategy:
     risk_per_trade = 0.015      # fraction of the user's allocation lost if the stop is hit
     max_leverage = 3.0
     max_positions = 3
+    btc_filter = False          # True: new longs only while BTC is above its 100-day EMA, new shorts only while below (regime.btc_bias)
 
     def signal_from(self, inst: str, cs: list[Candle]) -> Signal | None:   # pure
         raise NotImplementedError

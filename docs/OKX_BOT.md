@@ -3,11 +3,11 @@
 Telegram bot where a user links their OKX account with an OAuth **link + code** (no password, no API key), picks an amount
 (10/20/50/75/100 or custom) and a trading method, and the engine trades by programmed rules. Everything is **button menus** (no typed commands).
 **Complete bot (onboarding, methods, Auto mode, paper and gated live engine, risk gates); real-money trading is OFF (`LIVE_ENABLED=false`).**
-Nothing here promises profit: only one researched strategy (daily trend) passed the fixed backtest, it trades rarely and its yearly return is small.
+Nothing here promises profit. Methods are chosen by a walk-forward backtest with pessimistic fills and costs: see `okx-bot/RESEARCH.md`.
 
 ## What the bot does
 - Main menu (persistent bottom keyboard, no inline buttons, plus live prices and a daily 18:00 UTC summary): link account, amount, method, mode, start/pause, status, positions, report, "why" (Auto), close-all (confirmed), language, disclaimer, log out (confirmed). Slash commands remain only as shortcuts; `/start` and `/menu` open the menu.
-- Methods: **Trend** (daily Donchian 55/20 on BTC/ETH/SOL; the only one that passed), **Meme breakout** (weak evidence, 0.5% risk), **Auto** (`regime.py`: Trend when BTC ADX14 >= 25 or a trend signal exists; Meme breakout only with a signal and BTC above its daily EMA50; else cash; the "why" button explains).
+- Methods: **Pro** (4H momentum with ATR trailing stop on 10 liquid perps, long and short, only with the BTC daily regime; profitable in each year 2022-2026 in the backtest, max drawdown 20%), **Trend** (daily Donchian 55/20 on BTC/ETH/SOL), **Meme breakout** (weak evidence, 0.5% risk), **Auto** (`regime.py`: Trend when BTC ADX14 >= 25 or a trend signal exists; Meme breakout only with a signal and BTC above its daily EMA50; else cash; the "why" button explains).
 - `engine.py`: `tick()` manages positions, applies 5% daily-loss cap and 15% drawdown kill switch, opens sized positions. Paper mode simulates fills (0.14% cost like the backtests). Live mode (allowlisted users only) always sends an exchange-side stop loss, never touches an instrument the user already holds, and checks the margin first.
 - `bot.py` runs the engine loop every 60 s. `python tick.py` is the one-shot variant for hosts that sleep.
 - 54 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers/menu).
@@ -30,4 +30,4 @@ Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A fail
 - OKX's OAuth token currently also carries `live:asset_transfer` and the login tool cannot request fewer scopes: treat the host as holding sensitive tokens.
 
 ## بالعربية (مختصر)
-بوت تلجرام بأزرار قائمة (بلا أوامر مكتوبة) يربط حساب OKX برابط ورمز، والمستخدم يختار المبلغ والطريقة (الاتجاه، اختراق الميم، التلقائي). التداول الحقيقي مقفل. أوراكل هو الأساسي (مؤقّت systemd مستقل يثبّته `install-timer.sh` مرة واحدة)، وInstaBox احتياط بارد، ولا يعملان معاً. لا يعمل شيء إلا بوجود `deploy/okx-bot/ENABLED` وملف الأسرار `/var/lib/ttbik/okxbot.env`.
+بوت تلجرام بأزرار قائمة (بلا أوامر مكتوبة) يربط حساب OKX برابط ورمز، والمستخدم يختار المبلغ والطريقة (الاحترافي بزخم 4 ساعات، الاتجاه، اختراق الميم، التلقائي). نتائج الاختبار التاريخي في `okx-bot/RESEARCH.md`. التداول الحقيقي مقفل. أوراكل هو الأساسي (مؤقّت systemd مستقل يثبّته `install-timer.sh` مرة واحدة)، وInstaBox احتياط بارد، ولا يعملان معاً. لا يعمل شيء إلا بوجود `deploy/okx-bot/ENABLED` وملف الأسرار `/var/lib/ttbik/okxbot.env`.

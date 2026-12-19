@@ -41,18 +41,20 @@ class MomentumBTCETH(TimeSeriesMomentum):
 
 
 def btc_gate(btc):
-    """Regime filter: no new longs while BTC is below its 100-day EMA, no new shorts while above (trade with the market)."""
+    """Same rule as the live engine (regime.btc_bias / bias_allows), using only BTC daily candles CLOSED when the signal is acted on."""
     import bisect
-    closes = [c.c for c in btc]
+    import regime
     stamps = [c.ts for c in btc]
 
     def gate(strat, sig, ts):
-        decided = ts + D.BAR_MS[strat.bar]                 # the signal is acted on after this bar closes
-        i = bisect.bisect_right(stamps, decided - D.BAR_MS["1D"]) - 1   # latest BTC daily candle CLOSED by then (no look-ahead)
-        if i < 100:
+        decided = ts + D.BAR_MS[strat.bar]
+        i = bisect.bisect_right(stamps, decided - D.BAR_MS["1D"]) - 1
+        if i < 0:
             return True
-        up = closes[i] > ema(closes[max(0, i - 300):i + 1], 100)
-        return up if sig.side == "long" else not up
+        bias = regime.btc_bias(btc[max(0, i - 299):i + 1])
+        if bias is None:
+            return True
+        return (bias > 0) == (sig.side == "long")
     return gate
 
 
