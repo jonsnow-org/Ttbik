@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { MINI_APP_REWARDED_ZONE, isMiniAppHome } from "@/lib/monetagGate";
 
@@ -52,40 +52,25 @@ const LAST_KEY = "sham_monetag_last";
  * steps). Shows on the first screen of the session, then on every 3rd screen load (apps whose sections are separate pages, such as
  * /bot-app/<id>?s=earn), at most once a minute. Waits up to 10 s for the SDK; shows nothing if it never comes.
  */
+/** Loads the Monetag SDK in a Mini App. It shows NOTHING when the app opens (owner 2026-12-19: the full-screen ad belongs on the app's
+ *  inner pages, not on its opening screen): the full-screen ads come only from useSectionAd, on the move into an inner section.
+ *  Never in Sham Pro's app or any model's screen (isMiniAppHome leaves /coder-app out). */
 export function MonetagLaunchAd() {
-  useEffect(() => {
-    if (!ZONE_ID || !isMiniAppHome(window.location.pathname, window.location.search)) return;
-    let loads = 1;
-    let last = 0;
-    try {
-      loads = Number(sessionStorage.getItem(LOADS_KEY) || "0") + 1;
-      last = Number(sessionStorage.getItem(LAST_KEY) || "0");
-      sessionStorage.setItem(LOADS_KEY, String(loads));
-    } catch { /* storage blocked: treat as the first screen */ }
-    if (!(loads === 1 || loads % 3 === 0) || Date.now() - last < 60_000) return;
-    let tries = 0;
-    const timer = setInterval(() => {
-      const fn = (window as unknown as Record<string, unknown>)[`show_${ZONE_ID}`];
-      if (typeof fn === "function") {
-        clearInterval(timer);
-        try { sessionStorage.setItem(LAST_KEY, String(Date.now())); } catch { /* ignore */ }
-        Promise.resolve((fn as () => Promise<unknown>)()).catch(() => {});
-      } else if (++tries > 20) clearInterval(timer);
-    }, 500);
-    return () => clearInterval(timer);
-  }, []);
-  return <MonetagSdkLoader />;
+  const [on, setOn] = useState(false);
+  useEffect(() => { setOn(Boolean(ZONE_ID) && isMiniAppHome(window.location.pathname, window.location.search)); }, []);
+  return on ? <MonetagSdkLoader /> : null;
 }
 
 /**
- * A Monetag interstitial between a Mini App's sections: on every 3rd move into one of the allowed sections, at most once a
+ * A Monetag interstitial between a Mini App's sections: on the 2nd move into one of the allowed sections and every 3rd after it, at most once a
  * minute. Never call it with a chat, payment, wallet or admin section in `allowed`.
  */
 export function useSectionAd(section: string, allowed: readonly string[]) {
   const moves = useRef(-1);
   useEffect(() => {
     moves.current += 1;
-    if (!ZONE_ID || moves.current === 0 || !allowed.includes(section) || moves.current % 3 !== 0) return;
+    // the 2nd move into an inner section, then every 3rd (2, 5, 8 …): the app's opening screen never shows one
+    if (!ZONE_ID || moves.current < 2 || !allowed.includes(section) || (moves.current - 2) % 3 !== 0) return;
     let last = 0;
     try { last = Number(sessionStorage.getItem(LAST_KEY) || "0"); } catch { /* ignore */ }
     if (Date.now() - last < 60_000) return;

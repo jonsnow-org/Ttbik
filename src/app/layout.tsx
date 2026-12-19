@@ -96,7 +96,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (pathname.startsWith("/coder-app")) {
     return (
       <html lang="ar" dir="rtl">
-        <body className="font-sans antialiased"><MonetagLaunchAd />{children}</body>
+        <body className="font-sans antialiased">{children}</body>{/* no ads in Sham Pro's app (owner 2026-12-19) */}
       </html>
     );
   }
@@ -120,7 +120,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <html lang="ar" dir="rtl">
               <body className="min-h-screen bg-[#e3f2fd] font-sans text-slate-800 antialiased">
           <TelegramSwipeLock />
-          {/* Mini Apps: one Monetag interstitial on the opening screen per session, never inside chats or money steps */}
+          {/* Mini Apps: the Monetag SDK only; its full-screen ads show on inner sections (useSectionAd), never at open, in chats or money steps */}
           <MonetagLaunchAd />
           {children}
         </body>
