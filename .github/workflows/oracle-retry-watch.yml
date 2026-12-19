@@ -18,7 +18,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          URL=https://51-170-249-129.sslip.io/oracle-retry/status.json
+          URL=https://79-76-117-224.sslip.io/oracle-retry/status.json
           body=$(curl -sS -m 30 "$URL" || true)
           now=$(date +%s)
           upd=$(echo "$body" | jq -r '.updated // 0' 2>/dev/null || echo 0)
