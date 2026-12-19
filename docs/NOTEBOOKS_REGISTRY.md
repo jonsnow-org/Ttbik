@@ -14,11 +14,14 @@
 | `nova-evolve` | 8 ملفات، 128 KB | `sham-archive-nova-evolve` |
 | `nova1-coder` | 12 ملفًا، 122 MB | `sham-archive-nova1-coder` |
 | `sham-2` (المرحلة 2) | 8 ملفات، 14 GB | `sham-archive-sham-2` |
+| `notebooka-bshamel` (أُرشف 2026-12-19) | 11 ملفًا، 4.4 GB | `sham-archive-notebooka-bshamel` |
+| `sham-v2-media-train` (أُرشف 2026-12-19) | 7084 ملفًا، 7.2 GB | `sham-archive-sham-v2-media-train` |
+| `sham-v2-tools-train` (أُرشف 2026-12-19) | 7 ملفات، 6.6 GB | `sham-archive-sham-v2-tools-train` |
 
 بقيت (لم تُحذف):
-- `notebooka-bshamel`: فشل تنزيل نتاجه، فبقي كما هو.
+- `notebooka-bshamel`: فشل تنزيل نتاجه في الجولة الأولى؛ أُرشف وحُذف في 2026-12-19.
 - تعمل اليوم ومحمية من الحذف: `sham-one` (شام 1، خط واحد، GPU T4 منذ 09:03 UTC)، `sham-pro-4b-tools-train` (أدوات شام برو على جسم 4B)، `sham-pro-evolve`، `sham-creds-probe`.
-- `sham-v2-tools-train` و`sham-v2-media-train`: كانا يعملان عند بدء الأرشفة فتُركا؛ يدرّبان سلالة 1.7B القديمة، ويُؤرشفان في جولة لاحقة.
+- `sham-v2-tools-train` و`sham-v2-media-train`: يدرّبان سلالة 1.7B القديمة؛ أُرشفا وحُذفا في 2026-12-19.
 - الجرد أدناه (2026-11-23) تاريخي: بعض ما فيه حُذف اليوم.
 
 
@@ -95,3 +98,8 @@
 - **ModelScope الدولية (`modelscope.ai`، حساب Jonjithup، سر `MODELSCOPE_AI_TOKEN`): الاستضافة.** نوفا مستضافة عليها الآن، وقريبًا كل النماذج (شام وشام برو ونوفا) ومركز الحاسوب.
 - **ModelScope الصينية (`modelscope.cn`، حساب novaai2026، سر `MODELSCOPE_TOKEN`): التدريب فقط** (مدرّبو الرؤوس وT-LDM والحركة)، لا استضافة لأي نموذج.
 - **ليثنينك:** يفحصه المالك يدويًا كل فترة؛ لا فحص آلي ولا سير عمل لمراقبته (قراره 2026-11-23). وظائف Studio/Job فيه معطّلة من ليثنينك حتى إشعار آخر.
+
+
+## الدفاتر الباقية (2026-12-19)
+
+`sham-one` (شام 1، يتدرب)، `sham-pro-4b-tools-train` (أدوات شام برو 4B)، `sham-pro-evolve`، `sham-creds-probe`. مجموعات بيانات مصنع الوسائط `sham-media-image-*` و`sham-media-audio-*` مدخلات تدريب، فلا تُحذف.
