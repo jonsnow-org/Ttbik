@@ -94,6 +94,10 @@ SOURCE_SIZES = {"fineweb2_ar": 5_000_000, "fineweb2_ar_egyptian": 1_000_000, "fi
 def source(key: str) -> SpanStream:
     from datasets import load_dataset
     repo, config, _ = SOURCES[key]
+    if repo == "HuggingFaceFW/fineweb-2":
+        # one language folder only: naming the config made datasets list the tree of every one of fineweb-2's ~1,800 configs first, and without a
+        # Hugging Face token those listings answer 429 for hours (live 2026-12-19: the merge job waited on them until its runner was stopped)
+        return SpanStream(load_dataset("parquet", data_files=f"hf://datasets/{repo}/data/{config}/train/*.parquet", split="train", streaming=True))
     return SpanStream(load_dataset(repo, config, split="train", streaming=True))
 
 
