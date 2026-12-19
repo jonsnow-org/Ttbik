@@ -1,0 +1,2 @@
+The owner's switch for deploy/okx-bot/deploy.sh (owner 2026-12-19: run the OKX bot, Oracle primary, InstaBox cold standby).
+A machine still needs /var/lib/ttbik/okxbot.env (TELEGRAM_BOT_TOKEN, ADMIN_IDS, LIVE_ENABLED=false) before anything starts there.
