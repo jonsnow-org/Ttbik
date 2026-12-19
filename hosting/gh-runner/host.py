@@ -11,7 +11,7 @@ CRON_SECRET (HMAC), so no secret is ever written to the branch.
 """
 from __future__ import annotations
 
-import hashlib, hmac, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.request
+import hashlib, hmac, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lineage  # noqa: E402  (which Sham Pro body serves: the pristine one or the trained lineage)
@@ -761,6 +761,24 @@ def oracle_public_url() -> str:
     return base + "/sham-pro" if base.startswith("https://") else ""
 
 
+TUNNEL_DEAD_CODES = {502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530}   # Cloudflare's own answers when nothing is behind the tunnel
+
+
+def public_reachable(url: str, opener=urllib.request.urlopen) -> bool:
+    """True when the published address reaches this host's app. Any answer from the app counts, a 401 or 404 included; only a Cloudflare
+    tunnel error or no answer at all means the address is dead. Live 2026-12-19: the Studio's Qalam kept a READY record for hours on a quick
+    tunnel that no longer answered, so the standby runner never took over and Qalam was down in the bot."""
+    if not url.startswith("http"):
+        return True
+    try:
+        opener(urllib.request.Request(url.rstrip("/") + "/health", headers={"User-Agent": "sham-ai-host"}), timeout=20).read(64)
+        return True
+    except urllib.error.HTTPError as e:
+        return e.code not in TUNNEL_DEAD_CODES
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def start_tunnel() -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
     errors = []
@@ -905,6 +923,8 @@ def main() -> int:
     successor = False
     published = False
     last_beat = 0.0
+    last_reach = 0.0
+    reach_fails = 0
     while time.time() - START < LIFETIME:
         st = qalam_status() if MODEL == "qalam" else local_status(token)
         phase = str(st.get("phase", "?"))
@@ -926,6 +946,13 @@ def main() -> int:
                 log("app error: " + str(st.get("error"))[:300]); break
         if tunnel.poll() is not None:
             log("tunnel died"); break
+        if phase == "ready" and time.time() - last_reach > 300:        # every 5 minutes: does the published address still reach the app?
+            last_reach = time.time()
+            reach_fails = 0 if public_reachable(url) else reach_fails + 1
+            if reach_fails >= 3:
+                log("the published address stopped answering 3 checks in a row: restarting with a new tunnel")
+                publish(url, "tunnel-lost", force=True, tail="the published address stopped answering")
+                break
         if isinstance(app, subprocess.Popen) and app.poll() is not None:
             log("app exited"); break
         if not successor and not SUCCESSOR_SENT and time.time() - START > SUCCESSOR_AT:
