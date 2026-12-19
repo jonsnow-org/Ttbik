@@ -4,12 +4,13 @@ A Telegram bot that links a user's OKX account with an **OAuth link + code** (no
 allocation (10 / 20 / 50 / 75 / 100 USDT or a custom amount) and a **trading method**, and then trades automatically by programmed rules.
 Real-money trading is **gated off by default** (`LIVE_ENABLED=false`): everyone starts in paper mode.
 
-> Risk: this is an experimental robot. Nothing here guarantees profit and users can lose money. Only one of the researched strategies
-> (daily trend) passed the fixed backtest rule, it trades rarely, and its yearly return is small.
+> Risk: this is an experimental robot. Nothing here guarantees profit and users can lose money. How the methods were chosen, with every
+> backtest number and its limits: [RESEARCH.md](RESEARCH.md).
 
 ## Methods the user can choose (`/strategy`)
 | Method | Rules | Evidence (3 y OKX data, after fees) | Risk per trade |
 |---|---|---|---|
+| 🧠 **Pro** (`strategies/momentum.py`, `momentum4h`) | 4H momentum (30/90 bars agree + EMA100 + ADX>=20), long and short on 10 liquid perps, only with the BTC daily regime (EMA100), 2.5xATR stop then 2.5xATR trailing stop | passed the walk-forward rule: profitable in each year 2022-2026, PF 1.38, max DD 20% (RESEARCH.md) | 0.75%, leverage <= 3x |
 | 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel | the only one that passed (BTC, ETH); 3-7 trades per window | 1.5%, leverage <= 3x |
 | 🎰 **Meme breakout** (`strategies/lottery.py`) | 20-day closing high on 2x volume, 11 liquid meme perps, stop 8%, exit below EMA10 | weak: ~30% win rate, median trade loses, lost money in 2026, survivor-biased list | 0.5%, leverage <= 2x |
 | 🤖 **Auto** (`regime.py`) | enables Trend when BTC ADX14 >= 25 or a trend signal exists; enables Meme breakout only with a signal and BTC above its daily EMA50; otherwise stays in cash | rules are simple and public (not a trained model); `/why` explains each decision | as the chosen method |

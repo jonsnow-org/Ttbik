@@ -7,7 +7,7 @@ Rules are deliberately simple and conservative (no model, nothing fitted):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from marketdata import Candle
 from strategies.base import adx, ema
@@ -24,6 +24,28 @@ class Decision:
     lottery_signals: int
     why_ar: str
     why_en: str
+    btc_bias: int | None = field(default=None)
+
+
+BIAS_EMA = 100
+
+
+def btc_bias(btc: list[Candle]) -> int | None:
+    """+1 when the last closed BTC daily close is above its 100-day EMA, -1 below, None without enough history.
+    Same function in the live engine and in the backtest (pass the last <=300 closed daily candles)."""
+    if len(btc) < BIAS_EMA + 1:
+        return None
+    closes = [c.c for c in btc[-300:]]
+    return 1 if closes[-1] > ema(closes, BIAS_EMA) else -1
+
+
+def bias_allows(strategy, side: str, bias: int | None) -> bool:
+    """Filtered strategies open nothing while the BTC regime is unknown (e.g. market data failed)."""
+    if not getattr(strategy, "btc_filter", False):
+        return True
+    if bias is None:
+        return False
+    return (bias > 0) == (side == "long")
 
 
 def choose(btc: list[Candle], trend_signals: int, lottery_signals: int) -> Decision:

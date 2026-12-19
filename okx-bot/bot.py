@@ -1,4 +1,4 @@
-"""Telegram bot: OAuth link + code login to OKX, amount, strategies (trend, meme breakout, Auto), paper + gated live engine.
+"""Telegram bot: OAuth link + code login to OKX, amount, strategies (pro momentum 4H, trend, meme breakout, Auto), paper + gated live engine.
 
 The whole UI is a persistent bottom keyboard (ReplyKeyboardMarkup) like the other bots of this project: the user taps
 labelled buttons, never types commands. A tap arrives as plain text, which `on_text` maps (statelessly, in both
@@ -43,7 +43,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("trend", "lottery", "auto")
+STRATEGY_IDS = ("momentum4h", "trend", "lottery", "auto")
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 

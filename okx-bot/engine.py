@@ -30,6 +30,9 @@ Notify = Callable[[int, str], Awaitable[None]]
 COST = 0.0014            # paper round-trip cost (fee + slippage), the same figure used in every backtest
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
 FRESH_MS = 18 * HOUR_MS  # a daily signal is acted on only within 18 h of the bar's close
+BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS}
+FRESH = {"1D": FRESH_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}   # a signal older than this is stale (the move already happened)
+HISTORY = 300            # candles per request (OKX maximum); the backtests use the same depth
 
 
 # ---------------------------------------------------------------- signals
@@ -38,8 +41,8 @@ async def gather_signals(md, now_ms: int) -> dict[str, list]:
     for sid, strat in REGISTRY.items():
         for inst in strat.instruments:
             try:
-                cs = await md.candles(inst, strat.bar, 120)
-                if not cs or now_ms - (cs[-1].ts + DAY_MS) > FRESH_MS:
+                cs = await md.candles(inst, strat.bar, HISTORY)
+                if not cs or now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
                     continue
                 sig = strat.signal_from(inst, cs)
                 if sig:
@@ -131,10 +134,10 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                     continue
                 if nxt != pos["last_check_ts"]:
                     store.touch_position(pos["id"], nxt)
-            if strat:                                  # strategy-specific exit (channel / EMA) on a daily bar that closed after entry
-                cs = await md.candles(pos["inst"], strat.bar, 120)
-                if cs and cs[-1].ts + DAY_MS > pos["opened_ts"] + HOUR_MS:
-                    do_exit, why = strat.exit_check(pos["side"], cs)
+            if strat:                                  # strategy-specific exit (channel / EMA / trailing stop) on a bar that closed after entry
+                cs = await md.candles(pos["inst"], strat.bar, HISTORY)
+                if cs and cs[-1].ts + BAR_MS[strat.bar] > pos["opened_ts"] + min(HOUR_MS, BAR_MS[strat.bar] // 4):
+                    do_exit, why = strat.exit_for(pos["side"], pos["opened_ts"], pos["entry"], cs)
                     if do_exit:
                         if live:
                             mode = await okx.pos_mode(uid)
@@ -252,6 +255,10 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         for sig in sigs.get(sid, []):
             if store.seen(uid, sig.strategy, sig.inst, sig.bar_ts):
                 continue
+            if not regime.bias_allows(strat, sig.side, decision.btc_bias):   # trade with the BTC daily regime, never against it
+                if decision.btc_bias is not None:
+                    store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)   # judged once, like the backtest
+                continue
             if any(p["inst"] == sig.inst for p in open_pos):
                 continue
             if len([p for p in open_pos if p["strategy"] == sid]) >= strat.max_positions:
@@ -269,10 +276,11 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         return 0
     sigs = await gather_signals(md, now_ms)
     try:
-        btc = await md.candles("BTC-USDT-SWAP", "1D", 120)
+        btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
     except Exception:
         btc = []
     decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])))
+    decision.btc_bias = regime.btc_bias(btc)
     import asyncio
     sem = asyncio.Semaphore(5)          # each live user needs several exchange calls: bound the parallelism
     done = 0
