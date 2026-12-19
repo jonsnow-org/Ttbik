@@ -17,7 +17,15 @@ describe("Monetag zones", () => {
 
 describe("Mini App ad screens", () => {
   it("shows ads on app screens but never on chats or money steps", () => {
-    for (const [p, q] of [["/mini-app", ""], ["/fadaa", ""], ["/match-app/x", ""], ["/bot-app/x", "?s=earn"], ["/bot-app/x", "?s=khatma"], ["/coder-app", ""]]) expect(isMiniAppHome(p, q)).toBe(true);
-    for (const [p, q] of [["/bot-app/x", "?s=wallet"], ["/bot-app/x", "?s=exchange"], ["/bot-app/x", "?s=remit"], ["/bot-app/x", "?pay=1"], ["/mini-app", "?chat=1"], ["/admin", ""], ["/pay/1", ""]]) expect(isMiniAppHome(p, q)).toBe(false);
+    for (const [p, q] of [["/mini-app", ""], ["/fadaa", ""], ["/match-app/x", ""], ["/bot-app/x", "?s=earn"], ["/bot-app/x", "?s=khatma"]]) expect(isMiniAppHome(p, q)).toBe(true);
+    for (const [p, q] of [["/bot-app/x", "?s=wallet"], ["/bot-app/x", "?s=exchange"], ["/bot-app/x", "?s=remit"], ["/bot-app/x", "?pay=1"], ["/mini-app", "?chat=1"], ["/admin", ""], ["/pay/1", ""], ["/coder-app", ""]]) expect(isMiniAppHome(p, q)).toBe(false);
+  });
+});
+
+describe("no ads in Sham Pro's app or the model screens (owner 2026-12-19)", () => {
+  it("the site zones and the Mini App ads both stay off /coder-app and /nova", () => {
+    expect(siteZones("ttbik.vercel.app", "/coder-app")).toBeNull();
+    expect(siteZones("ttbik.vercel.app", "/nova/dashboard")).toBeNull();
+    expect(isMiniAppHome("/coder-app", "")).toBe(false);
   });
 });

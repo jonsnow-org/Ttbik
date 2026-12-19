@@ -1,6 +1,7 @@
 "use client";
 // Shared pieces of the ads & earn bot's Mini App: the Telegram WebApp bridge, the API call, the screen stack, and small UI parts
 // painted with Telegram's own theme colours (CSS variables set by telegram-web-app.js, with light fallbacks).
+import { useSectionAd } from "@/components/MonetagAd";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -41,6 +42,8 @@ export function AppProvider({ botId, initial, lang, setLang, children }: { botId
   const tg = getTg();
   const [stack, setStack] = useState<Screen[]>(initial.name === "home" ? [initial] : [{ name: "home" }, initial]);
   const [toastMsg, setToast] = useState<{ id: number; text: string; kind: "ok" | "err" } | null>(null);
+  // Monetag full-screen ad on inner sections only (never at open, never wallet, exchange, transfers, store checkout or creating) — owner 2026-12-19
+  useSectionAd(stack[stack.length - 1]?.name || "home", ["earn", "contests", "khatma", "referrals", "stats", "ads"]);
   const toastSequence = useRef(0);
   const dirty = useRef(false);
   const intercept = useRef<(() => void) | null>(null);

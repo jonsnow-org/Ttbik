@@ -11,7 +11,8 @@ export const SITE_ZONES: Record<string, { inPagePush: string; vignette: string }
 };
 // Telegram Mini Apps (Monetag "Telegram Mini Apps" section, app 3498708): one zone serves the launch, between-section and rewarded ads.
 export const MINI_APP_REWARDED_ZONE = (process.env.NEXT_PUBLIC_MONETAG_ZONE_ID || "11847797").trim();
-const NEVER_ON = ["/admin", "/match-app", "/pay", "/order", "/service", "/fadaa", "/verify", "/api", "/zenobia", "/s/", "/t/", "/c/", "/remit", "/shop", "/store", "/coffee", "/sponsor", "/advertise"];
+const NEVER_ON = ["/coder-app", "/nova", "/admin",   // owner 2026-12-19: no ads in Sham Pro's app or any model screen
+  "/match-app", "/pay", "/order", "/service", "/fadaa", "/verify", "/api", "/zenobia", "/s/", "/t/", "/c/", "/remit", "/shop", "/store", "/coffee", "/sponsor", "/advertise"];
 
 /** The site zones to load for this address and path, or null. */
 export function siteZones(hostname: string, pathname: string): { inPagePush: string; vignette: string } | null {
@@ -28,6 +29,7 @@ export function inPagePushZone(hostname: string, pathname: string): string | nul
 /** True on a Mini App screen that may carry an ad: never a chat, payment, order, wallet, exchange, store checkout or admin screen. */
 export function isMiniAppHome(pathname: string, search: string): boolean {
   const path = pathname.replace(/\/+$/, "");
-  const app = /^\/(mini-app|fadaa|coder-app)$/.test(path) || /^\/(match-app|bot-app)\/[^/]+$/.test(path);
+  const app = /^\/(mini-app|fadaa)$/.test(path)   // never /coder-app: Sham Pro and the models carry no ads (owner 2026-12-19)
+    || /^\/(match-app|bot-app)\/[^/]+$/.test(path);
   return app && !/(pay|order|chat|wallet|withdraw|deposit|remit|exchange|buy|sell|cart|checkout|admin|create)/i.test(search);
 }
