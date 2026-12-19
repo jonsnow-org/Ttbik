@@ -604,7 +604,7 @@ def launch_computer(port: str = "7880") -> None:
     """Nova's computer hub (shell box, browser, desktop) on 7880; the mux guards it with HOST_TOKEN_COMPUTER."""
     root = WORK.parent / "computer"
     root.mkdir(parents=True, exist_ok=True)
-    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt httpx fastapi uvicorn" + ("" if SPACE_MODE else " gradio==6.29.1"))
+    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt httpx fastapi uvicorn cryptography" + ("" if SPACE_MODE else " gradio==6.29.1"))   # cryptography: the workspace checkpoints are encrypted (live 2026-12-19: every save and restore failed without it)
     sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true")
     env = dict(os.environ)
     env.update(PORT=port, BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
