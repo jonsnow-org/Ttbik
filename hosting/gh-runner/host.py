@@ -606,6 +606,16 @@ def launch_computer(port: str = "7880") -> None:
     root.mkdir(parents=True, exist_ok=True)
     sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-computer.txt > /tmp/req-computer.txt; pip install -q -r /tmp/req-computer.txt httpx fastapi uvicorn cryptography" + ("" if SPACE_MODE else " gradio==6.29.1"))   # cryptography: the workspace checkpoints are encrypted (live 2026-12-19: every save and restore failed without it)
     sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true")
+    # the hub looks for Chromium in BROWSER_STORE/pw and downloaded it a second time from a mirror first (live 2026-12-19: "the browser is installing"
+    # for over 100 minutes on a runner). The copy just installed above, with its system libraries, is handed to it instead.
+    cache, pw = Path.home() / ".cache/ms-playwright", root / "browser" / "pw"
+    if cache.is_dir() and not pw.exists():
+        try:
+            pw.parent.mkdir(parents=True, exist_ok=True)
+            pw.symlink_to(cache, target_is_directory=True)
+            log("computer hub: using the Chromium installed for this runner")
+        except OSError as exc:
+            log(f"computer hub: Chromium link skipped ({exc})")
     env = dict(os.environ)
     env.update(PORT=port, BOX_STORE=str(root / "box"), BROWSER_STORE=str(root / "browser"), PYTHONUNBUFFERED="1")
     for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA", "HOST_TOKEN_COMPUTER", "ASSET_KEY"):
