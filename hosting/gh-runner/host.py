@@ -794,14 +794,30 @@ def public_reachable(url: str, opener=urllib.request.urlopen) -> bool:
 def start_tunnel() -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
     errors = []
+    # InstaBox 2026-12-19: three models on one box, each retrying 8 times then restarting at once, kept Cloudflare answering 429 for Sham 1 for over an hour. After a failed round
+    # every model of the box waits out a shared cool-down (10 minutes) before it asks again.
+    cool = WORK.parent / "tunnel.cooldown"
+    try:
+        wait = 600 - (time.time() - cool.stat().st_mtime)
+        if 0 < wait <= 600:
+            log(f"tunnel cool-down: waiting {int(wait)} s after the last failed round")
+            time.sleep(wait)
+    except OSError:
+        pass
     for attempt in range(8):
         got = _cloudflared() if attempt % 3 != 2 else _localhost_run()
         if got:
+            cool.unlink(missing_ok=True)
             return got
         errors.append(f"attempt {attempt}")
         publish("", "tunnel-retry", force=True, tail=f"tunnel attempt {attempt} failed; log: " + (WORK / 'tunnel.log').read_text(errors='ignore')[-300:] if (WORK / 'tunnel.log').exists() else "")
         time.sleep(20 + attempt * 20)
     publish("", "tunnel-failed", force=True, tail="; ".join(errors))
+    try:
+        cool.parent.mkdir(parents=True, exist_ok=True)
+        cool.touch()
+    except OSError:
+        pass
     raise SystemExit("no tunnel URL after retries")
 
 
