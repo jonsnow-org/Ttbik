@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Builds and starts the OKX trading bot on THIS machine. Called by deploy/instabox/updater.sh after every pull. Inert unless ALL hold:
+#   1) deploy/okx-bot/ENABLED exists in the repository (the owner's switch, like agent/*_ON),
+#   2) /var/lib/ttbik/okxbot.env exists on the machine (TELEGRAM_BOT_TOKEN, ADMIN_IDS, LIVE_ENABLED=false ...), mode 600,
+#   3) enough free disk.
+# It runs in exactly one place (InstaBox): two machines polling the same Telegram token would fight (HTTP 409).
+# A failure here never touches the site, Athar or the media engine: separate compose project, retried at most every 6 hours per version.
+set -uo pipefail
+R="${R:-/opt/ttbik}"; D="$R/deploy/okx-bot"; STATE="${STATE:-/var/lib/ttbik}"; ENVF="$STATE/okxbot.env"
+now() { date -u +%FT%TZ; }
+run() { if [ -n "${DRY_RUN:-}" ]; then echo "DRY: $*"; else "$@"; fi; }
+[ -f "$D/ENABLED" ] || exit 0
+[ -f "$ENVF" ] || { echo "$(now) okxbot: $ENVF missing, not started" > "$STATE/okxbot_status" 2>/dev/null; exit 0; }
+grep -q '^TELEGRAM_BOT_TOKEN=.\+' "$ENVF" || { echo "$(now) okxbot: token empty" > "$STATE/okxbot_status" 2>/dev/null; exit 0; }
+[ "$(df --output=avail -k / | tail -1)" -ge 3000000 ] || { echo "$(now) okxbot: low disk, skipped" > "$STATE/okxbot_status"; exit 0; }
+V=$(cat "$R"/okx-bot/*.py "$R/okx-bot/Dockerfile" "$R/okx-bot/requirements.txt" "$D/docker-compose.yml" | sha1sum | cut -c1-12)
+[ -f "$STATE/okxbot_ok_$V" ] && exit 0
+[ -n "$(find "$STATE" -maxdepth 1 -name "okxbot_fail_$V" -mmin -360 2>/dev/null)" ] && exit 0
+chmod 600 "$ENVF" 2>/dev/null
+mkdir -p "$STATE/okxbot" && chmod 700 "$STATE/okxbot" && chown 10001:10001 "$STATE/okxbot" 2>/dev/null
+if (cd "$D" && run timeout 900 docker compose up -d --build > "$STATE/okxbot.log" 2>&1); then
+  rm -f "$STATE"/okxbot_ok_* "$STATE"/okxbot_fail_*; touch "$STATE/okxbot_ok_$V"; echo "$(now) okxbot OK $V" > "$STATE/okxbot_status"
+else
+  touch "$STATE/okxbot_fail_$V"; echo "$(now) okxbot FAILED $V (old container kept)" > "$STATE/okxbot_status"
+fi

@@ -6,13 +6,16 @@ set -uo pipefail
 exec 9>/tmp/sham-instabox-updater.lock; flock -n 9 || exit 0
 R=/opt/ttbik; OR=$R/deploy/oracle; STATE=/var/lib/ttbik; LOG=/data/instabox-updater.log
 now() { date -u +%FT%TZ; }
+# OKX trading bot (deploy/okx-bot): inert unless its ENABLED switch and the machine's env file exist; its own compose project, so it never blocks the site.
+okxbot_hook() { [ -f "$R/deploy/okx-bot/deploy.sh" ] && { timeout 1000 bash "$R/deploy/okx-bot/deploy.sh" >> "$LOG" 2>&1 || true; }; return 0; }
 cd "$R" || exit 0
 BRANCH="${INSTABOX_BRANCH:-claude/free-services-marketplace-h6rwk2}"
 timeout 120 git fetch -q --depth 1 origin "$BRANCH" 2>/dev/null || { echo "$(now) fetch $BRANCH failed" >> "$LOG"; exit 0; }
 NEW=$(git rev-parse FETCH_HEAD); CUR=$(git rev-parse HEAD)
-[ "$NEW" = "$CUR" ] && [ ! -f "$STATE/instabox-force" ] && exit 0
+[ "$NEW" = "$CUR" ] && [ ! -f "$STATE/instabox-force" ] && { okxbot_hook; exit 0; }
 CHANGED=$(git diff --name-only "$CUR" "$NEW" 2>/dev/null || true)
 git reset -q --hard "$NEW"
+okxbot_hook
 # keep the machine's schedule in step with the repository (install.sh ran once; later schedule changes arrive here)
 if [ -f "$R/deploy/instabox/sham-instabox.cron" ] && ! cmp -s "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null; then
   install -m 644 "$R/deploy/instabox/sham-instabox.cron" /etc/cron.d/sham-instabox 2>/dev/null && echo "$(now) schedule updated" >> "$LOG"
