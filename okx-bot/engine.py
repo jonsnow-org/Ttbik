@@ -256,6 +256,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             if store.seen(uid, sig.strategy, sig.inst, sig.bar_ts):
                 continue
             if not regime.bias_allows(strat, sig.side, decision.btc_bias):   # trade with the BTC daily regime, never against it
+                if decision.btc_bias is not None:
+                    store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)   # judged once, like the backtest
                 continue
             if any(p["inst"] == sig.inst for p in open_pos):
                 continue

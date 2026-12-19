@@ -40,8 +40,11 @@ def btc_bias(btc: list[Candle]) -> int | None:
 
 
 def bias_allows(strategy, side: str, bias: int | None) -> bool:
-    if not getattr(strategy, "btc_filter", False) or bias is None:
+    """Filtered strategies open nothing while the BTC regime is unknown (e.g. market data failed)."""
+    if not getattr(strategy, "btc_filter", False):
         return True
+    if bias is None:
+        return False
     return (bias > 0) == (side == "long")
 
 

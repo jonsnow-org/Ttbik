@@ -131,3 +131,18 @@ class IndicatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BtcBiasTests(unittest.TestCase):
+    def test_bias_and_filter(self):
+        up = [Candle(i * DAY, 100, 101, 99, 100 + i, 1.0) for i in range(150)]
+        down = [Candle(i * DAY, 100, 101, 99, 300 - i, 1.0) for i in range(150)]
+        self.assertEqual(regime.btc_bias(up), 1)
+        self.assertEqual(regime.btc_bias(down), -1)
+        self.assertIsNone(regime.btc_bias(up[:50]))
+        pro, trend = REGISTRY["momentum4h"], REGISTRY["trend"]
+        self.assertTrue(regime.bias_allows(pro, "long", 1))
+        self.assertFalse(regime.bias_allows(pro, "long", -1))
+        self.assertTrue(regime.bias_allows(pro, "short", -1))
+        self.assertFalse(regime.bias_allows(pro, "short", None))     # unknown regime: no new trade
+        self.assertTrue(regime.bias_allows(trend, "long", -1))       # unfiltered methods are unchanged
