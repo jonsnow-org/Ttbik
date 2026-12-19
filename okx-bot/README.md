@@ -93,3 +93,7 @@ Do not use Render's free tier for this bot: it sleeps after 15 minutes and its 7
 
 ## Market signal cards (like a signal-feed bot)
 `signals_feed.py` scans gold, silver, oil, TSLA/NVDA/AAPL/SPX, HYPE, majors and memes on 1H candles (EMA 9/21/50, MACD, RSI, 24h momentum). Only strong consensus (|score| >= 4) becomes a card; flat markets (e.g. closed stock/gold perps at weekends) are skipped. The engine loop pushes at most one card per user every 3 h and 5 a day (05:00-22:00 UTC; "📡 Signal alerts" button turns it off). A card shows price, 24h change, indicator label, stop and target, with **Long/Short** and **Next signal** inline buttons. Tapping Long/Short opens a stop-protected trade in the user's mode (paper by default; live stays gated) with 1% risk of the user's amount, same risk gates as automatic trades, refused if the price moved > 0.4% since the card. Honest note: indicator consensus describes the current tape and was never shown profitable here.
+
+
+## Entry protections (`protections.py`)
+Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfitPairs, plus a frequency cap (the LLM trading contests lost mostly to over-trading and leverage). They only block NEW entries, for automatic trades and signal-card taps alike: 2 stop-outs within 12h -> pause 12h; realized loss > 8% of the amount within 48h -> pause 24h; same instrument re-entry cooldown 24h; an instrument with 3+ trades and a net loss in 7 days -> blocked 48h; max 6 entries per 24h. The user is told once a day per reason, not every minute.

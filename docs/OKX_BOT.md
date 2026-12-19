@@ -10,7 +10,7 @@ Nothing here promises profit: only one researched strategy (daily trend) passed 
 - Methods: **Trend** (daily Donchian 55/20 on BTC/ETH/SOL; the only one that passed), **Meme breakout** (weak evidence, 0.5% risk), **Auto** (`regime.py`: Trend when BTC ADX14 >= 25 or a trend signal exists; Meme breakout only with a signal and BTC above its daily EMA50; else cash; the "why" button explains).
 - `engine.py`: `tick()` manages positions, applies 5% daily-loss cap and 15% drawdown kill switch, opens sized positions. Paper mode simulates fills (0.14% cost like the backtests). Live mode (allowlisted users only) always sends an exchange-side stop loss, never touches an instrument the user already holds, and checks the margin first.
 - `bot.py` runs the engine loop every 60 s. `python tick.py` is the one-shot variant for hosts that sleep.
-- 63 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers/menu).
+- 71 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers/menu).
 
 ## Hosting: Oracle = primary, InstaBox = cold standby
 - Code: `okx-bot/` (vendored from Brnardtsho/grokyyy `tgbot/`). Deploy: `deploy/okx-bot/docker-compose.yml` (its OWN compose project `okxbot`, never `ttbik`) and `deploy/okx-bot/deploy.sh`.
@@ -33,3 +33,5 @@ Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A fail
 بوت تلجرام بأزرار قائمة (بلا أوامر مكتوبة) يربط حساب OKX برابط ورمز، والمستخدم يختار المبلغ والطريقة (الاتجاه، اختراق الميم، التلقائي). التداول الحقيقي مقفل. أوراكل هو الأساسي (مؤقّت systemd مستقل يثبّته `install-timer.sh` مرة واحدة)، وInstaBox احتياط بارد، ولا يعملان معاً. لا يعمل شيء إلا بوجود `deploy/okx-bot/ENABLED` وملف الأسرار `/var/lib/ttbik/okxbot.env`.
 
 - **Signal cards** (like a signal-feed bot): the bot pushes strong indicator-consensus cards (gold, silver, oil, US stock perps, HYPE, majors, memes) with Long/Short/Next buttons; a tap opens a stop-protected trade (paper by default, live gated, 1% risk, price-drift check). Alerts are capped (1 per 3 h, 5 per day) and can be switched off. See `okx-bot/signals_feed.py`.
+
+- **Entry protections** (`okx-bot/protections.py`, Freqtrade-style): 2 stop-outs in 12h pause 12h; realized loss > 8% of the amount in 48h pauses 24h; 24h same-instrument cooldown; instruments with 3+ trades and a net weekly loss locked 48h; max 6 entries per 24h. They block new entries only.

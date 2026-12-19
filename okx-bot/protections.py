@@ -1,0 +1,47 @@
+"""Entry protections, modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfitPairs plus a trade-frequency cap
+(the main lesson of the LLM trading contests: over-trading lets fees eat the edge). Pure functions over the user's closed positions,
+so they are cheap to test. They only ever BLOCK new entries; they never touch open positions."""
+from __future__ import annotations
+
+HOUR = 3_600_000
+
+STOP_WINDOW_H, STOP_LIMIT, STOP_PAUSE_H = 12, 2, 12       # 2 stop-outs within 12h pause all entries for 12h
+DD_WINDOW_H, DD_LIMIT_PCT, DD_PAUSE_H = 48, 0.08, 24      # realized drawdown > 8% of the amount within 48h pauses 24h
+COOLDOWN_H = 24                                           # no re-entry on the same instrument within 24h of its last close
+LOWPROFIT_DAYS, LOWPROFIT_MIN_TRADES, LOWPROFIT_LOCK_H = 7, 3, 48    # instrument with >= 3 trades and net loss in 7 days: locked 48h
+MAX_TRADES_PER_DAY = 6                                    # entries (opened in the last 24h) per user
+
+
+def _is_stop(p: dict) -> bool:
+    reason = (p.get("reason_close") or "").lower()
+    return "stop" in reason or ("exchange" in reason and (p.get("pnl") or 0) < 0 and "take" not in reason)
+
+
+def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float, now_ms: int) -> tuple[bool, str]:
+    """Return (allowed, reason_key). `closed` are the user's closed positions (any order)."""
+    stops = sorted(p["exit_ts"] for p in closed if p.get("exit_ts") and _is_stop(p))
+    if stops and now_ms - stops[-1] < STOP_PAUSE_H * HOUR:        # the guard fires when the latest stop-out is the 2nd within the window
+        if sum(1 for s in stops if stops[-1] - s <= STOP_WINDOW_H * HOUR) >= STOP_LIMIT:
+            return False, "prot_stoploss"
+
+    recent = sorted((p for p in closed if p.get("exit_ts") and now_ms - p["exit_ts"] <= DD_WINDOW_H * HOUR), key=lambda p: p["exit_ts"])
+    if recent and allocation > 0:
+        equity = peak = worst = 0.0
+        for p in recent:
+            equity += p.get("pnl") or 0.0
+            peak = max(peak, equity)
+            worst = max(worst, peak - equity)
+        if worst / allocation > DD_LIMIT_PCT and now_ms - recent[-1]["exit_ts"] < DD_PAUSE_H * HOUR:
+            return False, "prot_drawdown"
+
+    same = [p for p in closed if p["inst"] == inst and p.get("exit_ts")]
+    if same and now_ms - max(p["exit_ts"] for p in same) < COOLDOWN_H * HOUR:
+        return False, "prot_cooldown"
+
+    week = [p for p in same if now_ms - p["exit_ts"] <= LOWPROFIT_DAYS * 24 * HOUR]
+    if len(week) >= LOWPROFIT_MIN_TRADES and sum(p.get("pnl") or 0 for p in week) < 0 and now_ms - max(p["exit_ts"] for p in week) < LOWPROFIT_LOCK_H * HOUR:
+        return False, "prot_lowprofit"
+
+    if opened_last_24h >= MAX_TRADES_PER_DAY:
+        return False, "prot_frequency"
+    return True, "ok"

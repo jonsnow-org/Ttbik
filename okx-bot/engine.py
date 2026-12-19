@@ -18,6 +18,7 @@ from typing import Awaitable, Callable
 import config
 import marketdata
 import okx_client
+import protections
 import regime
 import risk
 from i18n import t
@@ -153,6 +154,17 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     if (sig.side == "long" and price <= sig.stop) or (sig.side == "short" and price >= sig.stop):
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         return False                                     # already through the stop: stale signal
+    now_ms = int(time.time() * 1000)
+    opened_24h = sum(1 for p in open_pos if p["opened_ts"] >= now_ms - 24 * protections.HOUR) + sum(
+        1 for p in store.closed_positions(uid, 50) if p["opened_ts"] >= now_ms - 24 * protections.HOUR)
+    allowed, prot = protections.check(store.closed_positions(uid, 200), opened_24h, sig.inst, alloc, now_ms)
+    if not allowed:
+        day = int(_today(now_ms).replace("-", ""))
+        store.log(uid, "protection", f"{sig.inst}: {prot}")
+        if not store.seen(uid, "prot:" + prot, sig.inst, day):          # tell the user once a day per reason, not every minute
+            store.mark_seen(uid, "prot:" + prot, sig.inst, day)
+            await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, prot)))
+        return False
     info = await md.instrument(sig.inst)
     min_notional = info["minSz"] * info["ctVal"] * price
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))

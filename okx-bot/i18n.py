@@ -299,3 +299,18 @@ TXT["en"].update({
     "card_exists": "You already have an open position on this instrument.", "card_blocked": "The trade was not opened (risk rules, size or balance). See the previous message if any.",
     "feed_on": "✅ Signal alerts: on (max 5 a day, between 05:00 and 22:00 UTC).", "feed_off": "⏸ Signal alerts: off.",
 })
+
+TXT["ar"].update({
+    "prot_stoploss": "حماية: ضُرب وقف الخسارة مرتين خلال 12 ساعة، فالدخول الجديد متوقف 12 ساعة",
+    "prot_drawdown": "حماية: خسارة محققة تجاوزت 8% من مبلغك خلال 48 ساعة، فالدخول الجديد متوقف 24 ساعة",
+    "prot_cooldown": "حماية: أُغلقت صفقة على هذه الأداة قبل أقل من 24 ساعة",
+    "prot_lowprofit": "حماية: هذه الأداة خسرت في آخر 3 صفقات أو أكثر هذا الأسبوع، فهي محجوبة 48 ساعة",
+    "prot_frequency": "حماية: بلغت الحد الأقصى 6 صفقات خلال 24 ساعة (كثرة الصفقات تأكل الربح بالرسوم)",
+})
+TXT["en"].update({
+    "prot_stoploss": "protection: stop loss hit twice within 12h, new entries paused for 12h",
+    "prot_drawdown": "protection: realized loss above 8% of your amount within 48h, new entries paused for 24h",
+    "prot_cooldown": "protection: a trade on this instrument closed less than 24h ago",
+    "prot_lowprofit": "protection: this instrument lost over 3+ trades this week, blocked for 48h",
+    "prot_frequency": "protection: reached the cap of 6 trades in 24h (too many trades let fees eat the edge)",
+})
