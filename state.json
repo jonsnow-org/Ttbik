@@ -10,9 +10,72 @@
    "id": "HuggingFaceTB/SmolLM2-135M",
    "kind": "hf"
   },
-  "stage": "scan",
-  "tag": "auto-12190626-SmolLM2-135M-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12190626-SmolLM2-135M-confirm",
+  "retried": false,
+  "scanned": 119,
+  "selected": [
+   {
+    "layer": 8,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00102,
+    "se": 0.00012,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "mlp",
+    "alpha": "0.02",
+    "diff": -0.00078,
+    "se": 0.0001,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 6,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00047,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.02",
+    "diff": -0.00043,
+    "se": 0.0001,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "mlp",
+    "alpha": "0.02",
+    "diff": -0.00038,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 5,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00037,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 4,
+    "family": "attn",
+    "alpha": "0.02",
+    "diff": -0.00017,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "4,5,6,7,8,9",
+   "alphas": "0.02"
+  }
  },
  "history": [
   {
