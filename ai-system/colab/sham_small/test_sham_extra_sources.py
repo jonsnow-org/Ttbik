@@ -7,6 +7,19 @@ import sham_extra_sources as X
 
 
 class ExtraSources(unittest.TestCase):
+    def test_fineweb_reads_one_language_folder(self):
+        import sham_extra_sources as m
+        seen = []
+        orig = sys.modules["datasets"]
+        sys.modules["datasets"] = types.SimpleNamespace(load_dataset=lambda *a, **k: seen.append((a, k)) or [])
+        try:
+            m.source("fineweb2_ar")
+        finally:
+            sys.modules["datasets"] = orig
+        args, kw = seen[0]
+        self.assertEqual(args[0], "parquet")       # no config name: naming one lists all ~1,800 configs first (429 without a token)
+        self.assertEqual(kw["data_files"], "hf://datasets/HuggingFaceFW/fineweb-2/data/arb_Arab/train/*.parquet")
+
     def test_selftest(self):
         X._selftest()
 

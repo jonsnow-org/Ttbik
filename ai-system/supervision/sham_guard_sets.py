@@ -26,7 +26,7 @@ def sources():
     from datasets import load_dataset
     yield "code", lambda: (r.get("content") or "" for r in load_dataset("codeparrot/codeparrot-clean-valid", split="train", streaming=True)), 2
     yield "math", lambda: (f"Question: {r['question']}\nAnswer: {r['answer']}" for r in load_dataset("openai/gsm8k", "main", split="train", streaming=True)), 1
-    yield "arabic_web", lambda: (r.get("text") or "" for r in load_dataset("HuggingFaceFW/fineweb-2", "arb_Arab", split="train", streaming=True)), 2
+    yield "arabic_web", lambda: (r.get("text") or "" for r in load_dataset("parquet", data_files="hf://datasets/HuggingFaceFW/fineweb-2/data/arb_Arab/train/*.parquet", split="train", streaming=True)), 2
 
 
 def build(tok) -> dict:
