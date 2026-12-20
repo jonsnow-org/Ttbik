@@ -19,7 +19,7 @@ from strategies.base import adx, ema
 
 ADX_TREND = 25.0
 CASH_RESERVE = 0.20                      # never deploy more than 80% of the amount, whatever the signals say
-BASE_WEIGHT = {"trend": 0.45, "copy": 0.30, "lottery": 0.15, "grid": 0.15}   # share of the amount a sleeve gets when it is allowed
+BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12}   # favor stronger trend edge; cap weak meme breakout at 8%
 MAX_SINGLE = 0.50                        # no sleeve gets more than half of the amount
 
 
