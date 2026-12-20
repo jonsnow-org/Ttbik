@@ -143,3 +143,40 @@ class GridEngineTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GridKillSwitchPnlTests(unittest.IsolatedAsyncioTestCase):
+    async def test_grid_loss_is_booked_not_zero(self):
+        import engine, gridbot
+        calls = []
+
+        class FakeOkx:
+            async def grid_stop(self, uid, inst, algo): calls.append(("stop", algo))
+            async def grid_details(self, uid, algo): return {"state": "stopped", "pnl": -2.5}
+
+        saved = engine.okx
+        engine.okx = FakeOkx()
+        try:
+            pos = {"inst": "BTC-USDT-SWAP", "side": "short", "entry": 100.0, "notional": 50.0, "opened_ts": 0,
+                   "reason_open": gridbot.grid_tag("A1", 95, 108, 10)}
+            pnl = await engine._grid_stop_pnl(None, 1, pos, True, 104.0)
+            self.assertEqual(pnl, -2.5)
+            self.assertEqual(calls, [("stop", "A1")])
+        finally:
+            engine.okx = saved
+
+    async def test_failed_stop_raises_so_the_record_stays_open(self):
+        import engine, gridbot
+
+        class FakeOkx:
+            async def grid_stop(self, uid, inst, algo): raise RuntimeError("okx down")
+
+        saved = engine.okx
+        engine.okx = FakeOkx()
+        try:
+            pos = {"inst": "BTC-USDT-SWAP", "side": "short", "entry": 100.0, "notional": 50.0, "opened_ts": 0,
+                   "reason_open": gridbot.grid_tag("A1", 95, 108, 10)}
+            with self.assertRaises(RuntimeError):
+                await engine._grid_stop_pnl(None, 1, pos, True, 104.0)
+        finally:
+            engine.okx = saved
