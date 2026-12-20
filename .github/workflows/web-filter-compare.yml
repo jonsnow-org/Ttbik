@@ -1,7 +1,11 @@
 name: "Web search filter: before/after on 30 real queries (read-only)"
 # Owner 2026-12-20: measure the Arabic-aware relevance filter of src/lib/coderWeb.ts against the filter it replaced, on the same real engine answers. No keys, nothing changes.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "webFilterCompare (before/after of the filter) | webBingDiag (what Bing answers for Arabic queries)"
+        default: "webFilterCompare"
 permissions:
   contents: read
 jobs:
@@ -15,7 +19,9 @@ jobs:
           node-version: "20"
       - run: npm ci --no-audit --no-fund --ignore-scripts && (cd athar && npm ci --no-audit --no-fund)
       - name: Compare
+        env:
+          FILE: ${{ inputs.file || 'webFilterCompare' }}
         run: |
           cd athar
           set -o pipefail
-          npx jest --config ../jest.media.config.js --rootDir .. --testMatch "<rootDir>/src/lib/__tests__/live/webFilterCompare.live.ts" 2>&1 | grep -E "WEBCMP|PASS|FAIL|Tests:" | cut -c1-900
+          npx jest --config ../jest.media.config.js --rootDir .. --testMatch "<rootDir>/src/lib/__tests__/live/$FILE.live.ts" 2>&1 | grep -E "WEBCMP|BINGDIAG|PASS|FAIL|Tests:" | cut -c1-900
