@@ -119,6 +119,15 @@ async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool =
         raise OkxError("bad_json")
 
 
+_AUTH_LOST = ("no credentials", "decryption failed", "okx auth login", "not logged in")
+
+
+def is_auth_lost(err: Exception) -> bool:
+    """True when the CLI says this user's stored OKX login is gone or can no longer be read."""
+    s = str(err).lower()
+    return any(k in s for k in _AUTH_LOST)
+
+
 def parse_usdt(balance_json: object) -> dict:
     """Return {'available': float, 'equity': float} for USDT from `okx --json account balance`."""
     rows = balance_json if isinstance(balance_json, list) else [balance_json]

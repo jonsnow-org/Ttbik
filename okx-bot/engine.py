@@ -493,6 +493,20 @@ async def feed_tick(store, send, md=marketdata, now: float | None = None) -> int
 
 
 # ---------------------------------------------------------------- public entry points
+RELINK_EVERY = 6 * 3600          # a lost OKX login is announced at most once every 6 hours per user
+_relink_sent: dict[int, float] = {}
+
+
+async def _relink_notice(store, notify: Notify, u: dict) -> None:
+    """The user's OKX login can no longer be read: the bot cannot see, manage or close their live positions until they relink."""
+    uid = u["tg_id"]
+    if time.time() - _relink_sent.get(uid, 0) < RELINK_EVERY:
+        return
+    _relink_sent[uid] = time.time()
+    store.log(uid, "login_lost")
+    await notify(uid, t(u["lang"], "relink_needed"))
+
+
 async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -> int:
     """Evaluate all active users once. Returns the number of users processed."""
     started = time.time()
@@ -521,7 +535,11 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
                 await process_user(store, md, notify, u, sigs, decision, now_ms)
                 done += 1
             except Exception as e:
-                log.exception("user %s failed", u["tg_id"])
+                if isinstance(e, okx_client.OkxError) and okx_client.is_auth_lost(e):
+                    log.warning("user %s: OKX login lost", u["tg_id"])
+                    await _relink_notice(store, notify, u)
+                else:
+                    log.exception("user %s failed", u["tg_id"])
                 store.log(u["tg_id"], "tick_error", repr(e))
 
     await asyncio.gather(*(one(u) for u in users))

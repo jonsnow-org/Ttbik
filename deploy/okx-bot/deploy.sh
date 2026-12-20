@@ -23,6 +23,10 @@ V=$( (find "$R/okx-bot" -type f \( -name "*.py" -o -name Dockerfile -o -name req
 [ -n "$(find "$STATE" -maxdepth 1 -name "okxbot_fail_$V" -mmin -360 2>/dev/null)" ] && exit 0
 chmod 600 "$ENVF" 2>/dev/null
 mkdir -p "$STATE/okxbot" && chmod 700 "$STATE/okxbot" && chown 10001:10001 "$STATE/okxbot" 2>/dev/null
+# A fixed machine identity for the container (see docker-compose.yml): made once, never changed, so stored OKX logins survive rebuilds.
+MID="$STATE/okxbot-machine-id"
+[ -s "$MID" ] || { od -An -tx1 -N16 /dev/urandom | tr -d ' \n' > "$MID" && echo >> "$MID"; }
+chmod 644 "$MID" 2>/dev/null
 if (cd "$D" && run timeout 900 docker compose up -d --build > "$STATE/okxbot.log" 2>&1); then
   rm -f "$STATE"/okxbot_ok_* "$STATE"/okxbot_fail_*; touch "$STATE/okxbot_ok_$V"; echo "$(now) okxbot OK $V" > "$STATE/okxbot_status"
 else
