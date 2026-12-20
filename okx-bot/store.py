@@ -33,6 +33,7 @@ class Store:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts INTEGER NOT NULL, tg_id INTEGER, event TEXT NOT NULL, detail TEXT
                 );
+                CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
                 CREATE TABLE IF NOT EXISTS positions(
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     tg_id INTEGER NOT NULL, strategy TEXT NOT NULL, inst TEXT NOT NULL, side TEXT NOT NULL,
@@ -82,6 +83,21 @@ class Store:
             rows = self._db.execute(
                 "SELECT * FROM users WHERE paused=0 AND amount IS NOT NULL AND strategy IS NOT NULL AND consent_ver=?", (consent_ver,)
             ).fetchall()
+        return [dict(r) for r in rows]
+
+    def meta_set(self, key: str, value) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (key, str(value)))
+            self._db.commit()
+
+    def meta_get(self, key: str, default=None):
+        with self._lock:
+            row = self._db.execute("SELECT v FROM meta WHERE k=?", (key,)).fetchone()
+        return row["v"] if row else default
+
+    def recent_audit(self, tg_id: int, limit: int = 8) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
         return [dict(r) for r in rows]
 
     def feed_users(self, consent_ver: str) -> list[dict]:

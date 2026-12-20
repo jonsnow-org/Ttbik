@@ -10,7 +10,7 @@ Nothing here promises profit: only one researched strategy (daily trend) passed 
 - Methods: **Trend** (daily Donchian 55/20 on BTC/ETH/SOL; the only one that passed), **Meme breakout** (weak evidence, 0.5% risk), **Auto** (`regime.py`: Trend when BTC ADX14 >= 25 or a trend signal exists; Meme breakout only with a signal and BTC above its daily EMA50; else cash; the "why" button explains).
 - `engine.py`: `tick()` manages positions, applies 5% daily-loss cap and 15% drawdown kill switch, opens sized positions. Paper mode simulates fills (0.14% cost like the backtests). Live mode (allowlisted users only) always sends an exchange-side stop loss, never touches an instrument the user already holds, and checks the margin first.
 - `bot.py` runs the engine loop every 60 s. `python tick.py` is the one-shot variant for hosts that sleep.
-- 71 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers/menu).
+- 73 unit tests (strategies, regime, sizing, engine with a fake exchange, Telegram handlers/menu).
 
 ## Hosting: Oracle = primary, InstaBox = cold standby
 - Code: `okx-bot/` (vendored from Brnardtsho/grokyyy `tgbot/`). Deploy: `deploy/okx-bot/docker-compose.yml` (its OWN compose project `okxbot`, never `ttbik`) and `deploy/okx-bot/deploy.sh`.
@@ -35,3 +35,9 @@ Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A fail
 - **Signal cards** (like a signal-feed bot): the bot pushes strong indicator-consensus cards (gold, silver, oil, US stock perps, HYPE, majors, memes) with Long/Short/Next buttons; a tap opens a stop-protected trade (paper by default, live gated, 1% risk, price-drift check). Alerts are capped (1 per 3 h, 5 per day) and can be switched off. See `okx-bot/signals_feed.py`.
 
 - **Entry protections** (`okx-bot/protections.py`, Freqtrade-style): 2 stop-outs in 12h pause 12h; realized loss > 8% of the amount in 48h pauses 24h; 24h same-instrument cooldown; instruments with 3+ trades and a net weekly loss locked 48h; max 6 entries per 24h. They block new entries only.
+
+## Visibility, speed and real mode (latest)
+- **Status dashboard** ("📊 Status"): running/paused, paper/live (and "live locked"), method, amount, OKX link, **engine heartbeat** (green with age and duration of the last scan; red when silent for 3 intervals), open positions and P&L, active protections, alerts, last Auto decision, OKX balance. "Start trading" replies with the settings and what happens next; "📋 Activity" lists the last 10 events.
+- **Speed measured against live OKX:** cold signal scan 0.7 s (was 6.7 s, now concurrent), card scan 0.6 s, cached 2 ms; OKX CLI: market order with exchange-side stop + take profit 0.9 s, close 0.9 s. `ENGINE_INTERVAL` (env, default 20 s) is the engine tick.
+- **Real mode:** the live path was verified on a real OKX account with the smallest contract (leverage, market order with attached OCO, position read-back, close). It stays **locked for the public** (`LIVE_ENABLED=false` in `/var/lib/ttbik/okxbot.env`). To enable it for the owner only: set `LIVE_ENABLED=true` and `LIVE_ALLOWLIST=<owner Telegram id>` (`ADMIN_IDS` are allowed automatically), restart the container; the owner still has to link OKX, set an amount and method, and tap the live-confirm button. The bot shows a refused user their id.
+- Sub-second "instant" strategies are intentionally NOT enabled: at ~1 s execution and a 0.14% round-trip cost, a 1-second move (~0.002%) cannot pay for itself.

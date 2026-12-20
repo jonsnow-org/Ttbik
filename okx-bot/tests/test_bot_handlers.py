@@ -121,7 +121,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "btn_resume"))
         self.assertEqual(bot.S().user(self.uid)["paused"], 1)                # live needs a linked account
         await self.tap(t("ar", "mode_live"))
-        self.assertIn("معطل", self.last()[0])                                # LIVE_ENABLED is false by default
+        self.assertIn("مقفل", self.last()[0])                                # LIVE_ENABLED is false by default
         await self.tap(t("ar", "btn_live_yes"))
         self.assertEqual(bot.S().user(self.uid)["mode"], "paper")
 
@@ -187,6 +187,30 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         q.data = "sg:S:BTC-USDT-SWAP"                                           # side no longer matches the cached card: refused, no trade
         await bot.on_card_button(up, CTX)
         self.assertIn("انتهت صلاحية", self.last()[0]); self.assertEqual(bot.S().open_positions(self.uid), [])
+
+    async def test_dashboard_shows_state_settings_and_engine_heartbeat(self):
+        await self.consent()
+        await self.tap(t("ar", "btn_status"))
+        txt = self.last()[0]
+        self.assertIn("لوحة البوت", txt); self.assertIn("متوقف", txt); self.assertIn("لم يبدأ", txt)       # never ran yet
+        bot.S().set(self.uid, strategy="trend", amount=20.0, paused=0)
+        bot.S().meta_set("hb_ts", int(__import__("time").time()) - 5); bot.S().meta_set("hb_ms", 42)
+        await self.tap(t("ar", "btn_status"))
+        txt = self.last()[0]
+        self.assertIn("يعمل", txt); self.assertIn("🟢", txt); self.assertIn("42", txt); self.assertIn("20 USDT", txt); self.assertIn("الاتجاه", txt)
+        bot.S().meta_set("hb_ts", int(__import__("time").time()) - 3600)
+        await self.tap(t("ar", "btn_status"))
+        self.assertIn("🔴", self.last()[0])                                  # engine silent for an hour is flagged
+
+    async def test_resume_explains_what_happens_and_activity_lists_events(self):
+        await self.consent()
+        await self.tap(t("ar", "strat_trend")); await self.tap(bot._amt_label(20))
+        await self.tap(t("ar", "btn_resume"))
+        txt = self.last()[0]
+        self.assertIn("ماذا يحدث الآن", txt); self.assertIn("فحص كل", txt)
+        await self.tap(t("ar", "btn_activity"))
+        txt = self.last()[0]
+        self.assertIn("بدء التداول", txt); self.assertIn("اختيار الطريقة", txt)
 
 
 if __name__ == "__main__":

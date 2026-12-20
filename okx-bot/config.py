@@ -15,6 +15,7 @@ ADMIN_IDS = _ids("ADMIN_IDS")
 
 # Real-money trading is OFF by default. It is turned on only by the operator, per user (allowlist),
 # and only after a strategy has passed validation + a forward paper test.
+ENGINE_INTERVAL = int(os.getenv("ENGINE_INTERVAL", "20"))      # seconds between engine ticks (signal scan + position management)
 LIVE_ENABLED = os.getenv("LIVE_ENABLED", "false").strip().lower() == "true"
 LIVE_ALLOWLIST = _ids("LIVE_ALLOWLIST") | ADMIN_IDS
 

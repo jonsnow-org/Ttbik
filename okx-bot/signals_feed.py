@@ -80,14 +80,15 @@ async def scan(md=marketdata, now: float | None = None, force: bool = False) -> 
     now = now or time.time()
     if not force and now - _cache["ts"] < SCAN_TTL:
         return _cache["cards"]
-    out: list[Card] = []
-    for inst in UNIVERSE:
+    import asyncio
+
+    async def one(inst):
         try:
-            c = card_from(inst, await md.candles(inst, "1H", 100))
+            return card_from(inst, await md.candles(inst, "1H", 100))
         except Exception:
-            continue
-        if c and abs(c.score) >= STRONG:
-            out.append(c)
+            return None
+
+    out = [c for c in await asyncio.gather(*(one(i) for i in UNIVERSE)) if c and abs(c.score) >= STRONG]
     out.sort(key=lambda c: (-abs(c.score), -abs(c.chg24)))
     _cache.update(ts=now, cards=out)
     return out
