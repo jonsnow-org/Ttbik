@@ -80,7 +80,11 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "btn_strategy"))
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
-        self.assertEqual(len(labels(markup)), 5)                              # trend, lottery, copy, auto + back to menu
+        self.assertEqual(len(labels(markup)), 6)                              # pro 4H, trend, lottery, copy, auto + back to menu
+        self.assertIn("رابح في كل سنة من الخمس", text)                        # the pro method shows its tested evidence
+        await self.tap(t("ar", "strat_momentum4h"))
+        self.assertEqual(bot.S().user(self.uid)["strategy"], "momentum4h")
+        await self.tap(t("ar", "btn_strategy"))
         await self.tap(t("ar", "strat_auto"))
         self.assertEqual(bot.S().user(self.uid)["strategy"], "auto")
         self.assertIn(t("ar", "btn_strategy"), labels(self.last()[1]))      # main keyboard is back

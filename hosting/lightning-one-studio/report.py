@@ -59,7 +59,7 @@ def main() -> int:
         "site_err": run(f"grep -E 'Cannot find module|Error:' {B}/log/site-server.log 2>/dev/null | sort | uniq -c | tail -4 | cut -c1-200"),
         "site_slots": run("for s in a b; do d=~/models/site/slot-$s; echo \"slot-$s: $(ls $d/node_modules 2>/dev/null | wc -l) modules, standalone $(ls $d/.next/standalone/node_modules 2>/dev/null | wc -l), $(stat -c %y $d 2>/dev/null | cut -c1-16)\"; done; readlink ~/models/site/app"),
         # what the model host's own app printed about tool turns (is the forced-call retry loaded and what it did): masked like the other logs
-        "agent_log": run(f"grep -h -E 'agent_step|forced retry|Traceback' {B}/log/shampro.log 2>/dev/null | tail -10 | cut -c1-220"),
+        "agent_log": run(f"grep -h -E 'agent_step|forced retry' {B}/log/shampro.log 2>/dev/null | tail -6; grep -h -A4 Traceback {B}/log/shampro.log 2>/dev/null | tail -10 | cut -c1-220"),
         "site_files": run("ls -la --time-style=+%H:%M ~/models/site ~/models/media 2>&1 | grep -v -E 'site.json|engine.env' | cut -c1-120"),
     }
     body = json.dumps(rep, ensure_ascii=False, indent=1).encode()

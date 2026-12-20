@@ -264,13 +264,65 @@ class DigestTests(unittest.IsolatedAsyncioTestCase):
 
 class LivePublicTests(unittest.TestCase):
     def test_live_allowed_matrix(self):
-        saved = (config.LIVE_ENABLED, set(config.LIVE_ALLOWLIST), config.LIVE_PUBLIC)
+        saved = (config.LIVE_ENABLED, set(config.LIVE_ALLOWLIST), config.LIVE_ALL_USERS)
         try:
-            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_PUBLIC = False, {1}, True
+            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_ALL_USERS = False, {1}, True
             self.assertFalse(config.live_allowed(1))                  # master switch off beats everything
-            config.LIVE_ENABLED, config.LIVE_PUBLIC = True, False
+            config.LIVE_ENABLED, config.LIVE_ALL_USERS = True, False
             self.assertTrue(config.live_allowed(1)); self.assertFalse(config.live_allowed(2))
-            config.LIVE_PUBLIC = True
+            config.LIVE_ALL_USERS = True
             self.assertTrue(config.live_allowed(2))                   # public: every consented user may choose live
         finally:
-            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_PUBLIC = saved
+            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_ALL_USERS = saved
+
+
+class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
+    """The 4H pro method: signal on a fresh 4H bar, and the BTC daily regime filter blocks trades against it."""
+    H4 = 4 * HOUR
+
+    def _series(self, now_ms):
+        from strategies import REGISTRY
+        s = REGISTRY["momentum4h"]
+        last_ts = now_ms - self.H4 - HOUR                  # last 4H bar closed an hour ago
+        cs, p = [], 100.0
+        for i in range(300):
+            if i >= 200:
+                p *= 1.012
+            cs.append(Candle(0, p / 1.012 if i >= 200 else p, p * 1.004, p / 1.016, p, 1e6))
+        for n in range(150, 300):                          # cut at the first bar where the rule switches on
+            part = [Candle(last_ts - (n - 1 - k) * self.H4, c.o, c.h, c.l, c.c, c.vq) for k, c in enumerate(cs[:n])]
+            if s.signal_from("ETH-USDT-SWAP", part):
+                return part
+        raise AssertionError("no signal in the synthetic series")
+
+    def _btc(self, now_ms, up):
+        base = now_ms - 200 * DAY - HOUR
+        return [Candle(base + i * DAY, 100, 101, 99, 100 + (i * 0.5 if up else -i * 0.3), 1e6) for i in range(200)]
+
+    def setUp(self):
+        from strategies import REGISTRY
+        self.s = REGISTRY["momentum4h"]
+        self.s.ADX_MIN = 0.0                               # this test checks the engine plumbing and the BTC filter, not ADX
+
+    def tearDown(self):
+        del self.s.ADX_MIN                                 # back to the class value
+
+    async def _run(self, btc_up):
+        store, md, notes = Store(Path(tempfile.mkdtemp()) / "t.sqlite3"), FakeMD(), Notes()
+        now = time.time()
+        cs = self._series(int(now * 1000))
+        md.c[("ETH-USDT-SWAP", "4H")] = cs
+        md.c[(BTC, "1D")] = self._btc(int(now * 1000), btc_up)
+        md.px["ETH-USDT-SWAP"] = cs[-1].c
+        make_user(store, strategy="momentum4h")
+        await engine.tick(store, notes, md, now)
+        return store.open_positions(1)
+
+    async def test_long_opens_when_btc_regime_is_up(self):
+        pos = await self._run(btc_up=True)
+        self.assertEqual([(p["inst"], p["side"], p["strategy"]) for p in pos], [("ETH-USDT-SWAP", "long", "momentum4h")])
+        p = pos[0]
+        self.assertAlmostEqual(p["notional"] * (p["entry"] - p["stop"]) / p["entry"], 0.75, places=2)   # 0.75% of 100
+
+    async def test_long_blocked_when_btc_regime_is_down(self):
+        self.assertEqual(await self._run(btc_up=False), [])

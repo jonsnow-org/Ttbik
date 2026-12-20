@@ -18,13 +18,14 @@ ADMIN_IDS = _ids("ADMIN_IDS")
 ENGINE_INTERVAL = int(os.getenv("ENGINE_INTERVAL", "20"))      # seconds between engine ticks (signal scan + position management)
 LIVE_ENABLED = os.getenv("LIVE_ENABLED", "true").strip().lower() == "true"
 LIVE_ALLOWLIST = _ids("LIVE_ALLOWLIST") | ADMIN_IDS
-# LIVE_PUBLIC=true (default) lets EVERY user who accepted the disclaimer switch to real mode (it also needs a linked OKX
-# account, an amount, a method and the live-confirm button). false = only ADMIN_IDS + LIVE_ALLOWLIST.
-LIVE_PUBLIC = os.getenv("LIVE_PUBLIC", "true").strip().lower() == "true"
+# Operator switch: when true, every user who linked their own OKX account, set an amount and confirmed live mode may trade live.
+# Each user still has to opt in themselves; nothing is switched to live on their behalf.
+LIVE_ALL_USERS = os.getenv("LIVE_ALL_USERS", "true").strip().lower() == "true"
 
 
 def live_allowed(tg_id: int) -> bool:
-    return LIVE_ENABLED and (LIVE_PUBLIC or tg_id in LIVE_ALLOWLIST)
+    """Operator-level gate for real-money trading (the per-user gates are: linked account, amount, explicit confirmation)."""
+    return LIVE_ENABLED and (LIVE_ALL_USERS or tg_id in LIVE_ALLOWLIST)
 
 OKX_AUTH_BIN = os.getenv("OKX_AUTH_BIN") or shutil.which("okx-auth") or str(Path.home() / ".okx" / "bin" / "okx-auth")
 OKX_BIN = os.getenv("OKX_BIN") or shutil.which("okx") or "okx"

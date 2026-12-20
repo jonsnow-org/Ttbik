@@ -1,0 +1,49 @@
+name: OKX bot research
+
+# Unit tests for okx-bot and a walk-forward backtest on public OKX candles (no credentials, no account, no orders).
+# Results: the job summary and the "okx-bot-research" artifact (results.md / results.json).
+
+on:
+  pull_request:
+    paths: ["okx-bot/**", ".github/workflows/okx-bot-research.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: okx-bot-research-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: okx-bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Cache candles
+        uses: actions/cache@v4
+        with:
+          path: okx-bot/bt_cache
+          key: okx-candles-${{ github.run_id }}
+          restore-keys: okx-candles-
+      - name: Walk-forward backtest
+        run: |
+          python -m backtest.run --out results 2>&1 | tail -60
+          cat results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: okx-bot-research
+          path: okx-bot/results/
+          if-no-files-found: warn

@@ -23,6 +23,8 @@ RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
 PORT = 7861 if os.environ.get("HOST_MODE") == "space" else 7860      # in a Space the proxy (hosting/hf-space/mux.py) owns 7860
 if MODEL == "qalam":        # Qalam is small and lazy: it shares a box with Sham Pro (Lightning Studio), so it gets its own port
     PORT = int(os.environ.get("HOST_PORT_QALAM", "7865"))
+if os.environ.get(f"HOST_PORT_{MODEL.upper()}", "").strip().isdigit():      # one box, several models (InstaBox 2026-12-19: Sham 1 and the computer both took 7860, so Sham 1's status check
+    PORT = int(os.environ[f"HOST_PORT_{MODEL.upper()}"])                    # reached the computer's guard and got 401 «Not authenticated» in a loop): each model can have its own port
 LIFETIME = int(os.environ.get("HOST_LIFETIME_MIN", "335")) * 60       # job limit is 360 min
 SUCCESSOR_AT = int(os.environ.get("HOST_SUCCESSOR_MIN", "285")) * 60
 SPACE_MODE = os.environ.get("HOST_MODE") == "space"
@@ -419,6 +421,35 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
     raise RuntimeError(f"the Sham Pro body {new_body} could not be staged (Kaggle download failed); no other body is served")
 
 
+def free_computer_orphans() -> None:
+    """InstaBox 2026-12-19/20: the computer hub (computer_studio_app.py, port 7880) and its guard (hf-space/mux.py, port 7860) of the FIRST host kept running for 7 hours after that host
+    stopped, so every new host's guard died on «[Errno 98] address already in use» within 4 s, the host exited, the loop restarted it each minute, and every restart asked Cloudflare for a
+    new quick tunnel until it answered 429. Before a computer host launches, the hub and guard an earlier host left behind are stopped (matched by their own command line)."""
+    me = os.getpid()
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) == me:
+            continue
+        try:
+            cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
+        except Exception:  # noqa: BLE001 - gone, or not ours
+            continue
+        if "modelscope-media/computer_studio_app.py" not in cmd and "hosting/hf-space/mux.py" not in cmd:
+            continue
+        pid = int(d.name)
+        log(f"an earlier computer hub process (pid {pid}) is still running: stopping it")
+        for sig, wait in ((15, 10), (9, 3)):
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                break
+            for _ in range(wait):
+                time.sleep(1)
+                if not (Path("/proc") / str(pid)).exists():
+                    break
+            if not (Path("/proc") / str(pid)).exists():
+                break
+
+
 def free_app_port(model: str) -> None:
     """Oracle, live 2026-12-10 14:50-15:00Z: an app.py of the PREVIOUS host kept port 7860 after a self-update restart, so every new app died on «Cannot find empty port 7860», the host
     restarted every ~3 minutes (5 starts in 30 min = the body guard) while the orphan, running old code, answered. Before launching, stop any app.py of THIS model left behind
@@ -762,6 +793,11 @@ class _NoTunnel:
 def oracle_public_url() -> str:
     """Sham Pro on the Oracle box is served at <the box's public name>/sham-pro by the box's own reverse proxy (deploy/oracle/Caddyfile): a stable address, no Cloudflare quick tunnel
     (those answered 429 and the model had no address at all). HOST_TUNNEL=1 brings the old tunnel back."""
+    # a box whose provider publishes ports at a fixed https address (InstaBox: 3000-<id>.instabox.tech) needs no quick tunnel at all: set HOST_PUBLIC_URL_<MODEL>=https://... for that model
+    # (live 2026-12-19/20: its quick tunnels were refused with 429 for hours, so Sham 1 and the computer were down)
+    fixed = os.environ.get(f"HOST_PUBLIC_URL_{MODEL.upper()}", "").strip().rstrip("/")
+    if fixed.startswith("https://"):
+        return fixed
     if not ORACLE or MODEL != "shampro" or os.environ.get("HOST_TUNNEL") == "1":
         return ""
     try:
@@ -792,14 +828,30 @@ def public_reachable(url: str, opener=urllib.request.urlopen) -> bool:
 def start_tunnel() -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
     errors = []
+    # InstaBox 2026-12-19: three models on one box, each retrying 8 times then restarting at once, kept Cloudflare answering 429 for Sham 1 for over an hour. After a failed round
+    # every model of the box waits out a shared cool-down (10 minutes) before it asks again.
+    cool = WORK.parent / "tunnel.cooldown"
+    try:
+        wait = 600 - (time.time() - cool.stat().st_mtime)
+        if 0 < wait <= 600:
+            log(f"tunnel cool-down: waiting {int(wait)} s after the last failed round")
+            time.sleep(wait)
+    except OSError:
+        pass
     for attempt in range(8):
         got = _cloudflared() if attempt % 3 != 2 else _localhost_run()
         if got:
+            cool.unlink(missing_ok=True)
             return got
         errors.append(f"attempt {attempt}")
         publish("", "tunnel-retry", force=True, tail=f"tunnel attempt {attempt} failed; log: " + (WORK / 'tunnel.log').read_text(errors='ignore')[-300:] if (WORK / 'tunnel.log').exists() else "")
         time.sleep(20 + attempt * 20)
     publish("", "tunnel-failed", force=True, tail="; ".join(errors))
+    try:
+        cool.parent.mkdir(parents=True, exist_ok=True)
+        cool.touch()
+    except OSError:
+        pass
     raise SystemExit("no tunnel URL after retries")
 
 
@@ -913,6 +965,7 @@ def main() -> int:
         elif MODEL == "qalam":
             app = launch_qalam(token)
         elif MODEL == "computer":      # the hub has no auth of its own: the guard proxy owns the public port and checks the derived bearer
+            free_computer_orphans()
             launch_computer("7880")
             app = subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], env={**os.environ, "MUX_DEFAULT_PORT": "7880", "MUX_GUARD_DEFAULT_TOKEN": token}, stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
         else:

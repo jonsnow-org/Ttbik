@@ -1,4 +1,4 @@
-import { checkUrl, decodeEntities, deepResearch, fetchPage, formatResearch, htmlToMarkdown, parseBing, parseBrave, parseDdg, passages, planQueries, privateIp, relevance, resetSearchHealth, safeGet, searchHealth, webSearch, parseDdgLite, parseSearx, terms } from "@/lib/coderWeb";
+import { gapFor, providers, clearRobotsCache, normAr, parseRobots, robotsAllow, termForms, matching, checkUrl, decodeEntities, deepResearch, fetchPage, formatResearch, htmlToMarkdown, parseBing, parseBrave, parseDdg, passages, planQueries, privateIp, relevance, resetSearchHealth, safeGet, searchHealth, webSearch, parseDdgLite, parseSearx, terms } from "@/lib/coderWeb";
 
 beforeEach(() => resetSearchHealth());
 import { runTool } from "@/lib/coderAgent";
@@ -251,5 +251,58 @@ describe("search failover", () => {
   it("parses the backup engines", () => {
     expect(parseSearx("not json")).toEqual([]);
     expect(parseDdgLite("<html></html>")).toEqual([]);
+  });
+});
+
+
+describe("Arabic matching, robots.txt and the page reader", () => {
+  it("normalises Arabic spelling and the definite article", () => {
+    expect(normAr("أَسْعَارُ الذَّهَبِ اليوم")).toBe(normAr("اسعار الذهب اليوم"));
+    expect(normAr("مدرسة")).toBe(normAr("مدرسه"));
+    expect(termForms("الذهب")).toEqual(["الذهب", "ذهب"]);
+    expect(termForms("gold")).toEqual(["gold"]);
+  });
+  it("matches Arabic hits whatever the spelling or the article", () => {
+    const hits = [{ title: "سعر ذهب عيار 21 اليوم", snippet: "أسعار", url: "https://a.example/1" }, { title: "Football news", snippet: "scores", url: "https://b.example/2" }];
+    const got = matching("سعر الذهب اليوم", hits as never);
+    expect(got).toHaveLength(1);
+    expect(got[0].url).toContain("a.example");
+  });
+  it("reads robots.txt rules for everyone and picks the longest matching rule", () => {
+    const rules = parseRobots("User-agent: googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /private\nAllow: /private/open\nDisallow: /*.pdf$\n");
+    expect(robotsAllow(rules, "/")).toBe(true);
+    expect(robotsAllow(rules, "/private/x")).toBe(false);
+    expect(robotsAllow(rules, "/private/open/page")).toBe(true);
+    expect(robotsAllow(rules, "/files/a.pdf")).toBe(false);
+    expect(robotsAllow(rules, "/files/a.pdf?x=1")).toBe(true);
+    expect(robotsAllow([], "/anything")).toBe(true);
+  });
+  it("does not read a page its robots.txt disallows, and reads it when robots.txt is missing", async () => {
+    clearRobotsCache();
+    const blocked = router({ "/robots.txt": () => new Response("User-agent: *\nDisallow: /secret", { headers: { "content-type": "text/plain" } }), "/secret": () => html("<p>hidden</p>") });
+    const no = await fetchPage("https://site1.example/secret/page", { fetchImpl: blocked.f, resolve: PUBLIC });
+    expect(no.ok).toBe(false);
+    expect(no.error).toMatch(/robots/);
+    expect(blocked.calls.some((c) => c.includes("/secret/page"))).toBe(false);
+    clearRobotsCache();
+    const open = router({ "/page": () => html("<html><body><p>hello world</p></body></html>") });
+    const yes = await fetchPage("https://site2.example/page", { fetchImpl: open.f, resolve: PUBLIC });
+    expect(yes.ok).toBe(true);
+  });
+});
+
+describe("provider pacing", () => {
+  it("asks a provider less often after each refusal and resets when it answers", async () => {
+    resetSearchHealth();
+    const base = gapFor("brave");
+    const { f } = router({ "search.brave.com": () => html("rate limited", 429), "bing.com/search": () => html("rate limited", 429), "duckduckgo.com": () => html("rate limited", 429) });
+    await webSearch("pacing probe one", { fetchImpl: f, resolve: PUBLIC, timeoutMs: 3000 });
+    expect(gapFor("brave")).toBeGreaterThan(base);
+    resetSearchHealth();
+    expect(gapFor("brave")).toBe(base);
+  });
+  it("asks Bing with the plain query only", () => {
+    const bing = providers().find((p) => p.name === "bing")!;
+    expect(bing.url("كيف أتعلم الإنجليزية بسرعة", "ar")).toBe("https://www.bing.com/search?q=" + encodeURIComponent("كيف أتعلم الإنجليزية بسرعة"));
   });
 });

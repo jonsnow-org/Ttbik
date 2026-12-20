@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
-import { MINI_APP_REWARDED_ZONE, isMiniAppHome } from "@/lib/monetagGate";
+import { MINI_APP_REWARDED_ZONE, isMiniAppHome, isAutomatedBrowser } from "@/lib/monetagGate";
 
 /**
  * Monetag rewarded ad for the Telegram Mini Apps (zone in lib/monetagGate.ts). Inert until the zone is set.
@@ -16,7 +16,10 @@ const ZONE_ID = MINI_APP_REWARDED_ZONE;
 
 /** Mount once near the root of the mini-app — loads Monetag's SDK script. */
 export function MonetagSdkLoader() {
-  if (!ZONE_ID) return null;
+  // decided in the browser: automated browsers (our own checks, headless Chrome, crawlers) never load the SDK
+  const [ok, setOk] = useState(false);
+  useEffect(() => { setOk(!isAutomatedBrowser(navigator)); }, []);
+  if (!ZONE_ID || !ok) return null;
   return (
     <Script
       id="monetag-sdk"
@@ -57,7 +60,7 @@ const LAST_KEY = "sham_monetag_last";
  *  Never in Sham Pro's app or any model's screen (isMiniAppHome leaves /coder-app out). */
 export function MonetagLaunchAd() {
   const [on, setOn] = useState(false);
-  useEffect(() => { setOn(Boolean(ZONE_ID) && isMiniAppHome(window.location.pathname, window.location.search)); }, []);
+  useEffect(() => { setOn(Boolean(ZONE_ID) && !isAutomatedBrowser(navigator) && isMiniAppHome(window.location.pathname, window.location.search)); }, []);
   return on ? <MonetagSdkLoader /> : null;
 }
 

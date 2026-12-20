@@ -38,7 +38,7 @@ TXT = {
         "mode_live": "💵 حقيقي",
         "mode_paper_set": "✅ الوضع الآن: تجريبي.",
         "live_disabled": "التداول الحقيقي مقفل حالياً من إدارة البوت. الوضع التجريبي متاح للجميع.",
-        "live_not_allowed": "التداول الحقيقي غير متاح لحسابك حالياً (يُفتح للمصرّح لهم فقط). رقمك: {uid}",
+        "live_not_allowed": "التداول الحقيقي غير متاح لحسابك حالياً (يُفتح للمصرّح لهم فقط).",
         "live_need_amount": "حدد المبلغ أولاً بالأمر /amount.",
         "live_confirm": "⚠️ تأكيد: لن يُنفذ تداول حقيقي إلا بوجود إشارة تجتاز قواعد المخاطر. اكتب كلمة LIVE للتأكيد، أو أي شيء آخر للإلغاء.",
         "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري: /pause أو /panic.",
@@ -91,7 +91,7 @@ TXT = {
         "mode_live": "💵 Live",
         "mode_paper_set": "✅ Mode is now: paper.",
         "live_disabled": "Real trading is locked by the bot admin for now. Paper mode is open to everyone.",
-        "live_not_allowed": "Real trading is not available for your account (authorized users only). Your id: {uid}",
+        "live_not_allowed": "Real trading is not available for your account (authorized users only).",
         "live_need_amount": "Set the amount first with /amount.",
         "live_confirm": "⚠️ Confirm: a real trade is placed only when a signal passes the risk rules. Type LIVE to confirm, anything else to cancel.",
         "live_set": "✅ Mode is now: live. Allocated amount {amount} USDT. To stop immediately: /pause or /panic.",
@@ -119,11 +119,19 @@ def t(lang: str, key: str, **kw) -> str:
 TXT["ar"].update({
     "welcome": "أهلاً بك. الأوامر:\n/connect ربط حساب OKX\n/amount تحديد المبلغ\n/strategy اختيار طريقة التداول (أو التلقائي 🤖)\n/mode الوضع (تجريبي/حقيقي)\n/resume بدء التداول  /pause إيقافه\n/status الحالة  /positions الصفقات المفتوحة\n/report الأداء  /why سبب قرار الوضع التلقائي\n/panic إغلاق كل الصفقات وإيقاف التداول\n/logout إلغاء الوصول\n/disclaimer إخلاء المسؤولية  /lang اللغة",
     "strategy_pick": "اختر طريقة التداول. لا توجد طريقة تضمن ربحاً، واقرأ وصف كل واحدة:",
+    "strat_momentum4h": "🧠 احترافي (زخم 4 ساعات)",
+    "name_momentum4h": "احترافي (زخم 4 ساعات)",
+    "desc_momentum4h": ("🧠 احترافي: يتبع الزخم على شموع 4 ساعات في 10 عملات سائلة (BTC وETH وSOL وXRP وBNB وDOGE وLINK وADA وAVAX وLTC)، شراء وبيعاً على المكشوف.\n"
+                        "• يدخل عندما يتفق الزخم القصير والمتوسط مع اتجاه المتوسط وقوة الاتجاه (ADX≥20)، ويبقى خارج السوق في التذبذب.\n"
+                        "• يتداول مع اتجاه BTC اليومي فقط: شراء فوق متوسط 100 يوم، وبيع على المكشوف تحته.\n"
+                        "• وقف أولي 2.5×ATR ثم وقف متحرك 2.5×ATR من أفضل إغلاق، وهو أهم جزء في الأبحاث المنشورة.\n"
+                        "• الاختبار التاريخي 2022-2026 بعد الرسوم والتمويل: رابح في كل سنة من الخمس، وأقصى تراجع 20%. حوالي ثلث الصفقات فقط تربح، والنتائج السابقة لا تضمن المستقبل.\n"
+                        "• المخاطرة: 0.75% من مبلغك لكل صفقة، 3 صفقات كحد أقصى، رافعة حتى 3x."),
     "strat_trend": "📈 الاتجاه (Donchian)", "strat_lottery": "🎰 اختراق الميم (يانصيب)", "strat_auto": "🤖 تلقائي (يحلل ويختار)",
     "name_trend": "الاتجاه (Donchian)", "name_lottery": "اختراق الميم (يانصيب)", "name_auto": "التلقائي",
     "desc_trend": ("📈 الاتجاه (Donchian يومي 55/20) على BTC وETH وSOL.\n"
                    "• تدخل عند اختراق أعلى/أدنى 55 يوماً ووقف 2×ATR، وتخرج عند كسر قناة 20 يوماً.\n"
-                   "• الدليل: الوحيدة التي اجتازت اختباري الصارم (3 سنوات، بعد الرسوم) على BTC وETH.\n"
+                   "• الدليل: اجتازت الاختبار الصارم 2022-2026 بعد الرسوم، لكن بأقصى تراجع 24% وسنة 2025 شبه صفرية.\n"
                    "• العيب: بطيئة (3 إلى 7 صفقات فقط في كل فترة) والعائد السنوي صغير، وقد تمر أسابيع بلا صفقة.\n"
                    "• المخاطرة: 1.5% من مبلغك لكل صفقة، ورافعة حتى 3x."),
     "desc_lottery": ("🎰 اختراق الميم (يانصيب): شراء عملات ميم السائلة (PEPE وDOGE وWIF...) عند أعلى إغلاق 20 يوماً بحجم ضعف المعتاد.\n"
@@ -168,11 +176,19 @@ TXT["ar"].update({
 TXT["en"].update({
     "welcome": "Welcome. Commands:\n/connect link your OKX account\n/amount set the amount\n/strategy choose how to trade (or Auto 🤖)\n/mode paper/live mode\n/resume start trading  /pause stop it\n/status status  /positions open positions\n/report performance  /why reason of the Auto decision\n/panic close all positions and stop trading\n/logout revoke access\n/disclaimer disclaimer  /lang language",
     "strategy_pick": "Choose how to trade. No method guarantees profit: read each description:",
+    "strat_momentum4h": "🧠 Pro (4H momentum)",
+    "name_momentum4h": "Pro (4H momentum)",
+    "desc_momentum4h": ("🧠 Pro: follows momentum on 4-hour candles across 10 liquid coins (BTC, ETH, SOL, XRP, BNB, DOGE, LINK, ADA, AVAX, LTC), long and short.\n"
+                        "• Enters when short and medium momentum agree with the average and trend strength (ADX>=20); stays out in choppy markets.\n"
+                        "• Trades only with the BTC daily regime: longs above the 100-day average, shorts below it.\n"
+                        "• 2.5xATR initial stop, then a 2.5xATR trailing stop from the best close (the part published research finds matters most).\n"
+                        "• Backtest 2022-2026 after fees and funding: profitable in each of the 5 years, max drawdown 20%. Only about a third of trades win, and past results do not guarantee the future.\n"
+                        "• Risk: 0.75% of your amount per trade, at most 3 trades, leverage up to 3x."),
     "strat_trend": "📈 Trend (Donchian)", "strat_lottery": "🎰 Meme breakout (lottery)", "strat_auto": "🤖 Auto (analyses and chooses)",
     "name_trend": "Trend (Donchian)", "name_lottery": "Meme breakout (lottery)", "name_auto": "Auto",
     "desc_trend": ("📈 Trend (daily Donchian 55/20) on BTC, ETH and SOL.\n"
                    "• Enters on a break of the 55-day high/low with a 2xATR stop; exits when the 20-day channel breaks.\n"
-                   "• Evidence: the only one that passed my strict test (3 years, after fees) on BTC and ETH.\n"
+                   "• Evidence: passed the strict 2022-2026 test after fees, but with a 24% max drawdown and a flat 2025.\n"
                    "• Weakness: slow (only 3 to 7 trades per window) and a small yearly return; weeks may pass without a trade.\n"
                    "• Risk: 1.5% of your amount per trade, leverage up to 3x."),
     "desc_lottery": ("🎰 Meme breakout (lottery): buys liquid meme coins (PEPE, DOGE, WIF...) at a 20-day closing high on 2x volume.\n"

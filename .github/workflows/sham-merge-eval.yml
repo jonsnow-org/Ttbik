@@ -33,6 +33,10 @@ jobs:
           sudo mkdir -p /kaggle/working && sudo chown -R "$USER" /kaggle/working
           df -h / | tail -1
 
+      - name: Pick the Hugging Face endpoint (anonymous; mirror when huggingface.co throttles)
+
+        run: bash scripts/ops/hf_endpoint.sh
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"

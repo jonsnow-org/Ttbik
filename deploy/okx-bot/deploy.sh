@@ -15,7 +15,10 @@ run() { if [ -n "${DRY_RUN:-}" ]; then echo "DRY: $*"; else "$@"; fi; }
 [ -f "$ENVF" ] || { echo "$(now) okxbot: $ENVF missing, not started" > "$STATE/okxbot_status" 2>/dev/null; exit 0; }
 grep -q '^TELEGRAM_BOT_TOKEN=.\+' "$ENVF" || { echo "$(now) okxbot: token empty" > "$STATE/okxbot_status" 2>/dev/null; exit 0; }
 [ "$(df --output=avail -k / | tail -1)" -ge 3000000 ] || { echo "$(now) okxbot: low disk, skipped" > "$STATE/okxbot_status"; exit 0; }
-V=$( (find "$R/okx-bot" -type f \( -name "*.py" -o -name Dockerfile -o -name requirements.txt \) | sort | xargs cat; cat "$D/docker-compose.yml") | sha1sum | cut -c1-12)
+# Real-money switch (the owner's, like ENABLED): deploy/okx-bot/LIVE_ON in the repository turns on live trading for every user
+# who links their own OKX account and confirms live mode. Without the file the container always gets LIVE_ENABLED=false.
+if [ -f "$D/LIVE_ON" ]; then export OKXBOT_LIVE=true; else export OKXBOT_LIVE=false; fi
+V=$( (find "$R/okx-bot" -type f \( -name "*.py" -o -name Dockerfile -o -name requirements.txt \) | sort | xargs cat; cat "$D/docker-compose.yml"; echo "live=$OKXBOT_LIVE") | sha1sum | cut -c1-12)
 [ -f "$STATE/okxbot_ok_$V" ] && exit 0
 [ -n "$(find "$STATE" -maxdepth 1 -name "okxbot_fail_$V" -mmin -360 2>/dev/null)" ] && exit 0
 chmod 600 "$ENVF" 2>/dev/null

@@ -31,6 +31,10 @@ jobs:
         with:
           ref: claude/free-services-marketplace-h6rwk2   # كود شام من فرعه الخاص؛ الفرع الرئيسي للمستودع (جلسة أثر) لا يُدمج فيه كود النموذج
 
+      - name: Pick the Hugging Face endpoint (anonymous; mirror when huggingface.co throttles)
+
+        run: bash scripts/ops/hf_endpoint.sh
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"

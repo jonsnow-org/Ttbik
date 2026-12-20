@@ -7,7 +7,7 @@ set -u
 repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY not set}"
 ref="${HOST_REF:-claude/free-services-marketplace-h6rwk2}"
 for m in sham1 media shampro computer; do
-  t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/$repo/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']))" 2>/dev/null || echo 99999)
+  t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/$repo/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']) if d.get('phase')=='ready' else 99999)" 2>/dev/null || echo 99999)   # a record that is fresh but not ready (a host stuck on its tunnel: InstaBox 2026-12-19, the computer sat on tunnel-retry) is no warm path
   act=0
   for st in queued in_progress; do
     n=$(gh api "repos/$repo/actions/workflows/host-model.yml/runs?status=$st&per_page=50" --jq "[.workflow_runs[]|select(.display_title|contains(\"host-model $m\"))]|length" 2>/dev/null || echo 0)

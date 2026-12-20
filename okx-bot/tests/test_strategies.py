@@ -131,3 +131,38 @@ class IndicatorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BtcBiasTests(unittest.TestCase):
+    def test_bias_and_filter(self):
+        up = [Candle(i * DAY, 100, 101, 99, 100 + i, 1.0) for i in range(150)]
+        down = [Candle(i * DAY, 100, 101, 99, 300 - i, 1.0) for i in range(150)]
+        self.assertEqual(regime.btc_bias(up), 1)
+        self.assertEqual(regime.btc_bias(down), -1)
+        self.assertIsNone(regime.btc_bias(up[:50]))
+        pro, trend = REGISTRY["momentum4h"], REGISTRY["trend"]
+        self.assertTrue(regime.bias_allows(pro, "long", 1))
+        self.assertFalse(regime.bias_allows(pro, "long", -1))
+        self.assertTrue(regime.bias_allows(pro, "short", -1))
+        self.assertFalse(regime.bias_allows(pro, "short", None))     # unknown regime: no new trade
+        self.assertTrue(regime.bias_allows(trend, "long", -1))       # unfiltered methods are unchanged
+
+
+class LiveSwitchTests(unittest.TestCase):
+    def setUp(self):
+        import config
+        self.c = config
+        self.saved = (config.LIVE_ENABLED, config.LIVE_ALL_USERS, set(config.LIVE_ALLOWLIST))
+
+    def tearDown(self):
+        self.c.LIVE_ENABLED, self.c.LIVE_ALL_USERS, self.c.LIVE_ALLOWLIST = self.saved
+
+    def test_gates(self):
+        c = self.c
+        c.LIVE_ENABLED, c.LIVE_ALL_USERS, c.LIVE_ALLOWLIST = False, True, {1}
+        self.assertFalse(c.live_allowed(1))                 # master switch off: nobody
+        c.LIVE_ENABLED, c.LIVE_ALL_USERS = True, False
+        self.assertTrue(c.live_allowed(1))
+        self.assertFalse(c.live_allowed(2))                 # allowlist only
+        c.LIVE_ALL_USERS = True
+        self.assertTrue(c.live_allowed(2))                  # everyone may opt in

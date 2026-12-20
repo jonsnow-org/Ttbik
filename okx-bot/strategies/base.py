@@ -75,9 +75,46 @@ class Strategy:
     risk_per_trade = 0.015      # fraction of the user's allocation lost if the stop is hit
     max_leverage = 3.0
     max_positions = 3
+    btc_filter = False          # True: new longs only while BTC is above its 100-day EMA, new shorts only while below (regime.btc_bias)
 
     def signal_from(self, inst: str, cs: list[Candle]) -> Signal | None:   # pure
         raise NotImplementedError
 
     def exit_check(self, side: str, cs: list[Candle]) -> tuple[bool, str]:  # pure
         return False, ""
+
+    def exit_for(self, side: str, entry_ts: int, entry: float, cs: list[Candle]) -> tuple[bool, str]:  # pure
+        """Exit rule that may depend on the position (e.g. a trailing stop since entry). Default: the position-free rule."""
+        return self.exit_check(side, cs)
+
+
+def chandelier_hit(side: str, entry_ts: int, cs: list[Candle], k: float, n: int = 14) -> bool:
+    """True when the last close is more than k*ATR(n) away from the best close since entry (a trailing stop that only ratchets)."""
+    since = [c for c in cs if c.ts >= entry_ts]
+    if len(since) < 2 or len(cs) < n + 1:
+        return False
+    a = atr(cs, n)
+    if side == "long":
+        return cs[-1].c < max(c.c for c in since) - k * a
+    return cs[-1].c > min(c.c for c in since) + k * a
+
+
+def roc(cs: list[Candle], n: int) -> float:
+    return cs[-1].c / cs[-1 - n].c - 1.0
+
+
+def rsi(xs: list[float], n: int) -> float:
+    """Wilder RSI."""
+    gains, losses = 0.0, 0.0
+    for i in range(1, n + 1):
+        d = xs[i] - xs[i - 1]
+        gains += max(d, 0.0)
+        losses += max(-d, 0.0)
+    ag, al = gains / n, losses / n
+    for i in range(n + 1, len(xs)):
+        d = xs[i] - xs[i - 1]
+        ag = (ag * (n - 1) + max(d, 0.0)) / n
+        al = (al * (n - 1) + max(-d, 0.0)) / n
+    if al == 0:
+        return 100.0
+    return 100 - 100 / (1 + ag / al)

@@ -1,0 +1,3 @@
+# Real-money trading switch for the OKX bot (owner request 2026-12-20).
+# While this file exists, deploy.sh starts the bot with LIVE_ENABLED=true and LIVE_ALL_USERS=true.
+# Delete this file to turn live trading off for everyone.

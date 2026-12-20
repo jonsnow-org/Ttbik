@@ -4,12 +4,13 @@ A Telegram bot that links a user's OKX account with an **OAuth link + code** (no
 allocation (10 / 20 / 50 / 75 / 100 USDT or a custom amount) and a **trading method**, and then trades automatically by programmed rules.
 Real-money trading is **gated off by default** (`LIVE_ENABLED=false`): everyone starts in paper mode.
 
-> Risk: this is an experimental robot. Nothing here guarantees profit and users can lose money. Only one of the researched strategies
-> (daily trend) passed the fixed backtest rule, it trades rarely, and its yearly return is small.
+> Risk: this is an experimental robot. Nothing here guarantees profit and users can lose money. How the methods were chosen, with every
+> backtest number and its limits: [RESEARCH.md](RESEARCH.md).
 
 ## Methods the user can choose (`/strategy`)
 | Method | Rules | Evidence (3 y OKX data, after fees) | Risk per trade |
 |---|---|---|---|
+| 🧠 **Pro** (`strategies/momentum.py`, `momentum4h`) | 4H momentum (30/90 bars agree + EMA100 + ADX>=20), long and short on 10 liquid perps, only with the BTC daily regime (EMA100), 2.5xATR stop then 2.5xATR trailing stop | passed the walk-forward rule: profitable in each year 2022-2026, PF 1.38, max DD 20% (RESEARCH.md) | 0.75%, leverage <= 3x |
 | 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel | the only one that passed (BTC, ETH); 3-7 trades per window | 1.5%, leverage <= 3x |
 | 🎰 **Meme breakout** (`strategies/lottery.py`) | 20-day closing high on 2x volume, 11 liquid meme perps, stop 8%, exit below EMA10 | weak: ~30% win rate, median trade loses, lost money in 2026, survivor-biased list | 0.5%, leverage <= 2x |
 | 🤖 **Auto** (`regime.py`) | enables Trend when BTC ADX14 >= 25 or a trend signal exists; enables Meme breakout only with a signal and BTC above its daily EMA50; otherwise stays in cash | rules are simple and public (not a trained model); `/why` explains each decision | as the chosen method |
@@ -51,7 +52,8 @@ tokens; the bot never sees a password. The `okx` CLI is then run with that user'
 ## Security rules enforced in code
 - Command allowlist (`okx_client.run_okx`): only balance/positions/ticker/candles and swap place/close/cancel/orders.
   There is no code path for withdrawals or transfers (tested).
-- New users start in **paper** mode. Real mode is open to everyone by default (`LIVE_ENABLED=true`, `LIVE_PUBLIC=true`) but each user must accept the disclaimer, link their own OKX account and press the live-confirm button. `LIVE_ENABLED=false` is the operator kill switch (forces everyone to paper); `LIVE_PUBLIC=false` + `LIVE_ALLOWLIST=<ids>` restricts it.
+- New users start in **paper** mode. Real mode is open to everyone by default (`LIVE_ENABLED=true`, `LIVE_ALL_USERS=true`) but each user must accept the disclaimer, link their own OKX account and press the live-confirm button. `LIVE_ENABLED=false` is the operator kill switch (forces everyone to paper); `LIVE_ALL_USERS=false` + `LIVE_ALLOWLIST=<ids>` restricts it.
+  On Oracle both come from the repository file `deploy/okx-bot/LIVE_ON` (the code default is now open to all users; delete that file or set `LIVE_ENABLED=false` to force paper).
 - `risk.py`: max loss per trade 1.5% of the allocation, daily loss cap 5%, kill switch at 15% drawdown, leverage <= 3x,
   an exchange-side stop loss is mandatory for every order, instrument allowlist, max 3 open positions.
 - Secrets only from environment variables (never committed). The httpx logger is muted because Telegram puts the
@@ -102,7 +104,7 @@ Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfit
 ## Visibility, speed and real mode
 - **"📊 Status" is a dashboard**: running/paused, mode (paper/live, and whether live is locked), method, amount, OKX link, **engine heartbeat** (green with the age of the last scan and its duration, red if silent for 3 intervals), open positions with unrealized P&L, realized P&L today, active protections, alerts, last Auto decision and the OKX balance. Pressing "Start trading" now replies with the settings and what happens next. "📋 Activity" lists the last 10 events in plain language.
 - **Speed (measured on the Linux dev host against live OKX):** a full cold signal scan of the 14 strategy instruments takes ~0.7 s (was 6.7 s sequential; now concurrent), the 15-instrument card scan ~0.6 s, a cached scan 2 ms. OKX CLI calls: login check 0.9 s, balance 1.3 s, set leverage 0.9 s, **market order with exchange-side stop + take profit 0.9 s**, close 0.9 s (each CLI call spawns a process). `ENGINE_INTERVAL` (default 20 s) is the engine tick, so a daily-bar signal is acted on within ~20 s + ~1 s of the scan.
-- **Real mode:** the live path (leverage, market order with attached OCO, position read-back, close) was verified end to end on a real OKX account with the smallest contract. Code default is now open to all users (`LIVE_ENABLED=true`, `LIVE_PUBLIC=true`); restrict with `LIVE_PUBLIC=false` + `LIVE_ALLOWLIST=<ids>` or kill it with `LIVE_ENABLED=false`. Each user still needs a linked OKX account, an amount, a method and the live-confirm button (which states the risk of losing the money). Honest note: sub-second "instant" strategies are NOT enabled: at ~1 s execution and 0.14% round-trip cost a 1-second move (~0.002%) can never pay for itself; the bot is fast at reacting to signals, not at scalping.
+- **Real mode:** the live path (leverage, market order with attached OCO, position read-back, close) was verified end to end on a real OKX account with the smallest contract. Code default is now open to all users (`LIVE_ENABLED=true`, `LIVE_ALL_USERS=true`); restrict with `LIVE_ALL_USERS=false` + `LIVE_ALLOWLIST=<ids>` or kill it with `LIVE_ENABLED=false`. Each user still needs a linked OKX account, an amount, a method and the live-confirm button (which states the risk of losing the money). Honest note: sub-second "instant" strategies are NOT enabled: at ~1 s execution and 0.14% round-trip cost a 1-second move (~0.002%) can never pay for itself; the bot is fast at reacting to signals, not at scalping.
 
 
 ## Methods, Auto portfolio and copy trading
