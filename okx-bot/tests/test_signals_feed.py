@@ -90,6 +90,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
     async def test_feed_tick_spacing_daily_cap_quiet_hours_and_toggle(self):
         md = FakeMD(trend_candles())
         sent = []
+        self.st.set(1, feed_on=1)                                                              # alerts are opt-in
         async def send(uid, card, idx): sent.append((uid, card.inst))
         noon = 1_800_000_000 - (1_800_000_000 % 86400) + 12 * 3600
         self.assertEqual(await engine.feed_tick(self.st, send, md, noon), 1)
