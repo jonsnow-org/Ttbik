@@ -37,8 +37,8 @@ TXT = {
         "mode_paper": "🧪 تجريبي (بلا أموال حقيقية)",
         "mode_live": "💵 حقيقي",
         "mode_paper_set": "✅ الوضع الآن: تجريبي.",
-        "live_disabled": "التداول الحقيقي معطل حالياً. البوت في مرحلة اختبار أمامي تجريبي ولن يُفتح للجميع قبل نجاحها.",
-        "live_not_allowed": "التداول الحقيقي غير متاح لحسابك حالياً.",
+        "live_disabled": "التداول الحقيقي مقفل حالياً من إدارة البوت. الوضع التجريبي متاح للجميع.",
+        "live_not_allowed": "التداول الحقيقي غير متاح لحسابك حالياً (يُفتح للمصرّح لهم فقط).",
         "live_need_amount": "حدد المبلغ أولاً بالأمر /amount.",
         "live_confirm": "⚠️ تأكيد: لن يُنفذ تداول حقيقي إلا بوجود إشارة تجتاز قواعد المخاطر. اكتب كلمة LIVE للتأكيد، أو أي شيء آخر للإلغاء.",
         "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري: /pause أو /panic.",
@@ -90,8 +90,8 @@ TXT = {
         "mode_paper": "🧪 Paper (no real money)",
         "mode_live": "💵 Live",
         "mode_paper_set": "✅ Mode is now: paper.",
-        "live_disabled": "Real trading is currently disabled. The bot is in a forward paper-test phase and will not be opened to everyone before it passes.",
-        "live_not_allowed": "Real trading is not available for your account yet.",
+        "live_disabled": "Real trading is locked by the bot admin for now. Paper mode is open to everyone.",
+        "live_not_allowed": "Real trading is not available for your account (authorized users only).",
         "live_need_amount": "Set the amount first with /amount.",
         "live_confirm": "⚠️ Confirm: a real trade is placed only when a signal passes the risk rules. Type LIVE to confirm, anything else to cancel.",
         "live_set": "✅ Mode is now: live. Allocated amount {amount} USDT. To stop immediately: /pause or /panic.",
@@ -138,10 +138,13 @@ TXT["ar"].update({
                      "• وقف 8% ويخرج عند كسر EMA10، والمخاطرة 0.5% فقط لكل صفقة.\n"
                      "• الدليل: ضعيف. حوالي 30% فقط من الصفقات تربح، والصفقة المتوسطة تخسر، والأرباح تأتي من صفقات نادرة ضخمة، وخسرت في 2026.\n"
                      "• مناسبة فقط لمن يقبل خسائر متكررة صغيرة مقابل فرصة نادرة."),
-    "desc_auto": ("🤖 التلقائي: يحلل السوق ويختار.\n"
-                  "• يفعّل الاتجاه عندما يكون BTC في اتجاه قوي (ADX≥25) أو توجد إشارة اتجاه.\n"
-                  "• يفعّل اختراق الميم فقط عند وجود إشارة وBTC فوق متوسط 50 يوماً.\n"
-                  "• وإلا يبقى نقداً بلا تداول (وهذا قرار صحيح). زر «🤖 لماذا قرر؟» يشرح سبب آخر قرار.\n"
+    "desc_auto": ("🤖 التلقائي: مدير محفظة يقسّم مبلغك على أقسام ويحلل كل قسم بنفسه.\n"
+                  "• الاتجاه (حتى 45%): عندما يكون BTC في اتجاه قوي (ADX≥25) أو توجد إشارة اتجاه.\n"
+                  "• نسخ المتداولين (حتى 30%): عندما يفتح أحد المتداولين الذين تحقق منهم البوت صفقة جديدة.\n"
+                  "• اختراق الميم (حتى 15%): عند وجود إشارة وBTC فوق متوسط 50 يوماً.\n"
+                  "• شبكة بيع على OKX (حتى 15%): فقط أثناء هبوط مؤكد (إغلاق تحت EMA50 وADX≥20) بنطاق حول السعر ورافعة 2x ووقف 3% فوق النطاق وإغلاق بعد 7 أيام، وخسارتها القصوى 3% من مبلغك. اختُبرت في سوق هابط فقط، ولا دليل أنها تعمل في سوق صاعد.\n"
+                  "• يبقى 20% نقداً على الأقل دائماً، وأي قسم بلا فرصة يبقى مبلغه نقداً. المخاطرة 1.5% من حصة القسم لكل صفقة.\n"
+                  "• زر «🤖 لماذا قرر؟» يعرض التوزيع الأخير وسببه.\n"
                   "• لا يضمن ربحاً، وقواعده بسيطة ومعلنة، وليست نموذجاً ذكياً مدرباً."),
     "strategy_set": "✅ الطريقة المختارة: {name}.\nاكتب /resume لبدء التداول بالوضع الحالي. للتأكد من الوضع: /mode",
     "need_setup": "حدد المبلغ بـ /amount والطريقة بـ /strategy أولاً.",
@@ -192,10 +195,13 @@ TXT["en"].update({
                      "• 8% stop, exits below EMA10, only 0.5% risk per trade.\n"
                      "• Evidence: weak. Only about 30% of trades win, the median trade loses, profit comes from rare huge winners, and it lost money in 2026.\n"
                      "• Only for those who accept frequent small losses for a rare big win."),
-    "desc_auto": ("🤖 Auto: analyses the market and chooses.\n"
-                  "• Enables Trend when BTC is in a strong trend (ADX>=25) or a trend signal exists.\n"
-                  "• Enables Meme breakout only with a signal and BTC above its 50-day average.\n"
-                  "• Otherwise it stays in cash (a valid decision). The «🤖 Why this decision?» button explains the last decision.\n"
+    "desc_auto": ("🤖 Auto: a small portfolio manager that splits your amount into sleeves and analyses each one itself.\n"
+                  "• Trend (up to 45%): when BTC is in a strong trend (ADX>=25) or a trend signal exists.\n"
+                  "• Copy traders (up to 30%): when a lead trader the bot has vetted opens a new position.\n"
+                  "• Meme breakout (up to 15%): with a signal and BTC above its 50-day average.\n"
+                  "• OKX short grid (up to 15%): only in a confirmed downtrend (close below EMA50 and ADX>=20), range around the price, 2x leverage, stop 3% above the range, closed after 7 days, maximum loss 3% of your amount. Tested in a bear market only; no evidence it works in a rising market.\n"
+                  "• At least 20% always stays in cash, and a sleeve with no opportunity stays in cash too. Risk is 1.5% of the sleeve per trade.\n"
+                  "• The «🤖 Why this decision?» button shows the last split and its reason.\n"
                   "• No profit guarantee; the rules are simple and public, not a trained AI model."),
     "strategy_set": "✅ Chosen method: {name}.\nSend /resume to start trading in the current mode. Check the mode with /mode",
     "need_setup": "Set the amount with /amount and the method with /strategy first.",
@@ -235,8 +241,8 @@ TXT["ar"].update({
     "btn_panic": "🛑 إغلاق الكل وإيقاف", "btn_lang": "🌐 اللغة", "btn_disclaimer": "⚠️ إخلاء المسؤولية", "btn_logout": "🚪 تسجيل خروج",
     "btn_home": "🏠 القائمة الرئيسية", "btn_cancel": "↩️ رجوع", "btn_yes_panic": "✅ نعم، أغلق كل شيء", "btn_yes_logout": "✅ نعم، سجّل الخروج",
     "btn_live_yes": "✅ أؤكد التداول الحقيقي",
-    "btn_prices": "💹 أسعار حية",
-    "panic_confirm": "🛑 سيتم إيقاف التداول وإغلاق كل صفقاتك المفتوحة في حساب OKX (بما فيها ما فتحته يدوياً). هل أنت متأكد؟",
+    "btn_prices": "💹 أسعار حية", "btn_feed": "📡 تنبيهات الإشارات", "btn_activity": "📋 النشاط",
+    "panic_confirm": "🛑 سيتم إيقاف التداول وإغلاق كل صفقاتك المفتوحة في حساب OKX (بما فيها ما فتحته يدوياً)، وإيقاف كل بوتات الشبكة (Grid) في حسابك. هل أنت متأكد؟",
     "logout_confirm": "سيتم إلغاء وصول البوت وحذف بيانات الربط لديه. هل أنت متأكد؟",
     "welcome": "أهلاً بك. استخدم القائمة 👇",
     "declined": "لا مشكلة. لن يعمل البوت دون موافقتك على إخلاء المسؤولية. اضغط زر الموافقة عندما تريد.",
@@ -246,7 +252,7 @@ TXT["ar"].update({
     "not_connected": "حسابك غير مرتبط. اضغط «🔗 ربط حساب OKX» من القائمة أولاً.",
     "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اضغط زر الموافقة أدناه.",
     "live_need_amount": "حدد المبلغ أولاً من «💰 المبلغ».",
-    "live_confirm": "⚠️ تأكيد: لن يُنفذ تداول حقيقي إلا بوجود إشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على منصة OKX. اضغط الزر للتأكيد.",
+    "live_confirm": "⚠️ تداول حقيقي بأموالك: قد تخسر جزءاً من المبلغ المخصص أو كله، ولا أحد يضمن الربح، والنتائج السابقة لا تضمن المستقبل. لن يُنفذ البوت صفقة إلا بإشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على OKX، ويمكنك الإيقاف أو إغلاق الكل في أي لحظة. اضغط الزر فقط إن كنت تقبل هذه المخاطر.",
     "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري استخدم «⏸ إيقاف» أو «🛑 إغلاق الكل» من القائمة.",
     "strategy_set": "✅ الطريقة المختارة: {name}.\nاضغط «▶️ بدء التداول» من القائمة. وللتأكد من الوضع: «⚙️ الوضع».",
     "need_setup": "حدد المبلغ من «💰 المبلغ» والطريقة من «🎯 طريقة التداول» أولاً.",
@@ -264,8 +270,8 @@ TXT["en"].update({
     "btn_panic": "🛑 Close all and stop", "btn_lang": "🌐 Language", "btn_disclaimer": "⚠️ Disclaimer", "btn_logout": "🚪 Log out",
     "btn_home": "🏠 Main menu", "btn_cancel": "↩️ Back", "btn_yes_panic": "✅ Yes, close everything", "btn_yes_logout": "✅ Yes, log out",
     "btn_live_yes": "✅ I confirm live trading",
-    "btn_prices": "💹 Live prices",
-    "panic_confirm": "🛑 Trading will stop and ALL your open positions in your OKX account will be closed (including ones you opened by hand). Are you sure?",
+    "btn_prices": "💹 Live prices", "btn_feed": "📡 Signal alerts", "btn_activity": "📋 Activity",
+    "panic_confirm": "🛑 Trading will stop, ALL your open positions in your OKX account will be closed (including ones you opened by hand) and every contract grid bot in your account will be stopped. Are you sure?",
     "logout_confirm": "The bot's access will be revoked and its link data deleted. Are you sure?",
     "welcome": "Welcome. Use the menu 👇",
     "declined": "No problem. The bot will not work without your acceptance. Press the accept button when you are ready.",
@@ -275,7 +281,7 @@ TXT["en"].update({
     "not_connected": "Your account is not linked. Press «🔗 Link OKX account» in the menu first.",
     "need_consent": "You must accept the disclaimer first. Press the accept button below.",
     "live_need_amount": "Set the amount first from «💰 Amount».",
-    "live_confirm": "⚠️ Confirm: a real trade is placed only when a signal passes the risk rules, and every trade has a stop loss on OKX. Press the button to confirm.",
+    "live_confirm": "⚠️ Real trading with your own money: you can lose part or all of the allocated amount, nobody guarantees profit, and past results do not guarantee the future. The bot places a trade only on a signal that passes the risk rules, every trade has a stop loss on OKX, and you can pause or close all at any moment. Press the button only if you accept these risks.",
     "live_set": "✅ Mode is now: live. Allocated amount {amount} USDT. To stop immediately use «⏸ Pause» or «🛑 Close all» in the menu.",
     "strategy_set": "✅ Chosen method: {name}.\nPress «▶️ Start trading» in the menu. Check the mode with «⚙️ Mode».",
     "need_setup": "Set the amount from «💰 Amount» and the method from «🎯 Trading method» first.",
@@ -298,3 +304,118 @@ TXT["en"].update({
 
 TXT["ar"]["digest"] = "📬 ملخص اليوم\n• أرباح/خسائر الصفقات المغلقة اليوم: {today} USDT ({n_today} صفقة)\n• صفقات مفتوحة: {n_open}\n• الإجمالي منذ البدء: {total} USDT ({n_total} صفقة، رابحة: {wins})\n\nتذكير: النتائج السابقة لا تضمن المستقبل."
 TXT["en"]["digest"] = "📬 Daily summary\n• Closed P&L today: {today} USDT ({n_today} trades)\n• Open positions: {n_open}\n• Total since start: {total} USDT ({n_total} trades, winners: {wins})\n\nReminder: past results do not guarantee the future."
+
+TXT["ar"].update({
+    "card": "⚡ إشارة السوق\n\n{dot} {sym} ${price} · {chg}% خلال 24 ساعة\nالمؤشرات: {label}\nRSI {rsi} · وقف الخسارة {stop} · الهدف {tp}\n\n⚠️ مؤشرات فنية لا تضمن الربح. الضغط على الزر يفتح صفقة بوقف خسارة وفق وضعك (تجريبي أو حقيقي) ومبلغك، بمخاطرة 1% منه.",
+    "label_strong_buy": "شراء قوي", "label_strong_sell": "بيع قوي", "label_buy": "شراء", "label_sell": "بيع",
+    "btn_long": "↗️ شراء {sym} (Long)", "btn_short": "↘️ بيع {sym} (Short)", "btn_next": "الإشارة التالية ⚡",
+    "card_none": "لا توجد إشارة قوية الآن.", "card_stale": "تغيّر السعر أو انتهت صلاحية هذه الإشارة. اطلب «الإشارة التالية».",
+    "card_exists": "لديك صفقة مفتوحة على هذه الأداة بالفعل.", "card_blocked": "لم تُفتح الصفقة (قواعد المخاطرة أو الحجم أو الرصيد). التفاصيل في الرسالة السابقة إن وجدت.",
+    "feed_on": "✅ تنبيهات الإشارات: تعمل (بحد أقصى 5 يومياً، بين الساعة 05:00 و22:00 UTC).", "feed_off": "⏸ تنبيهات الإشارات: متوقفة.",
+})
+TXT["en"].update({
+    "card": "⚡ Market signal\n\n{dot} {sym} ${price} · {chg}% in 24h\nIndicators: {label}\nRSI {rsi} · stop {stop} · target {tp}\n\n⚠️ Technical indicators do not guarantee profit. The button opens a stop-protected trade in your mode (paper or live) and amount, risking 1% of it.",
+    "label_strong_buy": "strong buy", "label_strong_sell": "strong sell", "label_buy": "buy", "label_sell": "sell",
+    "btn_long": "↗️ Buy {sym} (Long)", "btn_short": "↘️ Sell {sym} (Short)", "btn_next": "Next signal ⚡",
+    "card_none": "No strong signal right now.", "card_stale": "The price moved or this signal expired. Ask for «Next signal».",
+    "card_exists": "You already have an open position on this instrument.", "card_blocked": "The trade was not opened (risk rules, size or balance). See the previous message if any.",
+    "feed_on": "✅ Signal alerts: on (max 5 a day, between 05:00 and 22:00 UTC).", "feed_off": "⏸ Signal alerts: off.",
+})
+
+TXT["ar"].update({
+    "prot_stoploss": "حماية: ضُرب وقف الخسارة مرتين خلال 12 ساعة، فالدخول الجديد متوقف 12 ساعة",
+    "prot_drawdown": "حماية: خسارة محققة تجاوزت 8% من مبلغك خلال 48 ساعة، فالدخول الجديد متوقف 24 ساعة",
+    "prot_cooldown": "حماية: أُغلقت صفقة على هذه الأداة قبل أقل من 24 ساعة",
+    "prot_lowprofit": "حماية: هذه الأداة خسرت في آخر 3 صفقات أو أكثر هذا الأسبوع، فهي محجوبة 48 ساعة",
+    "prot_frequency": "حماية: بلغت الحد الأقصى 6 صفقات خلال 24 ساعة (كثرة الصفقات تأكل الربح بالرسوم)",
+})
+TXT["en"].update({
+    "prot_stoploss": "protection: stop loss hit twice within 12h, new entries paused for 12h",
+    "prot_drawdown": "protection: realized loss above 8% of your amount within 48h, new entries paused for 24h",
+    "prot_cooldown": "protection: a trade on this instrument closed less than 24h ago",
+    "prot_lowprofit": "protection: this instrument lost over 3+ trades this week, blocked for 48h",
+    "prot_frequency": "protection: reached the cap of 6 trades in 24h (too many trades let fees eat the edge)",
+})
+
+TXT["ar"].update({
+    "ago_s": "قبل {n} ث", "ago_m": "قبل {n} د", "ago_h": "قبل {n} ساعة",
+    "live_locked": "(الحقيقي مقفل من الإدارة، فالتنفيذ تجريبي)",
+    "settings_line": "⚙️ الإعدادات: وضع {mode} · طريقة {method} · مبلغ {amount} · فحص كل {interval} ث",
+    "resumed_what": "ماذا يحدث الآن: يفحص البوت السوق تلقائياً ويدخل فقط عند إشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة. ستصلك رسالة عند كل فتح أو إغلاق، وملخص يومي بعد 18:00 UTC. «📊 الحالة» تعرض حالة المحرك، و«📋 النشاط» آخر الأحداث.",
+    "dash_title": "📊 لوحة البوت",
+    "dash_state_running": "▶️ التداول: يعمل", "dash_state_paused": "⏸ التداول: متوقف",
+    "dash_account": "🔗 حساب OKX: {conn}",
+    "dash_engine_ok": "🟢 المحرك يعمل (آخر فحص {ago}، استغرق {ms} مللي ثانية)",
+    "dash_engine_down": "🔴 المحرك لا يستجيب (آخر فحص {ago}). أبلغ المشرف.",
+    "dash_engine_never": "🟡 المحرك لم يبدأ بعد.",
+    "dash_pos": "📈 صفقات مفتوحة: {n} (غير محققة {unreal}) · نتيجة اليوم المحققة: {today} USDT",
+    "dash_prot_ok": "🛡 الحمايات: لا قيود الآن", "dash_prot_on": "🛡 الحمايات مفعّلة: {why}",
+    "dash_feed_on": "📡 تنبيهات الإشارات: تعمل", "dash_feed_off": "📡 تنبيهات الإشارات: متوقفة",
+    "dash_decision": "🤖 آخر قرار تلقائي: {d}",
+    "activity_title": "📋 آخر الأحداث (بتوقيت UTC):", "activity_none": "لا أحداث بعد.", "activity_foot": "الصفقات تظهر في «📈 الصفقات» و«📑 التقرير».",
+    "ev_consent": "وافقت على إخلاء المسؤولية", "ev_login_started": "بدأ ربط الحساب", "ev_connected": "تم ربط الحساب", "ev_amount_set": "تحديد المبلغ",
+    "ev_strategy": "اختيار الطريقة", "ev_mode": "تغيير الوضع", "ev_paused": "إيقاف التداول", "ev_resumed": "بدء التداول", "ev_opened": "فُتحت صفقة",
+    "ev_closed": "أُغلقت صفقة", "ev_protection": "حماية منعت دخولاً", "ev_card_trade": "ضغط على بطاقة إشارة", "ev_skip_size": "تعذر الدخول",
+    "ev_order_error": "فشل أمر", "ev_panic": "إغلاق الكل", "ev_logout": "تسجيل خروج", "ev_kill_switch": "إيقاف طارئ", "ev_live_blocked": "الحقيقي محجوب",
+})
+TXT["en"].update({
+    "ago_s": "{n}s ago", "ago_m": "{n} min ago", "ago_h": "{n} h ago",
+    "live_locked": "(live is locked by the admin, so execution is paper)",
+    "settings_line": "⚙️ Settings: {mode} mode · {method} · amount {amount} · scan every {interval}s",
+    "resumed_what": "What happens now: the bot scans the market automatically and enters only on a signal that passes the risk rules, every trade with a stop loss. You get a message on every open and close, and a daily summary after 18:00 UTC. «📊 Status» shows the engine state, «📋 Activity» the latest events.",
+    "dash_title": "📊 Bot dashboard",
+    "dash_state_running": "▶️ Trading: running", "dash_state_paused": "⏸ Trading: paused",
+    "dash_account": "🔗 OKX account: {conn}",
+    "dash_engine_ok": "🟢 Engine running (last scan {ago}, took {ms} ms)",
+    "dash_engine_down": "🔴 Engine not responding (last scan {ago}). Tell the admin.",
+    "dash_engine_never": "🟡 The engine has not started yet.",
+    "dash_pos": "📈 Open positions: {n} (unrealized {unreal}) · realized today: {today} USDT",
+    "dash_prot_ok": "🛡 Protections: no restrictions now", "dash_prot_on": "🛡 Protection active: {why}",
+    "dash_feed_on": "📡 Signal alerts: on", "dash_feed_off": "📡 Signal alerts: off",
+    "dash_decision": "🤖 Last automatic decision: {d}",
+    "activity_title": "📋 Latest events (UTC):", "activity_none": "No events yet.", "activity_foot": "Trades are listed under «📈 Positions» and «📑 Report».",
+    "ev_consent": "accepted the disclaimer", "ev_login_started": "account linking started", "ev_connected": "account linked", "ev_amount_set": "amount set",
+    "ev_strategy": "method chosen", "ev_mode": "mode changed", "ev_paused": "trading paused", "ev_resumed": "trading started", "ev_opened": "position opened",
+    "ev_closed": "position closed", "ev_protection": "a protection blocked an entry", "ev_card_trade": "tapped a signal card", "ev_skip_size": "entry skipped",
+    "ev_order_error": "order failed", "ev_panic": "close all", "ev_logout": "logged out", "ev_kill_switch": "emergency stop", "ev_live_blocked": "live blocked",
+})
+
+TXT["ar"].update({
+})
+TXT["en"].update({
+})
+
+
+# ---- monetisation disclosure / referral ----
+TXT["ar"].update({
+    "fee_disclosure": "\n\n💬 شفافية: قد يحصل مشغّل البوت على جزء من رسوم تداول OKX التي تدفعها أصلاً (عمولة من المنصة)، ولا يُخصم منك شيء إضافي ولا نأخذ نسبة من أرباحك.",
+    "no_account": "\n\nلا تملك حساباً في OKX؟ يمكنك التسجيل من هنا: {url}",
+})
+TXT["en"].update({
+    "fee_disclosure": "\n\n💬 Transparency: the bot operator may receive a share of the OKX trading fees you already pay (a commission from the exchange). Nothing extra is charged to you and we take no share of your profits.",
+    "no_account": "\n\nNo OKX account yet? You can sign up here: {url}",
+})
+
+
+# ---- copy-trading method + portfolio auto mode ----
+TXT["ar"].update({
+    "strat_copy": "👥 نسخ المتداولين", "name_copy": "نسخ المتداولين",
+    "desc_copy": "👥 نسخ المتداولين: يتابع البوت متداولين معلنين في نسخ التداول على OKX (يختار من سجلّهم العلني الذي يتحقق منه بنفسه: 15 صفقة على الأقل ومتوسط صافٍ موجب بعد الرسوم) وعندما يفتح أحدهم صفقة يفتح البوت صفقة مماثلة بحجمه هو ووقف خسارة ثابت 8% على المنصة، ويغلقها حين يغلق المتداول صفقته. اختبار على 90 يوماً: عامل الربح 1.56 بوقف 8% (1.82 في النصف الأول و1.29 في الثاني) وزال الأفضل مع وقف 2-3%. ليس مضموناً، وهو لا ينسخ بوتات مغلقة مثل جروك لأنها لا تنشر صفقاتها.",
+    "strat_auto": "🤖 تلقائي (يقسّم المبلغ)", "name_auto": "التلقائي",
+})
+TXT["en"].update({
+    "strat_copy": "👥 Copy traders", "name_copy": "Copy traders",
+    "desc_copy": "👥 Copy traders: the bot follows public OKX copy-trading lead traders (picked from their public history, which it checks itself: at least 15 trades and a positive net mean after fees). When one opens a position the bot opens a similar one at its own size with a fixed 8% exchange-side stop, and closes it when the lead closes theirs. 90-day test: profit factor 1.56 with the 8% stop (1.82 first half, 1.29 second half); the edge vanished with a 2-3% stop. Not guaranteed. It cannot copy closed bots such as Grok because they publish no trades.",
+    "strat_auto": "🤖 Auto (splits your amount)", "name_auto": "Auto",
+})
+
+
+# ---- short grid sleeve ----
+TXT["ar"].update({
+    "why_grid_too_small": "حصة شبكة البيع صغيرة جداً (الحد الأدنى للهامش {min} USDT)",
+    "grid_reason": "شبكة بيع على OKX: نطاق {lo}–{hi}، {n} خلية",
+})
+TXT["en"].update({
+    "why_grid_too_small": "the short-grid share is too small (minimum margin {min} USDT)",
+    "grid_reason": "OKX short grid: range {lo}-{hi}, {n} cells",
+})

@@ -1,0 +1,178 @@
+"""Copy-trading sleeve: mirror new positions of vetted public OKX lead traders, with OUR risk rules around them.
+
+Data is OKX's public copy-trading API (no credentials). Nothing here copies another *bot* (closed bots such as Grok/Mira expose no
+API or logic); it follows lead traders whose full public trade history we can check ourselves.
+
+Selection (pure, same rule that was tested walk-forward on 90 days of public histories):
+  * a lead trader needs >= MIN_TRADES closed trades in their public history,
+  * a positive mean price return per trade AFTER round-trip costs,
+  * the best MAX_TRADERS by that mean are followed; the list is rebuilt every REFRESH_S.
+
+Following: when a followed trader opens a position on an allowed instrument, the engine opens its own position (our sizing, our
+mandatory exchange-side stop STOP_PCT away) and closes it when the lead trader closes theirs (or after MAX_HOLD_MS).
+
+Honest limits (measured, see README): the edge only exists with a WIDE stop. With the 8% stop used here the followed set had profit
+factor 1.56 over the test half (1.82 first half, 1.29 second half); with a 2-3% stop it vanished (PF ~0.96). It is not a proven
+method; the amount at risk is small by construction (1.5% of the sleeve per trade).
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import statistics
+import time
+
+log = logging.getLogger("copytrade")
+
+COST = 0.0024            # round-trip fees + slippage as a fraction of price (same as the backtest)
+MIN_TRADES = 15
+MAX_TRADERS = 15
+STOP_PCT = 0.08          # our own protective stop, as a fraction of price
+FRESH_MS = 15 * 60_000   # only mirror positions the lead opened in the last 15 minutes
+MAX_HOLD_MS = 5 * 86_400_000
+REFRESH_S = 6 * 3600
+SORTS = ("pnl", "pnl_ratio", "aum", "win_ratio")
+
+_state = {"codes": [], "meta": {}, "ts": 0.0, "running": False}
+
+
+def trade_return(h: dict) -> float | None:
+    """Price return of one closed lead-trader position (sign-adjusted for shorts), or None if the row is unusable."""
+    try:
+        o, c = float(h["openAvgPx"]), float(h["closeAvgPx"])
+        return (1 if h["posSide"] == "long" else -1) * (c / o - 1) if o > 0 else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def select_traders(histories: dict[str, list[dict]], *, min_trades: int = MIN_TRADES, top: int = MAX_TRADERS) -> list[tuple[str, float, int]]:
+    """Pure. -> [(uniqueCode, mean net return per trade, n)] best first. Only positive-expectancy traders with enough history."""
+    ranked = []
+    for code, hist in histories.items():
+        rets = [r for r in (trade_return(h) for h in hist) if r is not None]
+        if len(rets) < min_trades:
+            continue
+        mean = statistics.mean(rets) - COST
+        if mean > 0:
+            ranked.append((code, mean, len(rets)))
+    ranked.sort(key=lambda x: -x[1])
+    return ranked[:top]
+
+
+def fresh_signals(current: dict[str, list[dict]], allowed: frozenset | set, now_ms: int, code_meta: dict | None = None) -> list[dict]:
+    """Pure. Positions a followed trader opened recently on an allowed instrument -> plain dicts the engine turns into Signals."""
+    out = []
+    for code, rows in current.items():
+        for r in rows:
+            try:
+                opened = int(r["openTime"])
+                inst = r["instId"]
+                px = float(r["markPx"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if inst not in allowed or not (0 <= now_ms - opened <= FRESH_MS) or px <= 0:
+                continue
+            side = "long" if r.get("posSide") == "long" else "short"
+            stop = px * (1 - STOP_PCT) if side == "long" else px * (1 + STOP_PCT)
+            out.append({"inst": inst, "side": side, "entry": px, "stop": stop, "opened": opened, "code": code, "sub_id": r.get("subPosId", "")})
+    return out
+
+
+def tag(code: str, sub_id: str) -> str:
+    return f"copy:{code}:{sub_id}"
+
+
+def parse_tag(reason: str) -> tuple[str, str] | None:
+    if reason and reason.startswith("copy:"):
+        parts = reason.split(":")
+        if len(parts) >= 3:
+            return parts[1], parts[2]
+    return None
+
+
+# ---------------------------------------------------------------- network side (kept thin; the logic above is pure)
+async def _history(get, code: str, pages: int = 3) -> list[dict]:
+    hist: list[dict] = []
+    after = ""
+    for _ in range(pages):
+        p = {"instType": "SWAP", "uniqueCode": code, "limit": "100"}
+        if after:
+            p["after"] = after
+        rows = await get("/api/v5/copytrading/public-subpositions-history", p, 3600.0)
+        if not rows:
+            break
+        hist += rows
+        after = rows[-1].get("subPosId", "")
+        if len(rows) < 100 or not after:
+            break
+    return hist
+
+
+async def refresh(get) -> list[str]:
+    """Rebuild the followed list from public data. `get(path, params, ttl)` is marketdata._get."""
+    cands: dict[str, dict] = {}
+    for sort in SORTS:
+        for page in (1, 2):
+            data = await get("/api/v5/copytrading/public-lead-traders", {"instType": "SWAP", "sortType": sort, "limit": "20", "page": str(page)}, 3600.0)
+            for t in (data[0].get("ranks", []) if data else []):
+                cands[t["uniqueCode"]] = t
+    histories = {}
+    for code in cands:
+        try:
+            histories[code] = await _history(get, code)
+        except Exception as e:
+            log.warning("history %s failed: %s", code, e)
+        await asyncio.sleep(0.1)
+    chosen = select_traders(histories)
+    _state["codes"] = [c for c, _, _ in chosen]
+    _state["meta"] = {c: {"mean": m, "n": n, "name": cands[c].get("nickName", "")} for c, m, n in chosen}
+    _state["ts"] = time.time()
+    return _state["codes"]
+
+
+def ensure_refresh(get) -> None:
+    """Start a background refresh when the list is stale (never blocks the engine tick)."""
+    if _state["running"] or time.time() - _state["ts"] < REFRESH_S:
+        return
+    _state["running"] = True
+
+    async def run():
+        try:
+            await refresh(get)
+        except Exception as e:
+            log.warning("copy refresh failed: %s", e)
+            _state["ts"] = time.time() - REFRESH_S + 600       # retry in 10 minutes
+        finally:
+            _state["running"] = False
+
+    asyncio.get_event_loop().create_task(run())
+
+
+async def current_positions(get, codes: list[str]) -> dict[str, list[dict]]:
+    async def one(code):
+        try:
+            return code, await get("/api/v5/copytrading/public-current-subpositions", {"instType": "SWAP", "uniqueCode": code, "limit": "100"}, 10.0)
+        except Exception as e:
+            log.warning("current %s failed: %s", code, e)
+            return code, None
+    return {c: rows for c, rows in await asyncio.gather(*(one(c) for c in codes)) if rows is not None}
+
+
+async def signals(get, allowed, now_ms: int) -> list[dict]:
+    ensure_refresh(get)
+    codes = list(_state["codes"])
+    if not codes:
+        return []
+    return fresh_signals(await current_positions(get, codes), allowed, now_ms, _state["meta"])
+
+
+async def lead_open_ids(get, code: str) -> set[str] | None:
+    """Sub-position ids a lead trader still holds, or None when the lookup failed (then we never close on a guess)."""
+    cur = await current_positions(get, [code])
+    if code not in cur:
+        return None
+    return {r.get("subPosId", "") for r in cur[code]}
+
+
+def followed() -> list[dict]:
+    return [{"code": c, **_state["meta"].get(c, {})} for c in _state["codes"]]

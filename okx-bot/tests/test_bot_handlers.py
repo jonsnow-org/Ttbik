@@ -80,7 +80,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "btn_strategy"))
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
-        self.assertEqual(len(labels(markup)), 5)                              # 4 methods + back to menu
+        self.assertEqual(len(labels(markup)), 6)                              # pro 4H, trend, lottery, copy, auto + back to menu
         self.assertIn("رابح في كل سنة من الخمس", text)                        # the pro method shows its tested evidence
         await self.tap(t("ar", "strat_momentum4h"))
         self.assertEqual(bot.S().user(self.uid)["strategy"], "momentum4h")
@@ -124,8 +124,13 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         bot.S().set(self.uid, strategy="trend", amount=20.0, mode="live")
         await self.tap(t("ar", "btn_resume"))
         self.assertEqual(bot.S().user(self.uid)["paused"], 1)                # live needs a linked account
-        await self.tap(t("ar", "mode_live"))
-        self.assertIn("معطل", self.last()[0])                                # LIVE_ENABLED is false by default
+        saved = bot.config.LIVE_ENABLED
+        bot.config.LIVE_ENABLED = False                                      # operator kill switch
+        try:
+            await self.tap(t("ar", "mode_live"))
+            self.assertIn("مقفل", self.last()[0])
+        finally:
+            bot.config.LIVE_ENABLED = saved
         await self.tap(t("ar", "btn_live_yes"))
         self.assertEqual(bot.S().user(self.uid)["mode"], "paper")
 
@@ -167,6 +172,54 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
             bot.marketdata.ticker = orig
         self.assertIn("BTC", self.last()[0]); self.assertIn("+5.26%", self.last()[0])
         self.assertNotIn("btn_signals", bot.LABELS.values())
+
+    async def test_feed_toggle_and_card_buttons(self):
+        await self.consent()
+        self.assertIsNone(bot.S().user(self.uid)["feed_on"])                  # default on
+        await self.tap(t("ar", "btn_feed"))
+        self.assertEqual(bot.S().user(self.uid)["feed_on"], 0)
+        await self.tap(t("ar", "btn_feed"))
+        self.assertEqual(bot.S().user(self.uid)["feed_on"], 1)
+        import signals_feed as sf
+        card = sf.Card("BTC-USDT-SWAP", 100.0, 3.2, 5, 70.0, 0.5)
+        kb = bot.card_kb("ar", card, 0)
+        data = [b.callback_data for row in kb.inline_keyboard for b in row]
+        self.assertEqual(data, ["sg:L:BTC-USDT-SWAP", "sg:n:1"])
+        self.assertIn("شراء قوي", bot.card_text("ar", card)); self.assertIn("🟢", bot.card_text("ar", card))
+        sf._cache.update(ts=__import__("time").time(), cards=[card])
+        m = Msg(self.out)
+        async def answer(*a, **k): pass
+        q = SimpleNamespace(data="sg:n:0", from_user=SimpleNamespace(id=self.uid), message=m, answer=answer)
+        up = SimpleNamespace(effective_user=SimpleNamespace(id=self.uid), effective_message=m, effective_chat=SimpleNamespace(id=self.uid), callback_query=q)
+        await bot.on_card_button(up, CTX)
+        self.assertIn("BTC", self.last()[0])
+        q.data = "sg:S:BTC-USDT-SWAP"                                           # side no longer matches the cached card: refused, no trade
+        await bot.on_card_button(up, CTX)
+        self.assertIn("انتهت صلاحية", self.last()[0]); self.assertEqual(bot.S().open_positions(self.uid), [])
+
+    async def test_dashboard_shows_state_settings_and_engine_heartbeat(self):
+        await self.consent()
+        await self.tap(t("ar", "btn_status"))
+        txt = self.last()[0]
+        self.assertIn("لوحة البوت", txt); self.assertIn("متوقف", txt); self.assertIn("لم يبدأ", txt)       # never ran yet
+        bot.S().set(self.uid, strategy="trend", amount=20.0, paused=0)
+        bot.S().meta_set("hb_ts", int(__import__("time").time()) - 5); bot.S().meta_set("hb_ms", 42)
+        await self.tap(t("ar", "btn_status"))
+        txt = self.last()[0]
+        self.assertIn("يعمل", txt); self.assertIn("🟢", txt); self.assertIn("42", txt); self.assertIn("20 USDT", txt); self.assertIn("الاتجاه", txt)
+        bot.S().meta_set("hb_ts", int(__import__("time").time()) - 3600)
+        await self.tap(t("ar", "btn_status"))
+        self.assertIn("🔴", self.last()[0])                                  # engine silent for an hour is flagged
+
+    async def test_resume_explains_what_happens_and_activity_lists_events(self):
+        await self.consent()
+        await self.tap(t("ar", "strat_trend")); await self.tap(bot._amt_label(20))
+        await self.tap(t("ar", "btn_resume"))
+        txt = self.last()[0]
+        self.assertIn("ماذا يحدث الآن", txt); self.assertIn("فحص كل", txt)
+        await self.tap(t("ar", "btn_activity"))
+        txt = self.last()[0]
+        self.assertIn("بدء التداول", txt); self.assertIn("اختيار الطريقة", txt)
 
 
 if __name__ == "__main__":

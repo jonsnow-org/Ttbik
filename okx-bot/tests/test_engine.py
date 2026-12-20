@@ -262,6 +262,20 @@ class DigestTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Daily summary", sent[0])
 
 
+class LivePublicTests(unittest.TestCase):
+    def test_live_allowed_matrix(self):
+        saved = (config.LIVE_ENABLED, set(config.LIVE_ALLOWLIST), config.LIVE_ALL_USERS)
+        try:
+            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_ALL_USERS = False, {1}, True
+            self.assertFalse(config.live_allowed(1))                  # master switch off beats everything
+            config.LIVE_ENABLED, config.LIVE_ALL_USERS = True, False
+            self.assertTrue(config.live_allowed(1)); self.assertFalse(config.live_allowed(2))
+            config.LIVE_ALL_USERS = True
+            self.assertTrue(config.live_allowed(2))                   # public: every consented user may choose live
+        finally:
+            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_ALL_USERS = saved
+
+
 class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
     """The 4H pro method: signal on a fresh 4H bar, and the BTC daily regime filter blocks trades against it."""
     H4 = 4 * HOUR

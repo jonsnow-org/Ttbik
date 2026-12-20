@@ -18,10 +18,15 @@ from typing import Awaitable, Callable
 import config
 import marketdata
 import okx_client
+import protections
+import copytrade
+import gridbot
 import regime
 import risk
 from i18n import t
+import signals_feed
 from strategies import REGISTRY
+from strategies.base import Signal
 
 log = logging.getLogger("engine")
 okx = okx_client
@@ -37,18 +42,32 @@ HISTORY = 300            # candles per request (OKX maximum); the backtests use 
 
 # ---------------------------------------------------------------- signals
 async def gather_signals(md, now_ms: int) -> dict[str, list]:
+    """Scan every strategy instrument concurrently (a cold scan went from ~6.7 s sequential to well under 1.5 s)."""
+    import asyncio
+
+    async def one(sid, strat, inst):
+        try:
+            cs = await md.candles(inst, strat.bar, HISTORY)
+            if not cs or now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
+                return sid, None
+            return sid, strat.signal_from(inst, cs)
+        except Exception as e:  # one bad instrument must not stop the rest
+            log.warning("signal scan %s failed: %s", inst, e)
+            return sid, None
+
     out: dict[str, list] = {sid: [] for sid in REGISTRY}
-    for sid, strat in REGISTRY.items():
-        for inst in strat.instruments:
-            try:
-                cs = await md.candles(inst, strat.bar, HISTORY)
-                if not cs or now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
-                    continue
-                sig = strat.signal_from(inst, cs)
-                if sig:
-                    out[sid].append(sig)
-            except Exception as e:  # one bad instrument must not stop the rest
-                log.warning("signal scan %s failed: %s", inst, e)
+    jobs = [one(sid, strat, inst) for sid, strat in REGISTRY.items() for inst in strat.instruments]
+    for sid, sig in await asyncio.gather(*jobs):
+        if sig:
+            out[sid].append(sig)
+    get = getattr(md, "get_ok", None)                       # copy sleeve: public lead-trader positions (skipped by test doubles)
+    if get is not None and "copy" in out:
+        try:
+            for c in await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS, now_ms):
+                out["copy"].append(Signal("copy", c["inst"], c["side"], c["entry"], c["stop"], None,
+                                          copytrade.tag(c["code"], c["sub_id"]), c["opened"]))
+        except Exception as ex:
+            log.warning("copy signals failed: %s", ex)
     return out
 
 
@@ -103,12 +122,104 @@ async def _equity(store, md, uid: int, alloc: float) -> tuple[float, float]:
 
 
 # ---------------------------------------------------------------- per-user processing
-async def _close(store, notify: Notify, L: str, pos: dict, exit_price: float, reason: str, estimated: bool = False):
-    pnl = pnl_of(pos, exit_price)
+async def _close(store, notify: Notify, L: str, pos: dict, exit_price: float, reason: str, estimated: bool = False, pnl: float | None = None):
+    if pnl is None:
+        pnl = pnl_of(pos, exit_price)
     store.close_position(pos["id"], exit_price, pnl, reason)
     store.log(pos["tg_id"], "closed", f"{pos['inst']} {pos['side']} pnl={pnl:.4f} {reason}")
     key = "closed_est" if estimated else "closed"
     await notify(pos["tg_id"], t(L, key, inst=pos["inst"], pnl=f"{pnl:+.2f}", reason=reason))
+
+
+async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool, price: float) -> None:
+    """Paper: replay the grid on hourly candles. Live: follow the real OKX bot (never close on a failed lookup)."""
+    uid, L = u["tg_id"], u["lang"]
+    g = gridbot.parse_tag(pos.get("reason_open") or "")
+    if not g:
+        return
+    now_ms = int(time.time() * 1000)
+    age_ms = now_ms - pos["opened_ts"]
+    if not live or g["algo"] == "paper":
+        bars = [c for c in await md.candles(pos["inst"], "1H", 200) if c.ts + HOUR_MS > pos["opened_ts"]]
+        if not bars:
+            return
+        frac, status = gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])
+        if status == "running" and age_ms > gridbot.MAX_DAYS * 86_400_000:
+            status = "time"
+        if status != "running":
+            await _close(store, notify, L, pos, bars[-1].c, "grid stop" if status == "stop" else "grid time stop", pnl=frac * pos["notional"])
+        return
+    det = await okx.grid_details(uid, g["algo"])
+    if det["state"] in ("stopped", "no_close_position"):
+        await _close(store, notify, L, pos, price, "grid stopped (exchange)", estimated=True, pnl=det["pnl"])
+        return
+    if age_ms > gridbot.MAX_DAYS * 86_400_000 and det["state"] not in ("stopping",):
+        await okx.grid_stop(uid, pos["inst"], g["algo"])
+        det = await okx.grid_details(uid, g["algo"])
+        await _close(store, notify, L, pos, price, "grid time stop", estimated=True, pnl=det["pnl"])
+
+
+async def _grid_stop_pnl(md, uid: int, pos: dict, live: bool, price: float) -> float:
+    """Stop a grid (live) and return its realised P&L, so the kill switch and the daily cap never book a grid loss as zero.
+    Live: OKX's own figure after the stop; paper: the same hourly replay as manage_grid; fallback: a full short at the current price."""
+    g = gridbot.parse_tag(pos.get("reason_open") or "")
+    if live and g and g["algo"] != "paper":
+        await okx.grid_stop(uid, pos["inst"], g["algo"])        # a failed stop raises: the record stays open and the next tick retries
+    try:
+        if live and g and g["algo"] != "paper":
+            return float((await okx.grid_details(uid, g["algo"]))["pnl"])
+        if g:
+            bars = [c for c in await md.candles(pos["inst"], "1H", 200) if c.ts + HOUR_MS > pos["opened_ts"]]
+            if bars:
+                frac, _ = gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])
+                return frac * pos["notional"]
+    except Exception as e:
+        log.warning("grid pnl lookup failed, using an estimate: %s", e)
+    return pnl_of(pos, price)
+
+
+async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], alloc: float, price: float) -> bool:
+    """Place a short contract grid. Sized so that hitting its stop loses at most MAX_GRID_LOSS_PCT of the user's whole amount."""
+    uid, L = u["tg_id"], u["lang"]
+    w = float(sig.reason.split(":")[1]); n = int(sig.reason.split(":")[2])
+    lo, hi, stop_px = gridbot.levels(price, w)
+    dist = (stop_px - price) / price
+    notional = min(alloc * gridbot.LEV - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
+                   risk.MAX_GRID_LOSS_PCT * float(u["amount"]) / dist)
+    margin = notional / gridbot.LEV
+    if margin < gridbot.MIN_MARGIN_USDT:
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_too_small", min=f"{gridbot.MIN_MARGIN_USDT:g}")))
+        return False
+    ok, gate = risk.order_allowed(sig.inst, gridbot.LEV, len(open_pos), has_stop_loss=True)
+    if not ok:
+        store.log(uid, "gate_block", f"{sig.inst}: {gate}")
+        return False
+    info = await md.instrument(sig.inst)
+    algo = "paper"
+    if live:
+        try:
+            if any(p.get("instId") == sig.inst for p in await okx.open_positions(uid)):
+                store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+                await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_existing")))
+                return False
+            if margin * 1.05 > (await okx.usdt_balance(uid))["available"]:
+                store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+                await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_balance")))
+                return False
+            algo = await okx.grid_create(uid, sig.inst, lo, hi, n, margin, gridbot.LEV, stop_px, info["tickSz"])
+        except okx.OkxError as e:
+            store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+            store.log(uid, "order_error", f"{sig.inst} grid: {e}")
+            await notify(uid, t(L, "order_error", inst=sig.inst))
+            return False
+    pos_id = store.add_position(uid, strategy="grid", inst=sig.inst, side="short", mode="live" if live else "paper", notional=notional,
+                                contracts=None, entry=price, stop=stop_px, tp=None, reason=gridbot.grid_tag(algo, lo, hi, n))
+    store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+    store.log(uid, "opened", f"#{pos_id} {sig.inst} short-grid notional={notional:.2f} margin={margin:.2f} range={lo:.6g}-{hi:.6g} n={n}")
+    await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_short"), inst=sig.inst,
+                        notional=f"{notional:.2f}", entry=f"{price:g}", stop=f"{stop_px:g}", reason=t(L, "grid_reason", lo=f"{lo:.6g}", hi=f"{hi:.6g}", n=n)))
+    return True
 
 
 async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> None:
@@ -120,6 +231,9 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
         strat = REGISTRY.get(pos["strategy"])
         try:
             price = await md.last_price(pos["inst"])
+            if pos["strategy"] == "grid":                 # an OKX grid bot is not a plain position: it has its own lifecycle
+                await manage_grid(store, md, notify, u, pos, live, price)
+                continue
             if live:
                 if pos["inst"] not in exchange:       # closed by the exchange-side stop / take profit
                     hourly = await md.candles(pos["inst"], "1H", 100)
@@ -134,6 +248,19 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                     continue
                 if nxt != pos["last_check_ts"]:
                     store.touch_position(pos["id"], nxt)
+            tagged = copytrade.parse_tag(pos.get("reason_open") or "") if pos["strategy"] == "copy" else None
+            if tagged and getattr(md, "get_ok", None) is not None and int(time.time() * 1000) - pos["opened_ts"] > 120_000:
+                still = await copytrade.lead_open_ids(md.get_ok, tagged[0])
+                if still is not None and tagged[1] not in still:      # the lead closed it: we follow (never on a failed lookup)
+                    if live:
+                        await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"])
+                    await _close(store, notify, L, pos, price, "lead trader closed")
+                    continue
+            if strat and strat.max_hold_ms and int(time.time() * 1000) - pos["opened_ts"] > strat.max_hold_ms:   # time stop
+                if live:
+                    await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"])
+                await _close(store, notify, L, pos, price, "time stop")
+                continue
             if strat:                                  # strategy-specific exit (channel / EMA / trailing stop) on a bar that closed after entry
                 cs = await md.candles(pos["inst"], strat.bar, HISTORY)
                 if cs and cs[-1].ts + BAR_MS[strat.bar] > pos["opened_ts"] + min(HOUR_MS, BAR_MS[strat.bar] // 4):
@@ -148,16 +275,31 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
 
 
-async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict]) -> bool:
-    uid, L, alloc = u["tg_id"], u["lang"], float(u["amount"])
+async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], sleeve_share: float | None = None) -> bool:
+    """`sleeve_share` (auto mode): the fraction of the user's amount this strategy may use; risk and exposure are sized on it."""
+    uid, L = u["tg_id"], u["lang"]
+    alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None else 1.0)
     price = await md.last_price(sig.inst)
     if (sig.side == "long" and price <= sig.stop) or (sig.side == "short" and price >= sig.stop):
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         return False                                     # already through the stop: stale signal
+    now_ms = int(time.time() * 1000)
+    opened_24h = sum(1 for p in open_pos if p["opened_ts"] >= now_ms - 24 * protections.HOUR) + sum(
+        1 for p in store.closed_positions(uid, 50) if p["opened_ts"] >= now_ms - 24 * protections.HOUR)
+    allowed, prot = protections.check(store.closed_positions(uid, 200), opened_24h, sig.inst, alloc, now_ms, getattr(strat, "protection_profile", "slow"))
+    if not allowed:
+        day = int(_today(now_ms).replace("-", ""))
+        store.log(uid, "protection", f"{sig.inst}: {prot}")
+        if not store.seen(uid, "prot:" + prot, sig.inst, day):          # tell the user once a day per reason, not every minute
+            store.mark_seen(uid, "prot:" + prot, sig.inst, day)
+            await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, prot)))
+        return False
+    if strat.id == "grid":
+        return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price)
     info = await md.instrument(sig.inst)
     min_notional = info["minSz"] * info["ctVal"] * price
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
-    open_notional = sum(p["notional"] for p in open_pos)
+    open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
     notional, why = risk.size_trade(alloc, price, sig.stop, strat.risk_per_trade, lev, min_notional, open_notional)
     if notional <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
@@ -228,9 +370,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if risk.kill_switch(peak, equity):                    # -15% from peak: close everything and stop
         for p in store.open_positions(uid):
             try:
-                if live:
+                px = await md.last_price(p["inst"])
+                grid_pnl = None
+                if p["strategy"] == "grid":
+                    grid_pnl = await _grid_stop_pnl(md, uid, p, live, px)
+                elif live:
                     await okx.close_position(uid, p["inst"], await okx.pos_mode(uid), p["side"])
-                await _close(store, notify, L, p, await md.last_price(p["inst"]), "kill switch")
+                await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
             except Exception as e:
                 log.warning("kill close failed: %s", e)
         store.set(uid, paused=1)
@@ -248,9 +394,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if u["strategy"] == "auto":
         store.set(uid, last_decision=decision.why_ar + "|||" + decision.why_en)
     open_pos = store.open_positions(uid)
+    weights = getattr(decision, "weights", None) or {}
     for sid in strat_ids:
         strat = REGISTRY.get(sid)
         if not strat:
+            continue
+        share = weights.get(sid) if u["strategy"] == "auto" else None
+        if u["strategy"] == "auto" and not share:
             continue
         for sig in sigs.get(sid, []):
             if store.seen(uid, sig.strategy, sig.inst, sig.bar_ts):
@@ -263,23 +413,96 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 continue
             if len([p for p in open_pos if p["strategy"] == sid]) >= strat.max_positions:
                 continue
-            if await _open(store, md, notify, u, strat, sig, live, open_pos):
+            if await _open(store, md, notify, u, strat, sig, live, open_pos, share):
                 open_pos = store.open_positions(uid)
+
+
+async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
+    """Positions opened by tapping a signal card belong to users who may not be auto-trading: keep their stops/targets managed."""
+    for u in store.users_with_open_positions(config.DISCLAIMER_VERSION):
+        if u["tg_id"] in skip_ids:
+            continue
+        live = u["mode"] == "live" and config.live_allowed(u["tg_id"]) and bool(u["connected"])
+        try:
+            await manage_positions(store, md, notify, u, live)
+        except Exception:
+            log.exception("card-trade management failed for %s", u["tg_id"])
+
+
+class _CardStrategy:
+    id = "manual"
+    risk_per_trade = 0.01       # tapping a card risks at most 1% of the user's amount
+    max_leverage = 3.0
+
+
+async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: str, seen_price: float, atr_pct: float,
+                         now: float | None = None) -> str:
+    """Execute a card tap with the same gates as automatic trades. Returns a short status code for the UI."""
+    u = store.user(uid)
+    if not u["amount"]:
+        return "need_amount"
+    live = u["mode"] == "live"
+    if live and not (config.live_allowed(uid) and u["connected"]):
+        store.set(uid, mode="paper")
+        live = False
+        await notify(uid, t(u["lang"], "live_blocked"))
+    price = await md.last_price(inst)
+    if abs(price / seen_price - 1) > 0.004:
+        return "stale"                                   # the card is older than the move: refuse instead of chasing
+    open_pos = store.open_positions(uid)
+    if any(p["inst"] == inst for p in open_pos):
+        return "already_open"
+    stop, tp = signals_feed.trade_levels(price, atr_pct, side)
+    sig = Signal("manual", inst, side, price, stop, tp, "signal card", int((now or time.time()) * 1000))
+    ok = await _open(store, md, notify, u, _CardStrategy(), sig, live, open_pos)
+    return "ok" if ok else "blocked"
+
+
+async def feed_tick(store, send, md=marketdata, now: float | None = None) -> int:
+    """Push at most one strong card per user every 3 hours and 5 a day (UTC quiet hours 22:00-05:00). `send(uid, card, index)`."""
+    now = now or time.time()
+    hour = datetime.fromtimestamp(now, tz=timezone.utc).hour
+    if hour >= 22 or hour < 5:
+        return 0
+    cards = await signals_feed.scan(md, now)
+    if not cards:
+        return 0
+    today, sent = _today(int(now * 1000)), 0
+    for u in store.feed_users(config.DISCLAIMER_VERSION):
+        uid = u["tg_id"]
+        count = (u.get("feed_count") or 0) if u.get("feed_day") == today else 0
+        if count >= 5 or now - (u.get("feed_last_ts") or 0) < 3 * 3600:
+            continue
+        idx = next((i for i, c in enumerate(cards) if c.inst != u.get("feed_last_inst")), None)
+        if idx is None:
+            continue
+        try:
+            await send(uid, cards[idx], idx)
+        except Exception:
+            log.warning("feed send to %s failed", uid)
+            continue
+        store.set(uid, feed_last_ts=int(now), feed_day=today, feed_count=count + 1, feed_last_inst=cards[idx].inst)
+        sent += 1
+    return sent
 
 
 # ---------------------------------------------------------------- public entry points
 async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -> int:
     """Evaluate all active users once. Returns the number of users processed."""
-    now_ms = int((now or time.time()) * 1000)
+    started = time.time()
+    now_ms = int((now or started) * 1000)
     users = store.active_users(config.DISCLAIMER_VERSION)
+    store.meta_set("hb_ts", int(started))                       # heartbeat: the status screen shows how long ago the engine last ran
     if not users:
+        await manage_card_trades(store, md, notify, set())
+        store.meta_set("hb_ms", int((time.time() - started) * 1000)); store.meta_set("hb_users", 0)
         return 0
     sigs = await gather_signals(md, now_ms)
     try:
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
     except Exception:
         btc = []
-    decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])))
+    decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])), len(sigs.get("copy", [])), len(sigs.get("grid", [])))
     decision.btc_bias = regime.btc_bias(btc)
     import asyncio
     sem = asyncio.Semaphore(5)          # each live user needs several exchange calls: bound the parallelism
@@ -296,10 +519,13 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
                 store.log(u["tg_id"], "tick_error", repr(e))
 
     await asyncio.gather(*(one(u) for u in users))
+    await manage_card_trades(store, md, notify, {u["tg_id"] for u in users})
     try:
         await send_digests(store, notify, users, now_ms)
     except Exception:
         log.exception("digest failed")
+    store.meta_set("hb_ms", int((time.time() - started) * 1000))
+    store.meta_set("hb_users", done)
     return done
 
 
@@ -325,11 +551,17 @@ async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) ->
                             n_total=len(closed), wins=sum(1 for p in closed if (p['pnl'] or 0) > 0)))
 
 
-async def run_loop(store, notify: Notify, interval: int = 60) -> None:
+async def run_loop(store, notify: Notify, interval: int | None = None, send_card=None) -> None:
     import asyncio
+    interval = interval or config.ENGINE_INTERVAL
     while True:
         try:
             await tick(store, notify)
         except Exception:
             log.exception("tick failed")
+        if send_card:
+            try:
+                await feed_tick(store, send_card)
+            except Exception:
+                log.exception("feed tick failed")
         await asyncio.sleep(interval)

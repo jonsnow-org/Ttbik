@@ -11,14 +11,16 @@ import logging
 import os
 import time
 
-from telegram import ReplyKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 import config
 import engine
 import marketdata
 import okx_client as okx
+import protections
 import risk
+import signals_feed
 from i18n import TXT, t
 from store import Store
 
@@ -43,7 +45,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("momentum4h", "trend", "lottery", "auto")
+STRATEGY_IDS = ("momentum4h", "trend", "lottery", "copy", "auto")
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -64,7 +66,8 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
         [t(L, "btn_resume") if u["paused"] else t(L, "btn_pause")],
         [t(L, "btn_prices"), t(L, "btn_status")],
         [t(L, "btn_positions"), t(L, "btn_report")],
-        [t(L, "btn_why")],
+        [t(L, "btn_activity"), t(L, "btn_why")],
+        [t(L, "btn_feed")],
         [t(L, "btn_panic")],
         [t(L, "btn_lang"), t(L, "btn_disclaimer"), t(L, "btn_logout")],
     ])
@@ -109,7 +112,7 @@ def _build_label_map() -> dict[str, str]:
 
     for key, action in [("btn_home", "home"), ("btn_cancel", "home"), ("btn_connect", "connect"), ("btn_amount", "amount"),
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
-                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_report", "report"), ("btn_why", "why"),
+                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
                         ("btn_yes_panic", "panic_yes"), ("btn_yes_logout", "logout_yes"), ("btn_live_yes", "live_yes"),
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
@@ -167,11 +170,11 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if consented(uid):
         await show_menu(update, ctx)
         return
-    await reply(update, t(L, "disclaimer"), consent_kb(L))
+    await reply(update, disclaimer_text(L), consent_kb(L))
 
 
 async def cmd_disclaimer(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await reply(update, t(lang_of(update.effective_user.id), "disclaimer"))
+    await reply(update, disclaimer_text(lang_of(update.effective_user.id)))
 
 
 async def do_consent(update: Update, ctx: ContextTypes.DEFAULT_TYPE, yes: bool):
@@ -209,6 +212,11 @@ async def _poll_login(app: Application, uid: int, chat_id: int):
         _login_tasks.pop(uid, None)
 
 
+def disclaimer_text(L: str) -> str:
+    """The risk disclaimer, plus an honest fee-share disclosure when the operator has configured a builder code or referral link."""
+    return t(L, "disclaimer") + (t(L, "fee_disclosure") if (config.OKX_AI_BUILDER_CODE or config.OKX_REFERRAL_URL) else "")
+
+
 async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = await guard(update)
     if uid is None:
@@ -226,7 +234,10 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     S().log(uid, "login_started")
     minutes = max(1, int(info.get("expiresIn", 600)) // 60)
-    await reply(update, t(L, "login_intro", url=info["verificationUri"], code=info["userCode"], minutes=minutes), login_kb(L))
+    intro = t(L, "login_intro", url=info["verificationUri"], code=info["userCode"], minutes=minutes)
+    if config.OKX_REFERRAL_URL:
+        intro += t(L, "no_account", url=config.OKX_REFERRAL_URL)
+    await reply(update, intro, login_kb(L))
     if not config.WEBHOOK_URL:   # background polling only where the process stays awake; webhook hosts use the check button
         old = _login_tasks.pop(uid, None)
         if old:
@@ -369,22 +380,84 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ---------- status / pause / panic / logout ----------
 
+def _ago(L: str, seconds: float) -> str:
+    s = int(max(seconds, 0))
+    return t(L, "ago_s", n=s) if s < 120 else (t(L, "ago_m", n=s // 60) if s < 7200 else t(L, "ago_h", n=s // 3600))
+
+
+def settings_summary(L: str, u: dict) -> str:
+    live = u["mode"] == "live"
+    mode = t(L, "mode_live_short" if live else "mode_paper_short") + ("" if not live or config.LIVE_ENABLED else " " + t(L, "live_locked"))
+    method = t(L, "name_" + u["strategy"]) if u["strategy"] else "-"
+    return t(L, "settings_line", mode=mode, method=method, amount=(f"{u['amount']:g} USDT" if u["amount"] else "-"),
+             interval=config.ENGINE_INTERVAL)
+
+
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Dashboard: what is running, with which settings, whether the engine is alive, and what is happening."""
     uid = await guard(update)
     if uid is None:
         return
     L = lang_of(uid)
     u = S().user(uid)
-    text = t(L, "status", conn=t(L, "yes" if u["connected"] else "no"), mode=t(L, "mode_live" if u["mode"] == "live" else "mode_paper"),
-             amount=(f"{u['amount']:g} USDT" if u["amount"] else "-"), paused=t(L, "paused" if u["paused"] else "running"))
+    now = time.time()
+    hb = S().meta_get("hb_ts")
+    if hb and now - float(hb) <= max(3 * config.ENGINE_INTERVAL, 180):
+        engine_line = t(L, "dash_engine_ok", ago=_ago(L, now - float(hb)), ms=S().meta_get("hb_ms", "?"))
+    elif hb:
+        engine_line = t(L, "dash_engine_down", ago=_ago(L, now - float(hb)))
+    else:
+        engine_line = t(L, "dash_engine_never")
+    open_pos = S().open_positions(uid)
+    unreal = 0.0
+    for p in open_pos:
+        try:
+            unreal += engine.unrealized(p, await marketdata.last_price(p["inst"]))
+        except Exception:
+            pass
+    closed = S().closed_positions(uid, 200)
+    day_start = int(now // 86400 * 86400 * 1000)
+    today_pnl = sum(p["pnl"] or 0.0 for p in closed if (p["exit_ts"] or 0) >= day_start)
+    opened_24h = sum(1 for p in open_pos + closed if p["opened_ts"] >= (now - 86400) * 1000)
+    ok, prot = protections.check(closed, opened_24h, "", float(u["amount"] or 0), int(now * 1000))
+    d = u["last_decision"]
+    lines = [t(L, "dash_title"),
+             t(L, "dash_state_paused" if u["paused"] else "dash_state_running"),
+             settings_summary(L, u),
+             t(L, "dash_account", conn=t(L, "yes" if u["connected"] else "no")),
+             engine_line,
+             t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
+             t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
+             t(L, "dash_feed_off" if u["feed_on"] == 0 else "dash_feed_on")]
+    if d and u["strategy"] == "auto":
+        lines.append(t(L, "dash_decision", d=(d.partition("|||")[0] if L == "ar" else d.partition("|||")[2])))
+    if u["paused"] and not (u["amount"] and u["strategy"]):
+        lines.append(t(L, "need_setup"))
     if u["connected"]:
         try:
             bal = await okx.usdt_balance(uid)
-            pos = await okx.open_positions(uid)
-            text += t(L, "status_bal", avail=f"{bal['available']:.2f}", pos=len(pos))
+            lines.append(t(L, "status_bal", avail=f"{bal['available']:.2f}", pos=len(await okx.open_positions(uid))).strip())
         except okx.OkxError as e:
             S().log(uid, "status_error", str(e))
-    await reply(update, text)
+    await reply(update, "\n".join(lines))
+
+
+async def cmd_activity(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    rows = S().recent_audit(uid, 10)
+    if not rows:
+        await reply(update, t(L, "activity_none"))
+        return
+    lines = [t(L, "activity_title")]
+    for r in rows:
+        name = TXT[L].get("ev_" + r["event"], r["event"])
+        detail = (" — " + r["detail"][:60]) if r["detail"] else ""
+        lines.append(f"{time.strftime('%d/%m %H:%M', time.gmtime(r['ts']))}  {name}{detail}")
+    lines.append(t(L, "activity_foot"))
+    await reply(update, "\n".join(lines))
 
 
 async def cmd_pause(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -410,7 +483,7 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     S().set(uid, paused=0)
     S().log(uid, "resumed")
-    await reply(update, t(L, "resumed_ok"))
+    await reply(update, t(L, "resumed_ok") + "\n" + settings_summary(L, S().user(uid)) + "\n" + t(L, "resumed_what"))
 
 
 async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -573,6 +646,61 @@ async def cmd_prices(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _live_tasks[uid] = ctx.application.create_task(_live_loop(ctx.application.bot, uid, update.effective_chat.id, msg.message_id, L))
 
 
+# ---------- market signal cards (pushed by the bot; one tap opens a stop-protected trade) ----------
+
+def card_text(L: str, c: signals_feed.Card) -> str:
+    stop, tp = signals_feed.trade_levels(c.price, c.atr_pct, c.side)
+    return t(L, "card", dot="🟢" if c.score > 0 else "🔴", sym=c.base, price=marketdata.fmt_price(c.price), chg=f"{c.chg24:+.1f}",
+             label=t(L, "label_" + c.label), rsi=f"{c.rsi:.0f}", stop=marketdata.fmt_price(stop), tp=marketdata.fmt_price(tp))
+
+
+def card_kb(L: str, c: signals_feed.Card, idx: int) -> InlineKeyboardMarkup:
+    go = InlineKeyboardButton(t(L, "btn_long" if c.score > 0 else "btn_short", sym=c.base), callback_data=f"sg:{'L' if c.score > 0 else 'S'}:{c.inst}")
+    return InlineKeyboardMarkup([[go], [InlineKeyboardButton(t(L, "btn_next"), callback_data=f"sg:n:{idx + 1}")]])
+
+
+def make_card_sender(app: Application):
+    async def send(uid: int, c: signals_feed.Card, idx: int):
+        L = lang_of(uid)
+        await app.bot.send_message(uid, card_text(L, c), reply_markup=card_kb(L, c, idx))
+    return send
+
+
+async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    L = lang_of(uid)
+    _, kind, rest = q.data.split(":", 2)
+    cards = await signals_feed.scan()
+    if kind == "n":
+        if not cards:
+            await q.message.reply_text(t(L, "card_none"))
+            return
+        i = int(rest) % len(cards)
+        await q.message.reply_text(card_text(L, cards[i]), reply_markup=card_kb(L, cards[i], i))
+        return
+    side = "long" if kind == "L" else "short"
+    c = next((x for x in cards if x.inst == rest and x.side == side), None)
+    if c is None:
+        await reply(update, t(L, "card_stale"))
+        return
+    res = await engine.open_from_card(S(), marketdata, make_notifier(ctx.application), uid, c.inst, side, c.price, c.atr_pct)
+    S().log(uid, "card_trade", f"{c.inst} {side} {res}")
+    if res != "ok":
+        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists"}.get(res, "card_blocked")))
+
+
+async def do_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    on = not (S().user(uid)["feed_on"] in (None, 1))
+    S().set(uid, feed_on=1 if on else 0)
+    await reply(update, t(lang_of(uid), "feed_on" if on else "feed_off"))
+
+
 # ---------- confirmations and dispatcher ----------
 
 async def ask_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -605,7 +733,7 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
     simple = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
-              "prices": cmd_prices, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
+              "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check}
     if action in simple:
@@ -660,7 +788,7 @@ async def _post_init(app: Application):
     except Exception:
         log.warning("set_my_commands failed")
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
-        app.create_task(engine.run_loop(S(), make_notifier(app), interval=60))
+        app.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app)))
 
 
 def build_app() -> Application:
@@ -671,8 +799,9 @@ def build_app() -> Application:
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),
                      ("panic", ask_panic), ("logout", ask_logout), ("lang", cmd_lang), ("help", show_menu),
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
-                     ("prices", cmd_prices), ("menu", show_menu)]:
+                     ("prices", cmd_prices), ("activity", cmd_activity), ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(CallbackQueryHandler(on_card_button, pattern=r"^sg:"))
     app.add_handler(CallbackQueryHandler(on_legacy_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     return app

@@ -7,8 +7,8 @@ import time
 from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
-           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT"}
+           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day", "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT"}
 
 
 class Store:
@@ -33,6 +33,7 @@ class Store:
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts INTEGER NOT NULL, tg_id INTEGER, event TEXT NOT NULL, detail TEXT
                 );
+                CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
                 CREATE TABLE IF NOT EXISTS positions(
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     tg_id INTEGER NOT NULL, strategy TEXT NOT NULL, inst TEXT NOT NULL, side TEXT NOT NULL,
@@ -82,6 +83,33 @@ class Store:
             rows = self._db.execute(
                 "SELECT * FROM users WHERE paused=0 AND amount IS NOT NULL AND strategy IS NOT NULL AND consent_ver=?", (consent_ver,)
             ).fetchall()
+        return [dict(r) for r in rows]
+
+    def meta_set(self, key: str, value) -> None:
+        with self._lock:
+            self._db.execute("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (key, str(value)))
+            self._db.commit()
+
+    def meta_get(self, key: str, default=None):
+        with self._lock:
+            row = self._db.execute("SELECT v FROM meta WHERE k=?", (key,)).fetchone()
+        return row["v"] if row else default
+
+    def recent_audit(self, tg_id: int, limit: int = 8) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def feed_users(self, consent_ver: str) -> list[dict]:
+        """Consented users who did not switch the signal alerts off."""
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,1)=1", (consent_ver,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def users_with_open_positions(self, consent_ver: str) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')",
+                                    (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
     def delete_user(self, tg_id: int) -> None:
