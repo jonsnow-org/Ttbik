@@ -318,13 +318,28 @@ async function spaced(name: string): Promise<void> {
   nextSlot.set(name, at + (GAP_MS[name] || 500));
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
-/** The hits that mention at least two of the query's words (or all of them, for a one-word query). */
+/** Arabic spelling made comparable: no diacritics or tatweel, one alef, one yaa, one haa. Other text is only lower-cased. */
+export function normAr(s: string): string {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+    .replace(/\u0649/g, "\u064A")
+    .replace(/\u0629/g, "\u0647");
+}
+/** A term and its form without the Arabic definite article / one-letter prefix («الذهب» also finds «ذهب» and «للذهب»), after normAr. */
+export function termForms(t: string): string[] {
+  const n = normAr(t);
+  const bare = n.replace(/^(?:وال|بال|لل|كال|فال|ال)(?=[\u0600-\u06FF]{2,})/, "");
+  return bare && bare !== n ? [n, bare] : [n];
+}
+/** The hits that mention at least two of the query's words (or all of them, for a one-word query). Arabic spelling variants count as the same word. */
 export function matching(q: string, hits: SearchHit[]): SearchHit[] {
   const qt = terms(q).map((t) => t.replace(/[.()]/g, ""));
   if (!qt.length) return hits;
   return hits.filter((h) => {
-    const t = `${h.title} ${h.snippet} ${h.url}`.toLowerCase();
-    return qt.filter((x) => x && t.includes(x)).length >= Math.min(2, qt.length);
+    const t = normAr(`${h.title} ${h.snippet} ${h.url}`);
+    return qt.filter((x) => x && termForms(x).some((f) => t.includes(f))).length >= Math.min(2, qt.length);
   });
 }
 export function relevance(q: string, hits: SearchHit[]): number {
@@ -336,7 +351,26 @@ export function relevance(q: string, hits: SearchHit[]): number {
  * One query: all providers at once, each provider's list kept only if it is actually about the query (some engines answer automated
  * clients with generic results), merged round-robin by rank, de-duplicated. Wikipedia's API fills in when little is left. Never throws.
  */
+// results kept for a while so the same question asked twice (or a research round repeating a sub-query) does not hit the engines again: live questions (prices, weather, news) 2 minutes,
+// everything else 15. Only real network calls are kept (a caller-supplied fetchImpl, i.e. a test, is never cached).
+const searchCache = new Map<string, { at: number; value: { hits: SearchHit[]; tried: string[] } }>();
+const LIVE_WORDS = /(سعر|اليوم|الان|الآن|اخبار|أخبار|طقس|نتيجة|مباراة|today|price|rate|weather|news|score|latest|now)/i;
+export function clearSearchCache(): void {
+  searchCache.clear();
+}
 export async function webSearch(query: string, opts: FetchOpts & { limit?: number; lang?: string } = {}): Promise<{ hits: SearchHit[]; tried: string[] }> {
+  const q0 = query.trim().slice(0, 300);
+  const key = `${opts.lang || ""}|${opts.limit || 8}|${normAr(q0)}`;
+  const kept = opts.fetchImpl ? undefined : searchCache.get(key);
+  if (kept && Date.now() - kept.at < (LIVE_WORDS.test(q0) ? 120_000 : 900_000)) return { hits: kept.value.hits, tried: [...kept.value.tried, "cache"] };
+  const out = await webSearchUncached(query, opts);
+  if (!opts.fetchImpl && out.hits.length) {
+    if (searchCache.size > 200) searchCache.delete(searchCache.keys().next().value as string);
+    searchCache.set(key, { at: Date.now(), value: out });
+  }
+  return out;
+}
+async function webSearchUncached(query: string, opts: FetchOpts & { limit?: number; lang?: string } = {}): Promise<{ hits: SearchHit[]; tried: string[] }> {
   const q = query.trim().slice(0, 300);
   const lang = opts.lang || langOf(q);
   const limit = Math.max(1, Math.min(20, opts.limit || 8));
@@ -453,9 +487,65 @@ export function htmlToMarkdown(html: string, base = ""): { title: string; markdo
   return { title, markdown: md };
 }
 
-export async function fetchPage(url: string, opts: FetchOpts & { maxChars?: number } = {}): Promise<{ ok: boolean; url: string; title: string; markdown: string; error?: string }> {
+// robots.txt (the rules for «*»), kept an hour per host. An unreachable or missing file allows everything; a page the site disallows is not read.
+const robotsCache = new Map<string, { at: number; rules: { allow: boolean; path: string }[] }>();
+export function parseRobots(txt: string): { allow: boolean; path: string }[] {
+  const rules: { allow: boolean; path: string }[] = [];
+  let star = false;
+  let inAgents = false;
+  for (const raw of String(txt || "").split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    if (!m) continue;
+    const k = m[1].toLowerCase();
+    const v = m[2].trim();
+    if (k === "user-agent") {
+      if (!inAgents) star = false;
+      inAgents = true;
+      if (v === "*") star = true;
+    } else {
+      inAgents = false;
+      if (star && (k === "disallow" || k === "allow") && v) rules.push({ allow: k === "allow", path: v });
+    }
+  }
+  return rules;
+}
+export function robotsAllow(rules: { allow: boolean; path: string }[], pathAndQuery: string): boolean {
+  let best: { allow: boolean; len: number } | null = null;
+  for (const r of rules) {
+    const end = r.path.endsWith("$");
+    const body = (end ? r.path.slice(0, -1) : r.path).replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+    if (new RegExp("^" + body + (end ? "$" : "")).test(pathAndQuery) && (!best || r.path.length > best.len || (r.path.length === best.len && r.allow))) best = { allow: r.allow, len: r.path.length };
+  }
+  return best ? best.allow : true;
+}
+async function robotsOk(url: string, o: FetchOpts): Promise<boolean> {
+  try {
+    const u = new URL(url);
+    const hit = robotsCache.get(u.origin);
+    let rules = hit && Date.now() - hit.at < 3_600_000 ? hit.rules : undefined;
+    if (!rules) {
+      rules = [];
+      try {
+        const r = await safeGet(`${u.origin}/robots.txt`, { ...o, timeoutMs: 4000, accept: "text/plain,*/*;q=0.5" });
+        if (r.status === 200 && /text|plain/.test(r.type || "text/plain")) rules = parseRobots(r.body.slice(0, 200_000));
+      } catch {
+        rules = [];
+      }
+      robotsCache.set(u.origin, { at: Date.now(), rules });
+    }
+    return robotsAllow(rules, u.pathname + u.search);
+  } catch {
+    return true;
+  }
+}
+export function clearRobotsCache(): void {
+  robotsCache.clear();
+}
+export async function fetchPage(url: string, opts: FetchOpts & { maxChars?: number; ignoreRobots?: boolean } = {}): Promise<{ ok: boolean; url: string; title: string; markdown: string; error?: string }> {
   const max = Math.max(1000, Math.min(60000, opts.maxChars || 20000));
   try {
+    if (!opts.ignoreRobots && !(await robotsOk(url, opts))) return { ok: false, url, title: "", markdown: "", error: "disallowed by robots.txt" };
     const r = await safeGet(url, opts);
     if (r.status >= 400) return { ok: false, url: r.url, title: "", markdown: "", error: `HTTP ${r.status}` };
     if (/pdf|octet-stream|image\/|video\/|audio\/|zip/.test(r.type)) return { ok: false, url: r.url, title: "", markdown: "", error: `unsupported content type ${r.type}` };
