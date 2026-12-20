@@ -46,4 +46,4 @@ LOGIN_TIMEOUT_SECONDS = 600
 #                         attribute the trading fees to the operator (OKX pays a share of the fee; it is not charged to the user).
 #   OKX_REFERRAL_URL    - the operator's OKX referral link, shown to users who do not have an OKX account yet.
 OKX_AI_BUILDER_CODE = os.getenv("OKX_AI_BUILDER_CODE", "").strip()
-OKX_REFERRAL_URL = os.getenv("OKX_REFERRAL_URL", "").strip()
+OKX_REFERRAL_URL = os.getenv("OKX_REFERRAL_URL", "https://okx.com/join/EO3IMA66").strip()   # the owner's public referral link (set the env var to empty to disable)
