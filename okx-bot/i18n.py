@@ -419,3 +419,12 @@ TXT["en"].update({
     "why_grid_too_small": "the short-grid share is too small (minimum margin {min} USDT)",
     "grid_reason": "OKX short grid: range {lo}-{hi}, {n} cells",
 })
+
+
+# ---- lost OKX login ----
+TXT["ar"].update({
+    "relink_needed": "⚠️ انقطع ربط حسابك في OKX، فلا يستطيع البوت الآن متابعة صفقاتك الحقيقية أو إغلاقها. أوامر وقف الخسارة الموضوعة على المنصة باقية كما هي. أعد الربط من زر «🔗 ربط حساب OKX» في القائمة.",
+})
+TXT["en"].update({
+    "relink_needed": "⚠️ Your OKX link was lost, so the bot cannot follow or close your live positions right now. The stop losses already placed on the exchange stay in place. Relink with the \"🔗 Link OKX account\" button in the menu.",
+})

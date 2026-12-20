@@ -4,6 +4,9 @@ services:
   okx-bot:
     build: ../../okx-bot
     restart: unless-stopped
+    # OKX's login helper encrypts each user's stored login with a key tied to the machine. Docker gives every new container a
+    # random hostname and no machine-id, so each redeploy silently logged every user out. Both are pinned here.
+    hostname: sham-okxbot
     env_file: /var/lib/ttbik/okxbot.env        # created once by the owner on the machine (bot token); never in the repository
     environment:
       DATA_DIR: /data
@@ -12,6 +15,8 @@ services:
       LIVE_ALL_USERS: "${OKXBOT_LIVE:-false}"
     volumes:
       - /var/lib/ttbik/okxbot:/data            # per-user OAuth state + SQLite; mode 700
+      - /var/lib/ttbik/okxbot-machine-id:/etc/machine-id:ro              # created once by deploy.sh, kept across rebuilds
+      - /var/lib/ttbik/okxbot-machine-id:/var/lib/dbus/machine-id:ro
     mem_limit: 384m
     cpus: 0.5
     cap_drop: [ALL]

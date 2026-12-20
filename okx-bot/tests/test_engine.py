@@ -326,3 +326,38 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_long_blocked_when_btc_regime_is_down(self):
         self.assertEqual(await self._run(btc_up=False), [])
+
+
+class LostLoginTests(unittest.IsolatedAsyncioTestCase):
+    """A user whose stored OKX login can no longer be read is told once, not failed silently every tick."""
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "t.sqlite3")
+        self.md = FakeMD()
+        self.now = time.time()
+        self.md.c[(BTC, "1D")] = breakout_series(int(self.now * 1000))
+        self.md.px[BTC] = 110.0
+        self.notes = Notes()
+        make_user(self.store, uid=7)
+        engine._relink_sent.clear()
+        self._orig = engine.process_user
+
+        async def boom(*a, **k):
+            raise engine.okx_client.OkxError("Error: Encryption/decryption failed: Decryption failed Error: No credentials found.")
+        engine.process_user = boom
+
+    def tearDown(self):
+        engine.process_user = self._orig
+        engine._relink_sent.clear()
+
+    async def test_lost_login_is_announced_once(self):
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        relink = [m for u, m in self.notes.msgs if u == 7 and "relink" in m.lower()]
+        self.assertEqual(len(relink), 1)
+
+    async def test_other_errors_send_nothing(self):
+        async def other(*a, **k):
+            raise engine.okx_client.OkxError("timeout")
+        engine.process_user = other
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertFalse([m for u, m in self.notes.msgs if u == 7 and "relink" in m.lower()])
