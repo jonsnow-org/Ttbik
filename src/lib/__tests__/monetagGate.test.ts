@@ -1,4 +1,4 @@
-import { inPagePushZone, siteZones, GATE_HOST, MINI_APP_REWARDED_ZONE, isMiniAppHome } from "../monetagGate";
+import { inPagePushZone, siteZones, GATE_HOST, MINI_APP_REWARDED_ZONE, isMiniAppHome, isAutomatedBrowser } from "../monetagGate";
 
 describe("Monetag zones", () => {
   it("loads each address's own zones and never on private or money pages", () => {
@@ -27,5 +27,15 @@ describe("no ads in Sham Pro's app or the model screens (owner 2026-12-19)", () 
     expect(siteZones("ttbik.vercel.app", "/coder-app")).toBeNull();
     expect(siteZones("ttbik.vercel.app", "/nova/dashboard")).toBeNull();
     expect(isMiniAppHome("/coder-app", "")).toBe(false);
+  });
+});
+
+describe("automated browsers", () => {
+  it("never loads ad code for our own checks, headless browsers or crawlers", () => {
+    expect(isAutomatedBrowser({ webdriver: true, userAgent: "Mozilla/5.0 Chrome/131" })).toBe(true);
+    expect(isAutomatedBrowser({ userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/131 Safari/537.36 sham-pages-smoke" })).toBe(true);
+    expect(isAutomatedBrowser({ userAgent: "Mozilla/5.0 HeadlessChrome/131" })).toBe(true);
+    expect(isAutomatedBrowser({ userAgent: "Googlebot/2.1" })).toBe(true);
+    expect(isAutomatedBrowser({ webdriver: false, userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile Safari/537.36" })).toBe(false);
   });
 });
