@@ -255,7 +255,7 @@ type Provider = { name: string; tier: "primary" | "backup"; url: (q: string, lan
 export function providers(): Provider[] {
   const list: Provider[] = [
     { name: "brave", tier: "primary", url: (q) => `https://search.brave.com/search?q=${encodeURIComponent(q)}&source=web&safesearch=strict`, parse: parseBrave },
-    { name: "bing", tier: "primary", url: (q, lang) => `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=${lang}&count=15&adlt=strict`, parse: parseBing },
+    { name: "bing", tier: "primary", url: (q) => `https://www.bing.com/search?q=${encodeURIComponent(q)}`, parse: parseBing },   // live 2026-12-20: with setlang/count/adlt Bing answered «لا توجد نتائج» to 11 of 30 Arabic queries; the plain query returned 10 hits on the same ones (adult hits are still dropped by adultHit)
     { name: "duckduckgo", tier: "primary", url: (q) => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}&kp=1`, parse: parseDdg },
     { name: "duckduckgo-lite", tier: "backup", url: (q) => `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}&kp=1`, parse: parseDdgLite },
   ];
@@ -312,10 +312,15 @@ const langOf = (q: string) => (/[\u0600-\u06FF]/.test(q) ? "ar" : "en");
 // a tiny per-provider spacing so parallel research queries do not trip a provider's rate limit (Brave answers 429 quickly)
 const GAP_MS: Record<string, number> = { brave: 1200, bing: 400, duckduckgo: 700 };
 const nextSlot = new Map<string, number>();
+/** The gap before the next call to a provider: its base gap, longer by one base gap for each failure in a row (429 / captcha / empty answers), up to 7x. Live 2026-12-20: 30 queries in a row got Brave
+ * answering 429 and DuckDuckGo a check page after about 8; a provider that is being refused is asked less often instead of being hammered until it rests. */
+export function gapFor(name: string): number {
+  return (GAP_MS[name] || 500) * (1 + Math.min(6, health.get(name)?.fails || 0));
+}
 async function spaced(name: string): Promise<void> {
   const now = Date.now();
   const at = Math.max(now, nextSlot.get(name) || 0);
-  nextSlot.set(name, at + (GAP_MS[name] || 500));
+  nextSlot.set(name, at + gapFor(name));
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 /** Arabic spelling made comparable: no diacritics or tatweel, one alef, one yaa, one haa. Other text is only lower-cased. */

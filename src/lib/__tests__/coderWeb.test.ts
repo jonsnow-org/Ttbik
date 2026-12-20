@@ -1,4 +1,4 @@
-import { clearRobotsCache, normAr, parseRobots, robotsAllow, termForms, matching, checkUrl, decodeEntities, deepResearch, fetchPage, formatResearch, htmlToMarkdown, parseBing, parseBrave, parseDdg, passages, planQueries, privateIp, relevance, resetSearchHealth, safeGet, searchHealth, webSearch, parseDdgLite, parseSearx, terms } from "@/lib/coderWeb";
+import { gapFor, providers, clearRobotsCache, normAr, parseRobots, robotsAllow, termForms, matching, checkUrl, decodeEntities, deepResearch, fetchPage, formatResearch, htmlToMarkdown, parseBing, parseBrave, parseDdg, passages, planQueries, privateIp, relevance, resetSearchHealth, safeGet, searchHealth, webSearch, parseDdgLite, parseSearx, terms } from "@/lib/coderWeb";
 
 beforeEach(() => resetSearchHealth());
 import { runTool } from "@/lib/coderAgent";
@@ -288,5 +288,21 @@ describe("Arabic matching, robots.txt and the page reader", () => {
     const open = router({ "/page": () => html("<html><body><p>hello world</p></body></html>") });
     const yes = await fetchPage("https://site2.example/page", { fetchImpl: open.f, resolve: PUBLIC });
     expect(yes.ok).toBe(true);
+  });
+});
+
+describe("provider pacing", () => {
+  it("asks a provider less often after each refusal and resets when it answers", async () => {
+    resetSearchHealth();
+    const base = gapFor("brave");
+    const { f } = router({ "search.brave.com": () => html("rate limited", 429), "bing.com/search": () => html("rate limited", 429), "duckduckgo.com": () => html("rate limited", 429) });
+    await webSearch("pacing probe one", { fetchImpl: f, resolve: PUBLIC, timeoutMs: 3000 });
+    expect(gapFor("brave")).toBeGreaterThan(base);
+    resetSearchHealth();
+    expect(gapFor("brave")).toBe(base);
+  });
+  it("asks Bing with the plain query only", () => {
+    const bing = providers().find((p) => p.name === "bing")!;
+    expect(bing.url("كيف أتعلم الإنجليزية بسرعة", "ar")).toBe("https://www.bing.com/search?q=" + encodeURIComponent("كيف أتعلم الإنجليزية بسرعة"));
   });
 });
