@@ -6,6 +6,7 @@ languages) to an action. Slash commands remain only as shortcuts.
 """
 from __future__ import annotations
 
+import html
 import asyncio
 import logging
 import os
@@ -54,7 +55,7 @@ def _amt_label(a) -> str:
 
 
 def _kb(rows) -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(rows, resize_keyboard=True, is_persistent=True)
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True, one_time_keyboard=True)   # folds away after a tap; the keyboard icon in the input bar reopens it
 
 
 def main_kb(uid: int) -> ReplyKeyboardMarkup:
@@ -130,12 +131,14 @@ def _build_label_map() -> dict[str, str]:
 LABELS = _build_label_map()
 
 
-async def reply(update: Update, text: str, markup=None):
-    """Every answer re-sends a keyboard: by default the main menu, so it is always on screen."""
+async def reply(update: Update, text: str, markup=None, info: bool = False, html: bool = False):
+    """Answers that change the screen re-send a keyboard (by default the main menu). Pure information answers (info=True) send
+    none, so a keyboard the user folded away stays folded; the keyboard icon in the input bar reopens it."""
     uid = update.effective_user.id
-    if markup is None:
+    if markup is None and not info:
         markup = main_kb(uid) if consented(uid) else consent_kb(lang_of(uid))
-    await update.effective_message.reply_text(text, reply_markup=markup)
+    kw = {"parse_mode": "HTML"} if html else {}
+    await update.effective_message.reply_text(text, reply_markup=markup, **kw)
 
 
 async def show_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE = None):
@@ -174,7 +177,7 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_disclaimer(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await reply(update, disclaimer_text(lang_of(update.effective_user.id)))
+    await reply(update, disclaimer_text(lang_of(update.effective_user.id)), info=True)
 
 
 async def do_consent(update: Update, ctx: ContextTypes.DEFAULT_TYPE, yes: bool):
@@ -234,10 +237,10 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     S().log(uid, "login_started")
     minutes = max(1, int(info.get("expiresIn", 600)) // 60)
-    intro = t(L, "login_intro", url=info["verificationUri"], code=info["userCode"], minutes=minutes)
+    intro = t(L, "login_intro", url=html.escape(info["verificationUri"]), code=f"<code>{html.escape(info['userCode'])}</code>", minutes=minutes)   # <code> = one tap copies the code
     if config.OKX_REFERRAL_URL:
         intro += t(L, "no_account", url=config.OKX_REFERRAL_URL)
-    await reply(update, intro, login_kb(L))
+    await reply(update, intro, login_kb(L), html=True)
     if not config.WEBHOOK_URL:   # background polling only where the process stays awake; webhook hosts use the check button
         old = _login_tasks.pop(uid, None)
         if old:
@@ -439,7 +442,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             lines.append(t(L, "status_bal", avail=f"{bal['available']:.2f}", pos=len(await okx.open_positions(uid))).strip())
         except okx.OkxError as e:
             S().log(uid, "status_error", str(e))
-    await reply(update, "\n".join(lines))
+    await reply(update, "\n".join(lines), info=True)
 
 
 async def cmd_activity(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -449,7 +452,7 @@ async def cmd_activity(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     L = lang_of(uid)
     rows = S().recent_audit(uid, 10)
     if not rows:
-        await reply(update, t(L, "activity_none"))
+        await reply(update, t(L, "activity_none"), info=True)
         return
     lines = [t(L, "activity_title")]
     for r in rows:
@@ -457,7 +460,7 @@ async def cmd_activity(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         detail = (" — " + r["detail"][:60]) if r["detail"] else ""
         lines.append(f"{time.strftime('%d/%m %H:%M', time.gmtime(r['ts']))}  {name}{detail}")
     lines.append(t(L, "activity_foot"))
-    await reply(update, "\n".join(lines))
+    await reply(update, "\n".join(lines), info=True)
 
 
 async def cmd_pause(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -543,7 +546,7 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     L = lang_of(uid)
     pos = S().open_positions(uid)
     if not pos:
-        await reply(update, t(L, "positions_none"))
+        await reply(update, t(L, "positions_none"), info=True)
         return
     lines = [t(L, "positions_title")]
     for p in pos:
@@ -553,7 +556,7 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             now = 0.0
         lines.append(t(L, "pos_line", inst=p["inst"], side=t(L, "side_" + p["side"]), entry=f"{p['entry']:g}", stop=f"{p['stop']:g}",
                        notional=f"{p['notional']:.2f}", pnl=f"{now:+.2f}", mode=t(L, "mode_" + p["mode"] + "_short")))
-    await reply(update, "\n".join(lines))
+    await reply(update, "\n".join(lines), info=True)
 
 
 async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -585,10 +588,10 @@ async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     L = lang_of(uid)
     d = S().user(uid)["last_decision"]
     if not d:
-        await reply(update, t(L, "why_none"))
+        await reply(update, t(L, "why_none"), info=True)
         return
     ar, _, en = d.partition("|||")
-    await reply(update, t(L, "why_title") + "\n" + (ar if L == "ar" else en))
+    await reply(update, t(L, "why_title") + "\n" + (ar if L == "ar" else en), info=True)
 
 
 # ---------- live prices ----------

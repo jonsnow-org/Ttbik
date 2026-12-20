@@ -11,7 +11,7 @@ from store import Store
 
 class Msg:
     def __init__(self, out): self.out, self.text, self.message_id = out, "", 1
-    async def reply_text(self, text, reply_markup=None):
+    async def reply_text(self, text, reply_markup=None, **kw):
         self.out.append((text, reply_markup)); return self
 
 
@@ -54,7 +54,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.consent()
         text, markup = self.last()
         self.assertIn("القائمة الرئيسية", text)
-        self.assertTrue(markup.is_persistent and markup.resize_keyboard)
+        self.assertTrue(markup.one_time_keyboard and markup.resize_keyboard)
         got = labels(markup)
         for key in ("btn_connect", "btn_amount", "btn_strategy", "btn_mode", "btn_resume", "btn_prices", "btn_status",
                     "btn_positions", "btn_report", "btn_why", "btn_panic", "btn_lang", "btn_disclaimer", "btn_logout"):
@@ -196,6 +196,13 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         q.data = "sg:S:BTC-USDT-SWAP"                                           # side no longer matches the cached card: refused, no trade
         await bot.on_card_button(up, CTX)
         self.assertIn("انتهت صلاحية", self.last()[0]); self.assertEqual(bot.S().open_positions(self.uid), [])
+
+    async def test_info_answers_keep_a_folded_keyboard_folded(self):
+        await self.consent()
+        await self.tap(t("ar", "btn_status"))
+        self.assertIsNone(self.last()[1])                                    # status: no keyboard attached
+        await self.tap(t("ar", "btn_amount"))
+        self.assertIsNotNone(self.last()[1])                                 # a screen change does send one
 
     async def test_dashboard_shows_state_settings_and_engine_heartbeat(self):
         await self.consent()

@@ -85,3 +85,18 @@ def fmt_price(x: float) -> str:
 def clear_cache(path_prefix: str = "") -> None:
     for k in [k for k in _cache if k[0].startswith(path_prefix)]:
         _cache.pop(k, None)
+
+
+async def grid_min_investment(inst: str, lo: float, hi: float, n: int, lev: float) -> float | None:
+    """OKX's own minimum margin (USDT) for a short contract grid (public endpoint). None when it cannot be read."""
+    body = {"instId": inst, "algoOrdType": "contract_grid", "maxPx": f"{hi:.10g}", "minPx": f"{lo:.10g}", "gridNum": str(n),
+            "runType": "1", "direction": "short", "lever": f"{lev:g}", "basePos": True}
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.post(f"{BASE}/api/v5/tradingBot/grid/min-investment", json=body)
+        d = r.json()
+        if d.get("code") != "0":
+            return None
+        return float(d["data"][0]["minInvestmentData"][0]["amt"])
+    except Exception:
+        return None

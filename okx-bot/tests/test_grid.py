@@ -113,6 +113,15 @@ class GridEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([x for x in self.store.open_positions(1) if x["strategy"] == "grid"])
         self.assertTrue(any("short-grid" in m for _, m in self.notes.msgs))
 
+    async def test_okx_minimum_investment_blocks_an_undersized_grid(self):
+        async def big_min(inst, lo, hi, n, lev):
+            return 500.0
+        self.md.grid_min_investment = big_min
+        make_user(self.store, amount=1000.0, strategy="auto")
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertFalse([x for x in self.store.open_positions(1) if x["strategy"] == "grid"])
+        self.assertTrue(any("550" in m for _, m in self.notes.msgs))                         # min x 1.1 headroom is shown to the user
+
     async def test_live_grid_creates_and_stops_on_kill_switch(self):
         calls = []
 
