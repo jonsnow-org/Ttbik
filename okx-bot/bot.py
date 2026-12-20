@@ -239,7 +239,7 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     minutes = max(1, int(info.get("expiresIn", 600)) // 60)
     intro = t(L, "login_intro", url=html.escape(info["verificationUri"]), code=f"<code>{html.escape(info['userCode'])}</code>", minutes=minutes)   # <code> = one tap copies the code
     if config.OKX_REFERRAL_URL:
-        intro += t(L, "no_account", url=config.OKX_REFERRAL_URL)
+        intro += t(L, "no_account", url=html.escape(config.OKX_REFERRAL_URL))   # the message is sent as HTML: a "&" in the link would make Telegram reject it
     await reply(update, intro, login_kb(L), html=True)
     if not config.WEBHOOK_URL:   # background polling only where the process stays awake; webhook hosts use the check button
         old = _login_tasks.pop(uid, None)
