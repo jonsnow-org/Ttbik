@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "الإعلان على الموقع",
   description: "احجز بنر يظهر في كل صفحات شام AI لسبعة أو خمسة عشر أو ثلاثين يوماً بسعر ثابت، أو ارعَ أداة أو قناة، وادفع بالعملة الرقمية أو بنجوم تيليجرام.",
   alternates: { canonical: `${SITE_URL}/advertise`, languages: { ar: `${SITE_URL}/advertise`, en: `${SITE_URL}/en/advertise` } },
+  openGraph: { type: "website", url: `${SITE_URL}/advertise`, title: "الإعلان على الموقع | شام AI", description: "بنر في كل الصفحات، رعاية أدوات ومسابقات وختمات، وإعلانات قنوات تيليجرام بضمان. أسعار ثابتة ودفع بعملة رقمية أو نجوم تيليجرام.", locale: "ar" },
 };
 
 // 📦 Every paid promotion product in one place (2026-11-10); prices are the ones the order routes already charge.
@@ -41,6 +42,7 @@ export default function AdvertisePage() {
       <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-6 text-slate-600">
         طرق الدفع المتاحة: 💎 عملات رقمية (NOWPayments: USDT وTON وBTC وغيرها)، ⭐ نجوم تيليجرام، أو USDT (TRC20) مباشرة لمحفظتنا بمبلغ مميِّز. يُحتسب الدفع تلقائياً بعد تأكيد الشبكة أو مزوّد الدفع، ويحصل كل معلن على رابط تقرير خاص بالمشاهدات والنقرات.
       </p>
+      <p className="mt-3 text-sm"><a href="/advertise/banner" className="font-bold text-amber-700 underline">تفاصيل وأسعار إعلان البنر وأسئلة شائعة</a></p>
       <div id="order" className="mt-6"><AdvertiseForm locale="ar" /></div>
     </main>
   );

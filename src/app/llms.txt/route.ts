@@ -35,6 +35,8 @@ ${bots}
 - [الأخبار](${SITE_URL}/news)
 - [منشئ البوتات](${SITE_URL}/bots)
 - [كيف يعمل الموقع](${SITE_URL}/how-it-works)
+- [الإعلان على الموقع / Advertise](${SITE_URL}/advertise): بنر في كل الصفحات (7 أيام 15$ · 15 يومًا 25$ · 30 يومًا 40$)، رعاية أدوات ومسابقات، إعلانات قنوات تيليجرام بضمان
+- [إعلان البنر: الأسعار والأسئلة / Banner pricing and FAQ](${SITE_URL}/advertise/banner) · [EN](${SITE_URL}/en/advertise/banner)
 
 ## للتضمين / Embedding
 يمكن تضمين عدة أدوات في أي موقع عبر iframe من المسار ${SITE_URL}/embed/tools/<اسم-الأداة> بشرط إبقاء عبارة «تم التطوير بواسطة شام AI» مع رابطها.

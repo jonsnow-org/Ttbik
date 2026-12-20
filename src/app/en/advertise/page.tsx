@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "Advertise on Sham AI",
   description: "Book a sitewide banner on Sham AI for 7, 15, or 30 days, or sponsor tools and Telegram channels. Pay with crypto or Telegram Stars.",
   alternates: { canonical: `${SITE_URL}/en/advertise`, languages: { ar: `${SITE_URL}/advertise`, en: `${SITE_URL}/en/advertise` } },
+  openGraph: { type: "website", url: `${SITE_URL}/en/advertise`, title: "Advertise on Sham AI", description: "Sitewide banner, tool, contest and Khatma sponsorships, and escrow Telegram channel ads. Fixed prices, pay with crypto or Telegram Stars.", locale: "en" },
 };
 
 const PACKAGES_EN = [
@@ -40,6 +41,7 @@ export default function AdvertiseEnPage() {
       <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-6 text-slate-600">
         Payment methods: 💎 Crypto (NOWPayments: USDT, TON, BTC, and more), ⭐ Telegram Stars, or direct USDT (TRC20) with a unique amount. Payments confirm automatically and every advertiser receives a private live stats link.
       </p>
+      <p className="mt-3 text-sm"><a href="/en/advertise/banner" className="font-bold text-amber-700 underline">Banner pricing, details and FAQ</a></p>
       <div id="order" className="mt-6"><AdvertiseForm locale="en" /></div>
     </main>
   );
