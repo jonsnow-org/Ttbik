@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://miscellaneous-integrity-chips-lightweight.trycloudflare.com", "t": 1797792212, "started": 1797786762, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1797792219, "started": 1797792219, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
