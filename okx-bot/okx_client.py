@@ -23,7 +23,10 @@ _ALLOWED = {
     ("swap", "place"), ("swap", "close"), ("swap", "cancel"), ("swap", "orders"), ("swap", "positions"),
     ("market", "ticker"), ("market", "candles"),
     ("swap", "leverage"), ("account", "config"),
+    ("bot", "grid"),
 }
+# sub-commands allowed under a module/action pair (everything else, e.g. a future transfer/withdraw, stays blocked)
+_ALLOWED_SUB = {("bot", "grid"): {"create", "details", "stop", "orders"}}
 
 
 class OkxError(Exception):
@@ -104,6 +107,8 @@ async def logout(tg_id: int) -> None:
 async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool = False) -> object:
     if (module, action) not in _ALLOWED:
         raise OkxError("command_not_allowed")
+    if (module, action) in _ALLOWED_SUB and (not args or args[0] not in _ALLOWED_SUB[(module, action)]):
+        raise OkxError("command_not_allowed")
     flag = ["--demo"] if demo else []
     rc, out, err = await _exec([config.OKX_BIN, *flag, "--json", module, action, *args], tg_id)
     if rc != 0:
@@ -134,8 +139,10 @@ async def open_positions(tg_id: int) -> list[dict]:
 
 
 async def close_all(tg_id: int) -> int:
-    """Emergency: close every open position (cancels attached TP/SL). Returns number of positions closed."""
+    """Emergency: stop every running grid bot (it would otherwise reopen positions), then close every open position
+    (cancels attached TP/SL). Returns number of positions closed."""
     n = 0
+    await stop_all_grids(tg_id)
     for p in await open_positions(tg_id):
         await run_okx(tg_id, "swap", "close", "--instId", p["instId"], "--mgnMode", p.get("mgnMode") or "isolated", "--autoCxl")
         n += 1
@@ -203,3 +210,51 @@ async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool
     if mode == "long_short_mode":
         args += ["--posSide", side]
     return await run_okx(tg_id, "swap", "close", *args, demo=demo)
+
+
+# ---------- OKX native grid bot (contract grid, short) ----------
+def build_grid_args(inst: str, lo: float, hi: float, n: int, margin: float, lever: int, stop_px: float, tick: float) -> list[str]:
+    args = ["create", "--instId", inst, "--algoOrdType", "contract_grid", "--maxPx", fmt_num(round_to_step(hi, tick)),
+            "--minPx", fmt_num(round_to_step(lo, tick)), "--gridNum", str(int(n)), "--runType", "1", "--direction", "short",
+            "--lever", str(int(lever)), "--sz", fmt_num(round(margin, 2)), "--slTriggerPx", fmt_num(round_to_step(stop_px, tick))]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+def _first_row(data: object) -> dict:
+    if isinstance(data, list):
+        data = data[0] if data else {}
+    return data if isinstance(data, dict) else {}
+
+
+async def grid_create(tg_id: int, inst: str, lo: float, hi: float, n: int, margin: float, lever: int, stop_px: float, tick: float) -> str:
+    row = _first_row(await run_okx(tg_id, "bot", "grid", *build_grid_args(inst, lo, hi, n, margin, lever, stop_px, tick)))
+    algo = row.get("algoId") or ""
+    if not algo:
+        raise OkxError("grid_no_algo_id")
+    return str(algo)
+
+
+async def grid_details(tg_id: int, algo_id: str) -> dict:
+    """-> {'state': str, 'pnl': float} (state is OKX's: starting/running/stopping/no_close_position/stopped)."""
+    row = _first_row(await run_okx(tg_id, "bot", "grid", "details", "--algoOrdType", "contract_grid", "--algoId", algo_id))
+    pnl = row.get("totalPnl")
+    if pnl in (None, ""):
+        pnl = float(row.get("gridProfit") or 0) + float(row.get("floatProfit") or 0)
+    return {"state": row.get("state") or "", "pnl": float(pnl)}
+
+
+async def grid_stop(tg_id: int, inst: str, algo_id: str) -> None:
+    """stopType 1 = stop and close the grid's positions at market."""
+    await run_okx(tg_id, "bot", "grid", "stop", "--algoId", algo_id, "--algoOrdType", "contract_grid", "--instId", inst, "--stopType", "1")
+
+
+async def stop_all_grids(tg_id: int) -> int:
+    data = await run_okx(tg_id, "bot", "grid", "orders", "--algoOrdType", "contract_grid")
+    n = 0
+    for row in (data if isinstance(data, list) else []):
+        if row.get("algoId") and row.get("instId"):
+            await grid_stop(tg_id, row["instId"], row["algoId"])
+            n += 1
+    return n

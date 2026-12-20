@@ -15,6 +15,7 @@ from strategies import ALL_INSTRUMENTS  # noqa: E402  (strategies never import r
 from signals_feed import UNIVERSE as _FEED_UNIVERSE  # noqa: E402
 
 ALLOWED_INSTRUMENTS = frozenset(ALL_INSTRUMENTS) | frozenset(_FEED_UNIVERSE)
+MAX_GRID_LOSS_PCT = 0.03      # a short-grid sleeve may lose at most this share of the user's whole amount if its stop is hit
 MAX_TRADE_LOSS_PCT = 0.05      # a minimum-size contract may exceed RISK_PER_TRADE_PCT, but never lose more than this share of the allocation
 
 

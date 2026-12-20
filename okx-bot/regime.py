@@ -11,6 +11,7 @@ Auto mode is a small portfolio: the amount is split between the sleeves that are
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from marketdata import Candle
@@ -18,7 +19,7 @@ from strategies.base import adx, ema
 
 ADX_TREND = 25.0
 CASH_RESERVE = 0.20                      # never deploy more than 80% of the amount, whatever the signals say
-BASE_WEIGHT = {"trend": 0.45, "copy": 0.30, "lottery": 0.15}   # share of the amount a sleeve gets when it is allowed
+BASE_WEIGHT = {"trend": 0.45, "copy": 0.30, "lottery": 0.15, "grid": 0.15}   # share of the amount a sleeve gets when it is allowed
 MAX_SINGLE = 0.50                        # no sleeve gets more than half of the amount
 
 
@@ -30,7 +31,7 @@ def allocate(picks: list[str]) -> dict[str, float]:
         return {}
     budget = 1.0 - CASH_RESERVE
     scale = min(1.0, budget / total) if total > budget else 1.0
-    return {p: round(min(w * scale, MAX_SINGLE), 4) for p, w in base.items()}
+    return {p: math.floor(min(w * scale, MAX_SINGLE) * 10_000) / 10_000 for p, w in base.items()}   # floor: never exceed the budget
 
 
 @dataclass
@@ -46,7 +47,7 @@ class Decision:
     why_en: str
 
 
-def choose(btc: list[Candle], trend_signals: int, lottery_signals: int, copy_signals: int = 0) -> Decision:
+def choose(btc: list[Candle], trend_signals: int, lottery_signals: int, copy_signals: int = 0, grid_signals: int = 0) -> Decision:
     a = adx(btc, 14) if len(btc) >= 40 else None
     above = (btc[-1].c > ema([c.c for c in btc], 50)) if len(btc) >= 50 else None
     trending = a is not None and a >= ADX_TREND
@@ -57,12 +58,14 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int, copy_sig
         picks.append("lottery")
     if copy_signals > 0:
         picks.append("copy")
+    if grid_signals > 0:
+        picks.append("grid")
     weights = allocate(picks)
 
     a_txt = "?" if a is None else f"{a:.0f}"
     if picks:
-        names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين"}
-        names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders"}
+        names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع"}
+        names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid"}
         cash = round((1 - sum(weights.values())) * 100)
         split_ar = " · ".join(f"{names_ar[p]} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
         split_en = " · ".join(f"{names_en[p]} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
