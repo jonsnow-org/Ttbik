@@ -793,6 +793,11 @@ class _NoTunnel:
 def oracle_public_url() -> str:
     """Sham Pro on the Oracle box is served at <the box's public name>/sham-pro by the box's own reverse proxy (deploy/oracle/Caddyfile): a stable address, no Cloudflare quick tunnel
     (those answered 429 and the model had no address at all). HOST_TUNNEL=1 brings the old tunnel back."""
+    # a box whose provider publishes ports at a fixed https address (InstaBox: 3000-<id>.instabox.tech) needs no quick tunnel at all: set HOST_PUBLIC_URL_<MODEL>=https://... for that model
+    # (live 2026-12-19/20: its quick tunnels were refused with 429 for hours, so Sham 1 and the computer were down)
+    fixed = os.environ.get(f"HOST_PUBLIC_URL_{MODEL.upper()}", "").strip().rstrip("/")
+    if fixed.startswith("https://"):
+        return fixed
     if not ORACLE or MODEL != "shampro" or os.environ.get("HOST_TUNNEL") == "1":
         return ""
     try:
