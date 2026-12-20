@@ -1,0 +1,78 @@
+name: "Training scoreboard (read-only): steps and held-out loss of every model, from what they published"
+# Owner 2026-12-20 («ماذا عن التدريب!!»): the running Kaggle sessions show no log until they end, so progress was invisible. This reads what the models PUBLISH: Qalam's progress.jsonl (release
+# qalam-state), and the history files inside the Kaggle checkpoint datasets of Sham 1 and the Sham Pro lineages. Changes nothing. Prints no secret. Manual only.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  board:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six
+      - name: Qalam
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p q && cd q
+          gh release download qalam-state -R "$GITHUB_REPOSITORY" -p progress.jsonl -p ckpt.pt.json -p selfimprove_ledger.jsonl --clobber 2>&1 | tail -2 || true
+          echo "=== QALAM progress (step, held loss, merged?) ==="
+          python3 - <<'PY'
+          import json, os
+          rows = []
+          if os.path.exists("progress.jsonl"):
+              for l in open("progress.jsonl"):
+                  try: rows.append(json.loads(l))
+                  except Exception: pass
+          for r in rows[-12:]:
+              print("QALAM", {k: r.get(k) for k in ("step", "held_loss", "slice_steps", "merged", "t")})
+          print("QALAM rounds listed:", len(rows))
+          if os.path.exists("ckpt.pt.json"):
+              d = json.load(open("ckpt.pt.json")); print("QALAM checkpoint:", {k: d.get(k) for k in ("step", "created", "t")})
+          n = 0; dec = {}
+          if os.path.exists("selfimprove_ledger.jsonl"):
+              for l in open("selfimprove_ledger.jsonl"):
+                  try: r = json.loads(l)
+                  except Exception: continue
+                  n += 1; k = r.get("decision") or r.get("path"); dec[k] = dec.get(k, 0) + 1
+          print("QALAM ledger rounds", n, dec)
+          PY
+      - name: Kaggle checkpoints
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          set +e
+          for ds in sham-one-checkpoint sham-one-candidate sham-pro-4b-tools-checkpoint sham-v2-checkpoint sham-merged-checkpoint; do
+            echo "=== DATASET $ds ==="
+            kaggle datasets files jonsnowjonsnow/$ds 2>&1 | head -14
+            rm -rf d_$ds; mkdir d_$ds
+            for f in loss_history.json v2_history.json history.json; do
+              kaggle datasets download jonsnowjonsnow/$ds -f $f -p d_$ds --unzip -q >/dev/null 2>&1
+            done
+            ls d_$ds 2>/dev/null | head
+          done
+          python3 - <<'PY'
+          import json, glob, os
+          for p in sorted(glob.glob("d_*/*.json")):
+              try: d = json.load(open(p))
+              except Exception as e: print("BOARD", p, "unreadable", type(e).__name__); continue
+              ds = p.split("/")[0][2:]
+              if isinstance(d, list):
+                  print("BOARD", ds, os.path.basename(p), "entries", len(d))
+                  for e in d[-6:]:
+                      print("BOARD  ", json.dumps({k: (v if not isinstance(v, (list, dict)) else "...") for k, v in e.items()} if isinstance(e, dict) else e, ensure_ascii=False)[:300])
+              elif isinstance(d, dict):
+                  ks = list(d)[:12]
+                  print("BOARD", ds, os.path.basename(p), "keys", ks)
+                  for k in ks:
+                      v = d[k]
+                      if isinstance(v, list) and v and not isinstance(v[0], (list, dict)):
+                          print("BOARD  ", k, "n", len(v), "first", v[0], "last", v[-1])
+                      elif not isinstance(v, (list, dict)):
+                          print("BOARD  ", k, v)
+          PY
