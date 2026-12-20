@@ -421,6 +421,35 @@ def stage_sham_pro(assets: Path, env: dict) -> None:
     raise RuntimeError(f"the Sham Pro body {new_body} could not be staged (Kaggle download failed); no other body is served")
 
 
+def free_computer_orphans() -> None:
+    """InstaBox 2026-12-19/20: the computer hub (computer_studio_app.py, port 7880) and its guard (hf-space/mux.py, port 7860) of the FIRST host kept running for 7 hours after that host
+    stopped, so every new host's guard died on «[Errno 98] address already in use» within 4 s, the host exited, the loop restarted it each minute, and every restart asked Cloudflare for a
+    new quick tunnel until it answered 429. Before a computer host launches, the hub and guard an earlier host left behind are stopped (matched by their own command line)."""
+    me = os.getpid()
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) == me:
+            continue
+        try:
+            cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
+        except Exception:  # noqa: BLE001 - gone, or not ours
+            continue
+        if "modelscope-media/computer_studio_app.py" not in cmd and "hosting/hf-space/mux.py" not in cmd:
+            continue
+        pid = int(d.name)
+        log(f"an earlier computer hub process (pid {pid}) is still running: stopping it")
+        for sig, wait in ((15, 10), (9, 3)):
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                break
+            for _ in range(wait):
+                time.sleep(1)
+                if not (Path("/proc") / str(pid)).exists():
+                    break
+            if not (Path("/proc") / str(pid)).exists():
+                break
+
+
 def free_app_port(model: str) -> None:
     """Oracle, live 2026-12-10 14:50-15:00Z: an app.py of the PREVIOUS host kept port 7860 after a self-update restart, so every new app died on «Cannot find empty port 7860», the host
     restarted every ~3 minutes (5 starts in 30 min = the body guard) while the orphan, running old code, answered. Before launching, stop any app.py of THIS model left behind
@@ -931,6 +960,7 @@ def main() -> int:
         elif MODEL == "qalam":
             app = launch_qalam(token)
         elif MODEL == "computer":      # the hub has no auth of its own: the guard proxy owns the public port and checks the derived bearer
+            free_computer_orphans()
             launch_computer("7880")
             app = subprocess.Popen([sys.executable, str(ROOT / "hosting/hf-space/mux.py")], env={**os.environ, "MUX_DEFAULT_PORT": "7880", "MUX_GUARD_DEFAULT_TOKEN": token}, stdout=open(WORK / "mux.log", "ab"), stderr=subprocess.STDOUT)
         else:
