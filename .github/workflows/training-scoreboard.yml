@@ -51,11 +51,12 @@ jobs:
             echo "=== DATASET $ds ==="
             kaggle datasets files jonsnowjonsnow/$ds 2>&1 | head -14
             rm -rf d_$ds; mkdir d_$ds
-            for f in loss_history.json v2_history.json history.json; do
+            for f in loss_history.json v2_history.json history.json candidate_meta.json line_report.json line_progress.json; do
               kaggle datasets download jonsnowjonsnow/$ds -f $f -p d_$ds --unzip -q >/dev/null 2>&1
             done
             ls d_$ds 2>/dev/null | head
           done
+          for f in d_*/candidate_meta.json d_*/line_report.json d_*/line_progress.json; do [ -f "$f" ] && { echo "=== RAW $f"; head -c 5200 "$f"; echo; }; done
           python3 - <<'PY'
           import json, glob, os
           for p in sorted(glob.glob("d_*/*.json")):
