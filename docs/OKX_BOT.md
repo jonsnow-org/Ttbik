@@ -22,6 +22,11 @@ Nothing here promises profit. Methods are chosen by a walk-forward backtest with
 1. `deploy/okx-bot/ENABLED` exists in the repository (not added by this PR: merging changes nothing at runtime).
 2. `/var/lib/ttbik/okxbot.env` exists on that machine, mode 600: `TELEGRAM_BOT_TOKEN=` (a NEW bot from @BotFather), `ADMIN_IDS=`, `LIVE_ENABLED=false`.
 3. At least 3 GB free disk.
+
+**Real-money switch:** `deploy/okx-bot/LIVE_ON` in the repository sets `LIVE_ENABLED=true` and `LIVE_ALL_USERS=true` in the container
+(deploy.sh passes it through compose, overriding the env file). Without that file live trading is always off. With it, any user can trade live
+only after linking their own OKX account, setting an amount and confirming live mode themselves; every order still carries an exchange-side stop
+loss and passes `risk.py`. Delete the file to turn live trading off for everyone (the next deploy, within ~5 minutes, restarts the bot with it off).
 Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A failed build keeps the old container and is retried at most every 6 hours per version.
 
 ## Safety

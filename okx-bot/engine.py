@@ -4,7 +4,7 @@ Decisions live in strategies/, regime.py and risk.py (pure and unit-tested). Thi
   1. manage open positions (paper: simulate stop/take-profit on hourly candles; live: reconcile with the exchange),
   2. apply the risk gates (daily loss cap, kill switch at 15% drawdown),
   3. look for fresh signals and open positions that pass risk.size_trade / risk.order_allowed.
-Real orders are only sent when LIVE_ENABLED, the user is allowlisted, connected and in live mode. Every live order carries an
+Real orders are only sent when LIVE_ENABLED, the user is allowed (allowlist, or LIVE_ALL_USERS), connected and in live mode. Every live order carries an
 exchange-side stop loss, so a position stays protected even if this process (or the host) is down.
 """
 from __future__ import annotations
@@ -209,7 +209,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
 async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision, now_ms: int) -> None:
     uid, L, alloc = u["tg_id"], u["lang"], float(u["amount"])
     live = u["mode"] == "live"
-    if live and not (config.LIVE_ENABLED and uid in config.LIVE_ALLOWLIST and u["connected"]):
+    if live and not (config.live_allowed(uid) and u["connected"]):
         store.set(uid, mode="paper")
         store.log(uid, "live_blocked")
         await notify(uid, t(L, "live_blocked"))
