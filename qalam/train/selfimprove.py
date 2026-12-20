@@ -49,6 +49,7 @@ MAX_CHARS = int(os.environ.get("QALAM_MAX_CHARS", "6000"))
 SEQ = int(os.environ.get("QALAM_SEQ", "512"))
 BATCH = int(os.environ.get("QALAM_BATCH", "8"))
 LR = float(os.environ.get("QALAM_LR", "3e-4"))
+LR_DECAY = os.environ.get("QALAM_LR_DECAY", "1") != "0"      # warm-up + decay to 10% inside one round; QALAM_LR_DECAY=0 is the old constant rate
 PER_TOOL = int(os.environ.get("QALAM_PER_TOOL", "24"))
 SLICE_ROWS = int(os.environ.get("QALAM_SLICE_ROWS", "24"))       # rows per measuring slice (scan / confirm / final / audit); guard slices use half
 MIX = {"ar": 0.30, "en": 0.25, "code": 0.15, "tools": 0.30}       # what the copy trains on
@@ -206,6 +207,13 @@ def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s:
     while time.time() - t0 < budget_s and (max_steps is None or n < max_steps):
         ids, seg, lm = sample_batch(domains, rng, g)
         opt.zero_grad(set_to_none=True)
+        if LR_DECAY:
+            # 2026-12-20: four rounds in a row (about 19 h) ended «no-change» at step 53426: a fresh AdamW at a constant 3e-4 leaves the copy noisy at the end of its round, so no piece beat the live
+            # weights on the scan slice. A short warm-up and a decay to 10% over the round's own budget (by time, or by steps when max_steps is set) end the copy at a quiet point.
+            frac = min(1.0, (n / max_steps) if max_steps else ((time.time() - t0) / max(1.0, budget_s)))
+            lr_now = LR * min(1.0, (n + 1) / 50) * (0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * frac)))
+            for gp in opt.param_groups:
+                gp["lr"] = lr_now
         tl = 3.0 + (0.15 - 3.0) * min(1.0, (steps_done + n) / 18000)          # the T-LDM writer learns late: weight falls over the first 18k steps
         loss, info = joint_loss(cand, ids, tldm_weight=tl, segments=seg, loss_mask=lm * (seg >= 0))
         if not torch.isfinite(loss):
