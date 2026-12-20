@@ -17,15 +17,29 @@ def _is_stop(p: dict) -> bool:
     return "stop" in reason or ("exchange" in reason and (p.get("pnl") or 0) < 0 and "take" not in reason)
 
 
-SLOW = {"stop_window_h": STOP_WINDOW_H, "stop_limit": STOP_LIMIT, "stop_pause_h": STOP_PAUSE_H, "cooldown_h": COOLDOWN_H,
-        "max_per_day": MAX_TRADES_PER_DAY, "lowprofit": True}
+SLOW = {
+    "stop_window_h": STOP_WINDOW_H, "stop_limit": STOP_LIMIT, "stop_pause_h": STOP_PAUSE_H,
+    "dd_window_h": DD_WINDOW_H, "dd_limit_pct": DD_LIMIT_PCT, "dd_pause_h": DD_PAUSE_H,
+    "cooldown_h": COOLDOWN_H, "max_per_day": MAX_TRADES_PER_DAY, "lowprofit": True,
+}
+FAST = {
+    "stop_window_h": 8, "stop_limit": 2, "stop_pause_h": 16,
+    "dd_window_h": 48, "dd_limit_pct": 0.06, "dd_pause_h": 24,
+    "cooldown_h": 36, "max_per_day": 4, "lowprofit": True,
+}
+PROFILES = {"slow": SLOW, "fast": FAST}
 
 
 def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float, now_ms: int, profile: str = "slow") -> tuple[bool, str]:
     """Return (allowed, reason_key). `closed` are the user's closed positions (any order)."""
-    cfg = SLOW
-    STOP_WINDOW_H, STOP_LIMIT, STOP_PAUSE_H, COOLDOWN_H, MAX_TRADES_PER_DAY = (cfg["stop_window_h"], cfg["stop_limit"], cfg["stop_pause_h"],
-                                                                                 cfg["cooldown_h"], cfg["max_per_day"])
+    cfg = PROFILES.get(profile, SLOW)
+    STOP_WINDOW_H, STOP_LIMIT, STOP_PAUSE_H, COOLDOWN_H, MAX_TRADES_PER_DAY = (
+        cfg["stop_window_h"], cfg["stop_limit"], cfg["stop_pause_h"],
+        cfg["cooldown_h"], cfg["max_per_day"],
+    )
+    DD_WINDOW_H, DD_LIMIT_PCT, DD_PAUSE_H = (
+        cfg["dd_window_h"], cfg["dd_limit_pct"], cfg["dd_pause_h"],
+    )
     stops = sorted(p["exit_ts"] for p in closed if p.get("exit_ts") and _is_stop(p))
     if stops and now_ms - stops[-1] < STOP_PAUSE_H * HOUR:        # the guard fires when the latest stop-out is the 2nd within the window
         if sum(1 for s in stops if stops[-1] - s <= STOP_WINDOW_H * HOUR) >= STOP_LIMIT:
