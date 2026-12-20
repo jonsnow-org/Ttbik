@@ -17,8 +17,17 @@ def _is_stop(p: dict) -> bool:
     return "stop" in reason or ("exchange" in reason and (p.get("pnl") or 0) < 0 and "take" not in reason)
 
 
-def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float, now_ms: int) -> tuple[bool, str]:
+# Fast (15-minute) strategy profile: shorter windows, no weekly low-profit lock, a higher daily cap.
+FAST = {"stop_window_h": 3, "stop_limit": 3, "stop_pause_h": 3, "cooldown_h": 0.5, "max_per_day": 8, "lowprofit": False}
+SLOW = {"stop_window_h": STOP_WINDOW_H, "stop_limit": STOP_LIMIT, "stop_pause_h": STOP_PAUSE_H, "cooldown_h": COOLDOWN_H,
+        "max_per_day": MAX_TRADES_PER_DAY, "lowprofit": True}
+
+
+def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float, now_ms: int, profile: str = "slow") -> tuple[bool, str]:
     """Return (allowed, reason_key). `closed` are the user's closed positions (any order)."""
+    cfg = FAST if profile == "fast" else SLOW
+    STOP_WINDOW_H, STOP_LIMIT, STOP_PAUSE_H, COOLDOWN_H, MAX_TRADES_PER_DAY = (cfg["stop_window_h"], cfg["stop_limit"], cfg["stop_pause_h"],
+                                                                                 cfg["cooldown_h"], cfg["max_per_day"])
     stops = sorted(p["exit_ts"] for p in closed if p.get("exit_ts") and _is_stop(p))
     if stops and now_ms - stops[-1] < STOP_PAUSE_H * HOUR:        # the guard fires when the latest stop-out is the 2nd within the window
         if sum(1 for s in stops if stops[-1] - s <= STOP_WINDOW_H * HOUR) >= STOP_LIMIT:
@@ -39,7 +48,7 @@ def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float
         return False, "prot_cooldown"
 
     week = [p for p in same if now_ms - p["exit_ts"] <= LOWPROFIT_DAYS * 24 * HOUR]
-    if len(week) >= LOWPROFIT_MIN_TRADES and sum(p.get("pnl") or 0 for p in week) < 0 and now_ms - max(p["exit_ts"] for p in week) < LOWPROFIT_LOCK_H * HOUR:
+    if cfg["lowprofit"] and len(week) >= LOWPROFIT_MIN_TRADES and sum(p.get("pnl") or 0 for p in week) < 0 and now_ms - max(p["exit_ts"] for p in week) < LOWPROFIT_LOCK_H * HOUR:
         return False, "prot_lowprofit"
 
     if opened_last_24h >= MAX_TRADES_PER_DAY:

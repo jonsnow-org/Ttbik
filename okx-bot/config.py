@@ -18,6 +18,13 @@ ADMIN_IDS = _ids("ADMIN_IDS")
 ENGINE_INTERVAL = int(os.getenv("ENGINE_INTERVAL", "20"))      # seconds between engine ticks (signal scan + position management)
 LIVE_ENABLED = os.getenv("LIVE_ENABLED", "false").strip().lower() == "true"
 LIVE_ALLOWLIST = _ids("LIVE_ALLOWLIST") | ADMIN_IDS
+# LIVE_PUBLIC=true opens real-money mode to EVERY user who accepted the disclaimer (it still needs LIVE_ENABLED=true,
+# a linked OKX account, an amount, a method and the live-confirm button). false = only ADMIN_IDS + LIVE_ALLOWLIST.
+LIVE_PUBLIC = os.getenv("LIVE_PUBLIC", "false").strip().lower() == "true"
+
+
+def live_allowed(tg_id: int) -> bool:
+    return LIVE_ENABLED and (LIVE_PUBLIC or tg_id in LIVE_ALLOWLIST)
 
 OKX_AUTH_BIN = os.getenv("OKX_AUTH_BIN") or shutil.which("okx-auth") or str(Path.home() / ".okx" / "bin" / "okx-auth")
 OKX_BIN = os.getenv("OKX_BIN") or shutil.which("okx") or "okx"

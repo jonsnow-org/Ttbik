@@ -230,7 +230,7 @@ TXT["ar"].update({
     "not_connected": "حسابك غير مرتبط. اضغط «🔗 ربط حساب OKX» من القائمة أولاً.",
     "need_consent": "يجب الموافقة على إخلاء المسؤولية أولاً. اضغط زر الموافقة أدناه.",
     "live_need_amount": "حدد المبلغ أولاً من «💰 المبلغ».",
-    "live_confirm": "⚠️ تأكيد: لن يُنفذ تداول حقيقي إلا بوجود إشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على منصة OKX. اضغط الزر للتأكيد.",
+    "live_confirm": "⚠️ تداول حقيقي بأموالك: قد تخسر جزءاً من المبلغ المخصص أو كله، ولا أحد يضمن الربح، والنتائج السابقة لا تضمن المستقبل. لن يُنفذ البوت صفقة إلا بإشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على OKX، ويمكنك الإيقاف أو إغلاق الكل في أي لحظة. اضغط الزر فقط إن كنت تقبل هذه المخاطر.",
     "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري استخدم «⏸ إيقاف» أو «🛑 إغلاق الكل» من القائمة.",
     "strategy_set": "✅ الطريقة المختارة: {name}.\nاضغط «▶️ بدء التداول» من القائمة. وللتأكد من الوضع: «⚙️ الوضع».",
     "need_setup": "حدد المبلغ من «💰 المبلغ» والطريقة من «🎯 طريقة التداول» أولاً.",
@@ -259,7 +259,7 @@ TXT["en"].update({
     "not_connected": "Your account is not linked. Press «🔗 Link OKX account» in the menu first.",
     "need_consent": "You must accept the disclaimer first. Press the accept button below.",
     "live_need_amount": "Set the amount first from «💰 Amount».",
-    "live_confirm": "⚠️ Confirm: a real trade is placed only when a signal passes the risk rules, and every trade has a stop loss on OKX. Press the button to confirm.",
+    "live_confirm": "⚠️ Real trading with your own money: you can lose part or all of the allocated amount, nobody guarantees profit, and past results do not guarantee the future. The bot places a trade only on a signal that passes the risk rules, every trade has a stop loss on OKX, and you can pause or close all at any moment. Press the button only if you accept these risks.",
     "live_set": "✅ Mode is now: live. Allocated amount {amount} USDT. To stop immediately use «⏸ Pause» or «🛑 Close all» in the menu.",
     "strategy_set": "✅ Chosen method: {name}.\nPress «▶️ Start trading» in the menu. Check the mode with «⚙️ Mode».",
     "need_setup": "Set the amount from «💰 Amount» and the method from «🎯 Trading method» first.",
@@ -356,4 +356,13 @@ TXT["en"].update({
     "ev_strategy": "method chosen", "ev_mode": "mode changed", "ev_paused": "trading paused", "ev_resumed": "trading started", "ev_opened": "position opened",
     "ev_closed": "position closed", "ev_protection": "a protection blocked an entry", "ev_card_trade": "tapped a signal card", "ev_skip_size": "entry skipped",
     "ev_order_error": "order failed", "ev_panic": "close all", "ev_logout": "logged out", "ev_kill_switch": "emergency stop", "ev_live_blocked": "live blocked",
+})
+
+TXT["ar"].update({
+    "strat_fast": "⚡ سريع (تجريبي، شموع 15 دقيقة)", "name_fast": "السريع",
+    "desc_fast": "⚡ السريع: اختراق بزخم وحجم تداول مرتفع على شموع 15 دقيقة (BTC وETH وSOL وXRP وDOGE وHYPE)، بوقف خسارة وهدف وإغلاق زمني بعد 6 ساعات، وفحص كل بضع ثوانٍ. تحذير صريح: اختباري على 60 يوماً بعد الرسوم لم تربح أي نسخة منه (عامل الربح نحو 0.85)، أي أنه يخسر غالباً. لذلك المال الحقيقي فيه للمشرف فقط، وبقية المستخدمين يشغّلونه تجريبياً.",
+})
+TXT["en"].update({
+    "strat_fast": "⚡ Fast (experimental, 15-minute bars)", "name_fast": "Fast",
+    "desc_fast": "⚡ Fast: momentum breakout with high volume on 15-minute bars (BTC, ETH, SOL, XRP, DOGE, HYPE), with stop, target and a 6-hour time stop, scanned every few seconds. Plain warning: in a 60-day test after fees no version of it was profitable (profit factor about 0.85), i.e. it mostly loses. So real money is for the admin only; everyone else runs it as paper.",
 })

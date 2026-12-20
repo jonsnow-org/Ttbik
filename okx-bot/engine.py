@@ -43,7 +43,7 @@ async def gather_signals(md, now_ms: int) -> dict[str, list]:
     async def one(sid, strat, inst):
         try:
             cs = await md.candles(inst, strat.bar, 120)
-            if not cs or now_ms - (cs[-1].ts + DAY_MS) > FRESH_MS:
+            if not cs or now_ms - (cs[-1].ts + strat.bar_ms) > strat.fresh_ms:
                 return sid, None
             return sid, strat.signal_from(inst, cs)
         except Exception as e:  # one bad instrument must not stop the rest
@@ -140,9 +140,14 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                     continue
                 if nxt != pos["last_check_ts"]:
                     store.touch_position(pos["id"], nxt)
+            if strat and strat.max_hold_ms and int(time.time() * 1000) - pos["opened_ts"] > strat.max_hold_ms:   # time stop
+                if live:
+                    await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"])
+                await _close(store, notify, L, pos, price, "time stop")
+                continue
             if strat:                                  # strategy-specific exit (channel / EMA) on a daily bar that closed after entry
                 cs = await md.candles(pos["inst"], strat.bar, 120)
-                if cs and cs[-1].ts + DAY_MS > pos["opened_ts"] + HOUR_MS:
+                if cs and cs[-1].ts + strat.bar_ms > pos["opened_ts"] + min(strat.bar_ms, HOUR_MS):
                     do_exit, why = strat.exit_check(pos["side"], cs)
                     if do_exit:
                         if live:
@@ -163,7 +168,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     now_ms = int(time.time() * 1000)
     opened_24h = sum(1 for p in open_pos if p["opened_ts"] >= now_ms - 24 * protections.HOUR) + sum(
         1 for p in store.closed_positions(uid, 50) if p["opened_ts"] >= now_ms - 24 * protections.HOUR)
-    allowed, prot = protections.check(store.closed_positions(uid, 200), opened_24h, sig.inst, alloc, now_ms)
+    allowed, prot = protections.check(store.closed_positions(uid, 200), opened_24h, sig.inst, alloc, now_ms, getattr(strat, "protection_profile", "slow"))
     if not allowed:
         day = int(_today(now_ms).replace("-", ""))
         store.log(uid, "protection", f"{sig.inst}: {prot}")
@@ -226,7 +231,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
 async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision, now_ms: int) -> None:
     uid, L, alloc = u["tg_id"], u["lang"], float(u["amount"])
     live = u["mode"] == "live"
-    if live and not (config.LIVE_ENABLED and uid in config.LIVE_ALLOWLIST and u["connected"]):
+    if live and not (config.live_allowed(uid) and u["connected"]):
         store.set(uid, mode="paper")
         store.log(uid, "live_blocked")
         await notify(uid, t(L, "live_blocked"))
@@ -276,7 +281,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 continue
             if len([p for p in open_pos if p["strategy"] == sid]) >= strat.max_positions:
                 continue
-            if await _open(store, md, notify, u, strat, sig, live, open_pos):
+            live_here = live and not (getattr(strat, "admin_live_only", False) and uid not in config.ADMIN_IDS)   # experimental: paper for non-admins
+            if await _open(store, md, notify, u, strat, sig, live_here, open_pos):
                 open_pos = store.open_positions(uid)
 
 
@@ -285,7 +291,7 @@ async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
     for u in store.users_with_open_positions(config.DISCLAIMER_VERSION):
         if u["tg_id"] in skip_ids:
             continue
-        live = u["mode"] == "live" and config.LIVE_ENABLED and u["tg_id"] in config.LIVE_ALLOWLIST and bool(u["connected"])
+        live = u["mode"] == "live" and config.live_allowed(u["tg_id"]) and bool(u["connected"])
         try:
             await manage_positions(store, md, notify, u, live)
         except Exception:
@@ -304,7 +310,7 @@ async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: s
     if not u["amount"]:
         return "need_amount"
     live = u["mode"] == "live"
-    if live and not (config.LIVE_ENABLED and uid in config.LIVE_ALLOWLIST and u["connected"]):
+    if live and not (config.live_allowed(uid) and u["connected"]):
         store.set(uid, mode="paper")
         live = False
         await notify(uid, t(u["lang"], "live_blocked"))

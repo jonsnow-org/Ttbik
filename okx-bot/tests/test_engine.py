@@ -260,3 +260,17 @@ class DigestTests(unittest.IsolatedAsyncioTestCase):
         await eng.send_digests(st, notify, users, evening + 60_000)            # same day: not again
         self.assertEqual(len(sent), 1)
         self.assertIn("Daily summary", sent[0])
+
+
+class LivePublicTests(unittest.TestCase):
+    def test_live_allowed_matrix(self):
+        saved = (config.LIVE_ENABLED, set(config.LIVE_ALLOWLIST), config.LIVE_PUBLIC)
+        try:
+            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_PUBLIC = False, {1}, True
+            self.assertFalse(config.live_allowed(1))                  # master switch off beats everything
+            config.LIVE_ENABLED, config.LIVE_PUBLIC = True, False
+            self.assertTrue(config.live_allowed(1)); self.assertFalse(config.live_allowed(2))
+            config.LIVE_PUBLIC = True
+            self.assertTrue(config.live_allowed(2))                   # public: every consented user may choose live
+        finally:
+            config.LIVE_ENABLED, config.LIVE_ALLOWLIST, config.LIVE_PUBLIC = saved

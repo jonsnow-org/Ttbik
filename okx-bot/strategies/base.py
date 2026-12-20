@@ -68,6 +68,11 @@ class Strategy:
     id = ""
     instruments: tuple[str, ...] = ()
     bar = "1D"
+    bar_ms = 86_400_000                 # length of one bar
+    fresh_ms = 18 * 3_600_000           # a signal is acted on only this long after its bar closed
+    max_hold_ms: int | None = None      # optional time stop
+    admin_live_only = False             # experimental: real money only for ADMIN_IDS, everyone else runs it as paper
+    protection_profile = "slow"
     risk_per_trade = 0.015      # fraction of the user's allocation lost if the stop is hit
     max_leverage = 3.0
     max_positions = 3

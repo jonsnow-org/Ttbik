@@ -45,7 +45,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("trend", "lottery", "auto")
+STRATEGY_IDS = ("trend", "lottery", "fast", "auto")
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -314,7 +314,7 @@ async def do_mode(update: Update, ctx: ContextTypes.DEFAULT_TYPE, which: str):
     if not config.LIVE_ENABLED:
         await reply(update, t(L, "live_disabled"))
         return
-    if uid not in config.LIVE_ALLOWLIST:
+    if not config.live_allowed(uid):
         await reply(update, t(L, "live_not_allowed", uid=uid))
         return
     u = S().user(uid)
@@ -331,7 +331,7 @@ async def do_live_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     L = lang_of(uid)
     u = S().user(uid)
-    if config.LIVE_ENABLED and uid in config.LIVE_ALLOWLIST and u["connected"] and u["amount"]:
+    if config.live_allowed(uid) and u["connected"] and u["amount"]:
         S().set(uid, mode="live", paused=0 if u["strategy"] else 1)
         S().log(uid, "mode", "live")
         await reply(update, t(L, "live_set", amount=f"{u['amount']:g}"))
