@@ -45,7 +45,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("trend", "lottery", "fast", "auto")
+STRATEGY_IDS = ("trend", "lottery", "copy", "auto")
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -170,11 +170,11 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if consented(uid):
         await show_menu(update, ctx)
         return
-    await reply(update, t(L, "disclaimer"), consent_kb(L))
+    await reply(update, disclaimer_text(L), consent_kb(L))
 
 
 async def cmd_disclaimer(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await reply(update, t(lang_of(update.effective_user.id), "disclaimer"))
+    await reply(update, disclaimer_text(lang_of(update.effective_user.id)))
 
 
 async def do_consent(update: Update, ctx: ContextTypes.DEFAULT_TYPE, yes: bool):
@@ -212,6 +212,11 @@ async def _poll_login(app: Application, uid: int, chat_id: int):
         _login_tasks.pop(uid, None)
 
 
+def disclaimer_text(L: str) -> str:
+    """The risk disclaimer, plus an honest fee-share disclosure when the operator has configured a builder code or referral link."""
+    return t(L, "disclaimer") + (t(L, "fee_disclosure") if (config.OKX_AI_BUILDER_CODE or config.OKX_REFERRAL_URL) else "")
+
+
 async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = await guard(update)
     if uid is None:
@@ -229,7 +234,10 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     S().log(uid, "login_started")
     minutes = max(1, int(info.get("expiresIn", 600)) // 60)
-    await reply(update, t(L, "login_intro", url=info["verificationUri"], code=info["userCode"], minutes=minutes), login_kb(L))
+    intro = t(L, "login_intro", url=info["verificationUri"], code=info["userCode"], minutes=minutes)
+    if config.OKX_REFERRAL_URL:
+        intro += t(L, "no_account", url=config.OKX_REFERRAL_URL)
+    await reply(update, intro, login_kb(L))
     if not config.WEBHOOK_URL:   # background polling only where the process stays awake; webhook hosts use the check button
         old = _login_tasks.pop(uid, None)
         if old:

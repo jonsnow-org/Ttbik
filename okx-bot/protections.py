@@ -17,15 +17,13 @@ def _is_stop(p: dict) -> bool:
     return "stop" in reason or ("exchange" in reason and (p.get("pnl") or 0) < 0 and "take" not in reason)
 
 
-# Fast (15-minute) strategy profile: shorter windows, no weekly low-profit lock, a higher daily cap.
-FAST = {"stop_window_h": 3, "stop_limit": 3, "stop_pause_h": 3, "cooldown_h": 0.5, "max_per_day": 8, "lowprofit": False}
 SLOW = {"stop_window_h": STOP_WINDOW_H, "stop_limit": STOP_LIMIT, "stop_pause_h": STOP_PAUSE_H, "cooldown_h": COOLDOWN_H,
         "max_per_day": MAX_TRADES_PER_DAY, "lowprofit": True}
 
 
 def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float, now_ms: int, profile: str = "slow") -> tuple[bool, str]:
     """Return (allowed, reason_key). `closed` are the user's closed positions (any order)."""
-    cfg = FAST if profile == "fast" else SLOW
+    cfg = SLOW
     STOP_WINDOW_H, STOP_LIMIT, STOP_PAUSE_H, COOLDOWN_H, MAX_TRADES_PER_DAY = (cfg["stop_window_h"], cfg["stop_limit"], cfg["stop_pause_h"],
                                                                                  cfg["cooldown_h"], cfg["max_per_day"])
     stops = sorted(p["exit_ts"] for p in closed if p.get("exit_ts") and _is_stop(p))

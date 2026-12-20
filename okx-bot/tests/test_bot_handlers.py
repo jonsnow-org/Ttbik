@@ -80,7 +80,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "btn_strategy"))
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
-        self.assertEqual(len(labels(markup)), 5)                              # 3 methods + back to menu
+        self.assertEqual(len(labels(markup)), 5)                              # trend, lottery, copy, auto + back to menu
         await self.tap(t("ar", "strat_auto"))
         self.assertEqual(bot.S().user(self.uid)["strategy"], "auto")
         self.assertIn(t("ar", "btn_strategy"), labels(self.last()[1]))      # main keyboard is back
@@ -120,8 +120,13 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         bot.S().set(self.uid, strategy="trend", amount=20.0, mode="live")
         await self.tap(t("ar", "btn_resume"))
         self.assertEqual(bot.S().user(self.uid)["paused"], 1)                # live needs a linked account
-        await self.tap(t("ar", "mode_live"))
-        self.assertIn("مقفل", self.last()[0])                                # LIVE_ENABLED is false by default
+        saved = bot.config.LIVE_ENABLED
+        bot.config.LIVE_ENABLED = False                                      # operator kill switch
+        try:
+            await self.tap(t("ar", "mode_live"))
+            self.assertIn("مقفل", self.last()[0])
+        finally:
+            bot.config.LIVE_ENABLED = saved
         await self.tap(t("ar", "btn_live_yes"))
         self.assertEqual(bot.S().user(self.uid)["mode"], "paper")
 

@@ -19,6 +19,7 @@ import config
 import marketdata
 import okx_client
 import protections
+import copytrade
 import regime
 import risk
 from i18n import t
@@ -55,6 +56,14 @@ async def gather_signals(md, now_ms: int) -> dict[str, list]:
     for sid, sig in await asyncio.gather(*jobs):
         if sig:
             out[sid].append(sig)
+    get = getattr(md, "get_ok", None)                       # copy sleeve: public lead-trader positions (skipped by test doubles)
+    if get is not None and "copy" in out:
+        try:
+            for c in await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS, now_ms):
+                out["copy"].append(Signal("copy", c["inst"], c["side"], c["entry"], c["stop"], None,
+                                          copytrade.tag(c["code"], c["sub_id"]), c["opened"]))
+        except Exception as ex:
+            log.warning("copy signals failed: %s", ex)
     return out
 
 
@@ -140,6 +149,14 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                     continue
                 if nxt != pos["last_check_ts"]:
                     store.touch_position(pos["id"], nxt)
+            tagged = copytrade.parse_tag(pos.get("reason_open") or "") if pos["strategy"] == "copy" else None
+            if tagged and getattr(md, "get_ok", None) is not None and int(time.time() * 1000) - pos["opened_ts"] > 120_000:
+                still = await copytrade.lead_open_ids(md.get_ok, tagged[0])
+                if still is not None and tagged[1] not in still:      # the lead closed it: we follow (never on a failed lookup)
+                    if live:
+                        await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"])
+                    await _close(store, notify, L, pos, price, "lead trader closed")
+                    continue
             if strat and strat.max_hold_ms and int(time.time() * 1000) - pos["opened_ts"] > strat.max_hold_ms:   # time stop
                 if live:
                     await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"])
@@ -159,8 +176,10 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
 
 
-async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict]) -> bool:
-    uid, L, alloc = u["tg_id"], u["lang"], float(u["amount"])
+async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], sleeve_share: float | None = None) -> bool:
+    """`sleeve_share` (auto mode): the fraction of the user's amount this strategy may use; risk and exposure are sized on it."""
+    uid, L = u["tg_id"], u["lang"]
+    alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None else 1.0)
     price = await md.last_price(sig.inst)
     if (sig.side == "long" and price <= sig.stop) or (sig.side == "short" and price >= sig.stop):
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
@@ -179,7 +198,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     info = await md.instrument(sig.inst)
     min_notional = info["minSz"] * info["ctVal"] * price
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
-    open_notional = sum(p["notional"] for p in open_pos)
+    open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
     notional, why = risk.size_trade(alloc, price, sig.stop, strat.risk_per_trade, lev, min_notional, open_notional)
     if notional <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
@@ -270,9 +289,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if u["strategy"] == "auto":
         store.set(uid, last_decision=decision.why_ar + "|||" + decision.why_en)
     open_pos = store.open_positions(uid)
+    weights = getattr(decision, "weights", None) or {}
     for sid in strat_ids:
         strat = REGISTRY.get(sid)
         if not strat:
+            continue
+        share = weights.get(sid) if u["strategy"] == "auto" else None
+        if u["strategy"] == "auto" and not share:
             continue
         for sig in sigs.get(sid, []):
             if store.seen(uid, sig.strategy, sig.inst, sig.bar_ts):
@@ -281,8 +304,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 continue
             if len([p for p in open_pos if p["strategy"] == sid]) >= strat.max_positions:
                 continue
-            live_here = live and not (getattr(strat, "admin_live_only", False) and uid not in config.ADMIN_IDS)   # experimental: paper for non-admins
-            if await _open(store, md, notify, u, strat, sig, live_here, open_pos):
+            if await _open(store, md, notify, u, strat, sig, live, open_pos, share):
                 open_pos = store.open_positions(uid)
 
 
@@ -370,7 +392,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         btc = await md.candles("BTC-USDT-SWAP", "1D", 120)
     except Exception:
         btc = []
-    decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])))
+    decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])), len(sigs.get("copy", [])))
     import asyncio
     sem = asyncio.Semaphore(5)          # each live user needs several exchange calls: bound the parallelism
     done = 0

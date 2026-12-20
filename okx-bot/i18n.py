@@ -130,10 +130,12 @@ TXT["ar"].update({
                      "• وقف 8% ويخرج عند كسر EMA10، والمخاطرة 0.5% فقط لكل صفقة.\n"
                      "• الدليل: ضعيف. حوالي 30% فقط من الصفقات تربح، والصفقة المتوسطة تخسر، والأرباح تأتي من صفقات نادرة ضخمة، وخسرت في 2026.\n"
                      "• مناسبة فقط لمن يقبل خسائر متكررة صغيرة مقابل فرصة نادرة."),
-    "desc_auto": ("🤖 التلقائي: يحلل السوق ويختار.\n"
-                  "• يفعّل الاتجاه عندما يكون BTC في اتجاه قوي (ADX≥25) أو توجد إشارة اتجاه.\n"
-                  "• يفعّل اختراق الميم فقط عند وجود إشارة وBTC فوق متوسط 50 يوماً.\n"
-                  "• وإلا يبقى نقداً بلا تداول (وهذا قرار صحيح). زر «🤖 لماذا قرر؟» يشرح سبب آخر قرار.\n"
+    "desc_auto": ("🤖 التلقائي: مدير محفظة يقسّم مبلغك على أقسام ويحلل كل قسم بنفسه.\n"
+                  "• الاتجاه (حتى 45%): عندما يكون BTC في اتجاه قوي (ADX≥25) أو توجد إشارة اتجاه.\n"
+                  "• نسخ المتداولين (حتى 30%): عندما يفتح أحد المتداولين الذين تحقق منهم البوت صفقة جديدة.\n"
+                  "• اختراق الميم (حتى 15%): عند وجود إشارة وBTC فوق متوسط 50 يوماً.\n"
+                  "• يبقى 20% نقداً على الأقل دائماً، وأي قسم بلا فرصة يبقى مبلغه نقداً. المخاطرة 1.5% من حصة القسم لكل صفقة.\n"
+                  "• زر «🤖 لماذا قرر؟» يعرض التوزيع الأخير وسببه.\n"
                   "• لا يضمن ربحاً، وقواعده بسيطة ومعلنة، وليست نموذجاً ذكياً مدرباً."),
     "strategy_set": "✅ الطريقة المختارة: {name}.\nاكتب /resume لبدء التداول بالوضع الحالي. للتأكد من الوضع: /mode",
     "need_setup": "حدد المبلغ بـ /amount والطريقة بـ /strategy أولاً.",
@@ -176,10 +178,12 @@ TXT["en"].update({
                      "• 8% stop, exits below EMA10, only 0.5% risk per trade.\n"
                      "• Evidence: weak. Only about 30% of trades win, the median trade loses, profit comes from rare huge winners, and it lost money in 2026.\n"
                      "• Only for those who accept frequent small losses for a rare big win."),
-    "desc_auto": ("🤖 Auto: analyses the market and chooses.\n"
-                  "• Enables Trend when BTC is in a strong trend (ADX>=25) or a trend signal exists.\n"
-                  "• Enables Meme breakout only with a signal and BTC above its 50-day average.\n"
-                  "• Otherwise it stays in cash (a valid decision). The «🤖 Why this decision?» button explains the last decision.\n"
+    "desc_auto": ("🤖 Auto: a small portfolio manager that splits your amount into sleeves and analyses each one itself.\n"
+                  "• Trend (up to 45%): when BTC is in a strong trend (ADX>=25) or a trend signal exists.\n"
+                  "• Copy traders (up to 30%): when a lead trader the bot has vetted opens a new position.\n"
+                  "• Meme breakout (up to 15%): with a signal and BTC above its 50-day average.\n"
+                  "• At least 20% always stays in cash, and a sleeve with no opportunity stays in cash too. Risk is 1.5% of the sleeve per trade.\n"
+                  "• The «🤖 Why this decision?» button shows the last split and its reason.\n"
                   "• No profit guarantee; the rules are simple and public, not a trained AI model."),
     "strategy_set": "✅ Chosen method: {name}.\nSend /resume to start trading in the current mode. Check the mode with /mode",
     "need_setup": "Set the amount with /amount and the method with /strategy first.",
@@ -359,10 +363,30 @@ TXT["en"].update({
 })
 
 TXT["ar"].update({
-    "strat_fast": "⚡ سريع (تجريبي، شموع 15 دقيقة)", "name_fast": "السريع",
-    "desc_fast": "⚡ السريع: اختراق بزخم وحجم تداول مرتفع على شموع 15 دقيقة (BTC وETH وSOL وXRP وDOGE وHYPE)، بوقف خسارة وهدف وإغلاق زمني بعد 6 ساعات، وفحص كل بضع ثوانٍ. تحذير صريح: اختباري على 60 يوماً بعد الرسوم لم تربح أي نسخة منه (عامل الربح نحو 0.85)، أي أنه يخسر غالباً. لذلك المال الحقيقي فيه للمشرف فقط، وبقية المستخدمين يشغّلونه تجريبياً.",
 })
 TXT["en"].update({
-    "strat_fast": "⚡ Fast (experimental, 15-minute bars)", "name_fast": "Fast",
-    "desc_fast": "⚡ Fast: momentum breakout with high volume on 15-minute bars (BTC, ETH, SOL, XRP, DOGE, HYPE), with stop, target and a 6-hour time stop, scanned every few seconds. Plain warning: in a 60-day test after fees no version of it was profitable (profit factor about 0.85), i.e. it mostly loses. So real money is for the admin only; everyone else runs it as paper.",
+})
+
+
+# ---- monetisation disclosure / referral ----
+TXT["ar"].update({
+    "fee_disclosure": "\n\n💬 شفافية: قد يحصل مشغّل البوت على جزء من رسوم تداول OKX التي تدفعها أصلاً (عمولة من المنصة)، ولا يُخصم منك شيء إضافي ولا نأخذ نسبة من أرباحك.",
+    "no_account": "\n\nلا تملك حساباً في OKX؟ يمكنك التسجيل من هنا: {url}",
+})
+TXT["en"].update({
+    "fee_disclosure": "\n\n💬 Transparency: the bot operator may receive a share of the OKX trading fees you already pay (a commission from the exchange). Nothing extra is charged to you and we take no share of your profits.",
+    "no_account": "\n\nNo OKX account yet? You can sign up here: {url}",
+})
+
+
+# ---- copy-trading method + portfolio auto mode ----
+TXT["ar"].update({
+    "strat_copy": "👥 نسخ المتداولين", "name_copy": "نسخ المتداولين",
+    "desc_copy": "👥 نسخ المتداولين: يتابع البوت متداولين معلنين في نسخ التداول على OKX (يختار من سجلّهم العلني الذي يتحقق منه بنفسه: 15 صفقة على الأقل ومتوسط صافٍ موجب بعد الرسوم) وعندما يفتح أحدهم صفقة يفتح البوت صفقة مماثلة بحجمه هو ووقف خسارة ثابت 8% على المنصة، ويغلقها حين يغلق المتداول صفقته. اختبار على 90 يوماً: عامل الربح 1.56 بوقف 8% (1.82 في النصف الأول و1.29 في الثاني) وزال الأفضل مع وقف 2-3%. ليس مضموناً، وهو لا ينسخ بوتات مغلقة مثل جروك لأنها لا تنشر صفقاتها.",
+    "strat_auto": "🤖 تلقائي (يقسّم المبلغ)", "name_auto": "التلقائي",
+})
+TXT["en"].update({
+    "strat_copy": "👥 Copy traders", "name_copy": "Copy traders",
+    "desc_copy": "👥 Copy traders: the bot follows public OKX copy-trading lead traders (picked from their public history, which it checks itself: at least 15 trades and a positive net mean after fees). When one opens a position the bot opens a similar one at its own size with a fixed 8% exchange-side stop, and closes it when the lead closes theirs. 90-day test: profit factor 1.56 with the 8% stop (1.82 first half, 1.29 second half); the edge vanished with a 2-3% stop. Not guaranteed. It cannot copy closed bots such as Grok because they publish no trades.",
+    "strat_auto": "🤖 Auto (splits your amount)", "name_auto": "Auto",
 })

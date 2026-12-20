@@ -13,14 +13,14 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 DATA_DIR = Path(os.getenv("DATA_DIR", "./data")).resolve()
 ADMIN_IDS = _ids("ADMIN_IDS")
 
-# Real-money trading is OFF by default. It is turned on only by the operator, per user (allowlist),
-# and only after a strategy has passed validation + a forward paper test.
+# New users start in PAPER mode and switch to real money themselves (consent + OKX link + confirm button).
+# LIVE_ENABLED=false is the operator kill switch: it forces everyone back to paper.
 ENGINE_INTERVAL = int(os.getenv("ENGINE_INTERVAL", "20"))      # seconds between engine ticks (signal scan + position management)
-LIVE_ENABLED = os.getenv("LIVE_ENABLED", "false").strip().lower() == "true"
+LIVE_ENABLED = os.getenv("LIVE_ENABLED", "true").strip().lower() == "true"
 LIVE_ALLOWLIST = _ids("LIVE_ALLOWLIST") | ADMIN_IDS
-# LIVE_PUBLIC=true opens real-money mode to EVERY user who accepted the disclaimer (it still needs LIVE_ENABLED=true,
-# a linked OKX account, an amount, a method and the live-confirm button). false = only ADMIN_IDS + LIVE_ALLOWLIST.
-LIVE_PUBLIC = os.getenv("LIVE_PUBLIC", "false").strip().lower() == "true"
+# LIVE_PUBLIC=true (default) lets EVERY user who accepted the disclaimer switch to real mode (it also needs a linked OKX
+# account, an amount, a method and the live-confirm button). false = only ADMIN_IDS + LIVE_ALLOWLIST.
+LIVE_PUBLIC = os.getenv("LIVE_PUBLIC", "true").strip().lower() == "true"
 
 
 def live_allowed(tg_id: int) -> bool:
@@ -40,3 +40,10 @@ WEBHOOK_URL = os.getenv("WEBHOOK_URL", "").rstrip("/")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 LOGIN_POLL_SECONDS = 5
 LOGIN_TIMEOUT_SECONDS = 600
+
+# Monetisation hooks (all optional, nothing happens until the operator sets them):
+#   OKX_AI_BUILDER_CODE - the operator's OKX AI Builder / broker code; when set, it is attached to every real order so OKX can
+#                         attribute the trading fees to the operator (OKX pays a share of the fee; it is not charged to the user).
+#   OKX_REFERRAL_URL    - the operator's OKX referral link, shown to users who do not have an OKX account yet.
+OKX_AI_BUILDER_CODE = os.getenv("OKX_AI_BUILDER_CODE", "").strip()
+OKX_REFERRAL_URL = os.getenv("OKX_REFERRAL_URL", "").strip()

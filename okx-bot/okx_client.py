@@ -173,6 +173,8 @@ def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: fl
         args += ["--tpTriggerPx", fmt_num(round_to_step(tp, tick)), "--tpOrdPx=-1"]
     if pos_mode == "long_short_mode":
         args += ["--posSide", "long" if side == "long" else "short"]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
     return args
 
 

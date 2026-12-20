@@ -34,6 +34,23 @@ async def _get(path: str, params: dict, ttl: float = 30.0) -> list:
     return data
 
 
+async def get_ok(path: str, params: dict, ttl: float = 30.0) -> list:
+    """Like _get, but an OKX error code raises instead of looking like an empty answer (so we never act on a failed lookup)."""
+    key = ("ok", path, tuple(sorted(params.items())))
+    now = time.time()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.get(BASE + path, params=params)
+        r.raise_for_status()
+        body = r.json()
+    if body.get("code") != "0":
+        raise RuntimeError(f"okx {body.get('code')}: {body.get('msg')}")
+    _cache[key] = (now, body.get("data", []))
+    return body.get("data", [])
+
+
 async def candles(inst: str, bar: str = "1D", limit: int = 120) -> list[Candle]:
     """Confirmed candles only, oldest first."""
     rows = await _get("/api/v5/market/candles", {"instId": inst, "bar": bar, "limit": str(limit)})
