@@ -18,9 +18,112 @@
    "id": "sham-chat-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12201151-sham-chat-checkpoint-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12201151-sham-chat-checkpoint-confirm",
+  "retried": false,
+  "scanned": 70,
+  "selected": [
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00045,
+    "se": 8e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00042,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00039,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00038,
+    "se": 7e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 8,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00037,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 3,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00032,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 7,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00031,
+    "se": 7e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 2,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00025,
+    "se": 4e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00024,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 5,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00022,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 11,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00016,
+    "se": 5e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 3,
+    "family": "mlp",
+    "alpha": "0.05",
+    "diff": -0.00012,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "1,2,3,5,7,8,9,11",
+   "alphas": "0.05,0.1"
+  }
  },
  "history": [
   {
