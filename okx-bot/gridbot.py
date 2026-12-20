@@ -21,7 +21,7 @@ MAX_DAYS = 7
 LEV = 2
 FEE = 0.0008             # per fill, same conservative figure as the backtest
 UP, DOWN = 1.2, 0.8      # range = price*(1-0.8w) .. price*(1+1.2w)
-MIN_MARGIN_USDT = 10.0   # conservative floor; OKX rejects smaller grids (confirmed at the first live creation)
+MIN_MARGIN_USDT = 2.0    # fallback floor only; the real minimum is read from OKX (marketdata.grid_min_investment) before every creation
 
 
 def grid_params(daily: list[Candle]) -> dict | None:
