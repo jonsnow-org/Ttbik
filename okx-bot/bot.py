@@ -63,13 +63,10 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
     L = u["lang"]
     return _kb([
         [t(L, "btn_connect"), t(L, "btn_amount")],
-        [t(L, "btn_strategy"), t(L, "btn_mode")],
-        [t(L, "btn_resume") if u["paused"] else t(L, "btn_pause")],
-        [t(L, "btn_prices"), t(L, "btn_status")],
-        [t(L, "btn_positions"), t(L, "btn_report")],
-        [t(L, "btn_activity"), t(L, "btn_why")],
-        [t(L, "btn_feed")],
-        [t(L, "btn_panic")],
+        [t(L, "btn_strategy"), t(L, "btn_mode"), t(L, "btn_resume") if u["paused"] else t(L, "btn_pause")],
+        [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_prices")],
+        [t(L, "btn_report"), t(L, "btn_activity"), t(L, "btn_why")],
+        [t(L, "btn_feed"), t(L, "btn_panic")],
         [t(L, "btn_lang"), t(L, "btn_disclaimer"), t(L, "btn_logout")],
     ])
 
