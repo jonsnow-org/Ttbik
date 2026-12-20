@@ -7,6 +7,9 @@ services:
     env_file: /var/lib/ttbik/okxbot.env        # created once by the owner on the machine (bot token); never in the repository
     environment:
       DATA_DIR: /data
+      # Set by deploy.sh from the repository switch deploy/okx-bot/LIVE_ON; overrides the env file, defaults to off.
+      LIVE_ENABLED: "${OKXBOT_LIVE:-false}"
+      LIVE_ALL_USERS: "${OKXBOT_LIVE:-false}"
     volumes:
       - /var/lib/ttbik/okxbot:/data            # per-user OAuth state + SQLite; mode 700
     mem_limit: 384m

@@ -52,7 +52,8 @@ tokens; the bot never sees a password. The `okx` CLI is then run with that user'
 ## Security rules enforced in code
 - Command allowlist (`okx_client.run_okx`): only balance/positions/ticker/candles and swap place/close/cancel/orders.
   There is no code path for withdrawals or transfers (tested).
-- Live trading is off unless the operator sets `LIVE_ENABLED=true` **and** the user is in `LIVE_ALLOWLIST`.
+- Live trading is off unless the operator sets `LIVE_ENABLED=true` **and** the user is in `LIVE_ALLOWLIST` (or the operator sets
+  `LIVE_ALL_USERS=true`; on Oracle both come from the repository file `deploy/okx-bot/LIVE_ON`). Each user still opts in themselves.
 - `risk.py`: max loss per trade 1.5% of the allocation, daily loss cap 5%, kill switch at 15% drawdown, leverage <= 3x,
   an exchange-side stop loss is mandatory for every order, instrument allowlist, max 3 open positions.
 - Secrets only from environment variables (never committed). The httpx logger is muted because Telegram puts the

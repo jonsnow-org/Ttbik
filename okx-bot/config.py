@@ -17,6 +17,14 @@ ADMIN_IDS = _ids("ADMIN_IDS")
 # and only after a strategy has passed validation + a forward paper test.
 LIVE_ENABLED = os.getenv("LIVE_ENABLED", "false").strip().lower() == "true"
 LIVE_ALLOWLIST = _ids("LIVE_ALLOWLIST") | ADMIN_IDS
+# Operator switch: when true, every user who linked their own OKX account, set an amount and confirmed live mode may trade live.
+# Each user still has to opt in themselves; nothing is switched to live on their behalf.
+LIVE_ALL_USERS = os.getenv("LIVE_ALL_USERS", "false").strip().lower() == "true"
+
+
+def live_allowed(tg_id: int) -> bool:
+    """Operator-level gate for real-money trading (the per-user gates are: linked account, amount, explicit confirmation)."""
+    return LIVE_ENABLED and (LIVE_ALL_USERS or tg_id in LIVE_ALLOWLIST)
 
 OKX_AUTH_BIN = os.getenv("OKX_AUTH_BIN") or shutil.which("okx-auth") or str(Path.home() / ".okx" / "bin" / "okx-auth")
 OKX_BIN = os.getenv("OKX_BIN") or shutil.which("okx") or "okx"
