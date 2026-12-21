@@ -469,3 +469,24 @@ test("16 December OpenAI Foundation grants and Bhutan malaria certification are 
   assert.match(bhutanAr.paragraphs.join(" "), /الحالات المستوردة/);
   assert.match(bhutanEn.body.join(" "), /imported cases remain possible/);
 });
+
+
+test("21 December South Sudan IPC update preserves the original date and has bilingual parity", () => {
+  const slug = "fao-wfp-hunger-hotspots-2026-outlook";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic update");
+  assert.ok(en, "missing English update");
+  assert.equal(ar.dateIso, "2026-11-27", "original publication date must remain stable");
+  assert.equal(en.date, "27 November 2026", "English original publication date must remain stable");
+  assert.equal(ar.updatedDateIso, "2026-12-21");
+  assert.equal(en.updatedDateIso, "2026-12-21");
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.paragraphs.join(" ").includes("ليس إعلاناً"));
+  assert.ok(en.body.join(" ").includes("not a declaration"));
+  assert.ok(ar.sources.some((source) => source.href.includes("ipcinfo.org")));
+});
