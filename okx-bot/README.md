@@ -20,7 +20,7 @@ New users start in paper mode. Live trading remains available to every user when
 
 The research workflow now tests both the existing Trend/Meme Auto OHLCV core and a separate Auto+Pro challenger on a mixed 1D/4H portfolio. All sleeves share the same stop-risk and gross-exposure budgets. The replay adds next-open execution, OHLCV-derived spread/impact proxies, participation-limited partial fills and rejections, fee/funding charges, stress-cost and low-liquidity scenarios, a 2025-2026 chronological robustness holdout (not a blind test, because earlier standalone research inspected this period), and strategy P&L correlations.
 
-Copy and native OKX Grid are excluded from historical pass/fail until timestamped snapshots are available; the historical OHLCV archive cannot recreate those decisions or past order-book depth. The Pro challenger is not automatically enabled in live Auto: it must pass the portfolio-level gates and subsequent paper-forward validation first.
+The live engine now writes five-minute timestamped SQLite snapshots of market microstructure, Auto decisions, public Copy leader positions/selection, and Grid opportunities while it runs. Copy and native OKX Grid remain excluded from historical pass/fail until enough forward observations and exchange execution/fill history are accumulated; the historical OHLCV archive cannot recreate those decisions or past order-book depth. The Pro challenger is not automatically enabled in live Auto: it must pass the portfolio-level gates and subsequent paper-forward validation first.
 
 ## Engine (`engine.py`)
 `engine.tick()` evaluates every active user once (bounded parallelism). For each user: (1) manage open positions (paper: simulate stop/take-profit on

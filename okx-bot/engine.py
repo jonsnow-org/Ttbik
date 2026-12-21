@@ -31,6 +31,9 @@ import signals_feed
 from strategies import REGISTRY
 from strategies.base import Signal
 
+_RESEARCH_SNAPSHOT_TASK = None
+_RESEARCH_SNAPSHOT_INTERVAL_MS = 5 * 60_000
+
 log = logging.getLogger("engine")
 okx = okx_client
 Notify = Callable[[int, str], Awaitable[None]]
@@ -219,6 +222,133 @@ async def _equity(store, md, uid: int, alloc: float) -> tuple[float, float]:
         except Exception:
             pass
     return alloc + realized + unreal, realized
+
+
+
+async def sample_research_context(store, md, now_ms: int) -> dict:
+    """Persist timestamped, non-user market observations for genuine forward research.
+
+    The collector is throttled by tick() and runs away from the position-management path.
+    It never stores API credentials, user IDs, or private account information.
+    """
+    import asyncio
+
+    instruments = sorted({inst for strat in REGISTRY.values() for inst in strat.instruments})
+    semaphore = asyncio.Semaphore(4)
+    saved = {"market_context": 0, "grid_candidates": 0, "copy_leaders": 0}
+
+    async def one_market(inst: str) -> None:
+        async with semaphore:
+            try:
+                context = await md.derivatives_context(inst)
+                sample_ts = context.get("oi_sample_ts") or context.get("sampled_at") or now_ms
+                store.record_research_snapshot(
+                    now_ms, "market_context", inst, str(sample_ts), context,
+                )
+                saved["market_context"] += 1
+            except Exception as exc:
+                log.debug("forward market snapshot unavailable for %s: %s", inst, exc)
+
+    await asyncio.gather(*(one_market(inst) for inst in instruments))
+
+    # Persist Copy leader selection and its point-in-time open positions. A present-but-empty
+    # position list is distinct from a failed public API lookup and is recorded as such.
+    get = getattr(md, "get_ok", None)
+    if get is not None:
+        try:
+            copytrade.ensure_refresh(get)
+            leaders = copytrade.followed()
+            bucket = str(now_ms // _RESEARCH_SNAPSHOT_INTERVAL_MS)
+            if leaders:
+                store.record_research_snapshot(
+                    now_ms, "copy_leader_selection", "copy", bucket,
+                    {"leaders": leaders, "selection_observed_at": now_ms},
+                )
+                current = await copytrade.current_positions(get, [x["code"] for x in leaders])
+                for code, rows in current.items():
+                    meta = next((x for x in leaders if x["code"] == code), {})
+                    store.record_research_snapshot(
+                        now_ms, "copy_leader_positions", code, bucket,
+                        {"leader": meta, "positions": rows, "observed_at": now_ms,
+                         "lookup_status": "success"},
+                    )
+                    saved["copy_leaders"] += 1
+        except Exception as exc:
+            log.warning("forward Copy-trader snapshot failed: %s", exc)
+
+    # Grid is a path-dependent order ladder. Save the contemporaneous opportunity
+    # parameters as observations; this does not pretend OHLCV can reconstruct fills.
+    grid = REGISTRY.get("grid")
+    if grid is not None:
+        for inst in grid.instruments:
+            try:
+                candles = await md.candles(inst, "1D", HISTORY)
+                params = gridbot.grid_params(candles) if candles else None
+                price = await md.last_price(inst) if params else (candles[-1].c if candles else 0.0)
+                levels = gridbot.levels(price, params["w"]) if params and price > 0 else None
+                payload = {
+                    "allowed": bool(params), "params": params, "levels": levels,
+                    "last_daily_close": candles[-1].c if candles else None,
+                    "observed_price": price, "observed_at": now_ms,
+                    "note": "Opportunity snapshot only; native OKX grid fills require separate exchange execution history.",
+                }
+                store.record_research_snapshot(
+                    now_ms, "grid_candidate", inst,
+                    str(now_ms // _RESEARCH_SNAPSHOT_INTERVAL_MS), payload,
+                )
+                saved["grid_candidates"] += 1
+            except Exception as exc:
+                log.debug("forward Grid snapshot unavailable for %s: %s", inst, exc)
+
+    store.meta_set("research_snapshot_last_completed_ms", now_ms)
+    store.meta_set("research_snapshot_last_counts", json.dumps(saved, separators=(",", ":")))
+    return saved
+
+
+def schedule_research_context(store, md, now_ms: int) -> None:
+    """Start at most one 5-minute forward-snapshot job without blocking open-position management."""
+    global _RESEARCH_SNAPSHOT_TASK
+    import asyncio
+    if not hasattr(md, "derivatives_context"):
+        return
+    if _RESEARCH_SNAPSHOT_TASK is not None and not _RESEARCH_SNAPSHOT_TASK.done():
+        return
+    try:
+        last = int(store.meta_get("research_snapshot_last_started_ms", "0") or 0)
+    except (TypeError, ValueError):
+        last = 0
+    if now_ms - last < _RESEARCH_SNAPSHOT_INTERVAL_MS:
+        return
+    store.meta_set("research_snapshot_last_started_ms", now_ms)
+    _RESEARCH_SNAPSHOT_TASK = asyncio.create_task(sample_research_context(store, md, now_ms))
+
+
+def record_auto_decision(store, decision, sigs: dict, now_ms: int) -> None:
+    """Record one deduplicated Auto decision per five-minute bucket for forward replay."""
+    try:
+        store.record_research_snapshot(
+            now_ms, "auto_decision", "BTC-USDT-SWAP",
+            str(now_ms // _RESEARCH_SNAPSHOT_INTERVAL_MS),
+            {
+                "market_state": getattr(decision, "market_state", "unknown"),
+                "btc_bias": getattr(decision, "btc_bias", None),
+                "risk_scale": getattr(decision, "risk_scale", 0.0),
+                "indicator_confluence_score": getattr(decision, "confidence_pct", 0.0),
+                "strategies": list(getattr(decision, "strategies", [])),
+                "weights": dict(getattr(decision, "weights", {}) or {}),
+                "signal_counts": {key: len(value) for key, value in sigs.items()},
+                "signals": [
+                    {"strategy": sid, "inst": sig.inst, "side": sig.side,
+                     "entry": sig.entry, "stop": sig.stop, "bar_ts": sig.bar_ts}
+                    for sid, rows in sigs.items() for sig in rows
+                ],
+                "why_ar": str(getattr(decision, "why_ar", ""))[:1500],
+                "why_en": str(getattr(decision, "why_en", ""))[:1500],
+                "observed_at": now_ms,
+            },
+        )
+    except Exception:
+        log.exception("Auto decision research snapshot failed")
 
 
 # ---------------------------------------------------------------- per-user processing
@@ -1015,6 +1145,9 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         await manage_card_trades(store, md, notify, set())
         store.meta_set("hb_ms", int((time.time() - started) * 1000)); store.meta_set("hb_users", 0)
         return 0
+    # Forward market microstructure sampling is asynchronous so it cannot delay live stop
+    # reconciliation, reduce-only closes, or position risk management.
+    schedule_research_context(store, md, now_ms)
     sigs = await gather_signals(md, now_ms, store)
     try:
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
@@ -1022,6 +1155,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         btc = []
     decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])), len(sigs.get("copy", [])), len(sigs.get("grid", [])))
     decision.btc_bias = regime.btc_bias(btc)
+    record_auto_decision(store, decision, sigs, now_ms)
     import asyncio
     sem = asyncio.Semaphore(5)          # each live user needs several exchange calls: bound the parallelism
     done = 0

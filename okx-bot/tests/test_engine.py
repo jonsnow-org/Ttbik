@@ -296,6 +296,40 @@ class OwnerEntryPauseTests(unittest.IsolatedAsyncioTestCase):
             config.NEW_ENTRIES_PAUSED = old_pause
 
 
+
+class ForwardResearchSnapshotTests(unittest.IsolatedAsyncioTestCase):
+    async def test_market_context_is_persisted_without_a_trading_signal(self):
+        store = Store(Path(tempfile.mkdtemp()) / "forward.sqlite3")
+        class ResearchMD:
+            async def derivatives_context(self, inst):
+                return {
+                    "instrument": inst, "funding_rate": 0.0001,
+                    "open_interest": 1000.0, "oi_change_10m_pct": 0.5,
+                    "oi_sample_ts": 1_800_000_000, "spread_pct": 0.0002,
+                    "bid_depth_10bps_usdt": 5000.0, "ask_depth_10bps_usdt": 6000.0,
+                    "book_imbalance_10bps": -0.09, "book_timestamp": 1_800_000_000_000,
+                    "sampled_at": 1_800_000_000,
+                }
+            async def candles(self, inst, bar="1D", limit=120):
+                return []
+            async def last_price(self, inst):
+                return 100.0
+        result = await engine.sample_research_context(store, ResearchMD(), 1_800_000_000_000)
+        self.assertGreater(result["market_context"], 0)
+        rows = store.research_snapshots("market_context", since_ts=0, limit=1000)
+        self.assertGreater(len(rows), 0)
+        self.assertIn("ask_depth_10bps_usdt", rows[0]["payload"])
+        self.assertTrue(store.meta_get("research_snapshot_last_completed_ms"))
+
+    async def test_auto_decision_records_sleeve_weights_and_signal_counts(self):
+        store = Store(Path(tempfile.mkdtemp()) / "auto-decision.sqlite3")
+        decision = regime.choose(breakout_series(1_800_000_000_000), 1, 0, 0, 0)
+        engine.record_auto_decision(store, decision, {"trend": [object()], "lottery": []}, 1_800_000_000_000)
+        rows = store.research_snapshots("auto_decision", since_ts=0)
+        self.assertEqual(len(rows), 1)
+        self.assertIn("signal_counts", rows[0]["payload"])
+        self.assertIn("weights", rows[0]["payload"])
+
 if __name__ == "__main__":
     unittest.main()
 
