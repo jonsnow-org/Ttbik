@@ -324,7 +324,8 @@ class ForwardResearchSnapshotTests(unittest.IsolatedAsyncioTestCase):
     async def test_auto_decision_records_sleeve_weights_and_signal_counts(self):
         store = Store(Path(tempfile.mkdtemp()) / "auto-decision.sqlite3")
         decision = regime.choose(breakout_series(1_800_000_000_000), 1, 0, 0, 0)
-        engine.record_auto_decision(store, decision, {"trend": [object()], "lottery": []}, 1_800_000_000_000)
+        sig = engine.Signal("trend", BTC, "long", 100.0, 95.0, None, "test signal", 1_800_000_000_000)
+        engine.record_auto_decision(store, decision, {"trend": [sig], "lottery": []}, 1_800_000_000_000)
         rows = store.research_snapshots("auto_decision", since_ts=0)
         self.assertEqual(len(rows), 1)
         self.assertIn("signal_counts", rows[0]["payload"])
