@@ -331,10 +331,14 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     margin = notional / gridbot.LEV
     need = gridbot.MIN_MARGIN_USDT
     asker = getattr(md, "grid_min_investment", None)          # OKX's real minimum depends on the instrument, the range and the cell count
-    if asker is not None:
-        got = await asker(sig.inst, lo, hi, n, gridbot.LEV)
-        if got:
-            need = got * 1.1                                  # 10% headroom: the price moves between the quote and the order
+    got = await asker(sig.inst, lo, hi, n, gridbot.LEV) if asker is not None else None
+    if got:
+        need = got * 1.1                                      # 10% headroom: the price moves between the quote and the order
+    elif live:
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        store.log(uid, "grid_minimum_unavailable", sig.inst)
+        await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_min_unavailable")))
+        return False                                          # never size a real OKX grid from a guessed minimum
     if margin < need:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_too_small", min=f"{need:.1f}")))
