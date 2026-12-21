@@ -26,12 +26,12 @@ position history when available; missing settlement or exchange/local position m
 Hosts that stay awake: `bot.py` runs the engine in a background loop (every 60 s). Hosts that sleep: run `python tick.py` from a scheduler.
 
 ## Menu (no typed commands)
-The whole UI is a persistent bottom keyboard. «💰 Amount» sets the **total allocation**; «➕ Add capital» adds an increment to that allocation without pausing/restarting. Neither action transfers funds to OKX. Existing positions keep their original size; only future entries use the new allocation, and the engine's risk limits still apply. In live mode, increases are checked against additional free OKX balance.
-The menu also includes the strategy, paper/live mode, start/pause, status, positions, report, Auto explanation, prices, opt-in signal cards, an owner-announcement preference, the button guide, Quant Pro, language, disclaimer and managed-position close/logout actions. The button guide explains the effect and safety boundary of every menu item. The bot sends a daily summary after 18:00 UTC.
+The whole UI is a persistent bottom keyboard. «💰 Capital» is the **only capital control**: it shows the current allocation and sets the new total. Example: to change 10 USDT to 15 USDT, enter 15 (not 5). It never pauses/restarts, transfers funds to OKX, or resizes existing positions. In live mode, only the increase over the previous total is checked against free OKX balance; decreases remain available even if that endpoint is temporarily offline. The new total applies to future entries.
+The menu also includes the strategy, paper/live mode, start/pause, status, positions, report, Auto explanation, prices, opt-in signal cards, the button guide, Quant Pro, language, disclaimer and managed-position close/logout actions. The guide explains every control. The bot sends a daily summary after 18:00 UTC.
 
 ## Commands (shortcuts only)
 `/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live remains available to all users while the owner switch is on, with per-user confirmation) · `/resume` `/pause` ·
-`/status` · `/positions` · `/report` · `/why` · `/help` · `/addcapital` · `/broadcast` (admin only, preview + confirmation, opted-in users only) · `/analytics` · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
+`/status` · `/positions` · `/report` · `/why` · `/help` · `/analytics` · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
 
 ## Command details
 | Command | What it does |
@@ -39,7 +39,6 @@ The menu also includes the strategy, paper/live mode, start/pause, status, posit
 | `/start` | shows the disclaimer; the user must accept before anything else works |
 | `/connect` | starts the OKX OAuth device flow: bot replies with a link and a code, then confirms when approved |
 | `/amount` | sets the total allocation (10/20/50/75/100 or custom); it replaces the previous cap and does not stop the engine. In live mode only a positive increase is checked against free OKX balance. |
-| `/addcapital` | adds a positive increment to the current allocation without pausing/restarting; current positions are not resized and no funds are transferred. |
 | `/mode` | paper (default) or live; live must be available in operator configuration, with a connected account, an amount and explicit confirmation. All users are eligible while `LIVE_ALL_USERS=true`. |
 | `/status` | link, mode, amount, trading state, and (read-only) balance and open positions |
 | `/pause` `/resume` | stop / allow new positions |
@@ -137,12 +136,16 @@ Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfit
 
 ## Capital changes while running
 - The allocation is a bot-side risk budget, not an OKX deposit or transfer. The user must move/deposit USDT into the OKX trading account independently.
-- Set Amount replaces the total allocation. Add capital accepts only a positive increment and adds it to the current amount. Neither pauses or restarts the engine.
-- In live mode, only the increment is compared with the current free USDT balance. If OKX balance cannot be verified, the increase is rejected. The amount is also checked against `MIN_AMOUNT` and `MAX_AMOUNT`.
+- The single Amount control always accepts the desired **new total**, not an increment. A change from 10 to 15 USDT means entering 15.
+- The setting never pauses or restarts the engine. Existing positions and pending orders are not resized; only future entries use the new total.
+- In live mode, the positive difference is checked against current free USDT. If the balance cannot be verified, an increase is rejected; a reduction is allowed. The total is checked against `MIN_AMOUNT` and `MAX_AMOUNT`.
 - The allocation update is transactional and rebases the existing daily-loss baseline and equity peak by the same delta. This prevents new capital from being mistaken for trading profit or from accidentally tripping/resetting drawdown protections.
 - Existing positions/orders are never resized by this operation. The new amount controls future entries only. Auto still holds its configured cash reserve and leaves inactive sleeves idle.
 
-## Owner announcements
-- Administrators listed in `ADMIN_IDS` can send `/broadcast`, enter announcement text, inspect the recipient count and preview, then explicitly confirm or cancel.
-- Recipients must have accepted the bot disclaimer and not opted out using «🔔 Public announcements». A blocked chat is opted out automatically.
-- Broadcasts are throttled to 20 messages/second, below Telegram's free bulk limit. Paid broadcasting / `allow_paid_broadcast` is not used and no Stars are spent. This is for service announcements, not unsolicited marketing.
+
+
+## Telegram streaming replies
+- The bot uses Bot API `sendMessageDraft` in private chats while assembling longer connection, status, positions, report and live-price responses.
+- Drafts are temporary previews; each completed response is still sent with regular `sendMessage` so it remains in chat.
+- Groups/channels and unavailable draft endpoints safely fall back to normal messages. Draft API errors never block a final reply.
+- This is native Telegram live-reply streaming, not paid broadcasting; no Telegram Stars are used.

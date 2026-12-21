@@ -204,13 +204,28 @@ class CapitalAllocationStoreTests(unittest.TestCase):
         self.assertAlmostEqual(user["day_start_equity"], 9.0)
         self.assertAlmostEqual(user["peak_equity"], 18.0)
 
-    def test_broadcast_recipients_must_have_consented_and_not_opted_out(self):
-        store = Store(Path(tempfile.mkdtemp()) / "broadcast.sqlite3")
-        store.set(201, consent_ts=1, consent_ver="current", broadcast_on=1)
-        store.set(202, consent_ts=1, consent_ver="current", broadcast_on=0)
-        store.set(203, consent_ts=None, consent_ver="current", broadcast_on=1)
-        store.set(204, consent_ts=1, consent_ver="old", broadcast_on=1)
-        self.assertEqual(store.broadcast_users("current"), [201])
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnifiedCapitalControlTests(unittest.TestCase):
+    def test_new_total_is_absolute_and_rebases_only_its_difference(self):
+        store = Store(Path(tempfile.mkdtemp()) / "capital-unified.sqlite3")
+        now = int(time.time())
+        today = time.strftime("%Y-%m-%d", time.gmtime(now))
+        store.set(301, amount=10.0, day_ts=today, day_start_equity=10.0, peak_equity=12.0)
+        old, new, delta = store.adjust_allocation(301, 15.0, now_ts=now)
+        self.assertEqual((old, new, delta), (10.0, 15.0, 5.0))
+        self.assertEqual(store.user(301)["amount"], 15.0)
+
+
+class UnifiedCapitalControlTests(unittest.TestCase):
+    def test_new_total_is_absolute_and_rebases_only_the_difference(self):
+        store = Store(Path(tempfile.mkdtemp()) / "capital-unified.sqlite3")
+        now = int(time.time())
+        today = time.strftime("%Y-%m-%d", time.gmtime(now))
+        store.set(301, amount=10.0, day_ts=today, day_start_equity=10.0, peak_equity=12.0)
+        old, new, delta = store.adjust_allocation(301, 15.0, now_ts=now)
+        self.assertEqual((old, new, delta), (10.0, 15.0, 5.0))
+        self.assertEqual(store.user(301)["amount"], 15.0)
