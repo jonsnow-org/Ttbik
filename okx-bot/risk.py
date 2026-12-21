@@ -46,8 +46,10 @@ def position_notional(allocation: float, entry: float, stop: float, leverage: fl
 def trade_risk_amount(notional: float, entry: float, stop: float,
                       cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> float:
     """Estimated loss at the stop, including a conservative round-trip cost reserve."""
-    if notional <= 0 or entry <= 0 or stop <= 0:
-        return 0.0
+    if not all(math.isfinite(v) for v in (notional, entry, stop, cost_fraction)):
+        return float("inf")
+    if notional <= 0 or entry <= 0 or stop <= 0 or entry == stop:
+        return float("inf")
     distance = abs(entry - stop) / entry
     return notional * (distance + max(0.0, cost_fraction))
 
@@ -58,10 +60,12 @@ def portfolio_risk_used(positions: list[dict],
     total = 0.0
     for p in positions:
         try:
-            total += trade_risk_amount(float(p.get("notional") or 0.0),
-                                       float(p.get("entry") or 0.0),
-                                       float(p.get("stop") or 0.0),
-                                       cost_fraction)
+            notional = float(p.get("notional") or 0.0)
+            entry = float(p.get("entry") or 0.0)
+            stop = float(p.get("stop") or 0.0)
+            if not all(math.isfinite(v) for v in (notional, entry, stop)) or notional <= 0 or entry <= 0 or stop <= 0 or entry == stop:
+                return float("inf")
+            total += trade_risk_amount(notional, entry, stop, cost_fraction)
         except (TypeError, ValueError):
             # Unknown position risk is not treated as zero.
             return float("inf")
@@ -99,7 +103,7 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
 def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool) -> tuple[bool, str]:
     if instrument not in ALLOWED_INSTRUMENTS:
         return False, "instrument_not_allowed"
-    if leverage < 1 or leverage > MAX_LEVERAGE:
+    if not math.isfinite(leverage) or leverage < 1 or leverage > MAX_LEVERAGE:
         return False, "leverage_too_high"
     if open_positions < 0 or open_positions >= MAX_OPEN_POSITIONS:
         return False, "too_many_positions"
