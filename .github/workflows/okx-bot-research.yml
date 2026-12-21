@@ -42,6 +42,7 @@ jobs:
           restore-keys: okx-candles-
       - name: Walk-forward backtest
         run: |
+          set -o pipefail
           python -m backtest.run --out results 2>&1 | tail -60
           cat results/results.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
