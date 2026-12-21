@@ -8,6 +8,7 @@ import analytics
 import intelligence
 import risk
 import regime
+import okx_client
 from marketdata import Candle
 from store import Store
 
@@ -203,6 +204,22 @@ class CapitalAllocationStoreTests(unittest.TestCase):
         user = store.user(102)
         self.assertAlmostEqual(user["day_start_equity"], 9.0)
         self.assertAlmostEqual(user["peak_equity"], 18.0)
+
+
+
+
+class ContractSizingTests(unittest.TestCase):
+    def test_minimum_contracts_rounds_up_to_lot_increment(self):
+        self.assertEqual(okx_client.minimum_contracts("0.015", "0.01"), 0.02)
+        self.assertEqual(okx_client.minimum_contracts("0.02", "0.01"), 0.02)
+
+    def test_contract_conversion_never_returns_less_than_executable_minimum(self):
+        self.assertEqual(okx_client.contracts_for(1.99, 100.0, 1.0, 0.01, 0.015), 0.0)
+        self.assertAlmostEqual(okx_client.contracts_for(2.00, 100.0, 1.0, 0.01, 0.015), 0.02)
+
+    def test_invalid_contract_metadata_fails_closed(self):
+        self.assertEqual(okx_client.minimum_contracts(0.01, 0.0), 0.0)
+        self.assertEqual(okx_client.contracts_for(10.0, 100.0, 1.0, 0.0, 0.01), 0.0)
 
 
 if __name__ == "__main__":

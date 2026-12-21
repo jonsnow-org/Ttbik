@@ -197,7 +197,7 @@ async def order_details(tg_id: int, inst: str, *, ord_id: str | None = None,
 
 
 # ---------- order helpers (pure builders are unit-tested; the async wrappers call run_okx) ----------
-from decimal import Decimal, ROUND_DOWN
+from decimal import Decimal, ROUND_DOWN, ROUND_CEILING, InvalidOperation
 
 
 def fmt_num(x: float) -> str:
@@ -211,12 +211,33 @@ def round_to_step(x: float, step: float) -> float:
     return float((Decimal(str(x)) / st).to_integral_value(rounding=ROUND_DOWN) * st)
 
 
-def contracts_for(notional: float, price: float, ct_val: float, lot_sz: float, min_sz: float) -> float:
-    """Number of contracts for a notional (quote currency). 0 if below the exchange minimum."""
-    if price <= 0 or ct_val <= 0:
+def minimum_contracts(min_sz: float, lot_sz: float) -> float:
+    """Smallest executable size satisfying both OKX minSz and lotSz constraints."""
+    try:
+        minimum = Decimal(str(min_sz))
+        step = Decimal(str(lot_sz))
+        if not minimum.is_finite() or not step.is_finite() or minimum <= 0 or step <= 0:
+            return 0.0
+        steps = (minimum / step).to_integral_value(rounding=ROUND_CEILING)
+        return float(steps * step)
+    except (InvalidOperation, TypeError, ValueError, ArithmeticError):
         return 0.0
-    c = round_to_step(notional / (ct_val * price), lot_sz)
-    return c if c >= min_sz else 0.0
+
+
+def contracts_for(notional: float, price: float, ct_val: float, lot_sz: float, min_sz: float) -> float:
+    """Floor quote notional to an exchange lot; return 0 below the executable minimum."""
+    try:
+        values = [Decimal(str(v)) for v in (notional, price, ct_val, lot_sz)]
+        if any(not v.is_finite() for v in values):
+            return 0.0
+        n, px, cv, step = values
+        minimum = Decimal(str(minimum_contracts(min_sz, lot_sz)))
+        if n <= 0 or px <= 0 or cv <= 0 or step <= 0 or minimum <= 0:
+            return 0.0
+        contracts = round_to_step(float(n / (px * cv)), float(step))
+        return contracts if Decimal(str(contracts)) >= minimum else 0.0
+    except (InvalidOperation, TypeError, ValueError, ArithmeticError, ZeroDivisionError):
+        return 0.0
 
 
 def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float, pos_mode: str,

@@ -567,7 +567,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     if strat.id == "grid":
         return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price, risk_scale)
     info = await md.instrument(sig.inst)
-    min_notional = info["minSz"] * info["ctVal"] * price
+    min_contracts = okx_client.minimum_contracts(info["minSz"], info["lotSz"]) if live else 0.0
+    min_notional = min_contracts * info["ctVal"] * price if live else 0.0
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
     open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
     total_exposure_left = max(0.0, float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_pos))
@@ -576,7 +577,19 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     if notional <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "skip_size", f"{sig.inst}: {why}")
-        await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_" + why)))
+        if live and why == "min_contract_too_risky":
+            stop_risk = risk.trade_risk_amount(min_notional, price, sig.stop, COST)
+            stop_pct = abs(price - sig.stop) / price * 100.0
+            reason_text = t(
+                L, "why_min_contract_too_risky",
+                min_notional=f"{min_notional:.2f}",
+                stop_risk=f"{stop_risk:.2f}",
+                risk_budget=f"{trade_budget:.2f}",
+                stop_pct=f"{stop_pct:.2f}",
+            )
+        else:
+            reason_text = t(L, "why_" + why)
+        await notify(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
         return False
     ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True)
     if not ok:

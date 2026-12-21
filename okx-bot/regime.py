@@ -154,12 +154,12 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         split_en = " · ".join(f"{names_en[p]} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
         why_ar = (f"حالة BTC: {state_ar}، ADX={a_txt}، زخم 20 يوماً="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
-                 f"درجة الثقة الكمية {state.confidence_pct:.0f}/100. "
+                 f"درجة توافق المؤشرات {state.confidence_pct:.0f}/100. "
                  f"الإشارات: اتجاه {trend_signals}، ميم {lottery_signals}، نسخ {copy_signals}، شبكة {grid_signals}. "
                  f"التوزيع: {split_ar}. معامل المخاطرة {state.risk_scale:.2f}.")
         why_en = (f"BTC regime: {state_en}, ADX={a_txt}, 20d momentum="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
-                 f"Quant evidence score {state.confidence_pct:.0f}/100. "
+                 f"Indicator confluence score {state.confidence_pct:.0f}/100. "
                  f"Signals: trend {trend_signals}, meme {lottery_signals}, copy {copy_signals}, grid {grid_signals}. "
                  f"Allocation: {split_en}. Risk scale {state.risk_scale:.2f}.")
     elif state.name == "unknown":
