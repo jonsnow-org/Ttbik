@@ -7,9 +7,9 @@ Nothing here promises profit. Methods are chosen by a walk-forward backtest with
 
 ## What the bot does
 - Main menu (persistent bottom keyboard, no inline buttons, plus live prices and a daily 18:00 UTC summary): link account, amount, method, mode, start/pause, status, positions, report, "why" (Auto), signal alerts, bot-managed panic close, Quant Pro analytics/plans, language, disclaimer, log out (confirmed). Slash commands remain only as shortcuts; `/start` and `/menu` open the menu.
-- Methods: **Pro** (4H momentum with ATR trailing stop on 10 liquid perps, long and short, only with the BTC daily regime; profitable in each year 2022-2026 in the backtest, max drawdown 20%), **Trend** (daily Donchian 55/20 on BTC/ETH/SOL), **Meme breakout** (weak evidence, 0.5% risk), **Auto** (`regime.py`: Trend when BTC ADX14 >= 25 or a trend signal exists; Meme breakout only with a signal and BTC above its daily EMA50; else cash; the "why" button explains).
+- Methods: **Pro** (4H momentum with ATR trailing stop on 10 liquid perps, long and short, filtered by BTC daily regime), **Trend** (daily Donchian 55/20 on BTC/ETH/SOL), **Meme breakout** (weak evidence, 0.5% risk), **Copy traders** (public history), and **Auto** (market-regime allocation across Trend/Copy/Meme and bearish-only Short Grid; may stay in cash).
 - `engine.py`: `tick()` manages positions, applies 5% daily-loss cap, 15% peak drawdown kill switch, 3% aggregate open-stop-risk budget and 3x gross-exposure cap, then opens sized positions. Paper mode simulates fills. Live orders carry an exchange-side stop loss, use deterministic client order IDs, and reconcile the exchange's actual position and realized history. Unknown orders or missing settlement halt new entries rather than guessing.
-- `bot.py` runs the engine loop every 60 s. `python tick.py` is the one-shot variant for hosts that sleep.
+- `bot.py` runs the engine loop every 20 s by default (`ENGINE_INTERVAL` is configurable). `python tick.py` is the one-shot variant for hosts that sleep.
 - Unit tests cover strategies, regimes, market intelligence, sizing, live order reconciliation with a fake exchange, Telegram handlers and Stars-store idempotency. The current branch's full CI and research workflow must pass before merge.
 
 ## Hosting: Oracle = primary, InstaBox = cold standby
@@ -19,8 +19,8 @@ Nothing here promises profit. Methods are chosen by a walk-forward backtest with
 - **Never both at once** (one Telegram token = one poller, otherwise HTTP 409).
 
 ## Switches (all must be true, otherwise the bot stays inert)
-1. `deploy/okx-bot/ENABLED` exists in the repository (not added by this PR: merging changes nothing at runtime).
-2. `/var/lib/ttbik/okxbot.env` exists on that machine, mode 600: `TELEGRAM_BOT_TOKEN=` (a NEW bot from @BotFather), `ADMIN_IDS=`, `LIVE_ENABLED=false`.
+1. `deploy/okx-bot/ENABLED` exists in the repository (it is already present on the current branch).
+2. `/var/lib/ttbik/okxbot.env` exists on that machine, mode 600: `TELEGRAM_BOT_TOKEN=` (a dedicated bot from @BotFather), `ADMIN_IDS=`. The deploy-time `LIVE_ON` repository switch deliberately controls live availability for all users and overrides the env-file live flags.
 3. At least 3 GB free disk.
 
 **Real-money switch:** `deploy/okx-bot/LIVE_ON` in the repository sets `LIVE_ENABLED=true` and `LIVE_ALL_USERS=true` in the container
@@ -47,7 +47,7 @@ Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A fail
 
 ## Professional risk, execution and analytics
 - `risk.py` sizes entries including a round-trip fee/slippage reserve, limits total managed stop risk to 3% of the allocation and gross exposure to 3x. An exchange minimum contract is rejected if it exceeds the selected strategy's risk budget.
-- `regime.py` classifies BTC daily context as uptrend, downtrend, sideways, transition, high volatility or unknown. Auto scales risk or holds cash; unknown context blocks new entries. Funding crowding, top-of-book spread and rapid open-interest contraction are checked before a signal is accepted. Open-interest change samples are process-local and need ten minutes to rebuild after a restart.
+- `regime.py` classifies BTC daily context as uptrend, downtrend, sideways, transition, high volatility or unknown. Auto uses a transparent weighted evidence score (ADX 40%, momentum 35%, EMA alignment 25%, adjusted for volatility) to scale risk or hold cash; unknown context blocks new entries. This is a deterministic quantitative score, not a trained neural network. Funding crowding, top-of-book spread and rapid open-interest contraction are checked before a signal is accepted. Open-interest change samples are process-local and need ten minutes to rebuild after a restart.
 - Live market orders use a deterministic `clOrdId`; pending order identity is persisted before submission and recovered without blind resubmission. Exchange position IDs, direction and contract size are reconciled against the local ledger.
 - Live P&L is booked from OKX settled position history when available. If order status, settlement or position identity is uncertain, new entries halt until reconciliation. Existing live positions continue to be managed even if the user's menu mode changes.
 - Panic closes only bot-managed positions; it does not sweep manual positions. Logout is blocked while the bot has open or unreconciled positions.
