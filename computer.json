@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://lung-shopper-power-logs.trycloudflare.com", "t": 1797836322, "started": 1797829175, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1797836360, "started": 1797836341, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
