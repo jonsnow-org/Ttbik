@@ -490,9 +490,9 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    uid = await guard(update)
-    if uid is None:
-        return
+    # Emergency safety action remains available even while a user is being asked to
+    # accept an updated disclosure. It only pauses and manages this bot's own positions.
+    uid = update.effective_user.id
     L = lang_of(uid)
     # Preserve the user's selected mode: managed live positions still need reconciliation
     # after the panic request. Pausing prevents new entries immediately.
@@ -534,9 +534,9 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    uid = await guard(update)
-    if uid is None:
-        return
+    # Logout is a safety/data action, not a new trading permission. Existing positions
+    # and pending orders still block unlinking until fully reconciled.
+    uid = update.effective_user.id
     L = lang_of(uid)
     open_positions = S().open_positions(uid)
     pending_order = bool(S().meta_get(f"pending_order:{uid}"))
