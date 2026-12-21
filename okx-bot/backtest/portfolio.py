@@ -286,7 +286,8 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 continue
             if state is None or state.name == "unknown":
                 continue
-            history = series[(bar, inst)][max(0, idx - 299):idx + 1]\n            sig = strat.signal_from(inst, history)
+            history = series[(bar, inst)][max(0, idx - 299):idx + 1]
+            sig = strat.signal_from(inst, history)
             if sig is None:
                 continue
             if strat.btc_filter and not regime.bias_allows(strat, sig.side, state.btc_bias):
