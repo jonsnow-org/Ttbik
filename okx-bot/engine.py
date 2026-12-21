@@ -139,6 +139,98 @@ async def _close(store, notify: Notify, L: str, pos: dict, exit_price: float, re
     key = "closed_est" if estimated else "closed"
     await notify(pos["tg_id"], t(L, key, inst=pos["inst"], pnl=f"{pnl:+.2f}", reason=reason))
 
+def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
+    """Match an exchange closed-position row by instrument, side and exchange open timestamp."""
+    opened = int(pos.get("opened_ts") or 0)
+    side = str(pos.get("side") or "")
+    candidates = []
+    for row in rows:
+        if row.get("instId") != pos.get("inst"):
+            continue
+        direction = str(row.get("direction") or "").lower()
+        if direction in ("long", "short") and direction != side:
+            continue
+        try:
+            ctime = int(row.get("cTime") or row.get("openTime") or 0)
+            close_px = float(row.get("closeAvgPx") or 0)
+            if ctime <= 0 or close_px <= 0 or abs(ctime - opened) > 300_000:
+                continue
+            if "realizedPnl" in row and row.get("realizedPnl") not in (None, ""):
+                pnl = float(row["realizedPnl"])
+            elif any(row.get(k) not in (None, "") for k in ("pnl", "fee", "fundingFee", "liqPenalty")):
+                pnl = sum(float(row.get(k) or 0) for k in ("pnl", "fee", "fundingFee", "liqPenalty", "settledPnl"))
+            else:
+                continue
+            candidates.append((abs(ctime - opened), int(row.get("uTime") or 0), row, pnl))
+        except (TypeError, ValueError):
+            continue
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], -item[1]))
+    best = candidates[0][2]
+    best["_bot_realized_pnl"] = candidates[0][3]
+    return best
+
+
+def _refresh_trade_halt(store, uid: int) -> None:
+    pending = [p for p in store.open_positions(uid) if p.get("reconcile_status") in ("pending", "closing")]
+    key = f"trade_halt:{uid}"
+    if pending:
+        store.meta_set(key, f"{pending[0]['inst']}:{pending[0]['reconcile_status']}")
+    else:
+        store.meta_set(key, "")
+
+
+async def _reconcile_live_position(store, notify: Notify, L: str, pos: dict, reason_hint: str = "closed on exchange") -> bool:
+    """Book live P&L only from OKX position history (including exchange fees/funding)."""
+    uid = int(pos["tg_id"])
+    try:
+        rows = await okx.position_history(uid, pos["inst"])
+        row = _history_row_for_position(rows, pos)
+    except Exception as exc:
+        log.warning("position history lookup failed %s: %s", pos["inst"], exc)
+        row = None
+    if row is None:
+        store.set_position_reconcile(pos["id"], "pending", "OKX position is absent but settled history is not yet available")
+        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:pending_reconciliation")
+        day = int(time.time() // 86400)
+        if not store.seen(uid, "reconcile_pending", pos["inst"], day):
+            store.mark_seen(uid, "reconcile_pending", pos["inst"], day)
+            await notify(uid, t(L, "reconcile_pending", inst=pos["inst"]))
+        return False
+    close_px = float(row.get("closeAvgPx") or 0)
+    realized = float(row["_bot_realized_pnl"])
+    typ = str(row.get("type") or "")
+    reason = "OKX liquidation/ADL" if typ in ("3", "4", "5") else reason_hint
+    await _close(store, notify, L, pos, close_px, reason, estimated=False, pnl=realized)
+    _refresh_trade_halt(store, uid)
+    return True
+
+
+async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: str) -> bool:
+    """Close exactly the managed exchange position, then settle it from OKX history."""
+    uid = int(pos["tg_id"])
+    try:
+        await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"],
+                                 expected_contracts=pos.get("contracts"))
+    except Exception as exc:
+        store.set_position_reconcile(pos["id"], "pending", f"close request needs review: {exc}")
+        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_not_confirmed")
+        log.warning("managed close failed %s: %s", pos["inst"], exc)
+        return False
+
+    try:
+        remaining = await okx.open_positions(uid)
+        if any(p.get("instId") == pos["inst"] for p in remaining):
+            store.set_position_reconcile(pos["id"], "closing", "close sent; exchange still reports exposure")
+            store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_pending")
+            return False
+    except Exception as exc:
+        store.set_position_reconcile(pos["id"], "closing", f"close sent; read-back failed: {exc}")
+        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_pending")
+        return False
+    return await _reconcile_live_position(store, notify, L, pos, reason)
+
 
 async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool, price: float) -> None:
     """Paper: replay the grid on hourly candles. Live: follow the real OKX bot (never close on a failed lookup)."""
@@ -160,12 +252,12 @@ async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool,
         return
     det = await okx.grid_details(uid, g["algo"])
     if det["state"] in ("stopped", "no_close_position"):
-        await _close(store, notify, L, pos, price, "grid stopped (exchange)", estimated=True, pnl=det["pnl"])
+        await _close(store, notify, L, pos, price, "grid stopped (exchange)", estimated=False, pnl=det["pnl"])
         return
     if age_ms > gridbot.MAX_DAYS * 86_400_000 and det["state"] not in ("stopping",):
         await okx.grid_stop(uid, pos["inst"], g["algo"])
         det = await okx.grid_details(uid, g["algo"])
-        await _close(store, notify, L, pos, price, "grid time stop", estimated=True, pnl=det["pnl"])
+        await _close(store, notify, L, pos, price, "grid time stop", estimated=False, pnl=det["pnl"])
 
 
 async def _grid_stop_pnl(md, uid: int, pos: dict, live: bool, price: float) -> float:
@@ -183,7 +275,11 @@ async def _grid_stop_pnl(md, uid: int, pos: dict, live: bool, price: float) -> f
                 frac, _ = gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])
                 return frac * pos["notional"]
     except Exception as e:
-        log.warning("grid pnl lookup failed, using an estimate: %s", e)
+        log.warning("grid pnl lookup failed; refusing to book an estimated live result: %s", e)
+        if live:
+            raise
+    if live:
+        raise RuntimeError("live grid P&L is not reconciled; refusing to estimate")
     return pnl_of(pos, price)
 
 
@@ -252,7 +348,7 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
     uid, L = u["tg_id"], u["lang"]
     exchange = None
     if live:
-        exchange = {p["instId"] for p in await okx.open_positions(uid)}
+        exchange = {p["instId"]: p for p in await okx.open_positions(uid)}
     for pos in store.open_positions(uid):
         strat = REGISTRY.get(pos["strategy"])
         try:
@@ -261,11 +357,24 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                 await manage_grid(store, md, notify, u, pos, live, price)
                 continue
             if live:
-                if pos["inst"] not in exchange:       # closed by the exchange-side stop / take profit
-                    hourly = await md.candles(pos["inst"], "1H", 100)
-                    exit_price, reason, _ = paper_stop_check(pos, hourly)
-                    await _close(store, notify, L, pos, exit_price or price, (reason or "closed on exchange"), estimated=True)
+                exchange_pos = exchange.get(pos["inst"])
+                if exchange_pos is None:       # stopped/closed by OKX; use its settled P&L, never a candle estimate
+                    await _reconcile_live_position(store, notify, L, pos, "closed by exchange protection")
                     continue
+                if pos.get("contracts") is not None:
+                    actual = abs(float(exchange_pos.get("pos") or 0.0))
+                    expected = abs(float(pos["contracts"]))
+                    if abs(actual - expected) > max(expected * 0.005, 1e-8):
+                        store.set_position_reconcile(pos["id"], "pending", "exchange size differs from the bot ledger; manual adjustment suspected")
+                        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:position_size_mismatch")
+                        day = int(time.time() // 86400)
+                        if not store.seen(uid, "position_size_mismatch", pos["inst"], day):
+                            store.mark_seen(uid, "position_size_mismatch", pos["inst"], day)
+                            await notify(uid, t(L, "position_size_mismatch", inst=pos["inst"]))
+                        continue
+                if pos.get("reconcile_status") != "ok":
+                    store.set_position_reconcile(pos["id"], "ok")
+                    _refresh_trade_halt(store, uid)
             else:
                 hourly = await md.candles(pos["inst"], "1H", 100)
                 exit_price, reason, nxt = paper_stop_check(pos, hourly)
@@ -279,13 +388,15 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                 still = await copytrade.lead_open_ids(md.get_ok, tagged[0])
                 if still is not None and tagged[1] not in still:      # the lead closed it: we follow (never on a failed lookup)
                     if live:
-                        await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"])
-                    await _close(store, notify, L, pos, price, "lead trader closed")
+                        await _close_live_managed(store, notify, L, pos, "lead trader closed")
+                    else:
+                        await _close(store, notify, L, pos, price, "lead trader closed")
                     continue
             if strat and strat.max_hold_ms and int(time.time() * 1000) - pos["opened_ts"] > strat.max_hold_ms:   # time stop
                 if live:
-                    await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"])
-                await _close(store, notify, L, pos, price, "time stop")
+                    await _close_live_managed(store, notify, L, pos, "time stop")
+                else:
+                    await _close(store, notify, L, pos, price, "time stop")
                 continue
             if strat:                                  # strategy-specific exit (channel / EMA / trailing stop) on a bar that closed after entry
                 cs = await md.candles(pos["inst"], strat.bar, HISTORY)
@@ -293,9 +404,9 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                     do_exit, why = strat.exit_for(pos["side"], pos["opened_ts"], pos["entry"], cs)
                     if do_exit:
                         if live:
-                            mode = await okx.pos_mode(uid)
-                            await okx.close_position(uid, pos["inst"], mode, pos["side"])
-                        await _close(store, notify, L, pos, price, why)
+                            await _close_live_managed(store, notify, L, pos, why)
+                        else:
+                            await _close(store, notify, L, pos, price, why)
         except Exception as e:
             log.warning("manage %s failed: %s", pos["inst"], e)
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
@@ -395,6 +506,10 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
 
     await manage_positions(store, md, notify, u, live)
 
+    if store.meta_get(f"trade_halt:{uid}"):
+        store.log(uid, "trading_halted", str(store.meta_get(f"trade_halt:{uid}")))
+        return
+
     equity, realized = await _equity(store, md, uid, alloc)
     today = _today(now_ms)
     if u.get("day_ts") != today:
@@ -411,7 +526,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 if p["strategy"] == "grid":
                     grid_pnl = await _grid_stop_pnl(md, uid, p, live, px)
                 elif live:
-                    await okx.close_position(uid, p["inst"], await okx.pos_mode(uid), p["side"])
+                    await _close_live_managed(store, notify, L, p, "kill switch")
+                    continue
                 await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
             except Exception as e:
                 log.warning("kill close failed: %s", e)
