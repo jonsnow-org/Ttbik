@@ -187,14 +187,25 @@ async def _grid_stop_pnl(md, uid: int, pos: dict, live: bool, price: float) -> f
     return pnl_of(pos, price)
 
 
-async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], alloc: float, price: float) -> bool:
-    """Place a short contract grid. Sized so that hitting its stop loses at most MAX_GRID_LOSS_PCT of the user's whole amount."""
+async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], alloc: float, price: float, risk_scale: float = 1.0) -> bool:
+    """Place a short grid only within both its sleeve budget and the remaining portfolio risk budget."""
     uid, L = u["tg_id"], u["lang"]
     w = float(sig.reason.split(":")[1]); n = int(sig.reason.split(":")[2])
     lo, hi, stop_px = gridbot.levels(price, w)
     dist = (stop_px - price) / price
+    portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
+    trade_budget = min(alloc * strat.risk_per_trade * max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0))),
+                       portfolio_budget)
+    if dist <= 0 or trade_budget <= 0:
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        store.log(uid, "risk_budget", f"{sig.inst}: grid budget exhausted")
+        return False
+    # Grid fills are path-dependent; reserve a larger cost allowance than a single market round trip.
+    grid_cost_reserve = max(0.0032, gridbot.FEE * 4)
     notional = min(alloc * gridbot.LEV - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
-                   risk.MAX_GRID_LOSS_PCT * float(u["amount"]) / dist)
+                   trade_budget / (dist + grid_cost_reserve))
+    if notional <= 0:
+        return False
     margin = notional / gridbot.LEV
     need = gridbot.MIN_MARGIN_USDT
     asker = getattr(md, "grid_min_investment", None)          # OKX's real minimum depends on the instrument, the range and the cell count
@@ -290,8 +301,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
 
 
-async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], sleeve_share: float | None = None) -> bool:
-    """`sleeve_share` (auto mode): the fraction of the user's amount this strategy may use; risk and exposure are sized on it."""
+async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], sleeve_share: float | None = None, risk_scale: float = 1.0) -> bool:
+    """Size against the strategy sleeve, whole-portfolio stop risk and gross exposure budgets."""
     uid, L = u["tg_id"], u["lang"]
     alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None else 1.0)
     price = await md.last_price(sig.inst)
@@ -309,13 +320,23 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             store.mark_seen(uid, "prot:" + prot, sig.inst, day)
             await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, prot)))
         return False
+    signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0)))
+    portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
+    trade_budget = min(alloc * strat.risk_per_trade * signal_scale, portfolio_budget)
+    if trade_budget <= 0:
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        store.log(uid, "risk_budget", f"{sig.inst}: portfolio risk budget exhausted")
+        await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_portfolio_risk")))
+        return False
     if strat.id == "grid":
-        return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price)
+        return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price, risk_scale)
     info = await md.instrument(sig.inst)
     min_notional = info["minSz"] * info["ctVal"] * price
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
     open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
-    notional, why = risk.size_trade(alloc, price, sig.stop, strat.risk_per_trade, lev, min_notional, open_notional)
+    total_exposure_left = max(0.0, float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_pos))
+    notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
+                                    open_notional, max_total_notional=total_exposure_left)
     if notional <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "skip_size", f"{sig.inst}: {why}")
@@ -408,6 +429,9 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     strat_ids = decision.strategies if u["strategy"] == "auto" else [u["strategy"]]
     if u["strategy"] == "auto":
         store.set(uid, last_decision=decision.why_ar + "|||" + decision.why_en)
+    if getattr(decision, "market_state", "unknown") == "unknown":
+        store.log(uid, "market_data_block", "BTC daily regime is unknown; no new entries")
+        return
     open_pos = store.open_positions(uid)
     weights = getattr(decision, "weights", None) or {}
     for sid in strat_ids:
@@ -428,7 +452,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 continue
             if len([p for p in open_pos if p["strategy"] == sid]) >= strat.max_positions:
                 continue
-            if await _open(store, md, notify, u, strat, sig, live, open_pos, share):
+            if await _open(store, md, notify, u, strat, sig, live, open_pos, share,
+                           getattr(decision, "risk_scale", 1.0)):
                 open_pos = store.open_positions(uid)
 
 
