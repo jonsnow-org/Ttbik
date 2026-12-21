@@ -34,6 +34,32 @@ from strategies.base import Signal
 log = logging.getLogger("engine")
 okx = okx_client
 Notify = Callable[[int, str], Awaitable[None]]
+_oi_history_seeded_store_id: int | None = None
+
+
+def _seed_oi_history(md, snapshot_store, now_ms: int) -> None:
+    """Warm the 10-minute OI filter from persisted observations once per process/store."""
+    global _oi_history_seeded_store_id
+    if snapshot_store is None or not hasattr(snapshot_store, "research_snapshots") or not hasattr(md, "seed_oi_samples"):
+        return
+    store_id = id(snapshot_store)
+    if _oi_history_seeded_store_id == store_id:
+        return
+    rows = snapshot_store.research_snapshots("market_context", since_ts=now_ms - 20 * 60_000, limit=5000)
+    grouped: dict[str, list[tuple[float, float]]] = {}
+    for row in rows:
+        payload = row.get("payload") or {}
+        try:
+            sample_ts = float(payload.get("oi_sample_ts") or payload.get("sampled_at"))
+            oi = float(payload["open_interest"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if row.get("inst") and sample_ts > 0 and oi > 0:
+            grouped.setdefault(str(row["inst"]), []).append((sample_ts, oi))
+    for inst, samples in grouped.items():
+        md.seed_oi_samples(inst, sorted(samples))
+    _oi_history_seeded_store_id = store_id
+
 
 COST = 0.0014            # paper round-trip cost (fee + slippage), the same figure used in every backtest
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
@@ -48,7 +74,13 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
     """Scan strategies and persist one deduplicated point-in-time record per signal bar."""
     import asyncio
 
+    try:
+        _seed_oi_history(md, snapshot_store, now_ms)
+    except Exception:
+        log.warning("could not restore recent OI research samples")
+
     async def one(sid, strat, inst):
+        snapshot: dict = {}
         try:
             cs = await md.candles(inst, strat.bar, HISTORY)
             if not cs or now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
@@ -64,6 +96,15 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
             }
             if hasattr(md, "derivatives_context"):
                 context = await md.derivatives_context(inst)
+                if snapshot_store is not None:
+                    try:
+                        sample_key = context.get("oi_sample_ts")
+                        if sample_key:
+                            snapshot_store.record_research_snapshot(
+                                now_ms, "market_context", inst, str(sample_key), context,
+                            )
+                    except Exception:
+                        log.warning("market-context snapshot write failed for %s", inst)
                 allowed, scale, reason = intelligence.evaluate_derivatives_signal(sig.side, context)
                 snapshot.update({"derivatives": context, "allowed": bool(allowed),
                                  "risk_scale": float(scale), "gate_reason": reason})
@@ -89,6 +130,19 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                     log.warning("research snapshot write failed for %s", inst)
             return sid, sig
         except Exception as e:  # one bad instrument must not stop the rest
+            if snapshot_store is not None and snapshot:
+                snapshot.update({
+                    "allowed": False, "risk_scale": 0.0,
+                    "gate_reason": "market_context_unavailable",
+                    "error": str(e)[:240],
+                })
+                try:
+                    snapshot_store.record_research_snapshot(
+                        now_ms, "strategy_signal", inst,
+                        f"{sid}:{strat.bar}:{int(snapshot.get('signal_bar_ts') or 0)}", snapshot,
+                    )
+                except Exception:
+                    log.warning("failed to persist blocked signal for %s", inst)
             log.warning("signal scan %s failed: %s", inst, e)
             return sid, None
 

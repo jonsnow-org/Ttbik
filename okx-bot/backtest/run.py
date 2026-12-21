@@ -147,20 +147,20 @@ def main():
         row["all"] = portfolio_metrics(full)
         row["all_high_cost"] = portfolio_metrics(high)
         row["low_liquidity_stress"] = portfolio_metrics(tight)
-        row["out_of_sample_2025_2026"] = portfolio_metrics(oos)
+        row["late_period_robustness_2025_2026"] = portfolio_metrics(oos)
         good_years = sum(1 for m in row["years"].values() if (m.get("profit_factor") or 0) >= 1.3)
         row["good_years"] = good_years
         row["pass"] = bool(
             good_years >= 3
             and row["all"].get("max_drawdown_pct", 100) <= 25
             and (row["all_high_cost"].get("return_pct") or -1) > 0
-            and (row["out_of_sample_2025_2026"].get("return_pct") or -1) > 0
+            and (row["late_period_robustness_2025_2026"].get("return_pct") or -1) > 0
             and (row["low_liquidity_stress"].get("return_pct") or -1) > 0
         )
         portfolio_rows.append(row)
         print(json.dumps({"portfolio": name, "all": row["all"], "high_cost": row["all_high_cost"],
                           "low_liquidity": row["low_liquidity_stress"],
-                          "oos_2025_2026": row["out_of_sample_2025_2026"], "pass": row["pass"]}), flush=True)
+                          "late_period_2025_2026": row["late_period_robustness_2025_2026"], "pass": row["pass"]}), flush=True)
     report["portfolio_candidates"] = portfolio_rows
 
     (out / "results.json").write_text(json.dumps(report, indent=1))
@@ -182,11 +182,11 @@ def main():
         "The Auto replay uses mixed 1D/4H signals, dynamic active-sleeve weights, one shared stop-risk budget, one gross-exposure ceiling, next-open fills, OHLCV-derived spread/impact proxies, participation-based partial fills/rejections, fees and funding.",
         "Copy-trader and native OKX Grid are excluded from historical pass/fail because the repository has no complete point-in-time history to reconstruct those decisions without look-ahead.",
         "",
-        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | OOS 2025-26 % | PF>=1.3 years | pass |",
+        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | late period 2025-26 % | PF>=1.3 years | pass |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for r in portfolio_rows:
-        m, h, l, o = r["all"], r["all_high_cost"], r["low_liquidity_stress"], r["out_of_sample_2025_2026"]
+        m, h, l, o = r["all"], r["all_high_cost"], r["low_liquidity_stress"], r["late_period_robustness_2025_2026"]
         lines.append(
             f"| {r['name']} | {m.get('trades')} | {m.get('profit_factor')} | {m.get('return_pct')} | "
             f"{m.get('max_drawdown_pct')} | {m.get('sharpe')} | {m.get('sortino')} | {m.get('calmar')} | "
@@ -196,7 +196,7 @@ def main():
     lines += [
         "",
         "Strategy correlation uses daily realized P&L observations and is included in results.json under each portfolio candidate's all.daily_strategy_correlation.",
-        "The 2025-2026 replay is an untouched time-window evaluation, not a guarantee and not a point-in-time replay of unavailable Copy/Grid decisions.",
+        "The 2025-2026 window is a chronological robustness holdout, not a pristine blind out-of-sample test: earlier standalone research already inspected this period. It is not a point-in-time replay of unavailable Copy/Grid decisions.",
     ]
     print("\n".join(lines))
 

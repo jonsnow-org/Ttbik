@@ -6,6 +6,7 @@ os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 
 import analytics
 import intelligence
+import marketdata
 import risk
 import regime
 import okx_client
@@ -95,6 +96,23 @@ class DerivativesIntelligenceTests(unittest.TestCase):
         self.assertEqual(scale, 0.0)
         self.assertEqual(reason, "open_interest_history_warming")
 
+
+
+class OIHistoryPersistenceTests(unittest.TestCase):
+    def test_recent_samples_are_restored_and_10m_change_uses_latest_eligible_point(self):
+        inst = "TEST-USDT-SWAP"
+        marketdata._oi_samples.pop(inst, None)
+        now = 1_700_000_000.0
+        marketdata.seed_oi_samples(inst, [
+            (now - 720, 100.0),
+            (now - 660, 110.0),
+            (now - 600, 120.0),
+            (now - 540, 130.0),
+        ])
+        self.assertAlmostEqual(marketdata.oi_change_10m_pct(inst, 132.0, now), 10.0)
+        marketdata.seed_oi_samples(inst, [(now - 600, 120.0), (now - 500, -1.0)])
+        self.assertEqual(len(marketdata._oi_samples[inst]), 4)
+        marketdata._oi_samples.pop(inst, None)
 
 
 class OrderBookDepthTests(unittest.TestCase):

@@ -1,6 +1,7 @@
 """Public OKX market data (no credentials). Small TTL cache so one engine tick serves every user."""
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass
 
@@ -107,6 +108,35 @@ from collections import deque
 _oi_samples: dict[str, deque] = {}
 
 
+def seed_oi_samples(inst: str, samples: list[tuple[float, float]]) -> None:
+    """Restore recent point-in-time OI samples after a process restart."""
+    now = time.time()
+    existing = list(_oi_samples.get(inst, ()))
+    merged = {float(ts): float(value) for ts, value in existing
+              if now - float(ts) <= 30 * 60 and float(value) > 0}
+    for ts, value in samples:
+        try:
+            stamp, amount = float(ts), float(value)
+        except (TypeError, ValueError):
+            continue
+        if 0 < amount and now - 30 * 60 <= stamp <= now + 5:
+            merged[stamp] = amount
+    _oi_samples[inst] = deque(sorted(merged.items())[-40:], maxlen=40)
+
+
+def oi_change_10m_pct(inst: str, current_oi: float, now: float | None = None) -> float | None:
+    """Compare with the latest retained observation at least ten minutes old."""
+    now = time.time() if now is None else float(now)
+    if not math.isfinite(current_oi) or current_oi <= 0:
+        return None
+    samples = _oi_samples.get(inst, ())
+    eligible = [(ts, value) for ts, value in samples if ts <= now - 600 and value > 0]
+    if not eligible:
+        return None
+    _, old = max(eligible, key=lambda item: item[0])
+    return (current_oi / old - 1.0) * 100.0
+
+
 def _near_mid_depth_usdt(levels: list, mid: float, ct_val: float, side: str,
                            band_bps: float = 10.0) -> float:
     """Quote-currency depth within a narrow band around mid, converted from swap contracts."""
@@ -162,14 +192,14 @@ async def derivatives_context(inst: str) -> dict:
     samples = _oi_samples.setdefault(inst, deque(maxlen=40))
     if oi > 0 and (not samples or now - samples[-1][0] >= 45):
         samples.append((now, oi))
-    old = next((v for ts, v in samples if ts <= now - 600), None)
-    oi_change_pct = ((oi / old) - 1) * 100 if old and old > 0 and oi > 0 else None
+    oi_change_pct = oi_change_10m_pct(inst, oi, now)
 
     return {
         "instrument": inst,
         "funding_rate": funding,
         "open_interest": oi,
         "oi_change_10m_pct": oi_change_pct,
+        "oi_sample_ts": int(samples[-1][0]) if samples else None,
         "spread_pct": spread_pct,
         "bid_depth_10bps_usdt": bid_depth,
         "ask_depth_10bps_usdt": ask_depth,

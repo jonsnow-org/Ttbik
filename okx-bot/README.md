@@ -18,7 +18,7 @@ New users start in paper mode. Live trading remains available to every user when
 
 ## Quantitative validation and Auto portfolio research
 
-The research workflow now tests both the existing Trend/Meme Auto OHLCV core and a separate Auto+Pro challenger on a mixed 1D/4H portfolio. All sleeves share the same stop-risk and gross-exposure budgets. The replay adds next-open execution, OHLCV-derived spread/impact proxies, participation-limited partial fills and rejections, fee/funding charges, stress-cost and low-liquidity scenarios, an untouched 2025-2026 evaluation window, and strategy P&L correlations.
+The research workflow now tests both the existing Trend/Meme Auto OHLCV core and a separate Auto+Pro challenger on a mixed 1D/4H portfolio. All sleeves share the same stop-risk and gross-exposure budgets. The replay adds next-open execution, OHLCV-derived spread/impact proxies, participation-limited partial fills and rejections, fee/funding charges, stress-cost and low-liquidity scenarios, a 2025-2026 chronological robustness holdout (not a blind test, because earlier standalone research inspected this period), and strategy P&L correlations.
 
 Copy and native OKX Grid are excluded from historical pass/fail until timestamped snapshots are available; the historical OHLCV archive cannot recreate those decisions or past order-book depth. The Pro challenger is not automatically enabled in live Auto: it must pass the portfolio-level gates and subsequent paper-forward validation first.
 
