@@ -489,6 +489,16 @@ async def _recover_pending_entry(store, notify: Notify, u: dict) -> bool:
     if state not in filled:
         return False
 
+    order_id = str(details.get("ordId") or pending.get("ord_id") or "")
+    if order_id:
+        existing = store.position_by_order_id(uid, order_id)
+        if existing:
+            # Crash may have happened after local insert but before clearing the pending marker.
+            store.meta_delete(f"pending_order:{uid}")
+            _refresh_trade_halt(store, uid)
+            store.log(uid, "order_reconciled_existing", f"{pending.get('inst')}: order {order_id} already persisted as position {existing['id']}")
+            return True
+
     try:
         rows = await okx.open_positions(uid)
         matches = [p for p in rows if _exchange_matches_managed(
