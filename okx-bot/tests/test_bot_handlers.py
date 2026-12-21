@@ -81,7 +81,8 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
         self.assertEqual(len(labels(markup)), 6)                              # pro 4H, trend, lottery, copy, auto + back to menu
-        self.assertIn("رابح في كل سنة من الخمس", text)                        # the pro method shows its tested evidence
+        self.assertIn("خط أساس تاريخي قبل نموذج المخاطر الحالي", text)       # historical results are not presented as current-engine evidence
+        self.assertIn("لا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد", text)
         await self.tap(t("ar", "strat_momentum4h"))
         self.assertEqual(bot.S().user(self.uid)["strategy"], "momentum4h")
         await self.tap(t("ar", "btn_strategy"))
