@@ -79,7 +79,7 @@ def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_m
     after = ""
     last_oldest = None
     for _ in range(30):
-        params = {"instId": inst, "limit": "100"}
+        params = {"instId": inst, "limit": "400"}
         if after:
             params["after"] = after  # OKX returns records earlier than this fundingTime.
         response = client.get(BASE + "/api/v5/public/funding-rate-history", params=params)
@@ -94,9 +94,13 @@ def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_m
         for row in rows:
             try:
                 ts = int(row["fundingTime"])
-                rate = float(row["fundingRate"])
-                if math.isfinite(rate) and ts >= cutoff:
-                    out[ts] = rate
+                # OKX's history response includes both fundingRate (predicted) and
+                # realizedRate (actual settled). Never pass the predicted field off as actual.
+                realized_raw = row.get("realizedRate")
+                if realized_raw is not None:
+                    rate = float(realized_raw)
+                    if math.isfinite(rate) and ts >= cutoff:
+                        out[ts] = rate
                 stamps.append(ts)
             except (KeyError, TypeError, ValueError):
                 continue

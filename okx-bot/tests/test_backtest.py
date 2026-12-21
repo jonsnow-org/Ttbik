@@ -92,6 +92,26 @@ class MomentumTests(unittest.TestCase):
 
 
 class FundingHistoryTests(unittest.TestCase):
+    def test_funding_history_uses_realized_not_predicted_rate(self):
+        from backtest.data import _fetch_funding_history
+        now = 1_800_000_000_000
+        class Response:
+            def raise_for_status(self): return None
+            def json(self):
+                return {"code": "0", "data": [
+                    {"fundingTime": str(now - 1000), "fundingRate": "0.05", "realizedRate": "0.001"},
+                    {"fundingTime": str(now - 2000), "fundingRate": "0.02"},
+                ]}
+        class Client:
+            def get(self, url, params):
+                self.params = params
+                return Response()
+        client = Client()
+        rows = _fetch_funding_history("BTC-USDT-SWAP", now - 10000, client, now)
+        self.assertEqual(rows, {now - 1000: 0.001})
+        self.assertEqual(client.params["limit"], "400")
+
+
     def test_funding_history_paginates_by_funding_time_and_respects_window(self):
         from backtest.data import _fetch_funding_history
         now = 1_800_000_000_000
@@ -113,12 +133,12 @@ class FundingHistoryTests(unittest.TestCase):
                 after = int(params["after"]) if params.get("after") else None
                 if after is None:
                     return Response([
-                        {"fundingTime": str(now - day), "fundingRate": "0.001"},
-                        {"fundingTime": str(now - 2 * day), "fundingRate": "-0.0005"},
+                        {"fundingTime": str(now - day), "fundingRate": "0.02", "realizedRate": "0.001"},
+                        {"fundingTime": str(now - 2 * day), "fundingRate": "-0.01", "realizedRate": "-0.0005"},
                     ])
                 if after == now - 2 * day:
                     return Response([
-                        {"fundingTime": str(now - 3 * day), "fundingRate": "0.0002"},
+                        {"fundingTime": str(now - 3 * day), "fundingRate": "0.03", "realizedRate": "0.0002"},
                     ])
                 return Response([])
 

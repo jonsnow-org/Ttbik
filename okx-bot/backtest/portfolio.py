@@ -194,9 +194,10 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                   funding_history: dict[str, dict[int, float]] | None = None) -> Result:
     """Replay 1D/4H strategies through one risk budget and common execution ledger.
 
-    Observed funding records use the exact OKX settlement timestamp and signed rate
-    (positive rates charge longs and credit shorts). Outside the observed window, a
-    conservative 1bp/8h cost is charged to both directions.
+    Observed funding records use the exact OKX settlement timestamp and *realizedRate*
+    (positive rates charge longs and credit shorts). The fallback cadence is inferred
+    per instrument from observed settlement timestamps; with no observations it defaults
+    to 8h. Unobserved periods are charged a conservative one-sided cost.
     """
     if allocation <= 0:
         raise ValueError("allocation must be positive")
@@ -222,17 +223,40 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 end = c.ts + BAR_MS[strat.bar]
                 closes[end].append((strat.bar, inst, i, c))
                 events.add(end)
-    # Actual OKX funding settlements are timestamped and may not be exactly 8-hourly.
-    # Outside each instrument's observed window, use an explicitly conservative fallback.
+    # Build an instrument-specific expected settlement schedule. OKX can adjust
+    # some swaps to 1h/2h/4h/6h periods; infer the cadence from observed settled records
+    # instead of forcing every instrument onto a global 8-hour clock.
+    market_events = set(events)
+    if not market_events:
+        return result
+    market_start, market_end = min(market_events), max(market_events)
     funding_history = funding_history or {}
-    for inst_rates in funding_history.values():
-        events.update(int(ts) for ts in inst_rates)
-    if events:
-        event_start, event_end = min(events), max(events)
-        fallback_ts = ((event_start + EIGHT_HOURS - 1) // EIGHT_HOURS) * EIGHT_HOURS
-        while fallback_ts <= event_end:
-            events.add(fallback_ts)
-            fallback_ts += EIGHT_HOURS
+    funding_schedule: dict[str, set[int]] = {}
+    all_funding_instruments = {inst for strat in strategies for inst in strat.instruments}
+    for inst in all_funding_instruments:
+        rates = funding_history.get(inst, {}) or {}
+        observed_times = sorted(int(ts) for ts in rates)
+        if len(observed_times) >= 2:
+            gaps = [b - a for a, b in zip(observed_times, observed_times[1:]) if b > a]
+            interval = int(sorted(gaps)[len(gaps) // 2]) if gaps else EIGHT_HOURS
+            interval = max(60 * 60_000, min(24 * 60 * 60_000, interval))
+            anchor = observed_times[0]
+        elif observed_times:
+            interval, anchor = EIGHT_HOURS, observed_times[0]
+        else:
+            interval, anchor = EIGHT_HOURS, 0
+        first_k = math.floor((market_start - anchor) / interval)
+        last_k = math.ceil((market_end - anchor) / interval)
+        expected = {anchor + k * interval for k in range(first_k, last_k + 1)}
+        # Only settlements inside the OHLCV replay window are included.
+        expected = {ts for ts in expected if market_start <= ts <= market_end}
+        funding_schedule[inst] = expected
+        events.update(expected)
+        events.update(observed_times)
+    fallback_funding_events = {
+        inst: times_for_inst - set(funding_history.get(inst, {}) or {})
+        for inst, times_for_inst in funding_schedule.items()
+    }
     times = sorted(t for t in events if t >= start_ts and (end_ts is None or t < end_ts))
     if not times:
         return result
@@ -273,19 +297,16 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
         # First reconcile funding, stops and strategy exits from completed bars.
         for pos in list(positions):
             tr = pos.trade
-            inst_rates = funding_history.get(tr.inst, {})
+            inst_rates = funding_history.get(tr.inst, {}) or {}
             if ts in inst_rates and ts > tr.entry_ts:
                 settled_rate = float(inst_rates[ts])
                 tr.funding += tr.notional * settled_rate * (1 if tr.side == "long" else -1)
                 tr.funding_actual_events += 1
-            else:
-                observed = [stamp for stamp in inst_rates if stamp > 0]
-                in_observed_window = bool(observed) and min(observed) <= ts <= max(observed)
-                if not in_observed_window and ts % EIGHT_HOURS == 0 and ts > tr.entry_ts:
-                    # Missing history is charged against either direction. This fallback
-                    # is intentionally conservative and counted separately from actual rates.
-                    tr.funding += tr.notional * funding_rate
-                    tr.funding_fallback_events += 1
+            elif ts in fallback_funding_events.get(tr.inst, set()) and ts > tr.entry_ts:
+                # Missing/expired history uses a one-sided cost regardless of direction;
+                # this fallback is counted separately from observed settlement records.
+                tr.funding += tr.notional * funding_rate
+                tr.funding_fallback_events += 1
             pair = (tr.bar, tr.inst)
             hit_data = closed_lookup.get(pair)
             if not hit_data:
