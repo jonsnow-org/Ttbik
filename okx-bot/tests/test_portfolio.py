@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import risk
 from backtest.portfolio import (
-    CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS,
+    CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS, EIGHT_HOURS, FUNDING_8H,
     allocate_sleeves, metrics, run_auto_core,
 )
 from marketdata import Candle
@@ -116,6 +116,57 @@ class PortfolioAllocationTests(unittest.TestCase):
         self.assertEqual(len(stress.trades), 1)
         self.assertGreater(metrics(stress)["fees"], metrics(base)["fees"])
         self.assertGreater(metrics(stress)["estimated_slippage"], metrics(base)["estimated_slippage"])
+
+
+
+class PortfolioFundingAndKillTests(unittest.TestCase):
+    def test_funding_uses_utc_eight_hour_settlement_boundaries(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start)
+        result = run_auto_core([OneSignal()], {"1D": {BTC: rows}, "4H": {}},
+                               start_ts=start, end_ts=start + 145 * DAY)
+        self.assertEqual(len(result.trades), 1)
+        trade = result.trades[0]
+        final_ts = rows[-1].ts + DAY
+        next_settlement = ((trade.entry_ts // EIGHT_HOURS) + 1) * EIGHT_HOURS
+        count = (final_ts - next_settlement) // EIGHT_HOURS + 1
+        self.assertAlmostEqual(trade.funding, trade.notional * FUNDING_8H * count, places=6)
+        self.assertGreater(count, 0)
+
+    def test_portfolio_kill_switch_blocks_all_later_signals(self):
+        class CrashAndRetry(Strategy):
+            id = "trend"
+            instruments = (BTC,)
+            bar = "1D"
+            risk_per_trade = 0.015
+            max_leverage = 3.0
+            max_positions = 3
+
+            def signal_from(self, inst, cs):
+                if len(cs) not in (121, 123):
+                    return None
+                last = cs[-1]
+                return Signal(self.id, inst, "long", last.c, last.c * 0.99,
+                              None, "crash/retry test", last.ts)
+
+            def exit_for(self, *args):
+                return False, ""
+
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start)
+        # The first signal enters normally; the next candle stays above its stop.
+        normal = rows[121]
+        rows[121] = Candle(normal.ts, rows[120].c, rows[120].c * 1.02,
+                           rows[120].c * 1.005, rows[120].c * 1.01, 1_000_000.0)
+        # The following candle gaps deeply below the stop. A second signal appears
+        # at that close, but the portfolio kill-switch must suppress the new entry.
+        rows[122] = Candle(rows[122].ts, 50.0, 55.0, 45.0, 52.0, 1_000_000.0)
+        result = run_auto_core([CrashAndRetry()], {"1D": {BTC: rows}, "4H": {}},
+                               start_ts=start, end_ts=start + 140 * DAY)
+        self.assertEqual(len(result.trades), 1)
+        self.assertIn("stop", result.trades[0].reason)
+        self.assertEqual(result.stats["portfolio_kill_halts"], 1)
+        self.assertGreater(result.trades[0].pnl, -1000.0)
 
 
 if __name__ == "__main__":
