@@ -661,3 +661,8 @@ TXT["en"].update({
     "mode_pick": "Choose a mode. Paper simulates trades and sends no real orders. Live sends orders to your linked OKX account after your explicit confirmation; you can lose capital.",
     "panic_confirm": "🛑 This pauses new entries and closes only positions opened and tracked by this bot. It will NOT close manual trades or other positions not recorded by this bot. Some closures may still require OKX reconciliation. Confirm?"
 });
+
+
+# ---- precise emergency-action label ----
+TXT["ar"].update({"btn_panic": "🛑 إيقاف وإغلاق صفقات البوت"});
+TXT["en"].update({"btn_panic": "🛑 Stop & close bot positions"});

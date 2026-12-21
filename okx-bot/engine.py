@@ -682,7 +682,11 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
 
 
 async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision, now_ms: int) -> None:
-    uid, L, alloc = u["tg_id"], u["lang"], float(u["amount"])
+    # The active-user list is a tick snapshot. Refresh it here so an amount/mode/pause
+    # change made while the market scan was running is respected before sizing new orders.
+    uid = int(u["tg_id"])
+    u = store.user(uid)
+    L, alloc = u["lang"], float(u["amount"] or 0.0)
     live = u["mode"] == "live"
     if live and not (config.live_allowed(uid) and u["connected"]):
         store.set(uid, mode="paper")
@@ -693,6 +697,14 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if store.meta_get(f"pending_order:{uid}") and u.get("connected"):
         await _recover_pending_entry(store, notify, u)
     await manage_positions(store, md, notify, u, live)
+
+    # Capital or pause settings may have changed during the exchange reconciliation await.
+    # Use the latest amount for portfolio sizing and never place a new order after a pause/re-consent.
+    u = store.user(uid)
+    L, alloc = u["lang"], float(u["amount"] or 0.0)
+    live = u["mode"] == "live" and config.live_allowed(uid) and bool(u["connected"])
+    if u.get("paused") or u.get("consent_ver") != config.DISCLAIMER_VERSION or alloc <= 0 or not u.get("strategy"):
+        return
 
     if store.meta_get(f"trade_halt:{uid}"):
         store.log(uid, "trading_halted", str(store.meta_get(f"trade_halt:{uid}")))
