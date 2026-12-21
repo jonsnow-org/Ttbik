@@ -526,10 +526,11 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     pending_order = bool(S().meta_get(f"pending_order:{uid}"))
     if pending_order:
         skipped_live += 1
-        await notify(uid, t(L, "order_uncertain", inst="pending order"))
     S().log(uid, "panic_requested", f"paper={closed_paper}; live_close_sent={closed_live}; skipped={skipped_live}; pending_order={pending_order}")
-    await reply(update, t(L, "panic_managed_result", paper=closed_paper,
-                          live=closed_live, skipped=skipped_live))
+    message = t(L, "panic_managed_result", paper=closed_paper, live=closed_live, skipped=skipped_live)
+    if pending_order:
+        message += "\\n" + t(L, "panic_pending_order")
+    await reply(update, message)
 
 
 async def cmd_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
