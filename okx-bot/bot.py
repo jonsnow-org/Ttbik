@@ -689,16 +689,18 @@ async def cmd_paysupport(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     details = " ".join(getattr(ctx, "args", []) or [])[:500]
     charge = latest.get("charge_id", "none") if latest else "none"
+    delivered = 0
     for admin_id in config.ADMIN_IDS:
         try:
             await ctx.bot.send_message(
                 chat_id=admin_id,
-                text=(f"Telegram Stars support request\\nuser_id={uid}\\n"
-                      f"latest_charge={charge}\\ndetails={details or 'No additional details supplied.'}")
+                text=(f"Telegram Stars support request\nuser_id={uid}\n"
+                      f"latest_charge={charge}\ndetails={details or 'No additional details supplied.'}")
             )
+            delivered += 1
         except Exception:
             log.exception("could not forward Stars support request from user %s", uid)
-    await reply(update, t(L, "support_received"))
+    await reply(update, t(L, "support_received") if delivered else t(L, "support_unavailable"))
 
 
 async def cmd_refund(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
