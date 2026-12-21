@@ -117,6 +117,18 @@ class PortfolioAllocationTests(unittest.TestCase):
         self.assertGreater(metrics(stress)["fees"], metrics(base)["fees"])
         self.assertGreater(metrics(stress)["estimated_slippage"], metrics(base)["estimated_slippage"])
 
+    def test_entry_is_rejected_if_next_bar_open_has_crossed_the_stop(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start)
+        # OneSignal fires on the close of index 120; the next open gaps below its long stop.
+        rows[121] = Candle(rows[121].ts, rows[120].c * 0.94,
+                           rows[121].h, rows[121].l, rows[121].c, rows[121].vq)
+        result = run_auto_core([OneSignal()], {"1D": {BTC: rows}, "4H": {}},
+                               start_ts=start, end_ts=start + 140 * DAY)
+        self.assertEqual(result.trades, [])
+        self.assertEqual(result.stats["stale_signal_rejections"], 1)
+
+
 
 
 class PortfolioFundingAndKillTests(unittest.TestCase):

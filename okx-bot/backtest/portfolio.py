@@ -174,6 +174,7 @@ def metrics(res: Result) -> dict:
         "avg_fill_ratio": round(sum(t.fill_ratio for t in trades) / len(trades), 4) if trades else None,
         "liquidity_rejections": res.stats.get("liquidity_rejections", 0),
         "risk_rejections": res.stats.get("risk_rejections", 0),
+        "stale_signal_rejections": res.stats.get("stale_signal_rejections", 0),
         "daily_loss_halts": res.stats.get("daily_loss_halts", 0),
         "max_open_positions": res.stats.get("max_open_positions", 0),
         "by_strategy": by_strategy, "daily_strategy_correlation": corr,
@@ -222,8 +223,8 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
     marks: dict[str, float] = {}
     daily_pnl: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     stats = result.stats
-    stats.update({"liquidity_rejections": 0, "risk_rejections": 0, "daily_loss_halts": 0,
-                  "portfolio_kill_halts": 0, "max_open_positions": 0})
+    stats.update({"liquidity_rejections": 0, "risk_rejections": 0, "stale_signal_rejections": 0,
+                  "daily_loss_halts": 0, "portfolio_kill_halts": 0, "max_open_positions": 0})
     halted_day = ""
     kill_halted = False
 
@@ -332,6 +333,11 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 pair = (strat.bar, sig.inst)
                 next_bar = open_bars[pair].get(ts)
                 if share <= 0 or next_bar is None:
+                    continue
+                # Mirror the live engine's stale-signal gate: never enter after the next
+                # bar has already opened beyond the planned protective stop.
+                if (sig.side == "long" and next_bar.o <= sig.stop) or (sig.side == "short" and next_bar.o >= sig.stop):
+                    stats["stale_signal_rejections"] += 1
                     continue
                 if any(p.trade.inst == sig.inst for p in positions) or len(positions) >= risk.MAX_OPEN_POSITIONS:
                     stats["risk_rejections"] += 1
