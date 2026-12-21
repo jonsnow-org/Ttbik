@@ -628,7 +628,7 @@ export const NEWS_ITEMS: NewsItem[] = [
       "label": "Reuters — متابعة استجابة برنامج الأغذية العالمي لتحذير المجاعة، 21 ديسمبر 2026"
     }
   ]
-}
+},
 {
   "slug": "bank-of-england-ai-financing-financial-stability-quantum-risk-2026",
   "title": "بنك إنجلترا يحذر من ترابط تمويل الذكاء الاصطناعي ومخاطر الأمن السيبراني",
