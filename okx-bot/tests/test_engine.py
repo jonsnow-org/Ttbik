@@ -2,7 +2,7 @@ import os, sys, tempfile, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
-import config, engine, risk
+import config, engine, risk, regime
 from marketdata import Candle
 from store import Store
 
@@ -79,7 +79,8 @@ class PaperEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.open_positions(1), [])
         closed = self.store.closed_positions(1)[0]
         self.assertAlmostEqual(closed["exit_price"], p["stop"])
-        self.assertTrue(-1.8 < closed["pnl"] < -1.4)                          # about -1.5 plus costs
+        expected_loss = risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])
+        self.assertAlmostEqual(closed["pnl"], -expected_loss, places=6)
         self.assertTrue(any("closed" in m for _, m in self.notes.msgs))
 
     async def test_candle_before_entry_does_not_trigger_stop(self):
@@ -196,7 +197,7 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         await engine.tick(self.store, self.notes, self.md, self.now + 3600)
         self.assertEqual(self.store.open_positions(1), [])
         self.assertAlmostEqual(self.store.closed_positions(1)[0]["pnl"], -1.70)
-        self.assertTrue(any("Position closed" in m for _, m in self.notes.msgs))
+        self.assertTrue(any("-1.70" in m for _, m in self.notes.msgs))
 
     async def test_live_order_failure_opens_nothing(self):
         class BadOkx:
