@@ -271,7 +271,17 @@ async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool
             return {"already_closed": True}
         if len(matching) != 1:
             raise OkxError("ambiguous_exchange_position; refusing_to_close")
-        actual = abs(float(matching[0].get("pos") or 0.0))
+        raw_pos = float(matching[0].get("pos") or 0.0)
+        if mode == "long_short_mode":
+            actual_side = str(matching[0].get("posSide") or "")
+            if actual_side and actual_side != side:
+                raise OkxError("manual_position_side_mismatch; refusing_to_close_unrelated_exposure")
+            actual = abs(raw_pos)
+        else:
+            actual_side = "long" if raw_pos > 0 else "short" if raw_pos < 0 else ""
+            if actual_side != side:
+                raise OkxError("manual_position_side_mismatch; refusing_to_close_unrelated_exposure")
+            actual = abs(raw_pos)
         tolerance = max(abs(float(expected_contracts)) * 0.005, 1e-8)
         if abs(actual - abs(float(expected_contracts))) > tolerance:
             raise OkxError("manual_position_size_mismatch; refusing_to_close_unrelated_exposure")
