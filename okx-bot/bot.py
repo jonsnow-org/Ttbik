@@ -523,7 +523,11 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 S().log(uid, "panic_close_error", str(exc))
                 skipped_live = len(live)
 
-    S().log(uid, "panic_requested", f"paper={closed_paper}; live_close_sent={closed_live}; skipped={skipped_live}")
+    pending_order = bool(S().meta_get(f"pending_order:{uid}"))
+    if pending_order:
+        skipped_live += 1
+        await notify(uid, t(L, "order_uncertain", inst="pending order"))
+    S().log(uid, "panic_requested", f"paper={closed_paper}; live_close_sent={closed_live}; skipped={skipped_live}; pending_order={pending_order}")
     await reply(update, t(L, "panic_managed_result", paper=closed_paper,
                           live=closed_live, skipped=skipped_live))
 
@@ -534,10 +538,12 @@ async def cmd_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     L = lang_of(uid)
     open_positions = S().open_positions(uid)
-    if open_positions:
-        # Never erase the OAuth state while the bot still has positions to monitor/reconcile.
+    pending_order = bool(S().meta_get(f"pending_order:{uid}"))
+    if open_positions or pending_order:
+        # Never erase the OAuth state while the bot still has positions or an order to monitor/reconcile.
         S().set(uid, paused=1)
-        await reply(update, t(L, "logout_blocked_positions", n=len(open_positions)))
+        await reply(update, t(L, "logout_blocked_positions", n=len(open_positions))
+                    if open_positions else t(L, "logout_blocked_pending_order"))
         return
     S().set(uid, paused=1, connected=0)
     t_ = _login_tasks.pop(uid, None)
