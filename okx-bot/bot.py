@@ -65,7 +65,7 @@ def _kb(rows) -> ReplyKeyboardMarkup:
 def main_kb(uid: int) -> ReplyKeyboardMarkup:
     u = S().user(uid)
     L = u["lang"]
-    return _kb([
+    rows = [
         [t(L, "btn_connect"), t(L, "btn_amount"), t(L, "btn_add_capital")],
         [t(L, "btn_strategy"), t(L, "btn_mode"), t(L, "btn_resume") if u["paused"] else t(L, "btn_pause")],
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_prices")],
@@ -74,7 +74,10 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
         [t(L, "btn_analytics"), t(L, "btn_plans"), t(L, "btn_support")],
         [t(L, "btn_help"), t(L, "btn_announcements"), t(L, "btn_lang")],
         [t(L, "btn_disclaimer"), t(L, "btn_logout")],
-    ])
+    ]
+    if uid in config.ADMIN_IDS:
+        rows.insert(-1, [t(L, "btn_broadcast")])
+    return _kb(rows)
 
 
 def amount_kb(L: str) -> ReplyKeyboardMarkup:
@@ -115,7 +118,7 @@ def _build_label_map() -> dict[str, str]:
             m[TXT[lg][key]] = action
 
     for key, action in [("btn_home", "home"), ("btn_cancel", "home"), ("btn_connect", "connect"), ("btn_amount", "amount"),
-                        ("btn_add_capital", "add_capital"), ("btn_help", "help"), ("btn_announcements", "announcements"),
+                        ("btn_add_capital", "add_capital"), ("btn_help", "help"), ("btn_announcements", "announcements"), ("btn_broadcast", "broadcast"),
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
                         ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
@@ -1151,7 +1154,7 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
     simple = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "add_capital": cmd_add_capital,
-              "help": cmd_help, "announcements": cmd_toggle_announcements,
+              "help": cmd_help, "announcements": cmd_toggle_announcements, "broadcast": cmd_broadcast,
               "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,

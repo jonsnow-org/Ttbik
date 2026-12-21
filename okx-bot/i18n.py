@@ -666,3 +666,7 @@ TXT["en"].update({
 # ---- precise emergency-action label ----
 TXT["ar"].update({"btn_panic": "🛑 إيقاف وإغلاق صفقات البوت"});
 TXT["en"].update({"btn_panic": "🛑 Stop & close bot positions"});
+
+# ---- administrator broadcast menu item ----
+TXT["ar"].update({"btn_broadcast": "📣 بث إعلان للمستخدمين"});
+TXT["en"].update({"btn_broadcast": "📣 Broadcast announcement"});
