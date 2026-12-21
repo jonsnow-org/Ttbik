@@ -64,8 +64,8 @@ class Store:
                 if name not in cols:
                     self._db.execute(f"ALTER TABLE users ADD COLUMN {name} {typ}")
             pos_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(positions)")}
-            for name, typ in {"entry_order_id": "TEXT", "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'",
-                              "reconcile_note": "TEXT"}.items():
+            for name, typ in {"entry_order_id": "TEXT", "exchange_pos_id": "TEXT",
+                              "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT"}.items():
                 if name not in pos_cols:
                     self._db.execute(f"ALTER TABLE positions ADD COLUMN {name} {typ}")
             self._db.commit()
@@ -151,13 +151,14 @@ class Store:
 
     # ---- positions ----
     def add_position(self, tg_id: int, *, strategy: str, inst: str, side: str, mode: str, notional: float, contracts: float | None,
-                     entry: float, stop: float, tp: float | None, reason: str, entry_order_id: str | None = None) -> int:
+                     entry: float, stop: float, tp: float | None, reason: str, entry_order_id: str | None = None,
+                     exchange_pos_id: str | None = None) -> int:
         now = int(time.time() * 1000)
         with self._lock:
             cur = self._db.execute(
-                "INSERT INTO positions(tg_id,strategy,inst,side,mode,notional,contracts,entry,stop,tp,opened_ts,last_check_ts,reason_open,entry_order_id) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (tg_id, strategy, inst, side, mode, notional, contracts, entry, stop, tp, now, now, reason, entry_order_id))
+                "INSERT INTO positions(tg_id,strategy,inst,side,mode,notional,contracts,entry,stop,tp,opened_ts,last_check_ts,reason_open,entry_order_id,exchange_pos_id) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (tg_id, strategy, inst, side, mode, notional, contracts, entry, stop, tp, now, now, reason, entry_order_id, exchange_pos_id))
             self._db.commit()
             return int(cur.lastrowid)
 
@@ -174,6 +175,12 @@ class Store:
     def touch_position(self, pos_id: int, last_check_ts: int) -> None:
         with self._lock:
             self._db.execute("UPDATE positions SET last_check_ts=? WHERE id=?", (last_check_ts, pos_id))
+            self._db.commit()
+
+    def set_position_exchange_id(self, pos_id: int, exchange_pos_id: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE positions SET exchange_pos_id=? WHERE id=?",
+                             (str(exchange_pos_id)[:80], pos_id))
             self._db.commit()
 
     def set_position_reconcile(self, pos_id: int, status: str, note: str = "") -> None:
