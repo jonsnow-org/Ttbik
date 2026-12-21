@@ -91,6 +91,25 @@ CANDIDATES = [
 ]
 
 
+
+def data_universe_by_bar() -> dict[str, list[str]]:
+    """All standalone and Auto-research OHLCV instruments, separated by candle interval."""
+    universe: dict[str, set[str]] = {"1D": set(), "4H": set()}
+    for _, strategies, bar, _ in CANDIDATES:
+        universe.setdefault(bar, set()).update(
+            inst for strategy in strategies for inst in strategy.instruments
+        )
+    portfolio_strategies = {
+        "1D": [TrendDonchian(), BreakoutLottery()],
+        "4H": [TimeSeriesMomentum4H()],
+    }
+    for bar, strategies in portfolio_strategies.items():
+        universe.setdefault(bar, set()).update(
+            inst for strategy in strategies for inst in strategy.instruments
+        )
+    return {bar: sorted(instruments) for bar, instruments in universe.items()}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="results")
@@ -98,14 +117,16 @@ def main():
     a = ap.parse_args()
     out, cache = Path(a.out), Path(a.cache)
     out.mkdir(parents=True, exist_ok=True)
-    insts = sorted({i for _, ss, _, _ in CANDIDATES for s in ss for i in s.instruments})
-    data = {"1D": {}, "4H": {}}
-    for bar in data:
-        for inst in insts:
+    universe = data_universe_by_bar()
+    insts = sorted({inst for instruments in universe.values() for inst in instruments})
+    data = {bar: {} for bar in universe}
+    for bar, instruments in universe.items():
+        for inst in instruments:
             try:
                 data[bar][inst] = D.load(inst, bar, WARMUP, cache)
                 print(f"{inst} {bar}: {len(data[bar][inst])} bars", flush=True)
             except Exception as e:
+                data[bar][inst] = []
                 print(f"{inst} {bar}: download failed: {e}", flush=True)
     # OKX exposes only the latest three months of settled funding history.
     # Older periods remain explicitly marked as conservative fallback in the simulator.

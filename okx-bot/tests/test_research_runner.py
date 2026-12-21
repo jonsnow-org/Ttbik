@@ -1,0 +1,36 @@
+import sys
+from pathlib import Path
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from backtest.run import data_universe_by_bar
+from strategies.lottery import BreakoutLottery
+from strategies.momentum import TimeSeriesMomentum4H
+from strategies.trend import TrendDonchian
+
+
+class ResearchDataUniverseTests(unittest.TestCase):
+    def test_portfolio_universe_includes_meme_daily_and_pro_four_hour_assets(self):
+        universe = data_universe_by_bar()
+        meme = set(BreakoutLottery().instruments)
+        trend = set(TrendDonchian().instruments)
+        pro = set(TimeSeriesMomentum4H().instruments)
+
+        self.assertTrue(meme.issubset(set(universe["1D"])))
+        self.assertTrue(trend.issubset(set(universe["1D"])))
+        self.assertTrue(pro.issubset(set(universe["4H"])))
+        self.assertNotIn("PEPE-USDT-SWAP", universe["4H"])
+        self.assertIn("BTC-USDT-SWAP", universe["1D"])
+        self.assertIn("BTC-USDT-SWAP", universe["4H"])
+
+    def test_every_standalone_candidate_asset_is_downloaded_at_its_own_bar(self):
+        universe = data_universe_by_bar()
+        self.assertIn("XRP-USDT-SWAP", universe["1D"])
+        self.assertIn("XRP-USDT-SWAP", universe["4H"])
+        self.assertIn("ETH-USDT-SWAP", universe["1D"])
+        self.assertIn("ETH-USDT-SWAP", universe["4H"])
+
+
+if __name__ == "__main__":
+    unittest.main()
