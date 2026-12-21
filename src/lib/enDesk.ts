@@ -14,7 +14,7 @@ export type DeskItem = {
   endDate?: string;
 };
 
-export const EN_NEWS: DeskItem[
+export const EN_NEWS: DeskItem[] = [
 {
   "slug": "nasa-excite-antarctic-balloon-flight-2026-12-19",
   "title": "NASA balloon carrying EXCITE telescope reaches float altitude over Antarctica",
@@ -44,7 +44,7 @@ export const EN_NEWS: DeskItem[
     }
   ]
 },
-] = [
+
   {
       "slug": "us-house-overrides-epstein-veto-senate-vote-2026-12-17",
       "title": "US Congress overrides Trump veto; Epstein files bill becomes law",
