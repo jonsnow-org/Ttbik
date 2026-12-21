@@ -362,7 +362,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("مقهى مختص", writer["input"])
         self.assertEqual(writer["action"], "none")
         self.assertTrue(writer["interact"])
-        self.assertIn("لا ترسل طلب توليد", writer["note"])
+        self.assertIn("لا يرسل طلب توليد", writer["note"])
         prayer = by_id[47]
         self.assertEqual(prayer["input"], "")
         self.assertEqual(prayer["action"], "none")
