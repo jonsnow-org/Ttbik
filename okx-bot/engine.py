@@ -44,8 +44,8 @@ HISTORY = 300            # candles per request (OKX maximum); the backtests use 
 
 
 # ---------------------------------------------------------------- signals
-async def gather_signals(md, now_ms: int) -> dict[str, list]:
-    """Scan every strategy instrument concurrently (a cold scan went from ~6.7 s sequential to well under 1.5 s)."""
+async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list]:
+    """Scan strategies and persist one deduplicated point-in-time record per signal bar."""
     import asyncio
 
     async def one(sid, strat, inst):
@@ -54,13 +54,39 @@ async def gather_signals(md, now_ms: int) -> dict[str, list]:
             if not cs or now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
                 return sid, None
             sig = strat.signal_from(inst, cs)
-            if sig and hasattr(md, "derivatives_context"):
+            if not sig:
+                return sid, None
+            snapshot = {
+                "strategy": sid, "bar": strat.bar, "side": sig.side,
+                "entry": float(sig.entry), "stop": float(sig.stop),
+                "signal_bar_ts": int(sig.bar_ts), "reason": str(sig.reason)[:240],
+                "signal_generated_at": int(now_ms),
+            }
+            if hasattr(md, "derivatives_context"):
                 context = await md.derivatives_context(inst)
                 allowed, scale, reason = intelligence.evaluate_derivatives_signal(sig.side, context)
+                snapshot.update({"derivatives": context, "allowed": bool(allowed),
+                                 "risk_scale": float(scale), "gate_reason": reason})
                 if not allowed:
+                    if snapshot_store is not None:
+                        try:
+                            snapshot_store.record_research_snapshot(
+                                now_ms, "strategy_signal", inst,
+                                f"{sid}:{strat.bar}:{int(sig.bar_ts)}", snapshot,
+                            )
+                        except Exception:
+                            log.warning("research snapshot write failed for %s", inst)
                     log.info("signal blocked by derivatives intelligence %s %s: %s", inst, sig.side, reason)
                     return sid, None
                 sig.risk_scale = scale
+            if snapshot_store is not None:
+                try:
+                    snapshot_store.record_research_snapshot(
+                        now_ms, "strategy_signal", inst,
+                        f"{sid}:{strat.bar}:{int(sig.bar_ts)}", snapshot,
+                    )
+                except Exception:
+                    log.warning("research snapshot write failed for %s", inst)
             return sid, sig
         except Exception as e:  # one bad instrument must not stop the rest
             log.warning("signal scan %s failed: %s", inst, e)
@@ -75,6 +101,15 @@ async def gather_signals(md, now_ms: int) -> dict[str, list]:
     if get is not None and "copy" in out:
         try:
             for c in await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS, now_ms):
+                if snapshot_store is not None:
+                    try:
+                        snapshot_store.record_research_snapshot(
+                            now_ms, "copy_leader_signal", c["inst"],
+                            f"{c.get('code', '')}:{c.get('sub_id', '')}:{c.get('opened', '')}",
+                            {**c, "observed_at": int(now_ms)},
+                        )
+                    except Exception:
+                        log.warning("copy-trader research snapshot write failed")
                 out["copy"].append(Signal("copy", c["inst"], c["side"], c["entry"], c["stop"], None,
                                           copytrade.tag(c["code"], c["sub_id"]), c["opened"]))
         except Exception as ex:
@@ -334,7 +369,17 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     asker = getattr(md, "grid_min_investment", None)          # OKX's real minimum depends on the instrument, the range and the cell count
     got = await asker(sig.inst, lo, hi, n, gridbot.LEV) if asker is not None else None
     if got:
-        need = got * 1.1                                      # 10% headroom: the price moves between the quote and the order
+        need = got * 1.1
+        try:
+            store.record_research_snapshot(
+                int(time.time() * 1000), "native_grid_quote", sig.inst,
+                f"{int(sig.bar_ts)}:{lo:.8g}:{hi:.8g}:{n}",
+                {"bar_ts": int(sig.bar_ts), "lo": lo, "hi": hi, "grid_count": n,
+                 "stop": stop_px, "leverage": gridbot.LEV, "minimum_investment_usdt": float(got),
+                 "buffered_minimum_usdt": float(need), "live": bool(live)},
+            )
+        except Exception:
+            log.warning("native-grid research snapshot write failed for %s", sig.inst)                                      # 10% headroom: the price moves between the quote and the order
     elif live:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "grid_minimum_unavailable", sig.inst)
@@ -769,7 +814,21 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
 
     strat_ids = decision.strategies if u["strategy"] == "auto" else [u["strategy"]]
     if u["strategy"] == "auto":
-        store.set(uid, last_decision=decision.why_ar + "|||" + decision.why_en)
+        decision_text = decision.why_ar + "|||" + decision.why_en
+        if decision_text != u.get("last_decision"):
+            store.set(uid, last_decision=decision_text)
+            try:
+                store.record_research_snapshot(
+                    now_ms, "auto_allocation", "",
+                    f"{_today(now_ms)}:{getattr(decision, 'market_state', 'unknown')}:{decision_text[-80:]}",
+                    {"strategies": list(decision.strategies),
+                     "weights": dict(getattr(decision, "weights", {}) or {}),
+                     "market_state": getattr(decision, "market_state", "unknown"),
+                     "risk_scale": float(getattr(decision, "risk_scale", 0.0)),
+                     "btc_bias": getattr(decision, "btc_bias", None)},
+                )
+            except Exception:
+                log.warning("Auto research snapshot write failed for user %s", uid)
     if getattr(decision, "market_state", "unknown") == "unknown":
         store.log(uid, "market_data_block", "BTC daily regime is unknown; no new entries")
         return
@@ -902,7 +961,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         await manage_card_trades(store, md, notify, set())
         store.meta_set("hb_ms", int((time.time() - started) * 1000)); store.meta_set("hb_users", 0)
         return 0
-    sigs = await gather_signals(md, now_ms)
+    sigs = await gather_signals(md, now_ms, store)
     try:
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
     except Exception:
