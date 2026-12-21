@@ -1,13 +1,13 @@
 {
- "t": 1797836812,
- "uptime_s": 13313,
+ "t": 1797838562,
+ "uptime_s": 198,
  "cpus": 4,
- "mem": "Mem:           15990        9730         228           0        8633        6259",
+ "mem": "Mem:           15990        2300         244           2       13786       13690",
  "disk_home_gb": [
   395.2,
-  320.7
+  329.7
  ],
- "disk": "overlay                      369G   51G  299G  15% /\n/dev/mapper/vg_data-lv_data  369G   51G  299G  15% /teamspace",
+ "disk": "overlay                      369G   43G  308G  13% /\n/dev/mapper/vg_data-lv_data  369G   43G  308G  13% /teamspace",
  "docker": "28.0.1 overlay2",
  "sudo": "yes",
  "node": "v22.23.5\n10.9.9",
@@ -15,17 +15,15 @@
  "os": "Ubuntu 24.04.5 LTS",
  "arch": "x86_64",
  "models": "shampro qalam",
- "procs": "RSS ELAPSED COMMAND\n6791576  8563 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n138332   2900 /opt/lightning-server start\n137388  13207 /opt/lightning-server studio-setup\n127916  12142 next-server (v\n45248   13208 /usr/lib/systemd/systemd-journald\n37812    8563 /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:\n36148    8579 /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:78",
- "load": "2.62 2.35 2.42 3/704 88216",
- "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n  32019 jonsnow+  39  19   16.9g   6.5g   2.3g S   5.3  41.5  15:37.82 python\n  88218 jonsnow+  20   0   12336   5896   3752 R   0.3   0.0   0:00.01 top\n      1 root      20   0   21884  10480   7552 S   0.0   0.1   0:01.78 systemd\n     80 root      20   0   17148   5676   5672 S   0.0   0.0   0:00.01 sudo\n     95 jonsnow+  20   0   57712  10684  10544 S   0.0   0.1   0:00.79 journalctl\n    179 root      19  -1  100052  45248  44608 S   0.0   0.3   0:16.90 systemd-journal\n    240 root      20   0   25116   4896   4388 S   0.0   0.0   0:00.17 systemd-udevd\n    247 systemd+  20   0   21336   9020   8608 S   0.0   0.1   0:00.16 systemd-resolve\n    357 message+  20   0    9456   3428   3388 S   0.0   0.0   0:00.01 dbus-daemon\n    359 jonsnow+  20   0    7740   3076   3072 S   0.0   0.0   0:00.00 bash\n    360 jonsnow+  20   0 1508864 137388  87076 S   0.0   0.8   0:43.67 lightning-serve\n    377 jonsnow+  20   0       0      0      0 Z   0.0   0.0   0:00.00 start-ssh.sh\n    558 root      20   0   12024   6276   6272 S   0.0   0.0   0:00.01 sshd\n    589 jonsnow+  20   0  191200   2776   2768 S   0.0   0.0   0:03.66 jupyter-lab\n    590 jonsnow+  20   0    7872   3312   3308 S   0.0   0.0   0:00.00 start-vscode.sh",
- "threads": "NLWP %CPU  NI COMMAND\n  10 10.9  19 /teamspace/studios/this_studio/models/venv/bin/python /teamspace/studios/this_studio/models/ttbik/ai-system/modelscope-sham/ap\n   1  1.8   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n  17  0.3   0 /opt/lightning-server studio-setup\n   1  0.3  19 /teamspace/studios/this_studio/models/venv/bin/python hosting/gh-runner/host.py shampro\n   1  0.1  -1 /usr/lib/systemd/systemd-journald\n   3  0.0   0 /usr/bin/oomd --interval 1 --config /etc/oomd/oomd.json\n  15  0.0   5 next-server (v\n  10  0.0   0 /usr/bin/containerd\n   9  0.0  10 /opt/lightning-server start",
+ "procs": "RSS ELAPSED COMMAND\n141076     87 /opt/lightning-server studio-setup\n137620     31 /opt/lightning-server start\n100280     83 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n76964      82 /usr/lib/code-server/lib/node /usr/lib/code-server/out/node/entry\n74056      83 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n71352      83 /usr/bin/dockerd\n42340      83 /usr/bin/containerd",
+ "load": "10.28 3.27 1.16 15/591 2597",
+ "cpu_top": "PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\n   2449 jonsnow+  20   0    6144   2080   1872 S   3.7   0.0   0:00.20 rm\n   2606 jonsnow+  20   0   13288   6028   4744 S   1.3   0.0   0:00.04 git\n    363 jonsnow+  20   0 1508544 141284  92812 S   0.3   0.9   0:01.16 lightning-serve\n    599 root      20   0 1961748  42340  30152 S   0.3   0.3   0:00.14 containerd\n      1 root      20   0   21876  13180   9692 S   0.0   0.1   0:01.34 systemd\n     81 root      20   0   17144   7092   5892 S   0.0   0.0   0:00.00 sudo\n    100 jonsnow+  20   0   29248   8748   7812 S   0.0   0.1   0:00.02 journalctl\n    180 root      19  -1   42760  13024  11632 S   0.0   0.1   0:00.39 systemd-journal\n    241 root      20   0   25120   7136   4700 S   0.0   0.0   0:00.14 systemd-udevd\n    248 systemd+  20   0   21336  12796  10720 S   0.0   0.1   0:00.14 systemd-resolve\n    361 message+  20   0    9456   5124   4576 S   0.0   0.0   0:00.01 dbus-daemon\n    362 jonsnow+  20   0    7740   3308   3032 S   0.0   0.0   0:00.00 bash\n    378 jonsnow+  20   0       0      0      0 Z   0.0   0.0   0:00.00 start-ssh.sh\n    559 root      20   0   12024   8028   6892 S   0.0   0.0   0:00.01 sshd\n    587 jonsnow+  20   0    7872   3572   3228 S   0.0   0.0   0:00.00 start-vscode.sh",
+ "threads": "NLWP %CPU  NI COMMAND\n   1  4.2   0 /opt/jupyter/envs/main/bin/python3.10 /opt/jupyter/envs/main/bin/jupyter-lab  --no-browser --notebook-dir=/teamspace/studios/t\n   1  3.7   0 rm -rf /teamspace/studios/this_studio/models/site/slot-b /teamspace/studios/this_studio/models/site/src.new /teamspace/studios\n   1  2.7   0 python3 /teamspace/studios/this_studio/models/ttbik/hosting/lightning-one-studio/report.py\n   1  1.4   0 /sbin/init --system --unit=studio-setup.service\n  13  1.2   0 /opt/lightning-server studio-setup\n   1  1.2   0 /bin/git -C /teamspace/studios/this_studio/models/ttbik reset -q --hard FETCH_HEAD\n   9  0.9  10 /opt/lightning-server start\n  11  0.4   0 /usr/lib/code-server/lib/node /usr/lib/code-server --socket /.sentinels/ide/code-server.sock --socket-mode 600 --app-name Ligh\n   1  0.4  -1 /usr/lib/systemd/systemd-journald",
  "cpu_model": "Model name:                              AMD EPYC 7B13\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1",
  "cpu_flags": "avx2 f16c fma",
- "cgroup_cpu": "max 100000\nusage_usec 3105839488\nuser_usec 2455002676\nsystem_usec 650836811\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
+ "cgroup_cpu": "max 100000\nusage_usec 30542842\nuser_usec 14956664\nsystem_usec 15586178\ncore_sched.force_idle_usec 0\nnr_periods 0\nnr_throttled 0",
  "on_start": [],
  "ensure": [
-  "2026-12-20T02:47:03Z loop started pid 2203",
-  "2026-12-20T02:48:14Z start shampro",
   "2026-12-20T02:48:16Z start qalam",
   "2026-12-20T02:58:28Z self-update 32037bd0 -> 38c71c8b (<masked>.py): restarting shampro qalam",
   "2026-12-20T02:58:34Z start shampro",
@@ -48,10 +46,11 @@
   "2026-12-21T03:28:44Z start qalam",
   "2026-12-21T04:43:35Z self-update 697a87d4 -> bb6b1db2 (<masked>.py): restarting shampro qalam",
   "2026-12-21T04:43:40Z start shampro",
-  "2026-12-21T04:43:41Z start qalam"
+  "2026-12-21T04:43:41Z start qalam",
+  "2026-12-21T07:35:35Z loop started pid 2210",
+  "2026-12-21T07:36:02Z start shampro"
  ],
  "site": [
-  "2026-12-21T02:00:22Z build queued (55b396f9)",
   "2026-12-21T02:01:45Z build 55b396f9 started in slot-b",
   "2026-12-21T02:15:03Z build 55b396f9 done",
   "2026-12-21T02:15:14Z server started",
@@ -65,7 +64,8 @@
   "2026-12-21T03:55:06Z a run stuck for 636s at step 'done' was stopped",
   "2026-12-21T05:07:58Z publish failed",
   "2026-12-21T06:44:09Z publish failed",
-  "2026-12-21T06:54:01Z publish failed"
+  "2026-12-21T06:54:01Z publish failed",
+  "2026-12-21T07:36:02Z build queued (55adb925)"
  ],
  "site_build": [
   "├ ƒ /word-of-day",
@@ -110,10 +110,10 @@
  ],
  "site_run": [],
  "media_run": [],
- "site_procs": "8769   12146 SNsl node /teamspace/studios/this_studio/models/ttbik/hosting/lightning-site/launch.mjs run /teamspace/studios/this_studio/models/site/site.json -- node s\n   8880   12137 Ssl  /teamspace/studios/this_studio/models/site/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:3000\n  31920    8582 SNl  /teamspace/studios/this_studio/models/work/qalam/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:7865\n  32020    8566 SNl  /teamspace/studios/this_studio/models/work/shampro/cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:7860",
- "site_step": "/teamspace/studios/this_studio/models/site/step: done (07:06:52)\n/teamspace/studios/this_studio/models/media/step: image (07:06:52)",
+ "site_procs": "2432       5 Ss   bash /teamspace/studios/this_studio/models/ttbik/hosting/lightning-site/site.sh build",
+ "site_step": "/teamspace/studios/this_studio/models/site/step: build check (07:36:02)\n/teamspace/studios/this_studio/models/media/step: image (07:36:02)",
  "site_err": "1356 Error: Cannot find module 'next'\n     85 Error: listen EADDRINUSE: address already in use 127.0.0.1:3000",
- "site_slots": "slot-a: 584 modules, standalone 19, 2026-12-21 03:36\nslot-b: 0 modules, standalone 0, 2026-12-21 03:27\n/teamspace/studios/this_studio/models/site/slot-a/.next/standalone",
+ "site_slots": "slot-a: 0 modules, standalone 0, 2026-12-21 07:35\nslot-b: 0 modules, standalone 0, 2026-12-21 07:36\n/teamspace/studios/this_studio/models/site/slot-a/.next/standalone",
  "agent_log": "File \"/teamspace/studios/this_studio/models/ttbik/hosting/gh-runner/host.py\", line 952, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/teamspace/studios/this_studio/models/ttbik/hosting/gh-runner/host.py\", line 915, in main\n--\nTraceback (most recent call last):\n  File \"/teamspace/studios/this_studio/models/ttbik/hosting/gh-runner/host.py\", line 1037, in <module>\n    sys.exit(main())\n             ^^^^^^\n  File \"/teamspace/studios/this_studio/models/ttbik/hosting/gh-runner/host.py\", line 955, in main",
- "site_files": "15 published.at\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab    0 07:06 run.lock\ndrwxr-xr-x 2 jonsnowx1r-lab jonsnowx1r-lab 4096 03:28 state\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab    6 07:06 step\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab    6 05:48 tunnel.pid\n\n/teamspace/studios/this_studio/models/site:\ntotal 39852\ndrwx------ 1 jonsnowx1r-lab jonsnowx1r-lab     4096 03:55 .\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 03:27 ..\nlrwxrwxrwx 1 jonsnowx1r-lab jonsnowx1r-lab       66 03:44 app -> /teamspace/studios/this_studio/models/site/slot-a/.next\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 03:28 build.lock\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab       41 03:44 built\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab 40733367 03:50 cloudflared\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 03:42 env.tried\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 05:46 lock\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 03:27 npm-cache\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab       60 07:03 published\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab       11 07:03 published.at\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 07:06 run.lock\n-rw-r--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 03:44 server.pid\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 03:36 slot-a\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 03:27 slot-b\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        5 07:06 step\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        5 04:19 tunnel.pid"
+ "site_files": "15 published.at\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab    0 07:36 run.lock\ndrwxr-xr-x 2 jonsnowx1r-lab jonsnowx1r-lab 4096 07:36 state\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab    6 07:36 step\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab    6 05:48 tunnel.pid\n\n/teamspace/studios/this_studio/models/site:\ntotal 39852\ndrwx------ 1 jonsnowx1r-lab jonsnowx1r-lab     4096 07:35 .\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 07:35 ..\nlrwxrwxrwx 1 jonsnowx1r-lab jonsnowx1r-lab       66 03:44 app -> /teamspace/studios/this_studio/models/site/slot-a/.next\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 07:36 build.lock\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab       41 03:44 built\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab 40733367 03:50 cloudflared\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 03:42 env.tried\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 05:46 lock\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 07:35 npm-cache\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab       60 07:26 published\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab       11 07:26 published.at\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 07:36 run.lock\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        0 03:44 server.pid\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 07:35 slot-a\ndrwxr-xr-x 1 jonsnowx1r-lab jonsnowx1r-lab     4096 07:36 slot-b\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab       12 07:36 step\n-rwxr--r-- 1 jonsnowx1r-lab jonsnowx1r-lab        5 04:19 tunnel.pid"
 }
