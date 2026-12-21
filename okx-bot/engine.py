@@ -238,7 +238,8 @@ async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: 
     uid = int(pos["tg_id"])
     try:
         await okx.close_position(uid, pos["inst"], await okx.pos_mode(uid), pos["side"],
-                                 expected_contracts=pos.get("contracts"))
+                                 expected_contracts=pos.get("contracts"),
+                                 expected_position_id=pos.get("exchange_pos_id"))
     except Exception as exc:
         store.set_position_reconcile(pos["id"], "pending", f"close request needs review: {exc}")
         store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_not_confirmed")
