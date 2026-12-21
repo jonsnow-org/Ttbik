@@ -660,7 +660,8 @@ export const NEWS_ITEMS: NewsItem[] = [
     },
     {
       "href": "https://www.reuters.com/business/environment/un-food-agency-chief-pledges-action-stop-famine-reaching-parts-south-sudan-2026-12-21/",
-      "label": "Reuters — متابعة استجابة برنامج الأغذية العالمي لتحذير المجاعة، 21 ديسمبر 2026",
+      "label": "Reuters — متابعة استجابة برنامج الأغذية العالمي لتحذير المجاعة، 21 ديسمبر 2026"
+    },
     {
       "href": "https://www.wfp.org/publications/hunger-hotspots-fao-wfp-early-warnings-acute-food-insecurity-december-2026-may-2027",
       "label": "برنامج الأغذية العالمي — تقرير بؤر الجوع المشترك مع الفاو، 27 نوفمبر 2026"
