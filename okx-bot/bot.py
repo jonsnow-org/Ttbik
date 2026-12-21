@@ -293,8 +293,17 @@ async def _apply_amount(update: Update, uid: int, amount: float):
     if not math.isfinite(amount):
         await reply(update, t(L, "amount_invalid"))
         return
+    ok, why = risk.validate_amount(amount, min_amount=config.MIN_AMOUNT, max_amount=config.MAX_AMOUNT)
+    if not ok:
+        await reply(update, t(L, why, min=config.MIN_AMOUNT, max=config.MAX_AMOUNT, avail="?"))
+        return
+    old = float(u["amount"]) if u["amount"] is not None else 0.0
+    increase = max(0.0, amount - old)
     available = None
-    if u["mode"] == "live":
+    # Lowering or keeping the allocation is a risk-reducing/local settings change:
+    # allow it even while OKX is temporarily unreachable. Only increases need a fresh
+    # free-balance check, and an unverified increase must fail closed.
+    if u["mode"] == "live" and increase > 1e-9:
         if not u["connected"]:
             await reply(update, t(L, "not_connected"))
             return
@@ -303,15 +312,9 @@ async def _apply_amount(update: Update, uid: int, amount: float):
         except okx.OkxError:
             await reply(update, t(L, "amount_balance_check_failed"))
             return
-    ok, why = risk.validate_amount(amount, min_amount=config.MIN_AMOUNT, max_amount=config.MAX_AMOUNT)
-    if not ok:
-        await reply(update, t(L, why, min=config.MIN_AMOUNT, max=config.MAX_AMOUNT, avail=f"{available:.2f}" if available is not None else "?"))
-        return
-    old = float(u["amount"]) if u["amount"] is not None else 0.0
-    increase = max(0.0, amount - old)
-    if available is not None and increase > available + 1e-9:
-        await reply(update, t(L, "amount_exceeds_balance", avail=f"{available:.2f}", need=f"{increase:.2f}"))
-        return
+        if increase > available + 1e-9:
+            await reply(update, t(L, "amount_exceeds_balance", avail=f"{available:.2f}", need=f"{increase:.2f}"))
+            return
     S().adjust_allocation(uid, amount)
     S().log(uid, "amount_set", f"{old:g}->{amount:g}")
     await reply(update, t(L, "amount_set", amount=f"{amount:g}", previous=f"{old:g}"))
