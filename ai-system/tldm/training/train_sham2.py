@@ -665,7 +665,7 @@ def _main(argv=None):
     else:
         body, encode = tiny_body(int(cfg["adapter_rank"]))
     def fingerprint(sd):
-        """Per-tensor (sum, sum of squares) in float64: proves the donor did not change without a second full copy of a 1.7B body (8 GB Studio)."""
+        """Per-tensor (sum, sum of squares) in float64: proves the donor did not change without a second full copy of the 4B body (Qwen3-4B-Instruct-2507)."""
         out = {}
         for k, v in sd.items():
             if ".adapter_" in k:
