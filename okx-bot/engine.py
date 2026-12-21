@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import math
 import time
+import hashlib
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
@@ -459,36 +460,66 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         return False
     contracts = None
     entry = price
+    entry_order_id = None
     if live:
         contracts = okx.contracts_for(notional, price, info["ctVal"], info["lotSz"], info["minSz"])
         if contracts <= 0:
             store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
             await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_min_contract_too_big")))
             return False
-        try:
-            if any(p.get("instId") == sig.inst for p in await okx.open_positions(uid)):   # never touch the user's own position
-                store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
-                await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_existing")))
-                return False
-            if notional / lev > 0.95 * (await okx.usdt_balance(uid))["available"]:
-                store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
-                await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_balance")))
-                return False
-            mode = await okx.pos_mode(uid)
-            await okx.set_leverage(uid, sig.inst, lev, mode)
-            await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp, info["tickSz"], mode)
-            for p in await okx.open_positions(uid):      # real entry price from the exchange
-                if p.get("instId") == sig.inst and p.get("avgPx"):
-                    entry = float(p["avgPx"])
-        except okx.OkxError as e:
+        if any(p.get("instId") == sig.inst for p in await okx.open_positions(uid)):
             store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
-            store.log(uid, "order_error", f"{sig.inst}: {e}")
-            await notify(uid, t(L, "order_error", inst=sig.inst))
+            await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_existing")))
             return False
+        if notional / lev > 0.95 * (await okx.usdt_balance(uid))["available"]:
+            store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+            await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_balance")))
+            return False
+        mode = await okx.pos_mode(uid)
+        await okx.set_leverage(uid, sig.inst, lev, mode)
+        # A stable client order ID makes an uncertain network response queryable and prevents duplicate submits.
+        client_order_id = hashlib.sha256(
+            f"{uid}:{sig.strategy}:{sig.inst}:{sig.bar_ts}".encode("utf-8")
+        ).hexdigest()[:32]
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        try:
+            result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
+                                            info["tickSz"], mode, cl_ord_id=client_order_id)
+        except Exception as exc:
+            try:
+                result = await okx.order_details(uid, sig.inst, cl_ord_id=client_order_id)
+            except Exception as lookup_exc:
+                store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:order_outcome_unknown")
+                store.log(uid, "order_outcome_unknown", f"{sig.inst}: {exc}; lookup: {lookup_exc}")
+                await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+                return False
+            if not result or str(result.get("state") or "").lower() not in ("filled", "partially_filled", "partially-filled"):
+                store.log(uid, "order_error", f"{sig.inst}: {exc}")
+                await notify(uid, t(L, "order_error", inst=sig.inst))
+                return False
+        row = result[0] if isinstance(result, list) and result else (result if isinstance(result, dict) else {})
+        entry_order_id = str(row.get("ordId") or "") or None
+        exchange_rows = await okx.open_positions(uid)
+        exchange_pos = next((p for p in exchange_rows if p.get("instId") == sig.inst), None)
+        if not exchange_pos:
+            # A filled order without an observable position must not be retried or silently forgotten.
+            store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:filled_order_without_position")
+            store.log(uid, "order_reconcile_pending", f"{sig.inst} clOrdId={client_order_id} ordId={entry_order_id or ''}")
+            await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+            return False
+        entry = float(exchange_pos.get("avgPx") or price)
+        actual_contracts = abs(float(exchange_pos.get("pos") or contracts))
+        if actual_contracts <= 0:
+            store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:zero_fill_readback")
+            await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+            return False
+        contracts = actual_contracts
         notional = contracts * info["ctVal"] * entry
+    else:
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
     pos_id = store.add_position(uid, strategy=sig.strategy, inst=sig.inst, side=sig.side, mode="live" if live else "paper",
-                                notional=notional, contracts=contracts, entry=entry, stop=sig.stop, tp=sig.tp, reason=sig.reason)
-    store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+                                notional=notional, contracts=contracts, entry=entry, stop=sig.stop, tp=sig.tp,
+                                reason=sig.reason, entry_order_id=entry_order_id)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} {sig.side} notional={notional:.2f}")
     await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=sig.inst,
                         notional=f"{notional:.2f}", entry=f"{entry:g}", stop=f"{sig.stop:g}", reason=sig.reason))
