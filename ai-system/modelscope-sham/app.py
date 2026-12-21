@@ -53,7 +53,7 @@ _PROC = {"p": None, "sig": ""}
 
 
 # The CENTRAL KNOWLEDGE BANK (sham_bank.py): what the crawlers and notebooks collected, compressed and indexed, published by .github/workflows/sham-bank.yml to the private ModelScope repo
-# SHAM_BANK_REPO. The v1 Studio holds it (the v2 Studio's RAM belongs to the 1.7B model; SHAM_BANK=1 turns it on there) and answers `bank_search` for BOTH Shams and Nova.
+# SHAM_BANK_REPO. The v1 Studio holds it (the v2 Studio's RAM belongs to the 4B model (Qwen3-4B-Instruct-2507); SHAM_BANK=1 turns it on there) and answers `bank_search` for BOTH Shams and Nova.
 BANK_ID = os.environ.get("SHAM_BANK_REPO", "novaai2026/sham-bank")
 BANK_MAX_BYTES = int(os.environ.get("SHAM_BANK_MAX_MB", "1200")) * 2**20
 _BANK = {"bank": None, "sha": "", "error": "", "checked": 0}
@@ -275,7 +275,7 @@ def _load(model_dir: Path) -> None:
                 requested = int(os.environ.get("SHAM_MAX_SEQ_LEN", "16384"))
             except (TypeError, ValueError):
                 requested = current
-            target = min(32768, max(current, requested))   # Qwen3-1.7B's own native window is 32768; the old hard stop at 8192 was ours
+            target = min(32768, max(current, requested))   # Qwen3-4B's own native window is 32768; the old hard stop at 8192 was ours
             if target > current:
                 resize(target)
                 _say(f"extended Qwen3 context from {current} to {target} tokens (RoPE; weights unchanged)")
@@ -357,7 +357,7 @@ def _load(model_dir: Path) -> None:
     STATE.update(phase="ready", detail=str(serve._state.get("source", "")), loaded_at=int(time.time()), error="",
                  context_tokens=int(getattr(getattr(serve._state.get("model"), "cfg", None), "max_seq_len", 0)))
     _say("ready: the model is loaded")
-    # Sham v2 (1.7B) builds its llama.cpp copy only when SHAM_GGUF_V2=1: on this 2-CPU Studio the export competes with the replies for minutes (owner's "مرحبا" went to the background leg right
+    # Sham v2 (4B) builds its llama.cpp copy only when SHAM_GGUF_V2=1: on this 2-CPU Studio the export competes with the replies for minutes (owner's "مرحبا" went to the background leg right
     # after the first GGUF-enabled deploy, 2026-11-09), so it stays off until it is measured on the live Studio. Sham v1 keeps its copy as before.
     # 2026-11-24: Sham Pro (v2) builds it too, by default: live probe run 45475040881 measured its PyTorch body at ~3 tokens/s (a code answer took 41-58 s). With the identity
     # adapter GATED (not merged) the body's plain projections are exactly the donor, so the q8_0 copy is that donor; an identity turn decodes in PyTorch with its adapter.
