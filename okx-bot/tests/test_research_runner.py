@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backtest.run import (
-    data_universe_by_bar, stress_entry_acceptance_pct,
+    data_universe_by_bar, stress_entry_acceptance_pct, execution_cost_stress_increase_pct,
     MomentumBTCETH, Momentum4HCore, MomentumAltcoins,
 )
 from strategies.lottery import BreakoutLottery
@@ -19,6 +19,16 @@ class LiquidityAcceptanceMetricTests(unittest.TestCase):
 
     def test_empty_stress_scenario_has_zero_acceptance(self):
         self.assertEqual(stress_entry_acceptance_pct({"trades": 0, "liquidity_rejections": 0}), 0.0)
+
+
+class ExecutionCostStressMetricTests(unittest.TestCase):
+    def test_execution_cost_increase_includes_fees_and_slippage(self):
+        baseline = {"fees": 4.0, "estimated_slippage": 6.0}
+        stressed = {"fees": 6.0, "estimated_slippage": 11.0}
+        self.assertEqual(execution_cost_stress_increase_pct(baseline, stressed), 70.0)
+
+    def test_missing_baseline_cost_does_not_claim_a_stress_increase(self):
+        self.assertEqual(execution_cost_stress_increase_pct({}, {"fees": 3.0}), 0.0)
 
 
 class ResearchDataUniverseTests(unittest.TestCase):
