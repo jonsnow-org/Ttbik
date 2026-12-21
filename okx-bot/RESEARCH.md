@@ -34,6 +34,12 @@ The table below is the 2026-12-19 baseline run. It predates the cost-inclusive m
 Per year, Pro: 2022 +20.8%, 2023 +24.0%, 2024 +32.3%, 2025 +19.5%, 2026 +23.7% (max drawdown inside a year up to 26%).
 Every 4H momentum variant was profitable in all five years; we offer the one that passed the fixed rule rather than the best-looking one.
 
+## Current-engine validation boundary (2026-12-21)
+- The current backtest simulator now applies the same BTC daily regime classification, confidence-derived risk scale, cost-inclusive position sizing, 3% aggregate stop-risk budget and 3x gross exposure ceiling as the live engine.
+- Historical OHLCV data in this workflow does **not** reconstruct a reliable, point-in-time history of OKX funding rates, open interest changes or top-of-book spreads for every instrument. The new derivatives-intelligence gates (funding crowding, spread and short-horizon OI changes) therefore remain live safety filters, not historically proven alpha. Their measured impact must be evaluated prospectively from timestamped snapshots before any performance claim is made.
+- The OI change sample is maintained in process memory and requires approximately ten minutes to warm up after a restart. A missing sample is treated as unknown, not as evidence of a safe market.
+- The result table above is a pre-change baseline; a successful new research workflow must generate and publish the updated artifact before anyone describes the new engine's performance.
+
 ## Honest limits
 - About ten variants were tested, so the best of them looks better than its true expectation (selection bias). The consistency of the
   whole 4H family across very different years is the main reason for confidence, not the top number.
