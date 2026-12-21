@@ -73,11 +73,12 @@ def portfolio_risk_used(positions: list[dict],
 
 
 def remaining_portfolio_risk(allocation: float, positions: list[dict],
-                             max_fraction: float = MAX_PORTFOLIO_RISK_PCT) -> float:
+                             max_fraction: float = MAX_PORTFOLIO_RISK_PCT,
+                             cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> float:
     """Remaining risk budget in quote currency; fail closed for malformed open positions."""
     if allocation <= 0:
         return 0.0
-    used = portfolio_risk_used(positions)
+    used = portfolio_risk_used(positions, cost_fraction)
     if not math.isfinite(used):
         return 0.0
     return max(0.0, allocation * max_fraction - used)
