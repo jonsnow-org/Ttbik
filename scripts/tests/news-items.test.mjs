@@ -490,3 +490,24 @@ test("21 December South Sudan IPC update preserves the original date and has bil
   assert.ok(en.dek.includes("not a declaration"));
   assert.ok(ar.sources.some((source) => source.href.includes("ipcinfo.org")));
 });
+
+
+test("21 December NASA EXCITE launch separates event and publication dates in both languages", () => {
+  const slug = "nasa-excite-antarctic-balloon-flight-2026-12-19";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar);
+  assert.ok(en);
+  assert.equal(ar.dateIso, "2026-12-21");
+  assert.equal(en.date, "21 December 2026");
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.contextDateLabel.includes("19 ديسمبر 2026"));
+  assert.ok(en.contextDateLabel.includes("19 December 2026"));
+  assert.ok(ar.paragraphs.join(" ").includes("لم تعرض"));
+  assert.ok(en.body.join(" ").includes("did not report scientific findings"));
+  assert.ok(ar.sources.some((source) => source.href.includes("nasa.gov")));
+});
