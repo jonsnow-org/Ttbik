@@ -15,11 +15,13 @@ comes from that run on public OKX perpetual-swap candles. Nothing here promises 
 ## Test design (fixed before looking at results)
 - Signal on a bar's close, filled at the **next bar's open**; stop checked first inside each bar, a gap through the stop fills at the open.
 - Costs: 0.07% per side (taker fee + slippage) and 0.01% funding per 8 h charged on all open positions; second run at 0.12% per side.
-- Sizing: the bot's own `risk.size_trade` on a fixed 1000 USDT allocation, at most 3 open positions, leverage cap 3x.
+- Sizing for this historical baseline: the then-current `risk.size_trade` on a fixed 1000 USDT allocation, at most 3 open positions, leverage cap 3x. The current simulator now also applies portfolio stop-risk (3% maximum) and gross exposure (3x), with a round-trip cost reserve in sizing.
 - Windows: each calendar year 2022 (crash), 2023, 2024, 2025, 2026; open trades are closed at each window end.
 - Pass rule: profit factor >= 1.3 in at least 3 of 5 years, max drawdown <= 25% over 2022-2026, still profitable at the higher cost.
 
-## Results (return % on the allocation, 2022-2026)
+## Historical baseline results (pre-professional-risk-engine; not current performance)
+The table below is the 2026-12-19 baseline run. It predates the cost-inclusive minimum-contract rule, the aggregate portfolio stop-risk cap, the gross-exposure cap and the new market-intelligence gates added on 2026-12-21. **Do not use these figures to describe the current engine.** The current code's authoritative results must come from a fresh successful `OKX bot research` workflow artifact after these changes. Until that run completes, current-strategy performance is unverified.
+
 | candidate | trades | win % | PF | 5y return % | max DD % | high-cost 5y % | years PF>=1.3 | pass |
 |---|---|---|---|---|---|---|---|---|
 | **4H momentum + BTC regime filter (offered as "Pro")** | 945 | 32 | 1.38 | 116.8 | 20.0 | 100.4 | 4/5 | yes |
@@ -37,4 +39,4 @@ Every 4H momentum variant was profitable in all five years; we offer the one tha
   whole 4H family across very different years is the main reason for confidence, not the top number.
 - Only about a third of trades win; long runs of small stopped losses are normal.
 - Backtests ignore order-book depth for larger sizes, exchange outages and liquidation mechanics; funding is charged, never credited.
-- Next step before any real money: a forward paper run of several weeks in the bot's paper mode. Real trading stays off (`LIVE_ENABLED=false`).
+- The table above is not a result for the 2026-12-21 engine revision. A fresh workflow run must replace it before any strategy-performance claims are made about the current sizing and market-intelligence code.
