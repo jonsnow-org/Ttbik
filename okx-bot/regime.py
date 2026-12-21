@@ -13,7 +13,7 @@ BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12}
 MAX_SINGLE = 0.50
 BIAS_EMA = 100
 REGIME_EMA = 50
-HIGH_VOL_ATR_PCT = 0.045
+HIGH_VOL_ATR_PCT = 0.08
 
 
 @dataclass
