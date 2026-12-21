@@ -35,7 +35,7 @@ Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A fail
 ## بالعربية (مختصر)
 بوت تلجرام يربط كل مستخدم بحسابه عبر رابط ورمز OAuth الرسميين كما في التصميم الحالي. يبدأ المستخدم الجديد بالوضع التجريبي؛ التداول الحقيقي متاح لجميع المستخدمين ما دام مفتاح `LIVE_ON` موجوداً، ولا يعمل لحساب المستخدم إلا بعد ربطه وتحديد المبلغ واختيار الوضع الحقيقي وتأكيده صراحة. أوراكل هو الأساسي (مؤقّت systemd مستقل يثبّته `install-timer.sh` مرة واحدة)، وInstaBox احتياط بارد، ولا يعملان معاً. لا يعمل شيء إلا بوجود `deploy/okx-bot/ENABLED` وملف الأسرار `/var/lib/ttbik/okxbot.env`.
 
-- **Signal cards** (like a signal-feed bot): the bot pushes strong indicator-consensus cards (gold, silver, oil, US stock perps, HYPE, majors, memes) with Long/Short/Next buttons; a tap opens a stop-protected trade (paper by default, live gated, 1% risk, price-drift check). Alerts are capped (1 per 3 h, 5 per day) and can be switched off. See `okx-bot/signals_feed.py`.
+- **Signal cards** are opt-in (new users receive none by default). The bot pushes strong indicator-consensus cards (gold, silver, oil, US stock perps, HYPE, majors, memes) with Long/Short/Next buttons; a tap opens a stop-protected trade (paper by default; live follows the user's explicitly confirmed mode, 1% risk, price-drift check). Alerts are capped (1 per 3 h, 5 per day) and can be switched off. See `okx-bot/signals_feed.py`.
 
 - **Entry protections** (`okx-bot/protections.py`, Freqtrade-style): 2 stop-outs in 12h pause 12h; realized loss > 8% of the amount in 48h pauses 24h; 24h same-instrument cooldown; instruments with 3+ trades and a net weekly loss locked 48h; max 6 entries per 24h. They block new entries only.
 
@@ -52,6 +52,8 @@ Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A fail
 - Live P&L is booked from OKX settled position history when available. If order status, settlement or position identity is uncertain, new entries halt until reconciliation. Existing live positions continue to be managed even if the user's menu mode changes.
 - Panic closes only bot-managed positions; it does not sweep manual positions. Logout is blocked while the bot has open or unreconciled positions.
 - Quant Pro is an optional, one-time 30-day Telegram Stars subscription. It exposes historical win rate, profit factor, expectancy, average wins/losses, realized drawdown, losing streaks and strategy breakdown. Core trading remains usable without a subscription.
+
+- **Telegram Stars payments:** optional 30-day, non-recurring Quant Pro analytics subscription. Successful payments are recorded by unique charge ID; `/paysupport` forwards requests to configured admins; admin-only `/refund` uses Telegram's Stars refund API and expires the matching entitlement. Core trading remains available without subscription.
 
 ## Methods, Auto portfolio, copy trading, monetisation
 - The experimental **Fast** method was removed (it lost money in every test). Methods: **Pro 4H momentum**, Trend, Meme breakout, Copy traders, Auto (with bearish-only Short Grid inside Auto).
