@@ -199,6 +199,10 @@ class Store:
                                    (tg_id, now_ts)).fetchone()
         return dict(row) if row else None
 
+    def has_payment_charge(self, charge_id: str) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM payment_charges WHERE charge_id=?", (charge_id,)).fetchone() is not None
+
     def activate_star_subscription(self, tg_id: int, charge_id: str, payload: str,
                                     currency: str, amount: int, days: int = 30,
                                     now_ts: int | None = None) -> bool:
