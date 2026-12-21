@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Iterable
 
-from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+from tokenizers import Regex, Tokenizer, decoders, models, pre_tokenizers, trainers
 from tokenizers.pre_tokenizers import ByteLevel
 
 from .config import ModelConfig
@@ -37,7 +37,7 @@ class QalamTokenizer:
             raise ValueError("vocab_size must hold the 256 bytes plus merges")
         tok = Tokenizer(models.BPE())
         tok.pre_tokenizer = pre_tokenizers.Sequence([
-            pre_tokenizers.Split(r"""(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+""", "isolated"),
+            pre_tokenizers.Split(Regex(r"""(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"""), "isolated"),
             ByteLevel(add_prefix_space=False, use_regex=False)])
         tok.decoder = decoders.ByteLevel()
         tr = trainers.BpeTrainer(vocab_size=vocab_size, initial_alphabet=ByteLevel.alphabet(), special_tokens=[], show_progress=False)
@@ -83,7 +83,7 @@ class QalamTokenizer:
             raise ValueError(f"tokenizer has {self.vocab_size} tokens, the model's text vocabulary is {cfg.text_vocab}")
         ids = self.tok.get_vocab()
         chars = _byte_char_map()
-        if any(ids[ch] != b for ch, b in chars.items()):
+        if any(ids.get(ch) != b for ch, b in chars.items()):
             raise ValueError("byte tokens are not ids 0..255")
 
     def fertility(self, texts: list[str]) -> float:
