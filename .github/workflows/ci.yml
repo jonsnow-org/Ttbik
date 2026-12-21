@@ -12,6 +12,28 @@ on:
   pull_request:
 
 jobs:
+  okx-bot-tests:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: okx-bot
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: okx-bot/requirements.txt
+      - name: Install OKX bot runtime
+        run: python -m pip install -r requirements.txt
+      - name: Run OKX bot unit and risk tests
+        env:
+          DATA_DIR: ${{ runner.temp }}/okxbot-tests
+        run: |
+          python -m unittest tests/test_all.py -v
+          python -m unittest tests/test_professional.py -v
+
   sham-media-cpu-tests:
     timeout-minutes: 60
     runs-on: ubuntu-latest
