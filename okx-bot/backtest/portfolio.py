@@ -223,15 +223,15 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 end = c.ts + BAR_MS[strat.bar]
                 closes[end].append((strat.bar, inst, i, c))
                 events.add(end)
-    # Build an instrument-specific expected settlement schedule. OKX can adjust
-    # some swaps to 1h/2h/4h/6h periods; infer the cadence from observed settled records
-    # instead of forcing every instrument onto a global 8-hour clock.
+    # Build instrument-specific settlement schedules. OKX may adjust a swap's
+    # interval; infer its recent cadence from observed fundingTime gaps. Exact observed
+    # events are retained; fallback events are generated only outside the observed window.
     market_events = set(events)
     if not market_events:
         return result
     market_start, market_end = min(market_events), max(market_events)
     funding_history = funding_history or {}
-    funding_schedule: dict[str, set[int]] = {}
+    fallback_funding_events: dict[str, set[int]] = {}
     all_funding_instruments = {inst for strat in strategies for inst in strat.instruments}
     for inst in all_funding_instruments:
         rates = funding_history.get(inst, {}) or {}
@@ -241,22 +241,33 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
             interval = int(sorted(gaps)[len(gaps) // 2]) if gaps else EIGHT_HOURS
             interval = max(60 * 60_000, min(24 * 60 * 60_000, interval))
             anchor = observed_times[0]
+            first_observed, last_observed = observed_times[0], observed_times[-1]
+            first_k = math.floor((market_start - anchor) / interval)
+            last_k = math.ceil((market_end - anchor) / interval)
+            fallback = {
+                anchor + k * interval for k in range(first_k, last_k + 1)
+                if market_start <= anchor + k * interval <= market_end
+                and (anchor + k * interval < first_observed or anchor + k * interval > last_observed)
+            }
+            # A history row with no realizedRate still records a settlement timestamp;
+            # the position loop will charge a conservative fallback for that row.
         elif observed_times:
-            interval, anchor = EIGHT_HOURS, observed_times[0]
+            anchor = observed_times[0]
+            first_observed, last_observed = observed_times[0], observed_times[-1]
+            first_k = math.floor((market_start - anchor) / EIGHT_HOURS)
+            last_k = math.ceil((market_end - anchor) / EIGHT_HOURS)
+            fallback = {
+                anchor + k * EIGHT_HOURS for k in range(first_k, last_k + 1)
+                if market_start <= anchor + k * EIGHT_HOURS <= market_end
+                and (anchor + k * EIGHT_HOURS < first_observed or anchor + k * EIGHT_HOURS > last_observed)
+            }
         else:
-            interval, anchor = EIGHT_HOURS, 0
-        first_k = math.floor((market_start - anchor) / interval)
-        last_k = math.ceil((market_end - anchor) / interval)
-        expected = {anchor + k * interval for k in range(first_k, last_k + 1)}
-        # Only settlements inside the OHLCV replay window are included.
-        expected = {ts for ts in expected if market_start <= ts <= market_end}
-        funding_schedule[inst] = expected
-        events.update(expected)
-        events.update(observed_times)
-    fallback_funding_events = {
-        inst: times_for_inst - set(funding_history.get(inst, {}) or {})
-        for inst, times_for_inst in funding_schedule.items()
-    }
+            first_k = math.ceil(market_start / EIGHT_HOURS)
+            last_k = math.floor(market_end / EIGHT_HOURS)
+            fallback = {k * EIGHT_HOURS for k in range(first_k, last_k + 1)}
+        fallback_funding_events[inst] = fallback
+        events.update(ts for ts in observed_times if market_start <= ts <= market_end)
+        events.update(fallback)
     times = sorted(t for t in events if t >= start_ts and (end_ts is None or t < end_ts))
     if not times:
         return result
@@ -298,13 +309,13 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
         for pos in list(positions):
             tr = pos.trade
             inst_rates = funding_history.get(tr.inst, {}) or {}
-            if ts in inst_rates and ts > tr.entry_ts:
+            if ts in inst_rates and inst_rates[ts] is not None and ts > tr.entry_ts:
                 settled_rate = float(inst_rates[ts])
                 tr.funding += tr.notional * settled_rate * (1 if tr.side == "long" else -1)
                 tr.funding_actual_events += 1
-            elif ts in fallback_funding_events.get(tr.inst, set()) and ts > tr.entry_ts:
-                # Missing/expired history uses a one-sided cost regardless of direction;
-                # this fallback is counted separately from observed settlement records.
+            elif (ts in fallback_funding_events.get(tr.inst, set())
+                  or (ts in inst_rates and inst_rates[ts] is None)) and ts > tr.entry_ts:
+                # Missing/expired realized data uses a one-sided cost regardless of direction.
                 tr.funding += tr.notional * funding_rate
                 tr.funding_fallback_events += 1
             pair = (tr.bar, tr.inst)

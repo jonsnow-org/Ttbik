@@ -71,11 +71,11 @@ def load(inst: str, bar: str, since_ms: int, cache_dir: Path, client: httpx.Clie
 FUNDING_RETENTION_DAYS = 89  # OKX documents a maximum of three months for this endpoint.
 
 
-def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_ms: int | None = None) -> dict[int, float]:
+def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_ms: int | None = None) -> dict[int, float | None]:
     """Fetch settled perpetual funding rates (newest-first, paginated by fundingTime)."""
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
     cutoff = max(int(since_ms), now_ms - FUNDING_RETENTION_DAYS * BAR_MS["1D"])
-    out: dict[int, float] = {}
+    out: dict[int, float | None] = {}
     after = ""
     last_oldest = None
     for _ in range(30):
@@ -97,10 +97,12 @@ def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_m
                 # OKX's history response includes both fundingRate (predicted) and
                 # realizedRate (actual settled). Never pass the predicted field off as actual.
                 realized_raw = row.get("realizedRate")
-                if realized_raw is not None:
-                    rate = float(realized_raw)
-                    if math.isfinite(rate) and ts >= cutoff:
-                        out[ts] = rate
+                if ts >= cutoff:
+                    if realized_raw is None:
+                        out[ts] = None
+                    else:
+                        rate = float(realized_raw)
+                        out[ts] = rate if math.isfinite(rate) else None
                 stamps.append(ts)
             except (KeyError, TypeError, ValueError):
                 continue
@@ -126,14 +128,14 @@ def load_funding_history(inst: str, since_ms: int, cache_dir: Path,
     """
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"{inst}_funding.csv"
-    cached: dict[int, float] = {}
+    cached: dict[int, float | None] = {}
     if path.exists():
         try:
             with path.open() as handle:
                 for row in csv.reader(handle):
                     if len(row) != 2:
                         continue
-                    cached[int(row[0])] = float(row[1])
+                    cached[int(row[0])] = float(row[1]) if row[1] else None
         except (OSError, ValueError):
             cached = {}
     now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
@@ -150,5 +152,5 @@ def load_funding_history(inst: str, since_ms: int, cache_dir: Path,
         with path.open("w", newline="") as handle:
             writer = csv.writer(handle)
             for ts, rate in sorted(cached.items()):
-                writer.writerow([ts, f"{rate:.16g}"])
+                writer.writerow([ts, f"{rate:.16g}" if rate is not None else ""])
     return {ts: rate for ts, rate in cached.items() if ts >= cutoff}

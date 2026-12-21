@@ -108,7 +108,7 @@ class FundingHistoryTests(unittest.TestCase):
                 return Response()
         client = Client()
         rows = _fetch_funding_history("BTC-USDT-SWAP", now - 10000, client, now)
-        self.assertEqual(rows, {now - 1000: 0.001})
+        self.assertEqual(rows, {now - 1000: 0.001, now - 2000: None})
         self.assertEqual(client.params["limit"], "400")
 
 
