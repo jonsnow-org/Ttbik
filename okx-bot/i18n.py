@@ -549,3 +549,124 @@ TXT["en"].update({
     "refund_user_notice": "Your Quant Pro payment has been refunded and the associated subscription entitlement has been cancelled.",
     "refund_success": "The latest Quant Pro payment for user {uid} was refunded and its subscription was cancelled."
 })
+
+
+# ---- capital, button guide and opt-in service announcements ----
+TXT["ar"].update({
+    "btn_add_capital": "➕ إضافة رأس مال",
+    "btn_help": "❔ شرح الأزرار",
+    "btn_announcements": "🔔 الإعلانات العامة",
+    "amount_pick": "حدد إجمالي رأس المال الذي تسمح للبوت بإدارته (USDT). هذا يغيّر السقف الإجمالي ولا يضيف إيداعاً إلى OKX.\nالمبلغ الحالي: {current}.\n\nلزيادة المبلغ فوق الحالي دون إيقاف البوت، استخدم زر «➕ إضافة رأس مال».",
+    "amount_set": "✅ تم تحديث إجمالي رأس المال من {previous} إلى {amount} USDT. لم تتغير الصفقات المفتوحة؛ ستُستخدم القيمة الجديدة عند تقييم فرص الدخول التالية.",
+    "amount_balance_check_failed": "تعذر التحقق من رصيد OKX المتاح الآن؛ لم يتم تعديل رأس المال. حاول مجدداً بعد عودة الاتصال.",
+    "amount_exceeds_balance": "لا يمكن اعتماد الزيادة المطلوبة ({need} USDT) لأن الرصيد الحر في OKX هو {avail} USDT فقط. أودع USDT في حساب التداول أولاً ثم أعد المحاولة.",
+    "add_capital_first_set": "حدد رأس المال الابتدائي أولاً من زر «💰 المبلغ»، ثم يمكنك إضافة زيادة إليه.",
+    "add_capital_prompt": "💰 رأس المال المخصص حالياً: {current} USDT.\n\nاكتب مقدار الزيادة فقط، وليس الإجمالي الجديد. مثال: اكتب 5 لإضافة 5 USDT.\n\nلن يوقف البوت أو يعيد تشغيله، ولن يغير أحجام الصفقات المفتوحة. في الوضع الحقيقي يجب أن يكون المبلغ الإضافي متاحاً في رصيد OKX الحر. هذه العملية لا تنقل الأموال ولا تودعها.",
+    "add_capital_invalid": "اكتب قيمة موجبة وصحيحة للزيادة، مثل 5 أو 10. لم يحدث أي تغيير.",
+    "capital_added": "✅ أُضيف {added} USDT إلى تخصيص التداول. الإجمالي الجديد: {total} USDT.\nلم تتغير الصفقات المفتوحة ({positions})، ولم يُنفذ أي تحويل مالي. الصفقات الجديدة فقط ستُحسب على السقف الجديد.",
+    "dash_announcements_on": "🔔 الإعلانات العامة من إدارة البوت: مفعّلة",
+    "dash_announcements_off": "🔕 الإعلانات العامة من إدارة البوت: متوقفة",
+    "announcements_on": "✅ ستصلك إعلانات إدارة البوت المهمة. رسائل فتح/إغلاق الصفقات والتنبيهات التشغيلية ليست ضمن هذا المفتاح.",
+    "announcements_off": "🔕 أوقفت الإعلانات العامة. ستظل رسائل صفقاتك وإشعارات الأمان والتداول الضرورية تصلك.",
+    "help_text": (
+        "❔ دليل الأزرار\n\n"
+        "🔗 ربط حساب OKX: يفتح رابطاً ورمزاً توافق عليهما داخل موقع OKX الرسمي؛ لا ترسل كلمة مرور أو مفتاح API. لا ينقل أموالاً.\n"
+        "💰 المبلغ: يحدد الإجمالي الذي يسمح للمحرك بإدارته، وليس مبلغ إيداع. تغييره لا يوقف البوت، لكن الزيادة في الوضع الحقيقي تتطلب رصيداً حراً إضافياً.\n"
+        "➕ إضافة رأس مال: اكتب مقدار الزيادة فقط؛ يضيفه البوت إلى التخصيص الحالي دون إعادة تشغيل. المراكز القائمة تبقى كما هي، والزيادة تؤثر في الصفقات الجديدة.\n"
+        "🎯 طريقة التداول: اختر استراتيجية؛ «التلقائي» يوزع رأس المال على الأقسام المؤهلة ولا يفتح صفقة لمجرد وجود رصيد.\n"
+        "⚙️ الوضع: تجريبي يحاكي التداول، وحقيقي يرسل أوامر إلى OKX بعد الربط والتأكيد الصريح.\n"
+        "▶️ بدء التداول / ⏸ إيقاف التداول: يسمحان أو يمنعان فتح صفقات جديدة. الإيقاف لا يغلق الصفقات المفتوحة؛ يستمر المحرك بإدارتها.\n"
+        "📊 الحالة: تعرض حالة المحرك والرصيد والصفقات والحمايات. 📈 الصفقات: تعرض المراكز التي يتابعها هذا البوت.\n"
+        "💹 أسعار حية: تعرض أسعار السوق لفترة قصيرة. 📑 التقرير: ملخص النتائج المحققة وغير المحققة. 📋 النشاط: سجل آخر أحداث حسابك.\n"
+        "🤖 لماذا قرر؟: يشرح آخر توزيع وقرار للوضع التلقائي.\n"
+        "📡 تنبيهات الإشارات: تشغيل/إيقاف بطاقات فرص السوق الاختيارية؛ الضغط على شراء/بيع داخل البطاقة قد يفتح صفقة وفق وضعك ومخاطرتك.\n"
+        "🛑 إغلاق الكل وإيقاف: يوقف الدخول ويغلق المراكز التي فتحها هذا البوت فقط، ولا يلمس صفقاتك اليدوية الأخرى.\n"
+        "🔔 الإعلانات العامة: تفعيل أو إيقاف رسائل الإدارة الجماعية فقط؛ لا يعطل تنبيهات الصفقات والأمان.\n"
+        "💎 التحليلات والخطط: تحليلات Quant Pro اختيارية مدفوعة بـ Telegram Stars؛ التداول الأساسي ليس مشروطاً بالاشتراك.\n"
+        "🌐 اللغة: العربية أو الإنجليزية. ⚠️ إخلاء المسؤولية: يوضح المخاطر. 🚪 تسجيل خروج: يلغي الربط بعد تسوية المراكز والأوامر التي يتابعها البوت.\n\n"
+        "مهم: الوضع التلقائي يحتفظ عادةً بما لا يقل عن 20% نقداً، وتبقى الأقسام التي لا تجد فرصة دون استثمار. لا توجد أرباح مضمونة."
+    ),
+    "broadcast_admin_only": "هذا الأمر مخصص لإدارة البوت فقط.",
+    "broadcast_prompt": "📣 أرسل نص الإعلان الذي تريد إرساله إلى المستخدمين الذين وافقوا على الإعلانات العامة. ستظهر لك معاينة وعدد المستلمين قبل التأكيد.\nللإلغاء أرسل /cancel.",
+    "broadcast_invalid": "النص فارغ أو يتجاوز حد Telegram البالغ 4096 حرفاً. أرسل نصاً أقصر أو /cancel.",
+    "broadcast_preview": "معاينة الإعلان. المستلمون الموافقون حالياً: {count}. لن تُرسل الرسالة إلا بعد ضغط تأكيد الإرسال.",
+    "broadcast_confirm": "✅ تأكيد الإرسال",
+    "broadcast_cancel": "❌ إلغاء",
+    "broadcast_cancelled": "تم إلغاء الإعلان؛ لم تُرسل أي رسالة.",
+    "broadcast_expired": "انتهت جلسة المعاينة أو لم يعد نص الإعلان متاحاً. ابدأ من جديد باستخدام /broadcast.",
+    "broadcast_busy": "يوجد إرسال جماعي آخر قيد التنفيذ؛ لم يبدأ هذا الإعلان.",
+    "broadcast_sending": "بدأ إرسال الإعلان إلى {count} مستخدم وافقوا على إعلانات الإدارة. يتم الإرسال ضمن الحد المجاني؛ لا توجد تكلفة Stars.",
+    "broadcast_progress": "تقدم الإرسال: {done}/{total} · تم التسليم: {sent}.",
+    "broadcast_complete": "انتهى الإرسال. إجمالي المستلمين: {total} · تم التسليم: {sent} · تعذر الوصول/إلغاء الحظر: {blocked} · أخطاء أخرى: {failed}. تم استبعاد الحسابات التي منعت البوت من الإعلانات لاحقاً.",
+    "input_cancelled": "تم إلغاء الإدخال الحالي. لم يتغير رأس المال ولم يُرسل إعلان."
+})
+TXT["en"].update({
+    "btn_add_capital": "➕ Add capital",
+    "btn_help": "❔ Button guide",
+    "btn_announcements": "🔔 Public announcements",
+    "amount_pick": "Set the total capital budget the bot may manage (USDT). This changes the total allocation; it does not deposit funds into OKX.\nCurrent allocation: {current}.\n\nTo increase the existing amount without pausing the bot, use «➕ Add capital».",
+    "amount_set": "✅ Total allocation updated from {previous} to {amount} USDT. Open positions were not changed; the new value is used when evaluating future entries.",
+    "amount_balance_check_failed": "Could not verify your available OKX balance; the allocation was not changed. Try again when the connection is back.",
+    "amount_exceeds_balance": "The requested increase ({need} USDT) exceeds your free OKX balance ({avail} USDT). Add USDT to your trading account, then try again.",
+    "add_capital_first_set": "Set your initial allocation first with «💰 Amount», then you can add to it.",
+    "add_capital_prompt": "💰 Current allocation: {current} USDT.\n\nType only the amount to add, not the new total. Example: enter 5 to add 5 USDT.\n\nThe bot will not pause or restart, and open position sizes will not change. In live mode, the extra amount must be available in your free OKX balance. This action does not transfer or deposit funds.",
+    "add_capital_invalid": "Enter a positive, valid increment such as 5 or 10. Nothing was changed.",
+    "capital_added": "✅ Added {added} USDT to your trading allocation. New total: {total} USDT.\nOpen positions are unchanged ({positions}); no funds were transferred. Only future entries use the new budget.",
+    "dash_announcements_on": "🔔 Owner announcements: enabled",
+    "dash_announcements_off": "🔕 Owner announcements: disabled",
+    "announcements_on": "✅ You will receive important owner announcements. Trade execution/exit and essential safety notifications are not controlled by this setting.",
+    "announcements_off": "🔕 Public announcements disabled. Your trade and essential safety notifications will still be delivered.",
+    "help_text": (
+        "❔ Button guide\n\n"
+        "🔗 Link OKX: opens an official OKX link and one-time code. Never send a password or API key. It does not transfer funds.\n"
+        "💰 Amount: sets the total budget available to the engine; it is not a deposit. Changing it does not stop the bot. Live increases require additional free balance.\n"
+        "➕ Add capital: enter only the increment. It increases the current allocation without restarting. Open positions stay unchanged; future entries use the larger budget.\n"
+        "🎯 Trading method: choose a strategy. Auto allocates capital to eligible sleeves; it does not open a trade merely because funds exist.\n"
+        "⚙️ Mode: Paper simulates trades; Live sends orders to OKX only after linking and explicit confirmation.\n"
+        "▶️ Start / ⏸ Pause: allow or block new entries. Pause does not close open positions; the engine keeps managing them.\n"
+        "📊 Status shows engine, balance, positions and protections. 📈 Positions lists bot-managed positions.\n"
+        "💹 Live prices shows market prices briefly. 📑 Report summarizes realized/unrealized results. 📋 Activity lists recent account events.\n"
+        "🤖 Why this decision explains the latest Auto allocation.\n"
+        "📡 Signal alerts toggles optional market cards; tapping Buy/Sell on a card can open a trade under your current mode and risk limits.\n"
+        "🛑 Close all and stop pauses entries and closes positions opened by this bot only; manual OKX positions are not touched.\n"
+        "🔔 Public announcements controls owner broadcast messages only; trade and safety notifications remain enabled.\n"
+        "💎 Analytics/Plans are optional Quant Pro analytics paid with Telegram Stars; core trading is not subscription-gated.\n"
+        "🌐 Language switches Arabic/English. ⚠️ Disclaimer explains risk. 🚪 Log out revokes the link after bot-managed positions and pending orders are reconciled.\n\n"
+        "Important: Auto normally keeps at least 20% in cash. Sleeves without an eligible opportunity remain uninvested. Profits are not guaranteed."
+    ),
+    "broadcast_admin_only": "This command is restricted to bot administrators.",
+    "broadcast_prompt": "📣 Send the announcement text for users who opted in to owner announcements. You will see a preview and recipient count before confirming.\nSend /cancel to abort.",
+    "broadcast_invalid": "The text is empty or exceeds Telegram's 4096-character limit. Send a shorter message or /cancel.",
+    "broadcast_preview": "Announcement preview. Current opted-in recipients: {count}. Nothing is sent until you press Confirm.",
+    "broadcast_confirm": "✅ Confirm send",
+    "broadcast_cancel": "❌ Cancel",
+    "broadcast_cancelled": "Announcement cancelled; no messages were sent.",
+    "broadcast_expired": "The preview session expired or the announcement text is unavailable. Start again with /broadcast.",
+    "broadcast_busy": "Another broadcast is in progress; this announcement was not started.",
+    "broadcast_sending": "Sending to {count} opted-in users. Delivery is rate-limited within Telegram's free tier; no Stars are spent.",
+    "broadcast_progress": "Broadcast progress: {done}/{total} · delivered: {sent}.",
+    "broadcast_complete": "Broadcast finished. Recipients: {total} · delivered: {sent} · blocked/inaccessible: {blocked} · other errors: {failed}. Users who blocked the bot were opted out for future announcements.",
+    "input_cancelled": "Current input cancelled. No capital was changed and no announcement was sent."
+})
+
+
+# ---- clarify action-specific confirmation screens and absolute amount input ----
+TXT["ar"].update({
+    "amount_type": "اكتب إجمالي رأس المال الجديد بالأرقام (وليس مقدار الزيادة). للزيادة فوق الحالي استخدم «➕ إضافة رأس مال». الحد الأدنى {min} USDT.",
+    "mode_pick": "اختر الوضع. التجريبي يحاكي الصفقات ولا يرسل أوامر تداول حقيقية. الحقيقي يرسل أوامر إلى حساب OKX المرتبط ويتطلب موافقة صريحة؛ يمكن أن تخسر رأس المال.",
+    "panic_confirm": "🛑 سيتم إيقاف فتح الصفقات الجديدة وإغلاق المراكز التي فتحها هذا البوت ويتابعها فقط. لن يغلق الصفقات اليدوية أو المراكز الأخرى غير المسجلة في هذا البوت. قد تتطلب بعض عمليات الإغلاق تسوية من OKX. هل تؤكد؟"
+});
+TXT["en"].update({
+    "amount_type": "Enter the new TOTAL allocation, not the increment. To increase the current amount, use «➕ Add capital». Minimum {min} USDT.",
+    "mode_pick": "Choose a mode. Paper simulates trades and sends no real orders. Live sends orders to your linked OKX account after your explicit confirmation; you can lose capital.",
+    "panic_confirm": "🛑 This pauses new entries and closes only positions opened and tracked by this bot. It will NOT close manual trades or other positions not recorded by this bot. Some closures may still require OKX reconciliation. Confirm?"
+});
+
+
+# ---- precise emergency-action label ----
+TXT["ar"].update({"btn_panic": "🛑 إيقاف وإغلاق صفقات البوت"});
+TXT["en"].update({"btn_panic": "🛑 Stop & close bot positions"});
+
+# ---- administrator broadcast menu item ----
+TXT["ar"].update({"btn_broadcast": "📣 بث إعلان للمستخدمين"});
+TXT["en"].update({"btn_broadcast": "📣 Broadcast announcement"});

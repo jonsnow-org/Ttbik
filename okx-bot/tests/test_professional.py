@@ -1,4 +1,4 @@
-import os, sys, tempfile, unittest
+import os, sys, tempfile, unittest, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -180,6 +180,37 @@ class StarsStoreTests(unittest.TestCase):
         self.assertIsNone(store.subscription(9, now_ts=now + 31))
         self.assertEqual(store.payment_charge(9, "latest-charge")["status"], "refunded")
 
+
+
+class CapitalAllocationStoreTests(unittest.TestCase):
+    def test_allocation_increase_rebases_equity_baselines_not_trade_pnl(self):
+        store = Store(Path(tempfile.mkdtemp()) / "capital.sqlite3")
+        now = int(time.time())
+        today = time.strftime("%Y-%m-%d", time.gmtime(now))
+        store.set(101, amount=10.0, day_ts=today, day_start_equity=10.5, peak_equity=12.0)
+        old, new, delta = store.adjust_allocation(101, 15.0, now_ts=now)
+        user = store.user(101)
+        self.assertEqual((old, new, delta), (10.0, 15.0, 5.0))
+        self.assertAlmostEqual(user["day_start_equity"], 15.5)
+        self.assertAlmostEqual(user["peak_equity"], 17.0)
+        self.assertEqual(user["amount"], 15.0)
+
+    def test_allocation_change_does_not_rebase_a_previous_utc_day(self):
+        store = Store(Path(tempfile.mkdtemp()) / "capital-old-day.sqlite3")
+        now = int(time.time())
+        store.set(102, amount=10.0, day_ts="2000-01-01", day_start_equity=9.0, peak_equity=13.0)
+        store.adjust_allocation(102, 15.0, now_ts=now)
+        user = store.user(102)
+        self.assertAlmostEqual(user["day_start_equity"], 9.0)
+        self.assertAlmostEqual(user["peak_equity"], 18.0)
+
+    def test_broadcast_recipients_must_have_consented_and_not_opted_out(self):
+        store = Store(Path(tempfile.mkdtemp()) / "broadcast.sqlite3")
+        store.set(201, consent_ts=1, consent_ver="current", broadcast_on=1)
+        store.set(202, consent_ts=1, consent_ver="current", broadcast_on=0)
+        store.set(203, consent_ts=None, consent_ver="current", broadcast_on=1)
+        store.set(204, consent_ts=1, consent_ver="old", broadcast_on=1)
+        self.assertEqual(store.broadcast_users("current"), [201])
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,18 +26,20 @@ position history when available; missing settlement or exchange/local position m
 Hosts that stay awake: `bot.py` runs the engine in a background loop (every 60 s). Hosts that sleep: run `python tick.py` from a scheduler.
 
 ## Menu (no typed commands)
-The whole UI is a persistent bottom keyboard (reply keyboard, like the other bots of this project), not inline buttons in the chat: link account, amount (10/20/50/75/100 or other), method, mode, start/pause, live prices (auto-refreshing message), status, positions, report, why (Auto), close-all and log-out (both ask to confirm), language, disclaimer. Every answer re-sends the keyboard; free text opens the menu; live confirmation is a button. The bot generates and executes its own signals every `ENGINE_INTERVAL` seconds (default 20) and sends a daily summary after 18:00 UTC.
+The whole UI is a persistent bottom keyboard. «💰 Amount» sets the **total allocation**; «➕ Add capital» adds an increment to that allocation without pausing/restarting. Neither action transfers funds to OKX. Existing positions keep their original size; only future entries use the new allocation, and the engine's risk limits still apply. In live mode, increases are checked against additional free OKX balance.
+The menu also includes the strategy, paper/live mode, start/pause, status, positions, report, Auto explanation, prices, opt-in signal cards, an owner-announcement preference, the button guide, Quant Pro, language, disclaimer and managed-position close/logout actions. The button guide explains the effect and safety boundary of every menu item. The bot sends a daily summary after 18:00 UTC.
 
 ## Commands (shortcuts only)
 `/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live remains available to all users while the owner switch is on, with per-user confirmation) · `/resume` `/pause` ·
-`/status` · `/positions` · `/report` · `/why` · `/analytics` · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
+`/status` · `/positions` · `/report` · `/why` · `/help` · `/addcapital` · `/broadcast` (admin only, preview + confirmation, opted-in users only) · `/analytics` · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
 
 ## Command details
 | Command | What it does |
 |---|---|
 | `/start` | shows the disclaimer; the user must accept before anything else works |
 | `/connect` | starts the OKX OAuth device flow: bot replies with a link and a code, then confirms when approved |
-| `/amount` | buttons 10/20/50/75/100 or "other" (typed amount, validated against min/max and the real balance) |
+| `/amount` | sets the total allocation (10/20/50/75/100 or custom); it replaces the previous cap and does not stop the engine. In live mode only a positive increase is checked against free OKX balance. |
+| `/addcapital` | adds a positive increment to the current allocation without pausing/restarting; current positions are not resized and no funds are transferred. |
 | `/mode` | paper (default) or live; live must be available in operator configuration, with a connected account, an amount and explicit confirmation. All users are eligible while `LIVE_ALL_USERS=true`. |
 | `/status` | link, mode, amount, trading state, and (read-only) balance and open positions |
 | `/pause` `/resume` | stop / allow new positions |
@@ -131,3 +133,16 @@ Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfit
 - Live position identity/direction/size is checked against OKX; P&L is recorded from OKX settled position history. When the exchange result is unavailable or inconsistent, new entries halt until reconciliation. Existing positions remain monitored even if a user selects paper mode later.
 - Panic closes bot-managed positions only, and logout is blocked while bot-managed positions remain open or unreconciled.
 - Quant Pro (30 days, one-time Telegram Stars invoice) provides historical win rate, profit factor, expectancy, average wins/losses, drawdown, losing streak and per-strategy results. Core trading is not paywalled. The price is configurable via `QUANT_PRO_STARS` (default 350 XTR).
+
+
+## Capital changes while running
+- The allocation is a bot-side risk budget, not an OKX deposit or transfer. The user must move/deposit USDT into the OKX trading account independently.
+- Set Amount replaces the total allocation. Add capital accepts only a positive increment and adds it to the current amount. Neither pauses or restarts the engine.
+- In live mode, only the increment is compared with the current free USDT balance. If OKX balance cannot be verified, the increase is rejected. The amount is also checked against `MIN_AMOUNT` and `MAX_AMOUNT`.
+- The allocation update is transactional and rebases the existing daily-loss baseline and equity peak by the same delta. This prevents new capital from being mistaken for trading profit or from accidentally tripping/resetting drawdown protections.
+- Existing positions/orders are never resized by this operation. The new amount controls future entries only. Auto still holds its configured cash reserve and leaves inactive sleeves idle.
+
+## Owner announcements
+- Administrators listed in `ADMIN_IDS` can send `/broadcast`, enter announcement text, inspect the recipient count and preview, then explicitly confirm or cancel.
+- Recipients must have accepted the bot disclaimer and not opted out using «🔔 Public announcements». A blocked chat is opted out automatically.
+- Broadcasts are throttled to 20 messages/second, below Telegram's free bulk limit. Paid broadcasting / `allow_paid_broadcast` is not used and no Stars are spent. This is for service announcements, not unsolicited marketing.

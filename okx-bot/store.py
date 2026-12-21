@@ -7,8 +7,10 @@ import time
 from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
-           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day", "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT"}
+           "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day",
+           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "broadcast_on"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT",
+                "broadcast_on": "INTEGER NOT NULL DEFAULT 0"}
 
 
 class Store:
@@ -97,6 +99,42 @@ class Store:
             self._db.execute(f"UPDATE users SET {cols} WHERE tg_id=?", (*fields.values(), tg_id))
             self._db.commit()
 
+    def adjust_allocation(self, tg_id: int, new_amount: float, now_ts: int | None = None) -> tuple[float | None, float, float]:
+        """Change the trading budget without treating added/removed capital as trading P&L.
+
+        Rebase today's loss baseline and the historic equity peak by the same delta.
+        Existing positions are deliberately untouched; the new budget affects future entries.
+        """
+        self.user(tg_id)
+        now_ts = int(time.time()) if now_ts is None else int(now_ts)
+        today = time.strftime("%Y-%m-%d", time.gmtime(now_ts))
+        new_amount = float(new_amount)
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute(
+                    "SELECT amount, day_ts, day_start_equity, peak_equity FROM users WHERE tg_id=?",
+                    (tg_id,),
+                ).fetchone()
+                old_amount = float(row["amount"]) if row and row["amount"] is not None else None
+                delta = new_amount - old_amount if old_amount is not None else 0.0
+                if old_amount is None:
+                    self._db.execute("UPDATE users SET amount=? WHERE tg_id=?", (new_amount, tg_id))
+                else:
+                    self._db.execute(
+                        "UPDATE users SET amount=?, "
+                        "day_start_equity=CASE WHEN day_ts=? AND day_start_equity IS NOT NULL "
+                        "THEN day_start_equity+? ELSE day_start_equity END, "
+                        "peak_equity=CASE WHEN peak_equity IS NOT NULL THEN peak_equity+? ELSE peak_equity END "
+                        "WHERE tg_id=?",
+                        (new_amount, today, delta, delta, tg_id),
+                    )
+                self._db.commit()
+                return old_amount, new_amount, delta
+            except Exception:
+                self._db.rollback()
+                raise
+
     def active_users(self, consent_ver: str) -> list[dict]:
         """Users the engine may act for: consent given, amount and strategy chosen, not paused."""
         with self._lock:
@@ -130,6 +168,16 @@ class Store:
         with self._lock:
             rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
+
+    def broadcast_users(self, consent_ver: str) -> list[int]:
+        """Only users who explicitly opted into announcements and accepted the current disclaimer."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT tg_id FROM users WHERE consent_ts IS NOT NULL AND consent_ver=? "
+                "AND COALESCE(broadcast_on,0)=1 ORDER BY tg_id",
+                (consent_ver,),
+            ).fetchall()
+        return [int(r["tg_id"]) for r in rows]
 
     def users_with_pending_orders(self, consent_ver: str | None = None) -> list[dict]:
         """Users with an uncertain order: reconciliation is safety work, not a new-entry permission."""
