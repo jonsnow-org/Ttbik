@@ -1,0 +1,122 @@
+import os, sys, tempfile, unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
+
+import analytics
+import intelligence
+import risk
+import regime
+from marketdata import Candle
+from store import Store
+
+
+class RiskBudgetTests(unittest.TestCase):
+    def test_trade_size_includes_cost_reserve(self):
+        notional, reason = risk.size_trade(100.0, 100.0, 98.0, 0.015, 3, 1.0)
+        self.assertEqual(reason, "ok")
+        self.assertLessEqual(risk.trade_risk_amount(notional, 100.0, 98.0), 1.5000001)
+
+    def test_minimum_contract_cannot_overrun_strategy_risk(self):
+        notional, reason = risk.size_trade(100.0, 100.0, 92.0, 0.005, 2, 37.5)
+        self.assertEqual(notional, 0.0)
+        self.assertEqual(reason, "min_contract_too_risky")
+
+    def test_portfolio_budget_subtracts_all_open_stop_risk(self):
+        positions = [
+            {"notional": 50.0, "entry": 100.0, "stop": 98.0},
+            {"notional": 50.0, "entry": 100.0, "stop": 99.0},
+        ]
+        used = risk.portfolio_risk_used(positions)
+        remaining = risk.remaining_portfolio_risk(100.0, positions)
+        self.assertGreater(used, 1.5)
+        self.assertAlmostEqual(remaining, 3.0 - used, places=8)
+
+
+class DerivativesIntelligenceTests(unittest.TestCase):
+    def test_spread_blocks_illiquid_market(self):
+        ok, scale, reason = intelligence.evaluate_derivatives_signal(
+            "long", {"funding_rate": 0, "spread_pct": 0.003, "oi_change_10m_pct": None}
+        )
+        self.assertFalse(ok)
+        self.assertEqual(scale, 0)
+        self.assertEqual(reason, "spread_too_wide")
+
+    def test_crowded_funding_blocks_directional_entry(self):
+        long_ok, _, long_reason = intelligence.evaluate_derivatives_signal(
+            "long", {"funding_rate": 0.0008, "spread_pct": 0.0002, "oi_change_10m_pct": 0}
+        )
+        short_ok, _, _ = intelligence.evaluate_derivatives_signal(
+            "short", {"funding_rate": 0.0008, "spread_pct": 0.0002, "oi_change_10m_pct": 0}
+        )
+        self.assertFalse(long_ok)
+        self.assertEqual(long_reason, "long_funding_crowded")
+        self.assertTrue(short_ok)
+
+    def test_oi_surge_reduces_risk_without_blocking(self):
+        ok, scale, reason = intelligence.evaluate_derivatives_signal(
+            "long", {"funding_rate": 0, "spread_pct": 0.0002, "oi_change_10m_pct": 25}
+        )
+        self.assertTrue(ok)
+        self.assertEqual(scale, 0.70)
+        self.assertEqual(reason, "ok")
+
+    def test_missing_context_fails_closed(self):
+        self.assertFalse(intelligence.evaluate_derivatives_signal("long", {})[0])
+
+
+class RegimeTests(unittest.TestCase):
+    def _series(self, rising: bool):
+        out = []
+        n = 150
+        start = 1_700_000_000_000
+        for i in range(n):
+            close = 100.0 + (i * 0.8 if rising else -i * 0.5)
+            out.append(Candle(start + i * 86_400_000, close - 0.2, close + 0.5, close - 0.5, close, 1000.0))
+        return out
+
+    def test_uptrend_is_classified(self):
+        state = regime.classify_market(self._series(True))
+        self.assertEqual(state.name, "uptrend")
+        self.assertEqual(state.btc_bias, 1)
+        self.assertGreater(state.risk_scale, 0)
+
+    def test_unknown_market_has_zero_risk(self):
+        state = regime.classify_market(self._series(True)[:80])
+        self.assertEqual(state.name, "unknown")
+        self.assertEqual(state.risk_scale, 0.0)
+
+
+class AnalyticsTests(unittest.TestCase):
+    def test_quant_summary_metrics(self):
+        report = analytics.summarize([
+            {"id": 1, "strategy": "trend", "pnl": 2.0, "exit_ts": 1},
+            {"id": 2, "strategy": "trend", "pnl": -1.0, "exit_ts": 2},
+            {"id": 3, "strategy": "copy", "pnl": 3.0, "exit_ts": 3},
+            {"id": 4, "strategy": "copy", "pnl": -2.0, "exit_ts": 4},
+        ], 100.0)
+        self.assertEqual(report["trades"], 4)
+        self.assertAlmostEqual(report["win_rate"], 0.5)
+        self.assertAlmostEqual(report["profit_factor"], 5.0 / 3.0)
+        self.assertAlmostEqual(report["expectancy"], 0.5)
+        self.assertEqual(report["longest_losing_streak"], 1)
+        self.assertIn("trend", report["by_strategy"])
+
+
+class StarsStoreTests(unittest.TestCase):
+    def test_subscription_activation_is_idempotent_and_extends(self):
+        store = Store(Path(tempfile.mkdtemp()) / "bot.sqlite3")
+        now = 1_800_000_000
+        self.assertTrue(store.activate_star_subscription(7, "charge-1", "okx_quant_pro_30d", "XTR", 350, now_ts=now))
+        self.assertFalse(store.activate_star_subscription(7, "charge-1", "okx_quant_pro_30d", "XTR", 350, now_ts=now + 100))
+        first = store.subscription(7, now_ts=now + 1)
+        self.assertEqual(first["expires_ts"], now + 30 * 86400)
+        self.assertTrue(store.activate_star_subscription(7, "charge-2", "okx_quant_pro_30d", "XTR", 350, now_ts=now + 10))
+        extended = store.subscription(7, now_ts=now + 20)
+        self.assertEqual(extended["expires_ts"], now + 60 * 86400)
+        self.assertTrue(store.has_payment_charge("charge-1"))
+
+
+if __name__ == "__main__":
+    unittest.main()
