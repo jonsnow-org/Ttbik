@@ -191,7 +191,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                   allocation: float = 1000.0, start_ts: int = 0, end_ts: int | None = None,
                   weights: dict[str, float] | None = None, stress: bool = False,
                   participation: float = MAX_PARTICIPATION, funding_rate: float = FUNDING_8H,
-                  funding_history: dict[str, dict[int, float]] | None = None) -> Result:
+                  funding_history: dict[str, dict[int, float | None]] | None = None) -> Result:
     """Replay 1D/4H strategies through one risk budget and common execution ledger.
 
     Observed funding records use the exact OKX settlement timestamp and *realizedRate*

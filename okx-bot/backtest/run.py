@@ -208,7 +208,7 @@ def main():
         "",
         "Strategy correlation uses daily realized P&L observations and is included in results.json under each portfolio candidate's all.daily_strategy_correlation.",
         "The 2025-2026 window is a chronological robustness holdout, not a pristine blind out-of-sample test: earlier standalone research already inspected this period. It is not a point-in-time replay of unavailable Copy/Grid decisions.",
-        "OKX's settled funding-history endpoint currently covers at most three months; the portfolio simulator uses exact signed rates in this window and a conservative, separately counted 1bp/8h fallback outside it.",
+        "OKX history is capped at three months; only realizedRate is treated as observed. Missing/expired rates use a separately counted 1bp one-sided cost at the inferred instrument cadence (8h default).",
     ]
     print("\n".join(lines))
 

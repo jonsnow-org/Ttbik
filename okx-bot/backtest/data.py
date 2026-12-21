@@ -119,7 +119,7 @@ def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_m
 
 def load_funding_history(inst: str, since_ms: int, cache_dir: Path,
                          client: httpx.Client | None = None,
-                         now_ms: int | None = None) -> dict[int, float]:
+                         now_ms: int | None = None) -> dict[int, float | None]:
     """Load cached settled rates and refresh the most recent 89 days from public OKX data.
 
     OKX's funding-history endpoint is limited to three months. Older backtest periods are
