@@ -19,6 +19,13 @@ class DraftStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first.kwargs["draft_id"], second.kwargs["draft_id"])
         self.assertEqual(second.kwargs["text"], "Loading prices")
 
+
+    async def test_missing_bot_context_disables_draft_but_is_safe(self):
+        chat = type("Chat", (), {"id": 123, "type": "private"})()
+        stream = DraftStream(None, chat)
+        await stream.update("Progress")
+        self.assertFalse(stream.enabled)
+
     async def test_non_private_chat_skips_draft_api(self):
         bot = type("Bot", (), {})()
         bot.send_message_draft = AsyncMock(return_value=True)

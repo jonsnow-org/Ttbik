@@ -38,6 +38,15 @@ def S() -> Store:
     return store
 
 
+def _draft_for(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Return a best-effort draft stream; test contexts may not provide a Telegram Bot."""
+    bot = getattr(ctx, "bot", None)
+    if bot is None:
+        app = getattr(ctx, "application", None)
+        bot = getattr(app, "bot", None) if app is not None else None
+    return make_draft_stream(bot, update.effective_chat)
+
+
 def lang_of(uid: int) -> str:
     return S().user(uid)["lang"]
 
@@ -230,7 +239,7 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    draft = make_draft_stream(ctx.bot, update.effective_chat)
+    draft = _draft_for(update, ctx)
     await draft.update(t(L, "stream_connect_start"))
     try:
         if await okx.login_status(uid) == "logged_in":
@@ -259,7 +268,7 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def do_check(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     L = lang_of(uid)
-    draft = make_draft_stream(ctx.bot, update.effective_chat)
+    draft = _draft_for(update, ctx)
     await draft.update(t(L, "stream_connect_check"))
     try:
         st = await okx.login_status(uid)
@@ -430,7 +439,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    draft = make_draft_stream(ctx.bot, update.effective_chat)
+    draft = _draft_for(update, ctx)
     await draft.update(t(L, "stream_status_start"))
     u = S().user(uid)
     now = time.time()
@@ -617,7 +626,7 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not pos:
         await reply(update, t(L, "positions_none"), info=True)
         return
-    draft = make_draft_stream(ctx.bot, update.effective_chat)
+    draft = _draft_for(update, ctx)
     lines = [t(L, "positions_title")]
     await draft.update("\n".join(lines))
     for p in pos:
@@ -640,7 +649,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not u["amount"]:
         await reply(update, t(L, "need_setup"))
         return
-    draft = make_draft_stream(ctx.bot, update.effective_chat)
+    draft = _draft_for(update, ctx)
     await draft.update(t(L, "stream_report_start"))
     closed = S().closed_positions(uid, None)
     realized = sum(p["pnl"] or 0.0 for p in closed)
@@ -895,7 +904,7 @@ async def cmd_prices(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     L = lang_of(uid)
     marketdata.clear_cache("/api/v5/market/ticker")
-    draft = make_draft_stream(ctx.bot, update.effective_chat)
+    draft = _draft_for(update, ctx)
     msg = await update.effective_message.reply_text(await _prices_text(L, draft), reply_markup=main_kb(uid))
     if ctx.application is not None and getattr(msg, "message_id", None):     # live updates only where the process stays awake
         _cancel_live(uid)

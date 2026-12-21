@@ -15,7 +15,7 @@ class DraftStream:
     def __init__(self, bot, chat):
         self.bot = bot
         self.chat_id = getattr(chat, "id", None)
-        self.enabled = bool(chat and getattr(chat, "type", None) == "private" and self.chat_id is not None)
+        self.enabled = bool(bot is not None and chat and getattr(chat, "type", None) == "private" and self.chat_id is not None)
         self.draft_id = secrets.randbelow(2_147_483_646) + 1
         self.last_text: str | None = None
 
