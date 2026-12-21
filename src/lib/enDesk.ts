@@ -602,7 +602,6 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
-{
   "slug": "fao-wfp-hunger-hotspots-2026-outlook",
   "title": "Update: IPC projects famine conditions in three Jonglei areas before March 2027",
   "date": "27 November 2026",
