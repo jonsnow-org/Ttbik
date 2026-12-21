@@ -370,19 +370,21 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     return True
 
 
-async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> None:
+async def manage_positions(store, md, notify: Notify, u: dict, live: bool = False) -> None:
+    """Manage each position according to its persisted execution mode, not the user's current menu selection."""
     uid, L = u["tg_id"], u["lang"]
-    exchange = None
-    if live:
-        exchange = await okx.open_positions(uid)
-    for pos in store.open_positions(uid):
+    managed = store.open_positions(uid)
+    has_live = any(p.get("mode") == "live" for p in managed)
+    exchange = await okx.open_positions(uid) if has_live else []
+    for pos in managed:
+        pos_live = pos.get("mode") == "live"
         strat = REGISTRY.get(pos["strategy"])
         try:
             price = await md.last_price(pos["inst"])
             if pos["strategy"] == "grid":                 # an OKX grid bot is not a plain position: it has its own lifecycle
-                await manage_grid(store, md, notify, u, pos, live, price)
+                await manage_grid(store, md, notify, u, pos, pos_live, price)
                 continue
-            if live:
+            if pos_live:
                 matches = [p for p in exchange if _exchange_matches_managed(p, pos)]
                 if len(matches) > 1:
                     store.set_position_reconcile(pos["id"], "pending", "multiple exchange positions match this bot position")
@@ -427,13 +429,13 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
             if tagged and getattr(md, "get_ok", None) is not None and int(time.time() * 1000) - pos["opened_ts"] > 120_000:
                 still = await copytrade.lead_open_ids(md.get_ok, tagged[0])
                 if still is not None and tagged[1] not in still:      # the lead closed it: we follow (never on a failed lookup)
-                    if live:
+                    if pos_live:
                         await _close_live_managed(store, notify, L, pos, "lead trader closed")
                     else:
                         await _close(store, notify, L, pos, price, "lead trader closed")
                     continue
             if strat and strat.max_hold_ms and int(time.time() * 1000) - pos["opened_ts"] > strat.max_hold_ms:   # time stop
-                if live:
+                if pos_live:
                     await _close_live_managed(store, notify, L, pos, "time stop")
                 else:
                     await _close(store, notify, L, pos, price, "time stop")
@@ -443,7 +445,7 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                 if cs and cs[-1].ts + BAR_MS[strat.bar] > pos["opened_ts"] + min(HOUR_MS, BAR_MS[strat.bar] // 4):
                     do_exit, why = strat.exit_for(pos["side"], pos["opened_ts"], pos["entry"], cs)
                     if do_exit:
-                        if live:
+                        if pos_live:
                             await _close_live_managed(store, notify, L, pos, why)
                         else:
                             await _close(store, notify, L, pos, price, why)
@@ -652,7 +654,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         await notify(uid, t(L, "live_blocked"))
         live = False
 
-    if live and store.meta_get(f"pending_order:{uid}"):
+    if store.meta_get(f"pending_order:{uid}") and u.get("connected"):
         await _recover_pending_entry(store, notify, u)
     await manage_positions(store, md, notify, u, live)
 
@@ -674,8 +676,11 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 px = await md.last_price(p["inst"])
                 grid_pnl = None
                 if p["strategy"] == "grid":
-                    grid_pnl = await _grid_stop_pnl(md, uid, p, live, px)
-                elif live:
+                    grid_pnl = await _grid_stop_pnl(md, uid, p, p.get("mode") == "live", px)
+                    if p.get("mode") == "live":
+                        await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
+                        continue
+                elif p.get("mode") == "live":
                     await _close_live_managed(store, notify, L, p, "kill switch")
                     continue
                 await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
@@ -728,7 +733,8 @@ async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
     for u in store.users_with_open_positions(config.DISCLAIMER_VERSION):
         if u["tg_id"] in skip_ids:
             continue
-        live = u["mode"] == "live" and config.live_allowed(u["tg_id"]) and bool(u["connected"])
+        has_live = any(p.get("mode") == "live" for p in store.open_positions(u["tg_id"]))
+        live = has_live and bool(u["connected"])
         try:
             await manage_positions(store, md, notify, u, live)
         except Exception:
