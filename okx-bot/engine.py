@@ -758,6 +758,15 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             await notify(uid, t(L, "daily_cap"))
         return
 
+    # Existing positions were managed and risk limits checked above. Do not create new exposure during owner maintenance.
+    if config.NEW_ENTRIES_PAUSED:
+        pause_day = int(today.replace("-", ""))
+        if not store.seen(uid, "owner_entry_pause", "-", pause_day):
+            store.mark_seen(uid, "owner_entry_pause", "-", pause_day)
+            store.log(uid, "owner_entry_pause", "existing positions remain under management")
+            await notify(uid, t(L, "owner_entry_pause"))
+        return
+
     strat_ids = decision.strategies if u["strategy"] == "auto" else [u["strategy"]]
     if u["strategy"] == "auto":
         store.set(uid, last_decision=decision.why_ar + "|||" + decision.why_en)
@@ -821,6 +830,8 @@ async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: s
     u = store.user(uid)
     if not u["amount"]:
         return "need_amount"
+    if config.NEW_ENTRIES_PAUSED:
+        return "paused"
     live = u["mode"] == "live"
     if live and not (config.live_allowed(uid) and u["connected"]):
         store.set(uid, mode="paper")

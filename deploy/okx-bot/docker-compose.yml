@@ -13,6 +13,7 @@ services:
       # Set by deploy.sh from the repository switch deploy/okx-bot/LIVE_ON; overrides the env file, defaults to off.
       LIVE_ENABLED: "${OKXBOT_LIVE:-false}"
       LIVE_ALL_USERS: "${OKXBOT_LIVE:-false}"
+      NEW_ENTRIES_PAUSED: "${OKXBOT_ENTRIES_PAUSED:-false}"
     volumes:
       - /var/lib/ttbik/okxbot:/data            # per-user OAuth state + SQLite; mode 700
       - /var/lib/ttbik/okxbot-machine-id:/etc/machine-id:ro              # created once by deploy.sh, kept across rebuilds

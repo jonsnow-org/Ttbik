@@ -251,6 +251,49 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("does not cover the required margin" in m for _, m in self.notes.msgs))
 
 
+
+class OwnerEntryPauseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pause_keeps_managing_existing_positions_and_blocks_new_ones(self):
+        old_pause = config.NEW_ENTRIES_PAUSED
+        try:
+            config.NEW_ENTRIES_PAUSED = True
+            store = Store(Path(tempfile.mkdtemp()) / "paused.sqlite3")
+            md = FakeMD()
+            now = time.time()
+            md.c[(BTC, "1D")] = breakout_series(int(now * 1000))
+            md.px[BTC] = 110.0
+            md.px["ETH-USDT-SWAP"] = 101.0
+            notes = Notes()
+            make_user(store, strategy="trend")
+            existing_id = store.add_position(
+                1, strategy="trend", inst="ETH-USDT-SWAP", side="long",
+                mode="paper", notional=20.0, contracts=None,
+                entry=100.0, stop=90.0, tp=None, reason="pre-maintenance",
+            )
+            await engine.tick(store, notes, md, now)
+            positions = store.open_positions(1)
+            self.assertEqual([p["id"] for p in positions], [existing_id])
+            self.assertTrue(any(u == 1 and "Maintenance pause" in m for u, m in notes.msgs))
+        finally:
+            config.NEW_ENTRIES_PAUSED = old_pause
+
+    async def test_signal_card_cannot_bypass_maintenance_pause(self):
+        old_pause = config.NEW_ENTRIES_PAUSED
+        try:
+            config.NEW_ENTRIES_PAUSED = True
+            store = Store(Path(tempfile.mkdtemp()) / "paused-card.sqlite3")
+            make_user(store, strategy="trend")
+            md = FakeMD()
+            notes = Notes()
+            result = await engine.open_from_card(
+                store, md, notes, 1, BTC, "long", 100.0, 0.02
+            )
+            self.assertEqual(result, "paused")
+            self.assertEqual(store.open_positions(1), [])
+        finally:
+            config.NEW_ENTRIES_PAUSED = old_pause
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -171,6 +171,7 @@ TXT["ar"].update({
     "live_blocked": "التداول الحقيقي غير متاح لحسابك الآن، فتم التحويل إلى الوضع التجريبي.",
     "kill_switch": "🛑 انخفض رصيدك التقديري 15% عن أعلى قمة، فأُغلقت كل الصفقات وأُوقف التداول. راجع «📑 التقرير» ثم قرر.",
     "daily_cap": "⏸ بلغت حد الخسارة اليومي (5% من المبلغ). لن تُفتح صفقات جديدة حتى الغد.",
+    "owner_entry_pause": "⏸ صيانة مؤقتة: أوقفنا فتح صفقات جديدة. يستمر البوت في متابعة المراكز المفتوحة ووقف الخسارة.",
     "mode_paper_short": "تجريبي", "mode_live_short": "حقيقي",
 })
 TXT["en"].update({
@@ -228,6 +229,7 @@ TXT["en"].update({
     "live_blocked": "Live trading is not available for your account now, so the mode was switched to paper.",
     "kill_switch": "🛑 Your estimated equity fell 15% from its peak: all positions were closed and trading stopped. Review «📑 Report», then decide.",
     "daily_cap": "⏸ Daily loss limit reached (5% of your amount). No new positions until tomorrow.",
+    "owner_entry_pause": "⏸ Maintenance pause: new entries are disabled. The bot continues managing existing positions and exchange stop losses.",
     "mode_paper_short": "paper", "mode_live_short": "live",
 })
 

@@ -21,6 +21,8 @@ LIVE_ALLOWLIST = _ids("LIVE_ALLOWLIST") | ADMIN_IDS
 # Operator switch: when true, every user who linked their own OKX account, set an amount and confirmed live mode may trade live.
 # Each user still has to opt in themselves; nothing is switched to live on their behalf.
 LIVE_ALL_USERS = os.getenv("LIVE_ALL_USERS", "true").strip().lower() == "true"
+# Owner-wide maintenance gate: existing positions remain managed; only new entries are paused.
+NEW_ENTRIES_PAUSED = os.getenv("NEW_ENTRIES_PAUSED", "false").strip().lower() == "true"
 
 
 def live_allowed(tg_id: int) -> bool:
