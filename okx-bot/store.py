@@ -1,6 +1,7 @@
 """Small SQLite store: user settings, consent, positions, signals already acted on, and an audit log. No tokens are kept here."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -59,6 +60,17 @@ class Store:
                     tg_id INTEGER NOT NULL, strategy TEXT NOT NULL, inst TEXT NOT NULL, bar_ts INTEGER NOT NULL,
                     PRIMARY KEY(tg_id, strategy, inst, bar_ts)
                 );
+                CREATE TABLE IF NOT EXISTS research_snapshots(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts INTEGER NOT NULL,
+                    kind TEXT NOT NULL,
+                    inst TEXT NOT NULL DEFAULT '',
+                    snapshot_key TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    UNIQUE(kind, inst, snapshot_key)
+                );
+                CREATE INDEX IF NOT EXISTS research_snapshot_ts ON research_snapshots(ts);
+                
                 """
             )
             cols = {r["name"] for r in self._db.execute("PRAGMA table_info(users)")}
@@ -201,6 +213,38 @@ class Store:
         with self._lock:
             rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
         return [dict(r) for r in rows]
+
+    # ---- forward quantitative research snapshots ----
+    def record_research_snapshot(self, ts: int, kind: str, inst: str, snapshot_key: str, payload: dict) -> None:
+        """Persist a point-in-time market/signal observation once; never store account credentials."""
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO research_snapshots(ts,kind,inst,snapshot_key,payload) VALUES(?,?,?,?,?) "
+                "ON CONFLICT(kind,inst,snapshot_key) DO UPDATE SET ts=excluded.ts,payload=excluded.payload",
+                (int(ts), str(kind)[:48], str(inst or "")[:80], str(snapshot_key)[:160], body[:12000]),
+            )
+            # Retain one year of forward observations; prune at most once near UTC midnight.
+            if int(ts) % 86_400_000 < 20_000:
+                self._db.execute("DELETE FROM research_snapshots WHERE ts < ?", (int(ts) - 365 * 86_400_000,))
+            self._db.commit()
+
+    def research_snapshots(self, kind: str | None = None, *, since_ts: int = 0,
+                           limit: int = 1000) -> list[dict]:
+        with self._lock:
+            if kind:
+                rows = self._db.execute(
+                    "SELECT ts,kind,inst,snapshot_key,payload FROM research_snapshots "
+                    "WHERE kind=? AND ts>=? ORDER BY ts DESC LIMIT ?",
+                    (str(kind), int(since_ts), max(1, min(10000, int(limit)))),
+                ).fetchall()
+            else:
+                rows = self._db.execute(
+                    "SELECT ts,kind,inst,snapshot_key,payload FROM research_snapshots "
+                    "WHERE ts>=? ORDER BY ts DESC LIMIT ?",
+                    (int(since_ts), max(1, min(10000, int(limit)))),
+                ).fetchall()
+        return [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
 
     # ---- positions ----
     def add_position(self, tg_id: int, *, strategy: str, inst: str, side: str, mode: str, notional: float, contracts: float | None,
