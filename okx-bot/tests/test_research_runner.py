@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from backtest.run import data_universe_by_bar, MomentumBTCETH, Momentum4HCore
+from backtest.run import data_universe_by_bar, MomentumBTCETH, Momentum4HCore, MomentumAltcoins
 from strategies.lottery import BreakoutLottery
 from strategies.momentum import TimeSeriesMomentum4H
 from strategies.trend import TrendDonchian
@@ -25,6 +25,8 @@ class ResearchDataUniverseTests(unittest.TestCase):
         self.assertIn("BTC-USDT-SWAP", universe["4H"])
         self.assertTrue(set(MomentumBTCETH().instruments).issubset(set(universe["1D"])))
         self.assertTrue(set(Momentum4HCore().instruments).issubset(set(universe["4H"])))
+        self.assertTrue(set(MomentumAltcoins().instruments).issubset(set(universe["1D"])))
+        self.assertFalse(set(MomentumAltcoins().instruments) & set(TrendDonchian().instruments))
 
     def test_every_standalone_candidate_asset_is_downloaded_at_its_own_bar(self):
         universe = data_universe_by_bar()
