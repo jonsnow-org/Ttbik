@@ -90,5 +90,48 @@ class MomentumTests(unittest.TestCase):
         self.assertLessEqual(len(hits), 1)
 
 
+
+class FundingHistoryTests(unittest.TestCase):
+    def test_funding_history_paginates_by_funding_time_and_respects_window(self):
+        from backtest.data import _fetch_funding_history
+        now = 1_800_000_000_000
+        day = 86_400_000
+
+        class Response:
+            def __init__(self, rows):
+                self.rows = rows
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {"code": "0", "data": self.rows}
+
+        class Client:
+            def __init__(self):
+                self.calls = []
+            def get(self, url, params):
+                self.calls.append((url, dict(params)))
+                after = int(params["after"]) if params.get("after") else None
+                if after is None:
+                    return Response([
+                        {"fundingTime": str(now - day), "fundingRate": "0.001"},
+                        {"fundingTime": str(now - 2 * day), "fundingRate": "-0.0005"},
+                    ])
+                if after == now - 2 * day:
+                    return Response([
+                        {"fundingTime": str(now - 3 * day), "fundingRate": "0.0002"},
+                    ])
+                return Response([])
+
+        client = Client()
+        rates = _fetch_funding_history("BTC-USDT-SWAP", now - 10 * day, client, now)
+        self.assertEqual(rates, {
+            now - day: 0.001,
+            now - 2 * day: -0.0005,
+            now - 3 * day: 0.0002,
+        })
+        self.assertEqual(len(client.calls), 3)
+        self.assertEqual(client.calls[1][1]["after"], str(now - 2 * day))
+
+
 if __name__ == "__main__":
     unittest.main()

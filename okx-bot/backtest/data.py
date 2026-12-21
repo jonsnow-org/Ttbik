@@ -107,7 +107,7 @@ def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_m
             break
         last_oldest = oldest
         after = str(oldest)
-        time.sleep(0.12)
+        time.sleep(0.22)
     return out
 
 
