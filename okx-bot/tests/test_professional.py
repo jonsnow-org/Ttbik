@@ -9,7 +9,7 @@ import intelligence
 import risk
 import regime
 import okx_client
-from marketdata import Candle
+from marketdata import Candle, _near_mid_depth_usdt
 from store import Store
 
 
@@ -94,6 +94,31 @@ class DerivativesIntelligenceTests(unittest.TestCase):
         self.assertFalse(allowed)
         self.assertEqual(scale, 0.0)
         self.assertEqual(reason, "open_interest_history_warming")
+
+
+
+class OrderBookDepthTests(unittest.TestCase):
+    def test_depth_counts_only_levels_inside_ten_basis_point_band(self):
+        levels = [["100.00", "10"], ["99.90", "5"], ["99.80", "100"]]
+        # For bids at mid 100 and ctVal 0.01, only first two levels are within 10 bps.
+        depth = _near_mid_depth_usdt(levels, 100.0, 0.01, "bid")
+        self.assertAlmostEqual(depth, 10.0 * 100.0 * 0.01 + 5.0 * 99.9 * 0.01)
+
+    def test_invalid_depth_metadata_returns_zero(self):
+        self.assertEqual(_near_mid_depth_usdt([["100", "10"]], 100.0, 0.0, "bid"), 0.0)
+
+
+class ResearchSnapshotStoreTests(unittest.TestCase):
+    def test_snapshots_are_deduplicated_and_queryable(self):
+        store = Store(Path(tempfile.mkdtemp()) / "research.sqlite3")
+        store.record_research_snapshot(1000, "strategy_signal", "BTC-USDT-SWAP",
+                                       "trend:1D:123", {"allowed": False, "depth": 1000})
+        store.record_research_snapshot(2000, "strategy_signal", "BTC-USDT-SWAP",
+                                       "trend:1D:123", {"allowed": True, "depth": 12000})
+        rows = store.research_snapshots("strategy_signal", since_ts=0)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["ts"], 2000)
+        self.assertEqual(rows[0]["payload"]["depth"], 12000)
 
 
 class RegimeTests(unittest.TestCase):
