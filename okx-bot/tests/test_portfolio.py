@@ -145,6 +145,42 @@ class PortfolioFundingAndKillTests(unittest.TestCase):
         self.assertAlmostEqual(trade.funding, trade.notional * FUNDING_8H * count, places=6)
         self.assertGreater(count, 0)
 
+    def test_settled_funding_rates_are_signed_by_position_direction(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start)
+        entry_ts = start + 121 * DAY
+        funding_times = {
+            entry_ts + 8 * 3_600_000: 0.001,
+            entry_ts + 16 * 3_600_000: -0.0005,
+        }
+        data = {"1D": {BTC: rows}, "4H": {}}
+        end_ts = entry_ts + 17 * 3_600_000
+        long_result = run_auto_core(
+            [OneSignal()], data, start_ts=start, end_ts=end_ts,
+            funding_history={BTC: funding_times},
+        )
+        long_trade = long_result.trades[0]
+        self.assertAlmostEqual(long_trade.funding, long_trade.notional * 0.0005, places=6)
+        self.assertEqual(long_trade.funding_actual_events, 2)
+        self.assertEqual(long_trade.funding_fallback_events, 0)
+
+        class ShortSignal(OneSignal):
+            def signal_from(self, inst, cs):
+                if len(cs) != self.signal_index + 1:
+                    return None
+                last = cs[-1]
+                return Signal(self.id, inst, "short", last.c, last.c * 1.05,
+                              None, "test short", last.ts)
+
+        short_result = run_auto_core(
+            [ShortSignal()], data, start_ts=start, end_ts=end_ts,
+            funding_history={BTC: funding_times},
+        )
+        short_trade = short_result.trades[0]
+        self.assertAlmostEqual(short_trade.funding, -short_trade.notional * 0.0005, places=6)
+        self.assertEqual(short_trade.funding_actual_events, 2)
+        self.assertEqual(short_trade.funding_fallback_events, 0)
+
     def test_portfolio_kill_switch_blocks_all_later_signals(self):
         class CrashAndRetry(Strategy):
             id = "trend"

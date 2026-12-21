@@ -107,6 +107,16 @@ def main():
                 print(f"{inst} {bar}: {len(data[bar][inst])} bars", flush=True)
             except Exception as e:
                 print(f"{inst} {bar}: download failed: {e}", flush=True)
+    # OKX exposes only the latest three months of settled funding history.
+    # Older periods remain explicitly marked as conservative fallback in the simulator.
+    funding = {}
+    for inst in insts:
+        try:
+            funding[inst] = D.load_funding_history(inst, WARMUP, cache)
+            print(f"{inst} funding settlements: {len(funding[inst])}", flush=True)
+        except Exception as exc:
+            funding[inst] = {}
+            print(f"{inst} funding history unavailable; conservative fallback will apply: {exc}", flush=True)
     btc = data["1D"].get("BTC-USDT-SWAP", [])
     report = {"generated": datetime.now(timezone.utc).isoformat(), "candidates": []}
     for name, strats, bar, gated in CANDIDATES:
@@ -138,12 +148,12 @@ def main():
         row = {"name": name, "weights": weights, "historical_coverage": "Trend/Meme OHLCV core; Copy and native Grid excluded (no point-in-time replay dataset)"}
         row["years"] = {}
         for y in YEARS:
-            replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights)
+            replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights, funding_history=funding)
             row["years"][y] = portfolio_metrics(replay)
-        full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights)
-        high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True)
-        tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, participation=0.005)
-        oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights)
+        full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, funding_history=funding)
+        high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True, funding_history=funding)
+        tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, participation=0.005, funding_history=funding)
+        oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights, funding_history=funding)
         row["all"] = portfolio_metrics(full)
         row["all_high_cost"] = portfolio_metrics(high)
         row["low_liquidity_stress"] = portfolio_metrics(tight)
@@ -197,6 +207,7 @@ def main():
         "",
         "Strategy correlation uses daily realized P&L observations and is included in results.json under each portfolio candidate's all.daily_strategy_correlation.",
         "The 2025-2026 window is a chronological robustness holdout, not a pristine blind out-of-sample test: earlier standalone research already inspected this period. It is not a point-in-time replay of unavailable Copy/Grid decisions.",
+        "OKX's settled funding-history endpoint currently covers at most three months; the portfolio simulator uses exact signed rates in this window and a conservative, separately counted 1bp/8h fallback outside it.",
     ]
     print("\n".join(lines))
 
