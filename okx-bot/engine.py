@@ -148,13 +148,20 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
     for row in rows:
         if row.get("instId") != pos.get("inst"):
             continue
+        expected_pos_id = str(pos.get("exchange_pos_id") or "")
+        history_pos_id = str(row.get("posId") or "")
+        if expected_pos_id and history_pos_id and history_pos_id != expected_pos_id:
+            continue
         direction = str(row.get("direction") or "").lower()
         if direction in ("long", "short") and direction != side:
             continue
         try:
             ctime = int(row.get("cTime") or row.get("openTime") or 0)
             close_px = float(row.get("closeAvgPx") or 0)
-            if ctime <= 0 or close_px <= 0 or abs(ctime - opened) > 300_000:
+            if ctime <= 0 or close_px <= 0:
+                continue
+            # Exact exchange position identity is stronger than local clock matching.
+            if not (expected_pos_id and history_pos_id == expected_pos_id) and abs(ctime - opened) > 300_000:
                 continue
             if "realizedPnl" in row and row.get("realizedPnl") not in (None, ""):
                 pnl = float(row["realizedPnl"])
@@ -362,6 +369,15 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                 if exchange_pos is None:       # stopped/closed by OKX; use its settled P&L, never a candle estimate
                     await _reconcile_live_position(store, notify, L, pos, "closed by exchange protection")
                     continue
+                exchange_pos_id = str(exchange_pos.get("posId") or "")
+                if exchange_pos_id:
+                    if pos.get("exchange_pos_id") and str(pos["exchange_pos_id"]) != exchange_pos_id:
+                        store.set_position_reconcile(pos["id"], "pending", "OKX position identity changed; manual close/reopen suspected")
+                        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:position_identity_mismatch")
+                        continue
+                    if not pos.get("exchange_pos_id"):
+                        store.set_position_exchange_id(pos["id"], exchange_pos_id)
+                        pos["exchange_pos_id"] = exchange_pos_id
                 if pos.get("contracts") is not None:
                     actual = abs(float(exchange_pos.get("pos") or 0.0))
                     expected = abs(float(pos["contracts"]))
@@ -461,6 +477,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     contracts = None
     entry = price
     entry_order_id = None
+    exchange_pos_id = None
     if live:
         contracts = okx.contracts_for(notional, price, info["ctVal"], info["lotSz"], info["minSz"])
         if contracts <= 0:
@@ -508,6 +525,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             await notify(uid, t(L, "order_uncertain", inst=sig.inst))
             return False
         entry = float(exchange_pos.get("avgPx") or price)
+        exchange_pos_id = str(exchange_pos.get("posId") or "") or None
         actual_contracts = abs(float(exchange_pos.get("pos") or contracts))
         if actual_contracts <= 0:
             store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:zero_fill_readback")
@@ -519,7 +537,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
     pos_id = store.add_position(uid, strategy=sig.strategy, inst=sig.inst, side=sig.side, mode="live" if live else "paper",
                                 notional=notional, contracts=contracts, entry=entry, stop=sig.stop, tp=sig.tp,
-                                reason=sig.reason, entry_order_id=entry_order_id)
+                                reason=sig.reason, entry_order_id=entry_order_id, exchange_pos_id=exchange_pos_id)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} {sig.side} notional={notional:.2f}")
     await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=sig.inst,
                         notional=f"{notional:.2f}", entry=f"{entry:g}", stop=f"{sig.stop:g}", reason=sig.reason))
