@@ -225,10 +225,12 @@ def _janitor() -> None:
         except Exception:  # noqa: BLE001
             pass
 
-
+class _ReuseThreadingHTTPServer(ThreadingHTTPServer):
+   allow_reuse_address = True
+  
 def main() -> int:
     threading.Thread(target=_janitor, daemon=True).start()
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    srv = _ReuseThreadingHTTPServer(("0.0.0.0", PORT), H)
     print(f"qalam-serve on :{PORT} (lazy; state {STATE})", flush=True)
     srv.serve_forever()
     return 0
