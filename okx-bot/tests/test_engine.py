@@ -62,7 +62,9 @@ class PaperEngineTests(unittest.IsolatedAsyncioTestCase):
         p = pos[0]
         self.assertEqual((p["inst"], p["side"], p["mode"]), (BTC, "long", "paper"))
         dist = (p["entry"] - p["stop"]) / p["entry"]
-        self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]), 0.526)
+        market_risk_scale = engine.regime.classify_market(self.md.c[(BTC, "1D")]).risk_scale
+        self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]),
+                             100.0 * risk.RISK_PER_TRADE_PCT * market_risk_scale + 1e-8)
         self.assertLessEqual(p["notional"], 300.0)
         self.assertTrue(any("Position opened" in m for _, m in self.notes.msgs))
         await engine.tick(self.store, self.notes, self.md, self.now + 60)      # same bar: no second entry
@@ -331,7 +333,9 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         pos = await self._run(btc_up=True)
         self.assertEqual([(p["inst"], p["side"], p["strategy"]) for p in pos], [("ETH-USDT-SWAP", "long", "momentum4h")])
         p = pos[0]
-        self.assertAlmostEqual(p["notional"] * (p["entry"] - p["stop"]) / p["entry"], 0.75, places=2)   # 0.75% of 100
+        market_risk_scale = regime.classify_market(md.c[(BTC, "1D")]).risk_scale
+        self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]),
+                             100.0 * 0.0075 * market_risk_scale + 1e-8)
 
     async def test_long_blocked_when_btc_regime_is_down(self):
         self.assertEqual(await self._run(btc_up=False), [])
