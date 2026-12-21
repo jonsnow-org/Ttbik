@@ -13,6 +13,7 @@ MAX_OPEN_POSITIONS = 3
 ESTIMATED_ROUND_TRIP_COST = 0.0014
 MAX_PORTFOLIO_RISK_PCT = 0.03
 MAX_GROSS_EXPOSURE_MULTIPLE = 3.0
+MAX_GRID_LOSS_PCT = 0.03  # legacy hard ceiling; the live grid engine now uses a stricter sleeve/portfolio budget
 
 from strategies import ALL_INSTRUMENTS  # noqa: E402
 from signals_feed import UNIVERSE as _FEED_UNIVERSE  # noqa: E402
