@@ -131,6 +131,17 @@ class StarsStoreTests(unittest.TestCase):
         self.assertIsNone(store.subscription(9, now_ts=now + 31))
         self.assertEqual(store.payment_charge(9, "latest-charge")["status"], "refunded")
 
+    def test_only_latest_paid_charge_can_be_refunded_and_entitlement_is_revoked(self):
+        store = Store(Path(tempfile.mkdtemp()) / "refund.sqlite3")
+        now = 1_800_000_000
+        self.assertTrue(store.activate_star_subscription(9, "old-charge", "okx_quant_pro_30d", "XTR", 350, now_ts=now))
+        self.assertTrue(store.activate_star_subscription(9, "latest-charge", "okx_quant_pro_30d", "XTR", 350, now_ts=now + 10))
+        self.assertFalse(store.mark_payment_refunded(9, "old-charge", now_ts=now + 20))
+        self.assertTrue(store.mark_payment_refunded(9, "latest-charge", now_ts=now + 20))
+        self.assertFalse(store.mark_payment_refunded(9, "latest-charge", now_ts=now + 30))
+        self.assertIsNone(store.subscription(9, now_ts=now + 31))
+        self.assertEqual(store.payment_charge(9, "latest-charge")["status"], "refunded")
+
 
 if __name__ == "__main__":
     unittest.main()
