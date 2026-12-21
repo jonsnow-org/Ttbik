@@ -334,7 +334,7 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         pos = await self._run(btc_up=True)
         self.assertEqual([(p["inst"], p["side"], p["strategy"]) for p in pos], [("ETH-USDT-SWAP", "long", "momentum4h")])
         p = pos[0]
-        market_risk_scale = regime.classify_market(md.c[(BTC, "1D")]).risk_scale
+        market_risk_scale = regime.classify_market(self._btc(int(time.time() * 1000), True)).risk_scale
         self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]),
                              100.0 * 0.0075 * market_risk_scale + 1e-8)
 
