@@ -648,3 +648,16 @@ TXT["en"].update({
     "broadcast_complete": "Broadcast finished. Recipients: {total} · delivered: {sent} · blocked/inaccessible: {blocked} · other errors: {failed}. Users who blocked the bot were opted out for future announcements.",
     "input_cancelled": "Current input cancelled. No capital was changed and no announcement was sent."
 })
+
+
+# ---- clarify action-specific confirmation screens and absolute amount input ----
+TXT["ar"].update({
+    "amount_type": "اكتب إجمالي رأس المال الجديد بالأرقام (وليس مقدار الزيادة). للزيادة فوق الحالي استخدم «➕ إضافة رأس مال». الحد الأدنى {min} USDT.",
+    "mode_pick": "اختر الوضع. التجريبي يحاكي الصفقات ولا يرسل أوامر تداول حقيقية. الحقيقي يرسل أوامر إلى حساب OKX المرتبط ويتطلب موافقة صريحة؛ يمكن أن تخسر رأس المال.",
+    "panic_confirm": "🛑 سيتم إيقاف فتح الصفقات الجديدة وإغلاق المراكز التي فتحها هذا البوت ويتابعها فقط. لن يغلق الصفقات اليدوية أو المراكز الأخرى غير المسجلة في هذا البوت. قد تتطلب بعض عمليات الإغلاق تسوية من OKX. هل تؤكد؟"
+});
+TXT["en"].update({
+    "amount_type": "Enter the new TOTAL allocation, not the increment. To increase the current amount, use «➕ Add capital». Minimum {min} USDT.",
+    "mode_pick": "Choose a mode. Paper simulates trades and sends no real orders. Live sends orders to your linked OKX account after your explicit confirmation; you can lose capital.",
+    "panic_confirm": "🛑 This pauses new entries and closes only positions opened and tracked by this bot. It will NOT close manual trades or other positions not recorded by this bot. Some closures may still require OKX reconciliation. Confirm?"
+});

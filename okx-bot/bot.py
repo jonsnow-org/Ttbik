@@ -277,6 +277,8 @@ async def cmd_amount(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = await guard(update)
     if uid is None:
         return
+    ctx.user_data.pop("await_amount", None)
+    ctx.user_data.pop("await_add_capital", None)
     L = lang_of(uid)
     current = S().user(uid).get("amount")
     await reply(update, t(L, "amount_pick", current=f"{float(current):g}" if current is not None else "—"), amount_kb(L))
@@ -441,7 +443,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton(t(lang_of(uid), "broadcast_cancel"), callback_data="bc:cancel"),
         ]])
         await update.effective_message.reply_text(
-            t(lang_of(uid), "broadcast_preview", count=len(S().broadcast_users())) + "\\n\\n" + message,
+            t(lang_of(uid), "broadcast_preview", count=len(S().broadcast_users())) + "\n\n" + message,
             reply_markup=preview_kb,
         )
         return
@@ -1061,6 +1063,8 @@ async def cmd_broadcast(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid not in config.ADMIN_IDS:
         await reply(update, t(lang_of(uid), "broadcast_admin_only"), info=True)
         return
+    ctx.user_data.pop("await_amount", None)
+    ctx.user_data.pop("await_add_capital", None)
     ctx.user_data["await_broadcast_text"] = True
     ctx.user_data.pop("broadcast_text", None)
     await reply(update, t(lang_of(uid), "broadcast_prompt"), info=True)
@@ -1102,7 +1106,7 @@ async def on_broadcast_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 sent += 1
                 last_sent_at = time.monotonic()
             except RetryAfter as exc:
-                await asyncio.sleep(float(exc.retry_after) + 0.25)
+                await asyncio.sleep((exc.retry_after.total_seconds() if hasattr(exc.retry_after, "total_seconds") else float(exc.retry_after)) + 0.25)
                 try:
                     await ctx.bot.send_message(chat_id=target_uid, text=message)
                     sent += 1
@@ -1223,7 +1227,7 @@ def build_app() -> Application:
     for name, fn in [("start", cmd_start), ("disclaimer", cmd_disclaimer), ("connect", cmd_connect), ("amount", cmd_amount),
                      ("addcapital", cmd_add_capital), ("help", cmd_help), ("cancel", cmd_cancel), ("broadcast", cmd_broadcast),
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),
-                     ("panic", ask_panic), ("logout", ask_logout), ("lang", cmd_lang), ("help", show_menu),
+                     ("panic", ask_panic), ("logout", ask_logout), ("lang", cmd_lang),
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
                      ("prices", cmd_prices), ("activity", cmd_activity), ("analytics", cmd_analytics),
                      ("plans", cmd_plans), ("paysupport", cmd_paysupport), ("refund", cmd_refund),

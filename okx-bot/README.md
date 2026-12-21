@@ -38,7 +38,8 @@ The menu also includes the strategy, paper/live mode, start/pause, status, posit
 |---|---|
 | `/start` | shows the disclaimer; the user must accept before anything else works |
 | `/connect` | starts the OKX OAuth device flow: bot replies with a link and a code, then confirms when approved |
-| `/amount` | buttons 10/20/50/75/100 or "other" (typed amount, validated against min/max and the real balance) |
+| `/amount` | sets the total allocation (10/20/50/75/100 or custom); it replaces the previous cap and does not stop the engine. In live mode only a positive increase is checked against free OKX balance. |
+| `/addcapital` | adds a positive increment to the current allocation without pausing/restarting; current positions are not resized and no funds are transferred. |
 | `/mode` | paper (default) or live; live must be available in operator configuration, with a connected account, an amount and explicit confirmation. All users are eligible while `LIVE_ALL_USERS=true`. |
 | `/status` | link, mode, amount, trading state, and (read-only) balance and open positions |
 | `/pause` `/resume` | stop / allow new positions |
