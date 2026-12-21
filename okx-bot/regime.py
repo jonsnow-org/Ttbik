@@ -109,6 +109,10 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
     # Never open new trades from Auto on missing BTC context.
     if state.name != "unknown":
         trending = a is not None and a >= ADX_TREND
+        # In confirmed bear markets, place the specialised short-grid sleeve first.
+        # A same-instrument Trend position remains mutually exclusive with Grid.
+        if grid_signals > 0 and state.name == "downtrend":
+            picks.append("grid")
         if trending or trend_signals > 0:
             picks.append("trend")
         # Breakout sleeve is kept out of high-volatility and bearish states.
@@ -116,9 +120,7 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
             picks.append("lottery")
         if copy_signals > 0:
             picks.append("copy")
-        # The short grid is only valid in a confirmed downtrend, never just because a grid signal exists.
-        if grid_signals > 0 and state.name == "downtrend":
-            picks.append("grid")
+        # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
 
     weights = allocate(picks)
     a_txt = "?" if a is None else f"{a:.0f}"
