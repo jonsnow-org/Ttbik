@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://ball-cliff-acceptance-expansys.trycloudflare.com", "t": 1797852486, "started": 1797836340, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1797852533, "started": 1797852528, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
