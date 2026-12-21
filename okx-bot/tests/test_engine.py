@@ -112,15 +112,17 @@ class PaperEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("15%" in m for _, m in self.notes.msgs))
         self.assertEqual(self.store.open_positions(1), [])
 
-    async def test_small_amount_that_cannot_size_is_skipped_with_reason(self):
+    async def test_paper_mode_can_simulate_below_the_exchange_minimum(self):
         make_user(self.store, uid=2, amount=10.0)
-        self.md.instrument = None
         async def inst(_):
-            return {"ctVal": 1.0, "minSz": 1.0, "lotSz": 1.0, "tickSz": 0.1}   # min contract = 110 notional > 10*3
+            return {"ctVal": 1.0, "minSz": 1.0, "lotSz": 1.0, "tickSz": 0.1}
         self.md.instrument = inst
         await engine.tick(self.store, self.notes, self.md, self.now)
-        self.assertEqual(self.store.open_positions(2), [])
-        self.assertTrue(any(u == 2 and "Could not enter" in m for u, m in self.notes.msgs))
+        positions = self.store.open_positions(2)
+        self.assertEqual(len(positions), 1)
+        self.assertEqual(positions[0]["mode"], "paper")
+        self.assertLess(positions[0]["notional"], 110.0)  # paper sizing is not constrained by live OKX lot minima
+        self.assertTrue(any(u == 2 and "Position opened" in m for u, m in self.notes.msgs))
 
     async def test_paused_user_is_ignored(self):
         self.store.set(1, paused=1)
