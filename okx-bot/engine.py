@@ -121,7 +121,7 @@ def paper_stop_check(pos: dict, hourly: list) -> tuple[float | None, str, int]:
 
 
 async def _equity(store, md, uid: int, alloc: float) -> tuple[float, float]:
-    realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid))
+    realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid, None))
     unreal = 0.0
     for p in store.open_positions(uid):
         try:
