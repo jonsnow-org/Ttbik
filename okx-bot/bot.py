@@ -1010,7 +1010,8 @@ def build_app() -> Application:
                      ("panic", ask_panic), ("logout", ask_logout), ("lang", cmd_lang), ("help", show_menu),
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
                      ("prices", cmd_prices), ("activity", cmd_activity), ("analytics", cmd_analytics),
-                     ("plans", cmd_plans), ("menu", show_menu)]:
+                     ("plans", cmd_plans), ("paysupport", cmd_paysupport), ("refund", cmd_refund),
+                     ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
