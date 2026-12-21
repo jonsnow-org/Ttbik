@@ -77,12 +77,22 @@ class Momentum4HCore(TimeSeriesMomentum4H):
     risk_per_trade = 0.01
 
 
+class MomentumAltcoins(TimeSeriesMomentum):
+    """Daily momentum challenger on liquid alts, disjoint from the BTC/ETH/SOL Trend sleeve."""
+    id = "momentum_alt"
+    instruments = tuple(inst for inst in TimeSeriesMomentum.instruments
+                        if inst not in TrendDonchian.instruments)
+    max_positions = 5
+    risk_per_trade = 0.01
+
+
 CANDIDATES = [
     ("trend (current, Donchian 55/20, BTC/ETH/SOL)", [TrendDonchian()], "1D", False),
     ("momentum (10 coins, long+short, ATR trail)", [TimeSeriesMomentum()], "1D", False),
     ("momentum + BTC regime filter", [TimeSeriesMomentum()], "1D", True),
     ("momentum long only", [LongOnly()], "1D", False),
     ("momentum core (BTC/ETH/SOL)", [MomentumBTCETH()], "1D", False),
+    ("momentum altcoins (1D, ATR trail)", [MomentumAltcoins()], "1D", False),
     ("momentum 4H (10 coins)", [TimeSeriesMomentum4H()], "4H", False),
     ("momentum 4H + BTC regime filter", [TimeSeriesMomentum4H()], "4H", True),
     ("momentum 4H core (BTC/ETH/SOL)", [Momentum4HCore()], "4H", False),
@@ -100,7 +110,7 @@ def data_universe_by_bar() -> dict[str, list[str]]:
             inst for strategy in strategies for inst in strategy.instruments
         )
     portfolio_strategies = {
-        "1D": [TrendDonchian(), BreakoutLottery(), MomentumBTCETH()],
+        "1D": [TrendDonchian(), BreakoutLottery(), MomentumBTCETH(), MomentumAltcoins()],
         "4H": [TimeSeriesMomentum4H(), Momentum4HCore()],
     }
     for bar, strategies in portfolio_strategies.items():
@@ -164,7 +174,8 @@ def main():
     portfolio_candidates = [
         ("current_auto_ohlcv_core", [TrendDonchian(), BreakoutLottery()], CURRENT_AUTO_CORE_WEIGHTS),
         ("trend_only_reference", [TrendDonchian()], {"trend": 0.50}),
-        ("trend_plus_momentum_1d_core", [TrendDonchian(), MomentumBTCETH()], {"trend": 0.40, "momentum_core": 0.40}),
+        ("momentum_1d_core_reference", [MomentumBTCETH()], {"momentum_core": 0.50}),
+        ("trend_plus_momentum_alt_1d", [TrendDonchian(), MomentumAltcoins()], {"trend": 0.40, "momentum_alt": 0.40}),
         ("trend_plus_momentum_4h_core", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
         ("auto_with_pro_research_candidate", [TrendDonchian(), TimeSeriesMomentum4H(), BreakoutLottery()], PRO_AUTO_CANDIDATE_WEIGHTS),
     ]
