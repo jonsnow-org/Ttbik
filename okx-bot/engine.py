@@ -590,7 +590,13 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             "cl_ord_id": client_order_id, "strategy": sig.strategy, "inst": sig.inst,
             "side": sig.side, "entry": price, "stop": sig.stop, "tp": sig.tp,
             "reason": sig.reason, "ct_val": info["ctVal"], "ord_id": None,
+            "created_ts": int(time.time()),
         }
+        # Persist the deterministic order identity BEFORE the network request. A process
+        # crash after OKX accepts the order can therefore be recovered on the next tick.
+        store.meta_set(f"pending_order:{uid}", json.dumps(pending_data, separators=(",", ":")))
+        store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:order_submission_in_progress")
+        store.log(uid, "order_submitting", f"{sig.inst} clOrdId={client_order_id}")
         try:
             result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
                                             info["tickSz"], mode, cl_ord_id=client_order_id)
@@ -605,6 +611,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
                 return False
             state = str(result.get("state") or "").lower() if isinstance(result, dict) else ""
             if state in {"canceled", "cancelled", "rejected", "mmp_canceled", "order_failed"}:
+                store.meta_delete(f"pending_order:{uid}")
+                _refresh_trade_halt(store, uid)
                 store.log(uid, "order_error", f"{sig.inst}: {exc}")
                 await notify(uid, t(L, "order_error", inst=sig.inst))
                 return False
@@ -629,7 +637,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         exchange_pos_id = str(exchange_pos.get("posId") or "") or None
         actual_contracts = abs(float(exchange_pos.get("pos") or contracts))
         if actual_contracts <= 0:
-            store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:zero_fill_readback")
+            _save_pending_entry(store, uid, pending_data, "exchange position read-back returned zero contracts")
             await notify(uid, t(L, "order_uncertain", inst=sig.inst))
             return False
         contracts = actual_contracts
@@ -639,6 +647,9 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     pos_id = store.add_position(uid, strategy=sig.strategy, inst=sig.inst, side=sig.side, mode="live" if live else "paper",
                                 notional=notional, contracts=contracts, entry=entry, stop=sig.stop, tp=sig.tp,
                                 reason=sig.reason, entry_order_id=entry_order_id, exchange_pos_id=exchange_pos_id)
+    if live:
+        store.meta_delete(f"pending_order:{uid}")
+        _refresh_trade_halt(store, uid)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} {sig.side} notional={notional:.2f}")
     await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=sig.inst,
                         notional=f"{notional:.2f}", entry=f"{entry:g}", stop=f"{sig.stop:g}", reason=sig.reason))
