@@ -206,10 +206,11 @@ class CapitalAllocationStoreTests(unittest.TestCase):
 
     def test_broadcast_recipients_must_have_consented_and_not_opted_out(self):
         store = Store(Path(tempfile.mkdtemp()) / "broadcast.sqlite3")
-        store.set(201, consent_ts=1)
-        store.set(202, consent_ts=1, broadcast_on=0)
-        store.set(203, consent_ts=None, broadcast_on=1)
-        self.assertEqual(store.broadcast_users(), [201])
+        store.set(201, consent_ts=1, consent_ver="current", broadcast_on=1)
+        store.set(202, consent_ts=1, consent_ver="current", broadcast_on=0)
+        store.set(203, consent_ts=None, consent_ver="current", broadcast_on=1)
+        store.set(204, consent_ts=1, consent_ver="old", broadcast_on=1)
+        self.assertEqual(store.broadcast_users("current"), [201])
 
 if __name__ == "__main__":
     unittest.main()

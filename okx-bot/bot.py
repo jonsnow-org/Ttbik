@@ -446,7 +446,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton(t(lang_of(uid), "broadcast_cancel"), callback_data="bc:cancel"),
         ]])
         await update.effective_message.reply_text(
-            t(lang_of(uid), "broadcast_preview", count=len(S().broadcast_users())) + "\n\n" + message,
+            t(lang_of(uid), "broadcast_preview", count=len(S().broadcast_users(config.DISCLAIMER_VERSION))) + "\n\n" + message,
             reply_markup=preview_kb,
         )
         return
@@ -531,7 +531,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              t(L, "dash_state_paused" if u["paused"] else "dash_state_running"),
              settings_summary(L, u),
              t(L, "dash_account", conn=t(L, "yes" if u["connected"] else "no")),
-             t(L, "dash_announcements_on" if u.get("broadcast_on", 1) else "dash_announcements_off"),
+             t(L, "dash_announcements_on" if u.get("broadcast_on", 0) else "dash_announcements_off"),
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
@@ -581,7 +581,7 @@ async def cmd_toggle_announcements(update: Update, ctx: ContextTypes.DEFAULT_TYP
     if uid is None:
         return
     u = S().user(uid)
-    enabled = not bool(u.get("broadcast_on", 1))
+    enabled = not bool(u.get("broadcast_on", 0))
     S().set(uid, broadcast_on=1 if enabled else 0)
     S().log(uid, "broadcast_preference", "on" if enabled else "off")
     await reply(update, t(lang_of(uid), "announcements_on" if enabled else "announcements_off"))
@@ -1096,7 +1096,7 @@ async def on_broadcast_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(t(lang_of(uid), "broadcast_busy"))
         return
     async with _broadcast_lock:
-        recipients = S().broadcast_users()
+        recipients = S().broadcast_users(config.DISCLAIMER_VERSION)
         await q.edit_message_text(t(lang_of(uid), "broadcast_sending", count=len(recipients)))
         sent = failed = blocked = 0
         last_sent_at = 0.0

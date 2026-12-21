@@ -10,7 +10,7 @@ _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "con
            "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day",
            "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "broadcast_on"}
 _NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT",
-                "broadcast_on": "INTEGER NOT NULL DEFAULT 1"}
+                "broadcast_on": "INTEGER NOT NULL DEFAULT 0"}
 
 
 class Store:
@@ -169,11 +169,13 @@ class Store:
             rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
-    def broadcast_users(self) -> list[int]:
-        """Users who accepted the bot disclaimer and have not opted out of owner announcements."""
+    def broadcast_users(self, consent_ver: str) -> list[int]:
+        """Only users who explicitly opted into announcements and accepted the current disclaimer."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT tg_id FROM users WHERE consent_ts IS NOT NULL AND COALESCE(broadcast_on,1)=1 ORDER BY tg_id"
+                "SELECT tg_id FROM users WHERE consent_ts IS NOT NULL AND consent_ver=? "
+                "AND COALESCE(broadcast_on,0)=1 ORDER BY tg_id",
+                (consent_ver,),
             ).fetchall()
         return [int(r["tg_id"]) for r in rows]
 
