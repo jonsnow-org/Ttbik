@@ -5,6 +5,7 @@ os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "x")
 import config, copytrade, engine, okx_client, regime
 from store import Store
+from marketdata import Candle
 from test_engine import FakeMD, Notes, make_user, breakout_series, BTC
 
 
@@ -21,7 +22,9 @@ class AllocationTests(unittest.TestCase):
         self.assertEqual(regime.allocate(["trend"]), {"trend": regime.BASE_WEIGHT["trend"]})
 
     def test_decision_explains_split_with_copy_sleeve(self):
-        d = regime.choose([], 1, 0, 2)
+        btc = [Candle(1_700_000_000_000 + i * 86_400_000, 100+i, 101+i, 99+i, 100+i, 1000)
+               for i in range(140)]
+        d = regime.choose(btc, 1, 0, 2)
         self.assertEqual(set(d.strategies), {"trend", "copy"})
         self.assertIn("%", d.why_ar); self.assertIn("cash", d.why_en)
 
