@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://senator-editors-boats-dallas.trycloudflare.com", "t": 1797813914, "started": 1797805140, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1797813924, "started": 1797813924, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
