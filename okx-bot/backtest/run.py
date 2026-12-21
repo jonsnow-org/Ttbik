@@ -31,6 +31,7 @@ def ms(y, m=1, d=1):
 
 YEARS = [2022, 2023, 2024, 2025, 2026]
 WARMUP = ms(2021, 3, 1)
+MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT = 25.0
 
 
 class LongOnly(TimeSeriesMomentum):
@@ -108,6 +109,22 @@ def stress_entry_acceptance_pct(metrics: dict) -> float:
     rejected = max(0, int(metrics.get("liquidity_rejections") or 0))
     attempted = accepted + rejected
     return round(100.0 * accepted / attempted, 2) if attempted else 0.0
+
+
+def execution_cost_stress_increase_pct(baseline: dict, stressed: dict) -> float:
+    """Percent rise in modeled fees plus slippage under the low-liquidity execution scenario."""
+    try:
+        base_cost = max(0.0, float(baseline.get("fees") or 0.0)) + max(
+            0.0, float(baseline.get("estimated_slippage") or 0.0)
+        )
+        stress_cost = max(0.0, float(stressed.get("fees") or 0.0)) + max(
+            0.0, float(stressed.get("estimated_slippage") or 0.0)
+        )
+    except (TypeError, ValueError):
+        return 0.0
+    if base_cost <= 0.0:
+        return 0.0
+    return round((stress_cost / base_cost - 1.0) * 100.0, 2)
 
 
 def data_universe_by_bar() -> dict[str, list[str]]:
@@ -204,6 +221,9 @@ def main():
         row["all_high_cost"] = portfolio_metrics(high)
         row["low_liquidity_stress"] = portfolio_metrics(tight)
         row["low_liquidity_acceptance_pct"] = stress_entry_acceptance_pct(row["low_liquidity_stress"])
+        row["low_liquidity_cost_increase_pct"] = execution_cost_stress_increase_pct(
+            row["all"], row["low_liquidity_stress"]
+        )
         row["late_period_robustness_2025_2026"] = portfolio_metrics(oos)
         good_years = sum(1 for m in row["years"].values() if (m.get("profit_factor") or 0) >= 1.3)
         row["good_years"] = good_years
@@ -216,6 +236,7 @@ def main():
             and (
                 row["low_liquidity_stress"].get("liquidity_rejections", 0) > 0
                 or (row["low_liquidity_stress"].get("avg_fill_ratio") or 1.0) < 0.90
+                or row["low_liquidity_cost_increase_pct"] >= MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT
             )
         )
         portfolio_rows.append(row)
@@ -245,7 +266,7 @@ def main():
         "Research-only challengers are not enabled in live trading by these tests. A historical pass is not a promotion decision or evidence of future profit.",
         "Copy-trader and native OKX Grid are excluded from historical pass/fail because the repository has no complete point-in-time history to reconstruct those decisions without look-ahead.",
         "",
-        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | stress entry acceptance % | late period 2025-26 % | actual funding events | fallback funding events | PF>=1.3 years | pass |",
+        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | stress entry acceptance % | execution cost stress % | late period 2025-26 % | actual funding events | fallback funding events | PF>=1.3 years | pass |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for r in portfolio_rows:
@@ -253,7 +274,8 @@ def main():
         lines.append(
             f"| {r['name']} | {m.get('trades')} | {m.get('profit_factor')} | {m.get('return_pct')} | "
             f"{m.get('max_drawdown_pct')} | {m.get('sharpe')} | {m.get('sortino')} | {m.get('calmar')} | "
-            f"{h.get('return_pct')} | {l.get('return_pct')} | {r['low_liquidity_acceptance_pct']} | {o.get('return_pct')} | "
+            f"{h.get('return_pct')} | {l.get('return_pct')} | {r['low_liquidity_acceptance_pct']} | "
+            f"{r['low_liquidity_cost_increase_pct']} | {o.get('return_pct')} | "
             f"{m.get('actual_funding_events')} | {m.get('conservative_fallback_funding_events')} | {r['good_years']}/5 | "
             f"{'yes' if r['pass'] else 'no'} |"
         )
