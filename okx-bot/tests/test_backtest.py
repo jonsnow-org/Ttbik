@@ -39,6 +39,16 @@ class SimTests(unittest.TestCase):
         self.assertEqual(t.exit, cs[6].o)           # exit decided on bar 5's close -> bar 6's open
         self.assertGreater(t.costs, 2 * FEE_SIDE * t.notional * 0.99)
 
+    def test_gate_can_reduce_risk_without_changing_signal_or_fill(self):
+        cs = [c(i, 100 + i, 101 + i, 99 + i, 100.5 + i) for i in range(10)]
+        baseline = run([OneShot()], {"X-USDT-SWAP": cs})
+        scaled = run([OneShot()], {"X-USDT-SWAP": cs},
+                     gate=lambda strat, sig, ts: (True, 0.5))
+        self.assertEqual(len(baseline.trades), 1)
+        self.assertEqual(len(scaled.trades), 1)
+        self.assertEqual(scaled.trades[0].entry, baseline.trades[0].entry)
+        self.assertAlmostEqual(scaled.trades[0].notional / baseline.trades[0].notional, 0.5, places=6)
+
     def test_gap_through_stop_fills_at_open(self):
         cs = [c(i, 100, 101, 99, 100) for i in range(4)] + [c(4, 80, 81, 70, 75)] + [c(i, 75, 76, 74, 75) for i in range(5, 9)]
         r = run([OneShot()], {"X-USDT-SWAP": cs})
