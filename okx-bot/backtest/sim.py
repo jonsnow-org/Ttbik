@@ -86,7 +86,17 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
             if (sig.side == "long" and o <= sig.stop) or (sig.side == "short" and o >= sig.stop):
                 continue                                          # gapped through the stop before we could enter
             lev = min(strat.max_leverage, risk.MAX_LEVERAGE)
-            notional, _ = risk.size_trade(allocation, o, sig.stop, strat.risk_per_trade, lev, 0.0, sum(t.notional for t in open_t))
+            open_risk = [{"notional": t.notional, "entry": t.entry, "stop": t.stop} for t in open_t]
+            portfolio_budget = risk.remaining_portfolio_risk(allocation, open_risk)
+            trade_budget = min(allocation * strat.risk_per_trade, portfolio_budget)
+            if trade_budget <= 0:
+                continue
+            gross_left = max(0.0, allocation * risk.MAX_GROSS_EXPOSURE_MULTIPLE
+                             - sum(t.notional for t in open_t))
+            notional, _ = risk.size_trade(
+                allocation, o, sig.stop, trade_budget / allocation, lev, 0.0,
+                sum(t.notional for t in open_t), max_total_notional=gross_left,
+            )
             if notional <= 0:
                 continue
             t = Trade(sig.inst, sig.side, ts, o, notional, sig.stop, reason=strat.id)
