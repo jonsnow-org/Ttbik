@@ -9,10 +9,12 @@ from __future__ import annotations
 import html
 import asyncio
 import logging
+import math
 import os
 import time
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, ReplyKeyboardMarkup, Update
+from telegram.error import Forbidden, RetryAfter, TelegramError
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes,
                           MessageHandler, PreCheckoutQueryHandler, filters)
 
@@ -29,6 +31,7 @@ from store import Store
 log = logging.getLogger("tgbot")
 store: Store | None = None
 _login_tasks: dict[int, asyncio.Task] = {}
+_broadcast_lock = asyncio.Lock()
 
 
 def S() -> Store:
@@ -63,13 +66,14 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
     u = S().user(uid)
     L = u["lang"]
     return _kb([
-        [t(L, "btn_connect"), t(L, "btn_amount")],
+        [t(L, "btn_connect"), t(L, "btn_amount"), t(L, "btn_add_capital")],
         [t(L, "btn_strategy"), t(L, "btn_mode"), t(L, "btn_resume") if u["paused"] else t(L, "btn_pause")],
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_prices")],
         [t(L, "btn_report"), t(L, "btn_activity"), t(L, "btn_why")],
         [t(L, "btn_feed"), t(L, "btn_panic")],
         [t(L, "btn_analytics"), t(L, "btn_plans"), t(L, "btn_support")],
-        [t(L, "btn_lang"), t(L, "btn_disclaimer"), t(L, "btn_logout")],
+        [t(L, "btn_help"), t(L, "btn_announcements"), t(L, "btn_lang")],
+        [t(L, "btn_disclaimer"), t(L, "btn_logout")],
     ])
 
 
@@ -111,6 +115,7 @@ def _build_label_map() -> dict[str, str]:
             m[TXT[lg][key]] = action
 
     for key, action in [("btn_home", "home"), ("btn_cancel", "home"), ("btn_connect", "connect"), ("btn_amount", "amount"),
+                        ("btn_add_capital", "add_capital"), ("btn_help", "help"), ("btn_announcements", "announcements"),
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
                         ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
@@ -273,34 +278,98 @@ async def cmd_amount(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    await reply(update, t(L, "amount_pick"), amount_kb(L))
+    current = S().user(uid).get("amount")
+    await reply(update, t(L, "amount_pick", current=f"{float(current):g}" if current is not None else "—"), amount_kb(L))
 
 
 async def _apply_amount(update: Update, uid: int, amount: float):
     L = lang_of(uid)
+    u = S().user(uid)
+    if not math.isfinite(amount):
+        await reply(update, t(L, "amount_invalid"))
+        return
     available = None
-    if S().user(uid)["connected"]:
+    if u["mode"] == "live":
+        if not u["connected"]:
+            await reply(update, t(L, "not_connected"))
+            return
         try:
-            available = (await okx.usdt_balance(uid))["available"]
+            available = float((await okx.usdt_balance(uid))["available"])
         except okx.OkxError:
-            available = None
-    ok, why = risk.validate_amount(amount, min_amount=config.MIN_AMOUNT, max_amount=config.MAX_AMOUNT, available=available)
+            await reply(update, t(L, "amount_balance_check_failed"))
+            return
+    ok, why = risk.validate_amount(amount, min_amount=config.MIN_AMOUNT, max_amount=config.MAX_AMOUNT)
     if not ok:
         await reply(update, t(L, why, min=config.MIN_AMOUNT, max=config.MAX_AMOUNT, avail=f"{available:.2f}" if available is not None else "?"))
         return
-    S().set(uid, amount=amount)
-    S().log(uid, "amount_set", str(amount))
-    await reply(update, t(L, "amount_set", amount=f"{amount:g}"))
+    old = float(u["amount"]) if u["amount"] is not None else 0.0
+    increase = max(0.0, amount - old)
+    if available is not None and increase > available + 1e-9:
+        await reply(update, t(L, "amount_exceeds_balance", avail=f"{available:.2f}", need=f"{increase:.2f}"))
+        return
+    S().adjust_allocation(uid, amount)
+    S().log(uid, "amount_set", f"{old:g}->{amount:g}")
+    await reply(update, t(L, "amount_set", amount=f"{amount:g}", previous=f"{old:g}"))
 
 
 async def do_amount(update: Update, ctx: ContextTypes.DEFAULT_TYPE, val: str):
     uid = update.effective_user.id
     if val == "other":
+        ctx.user_data.pop("await_add_capital", None)
         ctx.user_data["await_amount"] = True
         L = lang_of(uid)
         await reply(update, t(L, "amount_type", min=config.MIN_AMOUNT), _kb([[t(L, "btn_cancel")]]))
         return
     await _apply_amount(update, uid, float(val))
+
+
+async def cmd_add_capital(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    u = S().user(uid)
+    if u["amount"] is None:
+        await reply(update, t(L, "add_capital_first_set"))
+        return
+    ctx.user_data.pop("await_amount", None)
+    ctx.user_data["await_add_capital"] = True
+    await reply(update, t(L, "add_capital_prompt", current=f"{float(u['amount']):g}", minimum=config.MIN_AMOUNT),
+                _kb([[t(L, "btn_cancel")]]))
+
+
+async def _apply_added_capital(update: Update, uid: int, increment: float):
+    L = lang_of(uid)
+    u = S().user(uid)
+    if not math.isfinite(increment) or increment <= 0:
+        await reply(update, t(L, "add_capital_invalid"))
+        return
+    if u["amount"] is None:
+        await reply(update, t(L, "add_capital_first_set"))
+        return
+    old = float(u["amount"])
+    new_total = old + increment
+    ok, why = risk.validate_amount(new_total, min_amount=config.MIN_AMOUNT, max_amount=config.MAX_AMOUNT)
+    if not ok:
+        await reply(update, t(L, why, min=config.MIN_AMOUNT, max=config.MAX_AMOUNT, avail="?"))
+        return
+    available = None
+    if u["mode"] == "live":
+        if not u["connected"]:
+            await reply(update, t(L, "not_connected"))
+            return
+        try:
+            available = float((await okx.usdt_balance(uid))["available"])
+        except okx.OkxError:
+            await reply(update, t(L, "amount_balance_check_failed"))
+            return
+        if increment > available + 1e-9:
+            await reply(update, t(L, "amount_exceeds_balance", avail=f"{available:.2f}", need=f"{increment:.2f}"))
+            return
+    S().adjust_allocation(uid, new_total)
+    S().log(uid, "capital_added", f"+{increment:g}; total={new_total:g}")
+    await reply(update, t(L, "capital_added", added=f"{increment:g}", total=f"{new_total:g}",
+                          positions="unchanged"))
 
 
 # ---------- mode ----------
@@ -357,6 +426,25 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     text = (update.effective_message.text or "").strip()
     action = LABELS.get(text)
+    if ctx.user_data.pop("await_broadcast_text", False):
+        if uid not in config.ADMIN_IDS:
+            await reply(update, t(lang_of(uid), "broadcast_admin_only"), info=True)
+            return
+        message = text.strip()
+        if not message or len(message) > 4096:
+            ctx.user_data["await_broadcast_text"] = True
+            await reply(update, t(lang_of(uid), "broadcast_invalid"))
+            return
+        ctx.user_data["broadcast_text"] = message
+        preview_kb = InlineKeyboardMarkup([[
+            InlineKeyboardButton(t(lang_of(uid), "broadcast_confirm"), callback_data="bc:send"),
+            InlineKeyboardButton(t(lang_of(uid), "broadcast_cancel"), callback_data="bc:cancel"),
+        ]])
+        await update.effective_message.reply_text(
+            t(lang_of(uid), "broadcast_preview", count=len(S().broadcast_users())) + "\\n\\n" + message,
+            reply_markup=preview_kb,
+        )
+        return
     if not consented(uid):
         if action in ("consent:yes", "consent:no"):
             await do_consent(update, ctx, action == "consent:yes")
@@ -365,10 +453,20 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     if action:
         ctx.user_data.pop("await_amount", None)
+        ctx.user_data.pop("await_add_capital", None)
         _cancel_live(uid)
         await dispatch(update, ctx, action)
         return
     L = lang_of(uid)
+    if ctx.user_data.pop("await_add_capital", False):
+        try:
+            increment = float(text.replace(",", "."))
+        except ValueError:
+            ctx.user_data["await_add_capital"] = True
+            await reply(update, t(L, "add_capital_invalid"), _kb([[t(L, "btn_cancel")]]))
+            return
+        await _apply_added_capital(update, uid, increment)
+        return
     if ctx.user_data.pop("await_amount", False):
         try:
             amount = float(text.replace(",", "."))
@@ -428,6 +526,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              t(L, "dash_state_paused" if u["paused"] else "dash_state_running"),
              settings_summary(L, u),
              t(L, "dash_account", conn=t(L, "yes" if u["connected"] else "no")),
+             t(L, "dash_announcements_on" if u.get("broadcast_on", 1) else "dash_announcements_off"),
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
@@ -470,6 +569,17 @@ async def cmd_pause(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     S().set(uid, paused=1)
     S().log(uid, "paused")
     await reply(update, t(lang_of(uid), "paused_ok"))
+
+
+async def cmd_toggle_announcements(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    u = S().user(uid)
+    enabled = not bool(u.get("broadcast_on", 1))
+    S().set(uid, broadcast_on=1 if enabled else 0)
+    S().log(uid, "broadcast_preference", "on" if enabled else "off")
+    await reply(update, t(lang_of(uid), "announcements_on" if enabled else "announcements_off"))
 
 
 async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -929,6 +1039,102 @@ async def do_toggle(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await cmd_pause(update, ctx)
 
 
+async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    await reply(update, t(L, "help_text"), info=True)
+
+
+async def cmd_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    ctx.user_data.pop("await_amount", None)
+    ctx.user_data.pop("await_add_capital", None)
+    ctx.user_data.pop("await_broadcast_text", None)
+    ctx.user_data.pop("broadcast_text", None)
+    await reply(update, t(lang_of(uid), "input_cancelled"))
+
+
+async def cmd_broadcast(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    if uid not in config.ADMIN_IDS:
+        await reply(update, t(lang_of(uid), "broadcast_admin_only"), info=True)
+        return
+    ctx.user_data["await_broadcast_text"] = True
+    ctx.user_data.pop("broadcast_text", None)
+    await reply(update, t(lang_of(uid), "broadcast_prompt"), info=True)
+
+
+async def on_broadcast_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    uid = q.from_user.id
+    await q.answer()
+    if uid not in config.ADMIN_IDS:
+        await q.edit_message_text(t(lang_of(uid), "broadcast_admin_only"))
+        return
+    action = str(q.data or "").split(":", 1)[-1]
+    if action == "cancel":
+        ctx.user_data.pop("broadcast_text", None)
+        await q.edit_message_text(t(lang_of(uid), "broadcast_cancelled"))
+        return
+    if action != "send":
+        await q.edit_message_text(t(lang_of(uid), "broadcast_invalid"))
+        return
+    message = ctx.user_data.pop("broadcast_text", None)
+    if not message:
+        await q.edit_message_text(t(lang_of(uid), "broadcast_expired"))
+        return
+    if _broadcast_lock.locked():
+        await q.edit_message_text(t(lang_of(uid), "broadcast_busy"))
+        return
+    async with _broadcast_lock:
+        recipients = S().broadcast_users()
+        await q.edit_message_text(t(lang_of(uid), "broadcast_sending", count=len(recipients)))
+        sent = failed = blocked = 0
+        last_sent_at = 0.0
+        for index, target_uid in enumerate(recipients, start=1):
+            wait_for_slot = 0.05 - (time.monotonic() - last_sent_at)
+            if last_sent_at and wait_for_slot > 0:
+                await asyncio.sleep(wait_for_slot)
+            try:
+                await ctx.bot.send_message(chat_id=target_uid, text=message)
+                sent += 1
+                last_sent_at = time.monotonic()
+            except RetryAfter as exc:
+                await asyncio.sleep(float(exc.retry_after) + 0.25)
+                try:
+                    await ctx.bot.send_message(chat_id=target_uid, text=message)
+                    sent += 1
+                    last_sent_at = time.monotonic()
+                except Forbidden:
+                    blocked += 1
+                    S().set(target_uid, broadcast_on=0)
+                except TelegramError:
+                    failed += 1
+            except Forbidden:
+                blocked += 1
+                S().set(target_uid, broadcast_on=0)
+            except TelegramError:
+                failed += 1
+            if index % 50 == 0:
+                try:
+                    await q.edit_message_text(
+                        t(lang_of(uid), "broadcast_progress", done=index, total=len(recipients), sent=sent)
+                    )
+                except TelegramError:
+                    pass
+        try:
+            await q.edit_message_text(
+                t(lang_of(uid), "broadcast_complete", total=len(recipients), sent=sent, blocked=blocked, failed=failed)
+            )
+        except TelegramError:
+            await ctx.bot.send_message(
+                chat_id=uid,
+                text=t(lang_of(uid), "broadcast_complete", total=len(recipients), sent=sent, blocked=blocked, failed=failed),
+            )
+
+
 async def cmd_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     L = lang_of(update.effective_user.id)
     await reply(update, t(L, "lang_pick"), lang_kb(L))
@@ -940,7 +1146,9 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 
 
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
-    simple = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "strategy": cmd_strategy, "mode": cmd_mode,
+    simple = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "add_capital": cmd_add_capital,
+              "help": cmd_help, "announcements": cmd_toggle_announcements,
+              "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
               "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
@@ -993,8 +1201,15 @@ def make_notifier(app: Application):
 async def _post_init(app: Application):
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
         app.create_task(_health_server(config.HEALTH_PORT))
-    try:   # the only slash entries users ever need: the menu
-        await app.bot.set_my_commands([("start", "القائمة الرئيسية / Main menu"), ("menu", "القائمة / Menu")])
+    try:   # keyboard-first bot; commands remain shortcuts for the most common actions
+        await app.bot.set_my_commands([
+            ("start", "القائمة الرئيسية / Main menu"),
+            ("menu", "القائمة / Menu"),
+            ("help", "شرح الأزرار / Button guide"),
+            ("amount", "تحديد رأس المال / Set allocation"),
+            ("addcapital", "إضافة رأس مال / Add capital"),
+            ("status", "حالة البوت / Bot status"),
+        ])
     except Exception:
         log.warning("set_my_commands failed")
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
@@ -1006,6 +1221,7 @@ def build_app() -> Application:
     store = Store(config.DATA_DIR / "bot.sqlite3")
     app = Application.builder().token(config.TOKEN).post_init(_post_init).build()
     for name, fn in [("start", cmd_start), ("disclaimer", cmd_disclaimer), ("connect", cmd_connect), ("amount", cmd_amount),
+                     ("addcapital", cmd_add_capital), ("help", cmd_help), ("cancel", cmd_cancel), ("broadcast", cmd_broadcast),
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),
                      ("panic", ask_panic), ("logout", ask_logout), ("lang", cmd_lang), ("help", show_menu),
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
@@ -1016,6 +1232,7 @@ def build_app() -> Application:
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
     app.add_handler(CallbackQueryHandler(on_card_button, pattern=r"^sg:"))
+    app.add_handler(CallbackQueryHandler(on_broadcast_button, pattern=r"^bc:"))
     app.add_handler(CallbackQueryHandler(on_legacy_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     return app
