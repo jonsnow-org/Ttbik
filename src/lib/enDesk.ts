@@ -658,9 +658,12 @@ export const EN_NEWS: DeskItem[] = [
       "label": "Associated Press — independent report on the Famine Review Committee warning, 21 December 2026"
     },
     {
-      "href": "https://www.reuters.com/business/environment/un-food-agency-chief-pledges-action-stop-famine-reaching-parts-south-sudan-2026-12-21/",
-      "label": "Reuters — follow-up on the World Food Programme response to the famine warning, 21 December 2026"
+      "href": "https://www.reuters.com/business/environment/parts-south-sudan-could-face-famine-early-this-month-sources-say-2026-12-20/",
+      "label": "Reuters — initial report on the Famine Review Committee projection, 20 December 2026"
     },
+    {
+      "href": "https://www.reuters.com/business/environment/un-food-agency-chief-pledges-action-stop-famine-reaching-parts-south-sudan-2026-12-21/",
+      "label": "Reuters — follow-up on the World Food Programme response to the famine warning, 21 December 2026",
     {
       "href": "https://www.wfp.org/publications/hunger-hotspots-fao-wfp-early-warnings-acute-food-insecurity-december-2026-may-2027",
       "label": "World Food Programme — original FAO-WFP Hunger Hotspots report, 27 November 2026"
