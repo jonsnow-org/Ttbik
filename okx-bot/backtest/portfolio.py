@@ -7,6 +7,7 @@ fabricates their past signals.
 from __future__ import annotations
 
 import math
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -285,6 +286,9 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                   "daily_loss_halts": 0, "portfolio_kill_halts": 0, "max_open_positions": 0})
     halted_day = ""
     kill_halted = False
+    daily_btc_rows = data.get("1D", {}).get("BTC-USDT-SWAP", [])
+    daily_close_times = [c.ts + DAY for c in daily_btc_rows]
+    regime_cache = {}
 
     def close_pos(pos: _Open, raw_px: float, ts: int, reason: str, ref: Candle | None, avg_vol: float) -> None:
         nonlocal realized
@@ -336,7 +340,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 close_pos(pos, raw, ts, "stop", prior_bar, prior_volume)
                 continue
             strat = next((s for s in strategies if s.id == tr.strategy), None)
-            history = series[pair][:idx + 1]
+            history = series[pair][max(0, idx - 299):idx + 1]
             if strat:
                 should_exit, why = strat.exit_for(tr.side, tr.entry_ts, tr.entry, history)
                 next_open = open_bars[pair].get(ts)
@@ -345,9 +349,16 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                     continue
 
         # Generate only confirmed-bar signals. A signal executes at the next bar open at ts.
-        daily = data.get("1D", {}).get("BTC-USDT-SWAP", [])
-        btc_closed = [c for c in daily if c.ts + DAY <= ts][-300:]
-        state = regime.classify_market(btc_closed) if btc_closed else None
+        # BTC regime is unchanged between daily closes; cache it by completed daily bar.
+        # This also uses the same most-recent 300 daily candles as the live engine.
+        daily_count = bisect_right(daily_close_times, ts)
+        if daily_count:
+            state = regime_cache.get(daily_count)
+            if state is None:
+                state = regime.classify_market(daily_btc_rows[max(0, daily_count - 300):daily_count])
+                regime_cache[daily_count] = state
+        else:
+            state = None
         signals = []
         for bar, inst, idx, candle in closed:
             strat = next((s for s in strategies if s.bar == bar and inst in s.instruments), None)
