@@ -31,6 +31,7 @@ CASH_RESERVE = 0.20
 MAX_SINGLE = 0.50
 CURRENT_AUTO_CORE_WEIGHTS = {"trend": 0.50, "lottery": 0.08}
 PRO_AUTO_CANDIDATE_WEIGHTS = {"trend": 0.34, "momentum4h": 0.34, "lottery": 0.12}
+LIQUIDITY_STRESS_PARTICIPATION = 0.000005  # 0.0005% of trailing quote volume: severe thin-market stress
 
 
 @dataclass
@@ -89,12 +90,20 @@ def _avg_volume(rows: list[Candle], idx: int, lookback: int = 20) -> float:
     return sum(sample) / len(sample) if sample else 0.0
 
 
-def _cost_bps(reference: Candle, notional: float, avg_volume: float, stress: bool) -> tuple[float, float]:
+def _cost_bps(reference: Candle, notional: float, avg_volume: float, stress: bool,
+              participation: float = MAX_PARTICIPATION) -> tuple[float, float]:
     """Spread proxy and market impact use only the last candle completed before the order."""
     mid = max(reference.c, 1e-12)
     range_bps = max(0.0, (reference.h - reference.l) / mid * 10_000.0)
     spread_half = min(MAX_SPREAD_BPS / 2, max(0.5, range_bps * RANGE_TO_SPREAD / 2))
-    capacity = max(avg_volume * MAX_PARTICIPATION, 1.0)
+    try:
+        participation = float(participation)
+    except (TypeError, ValueError):
+        participation = MAX_PARTICIPATION
+    if not math.isfinite(participation) or participation <= 0:
+        participation = MAX_PARTICIPATION
+    participation = min(participation, 0.05)
+    capacity = max(avg_volume * participation, 1.0)
     impact = min(MAX_IMPACT_BPS, BASE_IMPACT_BPS * math.sqrt(max(0.0, notional) / capacity))
     if stress:
         spread_half = min(MAX_SPREAD_BPS, spread_half * 1.5)
@@ -202,6 +211,12 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
     """
     if allocation <= 0:
         raise ValueError("allocation must be positive")
+    try:
+        execution_participation = float(participation)
+    except (TypeError, ValueError):
+        execution_participation = MAX_PARTICIPATION
+    if not math.isfinite(execution_participation) or not 0 < execution_participation <= 0.05:
+        execution_participation = MAX_PARTICIPATION
     result = Result(allocation=allocation)
     if not strategies:
         return result
@@ -293,7 +308,10 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
     def close_pos(pos: _Open, raw_px: float, ts: int, reason: str, ref: Candle | None, avg_vol: float) -> None:
         nonlocal realized
         tr = pos.trade
-        fee_bps, slip_bps = _cost_bps(ref or Candle(ts, raw_px, raw_px, raw_px, raw_px, 0), tr.notional, avg_vol, stress)
+        fee_bps, slip_bps = _cost_bps(
+            ref or Candle(ts, raw_px, raw_px, raw_px, raw_px, 0),
+            tr.notional, avg_vol, stress, execution_participation,
+        )
         px = _slipped(raw_px, tr.side, False, slip_bps)
         tr.exit_ts, tr.exit_price, tr.exit_slip_bps, tr.exit_reason = ts, px, slip_bps, reason
         tr.fees += tr.notional * fee_bps / 10_000
@@ -419,7 +437,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 if sum(p.trade.strategy == strat.id for p in positions) >= strat.max_positions:
                     continue
                 avg_vol = _avg_volume(series[pair], idx)
-                part = participation if 0 < participation <= 0.05 else MAX_PARTICIPATION
+                part = execution_participation
                 capacity = avg_vol * part
                 if capacity <= 0:
                     stats["liquidity_rejections"] += 1
@@ -444,7 +462,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 if ratio < MIN_FILL_RATIO:
                     stats["liquidity_rejections"] += 1
                     continue
-                fee_bps, slip_bps = _cost_bps(signal_bar, fill, avg_vol, stress)
+                fee_bps, slip_bps = _cost_bps(signal_bar, fill, avg_vol, stress, part)
                 entry_px = _slipped(next_bar.o, sig.side, True, slip_bps)
                 stop_risk = abs(entry_px - sig.stop) / entry_px + risk.ESTIMATED_ROUND_TRIP_COST
                 if stop_risk <= 0:

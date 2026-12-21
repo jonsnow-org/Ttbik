@@ -15,7 +15,7 @@ from pathlib import Path
 from backtest import data as D
 from backtest.sim import metrics, run
 from backtest.portfolio import (
-    CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS,
+    CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS, LIQUIDITY_STRESS_PARTICIPATION,
     metrics as portfolio_metrics, run_auto_core,
 )
 from strategies.base import ema
@@ -31,6 +31,7 @@ def ms(y, m=1, d=1):
 
 YEARS = [2022, 2023, 2024, 2025, 2026]
 WARMUP = ms(2021, 3, 1)
+MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT = 25.0
 
 
 class LongOnly(TimeSeriesMomentum):
@@ -77,12 +78,22 @@ class Momentum4HCore(TimeSeriesMomentum4H):
     risk_per_trade = 0.01
 
 
+class MomentumAltcoins(TimeSeriesMomentum):
+    """Daily momentum challenger on liquid alts, disjoint from the BTC/ETH/SOL Trend sleeve."""
+    id = "momentum_alt"
+    instruments = tuple(inst for inst in TimeSeriesMomentum.instruments
+                        if inst not in TrendDonchian.instruments)
+    max_positions = 5
+    risk_per_trade = 0.01
+
+
 CANDIDATES = [
     ("trend (current, Donchian 55/20, BTC/ETH/SOL)", [TrendDonchian()], "1D", False),
     ("momentum (10 coins, long+short, ATR trail)", [TimeSeriesMomentum()], "1D", False),
     ("momentum + BTC regime filter", [TimeSeriesMomentum()], "1D", True),
     ("momentum long only", [LongOnly()], "1D", False),
     ("momentum core (BTC/ETH/SOL)", [MomentumBTCETH()], "1D", False),
+    ("momentum altcoins (1D, ATR trail)", [MomentumAltcoins()], "1D", False),
     ("momentum 4H (10 coins)", [TimeSeriesMomentum4H()], "4H", False),
     ("momentum 4H + BTC regime filter", [TimeSeriesMomentum4H()], "4H", True),
     ("momentum 4H core (BTC/ETH/SOL)", [Momentum4HCore()], "4H", False),
@@ -90,6 +101,30 @@ CANDIDATES = [
     ("trend + momentum together", [TrendDonchian(), TimeSeriesMomentum()], "1D", False),
 ]
 
+
+
+def stress_entry_acceptance_pct(metrics: dict) -> float:
+    """Share of filled entries among filled trades plus low-liquidity entry rejections."""
+    accepted = max(0, int(metrics.get("trades") or 0))
+    rejected = max(0, int(metrics.get("liquidity_rejections") or 0))
+    attempted = accepted + rejected
+    return round(100.0 * accepted / attempted, 2) if attempted else 0.0
+
+
+def execution_cost_stress_increase_pct(baseline: dict, stressed: dict) -> float:
+    """Percent rise in modeled fees plus slippage under the low-liquidity execution scenario."""
+    try:
+        base_cost = max(0.0, float(baseline.get("fees") or 0.0)) + max(
+            0.0, float(baseline.get("estimated_slippage") or 0.0)
+        )
+        stress_cost = max(0.0, float(stressed.get("fees") or 0.0)) + max(
+            0.0, float(stressed.get("estimated_slippage") or 0.0)
+        )
+    except (TypeError, ValueError):
+        return 0.0
+    if base_cost <= 0.0:
+        return 0.0
+    return round((stress_cost / base_cost - 1.0) * 100.0, 2)
 
 
 def data_universe_by_bar() -> dict[str, list[str]]:
@@ -100,8 +135,8 @@ def data_universe_by_bar() -> dict[str, list[str]]:
             inst for strategy in strategies for inst in strategy.instruments
         )
     portfolio_strategies = {
-        "1D": [TrendDonchian(), BreakoutLottery()],
-        "4H": [TimeSeriesMomentum4H()],
+        "1D": [TrendDonchian(), BreakoutLottery(), MomentumBTCETH(), MomentumAltcoins()],
+        "4H": [TimeSeriesMomentum4H(), Momentum4HCore()],
     }
     for bar, strategies in portfolio_strategies.items():
         universe.setdefault(bar, set()).update(
@@ -163,21 +198,32 @@ def main():
     portfolio_rows = []
     portfolio_candidates = [
         ("current_auto_ohlcv_core", [TrendDonchian(), BreakoutLottery()], CURRENT_AUTO_CORE_WEIGHTS),
+        ("trend_only_reference", [TrendDonchian()], {"trend": 0.50}),
+        ("momentum_1d_core_reference", [MomentumBTCETH()], {"momentum_core": 0.50}),
+        ("trend_plus_momentum_alt_1d", [TrendDonchian(), MomentumAltcoins()], {"trend": 0.40, "momentum_alt": 0.40}),
+        ("trend_plus_momentum_4h_core", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
         ("auto_with_pro_research_candidate", [TrendDonchian(), TimeSeriesMomentum4H(), BreakoutLottery()], PRO_AUTO_CANDIDATE_WEIGHTS),
     ]
     for name, strats, weights in portfolio_candidates:
-        row = {"name": name, "weights": weights, "historical_coverage": "Trend/Meme OHLCV core; Copy and native Grid excluded (no point-in-time replay dataset)"}
+        row = {"name": name, "weights": weights,
+               "historical_coverage": "OHLCV strategies only; Copy and native OKX Grid excluded (no point-in-time replay dataset)",
+               "low_liquidity_participation_pct_avg_volume": round(LIQUIDITY_STRESS_PARTICIPATION * 100, 5)}
         row["years"] = {}
         for y in YEARS:
             replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights, funding_history=funding)
             row["years"][y] = portfolio_metrics(replay)
         full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, funding_history=funding)
         high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True, funding_history=funding)
-        tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, participation=0.005, funding_history=funding)
+        tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights,
+                              stress=True, participation=LIQUIDITY_STRESS_PARTICIPATION, funding_history=funding)
         oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights, funding_history=funding)
         row["all"] = portfolio_metrics(full)
         row["all_high_cost"] = portfolio_metrics(high)
         row["low_liquidity_stress"] = portfolio_metrics(tight)
+        row["low_liquidity_acceptance_pct"] = stress_entry_acceptance_pct(row["low_liquidity_stress"])
+        row["low_liquidity_cost_increase_pct"] = execution_cost_stress_increase_pct(
+            row["all"], row["low_liquidity_stress"]
+        )
         row["late_period_robustness_2025_2026"] = portfolio_metrics(oos)
         good_years = sum(1 for m in row["years"].values() if (m.get("profit_factor") or 0) >= 1.3)
         row["good_years"] = good_years
@@ -187,6 +233,11 @@ def main():
             and (row["all_high_cost"].get("return_pct") or -1) > 0
             and (row["late_period_robustness_2025_2026"].get("return_pct") or -1) > 0
             and (row["low_liquidity_stress"].get("return_pct") or -1) > 0
+            and (
+                row["low_liquidity_stress"].get("liquidity_rejections", 0) > 0
+                or (row["low_liquidity_stress"].get("avg_fill_ratio") or 1.0) < 0.90
+                or row["low_liquidity_cost_increase_pct"] >= MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT
+            )
         )
         portfolio_rows.append(row)
         print(json.dumps({"portfolio": name, "all": row["all"], "high_cost": row["all_high_cost"],
@@ -210,10 +261,12 @@ def main():
         "",
         "## Shared-capital Auto portfolio replay",
         "",
-        "The Auto replay uses mixed 1D/4H signals, dynamic active-sleeve weights, one shared stop-risk budget, one gross-exposure ceiling, next-open fills, OHLCV-derived spread/impact proxies, participation-based partial fills/rejections, fees and funding.",
+        "The Auto replay compares current Auto, Trend-only and Trend+momentum challengers on one shared stop-risk budget and gross-exposure ceiling, with next-open fills, OHLCV-derived spread/impact, partial fills, fees and settled/fallback funding.",
+        f"Low-liquidity stress caps participation at {LIQUIDITY_STRESS_PARTICIPATION * 100:.5f}% of trailing 20-bar quote volume; the same cap is used in both fill capacity and market-impact estimates.",
+        "Research-only challengers are not enabled in live trading by these tests. A historical pass is not a promotion decision or evidence of future profit.",
         "Copy-trader and native OKX Grid are excluded from historical pass/fail because the repository has no complete point-in-time history to reconstruct those decisions without look-ahead.",
         "",
-        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | late period 2025-26 % | actual funding events | fallback funding events | PF>=1.3 years | pass |",
+        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | stress entry acceptance % | execution cost stress % | late period 2025-26 % | actual funding events | fallback funding events | PF>=1.3 years | pass |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for r in portfolio_rows:
@@ -221,7 +274,8 @@ def main():
         lines.append(
             f"| {r['name']} | {m.get('trades')} | {m.get('profit_factor')} | {m.get('return_pct')} | "
             f"{m.get('max_drawdown_pct')} | {m.get('sharpe')} | {m.get('sortino')} | {m.get('calmar')} | "
-            f"{h.get('return_pct')} | {l.get('return_pct')} | {o.get('return_pct')} | "
+            f"{h.get('return_pct')} | {l.get('return_pct')} | {r['low_liquidity_acceptance_pct']} | "
+            f"{r['low_liquidity_cost_increase_pct']} | {o.get('return_pct')} | "
             f"{m.get('actual_funding_events')} | {m.get('conservative_fallback_funding_events')} | {r['good_years']}/5 | "
             f"{'yes' if r['pass'] else 'no'} |"
         )
@@ -231,6 +285,7 @@ def main():
         "The 2025-2026 window is a chronological robustness holdout, not a pristine blind out-of-sample test: earlier standalone research already inspected this period. It is not a point-in-time replay of unavailable Copy/Grid decisions.",
         "OKX history is capped at three months; only realizedRate is treated as observed. Missing/expired rates use a separately counted 1bp one-sided cost at the inferred instrument cadence (8h default).",
     ]
+    (out / "results.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
 
