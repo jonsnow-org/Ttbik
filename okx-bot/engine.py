@@ -13,6 +13,7 @@ import logging
 import math
 import time
 import hashlib
+import json
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
@@ -451,6 +452,68 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
 
 
+def _save_pending_entry(store, uid: int, order_data: dict, reason: str) -> None:
+    store.meta_set(f"pending_order:{uid}", json.dumps(order_data, separators=(",", ":")))
+    store.meta_set(f"trade_halt:{uid}", f"{order_data.get('inst')}:pending_order_reconciliation")
+    store.log(uid, "order_outcome_unknown", f"{order_data.get('inst')}: {reason}")
+
+
+async def _recover_pending_entry(store, notify: Notify, u: dict) -> bool:
+    """Resolve a previously uncertain live order without ever resubmitting it."""
+    uid, L = int(u["tg_id"]), u["lang"]
+    raw = store.meta_get(f"pending_order:{uid}")
+    if not raw:
+        return False
+    try:
+        pending = json.loads(raw)
+        details = await okx.order_details(uid, pending["inst"], cl_ord_id=pending["cl_ord_id"])
+    except Exception as exc:
+        log.warning("pending order read-back failed for %s: %s", uid, exc)
+        return False
+
+    state = str(details.get("state") or "").lower()
+    rejected = {"canceled", "cancelled", "rejected", "mmp_canceled", "order_failed"}
+    filled = {"filled", "partially_filled", "partially-filled"}
+    if state in rejected:
+        store.meta_delete(f"pending_order:{uid}")
+        _refresh_trade_halt(store, uid)
+        store.log(uid, "order_reconciled_rejected", f"{pending.get('inst')}: {state}")
+        await notify(uid, t(L, "order_error", inst=pending.get("inst", "?")))
+        return True
+    if state not in filled:
+        return False
+
+    try:
+        rows = await okx.open_positions(uid)
+        matches = [p for p in rows if _exchange_matches_managed(
+            p, {"inst": pending["inst"], "side": pending["side"]})]
+    except Exception as exc:
+        log.warning("pending order position read-back failed for %s: %s", uid, exc)
+        return False
+    if len(matches) != 1:
+        return False
+
+    exchange_pos = matches[0]
+    entry = float(exchange_pos.get("avgPx") or pending["entry"])
+    contracts = abs(float(exchange_pos.get("pos") or 0.0))
+    if contracts <= 0:
+        return False
+    ct_val = float(pending["ct_val"])
+    notional = contracts * ct_val * entry
+    pos_id = store.add_position(
+        uid, strategy=pending["strategy"], inst=pending["inst"], side=pending["side"],
+        mode="live", notional=notional, contracts=contracts, entry=entry,
+        stop=float(pending["stop"]), tp=pending.get("tp"), reason=pending["reason"],
+        entry_order_id=str(details.get("ordId") or pending.get("ord_id") or "") or None,
+        exchange_pos_id=str(exchange_pos.get("posId") or "") or None,
+    )
+    store.meta_delete(f"pending_order:{uid}")
+    _refresh_trade_halt(store, uid)
+    store.log(uid, "order_recovered", f"#{pos_id} {pending['inst']} {pending['side']} contracts={contracts:g}")
+    await notify(uid, t(L, "order_recovered", inst=pending["inst"], entry=f"{entry:g}", contracts=f"{contracts:g}"))
+    return True
+
+
 async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], sleeve_share: float | None = None, risk_scale: float = 1.0) -> bool:
     """Size against the strategy sleeve, whole-portfolio stop risk and gross exposure budgets."""
     uid, L = u["tg_id"], u["lang"]
@@ -521,6 +584,11 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             f"{uid}:{sig.strategy}:{sig.inst}:{sig.bar_ts}".encode("utf-8")
         ).hexdigest()[:32]
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        pending_data = {
+            "cl_ord_id": client_order_id, "strategy": sig.strategy, "inst": sig.inst,
+            "side": sig.side, "entry": price, "stop": sig.stop, "tp": sig.tp,
+            "reason": sig.reason, "ct_val": info["ctVal"], "ord_id": None,
+        }
         try:
             result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
                                             info["tickSz"], mode, cl_ord_id=client_order_id)
@@ -528,24 +596,33 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             try:
                 result = await okx.order_details(uid, sig.inst, cl_ord_id=client_order_id)
             except Exception as lookup_exc:
-                store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:order_outcome_unknown")
-                store.log(uid, "order_outcome_unknown", f"{sig.inst}: {exc}; lookup: {lookup_exc}")
+                pending_data["request_error"] = str(exc)[:180]
+                pending_data["lookup_error"] = str(lookup_exc)[:180]
+                _save_pending_entry(store, uid, pending_data, "submit response and order lookup both failed")
                 await notify(uid, t(L, "order_uncertain", inst=sig.inst))
                 return False
-            if not result or str(result.get("state") or "").lower() not in ("filled", "partially_filled", "partially-filled"):
+            state = str(result.get("state") or "").lower() if isinstance(result, dict) else ""
+            if state in {"canceled", "cancelled", "rejected", "mmp_canceled", "order_failed"}:
                 store.log(uid, "order_error", f"{sig.inst}: {exc}")
                 await notify(uid, t(L, "order_error", inst=sig.inst))
                 return False
+            if state not in ("filled", "partially_filled", "partially-filled"):
+                pending_data["request_error"] = str(exc)[:180]
+                pending_data["ord_id"] = (result or {}).get("ordId") if isinstance(result, dict) else None
+                _save_pending_entry(store, uid, pending_data, f"order state is {state or 'unknown'}")
+                await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+                return False
         row = result[0] if isinstance(result, list) and result else (result if isinstance(result, dict) else {})
         entry_order_id = str(row.get("ordId") or "") or None
+        pending_data["ord_id"] = entry_order_id
         exchange_rows = await okx.open_positions(uid)
-        exchange_pos = next((p for p in exchange_rows if p.get("instId") == sig.inst), None)
-        if not exchange_pos:
-            # A filled order without an observable position must not be retried or silently forgotten.
-            store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:filled_order_without_position")
-            store.log(uid, "order_reconcile_pending", f"{sig.inst} clOrdId={client_order_id} ordId={entry_order_id or ''}")
+        matches = [p for p in exchange_rows if _exchange_matches_managed(
+            p, {"inst": sig.inst, "side": sig.side})]
+        if len(matches) != 1:
+            _save_pending_entry(store, uid, pending_data, "order acknowledged but exchange position read-back is missing or ambiguous")
             await notify(uid, t(L, "order_uncertain", inst=sig.inst))
             return False
+        exchange_pos = matches[0]
         entry = float(exchange_pos.get("avgPx") or price)
         exchange_pos_id = str(exchange_pos.get("posId") or "") or None
         actual_contracts = abs(float(exchange_pos.get("pos") or contracts))
@@ -575,6 +652,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         await notify(uid, t(L, "live_blocked"))
         live = False
 
+    if live and store.meta_get(f"pending_order:{uid}"):
+        await _recover_pending_entry(store, notify, u)
     await manage_positions(store, md, notify, u, live)
 
     if store.meta_get(f"trade_halt:{uid}"):
