@@ -169,12 +169,26 @@ class Store:
                      exchange_pos_id: str | None = None) -> int:
         now = int(time.time() * 1000)
         with self._lock:
+            if entry_order_id:
+                existing = self._db.execute(
+                    "SELECT id FROM positions WHERE tg_id=? AND entry_order_id=? ORDER BY id LIMIT 1",
+                    (tg_id, str(entry_order_id))).fetchone()
+                if existing:
+                    return int(existing["id"])
             cur = self._db.execute(
                 "INSERT INTO positions(tg_id,strategy,inst,side,mode,notional,contracts,entry,stop,tp,opened_ts,last_check_ts,reason_open,entry_order_id,exchange_pos_id) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (tg_id, strategy, inst, side, mode, notional, contracts, entry, stop, tp, now, now, reason, entry_order_id, exchange_pos_id))
             self._db.commit()
             return int(cur.lastrowid)
+
+    def position_by_order_id(self, tg_id: int, entry_order_id: str) -> dict | None:
+        """Find an already-persisted position for an exchange order, open or closed."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM positions WHERE tg_id=? AND entry_order_id=? ORDER BY id LIMIT 1",
+                (tg_id, str(entry_order_id))).fetchone()
+        return dict(row) if row else None
 
     def open_positions(self, tg_id: int) -> list[dict]:
         with self._lock:
