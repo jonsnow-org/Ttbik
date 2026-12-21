@@ -1,0 +1,122 @@
+import sys, tempfile, unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import risk
+from backtest.portfolio import (
+    CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS,
+    allocate_sleeves, metrics, run_auto_core,
+)
+from marketdata import Candle
+from strategies.base import Signal, Strategy
+
+DAY = 86_400_000
+BTC = "BTC-USDT-SWAP"
+ETH = "ETH-USDT-SWAP"
+
+
+def rising_daily(start, n=140, low_volume=False):
+    out = []
+    for i in range(n):
+        close = 100.0 + i * 0.8
+        out.append(Candle(start + i * DAY, close - 0.2, close + 1.0,
+                          close - 1.0, close, 10.0 if low_volume else 1_000_000.0))
+    return out
+
+
+class OneSignal(Strategy):
+    id = "trend"
+    instruments = (BTC,)
+    bar = "1D"
+    risk_per_trade = 0.015
+    max_leverage = 3.0
+    max_positions = 3
+
+    def __init__(self, signal_index=120):
+        self.signal_ts = None
+        self.signal_index = signal_index
+
+    def signal_from(self, inst, cs):
+        if len(cs) == self.signal_index + 1:
+            last = cs[-1]
+            return Signal(self.id, inst, "long", last.c, last.c * 0.95,
+                          None, "test breakout", last.ts)
+        return None
+
+    def exit_for(self, side, entry_ts, entry, cs):
+        return False, ""
+
+
+class TwoSleeves(OneSignal):
+    pass
+
+
+class OtherSleeve(OneSignal):
+    id = "lottery"
+    instruments = (ETH,)
+
+
+class PortfolioAllocationTests(unittest.TestCase):
+    def test_auto_weights_keep_cash_reserve_and_cap_each_sleeve(self):
+        current = allocate_sleeves(["trend", "lottery"], CURRENT_AUTO_CORE_WEIGHTS)
+        challenger = allocate_sleeves(["trend", "momentum4h", "lottery"], PRO_AUTO_CANDIDATE_WEIGHTS)
+        self.assertLessEqual(sum(current.values()), 0.80 + 1e-9)
+        self.assertLessEqual(sum(challenger.values()), 0.80 + 1e-9)
+        self.assertTrue(all(v <= 0.50 for v in challenger.values()))
+        self.assertEqual(allocate_sleeves([], CURRENT_AUTO_CORE_WEIGHTS), {})
+
+    def test_shared_portfolio_risk_is_not_reset_for_second_sleeve(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        btc, eth = rising_daily(start), rising_daily(start)
+        a, b = OneSignal(), OtherSleeve()
+        result = run_auto_core(
+            [a, b], {"1D": {BTC: btc, ETH: eth}, "4H": {}},
+            allocation=1000.0, start_ts=start, end_ts=start + 140 * DAY,
+            weights=CURRENT_AUTO_CORE_WEIGHTS,
+        )
+        self.assertEqual({t.strategy for t in result.trades}, {"trend", "lottery"})
+        used = sum(risk.trade_risk_amount(t.notional, t.entry, t.stop) for t in result.trades)
+        # The positions can be held concurrently, but their total initial stop-risk is bounded
+        # by the engine's 3% shared portfolio ceiling (the test strategy has no extra risk scale).
+        self.assertLessEqual(used, 1000.0 * risk.MAX_PORTFOLIO_RISK_PCT + 1e-6)
+
+    def test_next_open_entry_has_adverse_slippage_and_shared_ledger(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start)
+        strategy = OneSignal()
+        result = run_auto_core([strategy], {"1D": {BTC: rows}, "4H": {}},
+                               start_ts=start, end_ts=start + 140 * DAY)
+        self.assertEqual(len(result.trades), 1)
+        trade = result.trades[0]
+        signal_bar = rows[120]
+        next_bar = rows[121]
+        self.assertGreater(trade.entry, next_bar.o)   # long fills pay adverse spread/impact
+        self.assertEqual(trade.entry_ts, signal_bar.ts + DAY)
+        self.assertGreater(trade.fees, 0)
+        self.assertGreater(trade.exit_ts, trade.entry_ts)
+        m = metrics(result)
+        self.assertEqual(m["trades"], 1)
+        self.assertIn("daily_strategy_correlation", m)
+
+    def test_low_volume_causes_partial_fill_rejection_without_inventing_liquidity(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start, low_volume=True)
+        result = run_auto_core([OneSignal()], {"1D": {BTC: rows}, "4H": {}},
+                               start_ts=start, end_ts=start + 140 * DAY)
+        self.assertEqual(result.trades, [])
+        self.assertGreater(result.stats["liquidity_rejections"], 0)
+
+    def test_stress_costs_are_stricter_than_base_costs(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start)
+        data = {"1D": {BTC: rows}, "4H": {}}
+        base = run_auto_core([OneSignal()], data, start_ts=start, end_ts=start + 140 * DAY)
+        stress = run_auto_core([OneSignal()], data, start_ts=start, end_ts=start + 140 * DAY, stress=True)
+        self.assertEqual(len(base.trades), 1)
+        self.assertEqual(len(stress.trades), 1)
+        self.assertGreater(metrics(stress)["fees"], metrics(base)["fees"])
+        self.assertGreater(metrics(stress)["estimated_slippage"], metrics(base)["estimated_slippage"])
+
+
+if __name__ == "__main__":
+    unittest.main()
