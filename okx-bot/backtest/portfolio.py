@@ -31,7 +31,7 @@ CASH_RESERVE = 0.20
 MAX_SINGLE = 0.50
 CURRENT_AUTO_CORE_WEIGHTS = {"trend": 0.50, "lottery": 0.08}
 PRO_AUTO_CANDIDATE_WEIGHTS = {"trend": 0.34, "momentum4h": 0.34, "lottery": 0.12}
-LIQUIDITY_STRESS_PARTICIPATION = 0.00002  # 0.002% of trailing quote volume: deliberately severe stress case
+LIQUIDITY_STRESS_PARTICIPATION = 0.000005  # 0.0005% of trailing quote volume: severe thin-market stress
 
 
 @dataclass
