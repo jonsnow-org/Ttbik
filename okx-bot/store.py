@@ -131,19 +131,21 @@ class Store:
             rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
-    def users_with_pending_orders(self, consent_ver: str) -> list[dict]:
-        """Consented users with an uncertain order that must be reconciled even while trading is paused."""
+    def users_with_pending_orders(self, consent_ver: str | None = None) -> list[dict]:
+        """Users with an uncertain order: reconciliation is safety work, not a new-entry permission."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT * FROM users WHERE consent_ver=? AND tg_id IN "
-                "(SELECT CAST(substr(k, 15) AS INTEGER) FROM meta WHERE k LIKE 'pending_order:%')",
-                (consent_ver,)).fetchall()
+                "SELECT * FROM users WHERE tg_id IN "
+                "(SELECT CAST(substr(k, 15) AS INTEGER) FROM meta WHERE k LIKE 'pending_order:%')"
+            ).fetchall()
         return [dict(r) for r in rows]
 
-    def users_with_open_positions(self, consent_ver: str) -> list[dict]:
+    def users_with_open_positions(self, consent_ver: str | None = None) -> list[dict]:
+        """Users with existing positions: keep managing them even after a disclaimer version changes."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')",
-                                    (consent_ver,)).fetchall()
+            rows = self._db.execute(
+                "SELECT * FROM users WHERE tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')"
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def delete_user(self, tg_id: int) -> None:
