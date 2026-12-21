@@ -9,7 +9,7 @@ architecture hash (config.FROZEN_HASH); a changed architecture refuses to resume
   QALAM_SIZE        small | tiny (tiny = plumbing test only)         default small
   QALAM_BUDGET_MIN  minutes this slice may train                     default 330
   QALAM_TOTAL_STEPS planned steps of the whole schedule              default 60000
-  QALAM_ARTICLES    Wikipedia articles per language                  default 6000
+  QALAM_ARTICLES    Wikipedia articles per language                  default 1500
   QALAM_SEQ / QALAM_BATCH                                           default 512 / 8
 """
 from __future__ import annotations
@@ -112,7 +112,8 @@ def build_data(tok, cfg):
     held = [r for r in kept if int(hashlib.sha256(r.source.encode()).hexdigest(), 16) % 20 == 0]
     if not held and len(kept) > 3:                          # a tiny corpus (the plumbing test): hold out the last documents so the evaluation still runs
         held = kept[-2:]
-    train = [r for r in kept if r not in held]
+    held_ids = {id(r) for r in held}
+    train = [r for r in kept if id(r) not in held_ids]
     rep = leak_report(train, held)
     held = [r for i, r in enumerate(held) if i not in set(rep["leaked"])]
     say(f"leak check done: {len(train)} train, {len(held)} held-out documents")
@@ -148,7 +149,9 @@ def write_samples(model, tok, step: int, held: float) -> None:
 def held_loss(model, held) -> float:
     model.eval()
     tot, cnt = 0.0, 0.0
-    for i in range(0, min(held["ids"].shape[0], 64), 8):
+    n_rows = held["ids"].shape[0]
+    step_i = max(1, n_rows // 8)
+    for i in list(range(0, n_rows, step_i))[:8]:
         ids, seg, lm = held["ids"][i:i + 8], held["segments"][i:i + 8], held["loss_mask"][i:i + 8]
         logits, _ = model(ids[:, :-1], segments=seg[:, :-1])
         per = torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]).float(), ids[:, 1:].reshape(-1), reduction="none")
