@@ -599,7 +599,6 @@ export const NEWS_ITEMS: NewsItem[] = [
   ]
 },
 {
-{
   "slug": "fao-wfp-hunger-hotspots-2026-outlook",
   "title": "تحديث: لجنة التصنيف المرحلي تتوقع مجاعة في ثلاث مناطق من جونقلي قبل نهاية مارس 2027",
   "dateIso": "2026-11-27",
