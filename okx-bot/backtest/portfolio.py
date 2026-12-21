@@ -305,7 +305,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 close_pos(pos, marks.get(pos.trade.inst, pos.trade.entry), ts, "portfolio kill drawdown", None, 0.0)
             signals = []
             halted_day = day_key
-        if equity <= day_anchor * (1.0 - risk.DAILY_LOSS_CAP_PCT):
+        if equity <= day_anchor * (1.0 - risk.DAILY_LOSS_CAP_PCT) and halted_day != day_key:
             halted_day = day_key
             stats["daily_loss_halts"] += 1
 
@@ -334,10 +334,13 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 remaining = risk.remaining_portfolio_risk(allocation, open_risk)
                 budget = min(allocation * share * strat.risk_per_trade * max(0.0, min(1.0, market_scale)), remaining)
                 gross_left = max(0.0, allocation * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_risk))
+                sleeve_open_notional = sum(
+                    p.trade.notional for p in positions if p.trade.strategy == strat.id
+                )
                 notional, _ = risk.size_trade(
                     allocation * share, next_bar.o, sig.stop, budget / max(allocation * share, 1e-12),
                     min(strat.max_leverage, risk.MAX_LEVERAGE), 0.0,
-                    sum(p["notional"] for p in open_risk), max_total_notional=gross_left,
+                    sleeve_open_notional, max_total_notional=gross_left,
                 )
                 if notional <= 0:
                     stats["risk_rejections"] += 1
