@@ -214,6 +214,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
         return result
 
     positions: list[_Open] = []
+    last_bar_cache: dict[tuple[str, str], tuple[Candle, float]] = {}
     realized = 0.0
     peak = allocation
     day_anchor = allocation
@@ -240,6 +241,9 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
     for ts in times:
         closed = closes.get(ts, [])
         closed_lookup = {(b, inst): (idx, c) for b, inst, idx, c in closed}
+        for bar, inst, idx, candle in closed:
+            key = (bar, inst)
+            last_bar_cache[key] = (candle, _avg_volume(series[key], idx))
         # First reconcile funding, stops and strategy exits from completed bars.
         for pos in list(positions):
             tr = pos.trade
@@ -365,6 +369,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                     slip_bps, fees=fill * fee_bps / 10_000,
                 )
                 positions.append(_Open(trade, entry_px, ts + EIGHT_HOURS))
+                marks[sig.inst] = entry_px
                 stats["max_open_positions"] = max(stats["max_open_positions"], len(positions))
 
         # The event close is a fresh valuation point; missing bars retain the last observed mark.
@@ -377,7 +382,9 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
     # Close residual exposure conservatively at the last available close.
     final_ts = end_ts or times[-1]
     for pos in list(positions):
-        close_pos(pos, marks.get(pos.trade.inst, pos.trade.entry), final_ts, "window end", None, 0.0)
+        key = (pos.trade.bar, pos.trade.inst)
+        last_ref, last_volume = last_bar_cache.get(key, (None, 0.0))
+        close_pos(pos, marks.get(pos.trade.inst, pos.trade.entry), final_ts, "window end", last_ref, last_volume)
     result.daily_strategy_pnl = {k: dict(v) for k, v in daily_pnl.items()}
     if result.equity and result.trades:
         result.equity[-1] = (result.equity[-1][0], allocation + realized)
