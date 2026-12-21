@@ -102,7 +102,7 @@ class OIHistoryPersistenceTests(unittest.TestCase):
     def test_recent_samples_are_restored_and_10m_change_uses_latest_eligible_point(self):
         inst = "TEST-USDT-SWAP"
         marketdata._oi_samples.pop(inst, None)
-        now = 1_700_000_000.0
+        now = time.time()
         marketdata.seed_oi_samples(inst, [
             (now - 720, 100.0),
             (now - 660, 110.0),
