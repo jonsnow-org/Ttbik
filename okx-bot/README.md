@@ -29,8 +29,8 @@ Hosts that stay awake: `bot.py` runs the engine in a background loop (every 60 s
 The whole UI is a persistent bottom keyboard (reply keyboard, like the other bots of this project), not inline buttons in the chat: link account, amount (10/20/50/75/100 or other), method, mode, start/pause, live prices (auto-refreshing message), status, positions, report, why (Auto), close-all and log-out (both ask to confirm), language, disclaimer. Every answer re-sends the keyboard; free text opens the menu; live confirmation is a button. The bot generates and executes its own signals every `ENGINE_INTERVAL` seconds (default 20) and sends a daily summary after 18:00 UTC.
 
 ## Commands (shortcuts only)
-`/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live is gated) · `/resume` `/pause` ·
-`/status` · `/positions` · `/report` · `/why` (Auto reasoning) · `/panic` (stop + close all) · `/logout` (revoke + delete data) · `/lang` · `/disclaimer`.
+`/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live remains available to all users while the owner switch is on, with per-user confirmation) · `/resume` `/pause` ·
+`/status` · `/positions` · `/report` · `/why` · `/analytics` · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
 
 ## Command details
 | Command | What it does |
