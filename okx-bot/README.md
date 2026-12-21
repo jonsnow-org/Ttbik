@@ -124,7 +124,7 @@ Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfit
 
 ## Professional risk and decision systems (2026-12-21)
 - Portfolio sizing reserves estimated round-trip costs and refuses a minimum contract that exceeds the strategy's original risk budget. All open positions share a 3% total stop-risk budget and a 3x gross exposure ceiling.
-- Market intelligence checks OKX funding rate, open interest and bid/ask spread. Missing data, extreme spreads, directionally crowded funding and sharp OI contractions block new entries; rapid OI surges reduce risk. The OI change sample is process-local and needs ten minutes of data after a restart.
+- Market intelligence checks OKX funding rate, open interest and bid/ask spread. Missing data, extreme spreads, directionally crowded funding and sharp OI contractions block new entries; rapid OI surges reduce risk. The OI change sample is process-local and needs ten minutes of data after a restart; all new entries are blocked during this warm-up.
 - The Auto evidence score is a transparent weighted score (ADX trend strength 40%, 20-day momentum 35%, EMA alignment 25%, adjusted for volatility); it scales risk and is shown to the user. It is a deterministic scoring model, not a trained neural network.
 - Auto classifies the BTC daily regime (uptrend, downtrend, sideways, transition, high volatility, unknown), adjusts its risk scale and can remain in cash. These are deterministic rules, not a trained neural model.
 - An uncertain live order is persisted before submission with a deterministic `clOrdId`. The next ticks query that same order and adopt the matching exchange position if filled; the bot never blindly resends it.
