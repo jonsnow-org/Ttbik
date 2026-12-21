@@ -167,9 +167,15 @@ class Store:
             rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='open' ORDER BY id", (tg_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def closed_positions(self, tg_id: int, limit: int = 1000) -> list[dict]:
+    def closed_positions(self, tg_id: int, limit: int | None = 1000) -> list[dict]:
+        """Closed positions; pass None for the complete ledger (reports/equity/paid analytics)."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
+            if limit is None:
+                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC",
+                                        (tg_id,)).fetchall()
+            else:
+                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC LIMIT ?",
+                                        (tg_id, max(0, int(limit)))).fetchall()
         return [dict(r) for r in rows]
 
     def touch_position(self, pos_id: int, last_check_ts: int) -> None:
