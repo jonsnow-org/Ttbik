@@ -4,10 +4,21 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from backtest.run import data_universe_by_bar, MomentumBTCETH, Momentum4HCore, MomentumAltcoins
+from backtest.run import (
+    data_universe_by_bar, stress_entry_acceptance_pct,
+    MomentumBTCETH, Momentum4HCore, MomentumAltcoins,
+)
 from strategies.lottery import BreakoutLottery
 from strategies.momentum import TimeSeriesMomentum4H
 from strategies.trend import TrendDonchian
+
+
+class LiquidityAcceptanceMetricTests(unittest.TestCase):
+    def test_rejected_entries_are_included_in_stress_acceptance_denominator(self):
+        self.assertEqual(stress_entry_acceptance_pct({"trades": 834, "liquidity_rejections": 16}), 98.12)
+
+    def test_empty_stress_scenario_has_zero_acceptance(self):
+        self.assertEqual(stress_entry_acceptance_pct({"trades": 0, "liquidity_rejections": 0}), 0.0)
 
 
 class ResearchDataUniverseTests(unittest.TestCase):
