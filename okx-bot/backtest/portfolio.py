@@ -222,8 +222,10 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
     marks: dict[str, float] = {}
     daily_pnl: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     stats = result.stats
-    stats.update({"liquidity_rejections": 0, "risk_rejections": 0, "daily_loss_halts": 0, "max_open_positions": 0})
+    stats.update({"liquidity_rejections": 0, "risk_rejections": 0, "daily_loss_halts": 0,
+                  "portfolio_kill_halts": 0, "max_open_positions": 0})
     halted_day = ""
+    kill_halted = False
 
     def close_pos(pos: _Open, raw_px: float, ts: int, reason: str, ref: Candle | None, avg_vol: float) -> None:
         nonlocal realized
@@ -262,7 +264,12 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
             avg_vol = _avg_volume(series[pair], idx)
             if hit:
                 raw = min(tr.stop, candle.o) if tr.side == "long" else max(tr.stop, candle.o)
-                close_pos(pos, raw, ts, "stop", candle, avg_vol)
+                # A stop may have fired before this candle was complete. Price its
+                # spread/impact from the previous completed candle to avoid look-ahead.
+                prior_idx = max(0, idx - 1)
+                prior_bar = series[pair][prior_idx]
+                prior_volume = _avg_volume(series[pair], prior_idx)
+                close_pos(pos, raw, ts, "stop", prior_bar, prior_volume)
                 continue
             strat = next((s for s in strategies if s.id == tr.strategy), None)
             history = series[pair][:idx + 1]
@@ -305,7 +312,9 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
         if day_key != active_day:
             active_day, day_anchor, halted_day = day_key, equity, ""
         peak = max(peak, equity)
-        if equity <= peak * (1.0 - risk.KILL_DRAWDOWN_PCT):
+        if not kill_halted and equity <= peak * (1.0 - risk.KILL_DRAWDOWN_PCT):
+            kill_halted = True
+            stats["portfolio_kill_halts"] += 1
             for pos in list(positions):
                 close_pos(pos, marks.get(pos.trade.inst, pos.trade.entry), ts, "portfolio kill drawdown", None, 0.0)
             signals = []
@@ -316,7 +325,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
 
         # Sleeve weights are recalculated for each decision batch, but the portfolio risk
         # ceiling and gross-exposure ceiling are shared across all strategies.
-        if signals and halted_day != day_key:
+        if signals and halted_day != day_key and not kill_halted:
             shares = allocate_sleeves([s.id for s, _, _, _, _ in signals], weights or CURRENT_AUTO_CORE_WEIGHTS)
             for strat, sig, signal_bar, idx, market_scale in signals:
                 share = shares.get(strat.id, 0.0)
@@ -362,6 +371,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                     stats["risk_rejections"] += 1
                     continue
                 fill = min(fill, budget / stop_risk)
+                ratio = fill / notional
                 if fill <= 0:
                     stats["risk_rejections"] += 1
                     continue
@@ -369,7 +379,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                     strat.id, sig.inst, strat.bar, sig.side, ts, entry_px, fill, sig.stop, share, ratio,
                     slip_bps, fees=fill * fee_bps / 10_000,
                 )
-                positions.append(_Open(trade, entry_px, ts + EIGHT_HOURS))
+                positions.append(_Open(trade, entry_px, ((ts // EIGHT_HOURS) + 1) * EIGHT_HOURS))
                 marks[sig.inst] = entry_px
                 stats["max_open_positions"] = max(stats["max_open_positions"], len(positions))
 
@@ -381,7 +391,8 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
             result.equity.append((ts, allocation + realized + unreal))
 
     # Close residual exposure conservatively at the last available close.
-    final_ts = end_ts or times[-1]
+    # Never extend the backtest with stale prices to a requested cutoff beyond the last observed candle.
+    final_ts = times[-1]
     for pos in list(positions):
         key = (pos.trade.bar, pos.trade.inst)
         last_ref, last_volume = last_bar_cache.get(key, (None, 0.0))
