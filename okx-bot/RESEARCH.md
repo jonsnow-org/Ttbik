@@ -6,7 +6,7 @@ This report is the successful GitHub Actions walk-forward run for commit `1b3468
 
 - Public OKX perpetual-swap OHLCV candles; separate calendar-year windows 2022, 2023, 2024, 2025 and 2026.
 - Signal at a closed candle; enter at the next candle open. Stops are checked before targets inside a candle; gaps through a stop fill at the next open.
-- Standard cost scenario: 0.07% per side for fees plus slippage, and 0.01% funding every eight hours on open positions. Stress scenario: 0.12% per side. Funding is charged, never credited.
+- Legacy standalone-strategy cost scenario: 0.07% per side for fees plus slippage, and a conservative one-sided 0.01% funding charge every eight hours on open positions. Stress scenario: 0.12% per side. These older single-strategy results do not credit funding receipts. The new shared-capital portfolio replay uses actual signed `realizedRate` settlements when observed, and a separately counted one-sided fallback at the inferred settlement cadence.
 - The current simulator uses the same BTC daily regime classifier and confidence-derived risk scale, cost-inclusive sizing, 3% aggregate portfolio stop-risk budget and 3x gross-exposure ceiling as the current engine. It keeps a fixed 1,000 USDT allocation; total five-year return is a simple return on that fixed allocation, not a compounded CAGR.
 - Pass rule: PF >= 1.3 in at least three of five years, full-window maximum drawdown <=25%, and positive return under the higher-cost scenario.
 - The backtest uses current listed instrument histories and does not include delisted assets in a historical constituent universe. Survivorship and strategy-selection bias remain limitations.
