@@ -1,0 +1,381 @@
+"""Mixed-timeframe portfolio research with conservative OHLCV execution assumptions.
+
+No credentials, account access or orders are used. Copy-trader and native OKX grid
+sleeves are excluded until timestamped historical snapshots exist; this module never
+fabricates their past signals.
+"""
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+import regime
+import risk
+from backtest.data import BAR_MS
+from marketdata import Candle
+from strategies.base import Strategy
+
+DAY = BAR_MS["1D"]
+EIGHT_HOURS = 8 * 3_600_000
+TAKER_FEE_BPS = 5.0
+MAX_SPREAD_BPS = 20.0
+MAX_IMPACT_BPS = 35.0
+BASE_IMPACT_BPS = 8.0
+RANGE_TO_SPREAD = 0.05
+MAX_PARTICIPATION = 0.01
+MIN_FILL_RATIO = 0.25
+FUNDING_8H = 0.0001
+CASH_RESERVE = 0.20
+MAX_SINGLE = 0.50
+CURRENT_AUTO_CORE_WEIGHTS = {"trend": 0.50, "lottery": 0.15}
+PRO_AUTO_CANDIDATE_WEIGHTS = {"trend": 0.34, "momentum4h": 0.34, "lottery": 0.12}
+
+
+@dataclass
+class Trade:
+    strategy: str
+    inst: str
+    bar: str
+    side: str
+    entry_ts: int
+    entry: float
+    notional: float
+    stop: float
+    sleeve_share: float
+    fill_ratio: float
+    entry_slip_bps: float
+    fees: float = 0.0
+    funding: float = 0.0
+    exit_ts: int = 0
+    exit_price: float = 0.0
+    exit_slip_bps: float = 0.0
+    pnl: float = 0.0
+    reason: str = ""
+
+
+@dataclass
+class Result:
+    allocation: float = 1000.0
+    trades: list[Trade] = field(default_factory=list)
+    equity: list[tuple[int, float]] = field(default_factory=list)
+    daily_strategy_pnl: dict[str, dict[str, float]] = field(default_factory=dict)
+    stats: dict = field(default_factory=dict)
+
+
+@dataclass
+class _Open:
+    trade: Trade
+    mark: float
+    next_funding_ts: int
+
+
+def allocate_sleeves(active: list[str], weights: dict[str, float]) -> dict[str, float]:
+    """Dynamic active-sleeve allocation, capped per sleeve and preserving the cash reserve."""
+    raw = {s: max(0.0, float(weights.get(s, 0.0))) for s in dict.fromkeys(active)}
+    raw = {s: v for s, v in raw.items() if v > 0}
+    total = sum(raw.values())
+    if total <= 0:
+        return {}
+    scale = min(1.0, (1.0 - CASH_RESERVE) / total)
+    return {s: min(MAX_SINGLE, math.floor(v * scale * 10_000) / 10_000) for s, v in raw.items()}
+
+
+def _avg_volume(rows: list[Candle], idx: int, lookback: int = 20) -> float:
+    sample = [max(0.0, c.vq) for c in rows[max(0, idx - lookback + 1):idx + 1] if math.isfinite(c.vq)]
+    return sum(sample) / len(sample) if sample else 0.0
+
+
+def _cost_bps(reference: Candle, notional: float, avg_volume: float, stress: bool) -> tuple[float, float]:
+    """Spread proxy and market impact use only the last candle completed before the order."""
+    mid = max(reference.c, 1e-12)
+    range_bps = max(0.0, (reference.h - reference.l) / mid * 10_000.0)
+    spread_half = min(MAX_SPREAD_BPS / 2, max(0.5, range_bps * RANGE_TO_SPREAD / 2))
+    capacity = max(avg_volume * MAX_PARTICIPATION, 1.0)
+    impact = min(MAX_IMPACT_BPS, BASE_IMPACT_BPS * math.sqrt(max(0.0, notional) / capacity))
+    if stress:
+        spread_half = min(MAX_SPREAD_BPS, spread_half * 1.5)
+        impact = min(2 * MAX_IMPACT_BPS, impact * 1.75)
+        fee = 7.0
+    else:
+        fee = TAKER_FEE_BPS
+    return fee, spread_half + impact
+
+
+def _slipped(px: float, side: str, entry: bool, bps: float) -> float:
+    buy = (side == "long" and entry) or (side == "short" and not entry)
+    factor = 1.0 + bps / 10_000 if buy else 1.0 - bps / 10_000
+    return max(1e-12, px * factor)
+
+
+def _corr(x: list[float], y: list[float]) -> float | None:
+    if len(x) < 3 or len(x) != len(y):
+        return None
+    mx, my = sum(x) / len(x), sum(y) / len(y)
+    dx, dy = [a - mx for a in x], [b - my for b in y]
+    vx, vy = sum(a * a for a in dx), sum(b * b for b in dy)
+    return sum(a * b for a, b in zip(dx, dy)) / math.sqrt(vx * vy) if vx > 1e-18 and vy > 1e-18 else None
+
+
+def metrics(res: Result) -> dict:
+    trades, eq = res.trades, [v for _, v in res.equity]
+    wins = sum(max(0.0, t.pnl) for t in trades)
+    losses = -sum(min(0.0, t.pnl) for t in trades)
+    peak, dd = res.allocation, 0.0
+    for value in eq:
+        peak = max(peak, value)
+        dd = max(dd, (peak - value) / peak if peak > 0 else 0.0)
+    returns = [eq[i] / eq[i - 1] - 1 for i in range(1, len(eq)) if eq[i - 1] > 0]
+    intervals = [res.equity[i][0] - res.equity[i - 1][0] for i in range(1, len(res.equity))]
+    ppy = 365.25 * DAY / (sum(intervals) / len(intervals)) if intervals else 365.25
+    mean = sum(returns) / len(returns) if returns else 0.0
+    sd = math.sqrt(sum((x - mean) ** 2 for x in returns) / max(1, len(returns) - 1)) if len(returns) > 1 else 0.0
+    downside = math.sqrt(sum(min(0.0, x) ** 2 for x in returns) / len(returns)) if returns else 0.0
+    total = (eq[-1] - res.allocation) / res.allocation if eq and res.allocation else 0.0
+    years = (res.equity[-1][0] - res.equity[0][0]) / (365.25 * DAY) if len(eq) > 1 else 0.0
+    annual = (1 + total) ** (1 / years) - 1 if years > 0 and total > -1 else (total / years if years > 0 else 0.0)
+    by_strategy: dict[str, dict] = {}
+    for sid in sorted({t.strategy for t in trades}):
+        rows = [t for t in trades if t.strategy == sid]
+        gw = sum(max(0.0, t.pnl) for t in rows)
+        gl = -sum(min(0.0, t.pnl) for t in rows)
+        by_strategy[sid] = {
+            "trades": len(rows), "wins": sum(t.pnl > 0 for t in rows),
+            "net_pnl": round(sum(t.pnl for t in rows), 4),
+            "profit_factor": round(gw / gl, 4) if gl > 0 else None,
+            "expectancy": round(sum(t.pnl for t in rows) / len(rows), 6),
+            "avg_fill_ratio": round(sum(t.fill_ratio for t in rows) / len(rows), 4),
+        }
+    day_keys = sorted({d for group in res.daily_strategy_pnl.values() for d in group})
+    corr = {}
+    for a in sorted(res.daily_strategy_pnl):
+        corr[a] = {}
+        for b in sorted(res.daily_strategy_pnl):
+            x = [res.daily_strategy_pnl[a].get(d, 0.0) for d in day_keys]
+            y = [res.daily_strategy_pnl[b].get(d, 0.0) for d in day_keys]
+            corr[a][b] = _corr(x, y)
+    total_fees = sum(t.fees for t in trades)
+    total_funding = sum(t.funding for t in trades)
+    total_slippage = sum(t.notional * (t.entry_slip_bps + t.exit_slip_bps) / 10_000 for t in trades)
+    return {
+        "trades": len(trades), "wins": sum(t.pnl > 0 for t in trades),
+        "win_rate": round(sum(t.pnl > 0 for t in trades) / len(trades), 4) if trades else None,
+        "profit_factor": round(wins / losses, 4) if losses > 0 else None,
+        "expectancy": round(sum(t.pnl for t in trades) / len(trades), 6) if trades else 0.0,
+        "net_pnl": round(sum(t.pnl for t in trades), 4),
+        "return_pct": round(total * 100, 4), "annualized_return_pct": round(annual * 100, 4),
+        "max_drawdown_pct": round(dd * 100, 4),
+        "sharpe": round(mean / sd * math.sqrt(ppy), 4) if sd > 0 else None,
+        "sortino": round(mean / downside * math.sqrt(ppy), 4) if downside > 0 else None,
+        "calmar": round(annual / dd, 4) if dd > 0 else None,
+        "fees": round(total_fees, 4), "estimated_slippage": round(total_slippage, 4),
+        "funding_cost": round(total_funding, 4),
+        "partial_fills": sum(t.fill_ratio < 0.999 for t in trades),
+        "avg_fill_ratio": round(sum(t.fill_ratio for t in trades) / len(trades), 4) if trades else None,
+        "liquidity_rejections": res.stats.get("liquidity_rejections", 0),
+        "risk_rejections": res.stats.get("risk_rejections", 0),
+        "daily_loss_halts": res.stats.get("daily_loss_halts", 0),
+        "max_open_positions": res.stats.get("max_open_positions", 0),
+        "by_strategy": by_strategy, "daily_strategy_correlation": corr,
+    }
+
+
+def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Candle]]], *,
+                  allocation: float = 1000.0, start_ts: int = 0, end_ts: int | None = None,
+                  weights: dict[str, float] | None = None, stress: bool = False,
+                  participation: float = MAX_PARTICIPATION, funding_rate: float = FUNDING_8H) -> Result:
+    """Replay 1D/4H strategies through one risk budget and common execution ledger."""
+    if allocation <= 0:
+        raise ValueError("allocation must be positive")
+    result = Result(allocation=allocation)
+    if not strategies:
+        return result
+
+    series: dict[tuple[str, str], list[Candle]] = {}
+    open_bars: dict[tuple[str, str], dict[int, Candle]] = {}
+    index: dict[tuple[str, str], dict[int, int]] = {}
+    closes: dict[int, list[tuple[str, str, int, Candle]]] = defaultdict(list)
+    events = set()
+    for strat in strategies:
+        for inst in strat.instruments:
+            rows = data.get(strat.bar, {}).get(inst, [])
+            if not rows:
+                continue
+            key = (strat.bar, inst)
+            series[key] = rows
+            open_bars[key] = {c.ts: c for c in rows}
+            index[key] = {c.ts: i for i, c in enumerate(rows)}
+            for i, c in enumerate(rows):
+                end = c.ts + BAR_MS[strat.bar]
+                closes[end].append((strat.bar, inst, i, c))
+                events.add(end)
+    times = sorted(t for t in events if t >= start_ts and (end_ts is None or t < end_ts))
+    if not times:
+        return result
+
+    positions: list[_Open] = []
+    realized = 0.0
+    peak = allocation
+    day_anchor = allocation
+    active_day = ""
+    marks: dict[str, float] = {}
+    daily_pnl: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    stats = result.stats
+    stats.update({"liquidity_rejections": 0, "risk_rejections": 0, "daily_loss_halts": 0, "max_open_positions": 0})
+    halted_day = ""
+
+    def close_pos(pos: _Open, raw_px: float, ts: int, reason: str, ref: Candle | None, avg_vol: float) -> None:
+        nonlocal realized
+        tr = pos.trade
+        fee_bps, slip_bps = _cost_bps(ref or Candle(ts, raw_px, raw_px, raw_px, raw_px, 0), tr.notional, avg_vol, stress)
+        px = _slipped(raw_px, tr.side, False, slip_bps)
+        tr.exit_ts, tr.exit_price, tr.exit_slip_bps, tr.exit_reason = ts, px, slip_bps, reason
+        tr.fees += tr.notional * fee_bps / 10_000
+        tr.pnl = (1 if tr.side == "long" else -1) * (px - tr.entry) / tr.entry * tr.notional - tr.fees - tr.funding
+        realized += tr.pnl
+        daily_pnl[tr.strategy][str(ts // DAY)] += tr.pnl
+        result.trades.append(tr)
+        positions.remove(pos)
+
+    for ts in times:
+        closed = closes.get(ts, [])
+        closed_lookup = {(b, inst): (idx, c) for b, inst, idx, c in closed}
+        # First reconcile funding, stops and strategy exits from completed bars.
+        for pos in list(positions):
+            tr = pos.trade
+            elapsed = max(0, ts - pos.next_funding_ts)
+            if ts >= pos.next_funding_ts:
+                count = elapsed // EIGHT_HOURS + 1
+                tr.funding += tr.notional * funding_rate * count
+                pos.next_funding_ts += count * EIGHT_HOURS
+            pair = (tr.bar, tr.inst)
+            hit_data = closed_lookup.get(pair)
+            if not hit_data:
+                continue
+            idx, candle = hit_data
+            marks[tr.inst] = candle.c
+            hit = (tr.side == "long" and candle.l <= tr.stop) or (tr.side == "short" and candle.h >= tr.stop)
+            avg_vol = _avg_volume(series[pair], idx)
+            if hit:
+                raw = min(tr.stop, candle.o) if tr.side == "long" else max(tr.stop, candle.o)
+                close_pos(pos, raw, ts, "stop", candle, avg_vol)
+                continue
+            strat = next((s for s in strategies if s.id == tr.strategy), None)
+            history = series[pair][:idx + 1]
+            if strat:
+                should_exit, why = strat.exit_for(tr.side, tr.entry_ts, tr.entry, history)
+                next_open = open_bars[pair].get(ts)
+                if should_exit and next_open:
+                    close_pos(pos, next_open.o, ts, why, candle, avg_vol)
+                    continue
+
+        # Generate only confirmed-bar signals. A signal executes at the next bar open at ts.
+        daily = data.get("1D", {}).get("BTC-USDT-SWAP", [])
+        btc_closed = [c for c in daily if c.ts + DAY <= ts]
+        state = regime.classify_market(btc_closed) if btc_closed else None
+        signals = []
+        for bar, inst, idx, candle in closed:
+            strat = next((s for s in strategies if s.bar == bar and inst in s.instruments), None)
+            if not strat:
+                continue
+            if any(p.trade.inst == inst for p in positions):
+                continue
+            if state is None or state.name == "unknown":
+                continue
+            sig = strat.signal_from(inst, series[(bar, inst)][:idx + 1])
+            if sig is None:
+                continue
+            if strat.btc_filter and not regime.bias_allows(strat, sig.side, state.btc_bias):
+                continue
+            if strat.id == "lottery" and not (state.above_ema50 and state.name in ("uptrend", "transition")):
+                continue
+            signals.append((strat, sig, candle, idx, state.risk_scale))
+
+        # Mark-to-market before assessing portfolio/daily loss gates.
+        unreal = sum((1 if p.trade.side == "long" else -1) *
+                     (marks.get(p.trade.inst, p.trade.entry) - p.trade.entry) / p.trade.entry *
+                     p.trade.notional - p.trade.fees - p.trade.funding for p in positions)
+        equity = allocation + realized + unreal
+        day_key = str(ts // DAY)
+        if day_key != active_day:
+            active_day, day_anchor, halted_day = day_key, equity, ""
+        peak = max(peak, equity)
+        if equity <= peak * (1.0 - risk.KILL_DRAWDOWN_PCT):
+            for pos in list(positions):
+                close_pos(pos, marks.get(pos.trade.inst, pos.trade.entry), ts, "portfolio kill drawdown", None, 0.0)
+            signals = []
+            halted_day = day_key
+        if equity <= day_anchor * (1.0 - risk.DAILY_LOSS_CAP_PCT):
+            halted_day = day_key
+            stats["daily_loss_halts"] += 1
+
+        # Sleeve weights are recalculated for each decision batch, but the portfolio risk
+        # ceiling and gross-exposure ceiling are shared across all strategies.
+        if signals and halted_day != day_key:
+            shares = allocate_sleeves([s.id for s, _, _, _, _ in signals], weights or CURRENT_AUTO_CORE_WEIGHTS)
+            for strat, sig, signal_bar, idx, market_scale in signals:
+                share = shares.get(strat.id, 0.0)
+                pair = (strat.bar, sig.inst)
+                next_bar = open_bars[pair].get(ts)
+                if share <= 0 or next_bar is None:
+                    continue
+                if any(p.trade.inst == sig.inst for p in positions) or len(positions) >= risk.MAX_OPEN_POSITIONS:
+                    stats["risk_rejections"] += 1
+                    continue
+                if sum(p.trade.strategy == strat.id for p in positions) >= strat.max_positions:
+                    continue
+                avg_vol = _avg_volume(series[pair], idx)
+                part = participation if 0 < participation <= 0.05 else MAX_PARTICIPATION
+                capacity = avg_vol * part
+                if capacity <= 0:
+                    stats["liquidity_rejections"] += 1
+                    continue
+                open_risk = [{"notional": p.trade.notional, "entry": p.trade.entry, "stop": p.trade.stop} for p in positions]
+                remaining = risk.remaining_portfolio_risk(allocation, open_risk)
+                budget = min(allocation * share * strat.risk_per_trade * max(0.0, min(1.0, market_scale)), remaining)
+                gross_left = max(0.0, allocation * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_risk))
+                notional, _ = risk.size_trade(
+                    allocation * share, next_bar.o, sig.stop, budget / max(allocation * share, 1e-12),
+                    min(strat.max_leverage, risk.MAX_LEVERAGE), 0.0,
+                    sum(p["notional"] for p in open_risk), max_total_notional=gross_left,
+                )
+                if notional <= 0:
+                    stats["risk_rejections"] += 1
+                    continue
+                fill = min(notional, capacity)
+                ratio = fill / notional
+                if ratio < MIN_FILL_RATIO:
+                    stats["liquidity_rejections"] += 1
+                    continue
+                fee_bps, slip_bps = _cost_bps(signal_bar, fill, avg_vol, stress)
+                entry_px = _slipped(next_bar.o, sig.side, True, slip_bps)
+                stop_risk = abs(entry_px - sig.stop) / entry_px + risk.ESTIMATED_ROUND_TRIP_COST
+                if stop_risk <= 0:
+                    stats["risk_rejections"] += 1
+                    continue
+                fill = min(fill, budget / stop_risk)
+                if fill <= 0:
+                    stats["risk_rejections"] += 1
+                    continue
+                trade = Trade(
+                    strat.id, sig.inst, strat.bar, sig.side, ts, entry_px, fill, sig.stop, share, ratio,
+                    slip_bps, fees=fill * fee_bps / 10_000,
+                )
+                positions.append(_Open(trade, entry_px, ts + EIGHT_HOURS))
+                stats["max_open_positions"] = max(stats["max_open_positions"], len(positions))
+
+        # The event close is a fresh valuation point; missing bars retain the last observed mark.
+        unreal = sum((1 if p.trade.side == "long" else -1) *
+                     (marks.get(p.trade.inst, p.trade.entry) - p.trade.entry) / p.trade.entry *
+                     p.trade.notional - p.trade.fees - p.trade.funding for p in positions)
+        if ts >= start_ts:
+            result.equity.append((ts, allocation + realized + unreal))
+
+    # Close residual exposure conservatively at the last available close.
+    final_ts = end_ts or times[-1]
+    for pos in list(positions):
+        close_pos(pos, marks.get(pos.trade.inst, pos.trade.entry), final_ts, "window end", None, 0.0)
+    result.daily_strategy_pnl = {k: dict(v) for k, v in daily_pnl.items()}
+    if result.equity and result.trades:
+        result.equity[-1] = (result.equity[-1][0], allocation + realized)
+    return result
