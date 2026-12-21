@@ -38,7 +38,7 @@ class RiskBudgetTests(unittest.TestCase):
 class DerivativesIntelligenceTests(unittest.TestCase):
     def test_spread_blocks_illiquid_market(self):
         ok, scale, reason = intelligence.evaluate_derivatives_signal(
-            "long", {"funding_rate": 0, "spread_pct": 0.003, "oi_change_10m_pct": None}
+            "long", {"funding_rate": 0, "spread_pct": 0.003, "oi_change_10m_pct": None, "bid_depth_10bps_usdt": 20000, "ask_depth_10bps_usdt": 20000}
         )
         self.assertFalse(ok)
         self.assertEqual(scale, 0)
@@ -46,10 +46,10 @@ class DerivativesIntelligenceTests(unittest.TestCase):
 
     def test_crowded_funding_blocks_directional_entry(self):
         long_ok, _, long_reason = intelligence.evaluate_derivatives_signal(
-            "long", {"funding_rate": 0.0008, "spread_pct": 0.0002, "oi_change_10m_pct": 0}
+            "long", {"funding_rate": 0.0008, "spread_pct": 0.0002, "oi_change_10m_pct": 0, "bid_depth_10bps_usdt": 20000, "ask_depth_10bps_usdt": 20000}
         )
         short_ok, _, _ = intelligence.evaluate_derivatives_signal(
-            "short", {"funding_rate": 0.0008, "spread_pct": 0.0002, "oi_change_10m_pct": 0}
+            "short", {"funding_rate": 0.0008, "spread_pct": 0.0002, "oi_change_10m_pct": 0, "bid_depth_10bps_usdt": 20000, "ask_depth_10bps_usdt": 20000}
         )
         self.assertFalse(long_ok)
         self.assertEqual(long_reason, "long_funding_crowded")
@@ -57,7 +57,7 @@ class DerivativesIntelligenceTests(unittest.TestCase):
 
     def test_oi_surge_reduces_risk_without_blocking(self):
         ok, scale, reason = intelligence.evaluate_derivatives_signal(
-            "long", {"funding_rate": 0, "spread_pct": 0.0002, "oi_change_10m_pct": 25}
+            "long", {"funding_rate": 0, "spread_pct": 0.0002, "oi_change_10m_pct": 25, "bid_depth_10bps_usdt": 20000, "ask_depth_10bps_usdt": 20000}
         )
         self.assertTrue(ok)
         self.assertEqual(scale, 0.70)
@@ -66,9 +66,30 @@ class DerivativesIntelligenceTests(unittest.TestCase):
     def test_missing_context_fails_closed(self):
         self.assertFalse(intelligence.evaluate_derivatives_signal("long", {})[0])
 
+    def test_missing_orderbook_depth_fails_closed(self):
+        ctx = {"funding_rate": 0.0, "spread_pct": 0.0002, "oi_change_10m_pct": 0.0}
+        allowed, scale, reason = intelligence.evaluate_derivatives_signal("long", ctx)
+        self.assertFalse(allowed)
+        self.assertEqual(scale, 0.0)
+        self.assertEqual(reason, "derivatives_context_invalid")
+
+    def test_thin_side_depth_reduces_risk(self):
+        ctx = {"funding_rate": 0.0, "spread_pct": 0.0002, "oi_change_10m_pct": 0.0,
+               "bid_depth_10bps_usdt": 30000.0, "ask_depth_10bps_usdt": 4000.0}
+        allowed, scale, reason = intelligence.evaluate_derivatives_signal("long", ctx)
+        self.assertTrue(allowed)
+        self.assertLess(scale, 1.0)
+        self.assertEqual(reason, "ok")
+
+    def test_directional_book_depth_uses_executable_side(self):
+        ctx = {"funding_rate": 0.0, "spread_pct": 0.0002, "oi_change_10m_pct": 0.0,
+               "bid_depth_10bps_usdt": 30000.0, "ask_depth_10bps_usdt": 1000.0}
+        self.assertEqual(intelligence.evaluate_derivatives_signal("long", ctx)[2], "orderbook_depth_too_thin")
+        self.assertTrue(intelligence.evaluate_derivatives_signal("short", ctx)[0])
+
     def test_missing_oi_history_blocks_entries_after_restart(self):
         allowed, scale, reason = intelligence.evaluate_derivatives_signal(
-            "long", {"funding_rate": 0.0, "spread_pct": 0.0002, "oi_change_10m_pct": None}
+            "long", {"funding_rate": 0.0, "spread_pct": 0.0002, "oi_change_10m_pct": None, "bid_depth_10bps_usdt": 20000, "ask_depth_10bps_usdt": 20000}
         )
         self.assertFalse(allowed)
         self.assertEqual(scale, 0.0)
