@@ -75,7 +75,7 @@ test("27 November FAO-WFP hunger outlook has matching Arabic and English facts a
   assert.ok(en, "missing English item");
   assert.equal(ar.dateIso, "2026-11-27");
   assert.equal(en.date, "27 November 2026");
-  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, 6);
   assert.equal(ar.paragraphs.length, en.body.length);
   assert.deepEqual(
     ar.sources.map((source) => source.href).sort(),
