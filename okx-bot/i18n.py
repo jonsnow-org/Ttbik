@@ -433,14 +433,14 @@ TXT["en"].update({
 # ---- risk engine, exchange reconciliation and monetisation ----
 TXT["ar"].update({
     "disclaimer": (
-        "⚠️ إخلاء مسؤولية وتنبيه مخاطر\\n\\n"
-        "• هذا نظام تداول آلي تجريبي، وليس مستشاراً مالياً ولا يضمن أي ربح.\\n"
-        "• تداول العملات الرقمية والعقود الدائمة والرافعة قد يؤدي إلى خسارة جزء من رأس المال أو كله.\\n"
-        "• يبدأ المستخدم بالوضع التجريبي. بعد ربط حساب OKX برابط ورمز رسميين، وتحديد المبلغ، والتأكيد الصريح، يمكن للمستخدم اختيار التداول الحقيقي عندما يكون متاحاً.\\n"
-        "• لا يطلب البوت كلمة مرور أو مفتاح API. لا يستدعي كود البوت أوامر السحب أو التحويل، لكن يجب مراجعة صلاحيات OAuth التي يعرضها موقع OKX قبل الموافقة.\\n"
-        "• توجد رسوم تداول وتمويل وانزلاق سعري، وقد تختلف النتائج الفعلية عن المحاكاة. النتائج السابقة لا تضمن المستقبل.\\n"
-        "• أنت المسؤول عن حسابك وعن المبلغ الذي تخصصه. لا تخصص أموالاً لا تتحمل خسارتها. يمكنك إيقاف فتح الصفقات الجديدة أو إغلاق صفقات البوت من القائمة.\\n"
-        "• قد يحصل مشغّل البوت على عمولة من OKX أو من الاشتراكات المدفوعة؛ تُعرض أي عمولة أو رسوم بوضوح قبل استخدامها.\\n• لمشكلات الفواتير أو الاسترداد استخدم /paysupport."
+        "⚠️ إخلاء مسؤولية وتنبيه مخاطر\n\n"
+        "• هذا نظام تداول آلي تجريبي، وليس مستشاراً مالياً ولا يضمن أي ربح.\n"
+        "• تداول العملات الرقمية والعقود الدائمة والرافعة قد يؤدي إلى خسارة جزء من رأس المال أو كله.\n"
+        "• يبدأ المستخدم بالوضع التجريبي. بعد ربط حساب OKX برابط ورمز رسميين، وتحديد المبلغ، والتأكيد الصريح، يمكن للمستخدم اختيار التداول الحقيقي عندما يكون متاحاً.\n"
+        "• لا يطلب البوت كلمة مرور أو مفتاح API. لا يستدعي كود البوت أوامر السحب أو التحويل، لكن يجب مراجعة صلاحيات OAuth التي يعرضها موقع OKX قبل الموافقة.\n"
+        "• توجد رسوم تداول وتمويل وانزلاق سعري، وقد تختلف النتائج الفعلية عن المحاكاة. النتائج السابقة لا تضمن المستقبل.\n"
+        "• أنت المسؤول عن حسابك وعن المبلغ الذي تخصصه. لا تخصص أموالاً لا تتحمل خسارتها. يمكنك إيقاف فتح الصفقات الجديدة أو إغلاق صفقات البوت من القائمة.\n"
+        "• قد يحصل مشغّل البوت على عمولة من OKX أو من الاشتراكات المدفوعة؛ تُعرض أي عمولة أو رسوم بوضوح قبل استخدامها.\n• لمشكلات الفواتير أو الاسترداد استخدم /paysupport."
     ),
     "live_confirm": "⚠️ أنت على وشك تفعيل التداول الحقيقي بأموالك. قد تخسر جزءاً من المبلغ أو كله. يبدأ التنفيذ فقط بعد اجتياز الإشارة لقواعد المخاطر، لكن وقف الخسارة لا يضمن سعراً أو خسارة قصوى أثناء الفجوات أو الأعطال. اضغط زر التأكيد فقط إذا كنت تقبل ذلك.",
     "panic_done": "🛑 أُوقف فتح الصفقات الجديدة. أُغلقت محلياً {n} صفقة تجريبية.",
@@ -459,7 +459,7 @@ TXT["ar"].update({
     "panic_pending_order": "⚠️ يوجد أمر سابق لم تتأكد نتيجته بعد. لن نعيد إرساله؛ سيستمر التحقق منه حتى نعرف هل أنشأ مركزاً في OKX.",
     "btn_analytics": "📊 التحليل الكمي",
     "btn_plans": "⭐ الخطط المدفوعة",
-    "plan_offer": "⭐ Quant Pro\\nتحليل متقدم لسجل صفقات البوت: نسبة الفوز، معامل الربحية، التوقع الرياضي، متوسط الربح والخسارة، أقصى تراجع وسلاسل الخسائر، مع تفصيل حسب الاستراتيجية.\\nالسعر: {stars} نجمة Telegram لمدة {days} يوماً (دفعة واحدة، غير متجددة تلقائياً). التداول الأساسي يبقى متاحاً دون اشتراك.",
+    "plan_offer": "⭐ Quant Pro\nتحليل متقدم لسجل صفقات البوت: نسبة الفوز، معامل الربحية، التوقع الرياضي، متوسط الربح والخسارة، أقصى تراجع وسلاسل الخسائر، مع تفصيل حسب الاستراتيجية.\nالسعر: {stars} نجمة Telegram لمدة {days} يوماً (دفعة واحدة، غير متجددة تلقائياً). التداول الأساسي يبقى متاحاً دون اشتراك.",
     "plan_active": "⭐ اشتراك Quant Pro فعال. المتبقي تقريباً {days} يوماً و{hours} ساعة.",
     "plan_invoice_title": "OKX Quant Analytics Pro",
     "plan_invoice_description": "تحليلات كمية متقدمة لسجل صفقاتك لمدة {days} يوماً. دفعة واحدة عبر Telegram Stars.",
@@ -488,14 +488,14 @@ TXT["ar"].update({
 })
 TXT["en"].update({
     "disclaimer": (
-        "⚠️ Risk disclaimer\\n\\n"
-        "• This is an experimental automated trading system, not financial advice, and it does not guarantee profit.\\n"
-        "• Crypto perpetuals and leverage can cause you to lose part or all of the allocated capital.\\n"
-        "• Users start in paper mode. After linking an OKX account through its official link-and-code flow, setting an allocation and explicitly confirming, a user may choose live mode when available.\\n"
-        "• The bot does not ask for passwords or API keys. Its command allowlist does not call withdrawal or transfer commands, but review the OAuth permissions shown by OKX before approving.\\n"
-        "• Trading fees, funding and slippage apply; actual fills can differ from simulations. Past results do not guarantee future results.\\n"
-        "• You remain responsible for your account and allocated amount. Never allocate money you cannot afford to lose. You can stop new entries or close bot-managed positions from the menu.\\n"
-        "• The operator may receive disclosed OKX referral/fee commissions or paid-subscription revenue.\\n• For invoice or refund help, use /paysupport."
+        "⚠️ Risk disclaimer\n\n"
+        "• This is an experimental automated trading system, not financial advice, and it does not guarantee profit.\n"
+        "• Crypto perpetuals and leverage can cause you to lose part or all of the allocated capital.\n"
+        "• Users start in paper mode. After linking an OKX account through its official link-and-code flow, setting an allocation and explicitly confirming, a user may choose live mode when available.\n"
+        "• The bot does not ask for passwords or API keys. Its command allowlist does not call withdrawal or transfer commands, but review the OAuth permissions shown by OKX before approving.\n"
+        "• Trading fees, funding and slippage apply; actual fills can differ from simulations. Past results do not guarantee future results.\n"
+        "• You remain responsible for your account and allocated amount. Never allocate money you cannot afford to lose. You can stop new entries or close bot-managed positions from the menu.\n"
+        "• The operator may receive disclosed OKX referral/fee commissions or paid-subscription revenue.\n• For invoice or refund help, use /paysupport."
     ),
     "live_confirm": "⚠️ You are about to enable real-money trading. You can lose part or all of the allocated amount. Orders are submitted only after a signal passes risk rules, but a stop loss cannot guarantee a price or maximum loss during gaps or outages. Press confirm only if you accept these risks.",
     "panic_done": "🛑 New entries are paused. {n} paper position(s) were closed locally.",
@@ -514,7 +514,7 @@ TXT["en"].update({
     "panic_pending_order": "⚠️ A previous order is still unresolved. It will not be resubmitted; the bot will keep checking OKX until it knows whether a position was created.",
     "btn_analytics": "📊 Quant analytics",
     "btn_plans": "⭐ Paid plans",
-    "plan_offer": "⭐ Quant Pro\\nAdvanced analytics for the bot's closed-trade ledger: win rate, profit factor, expectancy, average wins/losses, maximum drawdown, losing streaks and strategy breakdown.\\nPrice: {stars} Telegram Stars for {days} days (one-time payment, no automatic renewal). Core trading remains available without a subscription.",
+    "plan_offer": "⭐ Quant Pro\nAdvanced analytics for the bot's closed-trade ledger: win rate, profit factor, expectancy, average wins/losses, maximum drawdown, losing streaks and strategy breakdown.\nPrice: {stars} Telegram Stars for {days} days (one-time payment, no automatic renewal). Core trading remains available without a subscription.",
     "plan_active": "⭐ Quant Pro is active. Approximately {days} days and {hours} hours remain.",
     "plan_invoice_title": "OKX Quant Analytics Pro",
     "plan_invoice_description": "Advanced quantitative analytics of your trade history for {days} days. One-time Telegram Stars payment.",
