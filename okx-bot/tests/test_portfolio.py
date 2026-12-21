@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import risk
 from backtest.portfolio import (
     CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS, EIGHT_HOURS, FUNDING_8H,
-    allocate_sleeves, metrics, run_auto_core,
+    allocate_sleeves, metrics, run_auto_core, _cost_bps, LIQUIDITY_STRESS_PARTICIPATION,
 )
 from marketdata import Candle
 from strategies.base import Signal, Strategy
@@ -103,6 +103,24 @@ class PortfolioAllocationTests(unittest.TestCase):
         rows = rising_daily(start, low_volume=True)
         result = run_auto_core([OneSignal()], {"1D": {BTC: rows}, "4H": {}},
                                start_ts=start, end_ts=start + 140 * DAY)
+        self.assertEqual(result.trades, [])
+        self.assertGreater(result.stats["liquidity_rejections"], 0)
+
+    def test_market_impact_uses_the_requested_participation_rate(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        ref = Candle(start, 100.0, 101.0, 99.0, 100.0, 1_000_000.0)
+        normal = _cost_bps(ref, 1000.0, 1_000_000.0, False, 0.01)
+        stressed = _cost_bps(ref, 1000.0, 1_000_000.0, False, LIQUIDITY_STRESS_PARTICIPATION)
+        self.assertGreater(stressed[1], normal[1])
+
+    def test_severe_liquidity_stress_rejects_unfillable_orders(self):
+        start = 1_700_000_000_000 // DAY * DAY
+        rows = rising_daily(start)
+        result = run_auto_core(
+            [OneSignal()], {"1D": {BTC: rows}, "4H": {}},
+            start_ts=start, end_ts=start + 140 * DAY,
+            participation=LIQUIDITY_STRESS_PARTICIPATION,
+        )
         self.assertEqual(result.trades, [])
         self.assertGreater(result.stats["liquidity_rejections"], 0)
 
