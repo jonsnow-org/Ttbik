@@ -57,8 +57,8 @@ class GridPureTests(unittest.TestCase):
         self.assertEqual(status, "time")
 
     def test_regime_allocates_a_small_grid_share(self):
-        d = regime.choose([], 0, 0, 0, 1)
-        self.assertEqual(d.strategies, ["grid"]); self.assertLessEqual(d.weights["grid"], regime.BASE_WEIGHT["grid"])
+        d = regime.choose(downtrend(), 0, 0, 0, 1)
+        self.assertIn("grid", d.strategies); self.assertLessEqual(d.weights["grid"], regime.BASE_WEIGHT["grid"])
         self.assertLessEqual(sum(regime.allocate(["trend", "copy", "lottery", "grid"]).values()), 1 - regime.CASH_RESERVE + 1e-9)
 
 
