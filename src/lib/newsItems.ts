@@ -15,7 +15,7 @@ export type NewsItem = {
 };
 
 /** Authored news only. Newest first. Ticker RSS stays out. */
-export const NEWS_ITEMS: NewsItem[
+export const NEWS_ITEMS: NewsItem[] = [
 {
   "slug": "nasa-excite-antarctic-balloon-flight-2026-12-19",
   "title": "ناسا تطلق منطاد EXCITE من القارة القطبية لدراسة أجواء الكواكب الخارجية",
@@ -45,7 +45,7 @@ export const NEWS_ITEMS: NewsItem[
     }
   ]
 },
-] = [
+
   {
       "slug": "us-house-overrides-epstein-veto-senate-vote-2026-12-17",
       "title": "الكونغرس الأمريكي يتجاوز فيتو ترامب؛ قانون ملفات إبستين يدخل حيز التنفيذ",
