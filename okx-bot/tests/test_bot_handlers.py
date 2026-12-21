@@ -191,7 +191,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         bot.S().set(self.uid, consent_ts=1, consent_ver="older-version", mode="paper", paused=0)
         await bot.cmd_panic(upd(self.uid, self.out), CTX)
         self.assertEqual(bot.S().user(self.uid)["paused"], 1)
-        self.assertIn("أُوقف فتح الصفقات الجديدة", self.last()[0])
+        self.assertIn("توقف فتح الصفقات الجديدة", self.last()[0])
 
     async def test_logout_is_blocked_until_managed_positions_are_reconciled(self):
         await self.consent()
