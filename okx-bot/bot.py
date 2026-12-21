@@ -68,7 +68,7 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_prices")],
         [t(L, "btn_report"), t(L, "btn_activity"), t(L, "btn_why")],
         [t(L, "btn_feed"), t(L, "btn_panic")],
-        [t(L, "btn_analytics"), t(L, "btn_plans")],
+        [t(L, "btn_analytics"), t(L, "btn_plans"), t(L, "btn_support")],
         [t(L, "btn_lang"), t(L, "btn_disclaimer"), t(L, "btn_logout")],
     ])
 
@@ -114,7 +114,7 @@ def _build_label_map() -> dict[str, str]:
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
                         ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
-                        ("btn_analytics", "analytics"), ("btn_plans", "plans"),
+                        ("btn_analytics", "analytics"), ("btn_plans", "plans"), ("btn_support", "paysupport"),
                         ("btn_yes_panic", "panic_yes"), ("btn_yes_logout", "logout_yes"), ("btn_live_yes", "live_yes"),
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
                         ("agree", "consent:yes"), ("decline", "consent:no"), ("check_btn", "chk:login")]:
@@ -679,6 +679,74 @@ async def on_successful_payment(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, t(L, "payment_success", days=QUANT_PRO_DAYS))
 
 
+async def cmd_paysupport(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Telegram's required payment-support route for digital goods and Stars charges."""
+    uid = update.effective_user.id
+    L = lang_of(uid)
+    latest = S().latest_payment_charge(uid)
+    if not config.ADMIN_IDS:
+        await reply(update, t(L, "support_unavailable"))
+        return
+    details = " ".join(getattr(ctx, "args", []) or [])[:500]
+    charge = latest.get("charge_id", "none") if latest else "none"
+    for admin_id in config.ADMIN_IDS:
+        try:
+            await ctx.bot.send_message(
+                chat_id=admin_id,
+                text=(f"Telegram Stars support request\\nuser_id={uid}\\n"
+                      f"latest_charge={charge}\\ndetails={details or 'No additional details supplied.'}")
+            )
+        except Exception:
+            log.exception("could not forward Stars support request from user %s", uid)
+    await reply(update, t(L, "support_received"))
+
+
+async def cmd_refund(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Admin-only refund of the latest paid Quant Pro Stars charge for a user."""
+    admin_id = update.effective_user.id
+    if admin_id not in config.ADMIN_IDS:
+        await reply(update, t(lang_of(admin_id), "refund_admin_only"))
+        return
+    args = getattr(ctx, "args", []) or []
+    if len(args) != 2:
+        await reply(update, t(lang_of(admin_id), "refund_usage"))
+        return
+    try:
+        target_uid = int(args[0])
+    except (TypeError, ValueError):
+        await reply(update, t(lang_of(admin_id), "refund_usage"))
+        return
+    charge_id = str(args[1]).strip()
+    payment = S().payment_charge(target_uid, charge_id)
+    latest = S().latest_payment_charge(target_uid)
+    if (not payment or not latest or latest.get("charge_id") != charge_id
+            or payment.get("status") != "paid"):
+        await reply(update, t(lang_of(admin_id), "refund_not_latest"))
+        return
+    try:
+        refunded = await ctx.bot.refund_star_payment(
+            user_id=target_uid, telegram_payment_charge_id=charge_id
+        )
+    except Exception as exc:
+        S().log(target_uid, "refund_error", repr(exc)[:300])
+        await reply(update, t(lang_of(admin_id), "refund_failed"))
+        return
+    if not refunded:
+        await reply(update, t(lang_of(admin_id), "refund_failed"))
+        return
+    marked = S().mark_payment_refunded(target_uid, charge_id)
+    if not marked:
+        S().log(target_uid, "refund_reconciliation", f"Telegram refund succeeded but local record needs review: {charge_id}")
+        await reply(update, t(lang_of(admin_id), "refund_manual_review"))
+        return
+    S().log(target_uid, "subscription_refunded", charge_id)
+    try:
+        await ctx.bot.send_message(chat_id=target_uid, text=t(lang_of(target_uid), "refund_user_notice"))
+    except Exception:
+        log.warning("Stars refund completed but user %s could not be notified", target_uid)
+    await reply(update, t(lang_of(admin_id), "refund_success", uid=target_uid))
+
+
 async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = await guard(update)
     if uid is None:
@@ -865,7 +933,7 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
     simple = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
-              "analytics": cmd_analytics, "plans": cmd_plans,
+              "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
               "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check}
