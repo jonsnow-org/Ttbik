@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://financial-stewart-bowl-tests.trycloudflare.com", "t": 1797862115, "started": 1797857769, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1797862159, "started": 1797862159, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
