@@ -2,7 +2,7 @@ import os, sys, tempfile, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
-import config, engine
+import config, engine, risk
 from marketdata import Candle
 from store import Store
 
