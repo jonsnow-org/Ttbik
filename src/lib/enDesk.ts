@@ -640,7 +640,7 @@ export const EN_NEWS: DeskItem[] = [
       "label": "Associated Press — independent coverage of the original hunger-hotspot report, 27 November 2026"
     }
   ]
-}
+},
 {
   "slug": "bank-of-england-ai-financing-financial-stability-quantum-risk-2026",
   "title": "Bank of England warns AI financing links deepen financial-system risks",
