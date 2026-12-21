@@ -28,7 +28,7 @@ MIN_FILL_RATIO = 0.25
 FUNDING_8H = 0.0001
 CASH_RESERVE = 0.20
 MAX_SINGLE = 0.50
-CURRENT_AUTO_CORE_WEIGHTS = {"trend": 0.50, "lottery": 0.15}
+CURRENT_AUTO_CORE_WEIGHTS = {"trend": 0.50, "lottery": 0.08}
 PRO_AUTO_CANDIDATE_WEIGHTS = {"trend": 0.34, "momentum4h": 0.34, "lottery": 0.12}
 
 
@@ -275,7 +275,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
 
         # Generate only confirmed-bar signals. A signal executes at the next bar open at ts.
         daily = data.get("1D", {}).get("BTC-USDT-SWAP", [])
-        btc_closed = [c for c in daily if c.ts + DAY <= ts]
+        btc_closed = [c for c in daily if c.ts + DAY <= ts][-300:]
         state = regime.classify_market(btc_closed) if btc_closed else None
         signals = []
         for bar, inst, idx, candle in closed:
@@ -286,7 +286,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 continue
             if state is None or state.name == "unknown":
                 continue
-            sig = strat.signal_from(inst, series[(bar, inst)][:idx + 1])
+            history = series[(bar, inst)][max(0, idx - 299):idx + 1]\n            sig = strat.signal_from(inst, history)
             if sig is None:
                 continue
             if strat.btc_filter and not regime.bias_allows(strat, sig.side, state.btc_bias):

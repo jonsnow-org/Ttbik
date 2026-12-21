@@ -24,6 +24,8 @@ def evaluate_derivatives_signal(side: str, context: dict) -> tuple[bool, float, 
     except (KeyError, TypeError, ValueError):
         return False, 0.0, "derivatives_context_invalid"
 
+    if not math.isfinite(funding):
+        return False, 0.0, "derivatives_context_invalid"
     if spread is None or not math.isfinite(spread) or spread < 0 or spread > MAX_SPREAD_PCT:
         return False, 0.0, "spread_too_wide"
     if side not in {"long", "short"} or not math.isfinite(side_depth) or side_depth < 0:
