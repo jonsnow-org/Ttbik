@@ -100,3 +100,48 @@ async def grid_min_investment(inst: str, lo: float, hi: float, n: int, lev: floa
         return float(d["data"][0]["minInvestmentData"][0]["amt"])
     except Exception:
         return None
+
+
+# A short rolling sample lets the decision engine detect abrupt open-interest contraction.
+from collections import deque
+_oi_samples: dict[str, deque] = {}
+
+
+async def derivatives_context(inst: str) -> dict:
+    """Funding, open interest and top-of-book spread from public OKX endpoints.
+
+    Failures are raised to the caller so the live signal scan can fail closed instead
+    of treating missing derivatives data as a neutral market.
+    """
+    import asyncio
+
+    funding_rows, oi_rows, ticker_rows = await asyncio.gather(
+        get_ok("/api/v5/public/funding-rate", {"instId": inst}, ttl=20.0),
+        get_ok("/api/v5/public/open-interest", {"instType": "SWAP", "instId": inst}, ttl=30.0),
+        get_ok("/api/v5/market/ticker", {"instId": inst}, ttl=3.0),
+    )
+    if not funding_rows or not oi_rows or not ticker_rows:
+        raise RuntimeError(f"OKX derivatives context unavailable for {inst}")
+
+    funding = float(funding_rows[0].get("fundingRate") or 0.0)
+    oi = float(oi_rows[0].get("oi") or 0.0)
+    row = ticker_rows[0]
+    bid, ask = float(row.get("bidPx") or 0.0), float(row.get("askPx") or 0.0)
+    mid = (bid + ask) / 2 if bid > 0 and ask > 0 else 0.0
+    spread_pct = (ask - bid) / mid if mid > 0 and ask >= bid else None
+
+    now = time.time()
+    samples = _oi_samples.setdefault(inst, deque(maxlen=40))
+    if oi > 0 and (not samples or now - samples[-1][0] >= 45):
+        samples.append((now, oi))
+    old = next((v for ts, v in samples if ts <= now - 600), None)
+    oi_change_pct = ((oi / old) - 1) * 100 if old and old > 0 and oi > 0 else None
+
+    return {
+        "instrument": inst,
+        "funding_rate": funding,
+        "open_interest": oi,
+        "oi_change_10m_pct": oi_change_pct,
+        "spread_pct": spread_pct,
+        "sampled_at": int(now),
+    }

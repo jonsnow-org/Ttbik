@@ -102,15 +102,15 @@ class SizingTests(unittest.TestCase):
     def test_normal_sizing_loses_exactly_risk_at_stop(self):
         n, why = risk.size_trade(100, 100, 96, 0.015, 3, min_notional=0.5)
         self.assertEqual(why, "ok")
-        self.assertAlmostEqual(n * 0.04, 1.5)
+        self.assertAlmostEqual(risk.trade_risk_amount(n, 100, 96), 1.5)
 
     def test_leverage_cap_applies(self):
         n, _ = risk.size_trade(100, 100, 99.9, 0.015, 3, min_notional=0.5)
         self.assertAlmostEqual(n, 300.0)
 
-    def test_min_contract_allowed_if_loss_small(self):
-        n, why = risk.size_trade(10, 60000, 56400, 0.015, 3, min_notional=6.0)     # 6% stop: loss 0.36 <= 0.5
-        self.assertEqual((n, why), (6.0, "min_contract"))
+    def test_min_contract_is_refused_when_it_exceeds_strategy_budget(self):
+        n, why = risk.size_trade(10, 60000, 56400, 0.015, 3, min_notional=6.0)
+        self.assertEqual((n, why), (0.0, "min_contract_too_risky"))
 
     def test_min_contract_refused_if_too_risky(self):
         n, why = risk.size_trade(10, 60000, 54000, 0.015, 3, min_notional=6.0)     # 10% stop: loss 0.6 > 0.5

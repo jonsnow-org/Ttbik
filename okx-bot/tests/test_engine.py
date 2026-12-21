@@ -2,7 +2,7 @@ import os, sys, tempfile, time, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
-import config, engine
+import config, engine, risk, regime
 from marketdata import Candle
 from store import Store
 
@@ -25,10 +25,10 @@ class FakeMD:
 
 
 def breakout_series(now_ms):
-    """80 flat bars then a breakout bar that closed 1h ago."""
+    """130 flat daily bars plus a recent breakout; enough history for the BTC regime classifier."""
     last_ts = now_ms - DAY - HOUR
-    base = last_ts - 80 * DAY
-    cs = [Candle(base + i * DAY, 100, 101, 99, 100, 1000.0) for i in range(80)]
+    base = last_ts - 130 * DAY
+    cs = [Candle(base + i * DAY, 100, 101, 99, 100, 1000.0) for i in range(130)]
     cs.append(Candle(last_ts, 100, 112, 100, 110, 2000.0))
     return cs
 
@@ -62,7 +62,9 @@ class PaperEngineTests(unittest.IsolatedAsyncioTestCase):
         p = pos[0]
         self.assertEqual((p["inst"], p["side"], p["mode"]), (BTC, "long", "paper"))
         dist = (p["entry"] - p["stop"]) / p["entry"]
-        self.assertAlmostEqual(p["notional"] * dist, 1.5, places=2)           # stop-out loses 1.5% of 100
+        market_risk_scale = engine.regime.classify_market(self.md.c[(BTC, "1D")]).risk_scale
+        self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]),
+                             100.0 * risk.RISK_PER_TRADE_PCT * market_risk_scale + 1e-8)
         self.assertLessEqual(p["notional"], 300.0)
         self.assertTrue(any("Position opened" in m for _, m in self.notes.msgs))
         await engine.tick(self.store, self.notes, self.md, self.now + 60)      # same bar: no second entry
@@ -77,7 +79,8 @@ class PaperEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.open_positions(1), [])
         closed = self.store.closed_positions(1)[0]
         self.assertAlmostEqual(closed["exit_price"], p["stop"])
-        self.assertTrue(-1.8 < closed["pnl"] < -1.4)                          # about -1.5 plus costs
+        expected_loss = risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])
+        self.assertAlmostEqual(closed["pnl"], -expected_loss, places=6)
         self.assertTrue(any("closed" in m for _, m in self.notes.msgs))
 
     async def test_candle_before_entry_does_not_trigger_stop(self):
@@ -165,10 +168,16 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
             async def pos_mode(self, uid): return "net_mode"
             async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
             async def set_leverage(self, uid, inst, lev, mode): calls.append(("lev", inst, lev))
-            async def place_market(self, uid, inst, side, contracts, stop, tp, tick, mode):
-                calls.append(("place", inst, side, contracts, stop, tp))
-                self.open = [{"instId": inst, "avgPx": "110.4", "pos": str(contracts)}]
-            async def close_position(self, uid, inst, mode, side): calls.append(("close", inst))
+            async def place_market(self, uid, inst, side, contracts, stop, tp, tick, mode, cl_ord_id=None):
+                calls.append(("place", inst, side, contracts, stop, tp, cl_ord_id))
+                self.open = [{"instId": inst, "avgPx": "110.4", "pos": str(contracts),
+                              "posSide": "net", "posId": "p1"}]
+                return {"ordId": "order-1", "state": "filled"}
+            async def close_position(self, uid, inst, mode, side, expected_contracts=None): calls.append(("close", inst))
+            async def position_history(self, uid, inst):
+                return [{"instId": inst, "posId": "p1", "direction": "long",
+                         "cTime": str(int(time.time() * 1000)), "closeAvgPx": "108.0",
+                         "realizedPnl": "-1.70", "type": "2"}]
 
         fake = FakeOkx()
         engine.okx = fake
@@ -181,13 +190,14 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("lev", BTC, 3), calls)
         p = self.store.open_positions(1)[0]
         self.assertEqual((p["mode"], p["entry"]), ("live", 110.4))              # real fill price from the exchange
-        # the exchange closes it (stop hit): the next tick reconciles and records an estimated close
+        # The exchange closes it; the next tick books only OKX's settled realized P&L.
         fake.open = []
         first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR
         self.md.c[(BTC, "1H")] = [Candle(first_full_hour, 110, 110, p["stop"] - 1, p["stop"], 1.0)]
         await engine.tick(self.store, self.notes, self.md, self.now + 3600)
         self.assertEqual(self.store.open_positions(1), [])
-        self.assertTrue(any("on the exchange" in m for _, m in self.notes.msgs))
+        self.assertAlmostEqual(self.store.closed_positions(1)[0]["pnl"], -1.70)
+        self.assertTrue(any("-1.70" in m for _, m in self.notes.msgs))
 
     async def test_live_order_failure_opens_nothing(self):
         class BadOkx:
@@ -197,12 +207,14 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
             async def pos_mode(self, uid): return "net_mode"
             async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
             async def set_leverage(self, uid, *a): pass
-            async def place_market(self, *a): raise RuntimeError("rejected")
+            async def place_market(self, *a, **kw): raise RuntimeError("rejected")
+            async def order_details(self, *a, **kw): raise RuntimeError("order lookup unavailable")
         engine.okx = BadOkx()
         config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertEqual(self.store.open_positions(1), [])
-        self.assertTrue(any("failed" in m for _, m in self.notes.msgs))
+        self.assertTrue(any("could not be confirmed" in m for _, m in self.notes.msgs))
+        self.assertTrue(self.store.meta_get("trade_halt:1"))
 
     async def test_live_skips_instrument_the_user_already_holds(self):
         calls = []
@@ -322,7 +334,9 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         pos = await self._run(btc_up=True)
         self.assertEqual([(p["inst"], p["side"], p["strategy"]) for p in pos], [("ETH-USDT-SWAP", "long", "momentum4h")])
         p = pos[0]
-        self.assertAlmostEqual(p["notional"] * (p["entry"] - p["stop"]) / p["entry"], 0.75, places=2)   # 0.75% of 100
+        market_risk_scale = regime.classify_market(self._btc(int(time.time() * 1000), True)).risk_scale
+        self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]),
+                             100.0 * 0.0075 * market_risk_scale + 1e-8)
 
     async def test_long_blocked_when_btc_regime_is_down(self):
         self.assertEqual(await self._run(btc_up=False), [])

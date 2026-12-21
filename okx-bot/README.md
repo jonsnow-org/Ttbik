@@ -2,33 +2,35 @@
 
 A Telegram bot that links a user's OKX account with an **OAuth link + code** (no password, no API key), lets them pick an
 allocation (10 / 20 / 50 / 75 / 100 USDT or a custom amount) and a **trading method**, and then trades automatically by programmed rules.
-Real-money trading is **gated off by default** (`LIVE_ENABLED=false`): everyone starts in paper mode.
+New users start in paper mode. Live trading remains available to every user when the operator's `LIVE_ON` switch is enabled; each user must still connect their own OKX account using the existing OAuth link-and-code flow, choose an allocation and explicitly confirm live mode. No user is switched to live automatically.
 
 > Risk: this is an experimental robot. Nothing here guarantees profit and users can lose money. How the methods were chosen, with every
 > backtest number and its limits: [RESEARCH.md](RESEARCH.md).
 
 ## Methods the user can choose (`/strategy`)
-| Method | Rules | Evidence (3 y OKX data, after fees) | Risk per trade |
+| Method | Rules | Historical evidence (pre-2026-12-21 risk model; not a current forecast) | Risk per trade |
 |---|---|---|---|
 | 🧠 **Pro** (`strategies/momentum.py`, `momentum4h`) | 4H momentum (30/90 bars agree + EMA100 + ADX>=20), long and short on 10 liquid perps, only with the BTC daily regime (EMA100), 2.5xATR stop then 2.5xATR trailing stop | passed the walk-forward rule: profitable in each year 2022-2026, PF 1.38, max DD 20% (RESEARCH.md) | 0.75%, leverage <= 3x |
-| 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel | the only one that passed (BTC, ETH); 3-7 trades per window | 1.5%, leverage <= 3x |
+| 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel | historically PF 2.89; only 79 trades, low sample size | 1.5%, leverage <= 3x |
 | 🎰 **Meme breakout** (`strategies/lottery.py`) | 20-day closing high on 2x volume, 11 liquid meme perps, stop 8%, exit below EMA10 | weak: ~30% win rate, median trade loses, lost money in 2026, survivor-biased list | 0.5%, leverage <= 2x |
-| 🤖 **Auto** (`regime.py`) | enables Trend when BTC ADX14 >= 25 or a trend signal exists; enables Meme breakout only with a signal and BTC above its daily EMA50; otherwise stays in cash | rules are simple and public (not a trained model); `/why` explains each decision | as the chosen method |
+| 👥 **Copy traders** (`copytrade.py`) | follows public OKX lead traders with at least 15 history trades and a positive price-return mean after estimated costs; 8% stop | limited 90-day sample; second half PF 1.29; hypothesis, not proven | 1.5% of its sleeve |
+| 🤖 **Auto** (`regime.py`) | classifies BTC regime; chooses Trend, Copy, Meme and a bearish-only Short Grid sleeve; holds at least 20% cash | deterministic and explainable, not a trained model; `/why` explains the state, allocation and risk scale | bounded by per-trade and portfolio risk |
 
 ## Engine (`engine.py`)
 `engine.tick()` evaluates every active user once (bounded parallelism). For each user: (1) manage open positions (paper: simulate stop/take-profit on
-closed hourly candles; live: reconcile with the exchange, apply channel exits), (2) risk gates (daily loss cap 5%, kill switch at 15% drawdown: close all and pause),
+closed hourly candles; live: reconcile with the exchange, apply channel exits), (2) risk gates (5% daily loss cap, 15% peak drawdown kill switch, 3% aggregate open-stop-risk ceiling),
 (3) look for fresh signals (only within 18 h of the daily close, once per bar and instrument) and open positions sized by `risk.size_trade`.
-A live order always carries an exchange-side stop loss, never touches an instrument where the user already has a position, and is skipped if the available balance
-cannot cover the margin. Paper trades use the same 0.14% round-trip cost as the backtests.
+A live order always carries an exchange-side stop loss, never opens over an existing position in the same direction/instrument, and is skipped if the available balance
+cannot cover the margin. Submissions use a deterministic client order ID; uncertain responses are reconciled without resubmitting. Live P&L is booked from OKX
+position history when available; missing settlement or exchange/local position mismatches halt new entries rather than using an estimated live result.
 Hosts that stay awake: `bot.py` runs the engine in a background loop (every 60 s). Hosts that sleep: run `python tick.py` from a scheduler.
 
 ## Menu (no typed commands)
-The whole UI is a persistent bottom keyboard (reply keyboard, like the other bots of this project), not inline buttons in the chat: link account, amount (10/20/50/75/100 or other), method, mode, start/pause, live prices (auto-refreshing message), status, positions, report, why (Auto), close-all and log-out (both ask to confirm), language, disclaimer. Every answer re-sends the keyboard; free text opens the menu; live confirmation is a button. The bot generates and executes its own signals every minute (engine loop) and sends a daily summary after 18:00 UTC.
+The whole UI is a persistent bottom keyboard (reply keyboard, like the other bots of this project), not inline buttons in the chat: link account, amount (10/20/50/75/100 or other), method, mode, start/pause, live prices (auto-refreshing message), status, positions, report, why (Auto), close-all and log-out (both ask to confirm), language, disclaimer. Every answer re-sends the keyboard; free text opens the menu; live confirmation is a button. The bot generates and executes its own signals every `ENGINE_INTERVAL` seconds (default 20) and sends a daily summary after 18:00 UTC.
 
 ## Commands (shortcuts only)
-`/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live is gated) · `/resume` `/pause` ·
-`/status` · `/positions` · `/report` · `/why` (Auto reasoning) · `/panic` (stop + close all) · `/logout` (revoke + delete data) · `/lang` · `/disclaimer`.
+`/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live remains available to all users while the owner switch is on, with per-user confirmation) · `/resume` `/pause` ·
+`/status` · `/positions` · `/report` · `/why` · `/analytics` · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
 
 ## Command details
 | Command | What it does |
@@ -36,11 +38,13 @@ The whole UI is a persistent bottom keyboard (reply keyboard, like the other bot
 | `/start` | shows the disclaimer; the user must accept before anything else works |
 | `/connect` | starts the OKX OAuth device flow: bot replies with a link and a code, then confirms when approved |
 | `/amount` | buttons 10/20/50/75/100 or "other" (typed amount, validated against min/max and the real balance) |
-| `/mode` | paper (default) or live; live needs `LIVE_ENABLED=true`, the user in the allowlist, a connected account, an amount and typing `LIVE` |
+| `/mode` | paper (default) or live; live must be available in operator configuration, with a connected account, an amount and explicit confirmation. All users are eligible while `LIVE_ALL_USERS=true`. |
 | `/status` | link, mode, amount, trading state, and (read-only) balance and open positions |
 | `/pause` `/resume` | stop / allow new positions |
-| `/panic` | pause, switch to paper and close every open position (cancels attached TP/SL) |
-| `/logout` | revokes the bot's access and deletes that user's data directory |
+| `/panic` | pause new entries and close only positions tracked by this bot; unrelated/manual OKX positions are not swept. Live closures are confirmed and reconciled; unresolved orders remain under monitoring. |
+| `/logout` | blocked while bot-managed positions remain open or under reconciliation; then revokes OAuth and removes the user's OKX login state |
+| `/plans` | buy an optional one-time 30-day Quant Pro analytics subscription using Telegram Stars |
+| `/analytics` | view historical trade analytics while Quant Pro is active |
 | `/disclaimer` `/lang` | disclaimer text, Arabic / English |
 
 ## How login works (verified)
@@ -50,12 +54,15 @@ Every Telegram user gets their own `HOME` (`DATA_DIR/users/<id>`), so each user 
 tokens; the bot never sees a password. The `okx` CLI is then run with that user's `HOME`.
 
 ## Security rules enforced in code
-- Command allowlist (`okx_client.run_okx`): only balance/positions/ticker/candles and swap place/close/cancel/orders.
+- Command allowlist (`okx_client.run_okx`): only account balance/positions/positions-history/config, public ticker/candles, and approved swap place/get/close/cancel/orders/leverage plus the restricted grid subcommands.
   There is no code path for withdrawals or transfers (tested).
 - New users start in **paper** mode. Real mode is open to everyone by default (`LIVE_ENABLED=true`, `LIVE_ALL_USERS=true`) but each user must accept the disclaimer, link their own OKX account and press the live-confirm button. `LIVE_ENABLED=false` is the operator kill switch (forces everyone to paper); `LIVE_ALL_USERS=false` + `LIVE_ALLOWLIST=<ids>` restricts it.
   On Oracle both come from the repository file `deploy/okx-bot/LIVE_ON` (the code default is now open to all users; delete that file or set `LIVE_ENABLED=false` to force paper).
-- `risk.py`: max loss per trade 1.5% of the allocation, daily loss cap 5%, kill switch at 15% drawdown, leverage <= 3x,
-  an exchange-side stop loss is mandatory for every order, instrument allowlist, max 3 open positions.
+- `risk.py`: per-trade risk is cost-inclusive; portfolio stop-risk is capped at 3% of the user's allocation; gross notional is capped at 3x; daily loss cap 5%; peak drawdown kill switch 15%; leverage <= 3x; exchange-side stop loss mandatory; instrument allowlist; max 3 open positions. Minimum exchange contracts are refused if they exceed the strategy's own risk budget.
+- `intelligence.py` + `marketdata.derivatives_context`: directionally crowded funding, wide top-of-book spreads and sharp OI unwinds can block entries; OI surges reduce risk.
+- `regime.py`: uptrend/downtrend/sideways/transition/high-volatility/unknown classifier; missing BTC context blocks new Auto entries; the short-grid sleeve is only eligible in confirmed downtrends.
+- `engine.py`: fixed `clOrdId` and persisted pending-order records recover uncertain submissions after restarts; OKX position IDs and settled history underpin live P&L; mismatches or missing settlement halt new entries.
+- `analytics.py`: historical-only performance metrics by strategy. Quant Pro is a 30-day, non-recurring XTR subscription; it does not alter trade execution or access to core trading.
 - Secrets only from environment variables (never committed). The httpx logger is muted because Telegram puts the
   bot token in request URLs.
 - Known limits: the OAuth token OKX grants today also carries the `live:asset_transfer` scope and `okx-auth` has no
@@ -77,12 +84,9 @@ project; fill `deploy/bot.env` (copy of `bot.env.example`), run the script again
 Do not use Render's free tier for this bot: it sleeps after 15 minutes and its 750 free hours are shared by the account.
 
 ## Roadmap
-- **Phase 2:** strategy interface + backtest harness (reuse `../tools`), paper engine, risk manager wired to every order,
-  server-side OCO on every entry, daily report.
-- **Phase 3:** forward paper test for 2-4 weeks. A strategy is only enabled if it passes the fixed rule
-  (profit factor >= 1.3 in at least 2 of 3 windows after fees, drawdown <= 25%) **and** the paper test.
-- **Phase 4:** live with a tiny cap for the operator only, then decide about wider access (needs legal review: running
-  automated trading for other people's accounts may be a regulated activity in some countries).
+- **Next validation:** rerun the walk-forward research with the current cost-inclusive portfolio risk model; the performance table below is a historical baseline from before these sizing changes and must not be treated as the current engine's result.
+- **Forward validation:** run the full current version in paper mode for several weeks, monitor execution slippage, funding, settlement mismatches, strategy-level expectancy and portfolio drawdown, and require independent out-of-sample evidence before increasing any sleeve's allocation.
+- **Live access:** preserved for all users under the existing OAuth flow and explicit per-user opt-in while the operator's global switch is on. The service still needs jurisdiction-specific legal review before being marketed as a managed or regulated trading service.
 
 ## Current hosting (2026-12-19): Ample server `okxbot` (1 vCPU / 1 GB, x86_64)
 - Set up with `deploy/ample-setup.sh` (Node 22 + OKX CLI + bot + venv under `/srv/okxbot`, data in `/var/lib/okxbot`). Verified there: unit tests pass and the OKX link+code login works.
@@ -114,5 +118,16 @@ Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfit
   - **Evidence (90 days of public histories, walk-forward: traders selected on the first half, tested on the second, price paths from OKX candles):** with the 8% stop the followed set had PF 1.56 over 589 trades (1.82 / 1.29 in the two halves) versus PF 1.02 for 15 random traders; with a 2-3% stop it vanished (PF about 0.96). The followed traders' own wins mostly come from holding through large drawdowns (averaging down), so a tight stop destroys the edge and the wide stop is mandatory. Sample is small, the last half is below the 1.3 bar used elsewhere, and survivor bias applies (lead lists only contain traders who have not blown up). It is a hypothesis with some support, not a proven method.
   - **Cannot copy closed bots** (Grok, Mira, etc.): they publish neither trades nor logic. Only OKX lead traders are public.
 - **OKX built-in bots (Grid, DCA/Martingale, Recurring, Smart Portfolio) are NOT used, by test.** Grid was backtested (spot grid on BTC/ETH/SOL 1H, about 19 months, 0.08% fee per fill, 2% stop, 14-day cap): unfiltered it loses (PF 0.26-0.40, about -2.5% per episode). Entering only in a sideways regime (daily ADX14 < 20) gave 33 episodes with PF 1.76 and +0.9% mean per ~13-day episode, but the first half was negative (-0.13%), ETH was negative, the worst episode lost 9.2%, and with ADX < 25 PF fell to 1.09. That is about 0.07%/day on the grid's capital, too small and too unstable to justify the extra real-money failure modes (leftover bots, stuck orders). DCA/Martingale is averaging-down (the risk profile behind the lead traders' high win rates) and Recurring Buy is long-term accumulation, so neither fits a risk-capped bot. Revisit if a larger sample changes the picture. **Wider sweep (24 pre-listed variants: neutral / long / short contract-style grids, 2 widths, 2 cell sizes, 7 or 21 days, BTC/ETH/SOL/gold, same 19 months):** every long grid lost (PF 0.27-0.51 in all thirds); neutral grids were inconsistent (first third PF 0.2-0.4); only the SHORT grid in a confirmed downtrend (daily close < EMA50 and ADX14 >= 20, width 2.5 ATR, cell 0.8%, 7 days, 3% stop) passed the PF >= 1.3-in-every-third rule (167 episodes, +0.57% per 7-day episode on notional, PF 1.84; BTC 2.19, ETH 1.57, SOL 2.37, gold 1.10). **Caveat: that window was a bear market (BTC -55%, ETH -39%, SOL -65%) and gold, which did not fall, shows no edge, so this is most likely a disguised short-trend bet, unproven in rising markets; episodes across BTC/ETH/SOL are correlated, and it is the best of 24 variants.** Integrated only as the Auto short-grid sleeve below.
-- **Short-grid sleeve (Auto only, `gridbot.py`, `strategies/grid.py`):** the one grid variant that passed, built on OKX's native contract grid (`okx bot grid create --algoOrdType contract_grid --direction short`). Allowed only in a confirmed downtrend (daily close < EMA50 and ADX14 >= 20) on BTC/ETH/SOL; range from 0.8w below to 1.2w above the price (w = 2.5 x daily ATR%, clamped 4-15%), ~0.8% cells, 2x leverage, exchange-side stop 3% above the range top, closed after 7 days. Sized so that hitting the stop loses at most **3% of the user's whole amount** (`risk.MAX_GRID_LOSS_PCT`), margin at least 10 USDT (smaller shares are skipped with a message), at most 15% of the amount in Auto. Paper mode replays the grid on hourly candles (the simulator matches the backtest to 1e-18); live mode follows the real bot's state and PnL (never closes on a failed lookup); panic, logout and the kill switch stop the grid bots first. The commands are allowlisted (`bot grid create|details|stop|orders` only; no DCA, no transfers). **Not live-verified yet:** the first real creation (minimum margin, field names of `details`) must be watched; the evidence is regime-limited as stated above.
+- **Short-grid sleeve (Auto only, `gridbot.py`, `strategies/grid.py`):** OKX native short contract grid, only during a confirmed BTC/ETH/SOL downtrend; range and cells are ATR-based, 2x leverage, exchange-side stop and 7-day maximum hold. Risk is bounded by the current portfolio/sleeve budget. Paper mode uses the grid simulator. **Live creation requires the exact current minimum investment returned by OKX plus 10% headroom; if the quote is unavailable the live grid is refused rather than sized from a guessed floor.** Grid details are reconciled and a failed stop/detail lookup never silently books a live estimate. The 19-month historical sweep was entirely bearish; it is not evidence for rising-market performance.
 - **Monetisation hooks (optional, off until configured):** `OKX_AI_BUILDER_CODE` is attached to every real order (`--aiBuilderCode`) so OKX can attribute fees to the operator; `OKX_REFERRAL_URL` is shown to users without an OKX account. When either is set the disclaimer discloses it plainly (no extra charge to users, no profit share). Both need the operator's own OKX Broker/AI Builder registration and referral link; nothing is invented. Profit-sharing / performance fees are deliberately not implemented (possible licensing issues).
+
+
+## Professional risk and decision systems (2026-12-21)
+- Portfolio sizing reserves estimated round-trip costs and refuses a minimum contract that exceeds the strategy's original risk budget. All open positions share a 3% total stop-risk budget and a 3x gross exposure ceiling.
+- Market intelligence checks OKX funding rate, open interest and bid/ask spread. Missing data, extreme spreads, directionally crowded funding and sharp OI contractions block new entries; rapid OI surges reduce risk. The OI change sample is process-local and needs ten minutes of data after a restart; all new entries are blocked during this warm-up.
+- The Auto evidence score is a transparent weighted score (ADX trend strength 40%, 20-day momentum 35%, EMA alignment 25%, adjusted for volatility); it scales risk and is shown to the user. It is a deterministic scoring model, not a trained neural network.
+- Auto classifies the BTC daily regime (uptrend, downtrend, sideways, transition, high volatility, unknown), adjusts its risk scale and can remain in cash. These are deterministic rules, not a trained neural model.
+- An uncertain live order is persisted before submission with a deterministic `clOrdId`. The next ticks query that same order and adopt the matching exchange position if filled; the bot never blindly resends it.
+- Live position identity/direction/size is checked against OKX; P&L is recorded from OKX settled position history. When the exchange result is unavailable or inconsistent, new entries halt until reconciliation. Existing positions remain monitored even if a user selects paper mode later.
+- Panic closes bot-managed positions only, and logout is blocked while bot-managed positions remain open or unreconciled.
+- Quant Pro (30 days, one-time Telegram Stars invoice) provides historical win rate, profit factor, expectancy, average wins/losses, drawdown, losing streak and per-strategy results. Core trading is not paywalled. The price is configurable via `QUANT_PRO_STARS` (default 350 XTR).

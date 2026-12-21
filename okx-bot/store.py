@@ -40,7 +40,18 @@ class Store:
                     mode TEXT NOT NULL, notional REAL NOT NULL, contracts REAL, entry REAL NOT NULL,
                     stop REAL NOT NULL, tp REAL, opened_ts INTEGER NOT NULL, last_check_ts INTEGER NOT NULL,
                     status TEXT NOT NULL DEFAULT 'open', exit_price REAL, exit_ts INTEGER, pnl REAL,
-                    reason_open TEXT, reason_close TEXT
+                    reason_open TEXT, reason_close TEXT,
+                    entry_order_id TEXT, reconcile_status TEXT NOT NULL DEFAULT 'ok', reconcile_note TEXT
+                );
+                CREATE TABLE IF NOT EXISTS subscriptions(
+                    tg_id INTEGER PRIMARY KEY, plan TEXT NOT NULL, started_ts INTEGER NOT NULL,
+                    expires_ts INTEGER NOT NULL, stars INTEGER NOT NULL, last_charge_id TEXT NOT NULL,
+                    updated_ts INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS payment_charges(
+                    charge_id TEXT PRIMARY KEY, tg_id INTEGER NOT NULL, payload TEXT NOT NULL,
+                    currency TEXT NOT NULL, amount INTEGER NOT NULL, paid_ts INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'paid', refunded_ts INTEGER
                 );
                 CREATE INDEX IF NOT EXISTS pos_user ON positions(tg_id, status);
                 CREATE TABLE IF NOT EXISTS seen(
@@ -53,6 +64,15 @@ class Store:
             for name, typ in _NEW_COLUMNS.items():
                 if name not in cols:
                     self._db.execute(f"ALTER TABLE users ADD COLUMN {name} {typ}")
+            payment_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(payment_charges)")}
+            for name, typ in {"status": "TEXT NOT NULL DEFAULT 'paid'", "refunded_ts": "INTEGER"}.items():
+                if name not in payment_cols:
+                    self._db.execute(f"ALTER TABLE payment_charges ADD COLUMN {name} {typ}")
+            pos_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(positions)")}
+            for name, typ in {"entry_order_id": "TEXT", "exchange_pos_id": "TEXT",
+                              "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT"}.items():
+                if name not in pos_cols:
+                    self._db.execute(f"ALTER TABLE positions ADD COLUMN {name} {typ}")
             self._db.commit()
 
     # ---- users ----
@@ -95,6 +115,11 @@ class Store:
             row = self._db.execute("SELECT v FROM meta WHERE k=?", (key,)).fetchone()
         return row["v"] if row else default
 
+    def meta_delete(self, key: str) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM meta WHERE k=?", (key,))
+            self._db.commit()
+
     def recent_audit(self, tg_id: int, limit: int = 8) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
@@ -106,10 +131,21 @@ class Store:
             rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
-    def users_with_open_positions(self, consent_ver: str) -> list[dict]:
+    def users_with_pending_orders(self, consent_ver: str | None = None) -> list[dict]:
+        """Users with an uncertain order: reconciliation is safety work, not a new-entry permission."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')",
-                                    (consent_ver,)).fetchall()
+            rows = self._db.execute(
+                "SELECT * FROM users WHERE tg_id IN "
+                "(SELECT CAST(substr(k, 15) AS INTEGER) FROM meta WHERE k LIKE 'pending_order:%')"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def users_with_open_positions(self, consent_ver: str | None = None) -> list[dict]:
+        """Users with existing positions: keep managing them even after a disclaimer version changes."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM users WHERE tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')"
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def delete_user(self, tg_id: int) -> None:
@@ -131,24 +167,45 @@ class Store:
 
     # ---- positions ----
     def add_position(self, tg_id: int, *, strategy: str, inst: str, side: str, mode: str, notional: float, contracts: float | None,
-                     entry: float, stop: float, tp: float | None, reason: str) -> int:
+                     entry: float, stop: float, tp: float | None, reason: str, entry_order_id: str | None = None,
+                     exchange_pos_id: str | None = None) -> int:
         now = int(time.time() * 1000)
         with self._lock:
+            if entry_order_id:
+                existing = self._db.execute(
+                    "SELECT id FROM positions WHERE tg_id=? AND entry_order_id=? ORDER BY id LIMIT 1",
+                    (tg_id, str(entry_order_id))).fetchone()
+                if existing:
+                    return int(existing["id"])
             cur = self._db.execute(
-                "INSERT INTO positions(tg_id,strategy,inst,side,mode,notional,contracts,entry,stop,tp,opened_ts,last_check_ts,reason_open) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (tg_id, strategy, inst, side, mode, notional, contracts, entry, stop, tp, now, now, reason))
+                "INSERT INTO positions(tg_id,strategy,inst,side,mode,notional,contracts,entry,stop,tp,opened_ts,last_check_ts,reason_open,entry_order_id,exchange_pos_id) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (tg_id, strategy, inst, side, mode, notional, contracts, entry, stop, tp, now, now, reason, entry_order_id, exchange_pos_id))
             self._db.commit()
             return int(cur.lastrowid)
+
+    def position_by_order_id(self, tg_id: int, entry_order_id: str) -> dict | None:
+        """Find an already-persisted position for an exchange order, open or closed."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM positions WHERE tg_id=? AND entry_order_id=? ORDER BY id LIMIT 1",
+                (tg_id, str(entry_order_id))).fetchone()
+        return dict(row) if row else None
 
     def open_positions(self, tg_id: int) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='open' ORDER BY id", (tg_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def closed_positions(self, tg_id: int, limit: int = 1000) -> list[dict]:
+    def closed_positions(self, tg_id: int, limit: int | None = 1000) -> list[dict]:
+        """Closed positions; pass None for the complete ledger (reports/equity/paid analytics)."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
+            if limit is None:
+                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC",
+                                        (tg_id,)).fetchall()
+            else:
+                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC LIMIT ?",
+                                        (tg_id, max(0, int(limit)))).fetchall()
         return [dict(r) for r in rows]
 
     def touch_position(self, pos_id: int, last_check_ts: int) -> None:
@@ -156,11 +213,105 @@ class Store:
             self._db.execute("UPDATE positions SET last_check_ts=? WHERE id=?", (last_check_ts, pos_id))
             self._db.commit()
 
+    def set_position_exchange_id(self, pos_id: int, exchange_pos_id: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE positions SET exchange_pos_id=? WHERE id=?",
+                             (str(exchange_pos_id)[:80], pos_id))
+            self._db.commit()
+
+    def set_position_reconcile(self, pos_id: int, status: str, note: str = "") -> None:
+        if status not in {"ok", "pending", "closing"}:
+            raise ValueError("invalid reconciliation status")
+        with self._lock:
+            self._db.execute("UPDATE positions SET reconcile_status=?, reconcile_note=? WHERE id=?",
+                             (status, note[:300], pos_id))
+            self._db.commit()
+
     def close_position(self, pos_id: int, exit_price: float, pnl: float, reason: str) -> None:
         with self._lock:
-            self._db.execute("UPDATE positions SET status='closed', exit_price=?, exit_ts=?, pnl=?, reason_close=? WHERE id=?",
+            self._db.execute("UPDATE positions SET status='closed', exit_price=?, exit_ts=?, pnl=?, reason_close=?, "
+                             "reconcile_status='ok', reconcile_note=NULL WHERE id=?",
                              (exit_price, int(time.time() * 1000), pnl, reason, pos_id))
             self._db.commit()
+
+    # ---- paid analytics entitlement (Telegram Stars) ----
+    def subscription(self, tg_id: int, now_ts: int | None = None) -> dict | None:
+        now_ts = int(time.time()) if now_ts is None else int(now_ts)
+        with self._lock:
+            row = self._db.execute("SELECT * FROM subscriptions WHERE tg_id=? AND expires_ts>?",
+                                   (tg_id, now_ts)).fetchone()
+        return dict(row) if row else None
+
+    def payment_charge(self, tg_id: int, charge_id: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM payment_charges WHERE tg_id=? AND charge_id=?",
+                                   (tg_id, charge_id)).fetchone()
+        return dict(row) if row else None
+
+    def latest_payment_charge(self, tg_id: int) -> dict | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM payment_charges WHERE tg_id=? ORDER BY paid_ts DESC, rowid DESC LIMIT 1",
+                (tg_id,)).fetchone()
+        return dict(row) if row else None
+
+    def mark_payment_refunded(self, tg_id: int, charge_id: str, now_ts: int | None = None) -> bool:
+        """Mark only the latest paid Stars charge refunded and cancel that user's active plan."""
+        now_ts = int(time.time()) if now_ts is None else int(now_ts)
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute("SELECT status FROM payment_charges WHERE tg_id=? AND charge_id=?",
+                                       (tg_id, charge_id)).fetchone()
+                latest = self._db.execute(
+                    "SELECT charge_id, status FROM payment_charges WHERE tg_id=? ORDER BY paid_ts DESC, rowid DESC LIMIT 1",
+                    (tg_id,)).fetchone()
+                if not row or row["status"] != "paid" or not latest or latest["charge_id"] != charge_id or latest["status"] != "paid":
+                    self._db.rollback()
+                    return False
+                self._db.execute("UPDATE payment_charges SET status='refunded', refunded_ts=? WHERE charge_id=?",
+                                 (now_ts, charge_id))
+                self._db.execute("UPDATE subscriptions SET expires_ts=?, updated_ts=? WHERE tg_id=?",
+                                 (now_ts, now_ts, tg_id))
+                self._db.commit()
+                return True
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def has_payment_charge(self, charge_id: str) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM payment_charges WHERE charge_id=?", (charge_id,)).fetchone() is not None
+
+    def activate_star_subscription(self, tg_id: int, charge_id: str, payload: str,
+                                    currency: str, amount: int, days: int = 30,
+                                    now_ts: int | None = None) -> bool:
+        """Idempotently record a successful Stars charge and extend the user's analytics plan."""
+        now_ts = int(time.time()) if now_ts is None else int(now_ts)
+        if not charge_id or currency != "XTR" or amount <= 0 or days <= 0:
+            return False
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                cur = self._db.execute(
+                    "INSERT OR IGNORE INTO payment_charges(charge_id,tg_id,payload,currency,amount,paid_ts) VALUES(?,?,?,?,?,?)",
+                    (charge_id, tg_id, payload[:128], currency, int(amount), now_ts))
+                if cur.rowcount != 1:
+                    self._db.rollback()
+                    return False
+                row = self._db.execute("SELECT expires_ts FROM subscriptions WHERE tg_id=?", (tg_id,)).fetchone()
+                started = max(now_ts, int(row["expires_ts"]) if row else now_ts)
+                expires = started + int(days) * 86_400
+                self._db.execute(
+                    "INSERT INTO subscriptions(tg_id,plan,started_ts,expires_ts,stars,last_charge_id,updated_ts) "
+                    "VALUES(?,?,?,?,?,?,?) ON CONFLICT(tg_id) DO UPDATE SET plan=excluded.plan, "
+                    "expires_ts=excluded.expires_ts, stars=excluded.stars, last_charge_id=excluded.last_charge_id, updated_ts=excluded.updated_ts",
+                    (tg_id, "quant_pro", started, expires, int(amount), charge_id, now_ts))
+                self._db.commit()
+                return True
+            except Exception:
+                self._db.rollback()
+                raise
 
     # ---- signals already acted on (one entry per bar per instrument) ----
     def seen(self, tg_id: int, strategy: str, inst: str, bar_ts: int) -> bool:

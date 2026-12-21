@@ -40,8 +40,12 @@ class MomentumBTCETH(TimeSeriesMomentum):
     risk_per_trade = 0.015
 
 
-def btc_gate(btc):
-    """Same rule as the live engine (regime.btc_bias / bias_allows), using only BTC daily candles CLOSED when the signal is acted on."""
+def btc_gate(btc, *, require_bias: bool = False):
+    """Use only the last BTC daily candle that had closed when the signal was generated.
+
+    Replay the live regime's risk scale for every strategy. Optionally apply the
+    Pro/directional BTC-bias requirement as an additional entry gate.
+    """
     import bisect
     import regime
     stamps = [c.ts for c in btc]
@@ -50,11 +54,14 @@ def btc_gate(btc):
         decided = ts + D.BAR_MS[strat.bar]
         i = bisect.bisect_right(stamps, decided - D.BAR_MS["1D"]) - 1
         if i < 0:
-            return True
-        bias = regime.btc_bias(btc[max(0, i - 299):i + 1])
-        if bias is None:
-            return True
-        return (bias > 0) == (sig.side == "long")
+            return False, 0.0
+        daily = btc[max(0, i - 299):i + 1]
+        state = regime.classify_market(daily)
+        if state.name == "unknown" or state.btc_bias is None:
+            return False, 0.0
+        if require_bias and (state.btc_bias > 0) != (sig.side == "long"):
+            return False, 0.0
+        return True, state.risk_scale
     return gate
 
 
@@ -101,7 +108,7 @@ def main():
         d = {i: data[bar][i] for s in strats for i in s.instruments if data[bar].get(i)}
         if not d:
             continue
-        gate = btc_gate(btc) if gated else None
+        gate = btc_gate(btc, require_bias=gated)
         row = {"name": name, "bar": bar, "years": {}}
         for y in YEARS:
             r = run(strats, d, start_ts=ms(y), end_ts=ms(y + 1), gate=gate)

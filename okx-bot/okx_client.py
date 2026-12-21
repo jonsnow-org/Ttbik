@@ -21,8 +21,9 @@ import config
 _ALLOWED = {
     ("account", "balance"), ("account", "positions"),
     ("swap", "place"), ("swap", "close"), ("swap", "cancel"), ("swap", "orders"), ("swap", "positions"),
+    ("swap", "get"), ("swap", "fills"),
     ("market", "ticker"), ("market", "candles"),
-    ("swap", "leverage"), ("account", "config"),
+    ("swap", "leverage"), ("account", "config"), ("account", "positions-history"),
     ("bot", "grid"),
 }
 # sub-commands allowed under a module/action pair (everything else, e.g. a future transfer/withdraw, stays blocked)
@@ -148,14 +149,51 @@ async def open_positions(tg_id: int) -> list[dict]:
 
 
 async def close_all(tg_id: int) -> int:
-    """Emergency: stop every running grid bot (it would otherwise reopen positions), then close every open position
-    (cancels attached TP/SL). Returns number of positions closed."""
-    n = 0
-    await stop_all_grids(tg_id)
-    for p in await open_positions(tg_id):
-        await run_okx(tg_id, "swap", "close", "--instId", p["instId"], "--mgnMode", p.get("mgnMode") or "isolated", "--autoCxl")
-        n += 1
-    return n
+    """Unsafe whole-account close was retired: panic actions must pass locally managed positions explicitly."""
+    raise OkxError("close_all_requires_managed_positions")
+
+
+async def close_managed(tg_id: int, managed: list[dict]) -> tuple[int, int]:
+    """Stop/close only positions tracked by this bot; never sweep unrelated account trades."""
+    closed = skipped = 0
+    for p in managed:
+        reason = p.get("reason_open") or ""
+        if reason.startswith("grid:"):
+            try:
+                _, algo, _, _, _ = reason.split(":")
+                if algo != "paper":
+                    await grid_stop(tg_id, p["inst"], algo)
+                    closed += 1
+                else:
+                    skipped += 1
+            except (ValueError, KeyError):
+                skipped += 1
+            continue
+        try:
+            await close_position(tg_id, p["inst"], await pos_mode(tg_id), p["side"],
+                                 expected_contracts=p.get("contracts"),
+                                 expected_position_id=p.get("exchange_pos_id"))
+            closed += 1
+        except OkxError:
+            skipped += 1
+    return closed, skipped
+
+
+async def position_history(tg_id: int, inst: str, limit: int = 100) -> list[dict]:
+    """Authoritative closed-position history; realizedPnl includes pnl, fees and funding."""
+    data = await run_okx(tg_id, "account", "positions-history",
+                         "--instType", "SWAP", "--instId", inst, "--limit", str(max(1, min(100, int(limit)))))
+    return data if isinstance(data, list) else ([data] if isinstance(data, dict) else [])
+
+
+async def order_details(tg_id: int, inst: str, *, ord_id: str | None = None,
+                        cl_ord_id: str | None = None) -> dict:
+    """Read back a market order after submission, including uncertain network outcomes."""
+    if not ord_id and not cl_ord_id:
+        raise OkxError("order_identifier_required")
+    args = ["--instId", inst, "--ordId", str(ord_id)] if ord_id else ["--instId", inst, "--clOrdId", str(cl_ord_id)]
+    data = await run_okx(tg_id, "swap", "get", *args)
+    return data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
 
 
 # ---------- order helpers (pure builders are unit-tested; the async wrappers call run_okx) ----------
@@ -181,7 +219,8 @@ def contracts_for(notional: float, price: float, ct_val: float, lot_sz: float, m
     return c if c >= min_sz else 0.0
 
 
-def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float, pos_mode: str) -> list[str]:
+def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float, pos_mode: str,
+                     cl_ord_id: str | None = None) -> list[str]:
     """Market order with the stop loss (and optional take profit) attached on the exchange side. `--x=-1` forms are required by the CLI."""
     args = ["--instId", inst, "--side", "buy" if side == "long" else "sell", "--ordType", "market", "--sz", fmt_num(contracts),
             "--tdMode", "isolated", "--slTriggerPx", fmt_num(round_to_step(stop, tick)), "--slOrdPx=-1"]
@@ -189,6 +228,8 @@ def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: fl
         args += ["--tpTriggerPx", fmt_num(round_to_step(tp, tick)), "--tpOrdPx=-1"]
     if pos_mode == "long_short_mode":
         args += ["--posSide", "long" if side == "long" else "short"]
+    if cl_ord_id:
+        args += ["--clOrdId", cl_ord_id]
     if config.OKX_AI_BUILDER_CODE:
         args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
     return args
@@ -210,11 +251,45 @@ async def set_leverage(tg_id: int, inst: str, lever: int, mode: str, demo: bool 
 
 
 async def place_market(tg_id: int, inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float,
-                       mode: str, demo: bool = False) -> object:
-    return await run_okx(tg_id, "swap", "place", *build_place_args(inst, side, contracts, stop, tp, tick, mode), demo=demo)
+                       mode: str, demo: bool = False, cl_ord_id: str | None = None) -> object:
+    return await run_okx(tg_id, "swap", "place",
+                         *build_place_args(inst, side, contracts, stop, tp, tick, mode, cl_ord_id), demo=demo)
 
 
-async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool = False) -> object:
+async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool = False,
+                         expected_contracts: float | None = None,
+                         expected_position_id: str | None = None) -> object:
+    """Close only when the exchange position still matches the bot's tracked size.
+
+    This guard prevents the panic/kill path from closing a manual position that a user
+    subsequently added to the same net-mode instrument.
+    """
+    if expected_contracts is not None:
+        current = await open_positions(tg_id)
+        matching = [p for p in current if p.get("instId") == inst]
+        if mode == "long_short_mode":
+            matching = [p for p in matching if p.get("posSide") == side]
+        if not matching:
+            return {"already_closed": True}
+        if len(matching) != 1:
+            raise OkxError("ambiguous_exchange_position; refusing_to_close")
+        actual_position_id = str(matching[0].get("posId") or "")
+        if expected_position_id and actual_position_id and actual_position_id != str(expected_position_id):
+            raise OkxError("exchange_position_identity_mismatch; refusing_to_close_unrelated_exposure")
+        raw_pos = float(matching[0].get("pos") or 0.0)
+        if mode == "long_short_mode":
+            actual_side = str(matching[0].get("posSide") or "")
+            if actual_side and actual_side != side:
+                raise OkxError("manual_position_side_mismatch; refusing_to_close_unrelated_exposure")
+            actual = abs(raw_pos)
+        else:
+            actual_side = "long" if raw_pos > 0 else "short" if raw_pos < 0 else ""
+            if actual_side != side:
+                raise OkxError("manual_position_side_mismatch; refusing_to_close_unrelated_exposure")
+            actual = abs(raw_pos)
+        tolerance = max(abs(float(expected_contracts)) * 0.005, 1e-8)
+        if abs(actual - abs(float(expected_contracts))) > tolerance:
+            raise OkxError("manual_position_size_mismatch; refusing_to_close_unrelated_exposure")
     args = ["--instId", inst, "--mgnMode", "isolated", "--autoCxl"]
     if mode == "long_short_mode":
         args += ["--posSide", side]

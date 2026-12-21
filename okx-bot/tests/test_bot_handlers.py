@@ -81,7 +81,8 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
         self.assertEqual(len(labels(markup)), 6)                              # pro 4H, trend, lottery, copy, auto + back to menu
-        self.assertIn("رابح في كل سنة من الخمس", text)                        # the pro method shows its tested evidence
+        self.assertIn("خط أساس تاريخي قبل نموذج المخاطر الحالي", text)       # historical results are not presented as current-engine evidence
+        self.assertIn("لا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد", text)
         await self.tap(t("ar", "strat_momentum4h"))
         self.assertEqual(bot.S().user(self.uid)["strategy"], "momentum4h")
         await self.tap(t("ar", "btn_strategy"))
@@ -154,6 +155,63 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.S().user(self.uid)["paused"], 1)
         await self.tap(t("ar", "btn_logout"))
         self.assertIn(t("ar", "btn_yes_logout"), labels(self.last()[1]))
+
+    async def test_menu_exposes_paid_analytics_without_gating_core_trading(self):
+        await self.consent()
+        got = labels(self.last()[1])
+        self.assertIn(t("ar", "btn_analytics"), got)
+        self.assertIn(t("ar", "btn_plans"), got)
+        # Paid entitlement is separate from trading setup; users can still select paper/live methods.
+        await self.tap(t("ar", "btn_strategy"))
+        self.assertIn(t("ar", "strat_auto"), labels(self.last()[1]))
+
+    async def test_panic_targets_only_bot_managed_positions_and_keeps_live_mode_for_monitoring(self):
+        await self.consent()
+        bot.S().set(self.uid, connected=1, mode="live", paused=0)
+        bot.S().add_position(self.uid, strategy="trend", inst="BTC-USDT-SWAP", side="long",
+                             mode="live", notional=10, contracts=1, entry=100, stop=95,
+                             tp=None, reason="managed live")
+        called = []
+        original = bot.okx.close_managed
+        async def close_managed(uid, positions):
+            called.append((uid, [p["inst"] for p in positions]))
+            return 1, 0
+        bot.okx.close_managed = close_managed
+        try:
+            await bot.cmd_panic(upd(self.uid, self.out), CTX)
+        finally:
+            bot.okx.close_managed = original
+        self.assertEqual(called, [(self.uid, ["BTC-USDT-SWAP"])])
+        self.assertEqual(bot.S().user(self.uid)["paused"], 1)
+        self.assertEqual(bot.S().user(self.uid)["mode"], "live")
+        self.assertEqual(len(bot.S().open_positions(self.uid)), 1)  # exchange reconciliation still owns final closure
+
+    async def test_panic_remains_available_before_reaccepting_updated_disclaimer(self):
+        # An older consent version must not prevent a user from stopping the bot's entries.
+        bot.S().set(self.uid, consent_ts=1, consent_ver="older-version", mode="paper", paused=0)
+        await bot.cmd_panic(upd(self.uid, self.out), CTX)
+        self.assertEqual(bot.S().user(self.uid)["paused"], 1)
+        self.assertIn("توقف فتح الصفقات الجديدة", self.last()[0])
+
+    async def test_logout_is_blocked_until_managed_positions_are_reconciled(self):
+        await self.consent()
+        bot.S().set(self.uid, connected=1, mode="live", paused=0)
+        bot.S().add_position(self.uid, strategy="trend", inst="ETH-USDT-SWAP", side="long",
+                             mode="live", notional=10, contracts=1, entry=100, stop=95,
+                             tp=None, reason="managed live")
+        called = []
+        original = bot.okx.logout
+        async def logout(uid):
+            called.append(uid)
+        bot.okx.logout = logout
+        try:
+            await bot.cmd_logout(upd(self.uid, self.out), CTX)
+        finally:
+            bot.okx.logout = original
+        self.assertEqual(called, [])
+        self.assertEqual(bot.S().user(self.uid)["connected"], 1)
+        self.assertEqual(bot.S().user(self.uid)["paused"], 1)
+        self.assertIn("صفقة", self.last()[0])
 
     async def test_free_text_shows_menu_and_unconsented_text_asks_consent(self):
         await bot.on_text(upd(self.uid, self.out, text="hello"), CTX)

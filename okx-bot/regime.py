@@ -1,37 +1,42 @@
-"""Auto mode: decide which strategies may run right now from the market state, and explain why.
-
-Rules are deliberately simple and conservative (no model, nothing fitted):
-  * trend strategy  : allowed when BTC trend strength (ADX14, daily) >= 25 OR the trend strategy has a fresh signal.
-  * lottery strategy: allowed only when it has a fresh signal AND BTC is above its daily EMA50 (meme rallies need a healthy market).
-  * copy sleeve     : allowed when at least one vetted lead trader has a fresh, copyable position (see copytrade.py).
-  * otherwise stay in cash. Doing nothing is a valid decision.
-
-Auto mode is a small portfolio: the amount is split between the sleeves that are allowed, always keeping a cash reserve.
-`allocate()` is a pure function of which sleeves are allowed, so the split is explainable and unit-tested.
-"""
+"""Market-regime aware Auto portfolio. Decisions remain deterministic and explainable."""
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 
 from marketdata import Candle
-from strategies.base import adx, ema
+from strategies.base import adx, atr, ema, roc
 
 ADX_TREND = 25.0
-CASH_RESERVE = 0.20                      # never deploy more than 80% of the amount, whatever the signals say
-BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12}   # favor stronger trend edge; cap weak meme breakout at 8%
-MAX_SINGLE = 0.50                        # no sleeve gets more than half of the amount
+CASH_RESERVE = 0.20
+BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12}
+MAX_SINGLE = 0.50
+BIAS_EMA = 100
+REGIME_EMA = 50
+HIGH_VOL_ATR_PCT = 0.08
+
+
+@dataclass
+class MarketState:
+    name: str
+    adx: float | None
+    btc_bias: int | None
+    above_ema50: bool | None
+    atr_pct: float | None
+    roc20_pct: float | None
+    risk_scale: float
+    confidence_pct: float
 
 
 def allocate(picks: list[str]) -> dict[str, float]:
-    """Split the amount between the allowed sleeves (fractions of the user's amount, sum <= 1 - CASH_RESERVE)."""
+    """Split between available sleeves, keeping at least 20% in cash."""
     base = {p: BASE_WEIGHT[p] for p in picks if p in BASE_WEIGHT}
     total = sum(base.values())
     if total <= 0:
         return {}
     budget = 1.0 - CASH_RESERVE
     scale = min(1.0, budget / total) if total > budget else 1.0
-    return {p: math.floor(min(w * scale, MAX_SINGLE) * 10_000) / 10_000 for p, w in base.items()}   # floor: never exceed the budget
+    return {p: math.floor(min(w * scale, MAX_SINGLE) * 10_000) / 10_000 for p, w in base.items()}
 
 
 @dataclass
@@ -46,22 +51,60 @@ class Decision:
     why_ar: str
     why_en: str
     btc_bias: int | None = field(default=None)
-
-
-BIAS_EMA = 100
+    market_state: str = "unknown"
+    risk_scale: float = 0.0
+    btc_atr_pct: float | None = None
+    confidence_pct: float = 0.0
 
 
 def btc_bias(btc: list[Candle]) -> int | None:
-    """+1 when the last closed BTC daily close is above its 100-day EMA, -1 below, None without enough history.
-    Same function in the live engine and in the backtest (pass the last <=300 closed daily candles)."""
+    """+1 above daily EMA100, -1 below; unknown without sufficient closed candles."""
     if len(btc) < BIAS_EMA + 1:
         return None
     closes = [c.c for c in btc[-300:]]
     return 1 if closes[-1] > ema(closes, BIAS_EMA) else -1
 
 
+def classify_market(btc: list[Candle]) -> MarketState:
+    """Classify BTC daily market state; unknown data produces a no-new-entry state."""
+    if len(btc) < BIAS_EMA + 1 or btc[-1].c <= 0:
+        return MarketState("unknown", None, None, None, None, None, 0.0, 0.0)
+
+    closes = [c.c for c in btc[-300:]]
+    last = closes[-1]
+    e50, e100 = ema(closes, 50), ema(closes, 100)
+    strength = adx(btc[-300:], 14)
+    volatility = atr(btc[-300:], 14) / last
+    momentum = roc(btc[-300:], 20) * 100
+    above50 = last > e50
+    bias = 1 if last > e100 else -1
+
+    if volatility >= HIGH_VOL_ATR_PCT:
+        name, base_scale = "high_volatility", 0.35
+    elif strength is not None and strength < 18 and abs(momentum) < 5:
+        name, base_scale = "sideways", 0.50
+    elif strength is not None and strength >= 20 and last > e50 > e100 and momentum > 0:
+        name, base_scale = "uptrend", 1.0
+    elif strength is not None and strength >= 20 and last < e50 < e100 and momentum < 0:
+        name, base_scale = "downtrend", 1.0
+    else:
+        name, base_scale = "transition", 0.65
+
+    # Transparent weighted evidence score: trend strength, momentum and EMA alignment.
+    adx_score = 0.0 if strength is None else min(1.0, max(0.0, (strength - 15.0) / 30.0))
+    momentum_score = min(1.0, abs(momentum) / 20.0)
+    ema_separation = abs(e50 - e100) / last
+    ema_score = min(1.0, ema_separation / 0.04)
+    vol_penalty = 1.0 - 0.35 * min(1.0, volatility / HIGH_VOL_ATR_PCT)
+    confidence = max(0.0, min(100.0,
+        (0.40 * adx_score + 0.35 * momentum_score + 0.25 * ema_score) * vol_penalty * 100.0))
+    confidence_scale = 0.40 + 0.60 * confidence / 100.0
+    scale = base_scale * confidence_scale
+    return MarketState(name, strength, bias, above50, volatility, momentum, scale, confidence)
+
+
 def bias_allows(strategy, side: str, bias: int | None) -> bool:
-    """Filtered strategies open nothing while the BTC regime is unknown (e.g. market data failed)."""
+    """Strategies with a BTC filter do not trade when the market regime is unknown."""
     if not getattr(strategy, "btc_filter", False):
         return True
     if bias is None:
@@ -69,31 +112,63 @@ def bias_allows(strategy, side: str, bias: int | None) -> bool:
     return (bias > 0) == (side == "long")
 
 
-def choose(btc: list[Candle], trend_signals: int, lottery_signals: int, copy_signals: int = 0, grid_signals: int = 0) -> Decision:
-    a = adx(btc, 14) if len(btc) >= 40 else None
-    above = (btc[-1].c > ema([c.c for c in btc], 50)) if len(btc) >= 50 else None
-    trending = a is not None and a >= ADX_TREND
+def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
+           copy_signals: int = 0, grid_signals: int = 0) -> Decision:
+    state = classify_market(btc)
+    a, above = state.adx, state.above_ema50
     picks: list[str] = []
-    if trending or trend_signals > 0:
-        picks.append("trend")
-    if lottery_signals > 0 and above:
-        picks.append("lottery")
-    if copy_signals > 0:
-        picks.append("copy")
-    if grid_signals > 0:
-        picks.append("grid")
-    weights = allocate(picks)
 
+    # Never open new trades from Auto on missing BTC context.
+    if state.name != "unknown":
+        trending = a is not None and a >= ADX_TREND
+        # In confirmed bear markets, place the specialised short-grid sleeve first.
+        # A same-instrument Trend position remains mutually exclusive with Grid.
+        if grid_signals > 0 and state.name == "downtrend":
+            picks.append("grid")
+        if trending or trend_signals > 0:
+            picks.append("trend")
+        # Breakout sleeve is kept out of high-volatility and bearish states.
+        if lottery_signals > 0 and above and state.name in ("uptrend", "transition"):
+            picks.append("lottery")
+        if copy_signals > 0:
+            picks.append("copy")
+        # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
+
+    weights = allocate(picks)
     a_txt = "?" if a is None else f"{a:.0f}"
+    state_ar = {
+        "unknown": "بيانات السوق غير كافية",
+        "uptrend": "اتجاه صاعد",
+        "downtrend": "اتجاه هابط",
+        "sideways": "سوق عرضي",
+        "high_volatility": "تقلب مرتفع",
+        "transition": "مرحلة انتقالية",
+    }.get(state.name, state.name)
+    state_en = state.name.replace("_", " ")
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid"}
+
     if picks:
-        names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع"}
-        names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid"}
         cash = round((1 - sum(weights.values())) * 100)
         split_ar = " · ".join(f"{names_ar[p]} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
         split_en = " · ".join(f"{names_en[p]} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
-        why_ar = f"قوة اتجاه BTC (ADX) = {a_txt}، إشارات الاتجاه: {trend_signals}، الميم: {lottery_signals}، النسخ: {copy_signals}. توزيع المبلغ: {split_ar}"
-        why_en = f"BTC trend strength (ADX) = {a_txt}, trend signals: {trend_signals}, meme: {lottery_signals}, copy: {copy_signals}. Split: {split_en}"
+        why_ar = (f"حالة BTC: {state_ar}، ADX={a_txt}، زخم 20 يوماً="
+                 f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
+                 f"درجة الثقة الكمية {state.confidence_pct:.0f}/100. "
+                 f"الإشارات: اتجاه {trend_signals}، ميم {lottery_signals}، نسخ {copy_signals}، شبكة {grid_signals}. "
+                 f"التوزيع: {split_ar}. معامل المخاطرة {state.risk_scale:.2f}.")
+        why_en = (f"BTC regime: {state_en}, ADX={a_txt}, 20d momentum="
+                 f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
+                 f"Quant evidence score {state.confidence_pct:.0f}/100. "
+                 f"Signals: trend {trend_signals}, meme {lottery_signals}, copy {copy_signals}, grid {grid_signals}. "
+                 f"Allocation: {split_en}. Risk scale {state.risk_scale:.2f}.")
+    elif state.name == "unknown":
+        why_ar = "لم تتوفر بيانات BTC اليومية الموثوقة؛ يمنع Auto فتح مراكز جديدة حتى تعود البيانات."
+        why_en = "Reliable BTC daily context is unavailable; Auto blocks new entries until data recovers."
     else:
-        why_ar = f"السوق بلا اتجاه واضح (ADX = {a_txt}) ولا توجد إشارات صالحة. يبقى البوت نقداً، وهذا قرار صحيح."
-        why_en = f"No clear trend (ADX = {a_txt}) and no valid signals. The bot stays in cash, which is a valid decision."
-    return Decision(picks, a, above, trend_signals, lottery_signals, copy_signals, weights, why_ar, why_en)
+        why_ar = f"حالة السوق: {state_ar} (ADX={a_txt}). لا توجد إشارات مؤهلة؛ يبقى البوت نقداً."
+        why_en = f"Market state: {state_en} (ADX={a_txt}). No eligible signals; the bot stays in cash."
+
+    return Decision(picks, a, above, trend_signals, lottery_signals, copy_signals,
+                    weights, why_ar, why_en, state.btc_bias, state.name,
+                    state.risk_scale, state.atr_pct, state.confidence_pct)

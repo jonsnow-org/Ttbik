@@ -1,26 +1,27 @@
-"""Pure risk rules. Every order the engine ever sends must pass through these checks.
-
-Defaults are deliberately conservative. They are constants here so they are reviewed in code, not
-changed from chat.
-"""
+"""Pure portfolio risk rules. Every new exposure is sized against both trade and portfolio budgets."""
 from __future__ import annotations
 
-RISK_PER_TRADE_PCT = 0.015     # max loss per trade, as a fraction of the user's allocated amount
-DAILY_LOSS_CAP_PCT = 0.05      # stop trading for the day after losing this fraction of the allocation
-KILL_DRAWDOWN_PCT = 0.15       # close everything and pause after this drawdown from peak
+import math
+
+RISK_PER_TRADE_PCT = 0.015
+DAILY_LOSS_CAP_PCT = 0.05
+KILL_DRAWDOWN_PCT = 0.15
 MAX_LEVERAGE = 3
 MAX_OPEN_POSITIONS = 3
-from strategies import ALL_INSTRUMENTS  # noqa: E402  (strategies never import risk: no cycle)
 
+# Risk sizing includes a conservative round-trip fee/slippage allowance.
+ESTIMATED_ROUND_TRIP_COST = 0.0014
+MAX_PORTFOLIO_RISK_PCT = 0.03
+MAX_GROSS_EXPOSURE_MULTIPLE = 3.0
+MAX_GRID_LOSS_PCT = 0.03  # legacy hard ceiling; the live grid engine now uses a stricter sleeve/portfolio budget
+
+from strategies import ALL_INSTRUMENTS  # noqa: E402
 from signals_feed import UNIVERSE as _FEED_UNIVERSE  # noqa: E402
 
 ALLOWED_INSTRUMENTS = frozenset(ALL_INSTRUMENTS) | frozenset(_FEED_UNIVERSE)
-MAX_GRID_LOSS_PCT = 0.03      # a short-grid sleeve may lose at most this share of the user's whole amount if its stop is hit
-MAX_TRADE_LOSS_PCT = 0.03      # a minimum-size contract may exceed RISK_PER_TRADE_PCT, but never lose more than 3% (matching grid cap)
 
 
 def validate_amount(amount: float, *, min_amount: float, max_amount: float, available: float | None = None) -> tuple[bool, str]:
-    """Return (ok, reason_key). reason_key is a short code the UI translates."""
     if amount != amount or amount in (float("inf"), float("-inf")):
         return False, "amount_invalid"
     if amount < min_amount:
@@ -33,16 +34,61 @@ def validate_amount(amount: float, *, min_amount: float, max_amount: float, avai
 
 
 def position_notional(allocation: float, entry: float, stop: float, leverage: float = MAX_LEVERAGE) -> float:
-    """Notional (quote currency) such that hitting `stop` loses at most RISK_PER_TRADE_PCT of the allocation.
-
-    Capped by leverage * allocation. Returns 0 when inputs are not usable.
-    """
+    """Legacy stop-only sizing helper; live entry sizing uses size_trade() including costs."""
     if allocation <= 0 or entry <= 0 or stop <= 0 or entry == stop:
         return 0.0
     leverage = min(max(leverage, 1.0), MAX_LEVERAGE)
     stop_distance_pct = abs(entry - stop) / entry
     by_risk = allocation * RISK_PER_TRADE_PCT / stop_distance_pct
     return min(by_risk, allocation * leverage)
+
+
+def trade_risk_amount(notional: float, entry: float, stop: float,
+                      cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> float:
+    """Estimated loss at the stop, including a conservative round-trip cost reserve."""
+    if not all(math.isfinite(v) for v in (notional, entry, stop, cost_fraction)):
+        return float("inf")
+    if notional <= 0 or entry <= 0 or stop <= 0 or entry == stop:
+        return float("inf")
+    distance = abs(entry - stop) / entry
+    return notional * (distance + max(0.0, cost_fraction))
+
+
+def portfolio_risk_used(positions: list[dict],
+                        cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> float:
+    """Sum of stop-loss risk across every locally managed open position."""
+    total = 0.0
+    for p in positions:
+        try:
+            notional = float(p.get("notional") or 0.0)
+            entry = float(p.get("entry") or 0.0)
+            stop = float(p.get("stop") or 0.0)
+            if not all(math.isfinite(v) for v in (notional, entry, stop)) or notional <= 0 or entry <= 0 or stop <= 0 or entry == stop:
+                return float("inf")
+            total += trade_risk_amount(notional, entry, stop, cost_fraction)
+        except (TypeError, ValueError):
+            # Unknown position risk is not treated as zero.
+            return float("inf")
+    return total
+
+
+def remaining_portfolio_risk(allocation: float, positions: list[dict],
+                             max_fraction: float = MAX_PORTFOLIO_RISK_PCT,
+                             cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> float:
+    """Remaining risk budget in quote currency; fail closed for malformed open positions."""
+    if allocation <= 0:
+        return 0.0
+    used = portfolio_risk_used(positions, cost_fraction)
+    if not math.isfinite(used):
+        return 0.0
+    return max(0.0, allocation * max_fraction - used)
+
+
+def gross_exposure_used(positions: list[dict]) -> float:
+    try:
+        return sum(abs(float(p.get("notional") or 0.0)) for p in positions)
+    except (TypeError, ValueError):
+        return float("inf")
 
 
 def daily_loss_exceeded(day_start_equity: float, equity: float, allocation: float) -> bool:
@@ -56,12 +102,11 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
 
 
 def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool) -> tuple[bool, str]:
-    """Gate for every order. A stop loss attached on the exchange side is mandatory."""
     if instrument not in ALLOWED_INSTRUMENTS:
         return False, "instrument_not_allowed"
-    if leverage > MAX_LEVERAGE:
+    if not math.isfinite(leverage) or leverage < 1 or leverage > MAX_LEVERAGE:
         return False, "leverage_too_high"
-    if open_positions >= MAX_OPEN_POSITIONS:
+    if open_positions < 0 or open_positions >= MAX_OPEN_POSITIONS:
         return False, "too_many_positions"
     if not has_stop_loss:
         return False, "stop_loss_required"
@@ -69,24 +114,42 @@ def order_allowed(instrument: str, leverage: float, open_positions: int, has_sto
 
 
 def size_trade(allocation: float, entry: float, stop: float, risk_fraction: float, leverage: float,
-               min_notional: float, open_notional: float = 0.0) -> tuple[float, str]:
-    """Notional to trade, or (0, reason). `risk_fraction` is the strategy's risk (<= RISK_PER_TRADE_PCT).
+               min_notional: float, open_notional: float = 0.0, *,
+               max_total_notional: float | None = None,
+               cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> tuple[float, str]:
+    """Return notional whose stop loss PLUS estimated round-trip costs fit the trade budget.
 
-    * normal case: size so a stop-out loses `risk_fraction` of the allocation, capped by leverage and by free exposure;
-    * if that is below the exchange minimum contract, use the minimum only if its stop-out loss <= MAX_TRADE_LOSS_PCT.
+    A minimum exchange contract is accepted only when it fits the strategy's original
+    risk budget. The previous 3%-of-allocation exception could multiply a 0.5% strategy
+    risk by six; that exception is intentionally removed.
     """
-    leverage = min(max(leverage, 1.0), MAX_LEVERAGE)
-    if allocation <= 0 or entry <= 0 or stop <= 0 or entry == stop:
+    if not all(math.isfinite(v) for v in (allocation, entry, stop, risk_fraction, leverage, min_notional, open_notional)):
         return 0.0, "bad_inputs"
-    dist = abs(entry - stop) / entry
-    cap = max(allocation * leverage - open_notional, 0.0)
-    if cap <= 0:
+    if allocation <= 0 or entry <= 0 or stop <= 0 or entry == stop or min_notional < 0 or open_notional < 0:
+        return 0.0, "bad_inputs"
+
+    leverage = min(max(leverage, 1.0), MAX_LEVERAGE)
+    risk_fraction = min(max(risk_fraction, 0.0), RISK_PER_TRADE_PCT)
+    if risk_fraction <= 0:
+        return 0.0, "risk_budget_exhausted"
+
+    exposure_cap = max(allocation * leverage - open_notional, 0.0)
+    if max_total_notional is not None:
+        exposure_cap = min(exposure_cap, max(0.0, max_total_notional))
+    if exposure_cap <= 0:
         return 0.0, "no_exposure_left"
-    want = min(allocation * min(risk_fraction, RISK_PER_TRADE_PCT) / dist, cap)
-    if want >= min_notional:
-        return want, "ok"
-    if min_notional > cap:
+
+    distance = abs(entry - stop) / entry
+    risk_per_notional = distance + max(0.0, cost_fraction)
+    if risk_per_notional <= 0:
+        return 0.0, "bad_inputs"
+
+    risk_budget = allocation * risk_fraction
+    wanted = min(risk_budget / risk_per_notional, exposure_cap)
+    if wanted >= min_notional:
+        return wanted, "ok"
+    if min_notional > exposure_cap:
         return 0.0, "min_contract_too_big"
-    if min_notional * dist <= allocation * MAX_TRADE_LOSS_PCT:
+    if min_notional * risk_per_notional <= risk_budget:
         return min_notional, "min_contract"
     return 0.0, "min_contract_too_risky"

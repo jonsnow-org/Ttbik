@@ -57,8 +57,8 @@ class GridPureTests(unittest.TestCase):
         self.assertEqual(status, "time")
 
     def test_regime_allocates_a_small_grid_share(self):
-        d = regime.choose([], 0, 0, 0, 1)
-        self.assertEqual(d.strategies, ["grid"]); self.assertLessEqual(d.weights["grid"], regime.BASE_WEIGHT["grid"])
+        d = regime.choose(downtrend(), 0, 0, 0, 1)
+        self.assertIn("grid", d.strategies); self.assertLessEqual(d.weights["grid"], regime.BASE_WEIGHT["grid"])
         self.assertLessEqual(sum(regime.allocate(["trend", "copy", "lottery", "grid"]).values()), 1 - regime.CASH_RESERVE + 1e-9)
 
 
@@ -122,6 +122,23 @@ class GridEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse([x for x in self.store.open_positions(1) if x["strategy"] == "grid"])
         self.assertTrue(any("550" in m for _, m in self.notes.msgs))                         # min x 1.1 headroom is shown to the user
 
+    async def test_live_grid_fails_closed_when_exact_minimum_is_unavailable(self):
+        calls = []
+        class FakeOkx:
+            OkxError = Exception
+            async def open_positions(self, uid): return []
+            async def pos_mode(self, uid): return "net_mode"
+            async def usdt_balance(self, uid): return {"available": 5000.0, "equity": 5000.0}
+            async def grid_create(self, *args): calls.append("create"); return "A1"
+        engine.okx = FakeOkx(); config.LIVE_ENABLED = True
+        async def unavailable(inst, lo, hi, n, lev): return None
+        self.md.grid_min_investment = unavailable
+        make_user(self.store, amount=2000.0, strategy="auto", mode="live"); self.store.set(1, connected=1)
+        await engine.tick(self.store, self.notes, self.md, self.now)
+        self.assertEqual(calls, [])
+        self.assertFalse([p for p in self.store.open_positions(1) if p["strategy"] == "grid"])
+        self.assertTrue(any("refused to guess" in msg for _, msg in self.notes.msgs))
+
     async def test_live_grid_creates_and_stops_on_kill_switch(self):
         calls = []
 
@@ -136,6 +153,9 @@ class GridEngineTests(unittest.IsolatedAsyncioTestCase):
             async def grid_stop(self, uid, inst, algo): calls.append(("stop", inst, algo))
             async def close_position(self, uid, inst, mode, side): calls.append(("close", inst))
         engine.okx = FakeOkx(); config.LIVE_ENABLED = True
+        async def exact_min(inst, lo, hi, n, lev):
+            return 5.0
+        self.md.grid_min_investment = exact_min
         make_user(self.store, amount=2000.0, strategy="auto", mode="live"); self.store.set(1, connected=1)
         await engine.tick(self.store, self.notes, self.md, self.now)
         creates = [c for c in calls if c[0] == "create"]

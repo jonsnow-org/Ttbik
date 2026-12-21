@@ -16,6 +16,7 @@ class Signal:
     tp: float | None
     reason: str
     bar_ts: int          # the confirmed candle that produced it (used to avoid re-entering the same bar)
+    risk_scale: float = 1.0
 
 
 def sma(xs: list[float]) -> float:

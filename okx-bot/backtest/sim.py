@@ -47,7 +47,7 @@ def _dir(side):
 def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.MAX_OPEN_POSITIONS, start_ts=0, end_ts=None,
         fee_side=FEE_SIDE, gate=None) -> Result:
     """`strategies`: list of Strategy sharing one bar size. `data`: inst -> candles (that bar size).
-    `gate(strategy, signal, ts) -> bool` can veto a new entry (used to test regime filters)."""
+    `gate(strategy, signal, ts)` may return a bool or `(allowed, risk_scale)`; this is used to replay the same BTC regime risk scale as the live engine."""
     bar = strategies[0].bar
     bar_ms = BAR_MS[bar]
     fund_per_bar = FUNDING_8H * bar_ms / (8 * 3_600_000)
@@ -74,7 +74,7 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
                 realized += _close(t, c.o, ts, pending_exits.pop(id(t)), fee_side)
                 open_t.remove(t)
                 res.trades.append(t)
-        for strat, sig in pending_entries:
+        for strat, sig, signal_risk_scale in pending_entries:
             if len(open_t) >= max_open or any(t.inst == sig.inst for t in open_t):
                 continue
             if sum(1 for t in open_t if t.reason == strat.id) >= strat.max_positions:
@@ -86,7 +86,19 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
             if (sig.side == "long" and o <= sig.stop) or (sig.side == "short" and o >= sig.stop):
                 continue                                          # gapped through the stop before we could enter
             lev = min(strat.max_leverage, risk.MAX_LEVERAGE)
-            notional, _ = risk.size_trade(allocation, o, sig.stop, strat.risk_per_trade, lev, 0.0, sum(t.notional for t in open_t))
+            open_risk = [{"notional": t.notional, "entry": t.entry, "stop": t.stop} for t in open_t]
+            portfolio_budget = risk.remaining_portfolio_risk(allocation, open_risk, cost_fraction=2 * fee_side)
+            signal_risk_scale = max(0.0, min(1.0, float(signal_risk_scale)))
+            trade_budget = min(allocation * strat.risk_per_trade * signal_risk_scale, portfolio_budget)
+            if trade_budget <= 0:
+                continue
+            gross_left = max(0.0, allocation * risk.MAX_GROSS_EXPOSURE_MULTIPLE
+                             - sum(t.notional for t in open_t))
+            notional, _ = risk.size_trade(
+                allocation, o, sig.stop, trade_budget / allocation, lev, 0.0,
+                sum(t.notional for t in open_t), max_total_notional=gross_left,
+                cost_fraction=2 * fee_side,
+            )
             if notional <= 0:
                 continue
             t = Trade(sig.inst, sig.side, ts, o, notional, sig.stop, reason=strat.id)
@@ -126,8 +138,16 @@ def run(strategies, data: dict[str, list], *, allocation=1000.0, max_open=risk.M
                     sig = s.signal_from(inst, data[inst][max(0, i - 300):i + 1])
                     if sig and (s.id, inst, sig.bar_ts) not in seen:
                         seen.add((s.id, inst, sig.bar_ts))
-                        if gate is None or gate(s, sig, ts):
-                            pending_entries.append((s, sig))
+                        if gate is None:
+                            allowed, signal_risk_scale = True, 1.0
+                        else:
+                            verdict = gate(s, sig, ts)
+                            if isinstance(verdict, tuple):
+                                allowed, signal_risk_scale = bool(verdict[0]), float(verdict[1])
+                            else:
+                                allowed, signal_risk_scale = bool(verdict), 1.0
+                        if allowed and signal_risk_scale > 0:
+                            pending_entries.append((s, sig, signal_risk_scale))
         for inst in data:
             i = idx[inst].get(ts)
             if i is not None:
