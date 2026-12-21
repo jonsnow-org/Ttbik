@@ -500,6 +500,12 @@ async def _recover_pending_entry(store, notify: Notify, u: dict) -> bool:
     contracts = abs(float(exchange_pos.get("pos") or 0.0))
     if contracts <= 0:
         return False
+    desired = float(pending.get("desired_contracts") or contracts)
+    if contracts > desired * 1.005:
+        store.meta_set(f"trade_halt:{uid}", f"{pending['inst']}:pending_position_size_mismatch")
+        store.log(uid, "pending_order_size_mismatch", f"{pending['inst']}: expected <= {desired:g}, exchange reports {contracts:g}")
+        await notify(uid, t(L, "position_size_mismatch", inst=pending["inst"]))
+        return False
     ct_val = float(pending["ct_val"])
     notional = contracts * ct_val * entry
     pos_id = store.add_position(
@@ -589,7 +595,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         pending_data = {
             "cl_ord_id": client_order_id, "strategy": sig.strategy, "inst": sig.inst,
             "side": sig.side, "entry": price, "stop": sig.stop, "tp": sig.tp,
-            "reason": sig.reason, "ct_val": info["ctVal"], "ord_id": None,
+            "reason": sig.reason, "ct_val": info["ctVal"], "desired_contracts": contracts, "ord_id": None,
             "created_ts": int(time.time()),
         }
         # Persist the deterministic order identity BEFORE the network request. A process
@@ -639,6 +645,10 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         if actual_contracts <= 0:
             _save_pending_entry(store, uid, pending_data, "exchange position read-back returned zero contracts")
             await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+            return False
+        if actual_contracts > contracts * 1.005:
+            _save_pending_entry(store, uid, pending_data, "exchange position exceeds the submitted order quantity; manual or concurrent exposure suspected")
+            await notify(uid, t(L, "position_size_mismatch", inst=sig.inst))
             return False
         contracts = actual_contracts
         notional = contracts * info["ctVal"] * entry
@@ -740,16 +750,23 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
 
 
 async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
-    """Positions opened by tapping a signal card belong to users who may not be auto-trading: keep their stops/targets managed."""
-    for u in store.users_with_open_positions(config.DISCLAIMER_VERSION):
-        if u["tg_id"] in skip_ids:
+    """Keep card/manual positions and pending exchange orders reconciled even for paused users."""
+    candidates = {u["tg_id"]: u for u in store.users_with_open_positions(config.DISCLAIMER_VERSION)}
+    candidates.update({u["tg_id"]: u for u in store.users_with_pending_orders(config.DISCLAIMER_VERSION)})
+    for uid, u in candidates.items():
+        if uid in skip_ids:
             continue
-        has_live = any(p.get("mode") == "live" for p in store.open_positions(u["tg_id"]))
-        live = has_live and bool(u["connected"])
         try:
+            if store.meta_get(f"pending_order:{uid}") and u.get("connected"):
+                await _recover_pending_entry(store, notify, u)
+            positions = store.open_positions(uid)
+            if not positions:
+                continue
+            has_live = any(p.get("mode") == "live" for p in positions)
+            live = has_live and bool(u["connected"])
             await manage_positions(store, md, notify, u, live)
         except Exception:
-            log.exception("card-trade management failed for %s", u["tg_id"])
+            log.exception("card/pending-order management failed for %s", uid)
 
 
 class _CardStrategy:
