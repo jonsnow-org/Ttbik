@@ -23,6 +23,7 @@ import copytrade
 import gridbot
 import regime
 import risk
+import intelligence
 from i18n import t
 import signals_feed
 from strategies import REGISTRY
@@ -50,7 +51,15 @@ async def gather_signals(md, now_ms: int) -> dict[str, list]:
             cs = await md.candles(inst, strat.bar, HISTORY)
             if not cs or now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
                 return sid, None
-            return sid, strat.signal_from(inst, cs)
+            sig = strat.signal_from(inst, cs)
+            if sig and hasattr(md, "derivatives_context"):
+                context = await md.derivatives_context(inst)
+                allowed, scale, reason = intelligence.evaluate_derivatives_signal(sig.side, context)
+                if not allowed:
+                    log.info("signal blocked by derivatives intelligence %s %s: %s", inst, sig.side, reason)
+                    return sid, None
+                sig.risk_scale = scale
+            return sid, sig
         except Exception as e:  # one bad instrument must not stop the rest
             log.warning("signal scan %s failed: %s", inst, e)
             return sid, None
