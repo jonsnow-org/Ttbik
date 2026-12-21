@@ -65,6 +65,14 @@ class DerivativesIntelligenceTests(unittest.TestCase):
     def test_missing_context_fails_closed(self):
         self.assertFalse(intelligence.evaluate_derivatives_signal("long", {})[0])
 
+    def test_missing_oi_history_blocks_entries_after_restart(self):
+        allowed, scale, reason = intelligence.evaluate_derivatives_signal(
+            "long", {"funding_rate": 0.0, "spread_pct": 0.0002, "oi_change_10m_pct": None}
+        )
+        self.assertFalse(allowed)
+        self.assertEqual(scale, 0.0)
+        self.assertEqual(reason, "open_interest_history_warming")
+
 
 class RegimeTests(unittest.TestCase):
     def _series(self, rising: bool):
