@@ -293,7 +293,7 @@ def run_session(model, step: int, batches: list, device: str, hours: float, lr: 
     accum = 4
     total = max(len(batches) // accum, 1)
     cfg = TrainConfig(seq_len=model.cfg.max_seq_len, batch_size=1, grad_accum_steps=accum, lr=lr, warmup_steps=max(5, total // 50), total_steps=step + total,
-                      checkpoint_dir=ckpt_dir, checkpoint_every=100, keep_last_n_checkpoints=1, log_every=10, max_wall_clock_seconds=hours * 3600)   # one step checkpoint on the ~20 GB disk, not two
+                      checkpoint_dir=ckpt_dir, checkpoint_every=100, keep_last_n_checkpoints=1, log_every=1 if str(device).startswith("cpu") else 5, max_wall_clock_seconds=hours * 3600)   # one step checkpoint on the ~20 GB disk, not two
     losses = train(model, batches, cfg, device=device, start_step=step, resume_optimizer=opt)
     return losses, step + len(losses)
 
@@ -535,9 +535,11 @@ def heldout_bpb(model, tokenizer, device: str, texts: list[str], text_vocab: int
 
 
 def gate(loss_before: float, loss_after: float, tools_before: dict | None = None, tools_after: dict | None = None,
-         loss_tolerance: float = 1.03, tool_floor: float = 0.9) -> dict:
+         loss_tolerance: float = 1.03, tool_floor: float = 0.9, steps_done: int | None = None) -> dict:
     """Decide whether a trained checkpoint may be PUBLISHED over the served one. Refused when the held-out loss is not finite or worse than before by more than
     `loss_tolerance` (3 %), or when the correct-tool-call count on the same fixed cases fell below `tool_floor` of what it was. Returns {ok, reasons, ...}."""
+    if steps_done is not None and steps_done <= 0:
+        return {"ok": False, "reason": "no_training_steps"}
     import math
     reasons = []
     if not (math.isfinite(loss_after) and math.isfinite(loss_before)):
