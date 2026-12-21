@@ -81,7 +81,7 @@ test("27 November FAO-WFP hunger outlook has matching Arabic and English facts a
     ar.sources.map((source) => source.href).sort(),
     (en.sources || []).map((source) => source.href).sort()
   );
-  assert.equal(ar.sources.length, 3);
+  assert.equal(ar.sources.length, 5);
   assert.ok(ar.paragraphs.join(" ").includes("توقعات"));
   assert.ok(en.body.join(" ").includes("early-warning"));
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
