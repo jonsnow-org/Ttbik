@@ -131,6 +131,15 @@ class Store:
             rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
+    def users_with_pending_orders(self, consent_ver: str) -> list[dict]:
+        """Consented users with an uncertain order that must be reconciled even while trading is paused."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM users WHERE consent_ver=? AND tg_id IN "
+                "(SELECT CAST(substr(k, 14) AS INTEGER) FROM meta WHERE k LIKE 'pending_order:%')",
+                (consent_ver,)).fetchall()
+        return [dict(r) for r in rows]
+
     def users_with_open_positions(self, consent_ver: str) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')",
