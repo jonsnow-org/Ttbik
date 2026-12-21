@@ -707,7 +707,7 @@ async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     for name, values in grouped.items():
         lines.append(f"• {name}: {values['trades']} | {values['pnl']:+.2f} USDT | PF {_fmt_pf(values['profit_factor'])}")
     lines.append(t(L, "analytics_note"))
-    await reply(update, "\\n".join(lines), info=True)
+    await reply(update, "\n".join(lines), info=True)
 
 
 async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -932,7 +932,8 @@ def build_app() -> Application:
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),
                      ("panic", ask_panic), ("logout", ask_logout), ("lang", cmd_lang), ("help", show_menu),
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
-                     ("prices", cmd_prices), ("activity", cmd_activity), ("menu", show_menu)]:
+                     ("prices", cmd_prices), ("activity", cmd_activity), ("analytics", cmd_analytics),
+                     ("plans", cmd_plans), ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
