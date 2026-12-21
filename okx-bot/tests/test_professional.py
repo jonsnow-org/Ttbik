@@ -136,10 +136,19 @@ class StarsStoreTests(unittest.TestCase):
 
     def test_users_with_pending_orders_are_found_even_when_not_active(self):
         store = Store(Path(tempfile.mkdtemp()) / "pending.sqlite3")
-        store.set(41, consent_ts=1, consent_ver="v1", paused=1)
+        store.set(41, consent_ts=1, consent_ver="old-disclaimer", paused=1)
         store.meta_set("pending_order:41", '{"inst":"BTC-USDT-SWAP","cl_ord_id":"id"}')
-        users = store.users_with_pending_orders("v1")
+        users = store.users_with_pending_orders("new-disclaimer")
         self.assertEqual([u["tg_id"] for u in users], [41])
+
+    def test_open_positions_are_managed_after_disclaimer_version_changes(self):
+        store = Store(Path(tempfile.mkdtemp()) / "positions.sqlite3")
+        store.set(42, consent_ts=1, consent_ver="old-disclaimer", paused=1)
+        store.add_position(42, strategy="trend", inst="BTC-USDT-SWAP", side="long",
+                           mode="live", notional=20, contracts=1, entry=100,
+                           stop=95, tp=None, reason="existing managed position")
+        users = store.users_with_open_positions("new-disclaimer")
+        self.assertEqual([u["tg_id"] for u in users], [42])
 
     def test_only_latest_paid_charge_can_be_refunded_and_entitlement_is_revoked(self):
         store = Store(Path(tempfile.mkdtemp()) / "refund.sqlite3")
