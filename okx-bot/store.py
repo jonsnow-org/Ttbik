@@ -136,7 +136,7 @@ class Store:
         with self._lock:
             rows = self._db.execute(
                 "SELECT * FROM users WHERE consent_ver=? AND tg_id IN "
-                "(SELECT CAST(substr(k, 14) AS INTEGER) FROM meta WHERE k LIKE 'pending_order:%')",
+                "(SELECT CAST(substr(k, 15) AS INTEGER) FROM meta WHERE k LIKE 'pending_order:%')",
                 (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
