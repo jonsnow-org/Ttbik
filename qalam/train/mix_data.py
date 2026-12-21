@@ -7,6 +7,7 @@ The mix and its weights live in qalam/data/mix.json (license per source). Every 
 A source that fails to answer is skipped and reported; Wikipedia stays the fallback when nothing could be read."""
 from __future__ import annotations
 
+import ast
 import json
 import urllib.parse
 from pathlib import Path
@@ -29,9 +30,12 @@ def _text_of(row: dict, src: dict) -> str:
         m = row.get(src["messages"])
         if isinstance(m, str):
             try:
-                m = json.loads(m.replace("'", '"'))
+                m = json.loads(m)
             except Exception:  # noqa: BLE001
-                m = None
+                try:
+                    m = ast.literal_eval(m)
+                except Exception:  # noqa: BLE001
+                    m = None
         if isinstance(m, list):
             parts = [str(x.get("content", "")).strip() for x in m if isinstance(x, dict) and str(x.get("content", "")).strip()]
     return "\n\n".join(parts)
