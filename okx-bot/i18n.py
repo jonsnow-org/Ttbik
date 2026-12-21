@@ -440,7 +440,7 @@ TXT["ar"].update({
         "• لا يطلب البوت كلمة مرور أو مفتاح API. لا يستدعي كود البوت أوامر السحب أو التحويل، لكن يجب مراجعة صلاحيات OAuth التي يعرضها موقع OKX قبل الموافقة.\\n"
         "• توجد رسوم تداول وتمويل وانزلاق سعري، وقد تختلف النتائج الفعلية عن المحاكاة. النتائج السابقة لا تضمن المستقبل.\\n"
         "• أنت المسؤول عن حسابك وعن المبلغ الذي تخصصه. لا تخصص أموالاً لا تتحمل خسارتها. يمكنك إيقاف فتح الصفقات الجديدة أو إغلاق صفقات البوت من القائمة.\\n"
-        "• قد يحصل مشغّل البوت على عمولة من OKX أو من الاشتراكات المدفوعة؛ تُعرض أي عمولة أو رسوم بوضوح قبل استخدامها."
+        "• قد يحصل مشغّل البوت على عمولة من OKX أو من الاشتراكات المدفوعة؛ تُعرض أي عمولة أو رسوم بوضوح قبل استخدامها.\\n• لمشكلات الفواتير أو الاسترداد استخدم /paysupport."
     ),
     "live_confirm": "⚠️ أنت على وشك تفعيل التداول الحقيقي بأموالك. قد تخسر جزءاً من المبلغ أو كله. يبدأ التنفيذ فقط بعد اجتياز الإشارة لقواعد المخاطر، لكن وقف الخسارة لا يضمن سعراً أو خسارة قصوى أثناء الفجوات أو الأعطال. اضغط زر التأكيد فقط إذا كنت تقبل ذلك.",
     "panic_done": "🛑 أُوقف فتح الصفقات الجديدة. أُغلقت محلياً {n} صفقة تجريبية.",
@@ -472,7 +472,17 @@ TXT["ar"].update({
     "analytics_drawdown": "أقصى تراجع محقق تقريبي: {amount:.2f} USDT ({pct:.2f}% من المبلغ المخصص) | أطول سلسلة خسائر: {streak}",
     "analytics_averages": "متوسط الربح: {win:.3f} USDT | متوسط الخسارة: {loss:.3f} USDT",
     "analytics_by_strategy": "حسب الاستراتيجية:",
-    "analytics_note": "هذا تقرير تاريخي لسجل البوت وليس توقعاً أو توصية. بعض الصفقات القديمة المسجلة قبل المصالحة قد لا تتضمن تسوية OKX الكاملة."
+    "analytics_note": "هذا تقرير تاريخي لسجل البوت وليس توقعاً أو توصية. بعض الصفقات القديمة المسجلة قبل المصالحة قد لا تتضمن تسوية OKX الكاملة.",
+    "btn_support": "💬 دعم الدفع",
+    "support_unavailable": "تعذر إرسال طلب الدعم حالياً. احتفظ بإيصال Telegram وحاول مجدداً لاحقاً.",
+    "support_received": "تم إرسال طلبك إلى فريق الدعم مع مرجع آخر دفعة مسجلة. احتفظ بإيصال Telegram وأرسل تفاصيل المشكلة عند الحاجة.",
+    "refund_admin_only": "هذا الأمر مخصص للمشرف فقط.",
+    "refund_usage": "الاستخدام: /refund <telegram_user_id> <telegram_payment_charge_id>",
+    "refund_not_latest": "لا يمكن استرداد هذه الدفعة: يجب أن تكون أحدث دفعة مدفوعة وغير مستردة لهذا المستخدم.",
+    "refund_failed": "لم يكتمل الاسترداد لدى Telegram. لم نغيّر حالة الاشتراك المحلية.",
+    "refund_manual_review": "أكد Telegram الاسترداد، لكن تعذّر تحديث سجل الاشتراك. أُنشئ سجل مراجعة للمشرف؛ تحقق من حالة الدفع يدوياً.",
+    "refund_user_notice": "تم رد دفعة Quant Pro الخاصة بك وإلغاء صلاحية الاشتراك المرتبطة بها.",
+    "refund_success": "تم استرداد أحدث دفعة Quant Pro للمستخدم {uid} وإلغاء اشتراكها."
 })
 TXT["en"].update({
     "disclaimer": (
@@ -483,7 +493,7 @@ TXT["en"].update({
         "• The bot does not ask for passwords or API keys. Its command allowlist does not call withdrawal or transfer commands, but review the OAuth permissions shown by OKX before approving.\\n"
         "• Trading fees, funding and slippage apply; actual fills can differ from simulations. Past results do not guarantee future results.\\n"
         "• You remain responsible for your account and allocated amount. Never allocate money you cannot afford to lose. You can stop new entries or close bot-managed positions from the menu.\\n"
-        "• The operator may receive disclosed OKX referral/fee commissions or paid-subscription revenue."
+        "• The operator may receive disclosed OKX referral/fee commissions or paid-subscription revenue.\\n• For invoice or refund help, use /paysupport."
     ),
     "live_confirm": "⚠️ You are about to enable real-money trading. You can lose part or all of the allocated amount. Orders are submitted only after a signal passes risk rules, but a stop loss cannot guarantee a price or maximum loss during gaps or outages. Press confirm only if you accept these risks.",
     "panic_done": "🛑 New entries are paused. {n} paper position(s) were closed locally.",
@@ -515,5 +525,15 @@ TXT["en"].update({
     "analytics_drawdown": "Approx. realized max drawdown: {amount:.2f} USDT ({pct:.2f}% of allocation) | Longest losing streak: {streak}",
     "analytics_averages": "Average win: {win:.3f} USDT | Average loss: {loss:.3f} USDT",
     "analytics_by_strategy": "By strategy:",
-    "analytics_note": "This is a historical report, not a forecast or recommendation. Some legacy trade records created before exchange reconciliation may not include final OKX settlement."
+    "analytics_note": "This is a historical report, not a forecast or recommendation. Some legacy trade records created before exchange reconciliation may not include final OKX settlement.",
+    "btn_support": "💬 Payment support",
+    "support_unavailable": "Payment support could not be forwarded right now. Keep your Telegram receipt and try again later.",
+    "support_received": "Your request was forwarded to the support administrators with your latest recorded payment reference. Keep your Telegram receipt and send any additional details if needed.",
+    "refund_admin_only": "This command is restricted to administrators.",
+    "refund_usage": "Usage: /refund <telegram_user_id> <telegram_payment_charge_id>",
+    "refund_not_latest": "This payment cannot be refunded here: it must be the user's latest paid and unrefunded charge.",
+    "refund_failed": "Telegram did not complete the refund. The local subscription status was not changed.",
+    "refund_manual_review": "Telegram confirmed the refund, but the local subscription record could not be updated. An admin review record was created; verify the payment manually.",
+    "refund_user_notice": "Your Quant Pro payment has been refunded and the associated subscription entitlement has been cancelled.",
+    "refund_success": "The latest Quant Pro payment for user {uid} was refunded and its subscription was cancelled."
 })
