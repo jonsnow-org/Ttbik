@@ -180,6 +180,23 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
     return best
 
 
+def _exchange_matches_managed(row: dict, pos: dict) -> bool:
+    """Match a live exchange row to a bot position by instrument and direction."""
+    if row.get("instId") != pos.get("inst"):
+        return False
+    pos_side = str(row.get("posSide") or "").lower()
+    side = str(pos.get("side") or "").lower()
+    if pos_side in ("long", "short"):
+        return pos_side == side
+    if pos_side == "net":
+        try:
+            signed = float(row.get("pos") or 0.0)
+        except (TypeError, ValueError):
+            return False
+        return signed > 0 if side == "long" else signed < 0
+    return False
+
+
 def _refresh_trade_halt(store, uid: int) -> None:
     pending = [p for p in store.open_positions(uid) if p.get("reconcile_status") in ("pending", "closing")]
     key = f"trade_halt:{uid}"
@@ -229,7 +246,7 @@ async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: 
 
     try:
         remaining = await okx.open_positions(uid)
-        if any(p.get("instId") == pos["inst"] for p in remaining):
+        if any(_exchange_matches_managed(p, pos) for p in remaining):
             store.set_position_reconcile(pos["id"], "closing", "close sent; exchange still reports exposure")
             store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_pending")
             return False
@@ -356,7 +373,7 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
     uid, L = u["tg_id"], u["lang"]
     exchange = None
     if live:
-        exchange = {p["instId"]: p for p in await okx.open_positions(uid)}
+        exchange = await okx.open_positions(uid)
     for pos in store.open_positions(uid):
         strat = REGISTRY.get(pos["strategy"])
         try:
@@ -365,7 +382,12 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool) -> No
                 await manage_grid(store, md, notify, u, pos, live, price)
                 continue
             if live:
-                exchange_pos = exchange.get(pos["inst"])
+                matches = [p for p in exchange if _exchange_matches_managed(p, pos)]
+                if len(matches) > 1:
+                    store.set_position_reconcile(pos["id"], "pending", "multiple exchange positions match this bot position")
+                    store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:ambiguous_exchange_positions")
+                    continue
+                exchange_pos = matches[0] if matches else None
                 if exchange_pos is None:       # stopped/closed by OKX; use its settled P&L, never a candle estimate
                     await _reconcile_live_position(store, notify, L, pos, "closed by exchange protection")
                     continue
