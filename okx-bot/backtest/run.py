@@ -190,7 +190,7 @@ def main():
         full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, funding_history=funding)
         high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True, funding_history=funding)
         tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights,
-                              participation=LIQUIDITY_STRESS_PARTICIPATION, funding_history=funding)
+                              stress=True, participation=LIQUIDITY_STRESS_PARTICIPATION, funding_history=funding)
         oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights, funding_history=funding)
         row["all"] = portfolio_metrics(full)
         row["all_high_cost"] = portfolio_metrics(high)
