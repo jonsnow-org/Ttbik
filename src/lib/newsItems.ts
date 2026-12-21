@@ -647,7 +647,7 @@ export const NEWS_ITEMS: NewsItem[] = [
   ],
   "sources": [
     {
-      "href": "https://www.ipcinfo.org/ipc-country-analysis/details-map/tr/c/1165514/?iso3=SSD",
+      "href": "https://www.ipcinfo.org/ipc-country-analysis/details-map/fi/c/1165514/",
       "label": "IPC — التقييم الرسمي للأمن الغذائي وسوء التغذية في جنوب السودان، منشور 21 ديسمبر 2026"
     },
     {
