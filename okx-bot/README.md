@@ -8,10 +8,10 @@ New users start in paper mode. Live trading remains available to every user when
 > backtest number and its limits: [RESEARCH.md](RESEARCH.md).
 
 ## Methods the user can choose (`/strategy`)
-| Method | Rules | Evidence (3 y OKX data, after fees) | Risk per trade |
+| Method | Rules | Historical evidence (pre-2026-12-21 risk model; not a current forecast) | Risk per trade |
 |---|---|---|---|
 | 🧠 **Pro** (`strategies/momentum.py`, `momentum4h`) | 4H momentum (30/90 bars agree + EMA100 + ADX>=20), long and short on 10 liquid perps, only with the BTC daily regime (EMA100), 2.5xATR stop then 2.5xATR trailing stop | passed the walk-forward rule: profitable in each year 2022-2026, PF 1.38, max DD 20% (RESEARCH.md) | 0.75%, leverage <= 3x |
-| 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel | the only one that passed (BTC, ETH); 3-7 trades per window | 1.5%, leverage <= 3x |
+| 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel | historically PF 2.89; only 79 trades, low sample size | 1.5%, leverage <= 3x |
 | 🎰 **Meme breakout** (`strategies/lottery.py`) | 20-day closing high on 2x volume, 11 liquid meme perps, stop 8%, exit below EMA10 | weak: ~30% win rate, median trade loses, lost money in 2026, survivor-biased list | 0.5%, leverage <= 2x |
 | 👥 **Copy traders** (`copytrade.py`) | follows public OKX lead traders with at least 15 history trades and a positive price-return mean after estimated costs; 8% stop | limited 90-day sample; second half PF 1.29; hypothesis, not proven | 1.5% of its sleeve |
 | 🤖 **Auto** (`regime.py`) | classifies BTC regime; chooses Trend, Copy, Meme and a bearish-only Short Grid sleeve; holds at least 20% cash | deterministic and explainable, not a trained model; `/why` explains the state, allocation and risk scale | bounded by per-trade and portfolio risk |
@@ -54,7 +54,7 @@ Every Telegram user gets their own `HOME` (`DATA_DIR/users/<id>`), so each user 
 tokens; the bot never sees a password. The `okx` CLI is then run with that user's `HOME`.
 
 ## Security rules enforced in code
-- Command allowlist (`okx_client.run_okx`): only balance/positions/ticker/candles and swap place/close/cancel/orders.
+- Command allowlist (`okx_client.run_okx`): only account balance/positions/positions-history/config, public ticker/candles, and approved swap place/get/close/cancel/orders/leverage plus the restricted grid subcommands.
   There is no code path for withdrawals or transfers (tested).
 - New users start in **paper** mode. Real mode is open to everyone by default (`LIVE_ENABLED=true`, `LIVE_ALL_USERS=true`) but each user must accept the disclaimer, link their own OKX account and press the live-confirm button. `LIVE_ENABLED=false` is the operator kill switch (forces everyone to paper); `LIVE_ALL_USERS=false` + `LIVE_ALLOWLIST=<ids>` restricts it.
   On Oracle both come from the repository file `deploy/okx-bot/LIVE_ON` (the code default is now open to all users; delete that file or set `LIVE_ENABLED=false` to force paper).
@@ -125,6 +125,7 @@ Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfit
 ## Professional risk and decision systems (2026-12-21)
 - Portfolio sizing reserves estimated round-trip costs and refuses a minimum contract that exceeds the strategy's original risk budget. All open positions share a 3% total stop-risk budget and a 3x gross exposure ceiling.
 - Market intelligence checks OKX funding rate, open interest and bid/ask spread. Missing data, extreme spreads, directionally crowded funding and sharp OI contractions block new entries; rapid OI surges reduce risk. The OI change sample is process-local and needs ten minutes of data after a restart.
+- The Auto evidence score is a transparent weighted score (ADX trend strength 40%, 20-day momentum 35%, EMA alignment 25%, adjusted for volatility); it scales risk and is shown to the user. It is a deterministic scoring model, not a trained neural network.
 - Auto classifies the BTC daily regime (uptrend, downtrend, sideways, transition, high volatility, unknown), adjusts its risk scale and can remain in cash. These are deterministic rules, not a trained neural model.
 - An uncertain live order is persisted before submission with a deterministic `clOrdId`. The next ticks query that same order and adopt the matching exchange position if filled; the bot never blindly resends it.
 - Live position identity/direction/size is checked against OKX; P&L is recorded from OKX settled position history. When the exchange result is unavailable or inconsistent, new entries halt until reconciliation. Existing positions remain monitored even if a user selects paper mode later.
