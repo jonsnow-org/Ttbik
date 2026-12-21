@@ -192,15 +192,16 @@ def main():
         "The Auto replay uses mixed 1D/4H signals, dynamic active-sleeve weights, one shared stop-risk budget, one gross-exposure ceiling, next-open fills, OHLCV-derived spread/impact proxies, participation-based partial fills/rejections, fees and funding.",
         "Copy-trader and native OKX Grid are excluded from historical pass/fail because the repository has no complete point-in-time history to reconstruct those decisions without look-ahead.",
         "",
-        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | late period 2025-26 % | PF>=1.3 years | pass |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | late period 2025-26 % | actual funding events | fallback funding events | PF>=1.3 years | pass |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for r in portfolio_rows:
         m, h, l, o = r["all"], r["all_high_cost"], r["low_liquidity_stress"], r["late_period_robustness_2025_2026"]
         lines.append(
             f"| {r['name']} | {m.get('trades')} | {m.get('profit_factor')} | {m.get('return_pct')} | "
             f"{m.get('max_drawdown_pct')} | {m.get('sharpe')} | {m.get('sortino')} | {m.get('calmar')} | "
-            f"{h.get('return_pct')} | {l.get('return_pct')} | {o.get('return_pct')} | {r['good_years']}/5 | "
+            f"{h.get('return_pct')} | {l.get('return_pct')} | {o.get('return_pct')} | "
+            f"{m.get('actual_funding_events')} | {m.get('conservative_fallback_funding_events')} | {r['good_years']}/5 | "
             f"{'yes' if r['pass'] else 'no'} |"
         )
     lines += [

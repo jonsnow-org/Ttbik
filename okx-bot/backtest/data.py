@@ -78,7 +78,7 @@ def _fetch_funding_history(inst: str, since_ms: int, client: httpx.Client, now_m
     out: dict[int, float] = {}
     after = ""
     last_oldest = None
-    for _ in range(20):
+    for _ in range(30):
         params = {"instId": inst, "limit": "100"}
         if after:
             params["after"] = after  # OKX returns records earlier than this fundingTime.
