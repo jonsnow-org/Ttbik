@@ -50,7 +50,8 @@ class Store:
                 );
                 CREATE TABLE IF NOT EXISTS payment_charges(
                     charge_id TEXT PRIMARY KEY, tg_id INTEGER NOT NULL, payload TEXT NOT NULL,
-                    currency TEXT NOT NULL, amount INTEGER NOT NULL, paid_ts INTEGER NOT NULL
+                    currency TEXT NOT NULL, amount INTEGER NOT NULL, paid_ts INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'paid', refunded_ts INTEGER
                 );
                 CREATE INDEX IF NOT EXISTS pos_user ON positions(tg_id, status);
                 CREATE TABLE IF NOT EXISTS seen(
@@ -63,6 +64,10 @@ class Store:
             for name, typ in _NEW_COLUMNS.items():
                 if name not in cols:
                     self._db.execute(f"ALTER TABLE users ADD COLUMN {name} {typ}")
+            payment_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(payment_charges)")}
+            for name, typ in {"status": "TEXT NOT NULL DEFAULT 'paid'", "refunded_ts": "INTEGER"}.items():
+                if name not in payment_cols:
+                    self._db.execute(f"ALTER TABLE payment_charges ADD COLUMN {name} {typ}")
             pos_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(positions)")}
             for name, typ in {"entry_order_id": "TEXT", "exchange_pos_id": "TEXT",
                               "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT"}.items():
@@ -211,6 +216,43 @@ class Store:
             row = self._db.execute("SELECT * FROM subscriptions WHERE tg_id=? AND expires_ts>?",
                                    (tg_id, now_ts)).fetchone()
         return dict(row) if row else None
+
+    def payment_charge(self, tg_id: int, charge_id: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM payment_charges WHERE tg_id=? AND charge_id=?",
+                                   (tg_id, charge_id)).fetchone()
+        return dict(row) if row else None
+
+    def latest_payment_charge(self, tg_id: int) -> dict | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM payment_charges WHERE tg_id=? ORDER BY paid_ts DESC, rowid DESC LIMIT 1",
+                (tg_id,)).fetchone()
+        return dict(row) if row else None
+
+    def mark_payment_refunded(self, tg_id: int, charge_id: str, now_ts: int | None = None) -> bool:
+        """Mark only the latest paid Stars charge refunded and cancel that user's active plan."""
+        now_ts = int(time.time()) if now_ts is None else int(now_ts)
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute("SELECT status FROM payment_charges WHERE tg_id=? AND charge_id=?",
+                                       (tg_id, charge_id)).fetchone()
+                latest = self._db.execute(
+                    "SELECT charge_id, status FROM payment_charges WHERE tg_id=? ORDER BY paid_ts DESC, rowid DESC LIMIT 1",
+                    (tg_id,)).fetchone()
+                if not row or row["status"] != "paid" or not latest or latest["charge_id"] != charge_id or latest["status"] != "paid":
+                    self._db.rollback()
+                    return False
+                self._db.execute("UPDATE payment_charges SET status='refunded', refunded_ts=? WHERE charge_id=?",
+                                 (now_ts, charge_id))
+                self._db.execute("UPDATE subscriptions SET expires_ts=?, updated_ts=? WHERE tg_id=?",
+                                 (now_ts, now_ts, tg_id))
+                self._db.commit()
+                return True
+            except Exception:
+                self._db.rollback()
+                raise
 
     def has_payment_charge(self, charge_id: str) -> bool:
         with self._lock:
