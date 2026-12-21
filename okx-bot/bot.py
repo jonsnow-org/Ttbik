@@ -597,7 +597,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not u["amount"]:
         await reply(update, t(L, "need_setup"))
         return
-    closed = S().closed_positions(uid)
+    closed = S().closed_positions(uid, None)
     realized = sum(p["pnl"] or 0.0 for p in closed)
     unreal = 0.0
     for p in S().open_positions(uid):
@@ -690,7 +690,7 @@ async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     import analytics as quant_analytics
-    rows = S().closed_positions(uid)
+    rows = S().closed_positions(uid, None)
     report = quant_analytics.summarize(rows, float(S().user(uid)["amount"] or 0.0))
     grouped = report["by_strategy"]
     lines = [
