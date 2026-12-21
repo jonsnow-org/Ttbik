@@ -294,6 +294,11 @@ def run_session(model, step: int, batches: list, device: str, hours: float, lr: 
     total = max(len(batches) // accum, 1)
     cfg = TrainConfig(seq_len=model.cfg.max_seq_len, batch_size=1, grad_accum_steps=accum, lr=lr, warmup_steps=max(5, total // 50), total_steps=step + total,
                       checkpoint_dir=ckpt_dir, checkpoint_every=100, keep_last_n_checkpoints=1, log_every=1 if str(device).startswith("cpu") else 5, max_wall_clock_seconds=hours * 3600)   # one step checkpoint on the ~20 GB disk, not two
+    trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    if trainable_params == 0:
+        print("ERROR: 0 trainable parameters (model is completely frozen) — aborting training immediately to avoid wasting the session.", flush=True)
+        return [], step
+    print(f"trainable parameters: {trainable_params:,}", flush=True)
     losses = train(model, batches, cfg, device=device, start_step=step, resume_optimizer=opt)
     return losses, step + len(losses)
 
