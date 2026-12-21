@@ -107,21 +107,41 @@ from collections import deque
 _oi_samples: dict[str, deque] = {}
 
 
-async def derivatives_context(inst: str) -> dict:
-    """Funding, open interest and top-of-book spread from public OKX endpoints.
+def _near_mid_depth_usdt(levels: list, mid: float, ct_val: float, side: str,
+                           band_bps: float = 10.0) -> float:
+    """Quote-currency depth within a narrow band around mid, converted from swap contracts."""
+    if mid <= 0 or ct_val <= 0:
+        return 0.0
+    total = 0.0
+    for level in levels or []:
+        try:
+            px, size = float(level[0]), float(level[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if px <= 0 or size <= 0:
+            continue
+        within = px >= mid * (1 - band_bps / 10_000) if side == "bid" else px <= mid * (1 + band_bps / 10_000)
+        if within:
+            total += px * size * ct_val
+    return total
 
-    Failures are raised to the caller so the live signal scan can fail closed instead
-    of treating missing derivatives data as a neutral market.
+
+async def derivatives_context(inst: str) -> dict:
+    """Funding, OI, spread and near-mid order-book depth from public OKX endpoints.
+
+    Missing or malformed market microstructure data raises; the live signal path fails closed.
+    Depth is a live snapshot, not a reconstructed historical order book.
     """
     import asyncio
 
-    funding_rows, oi_rows, ticker_rows = await asyncio.gather(
+    funding_rows, oi_rows, ticker_rows, book_rows = await asyncio.gather(
         get_ok("/api/v5/public/funding-rate", {"instId": inst}, ttl=20.0),
         get_ok("/api/v5/public/open-interest", {"instType": "SWAP", "instId": inst}, ttl=30.0),
         get_ok("/api/v5/market/ticker", {"instId": inst}, ttl=3.0),
+        get_ok("/api/v5/market/books", {"instId": inst, "sz": "20"}, ttl=3.0),
     )
-    if not funding_rows or not oi_rows or not ticker_rows:
-        raise RuntimeError(f"OKX derivatives context unavailable for {inst}")
+    if not funding_rows or not oi_rows or not ticker_rows or not book_rows:
+        raise RuntimeError(f"OKX derivatives/order-book context unavailable for {inst}")
 
     funding = float(funding_rows[0].get("fundingRate") or 0.0)
     oi = float(oi_rows[0].get("oi") or 0.0)
@@ -129,6 +149,14 @@ async def derivatives_context(inst: str) -> dict:
     bid, ask = float(row.get("bidPx") or 0.0), float(row.get("askPx") or 0.0)
     mid = (bid + ask) / 2 if bid > 0 and ask > 0 else 0.0
     spread_pct = (ask - bid) / mid if mid > 0 and ask >= bid else None
+
+    info = await instrument(inst)
+    ct_val = float(info["ctVal"])
+    book = book_rows[0]
+    bid_depth = _near_mid_depth_usdt(book.get("bids", []), mid, ct_val, "bid")
+    ask_depth = _near_mid_depth_usdt(book.get("asks", []), mid, ct_val, "ask")
+    depth_sum = bid_depth + ask_depth
+    imbalance = (bid_depth - ask_depth) / depth_sum if depth_sum > 0 else None
 
     now = time.time()
     samples = _oi_samples.setdefault(inst, deque(maxlen=40))
@@ -143,5 +171,9 @@ async def derivatives_context(inst: str) -> dict:
         "open_interest": oi,
         "oi_change_10m_pct": oi_change_pct,
         "spread_pct": spread_pct,
+        "bid_depth_10bps_usdt": bid_depth,
+        "ask_depth_10bps_usdt": ask_depth,
+        "book_imbalance_10bps": imbalance,
+        "book_timestamp": int(book.get("ts") or now * 1000),
         "sampled_at": int(now),
     }
