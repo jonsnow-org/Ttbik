@@ -637,7 +637,7 @@ export const NEWS_ITEMS: NewsItem[] = [
       "label": "Associated Press — تغطية مستقلة لتقرير بؤر الجوع الأصلي، 27 نوفمبر 2026"
     }
   ]
-}
+},
 {
   "slug": "bank-of-england-ai-financing-financial-stability-quantum-risk-2026",
   "title": "بنك إنجلترا يحذر من ترابط تمويل الذكاء الاصطناعي ومخاطر الأمن السيبراني",
