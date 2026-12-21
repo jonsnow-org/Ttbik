@@ -80,7 +80,10 @@ class RegimeTests(unittest.TestCase):
         state = regime.classify_market(self._series(True))
         self.assertEqual(state.name, "uptrend")
         self.assertEqual(state.btc_bias, 1)
+        self.assertGreaterEqual(state.confidence_pct, 0)
+        self.assertLessEqual(state.confidence_pct, 100)
         self.assertGreater(state.risk_scale, 0)
+        self.assertLessEqual(state.risk_scale, 1.0)
 
     def test_unknown_market_has_zero_risk(self):
         state = regime.classify_market(self._series(True)[:80])
