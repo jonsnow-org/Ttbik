@@ -164,7 +164,7 @@ class PortfolioFundingAndKillTests(unittest.TestCase):
         result = run_auto_core([CrashAndRetry()], {"1D": {BTC: rows}, "4H": {}},
                                start_ts=start, end_ts=start + 140 * DAY)
         self.assertEqual(len(result.trades), 1)
-        self.assertIn("stop", result.trades[0].reason)
+        self.assertIn("stop", result.trades[0].exit_reason)
         self.assertEqual(result.stats["portfolio_kill_halts"], 1)
         self.assertGreater(result.trades[0].pnl, -1000.0)
 
