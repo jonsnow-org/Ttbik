@@ -107,6 +107,20 @@ class AnalyticsTests(unittest.TestCase):
         self.assertIn("trend", report["by_strategy"])
 
 
+class ExchangeOrderIdempotencyTests(unittest.TestCase):
+    def test_duplicate_persistence_for_same_exchange_order_returns_existing_position(self):
+        store = Store(Path(tempfile.mkdtemp()) / "orders.sqlite3")
+        kwargs = dict(strategy="trend", inst="BTC-USDT-SWAP", side="long", mode="live",
+                      notional=20.0, contracts=2.0, entry=100.0, stop=95.0,
+                      tp=None, reason="test", entry_order_id="exchange-order-42",
+                      exchange_pos_id="exchange-position-42")
+        first = store.add_position(22, **kwargs)
+        second = store.add_position(22, **kwargs)
+        self.assertEqual(first, second)
+        self.assertEqual(len(store.open_positions(22)), 1)
+        self.assertEqual(store.position_by_order_id(22, "exchange-order-42")["id"], first)
+
+
 class StarsStoreTests(unittest.TestCase):
     def test_subscription_activation_is_idempotent_and_extends(self):
         store = Store(Path(tempfile.mkdtemp()) / "bot.sqlite3")
