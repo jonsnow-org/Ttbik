@@ -103,7 +103,7 @@ class Store:
     def feed_users(self, consent_ver: str) -> list[dict]:
         """Consented users who did not switch the signal alerts off."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,1)=1", (consent_ver,)).fetchall()
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
     def users_with_open_positions(self, consent_ver: str) -> list[dict]:

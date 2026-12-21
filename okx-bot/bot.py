@@ -428,7 +428,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
-             t(L, "dash_feed_off" if u["feed_on"] == 0 else "dash_feed_on")]
+             t(L, "dash_feed_on" if u["feed_on"] == 1 else "dash_feed_off")]
     if d and u["strategy"] == "auto":
         lines.append(t(L, "dash_decision", d=(d.partition("|||")[0] if L == "ar" else d.partition("|||")[2])))
     if u["paused"] and not (u["amount"] and u["strategy"]):
@@ -696,7 +696,7 @@ async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def do_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
-    on = not (S().user(uid)["feed_on"] in (None, 1))
+    on = S().user(uid)["feed_on"] != 1
     S().set(uid, feed_on=1 if on else 0)
     await reply(update, t(lang_of(uid), "feed_on" if on else "feed_off"))
 

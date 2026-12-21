@@ -175,11 +175,11 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_feed_toggle_and_card_buttons(self):
         await self.consent()
-        self.assertIsNone(bot.S().user(self.uid)["feed_on"])                  # default on
-        await self.tap(t("ar", "btn_feed"))
-        self.assertEqual(bot.S().user(self.uid)["feed_on"], 0)
+        self.assertIsNone(bot.S().user(self.uid)["feed_on"])                  # default OFF: the bot decides and trades by itself
         await self.tap(t("ar", "btn_feed"))
         self.assertEqual(bot.S().user(self.uid)["feed_on"], 1)
+        await self.tap(t("ar", "btn_feed"))
+        self.assertEqual(bot.S().user(self.uid)["feed_on"], 0)
         import signals_feed as sf
         card = sf.Card("BTC-USDT-SWAP", 100.0, 3.2, 5, 70.0, 0.5)
         kb = bot.card_kb("ar", card, 0)
