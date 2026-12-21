@@ -16,6 +16,12 @@ New users start in paper mode. Live trading remains available to every user when
 | 👥 **Copy traders** (`copytrade.py`) | follows public OKX lead traders with at least 15 history trades and a positive price-return mean after estimated costs; 8% stop | limited 90-day sample; second half PF 1.29; hypothesis, not proven | 1.5% of its sleeve |
 | 🤖 **Auto** (`regime.py`) | classifies BTC regime; chooses Trend, Copy, Meme and a bearish-only Short Grid sleeve; holds at least 20% cash | deterministic and explainable, not a trained model; `/why` explains the state, allocation and risk scale | bounded by per-trade and portfolio risk |
 
+## Quantitative validation and Auto portfolio research
+
+The research workflow now tests both the existing Trend/Meme Auto OHLCV core and a separate Auto+Pro challenger on a mixed 1D/4H portfolio. All sleeves share the same stop-risk and gross-exposure budgets. The replay adds next-open execution, OHLCV-derived spread/impact proxies, participation-limited partial fills and rejections, fee/funding charges, stress-cost and low-liquidity scenarios, an untouched 2025-2026 evaluation window, and strategy P&L correlations.
+
+Copy and native OKX Grid are excluded from historical pass/fail until timestamped snapshots are available; the historical OHLCV archive cannot recreate those decisions or past order-book depth. The Pro challenger is not automatically enabled in live Auto: it must pass the portfolio-level gates and subsequent paper-forward validation first.
+
 ## Engine (`engine.py`)
 `engine.tick()` evaluates every active user once (bounded parallelism). For each user: (1) manage open positions (paper: simulate stop/take-profit on
 closed hourly candles; live: reconcile with the exchange, apply channel exits), (2) risk gates (5% daily loss cap, 15% peak drawdown kill switch, 3% aggregate open-stop-risk ceiling),

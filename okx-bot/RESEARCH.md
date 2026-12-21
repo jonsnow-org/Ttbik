@@ -48,6 +48,16 @@ Values are `return % / profit factor / max drawdown %`.
 - RSI(2) mean reversion remains rejected.
 - These results support controlled paper-forward validation, not automatic increases in leverage or allocations. Use low allocations and compare realized fills, funding, fees and slippage against the simulator before expanding.
 
+## Shared-capital Auto portfolio replay (2026-12-21)
+
+The research workflow now runs a mixed-timeframe 1D/4H portfolio replay in addition to the legacy single-strategy replays. It reuses the strategy implementations, BTC regime classifier and live risk sizing rules, and applies one common portfolio stop-risk budget, one gross-exposure ceiling and the maximum open-position limit across all sleeves. The core candidates are:
+- **Current Auto OHLCV core:** Trend + Meme breakout, with dynamic allocation only to sleeves with a contemporaneous eligible signal.
+- **Auto + Pro research candidate:** the same core plus 4H Pro as a challenger. This is a research candidate, not automatically promoted to live Auto.
+
+The simulator enters/exits at the next bar open, checks stop gaps against the opening price, estimates spread from the last completed candle's range, estimates market impact from order size versus prior rolling quote volume, caps participation, simulates partial fills and rejects very small fills. It charges taker fees and funding and includes higher-cost and lower-liquidity stress runs. Metrics include expectancy, PF, max drawdown, Sharpe, Sortino, Calmar, partial-fill/rejection counts, fee/funding/slippage estimates, per-strategy results and daily realized-P&L correlation. The 2025-2026 window is reported separately as an out-of-sample period.
+
+**Coverage boundary:** Copy-trader decisions cannot be replayed point-in-time from a current public leaderboard/history response, and a native OKX Grid's complete internal order/fill path is not in the OHLCV archive. These sleeves are therefore excluded from historical portfolio pass/fail rather than fabricated. They need timestamped forward snapshots before a future full Auto replay can include them. Historical OHLCV cannot reconstruct historical order-book depth; spread/impact are explicit proxies, not observed L2 execution. This report does not authorize increasing leverage or capital.
+
 ## Live-only market intelligence not proven by this OHLCV backtest
 
 Funding crowding, current top-of-book spread and the rolling ten-minute open-interest change are checked by the live signal path. The research data does not provide a reliable point-in-time history of those fields across all tested instruments, so the effect of these live filters is **not represented** in the results above.

@@ -31,8 +31,7 @@ jobs:
         env:
           DATA_DIR: ${{ runner.temp }}/okxbot-tests
         run: |
-          python -m unittest tests/test_all.py -v
-          python -m unittest tests/test_professional.py -v
+          python -m unittest discover -s tests -v
 
   sham-media-cpu-tests:
     timeout-minutes: 60

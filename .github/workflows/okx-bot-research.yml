@@ -4,6 +4,9 @@ name: OKX bot research
 # Results: the job summary and the "okx-bot-research" artifact (results.md / results.json).
 
 on:
+  push:
+    branches: ["claude/free-services-marketplace-h6rwk2"]
+    paths: ["okx-bot/**", ".github/workflows/okx-bot-research.yml"]
   pull_request:
     paths: ["okx-bot/**", ".github/workflows/okx-bot-research.yml"]
   workflow_dispatch:

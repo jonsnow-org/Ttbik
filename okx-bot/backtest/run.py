@@ -14,8 +14,13 @@ from pathlib import Path
 
 from backtest import data as D
 from backtest.sim import metrics, run
+from backtest.portfolio import (
+    CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS,
+    metrics as portfolio_metrics, run_auto_core,
+)
 from strategies.base import ema
 from strategies.meanrev import MeanReversion
+from strategies.lottery import BreakoutLottery
 from strategies.momentum import TimeSeriesMomentum, TimeSeriesMomentum4H
 from strategies.trend import TrendDonchian
 
@@ -121,6 +126,43 @@ def main():
         row["good_years"] = good_years
         report["candidates"].append(row)
         print(json.dumps(row), flush=True)
+    # Portfolio replay: same shared capital, sleeve allocation, portfolio stop-risk and
+    # gross-exposure caps across mixed 1D/4H strategies. Copy/Grid are not fabricated:
+    # no complete point-in-time leader-position/native-grid history exists in this dataset.
+    portfolio_rows = []
+    portfolio_candidates = [
+        ("current_auto_ohlcv_core", [TrendDonchian(), BreakoutLottery()], CURRENT_AUTO_CORE_WEIGHTS),
+        ("auto_with_pro_research_candidate", [TrendDonchian(), TimeSeriesMomentum4H(), BreakoutLottery()], PRO_AUTO_CANDIDATE_WEIGHTS),
+    ]
+    for name, strats, weights in portfolio_candidates:
+        row = {"name": name, "weights": weights, "historical_coverage": "Trend/Meme OHLCV core; Copy and native Grid excluded (no point-in-time replay dataset)"}
+        row["years"] = {}
+        for y in YEARS:
+            replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights)
+            row["years"][y] = portfolio_metrics(replay)
+        full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights)
+        high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True)
+        tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, participation=0.005)
+        oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights)
+        row["all"] = portfolio_metrics(full)
+        row["all_high_cost"] = portfolio_metrics(high)
+        row["low_liquidity_stress"] = portfolio_metrics(tight)
+        row["out_of_sample_2025_2026"] = portfolio_metrics(oos)
+        good_years = sum(1 for m in row["years"].values() if (m.get("profit_factor") or 0) >= 1.3)
+        row["good_years"] = good_years
+        row["pass"] = bool(
+            good_years >= 3
+            and row["all"].get("max_drawdown_pct", 100) <= 25
+            and (row["all_high_cost"].get("return_pct") or -1) > 0
+            and (row["out_of_sample_2025_2026"].get("return_pct") or -1) > 0
+            and (row["low_liquidity_stress"].get("return_pct") or -1) > 0
+        )
+        portfolio_rows.append(row)
+        print(json.dumps({"portfolio": name, "all": row["all"], "high_cost": row["all_high_cost"],
+                          "low_liquidity": row["low_liquidity_stress"],
+                          "oos_2025_2026": row["out_of_sample_2025_2026"], "pass": row["pass"]}), flush=True)
+    report["portfolio_candidates"] = portfolio_rows
+
     (out / "results.json").write_text(json.dumps(report, indent=1))
     lines = ["| candidate | bar | trades | win % | PF | return % (5y) | per year % | max DD % | Sharpe | costs % | PF>=1.3 years | high-cost return % | pass |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -133,6 +175,29 @@ def main():
         cells = [f"{m.get('return_pct')} / {m.get('profit_factor')} / {m.get('max_dd_pct')}" for m in r["years"].values()]
         lines.append(f"| {r['name']} | " + " | ".join(cells) + " |")
     (out / "results.md").write_text("\n".join(lines) + "\n")
+    lines += [
+        "",
+        "## Shared-capital Auto portfolio replay",
+        "",
+        "The Auto replay uses mixed 1D/4H signals, dynamic active-sleeve weights, one shared stop-risk budget, one gross-exposure ceiling, next-open fills, OHLCV-derived spread/impact proxies, participation-based partial fills/rejections, fees and funding.",
+        "Copy-trader and native OKX Grid are excluded from historical pass/fail because the repository has no complete point-in-time history to reconstruct those decisions without look-ahead.",
+        "",
+        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | OOS 2025-26 % | PF>=1.3 years | pass |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for r in portfolio_rows:
+        m, h, l, o = r["all"], r["all_high_cost"], r["low_liquidity_stress"], r["out_of_sample_2025_2026"]
+        lines.append(
+            f"| {r['name']} | {m.get('trades')} | {m.get('profit_factor')} | {m.get('return_pct')} | "
+            f"{m.get('max_drawdown_pct')} | {m.get('sharpe')} | {m.get('sortino')} | {m.get('calmar')} | "
+            f"{h.get('return_pct')} | {l.get('return_pct')} | {o.get('return_pct')} | {r['good_years']}/5 | "
+            f"{'yes' if r['pass'] else 'no'} |"
+        )
+    lines += [
+        "",
+        "Strategy correlation uses daily realized P&L observations and is included in results.json under each portfolio candidate's all.daily_strategy_correlation.",
+        "The 2025-2026 replay is an untouched time-window evaluation, not a guarantee and not a point-in-time replay of unavailable Copy/Grid decisions.",
+    ]
     print("\n".join(lines))
 
 
