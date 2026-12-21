@@ -487,6 +487,6 @@ test("21 December South Sudan IPC update preserves the original date and has bil
     (en.sources || []).map((source) => source.href).sort()
   );
   assert.ok(ar.paragraphs.join(" ").includes("ليس إعلاناً"));
-  assert.ok(en.body.join(" ").includes("not a declaration"));
+  assert.ok(en.dek.includes("not a declaration"));
   assert.ok(ar.sources.some((source) => source.href.includes("ipcinfo.org")));
 });
