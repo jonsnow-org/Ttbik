@@ -14,7 +14,37 @@ export type DeskItem = {
   endDate?: string;
 };
 
-export const EN_NEWS: DeskItem[] = [
+export const EN_NEWS: DeskItem[
+{
+  "slug": "nasa-excite-antarctic-balloon-flight-2026-12-19",
+  "title": "NASA balloon carrying EXCITE telescope reaches float altitude over Antarctica",
+  "date": "21 December 2026",
+  "contextDateLabel": "Publication: 21 December 2026 at 9:06 a.m. Eastern (14:06 UTC; 17:06 Istanbul). Event: 19 December 2026 at 9:50 a.m. New Zealand Daylight Time (NZDT; 20:50 UTC on 18 December; 23:50 Istanbul on 18 December). Location: NASA's Long Duration Balloon Facility near McMurdo Station on the Ross Ice Shelf, Antarctica.",
+  "dek": "A scientific balloon carrying the EXCITE infrared telescope reached float altitude on 19 December. NASA says the mission will study exoplanet atmospheres; no scientific results from the flight have yet been announced.",
+  "category": "Science & Space",
+  "body": [
+    "NASA reported on 21 December 2026 that the first scientific flight of its 2026–2027 Antarctic Long-Duration Balloon campaign had reached float altitude. The balloon lifted off from NASA's facility near McMurdo Station on the Ross Ice Shelf in Antarctica on 19 December at 9:50 a.m. New Zealand Daylight Time (NZDT), equivalent to 20:50 UTC on 18 December and 23:50 Istanbul time on 18 December.",
+    "The balloon carries EXCITE, short for Exoplanet Climate Infrared TElescope. In its 21 December update, NASA said it had reached an altitude of about 127,000 feet (approximately 38.7 kilometres). The mission is designed to study atmospheres of planets beyond our solar system, including hot gas giants, using infrared observations.",
+    "Long-duration flights around the South Pole can provide extended, uninterrupted observing windows because some stars remain above the horizon for long periods during the Antarctic summer. EXCITE aims to track changes in infrared light over a planet's orbit, helping researchers infer heat distribution and atmospheric properties; it does not directly photograph a planet's surface.",
+    "NASA confirmed that the balloon reached float altitude, but its 21 December update did not report scientific findings or a final list of targets. Polar Journal published independent background on the mission's preparations and goals on 16 December, before launch; the launch date and current altitude cited here come from NASA's official update.",
+    "The publication date is distinct from the event date: NASA published its update on 21 December at 9:06 a.m. Eastern (14:06 UTC; 17:06 Istanbul), while the launch took place on 19 December NZDT. Scientific results will depend on flight duration, operating conditions and later analysis of the collected data."
+  ],
+  "sources": [
+    {
+      "href": "https://www.nasa.gov/blogs/scientific-balloons/2026/12/21/nasa-launches-first-balloon-of-2026-2027-antarctic-season/",
+      "label": "NASA — first scientific balloon flight of the 2026–2027 Antarctic season reaches float altitude, 21 December 2026"
+    },
+    {
+      "href": "https://science.nasa.gov/mission/excite/",
+      "label": "NASA Science — EXCITE mission and its exoplanet-atmosphere research goals"
+    },
+    {
+      "href": "https://polarjournal.net/nasa-explores-distant-worlds-from-above-antarctica/",
+      "label": "Polar Journal — independent background on the mission and its goals, 16 December 2026"
+    }
+  ]
+},
+] = [
   {
       "slug": "us-house-overrides-epstein-veto-senate-vote-2026-12-17",
       "title": "US Congress overrides Trump veto; Epstein files bill becomes law",
