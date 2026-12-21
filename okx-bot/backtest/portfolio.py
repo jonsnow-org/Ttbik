@@ -47,6 +47,8 @@ class Trade:
     entry_slip_bps: float
     fees: float = 0.0
     funding: float = 0.0
+    funding_actual_events: int = 0
+    funding_fallback_events: int = 0
     exit_ts: int = 0
     exit_price: float = 0.0
     exit_slip_bps: float = 0.0
@@ -156,6 +158,8 @@ def metrics(res: Result) -> dict:
             corr[a][b] = _corr(x, y)
     total_fees = sum(t.fees for t in trades)
     total_funding = sum(t.funding for t in trades)
+    actual_funding_events = sum(t.funding_actual_events for t in trades)
+    fallback_funding_events = sum(t.funding_fallback_events for t in trades)
     total_slippage = sum(t.notional * (t.entry_slip_bps + t.exit_slip_bps) / 10_000 for t in trades)
     return {
         "trades": len(trades), "wins": sum(t.pnl > 0 for t in trades),
@@ -170,6 +174,8 @@ def metrics(res: Result) -> dict:
         "calmar": round(annual / dd, 4) if dd > 0 else None,
         "fees": round(total_fees, 4), "estimated_slippage": round(total_slippage, 4),
         "funding_cost": round(total_funding, 4),
+        "actual_funding_events": actual_funding_events,
+        "conservative_fallback_funding_events": fallback_funding_events,
         "partial_fills": sum(t.fill_ratio < 0.999 for t in trades),
         "avg_fill_ratio": round(sum(t.fill_ratio for t in trades) / len(trades), 4) if trades else None,
         "liquidity_rejections": res.stats.get("liquidity_rejections", 0),
@@ -184,8 +190,14 @@ def metrics(res: Result) -> dict:
 def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Candle]]], *,
                   allocation: float = 1000.0, start_ts: int = 0, end_ts: int | None = None,
                   weights: dict[str, float] | None = None, stress: bool = False,
-                  participation: float = MAX_PARTICIPATION, funding_rate: float = FUNDING_8H) -> Result:
-    """Replay 1D/4H strategies through one risk budget and common execution ledger."""
+                  participation: float = MAX_PARTICIPATION, funding_rate: float = FUNDING_8H,
+                  funding_history: dict[str, dict[int, float]] | None = None) -> Result:
+    """Replay 1D/4H strategies through one risk budget and common execution ledger.
+
+    Observed funding records use the exact OKX settlement timestamp and signed rate
+    (positive rates charge longs and credit shorts). Outside the observed window, a
+    conservative 1bp/8h cost is charged to both directions.
+    """
     if allocation <= 0:
         raise ValueError("allocation must be positive")
     result = Result(allocation=allocation)
@@ -210,6 +222,17 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 end = c.ts + BAR_MS[strat.bar]
                 closes[end].append((strat.bar, inst, i, c))
                 events.add(end)
+    # Actual OKX funding settlements are timestamped and may not be exactly 8-hourly.
+    # Outside each instrument's observed window, use an explicitly conservative fallback.
+    funding_history = funding_history or {}
+    for inst_rates in funding_history.values():
+        events.update(int(ts) for ts in inst_rates)
+    if events:
+        event_start, event_end = min(events), max(events)
+        fallback_ts = ((event_start + EIGHT_HOURS - 1) // EIGHT_HOURS) * EIGHT_HOURS
+        while fallback_ts <= event_end:
+            events.add(fallback_ts)
+            fallback_ts += EIGHT_HOURS
     times = sorted(t for t in events if t >= start_ts and (end_ts is None or t < end_ts))
     if not times:
         return result
@@ -250,11 +273,19 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
         # First reconcile funding, stops and strategy exits from completed bars.
         for pos in list(positions):
             tr = pos.trade
-            elapsed = max(0, ts - pos.next_funding_ts)
-            if ts >= pos.next_funding_ts:
-                count = elapsed // EIGHT_HOURS + 1
-                tr.funding += tr.notional * funding_rate * count
-                pos.next_funding_ts += count * EIGHT_HOURS
+            inst_rates = funding_history.get(tr.inst, {})
+            if ts in inst_rates and ts > tr.entry_ts:
+                settled_rate = float(inst_rates[ts])
+                tr.funding += tr.notional * settled_rate * (1 if tr.side == "long" else -1)
+                tr.funding_actual_events += 1
+            else:
+                observed = [stamp for stamp in inst_rates if stamp > 0]
+                in_observed_window = bool(observed) and min(observed) <= ts <= max(observed)
+                if not in_observed_window and ts % EIGHT_HOURS == 0 and ts > tr.entry_ts:
+                    # Missing history is charged against either direction. This fallback
+                    # is intentionally conservative and counted separately from actual rates.
+                    tr.funding += tr.notional * funding_rate
+                    tr.funding_fallback_events += 1
             pair = (tr.bar, tr.inst)
             hit_data = closed_lookup.get(pair)
             if not hit_data:

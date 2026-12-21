@@ -5,6 +5,7 @@ OKX /api/v5/market/history-candles returns at most 100 rows per call, newest fir
 from __future__ import annotations
 
 import csv
+import math
 import time
 from pathlib import Path
 
