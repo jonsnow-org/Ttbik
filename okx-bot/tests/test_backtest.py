@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 from marketdata import Candle
 from backtest.sim import FEE_SIDE, metrics, run
-from strategies.base import Signal, Strategy, chandelier_hit, rsi
+from strategies.base import Signal, Strategy, adx, atr, chandelier_hit, rsi
 from strategies.momentum import TimeSeriesMomentum
 
 DAY = 86_400_000
@@ -76,6 +76,61 @@ class IndicatorTests(unittest.TestCase):
     def test_rsi_bounds(self):
         self.assertEqual(rsi([float(x) for x in range(30)], 2), 100.0)
         self.assertLess(rsi([float(30 - x) for x in range(30)], 2), 1.0)
+
+    def test_atr_matches_full_history_reference(self):
+        rows = [
+            Candle(i * 60_000, 100 + (i % 7), 103 + (i % 5),
+                   97 + (i % 3), 101 + ((i * 3) % 11), 1000)
+            for i in range(400)
+        ]
+        for period in (7, 14, 20):
+            tr = []
+            for i, candle in enumerate(rows):
+                previous_close = rows[i - 1].c if i else candle.c
+                tr.append(max(candle.h - candle.l,
+                              abs(candle.h - previous_close),
+                              abs(candle.l - previous_close)))
+            expected = sum(tr[-period:]) / period
+            self.assertAlmostEqual(atr(rows, period), expected, places=12)
+
+    def test_adx_matches_full_history_reference(self):
+        rows = [
+            Candle(i * 60_000,
+                   100 + i * 0.08 + (i % 9) * 0.13,
+                   102 + i * 0.08 + (i % 7) * 0.17,
+                   98 + i * 0.08 - (i % 5) * 0.11,
+                   100.5 + i * 0.08 + (i % 11) * 0.07, 1000)
+            for i in range(400)
+        ]
+
+        def legacy_adx(cs, period):
+            tr = []
+            pdm, mdm = [0.0], [0.0]
+            for i, candle in enumerate(cs):
+                previous_close = cs[i - 1].c if i else candle.c
+                tr.append(max(candle.h - candle.l,
+                              abs(candle.h - previous_close),
+                              abs(candle.l - previous_close)))
+                if i:
+                    up = candle.h - cs[i - 1].h
+                    down = cs[i - 1].l - candle.l
+                    pdm.append(up if up > down and up > 0 else 0.0)
+                    mdm.append(down if down > up and down > 0 else 0.0)
+            dx = []
+            for i in range(period, len(cs)):
+                section = slice(i - period + 1, i + 1)
+                tr_sum = sum(tr[section])
+                if tr_sum == 0:
+                    dx.append(0.0)
+                    continue
+                plus = 100 * sum(pdm[section]) / tr_sum
+                minus = 100 * sum(mdm[section]) / tr_sum
+                dx.append(100 * abs(plus - minus) / (plus + minus) if plus + minus else 0.0)
+            return sum(dx[-period:]) / len(dx[-period:])
+
+        for period in (7, 14, 20):
+            self.assertAlmostEqual(adx(rows, period), legacy_adx(rows, period), places=12)
+
 
 
 class MomentumTests(unittest.TestCase):

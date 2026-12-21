@@ -40,13 +40,25 @@ def true_ranges(cs: list[Candle]) -> list[float]:
 
 
 def atr(cs: list[Candle], n: int) -> float:
-    return sma(true_ranges(cs)[-n:])
+    """ATR over the last n ranges; one preceding candle supplies the first prior close."""
+    if n <= 0:
+        raise ValueError("ATR period must be positive")
+    window = cs[-(n + 1):]
+    return sma(true_ranges(window)[-n:])
 
 
 def adx(cs: list[Candle], n: int = 14) -> float | None:
-    """ADX with simple rolling sums (same convention as the research backtests)."""
+    """ADX using the same final n DX values as the original full-history calculation.
+
+    Each of those DX values needs n directional-movement observations plus the prior
+    candle, so retaining the last 2*n+1 candles is mathematically sufficient. This
+    avoids repeatedly rescanning the entire 300-bar live history for every signal.
+    """
+    if n <= 0:
+        raise ValueError("ADX period must be positive")
     if len(cs) < n * 2 + 2:
         return None
+    cs = cs[-(n * 2 + 1):]
     tr = true_ranges(cs)
     pdm, mdm = [0.0], [0.0]
     for i in range(1, len(cs)):
