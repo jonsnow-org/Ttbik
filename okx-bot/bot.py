@@ -12,8 +12,9 @@ import logging
 import os
 import time
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, Update
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, ReplyKeyboardMarkup, Update
+from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes,
+                          MessageHandler, PreCheckoutQueryHandler, filters)
 
 import config
 import engine
@@ -67,6 +68,7 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_prices")],
         [t(L, "btn_report"), t(L, "btn_activity"), t(L, "btn_why")],
         [t(L, "btn_feed"), t(L, "btn_panic")],
+        [t(L, "btn_analytics"), t(L, "btn_plans")],
         [t(L, "btn_lang"), t(L, "btn_disclaimer"), t(L, "btn_logout")],
     ])
 
@@ -112,6 +114,7 @@ def _build_label_map() -> dict[str, str]:
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
                         ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
+                        ("btn_analytics", "analytics"), ("btn_plans", "plans"),
                         ("btn_yes_panic", "panic_yes"), ("btn_yes_logout", "logout_yes"), ("btn_live_yes", "live_yes"),
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
                         ("agree", "consent:yes"), ("decline", "consent:no"), ("check_btn", "chk:login")]:
@@ -491,23 +494,52 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    S().set(uid, paused=1, mode="paper")  # stop first, then try to close
+    # Preserve the user's selected mode: managed live positions still need reconciliation
+    # after the panic request. Pausing prevents new entries immediately.
+    S().set(uid, paused=1)
     S().log(uid, "panic")
-    if not S().user(uid)["connected"]:
-        await reply(update, t(L, "panic_done", n=0))
-        return
-    try:
-        n = await okx.close_all(uid)
-        await reply(update, t(L, "panic_done", n=n))
-    except okx.OkxError as e:
-        S().log(uid, "panic_close_error", str(e))
-        await reply(update, t(L, "panic_err"))
+    managed = S().open_positions(uid)
+    live = [p for p in managed if p.get("mode") == "live"]
+    paper = [p for p in managed if p.get("mode") != "live"]
+
+    closed_paper = 0
+    for p in paper:
+        try:
+            px = await marketdata.last_price(p["inst"])
+            pnl = engine.pnl_of(p, px)
+            S().close_position(p["id"], px, pnl, "panic (paper)")
+            closed_paper += 1
+        except Exception as exc:
+            S().log(uid, "panic_paper_close_error", f"{p['inst']}: {exc}")
+
+    closed_live = skipped_live = 0
+    if live:
+        if not S().user(uid)["connected"]:
+            skipped_live = len(live)
+        else:
+            try:
+                closed_live, skipped_live = await okx.close_managed(uid, live)
+            except Exception as exc:
+                S().log(uid, "panic_close_error", str(exc))
+                skipped_live = len(live)
+
+    S().log(uid, "panic_requested", f"paper={closed_paper}; live_close_sent={closed_live}; skipped={skipped_live}")
+    await reply(update, t(L, "panic_managed_result", paper=closed_paper,
+                          live=closed_live, skipped=skipped_live))
 
 
 async def cmd_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    uid = update.effective_user.id
+    uid = await guard(update)
+    if uid is None:
+        return
     L = lang_of(uid)
-    S().set(uid, paused=1, mode="paper", connected=0)
+    open_positions = S().open_positions(uid)
+    if open_positions:
+        # Never erase the OAuth state while the bot still has positions to monitor/reconcile.
+        S().set(uid, paused=1)
+        await reply(update, t(L, "logout_blocked_positions", n=len(open_positions)))
+        return
+    S().set(uid, paused=1, connected=0)
     t_ = _login_tasks.pop(uid, None)
     if t_:
         t_.cancel()
@@ -576,6 +608,106 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, t(L, "report", mode=t(L, "mode_" + u["mode"] + "_short"), alloc=f"{u['amount']:g}", n=len(closed),
                           wins=sum(1 for p in closed if (p["pnl"] or 0) > 0), realized=f"{realized:+.2f}", unreal=f"{unreal:+.2f}",
                           equity=f"{u['amount'] + realized + unreal:.2f}"))
+
+
+QUANT_PRO_STARS = int(os.getenv("QUANT_PRO_STARS", "350"))
+QUANT_PRO_DAYS = 30
+QUANT_PRO_PAYLOAD = "okx_quant_pro_30d"
+
+
+def _fmt_pf(value) -> str:
+    if value is None:
+        return "N/A"
+    if value == float("inf"):
+        return "∞"
+    return f"{value:.2f}"
+
+
+async def cmd_plans(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    active = S().subscription(uid)
+    if active:
+        remaining = max(0, int(active["expires_ts"]) - int(time.time()))
+        await reply(update, t(L, "plan_active", days=remaining // 86400,
+                              hours=(remaining % 86400) // 3600))
+        return
+    await reply(update, t(L, "plan_offer", stars=QUANT_PRO_STARS, days=QUANT_PRO_DAYS))
+    await update.effective_message.reply_invoice(
+        title=t(L, "plan_invoice_title"),
+        description=t(L, "plan_invoice_description", days=QUANT_PRO_DAYS),
+        payload=QUANT_PRO_PAYLOAD,
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(t(L, "plan_invoice_line"), QUANT_PRO_STARS)],
+    )
+
+
+async def on_pre_checkout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    query = update.pre_checkout_query
+    valid = (query.invoice_payload == QUANT_PRO_PAYLOAD
+             and query.currency == "XTR"
+             and query.total_amount == QUANT_PRO_STARS)
+    await query.answer(ok=valid, error_message=None if valid else t(lang_of(query.from_user.id), "payment_invalid"))
+
+
+async def on_successful_payment(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    L = lang_of(uid)
+    payment = update.effective_message.successful_payment
+    valid = (payment.invoice_payload == QUANT_PRO_PAYLOAD
+             and payment.currency == "XTR"
+             and payment.total_amount == QUANT_PRO_STARS)
+    if not valid:
+        S().log(uid, "payment_rejected", "unexpected Stars payment payload/currency/amount")
+        await reply(update, t(L, "payment_invalid"))
+        return
+    charge_id = payment.telegram_payment_charge_id
+    if S().has_payment_charge(charge_id):
+        await reply(update, t(L, "payment_already_recorded"))
+        return
+    activated = S().activate_star_subscription(
+        uid, charge_id, payment.invoice_payload, payment.currency,
+        payment.total_amount, days=QUANT_PRO_DAYS,
+    )
+    if not activated:
+        await reply(update, t(L, "payment_activation_failed"))
+        return
+    S().log(uid, "subscription_activated", f"quant_pro:{QUANT_PRO_DAYS}d:{payment.total_amount}XTR")
+    await reply(update, t(L, "payment_success", days=QUANT_PRO_DAYS))
+
+
+async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    active = S().subscription(uid)
+    if not active:
+        await cmd_plans(update, ctx)
+        return
+
+    import analytics as quant_analytics
+    rows = S().closed_positions(uid)
+    report = quant_analytics.summarize(rows, float(S().user(uid)["amount"] or 0.0))
+    grouped = report["by_strategy"]
+    lines = [
+        t(L, "analytics_title"),
+        t(L, "analytics_counts", n=report["trades"], wins=report["wins"],
+          losses=report["losses"], win_rate=report["win_rate"] * 100),
+        t(L, "analytics_profit", pnl=report["net_pnl"], expectancy=report["expectancy"],
+          pf=_fmt_pf(report["profit_factor"])),
+        t(L, "analytics_drawdown", amount=report["max_drawdown"],
+          pct=report["max_drawdown_pct"], streak=report["longest_losing_streak"]),
+        t(L, "analytics_averages", win=report["average_win"], loss=report["average_loss"]),
+        t(L, "analytics_by_strategy"),
+    ]
+    for name, values in grouped.items():
+        lines.append(f"• {name}: {values['trades']} | {values['pnl']:+.2f} USDT | PF {_fmt_pf(values['profit_factor'])}")
+    lines.append(t(L, "analytics_note"))
+    await reply(update, "\\n".join(lines), info=True)
 
 
 async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -733,6 +865,7 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
     simple = {"home": show_menu, "connect": cmd_connect, "amount": cmd_amount, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
+              "analytics": cmd_analytics, "plans": cmd_plans,
               "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check}
@@ -801,6 +934,8 @@ def build_app() -> Application:
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
                      ("prices", cmd_prices), ("activity", cmd_activity), ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
+    app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
+    app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
     app.add_handler(CallbackQueryHandler(on_card_button, pattern=r"^sg:"))
     app.add_handler(CallbackQueryHandler(on_legacy_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
