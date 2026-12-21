@@ -186,6 +186,13 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.S().user(self.uid)["mode"], "live")
         self.assertEqual(len(bot.S().open_positions(self.uid)), 1)  # exchange reconciliation still owns final closure
 
+    async def test_panic_remains_available_before_reaccepting_updated_disclaimer(self):
+        # An older consent version must not prevent a user from stopping the bot's entries.
+        bot.S().set(self.uid, consent_ts=1, consent_ver="older-version", mode="paper", paused=0)
+        await bot.cmd_panic(upd(self.uid, self.out), CTX)
+        self.assertEqual(bot.S().user(self.uid)["paused"], 1)
+        self.assertIn("أُوقف فتح الصفقات الجديدة", self.last()[0])
+
     async def test_logout_is_blocked_until_managed_positions_are_reconciled(self):
         await self.consent()
         bot.S().set(self.uid, connected=1, mode="live", paused=0)
