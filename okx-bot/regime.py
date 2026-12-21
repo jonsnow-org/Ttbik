@@ -25,6 +25,7 @@ class MarketState:
     atr_pct: float | None
     roc20_pct: float | None
     risk_scale: float
+    confidence_pct: float
 
 
 def allocate(picks: list[str]) -> dict[str, float]:
@@ -53,6 +54,7 @@ class Decision:
     market_state: str = "unknown"
     risk_scale: float = 0.0
     btc_atr_pct: float | None = None
+    confidence_pct: float = 0.0
 
 
 def btc_bias(btc: list[Candle]) -> int | None:
@@ -66,7 +68,7 @@ def btc_bias(btc: list[Candle]) -> int | None:
 def classify_market(btc: list[Candle]) -> MarketState:
     """Classify BTC daily market state; unknown data produces a no-new-entry state."""
     if len(btc) < BIAS_EMA + 1 or btc[-1].c <= 0:
-        return MarketState("unknown", None, None, None, None, None, 0.0)
+        return MarketState("unknown", None, None, None, None, None, 0.0, 0.0)
 
     closes = [c.c for c in btc[-300:]]
     last = closes[-1]
@@ -78,17 +80,27 @@ def classify_market(btc: list[Candle]) -> MarketState:
     bias = 1 if last > e100 else -1
 
     if volatility >= HIGH_VOL_ATR_PCT:
-        name, scale = "high_volatility", 0.35
+        name, base_scale = "high_volatility", 0.35
     elif strength is not None and strength < 18 and abs(momentum) < 5:
-        name, scale = "sideways", 0.50
+        name, base_scale = "sideways", 0.50
     elif strength is not None and strength >= 20 and last > e50 > e100 and momentum > 0:
-        name, scale = "uptrend", 1.0
+        name, base_scale = "uptrend", 1.0
     elif strength is not None and strength >= 20 and last < e50 < e100 and momentum < 0:
-        name, scale = "downtrend", 1.0
+        name, base_scale = "downtrend", 1.0
     else:
-        name, scale = "transition", 0.65
+        name, base_scale = "transition", 0.65
 
-    return MarketState(name, strength, bias, above50, volatility, momentum, scale)
+    # Transparent weighted evidence score: trend strength, momentum and EMA alignment.
+    adx_score = 0.0 if strength is None else min(1.0, max(0.0, (strength - 15.0) / 30.0))
+    momentum_score = min(1.0, abs(momentum) / 20.0)
+    ema_separation = abs(e50 - e100) / last
+    ema_score = min(1.0, ema_separation / 0.04)
+    vol_penalty = 1.0 - 0.35 * min(1.0, volatility / HIGH_VOL_ATR_PCT)
+    confidence = max(0.0, min(100.0,
+        (0.40 * adx_score + 0.35 * momentum_score + 0.25 * ema_score) * vol_penalty * 100.0))
+    confidence_scale = 0.40 + 0.60 * confidence / 100.0
+    scale = base_scale * confidence_scale
+    return MarketState(name, strength, bias, above50, volatility, momentum, scale, confidence)
 
 
 def bias_allows(strategy, side: str, bias: int | None) -> bool:
@@ -142,10 +154,12 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         split_en = " · ".join(f"{names_en[p]} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
         why_ar = (f"حالة BTC: {state_ar}، ADX={a_txt}، زخم 20 يوماً="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
+                 f"درجة الثقة الكمية {state.confidence_pct:.0f}/100. "
                  f"الإشارات: اتجاه {trend_signals}، ميم {lottery_signals}، نسخ {copy_signals}، شبكة {grid_signals}. "
-                 f"التوزيع: {split_ar}. معامل خفض المخاطر {state.risk_scale:.2f}.")
+                 f"التوزيع: {split_ar}. معامل المخاطرة {state.risk_scale:.2f}.")
         why_en = (f"BTC regime: {state_en}, ADX={a_txt}, 20d momentum="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
+                 f"Quant evidence score {state.confidence_pct:.0f}/100. "
                  f"Signals: trend {trend_signals}, meme {lottery_signals}, copy {copy_signals}, grid {grid_signals}. "
                  f"Allocation: {split_en}. Risk scale {state.risk_scale:.2f}.")
     elif state.name == "unknown":
@@ -157,4 +171,4 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
 
     return Decision(picks, a, above, trend_signals, lottery_signals, copy_signals,
                     weights, why_ar, why_en, state.btc_bias, state.name,
-                    state.risk_scale, state.atr_pct)
+                    state.risk_scale, state.atr_pct, state.confidence_pct)
