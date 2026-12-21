@@ -602,30 +602,37 @@ export const EN_NEWS: DeskItem[] = [
   ]
 },
 {
+{
   "slug": "fao-wfp-hunger-hotspots-2026-outlook",
-  "title": "FAO and WFP warn of worsening hunger across 16 hotspots",
+  "title": "Update: IPC projects famine conditions in three Jonglei areas before March 2027",
   "date": "27 November 2026",
-  "contextDateLabel": "WFP report published: 27 November 2026 (no publication time shown); Associated Press coverage published: 27 November 2026 (no publication time shown); outlook period: December 2026–May 2027; Sham AI publication: 27 November 2026.",
-  "dek": "FAO and WFP warn that acute food insecurity could worsen for millions across 16 hotspots from December 2026 to May 2027. Northern Nigeria, Somalia, South Sudan, Sudan and Yemen are listed at the highest level of concern, amid conflict, climate and humanitarian-funding pressures.",
+  "updatedDateIso": "2026-12-21",
+  "updatedDateLabel": "21 December 2026",
+  "contextDateLabel": "Original publication: 27 November 2026. Editorial update: 21 December 2026. The Integrated Food Security Phase Classification (IPC) published its updated South Sudan assessment on 21 December 2026; the page shows no publication time. Updated projection period: December 2026–March 2027. The Associated Press published its report on 21 December 2026 at 10:06 a.m. Eastern (15:06 UTC; 18:06 Istanbul). The publication date is distinct from the projected risk period.",
+  "dek": "The IPC updated its South Sudan assessment on 21 December: famine (IPC Phase 5) is projected in Nyirol, Uror and Akobo West in Jonglei State before the end of March 2027. This is a projection for specified areas, not a declaration that famine has been confirmed across South Sudan.",
   "category": "World & Humanitarian Affairs",
   "body": [
-    "WFP published its joint early-warning report with the Food and Agriculture Organization (FAO) on 27 November 2026, covering December 2026 to May 2027. The agencies warn that acute food insecurity could worsen for millions across 16 hotspots. The WFP page does not display a publication time; this is a forward-looking assessment, not a final account of events already completed.",
-    "The report places northern Nigeria, Somalia, South Sudan, Sudan and Yemen at the highest level of concern by severity and scale of acute food insecurity. This is a hotspot risk classification; it does not mean that every resident of those countries faces the same conditions or that famine has been declared nationwide.",
-    "The pressures covered in reporting on the assessment include conflict, higher fuel costs linked to the war in the Middle East, sharp reductions in humanitarian funding and climate shocks associated with El Niño. The outlook can change as field conditions, funding and new assessments evolve.",
-    "Associated Press reported that the Palestinian territories were moved down one concern level after the Gaza ceasefire, but 67% of Gaza's population still faced crisis-level hunger or worse and the improvement remained fragile. AP also reported that famine risk could persist through January 2027 in 13 areas of North Darfur and South Kordofan, while 1.8 million people in Yemen's government-held areas faced emergency levels of hunger.",
-    "Publication dates: WFP and AP both published on 27 November 2026; neither page displays a publication time in the text reviewed. The outlook period is December 2026–May 2027. Treat the figures as early-warning estimates that may be revised, not as confirmation of famine across every hotspot."
+    "In an update published on 21 December 2026, the Integrated Food Security Phase Classification (IPC) presented its South Sudan analysis for September 2026 to July 2027, including the conclusions of the Famine Review Committee. The assessment projects famine conditions (IPC Phase 5) in Nyirol, Uror and Akobo West counties in Jonglei State before the end of March 2027. The IPC page does not display a publication time.",
+    "The report distinguishes a projection from a confirmed classification: it projects famine conditions in specified areas; it does not declare that famine has occurred across the country. It also says Akobo East faces a risk of famine, while some displaced populations in Luakpiny/Nasir and Ulang in Upper Nile State may face risk during April–July 2027.",
+    "The IPC estimates that about 7.3 million people, or 48% of the population, face high levels of acute food insecurity during December 2026–March 2027. It links the deterioration to conflict, displacement, disrupted markets and constraints on humanitarian access, alongside a prolonged El Niño-related dry spell, economic crisis and declining aid.",
+    "The Associated Press independently reported on 21 December that the IPC Famine Review Committee projects famine conditions in the three areas before the end of March. Reuters had reported on 20 December, citing sources familiar with the review, before the official IPC summary was published. This update therefore uses the IPC page published on 21 December as the primary reference and AP for independent reporting.",
+    "These remain early-warning projections that may change as conflict, humanitarian access and field data evolve. The IPC summary calls for civilian and aid-worker protection, unimpeded humanitarian access, an end to hostilities, restoration of essential services and adequate humanitarian funding. The warning should not be presented as proof that famine has already occurred in every area named."
   ],
   "sources": [
     {
-      "href": "https://www.wfp.org/publications/hunger-hotspots-fao-wfp-early-warnings-acute-food-insecurity-december-2026-may-2027",
-      "label": "World Food Programme — FAO-WFP Hunger Hotspots early-warning report, December 2026–May 2027 outlook, 27 November 2026 (official source)"
+      "href": "https://www.ipcinfo.org/ipc-country-analysis/details-map/tr/c/1165514/?iso3=SSD",
+      "label": "IPC — official South Sudan food-security and malnutrition assessment, published 21 December 2026"
     },
     {
-      "href": "https://apnews.com/article/un-hunger-famine-food-war-sudan-yemen-819ca5f619621b6f3b7ca8ba66b65762",
-      "label": "Associated Press — independent coverage of the hunger-hotspot outlook, 27 November 2026"
+      "href": "https://apnews.com/article/898dec56712d0e53019284ee2389dc8a",
+      "label": "Associated Press — independent report on the Famine Review Committee warning, 21 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/environment/un-food-agency-chief-pledges-action-stop-famine-reaching-parts-south-sudan-2026-12-21/",
+      "label": "Reuters — follow-up on the World Food Programme response to the famine warning, 21 December 2026"
     }
   ]
-},
+}
 {
   "slug": "bank-of-england-ai-financing-financial-stability-quantum-risk-2026",
   "title": "Bank of England warns AI financing links deepen financial-system risks",
