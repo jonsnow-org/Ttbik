@@ -912,6 +912,7 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
         <button onClick={() => onGo?.("me")} className={`rounded-2xl p-3 ${GLASS}`}>💍 الخاطبة الشخصية<span className="block text-[10px] text-white/45">إنسان يختار لك</span></button>
         <button onClick={() => onGo?.("me")} className={`rounded-2xl p-3 ${GLASS}`}>💍 وسّع المعايير<span className="block text-[10px] text-white/45">نتائج أكثر</span></button>
         {!me?.ent?.boosted && <button onClick={() => onGo?.("me")} className={`rounded-2xl p-3 ${GLASS}`}>🚀 ارفع ملفك<span className="block text-[10px] text-white/45">ليجدك الآخرون أولاً</span></button>}
+        {me?.referral?.link && <button onClick={() => { haptic("medium"); const u = `https://t.me/share/url?url=${encodeURIComponent(me.referral.link)}&text=${encodeURIComponent("انضم معي لبوت التعارف بغرض الزواج 💍")}`; tg()?.openTelegramLink ? tg().openTelegramLink(u) : window.open(u); }} className={`rounded-2xl p-3 ${GLASS}`}>📤 ادعُ صديقاً<span className="block text-[10px] text-white/45">ويصلك يوم ذهبي عند اعتماد ملفه</span></button>}
       </div>
     </div>
   );
