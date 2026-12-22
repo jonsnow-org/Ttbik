@@ -920,7 +920,7 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
   return (
     <div>
       {strictBar}
-      <div className="relative mt-2 h-[min(540px,calc(100dvh-300px))] min-h-[400px]">
+      <div className="relative mt-2 h-[min(470px,calc(100dvh-340px))] min-h-[360px]">
         <AnimatePresence>
           {deck.slice(0, 3).reverse().map((c, i, arr) => (
             <SwipeCard key={c.ref} card={c} photo={photos[c.ref]} isTop={i === arr.length - 1} depth={arr.length - 1 - i}
@@ -930,7 +930,7 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
         </AnimatePresence>
       </div>
       {/* Floating actions over the photo (Tinder-style), above the bottom gradient */}
-      <div data-testid="card-actions" className="pointer-events-none relative z-20 -mt-[92px] flex items-center justify-center gap-4 [&>*]:pointer-events-auto">
+      <div data-testid="card-actions" className={"relative z-20 mt-2 flex items-center justify-center gap-3 rounded-3xl border border-white/10 p-3 " + GLASS}>
         <ActionBtn label="تخطي" size="md" tone="bg-rose-600" onClick={() => act("pass")}>✖️</ActionBtn>
         <ActionBtn label="رسالة" size="md" tone="bg-sky-500" glow="#60a5fa" onClick={() => deck[0] && onMessage(deck[0])}>💬</ActionBtn>
         <ActionBtn label="إعجاب" size="lg" glow="#d81b60" gradient onClick={() => act("like")}>❤️</ActionBtn>
@@ -942,7 +942,7 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
         <ActionBtn label="طلب زواج" size="sm" tone="bg-violet-600" glow="#a78bfa" onClick={() => act("propose")}>💍</ActionBtn>
         <ActionBtn label="مجاملة" size="sm" tone="bg-emerald-600" onClick={() => deck[0] && onCompliment(deck[0])}>💌</ActionBtn>
       </div>
-      <p className="mt-3 text-center text-[11px] text-white/35">اسحب يميناً أو يساراً للتخطي · الإعجاب بزر ❤️</p>
+      <p className="mt-3 text-center text-[11px] text-white/45">اسحب للتخطي أو استخدم الأزرار · ❤️ للإعجاب</p>
     </div>
   );
 }
@@ -1012,7 +1012,7 @@ function SwipeCard({ card, photo, isTop, depth, onSwipe, onPhotoRequest, onTap }
       <motion.span style={{ opacity: skipRightOp }} className="absolute top-20 left-6 -rotate-12 rounded-xl border-4 border-rose-400 px-3 py-1 text-2xl font-black text-rose-300">تخطي</motion.span>
       <motion.span style={{ opacity: nopeOp }} className="absolute top-20 right-6 rotate-12 rounded-xl border-4 border-rose-400 px-3 py-1 text-2xl font-black text-rose-300">تخطي</motion.span>
 
-      <div className="absolute bottom-0 inset-x-0 p-5 pb-28">
+      <div className="absolute bottom-0 inset-x-0 p-5 pb-5">
         <div dir="rtl" className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h2 dir="auto" className="min-w-0 text-2xl font-extrabold leading-tight">{card.flag} {card.name || ("#" + card.shortId)}</h2>
           <span className="whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold text-white/85"><bdi>{card.age}</bdi> سنة</span>
