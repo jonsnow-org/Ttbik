@@ -29,6 +29,7 @@ import intelligence
 from i18n import t
 import signals_feed
 import forward_paper
+import strategy_governor
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -1332,7 +1333,16 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
     except Exception:
         btc = []
-    decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])), len(sigs.get("copy", [])), len(sigs.get("grid", [])))
+    pro_promoted = strategy_governor.is_active(store, now_ms)
+    decision = regime.choose(
+        btc,
+        len(sigs.get("trend", [])),
+        len(sigs.get("lottery", [])),
+        len(sigs.get("copy", [])),
+        len(sigs.get("grid", [])),
+        momentum4h_signals=len(sigs.get("momentum4h", [])),
+        pro_promoted=pro_promoted,
+    )
     decision.btc_bias = regime.btc_bias(btc)
     record_auto_decision(store, decision, sigs, now_ms)
     schedule_forward_paper(store, md, now_ms, sigs=sigs, decision=decision)
