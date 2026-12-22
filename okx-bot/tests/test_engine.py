@@ -176,6 +176,8 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
                 self.open = [{"instId": inst, "avgPx": "110.4", "pos": str(contracts),
                               "posSide": "net", "posId": "p1"}]
                 return {"ordId": "order-1", "state": "filled"}
+            async def order_details(self, uid, inst, *, ord_id=None, cl_ord_id=None):
+                return {"ordId": "order-1", "state": "filled", "accFillSz": self.open[0]["pos"]}
             async def close_position(self, uid, inst, mode, side, expected_contracts=None): calls.append(("close", inst))
             async def position_history(self, uid, inst):
                 return [{"instId": inst, "posId": "p1", "direction": "long",
