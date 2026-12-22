@@ -39,6 +39,16 @@ Values are `return % / profit factor / max drawdown %`.
 | 4H momentum core | -7.0 / 0.83 / 12.0 | 39.5 / 1.93 / 11.8 | 17.5 / 1.43 / 10.9 | -1.6 / 0.96 / 9.1 | 23.4 / 1.58 / 12.9 |
 | 1D momentum core | 5.5 / 1.62 / 6.2 | 22.8 / 3.29 / 10.1 | 4.9 / 1.28 / 16.9 | 2.1 / 1.21 / 6.6 | 11.0 / 2.41 / 5.9 |
 
+## Automatic promotion policy
+
+The historical `Pass` column above records the legacy research screen; it is not an instruction to enable a strategy. In particular, Pro 4H's 3/5 annual PF result (2022 and 2025 below 1.30) does not meet the new four-of-five-year promotion requirement. The new portfolio challenger is assessed independently in every current research run.
+
+A candidate can enter Auto only when all predeclared historical conditions pass: at least 200 full-sample trades; full-sample PF >= 1.30 and max drawdown <= 20%; PF >= 1.30 in at least four of five calendar years; high-cost PF >= 1.15 with positive return; low-liquidity stress has at least 100 trades, PF >= 1.15 and positive return; and the 2025-2026 robustness holdout has at least 100 trades, PF >= 1.30 and positive return. The 2025-2026 period is a robustness holdout, not a pristine blind out-of-sample dataset.
+
+The daily GitHub Actions workflow publishes `strategy_promotion_policy.json` only after the unit suite and complete walk-forward run succeed. The bot then requires a separate 100-trade Pro paper-forward sample (PF >= 1.30, net positive, max drawdown <= 10%), a latest-50 PF >= 1.10 with positive net P&L, and lifetime PF >= 1.15 with drawdown <= 12%. After activation it automatically removes the sleeve if latest-50 PF falls below 1.0 or net P&L turns negative, lifetime PF falls below 1.05, lifetime drawdown exceeds 15%, or the policy/observer becomes stale.
+
+This governor is deterministic and evidence-based; it does not claim to be a trained neural network. It never changes per-user mode, login, capital, consent or start state. It only adds/removes the strategy sleeve for users who already chose Auto, with all existing position sizing and live safety gates unchanged. A missing, failed or stale research run fails closed and leaves the candidate out of Auto.
+
 ## Interpretation and operating implications
 
 - **Trend is the strongest quality result in this run:** PF 2.79, 15.1% maximum drawdown and positive higher-cost return. Its sample is only 79 trades, so the attractive PF must be treated cautiously.
