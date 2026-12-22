@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import sys
 import tempfile
@@ -183,6 +184,47 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
         state_after = forward_paper._load_state(self.store)
         self.assertIsNone(summaries["trend_only"]["unrealized_pnl_usdt"])
         self.assertEqual(state_after["books"]["trend_only"]["peak_equity"], peak_before)
+
+    def test_lifetime_metrics_survive_more_than_500_closed_trades(self):
+        book = forward_paper._new_state()["books"]["trend_only"]
+        expected = 0.0
+        base = self.now_ms
+        for i in range(505):
+            pos = {
+                "trade_id": f"trend:{i}", "candidate": "trend_only", "strategy": "trend",
+                "inst": BTC, "side": "long", "entry": 100.0, "stop": 95.0, "tp": None,
+                "notional": 100.0, "opened_ts": base + i * 1_000,
+                "funding_events": 0, "funding_paid": 0.0,
+            }
+            book["open"].append(pos)
+            exit_price = 101.0 if i % 2 else 99.0
+            expected += (0.86 if i % 2 else -1.14)
+            forward_paper._finish_trade(book, pos, exit_price, base + (i + 1) * 1_000, "test")
+        summary = forward_paper._summary("trend_only", book, base + 1_000_000, None, None)
+        self.assertEqual(len(book["closed"]), 500)
+        self.assertEqual(summary["recent_closed_trades"], 500)
+        self.assertEqual(summary["closed_trades"], 505)
+        self.assertAlmostEqual(summary["realized_net_pnl_usdt"], expected, places=6)
+        self.assertEqual(summary["statistics_scope"], "since_observer_start")
+
+    def test_legacy_state_migration_rebuilds_totals_from_trade_snapshots(self):
+        legacy = forward_paper._new_state()
+        legacy["version"] = 1
+        legacy_book = legacy["books"]["trend_only"]
+        legacy_book["closed"] = [{
+            "trade_id": "trend:legacy-1", "net_pnl": 2.5, "exit_ts": self.now_ms,
+        }]
+        self.store.meta_set(forward_paper.STATE_KEY, json.dumps(legacy))
+        self.store.record_research_snapshot(
+            self.now_ms, "paper_forward_trade", BTC, "trend:legacy-2",
+            {"trade_id": "trend:legacy-2", "event": "closed", "net_pnl": -1.0, "exit_ts": self.now_ms + 1},
+        )
+        migrated = forward_paper._load_state(self.store)
+        stats = migrated["books"]["trend_only"]["stats"]
+        self.assertEqual(migrated["version"], forward_paper.STATE_VERSION)
+        self.assertEqual(stats["closed_trade_count"], 2)
+        self.assertAlmostEqual(stats["realized_net_pnl_usdt"], 1.5)
+        self.assertEqual(stats["history_basis"], "available_one_year_forward_snapshots")
 
     def test_report_is_read_only_and_labels_books_as_paper_only(self):
         report = forward_paper.report(self.store)
