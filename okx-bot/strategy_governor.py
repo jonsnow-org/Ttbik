@@ -88,6 +88,9 @@ def make_decision(policy: dict, policy_valid: bool, policy_reason: str,
     life_gl = float(stats.get("gross_loss_usdt") or 0.0)
     lifetime_pf = life_gp / life_gl if life_gl > 0 else (math.inf if life_gp > 0 else None)
     lifetime_dd = float(stats.get("realized_equity_max_drawdown_pct") or 0.0)
+    marked_dd = float(book.get("max_equity_drawdown_pct") or lifetime_dd)
+    if not math.isfinite(marked_dd) or marked_dd < 0:
+        marked_dd = 100.0
 
     forward_pf = forward["profit_factor"]
     recent_pf = recent["profit_factor"]
@@ -103,6 +106,7 @@ def make_decision(policy: dict, policy_valid: bool, policy_reason: str,
         and lifetime_net > 0
         and lifetime_pf is not None and lifetime_pf >= 1.15
         and lifetime_dd <= 12.0
+        and marked_dd <= 12.0
     )
     blockers = []
     if not policy_valid:
@@ -128,7 +132,9 @@ def make_decision(policy: dict, policy_valid: bool, policy_reason: str,
     if lifetime_pf is None or lifetime_pf < 1.15:
         blockers.append("lifetime_profit_factor_below_1_15")
     if lifetime_dd > 12.0:
-        blockers.append("lifetime_drawdown_above_12_pct")
+        blockers.append("lifetime_realized_drawdown_above_12_pct")
+    if marked_dd > 12.0:
+        blockers.append("lifetime_marked_equity_drawdown_above_12_pct")
 
     was_active = bool((previous or {}).get("active"))
     # Once promoted, retain only while recent evidence remains minimally healthy.
@@ -138,8 +144,8 @@ def make_decision(policy: dict, policy_valid: bool, policy_reason: str,
         revoke_reasons.append(policy_reason)
     if lifetime_pf is None or lifetime_pf < 1.05:
         revoke_reasons.append("lifetime_profit_factor_below_1_05")
-    if lifetime_dd > 15.0:
-        revoke_reasons.append("lifetime_drawdown_above_15_pct")
+    if max(lifetime_dd, marked_dd) > 15.0:
+        revoke_reasons.append("lifetime_or_marked_drawdown_above_15_pct")
     if recent["trades"] >= RECENT_WINDOW and (
         not isinstance(recent_pf, (int, float)) or recent_pf < 1.0 or recent["net_pnl_usdt"] <= 0
     ):
@@ -167,7 +173,8 @@ def make_decision(policy: dict, policy_valid: bool, policy_reason: str,
             "closed_trades": lifetime_count,
             "net_pnl_usdt": round(lifetime_net, 6),
             "profit_factor": round(lifetime_pf, 6) if lifetime_pf is not None and math.isfinite(lifetime_pf) else ("inf" if lifetime_pf == math.inf else None),
-            "max_drawdown_pct": round(lifetime_dd, 6),
+            "realized_max_drawdown_pct": round(lifetime_dd, 6),
+            "marked_equity_max_drawdown_pct": round(marked_dd, 6),
             "history_scope": str(stats.get("history_basis") or "unknown"),
         },
     }
