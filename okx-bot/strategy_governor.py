@@ -24,16 +24,19 @@ def _profit_factor(trades: list[dict]) -> float | None:
     return wins / losses if losses > 0 else (None if wins <= 0 else math.inf)
 
 
-def _window_metrics(trades: list[dict], allocation: float) -> dict:
+def _window_metrics(trades: list[dict], starting_equity: float) -> dict:
     net = [float(t.get("net_pnl") or 0.0) for t in trades]
-    equity = float(allocation)
+    equity = float(starting_equity)
     peak = equity
-    max_dd = 0.0
+    # A non-positive/invalid starting balance must fail the drawdown gate closed.
+    max_dd = 0.0 if math.isfinite(equity) and equity > 0 else 100.0
     for pnl in net:
         equity += pnl
         peak = max(peak, equity)
         if peak > 0:
             max_dd = max(max_dd, (peak - equity) / peak * 100.0)
+        else:
+            max_dd = 100.0
     pf = _profit_factor(trades)
     return {
         "trades": len(trades),
@@ -71,10 +74,16 @@ def make_decision(policy: dict, policy_valid: bool, policy_reason: str,
         key=lambda t: int(t.get("exit_ts") or 0),
     )
     stats = book.get("stats") or {}
-    forward = _window_metrics(closed[-FORWARD_WINDOW:], allocation)
-    recent = _window_metrics(closed[-RECENT_WINDOW:], allocation)
     lifetime_count = int(stats.get("closed_trade_count") or 0)
     lifetime_net = float(stats.get("realized_net_pnl_usdt") or 0.0)
+    forward_trades = closed[-FORWARD_WINDOW:]
+    recent_trades = closed[-RECENT_WINDOW:]
+    # Reconstruct the real equity at the start of each rolling window. Paper allocation
+    # is fixed, so lifetime P&L minus the window P&L gives the pre-window balance.
+    forward_start_equity = allocation + lifetime_net - sum(float(t.get("net_pnl") or 0.0) for t in forward_trades)
+    recent_start_equity = allocation + lifetime_net - sum(float(t.get("net_pnl") or 0.0) for t in recent_trades)
+    forward = _window_metrics(forward_trades, forward_start_equity)
+    recent = _window_metrics(recent_trades, recent_start_equity)
     life_gp = float(stats.get("gross_profit_usdt") or 0.0)
     life_gl = float(stats.get("gross_loss_usdt") or 0.0)
     lifetime_pf = life_gp / life_gl if life_gl > 0 else (math.inf if life_gp > 0 else None)
