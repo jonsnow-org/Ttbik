@@ -28,6 +28,7 @@ import risk
 import intelligence
 from i18n import t
 import signals_feed
+import forward_paper
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -1120,6 +1121,54 @@ async def feed_tick(store, send, md=marketdata, now: float | None = None) -> int
     return sent
 
 
+# ---------------------------------------------------------------- independent forward-paper observer
+_FORWARD_PAPER_TASK = None
+
+
+def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, decision=None) -> None:
+    """Run isolated virtual portfolios every five minutes without blocking live position management."""
+    global _FORWARD_PAPER_TASK
+    import asyncio
+    if _FORWARD_PAPER_TASK is not None and not _FORWARD_PAPER_TASK.done():
+        return
+    if not forward_paper.is_due(store, now_ms):
+        return
+
+    async def run_observer():
+        try:
+            local_sigs, local_decision = sigs, decision
+            if local_sigs is None or local_decision is None:
+                local_sigs = await gather_signals(md, now_ms, store)
+                try:
+                    btc_rows = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
+                except Exception:
+                    btc_rows = []
+                local_decision = regime.choose(
+                    btc_rows,
+                    len(local_sigs.get("trend", [])),
+                    len(local_sigs.get("lottery", [])),
+                    len(local_sigs.get("copy", [])),
+                    len(local_sigs.get("grid", [])),
+                )
+                local_decision.btc_bias = regime.btc_bias(btc_rows)
+                record_auto_decision(store, local_decision, local_sigs, now_ms)
+            await forward_paper.update(store, md, local_sigs, local_decision, now_ms)
+        except Exception:
+            log.exception("forward-paper observer failed")
+
+    try:
+        _FORWARD_PAPER_TASK = asyncio.create_task(run_observer())
+    except RuntimeError:
+        log.warning("forward-paper observer could not start outside an event loop")
+
+
+async def await_forward_paper() -> None:
+    """Let one-shot scheduler processes flush the non-blocking paper observer before exit."""
+    task = _FORWARD_PAPER_TASK
+    if task is not None and not task.done():
+        await task
+
+
 # ---------------------------------------------------------------- public entry points
 RELINK_EVERY = 6 * 3600          # a lost OKX login is announced at most once every 6 hours per user
 _relink_sent: dict[int, float] = {}
@@ -1141,13 +1190,14 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     now_ms = int((now or started) * 1000)
     users = store.active_users(config.DISCLAIMER_VERSION)
     store.meta_set("hb_ts", int(started))                       # heartbeat: the status screen shows how long ago the engine last ran
+    # Research sampling is independent of user activity. It remains paper-only and does
+    # not place orders or alter the management priority for existing positions.
+    schedule_research_context(store, md, now_ms)
     if not users:
+        schedule_forward_paper(store, md, now_ms)
         await manage_card_trades(store, md, notify, set())
         store.meta_set("hb_ms", int((time.time() - started) * 1000)); store.meta_set("hb_users", 0)
         return 0
-    # Forward market microstructure sampling is asynchronous so it cannot delay live stop
-    # reconciliation, reduce-only closes, or position risk management.
-    schedule_research_context(store, md, now_ms)
     sigs = await gather_signals(md, now_ms, store)
     try:
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
@@ -1156,6 +1206,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])), len(sigs.get("copy", [])), len(sigs.get("grid", [])))
     decision.btc_bias = regime.btc_bias(btc)
     record_auto_decision(store, decision, sigs, now_ms)
+    schedule_forward_paper(store, md, now_ms, sigs=sigs, decision=decision)
     import asyncio
     sem = asyncio.Semaphore(5)          # each live user needs several exchange calls: bound the parallelism
     done = 0

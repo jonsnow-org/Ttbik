@@ -1,0 +1,406 @@
+"""Independent forward-paper portfolios for the OKX bot.
+
+This module is deliberately paper-only: it uses public market data and strategy signals,
+persists virtual positions in SQLite metadata, and has no OKX order or account client.
+It runs three separate books so Auto, Trend-only and Pro can be compared on identical
+market observations without sharing capital or changing user positions.
+"""
+from __future__ import annotations
+
+import json
+import math
+
+import regime
+import risk
+from marketdata import Candle
+from strategies import REGISTRY
+
+STATE_KEY = "okx_forward_paper_state_v1"
+SUMMARY_KEY = "okx_forward_paper_summary_v1"
+UPDATE_INTERVAL_MS = 5 * 60_000
+ALLOCATION_USDT = 1_000.0
+MAX_GROSS_MULTIPLE = 3.0
+MAX_OPEN_POSITIONS = 3
+ROUND_TRIP_COST = 0.0014
+FUNDING_FALLBACK_RATE = 0.0001
+FUNDING_INTERVAL_MS = 8 * 60 * 60_000
+HOUR_MS = 60 * 60_000
+BAR_MS = {"1D": 86_400_000, "4H": 14_400_000, "1H": HOUR_MS}
+FRESH_MS = {"1D": 18 * HOUR_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}
+CLOSED_HISTORY_LIMIT = 500
+
+
+def _new_state() -> dict:
+    return {
+        "version": 1,
+        "last_update_ms": 0,
+        "books": {
+            name: {
+                "allocation": ALLOCATION_USDT,
+                "open": [],
+                "closed": [],
+                "seen": {},
+                "peak_equity": ALLOCATION_USDT,
+                "max_equity_drawdown_pct": 0.0,
+            }
+            for name in ("auto_ohlcv", "trend_only", "pro_4h")
+        },
+    }
+
+
+def _load_state(store) -> dict:
+    raw = store.meta_get(STATE_KEY)
+    if not raw:
+        return _new_state()
+    try:
+        state = json.loads(raw)
+        if state.get("version") != 1 or not isinstance(state.get("books"), dict):
+            return _new_state()
+        fresh = _new_state()
+        for name in fresh["books"]:
+            book = state["books"].get(name)
+            if isinstance(book, dict):
+                fresh["books"][name].update({
+                    "allocation": ALLOCATION_USDT,
+                    "open": book.get("open") if isinstance(book.get("open"), list) else [],
+                    "closed": book.get("closed") if isinstance(book.get("closed"), list) else [],
+                    "seen": book.get("seen") if isinstance(book.get("seen"), dict) else {},
+                })
+                peak = float(book.get("peak_equity") or ALLOCATION_USDT)
+                max_dd = float(book.get("max_equity_drawdown_pct") or 0.0)
+                fresh["books"][name]["peak_equity"] = peak if math.isfinite(peak) and peak > 0 else ALLOCATION_USDT
+                fresh["books"][name]["max_equity_drawdown_pct"] = max(0.0, max_dd) if math.isfinite(max_dd) else 0.0
+        fresh["last_update_ms"] = max(0, int(state.get("last_update_ms") or 0))
+        return fresh
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return _new_state()
+
+
+def is_due(store, now_ms: int) -> bool:
+    """Throttle signal evaluation and paper bookkeeping to one pass every five minutes."""
+    state = _load_state(store)
+    return int(now_ms) - int(state["last_update_ms"]) >= UPDATE_INTERVAL_MS
+
+
+def _candidate_rows(name: str, signals: dict, decision) -> list[tuple[str, float]]:
+    if name == "trend_only":
+        return [("trend", 1.0)] if signals.get("trend") else []
+    if name == "pro_4h":
+        return [("momentum4h", 1.0)] if signals.get("momentum4h") else []
+    if name == "auto_ohlcv":
+        weights = getattr(decision, "weights", {}) or {}
+        selected = set(getattr(decision, "strategies", []) or [])
+        # Historical comparison only covers the OHLCV Trend + Meme sleeves.
+        return [
+            (sid, min(0.50, max(0.0, float(weights.get(sid) or 0.0))))
+            for sid in ("trend", "lottery")
+            if sid in selected and float(weights.get(sid) or 0.0) > 0 and signals.get(sid)
+        ]
+    return []
+
+
+def _accrue_funding(pos: dict, through_ts: int) -> None:
+    """Apply a conservative one-sided 1 bp / 8h funding reserve; never use predicted OKX rates as settled."""
+    elapsed = max(0, int(through_ts) - int(pos["opened_ts"]))
+    due = elapsed // FUNDING_INTERVAL_MS
+    charged = max(0, int(pos.get("funding_events") or 0))
+    extra = max(0, due - charged)
+    if extra:
+        pos["funding_paid"] = float(pos.get("funding_paid") or 0.0) + (
+            float(pos["notional"]) * FUNDING_FALLBACK_RATE * extra
+        )
+        pos["funding_events"] = due
+
+
+def _stop_exit(pos: dict, candles: list[Candle]) -> tuple[float | None, str, int]:
+    """Return the first hourly stop/target exit, prioritising the stop when both touch."""
+    first_full_hour = ((int(pos["opened_ts"]) + HOUR_MS - 1) // HOUR_MS) * HOUR_MS
+    start = max(first_full_hour, int(pos.get("last_check_ts") or first_full_hour))
+    last_processed = int(pos.get("last_check_ts") or first_full_hour)
+    for candle in candles:
+        if candle.ts < start:
+            continue
+        last_processed = candle.ts + HOUR_MS
+        if pos["side"] == "long":
+            if candle.l <= float(pos["stop"]):
+                return min(float(pos["stop"]), candle.o), "stop loss", last_processed
+            if pos.get("tp") is not None and candle.h >= float(pos["tp"]):
+                return float(pos["tp"]), "take profit", last_processed
+        else:
+            if candle.h >= float(pos["stop"]):
+                return max(float(pos["stop"]), candle.o), "stop loss", last_processed
+            if pos.get("tp") is not None and candle.l <= float(pos["tp"]):
+                return float(pos["tp"]), "take profit", last_processed
+    return None, "", last_processed
+
+
+def _finish_trade(book: dict, pos: dict, raw_exit: float, exit_ts: int, reason: str) -> dict:
+    _accrue_funding(pos, exit_ts)
+    direction = 1.0 if pos["side"] == "long" else -1.0
+    gross = direction * (float(raw_exit) - float(pos["entry"])) / float(pos["entry"]) * float(pos["notional"])
+    execution_cost = float(pos["notional"]) * ROUND_TRIP_COST
+    funding = float(pos.get("funding_paid") or 0.0)
+    closed = {
+        **pos,
+        "status": "closed",
+        "exit": float(raw_exit),
+        "exit_ts": int(exit_ts),
+        "exit_reason": str(reason)[:120],
+        "gross_pnl": gross,
+        "execution_cost": execution_cost,
+        "net_pnl": gross - execution_cost - funding,
+    }
+    book["closed"].append(closed)
+    if len(book["closed"]) > CLOSED_HISTORY_LIMIT:
+        del book["closed"][:-CLOSED_HISTORY_LIMIT]
+    book["open"] = [item for item in book["open"] if item["trade_id"] != pos["trade_id"]]
+    return closed
+
+
+async def _manage_open(book: dict, md, now_ms: int) -> list[dict]:
+    exits: list[dict] = []
+    candle_cache: dict[tuple[str, str], list[Candle]] = {}
+    for pos in list(book["open"]):
+        strategy = REGISTRY.get(pos["strategy"])
+        if strategy is None:
+            continue
+        key = (pos["inst"], "1H")
+        try:
+            if key not in candle_cache:
+                candle_cache[key] = await md.candles(pos["inst"], "1H", 200)
+            hourly = candle_cache[key]
+            raw_exit, why, checked_ts = _stop_exit(pos, hourly)
+            pos["last_check_ts"] = checked_ts
+            exit_ts = int(now_ms)  # the paper fill is observed on this polling pass; funding is charged through detection
+            if raw_exit is None:
+                bar = strategy.bar
+                skey = (pos["inst"], bar)
+                if skey not in candle_cache:
+                    candle_cache[skey] = await md.candles(pos["inst"], bar, 200)
+                bars = candle_cache[skey]
+                if bars and bars[-1].ts + BAR_MS.get(bar, HOUR_MS) > (
+                    int(pos["opened_ts"]) + min(HOUR_MS, BAR_MS.get(bar, HOUR_MS) // 4)
+                ):
+                    should_exit, exit_reason = strategy.exit_for(
+                        pos["side"], int(pos["opened_ts"]), float(pos["entry"]), bars
+                    )
+                    if should_exit:
+                        try:
+                            raw_exit = await md.last_price(pos["inst"])
+                        except Exception:
+                            raw_exit = bars[-1].c
+                        why, exit_ts = exit_reason or "strategy exit", int(now_ms)
+                if raw_exit is None and strategy.max_hold_ms and now_ms - int(pos["opened_ts"]) > strategy.max_hold_ms:
+                    raw_exit = await md.last_price(pos["inst"])
+                    why, exit_ts = "time stop", int(now_ms)
+            if raw_exit is None:
+                _accrue_funding(pos, now_ms)
+                continue
+            closed = _finish_trade(book, pos, raw_exit, exit_ts, why)
+            exits.append(closed)
+        except Exception:
+            # A missing candle or ticker is not an exit. Keep the virtual position open.
+            continue
+    return exits
+
+
+async def _open_signals(book: dict, candidate: str, signals: dict, decision, md, now_ms: int) -> list[dict]:
+    if getattr(decision, "market_state", "unknown") == "unknown":
+        return []
+    opened: list[dict] = []
+    allocation = float(book["allocation"])
+    rows = _candidate_rows(candidate, signals, decision)
+    for sid, share in rows:
+        strategy = REGISTRY.get(sid)
+        if strategy is None or share <= 0:
+            continue
+        for sig in signals.get(sid, []):
+            seen_key = f"{sid}:{sig.inst}"
+            try:
+                bar_ms = BAR_MS.get(strategy.bar, HOUR_MS)
+                fresh_ms = FRESH_MS.get(strategy.bar, 45 * 60_000)
+                if now_ms - (int(sig.bar_ts) + bar_ms) > fresh_ms:
+                    book["seen"][seen_key] = max(int(book["seen"].get(seen_key) or 0), int(sig.bar_ts))
+                    continue
+                if int(book["seen"].get(seen_key) or 0) >= int(sig.bar_ts):
+                    continue
+                if not regime.bias_allows(strategy, sig.side, getattr(decision, "btc_bias", None)):
+                    book["seen"][seen_key] = int(sig.bar_ts)
+                    continue
+                if len(book["open"]) >= MAX_OPEN_POSITIONS:
+                    break
+                if sum(1 for p in book["open"] if p["strategy"] == sid) >= strategy.max_positions:
+                    continue
+                if any(p["inst"] == sig.inst for p in book["open"]):
+                    book["seen"][seen_key] = int(sig.bar_ts)
+                    continue
+                price = float(await md.last_price(sig.inst))
+                if not math.isfinite(price) or price <= 0:
+                    continue
+                if (sig.side == "long" and price <= float(sig.stop)) or (
+                    sig.side == "short" and price >= float(sig.stop)
+                ):
+                    book["seen"][seen_key] = int(sig.bar_ts)
+                    continue
+                open_notional = sum(float(p["notional"]) for p in book["open"])
+                remaining_risk = risk.remaining_portfolio_risk(
+                    allocation, book["open"], cost_fraction=ROUND_TRIP_COST
+                )
+                sleeve_budget = allocation * share * float(strategy.risk_per_trade)
+                market_scale = max(0.0, min(1.0, float(getattr(decision, "risk_scale", 1.0))))
+                signal_scale = max(0.0, min(1.0, float(getattr(sig, "risk_scale", 1.0))))
+                trade_budget = min(sleeve_budget * market_scale * signal_scale, remaining_risk)
+                if trade_budget <= 0:
+                    book["seen"][seen_key] = int(sig.bar_ts)
+                    continue
+                notional, reason = risk.size_trade(
+                    allocation,
+                    price,
+                    float(sig.stop),
+                    trade_budget / allocation,
+                    float(strategy.max_leverage),
+                    0.0,
+                    open_notional,
+                    max_total_notional=max(0.0, allocation * MAX_GROSS_MULTIPLE - open_notional),
+                    cost_fraction=ROUND_TRIP_COST,
+                )
+                if notional <= 0 or reason not in {"ok", "min_contract"}:
+                    book["seen"][seen_key] = int(sig.bar_ts)
+                    continue
+                trade_id = f"{candidate}:{sid}:{sig.inst}:{int(sig.bar_ts)}"
+                pos = {
+                    "trade_id": trade_id,
+                    "candidate": candidate,
+                    "strategy": sid,
+                    "inst": sig.inst,
+                    "side": sig.side,
+                    "entry": price,
+                    "stop": float(sig.stop),
+                    "tp": float(sig.tp) if sig.tp is not None else None,
+                    "notional": float(notional),
+                    "risk_budget_usdt": float(trade_budget),
+                    "opened_ts": int(now_ms),
+                    "last_check_ts": int(now_ms),
+                    "signal_bar_ts": int(sig.bar_ts),
+                    "reason": str(sig.reason)[:240],
+                    "market_state": str(getattr(decision, "market_state", "unknown")),
+                    "funding_events": 0,
+                    "funding_paid": 0.0,
+                    "status": "open",
+                    "paper_only": True,
+                }
+                book["open"].append(pos)
+                book["seen"][seen_key] = int(sig.bar_ts)
+                opened.append(pos)
+            except Exception:
+                # Paper research fails closed for malformed signals or unavailable prices.
+                continue
+    return opened
+
+
+async def _mark_to_market(book: dict, md) -> tuple[float | None, float | None]:
+    """Mark open virtual positions conservatively, including the full round-trip cost reserve."""
+    unrealized = 0.0
+    for pos in book["open"]:
+        try:
+            price = float(await md.last_price(pos["inst"]))
+            if not math.isfinite(price) or price <= 0:
+                return None, None
+            direction = 1.0 if pos["side"] == "long" else -1.0
+            move = direction * (price - float(pos["entry"])) / float(pos["entry"]) * float(pos["notional"])
+            unrealized += move - float(pos["notional"]) * ROUND_TRIP_COST - float(pos.get("funding_paid") or 0.0)
+        except Exception:
+            return None, None
+    realized = sum(float(p.get("net_pnl") or 0.0) for p in book["closed"])
+    current_equity = float(book["allocation"]) + realized + unrealized
+    peak = max(float(book.get("peak_equity") or book["allocation"]), current_equity)
+    drawdown = (peak - current_equity) / peak * 100.0 if peak > 0 else 0.0
+    book["peak_equity"] = peak
+    book["max_equity_drawdown_pct"] = max(
+        float(book.get("max_equity_drawdown_pct") or 0.0), drawdown
+    )
+    return unrealized, current_equity
+
+
+def _summary(candidate: str, book: dict, now_ms: int, unrealized: float | None, current_equity: float | None) -> dict:
+    closed = sorted(book["closed"], key=lambda item: int(item.get("exit_ts") or 0))
+    realized = sum(float(p.get("net_pnl") or 0.0) for p in closed)
+    wins = [float(p["net_pnl"]) for p in closed if float(p.get("net_pnl") or 0.0) > 0]
+    losses = [float(p["net_pnl"]) for p in closed if float(p.get("net_pnl") or 0.0) < 0]
+    gross_wins, gross_losses = sum(wins), abs(sum(losses))
+    equity = float(book["allocation"])
+    peak = equity
+    max_dd = 0.0
+    for trade in closed:
+        equity += float(trade.get("net_pnl") or 0.0)
+        peak = max(peak, equity)
+        if peak > 0:
+            max_dd = max(max_dd, (peak - equity) / peak * 100.0)
+    return {
+        "candidate": candidate,
+        "paper_only": True,
+        "allocation_usdt": float(book["allocation"]),
+        "closed_trades": len(closed),
+        "open_positions": len(book["open"]),
+        "realized_net_pnl_usdt": round(realized, 6),
+        "realized_return_pct": round(realized / float(book["allocation"]) * 100.0, 6),
+        "win_rate_pct": round(100.0 * len(wins) / len(closed), 4) if closed else None,
+        "profit_factor": round(gross_wins / gross_losses, 6) if gross_losses > 0 else (None if not wins else "inf"),
+        "realized_equity_max_drawdown_pct": round(max_dd, 6),
+        "unrealized_pnl_usdt": round(unrealized, 6) if unrealized is not None else None,
+        "current_equity_usdt": round(current_equity, 6) if current_equity is not None else None,
+        "max_marked_equity_drawdown_pct": round(float(book.get("max_equity_drawdown_pct") or 0.0), 6),
+        "gross_open_notional_usdt": round(sum(float(p["notional"]) for p in book["open"]), 6),
+        "funding_model": "conservative one-sided 1 bp per 8 hours; actual settlement not assumed",
+        "round_trip_execution_cost_fraction": ROUND_TRIP_COST,
+        "updated_ms": int(now_ms),
+        "evidence_note": "Forward paper observations only; no real fills, no user account data, no orders.",
+    }
+
+
+async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
+    """Update all virtual portfolios once per five minutes; never submits an exchange order."""
+    state = _load_state(store)
+    if int(now_ms) - int(state["last_update_ms"]) < UPDATE_INTERVAL_MS:
+        return {
+            name: _summary(name, book, now_ms, None, None)
+            for name, book in state["books"].items()
+        }
+    summaries = {}
+    for candidate, book in state["books"].items():
+        closed = await _manage_open(book, md, int(now_ms))
+        opened = await _open_signals(book, candidate, signals, decision, md, int(now_ms))
+        for trade in opened:
+            store.record_research_snapshot(
+                int(now_ms), "paper_forward_trade", trade["inst"], trade["trade_id"],
+                {**trade, "event": "opened"},
+            )
+        for trade in closed:
+            store.record_research_snapshot(
+                int(now_ms), "paper_forward_trade", trade["inst"], trade["trade_id"],
+                {**trade, "event": "closed"},
+            )
+        unrealized, current_equity = await _mark_to_market(book, md)
+        summaries[candidate] = _summary(candidate, book, int(now_ms), unrealized, current_equity)
+        store.record_research_snapshot(
+            int(now_ms), "paper_forward_summary", candidate, "latest", summaries[candidate]
+        )
+    state["last_update_ms"] = int(now_ms)
+    store.meta_set(STATE_KEY, json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    store.meta_set(SUMMARY_KEY, json.dumps(summaries, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    return summaries
+
+
+def report(store) -> dict:
+    """Read the latest persistent paper-only comparison without touching OKX."""
+    raw = store.meta_get(SUMMARY_KEY)
+    if not raw:
+        return {
+            name: _summary(name, book, 0, None, None)
+            for name, book in _new_state()["books"].items()
+        }
+    try:
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {}
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return {}

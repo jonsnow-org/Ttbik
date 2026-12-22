@@ -851,6 +851,60 @@ async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, t(L, "why_title") + "\n" + (ar if L == "ar" else en), info=True)
 
 
+async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Owner-only readout of the isolated, virtual forward-paper portfolios."""
+    uid = update.effective_user.id
+    L = lang_of(uid)
+    if uid not in config.ADMIN_IDS:
+        await reply(update, "هذا التقرير مخصص للمالك فقط." if L == "ar" else "This report is owner-only.", info=True)
+        return
+    from forward_paper import report
+    books = report(S())
+    labels = {
+        "auto_ohlcv": "Auto OHLCV",
+        "trend_only": "Trend-only",
+        "pro_4h": "Pro 4H",
+    }
+    if L == "ar":
+        lines = ["تقرير الاختبار الورقي — محاكاة افتراضية فقط، لا توجد أوامر حقيقية."]
+        for key in ("auto_ohlcv", "trend_only", "pro_4h"):
+            row = books.get(key, {})
+            pf = row.get("profit_factor")
+            unrealized = row.get("unrealized_pnl_usdt")
+            pf_text = "—" if pf is None else str(pf)
+            unrealized_text = "—" if unrealized is None else f"{float(unrealized):+.2f} USDT"
+            lines.append(
+                f"{labels[key]}: صفقات مغلقة {row.get('closed_trades', 0)} | "
+                f"مفتوحة {row.get('open_positions', 0)} | "
+                f"صافي محقق {float(row.get('realized_net_pnl_usdt') or 0):+.2f} USDT | "
+                f"عائم {unrealized_text} | "
+                f"العائد المحقق {float(row.get('realized_return_pct') or 0):+.2f}% | "
+                f"PF {pf_text} | "
+                f"تراجع محقق {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}% | "
+                f"أقصى تراجع بالقيمة السوقية {float(row.get('max_marked_equity_drawdown_pct') or 0):.2f}%"
+            )
+        lines.append("كل دفتر يبدأ بتخصيص افتراضي مستقل قدره 1,000 USDT. الأرقام غير محققة في حساب OKX.")
+    else:
+        lines = ["Forward paper report — virtual simulation only; no real orders."]
+        for key in ("auto_ohlcv", "trend_only", "pro_4h"):
+            row = books.get(key, {})
+            pf = row.get("profit_factor")
+            unrealized = row.get("unrealized_pnl_usdt")
+            pf_text = "—" if pf is None else str(pf)
+            unrealized_text = "—" if unrealized is None else f"{float(unrealized):+.2f} USDT"
+            lines.append(
+                f"{labels[key]}: closed {row.get('closed_trades', 0)} | "
+                f"open {row.get('open_positions', 0)} | "
+                f"realized net {float(row.get('realized_net_pnl_usdt') or 0):+.2f} USDT | "
+                f"unrealized {unrealized_text} | "
+                f"realized return {float(row.get('realized_return_pct') or 0):+.2f}% | "
+                f"PF {pf_text} | realized DD {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}% | "
+                f"marked-equity max DD {float(row.get('max_marked_equity_drawdown_pct') or 0):.2f}%"
+            )
+        lines.append("Each book has a separate virtual 1,000 USDT allocation. These are not OKX account results.")
+    await reply(update, "\n".join(lines), info=True)
+
+
 # ---------- live prices ----------
 
 PRICE_INSTRUMENTS = ("BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "DOGE-USDT-SWAP", "PEPE-USDT-SWAP")
@@ -1071,6 +1125,7 @@ async def _post_init(app: Application):
             ("help", "شرح الأزرار / Button guide"),
             ("amount", "تحديد رأس المال / Set allocation"),
             ("status", "حالة البوت / Bot status"),
+            ("forward", "تقرير الاختبار الورقي / Forward paper report"),
         ])
     except Exception:
         log.warning("set_my_commands failed")
@@ -1089,7 +1144,7 @@ def build_app() -> Application:
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
                      ("prices", cmd_prices), ("activity", cmd_activity), ("analytics", cmd_analytics),
                      ("plans", cmd_plans), ("paysupport", cmd_paysupport), ("refund", cmd_refund),
-                     ("menu", show_menu)]:
+                     ("forward", cmd_forward), ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))

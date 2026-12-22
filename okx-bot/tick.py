@@ -21,6 +21,9 @@ async def main():
             except Exception:
                 logging.warning("notify %s failed", uid)
         n = await engine.tick(store, notify)
+        # A scheduled one-shot process exits immediately after main tick work.
+        # Flush only after every existing position has already been managed.
+        await engine.await_forward_paper()
         print(f"tick done, users processed: {n}")
 
 
