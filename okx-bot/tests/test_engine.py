@@ -254,6 +254,79 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
 
 
 
+class PendingOrderRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "pending.sqlite3")
+        self.notes = Notes()
+        self.pending = {
+            "cl_ord_id": "client-order-1", "ord_id": "exchange-order-1",
+            "strategy": "trend", "inst": BTC, "side": "long",
+            "entry": 100.0, "stop": 95.0, "tp": None,
+            "reason": "recovered test", "ct_val": 0.01,
+            "desired_contracts": 1.0, "created_ts": int(time.time()),
+        }
+        self.store.meta_set("pending_order:1", __import__("json").dumps(self.pending))
+        self.store.meta_set("trade_halt:1", "BTC pending")
+
+    async def test_active_partial_fill_remains_pending_and_halted(self):
+        class Fake:
+            async def order_details(self, *a, **k):
+                return {"state": "partially_filled", "accFillSz": "0.4", "ordId": "exchange-order-1"}
+            async def open_positions(self, uid):
+                raise AssertionError("active partial order must not be finalized")
+        old = engine.okx
+        try:
+            engine.okx = Fake()
+            self.assertFalse(await engine._recover_pending_entry(
+                self.store, self.notes, {"tg_id": 1, "lang": "en"}
+            ))
+        finally:
+            engine.okx = old
+        self.assertTrue(self.store.meta_get("pending_order:1"))
+        self.assertTrue(self.store.meta_get("trade_halt:1"))
+        self.assertEqual(self.store.open_positions(1), [])
+
+    async def test_canceled_partial_fill_recovers_only_matching_exposure(self):
+        class Fake:
+            async def order_details(self, *a, **k):
+                return {"state": "canceled", "accFillSz": "0.4", "ordId": "exchange-order-1"}
+            async def open_positions(self, uid):
+                return [{"instId": BTC, "posSide": "net", "pos": "0.4",
+                         "avgPx": "101.0", "posId": "position-1"}]
+        old = engine.okx
+        try:
+            engine.okx = Fake()
+            self.assertTrue(await engine._recover_pending_entry(
+                self.store, self.notes, {"tg_id": 1, "lang": "en"}
+            ))
+        finally:
+            engine.okx = old
+        positions = self.store.open_positions(1)
+        self.assertEqual(len(positions), 1)
+        self.assertAlmostEqual(positions[0]["contracts"], 0.4)
+        self.assertEqual(positions[0]["exchange_pos_id"], "position-1")
+        self.assertFalse(self.store.meta_get("pending_order:1"))
+
+    async def test_partial_fill_mismatch_stays_pending_for_manual_reconciliation(self):
+        class Fake:
+            async def order_details(self, *a, **k):
+                return {"state": "canceled", "accFillSz": "0.4", "ordId": "exchange-order-1"}
+            async def open_positions(self, uid):
+                return [{"instId": BTC, "posSide": "net", "pos": "0.5",
+                         "avgPx": "101.0", "posId": "position-1"}]
+        old = engine.okx
+        try:
+            engine.okx = Fake()
+            self.assertFalse(await engine._recover_pending_entry(
+                self.store, self.notes, {"tg_id": 1, "lang": "en"}
+            ))
+        finally:
+            engine.okx = old
+        self.assertTrue(self.store.meta_get("pending_order:1"))
+        self.assertIn("pending_position_size_mismatch", self.store.meta_get("trade_halt:1"))
+        self.assertEqual(self.store.open_positions(1), [])
+
+
 class ExchangeHistoryMatchingTests(unittest.TestCase):
     def setUp(self):
         self.opened = 1_800_000_000_000
