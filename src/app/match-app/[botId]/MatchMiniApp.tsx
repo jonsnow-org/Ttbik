@@ -1232,6 +1232,19 @@ function MeTab({ api, say, me, reload, onInfo }: { api: any; say: any; me: any; 
           <Field label="التعليم" value={profile.education} onChange={set(profile, setProfile, "education")} />
           <Field label="الحالة الاجتماعية" value={profile.maritalStatus} onChange={set(profile, setProfile, "maritalStatus")} />
           <Field label="نبذة (بدون أرقام أو حسابات)" area value={profile.attributes} onChange={set(profile, setProfile, "attributes")} />
+          <div className="mb-3">
+            <p className="mb-2 text-[11px] text-white/45">💡 بدايات اختيارية تساعدك على كتابة نبذة واضحة:</p>
+            <div className="flex flex-wrap gap-2">
+              {["أقدّر في الزواج: ", "أحب قضاء وقتي في: ", "أبحث عن شريك يشاركني: "].map((prompt) => (
+                <button key={prompt} type="button" onClick={() => {
+                  const current = String(profile.attributes || "").trim();
+                  if (!current.includes(prompt)) setProfile({ ...profile, attributes: current ? current + "\\n" + prompt : prompt });
+                }} className="rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[10px] text-white/75">
+                  {prompt.replace(/: $/, "")} +
+                </button>
+              ))}
+            </div>
+          </div>
           <AiBioButton api={api} say={say} text={profile.attributes} onText={(v: string) => setProfile({ ...profile, attributes: v })} />
           <p className="mb-2 text-xs text-white/50">وسيلة التواصل — لا تُكشف إلا بموافقة الطرفين</p>
           <div className="mb-3 flex gap-2">
