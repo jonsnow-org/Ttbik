@@ -1,54 +1,7 @@
 {
  "queue": [],
- "current": {
-  "donor": {
-   "id": "Qwen/Qwen3-0.6B",
-   "kind": "hf"
-  },
-  "stage": "compose",
-  "tag": "auto-12212101-Qwen3-0.6B-compose",
-  "retried": false,
-  "scanned": 120,
-  "selected": [
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00079,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.0007,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 7,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00034,
-    "se": 0.0001,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "7,8,9",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "8:mlp:0.02,9:mlp:0.02,7:mlp:0.02"
-  },
-  "spec": "8:mlp:0.02,9:mlp:0.02,7:mlp:0.02"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-research-track-checkpoint-v2",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1796188716,
-   "stage": "compose"
-  },
   {
    "donor": "sham-chat-checkpoint",
    "note": "failed twice",
@@ -401,6 +354,12 @@
    "donor": "HuggingFaceTB/SmolLM2-135M",
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1797886858,
+   "stage": "compose"
+  },
+  {
+   "donor": "Qwen/Qwen3-0.6B",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1797903330,
    "stage": "compose"
   }
  ],
