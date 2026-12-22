@@ -43,7 +43,7 @@ The menu also includes the strategy, paper/live mode, start/pause, status, posit
 
 ## Commands (shortcuts only)
 `/start` disclaimer + consent · `/connect` OKX link + code · `/amount` · `/strategy` · `/mode` (paper default; live remains available to all users while the owner switch is on, with per-user confirmation) · `/resume` `/pause` ·
-`/status` · `/positions` · `/report` · `/why` · `/help` · `/analytics` · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
+`/status` · `/positions` · `/report` · `/why` · `/help` · `/analytics` · `/forward` (owner-only virtual paper report) · `/plans` · `/paysupport` · `/refund` (admin only) · `/panic` (pause new entries and close bot-managed positions) · `/logout` (blocked until bot positions/orders are reconciled) · `/lang` · `/disclaimer`.
 
 ## Command details
 | Command | What it does |
