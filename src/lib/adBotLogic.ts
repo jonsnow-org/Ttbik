@@ -1506,14 +1506,14 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     ]);
     await bot.api.sendMessage(
       chatId,
-      `💰 محفظة المالك\\n\\n` +
-        `📈 صافي ربح المنصة المسجل (PLATFORM_PROFIT): ${fmt(w.accumulatedUsd)}\\n` +
-        `🏦 عنوان تحصيل المنصة (USDT-TRC20): ${w.address}\\n\\n` +
-        `👤 رصيدك الشخصي كمستخدم (منفصل): ${fmt(Number(mine?.balance || 0))}\\n` +
-        `🤖 أرباحك كمنشئ بوتات — جاهزة: ${fmt(Number(ownedBots._sum.ownerBalance || 0))}\\n` +
-        `⏳ أرباحك كمنشئ بوتات — محجوزة 48 ساعة: ${fmt(Number(ownedBots._sum.pendingBalance || 0))}\\n\\n` +
-        `حصة المنصة صافية بعد احتساب حصص العاملين والمشرفين والإحالات. لا نخلط هذه الأرصدة ببعضها.\\n` +
-        `ملاحظة: رقم ربح المنصة سجل محاسبي وليس قراءة مباشرة لرصيد الشبكة؛ العنوان أعلاه يستقبل الدفعات ولا ننفذ تحويلاً ذاتياً إليه.\\n` +
+      `💰 محفظة المالك\n\n` +
+        `📈 صافي ربح المنصة المسجل (PLATFORM_PROFIT): ${fmt(w.accumulatedUsd)}\n` +
+        `🏦 عنوان تحصيل المنصة (USDT-TRC20): ${w.address}\n\n` +
+        `👤 رصيدك الشخصي كمستخدم (منفصل): ${fmt(Number(mine?.balance || 0))}\n` +
+        `🤖 أرباحك كمنشئ بوتات — جاهزة: ${fmt(Number(ownedBots._sum.ownerBalance || 0))}\n` +
+        `⏳ أرباحك كمنشئ بوتات — محجوزة 48 ساعة: ${fmt(Number(ownedBots._sum.pendingBalance || 0))}\n\n` +
+        `حصة المنصة صافية بعد احتساب حصص العاملين والمشرفين والإحالات. لا نخلط هذه الأرصدة ببعضها.\n` +
+        `ملاحظة: رقم ربح المنصة سجل محاسبي وليس قراءة مباشرة لرصيد الشبكة؛ العنوان أعلاه يستقبل الدفعات ولا ننفذ تحويلاً ذاتياً إليه.\n` +
         `سحوبات منشئي البوتات والعمال تظل في مساراتها المستقلة.`,
       { reply_markup: OWNER_WALLET_MENU }
     );
