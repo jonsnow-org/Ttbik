@@ -19,7 +19,7 @@ const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the st
 // The site bot (بوت الموقع), webhook set by bindSiteBot. A standalone bot: not part of the ads & earn builder (no Bot-table row, no AD_BOT role).
 const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الرصيد" }, { text: "المحفظة" }], [{ text: "شراء" }, { text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
 // The owner also gets «🏦 الخزينة»: one read-only money page (a Mini App), see src/lib/botApp/treasuryApp.ts
-export const TREASURY_BUTTON = "🏦 الخزينة";
+const TREASURY_BUTTON = "🏦 الخزينة";
 const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: TREASURY_BUTTON }]] });
 const isOwnerChat = (id: unknown) => !!process.env.SUPER_ADMIN_TELEGRAM_ID && String(id ?? "") === String(process.env.SUPER_ADMIN_TELEGRAM_ID);
 const HELP_TEXT = `بوت المنصة: 💸 حوالات USDT، الرصيد، المحفظة، الشراء، زر الموقع، و«${SERVICES_BUTTON}».`;
