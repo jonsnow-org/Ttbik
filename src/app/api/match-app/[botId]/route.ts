@@ -27,8 +27,6 @@ import { trackFunnel } from "@/lib/match/growth";
 import { atharClientConfig, atharDateLink, atharDay, dismissMoment, parseYmd, pendingMoments, ymdOf } from "@/lib/match/athar";
 import { chargeMatchUser, PURCHASE_BUSY_TEXT } from "@/lib/match/entitlements";
 import { BUY_NOW_KEYS, BUY_NOW_PRICE, FIRST_PURCHASE_DISCOUNT, PRICE_REWIND, vipTrialAvailable, effectivePrice, firstPurchaseEligible, isBuyNowKey, purchaseByKey, purchaseRewind, recordPass, shortfallUsd } from "@/lib/match/entitlements";
-import { isNativeTonConfigured, getMasterHotWalletAddress } from "@/services/ton-service";
-import { getOrCreateMatchTonMemo } from "@/services/marriageTonService";
 import { ANON_EXIT_REASONS, anonTyping, anonContact, anonEnd, anonPoll, anonReport, anonSend, anonStart, anonVoiceGet, anonVoiceSend } from "@/lib/match/anon";
 import { fileMatchReport, isMatchAdmin, trackProfileVisit, buildSearchQueue, compatibilityPercent, containsMatchBannedWords, defaultPref, grantReferralReward, notifyAdminNewProfile, notifyMutualLike, plainBackMenu } from "@/lib/matchBotLogic";
 import { publicCardText, scrubContacts } from "@/lib/match/inline";
@@ -153,7 +151,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         buyNowKeys: BUY_NOW_KEYS,
         // the ✨ 3-day trial is listed only while this account can still take it
         catalogue: (await vipTrialAvailable(tg.id).catch(() => false)) ? UPGRADE_CATALOGUE : UPGRADE_CATALOGUE.filter((c) => c.key !== "vipTrial"),
-        deposit: { stars: STAR_DEPOSIT_TIERS.map((s) => ({ stars: s, usd: usdForStars(s) })), ton: isNativeTonConfigured() }, // Stars + TON only: the app links to no website page
+        deposit: { stars: STAR_DEPOSIT_TIERS.map((s) => ({ stars: s, usd: usdForStars(s) })) }, // Digital services inside Telegram are topped up with Stars only.
         complimentsLeft: daily ? Math.max(0, COMPLIMENTS_PER_DAY - daily.compliments) : COMPLIMENTS_PER_DAY,
         // Bot's own referral reward: one golden day per invited friend whose profile goes live.
         referral: { link: username ? `https://t.me/${username}?start=ref_${tg.id}` : null, rewarded: referralsRewarded, ...(await inviteStats(tg.id).catch(() => null)) },
@@ -302,10 +300,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       const g = body.gender === "MALE" || body.gender === "FEMALE" ? body.gender : null;
       return (await setCardGender(tg.id, g)) ? NextResponse.json({ ok: true }) : err("🚻 فلتر جنس البطاقات ميزة مدفوعة — فعّلها من الترقيات");
     }
-    if (action === "deposit_ton") {
-      if (!isNativeTonConfigured()) return err("غير متاح");
-      return NextResponse.json({ ok: true, address: getMasterHotWalletAddress(), memo: await getOrCreateMatchTonMemo(tg.id) });
-    }
+    if (action === "deposit_ton") return err("الشحن داخل تطبيق تيليجرام متاح عبر نجوم تيليجرام فقط");
 
     if (action === "ai_bio") {
       // «✨ حسّن نبذتي»: works before the profile exists too (the form is where people write it)
