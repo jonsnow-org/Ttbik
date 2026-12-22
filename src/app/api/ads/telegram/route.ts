@@ -13,13 +13,12 @@ import { BOT_PAID_USD, BOTBUY_STARS_PREFIX, GETBOT_BUTTON, botOrder, codeMessage
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, type Tg } from "@/lib/botSalesChat";
 import { TPL_STARS_PREFIX, markOrderPaid, orderById, renewedMessage, tplCodeMessage } from "@/lib/templateSales";
 import { ownerBotGetbotLink } from "@/lib/builderOwnerBot";
+import { TREASURY_BUTTON, isTreasurySection, treasuryKeyboard, treasuryText } from "@/lib/treasury";
 import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeyboard } from "@/lib/servicesInTelegram";
 
 const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the standby hosts automatically
 // The site bot (بوت الموقع), webhook set by bindSiteBot. A standalone bot: not part of the ads & earn builder (no Bot-table row, no AD_BOT role).
 const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الرصيد" }, { text: "المحفظة" }], [{ text: "شراء" }, { text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
-// The owner also gets «🏦 الخزينة»: one read-only money page (a Mini App), see src/lib/botApp/treasuryApp.ts
-const TREASURY_BUTTON = "🏦 الخزينة";
 const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: TREASURY_BUTTON }]] });
 const isOwnerChat = (id: unknown) => !!process.env.SUPER_ADMIN_TELEGRAM_ID && String(id ?? "") === String(process.env.SUPER_ADMIN_TELEGRAM_ID);
 const HELP_TEXT = `بوت المنصة: 💸 حوالات USDT، الرصيد، المحفظة، الشراء، زر الموقع، و«${SERVICES_BUTTON}».`;
@@ -162,12 +161,12 @@ export async function POST(req: NextRequest) {
   if (!callback) {
     const text = String(update?.message?.text || "");
     const chatId = update?.message?.chat?.id;
-    // 🏦 the owner's treasury: an inline Mini App button (inline buttons always carry the signed initData the page needs)
+    // 🏦 the owner's treasury: one message with buttons, inside this chat (src/lib/treasury.ts)
     if (chatId && isOwner(update?.message?.from?.id) && (text === TREASURY_BUTTON || /^\/treasury(@\w+)?$/i.test(text))) {
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: "🏦 الخزينة: العناوين والمدفوعات المثبتة والطلبات المفتوحة (للقراءة فقط).", reply_markup: { inline_keyboard: [[{ text: "🏦 افتح الخزينة", web_app: { url: `${SITE}/bot-app/site` } }]] } }),
+        body: JSON.stringify({ chat_id: chatId, text: await treasuryText("home"), reply_markup: treasuryKeyboard("home") }),
       }).catch(() => null);
       return NextResponse.json({ ok: true });
     }
@@ -254,6 +253,17 @@ export async function POST(req: NextRequest) {
   const fromOk = !!adminChat && (String(callback.message?.chat?.id ?? "") === adminChat || (!!superAdmin && String(callback.from?.id ?? "") === superAdmin));
   if (!fromOk) {
     await answer(callback.id, "غير مصرح");
+    return NextResponse.json({ ok: true });
+  }
+  // 🏦 treasury buttons: the message edits itself (owner only: the gate above already refused everyone else)
+  const trm = /^tr:(\w+)$/.exec(String(callback.data || ""));
+  if (trm && isTreasurySection(trm[1]) && callback.message?.chat?.id && callback.message?.message_id) {
+    await answer(callback.id, "");
+    await fetch(`https://api.telegram.org/bot${bot.token}/editMessageText`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: callback.message.chat.id, message_id: callback.message.message_id, text: await treasuryText(trm[1]), reply_markup: treasuryKeyboard(trm[1]) }),
+    }).catch(() => null);
     return NextResponse.json({ ok: true });
   }
   // 🏦 remittance listing review: one tap (src/lib/remit/listings.ts)

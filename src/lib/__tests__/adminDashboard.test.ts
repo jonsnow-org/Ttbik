@@ -1,28 +1,17 @@
 import fs from "fs";
+import path from "path";
 
-describe("owner admin dashboard navigation and request state", () => {
+describe("owner admin dashboard: only sections that are still used", () => {
   const ui = fs.readFileSync(require.resolve("../../app/admin/AdminDashboard.tsx"), "utf8");
 
-  it("preserves every existing admin destination while grouping them into clear sections", () => {
-    for (const path of ["/admin-tools", "/bots", "/admin/nova", "/admin/auto-decisions", "/admin/promo", "/admin/analytics", "/admin/platform", "/admin/telegram-grok"]) {
-      expect(ui).toContain(path);
-    }
-    expect(ui).toContain("الإدارة والأدوات");
-    expect(ui).toContain("الإعلانات");
-    expect(ui).not.toContain("/admin/revenue"); // money lives in the treasury of the platform bot
-    expect(ui).toContain("المراقبة والتحليل");
+  it("keeps the live destinations", () => {
+    for (const p of ["/admin-tools", "/bots", "/admin/platform", "/admin/promo", "/admin/auto-decisions", "/admin/analytics"]) expect(ui).toContain(p);
   });
-
-  it("does not present an empty queue as zero when the request fails", () => {
-    expect(ui).toContain("loadError");
-    expect(ui).toContain('cache: "no-store"');
-    expect(ui).toContain("نعرض آخر بيانات ناجحة");
-    expect(ui).toContain("تعذّر تحديث الطلبات");
+  it("has no deleted or money sections: Nova (deleted), Grok linking, revenue, manual service orders", () => {
+    for (const p of ["/admin/nova", "/admin/telegram-grok", "/admin/revenue", "/api/admin/orders", "طلبات الخدمات"]) expect(ui).not.toContain(p);
+    for (const d of ["nova", "telegram-grok", "revenue"]) expect(fs.existsSync(path.join(__dirname, "../../app/admin", d))).toBe(false);
   });
-
-  it("keeps the existing eight-second refresh and approve/reject API", () => {
-    expect(ui).toContain("setInterval(() => void load(), 8000)");
-    expect(ui).toContain("/api/admin/orders/");
-    expect(ui).toContain('JSON.stringify({ action })');
+  it("points the owner to the treasury in the platform bot for money", () => {
+    expect(ui).toContain("@Admen10bot");
   });
 });
