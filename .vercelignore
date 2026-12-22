@@ -1,8 +1,9 @@
 # This Vercel project builds the Next.js website. These services run separately.
-ai-system/
-training/
-media-bot/
+# Patterns are anchored to the repository root: an unanchored name also matches nested folders such as src/app/api/media-bot/ (the media bot webhook), which then 404s in production.
+/ai-system/
+/training/
+/media-bot/
 
 # Repository workflows and quarantined legacy implementations are not site runtime files.
-.github/
-quarantine/
+/.github/
+/quarantine/
