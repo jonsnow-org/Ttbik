@@ -9,8 +9,6 @@ import { prisma } from "@/lib/prisma";
 import { SITE_URL, publicSiteUrl } from "@/lib/siteUrl";
 import { supabaseAdmin } from "@/lib/supabase";
 import type { Bot as BotRow, MatchProfile, MatchUser, PartnerPreference } from "@prisma/client";
-import { getMasterHotWalletAddress, isNativeTonConfigured } from "@/services/ton-service";
-import { getOrCreateMatchTonMemo } from "@/services/marriageTonService";
 import { askNovaAssist, improveListingText, novaAssistConfigured, AI_ASK_LABEL, isAskLabel } from "@/lib/novaAssist";
 import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
@@ -31,7 +29,7 @@ import { pingAnonSession } from "@/lib/match/realtime";
 import { deliverToUser } from "@/lib/match/surface";
 import {
   PRICE_BOOST_24H, PRICE_VERIFIED_BADGE, PRICE_EXTRA_PHOTOS, PRICE_PROFILE_VISITORS, PRICE_ADVANCED_FILTERS, PRICE_SUPER_LIKE, PRICE_VIP_30D, PRICE_VIP_TRIAL, VIP_TRIAL_DAYS,
-  isVipActive, hasAdvancedFilters, hasProfileVisitors, isEffectivelyBoosted, depositLink, insufficientBalanceText, chargeMatchUser,
+  isVipActive, hasAdvancedFilters, hasProfileVisitors, isEffectivelyBoosted, insufficientBalanceText, chargeMatchUser,
   purchaseBoost, purchaseVip, purchaseAnonFilters, hasAnonFilters, PRICE_ANON_FILTERS, ANON_FILTERS_DAYS, unlockProfileVisitors, unlockAdvancedFilters, unlockExtraPhotos, toggleIncognito, chargeSuperLike,
   purchaseByKey, purchaseRewind, recordPass, submitVerificationPhoto, isBuyNowKey, grantReferralVip, purchaseVipTrial, vipTrialAvailable, PRICE_REWIND, firstPurchaseEligible, discountedPrice, FIRST_PURCHASE_DISCOUNT,
 } from "@/lib/match/entitlements";
@@ -42,7 +40,7 @@ import { DIGEST_BUTTON_ON, completenessLine } from "@/lib/match/engageRules";
 import { CARD_BUTTON, MATCHMAKER_BUTTON, MATCHMAKER_STARS_KIND, affinityFactor, isCardInlineQuery, reciprocalFit, twoWayFit, TWO_WAY_BADGE } from "@/lib/match/trustRules";
 import { nextProfileStatus } from "@/lib/match/guardRules";
 import { atharEnabled, recordMoment } from "@/lib/match/athar";
-import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment, depositChoicesText } from "@/lib/starsPayment";
+import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment } from "@/lib/starsPayment";
 
 /**
  * MARRIAGE_BOT template (owner spec, 2026-09-02) — a fully independent
@@ -211,10 +209,9 @@ export function isUpgradeLabel(text: string, k: keyof typeof UPGRADE_LABELS): bo
 // ✨ Cheap entry offer, mirrored in the Mini App catalogue (key "vipTrial"): one Stars invoice, activates on payment.
 export const VIP_TRIAL_BUTTON = `✨ جرّب الذهبية ${VIP_TRIAL_DAYS} أيام (${Math.round(PRICE_VIP_TRIAL * 100)} ⭐)`;
 /** Every label on the upgrades keyboard, in order (the handlers match these exact strings). */
-export function upgradesMenuLabels(discount = false, tonConfigured = isNativeTonConfigured()): string[] {
+export function upgradesMenuLabels(discount = false): string[] {
   return [
     "💰 رصيدي وإيداع",
-    ...(tonConfigured ? ["🔷 إيداع TON / USDT مباشر"] : []),
     VIP_TRIAL_BUTTON,
     MATCHMAKER_BUTTON,
     upgradeLabel("boost", discount),
@@ -3246,18 +3243,12 @@ export async function handleMarriageBotUpdate(bot: TelegramBot, botRow: BotRow, 
   if (text === "💰 رصيدي وإيداع") {
     const u = await prisma.matchUser.findUnique({ where: { id: tgUserId } });
     const balance = Number(u?.balance || 0);
-    await bot.api.sendMessage(chatId, depositChoicesText(balance, depositLink(tgUserId), isNativeTonConfigured()), { reply_markup: upgradesMenu() });
-    await bot.api.sendMessage(chatId, "⭐ أو اشحن رصيدك مباشرة بنجوم تيليجرام:", { reply_markup: starsDepositKeyboard("mstars") });
+    await bot.api.sendMessage(chatId, `💰 رصيدك الحالي: ${balance.toFixed(2)}\n\n⭐ شحن رصيد الخدمات الرقمية داخل تيليجرام متاح عبر نجوم تيليجرام فقط (100 نجمة = $1). اختر إحدى الباقات في الرسالة التالية:`, { reply_markup: upgradesMenu() });
+    await bot.api.sendMessage(chatId, "⭐ باقات شحن الرصيد", { reply_markup: starsDepositKeyboard("mstars") });
     return;
   }
-  if (text === "🔷 إيداع TON / USDT مباشر" && isNativeTonConfigured()) {
-    const address = getMasterHotWalletAddress()!;
-    const memo = await getOrCreateMatchTonMemo(tgUserId);
-    await bot.api.sendMessage(
-      chatId,
-      `🔷 إيداع TON أو USDT مباشر (أسرع وأقل رسوماً من الدفع بالطريقة الأخرى)\n\nأرسل TON أو USDT (فقط على شبكة TON) إلى العنوان التالي، مع كتابة المذكرة (Memo/Comment) بالضبط كما هي — بدونها لن يُحتسب إيداعك:\n\nالعنوان:\n${address}\n\nالمذكرة:\n${memo}\n\n⚠️ لا ترسل USDT من شبكة أخرى (TRC20/ERC20 وغيرها) لهذا العنوان.\n\nيُضاف الرصيد تلقائياً خلال دقائق من تأكيد الشبكة.`,
-      { reply_markup: upgradesMenu() }
-    );
+  if (text === "🔷 إيداع TON / USDT مباشر") {
+    await bot.api.sendMessage(chatId, "هذا الزر من قائمة قديمة. شراء الميزات الرقمية في بوت تيليجرام يتم عبر نجوم تيليجرام فقط. افتح «💰 رصيدي وإيداع» لاختيار باقة Stars.", { reply_markup: upgradesMenu() });
     return;
   }
   if (isUpgradeLabel(text, "boost")) {
