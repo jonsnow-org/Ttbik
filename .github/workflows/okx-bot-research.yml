@@ -6,13 +6,34 @@ name: OKX bot research
 on:
   push:
     branches: ["claude/free-services-marketplace-h6rwk2"]
-    paths: ["okx-bot/**", ".github/workflows/okx-bot-research.yml"]
+    # Exclude the generated policy file so publishing it does not rerun the full research job.
+    paths:
+      - "okx-bot/*.py"
+      - "okx-bot/**/*.py"
+      - "okx-bot/tests/**"
+      - "okx-bot/backtest/**"
+      - "okx-bot/strategies/**"
+      - "okx-bot/requirements.txt"
+      - "okx-bot/README.md"
+      - "okx-bot/RESEARCH.md"
+      - ".github/workflows/okx-bot-research.yml"
   pull_request:
-    paths: ["okx-bot/**", ".github/workflows/okx-bot-research.yml"]
+    paths:
+      - "okx-bot/*.py"
+      - "okx-bot/**/*.py"
+      - "okx-bot/tests/**"
+      - "okx-bot/backtest/**"
+      - "okx-bot/strategies/**"
+      - "okx-bot/requirements.txt"
+      - "okx-bot/README.md"
+      - "okx-bot/RESEARCH.md"
+      - ".github/workflows/okx-bot-research.yml"
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: okx-bot-research-${{ github.ref }}
@@ -45,6 +66,20 @@ jobs:
           set -o pipefail
           python -m backtest.run --out results 2>&1 | tail -60
           cat results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish autonomous strategy promotion policy
+        if: github.event_name != 'pull_request'
+        run: |
+          cd ..
+          cp okx-bot/results/promotion_policy.json okx-bot/strategy_promotion_policy.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add okx-bot/strategy_promotion_policy.json
+          if git diff --cached --quiet; then
+            echo "Promotion policy unchanged; no commit required."
+            exit 0
+          fi
+          git commit -m "okx-bot: refresh evidence-gated strategy promotion policy"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
