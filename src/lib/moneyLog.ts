@@ -23,9 +23,9 @@ export function viaOf(label: string): PayVia {
 let ready: Promise<void> | null = null;
 function ensure(): Promise<void> {
   if (!ready) ready = (async () => {
-    await prisma.$executeRawUnsafe(\`CREATE TABLE IF NOT EXISTS payment_log (id BIGSERIAL PRIMARY KEY, product TEXT NOT NULL, ref TEXT NOT NULL, usd DOUBLE PRECISION NOT NULL, via TEXT NOT NULL, proof TEXT, at TIMESTAMPTZ NOT NULL DEFAULT now())\`);
-    await prisma.$executeRawUnsafe(\`CREATE UNIQUE INDEX IF NOT EXISTS payment_log_ref ON payment_log (product, ref)\`);
-    await prisma.$executeRawUnsafe(\`ALTER TABLE payment_log ENABLE ROW LEVEL SECURITY\`).catch(() => null);
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS payment_log (id BIGSERIAL PRIMARY KEY, product TEXT NOT NULL, ref TEXT NOT NULL, usd DOUBLE PRECISION NOT NULL, via TEXT NOT NULL, proof TEXT, at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS payment_log_ref ON payment_log (product, ref)`);
+    await prisma.$executeRawUnsafe(`ALTER TABLE payment_log ENABLE ROW LEVEL SECURITY`).catch(() => null);
   })().catch((e) => { ready = null; throw e; });
   return ready;
 }
@@ -33,7 +33,7 @@ function ensure(): Promise<void> {
 export async function logPayment(product: string, ref: string, usd: number, via: PayVia, proof?: string | null): Promise<void> {
   try {
     await ensure();
-    await prisma.$executeRaw\`INSERT INTO payment_log (product, ref, usd, via, proof) VALUES (\${product}, \${ref}, \${usd}, \${via}, \${proof ? String(proof).slice(0, 120) : null}) ON CONFLICT (product, ref) DO NOTHING\`;
+    await prisma.$executeRaw`INSERT INTO payment_log (product, ref, usd, via, proof) VALUES (${product}, ${ref}, ${usd}, ${via}, ${proof ? String(proof).slice(0, 120) : null}) ON CONFLICT (product, ref) DO NOTHING`;
   } catch { /* the payment flow must not break because its side ledger failed */ }
 }
 
@@ -47,10 +47,10 @@ export type MoneySummary = {
 export async function moneySummary(days = 30): Promise<MoneySummary> {
   await ensure();
   const since = new Date(Date.now() - days * 86400000);
-  const rows = await prisma.$queryRaw<{ via: PayVia; n: bigint; usd: number; unproven: bigint }[]>\`SELECT via, count(*) n, coalesce(sum(usd),0) usd, count(*) FILTER (WHERE proof IS NULL) unproven FROM payment_log WHERE at >= \${since} GROUP BY via\`;
-  const unprovenRefs = await prisma.$queryRaw<{ product: string; ref: string; usd: number }[]>\`SELECT product, ref, usd FROM payment_log WHERE at >= \${since} AND proof IS NULL ORDER BY at DESC LIMIT 20\`;
+  const rows = await prisma.$queryRaw<{ via: PayVia; n: bigint; usd: number; unproven: bigint }[]>`SELECT via, count(*) n, coalesce(sum(usd),0) usd, count(*) FILTER (WHERE proof IS NULL) unproven FROM payment_log WHERE at >= ${since} GROUP BY via`;
+  const unprovenRefs = await prisma.$queryRaw<{ product: string; ref: string; usd: number }[]>`SELECT product, ref, usd FROM payment_log WHERE at >= ${since} AND proof IS NULL ORDER BY at DESC LIMIT 20`;
   const banners = await prisma.siteBannerAd.findMany({ where: { paymentStatus: "PAID", createdAt: { gte: since } }, select: { reservationCode: true, totalPrice: true } });
-  const logged = new Set((await prisma.$queryRaw<{ ref: string }[]>\`SELECT ref FROM payment_log WHERE product = 'banner'\`).map((r) => r.ref));
+  const logged = new Set((await prisma.$queryRaw<{ ref: string }[]>`SELECT ref FROM payment_log WHERE product = 'banner'`).map((r) => r.ref));
   return {
     days,
     byVia: rows.map((r) => ({ via: r.via, count: Number(r.n), usd: Math.round(Number(r.usd) * 100) / 100, unproven: Number(r.unproven), whereItSits: WHERE_MONEY_SITS[r.via] })),
