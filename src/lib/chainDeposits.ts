@@ -32,7 +32,8 @@ export function receiveAddress(chain: Chain): string | null {
     const a = (process.env.DEPOSIT_DOGE_ADDRESS || "").trim();
     return /^D[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a) ? a : null;
   }
-  const a = (process.env.DEPOSIT_TRON_ADDRESS || usdtAddress() || "").trim();
+  // TRX and USDT-TRC20 share the canonical receiver; legacy env overrides are ignored.
+  const a = usdtAddress().trim();
   return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) ? a : null;
 }
 export function availableChains(): Chain[] {
