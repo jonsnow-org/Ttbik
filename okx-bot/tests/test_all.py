@@ -80,5 +80,40 @@ class OkxParsingTests(unittest.TestCase):
                 asyncio.run(okx_client.run_okx(1, module, action))
 
 
+class ManagedCloseIdentityTests(unittest.IsolatedAsyncioTestCase):
+    async def _close_with_exchange_id(self, actual_id):
+        old_open, old_run = okx_client.open_positions, okx_client.run_okx
+        calls = []
+        async def fake_open(uid):
+            return [{"instId": "BTC-USDT-SWAP", "posSide": "net",
+                     "pos": "2", "posId": actual_id}]
+        async def fake_run(uid, module, action, *args, **kwargs):
+            calls.append((module, action, args))
+            return {"closed": True}
+        okx_client.open_positions, okx_client.run_okx = fake_open, fake_run
+        try:
+            result = await okx_client.close_position(
+                1, "BTC-USDT-SWAP", "net_mode", "long",
+                expected_contracts=2.0, expected_position_id="expected-id",
+            )
+            return result, calls
+        finally:
+            okx_client.open_positions, okx_client.run_okx = old_open, old_run
+
+    async def test_missing_exchange_position_id_refuses_managed_close(self):
+        with self.assertRaisesRegex(okx_client.OkxError, "position_identity_mismatch"):
+            await self._close_with_exchange_id("")
+    
+    async def test_different_exchange_position_id_refuses_managed_close(self):
+        with self.assertRaisesRegex(okx_client.OkxError, "position_identity_mismatch"):
+            await self._close_with_exchange_id("other-id")
+
+    async def test_exact_exchange_position_id_allows_managed_close(self):
+        result, calls = await self._close_with_exchange_id("expected-id")
+        self.assertEqual(result, {"closed": True})
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0:2], ("swap", "close"))
+
+
 if __name__ == "__main__":
     unittest.main()
