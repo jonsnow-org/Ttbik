@@ -21,7 +21,8 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
   const [confirm, setConfirm] = useState("");
   const [method, setMethod] = useState<"nowpayments" | "usdt" | "stars">("usdt");
   const [msg, setMsg] = useState("");
-  const [usdt, setUsdt] = useState<{ amount: string; address: string; expiresInMin: number } | null>(null);
+  const [usdt, setUsdt] = useState<{ amount: string; address: string; expiresInMin: number; asset: string; network: string } | null>(null);
+  const [chain, setChain] = useState<"USDT_TRC20" | "TON" | "DOGE" | "TRX">("USDT_TRC20");
   const [paid, setPaid] = useState(false);
   const [about, setAbout] = useState("");
   const [options, setOptions] = useState<{ title: string; text: string }[]>([]);
@@ -71,11 +72,11 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
     const res = await fetch("/api/ads/pay", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code, method }),
+      body: JSON.stringify({ code, method, chain }),
     });
     const data = await res.json();
     if (data.invoiceUrl) window.location.href = data.invoiceUrl;
-    else if (data.auto && data.amount) setUsdt({ amount: String(data.amount), address: String(data.usdt), expiresInMin: Number(data.expiresInMin) || 0 });
+    else if (data.auto && data.amount) setUsdt({ amount: String(data.amount), address: String(data.usdt), expiresInMin: Number(data.expiresInMin) || 0, asset: String(data.asset || "USDT"), network: String(data.network || "TRC20") });
     else setMsg(data.note ? `${data.note} ${data.amount}$ ${ar ? "عبر" : "via"} ${data.network}: ${data.usdt}` : data.error || (ar ? "تعذر الدفع" : "Payment failed"));
   }
 
@@ -170,10 +171,17 @@ export default function AdvertiseForm({ locale }: { locale: "ar" | "en" }) {
             <button type="button" onClick={() => setMethod("nowpayments")} className={`rounded-full px-3 py-1 text-sm font-bold ${method === "nowpayments" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>{ar ? "عملات رقمية" : "Crypto"}</button>
             <button type="button" onClick={() => setMethod("stars")} className={`rounded-full px-3 py-1 text-sm font-bold ${method === "stars" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>{ar ? `⭐ نجوم تيليجرام (${Math.ceil(price * 100)})` : `⭐ Telegram Stars (${Math.ceil(price * 100)})`}</button>
           </div>
+          {method === "usdt" && (
+            <div className="mt-2 flex flex-wrap gap-2" aria-label={ar ? "العملة" : "Coin"}>
+              {([["USDT_TRC20", "USDT (TRC20)"], ["TON", "TON"], ["DOGE", "DOGE"], ["TRX", "TRX"]] as const).map(([c, label]) => (
+                <button key={c} type="button" onClick={() => { setChain(c); setUsdt(null); }} className={`rounded-full px-3 py-1 text-xs font-bold ${chain === c ? "bg-emerald-700 text-white" : "bg-slate-100"}`}>{label}</button>
+              ))}
+            </div>
+          )}
           <button type="button" onClick={pay} className="mt-3 rounded-full bg-slate-900 px-4 py-2 text-sm font-bold text-white">{ar ? "متابعة الدفع" : "Continue"}</button>
           {usdt && (
             <div className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm leading-7">
-              <p>{ar ? "أرسل هذا المبلغ بالضبط (USDT على شبكة TRC20):" : "Send exactly this amount (USDT, TRC20 network):"} <b dir="ltr">{usdt.amount} USDT</b></p>
+              <p>{ar ? `أرسل هذا المبلغ بالضبط (${usdt.asset} على شبكة ${usdt.network}):` : `Send exactly this amount (${usdt.asset}, ${usdt.network} network):`} <b dir="ltr">{usdt.amount} {usdt.asset}</b></p>
               <p className="break-all font-mono text-xs" dir="ltr">{usdt.address}</p>
               <p className="text-xs text-slate-600">{ar ? `المبلغ المميِّز يربط الدفع بطلبك تلقائياً، صالح ${usdt.expiresInMin} دقيقة. نتحقق كل 30 ثانية.` : `The exact amount links the payment to your order; valid ${usdt.expiresInMin} min. Checked every 30 s.`}</p>
               <button type="button" onClick={() => void checkUsdt().then((ok) => { if (!ok) setMsg(ar ? "لم يصل بعد. انتظر تأكيد الشبكة." : "Not received yet."); })} className="mt-2 rounded-full border px-3 py-1 text-xs font-bold">{ar ? "تحققت من الإرسال" : "I sent it"}</button>

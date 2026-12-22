@@ -45,21 +45,30 @@ describe("receiveAddress", () => {
   const keep = { ...process.env };
   afterEach(() => { process.env = { ...keep }; });
 
+  const OWNER = { USDT: "TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu", DOGE: "DNKS3nDN7EvXUhaLRPC7eGfdxmCz1LEtmR", TON: "UQBozy30Y9PTKisPVc5-bP_21vus2gSdgzcr7meRLHDOxUWB" };
+
   it("routes USDT and TRX to the same canonical receiver, ignoring stale overrides", () => {
     process.env.USDT_ADDRESS = "TSVES7iRYHCrGbJ9UzJzxypDXQY65KTgsn";
     process.env.DEPOSIT_TRON_ADDRESS = "TSVES7iRYHCrGbJ9UzJzxypDXQY65KTgsn";
-    delete process.env.DEPOSIT_DOGE_ADDRESS;
-    expect(availableChains().sort()).toEqual(["TRX", "USDT_TRC20"]);
-    expect(receiveAddress("USDT_TRC20")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
-    expect(receiveAddress("TRX")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
+    expect(receiveAddress("USDT_TRC20")).toBe(OWNER.USDT);
+    expect(receiveAddress("TRX")).toBe(OWNER.USDT);
     process.env.DEPOSIT_TRON_ADDRESS = "not-valid";
-    expect(receiveAddress("TRX")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
+    expect(receiveAddress("TRX")).toBe(OWNER.USDT);
   });
 
-  it("keeps DOGE isolated on its own separately configured address", () => {
+  it("every network has exactly one committed owner address; environment overrides are ignored (owner, 2026-12-22)", () => {
     process.env.DEPOSIT_DOGE_ADDRESS = "DRSfTbqVgXdLrndceTdQC9mFFhvtzf5WBz";
-    expect(receiveAddress("DOGE")).toBe("DRSfTbqVgXdLrndceTdQC9mFFhvtzf5WBz");
-    expect(receiveAddress("USDT_TRC20")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
-    expect(availableChains().sort()).toEqual(["DOGE", "TRX", "USDT_TRC20"]);
+    process.env.MASTER_HOT_WALLET_ADDRESS = "UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    expect(receiveAddress("DOGE")).toBe(OWNER.DOGE);
+    expect(receiveAddress("TON")).toBe(OWNER.TON);
+    expect(availableChains().sort()).toEqual(["DOGE", "TON", "TRX", "USDT_TRC20"]);
+  });
+
+  it("TON amounts: nine decimals, a 0.01 TON step and a suffix that never reaches the next step", () => {
+    const a = deriveAtomic("TON", 10, 2, () => 0);        // 5 TON
+    expect(a).toBe(5_000_000_000 + 1);
+    const b = deriveAtomic("TON", 10, 2, () => 0.9999999);
+    expect(b - 5_000_000_000).toBeLessThan(10_000_000);
+    expect(formatAtomic("TON", 5_000_000_001)).toBe("5.000000001");
   });
 });

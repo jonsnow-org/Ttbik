@@ -228,9 +228,9 @@ export async function markSiteAdPaid(code: string, via: string, proof?: string |
 // hand and tap approve, so a paid ad could sit unpaid in the system. Now each order gets an exact amount (src/lib/payments/usdtOrders.ts)
 // paid straight to the owner's wallet; the on-chain match marks it PAID and puts it in the normal review queue (content review stays).
 export const SITE_AD_USDT_PREFIX = "sitead:";
-export async function siteAdUsdtQuote(ad: { reservationCode: string; totalPrice: number }) {
+export async function siteAdUsdtQuote(ad: { reservationCode: string; totalPrice: number }, chain: import("@/lib/chainDeposits").Chain = "USDT_TRC20") {
   const { usdtQuote } = await import("@/lib/payments/usdtOrders");
-  return usdtQuote(`${SITE_AD_USDT_PREFIX}${ad.reservationCode}`, ad.totalPrice);
+  return usdtQuote(`${SITE_AD_USDT_PREFIX}${ad.reservationCode}`, ad.totalPrice, chain);
 }
 export async function checkSiteAdUsdt(code: string): Promise<{ paid: boolean }> {
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
