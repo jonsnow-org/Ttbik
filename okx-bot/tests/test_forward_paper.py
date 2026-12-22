@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import tempfile
@@ -40,6 +41,25 @@ def decision():
         market_state="uptrend",
         risk_scale=1.0,
     )
+
+
+class ForwardPaperFlushTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_shot_runner_can_wait_for_the_background_observer(self):
+        import engine
+        previous = engine._FORWARD_PAPER_TASK
+        finished = asyncio.Event()
+
+        async def observer():
+            await asyncio.sleep(0)
+            finished.set()
+
+        try:
+            engine._FORWARD_PAPER_TASK = asyncio.create_task(observer())
+            await engine.await_forward_paper()
+            self.assertTrue(finished.is_set())
+            self.assertTrue(engine._FORWARD_PAPER_TASK.done())
+        finally:
+            engine._FORWARD_PAPER_TASK = previous
 
 
 class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
