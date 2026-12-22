@@ -76,6 +76,7 @@ describe("dating Mini App wiring", () => {
     expect(ui).toContain('rounded-3xl border border-white/10 p-3 " + GLASS');
     expect(ui).toContain('absolute bottom-0 inset-x-0 p-5 pb-5');
     expect(ui).not.toContain("-mt-[92px]");
+    expect(ui.indexOf('label="إعجاب"')).toBeLessThan(ui.indexOf('label="رسالة"'));
   });
   it("anonymous chat explains privacy and mutual-consent safeguards", () => {
     expect(ui).toContain("مزايا الخصوصية والأمان");
