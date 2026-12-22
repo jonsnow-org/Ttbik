@@ -718,14 +718,23 @@ async def _recover_pending_entry(store, notify: Notify, u: dict) -> bool:
 
     state = str(details.get("state") or "").lower()
     rejected = {"canceled", "cancelled", "rejected", "mmp_canceled", "order_failed"}
-    filled = {"filled", "partially_filled", "partially-filled"}
-    if state in rejected:
+    # OKX may cancel an order after a partial fill. Such an order is not a
+    # rejection: its executed contracts still represent real exchange exposure.
+    try:
+        filled_contracts = float(details.get("accFillSz") or 0.0)
+    except (TypeError, ValueError):
+        filled_contracts = 0.0
+    if state in rejected and filled_contracts <= 0:
         store.meta_delete(f"pending_order:{uid}")
         _refresh_trade_halt(store, uid)
         store.log(uid, "order_reconciled_rejected", f"{pending.get('inst')}: {state}")
         await notify(uid, t(L, "order_error", inst=pending.get("inst", "?")))
         return True
-    if state not in filled:
+    # A partially-filled order may still receive more fills. Keep the durable
+    # pending marker and trading halt until OKX reports a terminal state.
+    if state in {"partially_filled", "partially-filled"}:
+        return False
+    if state not in ({"filled"} | rejected) or filled_contracts <= 0:
         return False
 
     order_id = str(details.get("ordId") or pending.get("ord_id") or "")
