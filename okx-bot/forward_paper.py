@@ -160,7 +160,7 @@ async def _manage_open(book: dict, md, now_ms: int) -> list[dict]:
             hourly = candle_cache[key]
             raw_exit, why, checked_ts = _stop_exit(pos, hourly)
             pos["last_check_ts"] = checked_ts
-            exit_ts = checked_ts if raw_exit is not None else int(now_ms)
+            exit_ts = int(now_ms)  # the paper fill is observed on this polling pass; funding is charged through detection
             if raw_exit is None:
                 bar = strategy.bar
                 skey = (pos["inst"], bar)
@@ -174,8 +174,11 @@ async def _manage_open(book: dict, md, now_ms: int) -> list[dict]:
                         pos["side"], int(pos["opened_ts"]), float(pos["entry"]), bars
                     )
                     if should_exit:
-                        raw_exit, why = bars[-1].c, exit_reason or "strategy exit"
-                        exit_ts = bars[-1].ts + BAR_MS.get(bar, HOUR_MS)
+                        try:
+                            raw_exit = await md.last_price(pos["inst"])
+                        except Exception:
+                            raw_exit = bars[-1].c
+                        why, exit_ts = exit_reason or "strategy exit", int(now_ms)
                 if raw_exit is None and strategy.max_hold_ms and now_ms - int(pos["opened_ts"]) > strategy.max_hold_ms:
                     raw_exit = await md.last_price(pos["inst"])
                     why, exit_ts = "time stop", int(now_ms)
