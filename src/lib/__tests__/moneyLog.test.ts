@@ -23,7 +23,7 @@ describe("payment ledger", () => {
     const rd = (p: string) => fs.readFileSync(require.resolve(p), "utf8");
     expect(rd("../siteAds.ts")).toContain('logPayment("banner", code, ad.totalPrice, viaOf(via)');
     expect(rd("../siteAds.ts")).toContain('"usdt_chain", hash');
-    expect(rd("../../app/api/admin/ads/route.ts")).toContain('"admin_manual", null');
+    expect(rd("../../app/api/admin/ads/route.ts")).toContain('"usdt_chain", hash.toLowerCase()'); // a manual confirmation now needs an on-chain proof
     expect(rd("../../app/api/ads/ipn/route.ts")).toContain("payin_hash");
     expect(rd("../../app/api/ads/telegram/route.ts")).toContain('telegram_payment_charge_id || ""');
   });

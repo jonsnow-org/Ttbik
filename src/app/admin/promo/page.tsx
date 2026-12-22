@@ -81,14 +81,20 @@ export default function PromoModeration() {
 
   async function act(code: string, action: string) {
     const labels: Record<string, string> = {
-      confirm_paid: "توثيق الدفع اليدوي بعد التحقق من وصوله",
+      confirm_paid: "توثيق الدفع بهاش معاملة (يُتحقق منه على السلسلة)",
+      owner_free: "تفعيل مجاني (إعلانك أنت، لا يُحسب إيرادًا)",
       activate: "التفعيل اليدوي الاستثنائي",
       reject: "رفض الإعلان",
     };
     if (!window.confirm(`${labels[action] || action} · ${code}؟`)) return;
+    let proof = "";
+    if (action === "confirm_paid") {
+      proof = (window.prompt("ألصق هاش معاملة USDT (TRC20) التي وصلت إلى محفظتك") || "").trim();
+      if (!proof) { setMsg("لا يُوثَّق دفع بلا هاش معاملة."); return; }
+    }
     try {
       const r = await fetch("/api/admin/ads", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, action }),
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, action, proof }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || "تعذّر تنفيذ الإجراء");
@@ -233,6 +239,7 @@ export default function PromoModeration() {
             <div className="mt-3 flex flex-wrap gap-2">
               {r.paymentStatus !== "PAID" && <button onClick={() => act(r.code, "confirm_paid")} className="rounded-full bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">توثيق دفع يدوي بعد التحقق</button>}
               {r.paymentStatus === "PAID" && r.adStatus !== "ACTIVE" && <button onClick={() => act(r.code, "activate")} className="rounded-full bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-900">تفعيل يدوي استثنائي</button>}
+              {r.adStatus !== "ACTIVE" && r.paymentStatus !== "PAID" && <button onClick={() => act(r.code, "owner_free")} className="rounded-full bg-sky-100 px-3 py-2 text-xs font-semibold text-sky-900">تفعيل مجاني (إعلاني)</button>}
               {r.adStatus !== "REJECTED" && <button onClick={() => act(r.code, "reject")} className="rounded-full bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">رفض الإعلان</button>}
               {r.reportUrl && <button onClick={() => navigator.clipboard.writeText(r.reportUrl).then(() => setMsg("نُسخ رابط تقرير المعلن")).catch(() => setMsg("تعذّر نسخ الرابط"))} className="rounded-full bg-slate-100 px-3 py-2 text-xs">نسخ تقرير المعلن</button>}
             </div>

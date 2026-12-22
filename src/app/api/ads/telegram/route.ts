@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { activateAd, adStars, bannerBalance, findSiteBot, markSiteAdPaid, SITE_AD_STARS_PREFIX, siteAdStarsEnabled, siteBotUsername } from "@/lib/siteAds";
+import { activateAd, checkSiteAdUsdt, adStars, bannerBalance, findSiteBot, markSiteAdPaid, SITE_AD_STARS_PREFIX, siteAdStarsEnabled, siteBotUsername } from "@/lib/siteAds";
 import { adReportUrl } from "@/lib/adStats";
 import { gateUrl } from "@/lib/hostingOps";
 import { CHANNEL_STARS_PREFIX, dealByCode, markDealPaid } from "@/lib/channels/exchange";
@@ -264,11 +264,20 @@ export async function POST(req: NextRequest) {
     await answer(callback.id, "رُفض الإعلان");
     return NextResponse.json({ ok: true });
   }
-  await prisma.siteBannerAd.update({
-    where: { reservationCode: code },
-    data: { paymentStatus: "PAID" },
-  }).catch(() => null);
-  const ad = await activateAd(code);
+  // The approve button used to set PAID by itself: banners went live although no payment existed (2026-12-22). Now it only activates a banner whose payment is
+  // confirmed; an unpaid one is checked on-chain first and, if still unpaid, refused (it goes live by itself the moment the payment arrives).
+  const cur = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } }).catch(() => null);
+  if (!cur) { await answer(callback.id, "غير موجود"); return NextResponse.json({ ok: true }); }
+  if (cur.paymentStatus !== "PAID") {
+    const chk = await checkSiteAdUsdt(code).catch(() => ({ paid: false }));
+    if (!chk.paid) {
+      await answer(callback.id, "غير مدفوع: لا تفعيل بلا دفع");
+      if (callback.message?.chat?.id) await send(callback.message.chat.id, `⛔ ${code}: لا يوجد دفع مؤكد على السلسلة، فلا يُفعَّل بزر الموافقة. يُفعَّل تلقائيًا فور وصول الدفع. وإن كان إعلانك أنت فاستعمل «تفعيل مجاني» من لوحة الإدارة.`);
+      return NextResponse.json({ ok: true });
+    }
+  }
+  const fresh = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } }).catch(() => null);
+  const ad = fresh?.adStatus === "ACTIVE" ? fresh : await activateAd(code);
   await answer(callback.id, ad?.adStatus === "ACTIVE" ? "تم التفعيل" : "لم يُفعّل");
   if (ad?.adStatus === "ACTIVE") {
     const report = adReportUrl(code);
