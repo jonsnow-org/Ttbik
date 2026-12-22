@@ -932,8 +932,8 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
       {/* Floating actions over the photo (Tinder-style), above the bottom gradient */}
       <div data-testid="card-actions" className={"relative z-20 mt-2 flex items-center justify-center gap-3 rounded-3xl border border-white/10 p-3 " + GLASS}>
         <ActionBtn label="تخطي" size="md" tone="bg-rose-600" onClick={() => act("pass")}>✖️</ActionBtn>
-        <ActionBtn label="رسالة" size="md" tone="bg-sky-500" glow="#60a5fa" onClick={() => deck[0] && onMessage(deck[0])}>💬</ActionBtn>
         <ActionBtn label="إعجاب" size="lg" glow="#d81b60" gradient onClick={() => act("like")}>❤️</ActionBtn>
+        <ActionBtn label="رسالة" size="md" tone="bg-sky-500" glow="#60a5fa" onClick={() => deck[0] && onMessage(deck[0])}>💬</ActionBtn>
         <ActionBtn label="معلومات" size="md" tone="bg-slate-500" onClick={() => deck[0] && onInfo(deck[0])}>ℹ️</ActionBtn>
       </div>
       <div className="mt-3 flex items-center justify-center gap-3">
