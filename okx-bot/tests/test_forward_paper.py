@@ -130,6 +130,40 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
             self.store, self.now_ms + forward_paper.UPDATE_INTERVAL_MS
         ))
 
+    async def test_mark_to_market_records_unrealized_pnl_and_drawdown(self):
+        await forward_paper.update(
+            self.store, self.md,
+            {"trend": [self.trend], "momentum4h": [], "lottery": []},
+            decision(), self.now_ms,
+        )
+        self.md.prices[BTC] = 94.0
+        now = self.now_ms + forward_paper.UPDATE_INTERVAL_MS
+        summaries = await forward_paper.update(
+            self.store, self.md, {}, decision(), now
+        )
+        row = summaries["trend_only"]
+        self.assertLess(row["unrealized_pnl_usdt"], 0.0)
+        self.assertLess(row["current_equity_usdt"], 1000.0)
+        self.assertGreater(row["max_marked_equity_drawdown_pct"], 0.0)
+        self.assertEqual(row["open_positions"], 1)
+
+    async def test_missing_mark_price_does_not_replace_the_last_equity_mark(self):
+        await forward_paper.update(
+            self.store, self.md,
+            {"trend": [self.trend], "momentum4h": [], "lottery": []},
+            decision(), self.now_ms,
+        )
+        state_before = forward_paper._load_state(self.store)
+        peak_before = state_before["books"]["trend_only"]["peak_equity"]
+        self.md.prices.pop(BTC)
+        now = self.now_ms + forward_paper.UPDATE_INTERVAL_MS
+        summaries = await forward_paper.update(
+            self.store, self.md, {}, decision(), now
+        )
+        state_after = forward_paper._load_state(self.store)
+        self.assertIsNone(summaries["trend_only"]["unrealized_pnl_usdt"])
+        self.assertEqual(state_after["books"]["trend_only"]["peak_equity"], peak_before)
+
     def test_report_is_read_only_and_labels_books_as_paper_only(self):
         report = forward_paper.report(self.store)
         self.assertEqual(set(report), {"auto_ohlcv", "trend_only", "pro_4h"})
