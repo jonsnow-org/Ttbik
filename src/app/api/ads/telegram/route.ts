@@ -18,6 +18,10 @@ import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeybo
 const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the standby hosts automatically
 // The site bot (بوت الموقع), webhook set by bindSiteBot. A standalone bot: not part of the ads & earn builder (no Bot-table row, no AD_BOT role).
 const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الرصيد" }, { text: "المحفظة" }], [{ text: "شراء" }, { text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
+// The owner also gets «🏦 الخزينة»: one read-only money page (a Mini App), see src/lib/botApp/treasuryApp.ts
+const TREASURY_BUTTON = "🏦 الخزينة";
+const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: TREASURY_BUTTON }]] });
+const isOwnerChat = (id: unknown) => !!process.env.SUPER_ADMIN_TELEGRAM_ID && String(id ?? "") === String(process.env.SUPER_ADMIN_TELEGRAM_ID);
 const HELP_TEXT = `بوت المنصة: 💸 حوالات USDT، الرصيد، المحفظة، الشراء، زر الموقع، و«${SERVICES_BUTTON}».`;
 
 export async function POST(req: NextRequest) {
@@ -35,7 +39,7 @@ export async function POST(req: NextRequest) {
     await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, reply_markup: KEYBOARD }),
+      body: JSON.stringify({ chat_id: chatId, text, reply_markup: isOwnerChat(chatId) ? ownerKeyboard() : KEYBOARD }),
     });
   };
   const tg: Tg = (method, body) => fetch(`https://api.telegram.org/bot${bot.token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -158,6 +162,15 @@ export async function POST(req: NextRequest) {
   if (!callback) {
     const text = String(update?.message?.text || "");
     const chatId = update?.message?.chat?.id;
+    // 🏦 the owner's treasury: an inline Mini App button (inline buttons always carry the signed initData the page needs)
+    if (chatId && isOwner(update?.message?.from?.id) && (text === TREASURY_BUTTON || /^\/treasury(@\w+)?$/i.test(text))) {
+      await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text: "🏦 الخزينة: العناوين والمدفوعات المثبتة والطلبات المفتوحة (للقراءة فقط).", reply_markup: { inline_keyboard: [[{ text: "🏦 افتح الخزينة", web_app: { url: `${SITE}/bot-app/site` } }]] } }),
+      }).catch(() => null);
+      return NextResponse.json({ ok: true });
+    }
     // 🏦 a transfer company links its chat for approval/payment/renewal messages: /start rmt_<code>_<key>
     const startPayload = /^\/start\s+(\S+)/.exec(text)?.[1] || "";
     // 💸 the remittance office (src/lib/remit/office.ts): its button, a recipient's pay_<address> link, and the steps typed in the chat
