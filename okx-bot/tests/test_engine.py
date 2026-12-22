@@ -305,6 +305,33 @@ class ClosedBeforeAdoptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(store.meta_get("pending_order:1"))
         self.assertEqual(store.meta_get("trade_halt:1"), "")
 
+    async def test_unrelated_manual_position_fails_strict_settlement_fingerprint(self):
+        base_ms = int(time.time() * 1000)
+        unrelated = [
+            {"instId": BTC, "posId": "manual-price", "direction": "long",
+             "cTime": str(base_ms), "uTime": str(base_ms + 10_000),
+             "openAvgPx": "102.0", "closeAvgPx": "103.0", "openMaxPos": "2",
+             "closeTotalPos": "2", "realizedPnl": "1.0"},
+            {"instId": BTC, "posId": "manual-time", "direction": "long",
+             "cTime": str(base_ms - 5 * 60_000), "uTime": str(base_ms + 10_000),
+             "openAvgPx": "100.1", "closeAvgPx": "101.0", "openMaxPos": "2",
+             "closeTotalPos": "2", "realizedPnl": "1.0"},
+            {"instId": BTC, "direction": "long",
+             "cTime": str(base_ms), "uTime": str(base_ms + 10_000),
+             "openAvgPx": "100.1", "closeAvgPx": "101.0", "openMaxPos": "2",
+             "closeTotalPos": "2", "realizedPnl": "1.0"},
+            {"instId": BTC, "posId": "manual-size", "direction": "long",
+             "cTime": str(base_ms), "uTime": str(base_ms + 10_000),
+             "openAvgPx": "100.1", "closeAvgPx": "101.0", "openMaxPos": "2.02",
+             "closeTotalPos": "2.02", "realizedPnl": "1.0"},
+        ]
+        for row in unrelated:
+            store, _, recovered, _ = await self._recover([row])
+            self.assertFalse(recovered)
+            self.assertTrue(store.meta_get("pending_order:1"))
+            self.assertIn("pending_closed_order_reconciliation", store.meta_get("trade_halt:1"))
+            self.assertEqual(store.closed_positions(1, None), [])
+
     async def test_ambiguous_settled_rows_keep_order_pending_and_block_entries(self):
         now_ms = int(time.time() * 1000)
         rows = [
