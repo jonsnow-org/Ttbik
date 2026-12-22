@@ -157,13 +157,13 @@ def repair(model, masks: dict, batches, eval_fn, steps: int, lr: float, every: i
     -> (best loss, step of the best)."""
     for p in model.parameters():
         p.requires_grad_(False)
-    params, held = [], {}
+    params, held, handles = [], {}, []
     for j, layer_masks in masks.items():
         named = dict(model.layers[j].named_parameters())
         for name, m in layer_masks.items():
             p = named[name]
             p.requires_grad_(True)
-            p.register_hook(lambda g, m=m: g * m)
+            handles.append(p.register_hook(lambda g, m=m: g * m))
             params.append(p)
             held[(j, name)] = p
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0, betas=(0.9, 0.95))
@@ -171,24 +171,28 @@ def repair(model, masks: dict, batches, eval_fn, steps: int, lr: float, every: i
     best_state = {k: p.detach().clone() for k, p in held.items()}
     log(f"   repair start: held-out {best:.4f}, {sum(int(m.sum()) for lm in masks.values() for m in lm.values()):,} trainable weights")
     model.train(True)
-    for step in range(1, steps + 1):
-        x = batches[(step - 1) % len(batches)]
-        loss = model(x, labels=x)[1]
-        loss.backward()
-        opt.step()
-        opt.zero_grad(set_to_none=True)
-        if step % every == 0:
-            model.train(False)
-            cur = eval_fn(model)
-            model.train(True)
-            log(f"   step {step}: train {float(loss):.4f} held-out {cur:.4f}{' (best)' if cur < best else ''}")
-            if cur < best - 1e-4:
-                best, best_step, bad = cur, step, 0
-                best_state = {k: p.detach().clone() for k, p in held.items()}
-            else:
-                bad += 1
-                if bad >= patience:
-                    break
+    try:
+        for step in range(1, steps + 1):
+            x = batches[(step - 1) % len(batches)]
+            loss = model(x, labels=x)[1]
+            loss.backward()
+            opt.step()
+            opt.zero_grad(set_to_none=True)
+            if step % every == 0:
+                model.train(False)
+                cur = eval_fn(model)
+                model.train(True)
+                log(f"   step {step}: train {float(loss):.4f} held-out {cur:.4f}{' (best)' if cur < best else ''}")
+                if cur < best - 1e-4:
+                    best, best_step, bad = cur, step, 0
+                    best_state = {k: p.detach().clone() for k, p in held.items()}
+                else:
+                    bad += 1
+                    if bad >= patience:
+                        break
+    finally:
+        for h in handles:
+            h.remove()          
     with torch.no_grad():
         for k, p in held.items():
             p.copy_(best_state[k])
