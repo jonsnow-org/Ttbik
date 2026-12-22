@@ -1,0 +1,29 @@
+import fs from "fs";
+
+const rd = (p: string) => fs.readFileSync(require.resolve(p), "utf8");
+describe("a banner never goes live paid by a button (found 2026-12-22)", () => {
+  it("no route sets PAID without a verified payment", () => {
+    for (const f of ["../../app/api/ads/telegram/route.ts", "../../app/api/ads/approve/route.ts"]) {
+      const src = rd(f);
+      expect(src).not.toMatch(/data:\s*\{\s*paymentStatus:\s*"PAID"\s*\}/);
+      expect(src).toContain("checkSiteAdUsdt");
+    }
+  });
+  it("the advertiser's «I paid» keeps an unpaid banner unpaid and sends the owner no approve button", () => {
+    const src = rd("../../app/api/ads/confirm/route.ts");
+    expect(src).not.toMatch(/adStatus:\s*"PENDING_APPROVAL"/);
+    expect(src).not.toContain("notifyAdmin(");
+    expect(src).toContain('"none"');
+    expect(src).toContain("checkSiteAdUsdt");
+  });
+  it("a manual «confirm paid» needs an on-chain proof, replay-protected; the owner's own ads use a separate free activation that is not revenue", () => {
+    const src = rd("../../app/api/admin/ads/route.ts");
+    const i = src.indexOf('action === "confirm_paid"');
+    const block = src.slice(i, src.indexOf('action === "owner_free"'));
+    expect(block).toContain("checkTrc20Transfer(hash, usdtAddress(), ad.totalPrice)");
+    expect(block).toContain("claimChainTx(hash");
+    expect(block).not.toContain('"admin_manual"');
+    expect(src.slice(src.indexOf('action === "owner_free"'))).toContain('"OWNER_FREE"');
+    expect(rd("../../app/admin/promo/page.tsx")).toContain("owner_free");
+  });
+});
