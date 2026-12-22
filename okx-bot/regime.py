@@ -9,7 +9,7 @@ from strategies.base import adx, atr, ema, roc
 
 ADX_TREND = 25.0
 CASH_RESERVE = 0.20
-BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12}
+BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12, "momentum4h": 0.10}
 MAX_SINGLE = 0.50
 BIAS_EMA = 100
 REGIME_EMA = 50
@@ -113,7 +113,8 @@ def bias_allows(strategy, side: str, bias: int | None) -> bool:
 
 
 def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
-           copy_signals: int = 0, grid_signals: int = 0) -> Decision:
+           copy_signals: int = 0, grid_signals: int = 0,
+           momentum4h_signals: int = 0, pro_promoted: bool = False) -> Decision:
     state = classify_market(btc)
     a, above = state.adx, state.above_ema50
     picks: list[str] = []
@@ -132,6 +133,9 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
             picks.append("lottery")
         if copy_signals > 0:
             picks.append("copy")
+        # The 4H challenger enters Auto only after the independent research governor approves it.
+        if pro_promoted and momentum4h_signals > 0:
+            picks.append("momentum4h")
         # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
 
     weights = allocate(picks)
@@ -145,8 +149,8 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         "transition": "مرحلة انتقالية",
     }.get(state.name, state.name)
     state_en = state.name.replace("_", " ")
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum"}
 
     if picks:
         cash = round((1 - sum(weights.values())) * 100)
@@ -160,7 +164,8 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         why_en = (f"BTC regime: {state_en}, ADX={a_txt}, 20d momentum="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
                  f"Indicator confluence score {state.confidence_pct:.0f}/100. "
-                 f"Signals: trend {trend_signals}, meme {lottery_signals}, copy {copy_signals}, grid {grid_signals}. "
+                 f"Signals: trend {trend_signals}, meme {lottery_signals}, copy {copy_signals}, grid {grid_signals}, "
+                 f"4H momentum {momentum4h_signals} (promoted={bool(pro_promoted)}). "
                  f"Allocation: {split_en}. Risk scale {state.risk_scale:.2f}.")
     elif state.name == "unknown":
         why_ar = "لم تتوفر بيانات BTC اليومية الموثوقة؛ يمنع Auto فتح مراكز جديدة حتى تعود البيانات."
