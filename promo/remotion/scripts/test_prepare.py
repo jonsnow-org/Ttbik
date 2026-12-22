@@ -244,7 +244,7 @@ class EpisodeQueueTests(unittest.TestCase):
         done = set(range(1, 35))
         ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
 
-        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45])
+        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45, 46, 47, 48])
         paths = [item["path"] for item in ready]
         self.assertEqual(paths, [
             "/guess-word",
@@ -319,7 +319,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("AI output needs review", episode["caption"])
         self.assertIn("لا تلصق بيانات شخصية", episode["note"])
         self.assertFalse(episode["home"])
-        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 4)
+        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 7)
 
         repo_root = Path(__file__).resolve().parents[3]
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
