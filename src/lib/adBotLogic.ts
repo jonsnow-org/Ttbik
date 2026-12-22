@@ -1502,7 +1502,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     const [w, mine, ownedBots] = await Promise.all([
       ownerWalletSummary(),
       prisma.user.findUnique({ where: { id: user.id } }),
-      prisma.bot.aggregate({ where: { ownerId: SUPER_ADMIN_ID }, _sum: { ownerBalance: true, pendingBalance: true } }),
+      prisma.bot.aggregate({ where: { ownerId: SUPER_ADMIN_ID, template: "AD_BOT" }, _sum: { ownerBalance: true, pendingBalance: true } }),
     ]);
     await bot.api.sendMessage(
       chatId,
