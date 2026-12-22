@@ -13,7 +13,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 type Tab = "anon" | "discover" | "chats" | "me" | "admin";
 type Card = {
   ref: string; shortId: string; name?: string | null; gender: "MALE" | "FEMALE"; age: number; country: string; city: string | null; job: string | null;
-  education: string | null; maritalStatus: string | null; verified: boolean; flag: string; compat: number | null; values?: number | null; tgv?: boolean; twoWay?: boolean;
+  education: string | null; maritalStatus: string | null; statusLine?: string | null; verified: boolean; flag: string; compat: number | null; values?: number | null; tgv?: boolean; twoWay?: boolean;
   presence: { online: boolean; label: string }; photo: boolean; photoLocked: boolean; likedYou?: boolean; boosted?: boolean;
 };
 type Msg = { id: number; mine: boolean; text: string; at: string };
@@ -42,7 +42,7 @@ const haptic = (k: "light" | "medium" | "heavy" | "success" | "error" | "select"
 const GRAD = "bg-gradient-to-l from-[#d81b60] via-[#c46b7a] to-[#e4b89a]";
 const GLASS = "bg-[#12182b]/75 backdrop-blur-xl border border-white/10 shadow-[0_16px_40px_rgba(4,6,16,0.4)]";
 
-const emptyProfile = { gender: "", name: "", age: "", country: "", city: "", job: "", education: "", maritalStatus: "", attributes: "", contactMethod: "TELEGRAM", contactValue: "" };
+const emptyProfile = { gender: "", name: "", age: "", country: "", city: "", job: "", education: "", maritalStatus: "", statusLine: "", attributes: "", contactMethod: "TELEGRAM", contactValue: "" };
 const emptyPref = { country: "", ageMin: "", ageMax: "", job: "", education: "", attributes: "", city: "", maritalStatus: "" };
 const blank = (o: Record<string, any>, base: Record<string, any>) => Object.fromEntries(Object.keys(base).map((k) => [k, o?.[k] ?? base[k] ?? ""]));
 
@@ -202,7 +202,7 @@ export default function MatchMiniApp({ botId }: { botId: string }) {
       {/* QA fix: no exit-wait here — an exiting tab with a pending layout/infinite animation could block
           the next tab forever (blank «المطابقات» after visiting a «ملفي» section). Enter animation only. */}
       <>
-        <motion.section key={tab} initial={{ opacity: 0, x: tabSlide.current }} animate={{ opacity: 1, x: 0 }} transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }} className="pb-32">
+        <motion.section key={tab} initial={{ opacity: 0, x: tabSlide.current }} animate={{ opacity: 1, x: 0 }} transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }} className="pb-[calc(7rem+var(--match-safe-bottom))]">
           {tab === "anon" && <AnonTab api={api} say={say} me={me} active={tab === "anon"} onUsed={reloadMe} onSeen={(id, chatting) => { anonLastId.current = id; anonWasChatting.current = chatting; }} />}
           {tab === "discover" && (hasProfile
             ? <DiscoverTab api={api} say={say} me={me} onInfo={setInfo} onMessage={setChatWith} onMatch={(card) => setModal({ kind: "match", card })} onCompliment={(card) => setModal({ kind: "compliment", card })} onSuper={(card, done) => setModal({ kind: "super", card, done })} onUsed={reloadMe} onGo={(t) => setTab(t)} />
@@ -920,7 +920,7 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
   return (
     <div>
       {strictBar}
-      <div className="relative mt-2 h-[min(470px,calc(100dvh-340px))] min-h-[360px]">
+      <div data-testid="profile-card-stack" className="relative mt-2 w-full" style={{ height: "clamp(220px, calc(100dvh - 440px), 360px)" }}>
         <AnimatePresence>
           {deck.slice(0, 3).reverse().map((c, i, arr) => (
             <SwipeCard key={c.ref} card={c} photo={photos[c.ref]} isTop={i === arr.length - 1} depth={arr.length - 1 - i}
@@ -929,31 +929,31 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
           ))}
         </AnimatePresence>
       </div>
-      {/* Floating actions over the photo (Tinder-style), above the bottom gradient */}
-      <div data-testid="card-actions" className={"relative z-20 mt-2 flex items-center justify-center gap-3 rounded-3xl border border-white/10 p-3 " + GLASS}>
-        <ActionBtn label="تخطي" size="md" tone="bg-rose-600" onClick={() => act("pass")}>✖️</ActionBtn>
-        <ActionBtn label="إعجاب" size="lg" glow="#d81b60" gradient onClick={() => act("like")}>❤️</ActionBtn>
-        <ActionBtn label="رسالة" size="md" tone="bg-sky-500" glow="#60a5fa" onClick={() => deck[0] && onMessage(deck[0])}>💬</ActionBtn>
-        <ActionBtn label="معلومات" size="md" tone="bg-slate-500" onClick={() => deck[0] && onInfo(deck[0])}>ℹ️</ActionBtn>
-      </div>
-      <div className="mt-3 flex items-center justify-center gap-3">
-        {canRewind && <ActionBtn label={`السابق $${me?.rewindPrice ?? 0.5}`} size="sm" tone="bg-slate-500" onClick={rewind}>↩️</ActionBtn>}
-        <ActionBtn label="مميز $1" size="sm" tone="bg-amber-500" glow="#fbbf24" onClick={() => act("super")}>⭐</ActionBtn>
-        <ActionBtn label="طلب زواج" size="sm" tone="bg-violet-600" glow="#a78bfa" onClick={() => act("propose")}>💍</ActionBtn>
-        <ActionBtn label="مجاملة" size="sm" tone="bg-emerald-600" onClick={() => deck[0] && onCompliment(deck[0])}>💌</ActionBtn>
-      </div>
-      <p className="mt-3 text-center text-[11px] text-white/45">اسحب للتخطي أو استخدم الأزرار · ❤️ للإعجاب</p>
+      <section data-testid="card-actions" aria-label="إجراءات البطاقة" className={"relative z-20 mt-2 space-y-2 rounded-3xl border border-white/10 px-2.5 py-2 " + GLASS}>
+        <div className="flex items-center justify-center gap-3">
+          <ActionBtn label="تخطي" size="md" tone="bg-rose-600" onClick={() => act("pass")}>✖️</ActionBtn>
+          <ActionBtn label="إعجاب" size="lg" glow="#d81b60" gradient onClick={() => act("like")}>❤️</ActionBtn>
+          <ActionBtn label="رسالة" size="md" tone="bg-sky-500" glow="#60a5fa" onClick={() => deck[0] && onMessage(deck[0])}>💬</ActionBtn>
+          <ActionBtn label="معلومات" size="md" tone="bg-slate-500" onClick={() => deck[0] && onInfo(deck[0])}>ℹ️</ActionBtn>
+        </div>
+        <div className="flex items-center justify-center gap-3 border-t border-white/10 pt-2">
+          {canRewind && <ActionBtn label={`السابق ${me?.rewindPrice ?? 0.5}`} size="sm" tone="bg-slate-500" onClick={rewind}>↩️</ActionBtn>}
+          <ActionBtn label="مميز $1" size="sm" tone="bg-amber-500" glow="#fbbf24" onClick={() => act("super")}>⭐</ActionBtn>
+          <ActionBtn label="طلب زواج" size="sm" tone="bg-violet-600" glow="#a78bfa" onClick={() => act("propose")}>💍</ActionBtn>
+          <ActionBtn label="مجاملة" size="sm" tone="bg-emerald-600" onClick={() => deck[0] && onCompliment(deck[0])}>💌</ActionBtn>
+        </div>
+      </section>
     </div>
   );
 }
 
 function ActionBtn({ children, onClick, label, size, glow, gradient, tone }: { children: React.ReactNode; onClick: () => void; label: string; size: "sm" | "md" | "lg"; glow?: string; gradient?: boolean; tone?: string }) {
-  const dim = size === "lg" ? "h-16 w-16 text-2xl" : size === "md" ? "h-13 w-13 h-[52px] w-[52px] text-xl" : "h-11 w-11 text-lg";
+  const dim = size === "lg" ? "h-14 w-14 text-xl" : size === "md" ? "h-11 w-11 text-lg" : "h-9 w-9 text-base";
   return (
-    <div className="flex flex-col items-center gap-1">
+    <div className="flex shrink-0 flex-col items-center gap-0.5">
       <motion.button whileTap={{ scale: 0.85 }} whileHover={{ scale: 1.06 }} onClick={onClick} aria-label={label}
         className={`grid place-items-center rounded-full ring-2 ring-white/25 shadow-lg ${dim} ${gradient ? GRAD : tone || "bg-slate-600"}`} style={glow ? { boxShadow: `0 0 24px ${glow}66` } : undefined}>{children}</motion.button>
-      <span className="text-[10px] text-white/45">{label}</span>
+      <span className="max-w-[4.5rem] truncate text-[9px] leading-3 text-white/50">{label}</span>
     </div>
   );
 }
@@ -1012,7 +1012,7 @@ function SwipeCard({ card, photo, isTop, depth, onSwipe, onPhotoRequest, onTap }
       <motion.span style={{ opacity: skipRightOp }} className="absolute top-20 left-6 -rotate-12 rounded-xl border-4 border-rose-400 px-3 py-1 text-2xl font-black text-rose-300">تخطي</motion.span>
       <motion.span style={{ opacity: nopeOp }} className="absolute top-20 right-6 rotate-12 rounded-xl border-4 border-rose-400 px-3 py-1 text-2xl font-black text-rose-300">تخطي</motion.span>
 
-      <div className="absolute bottom-0 inset-x-0 p-5 pb-5">
+      <div className="absolute bottom-0 inset-x-0 p-4 pb-4">
         <div dir="rtl" className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h2 dir="auto" className="min-w-0 text-2xl font-extrabold leading-tight">{card.flag} {card.name || ("#" + card.shortId)}</h2>
           <span className="whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold text-white/85"><bdi>{card.age}</bdi> سنة</span>
@@ -1021,7 +1021,8 @@ function SwipeCard({ card, photo, isTop, depth, onSwipe, onPhotoRequest, onTap }
           {card.boosted && <span className="text-sm">🚀</span>}
         </div>
         <p className="text-sm text-white/70">{card.country}{card.city ? ` · ${card.city}` : ""}</p>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <p data-testid="profile-status-line" dir="auto" className="mt-1 truncate text-xs text-[#f3cbbd]">💬 {card.statusLine || "لم يضف حالة بعد"}</p>
+        <div className="mt-2 flex flex-wrap gap-1">
           {[card.job && `💼 ${card.job}`, card.education && `🎓 ${card.education}`, card.maritalStatus && `💍 ${card.maritalStatus}`].filter(Boolean).map((t) => (
             <span key={t as string} className="rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] backdrop-blur">{t}</span>
           ))}
@@ -1231,6 +1232,12 @@ function MeTab({ api, say, me, reload, onInfo }: { api: any; say: any; me: any; 
           <Field label="العمل" value={profile.job} onChange={set(profile, setProfile, "job")} />
           <Field label="التعليم" value={profile.education} onChange={set(profile, setProfile, "education")} />
           <Field label="الحالة الاجتماعية" value={profile.maritalStatus} onChange={set(profile, setProfile, "maritalStatus")} />
+          <Field label="حالتي الآن (سطر يظهر على بطاقتي)" value={profile.statusLine} onChange={(v) => setProfile({ ...profile, statusLine: v.slice(0, 80) })} placeholder="اكتب حالة قصيرة وواضحة…" />
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {["أبحث عن علاقة جادة", "أفضل التعارف الهادئ", "أسعى لتكوين أسرة", "أقدّر الصراحة والاحترام"].map((status) => (
+              <button key={status} type="button" onClick={() => setProfile({ ...profile, statusLine: status })} className={"rounded-full border px-2.5 py-1 text-[10px] " + (profile.statusLine === status ? GRAD + " border-transparent" : "border-white/15 bg-white/5 text-white/65")}>{status}</button>
+            ))}
+          </div>
           <Field label="نبذة (بدون أرقام أو حسابات)" area value={profile.attributes} onChange={set(profile, setProfile, "attributes")} />
           <div className="mb-3">
             <p className="mb-2 text-[11px] text-white/45">💡 بدايات اختيارية تساعدك على كتابة نبذة واضحة:</p>

@@ -127,6 +127,7 @@ export type PublicProfileSource = {
   job?: string | null;
   education?: string | null;
   maritalStatus?: string | null;
+  statusLine?: string | null;
   verificationStatus?: string | null;
 };
 
@@ -141,6 +142,7 @@ export type PublicProfile = {
   job: string | null;
   education: string | null;
   maritalStatus: string | null;
+  statusLine: string | null;
   verified: boolean;
 };
 
@@ -164,6 +166,7 @@ export function toPublicProfile(p: PublicProfileSource): PublicProfile {
     job: opt(p.job, 40),
     education: opt(p.education, 40),
     maritalStatus: opt(p.maritalStatus, 20),
+    statusLine: opt(p.statusLine, 80),
     verified: p.verificationStatus === "VERIFIED",
   };
 }
@@ -206,6 +209,7 @@ export function publicCardText(p: PublicProfile): string {
     p.job ? `💼 ${p.job}` : null,
     p.education ? `🎓 ${p.education}` : null,
     p.maritalStatus ? `💍 ${p.maritalStatus}` : null,
+    p.statusLine ? `💬 حالتي: ${p.statusLine}` : null,
     "",
     "🔒 التواصل يتم عبر البوت فقط وبموافقة الطرفين. للبالغين 18+.",
   ].filter((l): l is string => l !== null).join("\n");
@@ -294,7 +298,7 @@ export function rateLimit(key: string, max: number, windowMs: number, now = Date
 export type ProfileInput = {
   gender: Gender; name: string; age: number; country: string;
   job: string | null; education: string | null; attributes: string | null;
-  city: string | null; maritalStatus: string | null;
+  city: string | null; maritalStatus: string | null; statusLine: string | null;
   contactMethod: "TELEGRAM" | "WHATSAPP"; contactValue: string;
 };
 const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
@@ -309,6 +313,10 @@ export function validateProfileInput(b: any): { ok: true; value: ProfileInput } 
   if (!Number.isInteger(age) || age < 18 || age > 100) return { ok: false, error: "العمر يجب أن يكون 18 فأكثر" };
   const country = s(b.country, 40);
   if (!country) return { ok: false, error: "اكتب الدولة" };
+  const rawStatusLine = s(b.statusLine, 80);
+  const sanitizedStatusLine = scrubContacts(rawStatusLine);
+  if (rawStatusLine && sanitizedStatusLine.includes("•••")) return { ok: false, error: "سطر الحالة لا يقبل أرقام الهاتف أو الروابط أو الحسابات" };
+  const statusLine = sanitizedStatusLine || null;
   const contactMethod = b.contactMethod === "WHATSAPP" ? "WHATSAPP" : "TELEGRAM";
   const contactValue = s(b.contactValue, 40);
   if (contactMethod === "TELEGRAM" && !/^@?[A-Za-z0-9_]{5,32}$/.test(contactValue)) return { ok: false, error: "معرّف تلجرام غير صالح" };
@@ -318,7 +326,7 @@ export function validateProfileInput(b: any): { ok: true; value: ProfileInput } 
     value: {
       gender, name, age, country, contactMethod, contactValue,
       job: sn(b.job, 80), education: sn(b.education, 80), attributes: sn(b.attributes, 500),
-      city: sn(b.city, 40), maritalStatus: sn(b.maritalStatus, 30),
+      city: sn(b.city, 40), maritalStatus: sn(b.maritalStatus, 30), statusLine,
     },
   };
 }

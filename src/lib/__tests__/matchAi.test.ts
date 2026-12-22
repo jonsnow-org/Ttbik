@@ -72,9 +72,13 @@ describe("dating Mini App wiring", () => {
     expect(ui).toContain("<bdi>{card.age}</bdi> سنة");
   });
   it("discovery actions are placed below the card instead of covering profile details", () => {
-    expect(ui).toContain('h-[min(470px,calc(100dvh-340px))] min-h-[360px]');
-    expect(ui).toContain('rounded-3xl border border-white/10 p-3 " + GLASS');
-    expect(ui).toContain('absolute bottom-0 inset-x-0 p-5 pb-5');
+    expect(ui).toContain('height: "clamp(220px, calc(100dvh - 440px), 360px)"');
+    expect(ui).toContain('data-testid="card-actions" aria-label="إجراءات البطاقة"');
+    expect(ui).toContain('space-y-2 rounded-3xl border border-white/10 px-2.5 py-2');
+    expect(ui).toContain('pb-[calc(7rem+var(--match-safe-bottom))]');
+    expect(ui).toContain('absolute bottom-0 inset-x-0 p-4 pb-4');
+    expect(ui).toContain('data-testid="profile-status-line"');
+    expect(ui).toContain('label="حالتي الآن (سطر يظهر على بطاقتي)"');
     expect(ui).not.toContain("-mt-[92px]");
     expect(ui.indexOf('label="إعجاب"')).toBeLessThan(ui.indexOf('label="رسالة"'));
   });

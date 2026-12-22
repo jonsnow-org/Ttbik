@@ -908,6 +908,7 @@ async function buildSearchCard(targetUserId: string, viewerId: string, expanded 
   const head = [
     `👤 ${profile.name}، ${profile.age}${profile.verificationStatus === "VERIFIED" ? " ☑️" : ""}`,
     `🌍 ${profile.country}${profile.city ? ` · ${clip(profile.city, 40)}` : ""}`,
+    profile.statusLine ? `💬 ${clip(profile.statusLine, 80)}` : null,
     pct != null ? `💞 توافق ${pct}%` : null,
     mutual ? TWO_WAY_BADGE : null,
     presenceLabel(targetUser.lastActiveAt),

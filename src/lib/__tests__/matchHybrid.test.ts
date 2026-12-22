@@ -37,7 +37,7 @@ describe("query parsing", () => {
 
 const src = {
   id: "0f8fad5b-d9cb-469f-a165-70867728950e", userId: "111", gender: "FEMALE", age: 27, country: "مصر",
-  city: "القاهرة", job: "مهندسة واتساب 0100 123 4567", education: "جامعي @myhandle", maritalStatus: "عزباء", verificationStatus: "VERIFIED",
+  city: "القاهرة", job: "مهندسة واتساب 0100 123 4567", education: "جامعي @myhandle", maritalStatus: "عزباء", statusLine: "أبحث عن علاقة جادة", verificationStatus: "VERIFIED",
   name: "سارة", contactValue: "@secret_user", attributes: "رقمي 0555", photoFileId: "AgAD",
 };
 
@@ -48,6 +48,8 @@ describe("privacy filtering", () => {
     for (const bad of ["سارة", "secret_user", "myhandle", "0100", "4567", "0555", "AgAD", '"111"']) expect(blob).not.toContain(bad);
     expect(p).not.toHaveProperty("userId");
     expect(p).not.toHaveProperty("name");
+    expect(p.statusLine).toBe("أبحث عن علاقة جادة");
+    expect(blob).toContain("💬 حالتي: أبحث عن علاقة جادة");
   });
   it("scrubs links, emails, phones", () => {
     expect(scrubContacts("t.me/abc a@b.co +971 50 123 4567 ok")).not.toMatch(/abc|a@b|4567/);
@@ -92,6 +94,14 @@ describe("validation & rate limit", () => {
     expect(validateProfileInput(base).ok).toBe(false);
     expect(validateProfileInput({ ...base, age: "٢٥" }).ok).toBe(true);
     expect(validateProfileInput({ ...base, age: "25", contactValue: "x" }).ok).toBe(false);
+  });
+  it("profile status line is optional, bounded, and rejects contact details", () => {
+    const base = { gender: "MALE", name: "علي", age: "25", country: "مصر", contactMethod: "TELEGRAM", contactValue: "@ali_1234" };
+    const valid = validateProfileInput({ ...base, statusLine: "أبحث عن علاقة جادة" });
+    expect(valid.ok && valid.value.statusLine).toBe("أبحث عن علاقة جادة");
+    expect(validateProfileInput({ ...base, statusLine: "راسلني على +971 50 123 4567" }).ok).toBe(false);
+    const long = validateProfileInput({ ...base, statusLine: "أ".repeat(120) });
+    expect(long.ok && long.value.statusLine?.length).toBe(80);
   });
   it("pref swaps and clamps", () => {
     const r = validatePrefInput({ country: "مصر", ageMin: "40", ageMax: "10" });
