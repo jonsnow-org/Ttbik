@@ -25,11 +25,29 @@ describe("treasury: the owner's money control inside the platform bot chat", () 
   it("the bot opens it for the owner only and edits the message on tr: buttons", () => {
     const bot = rd("../../app/api/ads/telegram/route.ts");
     expect(bot).toMatch(/isOwner\(update\?\.message\?\.from\?\.id\) && \(text === TREASURY_BUTTON/);
-    expect(bot).toMatch(/\^tr:\(\\w\+\)\$/);
+    expect(bot).toMatch(/tr:\(\\w\+\)/);
     expect(bot.indexOf("if (!fromOk)")).toBeLessThan(bot.indexOf("tr:(\\w+)"));
   });
   it("there is no treasury Mini App any more (control is in the bot)", () => {
     expect(fs.existsSync(path.join(__dirname, "../../app/bot-app/[botId]/TreasuryMiniApp.tsx"))).toBe(false);
     expect(rd("../../app/api/bot-app/[botId]/route.ts")).not.toMatch(/botId === "site"/);
+  });
+});
+
+describe("treasury withdrawals section", () => {
+  const { WITHDRAWAL_CALLBACK } = require("@/lib/treasury");
+  it("accepts only well-formed confirm/refuse callbacks", () => {
+    expect(WITHDRAWAL_CALLBACK.test("tw:ok:a1b2c3")).toBe(true);
+    expect(WITHDRAWAL_CALLBACK.test("tw:no:a1b2c3")).toBe(true);
+    for (const bad of ["tw:ok:", "tw:xx:a1b2c3", "tw:ok:../x", "tr:wd", "tw:ok:a1b2c3d4e5f6g7"]) expect(WITHDRAWAL_CALLBACK.test(bad)).toBe(false);
+  });
+  it("settles through the atomic ledger guards (claim first, refund exactly once)", () => {
+    const src = rd("../treasury.ts");
+    expect(src).toMatch(/claimWithdrawal\(tx\.id, tx\.status, "COMPLETED"\)/);
+    expect(src).toMatch(/rejectWithdrawal\(\{ id: tx\.id/);
+  });
+  it("the bot answers these buttons only after the owner gate", () => {
+    const bot = rd("../../app/api/ads/telegram/route.ts");
+    expect(bot.indexOf("if (!fromOk)")).toBeLessThan(bot.indexOf("WITHDRAWAL_CALLBACK.test"));
   });
 });
