@@ -56,4 +56,20 @@ describe("dating Mini App wiring", () => {
     expect(ui).toMatch(/"ai_opener"/);
     expect(ui).toMatch(/✨ اقترح بداية/);
   });
+  it("digital top-ups inside the Mini App use Telegram Stars only", () => {
+    expect(route).toContain('if (action === "deposit_stars")');
+    expect(route).toContain('if (action === "deposit_ton") return err("الشحن داخل تطبيق تيليجرام متاح عبر نجوم تيليجرام فقط")');
+    expect(route).not.toMatch(/isNativeTonConfigured|getMasterHotWalletAddress|getOrCreateMatchTonMemo/);
+    expect(ui).toContain("me?.deposit?.stars");
+    expect(ui).not.toMatch(/deposit_ton|deposit\\?\\.ton|TON \\/ USDT مباشر|setTon/);
+  });
+  it("discovery filters are grouped and card ages are isolated from RTL names", () => {
+    expect(ui).toContain("🔍 اكتشف الشريك المناسب");
+    expect(ui).toContain("overflow-x-auto pb-1 text-xs");
+    expect(ui).toContain("<bdi>{card.age}</bdi> سنة");
+  });
+  it("anonymous chat explains privacy and mutual-consent safeguards", () => {
+    expect(ui).toContain("مزايا الخصوصية والأمان");
+    expect(ui).toContain("التواصل بعد 15 رسالة وبموافقة الطرفين");
+  });
 });
