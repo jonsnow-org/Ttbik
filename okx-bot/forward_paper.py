@@ -28,11 +28,72 @@ HOUR_MS = 60 * 60_000
 BAR_MS = {"1D": 86_400_000, "4H": 14_400_000, "1H": HOUR_MS}
 FRESH_MS = {"1D": 18 * HOUR_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}
 CLOSED_HISTORY_LIMIT = 500
+STATE_VERSION = 2
+
+
+def _empty_stats(allocation: float, history_basis: str = "since_observer_start") -> dict:
+    return {
+        "closed_trade_count": 0,
+        "wins": 0,
+        "losses": 0,
+        "gross_profit_usdt": 0.0,
+        "gross_loss_usdt": 0.0,
+        "realized_net_pnl_usdt": 0.0,
+        "realized_equity_usdt": float(allocation),
+        "peak_realized_equity_usdt": float(allocation),
+        "realized_equity_max_drawdown_pct": 0.0,
+        "first_trade_ts": None,
+        "history_basis": history_basis,
+    }
+
+
+def _accumulate_closed(stats: dict, trade: dict) -> None:
+    pnl = float(trade.get("net_pnl") or 0.0)
+    stats["closed_trade_count"] = int(stats.get("closed_trade_count") or 0) + 1
+    if pnl > 0:
+        stats["wins"] = int(stats.get("wins") or 0) + 1
+        stats["gross_profit_usdt"] = float(stats.get("gross_profit_usdt") or 0.0) + pnl
+    elif pnl < 0:
+        stats["losses"] = int(stats.get("losses") or 0) + 1
+        stats["gross_loss_usdt"] = float(stats.get("gross_loss_usdt") or 0.0) + abs(pnl)
+    stats["realized_net_pnl_usdt"] = float(stats.get("realized_net_pnl_usdt") or 0.0) + pnl
+    equity = float(stats.get("realized_equity_usdt") or ALLOCATION_USDT) + pnl
+    peak = max(float(stats.get("peak_realized_equity_usdt") or ALLOCATION_USDT), equity)
+    drawdown = (peak - equity) / peak * 100.0 if peak > 0 else 0.0
+    stats["realized_equity_usdt"] = equity
+    stats["peak_realized_equity_usdt"] = peak
+    stats["realized_equity_max_drawdown_pct"] = max(
+        float(stats.get("realized_equity_max_drawdown_pct") or 0.0), drawdown
+    )
+    trade_ts = int(trade.get("exit_ts") or trade.get("opened_ts") or 0)
+    if trade_ts and (stats.get("first_trade_ts") is None or trade_ts < int(stats["first_trade_ts"])):
+        stats["first_trade_ts"] = trade_ts
+
+
+def _rebuild_stats(book: dict, snapshots: list[dict], allocation: float) -> dict:
+    """Rebuild legacy v1 totals from retained closed-trade snapshots plus the local ring buffer."""
+    unique: dict[str, dict] = {}
+    for row in snapshots:
+        payload = row.get("payload") or {}
+        if payload.get("event") != "closed":
+            continue
+        trade_id = str(payload.get("trade_id") or row.get("snapshot_key") or "")
+        if trade_id:
+            unique[trade_id] = payload
+    for trade in book.get("closed", []):
+        trade_id = str(trade.get("trade_id") or "")
+        if trade_id:
+            unique[trade_id] = trade
+    ordered = sorted(unique.values(), key=lambda item: int(item.get("exit_ts") or item.get("opened_ts") or 0))
+    stats = _empty_stats(allocation, "available_one_year_forward_snapshots")
+    for trade in ordered:
+        _accumulate_closed(stats, trade)
+    return stats
 
 
 def _new_state() -> dict:
     return {
-        "version": 1,
+        "version": STATE_VERSION,
         "last_update_ms": 0,
         "books": {
             name: {
@@ -40,6 +101,7 @@ def _new_state() -> dict:
                 "open": [],
                 "closed": [],
                 "seen": {},
+                "stats": _empty_stats(ALLOCATION_USDT),
                 "peak_equity": ALLOCATION_USDT,
                 "max_equity_drawdown_pct": 0.0,
             }
@@ -54,13 +116,16 @@ def _load_state(store) -> dict:
         return _new_state()
     try:
         state = json.loads(raw)
-        if state.get("version") != 1 or not isinstance(state.get("books"), dict):
+        if state.get("version") not in (1, STATE_VERSION) or not isinstance(state.get("books"), dict):
             return _new_state()
+        legacy = state.get("version") == 1
         fresh = _new_state()
+        snapshots = store.research_snapshots("paper_forward_trade", since_ts=0, limit=10000) if legacy else []
         for name in fresh["books"]:
             book = state["books"].get(name)
             if isinstance(book, dict):
-                fresh["books"][name].update({
+                target = fresh["books"][name]
+                target.update({
                     "allocation": ALLOCATION_USDT,
                     "open": book.get("open") if isinstance(book.get("open"), list) else [],
                     "closed": book.get("closed") if isinstance(book.get("closed"), list) else [],
@@ -68,11 +133,22 @@ def _load_state(store) -> dict:
                 })
                 peak = float(book.get("peak_equity") or ALLOCATION_USDT)
                 max_dd = float(book.get("max_equity_drawdown_pct") or 0.0)
-                fresh["books"][name]["peak_equity"] = peak if math.isfinite(peak) and peak > 0 else ALLOCATION_USDT
-                fresh["books"][name]["max_equity_drawdown_pct"] = max(0.0, max_dd) if math.isfinite(max_dd) else 0.0
+                target["peak_equity"] = peak if math.isfinite(peak) and peak > 0 else ALLOCATION_USDT
+                target["max_equity_drawdown_pct"] = max(0.0, max_dd) if math.isfinite(max_dd) else 0.0
+                if legacy or not isinstance(book.get("stats"), dict):
+                    target["stats"] = _rebuild_stats(book, snapshots, ALLOCATION_USDT)
+                    # Preserve the older marked-equity high-water mark across migration.
+                    target["stats"]["realized_equity_max_drawdown_pct"] = max(
+                        float(target["stats"]["realized_equity_max_drawdown_pct"]),
+                        float(target["max_equity_drawdown_pct"]),
+                    )
+                else:
+                    stats = _empty_stats(ALLOCATION_USDT)
+                    stats.update(book["stats"])
+                    target["stats"] = stats
         fresh["last_update_ms"] = max(0, int(state.get("last_update_ms") or 0))
         return fresh
-    except (TypeError, ValueError, json.JSONDecodeError):
+    except (TypeError, ValueError, json.JSONDecodeError, KeyError):
         return _new_state()
 
 
@@ -151,6 +227,7 @@ def _finish_trade(book: dict, pos: dict, raw_exit: float, exit_ts: int, reason: 
         "net_pnl": gross - execution_cost - funding,
     }
     book["closed"].append(closed)
+    _accumulate_closed(book.setdefault("stats", _empty_stats(float(book.get("allocation") or ALLOCATION_USDT))), closed)
     if len(book["closed"]) > CLOSED_HISTORY_LIMIT:
         del book["closed"][:-CLOSED_HISTORY_LIMIT]
     book["open"] = [item for item in book["open"] if item["trade_id"] != pos["trade_id"]]
@@ -311,7 +388,7 @@ async def _mark_to_market(book: dict, md) -> tuple[float | None, float | None]:
             unrealized += move - float(pos["notional"]) * ROUND_TRIP_COST - float(pos.get("funding_paid") or 0.0)
         except Exception:
             return None, None
-    realized = sum(float(p.get("net_pnl") or 0.0) for p in book["closed"])
+    realized = float(book.get("stats", {}).get("realized_net_pnl_usdt") or 0.0)
     current_equity = float(book["allocation"]) + realized + unrealized
     peak = max(float(book.get("peak_equity") or book["allocation"]), current_equity)
     drawdown = (peak - current_equity) / peak * 100.0 if peak > 0 else 0.0
@@ -324,27 +401,26 @@ async def _mark_to_market(book: dict, md) -> tuple[float | None, float | None]:
 
 def _summary(candidate: str, book: dict, now_ms: int, unrealized: float | None, current_equity: float | None) -> dict:
     closed = sorted(book["closed"], key=lambda item: int(item.get("exit_ts") or 0))
-    realized = sum(float(p.get("net_pnl") or 0.0) for p in closed)
-    wins = [float(p["net_pnl"]) for p in closed if float(p.get("net_pnl") or 0.0) > 0]
-    losses = [float(p["net_pnl"]) for p in closed if float(p.get("net_pnl") or 0.0) < 0]
-    gross_wins, gross_losses = sum(wins), abs(sum(losses))
-    equity = float(book["allocation"])
-    peak = equity
-    max_dd = 0.0
-    for trade in closed:
-        equity += float(trade.get("net_pnl") or 0.0)
-        peak = max(peak, equity)
-        if peak > 0:
-            max_dd = max(max_dd, (peak - equity) / peak * 100.0)
+    stats = book.get("stats") or _empty_stats(float(book["allocation"]))
+    realized = float(stats.get("realized_net_pnl_usdt") or 0.0)
+    count = int(stats.get("closed_trade_count") or 0)
+    wins = int(stats.get("wins") or 0)
+    gross_wins = float(stats.get("gross_profit_usdt") or 0.0)
+    gross_losses = float(stats.get("gross_loss_usdt") or 0.0)
+    max_dd = float(stats.get("realized_equity_max_drawdown_pct") or 0.0)
     return {
         "candidate": candidate,
         "paper_only": True,
         "allocation_usdt": float(book["allocation"]),
-        "closed_trades": len(closed),
+        "closed_trades": count,
+        "recent_closed_trades": len(closed),
+        "history_limit": CLOSED_HISTORY_LIMIT,
+        "statistics_scope": stats.get("history_basis", "since_observer_start"),
+        "first_trade_ts": stats.get("first_trade_ts"),
         "open_positions": len(book["open"]),
         "realized_net_pnl_usdt": round(realized, 6),
         "realized_return_pct": round(realized / float(book["allocation"]) * 100.0, 6),
-        "win_rate_pct": round(100.0 * len(wins) / len(closed), 4) if closed else None,
+        "win_rate_pct": round(100.0 * wins / count, 4) if count else None,
         "profit_factor": round(gross_wins / gross_losses, 6) if gross_losses > 0 else (None if not wins else "inf"),
         "realized_equity_max_drawdown_pct": round(max_dd, 6),
         "unrealized_pnl_usdt": round(unrealized, 6) if unrealized is not None else None,
