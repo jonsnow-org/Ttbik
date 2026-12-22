@@ -1162,6 +1162,13 @@ def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, dec
         log.warning("forward-paper observer could not start outside an event loop")
 
 
+async def await_forward_paper() -> None:
+    """Let one-shot scheduler processes flush the non-blocking paper observer before exit."""
+    task = _FORWARD_PAPER_TASK
+    if task is not None and not task.done():
+        await task
+
+
 # ---------------------------------------------------------------- public entry points
 RELINK_EVERY = 6 * 3600          # a lost OKX login is announced at most once every 6 hours per user
 _relink_sent: dict[int, float] = {}
