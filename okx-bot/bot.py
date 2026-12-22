@@ -894,7 +894,7 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 f"PF {pf_text} | realized DD {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}%"
             )
         lines.append("Each book has a separate virtual 1,000 USDT allocation. These are not OKX account results.")
-    await reply(update, "\\n".join(lines), info=True)
+    await reply(update, "\n".join(lines), info=True)
 
 
 # ---------- live prices ----------
