@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import strategy_governor
+from backtest.run import promotion_assessment
 from store import Store
 
 
@@ -34,6 +35,40 @@ def eligible_policy(now_ms):
         "generated_ts_ms": now_ms - 1000,
         "source_commit": "test-commit",
     }
+
+
+def strict_candidate_row(year_pfs=None):
+    year_pfs = year_pfs or [1.4, 1.5, 1.6, 1.4, 1.35]
+    return {
+        "years": {2022 + i: {"profit_factor": pf} for i, pf in enumerate(year_pfs)},
+        "all": {"trades": 400, "profit_factor": 1.55, "max_drawdown_pct": 14.0, "return_pct": 40.0},
+        "all_high_cost": {"profit_factor": 1.25, "return_pct": 25.0},
+        "low_liquidity_stress": {"trades": 160, "profit_factor": 1.2, "return_pct": 15.0},
+        "late_period_robustness_2025_2026": {"trades": 140, "profit_factor": 1.4, "return_pct": 12.0},
+    }
+
+
+class StrictHistoricalPromotionTests(unittest.TestCase):
+    def test_all_strict_historical_gates_pass(self):
+        eligible, blockers, checks = promotion_assessment(strict_candidate_row())
+        self.assertTrue(eligible)
+        self.assertEqual(blockers, [])
+        self.assertEqual(checks["annual_years_pf_ge_1_30"], 5)
+
+    def test_legacy_three_of_five_rule_is_not_enough_for_auto_promotion(self):
+        eligible, blockers, checks = promotion_assessment(
+            strict_candidate_row([1.24, 1.38, 1.79, 1.05, 1.31])
+        )
+        self.assertFalse(eligible)
+        self.assertEqual(checks["annual_years_pf_ge_1_30"], 3)
+        self.assertIn("at_least_4_of_5_years_profit_factor_at_least_1_30", blockers)
+
+    def test_low_liquidity_or_holdout_failure_blocks_promotion(self):
+        row = strict_candidate_row()
+        row["low_liquidity_stress"]["profit_factor"] = 0.98
+        eligible, blockers, _ = promotion_assessment(row)
+        self.assertFalse(eligible)
+        self.assertIn("low_liquidity_stress_profit_factor_at_least_1_15", blockers)
 
 
 class StrategyGovernorTests(unittest.TestCase):
