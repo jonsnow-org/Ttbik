@@ -61,7 +61,10 @@ describe("dating Mini App wiring", () => {
     expect(route).toContain('if (action === "deposit_ton") return err("الشحن داخل تطبيق تيليجرام متاح عبر نجوم تيليجرام فقط")');
     expect(route).not.toMatch(/isNativeTonConfigured|getMasterHotWalletAddress|getOrCreateMatchTonMemo/);
     expect(ui).toContain("me?.deposit?.stars");
-    expect(ui).not.toMatch(/deposit_ton|deposit\\?\\.ton|TON \\/ USDT مباشر|setTon/);
+    expect(ui).not.toContain("deposit_ton");
+    expect(ui).not.toContain("me?.deposit?.ton");
+    expect(ui).not.toContain("TON / USDT مباشر");
+    expect(ui).not.toContain("setTon");
   });
   it("discovery filters are grouped and card ages are isolated from RTL names", () => {
     expect(ui).toContain("🔍 اكتشف الشريك المناسب");
