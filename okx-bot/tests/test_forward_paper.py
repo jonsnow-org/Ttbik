@@ -217,7 +217,7 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
         self.store.meta_set(forward_paper.STATE_KEY, json.dumps(legacy))
         self.store.record_research_snapshot(
             self.now_ms, "paper_forward_trade", BTC, "trend:legacy-2",
-            {"trade_id": "trend:legacy-2", "event": "closed", "net_pnl": -1.0, "exit_ts": self.now_ms + 1},
+            {"trade_id": "trend:legacy-2", "candidate": "trend_only", "event": "closed", "net_pnl": -1.0, "exit_ts": self.now_ms + 1},
         )
         migrated = forward_paper._load_state(self.store)
         stats = migrated["books"]["trend_only"]["stats"]
