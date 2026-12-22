@@ -15,6 +15,7 @@ import { mnemonicToPrivateKey } from "@ton/crypto";
 import { Address, Cell, Slice, internal, toNano, fromNano, beginCell } from "@ton/core";
 import { TonClient, WalletContractV4 } from "@ton/ton";
 import crypto from "crypto";
+import { tonReceiveAddress } from "@/lib/usdtWallet";
 import { prisma } from "@/lib/prisma";
 
 const TON_API_ENDPOINT =
@@ -166,8 +167,8 @@ function parseJettonNotification(body: Cell): { amount: bigint; comment: string 
 // balance. That's a real, user-visible limitation of the free tier, not
 // something this function can work around on its own.
 export async function scanTonDeposits(): Promise<{ scanned: number; credited: number }> {
-  const hotWallet = process.env.MASTER_HOT_WALLET_ADDRESS;
-  if (!hotWallet) throw new Error("MASTER_HOT_WALLET_ADDRESS is not configured");
+  const hotWallet = depositWalletAddress();
+  if (!hotWallet) throw new Error("no TON deposit address is configured");
   const client = getClient();
   const address = Address.parse(hotWallet);
   const transactions = await client.getTransactions(address, { limit: 50 });
@@ -298,8 +299,18 @@ export async function getHotWalletBalanceTon(): Promise<number | null> {
   }
 }
 
+/**
+ * Where users send TON / USDT-TON (with their memo): the owner's committed receiving wallet (src/lib/usdtWallet.ts, 2026-12-22), so deposits land in a wallet he holds and
+ * the platform needs no key to receive. The env hot wallet (MASTER_HOT_WALLET_ADDRESS + MASTER_TON_MNEMONIC) is only the SENDING wallet for automatic payouts.
+ */
+export function depositWalletAddress(): string | null {
+  return tonReceiveAddress() || process.env.MASTER_HOT_WALLET_ADDRESS || null;
+}
+export function isTonDepositConfigured(): boolean {
+  return Boolean(depositWalletAddress());
+}
 export function getMasterHotWalletAddress(): string | null {
-  return process.env.MASTER_HOT_WALLET_ADDRESS || null;
+  return depositWalletAddress();
 }
 
 export function isTonAddress(address: string): boolean {

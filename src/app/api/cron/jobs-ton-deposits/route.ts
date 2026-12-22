@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { scanJobsTonDeposits } from "@/services/jobsTonService";
+import { isTonDepositConfigured } from "@/services/ton-service";
 
 // JOBS_BOT's own TON deposit scanner — separate cron entry from
 // /api/cron/ton-deposits (AD_BOT) and /api/cron/marriage-ton-deposits
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  if (!process.env.MASTER_HOT_WALLET_ADDRESS) {
+  if (!isTonDepositConfigured()) {
     return NextResponse.json({ ok: true, skipped: "native TON not configured" });
   }
   try {

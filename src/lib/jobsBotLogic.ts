@@ -4,7 +4,7 @@ import { ownerGate } from "@/lib/ownerPanel";
 import { SERVICES_BUTTON, isServicesRequest, sendServices } from "@/lib/servicesInTelegram";
 import { prisma } from "@/lib/prisma";
 import type { Bot as BotRow, JobsProfile, JobsUser } from "@prisma/client";
-import { getMasterHotWalletAddress, isNativeTonConfigured } from "@/services/ton-service";
+import { getMasterHotWalletAddress, isTonDepositConfigured } from "@/services/ton-service";
 import { getOrCreateJobsTonMemo } from "@/services/jobsTonService";
 import { askNovaAssist, improveListingText, novaAssistConfigured, AI_ASK_LABEL, isAskLabel } from "@/lib/novaAssist";
 import { isAdVerifyPayload, consumeAdVerifyPayload } from "@/lib/adVerifyPayload";
@@ -1785,12 +1785,12 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   }
   if (text === "💰 رصيدي وإيداع") {
     const depositKb = mainMenu();
-    if (isNativeTonConfigured()) depositKb.row().text("🔷 إيداع TON / USDT مباشر"); // shown only on the balance screen, not on the home keyboard
-    await bot.api.sendMessage(chatId, depositChoicesText(user.balance, depositLink(tgUserId), isNativeTonConfigured()), { reply_markup: depositKb });
+    if (isTonDepositConfigured()) depositKb.row().text("🔷 إيداع TON / USDT مباشر"); // shown only on the balance screen, not on the home keyboard
+    await bot.api.sendMessage(chatId, depositChoicesText(user.balance, depositLink(tgUserId), isTonDepositConfigured()), { reply_markup: depositKb });
     await bot.api.sendMessage(chatId, "⭐ أو اشحن رصيدك مباشرة بنجوم تيليجرام:", { reply_markup: starsDepositKeyboard("jstars") });
     return;
   }
-  if (text === "🔷 إيداع TON / USDT مباشر" && isNativeTonConfigured()) {
+  if (text === "🔷 إيداع TON / USDT مباشر" && isTonDepositConfigured()) {
     const address = getMasterHotWalletAddress()!;
     const memo = await getOrCreateJobsTonMemo(tgUserId);
     await bot.api.sendMessage(
