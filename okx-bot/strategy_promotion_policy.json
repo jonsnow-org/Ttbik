@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "strategy_id": "momentum4h",
+  "research_candidate": "auto_with_pro_research_candidate",
+  "historical_eligible": false,
+  "blockers": ["awaiting_successful_strict_research_run"],
+  "checks": {},
+  "generated_ts_ms": 0,
+  "source_commit": "",
+  "policy_note": "Bootstrap deny-by-default policy. A successful scheduled walk-forward research run replaces this file."
+}
