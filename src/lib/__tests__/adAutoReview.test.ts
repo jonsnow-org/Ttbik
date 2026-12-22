@@ -40,7 +40,7 @@ describe("review config and wiring", () => {
   });
   it("every payment path reviews before it asks the owner, and the cron sweeps the waiting ones", () => {
     const ads = fs.readFileSync(require.resolve("../siteAds.ts"), "utf8");
-    expect((ads.match(/autoReviewSiteAd\\(code\\)/g) || []).length).toBe(2);
+    expect((ads.match(/autoReviewSiteAd\(code\)/g) || []).length).toBe(2);
     expect(fs.readFileSync(require.resolve("../../app/api/cron/auto-money/route.ts"), "utf8")).toContain("sweepAdReviews");
   });
   it("the admin queue exposes automatic-review state and manually confirmed payments then enter that review", () => {

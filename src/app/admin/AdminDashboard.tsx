@@ -65,7 +65,7 @@ export default function AdminDashboard() {
     setBusyId(id);
     setActionMessage("");
     try {
-      const res = await fetch(\`/api/admin/orders/${id}/decision\`, {
+      const res = await fetch(`/api/admin/orders/${id}/decision`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
