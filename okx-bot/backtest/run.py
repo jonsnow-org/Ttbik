@@ -276,18 +276,6 @@ def main():
                 or row["low_liquidity_cost_increase_pct"] >= MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT
             )
         )
-        row["research_screen_pass"] = bool(
-            good_years >= 3
-            and row["all"].get("max_drawdown_pct", 100) <= 25
-            and (row["all_high_cost"].get("return_pct") or -1) > 0
-            and (row["late_period_robustness_2025_2026"].get("return_pct") or -1) > 0
-            and (row["low_liquidity_stress"].get("return_pct") or -1) > 0
-            and (
-                row["low_liquidity_stress"].get("liquidity_rejections", 0) > 0
-                or (row["low_liquidity_stress"].get("avg_fill_ratio") or 1.0) < 0.90
-                or row["low_liquidity_cost_increase_pct"] >= MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT
-            )
-        )
         row["promotion_eligible"], row["promotion_blockers"], row["promotion_checks"] = promotion_assessment(row)
         row["pass"] = row["research_screen_pass"]  # backward-compatible screen column; promotion is stricter
         portfolio_rows.append(row)
@@ -315,7 +303,7 @@ def main():
         "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration.",
     }
     report["promotion_policy"] = policy
-    (out / "promotion_policy.json").write_text(json.dumps(policy, indent=2) + "\\n")
+    (out / "promotion_policy.json").write_text(json.dumps(policy, indent=2) + "\n")
     (out / "results.json").write_text(json.dumps(report, indent=1))
     lines = ["| candidate | bar | trades | win % | PF | return % (5y) | per year % | max DD % | Sharpe | costs % | PF>=1.3 years | high-cost return % | pass |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
