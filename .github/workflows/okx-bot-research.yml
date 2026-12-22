@@ -80,6 +80,33 @@ jobs:
           fi
           git commit -m "okx-bot: refresh evidence-gated strategy promotion policy"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Invalidate strategy promotion policy when research fails
+        if: failure() && github.event_name != 'pull_request'
+        run: |
+          cd ..
+          cat > okx-bot/strategy_promotion_policy.json <<EOF
+          {
+            "schema_version": 1,
+            "strategy_id": "momentum4h",
+            "research_candidate": "auto_with_pro_research_candidate",
+            "historical_eligible": false,
+            "blockers": ["scheduled_research_or_test_job_failed"],
+            "checks": {},
+            "generated_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "generated_ts_ms": $(date -u +%s%3N),
+            "source_commit": "$GITHUB_SHA",
+            "policy_note": "Automatic fail-closed policy: the latest research or unit test run failed."
+          }
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add okx-bot/strategy_promotion_policy.json
+          if git diff --cached --quiet; then
+            echo "Deny policy already current."
+            exit 0
+          fi
+          git commit -m "okx-bot: revoke strategy eligibility after failed research"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
