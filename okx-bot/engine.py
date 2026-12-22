@@ -405,38 +405,10 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
             continue
     if not candidates:
         return None
-    # If the local ledger has an OKX position ID, require an exact exchange identity.
-    # Timestamp matching is reserved for legacy rows without a persisted exchange ID.
-    if expected_pos_id and history_pos_id != expected_pos_id:
-        continue
-    direction = str(row.get("direction") or "").lower()
-    if direction in ("long", "short") and direction != side:
-        continue
-    try:
-        ctime = int(row.get("cTime") or row.get("openTime") or 0)
-        close_px = float(row.get("closeAvgPx") or 0)
-        if ctime <= 0 or close_px <= 0:
-            continue
-        if not expected_pos_id and abs(ctime - opened) > 300_000:
-            continue
-        if "realizedPnl" in row and row.get("realizedPnl") not in (None, ""):
-            pnl = float(row["realizedPnl"])
-        elif any(row.get(k) not in (None, "") for k in ("pnl", "fee", "fundingFee", "liqPenalty")):
-            pnl = sum(float(row.get(k) or 0) for k in ("pnl", "fee", "fundingFee", "liqPenalty", "settledPnl"))
-        else:
-            continue
-        candidates.append((abs(ctime - opened), int(row.get("uTime") or 0), row, pnl))
-    except (TypeError, ValueError):
-        continue
-if not candidates:
-    return None
-# Require one matching record and one nonempty position ID; never pick a nearest duplicate.
-position_ids = {str(item[2].get("posId") or "") for item in candidates}
-if len(position_ids) != 1 or not next(iter(position_ids)) or len(candidates) != 1:
-    return None
-best = candidates[0][2]
-best["_bot_realized_pnl"] = candidates[0][3]
-return best
+    # Require a unique matching record and nonempty OKX position ID.
+    position_ids = {str(item[2].get("posId") or "") for item in candidates}
+    if len(position_ids) != 1 or not next(iter(position_ids)) or len(candidates) != 1:
+        return None
     best = candidates[0][2]
     best["_bot_realized_pnl"] = candidates[0][3]
     return best
