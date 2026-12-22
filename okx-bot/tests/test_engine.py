@@ -254,6 +254,36 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
 
 
 
+class ExchangeHistoryMatchingTests(unittest.TestCase):
+    def setUp(self):
+        self.opened = 1_800_000_000_000
+        self.pos = {"inst": BTC, "side": "long", "opened_ts": self.opened,
+                    "exchange_pos_id": "pos-expected"}
+
+    def _row(self, pos_id, offset=0, pnl="-1.25"):
+        return {"instId": BTC, "posId": pos_id, "direction": "long",
+                "cTime": str(self.opened + offset), "closeAvgPx": "105.0",
+                "realizedPnl": pnl}
+
+    def test_persisted_position_id_requires_exact_history_identity(self):
+        self.assertIsNone(engine._history_row_for_position([self._row("")], self.pos))
+        self.assertIsNone(engine._history_row_for_position([self._row("other")], self.pos))
+        row = engine._history_row_for_position([self._row("pos-expected")], self.pos)
+        self.assertEqual(row["_bot_realized_pnl"], -1.25)
+
+    def test_legacy_timestamp_fallback_requires_one_candidate(self):
+        legacy = {**self.pos, "exchange_pos_id": None}
+        one = engine._history_row_for_position([self._row("old-1")], legacy)
+        self.assertEqual(one["_bot_realized_pnl"], -1.25)
+        self.assertIsNone(engine._history_row_for_position(
+            [self._row("old-1", 1), self._row("old-2", 2)], legacy
+        ))
+
+    def test_duplicate_rows_for_exact_position_id_are_not_guessed(self):
+        rows = [self._row("pos-expected", 0), self._row("pos-expected", 1, "-2.0")]
+        self.assertIsNone(engine._history_row_for_position(rows, self.pos))
+
+
 class OwnerEntryPauseTests(unittest.IsolatedAsyncioTestCase):
     async def test_pause_keeps_managing_existing_positions_and_blocks_new_ones(self):
         old_pause = config.NEW_ENTRIES_PAUSED
