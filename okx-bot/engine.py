@@ -29,6 +29,7 @@ import intelligence
 from i18n import t
 import signals_feed
 import forward_paper
+import strategy_governor
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -404,15 +405,90 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
             continue
     if not candidates:
         return None
-    # Without an exchange position ID, time-based matching must be unambiguous.
-    # Never choose an arbitrary nearest row when multiple closed positions qualify.
-    if not pos.get("exchange_pos_id") and len(candidates) != 1:
-        return None
-    if pos.get("exchange_pos_id") and len(candidates) != 1:
+    # Require a unique matching record and nonempty OKX position ID.
+    position_ids = {str(item[2].get("posId") or "") for item in candidates}
+    if len(position_ids) != 1 or not next(iter(position_ids)) or len(candidates) != 1:
         return None
     best = candidates[0][2]
     best["_bot_realized_pnl"] = candidates[0][3]
     return best
+
+
+def _history_row_for_pending_order(rows: list[dict], pending: dict, details: dict) -> dict | None:
+    """Find one settled OKX position for a filled pending order; fail closed on ambiguity."""
+    inst = str(pending.get("inst") or "")
+    side = str(pending.get("side") or "").lower()
+    ord_id = str(details.get("ordId") or pending.get("ord_id") or "")
+    cl_ord_id = str(pending.get("cl_ord_id") or "")
+    created_ms = int(pending.get("created_ts_ms") or int(pending.get("created_ts") or 0) * 1000)
+    try:
+        expected_contracts = float(
+            details.get("accFillSz") or details.get("fillSz") or pending.get("desired_contracts") or 0
+        )
+        expected_entry = float(pending.get("entry") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not inst or side not in ("long", "short") or created_ms <= 0:
+        return None
+
+    exact, timed = [], []
+    for row in rows:
+        if row.get("instId") != inst or not str(row.get("posId") or ""):
+            continue
+        direction = str(row.get("direction") or row.get("posSide") or "").lower()
+        if direction != side:
+            continue
+        try:
+            opened_ms = int(row.get("cTime") or row.get("openTime") or 0)
+            entry_px = float(row.get("openAvgPx") or row.get("avgPx") or 0)
+            close_px = float(row.get("closeAvgPx") or 0)
+            if opened_ms <= 0 or entry_px <= 0 or close_px <= 0:
+                continue
+            if "realizedPnl" in row and row.get("realizedPnl") not in (None, ""):
+                realized = float(row["realizedPnl"])
+            elif any(row.get(k) not in (None, "") for k in ("pnl", "fee", "fundingFee", "liqPenalty")):
+                realized = sum(float(row.get(k) or 0) for k in ("pnl", "fee", "fundingFee", "liqPenalty", "settledPnl"))
+            else:
+                continue
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(v) for v in (entry_px, close_px, realized)):
+            continue
+        row_ord = str(row.get("openOrdId") or "")
+        row_cl = str(row.get("openClOrdId") or "")
+        if (ord_id and row_ord == ord_id) or (cl_ord_id and row_cl == cl_ord_id):
+            row["_bot_realized_pnl"] = realized
+            exact.append(row)
+            continue
+        # OKX position-history commonly exposes cTime/openAvgPx/posId but not the
+        # opening order ID. Use a narrow timestamp, price and quantity fingerprint.
+        # Account positions-history does not guarantee an opening order ID.
+        # The fallback fingerprint is therefore deliberately strict to avoid
+        # adopting a coincidental manual position on the same instrument.
+        if abs(opened_ms - created_ms) > 2 * 60_000:
+            continue
+        if expected_entry <= 0 or abs(entry_px / expected_entry - 1.0) > 0.01:
+            continue
+        row_contracts = 0.0
+        for key in ("openMaxPos", "closeTotalPos"):
+            try:
+                value = abs(float(row.get(key) or 0))
+                if value > 0:
+                    row_contracts = value
+                    break
+            except (TypeError, ValueError):
+                continue
+        if expected_contracts <= 0 or row_contracts <= 0:
+            continue
+        if abs(row_contracts - expected_contracts) > max(expected_contracts * 0.0025, 1e-8):
+            continue
+        row["_bot_realized_pnl"] = realized
+        timed.append(row)
+
+    candidates = exact if exact else timed
+    if len(candidates) != 1:
+        return None
+    return candidates[0]
 
 
 def _exchange_matches_managed(row: dict, pos: dict) -> bool:
@@ -798,7 +874,58 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
             raise
         log.warning("pending order position read-back failed for %s: %s", uid, exc)
         return False
+    if len(matches) == 0:
+        # A filled order may already have hit its exchange-side protection before
+        # this process ever observes it in /positions. Adopt only a unique settled row.
+        try:
+            history = await okx.position_history(uid, pending["inst"])
+            settled = _history_row_for_pending_order(history, pending, details)
+        except Exception as exc:
+            log.warning("closed-before-adoption history lookup failed for %s: %s", pending.get("inst"), exc)
+            settled = None
+        if settled is None:
+            store.meta_set(f"trade_halt:{uid}", f"{pending.get('inst')}:pending_closed_order_reconciliation")
+            store.log(uid, "pending_order_waiting_settlement", f"{pending.get('inst')}: no unique settled OKX record yet")
+            return False
+        try:
+            contracts = float(
+                details.get("accFillSz") or details.get("fillSz")
+                or settled.get("openMaxPos") or settled.get("closeTotalPos") or 0
+            )
+            entry = float(settled.get("openAvgPx") or pending.get("entry") or 0)
+            close_px = float(settled.get("closeAvgPx") or 0)
+            exit_ts = int(settled.get("uTime") or 0) or None
+            opened_ts = int(settled.get("cTime") or pending.get("created_ts_ms") or 0) or None
+            realized = float(settled["_bot_realized_pnl"])
+            ct_val = float(pending["ct_val"])
+            if not all(math.isfinite(v) and v > 0 for v in (contracts, entry, close_px, ct_val)):
+                raise ValueError("settled row has invalid fill dimensions")
+            if not math.isfinite(realized):
+                raise ValueError("settled row has invalid realized P&L")
+            position_id = store.add_position(
+                uid, strategy=pending["strategy"], inst=pending["inst"], side=pending["side"],
+                mode="live", notional=contracts * ct_val * entry, contracts=contracts,
+                entry=entry, stop=float(pending["stop"]), tp=pending.get("tp"),
+                reason=pending["reason"], entry_order_id=order_id or None,
+                exchange_pos_id=str(settled.get("posId") or "") or None,
+                opened_ts_ms=opened_ts,
+            )
+            store.close_position(
+                position_id, close_px, realized, "closed before local adoption (OKX settled)",
+                exit_ts_ms=exit_ts,
+            )
+        except Exception as exc:
+            log.warning("closed-before-adoption record validation failed for %s: %s", pending.get("inst"), exc)
+            store.meta_set(f"trade_halt:{uid}", f"{pending.get('inst')}:pending_closed_order_reconciliation")
+            return False
+        store.meta_delete(f"pending_order:{uid}")
+        _refresh_trade_halt(store, uid)
+        store.log(uid, "order_recovered_closed", f"{pending['inst']}: settled P&L={realized:.8f} position={position_id}")
+        await notify(uid, t(L, "order_recovered", inst=pending["inst"], entry=f"{entry:g}", contracts=f"{contracts:g}"))
+        return True
     if len(matches) != 1:
+        store.meta_set(f"trade_halt:{uid}", f"{pending.get('inst')}:ambiguous_pending_position_match")
+        store.log(uid, "pending_order_ambiguous", f"{pending.get('inst')}: {len(matches)} exchange positions match")
         return False
 
     exchange_pos = matches[0]
@@ -921,6 +1048,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             "side": sig.side, "entry": price, "stop": sig.stop, "tp": sig.tp,
             "reason": sig.reason, "ct_val": info["ctVal"], "desired_contracts": contracts, "ord_id": None,
             "created_ts": int(time.time()),
+            "created_ts_ms": int(time.time() * 1000),
         }
         # Persist the deterministic order identity BEFORE the network request. A process
         # crash after OKX accepts the order can therefore be recovered on the next tick.
@@ -1351,7 +1479,16 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)
     except Exception:
         btc = []
-    decision = regime.choose(btc, len(sigs.get("trend", [])), len(sigs.get("lottery", [])), len(sigs.get("copy", [])), len(sigs.get("grid", [])))
+    pro_promoted = strategy_governor.is_active(store, now_ms)
+    decision = regime.choose(
+        btc,
+        len(sigs.get("trend", [])),
+        len(sigs.get("lottery", [])),
+        len(sigs.get("copy", [])),
+        len(sigs.get("grid", [])),
+        momentum4h_signals=len(sigs.get("momentum4h", [])),
+        pro_promoted=pro_promoted,
+    )
     decision.btc_bias = regime.btc_bias(btc)
     record_auto_decision(store, decision, sigs, now_ms)
     schedule_forward_paper(store, md, now_ms, sigs=sigs, decision=decision)

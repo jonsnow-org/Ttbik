@@ -163,6 +163,20 @@ class RegimeTests(unittest.TestCase):
         self.assertEqual(state.name, "unknown")
         self.assertEqual(state.risk_scale, 0.0)
 
+    def test_auto_adds_momentum4h_only_after_governor_approval(self):
+        btc = self._series(True)
+        blocked = regime.choose(
+            btc, 0, 0, 0, 0,
+            momentum4h_signals=1, pro_promoted=False,
+        )
+        approved = regime.choose(
+            btc, 0, 0, 0, 0,
+            momentum4h_signals=1, pro_promoted=True,
+        )
+        self.assertNotIn("momentum4h", blocked.strategies)
+        self.assertIn("momentum4h", approved.strategies)
+        self.assertLessEqual(sum(approved.weights.values()), 0.80)
+
 
 class AnalyticsTests(unittest.TestCase):
     def test_quant_summary_metrics(self):

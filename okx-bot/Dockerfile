@@ -11,6 +11,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN python3 -m venv /venv && /venv/bin/pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
+COPY strategy_promotion_policy.json ./
 COPY strategies ./strategies
 RUN useradd -r -u 10001 -m bot && mkdir -p /data && chown bot /data
 USER bot

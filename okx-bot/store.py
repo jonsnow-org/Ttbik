@@ -249,8 +249,8 @@ class Store:
     # ---- positions ----
     def add_position(self, tg_id: int, *, strategy: str, inst: str, side: str, mode: str, notional: float, contracts: float | None,
                      entry: float, stop: float, tp: float | None, reason: str, entry_order_id: str | None = None,
-                     exchange_pos_id: str | None = None) -> int:
-        now = int(time.time() * 1000)
+                     exchange_pos_id: str | None = None, opened_ts_ms: int | None = None) -> int:
+        now = int(opened_ts_ms or time.time() * 1000)
         with self._lock:
             if entry_order_id:
                 existing = self._db.execute(
@@ -308,11 +308,12 @@ class Store:
                              (status, note[:300], pos_id))
             self._db.commit()
 
-    def close_position(self, pos_id: int, exit_price: float, pnl: float, reason: str) -> None:
+    def close_position(self, pos_id: int, exit_price: float, pnl: float, reason: str,
+                       exit_ts_ms: int | None = None) -> None:
         with self._lock:
             self._db.execute("UPDATE positions SET status='closed', exit_price=?, exit_ts=?, pnl=?, reason_close=?, "
                              "reconcile_status='ok', reconcile_note=NULL WHERE id=?",
-                             (exit_price, int(time.time() * 1000), pnl, reason, pos_id))
+                             (exit_price, int(exit_ts_ms or time.time() * 1000), pnl, reason, pos_id))
             self._db.commit()
 
     # ---- paid analytics entitlement (Telegram Stars) ----
