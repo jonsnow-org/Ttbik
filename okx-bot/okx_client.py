@@ -295,7 +295,7 @@ async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool
         if len(matching) != 1:
             raise OkxError("ambiguous_exchange_position; refusing_to_close")
         actual_position_id = str(matching[0].get("posId") or "")
-        if expected_position_id and actual_position_id and actual_position_id != str(expected_position_id):
+        if expected_position_id and actual_position_id != str(expected_position_id):
             raise OkxError("exchange_position_identity_mismatch; refusing_to_close_unrelated_exposure")
         raw_pos = float(matching[0].get("pos") or 0.0)
         if mode == "long_short_mode":
