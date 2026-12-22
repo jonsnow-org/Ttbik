@@ -74,6 +74,29 @@ describe("matchmaker is reachable", () => {
   });
 });
 
+describe("marriage digital-feature top-ups are Stars-only", () => {
+  it("shows balance and only Telegram Stars bundles", async () => {
+    const bot = mkBot();
+    await handleMarriageBotUpdate(bot, row, say("💰 رصيدي وإيداع"));
+    const first = bot.api.sendMessage.mock.calls[0][1] as string;
+    expect(first).toContain("نجوم تيليجرام فقط");
+    expect(first).not.toContain("NOWPayments");
+    expect(first).not.toContain("TON / USDT");
+    expect(bot.api.sendMessage.mock.calls[1][1]).toContain("باقات شحن الرصيد");
+    const tiers = bot.api.sendMessage.mock.calls[1][2].reply_markup.inline_keyboard.flat().map((x: any) => x.text).join(" ");
+    expect(tiers).toContain("100");
+    expect(tiers).toContain("2000");
+  });
+  it("does not issue a new TON address or memo from an old keyboard button", async () => {
+    const bot = mkBot();
+    await handleMarriageBotUpdate(bot, row, say("🔷 إيداع TON / USDT مباشر"));
+    const message = bot.api.sendMessage.mock.calls[0][1] as string;
+    expect(message).toContain("نجوم تيليجرام فقط");
+    expect(message).not.toContain("العنوان:");
+    expect(message).not.toContain("المذكرة:");
+  });
+});
+
 describe("upgrades keyboard is a grid", () => {
   it("two buttons per row, every label kept, back alone at the end", async () => {
     const bot = mkBot();
