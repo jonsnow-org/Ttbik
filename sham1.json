@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://majority-carb-llc-hostels.trycloudflare.com", "t": 1797966574, "started": 1797958004, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1797966617, "started": 1797966617, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
