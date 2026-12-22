@@ -5,6 +5,7 @@ import { createInvoice, isNowPaymentsConfigured } from "@/lib/nowpayments";
 import { checkSiteAdUsdt, siteAdStarsInvoice, siteAdUsdtQuote } from "@/lib/siteAds";
 import { gateUrl } from "@/lib/hostingOps";
 import { usdtAddress, usdtNetwork } from "@/lib/usdtWallet";
+import { availableChains, type Chain } from "@/lib/chainDeposits";
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
@@ -26,8 +27,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ invoiceUrl: r.link, stars: r.stars, code });
   }
   if (method === "usdt") {
-    const q = await siteAdUsdtQuote(ad).catch(() => null);
-    if (q?.ok) return NextResponse.json({ auto: true, method: "usdt", amount: q.amount, usd: q.usd, usdt: q.address, network: q.network, expiresInMin: q.expiresInMin, code });
+    // the owner's four receiving addresses (USDT TRC20 default, TRX, DOGE, TON): one committed address per network, src/lib/usdtWallet.ts
+    const wanted = String(body.chain || "USDT_TRC20");
+    const chain = (availableChains() as string[]).includes(wanted) ? (wanted as Chain) : "USDT_TRC20";
+    const q = await siteAdUsdtQuote(ad, chain).catch(() => null);
+    if (q?.ok) return NextResponse.json({ auto: true, method: "usdt", amount: q.amount, usd: q.usd, usdt: q.address, network: q.network, asset: q.asset, chain: q.chain, expiresInMin: q.expiresInMin, code });
     return NextResponse.json({
       manual: true,
       method: "usdt",

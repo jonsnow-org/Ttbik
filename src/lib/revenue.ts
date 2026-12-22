@@ -147,7 +147,7 @@ export function summarize(days: number, inputRows: (RevenueRow | LegacyRevenueRo
   };
 }
 
-type Banner = { totalPrice: number; paymentStatus: string; adStatus: string; createdAt: Date; kind: string };
+type Banner = { reservationCode: string; totalPrice: number; paymentStatus: string; adStatus: string; createdAt: Date; kind: string };
 type Subscription = { amountUsd: number; status: string; created_at: Date };
 type BotPurchase = { amount: number; status: string; transferReference: string | null; created_at: Date };
 type Order = { amount: number; created_at: Date };
@@ -175,7 +175,7 @@ export async function revenueReport(days = 30): Promise<RevenueReport> {
     read("دفتر الوظائف", prisma.jobsTransaction.findMany({ where, select, take: 20000 }) as Promise<Ledger[]>),
     read("دفتر الاعترافات", prisma.confessionTransaction.findMany({ where, select, take: 20000 }) as Promise<Ledger[]>),
     read("بنرات الموقع", prisma.siteBannerAd.findMany({
-      where: { createdAt: { gte: since } }, select: { totalPrice: true, paymentStatus: true, adStatus: true, createdAt: true, kind: true }, take: 20000,
+      where: { createdAt: { gte: since } }, select: { reservationCode: true, totalPrice: true, paymentStatus: true, adStatus: true, createdAt: true, kind: true }, take: 20000,
     }) as Promise<Banner[]>),
     read("اشتراكات نوفا المسجلة", prisma.novaSubscription.findMany({
       where: { created_at: { gte: since } }, select: { amountUsd: true, status: true, created_at: true }, take: 20000,
@@ -210,11 +210,22 @@ export async function revenueReport(days = 30): Promise<RevenueReport> {
     ...ledgerRows("بوت الاعترافات", confession),
   ];
 
+  // A PAID banner counts as money received only when payment_log holds PROOF (transaction hash / provider payment id / Telegram charge id, src/lib/moneyLog.ts).
+  // Found 2026-12-22: banners marked PAID by a manual «confirm paid» (or before the ledger existed) had no proof and the on-chain wallet had received nothing, yet the report counted them as sales.
+  const proofs = new Map<string, boolean>();
+  try {
+    const pl = await prisma.$queryRaw<{ ref: string; proof: string | null }[]>`SELECT ref, proof FROM payment_log WHERE product = 'banner'`;
+    for (const r of pl) proofs.set(r.ref, !!r.proof);
+  } catch { /* the ledger table does not exist yet: nothing is proven */ }
   for (const b of banners) {
     const amount = Number(b.totalPrice) || 0;
-    if (b.paymentStatus === "PAID") rows.push({
+    if (b.paymentStatus === "PAID" && !proofs.get(b.reservationCode)) rows.push({
+      source: `بنرات الموقع · ${b.kind} · مدفوع بلا إثبات`, category: "pending_sale", currency: "USD", unit: "USD",
+      evidence: "unverified", amount, count: 1, at: b.createdAt,
+    });
+    else if (b.paymentStatus === "PAID") rows.push({
       source: `بنرات الموقع · ${b.kind}`, category: "platform_sale", currency: "USD", unit: "USD",
-      evidence: "system_recorded", amount, count: 1, at: b.createdAt,
+      evidence: "provider_reference", amount, count: 1, at: b.createdAt,
     });
     else if (["PENDING", "PENDING_PAYMENT"].includes(b.paymentStatus) && b.adStatus !== "REJECTED") rows.push({
       source: `بنرات الموقع · ${b.kind}`, category: "pending_sale", currency: "USD", unit: "USD",

@@ -1,5 +1,5 @@
 // Deposits on chains where we only HAVE a receive address (no memo field, no keys here):
-// USDT on TRON (TRC20), TRX and DOGE.
+// USDT on TRON (TRC20), TRX, DOGE and TON (the owner's four receiving addresses, src/lib/usdtWallet.ts).
 //
 // A transfer carries no user identity, and a transaction hash is public (anyone watching our
 // address could claim someone else's hash), so attribution works the other way round: each
@@ -9,30 +9,30 @@
 // Idempotent: a request is claimed OPEN -> PAID in the same database transaction as the credit,
 // and the on-chain hash is unique.
 import { prisma } from "@/lib/prisma";
-import { usdtAddress } from "@/lib/usdtWallet";
+import { dogeAddress, tonReceiveAddress, usdtAddress } from "@/lib/usdtWallet";
 
-export type Chain = "USDT_TRC20" | "TRX" | "DOGE";
-export const CHAINS: Chain[] = ["USDT_TRC20", "TRX", "DOGE"];
-export const CHAIN_LABEL: Record<Chain, string> = { USDT_TRC20: "USDT (شبكة TRON / TRC20)", TRX: "TRX (شبكة TRON)", DOGE: "DOGE (Dogecoin)" };
-export const CHAIN_ASSET: Record<Chain, string> = { USDT_TRC20: "USDT", TRX: "TRX", DOGE: "DOGE" };
+export type Chain = "USDT_TRC20" | "TRX" | "DOGE" | "TON";
+export const CHAINS: Chain[] = ["USDT_TRC20", "TRX", "DOGE", "TON"];
+export const CHAIN_LABEL: Record<Chain, string> = { USDT_TRC20: "USDT (شبكة TRON / TRC20)", TRX: "TRX (شبكة TRON)", DOGE: "DOGE (Dogecoin)", TON: "TON (شبكة TON)" };
+export const CHAIN_ASSET: Record<Chain, string> = { USDT_TRC20: "USDT", TRX: "TRX", DOGE: "DOGE", TON: "TON" };
+export const CHAIN_NETWORK: Record<Chain, string> = { USDT_TRC20: "TRC20", TRX: "TRON", DOGE: "Dogecoin", TON: "TON" };
 
 export const MIN_USD = 5;
 export const MAX_USD = 200;
 export const REQUEST_TTL_MIN = 90;
 export const MAX_OPEN_PER_USER = 3;
 
-const DECIMALS: Record<Chain, number> = { USDT_TRC20: 6, TRX: 6, DOGE: 8 };
+const DECIMALS: Record<Chain, number> = { USDT_TRC20: 6, TRX: 6, DOGE: 8, TON: 9 };
 // requested value is rounded to this step (in atomic units); the suffix stays below one step.
-const STEP: Record<Chain, number> = { USDT_TRC20: 10_000, TRX: 10_000, DOGE: 1_000_000 };
-const SUFFIX_MAX: Record<Chain, number> = { USDT_TRC20: 9_999, TRX: 9_999, DOGE: 99_999 };
+const STEP: Record<Chain, number> = { USDT_TRC20: 10_000, TRX: 10_000, DOGE: 1_000_000, TON: 10_000_000 };
+const SUFFIX_MAX: Record<Chain, number> = { USDT_TRC20: 9_999, TRX: 9_999, DOGE: 99_999, TON: 9_999_999 };
 const USDT_TRC20_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
 
 export function receiveAddress(chain: Chain): string | null {
-  if (chain === "DOGE") {
-    const a = (process.env.DEPOSIT_DOGE_ADDRESS || "").trim();
-    return /^D[1-9A-HJ-NP-Za-km-z]{25,34}$/.test(a) ? a : null;
-  }
-  // TRX and USDT-TRC20 share the canonical receiver; legacy env overrides are ignored.
+  // one committed address per network (owner, 2026-12-22): environment overrides are ignored
+  if (chain === "DOGE") return dogeAddress() || null;
+  if (chain === "TON") return tonReceiveAddress() || null;
+  // TRX and USDT-TRC20 share the canonical TRON receiver.
   const a = usdtAddress().trim();
   return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) ? a : null;
 }
@@ -71,8 +71,8 @@ async function getJson(url: string): Promise<any | null> {
 }
 export async function usdPerCoin(chain: Chain): Promise<number> {
   if (chain === "USDT_TRC20") return 1;
-  const id = chain === "TRX" ? "tron" : "dogecoin";
-  const paprika = chain === "TRX" ? "trx-tron" : "doge-dogecoin";
+  const id = chain === "TRX" ? "tron" : chain === "TON" ? "the-open-network" : "dogecoin";
+  const paprika = chain === "TRX" ? "trx-tron" : chain === "TON" ? "ton-toncoin" : "doge-dogecoin";
   const [a, b] = await Promise.all([
     getJson(`https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd`).then((d) => Number(d?.[id]?.usd)),
     getJson(`https://api.coinpaprika.com/v1/tickers/${paprika}`).then((d) => Number(d?.quotes?.USD?.price)),
@@ -102,9 +102,17 @@ async function dogeIncoming(address: string): Promise<Transfer[]> {
   // received outputs only (tx_input_n = -1), at least 3 confirmations
   return refs.filter((r) => r?.tx_input_n === -1 && Number(r?.confirmations) >= 3).map((r) => ({ hash: String(r.tx_hash), atomic: Number(r.value), tsMs: Date.parse(String(r.confirmed || r.received)) }));
 }
+/** Incoming TON transfers (comment-less, value only): internal messages that succeeded, newest first. tonapi.io public endpoint, finalized blocks only. */
+async function tonIncoming(address: string): Promise<Transfer[]> {
+  const d = await getJson(`https://tonapi.io/v2/blockchain/accounts/${address}/transactions?limit=100`);
+  const list: any[] = Array.isArray(d?.transactions) ? d.transactions : [];
+  return list
+    .filter((t) => t?.success !== false && t?.aborted !== true && t?.in_msg && Number(t.in_msg.value) > 0 && t.in_msg.msg_type === "int_msg" && !t.in_msg.bounced)
+    .map((t) => ({ hash: String(t.hash), atomic: Number(t.in_msg.value), tsMs: Number(t.utime) * 1000 }));
+}
 async function incoming(chain: Chain, address: string): Promise<Transfer[] | null> {
   try {
-    return chain === "USDT_TRC20" ? await tronUsdt(address) : chain === "TRX" ? await tronTrx(address) : await dogeIncoming(address);
+    return chain === "USDT_TRC20" ? await tronUsdt(address) : chain === "TRX" ? await tronTrx(address) : chain === "TON" ? await tonIncoming(address) : await dogeIncoming(address);
   } catch {
     return null;
   }
