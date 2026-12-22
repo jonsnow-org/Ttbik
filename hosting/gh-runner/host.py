@@ -733,6 +733,7 @@ def launch_qalam(token: str) -> subprocess.Popen:
     state.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in ("CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN") and not k.startswith("HOST_TOKEN")}
     env.update(QALAM_PORT=str(PORT), QALAM_KEY=token, QALAM_STATE_DIR=str(state), QALAM_THREADS=os.environ.get("QALAM_THREADS", "2"), PYTHONUNBUFFERED="1")
+    sh("pkill -f 'qalam/serve/server.py' || true", check=False)
     p = subprocess.Popen([sys.executable, str(ROOT / "qalam/serve/server.py")], env=env, stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "qalam"))
     log(f"qalam server started on {PORT}")
     return p
