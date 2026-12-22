@@ -74,7 +74,7 @@ Owner steps:
 - **Referral:** a 24 h boost for each invited friend whose profile goes live (`grantReferralReward`).
 
 ### App changes
-- **Upgrade screen:** mirrors the bot's «⭐ الترقيات والمزايا». It buys through the same shared functions, uses the same Stars invoice through `createInvoiceLink` and `openInvoice`, the same payment link, and the same TON memo.
+- **Upgrade screen:** mirrors the bot's «⭐ الترقيات والمزايا». It buys through the same shared entitlement functions and Telegram Stars invoices (`createInvoiceLink` / `openInvoice`). The old NOWPayments/TON deposit paths are not offered for new digital-feature purchases; only legacy payment settlement remains.
 - **Verification and extra photos:** these set the same `pendingAction` (`verify_badge_photo` / `extra_photo_upload`), and the user finishes by sending the photo in the bot chat.
 - **Matching:** uses the bot's own `buildSearchQueue` (normal and strict), `defaultPref`, `compatibilityPercent` (the bot's «💞 توافق X%») and `trackProfileVisit`.
 - **Removed:** the spin wheel, referral VIP, free daily super likes and the anonymous-chat quota. Compliments remain because they grant nothing; they are rate-limited only.
