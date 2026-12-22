@@ -16,6 +16,25 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "us-congress-ai-chip-export-controls-s6088-2026-12-22",
+  "title": "US Congress advances tighter export controls for advanced AI chips",
+  "date": "22 December 2026",
+  "contextDateLabel": "Publication: 22 December 2026 (AP does not specify a publication time). Event: 21 December 2026 at 4:34:23 p.m. Eastern (21:34 UTC; 00:34 Istanbul on 22 December). Location: US House of Representatives, Washington, DC.",
+  "dek": "The US House passed S.6088 by 331 votes to none after Senate approval. The measure tightens controls on specified advanced chips, but the enrolled bill had not yet become law when this report was published.",
+  "category": "Technology & Policy",
+  "body": [
+    "The US House of Representatives passed S.6088, the Export Controls Modernization Act of 2026, on 21 December 2026 by 331 votes to none. The Senate had previously approved the measure unanimously. The US Government Publishing Office lists the enrolled version, sent for presidential action, on 22 December.",
+    "The bill requires a licence for the export, re-export or in-country transfer of certain covered integrated circuits to entities located or headquartered in countries of concern, or whose ultimate parent is headquartered there. It also requires specified licence applications and proposed licences to be sent to the relevant congressional committees at least 15 days before approval.",
+    "The Associated Press reports that the package includes location-verification requirements for certain chips, stronger penalties for export-control violations and closer coordination with allies on semiconductor-manufacturing equipment. The official text also calls for recurring reviews of controls on sensitive manufacturing equipment.",
+    "AP reported that the measure would go to President Donald Trump for signature, so it should not be described as an enacted law before that step is complete. Supporters say it strengthens oversight of advanced technology transfers; AP also notes the possibility of Chinese retaliation affecting other parts of the US economy. Those are potential consequences, not established outcomes."
+  ],
+  "sources": [
+    { "href": "https://clerk.house.gov/FloorSummary/ViewFloorActions", "label": "US House Clerk — S.6088 floor vote record, 21 December 2026" },
+    { "href": "https://www.govinfo.gov/content/pkg/BILLS-119s6088enr/html/BILLS-119s6088enr.htm", "label": "US Government Publishing Office — enrolled bill text, 22 December 2026" },
+    { "href": "https://apnews.com/article/chips-china-nvidia-export-controls-2026-12-22", "label": "Associated Press — report on the chip export-control bill, 22 December 2026" }
+  ]
+},
+{
   "slug": "nasa-excite-antarctic-balloon-flight-2026-12-19",
   "title": "NASA balloon carrying EXCITE telescope reaches float altitude over Antarctica",
   "date": "21 December 2026",
