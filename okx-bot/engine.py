@@ -399,7 +399,7 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
     # Never settle against an arbitrary nearest row. Multiple position IDs mean the
     # historical evidence is ambiguous; keep the user's entry gate closed instead.
     position_ids = {str(item[2].get("posId") or "") for item in candidates}
-    if len(position_ids) > 1:
+    if len(position_ids) != 1 or not next(iter(position_ids)):
         return None
     candidates.sort(key=lambda item: -item[1])
     best = candidates[0][2]
@@ -828,10 +828,9 @@ async def _recover_pending_entry(store, notify: Notify, u: dict) -> bool:
             store.log(uid, "pending_order_waiting_settlement", f"{pending.get('inst')}: no unique settled OKX record yet")
             return False
         try:
-            contracts = max(
-                float(settled.get("openMaxPos") or 0),
-                float(settled.get("closeTotalPos") or 0),
-                float(details.get("accFillSz") or details.get("fillSz") or 0),
+            contracts = float(
+                details.get("accFillSz") or details.get("fillSz")
+                or settled.get("openMaxPos") or settled.get("closeTotalPos") or 0
             )
             entry = float(settled.get("openAvgPx") or pending.get("entry") or 0)
             close_px = float(settled.get("closeAvgPx") or 0)
