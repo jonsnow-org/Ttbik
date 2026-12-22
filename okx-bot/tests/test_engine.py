@@ -1,4 +1,5 @@
 import os, sys, tempfile, time, unittest
+import json
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
@@ -287,6 +288,75 @@ class ClosedBeforeAdoptionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_filled_position_closed_before_adoption_uses_settled_okx_pnl(self):
         store = Store(Path(tempfile.mkdtemp()) / "row-holder.sqlite3")
+        now_ms = int(time.time() * 1000)
+        row = {
+            "instId": BTC, "posId": "position-closed-1", "direction": "long",
+            "cTime": str(now_ms), "uTime": str(now_ms + 30_000),
+            "openAvgPx": "100.1", "closeAvgPx": "98.0",
+            "openMaxPos": "2", "closeTotalPos": "2", "realizedPnl": "-4.5",
+        }
+        store, notes, recovered, expected_open = await self._recover([row])
+        self.assertTrue(recovered)
+        self.assertEqual(store.open_positions(1), [])
+        closed = store.closed_positions(1, None)
+        self.assertEqual(len(closed), 1)
+        self.assertAlmostEqual(closed[0]["pnl"], -4.5)
+        self.assertEqual(closed[0]["exchange_pos_id"], "position-closed-1")
+        self.assertEqual(closed[0]["opened_ts"], expected_open)
+        self.assertEqual(store.meta_get("pending_order:1"), "")
+        self.assertEqual(store.meta_get("trade_halt:1"), "")
+
+    async def test_ambiguous_settled_rows_keep_order_pending_and_block_entries(self):
+        now_ms = int(time.time() * 1000)
+        rows = [
+            {"instId": BTC, "posId": "position-a", "direction": "long",
+             "cTime": str(now_ms), "uTime": str(now_ms + 10_000),
+             "openAvgPx": "100.1", "closeAvgPx": "98", "openMaxPos": "2",
+             "closeTotalPos": "2", "realizedPnl": "-4.5"},
+            {"instId": BTC, "posId": "position-b", "direction": "long",
+             "cTime": str(now_ms + 1_000), "uTime": str(now_ms + 11_000),
+             "openAvgPx": "100.1", "closeAvgPx": "98", "openMaxPos": "2",
+             "closeTotalPos": "2", "realizedPnl": "-4.5"},
+        ]
+        store, _, recovered, _ = await self._recover(rows)
+        self.assertFalse(recovered)
+        self.assertTrue(store.meta_get("pending_order:1"))
+        self.assertIn("pending_closed_order_reconciliation", store.meta_get("trade_halt:1"))
+        self.assertEqual(store.closed_positions(1, None), [])
+
+
+class ClosedBeforeAdoptionTests(unittest.IsolatedAsyncioTestCase):
+    async def _recover(self, history_rows):
+        store = Store(Path(tempfile.mkdtemp()) / "closed-before-adoption.sqlite3")
+        now_ms = int(time.time() * 1000)
+        pending = {
+            "cl_ord_id": "client-order-closed-1", "strategy": "trend", "inst": BTC,
+            "side": "long", "entry": 100.0, "stop": 95.0, "tp": None,
+            "reason": "automated trend signal", "ct_val": 0.01,
+            "desired_contracts": 2.0, "ord_id": "exchange-order-closed-1",
+            "created_ts": now_ms // 1000, "created_ts_ms": now_ms,
+        }
+        store.meta_set("pending_order:1", json.dumps(pending))
+        store.meta_set("trade_halt:1", f"{BTC}:pending_order_reconciliation")
+
+        class SettledOKX:
+            async def order_details(self, uid, inst, cl_ord_id=None):
+                return {"ordId": "exchange-order-closed-1", "state": "filled", "accFillSz": "2"}
+            async def open_positions(self, uid):
+                return []
+            async def position_history(self, uid, inst):
+                return history_rows
+
+        old_okx = engine.okx
+        engine.okx = SettledOKX()
+        notes = Notes()
+        try:
+            result = await engine._recover_pending_entry(store, notes, {"tg_id": 1, "lang": "en"})
+        finally:
+            engine.okx = old_okx
+        return store, notes, result, now_ms
+
+    async def test_filled_position_closed_before_adoption_uses_settled_okx_pnl(self):
         now_ms = int(time.time() * 1000)
         row = {
             "instId": BTC, "posId": "position-closed-1", "direction": "long",
