@@ -71,12 +71,12 @@ def _accumulate_closed(stats: dict, trade: dict) -> None:
         stats["first_trade_ts"] = trade_ts
 
 
-def _rebuild_stats(book: dict, snapshots: list[dict], allocation: float) -> dict:
-    """Rebuild legacy v1 totals from retained closed-trade snapshots plus the local ring buffer."""
+def _rebuild_stats(book: dict, snapshots: list[dict], allocation: float, candidate: str) -> dict:
+    """Rebuild one legacy book from retained closed-trade snapshots plus its local ring buffer."""
     unique: dict[str, dict] = {}
     for row in snapshots:
         payload = row.get("payload") or {}
-        if payload.get("event") != "closed":
+        if payload.get("event") != "closed" or payload.get("candidate") != candidate:
             continue
         trade_id = str(payload.get("trade_id") or row.get("snapshot_key") or "")
         if trade_id:
@@ -137,7 +137,7 @@ def _load_state(store) -> dict:
                 target["peak_equity"] = peak if math.isfinite(peak) and peak > 0 else ALLOCATION_USDT
                 target["max_equity_drawdown_pct"] = max(0.0, max_dd) if math.isfinite(max_dd) else 0.0
                 if legacy or not isinstance(book.get("stats"), dict):
-                    target["stats"] = _rebuild_stats(book, snapshots, ALLOCATION_USDT)
+                    target["stats"] = _rebuild_stats(book, snapshots, ALLOCATION_USDT, name)
                     # Preserve the older marked-equity high-water mark across migration.
                     target["stats"]["realized_equity_max_drawdown_pct"] = max(
                         float(target["stats"]["realized_equity_max_drawdown_pct"]),
