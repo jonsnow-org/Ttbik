@@ -17,119 +17,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-checkpoint",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12221337-sham-checkpoint-compose",
-  "retried": false,
-  "scanned": 124,
-  "selected": [
-   {
-    "layer": 10,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00045,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00034,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.0003,
-    "se": 6e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00027,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 11,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00025,
-    "se": 5e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00022,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00017,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00016,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00015,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00011,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 4,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.0001,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "0,1,4,8,9,10,11",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "10:mlp:0.1,9:mlp:0.1,0:attn:0.1,1:attn:0.1,11:mlp:0.1,0:mlp:0.1,9:attn:0.1,8:mlp:0.1,10:attn:0.1,1:mlp:0.1,4:attn:0.1"
-  },
-  "spec": "10:mlp:0.1,9:mlp:0.1,0:attn:0.1,1:attn:0.1,11:mlp:0.1,0:mlp:0.1,9:attn:0.1,8:mlp:0.1,10:attn:0.1,1:mlp:0.1,4:attn:0.1"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "HuggingFaceTB/SmolLM2-135M",
-   "note": "failed twice",
-   "at": 1796360120,
-   "stage": "scan"
-  },
   {
    "donor": "Qwen/Qwen3-0.6B",
    "note": "failed twice",
@@ -482,6 +371,12 @@
    "donor": "sham-research-track-checkpoint-v2",
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1797946600,
+   "stage": "compose"
+  },
+  {
+   "donor": "sham-checkpoint",
+   "note": "not applied: verdict BETTER (the line moved)",
+   "at": 1797973669,
    "stage": "compose"
   }
  ],
