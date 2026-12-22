@@ -870,14 +870,18 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         for key in ("auto_ohlcv", "trend_only", "pro_4h"):
             row = books.get(key, {})
             pf = row.get("profit_factor")
+            unrealized = row.get("unrealized_pnl_usdt")
             pf_text = "—" if pf is None else str(pf)
+            unrealized_text = "—" if unrealized is None else f"{float(unrealized):+.2f} USDT"
             lines.append(
                 f"{labels[key]}: صفقات مغلقة {row.get('closed_trades', 0)} | "
                 f"مفتوحة {row.get('open_positions', 0)} | "
                 f"صافي محقق {float(row.get('realized_net_pnl_usdt') or 0):+.2f} USDT | "
-                f"العائد {float(row.get('realized_return_pct') or 0):+.2f}% | "
+                f"عائم {unrealized_text} | "
+                f"العائد المحقق {float(row.get('realized_return_pct') or 0):+.2f}% | "
                 f"PF {pf_text} | "
-                f"تراجع محقق {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}%"
+                f"تراجع محقق {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}% | "
+                f"أقصى تراجع بالقيمة السوقية {float(row.get('max_marked_equity_drawdown_pct') or 0):.2f}%"
             )
         lines.append("كل دفتر يبدأ بتخصيص افتراضي مستقل قدره 1,000 USDT. الأرقام غير محققة في حساب OKX.")
     else:
@@ -885,13 +889,17 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         for key in ("auto_ohlcv", "trend_only", "pro_4h"):
             row = books.get(key, {})
             pf = row.get("profit_factor")
+            unrealized = row.get("unrealized_pnl_usdt")
             pf_text = "—" if pf is None else str(pf)
+            unrealized_text = "—" if unrealized is None else f"{float(unrealized):+.2f} USDT"
             lines.append(
                 f"{labels[key]}: closed {row.get('closed_trades', 0)} | "
                 f"open {row.get('open_positions', 0)} | "
                 f"realized net {float(row.get('realized_net_pnl_usdt') or 0):+.2f} USDT | "
-                f"return {float(row.get('realized_return_pct') or 0):+.2f}% | "
-                f"PF {pf_text} | realized DD {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}%"
+                f"unrealized {unrealized_text} | "
+                f"realized return {float(row.get('realized_return_pct') or 0):+.2f}% | "
+                f"PF {pf_text} | realized DD {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}% | "
+                f"marked-equity max DD {float(row.get('max_marked_equity_drawdown_pct') or 0):.2f}%"
             )
         lines.append("Each book has a separate virtual 1,000 USDT allocation. These are not OKX account results.")
     await reply(update, "\n".join(lines), info=True)
