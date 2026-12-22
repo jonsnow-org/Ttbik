@@ -612,3 +612,55 @@ class LostLoginTests(unittest.IsolatedAsyncioTestCase):
         engine.process_user = other
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertFalse([m for u, m in self.notes.msgs if u == 7 and "relink" in m.lower()])
+
+
+class PausedReconnectNoticeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "paused-reconnect.sqlite3")
+        self.notes = Notes()
+        make_user(self.store, uid=77, mode="live")
+        self.store.set(77, paused=1, connected=1)
+        engine._relink_sent.clear()
+        self._old_okx = engine.okx
+
+    def tearDown(self):
+        engine.okx = self._old_okx
+        engine._relink_sent.clear()
+
+    async def test_paused_live_card_position_notifies_on_lost_okx_login(self):
+        self.store.add_position(
+            77, strategy="trend", inst=BTC, side="long", mode="live",
+            notional=20.0, contracts=0.2, entry=100.0, stop=95.0,
+            tp=None, reason="paused-card-position",
+        )
+
+        class LostCredentials:
+            async def open_positions(self, uid):
+                raise engine.okx_client.OkxError("No credentials found")
+
+        engine.okx = LostCredentials()
+        await engine.manage_card_trades(self.store, FakeMD(), self.notes, set())
+        await engine.manage_card_trades(self.store, FakeMD(), self.notes, set())
+        relink = [m for uid, m in self.notes.msgs if uid == 77 and "relink" in m.lower()]
+        self.assertEqual(len(relink), 1)
+
+    async def test_paused_pending_only_order_notifies_on_lost_okx_login(self):
+        import json
+        pending = {
+            "cl_ord_id": "paused-client-order", "ord_id": None,
+            "strategy": "trend", "inst": BTC, "side": "long",
+            "entry": 100.0, "stop": 95.0, "tp": None,
+            "reason": "paused-pending-order", "ct_val": 0.01,
+            "desired_contracts": 1.0, "created_ts": int(time.time()),
+        }
+        self.store.meta_set("pending_order:77", json.dumps(pending))
+        self.store.meta_set("trade_halt:77", "BTC pending")
+
+        class LostCredentials:
+            async def order_details(self, *a, **k):
+                raise engine.okx_client.OkxError("Decryption failed: No credentials found")
+
+        engine.okx = LostCredentials()
+        await engine.manage_card_trades(self.store, FakeMD(), self.notes, set())
+        relink = [m for uid, m in self.notes.msgs if uid == 77 and "relink" in m.lower()]
+        self.assertEqual(len(relink), 1)

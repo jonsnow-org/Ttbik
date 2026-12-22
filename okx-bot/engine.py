@@ -361,6 +361,12 @@ async def _close(store, notify: Notify, L: str, pos: dict, exit_price: float, re
     key = "closed_est" if estimated else "closed"
     await notify(pos["tg_id"], t(L, key, inst=pos["inst"], pnl=f"{pnl:+.2f}", reason=reason))
 
+
+def _is_auth_lost(exc: Exception) -> bool:
+    """Recognize only explicit loss of the user's stored OKX authorization."""
+    return isinstance(exc, okx_client.OkxError) and okx_client.is_auth_lost(exc)
+
+
 def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
     """Match an exchange closed-position row by instrument, side and exchange open timestamp."""
     opened = int(pos.get("opened_ts") or 0)
@@ -443,6 +449,8 @@ async def _reconcile_live_position(store, notify: Notify, L: str, pos: dict, rea
         row = _history_row_for_position(rows, pos)
     except Exception as exc:
         log.warning("position history lookup failed %s: %s", pos["inst"], exc)
+        if _is_auth_lost(exc):
+            await _relink_notice(store, notify, store.user(uid))
         row = None
     if row is None:
         store.set_position_reconcile(pos["id"], "pending", "OKX position is absent but settled history is not yet available")
@@ -472,6 +480,8 @@ async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: 
         store.set_position_reconcile(pos["id"], "pending", f"close request needs review: {exc}")
         store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_not_confirmed")
         log.warning("managed close failed %s: %s", pos["inst"], exc)
+        if _is_auth_lost(exc):
+            await _relink_notice(store, notify, store.user(uid))
         return False
 
     try:
@@ -483,6 +493,8 @@ async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: 
     except Exception as exc:
         store.set_position_reconcile(pos["id"], "closing", f"close sent; read-back failed: {exc}")
         store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_pending")
+        if _is_auth_lost(exc):
+            await _relink_notice(store, notify, store.user(uid))
         return False
     return await _reconcile_live_position(store, notify, L, pos, reason)
 
@@ -695,6 +707,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
         except Exception as e:
             log.warning("manage %s failed: %s", pos["inst"], e)
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
+            if _is_auth_lost(e):
+                await _relink_notice(store, notify, u)
 
 
 def _save_pending_entry(store, uid: int, order_data: dict, reason: str) -> None:
@@ -716,6 +730,8 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         if not isinstance(details, dict):
             return False
     except Exception as exc:
+        if _is_auth_lost(exc):
+            raise
         log.warning("pending order read-back failed for %s: %s", uid, exc)
         return False
 
@@ -747,6 +763,8 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         try:
             details = await okx.order_details(uid, pending["inst"], **lookup)
         except Exception as read_exc:
+            if _is_auth_lost(read_exc):
+                raise
             log.warning("pending order post-cancel read-back failed for %s: %s", uid, read_exc)
             return False
         if not isinstance(details, dict):
@@ -776,6 +794,8 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         matches = [p for p in rows if _exchange_matches_managed(
             p, {"inst": pending["inst"], "side": pending["side"]})]
     except Exception as exc:
+        if _is_auth_lost(exc):
+            raise
         log.warning("pending order position read-back failed for %s: %s", uid, exc)
         return False
     if len(matches) != 1:
@@ -918,6 +938,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
                 order_snapshot = await okx.order_details(uid, sig.inst, cl_ord_id=client_order_id)
                 result = order_snapshot
             except Exception as lookup_exc:
+                if _is_auth_lost(lookup_exc):
+                    raise
                 pending_data["request_error"] = str(exc)[:180]
                 pending_data["lookup_error"] = str(lookup_exc)[:180]
                 _save_pending_entry(store, uid, pending_data, "submit response and order lookup both failed")
@@ -935,6 +957,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             try:
                 order_snapshot = await okx.order_details(uid, sig.inst, **order_lookup)
             except Exception as exc:
+                if _is_auth_lost(exc):
+                    raise
                 pending_data["readback_error"] = str(exc)[:180]
                 _save_pending_entry(store, uid, pending_data, "order accepted but terminal state could not be confirmed")
                 await notify(uid, t(L, "order_uncertain", inst=sig.inst))
@@ -960,10 +984,14 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             try:
                 await okx.cancel_order(uid, sig.inst, **order_lookup)
             except Exception as cancel_exc:
+                if _is_auth_lost(cancel_exc):
+                    raise
                 log.warning("could not cancel active market order %s: %s", sig.inst, cancel_exc)
             try:
                 order_snapshot = await okx.order_details(uid, sig.inst, **order_lookup)
             except Exception as exc:
+                if _is_auth_lost(exc):
+                    raise
                 pending_data["cancel_readback_error"] = str(exc)[:180]
                 _save_pending_entry(store, uid, pending_data, "active order cancellation could not be confirmed")
                 await notify(uid, t(L, "order_uncertain", inst=sig.inst))
@@ -1175,8 +1203,11 @@ async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
             has_live = any(p.get("mode") == "live" for p in positions)
             live = has_live and bool(u["connected"])
             await manage_positions(store, md, notify, u, live)
-        except Exception:
-            log.exception("card/pending-order management failed for %s", uid)
+        except Exception as exc:
+            if _is_auth_lost(exc):
+                await _relink_notice(store, notify, u)
+            else:
+                log.exception("card/pending-order management failed for %s", uid)
 
 
 class _CardStrategy:
