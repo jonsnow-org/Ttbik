@@ -56,10 +56,9 @@ Owner steps:
 ### The bot's paid system (unchanged), now shared
 - **Single source:** `src/lib/match/entitlementRules.ts` holds the prices and checks, and `src/lib/match/entitlements.ts` holds the purchase steps. Both the bot and the app call them.
 - **Wallet:** `MatchUser.balance` (USD). Every charge is atomic and logs a `MatchTransaction`.
-- **Top-up** (three ways, all crediting `balance`):
-  - Telegram Stars, 100 stars per $1, in tiers of 100, 300, 500, 1000 or 2000. The invoice payload is `MATCH_DEPOSIT:<uid>`, and the bot's `successful_payment` handler credits it.
-  - NOWPayments, through `/pay/marriage?uid=`.
-  - Native TON/USDT with a memo.
+- **Digital-feature top-up:** Telegram Stars only (100 Stars = $1; tiers of 100, 300, 500, 1000 or 2000). The payload is `MATCH_DEPOSIT:<uid>`, credited by `successful_payment`.
+  - Legacy NOWPayments and TON memo settlement remain only for invoices/memos issued before 2026-12-22; no new checkout instructions are issued. Keep these handlers until outstanding payments are reconciled.
+- **Separate TON functionality:** TON/TON Connect can support an independent blockchain feature, but must not fund `MatchUser.balance` when that balance buys digital services inside Telegram.
 - **Features:**
 
 | Feature | Price | Duration | DB field |
