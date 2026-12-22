@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://isolated-intranet-internal-reception.trycloudflare.com", "t": 1797929080, "started": 1797920704, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1797929085, "started": 1797929085, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
