@@ -35,7 +35,14 @@ def _new_state() -> dict:
         "version": 1,
         "last_update_ms": 0,
         "books": {
-            name: {"allocation": ALLOCATION_USDT, "open": [], "closed": [], "seen": {}}
+            name: {
+                "allocation": ALLOCATION_USDT,
+                "open": [],
+                "closed": [],
+                "seen": {},
+                "peak_equity": ALLOCATION_USDT,
+                "max_equity_drawdown_pct": 0.0,
+            }
             for name in ("auto_ohlcv", "trend_only", "pro_4h")
         },
     }
