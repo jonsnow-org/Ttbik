@@ -80,6 +80,22 @@ class OkxParsingTests(unittest.TestCase):
                 asyncio.run(okx_client.run_okx(1, module, action))
 
 
+class CancelOrderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_targets_only_the_supplied_order_id(self):
+        old = okx_client.run_okx
+        calls = []
+        async def fake_run(uid, module, action, *args, **kwargs):
+            calls.append((uid, module, action, args))
+            return {"ordId": "order-123", "state": "canceled"}
+        okx_client.run_okx = fake_run
+        try:
+            result = await okx_client.cancel_order(9, "BTC-USDT-SWAP", ord_id="order-123")
+        finally:
+            okx_client.run_okx = old
+        self.assertEqual(result["state"], "canceled")
+        self.assertEqual(calls, [(9, "swap", "cancel", ("--instId", "BTC-USDT-SWAP", "--ordId", "order-123"))])
+
+
 class ManagedCloseIdentityTests(unittest.IsolatedAsyncioTestCase):
     async def _close_with_exchange_id(self, actual_id):
         old_open, old_run = okx_client.open_positions, okx_client.run_okx

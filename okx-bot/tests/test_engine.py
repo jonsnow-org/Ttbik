@@ -165,16 +165,19 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         class FakeOkx:
             OkxError = Exception
             contracts_for = staticmethod(engine.okx_client.contracts_for)
-            def __init__(self): self.open = []
+            def __init__(self): self.open = []; self.contracts = 0.0
             async def open_positions(self, uid): return list(self.open)
             async def pos_mode(self, uid): return "net_mode"
             async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
             async def set_leverage(self, uid, inst, lev, mode): calls.append(("lev", inst, lev))
             async def place_market(self, uid, inst, side, contracts, stop, tp, tick, mode, cl_ord_id=None):
                 calls.append(("place", inst, side, contracts, stop, tp, cl_ord_id))
+                self.contracts = contracts
                 self.open = [{"instId": inst, "avgPx": "110.4", "pos": str(contracts),
                               "posSide": "net", "posId": "p1"}]
                 return {"ordId": "order-1", "state": "filled"}
+            async def order_details(self, uid, inst, *, ord_id=None, cl_ord_id=None):
+                return {"ordId": "order-1", "state": "filled", "accFillSz": str(self.contracts), "avgPx": "110.4"}
             async def close_position(self, uid, inst, mode, side, expected_contracts=None): calls.append(("close", inst))
             async def position_history(self, uid, inst):
                 return [{"instId": inst, "posId": "p1", "direction": "long",
@@ -200,6 +203,52 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.open_positions(1), [])
         self.assertAlmostEqual(self.store.closed_positions(1)[0]["pnl"], -1.70)
         self.assertTrue(any("-1.70" in m for _, m in self.notes.msgs))
+
+    async def test_live_partial_market_fill_cancels_remainder_and_tracks_only_filled_size(self):
+        calls = []
+
+        class PartialOkx:
+            OkxError = RuntimeError
+            contracts_for = staticmethod(engine.okx_client.contracts_for)
+            def __init__(self):
+                self.open_reads = 0
+                self.detail_reads = 0
+                self.desired = 0.0
+                self.filled = 0.0
+                self.exposure = []
+            async def open_positions(self, uid):
+                self.open_reads += 1
+                return [] if self.open_reads == 1 else list(self.exposure)
+            async def pos_mode(self, uid): return "net_mode"
+            async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
+            async def set_leverage(self, uid, inst, lev, mode): pass
+            async def place_market(self, uid, inst, side, contracts, stop, tp, tick, mode, cl_ord_id=None):
+                self.desired = contracts
+                self.filled = contracts * 0.4
+                self.exposure = [{"instId": inst, "avgPx": "110.5", "pos": str(self.filled),
+                                  "posSide": "net", "posId": "partial-p1"}]
+                return {"ordId": "partial-order", "state": "partially_filled"}
+            async def order_details(self, uid, inst, *, ord_id=None, cl_ord_id=None):
+                self.detail_reads += 1
+                state = "partially_filled" if self.detail_reads == 1 else "canceled"
+                return {"ordId": "partial-order", "state": state,
+                        "accFillSz": str(self.filled), "avgPx": "110.5"}
+            async def cancel_order(self, uid, inst, *, ord_id=None, cl_ord_id=None):
+                calls.append(("cancel", inst, ord_id or cl_ord_id))
+                return {"ordId": ord_id or "partial-order", "state": "canceled"}
+
+        fake = PartialOkx()
+        engine.okx = fake
+        config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
+        await engine.tick(self.store, self.notes, self.md, self.now)
+
+        self.assertEqual(calls, [("cancel", BTC, "partial-order")])
+        positions = self.store.open_positions(1)
+        self.assertEqual(len(positions), 1)
+        self.assertAlmostEqual(positions[0]["contracts"], fake.filled)
+        self.assertAlmostEqual(positions[0]["notional"], fake.filled * 0.01 * 110.5)
+        self.assertFalse(self.store.meta_get("pending_order:1"))
+        self.assertFalse(self.store.meta_get("trade_halt:1"))
 
     async def test_live_order_failure_opens_nothing(self):
         class BadOkx:
