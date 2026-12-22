@@ -1574,14 +1574,6 @@ function OwnCardCard({ api, say }: { api: any; say: any }) {
   );
 }
 
-function CopyRow({ label, value, say }: { label: string; value: string; say: any }) {
-  return (
-    <button onClick={() => { navigator.clipboard?.writeText(value).then(() => say("نُسخ ✅")); }} className="flex w-full items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2 text-right">
-      <span className="text-white/50">{label}</span><span className="truncate font-mono" dir="ltr">{value}</span><span>📋</span>
-    </button>
-  );
-}
-
 function Stat({ n, l }: { n: number | string; l: string }) {
   return <div><p className="text-xl font-extrabold bg-gradient-to-l from-[#f4a0c0] to-[#e8b4a0] bg-clip-text text-transparent">{n}</p><p className="text-[10px] text-white/50">{l}</p></div>;
 }
