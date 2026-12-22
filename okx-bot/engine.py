@@ -371,7 +371,10 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
             continue
         expected_pos_id = str(pos.get("exchange_pos_id") or "")
         history_pos_id = str(row.get("posId") or "")
-        if expected_pos_id and history_pos_id and history_pos_id != expected_pos_id:
+        # If the bot persisted an exchange position ID, require that exact ID.
+        # Falling back to timestamps when OKX omits/mismatches the ID can book another
+        # position's P&L after a rapid close/reopen on the same instrument.
+        if expected_pos_id and history_pos_id != expected_pos_id:
             continue
         direction = str(row.get("direction") or "").lower()
         if direction in ("long", "short") and direction != side:
@@ -381,8 +384,8 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
             close_px = float(row.get("closeAvgPx") or 0)
             if ctime <= 0 or close_px <= 0:
                 continue
-            # Exact exchange position identity is stronger than local clock matching.
-            if not (expected_pos_id and history_pos_id == expected_pos_id) and abs(ctime - opened) > 300_000:
+            # Timestamp fallback is allowed only for legacy rows with no stored exchange ID.
+            if not expected_pos_id and abs(ctime - opened) > 300_000:
                 continue
             if "realizedPnl" in row and row.get("realizedPnl") not in (None, ""):
                 pnl = float(row["realizedPnl"])
@@ -395,7 +398,12 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
             continue
     if not candidates:
         return None
-    candidates.sort(key=lambda item: (item[0], -item[1]))
+    # Without an exchange position ID, time-based matching must be unambiguous.
+    # Never choose an arbitrary nearest row when multiple closed positions qualify.
+    if not pos.get("exchange_pos_id") and len(candidates) != 1:
+        return None
+    if pos.get("exchange_pos_id") and len(candidates) != 1:
+        return None
     best = candidates[0][2]
     best["_bot_realized_pnl"] = candidates[0][3]
     return best
