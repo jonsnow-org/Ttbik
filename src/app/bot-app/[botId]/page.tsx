@@ -5,6 +5,7 @@ import { appSection, remitPayPayload } from "@/lib/botApp/buttons";
 import BotMiniApp from "./BotMiniApp";
 import StreakMiniApp from "./StreakMiniApp";
 import JobsMiniApp from "./JobsMiniApp";
+import TreasuryMiniApp from "./TreasuryMiniApp";
 
 // Each bot's own Mini App, chosen by the bot's template. A standalone Telegram app with no site header, nav or footer (see the
 // /bot-app branch in src/app/layout.tsx) and no links into the website. Every call goes to /api/bot-app/<botId>, which proves
@@ -21,6 +22,7 @@ export default async function BotAppPage({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   const s = appSection(sp.s);
   const pay = typeof sp.pay === "string" ? remitPayPayload(`pay_${sp.pay}`) : null;
+  if (botId === "site") return <TreasuryMiniApp botId="site" />; // the site bot (@Admen10bot) has no Bot row: its Mini App is the owner's treasury
   const row = await prisma.bot.findUnique({ where: { id: botId }, select: { template: true } }).catch(() => null);
   if (!row) notFound();
   if (row.template === "STREAK_BOT") {
