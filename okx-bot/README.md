@@ -30,7 +30,7 @@ The live engine now writes five-minute timestamped SQLite snapshots of market mi
 
 ## Autonomous strategy decisions
 
-The promotion governor is an evidence-driven deterministic decision system, not a language model or an unsupervised learner. No operator action is required for routine strategy evaluation: GitHub Actions runs the walk-forward research daily at 02:17 UTC, publishes a signed-by-commit policy only after tests and the backtest finish successfully, and the running bot evaluates the independent Pro paper book every five minutes.
+The promotion governor is an evidence-driven deterministic decision system, not a language model or an unsupervised learner. No operator action is required for routine strategy evaluation: GitHub Actions runs the walk-forward research daily at 02:17 UTC, publishes a commit-stamped policy only after tests and the backtest finish successfully; any failed test or research run automatically writes a deny policy, and the running bot evaluates the independent Pro paper book every five minutes.
 
 Historical eligibility requires at least 200 trades, overall PF >= 1.30, maximum drawdown <= 20%, PF >= 1.30 in at least four of five calendar years, positive high-cost return with PF >= 1.15, positive low-liquidity return with at least 100 trades and PF >= 1.15, and a positive 2025-2026 holdout with at least 100 trades and PF >= 1.30. A legacy research-screen pass is not sufficient.
 
