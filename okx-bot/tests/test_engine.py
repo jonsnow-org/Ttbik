@@ -302,7 +302,7 @@ class ClosedBeforeAdoptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(closed[0]["pnl"], -4.5)
         self.assertEqual(closed[0]["exchange_pos_id"], "position-closed-1")
         self.assertEqual(closed[0]["opened_ts"], int(row["cTime"]))
-        self.assertEqual(store.meta_get("pending_order:1"), "")
+        self.assertIsNone(store.meta_get("pending_order:1"))
         self.assertEqual(store.meta_get("trade_halt:1"), "")
 
     async def test_ambiguous_settled_rows_keep_order_pending_and_block_entries(self):
