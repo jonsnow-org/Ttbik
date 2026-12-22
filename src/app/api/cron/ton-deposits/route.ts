@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { scanTonDeposits } from "@/services/ton-service";
+import { scanTonDeposits, isTonDepositConfigured } from "@/services/ton-service";
 
 // Native TON deposit scanner only. AD_BOT platform net profit is tracked separately
 // in PlatformSettings and direct USDT/TRC20 campaign receipts use the canonical TRON
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  if (!process.env.MASTER_TON_MNEMONIC || !process.env.MASTER_HOT_WALLET_ADDRESS) {
+  if (!isTonDepositConfigured()) {
     return NextResponse.json({ ok: true, skipped: "native TON not configured" });
   }
   try {

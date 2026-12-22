@@ -14,6 +14,7 @@ import { Address, Cell, Slice, fromNano, beginCell } from "@ton/core";
 import { TonClient } from "@ton/ton";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { tonReceiveAddress } from "@/lib/usdtWallet";
 
 const TON_API_ENDPOINT =
   process.env.TON_NETWORK === "testnet"
@@ -109,8 +110,8 @@ function parseJettonNotification(body: Cell): { amount: bigint; comment: string 
 // Same daily-cron cadence limitation as AD_BOT's scanner (Vercel Hobby cron
 // caps at once/day) — see /api/cron/marriage-ton-deposits.
 export async function scanMarriageTonDeposits(): Promise<{ scanned: number; credited: number }> {
-  const hotWallet = process.env.MASTER_HOT_WALLET_ADDRESS;
-  if (!hotWallet) throw new Error("MASTER_HOT_WALLET_ADDRESS is not configured");
+  const hotWallet = tonReceiveAddress() || process.env.MASTER_HOT_WALLET_ADDRESS; // the owner's receiving wallet (src/lib/usdtWallet.ts); the env hot wallet is only the sending wallet
+  if (!hotWallet) throw new Error("no TON deposit address is configured");
   const client = getClient();
   const address = Address.parse(hotWallet);
   const transactions = await client.getTransactions(address, { limit: 50 });

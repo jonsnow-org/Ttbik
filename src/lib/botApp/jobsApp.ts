@@ -23,7 +23,7 @@ import {
   MAX_SHOWN_BIDS, TENDER_DURATIONS, TENDER_MAX_OPEN, awardBidCore, bidEligibility, closeTenderCore, inboxTenders, publishTenderCore, submitBidCore, validateTenderDraft,
 } from "@/lib/jobsTenders";
 import { STAR_DEPOSIT_TIERS, STARS_PER_USD, starsPayload, usdForStars } from "@/lib/starsPayment";
-import { getMasterHotWalletAddress, isNativeTonConfigured } from "@/services/ton-service";
+import { getMasterHotWalletAddress, isTonDepositConfigured } from "@/services/ton-service";
 import { getOrCreateJobsTonMemo } from "@/services/jobsTonService";
 import { handlePlatformServiceAction, isPlatformServiceAction } from "@/lib/botApp/platformServices";
 import { educationalItems, externalJobs, houseProducts, houseServices } from "@/lib/liveContent/showcase";
@@ -480,7 +480,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
     // ---------------------------------------------------------------- 💰 رصيدي وإيداع
     case "wallet": {
       const txs = await prisma.jobsTransaction.findMany({ where: { userId: uid, type: { notIn: ["PLATFORM_FEE_PENDING", "PLATFORM_FEE", "PLATFORM_FEE_VOID"] } }, orderBy: { created_at: "desc" }, take: 20 });
-      const ton = isNativeTonConfigured() ? { address: getMasterHotWalletAddress(), memo: await getOrCreateJobsTonMemo(uid) } : null;
+      const ton = isTonDepositConfigured() ? { address: getMasterHotWalletAddress(), memo: await getOrCreateJobsTonMemo(uid) } : null;
       return {
         ok: true, balance: user.balance, starsPerUsd: STARS_PER_USD, tiers: STAR_DEPOSIT_TIERS.map((s) => ({ stars: s, usd: usdForStars(s) })), ton,
         txs: txs.map((t) => ({ id: t.id, amount: t.amount, type: t.type, currency: t.currency, at: t.created_at.toISOString() })),

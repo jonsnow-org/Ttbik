@@ -25,7 +25,7 @@ import { STAR_DEPOSIT_TIERS, starsPayload, usdForStars } from "@/lib/starsPaymen
 import { createWalletDepositInvoice } from "@/lib/walletDepositInvoice";
 import { isNowPaymentsConfigured } from "@/lib/nowpayments";
 import { availableChains, checkUserDeposits, createDepositRequest, CHAIN_LABEL, MIN_USD, MAX_USD, type Chain } from "@/lib/chainDeposits";
-import { getMasterHotWalletAddress, getOrCreateTonMemo, isNativeTonConfigured } from "@/services/ton-service";
+import { getMasterHotWalletAddress, getOrCreateTonMemo, isTonDepositConfigured } from "@/services/ton-service";
 import { upsertAssetIdentity } from "@/lib/channels/assetMarket";
 import { rateLimit, type TgWebAppUser } from "@/lib/match/inline";
 import { handlePlatformServiceAction } from "@/lib/botApp/platformServices";
@@ -100,7 +100,7 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
         types: AD_TYPES.map((k) => ({ type: k, ar: TYPE_LABEL[k].ar, en: TYPE_LABEL[k].en, minCpc: MIN_CPC_BY_TYPE[k] })),
         minWithdrawal: MIN_WITHDRAWAL, timer: WATCH_TIMER_SECONDS, contestTarget: REFERRAL_CONTEST_TARGET,
         stars: STAR_DEPOSIT_TIERS.map((s) => ({ stars: s, usd: round2(usdForStars(s)) })),
-        crypto: isNowPaymentsConfigured(), ton: isNativeTonConfigured(),
+        crypto: isNowPaymentsConfigured(), ton: isTonDepositConfigured(),
         chains: availableChains().map((c) => ({ chain: c, label: CHAIN_LABEL[c] })), chainMin: MIN_USD, chainMax: MAX_USD,
       },
     };
@@ -324,7 +324,7 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
       return r.ok ? { ok: true, url: r.invoiceUrl } : fail(r.error);
     }
     case "deposit_ton": {
-      if (!isNativeTonConfigured()) return fail("إيداع TON غير متاح حالياً.");
+      if (!isTonDepositConfigured()) return fail("إيداع TON غير متاح حالياً.");
       return { ok: true, address: getMasterHotWalletAddress(), memo: await getOrCreateTonMemo(tgId) };
     }
     case "deposit_chain": {

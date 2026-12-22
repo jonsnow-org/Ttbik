@@ -35,6 +35,7 @@ import {
   getOrCreateTonMemo,
   getMasterHotWalletAddress,
   isNativeTonConfigured,
+  isTonDepositConfigured,
   isTonAddress,
   usdToTon,
   sendTonWithdrawal,
@@ -448,7 +449,7 @@ function walletMenu(lang: Lang): Keyboard {
   // Native TON deposit — only shown once the platform's shared hot wallet
   // is actually configured (owner spec, 2026-09-02), alongside the
   // existing NOWPayments deposit link shown by btnDeposit, never replacing it.
-  if (isNativeTonConfigured()) kb.text(t(lang, "btnTonDeposit")).row();
+  if (isTonDepositConfigured()) kb.text(t(lang, "btnTonDeposit")).row();
   // Telegram Stars deposit (owner spec, 2026-09-26) — a third funding
   // option for the same User.balance the other two already credit. No
   // separate revenue-split logic needed here: whatever gets deposited this
@@ -1207,7 +1208,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     await bot.api.sendMessage(chatId, t(lang, "starsDepositPrompt"), { reply_markup: starsDepositKeyboard("adstars") });
     return;
   }
-  if (text === t(lang, "btnTonDeposit") && isNativeTonConfigured()) {
+  if (text === t(lang, "btnTonDeposit") && isTonDepositConfigured()) {
     const address = getMasterHotWalletAddress()!;
     const memo = await getOrCreateTonMemo(user.id);
     await bot.api.sendMessage(chatId, t(lang, "tonDepositInfo", { address, memo }), { reply_markup: walletMenu(lang) });
