@@ -511,3 +511,28 @@ test("21 December NASA EXCITE launch separates event and publication dates in bo
   assert.ok(en.body.join(" ").includes("did not report scientific findings"));
   assert.ok(ar.sources.some((source) => source.href.includes("nasa.gov")));
 });
+
+test("22 December US AI-chip export-control vote is bilingual, source-aligned and not mislabelled as enacted", () => {
+  const slug = "us-congress-ai-chip-export-controls-s6088-2026-12-22";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic report");
+  assert.ok(en, "missing English report");
+  assert.equal(ar.dateIso, "2026-12-22");
+  assert.equal(en.date, "22 December 2026");
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.match(ar.contextDateLabel, /21:34 UTC.*00:34 إسطنبول/);
+  assert.match(en.contextDateLabel, /21:34 UTC.*00:34 Istanbul/);
+  assert.match(ar.paragraphs.join(" "), /331 صوتاً/);
+  assert.match(en.body.join(" "), /331 votes to none/);
+  assert.match(ar.paragraphs.join(" "), /لم يكن قد أصبح قانوناً/);
+  assert.match(en.dek, /had not yet become law/);
+  assert.ok(ar.sources.some((source) => source.href.includes("clerk.house.gov")));
+  assert.ok(ar.sources.some((source) => source.href.includes("govinfo.gov")));
+  assert.ok(ar.sources.some((source) => source.href.includes("apnews.com")));
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
+});
