@@ -426,7 +426,7 @@ def _history_row_for_pending_order(rows: list[dict], pending: dict, details: dic
 
     exact, timed = [], []
     for row in rows:
-        if row.get("instId") != inst:
+        if row.get("instId") != inst or not str(row.get("posId") or ""):
             continue
         direction = str(row.get("direction") or row.get("posSide") or "").lower()
         if direction != side:
@@ -455,19 +455,25 @@ def _history_row_for_pending_order(rows: list[dict], pending: dict, details: dic
             continue
         # OKX position-history commonly exposes cTime/openAvgPx/posId but not the
         # opening order ID. Use a narrow timestamp, price and quantity fingerprint.
-        if abs(opened_ms - created_ms) > 15 * 60_000:
+        # Account positions-history does not guarantee an opening order ID.
+        # The fallback fingerprint is therefore deliberately strict to avoid
+        # adopting a coincidental manual position on the same instrument.
+        if abs(opened_ms - created_ms) > 2 * 60_000:
             continue
-        if expected_entry <= 0 or abs(entry_px / expected_entry - 1.0) > 0.03:
+        if expected_entry <= 0 or abs(entry_px / expected_entry - 1.0) > 0.01:
             continue
         row_contracts = 0.0
-        for key in ("openMaxPos", "closeTotalPos", "pos"):
+        for key in ("openMaxPos", "closeTotalPos"):
             try:
-                row_contracts = max(row_contracts, abs(float(row.get(key) or 0)))
+                value = abs(float(row.get(key) or 0))
+                if value > 0:
+                    row_contracts = value
+                    break
             except (TypeError, ValueError):
                 continue
         if expected_contracts <= 0 or row_contracts <= 0:
             continue
-        if abs(row_contracts - expected_contracts) > max(expected_contracts * 0.01, 1e-8):
+        if abs(row_contracts - expected_contracts) > max(expected_contracts * 0.0025, 1e-8):
             continue
         row["_bot_realized_pnl"] = realized
         timed.append(row)
