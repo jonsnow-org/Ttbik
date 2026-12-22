@@ -105,6 +105,27 @@ class StrategyGovernorTests(unittest.TestCase):
         self.assertEqual(decision["reason"], "automatically_demoted_after_evidence_deterioration")
         self.assertIn("recent_50_performance_deteriorated", decision["reason_details"])
 
+    def test_marked_to_market_drawdown_blocks_promotion(self):
+        now = 1_800_000_000_000
+        book = healthy_book()
+        book["max_equity_drawdown_pct"] = 13.0
+        decision = strategy_governor.make_decision(
+            eligible_policy(now), True, "historical_gate_passed", book, now,
+        )
+        self.assertFalse(decision["active"])
+        self.assertIn("lifetime_marked_equity_drawdown_above_12_pct", decision["reason_details"])
+
+    def test_marked_to_market_deterioration_demotes_active_strategy(self):
+        now = 1_800_000_000_000
+        book = healthy_book()
+        book["max_equity_drawdown_pct"] = 15.1
+        decision = strategy_governor.make_decision(
+            eligible_policy(now), True, "historical_gate_passed", book, now,
+            {"active": True},
+        )
+        self.assertFalse(decision["active"])
+        self.assertIn("lifetime_or_marked_drawdown_above_15_pct", decision["reason_details"])
+
     def test_insufficient_forward_sample_does_not_promote(self):
         now = 1_800_000_000_000
         book = healthy_book()
