@@ -34,6 +34,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: okx-bot-research-${{ github.ref }}
@@ -48,6 +49,8 @@ jobs:
         working-directory: okx-bot
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: ${{ github.event_name != 'pull_request' }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -67,7 +70,7 @@ jobs:
           python -m backtest.run --out results 2>&1 | tail -60
           cat results/results.md >> "$GITHUB_STEP_SUMMARY"
       - name: Publish autonomous strategy promotion policy
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/claude/free-services-marketplace-h6rwk2'
         run: |
           cd ..
           cp okx-bot/results/promotion_policy.json okx-bot/strategy_promotion_policy.json
@@ -107,6 +110,11 @@ jobs:
           fi
           git commit -m "okx-bot: revoke strategy eligibility after failed research"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Trigger canonical-to-main deployment mirror
+        if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/claude/free-services-marketplace-h6rwk2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run sync-main.yml --repo "$GITHUB_REPOSITORY" --ref "claude/free-services-marketplace-h6rwk2"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
