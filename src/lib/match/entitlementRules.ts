@@ -107,8 +107,8 @@ export function depositLink(userId: string): string {
   const base = publicSiteUrl();
   return `${base}/pay/marriage?uid=${userId}`;
 }
-export function insufficientBalanceText(userId: string, needed: number, have: number): string {
-  return `❌ رصيدك الحالي $${have.toFixed(2)} لا يكفي (المطلوب $${needed.toFixed(2)}). أودِع من هنا:\n${depositLink(userId)}`;
+export function insufficientBalanceText(_userId: string, needed: number, have: number): string {
+  return `❌ رصيدك الحالي ${have.toFixed(2)} لا يكفي (المطلوب ${needed.toFixed(2)}). افتح «💰 رصيدي وإيداع» داخل البوت واشحن عبر نجوم تيليجرام ⭐.`;
 }
 
 
