@@ -319,18 +319,23 @@ class PendingOrderRecoveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_active_partial_fill_remains_pending_and_halted(self):
         class Fake:
+            def __init__(self): self.detail_reads = 0; self.cancel_calls = 0
             async def order_details(self, *a, **k):
+                self.detail_reads += 1
                 return {"state": "partially_filled", "accFillSz": "0.4", "ordId": "exchange-order-1"}
+            async def cancel_order(self, *a, **k): self.cancel_calls += 1
             async def open_positions(self, uid):
                 raise AssertionError("active partial order must not be finalized")
+        fake = Fake()
         old = engine.okx
         try:
-            engine.okx = Fake()
+            engine.okx = fake
             self.assertFalse(await engine._recover_pending_entry(
                 self.store, self.notes, {"tg_id": 1, "lang": "en"}
             ))
         finally:
             engine.okx = old
+        self.assertEqual((fake.detail_reads, fake.cancel_calls), (2, 1))
         self.assertTrue(self.store.meta_get("pending_order:1"))
         self.assertTrue(self.store.meta_get("trade_halt:1"))
         self.assertEqual(self.store.open_positions(1), [])

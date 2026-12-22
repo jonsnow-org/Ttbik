@@ -733,10 +733,31 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         store.log(uid, "order_reconciled_rejected", f"{pending.get('inst')}: {state}")
         await notify(uid, t(L, "order_error", inst=pending.get("inst", "?")))
         return True
-    # A partially-filled order may still receive more fills. Keep the durable
-    # pending marker and trading halt until OKX reports a terminal state.
-    if state in {"partially_filled", "partially-filled"}:
-        return False
+    # Active orders may continue filling after the first observation. Cancel the
+    # remaining quantity, then read the exchange again before deciding whether the
+    # cumulative fill can be safely entered in the local ledger.
+    active_states = {"live", "partially_filled", "partially-filled"}
+    if state in active_states:
+        order_id = str(details.get("ordId") or pending.get("ord_id") or "")
+        lookup = {"ord_id": order_id} if order_id else {"cl_ord_id": pending["cl_ord_id"]}
+        try:
+            await okx.cancel_order(uid, pending["inst"], **lookup)
+        except Exception as cancel_exc:
+            log.warning("pending order cancel request failed for %s: %s", uid, cancel_exc)
+        try:
+            details = await okx.order_details(uid, pending["inst"], **lookup)
+        except Exception as read_exc:
+            log.warning("pending order post-cancel read-back failed for %s: %s", uid, read_exc)
+            return False
+        if not isinstance(details, dict):
+            return False
+        state = str(details.get("state") or "").lower()
+        try:
+            filled_contracts = float(details.get("accFillSz") or 0.0)
+        except (TypeError, ValueError):
+            filled_contracts = 0.0
+        if state in active_states:
+            return False
     if state not in ({"filled"} | rejected) or filled_contracts <= 0:
         return False
 
