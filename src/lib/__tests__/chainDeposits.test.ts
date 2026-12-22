@@ -44,17 +44,22 @@ describe("findPayment", () => {
 describe("receiveAddress", () => {
   const keep = { ...process.env };
   afterEach(() => { process.env = { ...keep }; });
-  it("uses the owner's committed TRC20 wallet when no deposit address is set, and rejects malformed ones", () => {
-    delete process.env.DEPOSIT_TRON_ADDRESS; delete process.env.USDT_ADDRESS; delete process.env.DEPOSIT_DOGE_ADDRESS;
-    expect(availableChains().sort()).toEqual(["TRX", "USDT_TRC20"]);
-    expect(receiveAddress("USDT_TRC20")).toBe("TSVES7iRYHCrGbJ9UzJzxypDXQY65KTgsn");
-    expect(receiveAddress("DOGE")).toBeNull();
-    process.env.DEPOSIT_TRON_ADDRESS = "not-valid";
-    expect(receiveAddress("TRX")).toBeNull();
-  });
-  it("accepts well-formed TRON and DOGE addresses", () => {
+
+  it("routes USDT and TRX to the same canonical receiver, ignoring stale overrides", () => {
+    process.env.USDT_ADDRESS = "TSVES7iRYHCrGbJ9UzJzxypDXQY65KTgsn";
     process.env.DEPOSIT_TRON_ADDRESS = "TSVES7iRYHCrGbJ9UzJzxypDXQY65KTgsn";
+    delete process.env.DEPOSIT_DOGE_ADDRESS;
+    expect(availableChains().sort()).toEqual(["TRX", "USDT_TRC20"]);
+    expect(receiveAddress("USDT_TRC20")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
+    expect(receiveAddress("TRX")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
+    process.env.DEPOSIT_TRON_ADDRESS = "not-valid";
+    expect(receiveAddress("TRX")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
+  });
+
+  it("keeps DOGE isolated on its own separately configured address", () => {
     process.env.DEPOSIT_DOGE_ADDRESS = "DRSfTbqVgXdLrndceTdQC9mFFhvtzf5WBz";
+    expect(receiveAddress("DOGE")).toBe("DRSfTbqVgXdLrndceTdQC9mFFhvtzf5WBz");
+    expect(receiveAddress("USDT_TRC20")).toBe("TYoZe1S3cpzCzmuP2qdQLGvVRysm9XJ4Nu");
     expect(availableChains().sort()).toEqual(["DOGE", "TRX", "USDT_TRC20"]);
   });
 });

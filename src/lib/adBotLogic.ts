@@ -23,7 +23,7 @@ import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { availableChains, checkUserDeposits, createDepositRequest, CHAIN_LABEL, MIN_USD, MAX_USD, type Chain } from "@/lib/chainDeposits";
-import { ownerWalletSummary, sweepOwnerProfits, setPayoutsPaused } from "@/lib/ownerPayout";
+import { ownerWalletSummary } from "@/lib/ownerPayout";
 import { debitUserBalance, requestWithdrawal, claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
 import { logDecision } from "@/lib/autoApprove/audit";
 import { moderateAdTarget, moderateFields } from "@/lib/autoApprove/textRules";
@@ -148,7 +148,6 @@ type PendingAction =
   | { mode: "admin_global_ad_platform" }
   | { mode: "admin_global_ad_target"; type: AdTypeStr }
   | { mode: "admin_credit_target" }
-  | { mode: "owner_sweep_confirm" }
   | { mode: "chain_dep_pick" }
   | { mode: "chain_dep_amount"; chain: string }
   | { mode: "admin_credit_amount"; targetId: string }
@@ -509,23 +508,8 @@ const ADMIN_MENU = new Keyboard()
   .text("💰 محفظة المالك")
   .resized();
 const OWNER_WALLET_MENU = new Keyboard()
-  .text("📤 حوّل أرباحي الآن").row()
-  .text("⏸ إيقاف التحويلات").text("▶ استئناف التحويلات").row()
   .text("⬅️ رجوع للوحة المالك")
   .resized();
-const OWNER_SWEEP_CONFIRM_MENU = new Keyboard().text("✅ تأكيد التحويل").row().text("⬅️ رجوع للوحة المالك").resized();
-const SWEEP_REASON_AR: Record<string, string> = {
-  no_wallet: "لم يُضبط عنوان المحفظة النهائية (OWNER_PAYOUT_WALLET) في إعدادات الخادم.",
-  ton_not_configured: "محفظة TON الساخنة غير مضبوطة.",
-  paused: "التحويلات متوقفة (استأنفها من الزر).",
-  no_rate: "تعذّر الحصول على سعر TON موثوق الآن، حاول بعد قليل.",
-  below_threshold: "الأرباح أقل من الحد الأدنى للتحويل.",
-  daily_cap: "بلغت السقف اليومي للتحويل.",
-  dust: "المبلغ صغير جداً.",
-  balance_changed: "تغيّر الرصيد أثناء التحويل، أعد المحاولة.",
-  hot_wallet_short: "رصيد المحفظة الساخنة لا يكفي المبلغ مع رسوم الشبكة الآن (ينتظر وصول دفعات NOWPayments).",
-  send_failed: "فشل الإرسال على الشبكة. أُعيد المبلغ لأرباحك وأُوقفت التحويلات تلقائياً حتى تراجع سجل المحفظة ثم تستأنفها.",
-};
 // A bot's own creator is also a full participant in their own bot — not a
 // separate, exclusive role — per owner instruction (2026-08-31): "لوحة
 // المستخدم العادي هي ذاتها، أضف أزرار الأدمن المنشئ عليها، ولا تفصل
@@ -1508,63 +1492,35 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
 
-  // --- 💰 Owner wallet (SUPER_ADMIN only): platform profit, personal balance, final wallet ---
+  // --- 💰 Owner wallet (SUPER_ADMIN only): read-only report, balances kept separate ---
   if (tgUserId === SUPER_ADMIN_ID && (text === "💰 محفظة المالك" || text === "⬅️ رجوع للوحة المالك")) {
     await setPending(user.id, null);
     if (text === "⬅️ رجوع للوحة المالك") {
       await bot.api.sendMessage(chatId, "لوحة المالك", { reply_markup: ADMIN_MENU });
       return;
     }
-    const w = await ownerWalletSummary();
-    const mine = await prisma.user.findUnique({ where: { id: user.id } });
-    const addr = w.address ? `${w.address.slice(0, 6)}…${w.address.slice(-6)}` : "غير مضبوط ⚠️";
+    const [w, mine, ownedBots] = await Promise.all([
+      ownerWalletSummary(),
+      prisma.user.findUnique({ where: { id: user.id } }),
+      prisma.bot.aggregate({ where: { ownerId: SUPER_ADMIN_ID, template: "AD_BOT" }, _sum: { ownerBalance: true, pendingBalance: true } }),
+    ]);
     await bot.api.sendMessage(
       chatId,
       `💰 محفظة المالك\n\n` +
-        `📈 أرباح البوت (حصة المنصة فقط): ${fmt(w.accumulatedUsd)}\n` +
-        `👤 رصيدك الشخصي كمستخدم (منفصل عن الأرباح): ${fmt(Number(mine?.balance || 0))}\n` +
-        `🏦 المحفظة النهائية (TON): ${addr}\n` +
-        `🔥 رصيد المحفظة الساخنة (تستقبل الإيداعات): ${w.hotWalletTon === null ? "غير متاح" : `${w.hotWalletTon.toFixed(3)} TON`}\n\n` +
-        `✅ حُوّل اليوم: ${fmt(w.sentTodayUsd)} · الإجمالي: ${fmt(w.sentTotalUsd)}\n` +
-        `الحد الأدنى للتحويل التلقائي اليومي: ${fmt(w.thresholdUsd)}\n` +
-        `الحالة: ${w.paused ? "⏸ متوقفة" : "▶ تعمل"}` +
-        (w.lastFailure ? `\n⚠️ آخر فشل: ${w.lastFailure}` : "") +
-        `\n\nلا يُحوَّل إلا ربح المنصة؛ أرصدة المستخدمين والمشرفين لا تُلمس.`,
-      { reply_markup: OWNER_WALLET_MENU }
-    );
-    return;
-  }
-  if (tgUserId === SUPER_ADMIN_ID && (text === "⏸ إيقاف التحويلات" || text === "▶ استئناف التحويلات")) {
-    await setPayoutsPaused(text.startsWith("⏸"));
-    await bot.api.sendMessage(chatId, text.startsWith("⏸") ? "⏸ تم إيقاف كل تحويلات الأرباح." : "▶ استُؤنفت التحويلات.", { reply_markup: OWNER_WALLET_MENU });
-    return;
-  }
-  if (tgUserId === SUPER_ADMIN_ID && text === "📤 حوّل أرباحي الآن") {
-    const w = await ownerWalletSummary();
-    if (!w.address) {
-      await bot.api.sendMessage(chatId, SWEEP_REASON_AR.no_wallet, { reply_markup: OWNER_WALLET_MENU });
-      return;
-    }
-    await setPending(user.id, { mode: "owner_sweep_confirm" });
-    await bot.api.sendMessage(
-      chatId,
-      `سيُحوَّل من أرباح المنصة (${fmt(w.accumulatedUsd)}) ما تسمح به الحدود إلى:\n${w.address}\n\nأرسل «✅ تأكيد التحويل» للمتابعة.`,
-      { reply_markup: OWNER_SWEEP_CONFIRM_MENU }
-    );
-    return;
-  }
-  if (pending?.mode === "owner_sweep_confirm" && tgUserId === SUPER_ADMIN_ID && text === "✅ تأكيد التحويل") {
-    await setPending(user.id, null);
-    const r = await sweepOwnerProfits({ manual: true });
-    await bot.api.sendMessage(
-      chatId,
-      r.swept ? `✅ أُرسل ${r.amountTon} TON (≈ ${fmt(r.amountUsd || 0)}) إلى محفظتك النهائية.` : `⚠️ لم يتم التحويل: ${SWEEP_REASON_AR[r.reason || ""] || r.reason || "سبب غير معروف"}`,
+        `📈 صافي ربح المنصة المسجل (PLATFORM_PROFIT): ${fmt(w.accumulatedUsd)}\n` +
+        `🏦 عنوان تحصيل المنصة (USDT-TRC20): ${w.address}\n\n` +
+        `👤 رصيدك الشخصي كمستخدم (منفصل): ${fmt(Number(mine?.balance || 0))}\n` +
+        `🤖 أرباحك كمنشئ بوتات — جاهزة: ${fmt(Number(ownedBots._sum.ownerBalance || 0))}\n` +
+        `⏳ أرباحك كمنشئ بوتات — محجوزة 48 ساعة: ${fmt(Number(ownedBots._sum.pendingBalance || 0))}\n\n` +
+        `حصة المنصة صافية بعد احتساب حصص العاملين والمشرفين والإحالات. لا نخلط هذه الأرصدة ببعضها.\n` +
+        `ملاحظة: رقم ربح المنصة سجل محاسبي وليس قراءة مباشرة لرصيد الشبكة؛ العنوان أعلاه يستقبل الدفعات ولا ننفذ تحويلاً ذاتياً إليه.\n` +
+        `سحوبات منشئي البوتات والعمال تظل في مساراتها المستقلة.`,
       { reply_markup: OWNER_WALLET_MENU }
     );
     return;
   }
 
-  // --- Bot Owner panel (Arabic-only, gated to this bot's registered ownerId) ---
+    // --- Bot Owner panel (Arabic-only, gated to this bot's registered ownerId) ---
   if (text === t(lang, "btnOwnerPanel") && tgUserId === botRow.ownerId) {
     await bot.api.sendMessage(chatId, t(lang, "ownerPanelTitle"), { reply_markup: ownerPanelMenu(lang) });
     return;
@@ -2283,8 +2239,9 @@ export async function payoutTask(tgUserId: string, adId: string, currentBotId: s
       }
       if (SUPER_ADMIN_ID) {
         await tx.transaction.create({ data: { userId: SUPER_ADMIN_ID, botId: currentBotId, amount: platformFinal, currency: "internal", type: "PLATFORM_PROFIT", status: "COMPLETED" } });
-        // Real (not just logged) accumulator behind the periodic TON sweep to
-        // the owner's personal external wallet (owner spec, 2026-09-02).
+        // Accounting-only reserve for the platform's net share. Direct advertiser
+        // USDT/TRC20 receipts use OWNER_USDT_TRC20; never self-transfer this ledger
+        // or mix it with worker/creator balances.
         await tx.platformSettings.upsert({
           where: { id: 1 },
           update: { accumulatedOwnerProfit: { increment: platformFinal } },

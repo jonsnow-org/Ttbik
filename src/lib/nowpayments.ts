@@ -1,8 +1,9 @@
-// Real multi-chain crypto deposits via NOWPayments' hosted Invoice page —
-// the user picks their chain (USDT-TRC20/BEP20/TON, TRX, TON, LTC, SOL...)
-// on NOWPayments' own checkout; we never generate or touch a private key.
-
+// All NOWPayments invoices on the platform are fixed to USDT on TRON (TRC20).
+// Funds are paid to the merchant's USDTTRC20 Payout Wallet configured in the NOWPayments account.
+// This API never accepts or stores signing keys.
 const NOWPAYMENTS_API = "https://api.nowpayments.io/v1";
+
+export const NOWPAYMENTS_PAY_CURRENCY = "usdttrc20";
 
 export function isNowPaymentsConfigured(): boolean {
   return !!process.env.NOWPAYMENTS_API_KEY;
@@ -25,6 +26,7 @@ export async function createInvoice(params: {
     body: JSON.stringify({
       price_amount: params.priceAmount,
       price_currency: "usd",
+      pay_currency: NOWPAYMENTS_PAY_CURRENCY,
       order_id: params.orderId,
       order_description: params.orderDescription,
       ipn_callback_url: params.ipnCallbackUrl,
