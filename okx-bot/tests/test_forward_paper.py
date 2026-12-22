@@ -184,6 +184,38 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(summaries["trend_only"]["unrealized_pnl_usdt"])
         self.assertEqual(state_after["books"]["trend_only"]["peak_equity"], peak_before)
 
+    def test_cumulative_statistics_survive_more_than_detail_history_limit(self):
+        book = forward_paper._load_state(self.store)["books"]["trend_only"]
+        for index in range(forward_paper.CLOSED_HISTORY_LIMIT + 100):
+            pos = {
+                "trade_id": f"trend:BTC:{index}",
+                "side": "long",
+                "entry": 100.0,
+                "notional": 100.0,
+                "opened_ts": self.now_ms,
+                "funding_events": 0,
+                "funding_paid": 0.0,
+            }
+            forward_paper._finish_trade(book, pos, 101.0, self.now_ms + index, "test")
+        summary = forward_paper._summary("trend_only", book, self.now_ms, None, None)
+        self.assertEqual(len(book["closed"]), forward_paper.CLOSED_HISTORY_LIMIT)
+        self.assertEqual(summary["closed_trades"], forward_paper.CLOSED_HISTORY_LIMIT + 100)
+        self.assertAlmostEqual(summary["realized_net_pnl_usdt"], (forward_paper.CLOSED_HISTORY_LIMIT + 100) * 0.86, places=5)
+        self.assertEqual(summary["win_rate_pct"], 100.0)
+
+    def test_legacy_state_marks_retained_history_as_partial_baseline(self):
+        legacy = forward_paper._new_state()
+        legacy["books"]["trend_only"]["closed"] = [{
+            "exit_ts": self.now_ms,
+            "net_pnl": 2.5,
+        }]
+        self.store.meta_set(forward_paper.STATE_KEY, __import__("json").dumps(legacy))
+        migrated = forward_paper._load_state(self.store)["books"]["trend_only"]
+        summary = forward_paper._summary("trend_only", migrated, self.now_ms, None, None)
+        self.assertEqual(summary["closed_trades"], 1)
+        self.assertEqual(summary["realized_net_pnl_usdt"], 2.5)
+        self.assertEqual(summary["metrics_scope"], "legacy_retained_history_only")
+
     def test_report_is_read_only_and_labels_books_as_paper_only(self):
         report = forward_paper.report(self.store)
         self.assertEqual(set(report), {"auto_ohlcv", "trend_only", "pro_4h"})
