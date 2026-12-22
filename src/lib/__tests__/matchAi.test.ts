@@ -78,6 +78,12 @@ describe("dating Mini App wiring", () => {
     expect(ui).not.toContain("-mt-[92px]");
     expect(ui.indexOf('label="إعجاب"')).toBeLessThan(ui.indexOf('label="رسالة"'));
   });
+  it("profile writing offers optional structured prompts for relationship intent and personality", () => {
+    expect(ui).toContain("بدايات اختيارية تساعدك على كتابة نبذة واضحة");
+    expect(ui).toContain("أقدّر في الزواج: ");
+    expect(ui).toContain("أحب قضاء وقتي في: ");
+    expect(ui).toContain("أبحث عن شريك يشاركني: ");
+  });
   it("anonymous chat explains privacy and mutual-consent safeguards", () => {
     expect(ui).toContain("مزايا الخصوصية والأمان");
     expect(ui).toContain("التواصل بعد 15 رسالة وبموافقة الطرفين");
