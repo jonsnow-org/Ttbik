@@ -1,0 +1,201 @@
+"""Evidence-gated, autonomous promotion/demotion for research-only strategies.
+
+This governor never changes a user's mode, login, allocation or consent. It only decides
+whether an already-selected Auto portfolio may include the 4H momentum sleeve.
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+POLICY_PATH = Path(__file__).with_name("strategy_promotion_policy.json")
+STATE_KEY = "strategy_promotion:momentum4h"
+SNAPSHOT_INTERVAL_MS = 5 * 60_000
+POLICY_MAX_AGE_MS = 72 * 60 * 60_000
+DECISION_MAX_AGE_MS = 15 * 60_000
+FORWARD_WINDOW = 100
+RECENT_WINDOW = 50
+
+
+def _profit_factor(trades: list[dict]) -> float | None:
+    wins = sum(max(0.0, float(t.get("net_pnl") or 0.0)) for t in trades)
+    losses = -sum(min(0.0, float(t.get("net_pnl") or 0.0)) for t in trades)
+    return wins / losses if losses > 0 else (None if wins <= 0 else math.inf)
+
+
+def _window_metrics(trades: list[dict], allocation: float) -> dict:
+    net = [float(t.get("net_pnl") or 0.0) for t in trades]
+    equity = float(allocation)
+    peak = equity
+    max_dd = 0.0
+    for pnl in net:
+        equity += pnl
+        peak = max(peak, equity)
+        if peak > 0:
+            max_dd = max(max_dd, (peak - equity) / peak * 100.0)
+    pf = _profit_factor(trades)
+    return {
+        "trades": len(trades),
+        "net_pnl_usdt": round(sum(net), 6),
+        "profit_factor": round(pf, 6) if pf is not None and math.isfinite(pf) else ("inf" if pf == math.inf else None),
+        "max_drawdown_pct": round(max_dd, 6),
+    }
+
+
+def load_policy(now_ms: int) -> tuple[dict, bool, str]:
+    try:
+        policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
+        if not isinstance(policy, dict) or int(policy.get("schema_version") or 0) != 1:
+            return {}, False, "invalid_policy_schema"
+        if policy.get("strategy_id") != "momentum4h":
+            return policy, False, "policy_strategy_mismatch"
+        generated = int(policy.get("generated_ts_ms") or 0)
+        if generated <= 0 or generated > int(now_ms) + 5 * 60_000:
+            return policy, False, "policy_timestamp_invalid"
+        if int(now_ms) - generated > POLICY_MAX_AGE_MS:
+            return policy, False, "historical_policy_stale"
+        if not policy.get("historical_eligible"):
+            return policy, False, "historical_gate_not_passed"
+        return policy, True, "historical_gate_passed"
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        return {}, False, "historical_policy_unavailable"
+
+
+def make_decision(policy: dict, policy_valid: bool, policy_reason: str,
+                  book: dict, now_ms: int, previous: dict | None = None) -> dict:
+    """Use historical and independent forward-paper evidence, with conservative demotion hysteresis."""
+    allocation = float(book.get("allocation") or 1000.0)
+    closed = sorted(
+        [t for t in (book.get("closed") or []) if isinstance(t, dict)],
+        key=lambda t: int(t.get("exit_ts") or 0),
+    )
+    stats = book.get("stats") or {}
+    forward = _window_metrics(closed[-FORWARD_WINDOW:], allocation)
+    recent = _window_metrics(closed[-RECENT_WINDOW:], allocation)
+    lifetime_count = int(stats.get("closed_trade_count") or 0)
+    lifetime_net = float(stats.get("realized_net_pnl_usdt") or 0.0)
+    life_gp = float(stats.get("gross_profit_usdt") or 0.0)
+    life_gl = float(stats.get("gross_loss_usdt") or 0.0)
+    lifetime_pf = life_gp / life_gl if life_gl > 0 else (math.inf if life_gp > 0 else None)
+    lifetime_dd = float(stats.get("realized_equity_max_drawdown_pct") or 0.0)
+
+    forward_pf = forward["profit_factor"]
+    recent_pf = recent["profit_factor"]
+    forward_pass = (
+        forward["trades"] >= FORWARD_WINDOW
+        and isinstance(forward_pf, (int, float)) and forward_pf >= 1.30
+        and forward["net_pnl_usdt"] > 0
+        and forward["max_drawdown_pct"] <= 10.0
+        and recent["trades"] >= RECENT_WINDOW
+        and isinstance(recent_pf, (int, float)) and recent_pf >= 1.10
+        and recent["net_pnl_usdt"] > 0
+        and lifetime_count >= FORWARD_WINDOW
+        and lifetime_net > 0
+        and lifetime_pf is not None and lifetime_pf >= 1.15
+        and lifetime_dd <= 12.0
+    )
+    blockers = []
+    if not policy_valid:
+        blockers.append(policy_reason)
+    if forward["trades"] < FORWARD_WINDOW:
+        blockers.append("forward_sample_below_100_closed_trades")
+    if not isinstance(forward_pf, (int, float)) or forward_pf < 1.30:
+        blockers.append("forward_100_profit_factor_below_1_30")
+    if forward["net_pnl_usdt"] <= 0:
+        blockers.append("forward_100_net_pnl_not_positive")
+    if forward["max_drawdown_pct"] > 10.0:
+        blockers.append("forward_100_drawdown_above_10_pct")
+    if recent["trades"] < RECENT_WINDOW:
+        blockers.append("recent_sample_below_50_closed_trades")
+    if not isinstance(recent_pf, (int, float)) or recent_pf < 1.10:
+        blockers.append("recent_50_profit_factor_below_1_10")
+    if recent["net_pnl_usdt"] <= 0:
+        blockers.append("recent_50_net_pnl_not_positive")
+    if lifetime_count < FORWARD_WINDOW:
+        blockers.append("lifetime_sample_below_100_closed_trades")
+    if lifetime_net <= 0:
+        blockers.append("lifetime_net_pnl_not_positive")
+    if lifetime_pf is None or lifetime_pf < 1.15:
+        blockers.append("lifetime_profit_factor_below_1_15")
+    if lifetime_dd > 12.0:
+        blockers.append("lifetime_drawdown_above_12_pct")
+
+    was_active = bool((previous or {}).get("active"))
+    # Once promoted, retain only while recent evidence remains minimally healthy.
+    # This avoids churn around activation thresholds but still removes a deteriorating sleeve.
+    revoke_reasons = []
+    if not policy_valid:
+        revoke_reasons.append(policy_reason)
+    if lifetime_pf is None or lifetime_pf < 1.05:
+        revoke_reasons.append("lifetime_profit_factor_below_1_05")
+    if lifetime_dd > 15.0:
+        revoke_reasons.append("lifetime_drawdown_above_15_pct")
+    if recent["trades"] >= RECENT_WINDOW and (
+        not isinstance(recent_pf, (int, float)) or recent_pf < 1.0 or recent["net_pnl_usdt"] <= 0
+    ):
+        revoke_reasons.append("recent_50_performance_deteriorated")
+
+    active = (was_active and not revoke_reasons) or (not was_active and policy_valid and forward_pass)
+    if active:
+        reason = "maintained_by_healthy_forward_evidence" if was_active else "automatically_promoted_after_all_gates"
+    elif was_active:
+        reason = "automatically_demoted_after_evidence_deterioration"
+    else:
+        reason = "awaiting_historical_and_forward_evidence"
+    return {
+        "strategy_id": "momentum4h",
+        "active": bool(active),
+        "reason": reason,
+        "reason_details": revoke_reasons if was_active and revoke_reasons else blockers,
+        "updated_ms": int(now_ms),
+        "historical_eligible": bool(policy_valid),
+        "historical_policy_generated_ms": int(policy.get("generated_ts_ms") or 0),
+        "historical_policy_commit": str(policy.get("source_commit") or ""),
+        "forward_100": forward,
+        "recent_50": recent,
+        "lifetime": {
+            "closed_trades": lifetime_count,
+            "net_pnl_usdt": round(lifetime_net, 6),
+            "profit_factor": round(lifetime_pf, 6) if lifetime_pf is not None and math.isfinite(lifetime_pf) else ("inf" if lifetime_pf == math.inf else None),
+            "max_drawdown_pct": round(lifetime_dd, 6),
+            "history_scope": str(stats.get("history_basis") or "unknown"),
+        },
+    }
+
+
+def evaluate(store, book: dict, now_ms: int) -> dict:
+    previous = {}
+    try:
+        previous = json.loads(store.meta_get(STATE_KEY) or "{}")
+        if not isinstance(previous, dict):
+            previous = {}
+    except (TypeError, ValueError, json.JSONDecodeError):
+        previous = {}
+    policy, valid, reason = load_policy(now_ms)
+    decision = make_decision(policy, valid, reason, book, now_ms, previous)
+    store.meta_set(STATE_KEY, json.dumps(decision, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+    try:
+        store.record_research_snapshot(
+            int(now_ms), "strategy_governor_decision", "momentum4h",
+            str(int(now_ms) // SNAPSHOT_INTERVAL_MS), decision,
+        )
+    except Exception:
+        # A reporting sink failure must not turn missing evidence into approval.
+        decision["snapshot_persisted"] = False
+    return decision
+
+
+def is_active(store, now_ms: int) -> bool:
+    """Fresh, persisted approval only; missing/stale state always excludes the candidate."""
+    try:
+        state = json.loads(store.meta_get(STATE_KEY) or "{}")
+        if not isinstance(state, dict) or not state.get("active"):
+            return False
+        age = int(now_ms) - int(state.get("updated_ms") or 0)
+        if age < 0 or age > DECISION_MAX_AGE_MS:
+            return False
+        _, policy_valid, _ = load_policy(now_ms)
+        return bool(policy_valid and state.get("historical_eligible"))
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return False
