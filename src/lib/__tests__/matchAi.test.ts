@@ -75,4 +75,9 @@ describe("dating Mini App wiring", () => {
     expect(ui).toContain("مزايا الخصوصية والأمان");
     expect(ui).toContain("التواصل بعد 15 رسالة وبموافقة الطرفين");
   });
+  it("empty discovery surfaces the existing capped referral reward", () => {
+    expect(ui).toContain("me?.referral?.link");
+    expect(ui).toContain("ادعُ صديقاً");
+    expect(ui).toContain("يوم ذهبي عند اعتماد ملفه");
+  });
 });
