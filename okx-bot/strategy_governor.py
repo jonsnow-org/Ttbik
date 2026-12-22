@@ -183,15 +183,19 @@ def evaluate(store, book: dict, now_ms: int) -> dict:
         previous = {}
     policy, valid, reason = load_policy(now_ms)
     decision = make_decision(policy, valid, reason, book, now_ms, previous)
-    store.meta_set(STATE_KEY, json.dumps(decision, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
     try:
         store.record_research_snapshot(
             int(now_ms), "strategy_governor_decision", "momentum4h",
             str(int(now_ms) // SNAPSHOT_INTERVAL_MS), decision,
         )
+        decision["snapshot_persisted"] = True
     except Exception:
-        # A reporting sink failure must not turn missing evidence into approval.
+        # If the audit record cannot be persisted, never activate a research candidate.
+        decision["active"] = False
+        decision["reason"] = "evidence_audit_persistence_failed"
+        decision["reason_details"] = ["evidence_audit_persistence_failed"]
         decision["snapshot_persisted"] = False
+    store.meta_set(STATE_KEY, json.dumps(decision, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
     return decision
 
 
