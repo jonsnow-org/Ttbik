@@ -12,7 +12,7 @@ from pathlib import Path
 POLICY_PATH = Path(__file__).with_name("strategy_promotion_policy.json")
 STATE_KEY = "strategy_promotion:momentum4h"
 SNAPSHOT_INTERVAL_MS = 5 * 60_000
-POLICY_MAX_AGE_MS = 72 * 60 * 60_000
+POLICY_MAX_AGE_MS = 36 * 60 * 60_000
 DECISION_MAX_AGE_MS = 15 * 60_000
 FORWARD_WINDOW = 100
 RECENT_WINDOW = 50
