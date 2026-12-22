@@ -4,10 +4,10 @@
  * entitlement checks and the purchase steps live here only. Moved verbatim
  * from matchBotLogic.ts (owner spec, 2026-09-05); bot behaviour unchanged.
  *
- * Money model: every feature is paid from MatchUser.balance (USD-equivalent),
- * topped up by Telegram Stars (payload MATCH_DEPOSIT:<uid>), NOWPayments
- * (/pay/marriage?uid=) or native TON/USDT with a memo. Every charge writes a
- * MatchTransaction row in the same DB transaction.
+ * Money model: every digital feature is paid from MatchUser.balance (USD-equivalent),
+ * topped up through Telegram Stars (payload MATCH_DEPOSIT:<uid>) only. Legacy
+ * NOWPayments and TON memo settlement remains for previously issued payments,
+ * but no new non-Stars checkout is issued. Every charge writes a MatchTransaction.
  */
 import type { MatchProfile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
