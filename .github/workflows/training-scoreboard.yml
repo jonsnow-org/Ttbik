@@ -59,6 +59,9 @@ jobs:
           for f in d_*/candidate_meta.json d_*/line_report.json d_*/line_progress.json; do [ -f "$f" ] && { echo "=== RAW $f"; head -c 5200 "$f"; echo; }; done
           python3 - <<'PY'
           import json, glob, os
+          for p in glob.glob("d_sham-pro-4b-tools-checkpoint/v2_history.json"):
+              for e in json.load(open(p)):
+                  print("TOOLS4B", json.dumps({k: e.get(k) for k in ("step", "device", "tools_before", "tools_after", "gate", "reason_before", "reason_after", "arabic_before", "arabic_after", "bpb_before", "bpb_after", "train_loss_last")}, ensure_ascii=False, default=str)[:1500])
           for p in sorted(glob.glob("d_*/*.json")):
               try: d = json.load(open(p))
               except Exception as e: print("BOARD", p, "unreadable", type(e).__name__); continue
