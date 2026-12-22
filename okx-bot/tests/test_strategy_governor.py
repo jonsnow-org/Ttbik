@@ -115,6 +115,31 @@ class StrategyGovernorTests(unittest.TestCase):
         self.assertFalse(decision["active"])
         self.assertIn("forward_sample_below_100_closed_trades", decision["reason_details"])
 
+    def test_audit_snapshot_failure_fails_closed(self):
+        now = 1_800_000_000_000
+        with tempfile.TemporaryDirectory() as temp:
+            policy_path = Path(temp) / "policy.json"
+            policy_path.write_text(json.dumps(eligible_policy(now)))
+            old_path = strategy_governor.POLICY_PATH
+            strategy_governor.POLICY_PATH = policy_path
+
+            class BrokenAuditStore:
+                def __init__(self): self.values = {}
+                def meta_get(self, key): return self.values.get(key)
+                def meta_set(self, key, value): self.values[key] = value
+                def record_research_snapshot(self, *args, **kwargs):
+                    raise RuntimeError("audit storage unavailable")
+
+            store = BrokenAuditStore()
+            try:
+                decision = strategy_governor.evaluate(store, healthy_book(), now)
+                self.assertFalse(decision["active"])
+                self.assertFalse(decision["snapshot_persisted"])
+                self.assertEqual(decision["reason"], "evidence_audit_persistence_failed")
+                self.assertFalse(json.loads(store.meta_get(strategy_governor.STATE_KEY))["active"])
+            finally:
+                strategy_governor.POLICY_PATH = old_path
+
     def test_stale_policy_disables_even_a_previously_active_decision(self):
         with tempfile.TemporaryDirectory() as temp:
             policy_path = Path(temp) / "policy.json"
