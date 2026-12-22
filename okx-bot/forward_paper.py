@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import strategy_governor
 
 import regime
 import risk
@@ -458,6 +459,8 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
             )
         unrealized, current_equity = await _mark_to_market(book, md)
         summaries[candidate] = _summary(candidate, book, int(now_ms), unrealized, current_equity)
+        if candidate == "pro_4h":
+            strategy_governor.evaluate(store, book, int(now_ms))
         store.record_research_snapshot(
             int(now_ms), "paper_forward_summary", candidate, "latest", summaries[candidate]
         )
