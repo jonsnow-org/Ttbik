@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://land-collector-experiencing-photographic.trycloudflare.com", "t": 1797945473, "started": 1797928491, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1797945512, "started": 1797945511, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
