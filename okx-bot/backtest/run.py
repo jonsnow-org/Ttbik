@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,6 +33,42 @@ def ms(y, m=1, d=1):
 YEARS = [2022, 2023, 2024, 2025, 2026]
 WARMUP = ms(2021, 3, 1)
 MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT = 25.0
+
+
+def promotion_assessment(row: dict) -> tuple[bool, list[str], dict]:
+    """Strict, predeclared evidence gate for promoting the 4H challenger into Auto."""
+    full = row.get("all") or {}
+    high = row.get("all_high_cost") or {}
+    stress = row.get("low_liquidity_stress") or {}
+    late = row.get("late_period_robustness_2025_2026") or {}
+    years = row.get("years") or {}
+    annual_pf_count = sum(
+        1 for year in YEARS
+        if (years.get(year) or years.get(str(year)) or {}).get("profit_factor") is not None
+        and float((years.get(year) or years.get(str(year))).get("profit_factor")) >= 1.30
+    )
+    checks = {
+        "full_sample_trades_at_least_200": int(full.get("trades") or 0) >= 200,
+        "full_sample_profit_factor_at_least_1_30": float(full.get("profit_factor") or 0) >= 1.30,
+        "full_sample_max_drawdown_at_most_20_pct": float(full.get("max_drawdown_pct") or 100) <= 20.0,
+        "at_least_4_of_5_years_profit_factor_at_least_1_30": annual_pf_count >= 4,
+        "high_cost_profit_factor_at_least_1_15": float(high.get("profit_factor") or 0) >= 1.15,
+        "high_cost_return_positive": float(high.get("return_pct") or 0) > 0,
+        "low_liquidity_stress_at_least_100_trades": int(stress.get("trades") or 0) >= 100,
+        "low_liquidity_stress_profit_factor_at_least_1_15": float(stress.get("profit_factor") or 0) >= 1.15,
+        "low_liquidity_stress_return_positive": float(stress.get("return_pct") or 0) > 0,
+        "2025_2026_holdout_at_least_100_trades": int(late.get("trades") or 0) >= 100,
+        "2025_2026_holdout_profit_factor_at_least_1_30": float(late.get("profit_factor") or 0) >= 1.30,
+        "2025_2026_holdout_return_positive": float(late.get("return_pct") or 0) > 0,
+    }
+    blockers = [name for name, passed in checks.items() if not passed]
+    return not blockers, blockers, {
+        "annual_years_pf_ge_1_30": annual_pf_count,
+        "full_sample": {key: full.get(key) for key in ("trades", "profit_factor", "max_drawdown_pct", "return_pct")},
+        "high_cost": {key: high.get(key) for key in ("profit_factor", "return_pct")},
+        "low_liquidity_stress": {key: stress.get(key) for key in ("trades", "profit_factor", "return_pct")},
+        "holdout_2025_2026": {key: late.get(key) for key in ("trades", "profit_factor", "return_pct")},
+    }
 
 
 class LongOnly(TimeSeriesMomentum):
@@ -227,7 +264,7 @@ def main():
         row["late_period_robustness_2025_2026"] = portfolio_metrics(oos)
         good_years = sum(1 for m in row["years"].values() if (m.get("profit_factor") or 0) >= 1.3)
         row["good_years"] = good_years
-        row["pass"] = bool(
+        row["research_screen_pass"] = bool(
             good_years >= 3
             and row["all"].get("max_drawdown_pct", 100) <= 25
             and (row["all_high_cost"].get("return_pct") or -1) > 0
@@ -239,12 +276,46 @@ def main():
                 or row["low_liquidity_cost_increase_pct"] >= MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT
             )
         )
+        row["research_screen_pass"] = bool(
+            good_years >= 3
+            and row["all"].get("max_drawdown_pct", 100) <= 25
+            and (row["all_high_cost"].get("return_pct") or -1) > 0
+            and (row["late_period_robustness_2025_2026"].get("return_pct") or -1) > 0
+            and (row["low_liquidity_stress"].get("return_pct") or -1) > 0
+            and (
+                row["low_liquidity_stress"].get("liquidity_rejections", 0) > 0
+                or (row["low_liquidity_stress"].get("avg_fill_ratio") or 1.0) < 0.90
+                or row["low_liquidity_cost_increase_pct"] >= MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT
+            )
+        )
+        row["promotion_eligible"], row["promotion_blockers"], row["promotion_checks"] = promotion_assessment(row)
+        row["pass"] = row["research_screen_pass"]  # backward-compatible screen column; promotion is stricter
         portfolio_rows.append(row)
         print(json.dumps({"portfolio": name, "all": row["all"], "high_cost": row["all_high_cost"],
                           "low_liquidity": row["low_liquidity_stress"],
-                          "late_period_2025_2026": row["late_period_robustness_2025_2026"], "pass": row["pass"]}), flush=True)
+                          "late_period_2025_2026": row["late_period_robustness_2025_2026"],
+                          "research_screen_pass": row["research_screen_pass"],
+                          "promotion_eligible": row["promotion_eligible"],
+                          "promotion_blockers": row["promotion_blockers"]}), flush=True)
     report["portfolio_candidates"] = portfolio_rows
 
+    pro_row = next((row for row in portfolio_rows if row["name"] == "auto_with_pro_research_candidate"), None)
+    pro_eligible, pro_blockers, pro_checks = promotion_assessment(pro_row or {})
+    generated_at = datetime.now(timezone.utc)
+    policy = {
+        "schema_version": 1,
+        "strategy_id": "momentum4h",
+        "research_candidate": "auto_with_pro_research_candidate",
+        "historical_eligible": bool(pro_row is not None and pro_eligible),
+        "blockers": pro_blockers if pro_row is not None else ["candidate_missing_from_research_run"],
+        "checks": pro_checks,
+        "generated_at": generated_at.isoformat(),
+        "generated_ts_ms": int(generated_at.timestamp() * 1000),
+        "source_commit": os.getenv("GITHUB_SHA", ""),
+        "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration.",
+    }
+    report["promotion_policy"] = policy
+    (out / "promotion_policy.json").write_text(json.dumps(policy, indent=2) + "\\n")
     (out / "results.json").write_text(json.dumps(report, indent=1))
     lines = ["| candidate | bar | trades | win % | PF | return % (5y) | per year % | max DD % | Sharpe | costs % | PF>=1.3 years | high-cost return % | pass |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -266,8 +337,8 @@ def main():
         "Research-only challengers are not enabled in live trading by these tests. A historical pass is not a promotion decision or evidence of future profit.",
         "Copy-trader and native OKX Grid are excluded from historical pass/fail because the repository has no complete point-in-time history to reconstruct those decisions without look-ahead.",
         "",
-        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | stress entry acceptance % | execution cost stress % | late period 2025-26 % | actual funding events | fallback funding events | PF>=1.3 years | pass |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| portfolio candidate | trades | PF | return % | max DD % | Sharpe | Sortino | Calmar | high-cost % | low-liquidity % | stress entry acceptance % | execution cost stress % | late period 2025-26 % | actual funding events | fallback funding events | PF>=1.3 years | screen pass | auto-promotion |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|",
     ]
     for r in portfolio_rows:
         m, h, l, o = r["all"], r["all_high_cost"], r["low_liquidity_stress"], r["late_period_robustness_2025_2026"]
@@ -277,13 +348,19 @@ def main():
             f"{h.get('return_pct')} | {l.get('return_pct')} | {r['low_liquidity_acceptance_pct']} | "
             f"{r['low_liquidity_cost_increase_pct']} | {o.get('return_pct')} | "
             f"{m.get('actual_funding_events')} | {m.get('conservative_fallback_funding_events')} | {r['good_years']}/5 | "
-            f"{'yes' if r['pass'] else 'no'} |"
+            f"{'yes' if r['research_screen_pass'] else 'no'} | {'yes' if r['promotion_eligible'] else 'no'} |"
         )
     lines += [
         "",
         "Strategy correlation uses daily realized P&L observations and is included in results.json under each portfolio candidate's all.daily_strategy_correlation.",
         "The 2025-2026 window is a chronological robustness holdout, not a pristine blind out-of-sample test: earlier standalone research already inspected this period. It is not a point-in-time replay of unavailable Copy/Grid decisions.",
         "OKX history is capped at three months; only realizedRate is treated as observed. Missing/expired rates use a separately counted 1bp one-sided cost at the inferred instrument cadence (8h default).",
+        "",
+        "## Autonomous promotion policy",
+        "",
+        f"4H momentum historical eligibility: {'YES' if policy['historical_eligible'] else 'NO'}.",
+        "A historical pass is not enough: the bot also requires at least 100 closed forward-paper trades, rolling and lifetime expectancy/PF gates, and a bounded forward drawdown before adding a strategy to Auto. It removes the sleeve automatically when the rolling evidence deteriorates or the policy becomes stale.",
+        "Historical blockers: " + (", ".join(policy["blockers"]) if policy["blockers"] else "none"),
     ]
     (out / "results.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
