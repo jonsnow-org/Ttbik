@@ -59,6 +59,10 @@ def _load_state(store) -> dict:
                     "closed": book.get("closed") if isinstance(book.get("closed"), list) else [],
                     "seen": book.get("seen") if isinstance(book.get("seen"), dict) else {},
                 })
+                peak = float(book.get("peak_equity") or ALLOCATION_USDT)
+                max_dd = float(book.get("max_equity_drawdown_pct") or 0.0)
+                fresh["books"][name]["peak_equity"] = peak if math.isfinite(peak) and peak > 0 else ALLOCATION_USDT
+                fresh["books"][name]["max_equity_drawdown_pct"] = max(0.0, max_dd) if math.isfinite(max_dd) else 0.0
         fresh["last_update_ms"] = max(0, int(state.get("last_update_ms") or 0))
         return fresh
     except (TypeError, ValueError, json.JSONDecodeError):
@@ -287,7 +291,31 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
     return opened
 
 
-def _summary(candidate: str, book: dict, now_ms: int) -> dict:
+async def _mark_to_market(book: dict, md) -> tuple[float | None, float | None]:
+    """Mark open virtual positions conservatively, including the full round-trip cost reserve."""
+    unrealized = 0.0
+    for pos in book["open"]:
+        try:
+            price = float(await md.last_price(pos["inst"]))
+            if not math.isfinite(price) or price <= 0:
+                return None, None
+            direction = 1.0 if pos["side"] == "long" else -1.0
+            move = direction * (price - float(pos["entry"])) / float(pos["entry"]) * float(pos["notional"])
+            unrealized += move - float(pos["notional"]) * ROUND_TRIP_COST - float(pos.get("funding_paid") or 0.0)
+        except Exception:
+            return None, None
+    realized = sum(float(p.get("net_pnl") or 0.0) for p in book["closed"])
+    current_equity = float(book["allocation"]) + realized + unrealized
+    peak = max(float(book.get("peak_equity") or book["allocation"]), current_equity)
+    drawdown = (peak - current_equity) / peak * 100.0 if peak > 0 else 0.0
+    book["peak_equity"] = peak
+    book["max_equity_drawdown_pct"] = max(
+        float(book.get("max_equity_drawdown_pct") or 0.0), drawdown
+    )
+    return unrealized, current_equity
+
+
+def _summary(candidate: str, book: dict, now_ms: int, unrealized: float | None, current_equity: float | None) -> dict:
     closed = sorted(book["closed"], key=lambda item: int(item.get("exit_ts") or 0))
     realized = sum(float(p.get("net_pnl") or 0.0) for p in closed)
     wins = [float(p["net_pnl"]) for p in closed if float(p.get("net_pnl") or 0.0) > 0]
@@ -312,6 +340,9 @@ def _summary(candidate: str, book: dict, now_ms: int) -> dict:
         "win_rate_pct": round(100.0 * len(wins) / len(closed), 4) if closed else None,
         "profit_factor": round(gross_wins / gross_losses, 6) if gross_losses > 0 else (None if not wins else "inf"),
         "realized_equity_max_drawdown_pct": round(max_dd, 6),
+        "unrealized_pnl_usdt": round(unrealized, 6) if unrealized is not None else None,
+        "current_equity_usdt": round(current_equity, 6) if current_equity is not None else None,
+        "max_marked_equity_drawdown_pct": round(float(book.get("max_equity_drawdown_pct") or 0.0), 6),
         "gross_open_notional_usdt": round(sum(float(p["notional"]) for p in book["open"]), 6),
         "funding_model": "conservative one-sided 1 bp per 8 hours; actual settlement not assumed",
         "round_trip_execution_cost_fraction": ROUND_TRIP_COST,
@@ -324,7 +355,10 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
     """Update all virtual portfolios once per five minutes; never submits an exchange order."""
     state = _load_state(store)
     if int(now_ms) - int(state["last_update_ms"]) < UPDATE_INTERVAL_MS:
-        return {name: _summary(name, book, now_ms) for name, book in state["books"].items()}
+        return {
+            name: _summary(name, book, now_ms, None, None)
+            for name, book in state["books"].items()
+        }
     summaries = {}
     for candidate, book in state["books"].items():
         closed = await _manage_open(book, md, int(now_ms))
@@ -339,7 +373,8 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
                 int(now_ms), "paper_forward_trade", trade["inst"], trade["trade_id"],
                 {**trade, "event": "closed"},
             )
-        summaries[candidate] = _summary(candidate, book, int(now_ms))
+        unrealized, current_equity = await _mark_to_market(book, md)
+        summaries[candidate] = _summary(candidate, book, int(now_ms), unrealized, current_equity)
         store.record_research_snapshot(
             int(now_ms), "paper_forward_summary", candidate, "latest", summaries[candidate]
         )
@@ -353,7 +388,10 @@ def report(store) -> dict:
     """Read the latest persistent paper-only comparison without touching OKX."""
     raw = store.meta_get(SUMMARY_KEY)
     if not raw:
-        return {name: _summary(name, book, 0) for name, book in _new_state()["books"].items()}
+        return {
+            name: _summary(name, book, 0, None, None)
+            for name, book in _new_state()["books"].items()
+        }
     try:
         data = json.loads(raw)
         return data if isinstance(data, dict) else {}
