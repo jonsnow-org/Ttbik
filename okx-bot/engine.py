@@ -762,10 +762,15 @@ async def _recover_pending_entry(store, notify: Notify, u: dict) -> bool:
     contracts = abs(float(exchange_pos.get("pos") or 0.0))
     if contracts <= 0:
         return False
-    desired = float(pending.get("desired_contracts") or contracts)
-    if contracts > desired * 1.005:
+    desired = float(pending.get("desired_contracts") or filled_contracts)
+    tolerance = max(filled_contracts * 0.005, 1e-8)
+    if filled_contracts > desired * 1.005 or abs(contracts - filled_contracts) > tolerance:
         store.meta_set(f"trade_halt:{uid}", f"{pending['inst']}:pending_position_size_mismatch")
-        store.log(uid, "pending_order_size_mismatch", f"{pending['inst']}: expected <= {desired:g}, exchange reports {contracts:g}")
+        store.log(
+            uid, "pending_order_size_mismatch",
+            f"{pending['inst']}: order filled {filled_contracts:g}, "
+            f"exchange position {contracts:g}, desired <= {desired:g}",
+        )
         await notify(uid, t(L, "position_size_mismatch", inst=pending["inst"]))
         return False
     ct_val = float(pending["ct_val"])
