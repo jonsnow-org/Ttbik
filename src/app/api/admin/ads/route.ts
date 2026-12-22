@@ -3,12 +3,16 @@ import { prisma } from "@/lib/prisma";
 import { activateAd, creditBanner } from "@/lib/siteAds";
 import { logPayment } from "@/lib/moneyLog";
 import { adDailyStats, adReportUrl, slaState, totals, MODERATION_SLA_HOURS } from "@/lib/adStats";
+import { reviewConfig } from "@/lib/adAutoReview";
 
-// 🛡 Promo moderation queue (protected by src/middleware.ts, /api/admin/:path*).
+// Promo moderation queue (protected by src/middleware.ts, /api/admin/:path*).
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const ads = await prisma.siteBannerAd.findMany({ orderBy: { createdAt: "desc" }, take: 200 }).catch(() => []);
+  const [ads, review] = await Promise.all([
+    prisma.siteBannerAd.findMany({ orderBy: { createdAt: "desc" }, take: 200 }).catch(() => []),
+    reviewConfig(),
+  ]);
   const rows = await Promise.all(ads.map(async (ad) => {
     const t = ad.adStatus === "ACTIVE" || ad.adStatus === "EXPIRED" ? totals(await adDailyStats(ad.reservationCode)) : { views: 0, clicks: 0, ctr: 0 };
     const waiting = ad.adStatus === "PENDING_APPROVAL" ? slaState(ad.createdAt) : null;
@@ -22,6 +26,7 @@ export async function GET() {
   const count = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).length;
   return NextResponse.json({
     slaHours: MODERATION_SLA_HOURS,
+    automaticReview: review.auto,
     stats: {
       queue: count((r) => r.adStatus === "PENDING_APPROVAL"),
       late: count((r) => r.late),
@@ -40,10 +45,14 @@ export async function POST(req: NextRequest) {
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } }).catch(() => null);
   if (!ad) return NextResponse.json({ error: "not found" }, { status: 404 });
   if (action === "confirm_paid") {
-    // the moderator saw the manual USDT/bank transfer arrive
+    // A manual payment must be confirmed by a person who checked the external receipt.
+    // Once that confirmation is recorded, content review itself runs automatically.
     await prisma.siteBannerAd.update({ where: { reservationCode: code }, data: { paymentStatus: "PAID", adStatus: ad.adStatus === "PENDING_PAYMENT" ? "PENDING_APPROVAL" : ad.adStatus } });
     await creditBanner(code).catch(() => null);
     await logPayment("banner", code, ad.totalPrice, "admin_manual", null);
+    const { autoReviewSiteAd } = await import("@/lib/adAutoReview");
+    const review = await autoReviewSiteAd(code).catch(() => "manual" as const);
+    return NextResponse.json({ ok: true, review });
   } else if (action === "activate") {
     if (ad.paymentStatus !== "PAID") return NextResponse.json({ error: "غير مدفوع بعد — أكّد الدفع أولاً" }, { status: 400 });
     await activateAd(code);
