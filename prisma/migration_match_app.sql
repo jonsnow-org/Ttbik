@@ -87,3 +87,6 @@ CREATE INDEX IF NOT EXISTS match_review_cards_user_idx ON match_review_cards (us
 -- v9 (2026-11-11): opt-in daily «3 best matches» digest (also prisma/migration_30_marriage_bot_digest_feedback.sql)
 CREATE TABLE IF NOT EXISTS match_digest_optin (user_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT true, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS match_digest_optin_bot_idx ON match_digest_optin (bot_id) WHERE enabled;
+
+-- v10 (2026-12-22): member-controlled one-line status on every profile card
+ALTER TABLE "MatchProfile" ADD COLUMN IF NOT EXISTS "statusLine" TEXT;

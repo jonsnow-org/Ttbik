@@ -41,9 +41,10 @@ CREATE TABLE IF NOT EXISTS match_review_cards (user_id TEXT NOT NULL, chat_id TE
 CREATE INDEX IF NOT EXISTS match_review_cards_user_idx ON match_review_cards (user_id);
 CREATE TABLE IF NOT EXISTS match_digest_optin (user_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT true, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS match_digest_optin_bot_idx ON match_digest_optin (bot_id) WHERE enabled;
+ALTER TABLE "MatchProfile" ADD COLUMN IF NOT EXISTS "statusLine" TEXT;
 CREATE TABLE IF NOT EXISTS match_app_schema (id INT PRIMARY KEY, version INT NOT NULL)`;
 /** Bump when DDL_FALLBACK changes; the DDL then runs once per database, not on every cold start. */
-export const MATCH_APP_SCHEMA_VERSION = 9;
+export const MATCH_APP_SCHEMA_VERSION = 10;
 
 export function ensureMatchAppTables(): Promise<void> {
   if (!ready) {

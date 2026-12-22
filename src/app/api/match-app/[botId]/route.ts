@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit, toPublicProfile, validatePrefInput, validateProfileInput, verifyInitData } from "@/lib/match/inline";
 import { availableProfiles, botUsername, sendChatRequest } from "@/lib/match/hybrid";
 import { COMPLIMENTS, COMPLIMENTS_PER_DAY, SUPERLIKE_NOTE_MAX, complimentText, countryFlag, onlineLabel, sanitizeAnonFilter } from "@/lib/match/premium";
-import { addComplimentOnce, getDaily, setAnonFilterValue, takeDaily } from "@/lib/match/appStore";
+import { addComplimentOnce, ensureMatchAppTables, getDaily, setAnonFilterValue, takeDaily } from "@/lib/match/appStore";
 import {
   PRICE_VERIFIED_BADGE, UPGRADE_CATALOGUE, chargeSuperLike, entitlementSummary, hasAdvancedFilters, isVipActive,
   purchaseBoost, purchaseVip, purchaseAnonFilters, anonFiltersStatus, toggleIncognito, unlockAdvancedFilters, unlockExtraPhotos, unlockProfileVisitors, type Purchase,
@@ -85,6 +85,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
   const tg = verifyInitData(body.initData, botRow.token);
   if (!tg) return err("افتح التطبيق من داخل تلجرام", 401);
   if (!rateLimit(`app:${botId}:${tg.id}`, 240, 60_000)) return err("طلبات كثيرة، تمهّل قليلاً", 429);
+  await ensureMatchAppTables(); // v10 adds statusLine before Prisma selects MatchProfile fields.
 
   // 🛡 Admin dashboard: gated server-side by the bot's own admin check, on EVERY call.
   const isAdmin = isMatchAdmin(tg.id);
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         firstName: tg.firstName ?? null,
         profile: p && {
           gender: p.gender, name: p.name, age: p.age, country: p.country, job: p.job, education: p.education,
-          attributes: p.attributes, city: p.city, maritalStatus: p.maritalStatus, contactMethod: p.contactMethod,
+          attributes: p.attributes, city: p.city, maritalStatus: p.maritalStatus, statusLine: p.statusLine, contactMethod: p.contactMethod,
           contactValue: p.contactValue, status: p.status, isHidden: p.isHidden, verified: p.verificationStatus === "VERIFIED",
           shortId: toPublicProfile(p).shortId, flag: countryFlag(p.country),
         },
@@ -313,6 +314,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     if (action === "saveProfile") {
       const v = validateProfileInput(body.profile);
       if (!v.ok) return err(v.error);
+      if (v.value.statusLine && containsMatchBannedWords(v.value.statusLine)) return err("سطر الحالة يحتوي على محتوى غير مسموح");
       const existing = user.profile;
       // 🤖 automatic review (src/lib/profileAutoReview.ts): a profile that breaks a plain rule is refused right here with the reasons, so the member fixes it at once.
       // 2026-12-17: a clean profile is approved even if it was rejected before (nextProfileStatus no longer sends it to the owner).

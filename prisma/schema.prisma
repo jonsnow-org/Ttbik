@@ -415,6 +415,7 @@ model MatchProfile {
   job           String?
   education     String?
   attributes    String? // free-text description (height, build, etc.)
+  statusLine    String? // member-controlled public one-line status; separate from moderation status
   city          String? // optional, free for everyone to set — only usable as a SEARCH filter by someone with advanced filters unlocked (see hasAdvancedFilters)
   maritalStatus String? // optional, same as above
   contactMethod String // TELEGRAM | WHATSAPP
