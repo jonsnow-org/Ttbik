@@ -251,8 +251,11 @@ class EpisodeQueueTests(unittest.TestCase):
             "/free-tools/digital-card",
             "/free-tools/pregnancy-calculator",
             "/free-tools/text-analyzer",
+            "/free-tools/writing-assistant",
+            "/prayer-times",
+            "/free-tools/talking-photo",
         ])
-        self.assertEqual(len(set(paths)), 4)
+        self.assertEqual(len(set(paths)), 7)
         published_paths = {item["path"] for item in episodes if int(item["id"]) in done}
         self.assertFalse(set(paths) & published_paths)
         selected = []
