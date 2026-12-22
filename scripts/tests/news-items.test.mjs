@@ -529,7 +529,7 @@ test("22 December US AI-chip export-control vote is bilingual, source-aligned an
   assert.match(en.contextDateLabel, /21:34 UTC.*00:34 Istanbul/);
   assert.match(ar.paragraphs.join(" "), /331 صوتاً/);
   assert.match(en.body.join(" "), /331 votes to none/);
-  assert.match(ar.paragraphs.join(" "), /لم يكن قد أصبح قانوناً/);
+  assert.match(ar.paragraphs.join(" "), /لا ينبغي وصفه بأنه قانون نافذ/);
   assert.match(en.dek, /had not yet become law/);
   assert.ok(ar.sources.some((source) => source.href.includes("clerk.house.gov")));
   assert.ok(ar.sources.some((source) => source.href.includes("govinfo.gov")));
