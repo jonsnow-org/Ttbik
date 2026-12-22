@@ -43,4 +43,10 @@ describe("review config and wiring", () => {
     expect((ads.match(/autoReviewSiteAd\(code\)/g) || []).length).toBe(2);
     expect(fs.readFileSync(require.resolve("../../app/api/cron/auto-money/route.ts"), "utf8")).toContain("sweepAdReviews");
   });
+  it("the admin queue exposes automatic-review state and manually confirmed payments then enter that review", () => {
+    const ads = fs.readFileSync(require.resolve("../../app/api/admin/ads/route.ts"), "utf8");
+    expect(ads).toContain("reviewConfig()");
+    expect(ads).toContain("automaticReview: review.auto");
+    expect(ads).toContain("autoReviewSiteAd(code)");
+  });
 });

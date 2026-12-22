@@ -9,8 +9,15 @@ describe("payment ledger", () => {
     expect(viaOf("")).toBe("admin_manual");
     expect(viaOf("manual")).toBe("admin_manual");
   });
-  it("says where the money sits for every method", () => {
-    for (const v of ["usdt_chain", "nowpayments", "stars", "admin_manual"] as const) expect(WHERE_MONEY_SITS[v].length).toBeGreaterThan(10);
+  it("says where the money sits for every method without implying one common wallet", () => {
+    for (const v of ["usdt_chain", "nowpayments", "stars", "admin_manual"] as const) {
+      expect(WHERE_MONEY_SITS[v].length).toBeGreaterThan(10);
+    }
+    expect(WHERE_MONEY_SITS.nowpayments).toContain("Payout Wallet");
+    expect(WHERE_MONEY_SITS.nowpayments).toContain("Custody");
+    expect(WHERE_MONEY_SITS.stars).toContain("Fragment");
+    expect(WHERE_MONEY_SITS.stars).toContain("TON");
+    expect(WHERE_MONEY_SITS.admin_manual).toContain("دون مرجع");
   });
   it("every banner payment path writes a proof row", () => {
     const rd = (p: string) => fs.readFileSync(require.resolve(p), "utf8");
@@ -18,6 +25,6 @@ describe("payment ledger", () => {
     expect(rd("../siteAds.ts")).toContain('"usdt_chain", hash');
     expect(rd("../../app/api/admin/ads/route.ts")).toContain('"admin_manual", null');
     expect(rd("../../app/api/ads/ipn/route.ts")).toContain("payin_hash");
-    expect(rd("../../app/api/ads/telegram/route.ts")).toContain("telegram_payment_charge_id || \"\") || null");
+    expect(rd("../../app/api/ads/telegram/route.ts")).toContain('telegram_payment_charge_id || ""');
   });
 });

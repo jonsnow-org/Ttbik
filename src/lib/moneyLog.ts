@@ -1,22 +1,16 @@
 /**
- * Proof-of-payment ledger for the site's own products (owner, 2026-12-15: «راجع كيف دفع المستخدم وأين ذهبت الأموال»).
- * Finding that started it: a paid banner (ADV-2026-ULUWQXUB, $15) was marked PAID but the database kept NO record of HOW it was paid (the payment method only went into a
- * Telegram message to the owner), the on-chain request for it was still OPEN with no transaction, and the owner's TRON wallet has never received a transfer.
- * From now on every «paid» transition writes one row here: which method, which proof (transaction hash / NOWPayments payment id / Telegram charge id) and where the money sits.
- *
- *   usdt_chain  : straight to the owner's own wallet (non-custodial) — proof = transaction hash, verified on-chain by chainDeposits
- *   nowpayments : settles in the owner's NOWPayments account; reaches a wallet only if "outcome wallet / auto-withdrawal" is set in its dashboard — proof = payment id
- *   stars       : Telegram Stars on the site bot's balance (withdrawn by hand from Telegram, after Telegram's hold) — proof = charge id
- *   admin_manual: a person pressed «confirm paid»: NO proof, shown as unproven
+ * Proof-of-payment ledger for the site's own products.
+ * Each «paid» transition records the method and proof where the provider exposes one.
+ * The payment provider wallet itself is queried separately; this ledger is not a wallet balance.
  */
 import { prisma } from "@/lib/prisma";
 
 export type PayVia = "usdt_chain" | "nowpayments" | "stars" | "admin_manual";
 export const WHERE_MONEY_SITS: Record<PayVia, string> = {
-  usdt_chain: "محفظتك USDT مباشرة (غير مُودَعة عند طرف ثالث)",
-  nowpayments: "حساب NOWPayments؛ يصل محفظتك فقط إن فعّلت «محفظة الإخراج / السحب التلقائي» في لوحة NOWPayments",
-  stars: "رصيد نجوم بوت الموقع في تيليجرام؛ يُسحب يدويًا من تيليجرام بعد فترة الاحتجاز",
-  admin_manual: "غير معروف: ضغط شخص «تأكيد الدفع» دون إثبات",
+  usdt_chain: "محفظتك USDT مباشرة على شبكة TRC20؛ إثباتها رقم المعاملة على السلسلة.",
+  nowpayments: "افتراضياً تُوجَّه المدفوعات إلى محفظة Payout Wallet المحددة في إعداد NOWPayments؛ أما خدمة Custody الاختيارية فتُبقي الرصيد داخل حساب NOWPayments ويحتاج سحبها إلى إجراء من لوحة الحساب.",
+  stars: "رصيد نجوم بوت الموقع داخل تيليجرام؛ يستطيع مالك البوت طلب رابط سحب عبر Fragment إلى محفظة TON عند إتاحة السحب واستيفاء الحد الأدنى.",
+  admin_manual: "غير مثبت في سجل الدفع: تم تأكيده إدارياً دون مرجع معاملة أو إثبات مرفق.",
 };
 export function viaOf(label: string): PayVia {
   const l = String(label || "").toLowerCase();
@@ -35,16 +29,21 @@ function ensure(): Promise<void> {
   })().catch((e) => { ready = null; throw e; });
   return ready;
 }
-/** One row per (product, ref); a repeated delivery changes nothing. Never throws: the payment flow must not break because the log failed. */
+/** One row per (product, ref); a repeated delivery changes nothing. */
 export async function logPayment(product: string, ref: string, usd: number, via: PayVia, proof?: string | null): Promise<void> {
   try {
     await ensure();
     await prisma.$executeRaw`INSERT INTO payment_log (product, ref, usd, via, proof) VALUES (${product}, ${ref}, ${usd}, ${via}, ${proof ? String(proof).slice(0, 120) : null}) ON CONFLICT (product, ref) DO NOTHING`;
-  } catch { /* best effort */ }
+  } catch { /* the payment flow must not break because its side ledger failed */ }
 }
 
-export type MoneySummary = { days: number; byVia: { via: PayVia; count: number; usd: number; unproven: number; whereItSits: string }[]; unprovenRefs: { product: string; ref: string; usd: number }[]; paidWithoutRecord: { code: string; usd: number }[] };
-/** What came in, by method, and which «PAID» banners have no proof row (the gap found on 2026-12-15). */
+export type MoneySummary = {
+  days: number;
+  byVia: { via: PayVia; count: number; usd: number; unproven: number; whereItSits: string }[];
+  unprovenRefs: { product: string; ref: string; usd: number }[];
+  paidWithoutRecord: { code: string; usd: number }[];
+};
+/** Collected payment records by method, plus paid banners with no matching proof row. */
 export async function moneySummary(days = 30): Promise<MoneySummary> {
   await ensure();
   const since = new Date(Date.now() - days * 86400000);
