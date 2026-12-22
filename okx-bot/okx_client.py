@@ -196,6 +196,17 @@ async def order_details(tg_id: int, inst: str, *, ord_id: str | None = None,
     return data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
 
 
+async def cancel_order(tg_id: int, inst: str, *, ord_id: str | None = None,
+                       cl_ord_id: str | None = None) -> dict:
+    """Cancel only the identified pending swap order; never performs a broad cancel."""
+    if not ord_id and not cl_ord_id:
+        raise OkxError("order_identifier_required")
+    args = ["--instId", inst]
+    args += ["--ordId", str(ord_id)] if ord_id else ["--clOrdId", str(cl_ord_id)]
+    data = await run_okx(tg_id, "swap", "cancel", *args)
+    return data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
+
+
 # ---------- order helpers (pure builders are unit-tested; the async wrappers call run_okx) ----------
 from decimal import Decimal, ROUND_DOWN, ROUND_CEILING, InvalidOperation
 
@@ -295,7 +306,7 @@ async def close_position(tg_id: int, inst: str, mode: str, side: str, demo: bool
         if len(matching) != 1:
             raise OkxError("ambiguous_exchange_position; refusing_to_close")
         actual_position_id = str(matching[0].get("posId") or "")
-        if expected_position_id and actual_position_id and actual_position_id != str(expected_position_id):
+        if expected_position_id and actual_position_id != str(expected_position_id):
             raise OkxError("exchange_position_identity_mismatch; refusing_to_close_unrelated_exposure")
         raw_pos = float(matching[0].get("pos") or 0.0)
         if mode == "long_short_mode":

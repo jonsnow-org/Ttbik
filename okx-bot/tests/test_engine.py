@@ -165,16 +165,19 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         class FakeOkx:
             OkxError = Exception
             contracts_for = staticmethod(engine.okx_client.contracts_for)
-            def __init__(self): self.open = []
+            def __init__(self): self.open = []; self.contracts = 0.0
             async def open_positions(self, uid): return list(self.open)
             async def pos_mode(self, uid): return "net_mode"
             async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
             async def set_leverage(self, uid, inst, lev, mode): calls.append(("lev", inst, lev))
             async def place_market(self, uid, inst, side, contracts, stop, tp, tick, mode, cl_ord_id=None):
                 calls.append(("place", inst, side, contracts, stop, tp, cl_ord_id))
+                self.contracts = contracts
                 self.open = [{"instId": inst, "avgPx": "110.4", "pos": str(contracts),
                               "posSide": "net", "posId": "p1"}]
                 return {"ordId": "order-1", "state": "filled"}
+            async def order_details(self, uid, inst, *, ord_id=None, cl_ord_id=None):
+                return {"ordId": "order-1", "state": "filled", "accFillSz": str(self.contracts), "avgPx": "110.4"}
             async def close_position(self, uid, inst, mode, side, expected_contracts=None): calls.append(("close", inst))
             async def position_history(self, uid, inst):
                 return [{"instId": inst, "posId": "p1", "direction": "long",
@@ -200,6 +203,52 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.open_positions(1), [])
         self.assertAlmostEqual(self.store.closed_positions(1)[0]["pnl"], -1.70)
         self.assertTrue(any("-1.70" in m for _, m in self.notes.msgs))
+
+    async def test_live_partial_market_fill_cancels_remainder_and_tracks_only_filled_size(self):
+        calls = []
+
+        class PartialOkx:
+            OkxError = RuntimeError
+            contracts_for = staticmethod(engine.okx_client.contracts_for)
+            def __init__(self):
+                self.open_reads = 0
+                self.detail_reads = 0
+                self.desired = 0.0
+                self.filled = 0.0
+                self.exposure = []
+            async def open_positions(self, uid):
+                self.open_reads += 1
+                return [] if self.open_reads == 1 else list(self.exposure)
+            async def pos_mode(self, uid): return "net_mode"
+            async def usdt_balance(self, uid): return {"available": 1000.0, "equity": 1000.0}
+            async def set_leverage(self, uid, inst, lev, mode): pass
+            async def place_market(self, uid, inst, side, contracts, stop, tp, tick, mode, cl_ord_id=None):
+                self.desired = contracts
+                self.filled = contracts * 0.4
+                self.exposure = [{"instId": inst, "avgPx": "110.5", "pos": str(self.filled),
+                                  "posSide": "net", "posId": "partial-p1"}]
+                return {"ordId": "partial-order", "state": "partially_filled"}
+            async def order_details(self, uid, inst, *, ord_id=None, cl_ord_id=None):
+                self.detail_reads += 1
+                state = "partially_filled" if self.detail_reads == 1 else "canceled"
+                return {"ordId": "partial-order", "state": state,
+                        "accFillSz": str(self.filled), "avgPx": "110.5"}
+            async def cancel_order(self, uid, inst, *, ord_id=None, cl_ord_id=None):
+                calls.append(("cancel", inst, ord_id or cl_ord_id))
+                return {"ordId": ord_id or "partial-order", "state": "canceled"}
+
+        fake = PartialOkx()
+        engine.okx = fake
+        config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
+        await engine.tick(self.store, self.notes, self.md, self.now)
+
+        self.assertEqual(calls, [("cancel", BTC, "partial-order")])
+        positions = self.store.open_positions(1)
+        self.assertEqual(len(positions), 1)
+        self.assertAlmostEqual(positions[0]["contracts"], fake.filled)
+        self.assertAlmostEqual(positions[0]["notional"], fake.filled * 0.01 * 110.5)
+        self.assertFalse(self.store.meta_get("pending_order:1"))
+        self.assertFalse(self.store.meta_get("trade_halt:1"))
 
     async def test_live_order_failure_opens_nothing(self):
         class BadOkx:
@@ -252,6 +301,114 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls, [])
         self.assertTrue(any("does not cover the required margin" in m for _, m in self.notes.msgs))
 
+
+
+class PendingOrderRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "pending.sqlite3")
+        self.notes = Notes()
+        self.pending = {
+            "cl_ord_id": "client-order-1", "ord_id": "exchange-order-1",
+            "strategy": "trend", "inst": BTC, "side": "long",
+            "entry": 100.0, "stop": 95.0, "tp": None,
+            "reason": "recovered test", "ct_val": 0.01,
+            "desired_contracts": 1.0, "created_ts": int(time.time()),
+        }
+        self.store.meta_set("pending_order:1", __import__("json").dumps(self.pending))
+        self.store.meta_set("trade_halt:1", "BTC pending")
+
+    async def test_active_partial_fill_remains_pending_and_halted(self):
+        class Fake:
+            def __init__(self): self.detail_reads = 0; self.cancel_calls = 0
+            async def order_details(self, *a, **k):
+                self.detail_reads += 1
+                return {"state": "partially_filled", "accFillSz": "0.4", "ordId": "exchange-order-1"}
+            async def cancel_order(self, *a, **k): self.cancel_calls += 1
+            async def open_positions(self, uid):
+                raise AssertionError("active partial order must not be finalized")
+        fake = Fake()
+        old = engine.okx
+        try:
+            engine.okx = fake
+            self.assertFalse(await engine._recover_pending_entry(
+                self.store, self.notes, {"tg_id": 1, "lang": "en"}
+            ))
+        finally:
+            engine.okx = old
+        self.assertEqual((fake.detail_reads, fake.cancel_calls), (2, 1))
+        self.assertTrue(self.store.meta_get("pending_order:1"))
+        self.assertTrue(self.store.meta_get("trade_halt:1"))
+        self.assertEqual(self.store.open_positions(1), [])
+
+    async def test_canceled_partial_fill_recovers_only_matching_exposure(self):
+        class Fake:
+            async def order_details(self, *a, **k):
+                return {"state": "canceled", "accFillSz": "0.4", "ordId": "exchange-order-1"}
+            async def open_positions(self, uid):
+                return [{"instId": BTC, "posSide": "net", "pos": "0.4",
+                         "avgPx": "101.0", "posId": "position-1"}]
+        old = engine.okx
+        try:
+            engine.okx = Fake()
+            self.assertTrue(await engine._recover_pending_entry(
+                self.store, self.notes, {"tg_id": 1, "lang": "en"}
+            ))
+        finally:
+            engine.okx = old
+        positions = self.store.open_positions(1)
+        self.assertEqual(len(positions), 1)
+        self.assertAlmostEqual(positions[0]["contracts"], 0.4)
+        self.assertEqual(positions[0]["exchange_pos_id"], "position-1")
+        self.assertFalse(self.store.meta_get("pending_order:1"))
+
+    async def test_partial_fill_mismatch_stays_pending_for_manual_reconciliation(self):
+        class Fake:
+            async def order_details(self, *a, **k):
+                return {"state": "canceled", "accFillSz": "0.4", "ordId": "exchange-order-1"}
+            async def open_positions(self, uid):
+                return [{"instId": BTC, "posSide": "net", "pos": "0.5",
+                         "avgPx": "101.0", "posId": "position-1"}]
+        old = engine.okx
+        try:
+            engine.okx = Fake()
+            self.assertFalse(await engine._recover_pending_entry(
+                self.store, self.notes, {"tg_id": 1, "lang": "en"}
+            ))
+        finally:
+            engine.okx = old
+        self.assertTrue(self.store.meta_get("pending_order:1"))
+        self.assertIn("pending_position_size_mismatch", self.store.meta_get("trade_halt:1"))
+        self.assertEqual(self.store.open_positions(1), [])
+
+
+class ExchangeHistoryMatchingTests(unittest.TestCase):
+    def setUp(self):
+        self.opened = 1_800_000_000_000
+        self.pos = {"inst": BTC, "side": "long", "opened_ts": self.opened,
+                    "exchange_pos_id": "pos-expected"}
+
+    def _row(self, pos_id, offset=0, pnl="-1.25"):
+        return {"instId": BTC, "posId": pos_id, "direction": "long",
+                "cTime": str(self.opened + offset), "closeAvgPx": "105.0",
+                "realizedPnl": pnl}
+
+    def test_persisted_position_id_requires_exact_history_identity(self):
+        self.assertIsNone(engine._history_row_for_position([self._row("")], self.pos))
+        self.assertIsNone(engine._history_row_for_position([self._row("other")], self.pos))
+        row = engine._history_row_for_position([self._row("pos-expected")], self.pos)
+        self.assertEqual(row["_bot_realized_pnl"], -1.25)
+
+    def test_legacy_timestamp_fallback_requires_one_candidate(self):
+        legacy = {**self.pos, "exchange_pos_id": None}
+        one = engine._history_row_for_position([self._row("old-1")], legacy)
+        self.assertEqual(one["_bot_realized_pnl"], -1.25)
+        self.assertIsNone(engine._history_row_for_position(
+            [self._row("old-1", 1), self._row("old-2", 2)], legacy
+        ))
+
+    def test_duplicate_rows_for_exact_position_id_are_not_guessed(self):
+        rows = [self._row("pos-expected", 0), self._row("pos-expected", 1, "-2.0")]
+        self.assertIsNone(engine._history_row_for_position(rows, self.pos))
 
 
 class OwnerEntryPauseTests(unittest.IsolatedAsyncioTestCase):
@@ -455,3 +612,55 @@ class LostLoginTests(unittest.IsolatedAsyncioTestCase):
         engine.process_user = other
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertFalse([m for u, m in self.notes.msgs if u == 7 and "relink" in m.lower()])
+
+
+class PausedReconnectNoticeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "paused-reconnect.sqlite3")
+        self.notes = Notes()
+        make_user(self.store, uid=77, mode="live")
+        self.store.set(77, paused=1, connected=1)
+        engine._relink_sent.clear()
+        self._old_okx = engine.okx
+
+    def tearDown(self):
+        engine.okx = self._old_okx
+        engine._relink_sent.clear()
+
+    async def test_paused_live_card_position_notifies_on_lost_okx_login(self):
+        self.store.add_position(
+            77, strategy="trend", inst=BTC, side="long", mode="live",
+            notional=20.0, contracts=0.2, entry=100.0, stop=95.0,
+            tp=None, reason="paused-card-position",
+        )
+
+        class LostCredentials:
+            async def open_positions(self, uid):
+                raise engine.okx_client.OkxError("No credentials found")
+
+        engine.okx = LostCredentials()
+        await engine.manage_card_trades(self.store, FakeMD(), self.notes, set())
+        await engine.manage_card_trades(self.store, FakeMD(), self.notes, set())
+        relink = [m for uid, m in self.notes.msgs if uid == 77 and "relink" in m.lower()]
+        self.assertEqual(len(relink), 1)
+
+    async def test_paused_pending_only_order_notifies_on_lost_okx_login(self):
+        import json
+        pending = {
+            "cl_ord_id": "paused-client-order", "ord_id": None,
+            "strategy": "trend", "inst": BTC, "side": "long",
+            "entry": 100.0, "stop": 95.0, "tp": None,
+            "reason": "paused-pending-order", "ct_val": 0.01,
+            "desired_contracts": 1.0, "created_ts": int(time.time()),
+        }
+        self.store.meta_set("pending_order:77", json.dumps(pending))
+        self.store.meta_set("trade_halt:77", "BTC pending")
+
+        class LostCredentials:
+            async def order_details(self, *a, **k):
+                raise engine.okx_client.OkxError("Decryption failed: No credentials found")
+
+        engine.okx = LostCredentials()
+        await engine.manage_card_trades(self.store, FakeMD(), self.notes, set())
+        relink = [m for uid, m in self.notes.msgs if uid == 77 and "relink" in m.lower()]
+        self.assertEqual(len(relink), 1)

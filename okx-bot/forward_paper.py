@@ -48,6 +48,54 @@ def _new_state() -> dict:
     }
 
 
+def _empty_stats() -> dict:
+    return {"closed_trades": 0, "wins": 0, "losses": 0, "gross_wins": 0.0,
+            "gross_losses": 0.0, "net_pnl": 0.0, "peak_equity": ALLOCATION_USDT,
+            "max_drawdown_pct": 0.0}
+
+
+def _stats_from_closed(closed: list[dict]) -> dict:
+    """Build a clearly scoped baseline from the closed rows still retained."""
+    stats = _empty_stats()
+    equity = ALLOCATION_USDT
+    for trade in sorted(closed, key=lambda item: int(item.get("exit_ts") or 0)):
+        pnl = float(trade.get("net_pnl") or 0.0)
+        stats["closed_trades"] += 1
+        if pnl > 0:
+            stats["wins"] += 1
+            stats["gross_wins"] += pnl
+        elif pnl < 0:
+            stats["losses"] += 1
+            stats["gross_losses"] += abs(pnl)
+        stats["net_pnl"] += pnl
+        equity += pnl
+        stats["peak_equity"] = max(stats["peak_equity"], equity)
+        if stats["peak_equity"] > 0:
+            stats["max_drawdown_pct"] = max(stats["max_drawdown_pct"],
+                (stats["peak_equity"] - equity) / stats["peak_equity"] * 100.0)
+    return stats
+
+
+def _accumulate_closed_trade(book: dict, closed: dict) -> None:
+    """Update lifetime counters before the bounded detail history is trimmed."""
+    stats = book.setdefault("stats", _empty_stats())
+    pnl = float(closed.get("net_pnl") or 0.0)
+    stats["closed_trades"] = int(stats.get("closed_trades") or 0) + 1
+    if pnl > 0:
+        stats["wins"] = int(stats.get("wins") or 0) + 1
+        stats["gross_wins"] = float(stats.get("gross_wins") or 0.0) + pnl
+    elif pnl < 0:
+        stats["losses"] = int(stats.get("losses") or 0) + 1
+        stats["gross_losses"] = float(stats.get("gross_losses") or 0.0) + abs(pnl)
+    stats["net_pnl"] = float(stats.get("net_pnl") or 0.0) + pnl
+    equity = ALLOCATION_USDT + stats["net_pnl"]
+    peak = max(float(stats.get("peak_equity") or ALLOCATION_USDT), equity)
+    stats["peak_equity"] = peak
+    if peak > 0:
+        stats["max_drawdown_pct"] = max(float(stats.get("max_drawdown_pct") or 0.0),
+            (peak - equity) / peak * 100.0)
+
+
 def _load_state(store) -> dict:
     raw = store.meta_get(STATE_KEY)
     if not raw:
@@ -66,6 +114,12 @@ def _load_state(store) -> dict:
                     "closed": book.get("closed") if isinstance(book.get("closed"), list) else [],
                     "seen": book.get("seen") if isinstance(book.get("seen"), dict) else {},
                 })
+                if isinstance(book.get("stats"), dict):
+                    fresh["books"][name]["stats"] = book["stats"]
+                    fresh["books"][name]["metrics_scope"] = book.get("metrics_scope", "complete_since_tracking_started")
+                else:
+                    fresh["books"][name]["stats"] = _stats_from_closed(fresh["books"][name]["closed"])
+                    fresh["books"][name]["metrics_scope"] = "legacy_retained_history_only"
                 peak = float(book.get("peak_equity") or ALLOCATION_USDT)
                 max_dd = float(book.get("max_equity_drawdown_pct") or 0.0)
                 fresh["books"][name]["peak_equity"] = peak if math.isfinite(peak) and peak > 0 else ALLOCATION_USDT
@@ -150,6 +204,7 @@ def _finish_trade(book: dict, pos: dict, raw_exit: float, exit_ts: int, reason: 
         "execution_cost": execution_cost,
         "net_pnl": gross - execution_cost - funding,
     }
+    _accumulate_closed_trade(book, closed)
     book["closed"].append(closed)
     if len(book["closed"]) > CLOSED_HISTORY_LIMIT:
         del book["closed"][:-CLOSED_HISTORY_LIMIT]
@@ -323,36 +378,28 @@ async def _mark_to_market(book: dict, md) -> tuple[float | None, float | None]:
 
 
 def _summary(candidate: str, book: dict, now_ms: int, unrealized: float | None, current_equity: float | None) -> dict:
-    closed = sorted(book["closed"], key=lambda item: int(item.get("exit_ts") or 0))
-    realized = sum(float(p.get("net_pnl") or 0.0) for p in closed)
-    wins = [float(p["net_pnl"]) for p in closed if float(p.get("net_pnl") or 0.0) > 0]
-    losses = [float(p["net_pnl"]) for p in closed if float(p.get("net_pnl") or 0.0) < 0]
-    gross_wins, gross_losses = sum(wins), abs(sum(losses))
-    equity = float(book["allocation"])
-    peak = equity
-    max_dd = 0.0
-    for trade in closed:
-        equity += float(trade.get("net_pnl") or 0.0)
-        peak = max(peak, equity)
-        if peak > 0:
-            max_dd = max(max_dd, (peak - equity) / peak * 100.0)
+    stats = book.get("stats") if isinstance(book.get("stats"), dict) else _stats_from_closed(book["closed"])
+    closed_count = int(stats.get("closed_trades") or 0)
+    wins = int(stats.get("wins") or 0)
+    gross_wins = float(stats.get("gross_wins") or 0.0)
+    gross_losses = float(stats.get("gross_losses") or 0.0)
+    realized = float(stats.get("net_pnl") or 0.0)
     return {
-        "candidate": candidate,
-        "paper_only": True,
+        "candidate": candidate, "paper_only": True,
         "allocation_usdt": float(book["allocation"]),
-        "closed_trades": len(closed),
-        "open_positions": len(book["open"]),
+        "closed_trades": closed_count, "open_positions": len(book["open"]),
         "realized_net_pnl_usdt": round(realized, 6),
         "realized_return_pct": round(realized / float(book["allocation"]) * 100.0, 6),
-        "win_rate_pct": round(100.0 * len(wins) / len(closed), 4) if closed else None,
+        "win_rate_pct": round(100.0 * wins / closed_count, 4) if closed_count else None,
         "profit_factor": round(gross_wins / gross_losses, 6) if gross_losses > 0 else (None if not wins else "inf"),
-        "realized_equity_max_drawdown_pct": round(max_dd, 6),
+        "realized_equity_max_drawdown_pct": round(float(stats.get("max_drawdown_pct") or 0.0), 6),
         "unrealized_pnl_usdt": round(unrealized, 6) if unrealized is not None else None,
         "current_equity_usdt": round(current_equity, 6) if current_equity is not None else None,
         "max_marked_equity_drawdown_pct": round(float(book.get("max_equity_drawdown_pct") or 0.0), 6),
         "gross_open_notional_usdt": round(sum(float(p["notional"]) for p in book["open"]), 6),
         "funding_model": "conservative one-sided 1 bp per 8 hours; actual settlement not assumed",
         "round_trip_execution_cost_fraction": ROUND_TRIP_COST,
+        "metrics_scope": book.get("metrics_scope", "complete_since_tracking_started"),
         "updated_ms": int(now_ms),
         "evidence_note": "Forward paper observations only; no real fills, no user account data, no orders.",
     }
