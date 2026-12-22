@@ -201,6 +201,23 @@ export async function siteAdStarsInvoice(ad: { reservationCode: string; totalPri
   return { ok: true, link: String(data.result), stars };
 }
 
+/** A Stars invoice link issued by the platform bot (@Admen10bot), whatever the product: its Stars land in that one bot and its webhook confirms the payment. */
+export async function siteBotInvoiceLink(i: { title: string; description: string; payload: string; usd: number; label: string }): Promise<{ ok: true; link: string; stars: number } | { ok: false; error: string }> {
+  if (!siteAdStarsEnabled()) return { ok: false, error: "الدفع بالنجوم غير مفعّل بعد." };
+  const bot = await findSiteBot();
+  if (!bot) return { ok: false, error: "بوت المنصة غير متاح." };
+  await bindSiteBot().catch(() => null); // makes sure the webhook also receives pre_checkout_query
+  const stars = adStars(i.usd);
+  const res = await fetch(`https://api.telegram.org/bot${bot.token}/createInvoiceLink`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: i.title.slice(0, 32), description: i.description.slice(0, 255), payload: i.payload, currency: "XTR", prices: [{ label: i.label.slice(0, 32), amount: stars }] }),
+  }).catch(() => null);
+  const data = await res?.json().catch(() => null);
+  if (!data?.ok || !data.result) return { ok: false, error: "تعذّر إنشاء فاتورة النجوم." };
+  return { ok: true, link: String(data.result), stars };
+}
+
 /**
  * The single "money arrived" transition for a site ad, shared by the NOWPayments IPN and the Stars payment.
  * Only the first PENDING → PAID move puts the ad in the review queue and notifies the admin; re-deliveries change nothing.

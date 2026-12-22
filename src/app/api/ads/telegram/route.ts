@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { activateAd, checkSiteAdUsdt, adStars, bannerBalance, findSiteBot, markSiteAdPaid, SITE_AD_STARS_PREFIX, siteAdStarsEnabled, siteBotUsername } from "@/lib/siteAds";
 import { adReportUrl } from "@/lib/adStats";
+import { PROMO_STARS_PREFIX, markPromoPaid, promoOrder, promoPaidMessage } from "@/lib/promote";
 import { gateUrl } from "@/lib/hostingOps";
 import { CHANNEL_STARS_PREFIX, dealByCode, markDealPaid } from "@/lib/channels/exchange";
 import { assetSalePaymentIsAvailable } from "@/lib/channels/assetMarket";
@@ -71,6 +72,9 @@ export async function POST(req: NextRequest) {
     } else if (payload.startsWith(TPL_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const o = await orderById(payload.slice(TPL_STARS_PREFIX.length));
       ok = !!o && o.status === "PENDING" && String(pcq.from?.id || "") === o.buyer_id && Number(pcq.total_amount) >= adStars(o.usd);
+    } else if (payload.startsWith(PROMO_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
+      const o = await promoOrder(payload.slice(PROMO_STARS_PREFIX.length)).catch(() => null);
+      ok = !!o && o.status === "PENDING" && o.owner_id === String(pcq.from?.id || "") && Number(pcq.total_amount) >= adStars(o.usd);
     } else if (payload.startsWith(REMIT_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const l = await listingByCode(payload.slice(REMIT_STARS_PREFIX.length)).catch(() => null);
       ok = !!l && ["APPROVED", "ACTIVE", "EXPIRED"].includes(l.status) && Number(pcq.total_amount) >= adStars(l.price);
@@ -111,6 +115,17 @@ export async function POST(req: NextRequest) {
     if (siteAdStarsEnabled() && sp.currency === "XTR" && o && Number(sp.total_amount) >= adStars(o.usd)) {
       const r = await markOrderPaid(id, `Stars ${String(sp.telegram_payment_charge_id || "").slice(0, 60)}`).catch(() => ({ first: false, order: null, code: null, expiresAt: null }));
       if (r.first && r.order) await send(update.message.chat.id, r.code ? tplCodeMessage(r.code, r.order.buyer_id, SITE, r.order) : renewedMessage(r.order, r.expiresAt)).catch(() => null);
+    }
+    return NextResponse.json({ ok: true });
+  }
+  // 🚀 a promotion paid in Stars: the order must exist, be the payer's and be covered by the amount (src/lib/promote.ts)
+  if (sp && String(sp.invoice_payload || "").startsWith(PROMO_STARS_PREFIX)) {
+    if (!siteAdStarsEnabled() || sp.currency !== "XTR") return NextResponse.json({ ok: true });
+    const id = String(sp.invoice_payload).slice(PROMO_STARS_PREFIX.length);
+    const o = await promoOrder(id).catch(() => null);
+    if (o && o.owner_id === String(update.message.from?.id || "") && Number(sp.total_amount) >= adStars(o.usd)) {
+      const r = await markPromoPaid(id, `Stars ${sp.total_amount}⭐ ${String(sp.telegram_payment_charge_id || "").slice(0, 40)}`).catch(() => ({ first: false, order: null, until: null }));
+      if (r.first && r.order) await send(update.message.chat.id, promoPaidMessage(r.order, r.until)).catch(() => null);
     }
     return NextResponse.json({ ok: true });
   }
