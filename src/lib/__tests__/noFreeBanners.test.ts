@@ -24,6 +24,6 @@ describe("a banner never goes live paid by a button (found 2026-12-22)", () => {
     expect(block).toContain("claimChainTx(hash");
     expect(block).not.toContain('"admin_manual"');
     expect(src.slice(src.indexOf('action === "owner_free"'))).toContain('"OWNER_FREE"');
-    expect(rd("../../app/admin/promo/page.tsx")).toContain("owner_free");
+    expect(rd("../../app/admin/promo/page.tsx")).not.toContain("confirm_paid"); // payments are not handled in the site admin any more
   });
 });

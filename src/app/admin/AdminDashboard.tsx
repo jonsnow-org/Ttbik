@@ -11,16 +11,15 @@ const NAV_GROUPS = [
     links: [
       { href: "/admin-tools", icon: "🛠️", title: "أدوات الأدمن", detail: "أدوات المالك والمنشئات الخاصة" },
       { href: "/bots", icon: "🤖", title: "منشئ البوتات", detail: "إنشاء وإدارة البوتات" },
-      { href: "/admin/nova", icon: "✨", title: "لوحة Nova AI", detail: "مراقبة Nova واشتراكاتها" },
+      { href: "/admin/nova", icon: "✨", title: "لوحة شام", detail: "مراقبة شام واشتراكاتها" },
       { href: "/admin/telegram-grok", icon: "🔗", title: "ربط تيليجرام", detail: "إعداد ربط تيليجرام لجروك" },
     ],
   },
   {
-    title: "الإعلانات والإيرادات",
+    title: "الإعلانات",
     description: "طابور الإعلانات والتحصيل والعمولات",
     links: [
-      { href: "/admin/promo", icon: "📣", title: "الترويج والإعلانات", detail: "حالة الحملات ودفتر التحصيل" },
-      { href: "/admin/revenue", icon: "💵", title: "الإيرادات", detail: "الإيرادات المسجلة ومصادرها" },
+      { href: "/admin/promo", icon: "📣", title: "الترويج والإعلانات", detail: "مراجعة الإعلانات والحملات (المال في «الخزينة» ببوت المنصة)" },
     ],
   },
   {

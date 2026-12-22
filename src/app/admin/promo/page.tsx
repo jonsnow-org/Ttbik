@@ -13,12 +13,6 @@ type Commissions = {
   days: number; tasks: number; consistent: boolean; totals: Record<string, number>;
   supervisors: { botId: string; ownerId: string; active: boolean; ready: number; pending: number; earned30d: number; tasks30d: number }[];
 };
-type MoneySummary = {
-  days: number;
-  byVia: { via: string; count: number; usd: number; unproven: number; whereItSits: string }[];
-  unprovenRefs: { product: string; ref: string; usd: number }[];
-  paidWithoutRecord: { code: string; usd: number }[];
-};
 type Data = {
   slaHours: number;
   automaticReview: boolean;
@@ -29,12 +23,6 @@ const SPLIT_LABEL: Record<string, string> = {
   AD_PAYMENT: "صرف المعلنين", TASK_REWARD: "مكافآت المشاهدين (50%)", CREATOR_EARNING_PENDING: "عمولة المشرفين (20%)",
   REFERRAL_COMMISSION: "عمولة الإحالة (5%)", REFERRAL_B2B_COMMISSION: "إحالة بوتات", PLATFORM_PROFIT: "ربح المنصة",
   OWNER_WITHDRAWAL: "سحوبات المشرفين", AD_REFUND: "استرداد للمعلنين",
-};
-const PAYMENT_LABEL: Record<string, string> = {
-  usdt_chain: "USDT · تحويل مباشر على الشبكة",
-  nowpayments: "NOWPayments",
-  stars: "نجوم تيليجرام",
-  admin_manual: "تأكيد إداري دون إثبات",
 };
 const PAYMENT_STATUS: Record<string, string> = { PAID: "مدفوع", PENDING: "بانتظار الدفع", PENDING_PAYMENT: "بانتظار الدفع", REFUND_REVIEW: "بانتظار مراجعة الاسترداد" };
 const AD_STATUS: Record<string, string> = {
@@ -48,9 +36,6 @@ export default function PromoModeration() {
   const [tab, setTab] = useState<string>("PENDING_APPROVAL");
   const [msg, setMsg] = useState("");
   const [c, setC] = useState<Commissions | null>(null);
-  const [money, setMoney] = useState<MoneySummary | null>(null);
-  const [moneyError, setMoneyError] = useState("");
-  const [loadingMoney, setLoadingMoney] = useState(true);
 
   const load = useCallback(() => {
     fetch("/api/admin/ads", { cache: "no-store" })
@@ -62,15 +47,6 @@ export default function PromoModeration() {
       .catch((e) => setMsg(String(e?.message || "تعذّر تحميل الإعلانات")));
     fetch("/api/admin/promo-commissions", { cache: "no-store" })
       .then((r) => r.json()).then(setC).catch(() => null);
-    fetch("/api/admin/money?days=365", { cache: "no-store" })
-      .then(async (r) => {
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok || data.error) throw new Error(data.error || "تعذّر تحميل دفتر التحصيل");
-        setMoney(data);
-        setMoneyError("");
-      })
-      .catch((e) => setMoneyError(String(e?.message || "تعذّر تحميل دفتر التحصيل")))
-      .finally(() => setLoadingMoney(false));
   }, []);
 
   useEffect(() => {
@@ -81,17 +57,11 @@ export default function PromoModeration() {
 
   async function act(code: string, action: string) {
     const labels: Record<string, string> = {
-      confirm_paid: "توثيق الدفع بهاش معاملة (يُتحقق منه على السلسلة)",
-      owner_free: "تفعيل مجاني (إعلانك أنت، لا يُحسب إيرادًا)",
       activate: "التفعيل اليدوي الاستثنائي",
       reject: "رفض الإعلان",
     };
     if (!window.confirm(`${labels[action] || action} · ${code}؟`)) return;
-    let proof = "";
-    if (action === "confirm_paid") {
-      proof = (window.prompt("ألصق هاش معاملة USDT (TRC20) التي وصلت إلى محفظتك") || "").trim();
-      if (!proof) { setMsg("لا يُوثَّق دفع بلا هاش معاملة."); return; }
-    }
+    const proof = "";
     try {
       const r = await fetch("/api/admin/ads", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, action, proof }),
@@ -106,8 +76,6 @@ export default function PromoModeration() {
   }
 
   const rows = (d?.ads || []).filter((r) => tab === "ALL" || r.adStatus === tab);
-  const missingAmount = (money?.paidWithoutRecord || []).reduce((sum, r) => sum + Number(r.usd || 0), 0);
-  const unprovenBannerRefs = (money?.unprovenRefs || []).filter((r) => r.product === "banner");
   return (
     <main dir="rtl" className="mx-auto min-h-screen max-w-6xl space-y-5 px-3 py-5 sm:p-6">
       <header className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -142,60 +110,6 @@ export default function PromoModeration() {
         </div>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-extrabold">💰 دفتر تحصيل أموال الموقع</h2>
-            <p className="mt-1 text-xs text-slate-500">آخر 365 يوماً · سجل إثباتات الدفع ومكان التسوية، وليس رصيد المحفظة الحي.</p>
-          </div>
-          {money && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">{money.byVia.reduce((n, x) => n + x.count, 0)} إيصالاً مسجلاً</span>}
-        </div>
-
-        {moneyError && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{moneyError}</p>}
-        {loadingMoney && !money ? (
-          <p className="mt-3 text-sm text-slate-500">جارٍ تحميل سجل التحصيل...</p>
-        ) : money && (
-          <>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {money.byVia.map((x) => (
-                <div key={x.via} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-bold text-slate-900">{PAYMENT_LABEL[x.via] || x.via}</h3>
-                    <span className="text-lg font-extrabold tabular-nums">${Number(x.usd).toFixed(2)}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">{x.count} إيصال · {x.unproven} دون مرجع إثبات</p>
-                  <p className="mt-2 text-sm leading-6 text-slate-700">{x.whereItSits}</p>
-                </div>
-              ))}
-              {money.byVia.length === 0 && <p className="text-sm text-slate-500">لا توجد إيصالات مسجلة في هذه الفترة.</p>}
-            </div>
-
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                <h3 className="font-bold text-amber-950">إعلانات مدفوعة بلا سجل تحصيل مطابق</h3>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-950">{money.paidWithoutRecord.length} · ${missingAmount.toFixed(2)}</p>
-                {money.paidWithoutRecord.length > 0 && (
-                  <div className="mt-2 space-y-1 text-xs text-amber-900">
-                    {money.paidWithoutRecord.map((x) => <p key={x.code} className="font-mono">{x.code} · ${Number(x.usd).toFixed(2)}</p>)}
-                  </div>
-                )}
-              </div>
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                <h3 className="font-bold text-amber-950">إيصالات إعلانات دون إثبات دفع</h3>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums text-amber-950">{unprovenBannerRefs.length}</p>
-                {unprovenBannerRefs.length > 0 && (
-                  <div className="mt-2 space-y-1 text-xs text-amber-900">
-                    {unprovenBannerRefs.map((x) => <p key={x.ref} className="font-mono">{x.ref} · ${Number(x.usd).toFixed(2)}</p>)}
-                  </div>
-                )}
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-6 text-slate-500">
-              المقصود بـ«دون إثبات» أن قاعدة البيانات لا تحتوي مرجع معاملة/بوابة دفع؛ لا يثبت ذلك وحده أن المال لم يصل. افحص إيصال المزود أو معاملة الشبكة قبل أي تسوية يدوية.
-            </p>
-          </>
-        )}
-      </section>
 
       {c && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -237,9 +151,7 @@ export default function PromoModeration() {
             <p className="mt-2 break-all text-xs text-slate-500" dir="ltr">{r.targetUrl}{r.bannerUrl && r.bannerUrl.startsWith("https") ? ` · ${r.bannerUrl}` : ""}</p>
             {(r.adStatus === "ACTIVE" || r.adStatus === "EXPIRED") && <p className="mt-2 text-xs">👁 {r.views} · 🖱 {r.clicks} · {r.ctr}%{r.endsAt ? ` · ينتهي ${r.endsAt.slice(0, 10)}` : ""}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
-              {r.paymentStatus !== "PAID" && <button onClick={() => act(r.code, "confirm_paid")} className="rounded-full bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">توثيق دفع يدوي بعد التحقق</button>}
               {r.paymentStatus === "PAID" && r.adStatus !== "ACTIVE" && <button onClick={() => act(r.code, "activate")} className="rounded-full bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-900">تفعيل يدوي استثنائي</button>}
-              {r.adStatus !== "ACTIVE" && r.paymentStatus !== "PAID" && <button onClick={() => act(r.code, "owner_free")} className="rounded-full bg-sky-100 px-3 py-2 text-xs font-semibold text-sky-900">تفعيل مجاني (إعلاني)</button>}
               {r.adStatus !== "REJECTED" && <button onClick={() => act(r.code, "reject")} className="rounded-full bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">رفض الإعلان</button>}
               {r.reportUrl && <button onClick={() => navigator.clipboard.writeText(r.reportUrl).then(() => setMsg("نُسخ رابط تقرير المعلن")).catch(() => setMsg("تعذّر نسخ الرابط"))} className="rounded-full bg-slate-100 px-3 py-2 text-xs">نسخ تقرير المعلن</button>}
             </div>
