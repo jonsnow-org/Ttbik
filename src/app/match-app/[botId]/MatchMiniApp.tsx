@@ -565,9 +565,14 @@ function AnonTab({ api, say, me, active, onUsed, onSeen }: { api: any; say: any;
           {poll.state === "timeout" && poll.filter && (
             <button onClick={() => start(true)} className="mx-auto mt-4 block rounded-2xl border border-white/15 px-5 py-2 text-sm">🌐 ابحث هذه المرة بدون فلاتر</button>
           )}
-          <button data-testid="anon-start" onClick={() => start()} className={`mt-4 w-full rounded-2xl py-3.5 font-bold shadow-[0_8px_30px_rgba(216,27,96,0.28)] ${GRAD}`}>🔀 مراسلة عشوائية</button>
+          <button data-testid="anon-start" onClick={() => start()} className={"mt-4 w-full rounded-2xl py-3.5 font-bold shadow-[0_8px_30px_rgba(216,27,96,0.28)] " + GRAD}>🔀 مراسلة عشوائية</button>
         </>
       )}
+      <div className={"mt-5 grid grid-cols-3 gap-2 rounded-3xl border border-white/10 p-3 text-center " + GLASS} aria-label="مزايا الخصوصية والأمان">
+        <div><span className="text-xl">🔒</span><p className="mt-1 text-[10px] leading-4 text-white/65">لا يظهر اسمك أو رقمك</p></div>
+        <div><span className="text-xl">🛡️</span><p className="mt-1 text-[10px] leading-4 text-white/65">الإبلاغ والحظر متاحان</p></div>
+        <div><span className="text-xl">🤝</span><p className="mt-1 text-[10px] leading-4 text-white/65">التواصل بعد 15 رسالة وبموافقة الطرفين</p></div>
+      </div>
       {filterOpen && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-sm" onClick={() => setFilterOpen(false)}>
           <div onClick={(e) => e.stopPropagation()} data-testid="anon-filter-sheet" className={`match-app-sheet-85 w-full rounded-t-[32px] p-5 ${GLASS} bg-[#12182b]/95`} style={{ paddingBottom: "calc(2rem + var(--match-safe-bottom))" }}>
@@ -871,21 +876,30 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
   };
 
   const genderBar = (
-    <div className="mb-2 flex items-center gap-1.5 text-xs" role="group" aria-label="جنس البطاقات">
+    <div className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-1 text-xs" role="group" aria-label="جنس البطاقات">
       {([["", "👫 الكل"], ["FEMALE", "👩 نساء"], ["MALE", "👨 رجال"]] as const).map(([g, l]) => (
-        <button key={g} onClick={() => pickGender(g)} className={`rounded-full px-3 py-1 ${gender === g ? GRAD : "border border-white/15 text-white/70"}`}>
+        <button key={g} onClick={() => pickGender(g)} className={"shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 " + (gender === g ? GRAD : "border border-white/15 text-white/70")}>
           {l}{g && !me?.cardGender?.owned ? " 🔒" : ""}
         </button>
       ))}
     </div>
   );
-  const strictBar = (<>{genderBar}
-    <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-      <span className="text-white/50">{strict ? "🎯 بحث دقيق: كل مواصفاتك" : "🔍 البحث عن شريك"}</span>
-      {me?.ent?.advancedFilters
-        ? <button onClick={() => { haptic("select"); setStrict((v) => !v); }} className={`whitespace-nowrap rounded-full px-3 py-1 ${strict ? GRAD : "border border-white/15"}`}>🎯 بحث دقيق</button>
-        : <span className="whitespace-nowrap rounded-full border border-white/10 px-3 py-1 text-white/35">🎯 بحث دقيق (للمشتركين)</span>}
-    </div></>
+  const strictBar = (
+    <section className={"mb-3 rounded-3xl border border-white/10 bg-white/[0.035] p-3 " + GLASS}>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-white/85">🔍 اكتشف الشريك المناسب</p>
+          <p className="mt-0.5 text-[10px] text-white/45">
+            {gender === "FEMALE" ? "عرض النساء" : gender === "MALE" ? "عرض الرجال" : "عرض جميع الملفات"}
+            {" · "}{strict ? "تطابق دقيق مع مواصفاتك" : "الأقرب إلى تفضيلاتك أولاً"}
+          </p>
+        </div>
+        {me?.ent?.advancedFilters
+          ? <button aria-pressed={strict} onClick={() => { haptic("select"); setStrict((v) => !v); }} className={"shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] " + (strict ? GRAD : "border border-white/15 text-white/75")}>{strict ? "✓ البحث الدقيق" : "🎯 بحث دقيق"}</button>
+          : <button onClick={() => onGo?.("me")} className="shrink-0 whitespace-nowrap rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-[#f3cbbd]">🔒 ترقية الفلاتر</button>}
+      </div>
+      {genderBar}
+    </section>
   );
   if (!deck) return <div>{strictBar}<DeckSkeleton /></div>;
   if (deck.length === 0) return (
@@ -998,10 +1012,13 @@ function SwipeCard({ card, photo, isTop, depth, onSwipe, onPhotoRequest, onTap }
       <motion.span style={{ opacity: nopeOp }} className="absolute top-20 right-6 rotate-12 rounded-xl border-4 border-rose-400 px-3 py-1 text-2xl font-black text-rose-300">تخطي</motion.span>
 
       <div className="absolute bottom-0 inset-x-0 p-5 pb-28">
-        <h2 className="text-2xl font-extrabold">
-          {card.flag} {card.name || `#${card.shortId}`}<span className="font-light">، {card.age}</span> {card.verified && <span title="موثّق" className="text-sky-300">☑️</span>}{card.tgv && !card.verified && <span title="حساب تيليجرام موثّق" className="text-sky-300">🔹</span>}
-          {card.boosted && <span className="mr-2 text-sm">🚀</span>}
-        </h2>
+        <div dir="rtl" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h2 dir="auto" className="min-w-0 text-2xl font-extrabold leading-tight">{card.flag} {card.name || ("#" + card.shortId)}</h2>
+          <span className="whitespace-nowrap rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold text-white/85"><bdi>{card.age}</bdi> سنة</span>
+          {card.verified && <span title="موثّق" className="text-sky-300">☑️</span>}
+          {card.tgv && !card.verified && <span title="حساب تيليجرام موثّق" className="text-sky-300">🔹</span>}
+          {card.boosted && <span className="text-sm">🚀</span>}
+        </div>
         <p className="text-sm text-white/70">{card.country}{card.city ? ` · ${card.city}` : ""}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {[card.job && `💼 ${card.job}`, card.education && `🎓 ${card.education}`, card.maritalStatus && `💍 ${card.maritalStatus}`].filter(Boolean).map((t) => (
@@ -1267,11 +1284,10 @@ function MeTab({ api, say, me, reload, onInfo }: { api: any; say: any; me: any; 
 }
 
 // ⭐ Upgrade screen — mirrors the bot's «⭐ الترقيات والمزايا» keyboard and its purchase path
-// (balance in USD, topped up by the same Stars invoice / payment page / TON memo).
+// (balance in USD, topped up with Telegram Stars for digital services inside Telegram).
 function UpgradeScreen({ api, say, me, reload, onInfo }: { api: any; say: any; me: any; reload: () => Promise<any>; onInfo?: (c: Card) => void }) {
   const ent = me?.ent || {};
   const [visitors, setVisitors] = useState<any[] | null>(null);
-  const [ton, setTon] = useState<{ address: string; memo: string } | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
   const depositRef = useRef<HTMLDivElement>(null);
 
@@ -1400,7 +1416,7 @@ function UpgradeScreen({ api, say, me, reload, onInfo }: { api: any; say: any; m
 
       <div ref={depositRef} className={`rounded-3xl p-4 ${GLASS}`}>
         <p className="font-bold">💳 شحن الرصيد</p>
-        <p className="mb-3 text-[11px] text-white/45">⭐ نجوم تيليجرام (نفس فاتورة البوت) — 100 نجمة = $1</p>
+        <p className="mb-3 text-[11px] text-white/45">⭐ شحن الخدمات الرقمية عبر نجوم تيليجرام فقط — 100 نجمة = $1</p>
         <div className="grid grid-cols-3 gap-2">
           {(me?.deposit?.stars || []).map((t: any) => (
             <motion.button key={t.stars} whileTap={{ scale: 0.92 }} onClick={() => payStars(t.stars)} className="rounded-2xl border border-[#e8b4a0]/30 bg-white/5 py-2.5 text-sm">
@@ -1408,16 +1424,6 @@ function UpgradeScreen({ api, say, me, reload, onInfo }: { api: any; say: any; m
             </motion.button>
           ))}
         </div>
-        <div className="mt-3 flex gap-2">
-          {me?.deposit?.ton && <button onClick={async () => { const r = await api("deposit_ton"); if (r.ok) setTon(r); else say(r.error, "error"); }} className="flex-1 rounded-2xl border border-white/15 py-2.5 text-xs">🔷 TON / USDT مباشر</button>}
-        </div>
-        {ton && (
-          <div className="mt-3 space-y-2 rounded-2xl bg-black/30 p-3 text-[11px] leading-5">
-            <p>أرسل TON أو USDT (شبكة TON فقط) مع المذكرة بالضبط — بدونها لن يُحتسب الإيداع:</p>
-            <CopyRow label="العنوان" value={ton.address} say={say} />
-            <CopyRow label="المذكرة" value={ton.memo} say={say} />
-          </div>
-        )}
       </div>
 
       {me?.referral?.link && (
