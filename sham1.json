@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://recruitment-glasgow-probability-samples.trycloudflare.com", "t": 1797901547, "started": 1797893122, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1797901568, "started": 1797901567, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
