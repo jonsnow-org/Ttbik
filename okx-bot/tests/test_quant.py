@@ -146,8 +146,8 @@ class StopOrderTests(unittest.IsolatedAsyncioTestCase):
             await okx_client.tighten_stop(1, BTC, "long", 2.0, 95.0, "net_mode")
         self.assertEqual(rows[0]["slTriggerPx"], "90")
 
-    async def test_allowlist_blocks_placing_or_cancelling_algo_orders(self):
-        for sub in ("place", "cancel", "trail"):
+    async def test_allowlist_blocks_cancelling_algo_orders(self):
+        for sub in ("cancel", "trail"):
             with self.assertRaisesRegex(okx_client.OkxError, "command_not_allowed"):
                 await okx_client.run_okx(1, "swap", "algo", sub)
 

@@ -186,6 +186,7 @@ class Feed:
                     last, pinged = now, False
                     if self.handle(message):
                         received += 1
+                        self._note_recovered()
                 elif now - last >= IDLE_DEAD_S:
                     break
                 elif now - last >= IDLE_PING_S and not pinged:
@@ -201,6 +202,24 @@ class Feed:
                 pass
         return received
 
+    # An outage repeats the same error on every reconnect: log it once, log a different one, summarise on recovery.
+    _last_error: str | None = None
+    _error_count = 0
+
+    def _note_error(self, message: str) -> None:
+        self._error_count += 1
+        if message != self._last_error:
+            self._last_error = message
+            log.warning("OKX websocket error: %s", message)
+        else:
+            log.debug("OKX websocket error: %s", message)
+
+    def _note_recovered(self) -> None:
+        if self._error_count:
+            log.info("OKX websocket recovered after %d failed connection(s); last error: %s",
+                     self._error_count, self._last_error)
+            self._last_error, self._error_count = None, 0
+
     async def run(self, sleep=asyncio.sleep) -> None:
         """Keep a session alive for ever with exponential backoff. Never raises except on cancellation."""
         delay = 1.0
@@ -212,7 +231,7 @@ class Feed:
                 self.connected = False
                 raise
             except Exception as exc:                          # noqa: BLE001
-                log.warning("OKX websocket error: %s", exc)
+                self._note_error(f"{type(exc).__name__}: {exc}")
             if self._stop:
                 break
             self.reconnects += 1

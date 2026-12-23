@@ -30,8 +30,8 @@ _ALLOWED = {
 }
 # sub-commands allowed under a module/action pair (everything else, e.g. a future transfer/withdraw, stays blocked)
 _ALLOWED_SUB = {("bot", "grid"): {"create", "details", "stop", "orders"},
-                # list and amend only: the bot can tighten a stop, it can never place or cancel algo orders
-                ("swap", "algo"): {"orders", "amend"}}
+                # list, amend and place (the stop-loss watchdog restoring a missing protective stop); never cancel
+                ("swap", "algo"): {"orders", "amend", "place"}}
 
 
 class OkxError(Exception):
@@ -613,3 +613,71 @@ async def tighten_stop(tg_id: int, inst: str, side: str, contracts: float, new_s
         if str(row.get("algoId")) == algo_id and abs(float(row.get("slTriggerPx") or 0) - new_stop) <= new_stop * 1e-6:
             return new_stop
     raise OkxError("stop_amend_unconfirmed")
+
+
+# ---------- stop-loss watchdog: is the position protected, and restore it ----------
+
+async def pending_algo_orders(tg_id: int, inst: str) -> list[dict]:
+    """Strict variant of algo_orders: an unexpected payload raises instead of looking like "no orders"."""
+    data = await run_okx(tg_id, "swap", "algo", "orders", "--instId", inst)
+    if not isinstance(data, list):
+        raise OkxError("algo_orders_bad_payload")
+    return data
+
+
+def stop_coverage(rows: list, inst: str, side: str, contracts: float, pos_mode_: str) -> list[dict]:
+    """Pure. The pending closing-side stops of this instrument/side, if together they cover the position; else [].
+    Deliberately generous (split stops, whole-position stops, trailing stops): the watchdog must not act on a doubt."""
+    closing = "sell" if side == "long" else "buy"
+    found, total, whole = [], 0.0, False
+    for r in rows:
+        try:
+            if r.get("instId") != inst or r.get("side") != closing or not r.get("algoId"):
+                continue
+            if str(r.get("state") or "live") not in ("live", "pause", "partially_effective"):
+                continue
+            if pos_mode_ == "long_short_mode" and str(r.get("posSide") or "") != side:
+                continue
+            if str(r.get("ordType") or "") != "move_order_stop" and float(r.get("slTriggerPx") or 0) <= 0:
+                continue
+            if str(r.get("closeFraction") or "") == "1":
+                whole = True
+            else:
+                total += float(r.get("sz") or 0)
+            found.append(r)
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return found if whole or total >= contracts - max(contracts * 0.005, 1e-8) else []
+
+
+def build_stop_args(inst: str, side: str, contracts: float, stop: float, pos_mode_: str, td_mode: str,
+                    cl_ord_id: str) -> list[str]:
+    """A market stop-loss that can only reduce the position."""
+    args = ["place", "--instId", inst, "--side", "sell" if side == "long" else "buy", "--ordType", "conditional",
+            "--sz", fmt_num(contracts), "--tdMode", td_mode, "--slTriggerPx", fmt_num(stop), "--slOrdPx=-1"]
+    if pos_mode_ == "long_short_mode":
+        args += ["--posSide", side]                  # closing side + posSide is reduce-only by definition here
+    else:
+        args += ["--reduceOnly", "--cxlOnClosePos"]
+    args += ["--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def place_stop(tg_id: int, inst: str, side: str, contracts: float, stop: float, pos_mode_: str, td_mode: str,
+                     cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "swap", "algo",
+                                   *build_stop_args(inst, side, contracts, stop, pos_mode_, td_mode, cl_ord_id)))
+    if str(row.get("sCode") or "0") != "0" or not row.get("algoId"):
+        raise OkxError(f"stop_place_rejected {row.get('sCode', '')} {row.get('sMsg', '')}".strip())
+    return str(row["algoId"])
+
+
+async def key_permissions(tg_id: int) -> set[str] | None:
+    """Permissions of the stored credentials from GET /api/v5/account/config ("read_only,trade,withdraw").
+    None when OKX did not report them."""
+    perm = _first_row(await run_okx(tg_id, "account", "config")).get("perm")
+    if not isinstance(perm, str):
+        return None
+    return {p.strip().lower() for p in perm.split(",") if p.strip()} or None

@@ -150,7 +150,11 @@ class ConnectionTests(unittest.IsolatedAsyncioTestCase):
             if len(delays) == 5:
                 f.stop()
 
-        await f.run(sleep=sleep)
+        with self.assertLogs("ws_feed", "INFO") as logs:
+            await f.run(sleep=sleep)
+        warnings = [r for r in logs.records if r.levelname == "WARNING"]
+        self.assertEqual(len(warnings), 1)                            # three identical failures, one warning
+        self.assertTrue(any("recovered after 3" in line for line in logs.output))
         self.assertEqual(delays, [1.0, 2.0, 4.0, 1.0, 1.0])           # backoff grows, resets after data
         ops = json.loads(conns[0].sent[0])
         self.assertEqual({a["channel"] for a in ops["args"]}, {"books5", "trades"})

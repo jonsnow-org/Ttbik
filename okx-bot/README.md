@@ -78,6 +78,8 @@ tokens; the bot never sees a password. The `okx` CLI is then run with that user'
 
 ## Security rules enforced in code
 - Command allowlist (`okx_client.run_okx`): only account balance/positions/positions-history/config, public ticker/candles, and approved swap place/get/close/cancel/orders/leverage plus the restricted grid subcommands.
+- Stop-loss watchdog (`engine._watch_stop`): every cycle each open live position must have a stop resting on OKX. A confirmed missing stop is restored reduce-only at the tracked price (the only algo order the bot places); if the price is already past it or OKX refuses it, the position is closed. A failed query never triggers an action. A take-profit cancelled together with the stop is not restored.
+- API-key linking reads the key's permissions from OKX and refuses keys with Withdraw, without Trade, or with unreadable permissions. Docker redeploys let the engine finish its cycle (SIGTERM, 60s grace).
   There is no code path for withdrawals or transfers (tested).
 - New users start in **paper** mode. Real mode is open to everyone by default (`LIVE_ENABLED=true`, `LIVE_ALL_USERS=true`) but each user must accept the disclaimer, link their own OKX account and press the live-confirm button. `LIVE_ENABLED=false` is the operator kill switch (forces everyone to paper); `LIVE_ALL_USERS=false` + `LIVE_ALLOWLIST=<ids>` restricts it.
   On Oracle both come from the repository file `deploy/okx-bot/LIVE_ON` (the code default is now open to all users; delete that file or set `LIVE_ENABLED=false` to force paper).
