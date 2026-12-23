@@ -15,6 +15,7 @@ import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall a
 import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolveShamRepo, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
 import { clockAnswer } from "@/lib/shamClock";
 import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
+import { isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
 import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
@@ -268,6 +269,30 @@ async function shamAgentRunInner(opts: {
         if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
         if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
       }
+    }
+  }
+  // «كيف يعمل نظامك الترويجي لمواقعنا؟» (owner 2026-12-23): a question about OUR systems is answered from the repository's own documents, read by the engine first (src/lib/shamProjectBrief.ts).
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isProjectQuestion(opts.text)) {
+    const home = `${(process.env.VERCEL_GIT_REPO_OWNER || "jonsnow-org").trim()}/${(process.env.VERCEL_GIT_REPO_SLUG || "Ttbik").trim()}`;
+    const call: CoderToolCall = { id: "engine-github_read_files", type: "function", function: { name: "github_read_files", arguments: JSON.stringify({ repo: home, paths: projectDocPaths(opts.text) }) } };
+    opts.onEvent?.("tool", `github_read_files ${call.function.arguments}`);
+    opts.onStep?.({ type: "tool_start", name: "github_read_files", args: call.function.arguments });
+    let docs = "";
+    try { docs = String(await exec(call, opts.ctx)); } catch (e) { docs = `error: ${String((e as Error)?.message || e).slice(0, 200)}`; }
+    opts.onStep?.({ type: "tool_end", name: "github_read_files", ok: !/^error/i.test(docs) });
+    opts.onEvent?.("info", clip(docs, 300));
+    if (docs && !/^error/i.test(docs) && left() > 15000) {
+      used.push("github_read_files");
+      messages.push({ role: "assistant", content: "", tool_calls: [call] } as CoderMessage);
+      messages.push({ role: "tool", name: "github_read_files", tool_call_id: call.id, content: clip(docs, 8000) } as CoderMessage);
+      const turns = [{ role: "user" as const, content: projectBriefTurn(opts.text, docs) }];
+      const budget = Math.max(1000, left() - 1500);
+      const spoken = opts.onDelta
+        ? await shamGenerateChatStream(turns, 700, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+        : await shamGenerateChat(turns, 700, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+      const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
+      if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
+      if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
     }
   }
   // A page the user hands over to read is read by the engine (fetch_page), and the body answers from it (src/lib/shamRepoBrief.ts pageToRead).
