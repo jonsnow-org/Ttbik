@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://smallest-waves-transport-hart.trycloudflare.com", "t": 1798009336, "started": 1798003525, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798009355, "started": 1798009354, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
