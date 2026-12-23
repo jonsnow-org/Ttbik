@@ -8,6 +8,7 @@ import { startGuide } from "@/lib/botStartGuide";
 import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { earnPoints } from "@/lib/platformPoints";
+import { sendDepositButton } from "@/lib/starsDeposits";
 import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment, depositChoicesText } from "@/lib/starsPayment";
 
 /**
@@ -645,12 +646,7 @@ async function handleConfessionCallback(bot: TelegramBot, botRow: BotRow, cq: an
   if (data.startsWith("cstars|")) {
     const stars = Number(data.split("|")[1] || 0);
     if (stars > 0) {
-      await sendStarsInvoice(bot, chatId, {
-        title: "شحن رصيد بوت الاعترافات",
-        description: `شحن $${usdForStars(stars).toFixed(2)} في رصيدك عبر نجوم تيليجرام`,
-        payload: starsPayload("CONFESSION_DEPOSIT", tgUserId),
-        stars,
-      });
+      await sendDepositButton(bot.api, chatId, "CONFESSION_DEPOSIT", tgUserId, stars); // paid in the platform bot
     }
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     return;
