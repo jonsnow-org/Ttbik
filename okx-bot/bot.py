@@ -244,13 +244,13 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         if await okx.login_status(uid) == "logged_in":
             S().set(uid, connected=1)
-            await reply(update, t(L, "already_connected"))
+            await reply(update, t(L, "already_connected"), info=True)
             return
         await draft.update(t(L, "stream_connect_create"))
         info = await okx.begin_login(uid)
     except okx.OkxError as e:
         S().log(uid, "login_start_error", str(e))
-        await reply(update, t(L, "login_failed"))
+        await reply(update, t(L, "login_failed"), info=True)
         return
     S().log(uid, "login_started")
     minutes = max(1, int(info.get("expiresIn", 600)) // 60)
@@ -524,7 +524,7 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await reply(update, t(L, "need_setup"))
         return
     if u["mode"] == "live" and not u["connected"]:
-        await reply(update, t(L, "resume_live_need"))
+        await reply(update, t(L, "resume_live_need"), info=True)
         return
     S().set(uid, paused=0)
     S().log(uid, "resumed")
@@ -959,7 +959,7 @@ async def cmd_prices(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     L = lang_of(uid)
     marketdata.clear_cache("/api/v5/market/ticker")
     draft = _draft_for(update, ctx)
-    msg = await update.effective_message.reply_text(await _prices_text(L, draft), reply_markup=main_kb(uid))
+    msg = await update.effective_message.reply_text(await _prices_text(L, draft))
     if ctx.application is not None and getattr(msg, "message_id", None):     # live updates only where the process stays awake
         _cancel_live(uid)
         _live_tasks[uid] = ctx.application.create_task(_live_loop(ctx.application.bot, uid, update.effective_chat.id, msg.message_id, L))
@@ -1005,19 +1005,19 @@ async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     side = "long" if kind == "L" else "short"
     c = next((x for x in cards if x.inst == rest and x.side == side), None)
     if c is None:
-        await reply(update, t(L, "card_stale"))
+        await reply(update, t(L, "card_stale"), info=True)
         return
     res = await engine.open_from_card(S(), marketdata, make_notifier(ctx.application), uid, c.inst, side, c.price, c.atr_pct)
     S().log(uid, "card_trade", f"{c.inst} {side} {res}")
     if res != "ok":
-        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists"}.get(res, "card_blocked")))
+        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists"}.get(res, "card_blocked")), info=True)
 
 
 async def do_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     on = S().user(uid)["feed_on"] != 1
     S().set(uid, feed_on=1 if on else 0)
-    await reply(update, t(lang_of(uid), "feed_on" if on else "feed_off"))
+    await reply(update, t(lang_of(uid), "feed_on" if on else "feed_off"), info=True)
 
 
 # ---------- confirmations and dispatcher ----------
@@ -1109,7 +1109,7 @@ async def _health_server(port: int):
 def make_notifier(app: Application):
     async def notify(uid: int, text: str):
         try:
-            await app.bot.send_message(uid, text, reply_markup=main_kb(uid))
+            await app.bot.send_message(uid, text)          # push messages never re-open a keyboard the user folded away
         except Exception:
             log.warning("notify %s failed", uid)
     return notify
