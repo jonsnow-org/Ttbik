@@ -1,46 +1,7 @@
 {
  "queue": [],
- "current": {
-  "donor": {
-   "id": "Qwen/Qwen3-0.6B",
-   "kind": "hf"
-  },
-  "stage": "compose",
-  "tag": "auto-12231358-Qwen3-0.6B-compose",
-  "retried": false,
-  "scanned": 120,
-  "selected": [
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.0004,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.02",
-    "diff": -0.00036,
-    "se": 0.00011,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "8,9",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "9:mlp:0.02,8:mlp:0.02"
-  },
-  "spec": "9:mlp:0.02,8:mlp:0.02"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-checkpoint",
-   "note": "APPLIED to the Kaggle live line: 11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,8:mlp:0.1,1:attn:0.1,0:mlp:0.1,10:attn:0.1,6:mlp:0.1,7:mlp:0.1,11:attn:0.1,8:attn:0.1,0:attn:0.05 (diff -0.0032); ModelScope Studio sync deferred because provider accounts are blocked",
-   "at": 1796503728,
-   "stage": "compose"
-  },
   {
    "donor": "sham-chat-checkpoint",
    "note": "failed twice",
@@ -393,6 +354,12 @@
    "donor": "HuggingFaceTB/SmolLM2-135M",
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1798034280,
+   "stage": "compose"
+  },
+  {
+   "donor": "Qwen/Qwen3-0.6B",
+   "note": "not applied: verdict GUARD-FAILED",
+   "at": 1798053142,
    "stage": "compose"
   }
  ],
