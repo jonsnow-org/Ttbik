@@ -16,7 +16,7 @@ import { BOT_PAID_USD, BOTBUY_STARS_PREFIX, GETBOT_BUTTON, botOrder, codeMessage
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, type Tg } from "@/lib/botSalesChat";
 import { TPL_STARS_PREFIX, markOrderPaid, orderById, renewedMessage, tplCodeMessage } from "@/lib/templateSales";
 import { ownerBotGetbotLink } from "@/lib/builderOwnerBot";
-import { TREASURY_BUTTON, WITHDRAWAL_CALLBACK, handleWithdrawalButton, isTreasurySection, treasuryView } from "@/lib/treasury";
+import { STOP_BANNER_CALLBACK, TREASURY_BUTTON, WITHDRAWAL_CALLBACK, handleWithdrawalButton, isTreasurySection, stopUnprovenBanner, treasuryView } from "@/lib/treasury";
 import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeyboard } from "@/lib/servicesInTelegram";
 
 const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the standby hosts automatically
@@ -291,10 +291,11 @@ export async function POST(req: NextRequest) {
   // 🏦 treasury buttons: the message edits itself (owner only: the gate above already refused everyone else)
   const trm = /^tr:(\w+)$/.exec(String(callback.data || ""));
   const wdb = WITHDRAWAL_CALLBACK.test(String(callback.data || ""));
-  if ((wdb || (trm && isTreasurySection(trm[1]))) && callback.message?.chat?.id && callback.message?.message_id) {
-    const note = wdb ? await handleWithdrawalButton(String(callback.data)).catch(() => "تعذّر التنفيذ") : "";
+  const sbb = STOP_BANNER_CALLBACK.test(String(callback.data || ""));
+  if ((wdb || sbb || (trm && isTreasurySection(trm[1]))) && callback.message?.chat?.id && callback.message?.message_id) {
+    const note = wdb ? await handleWithdrawalButton(String(callback.data)).catch(() => "تعذّر التنفيذ") : sbb ? await stopUnprovenBanner(String(callback.data)).catch(() => "تعذّر التنفيذ") : "";
     await answer(callback.id, note);
-    const v = await treasuryView(wdb ? "wd" : (trm![1] as never));
+    const v = await treasuryView(wdb ? "wd" : sbb ? "banners" : (trm![1] as never));
     await fetch(`https://api.telegram.org/bot${bot.token}/editMessageText`, {
       method: "POST",
       headers: { "content-type": "application/json" },
