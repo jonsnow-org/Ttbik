@@ -264,11 +264,10 @@ SHAM_PRO_4B_TOOLS = "jonsnowjonsnow/sham-pro-4b-tools-train"
 
 
 def cpu_hold(slug: str, accel: dict) -> bool:
-    """Owner's order 2026-12-20 («استخدم CPU»): the 4B tools stage is no longer held back while Sham 1 owns the GPU; it is pushed on the CPU like every other notebook.
-    History (why it was held): 2026-12-14 version 5 ran on the CPU for 12 h and Kaggle killed it with nothing saved, because the measurements before training alone took 5.5 h of the
-    4B body on the CPU and the same again after it plus the 8 GB save did not fit. The notebook now measures LEAN on the CPU (few tool cases, fewer held-out documents) and its
-    training budget already reserves the measuring time again plus 40 minutes for the save, so a CPU session fits inside 12 h."""
-    return False
+    """The 4B tools stage is not pushed on the CPU. Owner's order 2026-12-20 allowed it, and it was measured: four CPU sessions of about 11 h each (log of 2026-12-22) trained ZERO steps
+    («stopped early at step 0/1126: hit max_wall_clock_seconds=21600s»: one optimisation step of the 4B body in bfloat16 on the CPU did not finish in 6 h) and published a history entry at
+    step 0 with before = after on every measure. On the CPU it only burns the slot. It waits until it may ask for the GPU (wants_gpu)."""
+    return slug == SHAM_PRO_4B_TOOLS and not wants_gpu(slug, accel)
 
 
 def wants_gpu(slug: str, accel: dict) -> bool:
@@ -361,7 +360,7 @@ def main() -> int:
         if not live:
             return "dry-run"
         if cpu_hold(slug, accel):
-            return "held"
+            return "held: waits for the GPU (measured 2026-12-22: on the CPU the 4B tools session trains 0 steps)"
         src = EXTRA_KERNELS.get(slug)
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
@@ -570,7 +569,7 @@ def _self_test() -> None:
     assert wants_gpu(SHAM_ONE, acc) and not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                      # Sham 1 has not been pushed yet: the tools stage waits
     acc[_key(SHAM_ONE)] = {"gpu_fallback_since": 1.0}
     assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                                                        # Sham 1 is on CPU for lack of quota: the tools stage stays off the GPU
-    assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                        # ... but is pushed on the CPU all the same (owner 2026-12-20)
+    assert cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                            # ... and is not pushed on the CPU at all (four CPU sessions trained 0 steps)
     acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
     assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
     assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold("x/other", acc)                       # ... and is pushed again
