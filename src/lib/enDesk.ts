@@ -15,6 +15,55 @@ export type DeskItem = {
 };
 
 export const EN_NEWS: DeskItem[] = [
+{
+  "slug": "us-congress-ai-chip-export-controls-s6088-2026-12-22",
+  "title": "US Congress advances tighter export controls for advanced AI chips",
+  "date": "22 December 2026",
+  "contextDateLabel": "Publication: 22 December 2026 (AP does not specify a publication time). Event: 21 December 2026 at 4:34:23 p.m. Eastern (21:34 UTC; 00:34 Istanbul on 22 December). Location: US House of Representatives, Washington, DC.",
+  "dek": "The US House passed S.6088 by 331 votes to none after Senate approval. The measure tightens controls on specified advanced chips, but the enrolled bill had not yet become law when this report was published.",
+  "category": "Technology & Policy",
+  "body": [
+    "The US House of Representatives passed S.6088, the Export Controls Modernization Act of 2026, on 21 December 2026 by 331 votes to none. The Senate had previously approved the measure unanimously. The US Government Publishing Office lists the enrolled version, sent for presidential action, on 22 December.",
+    "The bill requires a licence for the export, re-export or in-country transfer of certain covered integrated circuits to entities located or headquartered in countries of concern, or whose ultimate parent is headquartered there. It also requires specified licence applications and proposed licences to be sent to the relevant congressional committees at least 15 days before approval.",
+    "The Associated Press reports that the package includes location-verification requirements for certain chips, stronger penalties for export-control violations and closer coordination with allies on semiconductor-manufacturing equipment. The official text also calls for recurring reviews of controls on sensitive manufacturing equipment.",
+    "AP reported that the measure would go to President Donald Trump for signature, so it should not be described as an enacted law before that step is complete. Supporters say it strengthens oversight of advanced technology transfers; AP also notes the possibility of Chinese retaliation affecting other parts of the US economy. Those are potential consequences, not established outcomes."
+  ],
+  "sources": [
+    { "href": "https://clerk.house.gov/FloorSummary/ViewFloorActions", "label": "US House Clerk — S.6088 floor vote record, 21 December 2026" },
+    { "href": "https://www.govinfo.gov/content/pkg/BILLS-119s6088enr/html/BILLS-119s6088enr.htm", "label": "US Government Publishing Office — enrolled bill text, 22 December 2026" },
+    { "href": "https://apnews.com/article/chips-china-nvidia-export-controls-2026-12-22", "label": "Associated Press — report on the chip export-control bill, 22 December 2026" }
+  ]
+},
+{
+  "slug": "nasa-excite-antarctic-balloon-flight-2026-12-19",
+  "title": "NASA balloon carrying EXCITE telescope reaches float altitude over Antarctica",
+  "date": "21 December 2026",
+  "contextDateLabel": "Publication: 21 December 2026 at 9:06 a.m. Eastern (14:06 UTC; 17:06 Istanbul). Event: 19 December 2026 at 9:50 a.m. New Zealand Daylight Time (NZDT; 20:50 UTC on 18 December; 23:50 Istanbul on 18 December). Location: NASA's Long Duration Balloon Facility near McMurdo Station on the Ross Ice Shelf, Antarctica.",
+  "dek": "A scientific balloon carrying the EXCITE infrared telescope reached float altitude on 19 December. NASA says the mission will study exoplanet atmospheres; no scientific results from the flight have yet been announced.",
+  "category": "Science & Space",
+  "body": [
+    "NASA reported on 21 December 2026 that the first scientific flight of its 2026–2027 Antarctic Long-Duration Balloon campaign had reached float altitude. The balloon lifted off from NASA's facility near McMurdo Station on the Ross Ice Shelf in Antarctica on 19 December at 9:50 a.m. New Zealand Daylight Time (NZDT), equivalent to 20:50 UTC on 18 December and 23:50 Istanbul time on 18 December.",
+    "The balloon carries EXCITE, short for Exoplanet Climate Infrared TElescope. In its 21 December update, NASA said it had reached an altitude of about 127,000 feet (approximately 38.7 kilometres). The mission is designed to study atmospheres of planets beyond our solar system, including hot gas giants, using infrared observations.",
+    "Long-duration flights around the South Pole can provide extended, uninterrupted observing windows because some stars remain above the horizon for long periods during the Antarctic summer. EXCITE aims to track changes in infrared light over a planet's orbit, helping researchers infer heat distribution and atmospheric properties; it does not directly photograph a planet's surface.",
+    "NASA confirmed that the balloon reached float altitude, but its 21 December update did not report scientific findings or a final list of targets. Polar Journal published independent background on the mission's preparations and goals on 16 December, before launch; the launch date and current altitude cited here come from NASA's official update.",
+    "The publication date is distinct from the event date: NASA published its update on 21 December at 9:06 a.m. Eastern (14:06 UTC; 17:06 Istanbul), while the launch took place on 19 December NZDT. Scientific results will depend on flight duration, operating conditions and later analysis of the collected data."
+  ],
+  "sources": [
+    {
+      "href": "https://www.nasa.gov/blogs/scientific-balloons/2026/12/21/nasa-launches-first-balloon-of-2026-2027-antarctic-season/",
+      "label": "NASA — first scientific balloon flight of the 2026–2027 Antarctic season reaches float altitude, 21 December 2026"
+    },
+    {
+      "href": "https://science.nasa.gov/mission/excite/",
+      "label": "NASA Science — EXCITE mission and its exoplanet-atmosphere research goals"
+    },
+    {
+      "href": "https://polarjournal.net/nasa-explores-distant-worlds-from-above-antarctica/",
+      "label": "Polar Journal — independent background on the mission and its goals, 16 December 2026"
+    }
+  ]
+},
+
   {
       "slug": "us-house-overrides-epstein-veto-senate-vote-2026-12-17",
       "title": "US Congress overrides Trump veto; Epstein files bill becomes law",
@@ -603,26 +652,45 @@ export const EN_NEWS: DeskItem[] = [
 },
 {
   "slug": "fao-wfp-hunger-hotspots-2026-outlook",
-  "title": "FAO and WFP warn of worsening hunger across 16 hotspots",
+  "title": "Update: Famine projected in three South Sudan areas by March 2027",
   "date": "27 November 2026",
-  "contextDateLabel": "WFP report published: 27 November 2026 (no publication time shown); Associated Press coverage published: 27 November 2026 (no publication time shown); outlook period: December 2026–May 2027; Sham AI publication: 27 November 2026.",
-  "dek": "FAO and WFP warn that acute food insecurity could worsen for millions across 16 hotspots from December 2026 to May 2027. Northern Nigeria, Somalia, South Sudan, Sudan and Yemen are listed at the highest level of concern, amid conflict, climate and humanitarian-funding pressures.",
+  "updatedDateIso": "2026-12-21",
+  "updatedDateLabel": "21 December 2026",
+  "contextDateLabel": "Original publication: 27 November 2026. Editorial update: 21 December 2026. The Integrated Food Security Phase Classification (IPC) published its updated South Sudan assessment on 21 December 2026; the page shows no publication time. Updated projection period: December 2026–March 2027. The Associated Press published its report on 21 December 2026 at 10:06 a.m. Eastern (15:06 UTC; 18:06 Istanbul). The publication date is distinct from the projected risk period.",
+  "dek": "An update to the 27 November hunger-hotspots article: an IPC assessment published on 21 December projects famine conditions in Nyirol, Uror and Akobo West in Jonglei State before the end of March 2027. The projection concerns specified areas; it is not a declaration of confirmed famine across South Sudan.",
   "category": "World & Humanitarian Affairs",
   "body": [
-    "WFP published its joint early-warning report with the Food and Agriculture Organization (FAO) on 27 November 2026, covering December 2026 to May 2027. The agencies warn that acute food insecurity could worsen for millions across 16 hotspots. The WFP page does not display a publication time; this is a forward-looking assessment, not a final account of events already completed.",
-    "The report places northern Nigeria, Somalia, South Sudan, Sudan and Yemen at the highest level of concern by severity and scale of acute food insecurity. This is a hotspot risk classification; it does not mean that every resident of those countries faces the same conditions or that famine has been declared nationwide.",
-    "The pressures covered in reporting on the assessment include conflict, higher fuel costs linked to the war in the Middle East, sharp reductions in humanitarian funding and climate shocks associated with El Niño. The outlook can change as field conditions, funding and new assessments evolve.",
-    "Associated Press reported that the Palestinian territories were moved down one concern level after the Gaza ceasefire, but 67% of Gaza's population still faced crisis-level hunger or worse and the improvement remained fragile. AP also reported that famine risk could persist through January 2027 in 13 areas of North Darfur and South Kordofan, while 1.8 million people in Yemen's government-held areas faced emergency levels of hunger.",
-    "Publication dates: WFP and AP both published on 27 November 2026; neither page displays a publication time in the text reviewed. The outlook period is December 2026–May 2027. Treat the figures as early-warning estimates that may be revised, not as confirmation of famine across every hotspot."
+    "In an update published on 21 December 2026, the Integrated Food Security Phase Classification (IPC) presented its South Sudan analysis for September 2026 to July 2027, including the conclusions of the Famine Review Committee. The assessment projects famine conditions (IPC Phase 5) in Nyirol, Uror and Akobo West counties in Jonglei State before the end of March 2027. The IPC page does not display a publication time.",
+    "The report distinguishes a projection from a confirmed classification: it projects famine conditions in specified areas; it does not declare that famine has occurred across the country. It also says Akobo East faces a risk of famine, while some displaced populations in Luakpiny/Nasir and Ulang in Upper Nile State may face risk during April–July 2027.",
+    "The IPC estimates that about 7.3 million people, or 48% of the population, face high levels of acute food insecurity during December 2026–March 2027. It links the deterioration to conflict, displacement, disrupted markets and constraints on humanitarian access, alongside a prolonged El Niño-related dry spell, economic crisis and declining aid.",
+    "This update adds a new development to the FAO and World Food Programme report published on 27 November 2026, which warned that acute food insecurity could worsen across 16 hotspots between December 2026 and May 2027. The original report placed northern Nigeria, Somalia, South Sudan, Sudan and Yemen at the highest level of concern; that was a multi-country outlook, not a declaration of famine in every country.",
+    "The Associated Press independently reported on 21 December that the IPC Famine Review Committee projects famine conditions in the three areas before the end of March. Reuters had reported on 20 December, citing sources familiar with the review, before the official IPC summary was published. This update therefore uses the IPC page published on 21 December as the primary reference and AP and Reuters for independent reporting.",
+    "These remain early-warning projections that may change as conflict, humanitarian access and field data evolve. The IPC summary calls for civilian and aid-worker protection, unimpeded humanitarian access, an end to hostilities, restoration of essential services and adequate humanitarian funding. The warning should not be presented as proof that famine has already occurred in every area named."
   ],
   "sources": [
     {
+      "href": "https://www.ipcinfo.org/ipc-country-analysis/details-map/fi/c/1165514/",
+      "label": "IPC — official South Sudan food-security and malnutrition assessment, published 21 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/898dec56712d0e53019284ee2389dc8a",
+      "label": "Associated Press — independent report on the Famine Review Committee warning, 21 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/environment/parts-south-sudan-could-face-famine-early-this-month-sources-say-2026-12-20/",
+      "label": "Reuters — initial report on the Famine Review Committee projection, 20 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/environment/un-food-agency-chief-pledges-action-stop-famine-reaching-parts-south-sudan-2026-12-21/",
+      "label": "Reuters — follow-up on the World Food Programme response to the famine warning, 21 December 2026"
+    },
+    {
       "href": "https://www.wfp.org/publications/hunger-hotspots-fao-wfp-early-warnings-acute-food-insecurity-december-2026-may-2027",
-      "label": "World Food Programme — FAO-WFP Hunger Hotspots early-warning report, December 2026–May 2027 outlook, 27 November 2026 (official source)"
+      "label": "World Food Programme — original FAO-WFP Hunger Hotspots report, 27 November 2026"
     },
     {
       "href": "https://apnews.com/article/un-hunger-famine-food-war-sudan-yemen-819ca5f619621b6f3b7ca8ba66b65762",
-      "label": "Associated Press — independent coverage of the hunger-hotspot outlook, 27 November 2026"
+      "label": "Associated Press — independent coverage of the original hunger-hotspot report, 27 November 2026"
     }
   ]
 },

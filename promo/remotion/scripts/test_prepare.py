@@ -244,15 +244,18 @@ class EpisodeQueueTests(unittest.TestCase):
         done = set(range(1, 35))
         ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
 
-        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45])
+        self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45, 46, 47, 48])
         paths = [item["path"] for item in ready]
         self.assertEqual(paths, [
             "/guess-word",
             "/free-tools/digital-card",
             "/free-tools/pregnancy-calculator",
             "/free-tools/text-analyzer",
+            "/free-tools/writing-assistant",
+            "/prayer-times",
+            "/free-tools/talking-photo",
         ])
-        self.assertEqual(len(set(paths)), 4)
+        self.assertEqual(len(set(paths)), 7)
         published_paths = {item["path"] for item in episodes if int(item["id"]) in done}
         self.assertFalse(set(paths) & published_paths)
         selected = []
@@ -319,7 +322,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("AI output needs review", episode["caption"])
         self.assertIn("لا تلصق بيانات شخصية", episode["note"])
         self.assertFalse(episode["home"])
-        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 4)
+        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 7)
 
         repo_root = Path(__file__).resolve().parents[3]
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
@@ -338,6 +341,65 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("disabled={loading || !input.trim()}", component)
         self.assertIn("runToolAi(ip, config.system, input.slice(0, 2500)", route)
         self.assertIn('project: "tools"', tool_ai)
+
+
+    def test_refill_after_episode_45_has_three_distinct_real_tool_routes(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        episodes = catalog["episodes"]
+        by_id = {int(item["id"]): item for item in episodes}
+        done = set(range(1, 46))
+        ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
+
+        self.assertEqual([int(item["id"]) for item in ready], [46, 47, 48])
+        paths = [item["path"] for item in ready]
+        self.assertEqual(paths, [
+            "/free-tools/writing-assistant",
+            "/prayer-times",
+            "/free-tools/talking-photo",
+        ])
+        self.assertEqual(len(set(paths)), 3)
+        self.assertTrue(all(is_ready(item) for item in ready))
+
+        writer = by_id[46]
+        self.assertIn("مقهى مختص", writer["input"])
+        self.assertEqual(writer["action"], "none")
+        self.assertTrue(writer["interact"])
+        self.assertIn("لا يرسل طلب توليد", writer["note"])
+        prayer = by_id[47]
+        self.assertEqual(prayer["input"], "")
+        self.assertEqual(prayer["action"], "none")
+        self.assertFalse(prayer["interact"])
+        photo = by_id[48]
+        self.assertEqual(photo["input"], "")
+        self.assertEqual(photo["action"], "none")
+        self.assertFalse(photo["interact"])
+        self.assertNotIn("upload", photo)
+
+        repo_root = Path(__file__).resolve().parents[3]
+        free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
+        writer_page = (repo_root / "src/app/free-tools/writing-assistant/page.tsx").read_text(encoding="utf-8")
+        writer_component = (repo_root / "src/app/free-tools/writing-assistant/WritingAssistant.tsx").read_text(encoding="utf-8")
+        writer_api = (repo_root / "src/app/api/free-tools/writing-assistant/route.ts").read_text(encoding="utf-8")
+        prayer_page = (repo_root / "src/app/prayer-times/page.tsx").read_text(encoding="utf-8")
+        prayer_city = (repo_root / "src/app/prayer-times/[city]/page.tsx").read_text(encoding="utf-8")
+        photo_page = (repo_root / "src/app/free-tools/talking-photo/page.tsx").read_text(encoding="utf-8")
+        photo_component = (repo_root / "src/app/free-tools/talking-photo/TalkingPhoto.tsx").read_text(encoding="utf-8")
+
+        for path in paths:
+            self.assertIn(f'href: "{path}"', free_tools)
+        self.assertIn('import WritingAssistant from "./WritingAssistant";', writer_page)
+        self.assertIn('fetch("/api/free-tools/writing-assistant"', writer_component)
+        self.assertIn('if (!config)', writer_api)
+        self.assertIn('if (typeof input !== "string" || !input.trim())', writer_api)
+        self.assertIn("PRAYER_CITIES", prayer_page)
+        self.assertIn("computePrayerTimes(city, now)", prayer_city)
+        self.assertIn('import TalkingPhoto from "./TalkingPhoto";', photo_page)
+        self.assertIn('accept="image/*"', photo_component)
+        self.assertIn('accept="audio/*"', photo_component)
+        self.assertIn('const MAX_SECONDS = 60;', photo_component)
+        self.assertIn('AI-generated', photo_component)
+        self.assertIn("لا تُرفع صورتك ولا صوتك لأي خادم", photo_component)
 
 
 if __name__ == "__main__":

@@ -75,13 +75,13 @@ test("27 November FAO-WFP hunger outlook has matching Arabic and English facts a
   assert.ok(en, "missing English item");
   assert.equal(ar.dateIso, "2026-11-27");
   assert.equal(en.date, "27 November 2026");
-  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, 6);
   assert.equal(ar.paragraphs.length, en.body.length);
   assert.deepEqual(
     ar.sources.map((source) => source.href).sort(),
     (en.sources || []).map((source) => source.href).sort()
   );
-  assert.equal(ar.sources.length, 2);
+  assert.equal(ar.sources.length, 6);
   assert.ok(ar.paragraphs.join(" ").includes("توقعات"));
   assert.ok(en.body.join(" ").includes("early-warning"));
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
@@ -468,4 +468,71 @@ test("16 December OpenAI Foundation grants and Bhutan malaria certification are 
   assert.match(bhutanEn.body.join(" "), /three consecutive years/);
   assert.match(bhutanAr.paragraphs.join(" "), /الحالات المستوردة/);
   assert.match(bhutanEn.body.join(" "), /imported cases remain possible/);
+});
+
+
+test("21 December South Sudan IPC update preserves the original date and has bilingual parity", () => {
+  const slug = "fao-wfp-hunger-hotspots-2026-outlook";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic update");
+  assert.ok(en, "missing English update");
+  assert.equal(ar.dateIso, "2026-11-27", "original publication date must remain stable");
+  assert.equal(en.date, "27 November 2026", "English original publication date must remain stable");
+  assert.equal(ar.updatedDateIso, "2026-12-21");
+  assert.equal(en.updatedDateIso, "2026-12-21");
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.paragraphs.join(" ").includes("ليس إعلاناً"));
+  assert.ok(en.dek.includes("not a declaration"));
+  assert.ok(ar.sources.some((source) => source.href.includes("ipcinfo.org")));
+});
+
+
+test("21 December NASA EXCITE launch separates event and publication dates in both languages", () => {
+  const slug = "nasa-excite-antarctic-balloon-flight-2026-12-19";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar);
+  assert.ok(en);
+  assert.equal(ar.dateIso, "2026-12-21");
+  assert.equal(en.date, "21 December 2026");
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.contextDateLabel.includes("19 ديسمبر 2026"));
+  assert.ok(en.contextDateLabel.includes("19 December 2026"));
+  assert.ok(ar.paragraphs.join(" ").includes("لم تعرض"));
+  assert.ok(en.body.join(" ").includes("did not report scientific findings"));
+  assert.ok(ar.sources.some((source) => source.href.includes("nasa.gov")));
+});
+
+test("22 December US AI-chip export-control vote is bilingual, source-aligned and not mislabelled as enacted", () => {
+  const slug = "us-congress-ai-chip-export-controls-s6088-2026-12-22";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic report");
+  assert.ok(en, "missing English report");
+  assert.equal(ar.dateIso, "2026-12-22");
+  assert.equal(en.date, "22 December 2026");
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.match(ar.contextDateLabel, /21:34 UTC.*00:34 إسطنبول/);
+  assert.match(en.contextDateLabel, /21:34 UTC.*00:34 Istanbul/);
+  assert.match(ar.paragraphs.join(" "), /331 صوتاً/);
+  assert.match(en.body.join(" "), /331 votes to none/);
+  assert.match(ar.paragraphs.join(" "), /لا ينبغي وصفه بأنه قانون نافذ/);
+  assert.match(en.dek, /had not yet become law/);
+  assert.ok(ar.sources.some((source) => source.href.includes("clerk.house.gov")));
+  assert.ok(ar.sources.some((source) => source.href.includes("govinfo.gov")));
+  assert.ok(ar.sources.some((source) => source.href.includes("apnews.com")));
+  assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
 });
