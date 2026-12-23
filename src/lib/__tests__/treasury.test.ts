@@ -51,3 +51,14 @@ describe("treasury withdrawals section", () => {
     expect(bot.indexOf("if (!fromOk)")).toBeLessThan(bot.indexOf("WITHDRAWAL_CALLBACK.test"));
   });
 });
+
+describe("treasury projects section (Athar, Zenobia)", () => {
+  it("is a known section with read-only wallets and honest notes about who signs", () => {
+    const { TREASURY_SECTIONS: S, PROJECT_WALLETS } = require("@/lib/treasury");
+    expect(S).toContain("proj");
+    expect(PROJECT_WALLETS.map((w: { key: string }) => w.key)).toEqual(["owner", "athar_seller", "athar_collection", "zenobia_ledger"]);
+    const src = rd("../treasury.ts");
+    expect(src).toContain("توقيع محفظتك");
+    expect(src).not.toMatch(/mnemonic|secretKey|sendTransaction/i);
+  });
+});

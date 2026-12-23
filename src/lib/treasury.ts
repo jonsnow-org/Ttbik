@@ -10,7 +10,7 @@ import { claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
 import { AUTO_AUDIT_THRESHOLD, PLATFORM_DAILY_CAP, USER_DAILY_CAP } from "@/lib/autoApprove/withdrawAuto";
 
 export const TREASURY_BUTTON = "🏦 الخزينة";
-export const TREASURY_SECTIONS = ["home", "paid", "addr", "open", "banners", "auto", "wd"] as const;
+export const TREASURY_SECTIONS = ["home", "paid", "addr", "open", "banners", "auto", "wd", "proj"] as const;
 export type TreasurySection = (typeof TREASURY_SECTIONS)[number];
 export type TgKeyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
 export const WITHDRAWAL_CALLBACK = /^tw:(ok|no):[A-Za-z0-9]{4,12}$/;
@@ -33,7 +33,8 @@ export function treasuryKeyboard(current: TreasurySection): TgKeyboard {
     inline_keyboard: [
       [b("🧾 المدفوعات", "paid"), b("🏷 العناوين", "addr")],
       [b("⏳ الطلبات المفتوحة", "open"), b("🖼 البانرات", "banners")],
-      [b("💸 السحوبات", "wd"), b("⚙️ الأتمتة", "auto")],
+      [b("💸 السحوبات", "wd"), b("🌐 المشاريع", "proj")],
+      [b("⚙️ الأتمتة", "auto")],
       [b("🔄 تحديث", current)],
       ...(current === "home" ? [] : [[b("⬅️ الرئيسية", "home")]]),
     ],
@@ -41,6 +42,41 @@ export function treasuryKeyboard(current: TreasurySection): TgKeyboard {
 }
 
 type OpenRow = { chain: string; usd: number; expires_at: Date };
+
+// ---- the projects that keep their money on-chain (Athar, Zenobia): read-only balances, cached for a minute ----
+export const PROJECT_WALLETS = [
+  { key: "owner", label: "محفظتك (مدير أثر ومالك زنوبيا)", address: "UQBt3hzFFJ11GjBjzD523m3NnyhqRNyfKCmzVq9_zVfjQJSz" },
+  { key: "athar_seller", label: "عقد بيع أثر (المبيعات تتجمع فيه)", address: "EQC_vX-C0nzHUj-C_KNywG-STBK-bBPLhjHat_orVgFPPvJ3" },
+  { key: "athar_collection", label: "مجموعة أثر", address: "EQAeT5hxl1yyBLNjl56enA_CS_Ofb-nRArcJuF2V5mVtVjfv" },
+  { key: "zenobia_ledger", label: "دفتر زنوبيا (محفظة بمفتاح على خادم أوراكل)", address: "UQCesJTjOaVC_crovSgAvTrbT6n77OqktpSrRse_TP6skQHV" },
+] as const;
+let projCache: { at: number; text: string } | null = null;
+
+async function tonBalance(address: string): Promise<number | null> {
+  try {
+    const r = await fetch(`https://tonapi.io/v2/accounts/${address}`, { signal: AbortSignal.timeout(8000), cache: "no-store" });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { balance?: number | string };
+    return j.balance === undefined ? null : Number(j.balance) / 1e9;
+  } catch { return null; }
+}
+
+export async function projectsText(): Promise<string> {
+  if (projCache && Date.now() - projCache.at < 60_000) return projCache.text;
+  const bal = await Promise.all(PROJECT_WALLETS.map((w) => tonBalance(w.address)));
+  const lines = PROJECT_WALLETS.map((w, i) => `• ${w.label}\n  ${bal[i] === null ? "تعذّرت القراءة" : `${bal[i]!.toFixed(3)} TON`}`);
+  const text = [
+    "🌐 مشاريع السلسلة (قراءة فقط من الشبكة)",
+    "",
+    ...lines,
+    "",
+    "أثر: المبيعات تتجمع في عقد البيع، وسحبها (Sweep) يلزمه توقيع محفظتك بصفتك مدير العقد. لا نظام عندنا يحمل مفتاحك، فلا تحويل آلي لها، وهذا بالتصميم لحماية المال.",
+    "زنوبيا: أرباح المنحنى تُحوَّل يوميًا لعنوان الأرباح فقط عند تشغيل دفتر زنوبيا بمفتاحه؛ مفتاحه على قرص أوراكل المحذوف، ويُستعاد مع إعادة البناء.",
+    "ما يصلك آليًا بلا توقيع: دفع الموقع والبوتات (عناوينك الأربعة).",
+  ].join("\n");
+  projCache = { at: Date.now(), text };
+  return text;
+}
 
 type WdRow = { id: string; userId: string; botId: string | null; amount: unknown; destination: string | null; status: string; type: string; created_at: Date };
 async function openWithdrawals(): Promise<WdRow[]> {
@@ -50,6 +86,7 @@ async function openWithdrawals(): Promise<WdRow[]> {
 /** Text + buttons of a section. The withdrawals section carries one confirm/refuse pair per request (at most 6 shown at once). */
 export async function treasuryView(section: TreasurySection): Promise<{ text: string; keyboard: TgKeyboard }> {
   const keyboard = treasuryKeyboard(section);
+  if (section === "proj") return { text: await projectsText(), keyboard };
   if (section === "wd") {
     const rows = await openWithdrawals();
     const shown = rows.slice(0, 6);
