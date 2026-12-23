@@ -760,18 +760,3 @@ TXT["en"].update({
     "stream_report_start": "Calculating the report and unrealized P&L...",
     "stream_report_progress": "Calculating open positions ({done}/{total})..."
 })
-
-
-# ---- delta-neutral funding pairs ----
-TXT["ar"].update({
-    "arb_opened": "🛡 فتح زوج تحوّط التمويل ({mode}): {coin}\nشراء فوري + بيع عقد دائم بالكمية نفسها، رأس المال {capital} USDT. العائد السنوي للتمويل حالياً {annual}% على قيمة العقد (قابل للتغيّر، وليس ربحاً مضموناً).",
-    "arb_closed": "🛡 إغلاق زوج تحوّط التمويل ({mode}): {coin}\nالنتيجة {pnl} USDT — السبب: {why}",
-    "arb_broken": "⚠️ تعذّر تأكيد إحدى ساقي زوج التحوّط {coin}. أُوقفت الصفقات الجديدة. راجع حسابك في OKX الآن: قد يبقى رصيد فوري أو عقد مفتوح دون تحوّط. زر الإغلاق الطارئ يعيد المحاولة.",
-    "dash_arb": "🛡 أزواج تحوّط التمويل: {n} — {coins} — تمويل محصّل {funding} USDT",
-})
-TXT["en"].update({
-    "arb_opened": "🛡 Funding pair opened ({mode}): {coin}\nSpot buy + matching perpetual short, capital {capital} USDT. Funding is currently {annual}% a year on the contract value (it changes and is not a guaranteed profit).",
-    "arb_closed": "🛡 Funding pair closed ({mode}): {coin}\nResult {pnl} USDT — reason: {why}",
-    "arb_broken": "⚠️ One leg of the {coin} funding pair could not be confirmed. New trades are halted. Check your OKX account now: a spot balance or a contract may be left unhedged. The panic button retries the close.",
-    "dash_arb": "🛡 Funding pairs: {n} — {coins} — funding collected {funding} USDT",
-})

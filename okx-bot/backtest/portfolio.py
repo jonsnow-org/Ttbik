@@ -11,7 +11,6 @@ from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-import portfolio_opt
 import quant
 import regime
 import risk
@@ -430,8 +429,6 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
         # ceiling and gross-exposure ceiling are shared across all strategies.
         if signals and halted_day != day_key and not kill_halted:
             shares = allocate_sleeves([s.id for s, _, _, _, _ in signals], weights or CURRENT_AUTO_CORE_WEIGHTS)
-            if overlay is not None and overlay.policy.get("hedge_weights"):
-                shares = overlay.hedge(shares, result.trades, allocation)
             for strat, sig, signal_bar, idx, market_scale in signals:
                 share = shares.get(strat.id, 0.0)
                 pair = (strat.bar, sig.inst)
@@ -522,12 +519,9 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
 class Overlay:
     """Replays quant.entry_scale with only the daily bars that had closed by the decision time."""
 
-    def __init__(self, policy: dict, data: dict, models: dict | None = None, views: dict | None = None):
+    def __init__(self, policy: dict, data: dict):
         self.policy = {**quant.OFF, **policy}
         self.daily = data.get("1D", {})
-        self.universe = {k: v for k, v in self.daily.items() if k in quant.BREADTH_UNIVERSE}
-        self.models = models or {}                 # {block start ts: model trained strictly before it}
-        self.views = {} if views is None else views
         self._closes = {k: [c.ts + DAY for c in v] for k, v in self.daily.items()}
 
     def _upto(self, inst, ts, n=330):
@@ -537,37 +531,11 @@ class Overlay:
         i = bisect_right(stamps, ts)
         return self.daily[inst][max(0, i - n):i]
 
-    def view(self, ts):
-        day = ts // DAY
-        if day not in self.views:
-            btc = self._upto("BTC-USDT-SWAP", day * DAY, 310)
-            universe = {k: self._upto(k, day * DAY, 440) for k in self.universe}
-            self.views[day] = quant.market_view(btc, universe)
-        return self.views[day]
-
-    def model_at(self, ts):
-        usable = [start for start, m in self.models.items() if start <= ts and m is not None]
-        return self.models[max(usable)] if usable else None
-
     def scale(self, strat, sig, history, ts, positions, allocation, budget, share):
-        need_view = self.policy["regime_scaling"] or self.policy["meta_filter"] or self.policy["meta_sizing"]
-        model = self.model_at(ts) if self.policy["meta_filter"] or self.policy["meta_sizing"] else None
-        universe = {k: self._upto(k, ts, 40) for k in self.universe} if model else {}
         open_risks = [(p.trade.inst, p.trade.side,
                        risk.trade_risk_amount(p.trade.notional, p.trade.entry, p.trade.stop)) for p in positions]
         daily = {k: self._upto(k, ts, 121) for k in {sig.inst, *(r[0] for r in open_risks)}} if open_risks else {}
         scale, _, _ = quant.entry_scale(
-            self.policy, inst=sig.inst, side=sig.side, bar=strat.bar, history=history,
-            view=self.view(ts) if need_view else None,
-            xs_rank=quant.momentum_ranks(universe, ts - DAY).get(sig.inst) if model else None,
-            daily=daily, open_risks=open_risks, allocation=allocation, budget=budget,
-            base_risk_pct=strat.risk_per_trade, model=model)
+            self.policy, inst=sig.inst, side=sig.side, bar=strat.bar, history=history, daily=daily,
+            open_risks=open_risks, allocation=allocation, budget=budget, base_risk_pct=strat.risk_per_trade)
         return scale
-
-    def hedge(self, shares, trades, allocation):
-        rows = defaultdict(list)
-        for t in trades:
-            risked = risk.trade_risk_amount(t.notional, t.entry, t.stop)
-            if risked > 0:
-                rows[t.strategy].append(t.pnl / risked)
-        return portfolio_opt.hedge_weights(shares, rows)

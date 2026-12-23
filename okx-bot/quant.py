@@ -11,21 +11,13 @@ import logging
 import math
 from pathlib import Path
 
-import meta_model
 import portfolio_opt
-import regime_hmm
 from strategies.base import atr
 
 log = logging.getLogger("quant")
 POLICY_PATH = Path(__file__).with_name("quant_policy.json")
-WEIGHTS_PATH = Path(__file__).with_name("meta_model_weights.json")
 
-OFF = {"regime_scaling": False, "vol_target": False, "correlation_limits": False, "meta_filter": False,
-       "meta_sizing": False, "hedge_weights": False, "trail_atr_buffer": None, "trail_strategies": (),
-       "maker_entries": False, "funding_arb": False, "funding_arb_live": False}
-
-BREADTH_UNIVERSE = ("BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "BNB-USDT-SWAP",
-                    "DOGE-USDT-SWAP", "LINK-USDT-SWAP", "ADA-USDT-SWAP", "AVAX-USDT-SWAP", "LTC-USDT-SWAP")
+OFF = {"vol_target": False, "correlation_limits": False, "trail_atr_buffer": None, "trail_strategies": ()}
 
 
 def load_policy(path: Path = POLICY_PATH) -> dict:
@@ -48,58 +40,11 @@ def load_policy(path: Path = POLICY_PATH) -> dict:
     return policy
 
 
-def momentum_ranks(universe: dict, end_ts: int, lookback: int = 30) -> dict[str, float]:
-    """Cross-sectional percentile (0..1) of volatility-adjusted momentum using bars with ts <= end_ts only."""
-    scores = {}
-    for inst, rows in universe.items():
-        hi = len(rows)
-        while hi and rows[hi - 1].ts > end_ts:
-            hi -= 1
-        w = rows[max(0, hi - lookback - 1):hi]
-        if len(w) < lookback + 1 or w[0].c <= 0:
-            continue
-        rets = [math.log(b.c / a.c) for a, b in zip(w, w[1:]) if a.c > 0 and b.c > 0]
-        mean = sum(rets) / len(rets)
-        sd = math.sqrt(sum((r - mean) ** 2 for r in rets) / max(1, len(rets) - 1))
-        scores[inst] = mean / sd if sd > 0 else 0.0
-    order = sorted(scores, key=scores.get)
-    return {inst: (i / (len(order) - 1) if len(order) > 1 else 0.5) for i, inst in enumerate(order)}
-
-
-def market_view(btc_daily: list, universe_daily: dict) -> dict | None:
-    """HMM + changepoint view of BTC with universe breadth; None when history is too short."""
-    if len(btc_daily) < regime_hmm.MIN_BARS:
-        return None
-    window = btc_daily[-(regime_hmm.FIT_WINDOW + 60):]
-    first = window[0].ts - 120 * 86_400_000
-    trimmed = {k: [c for c in v if first <= c.ts <= window[-1].ts] for k, v in (universe_daily or {}).items()}
-    breadth = regime_hmm.breadth_series(window, trimmed) if trimmed else None
-    return regime_hmm.assess(window, breadth)
-
-
-def entry_scale(policy: dict, *, inst: str, side: str, bar: str, history: list, view: dict | None, xs_rank: float | None,
-                daily: dict, open_risks: list, allocation: float, budget: float, base_risk_pct: float,
-                model: dict | None = None) -> tuple[float, str, dict]:
+def entry_scale(policy: dict, *, inst: str, side: str, bar: str, history: list, daily: dict, open_risks: list,
+                allocation: float, budget: float, base_risk_pct: float) -> tuple[float, str, dict]:
     """-> (multiplier in [0, 1] on the stop-risk budget, reason when 0, diagnostics).
     `daily` maps inst -> daily candles up to now (for correlation); `open_risks` = [(inst, side, stop_risk_usdt)]."""
     scale, info = 1.0, {}
-    if view:
-        info.update({"regime_probs": view["probs"], "p_cp": view["p_cp"], "regime_mult": view["risk_mult"]})
-        if policy.get("regime_scaling"):
-            scale *= view["risk_mult"]
-    if model is not None:
-        x = meta_model.features(history, side, view, xs_rank, bar)
-        if x is not None:
-            p, er = meta_model.predict(model, x)
-            info.update({"p_win": p, "expected_r": er})
-            if policy.get("meta_filter") and er <= 0:
-                return 0.0, "negative_expectancy", info
-            if policy.get("meta_sizing"):
-                k = portfolio_opt.kelly_scale(p, meta_model.payoff_ratio(model), base_risk_pct)
-                info["kelly_scale"] = k
-                if k <= 0:
-                    return 0.0, "kelly_no_edge", info
-                scale *= k
     if policy.get("vol_target"):
         v = portfolio_opt.vol_target_scale(history, bars_per_day=6.0 if bar == "4H" else 1.0)
         info["vol_scale"] = v

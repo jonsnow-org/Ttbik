@@ -91,30 +91,6 @@ def clear_cache(path_prefix: str = "") -> None:
         _cache.pop(k, None)
 
 
-async def funding_history(inst: str) -> list[tuple[int, float]]:
-    """Settled funding rates (realised), oldest first. 100 rows cover at least 16 days at any cadence."""
-    rows = await get_ok("/api/v5/public/funding-rate-history", {"instId": inst, "limit": "100"}, ttl=300.0)
-    out = [(int(r["fundingTime"]), float(r["realizedRate"])) for r in rows if r.get("realizedRate") not in (None, "")]
-    return sorted(out)
-
-
-async def predicted_funding(inst: str) -> float | None:
-    rows = await get_ok("/api/v5/public/funding-rate", {"instId": inst}, ttl=60.0)
-    value = rows[0].get("fundingRate") if rows else None
-    return float(value) if value not in (None, "") else None
-
-
-async def spot_instrument(inst: str) -> dict:
-    rows = await get_ok("/api/v5/public/instruments", {"instType": "SPOT", "instId": inst}, ttl=3600.0)
-    if not rows:
-        raise KeyError(inst)
-    return {"lotSz": float(rows[0]["lotSz"]), "minSz": float(rows[0]["minSz"]), "tickSz": float(rows[0]["tickSz"])}
-
-
-async def book(inst: str) -> dict:
-    return (await get_ok("/api/v5/market/books", {"instId": inst, "sz": "20"}, ttl=3.0))[0]
-
-
 async def grid_min_investment(inst: str, lo: float, hi: float, n: int, lev: float) -> float | None:
     """OKX's own minimum margin (USDT) for a short contract grid (public endpoint). None when it cannot be read."""
     body = {"instId": inst, "algoOrdType": "contract_grid", "maxPx": f"{hi:.10g}", "minPx": f"{lo:.10g}", "gridNum": str(n),
@@ -241,15 +217,6 @@ async def derivatives_context(inst: str) -> dict:
 # ---------- microstructure (public endpoints; every one is optional) ----------
 _book_tops: dict[str, deque] = {}
 OFI_WINDOW = 20
-
-
-async def top_of_book(inst: str) -> dict:
-    """Best bid/ask and the size imbalance of the first five levels."""
-    book = (await get_ok("/api/v5/market/books", {"instId": inst, "sz": "5"}, ttl=1.0))[0]
-    bids, asks = book["bids"], book["asks"]
-    bid_sz, ask_sz = sum(float(x[1]) for x in bids), sum(float(x[1]) for x in asks)
-    total = bid_sz + ask_sz
-    return {"bid": float(bids[0][0]), "ask": float(asks[0][0]), "imbalance": (bid_sz - ask_sz) / total if total > 0 else None}
 
 
 def order_flow_imbalance(samples) -> float | None:
