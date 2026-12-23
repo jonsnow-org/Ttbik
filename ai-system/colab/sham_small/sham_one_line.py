@@ -426,7 +426,11 @@ def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: rando
 
 
 # the target share of each group of the one mixture (normalised over the groups that exist this session)
-MIX_SHARES = {"text": 0.28, "dialogue": 0.24, "media": 0.08, "video": 0.04, "search": 0.06, "correction": 0.04, "reasoning": 0.07, "tools": 0.10, "rag": 0.05, "media_text": 0.0}
+# 2026-12-23 (owner: «200k steps and it is the same»): the live eval of the served line (workflow sham1-eval) answers «what is the capital of France» with «Egypt» and writes fluent but empty Arabic:
+# it has the FORMATS (chat, tools, search, media tags) and not the KNOWLEDGE. Only 28% of the batches were plain text, the rest teaching formats to a 165M model that had read about 0.4B tokens of
+# real text in all. Text is now 60%; every other direction stays in the one mixture, smaller (a direction is never dropped). MIX_SHARES_OLD is the previous mix.
+MIX_SHARES_OLD = {"text": 0.28, "dialogue": 0.24, "media": 0.08, "video": 0.04, "search": 0.06, "correction": 0.04, "reasoning": 0.07, "tools": 0.10, "rag": 0.05, "media_text": 0.0}
+MIX_SHARES = {"text": 0.60, "dialogue": 0.14, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "media_text": 0.0}
 
 
 def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, total: int, max_len: int = 512, chat_batch: int = 8, n_dialogues: int = 6000,
