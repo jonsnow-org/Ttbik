@@ -16,4 +16,11 @@ describe("Athar first paint does not wait for an outside host", () => {
     const css = fs.readFileSync(path.join(__dirname, "../../../athar/web/app/globals.css"), "utf8");
     expect(css).toMatch(/font-family: "Tajawal", system-ui/);
   });
+  it("loads Telegram's WebApp script from its own address, not from telegram.org", () => {
+    expect(layout).toContain('src="/telegram-web-app.js"');
+    expect(layout).not.toContain("https://telegram.org/js/telegram-web-app.js");
+    const copy = fs.readFileSync(path.join(__dirname, "../../../athar/web/public/telegram-web-app.js"), "utf8");
+    expect(copy).toContain("Telegram.WebApp");
+    expect(() => new Function(copy)).not.toThrow();
+  });
 });

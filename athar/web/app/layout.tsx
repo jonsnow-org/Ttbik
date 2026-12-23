@@ -20,7 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ar" dir="rtl">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" />
+        <Script src="/telegram-web-app.js" strategy="beforeInteractive" />   {/* our own copy (see public/telegram-web-app.js): no wait for telegram.org */}
         {/* 2026-12-23: the Google Fonts stylesheet used to be a normal <link rel="stylesheet">, which blocks the first paint until the font host answers.
             On a network where fonts.googleapis.com hangs the Mini App stayed on Telegram's loading squares (measured: first paint 20 s with the host hanging,
             0.8 s without). It is now added after the page is interactive; until then the system Arabic font is used (display=swap). */}
