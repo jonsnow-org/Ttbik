@@ -49,7 +49,7 @@ export function projectBriefTurn(question: string, docs: string): string {
 // from this fact sheet alone (no earlier turns), so a stale topic cannot take over. The sheet lists real tools of shamExec.ts only.
 const CAN = /(?:هل\s+(?:تستطيع|يمكنك|تقدر|بإمكانك|باستطاعتك)\s+(?:أن\s+|ان\s+)?(?:استخدام|تستخدم|الوصول|فتح|تشغيل|استعمال|تستعمل)|هل\s+(?:لديك|عندك|تملك|تمتلك)\s|ماذا\s+(?:تستطيع|تقدر|يمكنك)|ما\s+(?:هي\s+)?(?:أدواتك|ادواتك|قدراتك|إمكانياتك|امكانياتك)|what\s+can\s+you\s+do|can\s+you\s+use|do\s+you\s+have\s+(?:a|an|your)\b)/i;
 
-export function isCapabilityQuestion(text: string): boolean {
+export function isOwnAbilityQuestion(text: string): boolean {
   const t = String(text || "").trim();
   return t.length >= 6 && t.length <= 140 && CAN.test(t);
 }
@@ -65,7 +65,7 @@ export const CAPABILITY_SHEET = [
   "حدودي: لا أمسّ الأسرار، ولا أنفّذ ما يغيّر حساباتك أو مستودعاتك دون موافقتك.",
 ].join("\n");
 
-export function capabilityTurn(question: string): string {
+export function ownAbilityTurn(question: string): string {
   return [
     question.trim(),
     "[ورقة قدراتك الحقيقية]",

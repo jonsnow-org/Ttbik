@@ -15,7 +15,7 @@ import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall a
 import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolveShamRepo, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
 import { clockAnswer } from "@/lib/shamClock";
 import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
-import { capabilityTurn, isCapabilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
+import { ownAbilityTurn, isOwnAbilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
 import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
@@ -272,8 +272,8 @@ async function shamAgentRunInner(opts: {
     }
   }
   // «هل تستطيع استخدام الحاسوب؟»: a question about its OWN abilities is answered from the fact sheet alone, with no earlier turns, so a previous topic cannot take over (src/lib/shamProjectBrief.ts).
-  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isCapabilityQuestion(opts.text) && left() > 15000) {
-    const turns = [{ role: "user" as const, content: capabilityTurn(opts.text) }];
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isOwnAbilityQuestion(opts.text) && left() > 15000) {
+    const turns = [{ role: "user" as const, content: ownAbilityTurn(opts.text) }];
     const budget = Math.max(1000, left() - 1500);
     const spoken = opts.onDelta
       ? await shamGenerateChatStream(turns, 500, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
