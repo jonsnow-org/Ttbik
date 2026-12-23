@@ -190,3 +190,27 @@ Switches live in `quant_policy.json` (missing or malformed file = everything off
 | Risk-adjusted copy-trader ranking; copy signals pass the market filter | `copytrade.py`, `engine.py` | on |
 | Post-only entries with market fallback | `execution.py` | off until partial-fill stop behaviour is verified on a real order |
 | Range mean reversion, cross-sectional momentum, funding reversal | `strategies/` | research only, failed the gate |
+
+## Delta-neutral funding carry (paper only)
+
+Auto can put idle capital into a hedged pair: spot long + the same base amount short on the USDT perpetual at 1x
+(`funding_arb.py`). It is paper/forward tracking only; real orders need `funding_arb_live: true` in `quant_policy.json`.
+Measured yield is small (see RESEARCH.md): about 1.6% a year on the capital it uses over 2022-2026, after taker fees.
+
+Before turning real orders on:
+1. Verify on a real account that the OAuth login may place spot orders, the account mode allows perpetuals (not "spot
+   mode"), and one smallest pair opens and closes cleanly.
+2. Update the user disclaimer to cover spot orders.
+
+Live safety rules: client order ids stored before sending; each leg read back; a failed second leg is unwound at once;
+anything unconfirmed marks the pair `broken` and halts new entries; the panic button and kill switch close pairs; the bot
+refuses a coin the account already holds. The bot cannot move funds between accounts and cannot add margin, so the
+margin guard closes the pair after a 40% price rise.
+
+## Live market feed
+
+`ws_feed.py` reads OKX public `books5` and `trades` over WebSocket (tornado, already installed): order book imbalance,
+order flow imbalance, cumulative volume delta, taker buy ratio, micro-price and spread. The live signal filters use it
+while it is under 10 seconds old and fall back to REST otherwise. A snapshot per instrument is stored every 5 minutes
+(kept 120 days) to build point-in-time history. Set `WS_FEED=false` to disable it.
+

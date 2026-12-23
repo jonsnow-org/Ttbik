@@ -24,6 +24,7 @@ import okx_client as okx
 import protections
 import risk
 import signals_feed
+import ws_feed
 from i18n import TXT, t
 from store import Store
 from streaming import make_draft_stream
@@ -472,6 +473,10 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
              t(L, "dash_feed_on" if u["feed_on"] == 1 else "dash_feed_off")]
+    pairs = S().arb_pairs(uid)
+    if pairs:
+        lines.append(t(L, "dash_arb", n=len(pairs), coins=", ".join(f"{p['inst'].split('-')[0]} ({p['mode']})" for p in pairs),
+                       funding=f"{sum(p['funding'] or 0 for p in pairs):+.4f}"))
     if d and u["strategy"] == "auto":
         lines.append(t(L, "dash_decision", d=(d.partition("|||")[0] if L == "ar" else d.partition("|||")[2])))
     if u["paused"] and not (u["amount"] and u["strategy"]):
@@ -540,6 +545,9 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # after the panic request. Pausing prevents new entries immediately.
     S().set(uid, paused=1)
     S().log(uid, "panic")
+    arb_done, arb_failed = await engine.close_all_arb(S(), marketdata, make_notifier(ctx.application), S().user(uid), "panic")
+    if arb_done or arb_failed:
+        S().log(uid, "panic_funding_pairs", f"closed={arb_done}; unconfirmed={arb_failed}")
     managed = S().open_positions(uid)
     live = [p for p in managed if p.get("mode") == "live"]
     paper = [p for p in managed if p.get("mode") != "live"]
@@ -580,7 +588,7 @@ async def cmd_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # and pending orders still block unlinking until fully reconciled.
     uid = update.effective_user.id
     L = lang_of(uid)
-    open_positions = S().open_positions(uid)
+    open_positions = S().open_positions(uid) + S().arb_pairs(uid)
     pending_order = bool(S().meta_get(f"pending_order:{uid}"))
     if open_positions or pending_order:
         # Never erase the OAuth state while the bot still has positions or an order to monitor/reconcile.
@@ -1130,6 +1138,9 @@ async def _post_init(app: Application):
     except Exception:
         log.warning("set_my_commands failed")
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
+        if os.getenv("WS_FEED", "true").strip().lower() == "true":
+            ws_feed.ACTIVE = engine.build_feed()
+            app.create_task(ws_feed.ACTIVE.run())
         app.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app)))
 
 

@@ -10,5 +10,8 @@
     "trend"
   ],
   "maker_entries": false,
-  "_evidence": "backtest/research_quant.py, 2022-2026. Switched on only if it helped on 2022-2024, then vetoed (switched off) if it hurt the 2025-2026 holdout. See RESEARCH.md."
+  "funding_arb": true,
+  "funding_arb_live": false,
+  "_evidence": "backtest/research_quant.py, 2022-2026. Switched on only if it helped on 2022-2024, then vetoed (switched off) if it hurt the 2025-2026 holdout. See RESEARCH.md.",
+  "_funding_evidence": "backtest/research_funding.py, 2022-2026: small positive carry, paper/forward only. funding_arb_live stays false until spot + swap orders are verified on a real OKX account and the owner accepts the measured yield."
 }

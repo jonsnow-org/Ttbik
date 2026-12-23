@@ -76,6 +76,17 @@ class Store:
                     UNIQUE(kind, inst, snapshot_key)
                 );
                 CREATE INDEX IF NOT EXISTS research_snapshot_ts ON research_snapshots(ts);
+                -- delta-neutral funding pairs (long spot + short perpetual); id is the arb_pair_id
+                CREATE TABLE IF NOT EXISTS arb_pairs(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id INTEGER NOT NULL, mode TEXT NOT NULL,
+                    inst TEXT NOT NULL, spot_inst TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'opening',
+                    contracts REAL NOT NULL, ct_val REAL NOT NULL, base_qty REAL, spot_qty REAL,
+                    spot_entry REAL, swap_entry REAL, funding REAL NOT NULL DEFAULT 0, fees REAL NOT NULL DEFAULT 0,
+                    pnl REAL, entry_annual REAL, opened_ts INTEGER NOT NULL, closed_ts INTEGER,
+                    last_funding_ts INTEGER NOT NULL, reason TEXT,
+                    sell_id TEXT              -- spot sell in flight: checked before any retry
+                );
+                CREATE INDEX IF NOT EXISTS arb_user ON arb_pairs(tg_id, status);
                 
                 """
             )
@@ -207,13 +218,13 @@ class Store:
         """Users with existing positions: keep managing them even after a disclaimer version changes."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT * FROM users WHERE tg_id IN (SELECT DISTINCT tg_id FROM positions WHERE status='open')"
+                "SELECT * FROM users WHERE tg_id IN (SELECT tg_id FROM positions WHERE status='open' UNION SELECT tg_id FROM arb_pairs WHERE status!='closed')"
             ).fetchall()
         return [dict(r) for r in rows]
 
     def delete_user(self, tg_id: int) -> None:
         with self._lock:
-            for table in ("users", "positions", "seen"):
+            for table in ("users", "positions", "seen", "arb_pairs"):
                 self._db.execute(f"DELETE FROM {table} WHERE tg_id=?", (tg_id,))
             self._db.commit()
 
@@ -231,6 +242,7 @@ class Store:
     # ---- daily maintenance: retention + online backup ----
     AUDIT_KEEP_DAYS = 90
     SNAPSHOT_KEEP_DAYS = 365
+    MICRO_KEEP_DAYS = 120          # live L2/flow snapshots are far denser than the other research rows
 
     def maintenance(self, now_ms: int) -> bool:
         """Once per UTC day: prune old audit rows and research snapshots, and write a consistent backup next to the database.
@@ -243,6 +255,8 @@ class Store:
             with self._lock:
                 self._db.execute("DELETE FROM audit WHERE ts < ?", (int(now_ms / 1000) - self.AUDIT_KEEP_DAYS * 86_400,))
                 self._db.execute("DELETE FROM research_snapshots WHERE ts < ?", (int(now_ms) - self.SNAPSHOT_KEEP_DAYS * 86_400_000,))
+                self._db.execute("DELETE FROM research_snapshots WHERE kind='microstructure' AND ts < ?",
+                                 (int(now_ms) - self.MICRO_KEEP_DAYS * 86_400_000,))
                 self._db.commit()
             backup = self._path.with_name(self._path.name + ".bak")
             tmp = self._path.with_name(self._path.name + ".bak.tmp")
@@ -341,7 +355,52 @@ class Store:
 
     def has_positions(self, tg_id: int, mode: str) -> bool:
         with self._lock:
-            return self._db.execute("SELECT 1 FROM positions WHERE tg_id=? AND mode=? LIMIT 1", (tg_id, mode)).fetchone() is not None
+            return self._db.execute(
+                "SELECT 1 FROM positions WHERE tg_id=? AND mode=? UNION ALL SELECT 1 FROM arb_pairs WHERE tg_id=? AND mode=? LIMIT 1",
+                (tg_id, mode, tg_id, mode)).fetchone() is not None
+
+    # ---- delta-neutral funding pairs ----
+    _ARB_FIELDS = {"status", "contracts", "base_qty", "spot_qty", "spot_entry", "swap_entry", "funding", "fees", "pnl",
+                   "entry_annual", "closed_ts", "last_funding_ts", "reason", "sell_id"}
+
+    def arb_create(self, tg_id: int, *, mode: str, inst: str, spot_inst: str, contracts: float, ct_val: float, now_ms: int) -> int:
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT INTO arb_pairs(tg_id,mode,inst,spot_inst,contracts,ct_val,opened_ts,last_funding_ts) VALUES(?,?,?,?,?,?,?,?)",
+                (tg_id, mode, inst, spot_inst, float(contracts), float(ct_val), int(now_ms), int(now_ms)))
+            self._db.commit()
+            return int(cur.lastrowid)
+
+    def arb_update(self, pair_id: int, **fields) -> None:
+        if not fields or set(fields) - self._ARB_FIELDS:
+            raise ValueError("unknown arb_pairs field")
+        with self._lock:
+            self._db.execute(f"UPDATE arb_pairs SET {','.join(k + '=?' for k in fields)} WHERE id=?",
+                             (*fields.values(), pair_id))
+            self._db.commit()
+
+    def arb_add_funding(self, pair_id: int, amount: float, last_funding_ts: int) -> None:
+        with self._lock:
+            self._db.execute("UPDATE arb_pairs SET funding=funding+?, last_funding_ts=? WHERE id=?",
+                             (float(amount), int(last_funding_ts), pair_id))
+            self._db.commit()
+
+    def arb_get(self, pair_id: int) -> dict:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM arb_pairs WHERE id=?", (pair_id,)).fetchone()
+        return dict(row) if row else {}
+
+    def arb_pairs(self, tg_id: int, mode: str | None = None) -> list[dict]:
+        """Every pair that is not closed (opening, open, closing, broken)."""
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM arb_pairs WHERE tg_id=? AND status!='closed' ORDER BY id", (tg_id,)).fetchall()
+        return [dict(r) for r in rows if mode is None or r["mode"] == mode]
+
+    def arb_closed(self, tg_id: int, mode: str | None = None) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM arb_pairs WHERE tg_id=? AND status='closed' ORDER BY closed_ts, id",
+                                    (tg_id,)).fetchall()
+        return [dict(r) for r in rows if mode is None or r["mode"] == mode]
 
     def set_trail_stop(self, pos_id: int, stop: float) -> None:
         """The tightened protective stop. `stop` keeps the initial one, which risk budgeting uses."""

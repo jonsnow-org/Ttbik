@@ -35,6 +35,8 @@ from i18n import t
 import signals_feed
 import forward_paper
 import strategy_governor
+import funding_arb
+import ws_feed
 from strategies import REGISTRY
 from strategies.base import Signal
 
@@ -236,7 +238,14 @@ def paper_stop_check(pos: dict, hourly: list) -> tuple[float | None, str, int]:
 async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, float]:
     """Equity of ONE ledger. Paper results never enter live equity (and the other way round)."""
     realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid, None, mode=mode))
+    realized += sum(p["pnl"] or 0.0 for p in store.arb_closed(uid, mode))
     unreal = 0.0
+    for p in store.arb_pairs(uid, mode):
+        if p.get("spot_entry") and p.get("swap_entry"):
+            try:
+                unreal += funding_arb.unrealized(p, await md.last_price(p["spot_inst"]), await md.last_price(p["inst"]))
+            except Exception:
+                pass
     for p in store.open_positions(uid):
         if p.get("mode") != mode:
             continue
@@ -377,7 +386,9 @@ def record_auto_decision(store, decision, sigs: dict, now_ms: int) -> None:
 # ---------------------------------------------------------------- loss baselines, one per ledger
 def _ledger_baseline(store, uid: int, mode: str, equity: float, alloc: float, today: str) -> dict:
     """Peak and day-start equity rebuilt from this mode's own closed trades."""
-    closed = sorted(store.closed_positions(uid, None, mode=mode), key=lambda p: (p["exit_ts"] or 0, p["id"]))
+    closed = sorted(store.closed_positions(uid, None, mode=mode)
+                    + [{**p, "exit_ts": p["closed_ts"]} for p in store.arb_closed(uid, mode)],
+                    key=lambda p: (p["exit_ts"] or 0, p["id"]))
     running = peak = alloc
     for p in closed:
         running += p["pnl"] or 0.0
@@ -406,6 +417,7 @@ def _sync_baseline(store, u: dict, mode: str, equity: float, alloc: float, today
 
 async def _kill_positions(store, md, notify: Notify, u: dict, mode: str) -> None:
     uid, L = int(u["tg_id"]), u["lang"]
+    await close_all_arb(store, md, notify, u, "kill switch", mode)
     for p in store.open_positions(uid):
         if p.get("mode") != mode:
             continue
@@ -425,7 +437,7 @@ async def _kill_positions(store, md, notify: Notify, u: dict, mode: str) -> None
 async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: float, today: str) -> None:
     """A user now in paper mode can still hold live positions: their kill switch keeps watching them."""
     uid = int(u["tg_id"])
-    if not u.get("connected") or not any(p.get("mode") == "live" for p in store.open_positions(uid)):
+    if not u.get("connected") or not (any(p.get("mode") == "live" for p in store.open_positions(uid)) or store.arb_pairs(uid, "live")):
         return
     equity, _ = await _equity(store, md, uid, alloc, "live")
     key = f"equity_baseline:{uid}:live"
@@ -677,8 +689,11 @@ def _exchange_matches_managed(row: dict, pos: dict) -> bool:
 def _refresh_trade_halt(store, uid: int) -> None:
     pending = [p for p in store.open_positions(uid) if p.get("reconcile_status") in ("pending", "closing")]
     key = f"trade_halt:{uid}"
+    unsettled = [p for p in store.arb_pairs(uid, "live") if p["status"] != "open"]
     if pending:
         store.meta_set(key, f"{pending[0]['inst']}:{pending[0]['reconcile_status']}")
+    elif unsettled:
+        store.meta_set(key, f"funding_arb:{unsettled[0]['inst']}:{unsettled[0]['status']}")
     else:
         store.meta_set(key, "")
 
@@ -812,6 +827,8 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     if notional <= 0:
         return False
     margin = notional / gridbot.LEV
+    if not await _yield_instrument(store, md, notify, u, sig.inst, live):
+        return False
     need = gridbot.MIN_MARGIN_USDT
     asker = getattr(md, "grid_min_investment", None)          # OKX's real minimum depends on the instrument, the range and the cell count
     got = await asker(sig.inst, lo, hi, n, gridbot.LEV) if asker is not None else None
@@ -865,6 +882,146 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_short"), inst=sig.inst,
                         notional=f"{notional:.2f}", entry=f"{price:g}", stop=f"{stop_px:g}", reason=t(L, "grid_reason", lo=f"{lo:.6g}", hi=f"{hi:.6g}", n=n)))
     return True
+
+
+# ---------------------------------------------------------------- delta-neutral funding pairs
+async def _close_arb(store, md, notify: Notify, u: dict, pair: dict, reason: str) -> bool:
+    uid, L, now = int(u["tg_id"]), u["lang"], funding_arb.now_ms()
+    coin = pair["inst"].split("-")[0]
+    if pair["mode"] == "live":
+        if not u.get("connected"):
+            return False
+        if not await funding_arb.close_live(store, okx, md, uid, pair, reason, now):
+            await notify(uid, t(L, "arb_broken", coin=coin))
+            return False
+        pnl = store.arb_get(pair["id"])["pnl"] or 0.0
+    elif pair.get("spot_entry") and pair.get("swap_entry"):
+        pnl = funding_arb.paper_close(store, pair, await md.last_price(pair["spot_inst"]),
+                                      await md.last_price(pair["inst"]), reason, now)
+    else:                                             # a paper row interrupted before it was filled in
+        pnl = 0.0
+        store.arb_update(pair["id"], status="closed", pnl=0.0, closed_ts=now, reason="interrupted")
+    store.log(uid, "funding_arb_closed", f"{coin} {reason} pnl={pnl:+.2f}")
+    await notify(uid, t(L, "arb_closed", coin=coin, pnl=f"{pnl:+.2f}", why=reason, mode=pair["mode"]))
+    return True
+
+
+async def close_all_arb(store, md, notify: Notify, u: dict, reason: str, mode: str | None = None) -> tuple[int, int]:
+    """(closed, not confirmed) - used by the kill switch and the panic button."""
+    done = failed = 0
+    for pair in store.arb_pairs(int(u["tg_id"]), mode):
+        try:
+            ok = await _close_arb(store, md, notify, u, pair, reason)
+        except Exception as exc:
+            log.warning("funding pair close failed %s: %s", pair["inst"], exc)
+            ok = False
+        done, failed = done + ok, failed + (not ok)
+    return done, failed
+
+
+async def _manage_arb_pair(store, md, notify: Notify, u: dict, pair: dict) -> None:
+    uid, L, now = int(u["tg_id"]), u["lang"], funding_arb.now_ms()
+    live = pair["mode"] == "live"
+    if live and not u.get("connected"):
+        return
+    if pair["status"] == "broken":
+        day = now // 86_400_000
+        if not store.seen(uid, "arb_broken", pair["inst"], day):
+            store.mark_seen(uid, "arb_broken", pair["inst"], day)
+            await notify(uid, t(L, "arb_broken", coin=pair["inst"].split("-")[0]))
+        return
+    if pair["status"] == "opening":
+        if now - pair["opened_ts"] >= funding_arb.STUCK_MS:
+            if live:
+                await funding_arb.recover_opening(store, okx, uid, pair, now)
+            else:
+                await _close_arb(store, md, notify, u, pair, "interrupted")
+        return
+    if pair["status"] == "closing":
+        await _close_arb(store, md, notify, u, pair, pair.get("reason") or "resume close")
+        return
+    spot_px, swap_px = await md.last_price(pair["spot_inst"]), await md.last_price(pair["inst"])
+    history = []
+    try:                                              # the margin and basis guards must work even without funding data
+        history = await md.funding_history(pair["inst"])
+        await funding_arb.accrue(store, md, pair, swap_px, now)
+    except Exception as exc:
+        log.warning("funding history unavailable %s: %s", pair["inst"], exc)
+    reason = funding_arb.exit_reason(history, now, pair["opened_ts"], swap_px / pair["swap_entry"] - 1, swap_px / spot_px - 1)
+    if live and not reason:
+        reason = await funding_arb.live_health(okx, uid, pair)
+    if reason:
+        await _close_arb(store, md, notify, u, pair, reason)
+
+
+async def manage_funding(store, md, notify: Notify, u: dict) -> None:
+    for pair in store.arb_pairs(int(u["tg_id"])):
+        try:
+            await _manage_arb_pair(store, md, notify, u, pair)
+        except Exception as exc:
+            if _is_auth_lost(exc):
+                await _relink_notice(store, notify, u)
+                return
+            log.exception("funding pair management failed %s", pair["inst"])
+
+
+async def _yield_instrument(store, md, notify: Notify, u: dict, inst: str, live: bool) -> bool:
+    """Directional trades have priority: close a funding pair holding the same perpetual first (net mode would merge
+    them). False = it could not be closed, so do not trade the instrument."""
+    for pair in store.arb_pairs(int(u["tg_id"]), "live" if live else "paper"):
+        if pair["inst"] != inst:
+            continue
+        if pair["status"] != "open" or not await _close_arb(store, md, notify, u, pair, "directional signal"):
+            return False
+    return True
+
+
+async def funding_entries(store, md, notify: Notify, u: dict, decision, live: bool) -> None:
+    """Auto's funding sleeve: runs after the directional sleeves and only uses the capital they leave idle."""
+    policy = quant.load_policy()
+    if not policy["funding_arb"] or (live and not policy["funding_arb_live"]):
+        return
+    uid, L, alloc, mode = int(u["tg_id"]), u["lang"], float(u["amount"] or 0.0), "live" if live else "paper"
+    if alloc <= 0:
+        return
+    pairs = store.arb_pairs(uid, mode)
+    if any(p["status"] != "open" for p in pairs):
+        return
+    directional = [p for p in store.open_positions(uid) if p.get("mode") == mode]
+    used = sum(p["notional"] for p in directional) / alloc
+    in_pairs = sum(p["spot_qty"] * p["spot_entry"] + p["base_qty"] * p["swap_entry"] for p in pairs)
+    if pairs and in_pairs / alloc + used > 1.0 - regime.CASH_RESERVE + 0.02:      # hand capital back to trend
+        await _close_arb(store, md, notify, u, min(pairs, key=lambda p: p["entry_annual"] or 0.0), "capital needed")
+        return
+    if "funding_arb" not in decision.strategies:
+        return
+    sleeve = regime.funding_weight(decision.market_state, used) * alloc
+    slots = funding_arb.pair_count(sleeve)
+    if len(pairs) >= slots:
+        return
+    capital = min(sleeve / slots, sleeve - in_pairs)
+    if capital < funding_arb.MIN_PAIR_USDT:
+        return
+    now = funding_arb.now_ms()
+    taken = {p["inst"] for p in directional} | {p["inst"] for p in pairs}
+    taken |= {p["inst"] for p in store.arb_closed(uid, mode) if now - (p["closed_ts"] or 0) < funding_arb.DAY_MS}
+    for cand in getattr(decision, "funding_candidates", None) or []:
+        if funding_arb.swap_inst(cand.coin) in taken:
+            continue
+        size = await funding_arb.size_for(md, cand, capital)
+        if not size:
+            continue
+        if live:
+            if await funding_arb.open_live(store, okx, uid, cand, size, now) is None:
+                if str(store.meta_get(f"trade_halt:{uid}") or "").startswith("funding_arb:"):
+                    await notify(uid, t(L, "arb_broken", coin=cand.coin))
+                return
+        else:
+            funding_arb.paper_open(store, uid, cand, size, now)
+        store.log(uid, "funding_arb_opened", f"{cand.coin} annual={cand.annual:.3f} capital={capital:.2f} {mode}")
+        await notify(uid, t(L, "arb_opened", coin=cand.coin, capital=f"{capital:.2f}",
+                            annual=f"{cand.annual * 100:.1f}", mode=mode))
+        return                                        # at most one new pair per tick
 
 
 async def manage_positions(store, md, notify: Notify, u: dict, live: bool = False) -> None:
@@ -954,6 +1111,7 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
             if _is_auth_lost(e):
                 await _relink_notice(store, notify, u)
+    await manage_funding(store, md, notify, u)
 
 
 def _save_pending_entry(store, uid: int, order_data: dict, reason: str) -> None:
@@ -1201,6 +1359,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True)
     if not ok:
         store.log(uid, "gate_block", f"{sig.inst}: {gate}")
+        return False
+    if not await _yield_instrument(store, md, notify, u, sig.inst, live):
         return False
     contracts = None
     entry = price
@@ -1529,7 +1689,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             risked = risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])
             if math.isfinite(risked) and risked > 0:
                 outcomes.setdefault(p["strategy"], []).append((p["pnl"] or 0.0) / risked)
-        weights = portfolio_opt.hedge_weights(weights, outcomes)
+        weights = portfolio_opt.hedge_weights({k: v for k, v in weights.items() if k != "funding_arb"}, outcomes)
     for sid in strat_ids:
         strat = REGISTRY.get(sid)
         if not strat:
@@ -1551,6 +1711,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             if await _open(store, md, notify, u, strat, sig, live, open_pos, share,
                            getattr(decision, "risk_scale", 1.0)):
                 open_pos = store.open_positions(uid)
+    if u["strategy"] == "auto":
+        try:
+            await funding_entries(store, md, notify, u, decision, live)
+        except Exception as exc:
+            if _is_auth_lost(exc):
+                raise
+            log.exception("funding entries failed for %s", uid)
 
 
 async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
@@ -1721,6 +1888,12 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     except Exception:
         btc = []
     pro_promoted = strategy_governor.is_active(store, now_ms)
+    candidates = []
+    if quant.load_policy()["funding_arb"]:
+        try:
+            candidates = await funding_arb.scan(md, now_ms)
+        except Exception as exc:
+            log.warning("funding scan unavailable: %s", exc)
     decision = regime.choose(
         btc,
         len(sigs.get("trend", [])),
@@ -1729,7 +1902,10 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         len(sigs.get("grid", [])),
         momentum4h_signals=len(sigs.get("momentum4h", [])),
         pro_promoted=pro_promoted,
+        funding_yield=candidates[0].annual if candidates else None,
+        funding_min=funding_arb.PARAMS.entry_annual,
     )
+    decision.funding_candidates = candidates
     decision.btc_bias = regime.btc_bias(btc)
     try:                                   # calibrated state probabilities for the decision record (sizing is quant.py)
         universe = {}
@@ -1741,6 +1917,8 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     except Exception as exc:
         log.debug("probabilistic regime unavailable: %s", exc)
     record_auto_decision(store, decision, sigs, now_ms)
+    if ws_feed.ACTIVE:
+        ws_feed.ACTIVE.record(store, now_ms)
     schedule_forward_paper(store, md, now_ms, sigs=sigs, decision=decision)
     sem = asyncio.Semaphore(5)          # each live user needs several exchange calls: bound the parallelism
     done = 0
@@ -1787,12 +1965,21 @@ async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) ->
             continue
         store.set(uid, digest_day=today)
         closed = store.closed_positions(uid, mode=store.user(uid)["mode"])
+        closed += [{**p, "exit_ts": p["closed_ts"]} for p in store.arb_closed(uid, store.user(uid)["mode"])]
         day_start = int(datetime.strptime(today, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000)
         todays = [p for p in closed if (p["exit_ts"] or 0) >= day_start]
         L = u["lang"]
         await notify(uid, t(L, "digest", today=f"{sum(p['pnl'] or 0 for p in todays):+.2f}", n_today=len(todays),
                             n_open=len(store.open_positions(uid)), total=f"{sum(p['pnl'] or 0 for p in closed):+.2f}",
                             n_total=len(closed), wins=sum(1 for p in closed if (p['pnl'] or 0) > 0)))
+
+
+def build_feed() -> "ws_feed.Feed":
+    """Websocket universe: every perpetual a strategy or the funding sleeve can trade, plus the sleeve's spot books."""
+    swaps = [funding_arb.swap_inst(c) for c in funding_arb.COINS]
+    swaps += sorted({i for s in REGISTRY.values() for i in s.instruments} - set(swaps))
+    spots = [funding_arb.spot_inst(c) for c in funding_arb.COINS]
+    return ws_feed.Feed(swaps + spots, trade_instruments=swaps)
 
 
 async def run_loop(store, notify: Notify, interval: int | None = None, send_card=None) -> None:
