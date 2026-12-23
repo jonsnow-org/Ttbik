@@ -554,6 +554,9 @@ test("23 December Kenya Bundibugyo Ebola update has bilingual dates, sources and
   );
   assert.ok(ar.sources.some((source) => source.href === "https://www.afro.who.int/countries/kenya/news/kenya-completes-42-days-no-new-ebola-cases"));
   assert.ok(ar.sources.some((source) => source.href === "https://www.reuters.com/business/healthcare-pharmaceuticals/kenya-declares-end-ebola-outbreak-after-42-day-countdown-2026-12-23/"));
+  assert.ok(ar.sources.some((source) => source.href === "https://www.health.go.ke/kenya-officially-declares-end-ebola-bundibugyo-outbreak"));
+  assert.match(ar.contextDateLabel, /15:38/);
+  assert.match(en.contextDateLabel, /15:38/);
   assert.match(ar.contextDateLabel, /05:57 UTC.*08:57/);
   assert.match(en.contextDateLabel, /05:57 UTC.*08:57/);
   assert.match(ar.description + " " + ar.paragraphs.join(" "), /جمهورية الكونغو الديمقراطية/);
