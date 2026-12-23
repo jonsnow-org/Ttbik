@@ -74,10 +74,14 @@ class MenuCleanupTests(unittest.IsolatedAsyncioTestCase):
         orig_bal = okx.usdt_balance
         async def bal(uid): return {"available": 10.0, "equity": 10.0}
         okx.usdt_balance = bal
+        orig_perm = okx.key_permissions
+        async def perm(uid): return {"read_only", "trade"}
+        okx.key_permissions = perm
         try:
             await bot.on_text(u, CTX)
         finally:
             okx.usdt_balance = orig_bal
+            okx.key_permissions = orig_perm
         self.assertTrue(deleted)
         self.assertTrue(okx.api_key_configured(self.uid))
         self.assertEqual(bot.S().user(self.uid)["connected"], 1)

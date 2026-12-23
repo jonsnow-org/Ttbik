@@ -4,6 +4,8 @@ services:
   okx-bot:
     build: ../../okx-bot
     restart: unless-stopped
+    # On redeploy the bot finishes its in-flight engine cycle after SIGTERM (bot.py ENGINE_DRAIN_S) before Docker may kill it.
+    stop_grace_period: 60s
     # OKX's login helper encrypts each user's stored login with a key tied to the machine. Docker gives every new container a
     # random hostname and no machine-id, so each redeploy silently logged every user out. Both are pinned here.
     hostname: sham-okxbot

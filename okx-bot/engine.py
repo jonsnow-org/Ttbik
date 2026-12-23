@@ -855,6 +855,97 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
     return True
 
 
+# ---------------------------------------------------------------- stop-loss watchdog
+SL_SETTLE_S = 120        # after restoring a stop, give OKX's pending list this long before placing another one
+SL_ALERT_EVERY_S = 600   # repeat an unresolved "position may be unprotected" alert at most this often
+
+
+async def _sl_alert(store, notify: Notify, u: dict, pos: dict, key: str) -> None:
+    meta = f"{key}:{pos['id']}"
+    if time.time() - _meta_float(store, meta) < SL_ALERT_EVERY_S:
+        return
+    store.meta_set(meta, int(time.time()))
+    await notify(u["tg_id"], t(u["lang"], key, inst=pos["inst"]))
+
+
+async def _watch_stop(store, md, notify: Notify, u: dict, pos: dict, exchange_pos: dict, price: float) -> bool:
+    """Make sure an open live position has a stop loss resting on OKX. Acts only when the pending-algo query succeeded and
+    shows no covering stop AND a fresh position query still shows the position. Returns True when it closed (or tried to
+    close) the position, so the rest of this cycle's management must leave it alone."""
+    uid, L, inst, side = int(u["tg_id"]), u["lang"], pos["inst"], pos["side"]
+    try:
+        contracts = abs(float(pos.get("contracts") or exchange_pos.get("pos") or 0.0))
+        mode = "long_short_mode" if str(exchange_pos.get("posSide") or "").lower() in ("long", "short") else "net_mode"
+        if contracts <= 0 or okx_client.stop_coverage(await okx.pending_algo_orders(uid, inst), inst, side, contracts, mode):
+            return False
+        # The stop may have just triggered: read the position again, after the algo list.
+        still = [p for p in await okx.open_positions(uid) if _exchange_matches_managed(p, pos)]
+        if len(still) != 1:
+            return False
+    except Exception as exc:
+        if _is_auth_lost(exc):
+            raise
+        log.warning("stop check skipped for %s: %s", inst, exc)
+        return False
+
+    try:
+        stop = float(pos.get("trail_stop") or pos.get("stop") or 0.0)
+    except (TypeError, ValueError):
+        stop = 0.0
+    valid = math.isfinite(stop) and stop > 0
+    store.log(uid, "sl_missing", f"{inst} {side} tracked_stop={stop:g} price={price:g}")
+
+    if valid and (price > stop if side == "long" else price < stop):
+        if time.time() - _meta_float(store, f"sl_restored_ts:{pos['id']}") < SL_SETTLE_S:
+            return False
+        try:
+            level = okx_client.round_to_step(stop, (await md.instrument(inst))["tickSz"])
+        except Exception as exc:
+            log.warning("stop restore delayed for %s, no instrument data: %s", inst, exc)
+            return False
+        client_id = "sl" + hashlib.sha256(f"{uid}:{pos['id']}:{level}:{int(time.time())}".encode("utf-8")).hexdigest()[:30]
+        for _ in range(2):          # the same client id both times, so a lost response can never create two stops
+            algo_id = None
+            try:
+                algo_id = await okx.place_stop(uid, inst, side, contracts, level, mode,
+                                               str(still[0].get("mgnMode") or "isolated"), client_id)
+            except Exception as exc:
+                if _is_auth_lost(exc):
+                    raise
+                log.warning("stop restore failed for %s: %s", inst, exc)
+                store.log(uid, "sl_restore_error", f"{inst}: {exc}")
+                try:        # a timeout may have placed it: look before doing anything else
+                    found = okx_client.stop_coverage(await okx.pending_algo_orders(uid, inst), inst, side, contracts, mode)
+                except Exception as read_exc:
+                    if _is_auth_lost(read_exc):
+                        raise
+                    await _sl_alert(store, notify, u, pos, "sl_unconfirmed")    # unknown outcome: recheck next cycle
+                    return False
+                algo_id = str(found[0]["algoId"]) if found else None
+            if algo_id:
+                store.meta_set(f"sl_restored_ts:{pos['id']}", time.time())
+                store.set_position_sl_order(pos["id"], algo_id)
+                store.log(uid, "sl_restored", f"{inst} {side} stop={level:g} algoId={algo_id}")
+                await notify(uid, t(L, "sl_restored", inst=inst, stop=f"{level:g}"))
+                return False
+
+    # Stop already breached, unusable, or OKX would not accept a new one: never leave the position open and unprotected.
+    closed = await _close_live_managed(store, notify, L, pos, "stop-loss watchdog")
+    if not closed:
+        try:        # False also means "closed, OKX has not published the settlement yet"
+            closed = not any(_exchange_matches_managed(p, pos) for p in await okx.open_positions(uid))
+        except Exception as exc:
+            if _is_auth_lost(exc):
+                raise
+    if closed:
+        store.log(uid, "sl_emergency_close", inst)
+        await notify(uid, t(L, "sl_emergency_closed", inst=inst))
+    else:
+        store.log(uid, "sl_emergency_close_failed", inst)
+        await _sl_alert(store, notify, u, pos, "sl_close_failed")
+    return True
+
+
 async def manage_positions(store, md, notify: Notify, u: dict, live: bool = False) -> None:
     """Manage each position according to its persisted execution mode, not the user's current menu selection."""
     uid, L = u["tg_id"], u["lang"]
@@ -902,6 +993,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                 if pos.get("reconcile_status") != "ok":
                     store.set_position_reconcile(pos["id"], "ok")
                     _refresh_trade_halt(store, uid)
+                if await _watch_stop(store, md, notify, u, pos, exchange_pos, price):
+                    continue
             else:
                 hourly = await md.candles(pos["inst"], "1H", 100)
                 effective = {**pos, "stop": pos["trail_stop"]} if pos.get("trail_stop") else pos
@@ -1778,16 +1871,22 @@ def build_feed() -> "ws_feed.Feed":
     return ws_feed.Feed(swaps, trade_instruments=swaps)
 
 
-async def run_loop(store, notify: Notify, interval: int | None = None, send_card=None) -> None:
+async def run_loop(store, notify: Notify, interval: int | None = None, send_card=None,
+                   stop: asyncio.Event | None = None) -> None:
+    """Tick for ever. Setting `stop` (shutdown) lets the cycle in flight finish, then returns."""
     interval = interval or config.ENGINE_INTERVAL
-    while True:
+    stop = stop or asyncio.Event()
+    while not stop.is_set():
         try:
             await tick(store, notify)
         except Exception:
             log.exception("tick failed")
-        if send_card:
+        if send_card and not stop.is_set():
             try:
                 await feed_tick(store, send_card)
             except Exception:
                 log.exception("feed tick failed")
-        await asyncio.sleep(interval)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=interval)
+        except asyncio.TimeoutError:
+            pass

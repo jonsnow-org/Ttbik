@@ -343,6 +343,7 @@ async def do_apikey_input(update: Update, ctx: ContextTypes.DEFAULT_TYPE, text: 
     okx.save_api_key(uid, *creds)
     try:
         await okx.usdt_balance(uid)
+        perms = await okx.key_permissions(uid)
     except okx.OkxError as e:
         okx.restore_api_key_file(uid, previous)      # a rejected or unverified key never replaces a working one
         S().log(uid, "apikey_rejected", str(e)[:120])
@@ -350,6 +351,14 @@ async def do_apikey_input(update: Update, ctx: ContextTypes.DEFAULT_TYPE, text: 
             await reply(update, t(L, "apikey_unverified"))
         else:
             await reply(update, t(L, "apikey_invalid"))
+        return
+    # Least privilege: a key that can move funds is never stored, and a read-only key cannot place or protect orders.
+    problem = ("apikey_unverified" if perms is None else "apikey_withdraw" if "withdraw" in perms
+               else "apikey_no_trade" if "trade" not in perms else None)
+    if problem:
+        okx.restore_api_key_file(uid, previous)
+        S().log(uid, "apikey_rejected", problem)
+        await reply(update, t(L, problem))
         return
     S().set(uid, connected=1)
     S().log(uid, "connected", "api_key")
@@ -1235,7 +1244,30 @@ def make_notifier(app: Application):
     return notify
 
 
+# A redeploy sends SIGTERM: run_polling then stops Telegram and calls _post_stop, which waits for the engine's cycle.
+# Keep below stop_grace_period in deploy/okx-bot/docker-compose.yml.
+ENGINE_DRAIN_S = 50
+_engine: tuple[asyncio.Task, asyncio.Event] | None = None
+
+
+async def _post_stop(app: Application):
+    global _engine
+    if ws_feed.ACTIVE:
+        ws_feed.ACTIVE.stop()
+    if not _engine:
+        return
+    (task, stop), _engine = _engine, None
+    stop.set()
+    done, _ = await asyncio.wait({task}, timeout=ENGINE_DRAIN_S)
+    if not done:
+        log.warning("engine cycle still running after %ss, cancelling", ENGINE_DRAIN_S)
+        task.cancel()
+    else:
+        log.info("engine stopped cleanly")
+
+
 async def _post_init(app: Application):
+    global _engine
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
         app.create_task(_health_server(config.HEALTH_PORT))
     try:   # keyboard-first bot; commands remain shortcuts for the most common actions
@@ -1253,13 +1285,14 @@ async def _post_init(app: Application):
         if os.getenv("WS_FEED", "true").strip().lower() == "true":
             ws_feed.ACTIVE = engine.build_feed()
             app.create_task(ws_feed.ACTIVE.run())
-        app.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app)))
+        stop = asyncio.Event()
+        _engine = (asyncio.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app), stop=stop)), stop)
 
 
 def build_app() -> Application:
     global store
     store = Store(config.DATA_DIR / "bot.sqlite3")
-    app = Application.builder().token(config.TOKEN).post_init(_post_init).build()
+    app = Application.builder().token(config.TOKEN).post_init(_post_init).post_stop(_post_stop).build()
     for name, fn in [("start", cmd_start), ("disclaimer", cmd_disclaimer), ("connect", cmd_connect), ("amount", cmd_amount),
                      ("help", cmd_help), ("cancel", cmd_cancel),
                      ("mode", cmd_mode), ("status", cmd_status), ("pause", cmd_pause), ("resume", cmd_resume),

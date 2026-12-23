@@ -90,7 +90,7 @@ class Store:
             pos_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(positions)")}
             for name, typ in {"entry_order_id": "TEXT", "exchange_pos_id": "TEXT",
                               "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT",
-                              "trail_stop": "REAL"}.items():
+                              "trail_stop": "REAL", "sl_ord_id": "TEXT"}.items():
                 if name not in pos_cols:
                     self._db.execute(f"ALTER TABLE positions ADD COLUMN {name} {typ}")
             self._db.commit()
@@ -347,6 +347,11 @@ class Store:
         """The tightened protective stop. `stop` keeps the initial one, which risk budgeting uses."""
         with self._lock:
             self._db.execute("UPDATE positions SET trail_stop=? WHERE id=?", (float(stop), pos_id))
+            self._db.commit()
+
+    def set_position_sl_order(self, pos_id: int, sl_ord_id: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE positions SET sl_ord_id=? WHERE id=?", (str(sl_ord_id)[:80], pos_id))
             self._db.commit()
 
     def touch_position(self, pos_id: int, last_check_ts: int) -> None:
