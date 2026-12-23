@@ -581,6 +581,10 @@ test("23 December Sudan Blue Nile displacement update has matching bilingual fig
   );
   assert.ok(ar.sources.some((source) => source.href === "https://news.un.org/en/story/2026/12/1169061"));
   assert.ok(ar.sources.some((source) => source.href === "https://h.aa.com.tr/en/middle-east/over-378-000-displaced-amid-escalating-insecurity-in-sudan-s-blue-nile-state-un/4168919"));
+  assert.ok(ar.sources.some((source) => source.href === "https://dtm.iom.int/reports/dtm-focused-flash-alert-blue-nile-state-update-007"));
+  assert.ok(ar.sources.some((source) => source.href === "https://reliefweb.int/report/sudan/dtm-sudan-focused-flash-alert-blue-nile-state-update-007-publication-date-22-december-2026"));
+  assert.match(ar.contextDateLabel, /IOM DTM Update 007.*22 ديسمبر.*ReliefWeb.*23 ديسمبر/);
+  assert.match(en.contextDateLabel, /IOM DTM Update 007.*22 December.*ReliefWeb.*23 December/);
   assert.match(ar.description + " " + ar.paragraphs.join(" "), /378,439/);
   assert.match(en.dek + " " + en.body.join(" "), /378,439/);
   assert.match(ar.contextDateLabel, /11 يناير.*12 ديسمبر/);
