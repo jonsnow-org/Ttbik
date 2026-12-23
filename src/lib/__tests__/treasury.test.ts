@@ -62,3 +62,29 @@ describe("treasury projects section (Athar, Zenobia)", () => {
     expect(src).not.toMatch(/mnemonic|secretKey|sendTransaction/i);
   });
 });
+
+describe("treasury banners: clear, automatic, and only proven money counts", () => {
+  const { STOP_BANNER_CALLBACK, PENDING_BANNER_HOURS } = require("@/lib/treasury");
+  it("the stop button accepts only a real banner code", () => {
+    expect(STOP_BANNER_CALLBACK.test("tb:stop:ADV-2026-ULUWQXUB")).toBe(true);
+    expect(STOP_BANNER_CALLBACK.test("tb:stop:ADV-2026-Q834")).toBe(true);
+    for (const bad of ["tb:stop:", "tb:stop:../x", "tb:stop:adv-2026-x", "tb:go:ADV-2026-Q834", "tb:stop:ADV-2026-" + "A".repeat(20)]) expect(STOP_BANNER_CALLBACK.test(bad)).toBe(false);
+  });
+  it("home and payments count only rows that have a proof; unproven ones are shown apart", () => {
+    const src = rd("../treasury.ts");
+    expect(src).toContain("FILTER (WHERE proof IS NOT NULL)");
+    expect(src).toContain("لا يُحسب إيرادًا");
+    expect(src).not.toMatch(/المثبت آخر 30 يومًا/);
+  });
+  it("an unpaid banner order closes by itself after 48 hours (a late payment still reopens it)", () => {
+    expect(PENDING_BANNER_HOURS).toBe(48);
+    const cron = rd("../../app/api/cron/ads-expire/route.ts");
+    expect(cron).toMatch(/adStatus: "PENDING_PAYMENT", paymentStatus: "PENDING"/);
+    expect(cron).toContain("48 * 3600_000");
+  });
+  it("stopping touches only the ad of an active banner without proof, and never marks it as a refund", () => {
+    const src = rd("../treasury.ts");
+    expect(src).toMatch(/data: \{ adStatus: "REJECTED" \}/);
+    expect(src).not.toMatch(/paymentStatus: "REFUND_REVIEW"/);
+  });
+});

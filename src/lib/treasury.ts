@@ -14,6 +14,8 @@ export const TREASURY_SECTIONS = ["home", "paid", "addr", "open", "banners", "au
 export type TreasurySection = (typeof TREASURY_SECTIONS)[number];
 export type TgKeyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
 export const WITHDRAWAL_CALLBACK = /^tw:(ok|no):[A-Za-z0-9]{4,12}$/;
+export const STOP_BANNER_CALLBACK = /^tb:stop:ADV-\d{4}-[A-Z0-9]{3,12}$/;
+export const PENDING_BANNER_HOURS = 48;
 const OPEN_WD = ["PENDING", "PENDING_AUDIT", "PROCESSING"];
 const shortId = (id: string) => id.slice(-6);
 
@@ -83,10 +85,54 @@ async function openWithdrawals(): Promise<WdRow[]> {
   return (await prisma.transaction.findMany({ where: { status: { in: OPEN_WD }, type: { in: ["WITHDRAWAL", "OWNER_WITHDRAWAL"] } }, orderBy: { created_at: "asc" }, take: 30 }).catch(() => [])) as unknown as WdRow[];
 }
 
+const BANNER_PAY: Record<string, string> = { PAID: "مدفوع", PENDING: "ينتظر دفع المعلن", REFUND_REVIEW: "مرفوض", OWNER_FREE: "إعلانك أنت" };
+const BANNER_ST: Record<string, string> = { ACTIVE: "نشط", PENDING_PAYMENT: "ينتظر الدفع", PENDING_APPROVAL: "قيد الفحص الآلي", REJECTED: "موقوف/مرفوض", EXPIRED: "منتهٍ" };
+const hostOf = (u: string) => { try { return new URL(u).host.slice(0, 40); } catch { return "—"; } };
+const ageText = (d: Date) => { const h = Math.floor((Date.now() - new Date(d).getTime()) / 3600_000); return h < 1 ? "قبل أقل من ساعة" : h < 48 ? `قبل ${h} ساعة` : `قبل ${Math.floor(h / 24)} يوم`; };
+
+/** Money counted only when a payment proof (an on-chain hash, a gateway id, a Stars charge) was recorded. */
+export async function provenTotals(days: number): Promise<{ proven: number; provenCount: number; unproven: number; unprovenCount: number }> {
+  const since = new Date(Date.now() - days * 86400000);
+  const r = await prisma.$queryRaw<{ pu: number; pn: bigint; uu: number; un: bigint }[]>`SELECT coalesce(sum(usd) FILTER (WHERE proof IS NOT NULL),0) pu, count(*) FILTER (WHERE proof IS NOT NULL) pn, coalesce(sum(usd) FILTER (WHERE proof IS NULL),0) uu, count(*) FILTER (WHERE proof IS NULL) un FROM payment_log WHERE at >= ${since}`.catch(() => []);
+  const x = r[0];
+  return { proven: Number(x?.pu || 0), provenCount: Number(x?.pn || 0), unproven: Number(x?.uu || 0), unprovenCount: Number(x?.un || 0) };
+}
+
+type BannerRow = { reservationCode: string; totalPrice: number; paymentStatus: string; adStatus: string; createdAt: Date; targetUrl: string; durationDays: number; proven: boolean };
+async function bannerRows(): Promise<BannerRow[]> {
+  const ads = await prisma.siteBannerAd.findMany({ orderBy: { createdAt: "desc" }, take: 12, select: { reservationCode: true, totalPrice: true, paymentStatus: true, adStatus: true, createdAt: true, targetUrl: true, durationDays: true } }).catch(() => []);
+  const proofs = await prisma.$queryRaw<{ ref: string }[]>`SELECT DISTINCT ref FROM payment_log WHERE product = 'banner' AND proof IS NOT NULL`.catch(() => [] as { ref: string }[]);
+  const set = new Set(proofs.map((p) => p.ref));
+  return ads.map((a) => ({ ...a, proven: set.has(a.reservationCode) }));
+}
+const needsStop = (b: BannerRow) => b.adStatus === "ACTIVE" && b.paymentStatus === "PAID" && !b.proven;
+
+/** Stops a live banner that has no payment proof (the ad only; nothing is refunded because nothing was proven received). */
+export async function stopUnprovenBanner(data: string): Promise<string> {
+  if (!STOP_BANNER_CALLBACK.test(String(data || ""))) return "زر غير صالح";
+  const code = data.slice("tb:stop:".length);
+  const b = (await bannerRows()).find((x) => x.reservationCode === code);
+  if (!b || !needsStop(b)) return "لا يُوقَف: ليس نشطًا أو له إثبات دفع";
+  const r = await prisma.siteBannerAd.updateMany({ where: { reservationCode: code, adStatus: "ACTIVE" }, data: { adStatus: "REJECTED" } });
+  return r.count === 1 ? `⛔ أُوقف ${code}` : "عولج مسبقًا";
+}
+
 /** Text + buttons of a section. The withdrawals section carries one confirm/refuse pair per request (at most 6 shown at once). */
 export async function treasuryView(section: TreasurySection): Promise<{ text: string; keyboard: TgKeyboard }> {
   const keyboard = treasuryKeyboard(section);
   if (section === "proj") return { text: await projectsText(), keyboard };
+  if (section === "banners") {
+    const rows = await bannerRows();
+    const lines = rows.map((b) => {
+      const state = b.paymentStatus === "PAID" ? (b.proven ? "مدفوع ومثبت" : b.adStatus === "ACTIVE" ? "نشط بلا إثبات دفع ⚠️" : BANNER_PAY.PAID) : (BANNER_PAY[b.paymentStatus] || b.paymentStatus);
+      return `• ${b.reservationCode} · ${usd(b.totalPrice)} · ${b.durationDays} أيام\n  ${state} / ${BANNER_ST[b.adStatus] || b.adStatus} · ${ageText(b.createdAt)} · ${hostOf(b.targetUrl)}`;
+    });
+    for (const b of rows.filter(needsStop).slice(0, 4)) keyboard.inline_keyboard.unshift([{ text: `⛔ أوقف ${b.reservationCode.slice(-6)}`, callback_data: `tb:stop:${b.reservationCode}` }]);
+    return {
+      text: ["🖼 البانرات (آخر 12)", "", ...(lines.length ? lines : ["لا بانرات."]), "", "الدفع والفحص والتفعيل آلية: يُفعَّل البانر وحده حين يصل الدفع ويجتاز الفحص، والذي لا يُدفع خلال " + PENDING_BANNER_HOURS + " ساعة ينتهي وحده. «نشط بلا إثبات دفع» يعني أن لا سجل لدفعه عندنا (أقدم من سجل الإثبات أو أُنشئ يدويًا)؛ زر ⛔ يوقفه."].join("\n"),
+      keyboard,
+    };
+  }
   if (section === "wd") {
     const rows = await openWithdrawals();
     const shown = rows.slice(0, 6);
@@ -130,11 +176,10 @@ export async function treasuryText(section: TreasurySection): Promise<string> {
     ].join("\n");
   }
   if (section === "paid") {
-    const [m30, m365] = await Promise.all([moneySummary(30).catch(() => null), moneySummary(365).catch(() => null)]);
-    const sum = (x: typeof m30) => (x?.byVia || []).reduce((a, v) => a + v.usd, 0);
+    const [m30, t30, t365] = await Promise.all([moneySummary(30).catch(() => null), provenTotals(30), provenTotals(365)]);
     const lines = (m30?.byVia || []).map((v) => `• ${v.via}: ${v.count} دفعة · ${usd(v.usd)}${v.unproven ? ` · بلا إثبات ${v.unproven}` : ""}\n  ${v.whereItSits}`);
     const bad = (m30?.paidWithoutRecord || []).map((b) => `⚠️ بانر مدفوع بلا سجل: ${b.code} · ${usd(b.usd)}`);
-    return [`🧾 المدفوعات المثبتة`, `آخر 30 يومًا: ${usd(sum(m30))} · آخر سنة: ${usd(sum(m365))}`, "", ...(lines.length ? lines : ["لا دفعات مثبتة بعد."]), ...(bad.length ? ["", ...bad] : [])].join("\n");
+    return [`🧾 المدفوعات`, `وصلت وثبتت بإثبات — آخر 30 يومًا: ${usd(t30.proven)} (${t30.provenCount}) · آخر سنة: ${usd(t365.proven)} (${t365.provenCount})`, t30.unprovenCount ? `⚠️ مسجّلة بلا إثبات (لا تُحسب إيرادًا): ${usd(t30.unproven)} (${t30.unprovenCount})` : "", "", ...(lines.length ? lines : ["لا دفعات بعد."]), ...(bad.length ? ["", ...bad] : [])].filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n");
   }
   if (section === "open") {
     const rows = await prisma.$queryRaw<OpenRow[]>`SELECT chain, usd, expires_at FROM chain_deposit_requests WHERE status = 'OPEN' AND expires_at > now() ORDER BY created_at DESC LIMIT 15`.catch(() => [] as OpenRow[]);
@@ -146,22 +191,23 @@ export async function treasuryText(section: TreasurySection): Promise<string> {
   }
   // home
   const wdCount = (await openWithdrawals()).length;
-  const [m30, open, pend] = await Promise.all([
-    moneySummary(30).catch(() => null),
+  const [t30, open, pendBanners, banners] = await Promise.all([
+    provenTotals(30),
     prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM chain_deposit_requests WHERE status = 'OPEN' AND expires_at > now()`.catch(() => [{ n: BigInt(0) }]),
-    prisma.siteBannerAd.count({ where: { paymentStatus: "PENDING" } }).catch(() => 0),
+    prisma.siteBannerAd.count({ where: { paymentStatus: "PENDING", adStatus: "PENDING_PAYMENT" } }).catch(() => 0),
+    bannerRows(),
   ]);
-  const total = (m30?.byVia || []).reduce((a, v) => a + v.usd, 0);
-  const warn = (m30?.paidWithoutRecord || []).length;
+  const unprovenLive = banners.filter(needsStop).length;
   return [
     "🏦 الخزينة · كل المال في مكان واحد",
     "",
-    `المثبت آخر 30 يومًا: ${usd(total)}`,
-    `طلبات دفع مفتوحة: ${Number(open[0]?.n ?? 0)}`,
-    `بانرات تنتظر الدفع: ${pend}`,
+    `💵 وصل وثبت (آخر 30 يومًا): ${usd(t30.proven)}${t30.provenCount ? ` (${t30.provenCount} دفعة)` : " — لم تصل أي دفعة مثبتة بعد"}`,
+    t30.unprovenCount ? `⚠️ مسجّل بلا إثبات: ${usd(t30.unproven)} (لا يُحسب إيرادًا)` : "",
+    `⏳ طلبات دفع مفتوحة تنتظر وصول المبلغ: ${Number(open[0]?.n ?? 0)}`,
+    pendBanners ? `🖼 بانر طلبه معلن ولم يدفع بعد: ${pendBanners} (يُفعَّل وحده عند الدفع ويُلغى وحده بعد ${PENDING_BANNER_HOURS} ساعة؛ التفاصيل في «البانرات»)` : "🖼 لا بانر ينتظر دفعًا",
+    unprovenLive ? `⚠️ بانرات نشطة بلا إثبات دفع: ${unprovenLive} (افتح «البانرات» لإيقافها)` : "✅ كل البانرات النشطة لها إثبات دفع",
     wdCount ? `💸 سحوبات تنتظر قرارك: ${wdCount}` : "💸 لا سحوبات معلّقة",
-    warn ? `⚠️ بانرات مدفوعة بلا سجل إثبات: ${warn}` : "✅ لا بانر مدفوع بلا إثبات",
     "",
-    "اختر قسمًا من الأزرار.",
-  ].join("\n");
+    "الدفع والفحص والتفعيل والقبول آلية؛ ما يحتاج منك شيئًا يظهر هنا بزر.",
+  ].filter(Boolean).join("\n");
 }
