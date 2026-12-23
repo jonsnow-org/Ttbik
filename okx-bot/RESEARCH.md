@@ -238,3 +238,38 @@ positive funding cut by 25%. Fixed 1,000 USDT allocation, no compounding; Sharpe
   auto-deleveraging, forced liquidation inside a 4H bar, or a leg failing to fill.
 - Closed-pair PF by year is >= 1.3 in 2023-2025 and below it in 2022 and 2026 (very few pairs in 2025-2026).
 - Decision after the cleanup: **removed**. The gain is too small to justify a second, unverified spot + swap order path.
+
+## Professional-technique study (2026-12-23)
+
+Rule: parameters judged on 2022-2024, then checked on 2025-2026 and the full window; a part stays only if it beats the
+baseline on both, also with fees and slippage doubled. Data: OKX daily candles, Binance 8h funding as a proxy for the
+missing OKX history, live overlay on, permanent kill-switch halt off so every variant trades the whole window.
+
+Cells are `return % / PF / max DD % / Sharpe`.
+
+| Portfolio | Window | Before | With the downtrend 20-day short |
+|---|---|---|---|
+| Auto (Trend + Meme) | 2022-2024 | 17.7 / 2.43 / 8.8 / 0.77 | 19.8 / 2.55 / 8.5 / 0.85 |
+| Auto | 2025-2026 | 7.8 / 2.98 / 3.5 / 0.75 | 9.6 / 3.27 / 3.6 / 0.95 |
+| Auto | 2022-2026 | 25.5 / 2.56 / 8.8 / 0.75 | 29.4 / 2.73 / 8.5 / 0.85 |
+| Auto | 2022-2026, 2x costs | 24.2 / 2.45 / 8.9 / 0.72 | 28.0 / 2.60 / 8.7 / 0.82 |
+| Trend only | 2022-2024 | 41.1 / 2.85 / 15.1 / 0.87 | 46.0 / 3.08 / 14.3 / 0.97 |
+| Trend only | 2025-2026 | 18.5 / 3.29 / 5.0 / 0.93 | 21.6 / 3.45 / 5.0 / 1.06 |
+| Trend only | 2022-2026 | 59.6 / 2.97 / 15.1 / 0.85 | 67.6 / 3.19 / 14.3 / 0.94 |
+| Trend only | 2022-2026, 2x costs | 56.7 / 2.83 / 15.3 / 0.82 | 64.5 / 3.04 / 14.4 / 0.91 |
+
+**Kept.** The result holds for short channels of 20-40 days, and only when gated by a confirmed downtrend (ungated or
+EMA100-gated versions were worse). Limits: 2025 taken alone is slightly worse (Auto -0.7% -> -1.1%, Trend 2.9% -> 2.1%),
+only a handful of portfolio trades differ, and on coins never used for selection the per-trade result was flat in
+2022-2024. It is a modest improvement, not a promise.
+
+**Rejected:** ATR profit-locking stops (higher Sharpe in one setting, but lower PF and return); breakeven stop at 1R (helps
+only at exactly 1R, worse at 0.5-0.75R); time stops; pyramiding (lower 2025-2026 PF); top-K relative strength on 3 or 10
+coins (clearly worse); funding-rate vetoes (no effect out of sample); breakout buffer, volume, ATR-expansion and
+close-location filters (none better on both windows); trading only with the BTC EMA100; an early long in uptrends;
+a bear rally-rejection short sleeve (lower PF, deeper drawdown).
+
+**Small accounts.** A minimum contract is now accepted when its stop loss fits the strategy's unscaled sleeve budget, still
+inside the 3% portfolio, correlated-cluster and 1.5% per-trade caps. On a simulated 65 USDT Auto account with lot sizes,
+2022-2026 return went from 24.5% to 29.6% (56 -> 76 trades), max drawdown from 7.9% to 9.4% (the 1000 USDT account: 8.8%),
+PF from 3.62 to 2.92, Sharpe from 0.79 to 0.82. It trades more like the tested strategy; it also risks more than before.
