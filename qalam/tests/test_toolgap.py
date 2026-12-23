@@ -6,7 +6,7 @@ from qalam import tools
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-ADDED = ["current_time", "conversation_search", "skill_list", "self_review", "skill_save", "skill_delete", "notebook_read", "notebook_edit", "file_diff", "chart_create", "notify_user", "outreach", "skill_history", "skill_restore"]
+ADDED = ["current_time", "conversation_search", "skill_list", "self_review", "skill_save", "skill_delete", "notebook_read", "notebook_edit", "file_diff", "chart_create", "notify_user", "outreach", "skill_history", "skill_restore", "promo"]
 
 
 def test_the_new_tools_are_appended_and_no_existing_id_moved():
@@ -20,7 +20,7 @@ def test_every_added_tool_validates_with_its_required_arguments_and_refuses_with
     samples = {"current_time": {}, "conversation_search": {"query": "ما قلته أمس"}, "skill_list": {}, "self_review": {}, "skill_save": {"name": "add_two", "code": "def f(x):\n    return x + 2\n", "tests": "assert f(1) == 3"},
                "skill_delete": {"name": "n"}, "notebook_read": {"path": "a.ipynb"}, "notebook_edit": {"path": "a.ipynb", "ops": []}, "file_diff": {"path": "a", "other": "b"},
                "chart_create": {"path": "d.csv", "kind": "bar", "out": "c.png"}, "notify_user": {"text": "تم"}, "outreach": {"action": "prepare"},
-               "skill_history": {"name": "n"}, "skill_restore": {"name": "n", "version": 1}}
+               "skill_history": {"name": "n"}, "skill_restore": {"name": "n", "version": 1}, "promo": {"action": "status"}}
     groups = {tools.REGISTRY[n].group for n in ADDED}
     for name, args in samples.items():
         assert tools.validate(name, args, loaded=groups).ok, name
@@ -59,7 +59,7 @@ def test_a_skill_keeps_its_versions_and_an_earlier_one_can_be_made_active_again(
 
 def test_the_risk_of_each_new_tool_matches_what_it_does():
     r = lambda n: tools.REGISTRY[n].risk   # noqa: E731
-    assert r("skill_delete") == "destructive" and r("outreach") == "external"
+    assert r("skill_delete") == "destructive" and r("outreach") == "external" and r("promo") == "external"
     assert r("skill_save") == "write" and r("notify_user") == "write" and r("skill_history") == "read" and r("skill_restore") == "write"
     assert r("current_time") == "read" and r("conversation_search") == "read"
 

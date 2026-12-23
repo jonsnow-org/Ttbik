@@ -102,10 +102,12 @@ def episode_text(spec: tools.ToolSpec, args: dict) -> tuple[str, str, str]:
     return call, result, answer
 
 
-def encode_episode(cfg: ModelConfig, encode: Callable[[str], list[int]], spec: tools.ToolSpec, args: dict, prompt: str) -> tuple[list[int], list[int]]:
-    """ids and loss mask: only the call and the answer are trained on."""
+def encode_episode(cfg: ModelConfig, encode: Callable[[str], list[int]], spec: tools.ToolSpec, args: dict, prompt: str, real: tuple[str, str] | None = None) -> tuple[list[int], list[int]]:
+    """ids and loss mask: only the call and the answer are trained on. `real` = (result, answer) from a real execution (see verified_episodes)."""
     sp = cfg.special_id
     call, result, answer = episode_text(spec, args)
+    if real is not None:
+        result, answer = real
     ids: list[int] = []
     mask: list[int] = []
 
@@ -147,3 +149,76 @@ def coverage(items: list[dict]) -> dict[str, int]:
     for it in items:
         c[it["tool"]] = c.get(it["tool"], 0) + 1
     return c
+
+
+# ---------------------------------------------------------------- episodes whose result is REAL
+# The template episodes above give every tool the same fake result ("ok: x completed") and the same answer, so the model learns to emit a call but never to READ what came back.
+# Here each call is executed for real (src/qalam/executors.py, in a temporary workspace); the result text is the executor's own output, and the answer is built from that
+# output and then CHECKED against it (and against the files on disk): an episode whose check fails is dropped. Nothing is graded by the model itself.
+_WORDS_AR = ("تقرير", "ملاحظات", "خطة", "قائمة", "رسالة", "جدول")
+_WORDS_EN = ("report", "notes", "plan", "list", "memo", "table")
+
+
+def _scenarios(rng: random.Random):
+    ar = rng.random() < 0.5
+    w = rng.choice(_WORDS_AR if ar else _WORDS_EN)
+    n = rng.randint(2, 99)
+    path = f"work/{rng.choice(('a', 'b', 'c', 'd'))}{rng.randint(1, 99)}.txt"
+    body = f"{w} {n}\n{w} {n + 1}"
+    q = (lambda a_, e_: a_ if ar else e_)
+    a, b = rng.randint(2, 60), rng.randint(2, 60)
+    yield ("file_write", {"path": path, "content": body}, [],
+           q(f"احفظ في الملف {path} النص التالي:\n{body}", f"Save this text in {path}:\n{body}"),
+           lambda res, rt: (path in res and (rt.root / path).read_text(encoding="utf-8") == body),
+           lambda res: q(f"تم حفظ الملف {path}.", f"Saved {path}."))
+    yield ("file_read", {"path": path}, [("file_write", {"path": path, "content": body})],
+           q(f"اقرأ الملف {path}", f"Read {path}"),
+           lambda res, rt: body.split("\n")[0] in res,
+           lambda res: q(f"أول سطر في الملف: {body.split(chr(10))[0]}", f"The first line is: {body.split(chr(10))[0]}"))
+    yield ("file_edit", {"path": path, "old": f"{w} {n + 1}", "new": f"{w} {n + 2}"}, [("file_write", {"path": path, "content": body})],
+           q(f"في {path} بدّل «{w} {n + 1}» بـ «{w} {n + 2}»", f"In {path} replace '{w} {n + 1}' with '{w} {n + 2}'"),
+           lambda res, rt: f"{w} {n + 2}" in (rt.root / path).read_text(encoding="utf-8") and f"{w} {n + 1}" not in (rt.root / path).read_text(encoding="utf-8"),
+           lambda res: q(f"تم التعديل في {path}.", f"Edited {path}."))
+    yield ("computer_run", {"command": f"python3 -c \"print({a}*{b})\""}, [],
+           q(f"احسب {a} × {b} بتشغيل بايثون", f"Run python to compute {a} * {b}"),
+           lambda res, rt: str(a * b) in res.split(),
+           lambda res: q(f"الناتج هو {a * b}.", f"The result is {a * b}."))
+    yield ("computer_run", {"command": f"echo {w}{n}"}, [],
+           q(f"اطبع {w}{n} في الطرفية", f"Echo {w}{n} in the terminal"),
+           lambda res, rt: f"{w}{n}" in res,
+           lambda res: q(f"طُبع: {w}{n}", f"Printed: {w}{n}"))
+    yield ("computer_search", {"pattern": f"{w} {n}", "path": "."}, [("file_write", {"path": path, "content": body})],
+           q(f"ابحث عن «{w} {n}» في المجلد", f"Search the folder for '{w} {n}'"),
+           lambda res, rt: path in res,
+           lambda res: q(f"وُجد النص في {path}.", f"Found it in {path}."))
+
+
+def verified_episodes(cfg: ModelConfig, encode: Callable[[str], list[int]], per_scenario: int = 8, seed: int = 0) -> list[dict]:
+    """Episodes with real results. Same item shape as `episodes` plus {"verified": True}. Needs the tools to exist in the registry; a failing execution or check drops the episode."""
+    import tempfile
+    from . import executors
+    rng = random.Random(seed)
+    out: list[dict] = []
+    for _ in range(per_scenario):
+        with tempfile.TemporaryDirectory() as td:
+            rt = executors.Runtime(root=td)
+            for name, args, setup, prompt, check, answer in _scenarios(rng):
+                if name not in tools.REGISTRY:
+                    continue
+                ok_setup = True
+                for sname, sargs in setup:
+                    ok_setup = ok_setup and executors.run_tool(rt, sname, sargs)[0]
+                if not ok_setup:
+                    continue
+                try:
+                    ok, res = executors.run_tool(rt, name, args)
+                    good = bool(ok) and bool(check(str(res), rt))
+                except Exception:
+                    good = False
+                if not good:
+                    continue
+                spec = tools.REGISTRY[name]
+                ids, mask = encode_episode(cfg, encode, spec, args, prompt, real=(str(res)[:400], answer(str(res))))
+                out.append({"tool": name, "args": args, "prompt": prompt, "ids": ids, "mask": mask, "shape": "verified", "verified": True})
+    return out
+
