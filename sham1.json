@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://expectations-poet-achieving-mount.trycloudflare.com", "t": 1798009303, "started": 1798003525, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798009309, "started": 1798009308, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
