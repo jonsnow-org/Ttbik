@@ -66,7 +66,7 @@ jobs:
           sys.path.insert(0, "scripts/evolve")
           from kernel_config import render_kernel
           cfg = {"model": "$M", "lineage": "$LIN", "seed": "$SEED", "donors": [d for d in "$DONORS".split(",") if d], "dry_run": "$DRY" != "0", "layer_stride": int("$STRIDE"),
-                 "search_donors": "$M" == "sham_pro", "max_donors": 3, "max_len": int("$MAXLEN"), "alphas": [$ALPHAS], "max_components": 6, "hours": 7.0, "max_cycles": 1}
+                 "search_donors": "$M" == "sham_pro", "max_donors": 1, "max_len": int("$MAXLEN"), "alphas": [$ALPHAS], "max_components": 6, "hours": 7.0, "max_cycles": 1}
           body = open("ai-system/kaggle-evolve/evolve_kernel.py", encoding="utf-8").read()
           bundle = open("/tmp/bundle.tgz", "rb").read()
           script = render_kernel(cfg, bundle, body)
