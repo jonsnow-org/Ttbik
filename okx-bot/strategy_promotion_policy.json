@@ -17,7 +17,7 @@
     },
     "high_cost": {
       "profit_factor": 1.3162,
-      "return_pct": 14.9644
+      "return_pct": 14.9643
     },
     "low_liquidity_stress": {
       "trades": 834,
@@ -30,8 +30,8 @@
       "return_pct": 4.6802
     }
   },
-  "generated_at": "2026-12-23T11:21:42.775094+00:00",
-  "generated_ts_ms": 1798024902775,
-  "source_commit": "02838b6344e2f0b97d7f3c97bf815db002157700",
+  "generated_at": "2026-12-23T12:16:37.378097+00:00",
+  "generated_ts_ms": 1798028197378,
+  "source_commit": "c540cffce127cfafecd9bf258487321056cd39b2",
   "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration."
 }
