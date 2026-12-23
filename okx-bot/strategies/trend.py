@@ -1,5 +1,9 @@
 """Daily Donchian trend following (55/20) on BTC/ETH/SOL: the only strategy that passed the fixed backtest rule
-(profit factor >= 1.3 in 2 of 3 windows after fees; BTC and ETH). Low frequency: expect only a few trades per window."""
+(profit factor >= 1.3 in 2 of 3 windows after fees; BTC and ETH). Low frequency: expect only a few trades per window.
+
+Bear-market short entry: crypto falls faster than it rises, so while the coin itself is in a confirmed downtrend
+(regime.classify_market) a short is also taken on a break of the 20-day low, the same channel length the exit uses.
+There is no mirrored fast long: it was tested and made results worse. See RESEARCH.md."""
 from __future__ import annotations
 
 from .base import Signal, Strategy, atr
@@ -13,6 +17,7 @@ class TrendDonchian(Strategy):
     max_leverage = 3.0
     max_positions = 3
     ENTRY_N, EXIT_N, ATR_N, STOP_K = 55, 20, 20, 2.0
+    BEAR_ENTRY_N = EXIT_N
 
     def signal_from(self, inst, cs):
         if len(cs) < self.ENTRY_N + 2:
@@ -28,7 +33,18 @@ class TrendDonchian(Strategy):
         if last.c < ll:
             return Signal(self.id, inst, "short", last.c, last.c + self.STOP_K * a, None,
                           f"close {last.c:g} below the {self.ENTRY_N}-day low {ll:g}", last.ts)
+        fast_low = min(x.l for x in cs[-1 - self.BEAR_ENTRY_N:-1])
+        if last.c < fast_low and self._downtrend(cs):
+            return Signal(self.id, inst, "short", last.c, last.c + self.STOP_K * a, None,
+                          f"downtrend: close {last.c:g} below the {self.BEAR_ENTRY_N}-day low {fast_low:g}", last.ts)
         return None
+
+    @staticmethod
+    def _downtrend(cs) -> bool:
+        """Confirmed downtrend of this coin: price < EMA50 < EMA100, ADX >= 20, negative 20-day momentum.
+        False when there is not enough history to tell."""
+        import regime                        # lazy: regime imports the strategies package
+        return regime.classify_market(cs[-300:]).name == "downtrend"
 
     def exit_check(self, side, cs):
         if len(cs) < self.EXIT_N + 2:

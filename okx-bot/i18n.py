@@ -131,6 +131,7 @@ TXT["ar"].update({
     "name_trend": "الاتجاه (Donchian)", "name_lottery": "اختراق الميم (يانصيب)", "name_auto": "التلقائي",
     "desc_trend": ("📈 الاتجاه (Donchian يومي 55/20) على BTC وETH وSOL.\n"
                    "• تدخل عند اختراق أعلى/أدنى 55 يوماً ووقف 2×ATR، وتخرج عند كسر قناة 20 يوماً.\n"
+                   "• في الاتجاه الهابط المؤكد للعملة تدخل بيعاً أبكر عند كسر أدنى 20 يوماً.\n"
                    "• الدليل: اجتازت الاختبار الصارم 2022-2026 بعد الرسوم، لكن بأقصى تراجع 24% وسنة 2025 شبه صفرية.\n"
                    "• العيب: بطيئة (3 إلى 7 صفقات فقط في كل فترة) والعائد السنوي صغير، وقد تمر أسابيع بلا صفقة.\n"
                    "• المخاطرة: 1.5% من مبلغك لكل صفقة، ورافعة حتى 3x."),
@@ -189,6 +190,7 @@ TXT["en"].update({
     "name_trend": "Trend (Donchian)", "name_lottery": "Meme breakout (lottery)", "name_auto": "Auto",
     "desc_trend": ("📈 Trend (daily Donchian 55/20) on BTC, ETH and SOL.\n"
                    "• Enters on a break of the 55-day high/low with a 2xATR stop; exits when the 20-day channel breaks.\n"
+                   "• In a confirmed downtrend of the coin it shorts earlier, on a break of the 20-day low.\n"
                    "• Evidence: passed the strict 2022-2026 test after fees, but with a 24% max drawdown and a flat 2025.\n"
                    "• Weakness: slow (only 3 to 7 trades per window) and a small yearly return; weeks may pass without a trade.\n"
                    "• Risk: 1.5% of your amount per trade, leverage up to 3x."),

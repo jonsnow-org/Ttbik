@@ -1167,8 +1167,14 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
     open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
     total_exposure_left = max(0.0, float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_pos))
+    # Small accounts: the smallest contract may use up to the strategy's unscaled budget, inside the hard caps.
+    min_budget = min(alloc * strat.risk_per_trade, portfolio_budget, q_info.get("cluster_room", portfolio_budget))
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
-                                    open_notional, max_total_notional=total_exposure_left)
+                                    open_notional, max_total_notional=total_exposure_left,
+                                    min_contract_budget=min_budget)
+    if why == "min_contract" and risk.trade_risk_amount(notional, price, sig.stop) > trade_budget:
+        store.log(uid, "min_contract_round_up", f"{sig.inst}: budget {trade_budget:.2f} -> "
+                  f"{risk.trade_risk_amount(notional, price, sig.stop):.2f} USDT (limit {min_budget:.2f})")
     if notional <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "skip_size", f"{sig.inst}: {why}")
@@ -1179,7 +1185,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
                 L, "why_min_contract_too_risky",
                 min_notional=f"{min_notional:.2f}",
                 stop_risk=f"{stop_risk:.2f}",
-                risk_budget=f"{trade_budget:.2f}",
+                risk_budget=f"{max(trade_budget, min_budget):.2f}",
                 stop_pct=f"{stop_pct:.2f}",
             )
         else:

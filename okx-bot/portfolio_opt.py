@@ -50,14 +50,20 @@ def cluster_scale(inst: str, side: str, new_risk: float, open_risks: list, cov: 
     Unknown correlation is treated as 1 (crypto perps: assume they move together)."""
     if new_risk <= 0 or allocation <= 0:
         return 0.0
+    room = cluster_room(inst, side, open_risks, cov, allocation, cap_pct)
+    return max(0.0, min(1.0, room / new_risk))
+
+
+def cluster_room(inst: str, side: str, open_risks: list, cov: dict, allocation: float,
+                 cap_pct: float = CLUSTER_RISK_PCT) -> float:
+    """Stop risk (USDT) still free in the correlated cluster this trade would join."""
     sign = 1 if side == "long" else -1
     stacked = 0.0
     for other, other_side, risk_amount in open_risks:
         rho = 1.0 if other == inst else correlation(cov, inst, other)
         rho = 1.0 if rho is None else rho
         stacked += max(0.0, rho * sign * (1 if other_side == "long" else -1)) * max(0.0, risk_amount)
-    room = allocation * cap_pct - stacked
-    return max(0.0, min(1.0, room / new_risk))
+    return max(0.0, allocation * cap_pct - stacked)
 
 
 def vol_target_scale(candles, target: float = TARGET_DAILY_VOL, lam: float = EWMA_LAMBDA, bars_per_day: float = 1.0) -> float:

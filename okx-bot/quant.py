@@ -58,6 +58,7 @@ def entry_scale(policy: dict, *, inst: str, side: str, bar: str, history: list, 
         cov = portfolio_opt.ewma_cov(series)
         c = portfolio_opt.cluster_scale(inst, side, budget * scale, open_risks, cov, allocation)
         info["cluster_scale"] = c
+        info["cluster_room"] = portfolio_opt.cluster_room(inst, side, open_risks, cov, allocation)
         if c <= 0:
             return 0.0, "correlated_exposure", info
         scale *= c
