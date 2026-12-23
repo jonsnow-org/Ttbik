@@ -41,6 +41,7 @@ export const LIMITS = {
   globalGapMin: 15,            // minutes between any two posts, all groups together
   globalDailyCap: 20,          // posts per 24 h, all groups together
   dedupDays: 7,                // the same project is not posted twice in one group within this window
+  dedupDaysSham: 14,           // Sham Pro repeats a project in one group only after this many days (owner 2026-12-23: long intervals)
   jitter: 0.25,                // next post = cadence × (1 + random 0..25 %)
   defQuietFrom: 23, defQuietTo: 9,
   maxText: 700,
@@ -48,6 +49,8 @@ export const LIMITS = {
   deleteWindowH: 48,       // only messages this recent can be checked for deletion via the Bot API
   deletePauseAt: 3,        // this many deleted posts in 7 days pauses the group
 };
+/** How long one project is kept out of one group: Sham Pro waits longer than Nova did. */
+export const dedupFor = (model: string): number => (model === "sham_v2" ? LIMITS.dedupDaysSham : LIMITS.dedupDays);
 export const TZ = "Europe/Istanbul";
 
 // ---------------------------------------------------------------- validation
@@ -317,9 +320,9 @@ export function dueTargets(targets: Target[], logs: PromoLog[], now: Date): Targ
 }
 
 /** Rotation: never a project posted to this group within the dedup window; the one this group saw least recently (never = first), then the least posted overall. */
-export function pickProject(projects: Project[], chatId: string, logs: PromoLog[], now: Date): Project | null {
+export function pickProject(projects: Project[], chatId: string, logs: PromoLog[], now: Date, dedupDays: number = LIMITS.dedupDays): Project | null {
   const sent = sentRows(logs);
-  const cut = now.getTime() - LIMITS.dedupDays * 86400_000;
+  const cut = now.getTime() - dedupDays * 86400_000;
   const lastIn = (p: Project) => Math.max(0, ...sent.filter((l) => l.chatId === chatId && l.projectId === p.id).map((l) => Date.parse(l.at)));
   const total = (p: Project) => sent.filter((l) => l.projectId === p.id).length;
   const ok = projects.filter((p) => p.enabled && lastIn(p) < cut);
@@ -484,7 +487,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     const projects = portfolio;
     let clickRows: { projectId: number; chatId: string; clicks: number }[] | null = null; // read once per tick, only when the strategist runs
     for (const t of dueTargets(await store.targets(), logs, now)) {
-      let p = strat ? (portfolio[0] || null) : pickProject(projects, t.chatId, logs, now);
+      let p = strat ? (portfolio[0] || null) : pickProject(projects, t.chatId, logs, now, dedupFor(model));
       if (!p) continue;
       const a = await (deps.apiFor || defaultApiFor)(t.botId).catch(() => null);
       if (!a) continue;
@@ -506,7 +509,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
         const plan = await strat({ portfolio, target: v.t, recent: here, performance }).catch(() => null);
         if (plan) {
           const chosen = plan.projectId === null ? null : portfolio.find((x) => x.id === plan.projectId) || null;
-          const sentHere = sentRows(here).filter((l) => l.projectId === (chosen?.id ?? null) && now.getTime() - Date.parse(l.at) < LIMITS.dedupDays * 86400_000);
+          const sentHere = sentRows(here).filter((l) => l.projectId === (chosen?.id ?? null) && now.getTime() - Date.parse(l.at) < dedupFor(model) * 86400_000);
           if (!chosen) {
             // no project fits this group: a good skip. The group is looked at again in a few hours.
             await store.putTarget({ ...v.t, nextAt: new Date(now.getTime() + 4 * 3600_000).toISOString() });
@@ -519,7 +522,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
           if (accepted && !used.has(textHash(accepted))) { p = chosen; planned = { text: accepted, composer: "strategist" }; }
           else await log({ chatId: t.chatId, projectId: chosen.id, status: "skip", text: "", note: "strategist text failed the checks", composer: "strategist", hash: "" });
         }
-        if (!planned) { p = pickProject(projects, t.chatId, logs, now); if (!p) continue; }       // the model did not answer (or its post failed the checks): the plain rotation below
+        if (!planned) { p = pickProject(projects, t.chatId, logs, now, dedupFor(model)); if (!p) continue; }       // the model did not answer (or its post failed the checks): the plain rotation below
       }
       if (!checkedDel) { await checkDeletions(a.api, store, now).catch(() => 0); checkedDel = true; }
       const { text: rawText, composer, why } = planned || await composeFor(p, v.t, logs, deps.compose === undefined ? (model === "sham_v2" ? (await import("@/lib/promoStrategy")).shamComposeFor(instructions) : novaComposeFor(instructions)) : deps.compose, Math.floor(rnd() * 1000), model === "sham_v2" ? "sham" : "nova");
@@ -552,7 +555,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     const extra = deps as TickDeps & { outlets?: import("@/lib/promoOutlets").OutletStore | null; postOutlet?: import("@/lib/promoOutlets").PostFn };
     const outlets = extra.outlets !== undefined ? extra.outlets : (deps.store ? null : O.sqlOutlets(prismaDb, model));
     if (outlets) {
-      const p = pickProject(projects, "outlet", logs, now);
+      const p = pickProject(projects, "outlet", logs, now, dedupFor(model));
       if (p) {
         const due = O.dueOutlets(await outlets.list(), logs, now).filter((o) => !inQuiet(now, 23, 9));
         if (due[0]) {
@@ -569,7 +572,7 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     const extraC = deps as TickDeps & { connectors?: import("@/lib/promoConnectors").ConnectorStore | null; sendConnector?: import("@/lib/promoConnectors").SendFn };
     const connectors = extraC.connectors !== undefined ? extraC.connectors : (deps.store ? null : C.sqlConnectors(prismaDb, model));
     if (connectors) {
-      const p = pickProject(projects, "conn", logs, now);
+      const p = pickProject(projects, "conn", logs, now, dedupFor(model));
       if (p) {
         const due = C.dueConnectors(await connectors.list(), logs, now).filter(() => !inQuiet(now, 23, 9));
         if (due[0]) {
@@ -614,7 +617,7 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
     if (!t.enabled || !t.allowLinks) return { result: "skipped", note: "group is not enabled or links are not confirmed" };
     const registered = await store.projects();
     const portfolio = (deps.strategist !== undefined || deps.compose === undefined) ? (await import("@/lib/promoStrategy")).fullPortfolio(registered.filter((p) => p.enabled)) : registered.filter((p) => p.enabled);
-    const p = deps.projectId != null ? (portfolio.find((x) => x.id === deps.projectId) || registered.find((x) => x.id === deps.projectId) || null) : pickProject(portfolio.length ? portfolio : registered, t.chatId, logs, now);
+    const p = deps.projectId != null ? (portfolio.find((x) => x.id === deps.projectId) || registered.find((x) => x.id === deps.projectId) || null) : pickProject(portfolio.length ? portfolio : registered, t.chatId, logs, now, dedupFor(model));
     if (!p || !p.enabled && deps.projectId == null) return { result: "idle", note: "no project to post" };
     const a = await (deps.apiFor || defaultApiFor)(t.botId).catch(() => null);
     if (!a) return { result: "failed", note: "bot unavailable" };

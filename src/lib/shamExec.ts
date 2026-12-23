@@ -11,6 +11,7 @@ import { prismaDb, type Db } from "@/lib/shamDb";
 import { knowledgeSave, knowledgeSearch } from "@/lib/shamKnowledge";
 import type { ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { shamUnderstandImage, shamUnderstandMedia, shamVariant } from "@/lib/shamStudio";
+import { PROMO_TOOL_DESC } from "@/lib/shamPromoTool";
 import type { DesktopArgs } from "@/lib/desktopComputer";
 
 /** What Sham needs from the platform it runs on (web access, the VM driver, limits, memory, schedules, the user's connections). Sham never imports Nova's modules:
@@ -84,6 +85,7 @@ export const SHAM_TOOLS: CoderTool[] = [
   tool("schedule_delete", "Delete a scheduled task.", obj({ id: s("schedule id") }, ["id"])),
   tool("schedule_create", "Schedule a task that runs by itself later and reports back in this chat. Write the prompt as a complete standalone instruction.", obj({ title: s("short title"), prompt: s("full instruction for the run"), kind: { type: "string", enum: ["cron", "event"] }, recurrence: { type: "object", description: "when it repeats (as the schedules API expects)" }, repo: s("owner/name for event schedules") }, ["title", "prompt"])),
   tool("outreach", "Write to people who would genuinely want a project, from the owner's own Gmail. action=prepare: YOU search the web for the audience, read the pages, keep only published contact addresses that fit, draft each message and store a plan (nothing is sent). action=send with plan_id: after the owner taps to confirm, sends that plan within the caps. Never invent or guess an address.", obj({ action: s("prepare or send"), project: s("prepare: the project name"), link: s("prepare: its link"), pitch: s("prepare: what it is and why it helps"), audience: s("prepare: who would want it"), count: { type: "number", description: "prepare: how many at most (default 20)" }, language: s("ar or en"), plan_id: s("send: the id prepare returned") }, ["action"])),
+  tool("promo", PROMO_TOOL_DESC, obj({ action: s("status (default), sync or post"), chat_id: s("the group to post in (from status), for post"), project_id: { type: "integer", description: "which project (optional, for post)" } }, [])),
   tool("connector_api", "Call the REST API of a service the user connected in the app (google_drive, gmail, notion, vercel, supabase, slack, discord) with their own account. GET reads run directly; anything that writes waits for the user's confirmation.", obj({ service: s("connector id, e.g. notion"), method: s("GET (default), POST, PATCH, PUT, DELETE"), path: s("API path relative to the service's API base or a full https URL on that API"), body: { type: "object", description: "JSON body for POST/PATCH/PUT" } }, ["service", "path"])),
   tool("mcp_list_tools", "List the tools of an MCP server the user added in the app (id like mcp:ab12cd34ef).", obj({ server: s("MCP server id") }, ["server"])),
   tool("mcp_call", "Call a tool on an MCP server the user added in the app. Waits for the user's confirmation.", obj({ server: s("MCP server id"), tool: s("tool name"), arguments: { type: "object", description: "tool arguments" } }, ["server", "tool"])),
@@ -149,16 +151,17 @@ export const SHAM_NEEDS_OK = new Set(["computer_publish", "sandbox_push", "githu
 export function shamNeedsOk(call: CoderToolCall): boolean {
   if (SHAM_NEEDS_OK.has(call.function.name)) return true;
   if (call.function.name === "outreach") { try { return String((JSON.parse(call.function.arguments || "{}") as { action?: string }).action) === "send"; } catch { return true; } }
+  if (call.function.name === "promo") { try { return String((JSON.parse(call.function.arguments || "{}") as { action?: string }).action) === "post"; } catch { return true; } }
   if (call.function.name === "http_request") { try { return !/^(GET|HEAD)$/i.test(String((JSON.parse(call.function.arguments || "{}") as { method?: string }).method || "GET")); } catch { return true; } }
   if (call.function.name !== "connector_api") return false;
   try { return !/^(GET|HEAD)$/i.test(String((JSON.parse(call.function.arguments || "{}") as { method?: string }).method || "GET")); } catch { return true; }
 }
-const CONNECTOR_TOOL_NAMES = new Set(["connector_api", "mcp_list_tools", "mcp_call", "outreach"]);
+const CONNECTOR_TOOL_NAMES = new Set(["connector_api", "mcp_list_tools", "mcp_call", "outreach", "promo"]);
 const GITHUB_TOOLS = new Set(["github_list_files", "github_read_file", "github_read_files", "github_search_code", "github_repo_scan", "github_prs", "github_ci", "github_create_pr", "github_merge_pr", "github_create_issue", "github_comment", "github_run_workflow", "github_create_branch", "github_write_files", "github_edit_file", "github_delete_files", "github_delete_branch", "github_create_release", "github_delete_release", "computer_publish", "sandbox_push"]);
 
 /** The tools shown to Sham: GitHub ones only when this chat has a linked token. */
 /** Tools only Sham Pro has: its own writable skill file and the review of its own record. */
-export const SHAM_SELF_TOOLS: ReadonlySet<string> = new Set(["skill_save", "skill_list", "skill_delete", "skill_history", "skill_restore", "self_review", "outreach"]);
+export const SHAM_SELF_TOOLS: ReadonlySet<string> = new Set(["skill_save", "skill_list", "skill_delete", "skill_history", "skill_restore", "self_review", "outreach", "promo"]);
 
 export function shamTools(github: boolean, connectors = false): CoderTool[] {
   const proSkill = shamVariant.getStore() === "v2";
@@ -672,6 +675,11 @@ async function shamRunToolInner(call: CoderToolCall, ctx: ShamCtx, approved = fa
       const { shamGenerateChat } = await import("@/lib/shamStudio");
       const ask = async (system: string, user: string): Promise<string | null> => (await shamGenerateChat([{ role: "user", content: system + "\n\n" + user }], 700, 80000).catch(() => null))?.text || null;
       return clip(await (await host()).outreach.run(ctx.chatId, a, { ask, db: ctx.db, fetchImpl: ctx.fetchImpl }), 6000);
+    }
+    if (name === "promo") {
+      if (shamVariant.getStore() !== "v2") return "error: promo is Sham Pro's tool";
+      const { shamPromo } = await import("@/lib/shamPromoTool");
+      return clip(await shamPromo(ctx.owner, a), 6000);
     }
     if (name === "connector_api") return clip(await (await host()).connectors.api(ctx.chatId, a, ctx.db, ctx.fetchImpl), 20000);
     if (name === "mcp_list_tools" || name === "mcp_call") {
