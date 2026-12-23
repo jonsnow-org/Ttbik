@@ -22,7 +22,8 @@ def batch(src, g):
 
 def run(kind, lr, seed=0):
     torch.manual_seed(seed)
-    cfg = ShamSmallConfig(vocab_size=256, d_model=128, n_layers=4, n_heads=4, n_kv_heads=2, mlp_hidden=344, max_seq_len=SEQ, tie_embeddings=True)
+    import os; D = int(os.environ.get("BENCH_D", "128")); L = int(os.environ.get("BENCH_L", "4"))
+    cfg = ShamSmallConfig(vocab_size=256, d_model=D, n_layers=L, n_heads=D // 32, n_kv_heads=max(1, D // 64), mlp_hidden=int(D * 2.7), max_seq_len=SEQ, tie_embeddings=True)
     m = ShamSmall(cfg)
     opt = build_muon(m, lr, 0.1) if kind == "muon" else build_optimizer(m, lr, 0.1)
     g = torch.Generator().manual_seed(1)
