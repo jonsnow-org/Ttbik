@@ -536,3 +536,56 @@ test("22 December US AI-chip export-control vote is bilingual, source-aligned an
   assert.ok(ar.sources.some((source) => source.href.includes("apnews.com")));
   assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(slug)));
 });
+
+
+test("23 December Kenya Bundibugyo Ebola update has bilingual dates, sources and regional caveat", () => {
+  const slug = "kenya-bundibugyo-ebola-outbreak-over-2026-12-23";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic Kenya Ebola item");
+  assert.ok(en, "missing English Kenya Ebola item");
+  assert.equal(ar.dateIso, "2026-12-23");
+  assert.equal(en.date, "23 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href === "https://www.afro.who.int/countries/kenya/news/kenya-completes-42-days-no-new-ebola-cases"));
+  assert.ok(ar.sources.some((source) => source.href === "https://www.reuters.com/business/healthcare-pharmaceuticals/kenya-declares-end-ebola-outbreak-after-42-day-countdown-2026-12-23/"));
+  assert.ok(ar.sources.some((source) => source.href === "https://www.health.go.ke/kenya-officially-declares-end-ebola-bundibugyo-outbreak"));
+  assert.match(ar.contextDateLabel, /15:38/);
+  assert.match(en.contextDateLabel, /15:38/);
+  assert.match(ar.contextDateLabel, /05:57 UTC.*08:57/);
+  assert.match(en.contextDateLabel, /05:57 UTC.*08:57/);
+  assert.match(ar.description + " " + ar.paragraphs.join(" "), /جمهورية الكونغو الديمقراطية/);
+  assert.match(en.dek + " " + en.body.join(" "), /Democratic Republic of the Congo/);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
+
+
+test("23 December Sudan Blue Nile displacement update has matching bilingual figures, dates and sources", () => {
+  const slug = "sudan-blue-nile-displacement-378439-2026-12-23";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic Sudan displacement item");
+  assert.ok(en, "missing English Sudan displacement item");
+  assert.equal(ar.dateIso, "2026-12-23");
+  assert.equal(en.date, "23 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href === "https://news.un.org/en/story/2026/12/1169061"));
+  assert.ok(ar.sources.some((source) => source.href === "https://h.aa.com.tr/en/middle-east/over-378-000-displaced-amid-escalating-insecurity-in-sudan-s-blue-nile-state-un/4168919"));
+  assert.match(ar.description + " " + ar.paragraphs.join(" "), /378,439/);
+  assert.match(en.dek + " " + en.body.join(" "), /378,439/);
+  assert.match(ar.contextDateLabel, /11 يناير.*12 ديسمبر/);
+  assert.match(en.contextDateLabel, /11 January.*12 December/);
+  assert.match(ar.description, /ليس إجمالي النازحين في السودان كله/);
+  assert.match(en.dek, /not Sudan's nationwide displacement total/);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});

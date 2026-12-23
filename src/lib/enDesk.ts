@@ -16,6 +16,61 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "sudan-blue-nile-displacement-378439-2026-12-23",
+  "title": "UN estimates 378,439 displaced in Sudan's Blue Nile State during 2026",
+  "date": "23 December 2026",
+  "contextDateLabel": "Publication: UN News and Anadolu published their reports on 23 December 2026 (neither page displays a publication time). Data period: 11 January–12 December 2026, according to the IOM statement reported by Anadolu. Location: Blue Nile State, southeastern Sudan; about 98% of the displaced people were recorded within the state, with the remainder in seven other states.",
+  "dek": "The International Organization for Migration estimated that 378,439 people were displaced from locations in Sudan's Blue Nile State between 11 January and 12 December 2026, a 51% increase from 25 November. This is a state- and period-specific estimate, not Sudan's nationwide displacement total.",
+  "category": "World & Humanitarian Affairs",
+  "body": [
+    "UN News reported on 23 December 2026 that fighting in Darfur, Kordofan and Blue Nile continues to drive displacement and cut communities off from humanitarian aid. It cited International Organization for Migration estimates that escalating violence in Blue Nile State alone had displaced more than 378,000 people since the start of the year.",
+    "In an independent report dated 23 December, Anadolu cited an IOM statement estimating that 378,439 people, or about 76,155 households, were displaced from locations in the state between 11 January and 12 December 2026. That was a 51% increase from the 251,385 people recorded on 25 November. IOM also reported 258,657 displacements between 15 October and 12 December.",
+    "According to the figures reported by Anadolu, about 98% of the displaced population — 370,087 people — was recorded within Blue Nile State, while the remainder was registered in seven other states. This is not Sudan's nationwide displacement total, and it does not mean all of these people fled on the date the news was published; the estimate covers a defined January-to-December reporting period.",
+    "UN News said the influx into camps and reception sites around Damazine was increasing pressure on water, food and health services. UN agencies had deployed mobile clinics, staff and medical supplies to support services in Blue Nile and neighbouring Sennar, while warning that fighting was cutting some communities off from assistance.",
+    "Publication dates are distinct from the reporting period: UN News and Anadolu published their reports on 23 December 2026, with no publication time displayed on either page. The IOM figures cover 11 January to 12 December 2026. The location is Blue Nile State in southeastern Sudan."
+  ],
+  "sources": [
+    {
+      "href": "https://news.un.org/en/story/2026/12/1169061",
+      "label": "UN News — displacement and humanitarian needs in Darfur, Kordofan and Blue Nile, 23 December 2026"
+    },
+    {
+      "href": "https://h.aa.com.tr/en/middle-east/over-378-000-displaced-amid-escalating-insecurity-in-sudan-s-blue-nile-state-un/4168919",
+      "label": "Anadolu Agency — IOM estimate of 378,439 displaced in Blue Nile State, 23 December 2026"
+    }
+  ]
+},
+{
+  "slug": "kenya-bundibugyo-ebola-outbreak-over-2026-12-23",
+  "title": "Kenya declares Bundibugyo Ebola outbreak over after 42 days without new cases",
+  "date": "23 December 2026",
+  "contextDateLabel": "Publication: WHO issued its news release on 23 December 2026 (no time stated); the Kenya Ministry of Health page is timestamped 15:38 on 23 December, but does not specify a time zone; Reuters published at 05:57 UTC (08:57 Istanbul). Event: Kenya declared the outbreak over on 23 December 2026; the exact time of the declaration ceremony is not separately stated. Location: Nairobi, Kenya.",
+  "dek": "Kenya has declared its Bundibugyo virus disease outbreak over after 42 days without a new confirmed case following the last patient's discharge. Nine confirmed cases were recorded, including two deaths; the declaration does not mean the wider regional outbreak in the Democratic Republic of the Congo has ended.",
+  "category": "Health",
+  "body": [
+    "In a 23 December 2026 news release, the World Health Organization said Kenya had completed its 42-day countdown after the last confirmed Bundibugyo Ebola patient was discharged from treatment. No new cases were reported during the period of heightened vigilance. Reuters independently reported that Kenya's health ministry declared the outbreak over on the same day.",
+    "Kenya confirmed its first case on 6 October 2026 after an infected traveller arrived from the Democratic Republic of the Congo via Uganda. The country recorded nine confirmed cases: two people died and seven recovered. WHO said response teams identified 135 contacts and monitored them for 21 days.",
+    "The 42-day countdown began after the last patient was discharged on 11 November. The period is twice the virus's maximum incubation period. The end-of-outbreak declaration means no new cases were detected during the required monitoring window; it does not mean the wider regional health risk has disappeared.",
+    "WHO says transmission remains active in the Democratic Republic of the Congo, so Kenya's declaration applies to the outbreak within Kenya only. The organization also advised against imposing travel or trade restrictions on affected countries, while calling for continued vigilance and health-system readiness.",
+    "Publication dates are distinct from the event date: WHO's release is dated 23 December without a time; the Kenya Ministry of Health page is timestamped 15:38 without specifying a time zone; Reuters published at 05:57 UTC (08:57 Istanbul). Kenya's outbreak-end announcement occurred on 23 December in Nairobi, but the ceremony time is not independently stated."
+  ],
+  "sources": [
+    {
+      "href": "https://www.afro.who.int/countries/kenya/news/kenya-completes-42-days-no-new-ebola-cases",
+      "label": "WHO — Kenya completes 42 days with no new Ebola cases, 23 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/healthcare-pharmaceuticals/kenya-declares-end-ebola-outbreak-after-42-day-countdown-2026-12-23/",
+      "label": "Reuters — Kenya declares end of Ebola outbreak after 42-day countdown, 23 December 2026"
+    },
+    {
+      "href": "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON636",
+      "label": "WHO — Bundibugyo Ebola transmission remains active in the Democratic Republic of the Congo, 18 December 2026"
+    },
+    {"href":"https://www.health.go.ke/kenya-officially-declares-end-ebola-bundibugyo-outbreak","label":"Kenya Ministry of Health — official declaration ending the Ebola outbreak, 23 December 2026; page timestamped 15:38"}
+  ]
+},
+{
   "slug": "us-congress-ai-chip-export-controls-s6088-2026-12-22",
   "title": "US Congress advances tighter export controls for advanced AI chips",
   "date": "22 December 2026",
