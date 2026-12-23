@@ -10,7 +10,6 @@ from strategies.base import adx, atr, ema, roc
 ADX_TREND = 25.0
 CASH_RESERVE = 0.20
 BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12, "momentum4h": 0.10}
-FUNDING_CAP = {"sideways": 0.50, "transition": 0.40, "uptrend": 0.30, "downtrend": 0.20, "high_volatility": 0.20}
 MAX_SINGLE = 0.50
 BIAS_EMA = 100
 REGIME_EMA = 50
@@ -27,31 +26,17 @@ class MarketState:
     roc20_pct: float | None
     risk_scale: float
     confidence_pct: float
-    probs: dict | None = None          # P(state) from the hidden Markov model (regime_hmm), when requested
-    changepoint: float | None = None   # P(run length <= 5 bars) from Bayesian online changepoint detection
-    risk_multiplier: float = 1.0       # smooth, <= 1; applied to sizing only when quant_policy enables regime_scaling
 
 
-def funding_weight(state_name: str, used: float) -> float:
-    """Capital for the delta-neutral funding sleeve: only what directional sleeves leave inside the 80% budget,
-    capped by regime (most in a sideways market, least in strong or violent ones)."""
-    room = 1.0 - CASH_RESERVE - max(0.0, used)
-    return math.floor(max(0.0, min(FUNDING_CAP.get(state_name, 0.0), room, MAX_SINGLE)) * 10_000 + 1e-6) / 10_000
-
-
-def allocate(picks: list[str], state_name: str = "unknown") -> dict[str, float]:
-    """Split between available sleeves, keeping at least 20% in cash. The funding sleeve never shrinks a directional
-    one: it takes the idle remainder."""
+def allocate(picks: list[str]) -> dict[str, float]:
+    """Split between available sleeves, keeping at least 20% in cash."""
     base = {p: BASE_WEIGHT[p] for p in picks if p in BASE_WEIGHT}
     total = sum(base.values())
+    if total <= 0:
+        return {}
     budget = 1.0 - CASH_RESERVE
     scale = min(1.0, budget / total) if total > budget else 1.0
-    weights = {p: math.floor(min(w * scale, MAX_SINGLE) * 10_000) / 10_000 for p, w in base.items()} if total > 0 else {}
-    if "funding_arb" in picks:
-        idle = funding_weight(state_name, sum(weights.values()))
-        if idle > 0:
-            weights["funding_arb"] = idle
-    return weights
+    return {p: math.floor(min(w * scale, MAX_SINGLE) * 10_000) / 10_000 for p, w in base.items()}
 
 
 @dataclass
@@ -70,8 +55,6 @@ class Decision:
     risk_scale: float = 0.0
     btc_atr_pct: float | None = None
     confidence_pct: float = 0.0
-    state_probs: dict | None = None
-    changepoint: float | None = None
 
 
 def btc_bias(btc: list[Candle]) -> int | None:
@@ -80,12 +63,6 @@ def btc_bias(btc: list[Candle]) -> int | None:
         return None
     closes = [c.c for c in btc[-300:]]
     return 1 if closes[-1] > ema(closes, BIAS_EMA) else -1
-
-
-def with_probabilities(state: MarketState, view: dict | None) -> MarketState:
-    if view:
-        state.probs, state.changepoint, state.risk_multiplier = view["probs"], view["p_cp"], view["risk_mult"]
-    return state
 
 
 def classify_market(btc: list[Candle]) -> MarketState:
@@ -137,8 +114,7 @@ def bias_allows(strategy, side: str, bias: int | None) -> bool:
 
 def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
            copy_signals: int = 0, grid_signals: int = 0,
-           momentum4h_signals: int = 0, pro_promoted: bool = False,
-           funding_yield: float | None = None, funding_min: float = 0.05) -> Decision:
+           momentum4h_signals: int = 0, pro_promoted: bool = False) -> Decision:
     state = classify_market(btc)
     a, above = state.adx, state.above_ema50
     picks: list[str] = []
@@ -161,12 +137,8 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         if pro_promoted and momentum4h_signals > 0:
             picks.append("momentum4h")
         # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
-        # Delta-neutral funding carry takes idle capital when the best annualised funding clears the threshold.
-        if funding_yield is not None and funding_yield >= funding_min:
-            picks.append("funding_arb")
 
-    weights = allocate(picks, state.name)
-    picks = [p for p in picks if p in weights]
+    weights = allocate(picks)
     a_txt = "?" if a is None else f"{a:.0f}"
     state_ar = {
         "unknown": "بيانات السوق غير كافية",
@@ -177,8 +149,8 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         "transition": "مرحلة انتقالية",
     }.get(state.name, state.name)
     state_en = state.name.replace("_", " ")
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "funding_arb": "تحوّط التمويل (ورقي)"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "funding_arb": "Funding carry (paper)"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum"}
 
     if picks:
         cash = round((1 - sum(weights.values())) * 100)

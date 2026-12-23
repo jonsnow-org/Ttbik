@@ -172,40 +172,27 @@ Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfit
 - Groups/channels and unavailable draft endpoints safely fall back to normal messages. Draft API errors never block a final reply.
 - This is native Telegram live-reply streaming, not paid broadcasting; no Telegram Stars are used.
 
-## Quant engine (2026-12-23)
+## Quant engine (cleaned 2026-12-23)
 
-Pure Python, no new dependencies. Models may only shrink, skip or tighten; the hard limits in `risk.py` are unchanged.
-Switches live in `quant_policy.json` (missing or malformed file = everything off). Evidence is in RESEARCH.md.
+Pure Python, no new dependencies. The overlay may only shrink or skip a trade, or tighten a stop; the hard limits in `risk.py` are unchanged.
+Switches live in `quant_policy.json` (missing or malformed file = everything off). Every switch there belongs to a module that
+is present and active; parts that failed their test were deleted, not left switched off. Evidence is in RESEARCH.md.
 
-| Part | File | Live state |
-|---|---|---|
-| Separate paper and live ledgers (equity, daily cap, kill switch, protections) | `engine.py`, `store.py` | always on |
-| Entry protections measured against the whole budget, not one Auto sleeve | `engine.py` | always on |
-| Exchange-side trailing stop (amend in place, read back, never loosen or cancel) | `okx_client.py`, `engine.py` | on for `trend` |
-| Volatility targeting and correlated-cluster cap | `portfolio_opt.py`, `quant.py` | on (the cap never bound in the replay) |
-| 4-state HMM + Bayesian changepoint | `regime_hmm.py` | recorded only; risk scaling off |
-| Meta-labeller (triple barrier, L2 logistic, Platt) | `meta_model.py`, `meta_model_weights.json` | shadow: scored and logged, not applied |
-| Hedge sleeve weighting | `portfolio_opt.py` | off |
-| Order book, order flow and taker filters | `intelligence.py`, `marketdata.py` | on: can block or shrink only |
-| Risk-adjusted copy-trader ranking; copy signals pass the market filter | `copytrade.py`, `engine.py` | on |
-| Post-only entries with market fallback | `execution.py` | off until partial-fill stop behaviour is verified on a real order |
-| Range mean reversion, cross-sectional momentum, funding reversal | `strategies/` | research only, failed the gate |
+| Active part | File |
+|---|---|
+| Separate paper and live ledgers (equity, daily cap, kill switch, protections) | `engine.py`, `store.py` |
+| Entry protections measured against the whole budget, not one Auto sleeve | `engine.py` |
+| Exchange-side trailing stop (amend in place, read back, never loosen or cancel), `trend` only, 1 ATR buffer | `okx_client.py`, `engine.py` |
+| Volatility targeting | `portfolio_opt.py`, `quant.py` |
+| Correlated-cluster cap (never bound in the Auto replay; binds for single-method Trend users, see RESEARCH.md) | `portfolio_opt.py`, `quant.py` |
+| Order book, order flow and taker filters (block or shrink only) | `intelligence.py`, `marketdata.py`, `ws_feed.py` |
+| Risk-adjusted copy-trader ranking; copy signals pass the market filter | `copytrade.py`, `engine.py` |
+| Fill-quality logging (slippage in bps per live entry) | `analytics.py`, `engine.py` |
 
-## Delta-neutral funding carry (paper only)
-
-Auto can put idle capital into a hedged pair: spot long + the same base amount short on the USDT perpetual at 1x
-(`funding_arb.py`). It is paper/forward tracking only; real orders need `funding_arb_live: true` in `quant_policy.json`.
-Measured yield is small (see RESEARCH.md): about 1.6% a year on the capital it uses over 2022-2026, after taker fees.
-
-Before turning real orders on:
-1. Verify on a real account that the OAuth login may place spot orders, the account mode allows perpetuals (not "spot
-   mode"), and one smallest pair opens and closes cleanly.
-2. Update the user disclaimer to cover spot orders.
-
-Live safety rules: client order ids stored before sending; each leg read back; a failed second leg is unwound at once;
-anything unconfirmed marks the pair `broken` and halts new entries; the panic button and kill switch close pairs; the bot
-refuses a coin the account already holds. The bot cannot move funds between accounts and cannot add margin, so the
-margin guard closes the pair after a 40% price rise.
+Removed after testing (details and numbers in RESEARCH.md): HMM regime scaling (`regime_hmm.py`), meta-labeller
+(`meta_model.py`, `meta_model_weights.json`), hedge sleeve weighting, post-only entries (`execution.py`), delta-neutral funding
+carry (`funding_arb.py`, `backtest/research_funding.py`, `backtest/funding_data.py`), range mean reversion, cross-sectional
+momentum and funding reversal (`strategies/`).
 
 ## Live market feed
 

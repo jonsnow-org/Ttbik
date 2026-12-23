@@ -93,50 +93,96 @@ portfolios (current Auto, Auto with Pro, trend + 4H) without raising their mean 
 That window was already inspected by earlier research, so it is a robustness check, not a blind test.
 Reproduce: `python -m backtest.research_quant --cache bt_cache --out quant_results`.
 
-### Full replay before and after (PF / return % / max DD % / Sharpe)
+### Full replay before and after (PF / return % / max DD % / Sharpe), 2022-2026
+
+"Before" = no overlay. "After" = the final live policy (volatility targeting, correlation cap, trend-only trailing stop).
 
 | Portfolio | Before | After |
 |---|---|---|
 | Current Auto | 2.30 / 23.71 / 9.39 / 0.684 | 2.44 / 24.36 / 8.99 / 0.713 |
-| Trend only | 2.70 / 30.46 / 9.60 / 0.765 | 2.84 / 30.93 / 9.68 / 0.786 |
+| Trend only (sleeve in the earlier study) | 2.70 / 30.46 / 9.60 / 0.765 | 2.84 / 30.93 / 9.68 / 0.786 |
 | 1D momentum core | 1.73 / 20.76 / 8.35 / 0.842 | 1.75 / 20.82 / 8.23 / 0.856 |
 | Trend + 1D momentum alts | 1.33 / 6.83 / 9.27 / 0.328 | 1.26 / 5.21 / 9.63 / 0.261 (worse) |
 | Trend + 4H momentum | 1.38 / 17.67 / 9.11 / 0.671 | 1.39 / 17.71 / 8.69 / 0.698 |
 | Auto with Pro | 1.35 / 16.90 / 6.84 / 0.707 | 1.37 / 17.02 / 6.13 / 0.745 |
 
-2025 stays weak: current Auto PF 0.66 -> 0.61 (-1.07% -> -1.15%), trend + 4H PF 0.66 -> 0.68, Auto with Pro PF 1.08 -> 1.12.
+2025 stays weak: current Auto PF 0.66 -> 0.61 (-1.07% -> -1.15%), trend + 4H PF 0.66 -> 0.68 (-3.72% -> -3.34%),
+Auto with Pro PF 1.08 -> 1.12 (+0.83% -> +1.23%).
 4H momentum is still not eligible for promotion (4-of-5 years and holdout PF >= 1.3 both fail).
 
-### Component ablation
+Re-run after the cleanup (`rq_clean/results_quant.json`), same data:
 
-- Volatility targeting: passes on design, not vetoed: on.
-- Regime risk scaling: design Sharpe up, holdout Sharpe down on all three: off.
-- Meta sizing: design up, holdout down on current Auto: off. Meta filter: raises design drawdown: off.
-  Out of sample over 6952 signals AUC 0.559, Brier 0.1935 vs 0.1946 base rate: a very weak edge.
-- Hedge weighting: lowers design Sharpe: off.
-- Correlation cap: never binds in the replay (identical results); kept on as a limit that can only reduce exposure.
-- Trailing stop: applying it to every strategy fails; applying it to trend only passes. That narrowing was chosen after
-  seeing the all-strategy result, so treat it with extra caution.
+| Portfolio | No overlay: PF / return % / max DD % / Sharpe (2025 return %) | Final live policy |
+|---|---|---|
+| Current Auto | 2.30 / 23.71 / 9.39 / 0.684 (-1.07%) | 2.44 / 24.36 / 8.99 / 0.713 (-1.15%) |
+| Trend + 4H momentum | 1.38 / 17.67 / 9.11 / 0.671 (-3.72%) | 1.39 / 17.71 / 8.69 / 0.698 (-3.34%) |
+| Auto with Pro | 1.35 / 16.90 / 6.84 / 0.707 (+0.83%) | 1.37 / 17.02 / 6.13 / 0.745 (+1.23%) |
 
-### Alpha candidates (none added to the live registry)
+The cleanup removed only parts that were switched off, so the live result is unchanged by it.
 
-- Range mean reversion: yearly PF 2022-2025 = 1.06, 0.55, 0.57, 0.59.
-- Cross-sectional momentum: PF 1.05, +9.4%, max DD 8.0%, Sharpe 0.41; holdout -2.3% (PF 0.97).
-- Funding reversal (Binance funding as a proxy, OKX keeps 3 months): yearly PF 2022-2025 = 1.02, 1.58, 0.67, 0.23.
+### Single-method Trend user and the correlation cap
+
+In the three Auto portfolios above the correlation cap never binds (identical results with and without it), because the Auto
+sleeves split the budget. For a user who runs Trend alone the whole budget sits in one strategy, and the cap does bind:
+
+| Single Trend (whole budget) | PF | Return % | Max DD % | Sharpe | Trades | 2025 return % |
+|---|---:|---:|---:|---:|---:|---:|
+| Live policy with correlation cap | 2.83 | 57.67 | 14.96 | 0.82 | 79 | +1.96 |
+| Same without correlation cap | 2.58 | 37.49 | 15.06 | 0.63 | 47 | +1.23 |
+| Single Pro with cap | 1.40 | 32.31 | 15.05 | 0.64 | 503 | +1.18 |
+| Single Pro without cap | 1.40 | 32.31 | 15.05 | 0.64 | 503 | +1.18 |
+
+The cap is kept on.
+
+### Component decisions
+
+- Volatility targeting: passes on design, not vetoed: **on**.
+- Correlation cap: **on** (see above).
+- Trailing stop: applying it to every strategy fails; applying it to trend only passes: **on for trend**. That narrowing was
+  chosen after seeing the all-strategy result, so treat it with extra caution.
+- HMM regime scaling (`regime_hmm.py`): design Sharpe up, holdout Sharpe down. Re-tested on the final policy: holdout Sharpe
+  0.5815 -> 0.4684, all-period return 19.70% -> 17.98%. Stress-state brake variants gave holdout Sharpe 0.5795-0.5911, i.e. no
+  reliable gain. **Removed.**
+- Meta-labeller (`meta_model.py`): out of sample over 6952 signals AUC 0.559. On the final policy every variant lowered holdout
+  Sharpe (filter 0.5284, sizing 0.5187, veto bottom 20% 0.5395) except halving below base, which raised it to 0.6173 but cut the
+  all-period return from 19.70% to 15.25%. **Removed.**
+- Hedge sleeve weighting: lowered design Sharpe; on the final policy holdout Sharpe 0.5815 -> 0.4961 (slow variant 0.5734).
+  **Removed.**
+- Post-only (maker) entries (`execution.py`): never verified on a real order, and the most it could save is bounded by the
+  modelled entry costs of Trend: 72 Trend trades, 3,454 USDT entry notional over 4.97 years, fee saving 1.04 USDT plus modelled
+  slippage 3.43 USDT = at most 4.47 USDT on 1,000, about **0.09% a year**. **Removed.**
+- Delta-neutral funding carry (`funding_arb.py`): see the funding study below; about +0.36% a year on top of Auto, and the
+  spot + swap path was never verified on a real account. **Removed.**
+
+### Alpha candidates (none added to the live registry; all removed)
+
+- Range mean reversion: yearly PF 2022-2025 = 1.06, 0.55, 0.57, 0.59. Re-test even with zero fees: PF 0.56, -9.9%.
+  Long-only above SMA200 with RSI < 5: PF 0.90, -1.7%.
+- Cross-sectional momentum: PF 1.05, +9.4%, max DD 8.0%, Sharpe 0.41; holdout -2.3% (PF 0.97). Re-test variants (7-day without
+  hysteresis, 7-day and 4-day with hysteresis, optimistic maker fees) all had holdout returns between -1.6% and -5.0%.
+- Funding reversal (Binance funding as a proxy, OKX keeps 3 months): yearly PF 2022-2025 = 1.02, 1.58, 0.67, 0.23. The
+  with-trend variant: 36 trades, PF 1.71, +4.1%, but 2025 -0.3% (PF 0.74) on 7 trades; too small a sample.
+- Wider Trend universe and ensembles: Trend on 10 coins PF 1.66 / 18.39% / DD 11.59% / Sharpe 0.51; Trend on 5 coins
+  PF 2.15 / 24.51% / DD 12.17% / Sharpe 0.66; fast+slow ensemble on 3 coins PF 2.05 / 31.63% / DD 11.20% / Sharpe 0.75 with
+  2025 -1.92%; on 10 coins Sharpe 0.67, 2025 -2.76%. Current Auto: PF 2.44 / 24.36% / DD 8.99% / Sharpe 0.71. None beat it
+  on drawdown and Sharpe together.
+- Squeeze breakout, 4H: standalone PF 1.02, +2.16%; added to Auto PF 1.40, +14.40%, Sharpe 0.60 (Auto alone Sharpe 0.71).
+- Intraday 1H (10 coins): 1H breakout standalone PF 1.11, +15.95%, Sharpe 0.35; added to Auto PF 1.14, +8.94%, Sharpe 0.37.
+  1H squeeze standalone PF 0.94, -3.49%; added to Auto PF 1.23, +27.48%, Sharpe 0.62, DD 14.18%, and under stress costs
+  -10.57% (PF 0.78). None beat current Auto.
 
 ### Not provable by this backtest
 
-Order-book, order-flow and taker filters, maker execution and exchange stop amendment have no point-in-time history.
+Order-book, order-flow and taker filters and exchange stop amendment have no point-in-time history.
 Copy ranking was checked forward on 46 public traders (rank on the past, measure later): at split points 0.4 / 0.6 the new
 ranking had PF 9.6 / 10.6 vs 2.2 / 3.3 for the old mean-return ranking, at 0.5 it was equal (2.59 vs 2.60). It selects only
 4-6 traders and the public list suffers from survivorship bias, so this is weak evidence.
 
-## Delta-neutral funding carry study (2026-12-23)
+## Delta-neutral funding carry study (2026-12-23, module removed afterwards)
 
 Long spot + short the same base amount of the USDT perpetual at 1x, capital split 50/50, so the yield on capital is about
-half the funding rate on the contract. Code: `funding_arb.py` (rules), `backtest/research_funding.py` (replay).
-Reproduce: `python -m backtest.funding_data --cache fa_cache` then
-`python -m backtest.research_funding --cache fa_cache --auto-cache bt_cache`.
+half the funding rate on the contract. The code (`funding_arb.py`, `backtest/research_funding.py`, `backtest/funding_data.py`)
+was deleted in the cleanup; the measured results are kept here as the record of why.
 
 **Data.** OKX settled funding (official monthly files + recent REST history) and OKX spot and swap 4H candles, 2022-01
 to 2026-12-23, ten coins (BNB starts later on OKX). Binance settled funding is shown only as a separate cross-check.
@@ -186,11 +232,9 @@ positive funding cut by 25%. Fixed 1,000 USDT allocation, no compounding; Sharpe
 ### Verdict
 
 - The carry is positive and very smooth, but **small**: about 1.6% a year on its own capital after taker fees, well under
-  1% a year as an Auto sleeve. It is not a leap: combined Sharpe 0.71 -> 0.77.
+  1% a year as an Auto sleeve. It is not a leap: combined Sharpe 0.71 -> 0.77, CAGR 4.48% -> 4.84%.
 - It does **not** fix 2025 (-1.14% -> -0.97%): funding was low in 2025-2026, and almost all of the gain came from 2023-2024.
 - The high Sharpe of the standalone sleeve reflects a flat, mostly hedged curve. It does not include exchange failure,
   auto-deleveraging, forced liquidation inside a 4H bar, or a leg failing to fill.
 - Closed-pair PF by year is >= 1.3 in 2023-2025 and below it in 2022 and 2026 (very few pairs in 2025-2026).
-- Decision: paper/forward tracking on (`funding_arb`), real orders off (`funding_arb_live`): the spot + swap path has never
-  been run against a real account (OAuth spot-trade permission, account mode and fee tier are unverified).
-
+- Decision after the cleanup: **removed**. The gain is too small to justify a second, unverified spot + swap order path.

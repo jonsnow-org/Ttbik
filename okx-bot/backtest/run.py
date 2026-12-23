@@ -15,14 +15,11 @@ from pathlib import Path
 
 from backtest import data as D
 from backtest.sim import metrics, run
-import meta_model
 import quant
 from backtest.portfolio import (
     Overlay, CURRENT_AUTO_CORE_WEIGHTS, PRO_AUTO_CANDIDATE_WEIGHTS, LIQUIDITY_STRESS_PARTICIPATION,
     metrics as portfolio_metrics, run_auto_core,
 )
-from strategies.base import ema
-from strategies.meanrev import MeanReversion
 from strategies.lottery import BreakoutLottery
 from strategies.momentum import TimeSeriesMomentum, TimeSeriesMomentum4H
 from strategies.trend import TrendDonchian
@@ -136,7 +133,6 @@ CANDIDATES = [
     ("momentum 4H (10 coins)", [TimeSeriesMomentum4H()], "4H", False),
     ("momentum 4H + BTC regime filter", [TimeSeriesMomentum4H()], "4H", True),
     ("momentum 4H core (BTC/ETH/SOL)", [Momentum4HCore()], "4H", False),
-    ("mean reversion RSI2 (calm markets)", [MeanReversion()], "1D", False),
     ("trend + momentum together", [TrendDonchian(), TimeSeriesMomentum()], "1D", False),
 ]
 
@@ -188,7 +184,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="results")
     ap.add_argument("--cache", default="bt_cache")
-    ap.add_argument("--fit-meta", metavar="PATH", help="also refit the meta-labeller (purged walk-forward) and save its weights")
     a = ap.parse_args()
     out, cache = Path(a.out), Path(a.cache)
     out.mkdir(parents=True, exist_ok=True)
@@ -237,17 +232,7 @@ def main():
     # no complete point-in-time leader-position/native-grid history exists in this dataset.
     portfolio_rows = []
     policy_live = quant.load_policy()          # replay the overlay exactly as the live bot applies it
-    models, views = {}, {}
-    needs_model = policy_live["meta_filter"] or policy_live["meta_sizing"]
-    if needs_model or a.fit_meta:
-        from backtest import research_quant
-        samples = research_quant.build_samples(data, Overlay({}, data, views=views))
-        report["meta_model"], models = research_quant.evaluate_meta(samples)
-        if a.fit_meta:
-            fitted = meta_model.fit_model(samples)
-            if fitted:
-                meta_model.save(fitted, Path(a.fit_meta))
-    overlay = Overlay(policy_live, data, models, views)
+    overlay = Overlay(policy_live, data)
     report["quant_policy"] = {k: v for k, v in policy_live.items()}
     portfolio_candidates = [
         ("current_auto_ohlcv_core", [TrendDonchian(), BreakoutLottery()], CURRENT_AUTO_CORE_WEIGHTS),

@@ -58,3 +58,10 @@ def summarize(closed: list[dict], allocation: float) -> dict:
         "by_strategy": by_strategy,
         "source_note": "Closed-position ledger; live entries use OKX realized P&L when reconciliation is available.",
     }
+
+
+def slippage_bps(side: str, reference: float, fill: float) -> float | None:
+    """Execution quality of a fill. Positive = worse than the reference price."""
+    if not (reference > 0 and fill > 0):
+        return None
+    return (1 if side == "long" else -1) * (fill - reference) / reference * 10_000

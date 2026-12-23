@@ -4,9 +4,8 @@ Every Telegram user gets an isolated HOME directory, so each user has their own 
 registration and tokens (nothing is shared between users). The bot never sees a password or an API key:
 the user authorises on okx.com with a link + code (OAuth device flow).
 
-The bot only ever calls read endpoints, the swap order / close commands and market spot orders (the spot leg of the
-delta-neutral funding pair, gated by quant_policy.json). It never calls transfer or withdraw commands, and an allowlist
-in `run_okx` enforces that.
+The bot only ever calls read endpoints and the swap order / close commands. It never calls transfer or
+withdraw commands, and an allowlist in `run_okx` enforces that.
 """
 from __future__ import annotations
 
@@ -23,7 +22,6 @@ _ALLOWED = {
     ("account", "balance"), ("account", "positions"),
     ("swap", "place"), ("swap", "close"), ("swap", "cancel"), ("swap", "orders"), ("swap", "positions"),
     ("swap", "get"), ("swap", "fills"),
-    ("spot", "place"), ("spot", "get"),          # the spot leg of the delta-neutral funding pair
     ("market", "ticker"), ("market", "candles"),
     ("swap", "leverage"), ("account", "config"), ("account", "positions-history"),
     ("bot", "grid"), ("swap", "algo"),
@@ -202,58 +200,6 @@ async def order_details(tg_id: int, inst: str, *, ord_id: str | None = None,
     return data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
 
 
-# ---------- funding-arbitrage legs ----------
-def build_spot_args(inst: str, side: str, qty: float, cl_ord_id: str) -> list[str]:
-    """Cash spot market order sized in the BASE coin (OKX otherwise reads a market buy's size as quote currency)."""
-    args = ["--instId", inst, "--tdMode", "cash", "--side", side, "--ordType", "market", "--sz", fmt_num(qty),
-            "--tgtCcy", "base_ccy", "--clOrdId", cl_ord_id]
-    if config.OKX_AI_BUILDER_CODE:
-        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
-    return args
-
-
-def build_hedge_args(inst: str, side: str, contracts: float, mode: str, cl_ord_id: str, reduce_only: bool = False) -> list[str]:
-    """Market order for the short leg of a pair. No stop is attached: a stopped short would leave the coin unhedged."""
-    args = ["--instId", inst, "--side", side, "--ordType", "market", "--sz", fmt_num(contracts), "--tdMode", "isolated",
-            "--clOrdId", cl_ord_id]
-    if mode == "long_short_mode":
-        args += ["--posSide", "short"]
-    elif reduce_only:
-        args += ["--reduceOnly"]
-    if config.OKX_AI_BUILDER_CODE:
-        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
-    return args
-
-
-async def spot_market(tg_id: int, inst: str, side: str, qty: float, cl_ord_id: str) -> object:
-    return await run_okx(tg_id, "spot", "place", *build_spot_args(inst, side, qty, cl_ord_id))
-
-
-async def spot_order_details(tg_id: int, inst: str, *, cl_ord_id: str) -> dict:
-    data = await run_okx(tg_id, "spot", "get", "--instId", inst, "--clOrdId", cl_ord_id)
-    return data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
-
-
-async def swap_hedge_order(tg_id: int, inst: str, side: str, contracts: float, mode: str, cl_ord_id: str,
-                           reduce_only: bool = False) -> object:
-    return await run_okx(tg_id, "swap", "place", *build_hedge_args(inst, side, contracts, mode, cl_ord_id, reduce_only))
-
-
-async def account_config(tg_id: int) -> dict:
-    data = await run_okx(tg_id, "account", "config")
-    return (data[0] if isinstance(data, list) and data else data) or {}
-
-
-async def coin_available(tg_id: int, coin: str) -> float:
-    """Spot balance of one coin in the trading account."""
-    data = await run_okx(tg_id, "account", "balance")
-    for row in data if isinstance(data, list) else [data]:
-        for d in (row or {}).get("details", []):
-            if d.get("ccy") == coin:
-                return float(d.get("availBal") or 0)
-    return 0.0
-
-
 async def cancel_order(tg_id: int, inst: str, *, ord_id: str | None = None,
                        cl_ord_id: str | None = None) -> dict:
     """Cancel only the identified pending swap order; never performs a broad cancel."""
@@ -310,10 +256,9 @@ def contracts_for(notional: float, price: float, ct_val: float, lot_sz: float, m
 
 
 def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float, pos_mode: str,
-                     cl_ord_id: str | None = None, post_only_px: float | None = None) -> list[str]:
-    """Market order (post-only limit order when `post_only_px` is given) with the stop loss (and optional take profit) attached on the exchange side. `--x=-1` forms are required by the CLI."""
-    order = ["--ordType", "market"] if post_only_px is None else ["--ordType", "post_only", "--px", fmt_num(round_to_step(post_only_px, tick))]
-    args = ["--instId", inst, "--side", "buy" if side == "long" else "sell", *order, "--sz", fmt_num(contracts),
+                     cl_ord_id: str | None = None) -> list[str]:
+    """Market order with the stop loss (and optional take profit) attached on the exchange side. `--x=-1` forms are required by the CLI."""
+    args = ["--instId", inst, "--side", "buy" if side == "long" else "sell", "--ordType", "market", "--sz", fmt_num(contracts),
             "--tdMode", "isolated", "--slTriggerPx", fmt_num(round_to_step(stop, tick)), "--slOrdPx=-1"]
     if tp:
         args += ["--tpTriggerPx", fmt_num(round_to_step(tp, tick)), "--tpOrdPx=-1"]
@@ -435,12 +380,6 @@ async def stop_all_grids(tg_id: int) -> int:
     return n
 
 
-async def place_post_only(tg_id: int, inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float,
-                          mode: str, px: float, cl_ord_id: str, demo: bool = False) -> object:
-    return await run_okx(tg_id, "swap", "place",
-                         *build_place_args(inst, side, contracts, stop, tp, tick, mode, cl_ord_id, post_only_px=px), demo=demo)
-
-
 # ---------- exchange-side stop: find, verify, tighten ----------
 
 def stop_orders(rows: object, inst: str, side: str, contracts: float, pos_mode_: str) -> list[dict]:
@@ -468,10 +407,6 @@ def stop_orders(rows: object, inst: str, side: str, contracts: float, pos_mode_:
 async def algo_orders(tg_id: int, inst: str) -> list[dict]:
     data = await run_okx(tg_id, "swap", "algo", "orders", "--instId", inst)
     return data if isinstance(data, list) else []
-
-
-async def has_stop_loss(tg_id: int, inst: str, side: str, contracts: float, pos_mode_: str) -> bool:
-    return bool(stop_orders(await algo_orders(tg_id, inst), inst, side, contracts, pos_mode_))
 
 
 async def tighten_stop(tg_id: int, inst: str, side: str, contracts: float, new_stop: float, pos_mode_: str) -> float:
