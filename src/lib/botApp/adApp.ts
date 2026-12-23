@@ -6,6 +6,7 @@
  * Remittances (src/lib/remit/office.ts, ChangeNOW partner fee) and the channels & groups exchange (src/lib/channels/exchange.ts,
  * 15% escrow commission) earn 100% for the platform: no supervisor or user share is created for them here.
  */
+import { depositInvoiceLink } from "@/lib/starsDeposits";
 import { autoProcessWithdrawal } from "@/lib/autoApprove/withdrawAuto";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { Bot as TelegramBot, Keyboard } from "grammy";
@@ -312,8 +313,9 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
       const description = (lang === "ar" ? `شحن ${usd}$ في رصيدك عبر نجوم تيليجرام` : `Add $${usd} to your balance via Telegram Stars`).slice(0, 255);
       try {
         // Same payload as the chat's invoice: the bot's successful_payment handler credits it (idempotent on the charge id).
-        const link = await bot.api.createInvoiceLink(title, description, starsPayload("ADBOT_DEPOSIT", tgId), "", "XTR", [{ label: title, amount: stars }]);
-        return { ok: true, link };
+        const inv = await depositInvoiceLink("ADBOT_DEPOSIT", tgId, stars); // created by the platform bot, credited there
+        if (!inv.ok) return fail(inv.error);
+        return { ok: true, link: inv.link };
       } catch (e) {
         console.error("bot-app createInvoiceLink failed", (e as Error)?.message);
         return fail("تعذّر إنشاء فاتورة النجوم الآن.");

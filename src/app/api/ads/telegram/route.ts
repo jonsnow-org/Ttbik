@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { activateAd, checkSiteAdUsdt, adStars, bannerBalance, findSiteBot, markSiteAdPaid, SITE_AD_STARS_PREFIX, siteAdStarsEnabled, siteBotUsername } from "@/lib/siteAds";
 import { adReportUrl } from "@/lib/adStats";
+import { creditStarsDeposit, depositPreCheckoutOk, isDepositKind, notifyDepositInOwnBot } from "@/lib/starsDeposits";
+import { parseStarsPayload } from "@/lib/starsPayment";
 import { PROMO_STARS_PREFIX, markPromoPaid, promoOrder, promoPaidMessage } from "@/lib/promote";
 import { gateUrl } from "@/lib/hostingOps";
 import { CHANNEL_STARS_PREFIX, dealByCode, markDealPaid } from "@/lib/channels/exchange";
@@ -72,6 +74,8 @@ export async function POST(req: NextRequest) {
     } else if (payload.startsWith(TPL_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const o = await orderById(payload.slice(TPL_STARS_PREFIX.length));
       ok = !!o && o.status === "PENDING" && String(pcq.from?.id || "") === o.buyer_id && Number(pcq.total_amount) >= adStars(o.usd);
+    } else if (siteAdStarsEnabled() && depositPreCheckoutOk(payload, String(pcq.currency), String(pcq.from?.id || ""))) {
+      ok = true; // a wallet top-up of the payer's own account (src/lib/starsDeposits.ts)
     } else if (payload.startsWith(PROMO_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const o = await promoOrder(payload.slice(PROMO_STARS_PREFIX.length)).catch(() => null);
       ok = !!o && o.status === "PENDING" && o.owner_id === String(pcq.from?.id || "") && Number(pcq.total_amount) >= adStars(o.usd);
@@ -117,6 +121,20 @@ export async function POST(req: NextRequest) {
       if (r.first && r.order) await send(update.message.chat.id, r.code ? tplCodeMessage(r.code, r.order.buyer_id, SITE, r.order) : renewedMessage(r.order, r.expiresAt)).catch(() => null);
     }
     return NextResponse.json({ ok: true });
+  }
+  // 💰 a wallet top-up paid in Stars (ads, jobs, marriage, confessions): credited here, once per Telegram charge id
+  if (sp) {
+    const dep = parseStarsPayload(String(sp.invoice_payload || ""));
+    if (dep && isDepositKind(dep.kind) && dep.userId === String(update.message.from?.id || "")) {
+      if (!siteAdStarsEnabled() || sp.currency !== "XTR") return NextResponse.json({ ok: true });
+      const r = await creditStarsDeposit(dep.kind, dep.userId, Number(sp.total_amount || 0), String(sp.telegram_payment_charge_id || "")).catch(() => null);
+      if (r && r.outcome !== "duplicate") {
+        const note = `✅ تم شحن $${r.usd.toFixed(2)} في رصيدك.\n💰 رصيدك الحالي: $${r.balance.toFixed(2)}`;
+        await send(update.message.chat.id, note).catch(() => null);
+        await notifyDepositInOwnBot(dep.kind, dep.userId, note);
+      }
+      return NextResponse.json({ ok: true });
+    }
   }
   // 🚀 a promotion paid in Stars: the order must exist, be the payer's and be covered by the amount (src/lib/promote.ts)
   if (sp && String(sp.invoice_payload || "").startsWith(PROMO_STARS_PREFIX)) {

@@ -58,7 +58,7 @@ describe("treasury projects section (Athar, Zenobia)", () => {
     expect(S).toContain("proj");
     expect(PROJECT_WALLETS.map((w: { key: string }) => w.key)).toEqual(["owner", "athar_seller", "athar_collection", "zenobia_ledger"]);
     const src = rd("../treasury.ts");
-    expect(src).toContain("توقيع محفظتك");      // Athar's Sweep is admin-signed: no system of ours moves it
+    expect(src).toContain("توقيع محفظتك");
     expect(src).not.toMatch(/mnemonic|secretKey|sendTransaction/i);
   });
 });

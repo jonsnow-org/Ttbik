@@ -24,12 +24,14 @@ import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { availableChains, checkUserDeposits, createDepositRequest, CHAIN_LABEL, MIN_USD, MAX_USD, type Chain } from "@/lib/chainDeposits";
 import { ownerWalletSummary } from "@/lib/ownerPayout";
+import { notifyAdminText } from "@/lib/siteAds";
 import { debitUserBalance, requestWithdrawal, claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
 import { logDecision } from "@/lib/autoApprove/audit";
 import { moderateAdTarget, moderateFields } from "@/lib/autoApprove/textRules";
 import { checkTrc20Transfer, claimChainTx } from "@/lib/usdtVerify";
 import { usdtAddress as usdtWalletAddress } from "@/lib/usdtWallet";
 import { autoProcessWithdrawal, type Notify as WithdrawNotify } from "@/lib/autoApprove/withdrawAuto";
+import { sendDepositButton } from "@/lib/starsDeposits";
 import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment } from "@/lib/starsPayment";
 import {
   getOrCreateTonMemo,
@@ -1959,7 +1961,8 @@ async function consumeWithdrawAmount(bot: TelegramBot, chatId: number, user: any
 export function withdrawNotify(bot: TelegramBot): WithdrawNotify {
   return {
     user: (userId, text) => bot.api.sendMessage(Number(userId), text),
-    owner: (text) => (SUPER_ADMIN_ID ? bot.api.sendMessage(Number(SUPER_ADMIN_ID), text) : Promise.resolve(null)),
+    // the owner is told in the platform bot (@Admen10bot), where the treasury and its withdrawal buttons are
+    owner: (text) => notifyAdminText(text, "withdrawal", "withdrawals"),
   };
 }
 
@@ -2352,15 +2355,7 @@ async function handleCarouselCallback(bot: TelegramBot, botRow: BotRow, cq: any)
   if (data.startsWith("adstars|")) {
     const stars = Number(data.split("|")[1] || 0);
     if (stars > 0) {
-      await sendStarsInvoice(bot, chatId, {
-        title: lang === "ar" ? "شحن رصيد المحفظة" : "Wallet top-up",
-        description:
-          lang === "ar"
-            ? `شحن ${usdForStars(stars).toFixed(2)}$ في رصيدك عبر نجوم تيليجرام`
-            : `Add $${usdForStars(stars).toFixed(2)} to your balance via Telegram Stars`,
-        payload: starsPayload("ADBOT_DEPOSIT", tgUserId),
-        stars,
-      });
+      await sendDepositButton(bot.api, chatId, "ADBOT_DEPOSIT", tgUserId, stars); // paid in the platform bot
     }
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     return;

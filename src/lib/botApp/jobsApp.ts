@@ -4,6 +4,7 @@
  * src/lib/jobsTenders.ts, src/lib/jobs/shop.ts): the same gates (ban, mute, required channel, verified phone, profile), the same
  * roles, the same escrow, offers, disputes, featured listings and tenders. Chat notifications go out through src/lib/jobs/notify.ts. The shared platform services (USDT remittances and channel/group exchange) are dispatched to src/lib/botApp/platformServices.ts and never use the Jobs balance ledger.
  */
+import { depositInvoiceLink } from "@/lib/starsDeposits";
 import { Bot as TelegramBot } from "grammy";
 import type { Bot as BotRow, JobsProfile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -492,8 +493,9 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (!rateLimit(`japp-si:${uid}`, 10, 600_000)) return fail("طلبات كثيرة، تمهّل قليلاً.");
       try {
         // Same payload as the chat's «⭐» buttons: the bot's successful_payment handler credits it once (keyed on Telegram's charge id).
-        const link = await bot.api.createInvoiceLink("شحن رصيد بوت فرص العمل", `شحن $${usdForStars(stars).toFixed(2)} في رصيدك عبر نجوم تيليجرام`, starsPayload("JOBS_DEPOSIT", uid), "", "XTR", [{ label: "شحن رصيد بوت فرص العمل", amount: stars }]);
-        return { ok: true, link };
+        const inv = await depositInvoiceLink("JOBS_DEPOSIT", uid, stars); // created by the platform bot, credited there
+        if (!inv.ok) return fail(inv.error);
+        return { ok: true, link: inv.link };
       } catch (e) {
         console.error("jobs-app stars invoice failed", (e as Error)?.message);
         return fail("تعذّر إنشاء فاتورة النجوم الآن.");

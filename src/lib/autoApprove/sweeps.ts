@@ -64,7 +64,7 @@ export async function runAutoApprovalSweeps() {
       if (b?.token) return sendVia(b.token, userId, text);
       return deliverBotCode(userId, text);
     },
-    owner: (text) => sendAdminNotice(text),
+    owner: async (text) => (await import("@/lib/siteAds")).notifyAdminText(text, "withdrawal", "withdrawals"),
   }));
   const match = await step(async () => (await import("@/lib/autoApprove/matchAuto")).sweepMatchAuto());
   return { orders, purchases, withdrawals, match };

@@ -182,11 +182,13 @@ def cumulative_alpha(history: list, layer, family: str) -> float:
     return sum(h.get("confirmed", {}).get(f"{layer}:{family}", 0.0) for h in history if h.get("promoted"))
 
 
-def should_promote(c: Cycle, order: StandingOrder, history: list, now: float | None = None) -> tuple:
+def should_promote(c: Cycle, order: StandingOrder, history: list, now: float | None = None, live_step: int | None = None) -> tuple:
     """-> (bool, reason). A candidate is promoted only if the cycle passed every stage, the order allows it, the weekly and spacing limits hold, and no (layer, family) would exceed max_total_alpha."""
     now = now or time.time()
     if not order.auto_promote:
         return False, "the standing order does not allow automatic promotion"
+    if live_step is not None and getattr(c, "base_step", None) is not None and is_stale(c.base_step, live_step):
+        return False, f"stale cycle: base_step {c.base_step} != live_step {live_step}"
     if c.decision != "candidate":
         return False, f"the cycle did not pass ({c.reason})"
     promos = [h for h in history if h.get("promoted")]
@@ -222,7 +224,7 @@ def choose_work(state: dict, order: StandingOrder, now: float | None = None) -> 
     return None
 
 
-def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: bool = False, cycle: Cycle | None = None, order: StandingOrder | None = None, history: list | None = None) -> dict:
+def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: bool = False, cycle: Cycle | None = None, order: StandingOrder | None = None, history: list | None = None, live_step: int | None = None) -> dict:
     """Promoting a candidate to the live checkpoint is its own logged step. Allowed when the owner approves this one (owner_approved) OR the standing order's conditions hold (should_promote);
     it records the checkpoint it replaces as the rollback target; this function only decides and logs, the caller moves files."""
     ok_place, place_why = cycle_allowed()
@@ -231,7 +233,21 @@ def promote(candidate_id: str, live_id: str, ledger_path: str, owner_approved: b
     if not owner_approved:
         if cycle is None or order is None:
             return {"promoted": False, "why": "no approval and no standing order given"}
-        ok, why = should_promote(cycle, order, history or [])
+        if cycle is not None and live_step is not None and getattr(cycle, "base_step", None) is not None and is_stale(cycle.base_step, live_step):
+            return {"promoted": False, "why": f"stale cycle: base_step {cycle.base_step} != live_step {live_step}"}
+        if history is None:
+            import os
+            history = []
+            if os.path.exists(ledger_path):
+                with open(ledger_path, "r", encoding="utf-8") as _f:
+                    for _line in _f:
+                        _line = _line.strip()
+                        if _line:
+                            try:
+                                history.append(json.loads(_line))
+                            except json.JSONDecodeError:
+                                pass
+        ok, why = should_promote(cycle, order, history, live_step=live_step)
         if not ok:
             return {"promoted": False, "why": why}
     rec = {"promoted": True, "candidate": candidate_id, "rollback_to": live_id, "lineage": LINEAGE, "at": time.time(), "confirmed": {f"{l}:{f}": a for (l, f), a in (cycle.confirmed.items() if cycle else [])}}
