@@ -120,7 +120,11 @@ class TrainConfig:
     quant_bits: int = 0
 
 
-def build_optimizer(model: ShamSmall, lr: float, weight_decay: float) -> torch.optim.AdamW:
+def build_optimizer(model: ShamSmall, lr: float, weight_decay: float) -> torch.optim.Optimizer:
+    import os
+    if os.environ.get("SHAM_OPTIMIZER", "adamw").lower() == "muon":          # off by default; a run resumed from an AdamW checkpoint must start its optimizer fresh
+        from sham_muon import build_muon
+        return build_muon(model, lr, weight_decay)
     decay_params, no_decay_params = [], []
     for param in model.parameters():
         if not param.requires_grad:
