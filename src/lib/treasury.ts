@@ -6,12 +6,16 @@
 import { prisma } from "@/lib/prisma";
 import { moneySummary } from "@/lib/moneyLog";
 import { OWNER_DOGE, OWNER_TON_RECEIVE, OWNER_USDT_TRC20 } from "@/lib/usdtWallet";
+import { claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
 import { AUTO_AUDIT_THRESHOLD, PLATFORM_DAILY_CAP, USER_DAILY_CAP } from "@/lib/autoApprove/withdrawAuto";
 
 export const TREASURY_BUTTON = "🏦 الخزينة";
-export const TREASURY_SECTIONS = ["home", "paid", "addr", "open", "banners", "auto"] as const;
+export const TREASURY_SECTIONS = ["home", "paid", "addr", "open", "banners", "auto", "wd"] as const;
 export type TreasurySection = (typeof TREASURY_SECTIONS)[number];
 export type TgKeyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
+export const WITHDRAWAL_CALLBACK = /^tw:(ok|no):[A-Za-z0-9]{4,12}$/;
+const OPEN_WD = ["PENDING", "PENDING_AUDIT", "PROCESSING"];
+const shortId = (id: string) => id.slice(-6);
 
 export const ADDRESSES = [
   { coin: "USDT (TRC20)", address: OWNER_USDT_TRC20 },
@@ -29,13 +33,50 @@ export function treasuryKeyboard(current: TreasurySection): TgKeyboard {
     inline_keyboard: [
       [b("🧾 المدفوعات", "paid"), b("🏷 العناوين", "addr")],
       [b("⏳ الطلبات المفتوحة", "open"), b("🖼 البانرات", "banners")],
-      [b("⚙️ الأتمتة", "auto"), b("🔄 تحديث", current)],
+      [b("💸 السحوبات", "wd"), b("⚙️ الأتمتة", "auto")],
+      [b("🔄 تحديث", current)],
       ...(current === "home" ? [] : [[b("⬅️ الرئيسية", "home")]]),
     ],
   };
 }
 
 type OpenRow = { chain: string; usd: number; expires_at: Date };
+
+type WdRow = { id: string; userId: string; botId: string | null; amount: unknown; destination: string | null; status: string; type: string; created_at: Date };
+async function openWithdrawals(): Promise<WdRow[]> {
+  return (await prisma.transaction.findMany({ where: { status: { in: OPEN_WD }, type: { in: ["WITHDRAWAL", "OWNER_WITHDRAWAL"] } }, orderBy: { created_at: "asc" }, take: 30 }).catch(() => [])) as unknown as WdRow[];
+}
+
+/** Text + buttons of a section. The withdrawals section carries one confirm/refuse pair per request (at most 6 shown at once). */
+export async function treasuryView(section: TreasurySection): Promise<{ text: string; keyboard: TgKeyboard }> {
+  const keyboard = treasuryKeyboard(section);
+  if (section === "wd") {
+    const rows = await openWithdrawals();
+    const shown = rows.slice(0, 6);
+    const lines = shown.map((r) => `• #${shortId(r.id)} · ${usd(Number(r.amount))} · ${r.status}${r.type === "OWNER_WITHDRAWAL" ? " · مشرف" : ""}\n  ${r.destination || "—"}`);
+    for (const r of shown) keyboard.inline_keyboard.unshift([{ text: `✅ حوّلتُ #${shortId(r.id)}`, callback_data: `tw:ok:${shortId(r.id)}` }, { text: `❌ رفض #${shortId(r.id)}`, callback_data: `tw:no:${shortId(r.id)}` }]);
+    return {
+      text: ["💸 السحوبات التي تنتظر", "", ...(lines.length ? lines : ["لا سحوبات معلّقة."]), ...(rows.length > shown.length ? ["", `و${rows.length - shown.length} أخرى…`] : []), "", "«حوّلتُ» بعد أن ترسل المبلغ بنفسك من محفظتك إلى العنوان المذكور. «رفض» يعيد المبلغ لرصيد صاحبه. TON يُرسَل آليًا إن كانت المحفظة الساخنة مموّلة."].join("\n"),
+      keyboard,
+    };
+  }
+  return { text: await treasuryText(section), keyboard };
+}
+
+/** A «✅ حوّلتُ» / «❌ رفض» button: claims the request first so a double tap or a second device cannot settle it twice. */
+export async function handleWithdrawalButton(data: string): Promise<string> {
+  const m = WITHDRAWAL_CALLBACK.exec(String(data || ""));
+  if (!m) return "زر غير صالح";
+  const rows = await openWithdrawals();
+  const tx = rows.find((r) => shortId(r.id) === data.split(":")[2]);
+  if (!tx) return "الطلب غير موجود أو عولج مسبقًا";
+  if (m[1] === "ok") {
+    if (!(await claimWithdrawal(tx.id, tx.status, "COMPLETED"))) return "عولج مسبقًا أو قيد التنفيذ";
+    return `✅ سُجّل التحويل #${shortId(tx.id)}`;
+  }
+  const done = await rejectWithdrawal({ id: tx.id, userId: tx.userId, botId: tx.botId ?? null, type: tx.type, amount: Number(tx.amount) });
+  return done ? `❌ رُفض وأُعيد المبلغ #${shortId(tx.id)}` : "عولج مسبقًا";
+}
 
 export async function treasuryText(section: TreasurySection): Promise<string> {
   if (section === "addr") {
@@ -67,6 +108,7 @@ export async function treasuryText(section: TreasurySection): Promise<string> {
     return ["🖼 حالات البانرات", "", ...(g.length ? g.map((r) => `• ${r.paymentStatus} / ${r.adStatus}: ${(r._count as { id: number }).id}`) : ["لا بانرات."])].join("\n");
   }
   // home
+  const wdCount = (await openWithdrawals()).length;
   const [m30, open, pend] = await Promise.all([
     moneySummary(30).catch(() => null),
     prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) n FROM chain_deposit_requests WHERE status = 'OPEN' AND expires_at > now()`.catch(() => [{ n: BigInt(0) }]),
@@ -80,6 +122,7 @@ export async function treasuryText(section: TreasurySection): Promise<string> {
     `المثبت آخر 30 يومًا: ${usd(total)}`,
     `طلبات دفع مفتوحة: ${Number(open[0]?.n ?? 0)}`,
     `بانرات تنتظر الدفع: ${pend}`,
+    wdCount ? `💸 سحوبات تنتظر قرارك: ${wdCount}` : "💸 لا سحوبات معلّقة",
     warn ? `⚠️ بانرات مدفوعة بلا سجل إثبات: ${warn}` : "✅ لا بانر مدفوع بلا إثبات",
     "",
     "اختر قسمًا من الأزرار.",
