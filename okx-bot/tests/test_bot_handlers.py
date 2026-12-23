@@ -56,9 +56,17 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("القائمة الرئيسية", text)
         self.assertTrue(markup.one_time_keyboard and markup.resize_keyboard)
         got = labels(markup)
-        for key in ("btn_connect", "btn_amount", "btn_strategy", "btn_mode", "btn_resume", "btn_prices", "btn_status",
-                    "btn_positions", "btn_report", "btn_why", "btn_panic", "btn_lang", "btn_disclaimer", "btn_logout"):
+        for key in ("btn_status", "btn_positions", "btn_report", "btn_connect", "btn_amount", "btn_strategy", "btn_mode",
+                    "btn_resume", "btn_panic", "btn_more"):
             self.assertIn(t("ar", key), got)
+        for key in ("btn_prices", "btn_why", "btn_lang", "btn_disclaimer", "btn_logout", "btn_activity", "btn_feed"):
+            self.assertNotIn(t("ar", key), got)                  # moved into «🧰 المزيد»
+        self.assertEqual(len(got), 10)
+        await self.tap(t("ar", "btn_more"))
+        more = labels(self.last()[1])
+        for key in ("btn_prices", "btn_feed", "btn_activity", "btn_why", "btn_analytics", "btn_plans", "btn_support",
+                    "btn_help", "btn_lang", "btn_disclaimer", "btn_logout", "btn_home"):
+            self.assertIn(t("ar", key), more)
 
     async def test_no_inline_buttons_anywhere(self):
         await self.consent()
@@ -69,7 +77,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_label_in_every_keyboard_is_routable(self):
         await self.consent()
         L = "ar"
-        kbs = [bot.main_kb(self.uid), bot.amount_kb(L), bot.strategy_kb(L), bot.mode_kb(L), bot.lang_kb(L), bot.login_kb(L),
+        kbs = [bot.main_kb(self.uid), bot.amount_kb(L), bot.strategy_kb(L), bot.mode_kb(L), bot.lang_kb(L), bot.login_kb(L), bot.more_kb(L), bot.connect_kb(L),
                bot.confirm_kb(L, "btn_yes_panic"), bot.confirm_kb(L, "btn_yes_logout"), bot.confirm_kb(L, "btn_live_yes"), bot.consent_kb(L)]
         for k in kbs:
             for lab in labels(k):
@@ -158,6 +166,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_menu_exposes_paid_analytics_without_gating_core_trading(self):
         await self.consent()
+        await self.tap(t("ar", "btn_more"))
         got = labels(self.last()[1])
         self.assertIn(t("ar", "btn_analytics"), got)
         self.assertIn(t("ar", "btn_plans"), got)

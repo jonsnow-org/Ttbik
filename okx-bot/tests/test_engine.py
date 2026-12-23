@@ -577,7 +577,7 @@ class LostLoginTests(unittest.IsolatedAsyncioTestCase):
         self.md.px[BTC] = 110.0
         self.notes = Notes()
         make_user(self.store, uid=7)
-        engine._relink_sent.clear()
+        pass
         self._orig = engine.process_user
 
         async def boom(*a, **k):
@@ -586,7 +586,7 @@ class LostLoginTests(unittest.IsolatedAsyncioTestCase):
 
     def tearDown(self):
         engine.process_user = self._orig
-        engine._relink_sent.clear()
+        pass
 
     async def test_lost_login_is_announced_once(self):
         await engine.tick(self.store, self.notes, self.md, self.now)
@@ -714,12 +714,12 @@ class PausedReconnectNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.notes = Notes()
         make_user(self.store, uid=77, mode="live")
         self.store.set(77, paused=1, connected=1)
-        engine._relink_sent.clear()
+        pass
         self._old_okx = engine.okx
 
     def tearDown(self):
         engine.okx = self._old_okx
-        engine._relink_sent.clear()
+        pass
 
     async def test_paused_live_card_position_notifies_on_lost_okx_login(self):
         self.store.add_position(
