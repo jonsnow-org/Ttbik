@@ -50,6 +50,12 @@ export type ShamAsk = (prompt: string, maxNew: number, timeoutMs: number) => Pro
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
+// «هل تستطيع فتح الحاسوب»: a capability question that names the computer, the terminal, the browser or the desktop (a request to use it, not a chat guess).
+function computerCapabilityAsked(text: string): boolean {
+  const t = String(text);
+  return /(?:هل\s+(?:تستطيع|تقدر|يمكنك|بإمكانك|تجيد)|can\s+you|could\s+you|are\s+you\s+able)/i.test(t) && /(?:حاسوب|كمبيوتر|الطرفي|ترمنال|المتصفح|سطح\s*المكتب|computer|terminal|browser|desktop)/i.test(t) && t.length <= 120;
+}
+
 // Keep technical capability questions on ordinary chat; never rewrite user content.
 function isCapabilityQuestion(text: string): boolean {
   const t = String(text || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g, "").toLocaleLowerCase("ar");
@@ -168,7 +174,9 @@ async function shamAgentRunInner(opts: {
   const used: string[] = [];
   const messages: CoderMessage[] = opts.resume ? [...opts.resume] : [];
   if (!opts.resume) {
-    for (const h of (opts.history || []).slice(shamVariant.getStore() === "v2" ? -12 : -4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
+    // (owner 2026-12-23: «هل تستطيع استخدام الحاسوب» right after a promotion talk was answered about promotion: that question stands alone, no earlier turns.)
+    const earlier = computerCapabilityAsked(opts.text) ? [] : (opts.history || []);
+    for (const h of earlier.slice(shamVariant.getStore() === "v2" ? -12 : -4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
     messages.push({ role: "user", content: opts.text });
   }
 
@@ -181,7 +189,7 @@ async function shamAgentRunInner(opts: {
   const requiresWorkspaceAgent = hasRepositoryLocator || (hasWorkspaceTarget && hasWorkspaceAction);
   // Owner 2026-12-12 (bot screenshot): «هل تستطيع فتح الحاسوب» was answered as chat («لا أستطيع فتح الحاسوب بذاتي…») and nothing opened. A capability question that names the computer, the
   // terminal, the browser or the desktop is a request to use it: it goes to the tool loop, where the tool exists, instead of a guess about itself.
-  const computerCapabilityAsk = /(?:هل\s+(?:تستطيع|تقدر|يمكنك|بإمكانك|تجيد)|can\s+you|could\s+you|are\s+you\s+able)/i.test(opts.text) && /(?:حاسوب|كمبيوتر|الطرفي|ترمنال|المتصفح|سطح\s*المكتب|computer|terminal|browser|desktop)/i.test(opts.text) && opts.text.length <= 120;
+  const computerCapabilityAsk = computerCapabilityAsked(opts.text);
   const directCapability = isCapabilityQuestion(opts.text) && prof.klass !== "agentic" && !requiresWorkspaceAgent && !hasWorkspaceTarget && !computerCapabilityAsk;
   // Sham Pro: a plain knowledge question that only MENTIONS code words («ما الفرق بين بايثون وجافاسكربت؟») is conversation. Classed as code it went to the
   // tool loop and timed out with no answer after ~150 s (live repeat probe 2026-11-25). Sham-only rule: the shared classifier (modes.ts) is not changed.
@@ -272,7 +280,7 @@ async function shamAgentRunInner(opts: {
     }
   }
   // «هل تستطيع استخدام الحاسوب؟»: a question about its OWN abilities is answered from the fact sheet alone, with no earlier turns, so a previous topic cannot take over (src/lib/shamProjectBrief.ts).
-  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isOwnAbilityQuestion(opts.text) && left() > 15000) {
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isOwnAbilityQuestion(opts.text) && !computerCapabilityAsk && left() > 15000) {
     const turns = [{ role: "user" as const, content: ownAbilityTurn(opts.text) }];
     const budget = Math.max(1000, left() - 1500);
     const spoken = opts.onDelta
