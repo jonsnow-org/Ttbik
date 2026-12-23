@@ -55,6 +55,12 @@ def looks_converted(model_id: str, tags: Iterable[str] = ()) -> bool:
     return any(w in s for w in SKIP_WORDS)
 
 
+def _scorer_not_writer(mid: str, tags) -> bool:
+    """A reranker or an embedding model shares the backbone's shapes but was trained to score, not to write: its weights are no donor for a language model (2026-12-23: Qwen3-Reranker-4B cost 21 min of measuring)."""
+    t = {str(x).lower() for x in tags}
+    return any(w in mid.lower() for w in ("rerank", "embedding", "-guard", "reward")) or bool(t & {"text-ranking", "feature-extraction", "sentence-similarity", "text-classification"})
+
+
 def discover(seed_cfg: dict, list_models: Callable[[str, int], list], get_config: Callable[[str], dict | None], limit: int = 3, scan: int = 80, exclude: Iterable[str] = (), per_kind: int = 2) -> list[str]:
     """`list_models(family, scan)` -> [{"id", "downloads", "license", "tags", "kind"}] most downloaded first; `get_config(id)` -> config.json dict or None.
     Donors of DIFFERENT strengths are wanted (text, vision, speech in, speech out): at most `per_kind` per kind, so the most downloaded text models do not crowd out the rest."""
@@ -67,7 +73,7 @@ def discover(seed_cfg: dict, list_models: Callable[[str, int], list], get_config
     for m in sorted(list_models(str(want[0]), scan), key=lambda r: -int(r.get("downloads") or 0)):
         mid = str(m.get("id") or "")
         kind = str(m.get("kind") or "text")
-        if not mid or mid.lower() in skip or not is_open(m.get("license")) or looks_converted(mid, m.get("tags") or ()) or kinds.get(kind, 0) >= per_kind:
+        if not mid or mid.lower() in skip or not is_open(m.get("license")) or looks_converted(mid, m.get("tags") or ()) or kinds.get(kind, 0) >= per_kind or _scorer_not_writer(mid, m.get("tags") or ()):
             continue
         try:
             cfg = get_config(mid)

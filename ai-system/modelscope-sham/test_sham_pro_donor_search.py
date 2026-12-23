@@ -28,6 +28,12 @@ class SearchTests(unittest.TestCase):
     def test_keeps_only_open_same_shape_unconverted_models_most_downloaded_first(self):
         self.assertEqual(self.run_search(), ["a/instruct", "b/math-ft"])
 
+    def test_a_reranker_or_embedding_model_is_no_donor(self):
+        cfgs = {**self.cfgs, "q/Model-Reranker-4B": dict(BODY), "q/Model-Embedding-4B": dict(BODY), "q/scorer": dict(BODY)}
+        rows = [{"id": "q/Model-Reranker-4B", "downloads": 9000, "license": "apache-2.0", "tags": []}, {"id": "q/Model-Embedding-4B", "downloads": 8000, "license": "apache-2.0", "tags": []},
+                {"id": "q/scorer", "downloads": 7000, "license": "apache-2.0", "tags": ["text-ranking"]}] + self.rows
+        self.assertEqual(D.discover(BODY, hub(rows), lambda i: cfgs[i]), ["a/instruct", "b/math-ft"])
+
     def test_limit_and_exclude(self):
         self.assertEqual(self.run_search(limit=1), ["a/instruct"])
         self.assertEqual(self.run_search(exclude=["A/Instruct"]), ["b/math-ft"])

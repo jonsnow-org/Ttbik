@@ -52,9 +52,12 @@ try:
         tried = DS.done_from_status(DS.published_status(CFG.get("repo", "jonsnow-org/Ttbik")))        # donors earlier runs already measured
         found = DS.search_for_seed(seed, limit=int(CFG.get("max_donors", 3)), exclude=[CFG["seed"], *CFG["donors"], *tried])
         say("donor search found", found)
-        CFG["donors"] = list(CFG["donors"]) + found
+        # 2026-12-23: a run with 4 donors (the configured Base again, which an earlier run had already measured, plus 3 found) spent 21 min per donor on bits-per-byte alone and its scan did not
+        # end inside Kaggle's 12 h: CANCEL_ACKNOWLEDGED with nothing saved. A donor an earlier run measured is not measured again, and one run takes at most `max_donors` donors.
+        CFG["donors"] = [d for d in list(CFG["donors"]) + found if d not in tried][: max(1, int(CFG.get("max_donors", 1)))]
+        say("donors for this run", CFG["donors"], "(already measured earlier:", sorted(tried), ")")
         if not CFG["donors"]:
-            raise RuntimeError("the donor search found no model with the body's shape")
+            raise RuntimeError("the donor search found no model with the body's shape that an earlier run had not measured")
     donors = [snapshot_download(d, allow_patterns=pat) for d in CFG["donors"]]
     say("donors", CFG["donors"], "downloaded")
 except Exception as e:
