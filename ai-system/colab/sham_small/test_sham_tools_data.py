@@ -121,5 +121,27 @@ class AgentTraceTests(unittest.TestCase):
         self.assertNotEqual(on, off)
 
 
+
+class AbilityQuestionTests(unittest.TestCase):
+    def test_a_computer_question_is_answered_by_using_the_computer_and_others_by_facts(self):
+        import random, sham_tools_data as d
+        rng = random.Random(1)
+        specs = [d.ability_spec(rng) for _ in range(60)]
+        with_tool = [x for x in specs if x[1]]
+        without = [x for x in specs if not x[1]]
+        self.assertTrue(with_tool and without)
+        for q, steps, ans in with_tool:
+            self.assertEqual(steps[0][0], "computer_run")
+            self.assertIn("Linux", steps[0][2])
+            self.assertTrue(any(f in ans for f in ("/work", "/home/user", "/workspace")))      # the answer is built from the real result
+        for q, steps, ans in without:
+            self.assertTrue(ans.strip())
+
+    def test_ability_cases_are_in_the_mix(self):
+        import random, sham_tools_data as d
+        rng = random.Random(7)
+        n = sum(1 for _ in range(3000) if d.any_spec(rng)[0] in d.COMPUTER_ASKS + [q for q, _ in d.ABILITY_ASKS])
+        self.assertGreater(n, 40)
+
 if __name__ == "__main__":
     unittest.main()
