@@ -86,6 +86,9 @@ export function novaStrategistFor(instructions = ""): Strategist {
 export const novaStrategist: Strategist = novaStrategistFor("");
 
 /** Sham Pro writes the post itself (its own Studio, never Nova). null = it did not answer. */
+/** Sham Pro's body runs on a CPU host at a few tokens a second: a 250-token post needs ~1-2 minutes (the tick route allows 300 s). 35 s / 45 s timed out every time, so every post fell back to a template (live log 2026-12-23). */
+export const SHAM_STRATEGIST_MS = 110000;
+export const SHAM_COMPOSE_MS = 80000;
 export function shamComposeFor(instructions = ""): Compose {
   return async (p, t) => {
     const S = await import("@/lib/shamStudio");
@@ -94,7 +97,7 @@ export function shamComposeFor(instructions = ""): Compose {
       instructions.trim() ? "التزم بتعليمات المالك أدناه في النبرة والمحتوى والحدود، ولا تخالفها." : "",
     ].filter(Boolean).join("\n");
     const user = `المشروع: ${p.title}\nماذا يقدّم: ${p.pitch || "-"}\nالرابط: ${p.link}\nالمجموعة: ${t.title || "مجموعة عامة"}${instructions.trim() ? `\nتعليمات المالك:\n${instructions.trim()}` : ""}\nاكتب صياغة جديدة.`;
-    const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 260, 35000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
+    const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 260, SHAM_COMPOSE_MS, { bypassContentHeuristics: false, direct: true })).catch(() => null);
     const text = r && r.type === "text" ? String(r.text || "").trim() : "";
     return text || null;
   };
@@ -106,7 +109,7 @@ export function shamStrategistFor(instructions = ""): Strategist {
   return async ({ portfolio, target, recent, performance }) => {
     const S = await import("@/lib/shamStudio");
     const { system, user } = strategistPrompt(portfolio, target, recent, instructions, performance);
-    const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 420, 45000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
+    const r = await S.shamVariant.run("v2", () => S.shamGenerateChat([{ role: "user", content: `${system}\n\n${user}` }], 420, SHAM_STRATEGIST_MS, { bypassContentHeuristics: false, direct: true })).catch(() => null);
     const text = r && r.type === "text" ? String(r.text || "") : "";
     return text ? parsePlan(text) : null;
   };
