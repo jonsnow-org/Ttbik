@@ -244,6 +244,7 @@ function infoMenu(): Keyboard {
 function adminMenu(botId?: string): Keyboard {
   const kb = new Keyboard()
     .text("📊 الإحصائيات").text("📋 الملفات المعلقة").row()
+    .text("💰 المدفوعات").row()
     .text(MATCHMAKER_ADMIN_BUTTON).row()
     .text("🚩 بلاغات المطابقة").text("🚩 بلاغات الدردشة العشوائية").row()
     .text("📢 بث جماعي").text("🔎 بحث عن مستخدم").row()
@@ -259,6 +260,7 @@ const ADMIN_APP_BUTTON = "📱 التطبيق المصغر";
 const ADMIN_COMMANDS = new Set([
   "/start",
   ADMIN_APP_BUTTON,
+  "💰 المدفوعات",
   "📊 الإحصائيات",
   "📋 الملفات المعلقة",
   "🚩 بلاغات المطابقة",
@@ -2484,6 +2486,12 @@ async function handleAdminMessage(bot: TelegramBot, botId: string, chatId: numbe
   }
   if (text === "📊 الإحصائيات") {
     await sendAdminStats(bot, botId, chatId);
+    return;
+  }
+  if (text === "💰 المدفوعات") {
+    // exact deposits, purchases by type, member balances and a reconciliation, from this bot's own ledger (src/lib/walletReports.ts)
+    const { walletReport } = await import("@/lib/walletReports");
+    await bot.api.sendMessage(chatId, await walletReport("match").catch(() => "تعذّرت قراءة السجل الآن."));
     return;
   }
   if (text === "📋 الملفات المعلقة") {
