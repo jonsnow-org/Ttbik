@@ -43,3 +43,33 @@ export function projectBriefTurn(question: string, docs: string): string {
     "وقل بوضوح ما لا تغطيه الوثائق (مثل حالة التشغيل الحية)، واقترح الأداة أو الملف الذي يُقرأ لمعرفته. اكتب بالعربية الفصحى بعناوين قصيرة وبإيجاز.",
   ].filter(Boolean).join("\n\n");
 }
+
+// ---------------------------------------------------------------- «هل تستطيع استخدام الحاسوب؟» (owner 2026-12-23)
+// Asked about its own computer right after a promotion talk, Sham Pro answered about promotion: the previous topic won, and nothing in the prompt told it what it can do. A question about its OWN abilities is answered
+// from this fact sheet alone (no earlier turns), so a stale topic cannot take over. The sheet lists real tools of shamExec.ts only.
+const CAN = /(?:هل\s+(?:تستطيع|يمكنك|تقدر|بإمكانك|باستطاعتك)\s+(?:أن\s+|ان\s+)?(?:استخدام|تستخدم|الوصول|فتح|تشغيل|استعمال|تستعمل)|هل\s+(?:لديك|عندك|تملك|تمتلك)\s|ماذا\s+(?:تستطيع|تقدر|يمكنك)|ما\s+(?:هي\s+)?(?:أدواتك|ادواتك|قدراتك|إمكانياتك|امكانياتك)|what\s+can\s+you\s+do|can\s+you\s+use|do\s+you\s+have\s+(?:a|an|your)\b)/i;
+
+export function isOwnAbilityQuestion(text: string): boolean {
+  const t = String(text || "").trim();
+  return t.length >= 6 && t.length <= 140 && CAN.test(t);
+}
+
+export const CAPABILITY_SHEET = [
+  "الحاسوب: لي حاسوب لينكس خاص بي أستعمله بنفسي: أشغّل الأوامر (computer_run)، وأقرأ وأكتب وأعدّل الملفات (computer_read / computer_write / computer_edit / computer_patch)، وأبحث في الشيفرة، وأشغّل الاختبارات، وأثبّت الحزم، وأستنسخ مستودعات GitHub (computer_repo)، ولي سطح مكتب ومتصفح أتحكم بهما.",
+  "الويب: أبحث في الإنترنت وأقرأ الصفحات (web_search / fetch_page / deep_research).",
+  "GitHub: أقرأ المستودعات وأفتح طلبات الدمج والمشكلات وأشغّل سير العمل، وكل ما يغيّر شيئًا ينتظر موافقتك.",
+  "الوسائط: أولّد صورًا وصوتًا وفيديو، وأفهم الصور والصوت والفيديو.",
+  "الملفات: أنشئ وأقرأ وأعدّل Word وExcel وPowerPoint وPDF وصور وجداول ورسوم.",
+  "الذاكرة والجدولة: أتذكر ما تقوله لي، وأجدول مهامًا تعمل لاحقًا وتبلّغك.",
+  "الترويج والمراسلة (للمالك): أشرف على الترويج في مجموعات تلجرام (أداة promo)، وأكتب لجمهور مناسب بالبريد (outreach)، ولا يُرسل شيء إلا بموافقتك.",
+  "حدودي: لا أمسّ الأسرار، ولا أنفّذ ما يغيّر حساباتك أو مستودعاتك دون موافقتك.",
+].join("\n");
+
+export function ownAbilityTurn(question: string): string {
+  return [
+    question.trim(),
+    "[ورقة قدراتك الحقيقية]",
+    CAPABILITY_SHEET,
+    "أجب عن هذا السؤال وحده اعتمادًا على الورقة أعلاه، بالعربية وبصيغة المتكلم، بإيجاز ودقة، ولا تتحدث عن أي موضوع سابق في المحادثة. إن سُئلت عن أداة بعينها فقل نعم أو لا ثم اذكر ما تفعله بها.",
+  ].join("\n\n");
+}

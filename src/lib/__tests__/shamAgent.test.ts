@@ -326,6 +326,20 @@ describe("Sham's own agent loop", () => {
     expect(directSeen).toHaveLength(0);
   });
 
+  it("a computer question stands alone: earlier turns (a promotion talk) are not given to the tool loop (bot screenshot 2026-12-23)", async () => {
+    const seenByLoop: any[] = [];
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "هل تستطيع استخدام الحاسوب", ctx, tools: shamToolDefs(false), budgetMs: 60000, maxSteps: 3,
+      history: [{ q: "ماهي القنوات التي تروج فيها؟", a: "لا توجد قنوات متصلة بها حاليًا لترويج المواقع." }],
+      ask: script([say("x")], []),
+      agentAsk: async (msgs: any) => { seenByLoop.push(JSON.stringify(msgs)); return say("نعم، لي حاسوب أستعمله."); },
+      exec: async () => "ok",
+    }));
+    expect(r).toMatchObject({ kind: "text" });
+    expect(seenByLoop.length).toBeGreaterThan(0);
+    expect(seenByLoop[0]).not.toContain("ترويج");
+  });
+
   it("a computer step the model repeats with the same result is answered with a finish-now note (live suite 2026-12-12: the same command ran three times, no answer)", async () => {
     const prompts: string[] = [];
     const step = { type: "embedded_step", text: "", tool_call: { id: "call_a", type: "function", function: { name: "computer_run", arguments: JSON.stringify({ command: "echo $((2*3))" }) } }, result: "exit code 0\n6" };

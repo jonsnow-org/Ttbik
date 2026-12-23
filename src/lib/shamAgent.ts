@@ -15,7 +15,7 @@ import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall a
 import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolveShamRepo, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
 import { clockAnswer } from "@/lib/shamClock";
 import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
-import { isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
+import { ownAbilityTurn, isOwnAbilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
 import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
@@ -49,6 +49,12 @@ export type ShamStepEvent = { type: "think" } | { type: "queue"; text: string } 
 export type ShamAsk = (prompt: string, maxNew: number, timeoutMs: number) => Promise<ShamReply | null>;
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
+
+// «هل تستطيع فتح الحاسوب»: a capability question that names the computer, the terminal, the browser or the desktop (a request to use it, not a chat guess).
+function computerCapabilityAsked(text: string): boolean {
+  const t = String(text);
+  return /(?:هل\s+(?:تستطيع|تقدر|يمكنك|بإمكانك|تجيد)|can\s+you|could\s+you|are\s+you\s+able)/i.test(t) && /(?:حاسوب|كمبيوتر|الطرفي|ترمنال|المتصفح|سطح\s*المكتب|computer|terminal|browser|desktop)/i.test(t) && t.length <= 120;
+}
 
 // Keep technical capability questions on ordinary chat; never rewrite user content.
 function isCapabilityQuestion(text: string): boolean {
@@ -168,7 +174,9 @@ async function shamAgentRunInner(opts: {
   const used: string[] = [];
   const messages: CoderMessage[] = opts.resume ? [...opts.resume] : [];
   if (!opts.resume) {
-    for (const h of (opts.history || []).slice(shamVariant.getStore() === "v2" ? -12 : -4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
+    // (owner 2026-12-23: «هل تستطيع استخدام الحاسوب» right after a promotion talk was answered about promotion: that question stands alone, no earlier turns.)
+    const earlier = computerCapabilityAsked(opts.text) ? [] : (opts.history || []);
+    for (const h of earlier.slice(shamVariant.getStore() === "v2" ? -12 : -4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
     messages.push({ role: "user", content: opts.text });
   }
 
@@ -181,7 +189,7 @@ async function shamAgentRunInner(opts: {
   const requiresWorkspaceAgent = hasRepositoryLocator || (hasWorkspaceTarget && hasWorkspaceAction);
   // Owner 2026-12-12 (bot screenshot): «هل تستطيع فتح الحاسوب» was answered as chat («لا أستطيع فتح الحاسوب بذاتي…») and nothing opened. A capability question that names the computer, the
   // terminal, the browser or the desktop is a request to use it: it goes to the tool loop, where the tool exists, instead of a guess about itself.
-  const computerCapabilityAsk = /(?:هل\s+(?:تستطيع|تقدر|يمكنك|بإمكانك|تجيد)|can\s+you|could\s+you|are\s+you\s+able)/i.test(opts.text) && /(?:حاسوب|كمبيوتر|الطرفي|ترمنال|المتصفح|سطح\s*المكتب|computer|terminal|browser|desktop)/i.test(opts.text) && opts.text.length <= 120;
+  const computerCapabilityAsk = computerCapabilityAsked(opts.text);
   const directCapability = isCapabilityQuestion(opts.text) && prof.klass !== "agentic" && !requiresWorkspaceAgent && !hasWorkspaceTarget && !computerCapabilityAsk;
   // Sham Pro: a plain knowledge question that only MENTIONS code words («ما الفرق بين بايثون وجافاسكربت؟») is conversation. Classed as code it went to the
   // tool loop and timed out with no answer after ~150 s (live repeat probe 2026-11-25). Sham-only rule: the shared classifier (modes.ts) is not changed.
@@ -270,6 +278,17 @@ async function shamAgentRunInner(opts: {
         if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
       }
     }
+  }
+  // «هل تستطيع استخدام الحاسوب؟»: a question about its OWN abilities is answered from the fact sheet alone, with no earlier turns, so a previous topic cannot take over (src/lib/shamProjectBrief.ts).
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isOwnAbilityQuestion(opts.text) && !computerCapabilityAsk && left() > 15000) {
+    const turns = [{ role: "user" as const, content: ownAbilityTurn(opts.text) }];
+    const budget = Math.max(1000, left() - 1500);
+    const spoken = opts.onDelta
+      ? await shamGenerateChatStream(turns, 500, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+      : await shamGenerateChat(turns, 500, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+    const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
+    if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
+    if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
   }
   // «كيف يعمل نظامك الترويجي لمواقعنا؟» (owner 2026-12-23): a question about OUR systems is answered from the repository's own documents, read by the engine first (src/lib/shamProjectBrief.ts).
   if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isProjectQuestion(opts.text)) {

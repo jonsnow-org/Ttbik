@@ -1,4 +1,4 @@
-import { isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
+import { ownAbilityTurn, CAPABILITY_SHEET, isOwnAbilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
 
 describe("project questions (Sham Pro knows the owner's projects)", () => {
   it("recognises the owner's two real questions of 2026-12-23", () => {
@@ -24,5 +24,21 @@ describe("project questions (Sham Pro knows the owner's projects)", () => {
     expect(t).toContain("@ttbik5");
     expect(t).toContain("نحن/نظامنا");
     expect(t).toContain("ولا تخترع");
+  });
+});
+
+describe("capability questions (the owner's computer question of 2026-12-23)", () => {
+  it("recognises questions about its own abilities and nothing else", () => {
+    expect(isOwnAbilityQuestion("هل تستطيع استخدام الحاسوب")).toBe(true);
+    expect(isOwnAbilityQuestion("هل لديك حاسوب خاص بك؟")).toBe(true);
+    expect(isOwnAbilityQuestion("ماذا تستطيع أن تفعل؟")).toBe(true);
+    expect(isOwnAbilityQuestion("what can you do?")).toBe(true);
+    expect(isOwnAbilityQuestion("مرحبا")).toBe(false);
+    expect(isOwnAbilityQuestion("ما عاصمة فرنسا؟")).toBe(false);
+    expect(isOwnAbilityQuestion("أنشئ ملف pdf عن الفطر")).toBe(false);
+  });
+  it("the sheet names the real computer tools and the turn forbids drifting to an earlier topic", () => {
+    for (const n of ["computer_run", "computer_write", "computer_repo", "promo", "outreach"]) expect(CAPABILITY_SHEET).toContain(n);
+    expect(ownAbilityTurn("هل تستطيع استخدام الحاسوب")).toMatch(/لا تتحدث عن أي موضوع سابق/);
   });
 });
