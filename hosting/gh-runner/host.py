@@ -899,7 +899,8 @@ def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None: 
             except Exception:  # noqa: BLE001
                 pass
         f.write_text(json.dumps({"model": MODEL, "url": url, "t": int(time.time()), "started": int(START), "run": RUN_ID, "host": HOST_KIND, "phase": phase, "tail": tail}))
-        r = sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add -A && "
+        r = sh(f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com add {MODEL}.json && "      # ONLY this model's record: `add -A` staged deletions of lightning-site.json and studio.json from a clone that lacked them (commits 12-22 18:30..12-23 09:42)
+               f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com diff --cached --quiet && exit 0; "
                f"git -C {d} -c user.name=model-host -c user.email=host@users.noreply.github.com commit -q -m 'endpoint {MODEL} {phase}' && "
                f"git -C {d} push -q origin model-endpoints 2>/dev/null", check=False)
         if r.returncode == 0:
