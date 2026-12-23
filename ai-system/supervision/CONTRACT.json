@@ -306,6 +306,16 @@
         "sham-one-checkpoint"
       ]
     },
+    "sham_one_context_2k": {
+      "file": "ai-system/colab/sham_small/kaggle_notebooks/sham_one_context_2k/sham_one_context_2k.ipynb",
+      "title": "شام 1: توسيع السياق إلى 2048 (يقرأ نقطة الحفظ ويكتب ملفًا محليًا فقط؛ يرفض العمل بلا GPU)",
+      "kind": "notebook",
+      "accelerator": "GPU (مطلوب)",
+      "reads": [
+        "sham-one-checkpoint"
+      ],
+      "writes": []
+    },
     "track_a": {
       "file": "ai-system/colab/sham_small/kaggle_notebooks/sham_cpu_training_track.ipynb",
       "title": "المسار A (CPU)",
