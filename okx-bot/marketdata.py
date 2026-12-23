@@ -7,6 +7,9 @@ from dataclasses import dataclass
 
 import httpx
 
+import intelligence
+import ws_feed
+
 BASE = "https://www.okx.com"
 _cache: dict = {}
 
@@ -86,6 +89,30 @@ def fmt_price(x: float) -> str:
 def clear_cache(path_prefix: str = "") -> None:
     for k in [k for k in _cache if k[0].startswith(path_prefix)]:
         _cache.pop(k, None)
+
+
+async def funding_history(inst: str) -> list[tuple[int, float]]:
+    """Settled funding rates (realised), oldest first. 100 rows cover at least 16 days at any cadence."""
+    rows = await get_ok("/api/v5/public/funding-rate-history", {"instId": inst, "limit": "100"}, ttl=300.0)
+    out = [(int(r["fundingTime"]), float(r["realizedRate"])) for r in rows if r.get("realizedRate") not in (None, "")]
+    return sorted(out)
+
+
+async def predicted_funding(inst: str) -> float | None:
+    rows = await get_ok("/api/v5/public/funding-rate", {"instId": inst}, ttl=60.0)
+    value = rows[0].get("fundingRate") if rows else None
+    return float(value) if value not in (None, "") else None
+
+
+async def spot_instrument(inst: str) -> dict:
+    rows = await get_ok("/api/v5/public/instruments", {"instType": "SPOT", "instId": inst}, ttl=3600.0)
+    if not rows:
+        raise KeyError(inst)
+    return {"lotSz": float(rows[0]["lotSz"]), "minSz": float(rows[0]["minSz"]), "tickSz": float(rows[0]["tickSz"])}
+
+
+async def book(inst: str) -> dict:
+    return (await get_ok("/api/v5/market/books", {"instId": inst, "sz": "20"}, ttl=3.0))[0]
 
 
 async def grid_min_investment(inst: str, lo: float, hi: float, n: int, lev: float) -> float | None:
@@ -194,8 +221,9 @@ async def derivatives_context(inst: str) -> dict:
         samples.append((now, oi))
     oi_change_pct = oi_change_10m_pct(inst, oi, now)
 
-    return {
-        **(await microstructure_context(inst)),
+    live = ws_feed.snapshot(inst)
+    return intelligence.apply_live({
+        **(await microstructure_context(inst, live)),
         "instrument": inst,
         "funding_rate": funding,
         "open_interest": oi,
@@ -207,7 +235,7 @@ async def derivatives_context(inst: str) -> dict:
         "book_imbalance_10bps": imbalance,
         "book_timestamp": int(book.get("ts") or now * 1000),
         "sampled_at": int(now),
-    }
+    }, live)
 
 
 # ---------- microstructure (public endpoints; every one is optional) ----------
@@ -247,7 +275,7 @@ def taker_ratio(trades: list[dict]) -> float | None:
     return buy / (buy + sell) if buy + sell > 0 else None
 
 
-async def microstructure_context(inst: str) -> dict:
+async def microstructure_context(inst: str, live: dict | None = None) -> dict:
     """Optional fields only: an endpoint that fails leaves its field out, it never fails the caller."""
     out: dict = {}
 
@@ -280,5 +308,10 @@ async def microstructure_context(inst: str) -> dict:
             pass
 
     import asyncio
-    await asyncio.gather(*(safe(j) for j in (flow, basis, ratio, ofi)))
+    jobs = [basis, ratio]
+    if not intelligence.live_taker(live):          # the websocket already has it: skip the slower REST polls
+        jobs.append(flow)
+    if not intelligence.live_ofi(live):
+        jobs.append(ofi)
+    await asyncio.gather(*(safe(j) for j in jobs))
     return {k: v for k, v in out.items() if v is not None}

@@ -4,8 +4,9 @@ Every Telegram user gets an isolated HOME directory, so each user has their own 
 registration and tokens (nothing is shared between users). The bot never sees a password or an API key:
 the user authorises on okx.com with a link + code (OAuth device flow).
 
-The bot only ever calls read endpoints and the swap order / close commands. It never calls transfer or
-withdraw commands, and an allowlist in `run_okx` enforces that.
+The bot only ever calls read endpoints, the swap order / close commands and market spot orders (the spot leg of the
+delta-neutral funding pair, gated by quant_policy.json). It never calls transfer or withdraw commands, and an allowlist
+in `run_okx` enforces that.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ _ALLOWED = {
     ("account", "balance"), ("account", "positions"),
     ("swap", "place"), ("swap", "close"), ("swap", "cancel"), ("swap", "orders"), ("swap", "positions"),
     ("swap", "get"), ("swap", "fills"),
+    ("spot", "place"), ("spot", "get"),          # the spot leg of the delta-neutral funding pair
     ("market", "ticker"), ("market", "candles"),
     ("swap", "leverage"), ("account", "config"), ("account", "positions-history"),
     ("bot", "grid"), ("swap", "algo"),
@@ -198,6 +200,58 @@ async def order_details(tg_id: int, inst: str, *, ord_id: str | None = None,
     args = ["--instId", inst, "--ordId", str(ord_id)] if ord_id else ["--instId", inst, "--clOrdId", str(cl_ord_id)]
     data = await run_okx(tg_id, "swap", "get", *args)
     return data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
+
+
+# ---------- funding-arbitrage legs ----------
+def build_spot_args(inst: str, side: str, qty: float, cl_ord_id: str) -> list[str]:
+    """Cash spot market order sized in the BASE coin (OKX otherwise reads a market buy's size as quote currency)."""
+    args = ["--instId", inst, "--tdMode", "cash", "--side", side, "--ordType", "market", "--sz", fmt_num(qty),
+            "--tgtCcy", "base_ccy", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+def build_hedge_args(inst: str, side: str, contracts: float, mode: str, cl_ord_id: str, reduce_only: bool = False) -> list[str]:
+    """Market order for the short leg of a pair. No stop is attached: a stopped short would leave the coin unhedged."""
+    args = ["--instId", inst, "--side", side, "--ordType", "market", "--sz", fmt_num(contracts), "--tdMode", "isolated",
+            "--clOrdId", cl_ord_id]
+    if mode == "long_short_mode":
+        args += ["--posSide", "short"]
+    elif reduce_only:
+        args += ["--reduceOnly"]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def spot_market(tg_id: int, inst: str, side: str, qty: float, cl_ord_id: str) -> object:
+    return await run_okx(tg_id, "spot", "place", *build_spot_args(inst, side, qty, cl_ord_id))
+
+
+async def spot_order_details(tg_id: int, inst: str, *, cl_ord_id: str) -> dict:
+    data = await run_okx(tg_id, "spot", "get", "--instId", inst, "--clOrdId", cl_ord_id)
+    return data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
+
+
+async def swap_hedge_order(tg_id: int, inst: str, side: str, contracts: float, mode: str, cl_ord_id: str,
+                           reduce_only: bool = False) -> object:
+    return await run_okx(tg_id, "swap", "place", *build_hedge_args(inst, side, contracts, mode, cl_ord_id, reduce_only))
+
+
+async def account_config(tg_id: int) -> dict:
+    data = await run_okx(tg_id, "account", "config")
+    return (data[0] if isinstance(data, list) and data else data) or {}
+
+
+async def coin_available(tg_id: int, coin: str) -> float:
+    """Spot balance of one coin in the trading account."""
+    data = await run_okx(tg_id, "account", "balance")
+    for row in data if isinstance(data, list) else [data]:
+        for d in (row or {}).get("details", []):
+            if d.get("ccy") == coin:
+                return float(d.get("availBal") or 0)
+    return 0.0
 
 
 async def cancel_order(tg_id: int, inst: str, *, ord_id: str | None = None,

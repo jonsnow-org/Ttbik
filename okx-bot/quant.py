@@ -22,7 +22,7 @@ WEIGHTS_PATH = Path(__file__).with_name("meta_model_weights.json")
 
 OFF = {"regime_scaling": False, "vol_target": False, "correlation_limits": False, "meta_filter": False,
        "meta_sizing": False, "hedge_weights": False, "trail_atr_buffer": None, "trail_strategies": (),
-       "maker_entries": False}
+       "maker_entries": False, "funding_arb": False, "funding_arb_live": False}
 
 BREADTH_UNIVERSE = ("BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP", "XRP-USDT-SWAP", "BNB-USDT-SWAP",
                     "DOGE-USDT-SWAP", "LINK-USDT-SWAP", "ADA-USDT-SWAP", "AVAX-USDT-SWAP", "LTC-USDT-SWAP")

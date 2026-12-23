@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+import ws_feed
+
 MAX_ABS_FUNDING_RATE = 0.0006       # per funding interval (not annualised)
 MAX_SPREAD_PCT = 0.0020             # 20 bps top-of-book spread
 MAX_OI_DROP_10M_PCT = -15.0
@@ -53,6 +55,36 @@ def microstructure_edge(side: str, context: dict) -> tuple[float, dict]:
         parts["funding"] = min(0.0, _clip(-d * v / MAX_ABS_FUNDING_RATE + 0.25))
     weight = sum(EDGE_WEIGHTS[k] for k in parts)
     return (sum(EDGE_WEIGHTS[k] * x for k, x in parts.items()) / weight if weight else 0.0), parts
+
+
+def live_taker(live: dict | None) -> float | None:
+    """Five-minute taker buy ratio from the websocket, once it has seen enough trades to mean something."""
+    if not live or live.get("history_s", 0) < ws_feed.MIN_FLOW_HISTORY_S or live.get("trades_5m", 0) < ws_feed.MIN_FLOW_TRADES:
+        return None
+    return live.get("taker_buy_ratio_5m")
+
+
+def live_ofi(live: dict | None) -> float | None:
+    if not live or live.get("history_s", 0) < ws_feed.MIN_FLOW_HISTORY_S:
+        return None
+    return live.get("ofi_1m")
+
+
+def apply_live(context: dict, live: dict | None) -> dict:
+    """Overlay fresh websocket readings on a REST context. Near-touch depth stays from the 20-level REST book;
+    without a fresh feed the context is returned unchanged."""
+    if not live:
+        return context
+    out = {**context, "spread_pct": live["spread_bps"] / 10_000, "book_imbalance_10bps": live["obi"],
+           "microprice": live["microprice"], "live_feed": True}
+    taker, flow = live_taker(live), live_ofi(live)
+    if taker is not None:
+        out["taker_buy_ratio"] = taker
+    if flow is not None:
+        out["order_flow_imbalance"] = flow
+    for key in ("cvd_1m", "cvd_5m", "cvd_15m"):
+        out[key] = live.get(key)
+    return out
 
 
 def evaluate_derivatives_signal(side: str, context: dict) -> tuple[bool, float, str]:

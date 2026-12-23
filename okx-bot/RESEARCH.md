@@ -130,3 +130,67 @@ Order-book, order-flow and taker filters, maker execution and exchange stop amen
 Copy ranking was checked forward on 46 public traders (rank on the past, measure later): at split points 0.4 / 0.6 the new
 ranking had PF 9.6 / 10.6 vs 2.2 / 3.3 for the old mean-return ranking, at 0.5 it was equal (2.59 vs 2.60). It selects only
 4-6 traders and the public list suffers from survivorship bias, so this is weak evidence.
+
+## Delta-neutral funding carry study (2026-12-23)
+
+Long spot + short the same base amount of the USDT perpetual at 1x, capital split 50/50, so the yield on capital is about
+half the funding rate on the contract. Code: `funding_arb.py` (rules), `backtest/research_funding.py` (replay).
+Reproduce: `python -m backtest.funding_data --cache fa_cache` then
+`python -m backtest.research_funding --cache fa_cache --auto-cache bt_cache`.
+
+**Data.** OKX settled funding (official monthly files + recent REST history) and OKX spot and swap 4H candles, 2022-01
+to 2026-12-23, ten coins (BNB starts later on OKX). Binance settled funding is shown only as a separate cross-check.
+**Method.** Decisions use rates already settled; fills at the next 4H open plus slippage; basis drift is real. Fees are
+OKX regular tier: spot 0.10% taker / 0.08% maker, swap 0.05% / 0.02%, so one round trip of both legs costs 0.30% taker
+or 0.20% maker before slippage. Maker is hypothetical (maker legs are not built). Stress = slippage 7 bp per fill and
+positive funding cut by 25%. Fixed 1,000 USDT allocation, no compounding; Sharpe/Sortino from daily returns.
+**Parameters** were chosen from 144 combinations on 2022-2024 only (14-day lookback, breakeven <= 14 days, exit when the
+7-day funding sum is negative, 3-day minimum hold, at most 3 pairs). All 144 were positive on 2022-2024.
+
+### Funding by coin (annualised %, sum of settled rates, on the contract)
+
+| Coin | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---:|---:|---:|---:|---:|
+| BTC | 1.6 | 6.0 | 11.5 | 4.9 | 3.6 |
+| ETH | -4.2 | 6.6 | 12.2 | 3.4 | 2.6 |
+| SOL | -40.9 | -0.1 | 14.9 | 0.4 | 0.6 |
+| XRP | -2.1 | 6.3 | 13.8 | 3.1 | 2.4 |
+| BNB | -29.1 | -11.0 | -1.2 | 0.5 | 4.2 |
+| DOGE | 2.5 | 9.6 | 14.3 | 5.0 | 4.3 |
+| LINK | -0.4 | 6.8 | 12.2 | 3.9 | 4.1 |
+| ADA | -5.4 | 3.4 | 12.7 | 3.9 | 2.3 |
+| AVAX | -12.3 | 6.0 | 4.4 | -1.2 | 1.4 |
+| LTC | 2.2 | 8.8 | 13.4 | 4.8 | 4.2 |
+
+### Funding carry alone (100% of the allocation)
+
+| Scenario | 2022 | 2023 | 2024 | 2025 | 2026 | Total % | CAGR % | Sharpe | Sortino | Max DD % | PF | Turnover/yr | Fees USDT |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Taker | 0.20 | 2.63 | 5.01 | 0.57 | -0.03 | 8.38 | 1.63 | 4.36 | 8.73 | 0.41 | 12.4 | 5.8 | 21.8 |
+| Maker (hypothetical) | 0.54 | 3.57 | 5.90 | 1.42 | 0.90 | 12.35 | 2.37 | 6.12 | 14.32 | 0.31 | 24.8 | 10.1 | 25.0 |
+| High-cost stress | 0.04 | 1.44 | 2.77 | 0.07 | 0.00 | 4.32 | 0.85 | 2.65 | 4.46 | 0.42 | 19.2 | 3.0 | 11.0 |
+| Taker, Binance funding | 0.35 | 3.45 | 6.11 | 1.06 | -0.04 | 10.94 | 2.11 | 6.52 | 16.27 | 0.20 | 69.4 | 4.5 | 16.7 |
+
+2025-2026 holdout on its own (taker): +0.54% total, Sharpe 1.16, only 4 closed pairs; stress: 0.00%.
+
+### Current Auto + funding sleeve (the sleeve only uses capital Auto leaves idle, inside the 80% budget)
+
+| Portfolio | 2022 | 2023 | 2024 | 2025 | 2026 | Total % | CAGR % | Sharpe | Sortino | Max DD % |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Current Auto | 1.71 | 6.05 | 9.87 | -1.14 | 7.86 | 24.36 | 4.48 | 0.71 | 1.08 | 8.99 |
+| + sleeve, taker | 1.73 | 6.67 | 11.28 | -0.97 | 7.85 | 26.57 | 4.84 | 0.77 | 1.17 | 8.93 |
+| + sleeve, maker | 1.82 | 6.98 | 11.70 | -0.68 | 8.05 | 27.88 | 5.06 | 0.81 | 1.23 | 8.58 |
+| + sleeve, stress | 1.72 | 6.40 | 10.55 | -1.14 | 7.86 | 25.40 | 4.65 | 0.74 | 1.12 | 8.94 |
+| + sleeve, Binance funding | 1.81 | 7.06 | 11.63 | -0.90 | 7.84 | 27.44 | 4.99 | 0.80 | 1.21 | 8.40 |
+
+### Verdict
+
+- The carry is positive and very smooth, but **small**: about 1.6% a year on its own capital after taker fees, well under
+  1% a year as an Auto sleeve. It is not a leap: combined Sharpe 0.71 -> 0.77.
+- It does **not** fix 2025 (-1.14% -> -0.97%): funding was low in 2025-2026, and almost all of the gain came from 2023-2024.
+- The high Sharpe of the standalone sleeve reflects a flat, mostly hedged curve. It does not include exchange failure,
+  auto-deleveraging, forced liquidation inside a 4H bar, or a leg failing to fill.
+- Closed-pair PF by year is >= 1.3 in 2023-2025 and below it in 2022 and 2026 (very few pairs in 2025-2026).
+- Decision: paper/forward tracking on (`funding_arb`), real orders off (`funding_arb_live`): the spot + swap path has never
+  been run against a real account (OAuth spot-trade permission, account mode and fee tier are unverified).
+
