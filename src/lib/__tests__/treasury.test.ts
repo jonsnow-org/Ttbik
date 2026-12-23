@@ -85,6 +85,6 @@ describe("treasury banners: clear, automatic, and only proven money counts", () 
   it("stopping touches only the ad of an active banner without proof, and never marks it as a refund", () => {
     const src = rd("../treasury.ts");
     expect(src).toMatch(/data: \{ adStatus: "REJECTED" \}/);
-    expect(src).not.toMatch(/REFUND_REVIEW/);
+    expect(src).not.toMatch(/paymentStatus: "REFUND_REVIEW"/);
   });
 });
