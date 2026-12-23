@@ -30,6 +30,7 @@ import { moderateAdTarget, moderateFields } from "@/lib/autoApprove/textRules";
 import { checkTrc20Transfer, claimChainTx } from "@/lib/usdtVerify";
 import { usdtAddress as usdtWalletAddress } from "@/lib/usdtWallet";
 import { autoProcessWithdrawal, type Notify as WithdrawNotify } from "@/lib/autoApprove/withdrawAuto";
+import { sendDepositButton } from "@/lib/starsDeposits";
 import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment } from "@/lib/starsPayment";
 import {
   getOrCreateTonMemo,
@@ -2352,15 +2353,7 @@ async function handleCarouselCallback(bot: TelegramBot, botRow: BotRow, cq: any)
   if (data.startsWith("adstars|")) {
     const stars = Number(data.split("|")[1] || 0);
     if (stars > 0) {
-      await sendStarsInvoice(bot, chatId, {
-        title: lang === "ar" ? "شحن رصيد المحفظة" : "Wallet top-up",
-        description:
-          lang === "ar"
-            ? `شحن ${usdForStars(stars).toFixed(2)}$ في رصيدك عبر نجوم تيليجرام`
-            : `Add $${usdForStars(stars).toFixed(2)} to your balance via Telegram Stars`,
-        payload: starsPayload("ADBOT_DEPOSIT", tgUserId),
-        stars,
-      });
+      await sendDepositButton(bot.api, chatId, "ADBOT_DEPOSIT", tgUserId, stars); // paid in the platform bot
     }
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     return;

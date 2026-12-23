@@ -40,6 +40,7 @@ import { DIGEST_BUTTON_ON, completenessLine } from "@/lib/match/engageRules";
 import { CARD_BUTTON, MATCHMAKER_BUTTON, MATCHMAKER_STARS_KIND, affinityFactor, isCardInlineQuery, reciprocalFit, twoWayFit, TWO_WAY_BADGE } from "@/lib/match/trustRules";
 import { nextProfileStatus } from "@/lib/match/guardRules";
 import { atharEnabled, recordMoment } from "@/lib/match/athar";
+import { sendDepositButton } from "@/lib/starsDeposits";
 import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment } from "@/lib/starsPayment";
 
 /**
@@ -1152,12 +1153,7 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   if (data.startsWith("mstars|")) {
     const stars = Number(data.split("|")[1] || 0);
     if (stars > 0) {
-      await sendStarsInvoice(bot, chatId, {
-        title: "شحن رصيد بوت الزواج",
-        description: `شحن $${usdForStars(stars).toFixed(2)} في رصيدك عبر نجوم تيليجرام`,
-        payload: starsPayload("MATCH_DEPOSIT", tgUserId),
-        stars,
-      });
+      await sendDepositButton(bot.api, chatId, "MATCH_DEPOSIT", tgUserId, stars); // paid in the platform bot
     }
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     return;
