@@ -10,7 +10,7 @@ import { claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
 import { AUTO_AUDIT_THRESHOLD, PLATFORM_DAILY_CAP, USER_DAILY_CAP } from "@/lib/autoApprove/withdrawAuto";
 
 export const TREASURY_BUTTON = "🏦 الخزينة";
-export const TREASURY_SECTIONS = ["home", "paid", "addr", "open", "banners", "auto", "wd", "proj"] as const;
+export const TREASURY_SECTIONS = ["home", "paid", "addr", "open", "banners", "auto", "wd", "proj", "wal"] as const;
 export type TreasurySection = (typeof TREASURY_SECTIONS)[number];
 export type TgKeyboard = { inline_keyboard: { text: string; callback_data: string }[][] };
 export const WITHDRAWAL_CALLBACK = /^tw:(ok|no):[A-Za-z0-9]{4,12}$/;
@@ -36,6 +36,7 @@ export function treasuryKeyboard(current: TreasurySection): TgKeyboard {
       [b("🧾 المدفوعات", "paid"), b("🏷 العناوين", "addr")],
       [b("⏳ الطلبات المفتوحة", "open"), b("🖼 البانرات", "banners")],
       [b("💸 السحوبات", "wd"), b("🌐 المشاريع", "proj")],
+      [b("💳 محافظ البوتات", "wal")],
       [b("⚙️ الأتمتة", "auto")],
       [b("🔄 تحديث", current)],
       ...(current === "home" ? [] : [[b("⬅️ الرئيسية", "home")]]),
@@ -121,6 +122,7 @@ export async function stopUnprovenBanner(data: string): Promise<string> {
 export async function treasuryView(section: TreasurySection): Promise<{ text: string; keyboard: TgKeyboard }> {
   const keyboard = treasuryKeyboard(section);
   if (section === "proj") return { text: await projectsText(), keyboard };
+  if (section === "wal") return { text: await (await import("@/lib/walletReports")).walletsOverview(), keyboard };
   if (section === "banners") {
     const rows = await bannerRows();
     const lines = rows.map((b) => {
