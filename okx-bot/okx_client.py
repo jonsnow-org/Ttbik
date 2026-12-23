@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
+import time
 import os
 import re
 import shutil
@@ -52,12 +54,51 @@ def _env(tg_id: int) -> dict:
     env = {k: v for k, v in os.environ.items()
            if not any(w in k.upper() for w in ("TOKEN", "SECRET", "PASSWORD", "API_KEY", "PRIVATE"))}
     env.update({"HOME": str(home), "OKX_AUTH_BIN": config.OKX_AUTH_BIN, "NODE_NO_WARNINGS": "1"})
+    env.pop("OKX_API_BASE_URL", None)
     return env
 
 
-async def _exec(args: list[str], tg_id: int, timeout: float = 45.0) -> tuple[int, str, str]:
+# ---------- per-user serialization ----------
+# The OKX login helper refreshes an expiring OAuth token itself. Serializing every CLI call of one user keeps two of our
+# tasks from racing on the same stored login, and keeps an API-key write from interleaving with a request.
+_locks: dict[int, asyncio.Lock] = {}
+
+
+def user_lock(tg_id: int) -> asyncio.Lock:
+    uid = int(tg_id)
+    lock = _locks.get(uid)
+    if lock is None:
+        lock = _locks[uid] = asyncio.Lock()
+    return lock
+
+
+# ---------- connection health (read by the engine to tell an outage from a lost login) ----------
+_health: dict[int, dict] = {}
+
+
+def health(tg_id: int) -> dict:
+    return dict(_health.get(int(tg_id), {}))
+
+
+def _mark(tg_id: int, kind: str) -> None:
+    h = _health.setdefault(int(tg_id), {})
+    now = time.time()
+    if kind == "ok":
+        h.update(kind="ok", ok_at=now, transient_since=None)
+    elif kind == "transient":
+        h["kind"] = "transient"
+        if not h.get("transient_since"):
+            h["transient_since"] = now
+    else:
+        h["kind"] = kind
+
+
+async def _exec(args: list[str], tg_id: int, timeout: float = 45.0, env_extra: dict | None = None) -> tuple[int, str, str]:
+    env = _env(tg_id)
+    if env_extra:
+        env.update(env_extra)
     proc = await asyncio.create_subprocess_exec(
-        *args, env=_env(tg_id), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        *args, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
@@ -86,7 +127,8 @@ def parse_status(text: str) -> str:
 
 
 async def begin_login(tg_id: int) -> dict:
-    rc, out, err = await _exec([config.OKX_AUTH_BIN, "login", "--site", "global", "--manual"], tg_id, timeout=60)
+    async with user_lock(tg_id):
+        rc, out, err = await _exec([config.OKX_AUTH_BIN, "login", "--site", "global", "--manual"], tg_id, timeout=60)
     if rc != 0:
         raise OkxError("login_failed")
     return parse_login_output(out)
@@ -94,20 +136,44 @@ async def begin_login(tg_id: int) -> dict:
 
 async def login_status(tg_id: int) -> str:
     """'logged_in', 'pending', 'logged_out' or 'unknown'."""
+    if api_key_configured(tg_id):
+        return "logged_in"
     if not (user_home(tg_id) / ".okx").exists():
         return "logged_out"
-    rc, out, _ = await _exec([config.OKX_AUTH_BIN, "status"], tg_id, timeout=20)
+    async with user_lock(tg_id):
+        rc, out, _ = await _exec([config.OKX_AUTH_BIN, "status"], tg_id, timeout=20)
     return parse_status(out)
 
 
 async def logout(tg_id: int) -> None:
     try:
-        await _exec([config.OKX_AUTH_BIN, "logout"], tg_id, timeout=20)
+        async with user_lock(tg_id):
+            await _exec([config.OKX_AUTH_BIN, "logout"], tg_id, timeout=20)
     finally:
         shutil.rmtree(user_home(tg_id), ignore_errors=True)
 
 
 # ---------- guarded OKX commands ----------
+
+# Read-only calls may be retried and moved to another OKX domain. Order-changing calls are never retried here: the engine
+# reconciles an uncertain order by its client id instead of sending it twice.
+_READ_ONLY = {
+    ("account", "balance"), ("account", "positions"), ("account", "config"), ("account", "positions-history"),
+    ("swap", "orders"), ("swap", "positions"), ("swap", "get"), ("swap", "fills"),
+    ("market", "ticker"), ("market", "candles"),
+}
+_READ_ONLY_SUB = {("bot", "grid"): {"details", "orders"}, ("swap", "algo"): {"orders"}}
+
+# Extra OKX API domains tried when the default route fails with a network/5xx error (aws.okx.com does not resolve).
+FALLBACK_BASE_URLS = ("https://www.okx.com", "https://app.okx.com", "https://my.okx.com")
+READ_ATTEMPTS = 3
+
+
+def _is_read_only(module: str, action: str, args: tuple) -> bool:
+    if (module, action) in _READ_ONLY_SUB:
+        return bool(args) and args[0] in _READ_ONLY_SUB[(module, action)]
+    return (module, action) in _READ_ONLY
+
 
 async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool = False) -> object:
     if (module, action) not in _ALLOWED:
@@ -115,22 +181,145 @@ async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool =
     if (module, action) in _ALLOWED_SUB and (not args or args[0] not in _ALLOWED_SUB[(module, action)]):
         raise OkxError("command_not_allowed")
     flag = ["--demo"] if demo else []
-    rc, out, err = await _exec([config.OKX_BIN, *flag, "--json", module, action, *args], tg_id)
-    if rc != 0:
-        raise OkxError((err or out).strip()[:200] or "okx_error")
+    cmd = [config.OKX_BIN, *flag, "--json", module, action, *args]
+    attempts = READ_ATTEMPTS if _is_read_only(module, action, args) else 1
+    bases: list[str | None] = [None, *FALLBACK_BASE_URLS]
+    last = "okx_error"
+    async with user_lock(tg_id):
+        for i in range(attempts):
+            base = bases[i % len(bases)] if i else None
+            try:
+                rc, out, err = await _exec(cmd, tg_id, env_extra={"OKX_API_BASE_URL": base} if base else None)
+            except OkxError as e:                      # timeout: the CLI was killed
+                rc, out, err = 1, "", str(e)
+            if rc == 0:
+                try:
+                    data = json.loads(out)
+                except json.JSONDecodeError:
+                    raise OkxError("bad_json")
+                _mark(tg_id, "ok")
+                return data
+            last = (err or out).strip()[:400] or "okx_error"
+            kind = classify_error(last)
+            if kind == "refresh_failed":
+                kind = await _diagnose_refresh_failure(tg_id)
+            if kind != "transient":
+                _mark(tg_id, "auth_lost" if kind == "auth_lost" else "error")
+                if kind == "auth_lost" and classify_error(last) != "auth_lost":
+                    last = "not logged in: " + last          # confirmed by the login helper's stored state
+                raise OkxError(last[:200])
+            if i + 1 < attempts:
+                await asyncio.sleep(0.6 * (2 ** i) + random.uniform(0, 0.4))
+        if classify_error(last) in ("transient", "refresh_failed"):
+            _mark(tg_id, "transient")
+            raise TransientOkxError(last[:200])
+        _mark(tg_id, "error")
+        raise OkxError(last[:200])
+
+
+class TransientOkxError(OkxError):
+    """A temporary connection problem (network, timeout, rate limit, OKX 5xx, refresh hiccup). Never a lost login."""
+
+
+# The stored login is gone or unreadable, or OKX rejected the credentials themselves.
+_AUTH_LOST = ("no credentials", "decryption failed", "not logged in", "refresh token expired", "invalid_grant",
+              "invalid ok-access-key", "invalid api key", "api key doesn't exist", "50111", "50113", "50105",
+              "passphrase is incorrect", "50110")
+# Temporary problems: the login is fine, OKX or the network is not reachable right now.
+_TRANSIENT = ("timeout", "timed out", "network", "econn", "enotfound", "eai_again", "socket", "connection",
+              "fetch failed", "dns", "rate limit", "too many requests", "429", "50001", "50004", "50011", "50013",
+              "50026", "50061", "http 500", "http 502", "http 503", "http 504", "service unavailable",
+              "system busy", "bad gateway", "non-json")
+
+
+def classify_error(text: str) -> str:
+    """'auth_lost', 'transient', 'refresh_failed' or 'error'.
+
+    The CLI adds the hint "Run `okx auth login`" to many unrelated failures (including a temporary failure to refresh the
+    OAuth token), so that hint is never used as proof that the login is lost.
+    """
+    s_ = (text or "").lower()
+    if any(k in s_ for k in _AUTH_LOST):
+        return "auth_lost"
+    if "refresh failed" in s_ or "token refresh" in s_:
+        return "transient" if any(k in s_ for k in _TRANSIENT) else "refresh_failed"
+    if any(k in s_ for k in _TRANSIENT):
+        return "transient"
+    return "error"
+
+
+async def _diagnose_refresh_failure(tg_id: int) -> str:
+    """A bare 'Token refresh failed' can be a network blip or a revoked login: ask the login helper for the stored state."""
     try:
-        return json.loads(out)
-    except json.JSONDecodeError:
-        raise OkxError("bad_json")
-
-
-_AUTH_LOST = ("no credentials", "decryption failed", "okx auth login", "not logged in")
+        rc, out, err = await _exec([config.OKX_AUTH_BIN, "status"], tg_id, timeout=20)
+    except OkxError:
+        return "transient"
+    text = (out + "\n" + err).lower()
+    if "decrypt" in text or parse_status(out) in ("not_logged_in", "logged_out"):
+        return "auth_lost"
+    return "transient"          # still logged in (token valid or status unknown): retry later, never declare it lost
 
 
 def is_auth_lost(err: Exception) -> bool:
-    """True when the CLI says this user's stored OKX login is gone or can no longer be read."""
-    s = str(err).lower()
-    return any(k in s for k in _AUTH_LOST)
+    """True only when the stored OKX login/credentials are gone, unreadable or rejected. Temporary failures return False."""
+    if isinstance(err, TransientOkxError):
+        return False
+    return classify_error(str(err)) == "auth_lost"
+
+
+def is_transient(err: Exception) -> bool:
+    return isinstance(err, TransientOkxError) or classify_error(str(err)) in ("transient", "refresh_failed")
+
+
+# ---------- optional API-key connection (does not expire and is not tied to the machine like the OAuth login) ----------
+
+def _config_path(tg_id: int) -> Path:
+    return user_home(tg_id) / ".okx" / "config.toml"
+
+
+def api_key_configured(tg_id: int) -> bool:
+    try:
+        return "api_key" in _config_path(tg_id).read_text()
+    except OSError:
+        return False
+
+
+def _toml_str(v: str) -> str:
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def save_api_key(tg_id: int, api_key: str, secret: str, passphrase: str) -> None:
+    """Store API credentials in the user's private CLI profile (dir 700, file 600). The CLI prefers them over OAuth."""
+    path = _config_path(tg_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text("default_profile = \"default\"\n[profiles.default]\n"
+                   f"api_key = {_toml_str(api_key)}\nsecret_key = {_toml_str(secret)}\npassphrase = {_toml_str(passphrase)}\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def read_api_key_file(tg_id: int) -> bytes | None:
+    try:
+        return _config_path(tg_id).read_bytes()
+    except OSError:
+        return None
+
+
+def restore_api_key_file(tg_id: int, content: bytes | None) -> None:
+    if content is None:
+        remove_api_key(tg_id)
+        return
+    path = _config_path(tg_id)
+    path.write_bytes(content)
+    os.chmod(path, 0o600)
+
+
+def remove_api_key(tg_id: int) -> None:
+    try:
+        _config_path(tg_id).unlink()
+    except FileNotFoundError:
+        pass
 
 
 def parse_usdt(balance_json: object) -> dict:

@@ -1618,18 +1618,55 @@ async def await_forward_paper() -> None:
 
 
 # ---------------------------------------------------------------- public entry points
-RELINK_EVERY = 6 * 3600          # a lost OKX login is announced at most once every 6 hours per user
-_relink_sent: dict[int, float] = {}
+RELINK_EVERY = 24 * 3600         # a lost OKX login is announced once per episode, with a reminder at most once a day
+OUTAGE_NOTICE_AFTER = 15 * 60     # a temporary OKX/network outage is mentioned once only if it lasts this long
+
+
+def _meta_float(store, key: str) -> float:
+    try:
+        return float(store.meta_get(key, 0) or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 async def _relink_notice(store, notify: Notify, u: dict) -> None:
-    """The user's OKX login can no longer be read: the bot cannot see, manage or close their live positions until they relink."""
+    """The user's OKX login can no longer be read: the bot cannot see, manage or close their live positions until they relink.
+    The announcement is remembered in SQLite, so a restart or redeploy of the bot never repeats it minutes later."""
     uid = u["tg_id"]
-    if time.time() - _relink_sent.get(uid, 0) < RELINK_EVERY:
+    key = f"relink_notice_ts:{uid}"
+    if time.time() - _meta_float(store, key) < RELINK_EVERY:
         return
-    _relink_sent[uid] = time.time()
+    store.meta_set(key, int(time.time()))
+    store.meta_set(f"relink_open:{uid}", "1")
     store.log(uid, "login_lost")
     await notify(uid, t(u["lang"], "relink_needed"))
+
+
+async def _connection_followup(store, notify: Notify, u: dict) -> None:
+    """After a user's tick: mention a long temporary outage once, and confirm recovery once the connection is back."""
+    uid = int(u["tg_id"])
+    if not u.get("connected"):
+        return
+    h = okx_client.health(uid)
+    kind = h.get("kind")
+    if kind == "transient":
+        since = h.get("transient_since") or time.time()
+        if time.time() - since >= OUTAGE_NOTICE_AFTER and not store.meta_get(f"outage_notice:{uid}"):
+            store.meta_set(f"outage_notice:{uid}", "1")
+            store.log(uid, "okx_unreachable", "temporary connection problem; retrying automatically")
+            await notify(uid, t(u["lang"], "okx_outage"))
+        return
+    if kind != "ok":
+        return
+    if store.meta_get(f"outage_notice:{uid}"):
+        store.meta_delete(f"outage_notice:{uid}")
+        store.log(uid, "okx_reachable")
+        await notify(uid, t(u["lang"], "okx_restored"))
+    if store.meta_get(f"relink_open:{uid}"):
+        store.meta_delete(f"relink_open:{uid}")
+        store.meta_delete(f"relink_notice_ts:{uid}")
+        store.log(uid, "login_restored")
+        await notify(uid, t(u["lang"], "relink_restored"))
 
 
 USER_TIMEOUT_S = 150      # upper bound for one user's whole tick (several OKX CLI calls, each with its own 45 s limit)
@@ -1686,9 +1723,15 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
                 if isinstance(e, okx_client.OkxError) and okx_client.is_auth_lost(e):
                     log.warning("user %s: OKX login lost", u["tg_id"])
                     await _relink_notice(store, notify, u)
+                elif okx_client.is_transient(e):
+                    log.warning("user %s: OKX temporarily unreachable: %s", u["tg_id"], e)
                 else:
                     log.exception("user %s failed", u["tg_id"])
                 store.log(u["tg_id"], "tick_error", repr(e))
+            try:
+                await _connection_followup(store, notify, store.user(u["tg_id"]))
+            except Exception:
+                log.exception("connection follow-up failed for %s", u["tg_id"])
 
     await asyncio.gather(*(one(u) for u in users))
     await manage_card_trades(store, md, notify, {u["tg_id"] for u in users})
