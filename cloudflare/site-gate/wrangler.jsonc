@@ -13,7 +13,7 @@
     "SECONDARY_ORIGIN": "https://ttbik.vercel.app",
     // Our own servers, in order (Oracle stays the backup even once it is back).
     // A sleeping/cooling InstaBox machine (409/410, no answer) is marked down for a while and the next server serves.
-    "EXTRA_ORIGINS": "instabox=https://3000-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech",
+    "EXTRA_ORIGINS": "altare=https://ttbik-fallback.go.altare.global,instabox=https://3000-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech",
     // Owner order 2026-12-15 (later the same day): Vercel is the PRIMARY. Order = Vercel, then InstaBox, then Oracle; each one that falls
     // passes to the next. Jobs (GitHub crons) and video/audio streams stay on our own servers. Remove this line to go back to "our servers first".
     "VERCEL_FIRST": "on",
