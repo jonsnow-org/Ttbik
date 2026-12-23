@@ -575,8 +575,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         env.pop(k, None)
     for k in [k for k in env if k.startswith(("HOST_TOKEN_", "RELEASE_KEY_"))]:
         env.pop(k, None)
-    if ORACLE:
-        free_app_port(model)
+    free_app_port(model)
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
 
