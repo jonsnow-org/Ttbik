@@ -128,14 +128,14 @@ export async function notifyAdmin(text: string, code: string) {
 }
 
 /** Plain admin message; `buttons`: "stop" = a single «إيقاف» button (reject after the fact), "none" = no buttons. */
-export async function notifyAdminText(text: string, code: string, buttons: "stop" | "none" = "none") {
+export async function notifyAdminText(text: string, code: string, buttons: "stop" | "none" | "withdrawals" = "none") {
   const token = await siteBotToken();
   const chat = process.env.TELEGRAM_ADMIN_CHAT_ID || process.env.SUPER_ADMIN_TELEGRAM_ID;
   if (!token || !chat) return { ok: false, error: "telegram-not-configured" };
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chat, text, ...(buttons === "stop" ? { reply_markup: { inline_keyboard: [[{ text: "⛔ إيقاف الإعلان", callback_data: `reject:${code}` }]] } } : {}) }),
+    body: JSON.stringify({ chat_id: chat, text, ...(buttons === "withdrawals" ? { reply_markup: { inline_keyboard: [[{ text: "💸 افتح السحوبات", callback_data: "tr:wd" }]] } } : buttons === "stop" ? { reply_markup: { inline_keyboard: [[{ text: "⛔ إيقاف الإعلان", callback_data: `reject:${code}` }]] } } : {}) }),
   });
   return { ok: res.ok };
 }
