@@ -194,6 +194,15 @@ export async function POST(req: NextRequest) {
   if (!callback) {
     const text = String(update?.message?.text || "");
     const chatId = update?.message?.chat?.id;
+    // 🔎 /probe (owner): a diagnostic page that runs inside the phone's own Telegram and reports what it can load and run (public/probe-athar.html → /api/diag)
+    if (chatId && isOwner(update?.message?.from?.id) && /^\/probe(@\w+)?$/i.test(text)) {
+      await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat_id: chatId, text: "🔎 فحص الاتصال: افتح الصفحة وانتظر حتى يظهر الملخص ثم صوّر الشاشة.", reply_markup: { inline_keyboard: [[{ text: "🔎 افتح الفحص", web_app: { url: `${SITE}/probe-athar.html` } }]] } }),
+      }).catch(() => null);
+      return NextResponse.json({ ok: true });
+    }
     // 🏦 the owner's treasury: one message with buttons, inside this chat (src/lib/treasury.ts)
     if (chatId && isOwner(update?.message?.from?.id) && (text === TREASURY_BUTTON || /^\/treasury(@\w+)?$/i.test(text))) {
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
