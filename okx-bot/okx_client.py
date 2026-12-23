@@ -46,7 +46,9 @@ def _env(tg_id: int) -> dict:
         os.chmod(home, 0o700)
     except OSError:
         pass
-    env = {k: v for k, v in os.environ.items() if k not in {"TELEGRAM_BOT_TOKEN"}}
+    # the okx CLI never needs the bot's own secrets: drop anything that looks like a token, secret, key or password
+    env = {k: v for k, v in os.environ.items()
+           if not any(w in k.upper() for w in ("TOKEN", "SECRET", "PASSWORD", "API_KEY", "PRIVATE"))}
     env.update({"HOME": str(home), "OKX_AUTH_BIN": config.OKX_AUTH_BIN, "NODE_NO_WARNINGS": "1"})
     return env
 

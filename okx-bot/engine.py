@@ -1460,12 +1460,16 @@ async def _relink_notice(store, notify: Notify, u: dict) -> None:
     await notify(uid, t(u["lang"], "relink_needed"))
 
 
+USER_TIMEOUT_S = 150      # upper bound for one user's whole tick (several OKX CLI calls, each with its own 45 s limit)
+
+
 async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -> int:
     """Evaluate all active users once. Returns the number of users processed."""
     started = time.time()
     now_ms = int((now or started) * 1000)
     users = store.active_users(config.DISCLAIMER_VERSION)
     store.meta_set("hb_ts", int(started))                       # heartbeat: the status screen shows how long ago the engine last ran
+    store.maintenance(now_ms)                                   # once a day: retention + database backup (never raises)
     # Research sampling is independent of user activity. It remains paper-only and does
     # not place orders or alter the management priority for existing positions.
     schedule_research_context(store, md, now_ms)
@@ -1500,8 +1504,11 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         nonlocal done
         async with sem:
             try:
-                await process_user(store, md, notify, u, sigs, decision, now_ms)
+                await asyncio.wait_for(process_user(store, md, notify, u, sigs, decision, now_ms), timeout=USER_TIMEOUT_S)
                 done += 1
+            except asyncio.TimeoutError:                           # one stuck exchange call must not stall every other user
+                log.warning("user %s: tick timed out after %ss", u["tg_id"], USER_TIMEOUT_S)
+                store.log(u["tg_id"], "tick_timeout", f"{USER_TIMEOUT_S}s")
             except Exception as e:
                 if isinstance(e, okx_client.OkxError) and okx_client.is_auth_lost(e):
                     log.warning("user %s: OKX login lost", u["tg_id"])
