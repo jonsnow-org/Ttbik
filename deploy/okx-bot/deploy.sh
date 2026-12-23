@@ -20,7 +20,7 @@ grep -q '^TELEGRAM_BOT_TOKEN=.\+' "$ENVF" || { echo "$(now) okxbot: token empty"
 if [ -f "$D/LIVE_ON" ]; then export OKXBOT_LIVE=true; else export OKXBOT_LIVE=false; fi
 # Owner maintenance pause: do not open entries, but retain management of existing positions.
 if [ -f "$D/PAUSE_NEW_ENTRIES" ]; then export OKXBOT_ENTRIES_PAUSED=true; else export OKXBOT_ENTRIES_PAUSED=false; fi
-V=$( (find "$R/okx-bot" -type f \( -name "*.py" -o -name Dockerfile -o -name requirements.txt -o -name "strategy_promotion_policy.json" \) | sort | xargs cat; cat "$D/docker-compose.yml"; echo "live=$OKXBOT_LIVE entries_paused=$OKXBOT_ENTRIES_PAUSED") | sha1sum | cut -c1-12)
+V=$( (find "$R/okx-bot" -type f \( -name "*.py" -o -name Dockerfile -o -name requirements.txt -o -name "strategy_promotion_policy.json" -o -name "quant_policy.json" -o -name "meta_model_weights.json" \) | sort | xargs cat; cat "$D/docker-compose.yml"; echo "live=$OKXBOT_LIVE entries_paused=$OKXBOT_ENTRIES_PAUSED") | sha1sum | cut -c1-12)
 [ -f "$STATE/okxbot_ok_$V" ] && exit 0
 [ -n "$(find "$STATE" -maxdepth 1 -name "okxbot_fail_$V" -mmin -360 2>/dev/null)" ] && exit 0
 chmod 600 "$ENVF" 2>/dev/null
