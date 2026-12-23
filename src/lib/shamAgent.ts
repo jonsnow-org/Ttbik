@@ -271,6 +271,17 @@ async function shamAgentRunInner(opts: {
       }
     }
   }
+  // «هل تستطيع استخدام الحاسوب؟»: a question about its OWN abilities is answered from the fact sheet alone, with no earlier turns, so a previous topic cannot take over (src/lib/shamProjectBrief.ts).
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isCapabilityQuestion(opts.text) && left() > 15000) {
+    const turns = [{ role: "user" as const, content: capabilityTurn(opts.text) }];
+    const budget = Math.max(1000, left() - 1500);
+    const spoken = opts.onDelta
+      ? await shamGenerateChatStream(turns, 500, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+      : await shamGenerateChat(turns, 500, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+    const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
+    if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
+    if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
+  }
   // «كيف يعمل نظامك الترويجي لمواقعنا؟» (owner 2026-12-23): a question about OUR systems is answered from the repository's own documents, read by the engine first (src/lib/shamProjectBrief.ts).
   if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isProjectQuestion(opts.text)) {
     const home = `${(process.env.VERCEL_GIT_REPO_OWNER || "jonsnow-org").trim()}/${(process.env.VERCEL_GIT_REPO_SLUG || "Ttbik").trim()}`;
