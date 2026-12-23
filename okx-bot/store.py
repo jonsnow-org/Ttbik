@@ -16,8 +16,14 @@ _NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "
 class Store:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._db = sqlite3.connect(str(path), check_same_thread=False, timeout=10)
         self._db.row_factory = sqlite3.Row
+        self._path = path
+        for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=10000"):   # crash-safe, fewer fsyncs, no instant 'database is locked'
+            try:
+                self._db.execute(f"PRAGMA {pragma}")
+            except sqlite3.DatabaseError:
+                pass
         self._lock = threading.RLock()
         with self._lock:
             self._db.executescript(
@@ -169,11 +175,6 @@ class Store:
             self._db.execute("DELETE FROM meta WHERE k=?", (key,))
             self._db.commit()
 
-    def recent_audit(self, tg_id: int, limit: int = 8) -> list[dict]:
-        with self._lock:
-            rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
-        return [dict(r) for r in rows]
-
     def feed_users(self, consent_ver: str) -> list[dict]:
         """Consented users who did not switch the signal alerts off."""
         with self._lock:
@@ -214,6 +215,39 @@ class Store:
             rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
         return [dict(r) for r in rows]
 
+    # ---- daily maintenance: retention + online backup ----
+    AUDIT_KEEP_DAYS = 90
+    SNAPSHOT_KEEP_DAYS = 365
+
+    def maintenance(self, now_ms: int) -> bool:
+        """Once per UTC day: prune old audit rows and research snapshots, and write a consistent backup next to the database.
+        Returns True when it ran. Never raises: housekeeping must not stop trading."""
+        day = time.strftime("%Y-%m-%d", time.gmtime(now_ms / 1000))
+        if self.meta_get("maintenance_day") == day:
+            return False
+        self.meta_set("maintenance_day", day)
+        try:
+            with self._lock:
+                self._db.execute("DELETE FROM audit WHERE ts < ?", (int(now_ms / 1000) - self.AUDIT_KEEP_DAYS * 86_400,))
+                self._db.execute("DELETE FROM research_snapshots WHERE ts < ?", (int(now_ms) - self.SNAPSHOT_KEEP_DAYS * 86_400_000,))
+                self._db.commit()
+            backup = self._path.with_name(self._path.name + ".bak")
+            tmp = self._path.with_name(self._path.name + ".bak.tmp")
+            dst = sqlite3.connect(str(tmp))
+            try:
+                with self._lock:
+                    self._db.backup(dst)
+            finally:
+                dst.close()
+            tmp.replace(backup)
+            try:
+                backup.chmod(0o600)
+            except OSError:
+                pass
+        except Exception:                                       # noqa: BLE001
+            return False
+        return True
+
     # ---- forward quantitative research snapshots ----
     def record_research_snapshot(self, ts: int, kind: str, inst: str, snapshot_key: str, payload: dict) -> None:
         """Persist a point-in-time market/signal observation once; never store account credentials."""
@@ -224,10 +258,7 @@ class Store:
                 "ON CONFLICT(kind,inst,snapshot_key) DO UPDATE SET ts=excluded.ts,payload=excluded.payload",
                 (int(ts), str(kind)[:48], str(inst or "")[:80], str(snapshot_key)[:160], body[:12000]),
             )
-            # Retain one year of forward observations; prune at most once near UTC midnight.
-            if int(ts) % 86_400_000 < 20_000:
-                self._db.execute("DELETE FROM research_snapshots WHERE ts < ?", (int(ts) - 365 * 86_400_000,))
-            self._db.commit()
+            self._db.commit()   # retention is handled once a day by maintenance()
 
     def research_snapshots(self, kind: str | None = None, *, since_ts: int = 0,
                            limit: int = 1000) -> list[dict]:
