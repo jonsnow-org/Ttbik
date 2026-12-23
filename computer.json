@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://instrumentation-expense-carried-dash.trycloudflare.com", "t": 1797993746, "started": 1797985392, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1797993754, "started": 1797993754, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
