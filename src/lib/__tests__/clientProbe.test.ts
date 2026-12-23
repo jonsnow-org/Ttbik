@@ -22,3 +22,12 @@ describe("client probe (/probe in the platform bot â†’ public/probe-athar.html â
     expect(api).not.toMatch(/process\.env\.(?!NEXT_PUBLIC_ATHAR_URL)/);
   });
 });
+
+describe("/athar A/B test in the platform bot", () => {
+  it("is owner-only and opens Athar's pages as Mini Apps from the platform bot", () => {
+    const bot = rd("../../app/api/ads/telegram/route.ts");
+    expect(bot).toMatch(/isOwner\(update\?\.message\?\.from\?\.id\) && \/\^\\\/athar/);
+    expect(bot).toContain("`${base}/?lang=ar`");
+    expect(bot).toContain("`${base}/today?lang=ar`");
+  });
+});
