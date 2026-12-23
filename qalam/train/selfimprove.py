@@ -151,6 +151,11 @@ def build_domains(tok, cfg) -> dict[str, dict]:
     tr = toolcorpus.episodes(cfg, enc_s, per_tool=PER_TOOL, seed=1, shapes=toolcorpus.TRAIN_SHAPES)
     he = toolcorpus.episodes(cfg, enc_s, per_tool=max(2, PER_TOOL // 6), seed=2, shapes=toolcorpus.HELD_SHAPES)
     seen = toolcorpus.coverage(tr)
+    # 2026-12-23: episodes whose result is REAL (the call is executed, the answer is checked against the output and the files; nothing is graded by the model).
+    _vn = int(os.environ.get("QALAM_VERIFIED_PER", "40"))
+    if _vn > 0:
+        tr += toolcorpus.verified_episodes(cfg, enc_s, per_scenario=_vn, seed=11)
+        he += toolcorpus.verified_episodes(cfg, enc_s, per_scenario=max(2, _vn // 6), seed=12)
     missing = [t for t in tools.ORDER if seen.get(t, 0) == 0]
     assert not missing, f"tools without training episodes: {missing}"
     out["tools"] = {"train": pack(cfg, [x["ids"] for x in tr], SEQ, loss_masks=[x["mask"] for x in tr]), "held": pack(cfg, [x["ids"] for x in he], SEQ, loss_masks=[x["mask"] for x in he]),
