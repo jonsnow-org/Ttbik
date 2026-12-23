@@ -144,6 +144,9 @@ export async function activateAd(code: string) {
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
   if (!ad) return null;
   if (ad.paymentStatus !== "PAID") return ad;
+  // A banner runs once for the days that were paid. One that already started (even if it has ended) is never started again by an approve tap
+  // or by the admin panel: that re-ran an expired ad for another week with no new payment (2026-12-15..23).
+  if (ad.startsAt) return ad;
   const start = new Date();
   const end = new Date(start.getTime() + ad.durationDays * 86400000);
   return prisma.siteBannerAd.update({
