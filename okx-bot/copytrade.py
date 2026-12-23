@@ -45,18 +45,58 @@ def trade_return(h: dict) -> float | None:
         return None
 
 
-def select_traders(histories: dict[str, list[dict]], *, min_trades: int = MIN_TRADES, top: int = MAX_TRADERS) -> list[tuple[str, float, int]]:
-    """Pure. -> [(uniqueCode, mean net return per trade, n)] best first. Only positive-expectancy traders with enough history."""
+MAX_AVG_LEVERAGE = 20.0      # a public record built on very high leverage is not a record we want to mirror
+
+
+def quality(rets: list[float]) -> float:
+    """Risk-adjusted quality of chronological net returns: t-statistic of the mean, scaled by the share of equal-sized
+    segments that made money and divided by (1 + drawdown relative to the total gain)."""
+    n = len(rets)
+    mean = sum(rets) / n
+    sd = statistics.pstdev(rets)
+    t_stat = mean / (sd / n ** 0.5) if sd > 0 else (n ** 0.5 if mean > 0 else 0.0)
+    total = peak = worst = 0.0
+    for r in rets:
+        total += r
+        peak = max(peak, total)
+        worst = max(worst, peak - total)
+    size = max(1, n // 4)
+    segments = [sum(rets[i:i + size]) for i in range(0, n - size + 1, size)]
+    consistency = sum(s > 0 for s in segments) / len(segments)
+    return t_stat * consistency / (1.0 + (worst / total if total > 0 else 10.0))
+
+
+def _average_leverage(hist: list[dict]) -> float | None:
+    values = []
+    for h in hist:
+        try:
+            values.append(float(h["lever"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sum(values) / len(values) if values else None
+
+
+def select_traders(histories: dict[str, list[dict]], *, min_trades: int = MIN_TRADES, top: int = MAX_TRADERS,
+                   by_quality: bool = True) -> list[tuple[str, float, int]]:
+    """Pure. -> [(uniqueCode, mean net return per trade, n)] best first. Only positive-expectancy traders with enough history
+    and sane leverage, ranked by risk-adjusted quality (by_quality=False: the old raw-mean ranking, kept for comparison)."""
     ranked = []
     for code, hist in histories.items():
         rets = [r for r in (trade_return(h) for h in hist) if r is not None]
         if len(rets) < min_trades:
             continue
         mean = statistics.mean(rets) - COST
-        if mean > 0:
-            ranked.append((code, mean, len(rets)))
-    ranked.sort(key=lambda x: -x[1])
-    return ranked[:top]
+        if mean <= 0:
+            continue
+        lever = _average_leverage(hist)
+        if by_quality and lever is not None and lever > MAX_AVG_LEVERAGE:
+            continue
+        ordered = sorted(hist, key=lambda h: int(h.get("closeTime") or 0))
+        net = [r - COST for r in (trade_return(h) for h in ordered) if r is not None]
+        score = quality(net) if by_quality else mean
+        ranked.append((score, code, mean, len(rets)))
+    ranked.sort(key=lambda x: -x[0])
+    return [(code, mean, n) for _, code, mean, n in ranked[:top]]
 
 
 def fresh_signals(current: dict[str, list[dict]], allowed: frozenset | set, now_ms: int, code_meta: dict | None = None) -> list[dict]:

@@ -9,6 +9,7 @@ exchange-side stop loss, so a position stays protected even if this process (or 
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import time
@@ -26,6 +27,10 @@ import gridbot
 import regime
 import risk
 import intelligence
+import execution
+import meta_model
+import portfolio_opt
+import quant
 from i18n import t
 import signals_feed
 import forward_paper
@@ -77,7 +82,6 @@ HISTORY = 300            # candles per request (OKX maximum); the backtests use 
 # ---------------------------------------------------------------- signals
 async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list]:
     """Scan strategies and persist one deduplicated point-in-time record per signal bar."""
-    import asyncio
 
     try:
         _seed_oi_history(md, snapshot_store, now_ms)
@@ -160,6 +164,20 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
     if get is not None and "copy" in out:
         try:
             for c in await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS, now_ms):
+                scale = 1.0
+                if hasattr(md, "derivatives_context"):
+                    try:
+                        context = await md.derivatives_context(c["inst"])
+                        warming = context.get("oi_change_10m_pct") is None
+                        if warming:             # a copied coin may not be sampled yet: take it at half size instead
+                            context = {**context, "oi_change_10m_pct": 0.0}
+                        allowed, scale, reason = intelligence.evaluate_derivatives_signal(c["side"], context)
+                        scale = min(scale, 0.5) if warming else scale
+                    except Exception as exc:
+                        allowed, reason = False, f"market_context_unavailable: {exc}"
+                    if not allowed:
+                        log.info("copy signal blocked %s %s: %s", c["inst"], c["side"], reason)
+                        continue
                 if snapshot_store is not None:
                     try:
                         snapshot_store.record_research_snapshot(
@@ -170,7 +188,7 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                     except Exception:
                         log.warning("copy-trader research snapshot write failed")
                 out["copy"].append(Signal("copy", c["inst"], c["side"], c["entry"], c["stop"], None,
-                                          copytrade.tag(c["code"], c["sub_id"]), c["opened"]))
+                                          copytrade.tag(c["code"], c["sub_id"]), c["opened"], risk_scale=scale))
         except Exception as ex:
             log.warning("copy signals failed: %s", ex)
     return out
@@ -215,10 +233,13 @@ def paper_stop_check(pos: dict, hourly: list) -> tuple[float | None, str, int]:
     return None, "", nxt
 
 
-async def _equity(store, md, uid: int, alloc: float) -> tuple[float, float]:
-    realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid, None))
+async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, float]:
+    """Equity of ONE ledger. Paper results never enter live equity (and the other way round)."""
+    realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid, None, mode=mode))
     unreal = 0.0
     for p in store.open_positions(uid):
+        if p.get("mode") != mode:
+            continue
         try:
             unreal += unrealized(p, await md.last_price(p["inst"]))
         except Exception:
@@ -233,7 +254,6 @@ async def sample_research_context(store, md, now_ms: int) -> dict:
     The collector is throttled by tick() and runs away from the position-management path.
     It never stores API credentials, user IDs, or private account information.
     """
-    import asyncio
 
     instruments = sorted({inst for strat in REGISTRY.values() for inst in strat.instruments})
     semaphore = asyncio.Semaphore(4)
@@ -310,7 +330,6 @@ async def sample_research_context(store, md, now_ms: int) -> dict:
 def schedule_research_context(store, md, now_ms: int) -> None:
     """Start at most one 5-minute forward-snapshot job without blocking open-position management."""
     global _RESEARCH_SNAPSHOT_TASK
-    import asyncio
     if not hasattr(md, "derivatives_context"):
         return
     if _RESEARCH_SNAPSHOT_TASK is not None and not _RESEARCH_SNAPSHOT_TASK.done():
@@ -334,6 +353,8 @@ def record_auto_decision(store, decision, sigs: dict, now_ms: int) -> None:
             {
                 "market_state": getattr(decision, "market_state", "unknown"),
                 "btc_bias": getattr(decision, "btc_bias", None),
+                "state_probs": getattr(decision, "state_probs", None),
+                "changepoint": getattr(decision, "changepoint", None),
                 "risk_scale": getattr(decision, "risk_scale", 0.0),
                 "indicator_confluence_score": getattr(decision, "confidence_pct", 0.0),
                 "strategies": list(getattr(decision, "strategies", [])),
@@ -351,6 +372,151 @@ def record_auto_decision(store, decision, sigs: dict, now_ms: int) -> None:
         )
     except Exception:
         log.exception("Auto decision research snapshot failed")
+
+
+# ---------------------------------------------------------------- loss baselines, one per ledger
+def _ledger_baseline(store, uid: int, mode: str, equity: float, alloc: float, today: str) -> dict:
+    """Peak and day-start equity rebuilt from this mode's own closed trades."""
+    closed = sorted(store.closed_positions(uid, None, mode=mode), key=lambda p: (p["exit_ts"] or 0, p["id"]))
+    running = peak = alloc
+    for p in closed:
+        running += p["pnl"] or 0.0
+        peak = max(peak, running)
+    today_pnl = sum(p["pnl"] or 0.0 for p in closed if p["exit_ts"] and _today(p["exit_ts"]) == today)
+    return {"peak_equity": max(peak, equity), "day_start_equity": equity - today_pnl, "day_ts": today}
+
+
+def _sync_baseline(store, u: dict, mode: str, equity: float, alloc: float, today: str) -> dict:
+    """users.peak_equity / day_start_equity always belong to `equity_mode`; the other mode's values are stashed."""
+    uid, previous = int(u["tg_id"]), u.get("equity_mode")
+    if previous == mode:
+        return u
+    other = "paper" if mode == "live" else "live"
+    if previous is None:
+        # First run after the upgrade: the stored values mixed both ledgers only if the other one was ever used.
+        fields = _ledger_baseline(store, uid, mode, equity, alloc, today) if store.has_positions(uid, other) else {}
+    else:
+        store.meta_set(f"equity_baseline:{uid}:{previous}", json.dumps(
+            {k: u.get(k) for k in ("peak_equity", "day_start_equity", "day_ts")}))
+        stash = store.meta_get(f"equity_baseline:{uid}:{mode}")
+        fields = json.loads(stash) if stash else _ledger_baseline(store, uid, mode, equity, alloc, today)
+    store.set(uid, equity_mode=mode, **fields)
+    return store.user(uid)
+
+
+async def _kill_positions(store, md, notify: Notify, u: dict, mode: str) -> None:
+    uid, L = int(u["tg_id"]), u["lang"]
+    for p in store.open_positions(uid):
+        if p.get("mode") != mode:
+            continue
+        try:
+            px = await md.last_price(p["inst"])
+            grid_pnl = None
+            if p["strategy"] == "grid":
+                grid_pnl = await _grid_stop_pnl(md, uid, p, mode == "live", px)
+            elif mode == "live":
+                await _close_live_managed(store, notify, L, p, "kill switch")
+                continue
+            await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
+        except Exception as e:
+            log.warning("kill close failed: %s", e)
+
+
+async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: float, today: str) -> None:
+    """A user now in paper mode can still hold live positions: their kill switch keeps watching them."""
+    uid = int(u["tg_id"])
+    if not u.get("connected") or not any(p.get("mode") == "live" for p in store.open_positions(uid)):
+        return
+    equity, _ = await _equity(store, md, uid, alloc, "live")
+    key = f"equity_baseline:{uid}:live"
+    stash = store.meta_get(key)
+    base = json.loads(stash) if stash else _ledger_baseline(store, uid, "live", equity, alloc, today)
+    base["peak_equity"] = max(base.get("peak_equity") or alloc, equity)
+    store.meta_set(key, json.dumps(base))
+    if risk.kill_switch(base["peak_equity"], equity):
+        await _kill_positions(store, md, notify, u, "live")
+        store.set(uid, paused=1)
+        store.log(uid, "kill_switch", f"live equity={equity:.2f} peak={base['peak_equity']:.2f}")
+        await notify(uid, t(u["lang"], "kill_switch"))
+
+
+# ---------------------------------------------------------------- quantitative overlay and trailing stops
+META_STRATEGIES = ("trend", "momentum4h", "lottery")
+
+
+async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
+    """Fetch what quant.entry_scale needs. Missing data leaves the hard risk limits as the only limits."""
+    policy = quant.load_policy()
+    model = meta_model.load(quant.WEIGHTS_PATH) if sig.strategy in META_STRATEGIES else None
+    needs = model is not None or any(policy[k] for k in ("regime_scaling", "vol_target", "correlation_limits"))
+    if not needs:
+        return 1.0, "", {}
+
+    async def rows(inst, bar="1D"):
+        try:
+            return await md.candles(inst, bar, HISTORY)
+        except Exception:
+            return []
+
+    try:
+        bar = getattr(strat, "bar", "1D")
+        history = [c for c in await rows(sig.inst, bar) if bar == "1D" or c.ts <= sig.bar_ts]
+        if sig.strategy in META_STRATEGIES:
+            history = [c for c in history if c.ts <= sig.bar_ts]
+        view, rank = None, None
+        if model is not None or policy["regime_scaling"]:
+            universe = {i: await rows(i) for i in quant.BREADTH_UNIVERSE}
+            btc = universe.get("BTC-USDT-SWAP") or []
+            view = await asyncio.to_thread(quant.market_view, btc, universe)   # ~1s cold fit: keep the loop free
+            if btc:
+                rank = quant.momentum_ranks(universe, btc[-1].ts).get(sig.inst)
+        open_risks = [(p["inst"], p["side"], risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])) for p in open_pos]
+        daily = {}
+        if policy["correlation_limits"] and open_risks:
+            daily = {i: await rows(i) for i in {sig.inst, *(r[0] for r in open_risks)}}
+        return quant.entry_scale(policy, inst=sig.inst, side=sig.side, bar=bar, history=history, view=view, xs_rank=rank,
+                                 daily=daily, open_risks=open_risks, allocation=allocation, budget=budget,
+                                 base_risk_pct=strat.risk_per_trade, model=model)
+    except Exception:
+        log.exception("quant overlay failed for %s; hard risk limits still apply", sig.inst)
+        return 1.0, "", {}
+
+
+TRAIL_MIN_STEP = 0.002          # ignore improvements below 0.2% so the exchange is not amended every tick
+TRAIL_RETRY_S = 600
+
+
+async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs: list, live: bool) -> None:
+    """Move the protective stop with the trend. On any doubt the previous exchange stop simply stays."""
+    uid, L = int(u["tg_id"]), u["lang"]
+    current = float(pos.get("trail_stop") or pos["stop"])
+    level = quant.exchange_stop_level(strat, pos["side"], pos["opened_ts"], cs, current,
+                                      quant.trail_buffer(quant.load_policy(), pos["strategy"]))
+    if level is None or abs(level / current - 1.0) < TRAIL_MIN_STEP:
+        return
+    if not live:
+        store.set_trail_stop(pos["id"], level)
+        return
+    retry_key = f"trail_retry:{pos['id']}"
+    if time.time() - float(store.meta_get(retry_key, 0) or 0) < TRAIL_RETRY_S or not pos.get("contracts"):
+        return
+    try:
+        info = await md.instrument(pos["inst"])
+        level = okx_client.round_to_step(level, info["tickSz"])
+        resting = await okx.tighten_stop(uid, pos["inst"], pos["side"], abs(float(pos["contracts"])), level,
+                                         await okx.pos_mode(uid))
+    except Exception as exc:
+        if _is_auth_lost(exc):
+            raise
+        store.meta_set(retry_key, time.time())
+        store.log(uid, "trail_stop_unchanged", f"{pos['inst']}: {exc}")
+        day = int(time.time() // 86400)
+        if "stop_order_missing" in str(exc) and not store.seen(uid, "stop_missing", pos["inst"], day):
+            store.mark_seen(uid, "stop_missing", pos["inst"], day)
+            await notify(uid, t(L, "stop_missing", inst=pos["inst"]))
+        return
+    store.set_trail_stop(pos["id"], resting)
+    store.log(uid, "trail_stop", f"{pos['inst']} {pos['side']} stop={resting:g}")
 
 
 # ---------------------------------------------------------------- per-user processing
@@ -750,7 +916,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                     _refresh_trade_halt(store, uid)
             else:
                 hourly = await md.candles(pos["inst"], "1H", 100)
-                exit_price, reason, nxt = paper_stop_check(pos, hourly)
+                effective = {**pos, "stop": pos["trail_stop"]} if pos.get("trail_stop") else pos
+                exit_price, reason, nxt = paper_stop_check(effective, hourly)
                 if exit_price is not None:
                     await _close(store, notify, L, pos, exit_price, reason)
                     continue
@@ -780,6 +947,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                             await _close_live_managed(store, notify, L, pos, why)
                         else:
                             await _close(store, notify, L, pos, price, why)
+                    else:
+                        await _ratchet_stop(store, md, notify, u, pos, strat, cs, pos_live)
         except Exception as e:
             log.warning("manage %s failed: %s", pos["inst"], e)
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
@@ -969,9 +1138,12 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         return False                                     # already through the stop: stale signal
     now_ms = int(time.time() * 1000)
-    opened_24h = sum(1 for p in open_pos if p["opened_ts"] >= now_ms - 24 * protections.HOUR) + sum(
-        1 for p in store.closed_positions(uid, 50) if p["opened_ts"] >= now_ms - 24 * protections.HOUR)
-    allowed, prot = protections.check(store.closed_positions(uid, 200), opened_24h, sig.inst, alloc, now_ms, getattr(strat, "protection_profile", "slow"))
+    ledger = "live" if live else "paper"
+    opened_24h = sum(1 for p in open_pos if p.get("mode") == ledger and p["opened_ts"] >= now_ms - 24 * protections.HOUR) + sum(
+        1 for p in store.closed_positions(uid, 50, mode=ledger) if p["opened_ts"] >= now_ms - 24 * protections.HOUR)
+    # the drawdown breaker is a share of the user's whole budget, not of one Auto sleeve
+    allowed, prot = protections.check(store.closed_positions(uid, 200, mode=ledger), opened_24h, sig.inst,
+                                      float(u["amount"]), now_ms, getattr(strat, "protection_profile", "slow"))
     if not allowed:
         day = int(_today(now_ms).replace("-", ""))
         store.log(uid, "protection", f"{sig.inst}: {prot}")
@@ -989,6 +1161,18 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         return False
     if strat.id == "grid":
         return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price, risk_scale)
+    q_scale, q_reason, q_info = await _overlay(md, strat, sig, open_pos, float(u["amount"]), trade_budget)
+    if q_info:
+        try:
+            store.record_research_snapshot(now_ms, "quant_overlay", sig.inst, f"{sig.strategy}:{int(sig.bar_ts)}",
+                                           {**q_info, "scale": q_scale, "reason": q_reason, "side": sig.side})
+        except Exception:
+            log.warning("quant snapshot write failed for %s", sig.inst)
+    if q_scale <= 0:
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        store.log(uid, "quant_skip", f"{sig.inst}: {q_reason}")
+        return False
+    trade_budget *= q_scale
     info = await md.instrument(sig.inst)
     min_contracts = okx_client.minimum_contracts(info["minSz"], info["lotSz"]) if live else 0.0
     min_notional = min_contracts * info["ctVal"] * price if live else 0.0
@@ -1056,9 +1240,35 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:order_submission_in_progress")
         store.log(uid, "order_submitting", f"{sig.inst} clOrdId={client_order_id}")
         order_snapshot: dict | None = None
+        liquidity = "taker"
+        px = None
+        if quant.load_policy()["maker_entries"] and sig.strategy == "trend":     # slow daily signal: not urgent
+            try:
+                book = await md.top_of_book(sig.inst)
+                px = execution.passive_price(sig.side, book["bid"], book["ask"], info["tickSz"], book.get("imbalance"))
+            except Exception:
+                px = None
+        if px is not None:
+            maker_id = hashlib.sha256(f"{uid}:{sig.strategy}:{sig.inst}:{sig.bar_ts}:maker".encode("utf-8")).hexdigest()[:32]
+            pending_data["cl_ord_id"] = maker_id
+            store.meta_set(f"pending_order:{uid}", json.dumps(pending_data, separators=(",", ":")))
+            outcome, row = await execution.maker_entry(
+                okx, uid, sig.inst, cl_ord_id=maker_id,
+                place=lambda: okx.place_post_only(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp, info["tickSz"],
+                                                  mode, px, maker_id))
+            if outcome == "unknown":
+                _save_pending_entry(store, uid, pending_data, "post-only order outcome could not be confirmed")
+                await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+                return False
+            if outcome == "unfilled":       # confirmed zero fill: safe to take liquidity under the normal order identity
+                px = None
+                pending_data["cl_ord_id"] = client_order_id
+                store.meta_set(f"pending_order:{uid}", json.dumps(pending_data, separators=(",", ":")))
+            else:
+                order_snapshot, liquidity = row, "maker"
         try:
-            result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
-                                            info["tickSz"], mode, cl_ord_id=client_order_id)
+            result = order_snapshot if order_snapshot is not None else await okx.place_market(
+                uid, sig.inst, sig.side, contracts, sig.stop, sig.tp, info["tickSz"], mode, cl_ord_id=client_order_id)
         except Exception as exc:
             # The request may have reached OKX even when the client saw a timeout.
             # Read the deterministic client ID; never submit the order a second time.
@@ -1077,7 +1287,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         row = result[0] if isinstance(result, list) and result else (result if isinstance(result, dict) else {})
         entry_order_id = str(row.get("ordId") or "") or None
         pending_data["ord_id"] = entry_order_id
-        order_lookup = {"ord_id": entry_order_id} if entry_order_id else {"cl_ord_id": client_order_id}
+        order_lookup = {"ord_id": entry_order_id} if entry_order_id else {"cl_ord_id": pending_data["cl_ord_id"]}
 
         # A successful submit response is not proof that a market order is terminal.
         # Always verify the exchange's authoritative order state before creating a ledger row.
@@ -1152,6 +1362,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             # Recover only the exact cumulative fill matched by the exchange position.
             _save_pending_entry(store, uid, pending_data, f"order terminal with partial fill ({state})")
             recovered = await _recover_pending_entry(store, notify, u, details=order_snapshot)
+            if recovered and liquidity == "maker":
+                await _require_stop(store, notify, u, sig, mode)
             if not recovered and "pending_position_size_mismatch" not in str(store.meta_get(f"trade_halt:{uid}") or ""):
                 await notify(uid, t(L, "order_uncertain", inst=sig.inst))
             return recovered
@@ -1191,10 +1403,37 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     if live:
         store.meta_delete(f"pending_order:{uid}")
         _refresh_trade_halt(store, uid)
+        slip = execution.slippage_bps(sig.side, price, entry)
+        if slip is not None:
+            store.log(uid, "execution", f"{sig.inst} {liquidity} signal={sig.entry:g} mid={price:g} fill={entry:g} slippage={slip:.1f}bps")
+            try:
+                store.record_research_snapshot(now_ms, "execution_quality", sig.inst, f"{uid % 9973}:{int(sig.bar_ts)}:{sig.strategy}",
+                                               {"liquidity": liquidity, "slippage_bps": slip,
+                                                "vs_signal_bps": execution.slippage_bps(sig.side, sig.entry, entry)})
+            except Exception:
+                log.warning("execution snapshot write failed for %s", sig.inst)
+        if liquidity == "maker":
+            await _require_stop(store, notify, u, sig, mode)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} {sig.side} notional={notional:.2f}")
     await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=sig.inst,
                         notional=f"{notional:.2f}", entry=f"{entry:g}", stop=f"{sig.stop:g}", reason=sig.reason))
     return True
+
+
+async def _require_stop(store, notify: Notify, u: dict, sig, mode: str) -> None:
+    """A post-only fill must show its attached stop on the exchange; if it cannot be seen, the exposure is closed."""
+    uid = int(u["tg_id"])
+    pos = next((p for p in store.open_positions(uid) if p["inst"] == sig.inst and p.get("mode") == "live"), None)
+    if pos is None:
+        return
+    try:
+        protected = await okx.has_stop_loss(uid, sig.inst, sig.side, abs(float(pos["contracts"])), mode)
+    except Exception as exc:
+        log.warning("stop verification failed for %s: %s", sig.inst, exc)
+        protected = False
+    if not protected:
+        store.log(uid, "maker_unprotected", f"{sig.inst}: no exchange stop visible, closing")
+        await _close_live_managed(store, notify, u["lang"], pos, "no exchange stop after post-only fill")
 
 
 async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision, now_ms: int) -> None:
@@ -1226,30 +1465,22 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         store.log(uid, "trading_halted", str(store.meta_get(f"trade_halt:{uid}")))
         return
 
-    equity, realized = await _equity(store, md, uid, alloc)
+    ledger = "live" if live else "paper"
     today = _today(now_ms)
+    if not live:
+        await _guard_background_live(store, md, notify, u, alloc, today)
+        if store.user(uid)["paused"]:
+            return
+    equity, realized = await _equity(store, md, uid, alloc, ledger)
+    u = _sync_baseline(store, u, ledger, equity, alloc, today)
     if u.get("day_ts") != today:
         store.set(uid, day_ts=today, day_start_equity=equity)
         u["day_ts"], u["day_start_equity"] = today, equity
     peak = max(u.get("peak_equity") or alloc, equity)
     store.set(uid, peak_equity=peak)
 
-    if risk.kill_switch(peak, equity):                    # -15% from peak: close everything and stop
-        for p in store.open_positions(uid):
-            try:
-                px = await md.last_price(p["inst"])
-                grid_pnl = None
-                if p["strategy"] == "grid":
-                    grid_pnl = await _grid_stop_pnl(md, uid, p, p.get("mode") == "live", px)
-                    if p.get("mode") == "live":
-                        await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
-                        continue
-                elif p.get("mode") == "live":
-                    await _close_live_managed(store, notify, L, p, "kill switch")
-                    continue
-                await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
-            except Exception as e:
-                log.warning("kill close failed: %s", e)
+    if risk.kill_switch(peak, equity):                    # -15% from peak: close this ledger's positions and stop
+        await _kill_positions(store, md, notify, u, ledger)
         store.set(uid, paused=1)
         store.log(uid, "kill_switch", f"equity={equity:.2f} peak={peak:.2f}")
         await notify(uid, t(L, "kill_switch"))
@@ -1292,6 +1523,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         return
     open_pos = store.open_positions(uid)
     weights = getattr(decision, "weights", None) or {}
+    if weights and quant.load_policy()["hedge_weights"]:
+        outcomes: dict[str, list[float]] = {}
+        for p in reversed(store.closed_positions(uid, 400, mode=ledger)):
+            risked = risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])
+            if math.isfinite(risked) and risked > 0:
+                outcomes.setdefault(p["strategy"], []).append((p["pnl"] or 0.0) / risked)
+        weights = portfolio_opt.hedge_weights(weights, outcomes)
     for sid in strat_ids:
         strat = REGISTRY.get(sid)
         if not strat:
@@ -1404,7 +1642,6 @@ _FORWARD_PAPER_TASK = None
 def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, decision=None) -> None:
     """Run isolated virtual portfolios every five minutes without blocking live position management."""
     global _FORWARD_PAPER_TASK
-    import asyncio
     if _FORWARD_PAPER_TASK is not None and not _FORWARD_PAPER_TASK.done():
         return
     if not forward_paper.is_due(store, now_ms):
@@ -1494,9 +1731,17 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         pro_promoted=pro_promoted,
     )
     decision.btc_bias = regime.btc_bias(btc)
+    try:                                   # calibrated state probabilities for the decision record (sizing is quant.py)
+        universe = {}
+        for inst in quant.BREADTH_UNIVERSE:
+            universe[inst] = btc if inst == "BTC-USDT-SWAP" else await md.candles(inst, "1D", HISTORY)
+        view = await asyncio.to_thread(quant.market_view, btc, universe)   # ~1s cold fit: keep the loop free
+        if view:
+            decision.state_probs, decision.changepoint = view["probs"], view["p_cp"]
+    except Exception as exc:
+        log.debug("probabilistic regime unavailable: %s", exc)
     record_auto_decision(store, decision, sigs, now_ms)
     schedule_forward_paper(store, md, now_ms, sigs=sigs, decision=decision)
-    import asyncio
     sem = asyncio.Semaphore(5)          # each live user needs several exchange calls: bound the parallelism
     done = 0
 
@@ -1541,7 +1786,7 @@ async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) ->
         if store.user(uid)["digest_day"] == today:
             continue
         store.set(uid, digest_day=today)
-        closed = store.closed_positions(uid)
+        closed = store.closed_positions(uid, mode=store.user(uid)["mode"])
         day_start = int(datetime.strptime(today, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000)
         todays = [p for p in closed if (p["exit_ts"] or 0) >= day_start]
         L = u["lang"]
@@ -1551,7 +1796,6 @@ async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) ->
 
 
 async def run_loop(store, notify: Notify, interval: int | None = None, send_card=None) -> None:
-    import asyncio
     interval = interval or config.ENGINE_INTERVAL
     while True:
         try:

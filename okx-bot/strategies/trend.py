@@ -39,3 +39,9 @@ class TrendDonchian(Strategy):
         if side == "short" and last.c > max(x.h for x in prev):
             return True, f"close above the {self.EXIT_N}-day high"
         return False, ""
+
+    def trail_level(self, side, entry_ts, cs):
+        if len(cs) < self.EXIT_N:
+            return None
+        window = cs[-self.EXIT_N:]
+        return min(x.l for x in window) if side == "long" else max(x.h for x in window)

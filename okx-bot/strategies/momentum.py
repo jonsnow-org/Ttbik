@@ -54,6 +54,13 @@ class TimeSeriesMomentum(Strategy):
                           f"{self.FAST}- and {self.SLOW}-bar momentum down, below EMA{self.EMA_N}, ADX {strength:.0f}", last.ts)
         return None
 
+    def trail_level(self, side, entry_ts, cs):
+        since = [c.c for c in cs if c.ts >= entry_ts]
+        if len(since) < 2 or len(cs) < self.ATR_N + 1:
+            return None
+        a = atr(cs, self.ATR_N)
+        return max(since) - self.TRAIL_K * a if side == "long" else min(since) + self.TRAIL_K * a
+
     def exit_for(self, side, entry_ts, entry, cs):
         if chandelier_hit(side, entry_ts, cs, self.TRAIL_K, self.ATR_N):
             return True, f"trailing stop {self.TRAIL_K}xATR from the best close"

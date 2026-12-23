@@ -195,6 +195,7 @@ async def derivatives_context(inst: str) -> dict:
     oi_change_pct = oi_change_10m_pct(inst, oi, now)
 
     return {
+        **(await microstructure_context(inst)),
         "instrument": inst,
         "funding_rate": funding,
         "open_interest": oi,
@@ -207,3 +208,77 @@ async def derivatives_context(inst: str) -> dict:
         "book_timestamp": int(book.get("ts") or now * 1000),
         "sampled_at": int(now),
     }
+
+
+# ---------- microstructure (public endpoints; every one is optional) ----------
+_book_tops: dict[str, deque] = {}
+OFI_WINDOW = 20
+
+
+async def top_of_book(inst: str) -> dict:
+    """Best bid/ask and the size imbalance of the first five levels."""
+    book = (await get_ok("/api/v5/market/books", {"instId": inst, "sz": "5"}, ttl=1.0))[0]
+    bids, asks = book["bids"], book["asks"]
+    bid_sz, ask_sz = sum(float(x[1]) for x in bids), sum(float(x[1]) for x in asks)
+    total = bid_sz + ask_sz
+    return {"bid": float(bids[0][0]), "ask": float(asks[0][0]), "imbalance": (bid_sz - ask_sz) / total if total > 0 else None}
+
+
+def order_flow_imbalance(samples) -> float | None:
+    """Cont-Kukanov-Stoikov order flow imbalance over successive (bid, bid_size, ask, ask_size) tops, in [-1, 1]."""
+    flow = gross = 0.0
+    rows = list(samples)
+    for (pb, pbs, pa, pas), (b, bs, a, as_) in zip(rows, rows[1:]):
+        e = (bs if b >= pb else 0.0) - (pbs if b <= pb else 0.0) - (as_ if a <= pa else 0.0) + (pas if a >= pa else 0.0)
+        flow += e
+        gross += abs(e)
+    return flow / gross if gross > 0 else None
+
+
+def taker_ratio(trades: list[dict]) -> float | None:
+    """Share of recent volume that was buyer-initiated (cumulative volume delta as a ratio)."""
+    buy = sell = 0.0
+    for r in trades:
+        size = float(r.get("sz") or 0.0)
+        if r.get("side") == "buy":
+            buy += size
+        elif r.get("side") == "sell":
+            sell += size
+    return buy / (buy + sell) if buy + sell > 0 else None
+
+
+async def microstructure_context(inst: str) -> dict:
+    """Optional fields only: an endpoint that fails leaves its field out, it never fails the caller."""
+    out: dict = {}
+
+    async def flow():
+        out["taker_buy_ratio"] = taker_ratio(await get_ok("/api/v5/market/trades", {"instId": inst, "limit": "500"}, ttl=10.0))
+
+    async def basis():
+        mark = await get_ok("/api/v5/public/mark-price", {"instType": "SWAP", "instId": inst}, ttl=10.0)
+        index = await get_ok("/api/v5/market/index-tickers", {"instId": inst.replace("-SWAP", "")}, ttl=10.0)
+        m, i = float(mark[0]["markPx"]), float(index[0]["idxPx"])
+        if m > 0 and i > 0:
+            out["basis_pct"] = m / i - 1.0
+
+    async def ratio():
+        rows = await get_ok("/api/v5/rubik/stat/contracts/long-short-account-ratio-contract", {"instId": inst}, ttl=300.0)
+        out["long_short_ratio"] = float(rows[0][1])
+
+    async def ofi():
+        book = (await get_ok("/api/v5/market/books", {"instId": inst, "sz": "1"}, ttl=1.0))[0]
+        top = (float(book["bids"][0][0]), float(book["bids"][0][1]), float(book["asks"][0][0]), float(book["asks"][0][1]))
+        samples = _book_tops.setdefault(inst, deque(maxlen=OFI_WINDOW))
+        samples.append(top)
+        if len(samples) >= 5:
+            out["order_flow_imbalance"] = order_flow_imbalance(samples)
+
+    async def safe(job):
+        try:
+            await job()
+        except Exception:
+            pass
+
+    import asyncio
+    await asyncio.gather(*(safe(j) for j in (flow, basis, ratio, ofi)))
+    return {k: v for k, v in out.items() if v is not None}

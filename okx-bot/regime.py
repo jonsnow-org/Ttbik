@@ -26,6 +26,9 @@ class MarketState:
     roc20_pct: float | None
     risk_scale: float
     confidence_pct: float
+    probs: dict | None = None          # P(state) from the hidden Markov model (regime_hmm), when requested
+    changepoint: float | None = None   # P(run length <= 5 bars) from Bayesian online changepoint detection
+    risk_multiplier: float = 1.0       # smooth, <= 1; applied to sizing only when quant_policy enables regime_scaling
 
 
 def allocate(picks: list[str]) -> dict[str, float]:
@@ -55,6 +58,8 @@ class Decision:
     risk_scale: float = 0.0
     btc_atr_pct: float | None = None
     confidence_pct: float = 0.0
+    state_probs: dict | None = None
+    changepoint: float | None = None
 
 
 def btc_bias(btc: list[Candle]) -> int | None:
@@ -63,6 +68,12 @@ def btc_bias(btc: list[Candle]) -> int | None:
         return None
     closes = [c.c for c in btc[-300:]]
     return 1 if closes[-1] > ema(closes, BIAS_EMA) else -1
+
+
+def with_probabilities(state: MarketState, view: dict | None) -> MarketState:
+    if view:
+        state.probs, state.changepoint, state.risk_multiplier = view["probs"], view["p_cp"], view["risk_mult"]
+    return state
 
 
 def classify_market(btc: list[Candle]) -> MarketState:

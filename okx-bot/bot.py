@@ -458,7 +458,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         await draft.update(t(L, "stream_status_progress", done=index, total=len(open_pos)))
-    closed = S().closed_positions(uid, 200)
+    closed = S().closed_positions(uid, 200, mode=u["mode"])
     day_start = int(now // 86400 * 86400 * 1000)
     today_pnl = sum(p["pnl"] or 0.0 for p in closed if (p["exit_ts"] or 0) >= day_start)
     opened_24h = sum(1 for p in open_pos + closed if p["opened_ts"] >= (now - 86400) * 1000)
@@ -651,7 +651,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     draft = _draft_for(update, ctx)
     await draft.update(t(L, "stream_report_start"))
-    closed = S().closed_positions(uid, None)
+    closed = S().closed_positions(uid, None, mode=u["mode"])
     realized = sum(p["pnl"] or 0.0 for p in closed)
     unreal = 0.0
     open_pos = S().open_positions(uid)
