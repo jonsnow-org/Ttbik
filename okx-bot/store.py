@@ -9,8 +9,8 @@ from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
            "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day",
-           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT"}
+           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT"}
 
 
 class Store:
@@ -89,7 +89,8 @@ class Store:
                     self._db.execute(f"ALTER TABLE payment_charges ADD COLUMN {name} {typ}")
             pos_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(positions)")}
             for name, typ in {"entry_order_id": "TEXT", "exchange_pos_id": "TEXT",
-                              "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT"}.items():
+                              "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT",
+                              "trail_stop": "REAL"}.items():
                 if name not in pos_cols:
                     self._db.execute(f"ALTER TABLE positions ADD COLUMN {name} {typ}")
             self._db.commit()
@@ -146,6 +147,18 @@ class Store:
                         "WHERE tg_id=?",
                         (new_amount, today, delta, delta, tg_id),
                     )
+                    # the stashed loss baselines of the other mode move with the budget too
+                    for mode in ("paper", "live"):
+                        key = f"equity_baseline:{tg_id}:{mode}"
+                        stash = self._db.execute("SELECT v FROM meta WHERE k=?", (key,)).fetchone()
+                        if not stash or not stash["v"]:
+                            continue
+                        base = json.loads(stash["v"])
+                        if base.get("peak_equity") is not None:
+                            base["peak_equity"] += delta
+                        if base.get("day_ts") == today and base.get("day_start_equity") is not None:
+                            base["day_start_equity"] += delta
+                        self._db.execute("UPDATE meta SET v=? WHERE k=?", (json.dumps(base), key))
                 self._db.commit()
                 return old_amount, new_amount, delta
             except Exception:
@@ -309,16 +322,32 @@ class Store:
             rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='open' ORDER BY id", (tg_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def closed_positions(self, tg_id: int, limit: int | None = 1000) -> list[dict]:
-        """Closed positions; pass None for the complete ledger (reports/equity/paid analytics)."""
+    def closed_positions(self, tg_id: int, limit: int | None = 1000, mode: str | None = None) -> list[dict]:
+        """Closed positions; pass None for the complete ledger (reports/equity/paid analytics).
+        `mode` ('paper' | 'live') keeps the two ledgers apart for every risk calculation."""
+        if mode not in (None, "paper", "live"):
+            raise ValueError("invalid ledger mode")
+        sql, args = "SELECT * FROM positions WHERE tg_id=? AND status='closed'", [tg_id]
+        if mode:
+            sql += " AND mode=?"
+            args.append(mode)
+        sql += " ORDER BY id DESC"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(max(0, int(limit)))
         with self._lock:
-            if limit is None:
-                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC",
-                                        (tg_id,)).fetchall()
-            else:
-                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC LIMIT ?",
-                                        (tg_id, max(0, int(limit)))).fetchall()
+            rows = self._db.execute(sql, args).fetchall()
         return [dict(r) for r in rows]
+
+    def has_positions(self, tg_id: int, mode: str) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM positions WHERE tg_id=? AND mode=? LIMIT 1", (tg_id, mode)).fetchone() is not None
+
+    def set_trail_stop(self, pos_id: int, stop: float) -> None:
+        """The tightened protective stop. `stop` keeps the initial one, which risk budgeting uses."""
+        with self._lock:
+            self._db.execute("UPDATE positions SET trail_stop=? WHERE id=?", (float(stop), pos_id))
+            self._db.commit()
 
     def touch_position(self, pos_id: int, last_check_ts: int) -> None:
         with self._lock:

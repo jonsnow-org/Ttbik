@@ -85,3 +85,48 @@ After a process restart, each instrument's OI sample needs approximately ten min
 - The Auto confidence score is a deterministic weighted indicator score (ADX 40%, 20-day momentum 35%, EMA alignment 25%, volatility adjusted). It is not a trained neural network or a calibrated probability of profit.
 - The live funding/OI/spread filters remain operational safeguards until timestamped data and out-of-sample validation establish their effect.
 - Past performance does not guarantee future results. This system is experimental and can lose the entire allocated amount.
+
+## Quant engine study (2026-12-23)
+
+Rule fixed before reading results: a component is switched on only if on 2022-2024 it raises the mean Sharpe of three
+portfolios (current Auto, Auto with Pro, trend + 4H) without raising their mean max drawdown. 2025-2026 may only veto.
+That window was already inspected by earlier research, so it is a robustness check, not a blind test.
+Reproduce: `python -m backtest.research_quant --cache bt_cache --out quant_results`.
+
+### Full replay before and after (PF / return % / max DD % / Sharpe)
+
+| Portfolio | Before | After |
+|---|---|---|
+| Current Auto | 2.30 / 23.71 / 9.39 / 0.684 | 2.44 / 24.36 / 8.99 / 0.713 |
+| Trend only | 2.70 / 30.46 / 9.60 / 0.765 | 2.84 / 30.93 / 9.68 / 0.786 |
+| 1D momentum core | 1.73 / 20.76 / 8.35 / 0.842 | 1.75 / 20.82 / 8.23 / 0.856 |
+| Trend + 1D momentum alts | 1.33 / 6.83 / 9.27 / 0.328 | 1.26 / 5.21 / 9.63 / 0.261 (worse) |
+| Trend + 4H momentum | 1.38 / 17.67 / 9.11 / 0.671 | 1.39 / 17.71 / 8.69 / 0.698 |
+| Auto with Pro | 1.35 / 16.90 / 6.84 / 0.707 | 1.37 / 17.02 / 6.13 / 0.745 |
+
+2025 stays weak: current Auto PF 0.66 -> 0.61 (-1.07% -> -1.15%), trend + 4H PF 0.66 -> 0.68, Auto with Pro PF 1.08 -> 1.12.
+4H momentum is still not eligible for promotion (4-of-5 years and holdout PF >= 1.3 both fail).
+
+### Component ablation
+
+- Volatility targeting: passes on design, not vetoed: on.
+- Regime risk scaling: design Sharpe up, holdout Sharpe down on all three: off.
+- Meta sizing: design up, holdout down on current Auto: off. Meta filter: raises design drawdown: off.
+  Out of sample over 6952 signals AUC 0.559, Brier 0.1935 vs 0.1946 base rate: a very weak edge.
+- Hedge weighting: lowers design Sharpe: off.
+- Correlation cap: never binds in the replay (identical results); kept on as a limit that can only reduce exposure.
+- Trailing stop: applying it to every strategy fails; applying it to trend only passes. That narrowing was chosen after
+  seeing the all-strategy result, so treat it with extra caution.
+
+### Alpha candidates (none added to the live registry)
+
+- Range mean reversion: yearly PF 2022-2025 = 1.06, 0.55, 0.57, 0.59.
+- Cross-sectional momentum: PF 1.05, +9.4%, max DD 8.0%, Sharpe 0.41; holdout -2.3% (PF 0.97).
+- Funding reversal (Binance funding as a proxy, OKX keeps 3 months): yearly PF 2022-2025 = 1.02, 1.58, 0.67, 0.23.
+
+### Not provable by this backtest
+
+Order-book, order-flow and taker filters, maker execution and exchange stop amendment have no point-in-time history.
+Copy ranking was checked forward on 46 public traders (rank on the past, measure later): at split points 0.4 / 0.6 the new
+ranking had PF 9.6 / 10.6 vs 2.2 / 3.3 for the old mean-return ranking, at 0.5 it was equal (2.59 vs 2.60). It selects only
+4-6 traders and the public list suffers from survivorship bias, so this is weak evidence.

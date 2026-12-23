@@ -24,10 +24,12 @@ _ALLOWED = {
     ("swap", "get"), ("swap", "fills"),
     ("market", "ticker"), ("market", "candles"),
     ("swap", "leverage"), ("account", "config"), ("account", "positions-history"),
-    ("bot", "grid"),
+    ("bot", "grid"), ("swap", "algo"),
 }
 # sub-commands allowed under a module/action pair (everything else, e.g. a future transfer/withdraw, stays blocked)
-_ALLOWED_SUB = {("bot", "grid"): {"create", "details", "stop", "orders"}}
+_ALLOWED_SUB = {("bot", "grid"): {"create", "details", "stop", "orders"},
+                # list and amend only: the bot can tighten a stop, it can never place or cancel algo orders
+                ("swap", "algo"): {"orders", "amend"}}
 
 
 class OkxError(Exception):
@@ -254,9 +256,10 @@ def contracts_for(notional: float, price: float, ct_val: float, lot_sz: float, m
 
 
 def build_place_args(inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float, pos_mode: str,
-                     cl_ord_id: str | None = None) -> list[str]:
-    """Market order with the stop loss (and optional take profit) attached on the exchange side. `--x=-1` forms are required by the CLI."""
-    args = ["--instId", inst, "--side", "buy" if side == "long" else "sell", "--ordType", "market", "--sz", fmt_num(contracts),
+                     cl_ord_id: str | None = None, post_only_px: float | None = None) -> list[str]:
+    """Market order (post-only limit order when `post_only_px` is given) with the stop loss (and optional take profit) attached on the exchange side. `--x=-1` forms are required by the CLI."""
+    order = ["--ordType", "market"] if post_only_px is None else ["--ordType", "post_only", "--px", fmt_num(round_to_step(post_only_px, tick))]
+    args = ["--instId", inst, "--side", "buy" if side == "long" else "sell", *order, "--sz", fmt_num(contracts),
             "--tdMode", "isolated", "--slTriggerPx", fmt_num(round_to_step(stop, tick)), "--slOrdPx=-1"]
     if tp:
         args += ["--tpTriggerPx", fmt_num(round_to_step(tp, tick)), "--tpOrdPx=-1"]
@@ -376,3 +379,59 @@ async def stop_all_grids(tg_id: int) -> int:
             await grid_stop(tg_id, row["instId"], row["algoId"])
             n += 1
     return n
+
+
+async def place_post_only(tg_id: int, inst: str, side: str, contracts: float, stop: float, tp: float | None, tick: float,
+                          mode: str, px: float, cl_ord_id: str, demo: bool = False) -> object:
+    return await run_okx(tg_id, "swap", "place",
+                         *build_place_args(inst, side, contracts, stop, tp, tick, mode, cl_ord_id, post_only_px=px), demo=demo)
+
+
+# ---------- exchange-side stop: find, verify, tighten ----------
+
+def stop_orders(rows: object, inst: str, side: str, contracts: float, pos_mode_: str) -> list[dict]:
+    """Pure. Pending algo orders that are the protective stop of exactly this position."""
+    closing = "sell" if side == "long" else "buy"
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        try:
+            if r.get("instId") != inst or r.get("side") != closing or float(r.get("slTriggerPx") or 0) <= 0:
+                continue
+            if str(r.get("state") or "live") != "live" or not r.get("algoId"):
+                continue
+            pos_side = str(r.get("posSide") or "")
+            if pos_mode_ == "long_short_mode" and pos_side != side:
+                continue
+            whole = str(r.get("closeFraction") or "") == "1"
+            if not whole and abs(float(r.get("sz") or 0) - contracts) > max(contracts * 0.005, 1e-8):
+                continue
+            out.append(r)
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return out
+
+
+async def algo_orders(tg_id: int, inst: str) -> list[dict]:
+    data = await run_okx(tg_id, "swap", "algo", "orders", "--instId", inst)
+    return data if isinstance(data, list) else []
+
+
+async def has_stop_loss(tg_id: int, inst: str, side: str, contracts: float, pos_mode_: str) -> bool:
+    return bool(stop_orders(await algo_orders(tg_id, inst), inst, side, contracts, pos_mode_))
+
+
+async def tighten_stop(tg_id: int, inst: str, side: str, contracts: float, new_stop: float, pos_mode_: str) -> float:
+    """Amend the position's own stop order in place (OKX keeps the old stop if the amend is refused), then read it back.
+    Never loosens, never cancels. Returns the stop now resting on the exchange; raises OkxError when unsure."""
+    matches = stop_orders(await algo_orders(tg_id, inst), inst, side, contracts, pos_mode_)
+    if len(matches) != 1:
+        raise OkxError("stop_order_missing" if not matches else "stop_order_ambiguous")
+    algo_id, old = str(matches[0]["algoId"]), float(matches[0]["slTriggerPx"])
+    if (side == "long" and new_stop <= old) or (side == "short" and new_stop >= old):
+        return old
+    await run_okx(tg_id, "swap", "algo", "amend", "--instId", inst, "--algoId", algo_id,
+                  "--newSlTriggerPx", fmt_num(new_stop), "--newSlOrdPx=-1")
+    for row in await algo_orders(tg_id, inst):
+        if str(row.get("algoId")) == algo_id and abs(float(row.get("slTriggerPx") or 0) - new_stop) <= new_stop * 1e-6:
+            return new_stop
+    raise OkxError("stop_amend_unconfirmed")

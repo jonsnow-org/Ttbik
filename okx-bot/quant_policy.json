@@ -1,0 +1,14 @@
+{
+  "regime_scaling": false,
+  "vol_target": true,
+  "correlation_limits": true,
+  "meta_filter": false,
+  "meta_sizing": false,
+  "hedge_weights": false,
+  "trail_atr_buffer": 1,
+  "trail_strategies": [
+    "trend"
+  ],
+  "maker_entries": false,
+  "_evidence": "backtest/research_quant.py, 2022-2026. Switched on only if it helped on 2022-2024, then vetoed (switched off) if it hurt the 2025-2026 holdout. See RESEARCH.md."
+}
