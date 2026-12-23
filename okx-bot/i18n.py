@@ -821,3 +821,13 @@ TXT["en"].update({
     "okx_restored": "✅ The connection to OKX is back, and the bot resumed following your account automatically.",
     "relink_restored": "✅ Your OKX link is back, and the bot resumed following your positions.",
 })
+
+# ---- bot server public IP for OKX "Trusted IPs" (shown to every user) ----
+TXT["ar"].update({
+    "server_ip_note": ("\n\n🌐 عنوان IP العام لخادم البوت (اضغط عليه لنسخه):\n<code>{ip}</code>\n"
+                       "أضف هذا العنوان في OKX إلى «عناوين IP الموثوقة» عند إنشاء مفتاح API أو تعديله، ليبقى المفتاح صالحاً دائماً دون أن تنتهي صلاحيته بعد 14 يوماً."),
+})
+TXT["en"].update({
+    "server_ip_note": ("\n\n🌐 Bot server public IP (tap to copy):\n<code>{ip}</code>\n"
+                       "Add this address to «Trusted IPs» in OKX when creating or editing your API key, so the key stays valid permanently and does not expire after 14 days."),
+})

@@ -22,6 +22,7 @@ import engine
 import marketdata
 import ws_feed
 import okx_client as okx
+import public_ip
 import protections
 import risk
 import signals_feed
@@ -249,6 +250,15 @@ def disclaimer_text(L: str) -> str:
     return t(L, "disclaimer") + (t(L, "fee_disclosure") if (config.OKX_AI_BUILDER_CODE or config.OKX_REFERRAL_URL) else "")
 
 
+async def with_server_ip(L: str, text: str) -> str:
+    """Appends the bot server's public IPv4 (copyable <code>) for OKX «Trusted IPs»; unchanged when the IP is unknown. Shown to every user."""
+    try:
+        ip = await public_ip.public_ipv4()
+    except Exception:
+        ip = None
+    return text + t(L, "server_ip_note", ip=html.escape(ip)) if ip else text
+
+
 async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Connection screen: shows the current link and offers the two connection methods."""
     uid = await guard(update)
@@ -263,9 +273,9 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if st == "logged_in":
         S().set(uid, connected=1)
         how = t(L, "conn_via_apikey" if okx.api_key_configured(uid) else "conn_via_oauth")
-        await reply(update, t(L, "connect_menu_linked", how=how), connect_kb(L))
+        await reply(update, await with_server_ip(L, t(L, "connect_menu_linked", how=how)), connect_kb(L), html=True)
     else:
-        await reply(update, t(L, "connect_menu"), connect_kb(L))
+        await reply(update, await with_server_ip(L, t(L, "connect_menu")), connect_kb(L), html=True)
 
 
 async def cmd_oauth(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -307,7 +317,7 @@ async def cmd_apikey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     L = lang_of(uid)
     ctx.user_data["await_apikey"] = True
-    await reply(update, t(L, "apikey_prompt"), _kb([[t(L, "btn_cancel")]]), html=True)
+    await reply(update, await with_server_ip(L, t(L, "apikey_prompt")), _kb([[t(L, "btn_cancel")]]), html=True)
 
 
 def parse_api_credentials(text: str) -> tuple[str, str, str] | None:
