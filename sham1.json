@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://personally-mood-sara-sender.trycloudflare.com", "t": 1798144998, "started": 1798135892, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798145013, "started": 1798145008, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
