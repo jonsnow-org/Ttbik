@@ -1,0 +1,81 @@
+name: Lightning Studio tool (read the Studio's logs, status and files with the stored login)
+
+# Owner 2026-12-24: "build me a way to reach the Studio from here". Uses the SAME stored CLI login as lightning-keeper (the site's sealed AI_LIGHTNING_LOGIN) and the SAME concurrency group,
+# and writes a rotated login back (the refresh token rotates on every refresh: a run that did not store it would break the keeper).
+# This repository is PUBLIC and run logs are public, so there is NO free-form command: only the fixed actions below, and every line printed is masked
+# (long tokens, anything that looks like KEY=value of a secret). Lightning's CLI currently reports `studio run`, `run-and-detach`, `set-env` and `start` as "temporarily unavailable"
+# (platform recovery notice, 2026-12-24); `status`, `files` and `ssh` work, so reading goes through `files`, and `probe`/`pull` through `ssh` (commands fed on stdin).
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "status | list | log | probe | pull"
+        required: true
+        default: status
+        type: choice
+        options: [status, list, log, probe, pull]
+      log:
+        description: "for action=log: which log file (models/log/<name>.log)"
+        required: false
+        default: site
+        type: choice
+        options: [site, site-server, site-tunnel, ensure, shampro, qalam, agent]
+      path:
+        description: "for action=list: a folder under /teamspace/studios/this_studio/models (no secrets are printed: names only)"
+        required: false
+        default: log
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lightning-keeper
+  cancel-in-progress: false
+
+jobs:
+  tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE: https://ttbik.vercel.app
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      STUDIO: ecstatic-kirch-421
+      ACTION: ${{ inputs.action }}
+      LOGNAME_IN: ${{ inputs.log }}
+      PATH_IN: ${{ inputs.path }}
+    steps:
+      - name: Login, then the chosen action
+        run: |
+          set -u
+          [ -n "$CRON_SECRET" ] || { echo "no CRON_SECRET"; exit 1; }
+          mask() { sed -E 's/[A-Za-z0-9_+\/=:.-]{28,}/<masked>/g; s/((token|secret|key|password|passwd|authorization|bearer)[A-Za-z0-9_]*[=: ]+)[^ ]+/\1<masked>/Ig' | cut -c1-220; }
+          cd "$RUNNER_TEMP"
+          curl -fsSL https://lightning.ai/cli/install.sh -o install.sh
+          LIGHTNING_CLI_NO_MODIFY_PATH=1 LIGHTNING_CLI_DISABLE_UPDATE=1 sh install.sh >/dev/null 2>&1 || { echo "CLI install failed"; exit 1; }
+          export PATH="$HOME/.local/bin:$PATH"
+          code=$(curl -s -o blob.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "$SITE/api/ops/lightning-login")
+          { [ "$code" = 200 ] && head -c 1 blob.json | grep -q '{'; } || { echo "no stored login (HTTP $code)"; exit 1; }
+          mkdir -p "$HOME/.lightning"; install -m 600 blob.json "$HOME/.lightning/login.json"; cp "$HOME/.lightning/login.json" before.json
+          lightning auth token >/dev/null 2>err.txt || { echo "refresh failed: $(head -c 200 err.txt | mask)"; exit 1; }
+          if ! cmp -s before.json "$HOME/.lightning/login.json"; then
+            for i in 1 2 3; do
+              curl -fsS -X PUT -H "Authorization: Bearer $CRON_SECRET" --data-binary @"$HOME/.lightning/login.json" "$SITE/api/ops/lightning-login" >/dev/null && { echo "login refreshed and stored"; break; }
+              sleep 4
+            done
+          fi
+          R=/teamspace/studios/this_studio/models
+          case "$ACTION" in
+            status) lightning studio status "$STUDIO" 2>&1 | mask ;;
+            list)
+              case "$PATH_IN" in *..*|/*) echo "path must be relative, no .."; exit 1 ;; esac
+              lightning studio files list "$STUDIO" "$R/$PATH_IN" 2>&1 | mask | head -80 ;;
+            log)
+              case "$LOGNAME_IN" in site|site-server|site-tunnel|ensure|shampro|qalam|agent) ;; *) echo "unknown log"; exit 1 ;; esac
+              lightning studio files download-file "$STUDIO" "$R/log/$LOGNAME_IN.log" "$RUNNER_TEMP/x.log" >/dev/null 2>err.txt || { echo "download failed: $(head -c 200 err.txt | mask)"; exit 1; }
+              tail -n 60 "$RUNNER_TEMP/x.log" | mask ;;
+            probe)
+              printf '%s\n' 'uptime; free -m | head -2; df -h / | tail -1; ls /teamspace/studios/this_studio/models | head -30; pgrep -af "host.py|launch.mjs|cloudflared" | cut -c1-140 | head -12' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -40 ;;
+            pull)
+              printf '%s\n' 'cd /teamspace/studios/this_studio/models/ttbik && git fetch -q origin claude/free-services-marketplace-h6rwk2 && git log -1 --format="before %h %cd" && git merge -q --ff-only FETCH_HEAD && git log -1 --format="after %h %cd"' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -20 ;;
+          esac
