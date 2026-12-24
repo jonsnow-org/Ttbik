@@ -845,3 +845,14 @@ TXT["en"].update({
     "server_ip_note": ("\n\n🌐 Bot server public IP (tap to copy):\n<code>{ip}</code>\n"
                        "Add this address to «Trusted IPs» in OKX when creating or editing your API key, so the key stays valid permanently and does not expire after 14 days."),
 })
+
+
+# ---- trading-halt visibility ----
+TXT["ar"].update({
+    "dash_halt": "⛔ فتح صفقات جديدة متوقف مؤقتاً: {why}. يعود تلقائياً بعد مطابقة OKX.",
+    "halt_notice": "⛔ أوقفتُ فتح صفقات جديدة مؤقتاً ({why}) حتى أطابق وضع حسابك على OKX. صفقاتك المفتوحة ما زالت تحت المراقبة، ويعود التداول تلقائياً. إن بقي الإيقاف أكثر من ساعة فتحقق من ربط OKX أو من الصفقات المفتوحة.",
+})
+TXT["en"].update({
+    "dash_halt": "⛔ New entries are paused: {why}. They resume automatically once OKX is reconciled.",
+    "halt_notice": "⛔ I paused new entries ({why}) until your OKX account state is reconciled. Open positions stay under watch and trading resumes by itself. If this lasts more than an hour, check your OKX link or open positions.",
+})

@@ -1602,8 +1602,15 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if u.get("paused") or u.get("consent_ver") != config.DISCLAIMER_VERSION or alloc <= 0 or not u.get("strategy"):
         return
 
-    if store.meta_get(f"trade_halt:{uid}"):
-        store.log(uid, "trading_halted", str(store.meta_get(f"trade_halt:{uid}")))
+    if store.meta_get(f"trade_halt:{uid}") and not store.meta_get(f"pending_order:{uid}"):
+        _refresh_trade_halt(store, uid)          # a halt is only valid while an order or a position still needs reconciling
+    halt = store.meta_get(f"trade_halt:{uid}")
+    if halt:
+        store.log(uid, "trading_halted", str(halt))
+        day = int(_today(now_ms).replace("-", ""))
+        if not store.seen(uid, "halt_notice", "-", day):      # tell the user once a day instead of staying silent
+            store.mark_seen(uid, "halt_notice", "-", day)
+            await notify(uid, t(L, "halt_notice", why=str(halt)))
         return
 
     ledger = "live" if live else "paper"
@@ -1893,6 +1900,12 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         await manage_card_trades(store, md, notify, set())
         store.meta_set("hb_ms", int((time.time() - started) * 1000)); store.meta_set("hb_users", 0)
         return 0
+    warm = getattr(md, "warm_open_interest", None)
+    if warm is not None:                                        # keep the OI history warm so a fresh signal is not held for ten minutes
+        try:
+            await warm([i for s in REGISTRY.values() for i in s.instruments])
+        except Exception:                                       # noqa: BLE001
+            log.warning("open-interest warm-up failed")
     sigs = await gather_signals(md, now_ms, store)
     try:
         btc = await md.candles("BTC-USDT-SWAP", "1D", HISTORY)

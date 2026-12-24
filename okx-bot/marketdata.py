@@ -140,6 +140,29 @@ def oi_change_10m_pct(inst: str, current_oi: float, now: float | None = None) ->
     return (current_oi / old - 1.0) * 100.0
 
 
+async def warm_open_interest(insts) -> int:
+    """Record one open-interest sample for every instrument the strategies watch, signal or not.
+
+    The 10-minute OI filter needs a sample at least ten minutes old. Sampling only when a signal appears made every fresh
+    signal (and every signal after a restart) wait ten minutes. Returns how many instruments were sampled; never raises."""
+    import asyncio
+
+    async def one(inst: str) -> int:
+        try:
+            rows = await get_ok("/api/v5/public/open-interest", {"instType": "SWAP", "instId": inst}, ttl=30.0)
+            oi = float(rows[0].get("oi") or 0.0) if rows else 0.0
+            samples = _oi_samples.setdefault(inst, deque(maxlen=40))
+            now = time.time()
+            if oi > 0 and (not samples or now - samples[-1][0] >= 45):
+                samples.append((now, oi))
+                return 1
+        except Exception:                                       # noqa: BLE001 - housekeeping must not stop the tick
+            pass
+        return 0
+
+    return sum(await asyncio.gather(*(one(i) for i in sorted(set(insts)))))
+
+
 def _near_mid_depth_usdt(levels: list, mid: float, ct_val: float, side: str,
                            band_bps: float = 10.0) -> float:
     """Quote-currency depth within a narrow band around mid, converted from swap contracts."""

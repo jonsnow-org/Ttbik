@@ -161,6 +161,9 @@ async def refresh(get) -> list[str]:
         try:
             histories[code] = await _history(get, code)
         except Exception as e:
+            if "59269" in str(e):                # the leaderboard still lists a trader OKX no longer serves: skip it quietly
+                log.debug("lead trader %s is gone: %s", code, e)
+                continue
             log.warning("history %s failed: %s", code, e)
         await asyncio.sleep(0.1)
     chosen = select_traders(histories)
