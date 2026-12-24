@@ -68,7 +68,13 @@ start_model() {
     echo 500 >/proc/self/oom_score_adj 2>/dev/null || true   # the model is the process the kernel stops first if the box runs out of memory (never the site, the bots or the media engine); its guards then stage the fallback body
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
-    setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
+    # CPU priority (2026-12-24, live suite): on the Oracle box the models are the LOWEST job (nice 19) so the server's other jobs never starve. On the Lightning Studio Sham Pro IS the main job, yet at nice 19 it
+    # lost the CPU to the backup site's server (nice 5) and every build: first answers took 38-288 s and most tool tasks never wrote their final answer. There Sham Pro runs at normal priority, Qalam below it,
+    # everything else (site, builds, media) below both. HOST_NICE_<MODEL> in .env overrides.
+    local nice_m=19 ov; ov="HOST_NICE_$(printf '%s' "$m" | tr '[:lower:]' '[:upper:]')"
+    if [ -d /teamspace/studios ]; then case "$m" in shampro) nice_m=0 ;; qalam) nice_m=10 ;; esac; fi
+    nice_m="${!ov:-$nice_m}"
+    setsid nohup nice -n "$nice_m" "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
     echo $! >"$B/pid/$m" )
 }
 

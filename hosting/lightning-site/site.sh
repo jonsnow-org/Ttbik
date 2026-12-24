@@ -95,7 +95,7 @@ fi
 step "server"
 # 3. the server (127.0.0.1:3000), started with the settings by launch.mjs; the kernel stops it before the models if memory runs out
 if ! alive server && ! curl -fsS -m 5 -o /dev/null http://127.0.0.1:3000/api/health 2>/dev/null; then
-  ( cd "$S/app" && setsid nohup bash -c 'echo 900 >/proc/self/oom_score_adj 2>/dev/null; exec nice -n 5 node "$0" run "$1" -- node server.js' "$HERE/launch.mjs" "$S/site.json" >>"$L/site-server.log" 2>&1 8>&- 9>&- & )
+  ( cd "$S/app" && setsid nohup bash -c 'echo 900 >/proc/self/oom_score_adj 2>/dev/null; exec nice -n 15 node "$0" run "$1" -- node server.js' "$HERE/launch.mjs" "$S/site.json" >>"$L/site-server.log" 2>&1 8>&- 9>&- & )
   touch "$S/server.pid"
   log "server started"; sleep 8
 fi
