@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://chef-linking-princeton-republicans.trycloudflare.com", "t": 1798080699, "started": 1798076071, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798080703, "started": 1798080703, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
