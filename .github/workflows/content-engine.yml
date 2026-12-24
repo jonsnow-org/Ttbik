@@ -1,0 +1,115 @@
+# «شام AI» general-content YouTube channel: one useful, original Arabic Short per run (promo/content/engine.py).
+# Topic people search for -> grounded script -> natural neural voice -> pictures -> Remotion 1080x1920 -> YouTube + Telegram at once,
+# then feed.json (release content-state) so every promo supervisor reposts it. Free services only; no commits (no site rebuilds).
+# Project promos stay in promo-remotion.yml. Publishing follows the owner's switch promo/PUBLISH_ON like the promos.
+name: content-engine
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "1 = publish, 0 = render only (draft release for review); empty = publish when promo/PUBLISH_ON exists"
+        required: false
+      category:
+        description: "Force a pillar (tech-tips, ai, science, space, history, money, productivity, language, geography, body); empty = rotate"
+        required: false
+  push:
+    branches: ["content-preview/**"]
+  schedule:
+    - cron: "0 6,12,17 * * *" # 09:00, 15:00, 20:00 Istanbul
+permissions:
+  contents: write
+  models: read
+concurrency:
+  group: content-engine
+  cancel-in-progress: false
+jobs:
+  video:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: promo/remotion/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Whisper model cache (listening check)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small-v1
+      - name: Install (free)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-color-emoji >/dev/null
+          pip install -q "edge-tts>=7" numpy pillow faster-whisper
+          cd promo/remotion && npm ci --no-audit --no-fund
+      - name: Checks
+        run: |
+          cd promo/content && python3 -m unittest discover -s . -p 'test_*.py'
+      - name: Load the channel's memory (topics already covered)
+        run: |
+          mkdir -p run
+          gh release download content-state -R "$GITHUB_REPOSITORY" -p state.json -D run 2>/dev/null || echo '{"history":[],"feed":[]}' > run/state.json
+          python3 -c "import json;s=json.load(open('run/state.json'));print(len(s.get('history',[])),'videos so far')"
+      - name: Produce the video
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          # a weak or failed attempt (no model answer, too few pictures) gets one more try with a new topic
+          python3 promo/content/engine.py produce --state run/state.json --out run/out --category "${{ inputs.category }}" \
+            || python3 promo/content/engine.py produce --state run/state.json --out run/out --category "${{ inputs.category }}"
+          echo "TAG=content-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
+      - name: Decide whether this run may publish
+        id: policy
+        env:
+          PUBLISH: ${{ github.event_name == 'push' && '0' || inputs.publish }}
+        run: |
+          PUBLISH_SWITCH_EXISTS=0; [ -f promo/PUBLISH_ON ] && PUBLISH_SWITCH_EXISTS=1
+          export PUBLISH_SWITCH_EXISTS
+          node scripts/promo/remotion-publish-policy.mjs | tee -a "$GITHUB_OUTPUT"
+      - name: Release the video (public pre-release to publish, draft to review)
+        run: |
+          cp run/out/video.mp4 "run/out/$TAG.mp4"; cp run/out/cover.jpg "run/out/$TAG.jpg"
+          TITLE=$(python3 -c "import json;print(json.load(open('run/out/meta.json'))['title'])")
+          python3 -c "import json;m=json.load(open('run/out/meta.json'));print(m['ytDescription'])" > run/notes.md
+          KIND=--prerelease; [ "${{ steps.policy.outputs.enabled }}" = "true" ] || KIND=--draft
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $KIND --title "فيديو: $TITLE" -F run/notes.md \
+            "run/out/$TAG.mp4" "run/out/$TAG.jpg" run/out/meta.json
+      - name: select public origin (Gate first, Oracle fallback)
+        if: steps.policy.outputs.enabled == 'true'
+        run: bash scripts/hosting/select-site-base.sh deploy/hosting/site.json >> "$GITHUB_ENV"
+      - name: Publish on YouTube and Telegram, then update the supervisors' feed
+        if: steps.policy.outputs.enabled == 'true'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          python3 promo/content/engine.py publish --state run/state.json --out run/out --tag "$TAG" || echo "::warning::neither YouTube nor Telegram accepted the video"
+          gh release view content-state -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create content-state -R "$GITHUB_REPOSITORY" --prerelease \
+            --title "ذاكرة قناة شام AI وقائمة الفيديوهات لمشرفي الترويج" \
+            --notes "feed.json: أحدث فيديوهات القناة (الملف والنص الجاهز ورابط يوتيوب). إلزامي لكل مشرف ترويج نشر كل فيديو جديد في منصاته خلال 24 ساعة. state.json: المواضيع المنشورة كي لا تتكرر."
+          gh release upload content-state -R "$GITHUB_REPOSITORY" --clobber run/state.json run/feed.json
+      - name: Keep the newest 60 video releases (older videos stay on YouTube)
+        if: steps.policy.outputs.enabled == 'true'
+        run: |
+          gh release list -R "$GITHUB_REPOSITORY" -L 400 --json tagName,isDraft -q '.[] | select(.isDraft|not) | .tagName' \
+            | grep -E '^content-[0-9]{8}-[0-9]{4}$' | sort -r | tail -n +61 | while read -r t; do
+              gh release delete "$t" -R "$GITHUB_REPOSITORY" -y --cleanup-tag || true
+            done
+      - name: Summary
+        if: always()
+        run: |
+          [ -f run/out/meta.json ] && python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("run/out/meta.json"))
+          print(f"### {m['title']}\n\n- topic: {m['topic']['topic']} ({m['topic']['categoryAr']})\n- voice: {m['voice']} (heard back {m['listen']:.0%})"
+                f"\n- images: {', '.join(m['images'])}\n- models: {m['models']}\n- reference: {(m.get('reference') or {}).get('url')}")
+          EOF
