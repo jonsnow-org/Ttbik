@@ -1,0 +1,187 @@
+"""Write one video: a grounded, original Arabic script split into scenes, plus YouTube metadata.
+
+Grounding: the topic's Wikipedia article (Arabic first, then English) is fetched through the public API and given to the
+model as the only source of facts; numbers, dates and names must come from it or be left out. The article is cited in the
+description. This keeps the channel truthful and its content original (our own words, our own visuals), which is what
+YouTube asks of channels in its Partner Programme.
+"""
+from __future__ import annotations
+
+import json
+import re
+import urllib.parse
+import urllib.request
+from typing import Any
+
+from llm import chat_json
+from topics import AVOID
+from policy import blocked_part
+
+UA = {"User-Agent": "sham-ai-content-engine (educational videos)"}
+TASHKEEL = re.compile(r"[\u064B-\u0652\u0670]")
+ARABIC = re.compile(r"[\u0600-\u06FF]")
+EARNINGS = re.compile(r"(اربح|اكسب)\s+(المال|أموال|دخل)|أرباح\s*مضمونة|دخل\s*(يومي|شهري)|guaranteed\s+(profit|income)|make\s+money", re.I)
+
+
+def _json(url: str) -> Any:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=25) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _article(lang: str, title: str) -> str:
+    page = _json(f"https://{lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&format=json&redirects=1&titles=" + urllib.parse.quote(title))
+    return next(iter(page["query"]["pages"].values())).get("extract", "")
+
+
+def _keywords(text: str) -> set[str]:
+    t = TASHKEEL.sub("", text.lower())
+    t = re.sub(r"[إأآ]", "ا", t).replace("ة", "ه")
+    stop = {"كيف", "لماذا", "ماذا", "متى", "اين", "هل", "ما", "هو", "هي", "في", "من", "على", "عن", "الى", "او", "و", "the", "of", "and", "how", "why", "what", "a", "in", "to", "is"}
+    return {re.sub(r"^(ال|وال|بال)", "", w) for w in re.findall(r"[\w]{3,}", t) if w not in stop}
+
+
+def _relevant(text: str, title: str, *queries: str) -> bool:
+    """The article must really be about the topic: at least two topic words appear in its title or its first paragraphs."""
+    body = _keywords(title + " " + text[:2500])
+    want = set().union(*(_keywords(q) for q in queries if q))
+    return len(want & body) >= min(2, len(want))
+
+
+def wikipedia_context(query: str, topic: str) -> dict[str, str]:
+    """Best matching article: the English search phrase first (precise), its Arabic version when there is one, else Arabic search.
+    An article that is not about the topic is never used (a wrong reference is worse than none)."""
+    empty = {"lang": "", "title": "", "url": "", "text": ""}
+
+    def pack(lang: str, title: str, text: str) -> dict[str, str]:
+        return {"lang": lang, "title": title, "url": f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), "text": text[:2800]}
+
+    try:
+        if query:
+            s = _json("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + urllib.parse.quote(query))
+            for hit in s.get("query", {}).get("search", []):
+                en_title = hit["title"]
+                en_text = _article("en", en_title)
+                if len(en_text) < 400 or not _relevant(en_text, en_title, query):
+                    continue
+                ll = _json("https://en.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=ar&format=json&redirects=1&titles=" + urllib.parse.quote(en_title))
+                links = next(iter(ll["query"]["pages"].values())).get("langlinks") or []
+                if links:
+                    ar_title = links[0]["*"]
+                    ar_text = _article("ar", ar_title)
+                    if len(ar_text) >= 600:
+                        return pack("ar", ar_title, ar_text)
+                return pack("en", en_title, en_text)
+        s = _json("https://ar.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + urllib.parse.quote(topic))
+        for hit in s.get("query", {}).get("search", []):
+            text = _article("ar", hit["title"])
+            if len(text) >= 400 and _relevant(text, hit["title"], topic):
+                return pack("ar", hit["title"], text)
+    except Exception:  # noqa: BLE001 - no reference: the writer stays with general knowledge and avoids exact numbers
+        pass
+    return empty
+
+
+SYSTEM = """You write scripts for an Arabic educational YouTube Shorts channel called «شام AI».
+Style: Modern Standard Arabic that sounds natural when spoken, warm and confident, like a good teacher; short sentences; no slang.
+Structure (5 to 7 scenes, 85 to 115 Arabic words of narration in total, about 45 seconds):
+1) a hook question or surprising fact in the first scene (under 12 words),
+2) the explanation in clear steps or facts, one idea per scene,
+3) a short memorable conclusion,
+4) the last scene ends with a light call to follow the channel (e.g. «تابع شام إيه آي ليصلك جديد كل يوم»).
+Language: correct, natural Modern Standard Arabic; every word must be a real word; no formulas, symbols, equations or Latin abbreviations.
+Truth rules: use ONLY facts found in the reference text below or common general knowledge; never invent numbers, dates, studies or quotes;
+if the reference does not support a claim, leave the claim out. No medical, legal, religious-ruling or financial-investment advice. No promises of money.
+For every scene give:
+- "say": the narration with FULL Arabic diacritics (tashkeel) on every word so a text-to-speech voice pronounces it correctly; write numbers as Arabic words; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); write the channel name as «شام إيه آي».
+- "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
+- "visual": an English prompt for an illustration of this scene: a cinematic, detailed, realistic or 3D-render scene, no text, no letters, no logos, no real people's faces.
+- "query": 2 to 4 English keywords to find a real photo of the scene's subject on Wikimedia Commons (e.g. "Saturn rings Cassini").
+Also give: "title" (YouTube title in Arabic, under 70 characters, curiosity + clarity, no clickbait lies, may end with one emoji),
+"thumb" (2 to 4 Arabic words for the cover), "description" (2-3 Arabic sentences summarizing the video), "tags" (8-12 Arabic and English search tags),
+"hashtags" (3 Arabic hashtags without spaces). Answer with JSON only."""
+
+
+def _validate(obj: Any) -> None:
+    from vowelize import arabize
+    from voice import display_words
+    if not isinstance(obj, dict):
+        raise ValueError("not an object")
+    scenes = obj.get("scenes")
+    if not isinstance(scenes, list) or not (4 <= len(scenes) <= 8):
+        raise ValueError("need 4 to 8 scenes in \"scenes\"")
+    words = 0
+    for s in scenes:
+        for k in ("say", "headline", "visual"):
+            if not str(s.get(k, "")).strip():
+                raise ValueError(f"a scene is missing \"{k}\"")
+        s["say"] = arabize(str(s["say"]))
+        latin = re.findall(r"[A-Za-z][A-Za-z0-9.-]*", s["say"])
+        if latin:
+            raise ValueError(f"Latin letters in the narration ({', '.join(latin[:3])}): write them in Arabic letters")
+        # the captions viewers read are the narration without diacritics (the channel name shown as «شام AI»)
+        marks = len(TASHKEEL.findall(s["say"]))
+        letters = len(ARABIC.findall(TASHKEEL.sub("", s["say"])))
+        if letters and marks / letters < 0.5:
+            raise ValueError("the narration must keep full diacritics (tashkeel) on every word")
+        s["caption"] = " ".join(display_words(s["say"]))
+        words += len(s["caption"].split())
+    if not (55 <= words <= 118):
+        raise ValueError(f"the narration totals {words} words; it must be 85 to 115 words in total")
+    for k in ("title", "thumb", "description"):
+        if not str(obj.get(k, "")).strip():
+            raise ValueError(f"missing {k}")
+    blob = json.dumps(obj, ensure_ascii=False)
+    if EARNINGS.search(blob):
+        raise ValueError("earnings promise")
+    if AVOID.search(str(obj.get("title", "")) + " " + str(obj.get("description", ""))):
+        raise ValueError("off-limits subject in title/description")
+    public = " ".join([str(obj.get(k, "")) for k in ("title", "thumb", "description")] + [str(t) for t in obj.get("tags", [])]
+                      + [str(s.get("caption", "")) + " " + str(s.get("headline", "")) for s in scenes])
+    bad = blocked_part(public)
+    if bad:
+        raise ValueError(f"this text would be refused by the channel's rules: «{bad}» (rewrite it; the brand is written «شام AI»)")
+
+
+REVIEW = """You are a strict Arabic editor and fact checker for a short educational video. You get its scenes as JSON.
+Fix every grammar, spelling, word-choice or diacritics (tashkeel) mistake in "say" (it must stay FULLY vowelized, no Latin letters),
+fix any sentence that is unclear or factually wrong (keep it consistent with the reference text), and make every "headline" the scene's
+key idea in 1 to 4 words (never a label such as «سؤال» or «خاتمة» or «تابعنا»). Keep the same number of scenes, the same order, the
+same meaning and about the same length (85 to 115 words in total); keep "visual" and "query" as they are. Answer with the corrected JSON only: {"scenes": [...]}."""
+
+
+def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
+    """A second pass by a model acting as editor. Kept only if the corrected script still passes every check."""
+    scenes = [{k: s.get(k, "") for k in ("say", "headline", "visual", "query")} for s in obj["scenes"]]
+    user = json.dumps({"scenes": scenes}, ensure_ascii=False) + "\n\nReference text:\n" + (ref_text[:1500] or "(none)")
+
+    def ok(ans: Any) -> None:
+        new = ans.get("scenes") if isinstance(ans, dict) else None
+        if not isinstance(new, list) or len(new) != len(scenes):
+            raise ValueError(f"return exactly {len(scenes)} scenes")
+        trial = {**obj, "scenes": [{**old, "say": str(n.get("say", "")), "headline": str(n.get("headline", ""))} for old, n in zip(obj["scenes"], new)]}
+        _validate(trial)
+
+    try:
+        ans, model = chat_json(REVIEW, user, temperature=0.2, max_tokens=3000, validate=ok)
+    except Exception as e:  # noqa: BLE001 - the first draft is already valid
+        print(f"review skipped: {str(e)[:80]}")
+        return obj
+    obj["scenes"] = [{**old, "say": str(n["say"]), "headline": str(n["headline"])} for old, n in zip(obj["scenes"], ans["scenes"])]
+    _validate(obj)
+    obj["reviewModel"] = model
+    return obj
+
+
+def write_script(topic: dict[str, Any]) -> dict[str, Any]:
+    ref = wikipedia_context(topic.get("wiki", ""), topic["topic"])
+    user = (
+        f"Topic: {topic['topic']}\nWhy people search it: {topic.get('why', '')}\nPillar: {topic.get('categoryAr', '')}\n\n"
+        f"Reference text ({ref['lang'] or 'none found'}: {ref['title']}):\n{ref['text'] or '(no reference found: stay with well-known general knowledge and avoid exact numbers)'}\n\n"
+        'Return JSON: {"title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '
+        '"scenes": [{"say": "...", "headline": "...", "visual": "...", "query": "..."}]}'
+    )
+    obj, model = chat_json(SYSTEM, user, temperature=0.55, max_tokens=3800, validate=_validate)
+    obj = review_script(obj, ref["text"])
+    obj["reference"] = {k: ref[k] for k in ("lang", "title", "url")}
+    obj["scriptModel"] = model
+    return obj

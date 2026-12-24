@@ -1,0 +1,244 @@
+"""«شام AI» general-content engine: one useful, original Arabic Short per run, published at once.
+
+    python3 engine.py produce --state state.json --out out [--category science] [--seed N]
+    python3 engine.py publish --state state.json --out out --tag content-YYYYMMDD-HHMM   (needs SITE_BASE + CRON_SECRET)
+
+produce:  topic people search for (YouTube suggestions + Google Trends, a free LLM picks, no repeats, safe subjects only)
+          -> grounded script (Wikipedia reference, fully vowelized narration) -> natural voice (edge-tts neural, per scene,
+          mastered, Whisper listening check) -> one picture per scene (free sources) -> Remotion «Explainer» 1080x1920
+          -> out/video.mp4, out/cover.jpg, out/meta.json
+publish:  YouTube first (through the site's /api/cron/promo-publish, the channel's own OAuth), then Telegram with a
+          «watch on YouTube» button, then the state: history (no repeated topics) and feed.json, the list every promo
+          supervisor takes the new videos from.
+Nothing paid is used. The state lives in the `content-state` release (no commits, so no site rebuilds).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+REMOTION = HERE.parent / "remotion"
+REPO = "jonsnow-org/Ttbik"
+TELEGRAM_CHANNEL = "https://t.me/ttbik5"
+FEED_KEEP = 40
+
+# The owner's rule for the public channel: every post opens with an English line (a real one, per pillar).
+EN_KICKER = {
+    "tech-tips": "Tech tip in 60 seconds", "ai": "AI, simply explained", "science": "Science in 60 seconds",
+    "space": "Space facts", "history": "A minute of history", "money": "Smart money habits",
+    "productivity": "Work smarter", "language": "Learn Arabic better", "geography": "Around the world",
+    "body": "How your body works",
+}
+
+
+def load_state(path: Path) -> dict[str, Any]:
+    if path.exists():
+        try:
+            s = json.loads(path.read_text(encoding="utf-8"))
+            s.setdefault("history", [])
+            s.setdefault("feed", [])
+            return s
+        except json.JSONDecodeError:
+            pass
+    return {"history": [], "feed": []}
+
+
+def save_state(path: Path, state: dict[str, Any]) -> None:
+    state["history"] = state["history"][-400:]
+    state["feed"] = state["feed"][:FEED_KEEP]
+    path.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+    # the public feed for promo supervisors (videos newest first, everything they need to repost)
+    (path.parent / "feed.json").write_text(json.dumps({"updated": now_iso(), "rule": SUPERVISOR_RULE, "videos": state["feed"]},
+                                                      ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+SUPERVISOR_RULE = ("إلزامي لكل مشرف ترويج: كل فيديو جديد في هذه القائمة يُنشر في كل منصة تروّج فيها (فيسبوك، إنستغرام، تيك توك، X، "
+                   "المجموعات والقنوات) خلال 24 ساعة من صدوره، بالملف نفسه (video) ونصه الجاهز (post)، مع رابط يوتيوب (youtube). "
+                   "لا تعدّل الفيديو ولا تحذف الشعار.")
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def scene_timing(narr: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    words: list[dict[str, Any]] = []
+    for sc in narr["scenes"]:
+        words += sc["words"]
+    return narr["scenes"], words
+
+
+def render(work: Path, props: dict[str, Any], out: Path) -> None:
+    pub = work / "public"
+    (work / "props.json").write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
+    common = ["--props", str(work / "props.json"), "--public-dir", str(pub)]
+    raw = work / "raw.mp4"
+    subprocess.run(["npx", "remotion", "render", "src/index.ts", "Explainer", str(raw), *common, "--crf", "16",
+                    "--image-format", "jpeg", "--jpeg-quality", "95", "--audio-bitrate", "320k"], cwd=REMOTION, check=True)
+    subprocess.run(["npx", "remotion", "still", "src/index.ts", "ExplainerCover", str(out / "cover.jpg"), *common, "--frame", "0",
+                    "--jpeg-quality", "92"], cwd=REMOTION, check=True)
+    # final encode: high quality but under the publisher's 48 MB limit (about 4.5 Mb/s peak for a 1080x1920 Short)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-c:v", "libx264", "-preset", "slow", "-crf", "19",
+                    "-maxrate", "5M", "-bufsize", "10M", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", "30",
+                    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out / "video.mp4")], check=True)
+
+
+def descriptions(script: dict[str, Any], topic: dict[str, Any], credits: list[dict[str, str]]) -> tuple[str, str]:
+    tags = " ".join(h if h.startswith("#") else f"#{h}" for h in script.get("hashtags", [])[:3])
+    ref = script.get("reference") or {}
+    yt = [script["description"].strip(), ""]
+    if ref.get("url"):
+        yt.append(f"📚 المصدر: {ref['title']} (ويكيبيديا) {ref['url']}")
+    for c in credits[:4]:
+        yt.append(f"🖼️ صورة: {c['title']} — {c['author']}، {c['license']} {c['url']}")
+    yt += ["", "🔔 اشترك في شام AI ليصلك فيديو مفيد كل يوم.", f"📣 قناة تيليجرام: {TELEGRAM_CHANNEL}", "",
+           "ℹ️ التعليق الصوتي والصور التوضيحية مولّدة بالذكاء الاصطناعي، والمعلومات مراجَعة على المصدر المذكور.", "", tags]
+    tg = [EN_KICKER.get(topic["category"], "Sham AI ✦") + " ✦", "", f"⚡ {script['title'].strip()}", "", script["description"].strip(), "",
+          "🔔 تابع شام AI ليصلك جديد كل يوم", tags]
+    return "\n".join(yt).strip(), "\n".join(tg).strip()[:1000]
+
+
+def produce(args: argparse.Namespace) -> int:
+    from images import scene_images
+    from script import write_script
+    from topics import CATEGORIES, choose_topic
+    from voice import best_narration, plain
+
+    state_path, out = Path(args.state).resolve(), Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    work = out / "work"
+    shutil.rmtree(work, ignore_errors=True)
+    (work / "public").mkdir(parents=True)
+    state = load_state(state_path)
+    seed = args.seed or random.randint(1, 10**9)
+
+    topic = choose_topic(state["history"], seed=seed, forced_category=args.category or "")
+    print(f"topic [{topic['category']}] {topic['topic']}  ({topic['topicModel']})")
+    script = write_script(topic)
+    for k in ("title", "thumb", "description"):  # diacritics are for the voice only; titles read better without them
+        script[k] = plain(str(script.get(k, ""))).strip()
+    print(f"script: {script['title']}  ({script['scriptModel']}, ref: {script['reference'].get('url') or 'none'})")
+
+    from vowelize import prepare_narration
+    tashkeel = prepare_narration(script["scenes"])
+    print(f"diacritics: {tashkeel}")
+    narr = best_narration(script["scenes"], work / "voice", prefer=args.voice or "")
+    shutil.copy(narr["file"], work / "public" / "voice.wav")
+    timeline, words = scene_timing(narr)
+    voice_sec = narr["seconds"]
+    if voice_sec > 62:
+        raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
+
+    pics = scene_images(script["scenes"], work / "public", seed, script.get("reference"), topic["category"])
+    if sum(1 for p in pics if p["file"]) < max(2, len(pics) // 2):
+        raise SystemExit("too few pictures for a good video; not publishing a weak one")
+    shutil.copy(REMOTION / "public" / "Cairo.ttf", work / "public" / "Cairo.ttf")
+    subprocess.run([sys.executable, str(REMOTION / "scripts" / "music.py"), str(work / "public" / "music.mp3"), str(voice_sec + 5)], check=True)
+
+    rnd = random.Random(seed)
+    scenes = []
+    for k, (sc, t, pic) in enumerate(zip(script["scenes"], timeline, pics)):
+        scenes.append({"start": round(t["start"], 3), "end": round(t["end"], 3), "headline": plain(sc["headline"]).strip(),
+                       "image": pic["file"], "hue": rnd.randint(0, 359)})
+    cat_ar = next(c["ar"] for c in CATEGORIES if c["id"] == topic["category"])
+    # the cover uses the sharpest picture (largest original), not simply the first one
+    sharp = max((p for p in pics if p["file"]), key=lambda p: min(p["size"] or [0, 0]), default=None)
+    props = {"title": script["title"].strip(), "thumb": plain(script["thumb"]).strip(), "category": cat_ar, "scenes": scenes, "words": words,
+             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": sharp["file"] if sharp else None}
+    render(work, props, out)
+
+    credits = [p["credit"] for p in pics if p.get("credit")]
+    yt_desc, tg_caption = descriptions(script, topic, credits)
+    meta = {
+        "created": now_iso(), "topic": topic, "title": script["title"].strip(), "thumb": script["thumb"].strip(),
+        "ytTitle": script["title"].strip()[:90], "ytDescription": yt_desc, "telegram": tg_caption,
+        "tags": [str(t)[:40] for t in script.get("tags", [])][:12], "ytCategory": topic["ytCategory"],
+        "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1),
+        "images": [p["source"] for p in pics], "imageSizes": [p["size"] for p in pics], "diacritics": tashkeel, "models": {"topic": topic["topicModel"], "script": script["scriptModel"], "review": script.get("reviewModel", "")},
+        "scenes": [{k: s.get(k, "") for k in ("say", "caption", "headline", "visual")} for s in script["scenes"]],
+    }
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    size = (out / "video.mp4").stat().st_size / 1e6
+    print(f"done: {meta['seconds']}s, {size:.1f} MB, voice {narr['voice']} heard {narr['listen']:.0%}, images {meta['images']}")
+    return 0
+
+
+def _call(params: dict[str, str]) -> dict[str, Any]:
+    base, secret = os.environ["SITE_BASE"].rstrip("/"), os.environ["CRON_SECRET"]
+    url = f"{base}/api/cron/promo-publish?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {secret}", "User-Agent": "sham-ai-content-engine"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:  # type: ignore[attr-defined]
+        try:
+            return {"ok": False, "reason": f"http-{e.code}", **json.loads(e.read().decode("utf-8"))}
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "reason": f"http-{e.code}"}
+    except Exception as e:  # noqa: BLE001 - an unknown result is never retried (it may already be posted)
+        return {"ok": False, "reason": f"unknown: {str(e)[:80]}"}
+
+
+def publish(args: argparse.Namespace) -> int:
+    import urllib.error  # noqa: F401
+    out, tag = Path(args.out), args.tag
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
+    state_path = Path(args.state)
+    state = load_state(state_path)
+    asset, cover = f"{tag}.mp4", f"{tag}.jpg"
+
+    caps = _call({"to": "caps"}).get("caps") or []
+    yt: dict[str, Any] = {"ok": False, "reason": "skipped"}
+    params = {"tag": tag, "asset": asset, "to": "youtube", "title": meta["ytTitle"], "lang": "ar", "caption": meta["telegram"],
+              "description": meta["ytDescription"]}
+    if "content-tags" in caps:
+        params.update({"tags": ",".join(meta["tags"]), "category": str(meta["ytCategory"]), "synthetic": "1"})
+    yt = _call(params)
+    print("youtube:", json.dumps({k: yt.get(k) for k in ("ok", "id", "reason")}, ensure_ascii=False))
+    yt_url = f"https://youtube.com/shorts/{yt['id']}" if yt.get("ok") and yt.get("id") else ""
+
+    tg_params = {"tag": tag, "asset": asset, "cover": cover, "to": "general", "caption": meta["telegram"]}
+    if yt_url and "button" in caps:
+        tg_params.update({"link": yt_url, "button": "▶️ شاهده واشترك على يوتيوب"})
+    tg = _call(tg_params)
+    print("telegram:", json.dumps({k: tg.get(k) for k in ("ok", "button", "cover", "reason")}, ensure_ascii=False))
+
+    dl = f"https://github.com/{REPO}/releases/download/{tag}"
+    entry = {"tag": tag, "date": meta["created"], "title": meta["title"], "category": meta["topic"]["categoryAr"],
+             "youtube": yt_url, "video": f"{dl}/{asset}", "cover": f"{dl}/{cover}",
+             "post": meta["telegram"] + (f"\n\n▶️ {yt_url}" if yt_url else ""), "seconds": meta["seconds"]}
+    state["history"].append({"topic": meta["topic"]["topic"], "category": meta["topic"]["category"], "title": meta["title"],
+                             "date": meta["created"], "tag": tag, "youtube": yt.get("id", ""), "telegram": bool(tg.get("ok"))})
+    if yt.get("ok") or tg.get("ok"):
+        state["feed"].insert(0, entry)
+    save_state(state_path, state)
+    return 0 if (yt.get("ok") or tg.get("ok")) else 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["produce", "publish"])
+    ap.add_argument("--state", default="state.json")
+    ap.add_argument("--out", default="out")
+    ap.add_argument("--category", default="")
+    ap.add_argument("--voice", default="")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--tag", default="")
+    a = ap.parse_args()
+    return produce(a) if a.cmd == "produce" else publish(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
