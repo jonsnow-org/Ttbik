@@ -17,111 +17,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-checkpoint",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12240632-sham-checkpoint-compose",
-  "retried": false,
-  "scanned": 122,
-  "selected": [
-   {
-    "layer": 10,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00041,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00034,
-    "se": 6e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.0003,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00019,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00019,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00017,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00014,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 8,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00013,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 11,
-    "family": "mlp",
-    "alpha": "0.05",
-    "diff": -0.00011,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 4,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.0001,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "0,1,4,8,9,10,11",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "10:mlp:0.1,0:attn:0.1,9:mlp:0.1,0:mlp:0.1,1:attn:0.1,9:attn:0.1,10:attn:0.1,8:mlp:0.1,11:mlp:0.05,4:attn:0.1"
-  },
-  "spec": "10:mlp:0.1,0:attn:0.1,9:mlp:0.1,0:mlp:0.1,1:attn:0.1,9:attn:0.1,10:attn:0.1,8:mlp:0.1,11:mlp:0.05,4:attn:0.1"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "HuggingFaceTB/SmolLM2-135M",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1796613011,
-   "stage": "compose"
-  },
   {
    "donor": "Qwen/Qwen3-0.6B",
    "note": "not applied: verdict GUARD-FAILED",
@@ -475,6 +372,12 @@
    "note": "no component beat the head by >= 0.0001 (121 tests)",
    "at": 1798093955,
    "stage": "scan"
+  },
+  {
+   "donor": "sham-checkpoint",
+   "note": "APPLIED to the Kaggle live line: 10:mlp:0.1,0:attn:0.1,9:mlp:0.1,0:mlp:0.1,1:attn:0.1,9:attn:0.1,10:attn:0.1,8:mlp:0.1,11:mlp:0.05,4:attn:0.1 (diff -0.00187); ModelScope Studio sync deferred because provider accounts are blocked",
+   "at": 1798121335,
+   "stage": "compose"
   }
  ],
  "last_error": {
