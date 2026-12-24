@@ -8,9 +8,15 @@ const ANALYSE = /تحليل|حلل|حلّل|افحص|راجع|مراجعة|قي�
 const WRITE = /ادفع|ارفع|ادمج|دمج|انشر|احذف|عدّل|عدل\s|أصلح|اصلح|صحّح|صحح|أنشئ|انشئ|افتح\s+(?:طلب|pr)|نفّذ|نفذ|شغّل|شغل|\b(?:push|merge|deploy|delete|fix|create|commit|open\s+(?:a\s+)?pr|run)\b/i;
 const NOT_NAMES = new Set(["github", "git", "hub", "repo", "repository", "the", "my", "our", "and", "for", "vercel", "pr", "prs", "ci", "ai", "bot", "bots", "api", "mini", "app", "sham", "nova", "code", "readme", "main", "branch"]);
 
+// 2026-12-24 (live suite, twice): «اقرأ الملف package.json من المستودع … واذكر قيمة الحقل name» ran the WHOLE-repository brief (scan + open PRs, then a long analysis the body never finished): «قيمة» contains «قيم»,
+// one of the analyse words, and the request names one file. A word is matched as a word, and a request that names a file (package.json, src/app/x/route.ts) is a file task for the file tools,
+// not a repository overview.
+const NAMED_FILE = /(?:^|[\s"'`(«])(?:[\w.-]+\/)+[\w.-]+\.[A-Za-z0-9]{1,6}(?=$|[\s"'`)»،,.؛:?!])|(?:^|[\s"'`(«])[\w-]+\.(?:json|ts|tsx|js|jsx|mjs|cjs|py|md|ya?ml|toml|txt|csv|sh|html|css|ipynb)(?=$|[\s"'`)»،,.؛:?!])/i;
+const ANALYSE_WORD = new RegExp(`(?<![\\p{L}\\p{N}])(?:${ANALYSE.source})(?![\\p{L}\\p{N}])`, "iu");
+
 export function isRepoAnalysisRequest(text: string): boolean {
   const t = String(text || "");
-  return REPO_WORDS.test(t) && ANALYSE.test(t) && !WRITE.test(t);
+  return REPO_WORDS.test(t) && ANALYSE_WORD.test(t) && !WRITE.test(t) && !NAMED_FILE.test(t);
 }
 
 /** The names the user may mean, best first: a GitHub URL / owner/name, then a Latin word written right after «مستودع/مستودعي/repo», then any other Latin word. */

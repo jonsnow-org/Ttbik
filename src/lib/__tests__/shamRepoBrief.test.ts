@@ -57,3 +57,13 @@ describe("resolveShamRepo", () => {
     expect(await resolveShamRepo(ctxWith({}), "nothing-here")).toBe("");
   });
 });
+
+describe("a named file is a file task, and an analyse word is matched as a word (live suite 2026-12-24)", () => {
+  it("«قيمة» is not «قيّم», and a request that names a file does not trigger the repository overview", () => {
+    expect(isRepoAnalysisRequest("اقرأ الملف package.json من المستودع jonsnow-org/Ttbik على GitHub واذكر قيمة الحقل name فيه.")).toBe(false);
+    expect(isRepoAnalysisRequest("اقرأ الملف src/app/api/cron/streak-reminders/route.ts من المستودع jonsnow-org/Ttbik على GitHub وحلّل بوت السلاسل")).toBe(false);
+    expect(isRepoAnalysisRequest("حلل مستودعي ttbik واعطني اقتراحات")).toBe(true);
+    expect(isRepoAnalysisRequest("قيّم مستودعنا")).toBe(true);
+    expect(isRepoAnalysisRequest("اذهب حلل مستودعنا المتصل بك ttibk واعطني تقرير")).toBe(true);
+  });
+});
