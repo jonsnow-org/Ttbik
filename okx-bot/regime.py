@@ -177,3 +177,49 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
     return Decision(picks, a, above, trend_signals, lottery_signals, copy_signals,
                     weights, why_ar, why_en, state.btc_bias, state.name,
                     state.risk_scale, state.atr_pct, state.confidence_pct)
+
+
+def without_grid(decision: "Decision") -> "Decision":
+    """Per-account view of an Auto decision without the grid sleeve, for accounts too small to meet OKX's grid minimum.
+
+    The freed grid weight goes to the executable `copy` / `trend` sleeves (proportionally, never above MAX_SINGLE);
+    whatever cannot be placed stays in cash. The shared market decision is not modified.
+    """
+    if "grid" not in decision.strategies:
+        return decision
+    picks = [p for p in decision.strategies if p != "grid"]
+    weights = {p: float(decision.weights.get(p, 0.0)) for p in picks}
+    freed = float(decision.weights.get("grid", 0.0))
+    room = max(0.0, (1.0 - CASH_RESERVE) - sum(weights.values()))
+    freed = min(freed, room)
+    receivers = [p for p in ("copy", "trend") if p in weights] or list(picks)
+    for _ in range(len(receivers) + 1):
+        open_ = [p for p in receivers if weights[p] < MAX_SINGLE - 1e-9]
+        if freed <= 1e-9 or not open_:
+            break
+        total = sum(weights[p] for p in open_)
+        given = 0.0
+        for p in open_:
+            portion = freed * (weights[p] / total) if total > 0 else freed / len(open_)
+            add = min(portion, MAX_SINGLE - weights[p])
+            weights[p] += add
+            given += add
+        freed -= given
+        if given <= 1e-12:
+            break
+    weights = {p: math.floor(w * 10_000 + 1e-9) / 10_000 for p, w in weights.items()}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "momentum4h": "زخم 4 ساعات المعتمد"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "momentum4h": "Promoted 4H momentum"}
+    cash = round((1 - sum(weights.values())) * 100)
+    if picks:
+        split_ar = " · ".join(f"{names_ar.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
+        split_en = " · ".join(f"{names_en.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
+    else:
+        split_ar, split_en = f"نقد {cash}%", f"cash {cash}%"
+    note_ar = " (استُبعدت شبكة البيع: الحد الأدنى لهامشها لدى OKX أكبر مما يسمح به حجم الحساب، وأُعيد توزيع حصتها.)"
+    note_en = " (Short grid excluded: its OKX minimum margin exceeds what this account size allows; its share was reallocated.)"
+    why_ar = decision.why_ar.split(" التوزيع: ")[0] + f" التوزيع: {split_ar}. معامل المخاطرة {decision.risk_scale:.2f}." + note_ar
+    why_en = decision.why_en.split(" Allocation: ")[0] + f" Allocation: {split_en}. Risk scale {decision.risk_scale:.2f}." + note_en
+    return Decision(picks, decision.adx, decision.btc_above_ema50, decision.trend_signals, decision.lottery_signals,
+                    decision.copy_signals, weights, why_ar, why_en, decision.btc_bias, decision.market_state,
+                    decision.risk_scale, decision.btc_atr_pct, decision.confidence_pct)
