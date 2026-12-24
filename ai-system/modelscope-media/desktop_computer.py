@@ -109,7 +109,7 @@ def _package_status() -> dict:
 
 def _install_panel_package() -> None:
     """tint2 draws the taskbar INSIDE the desktop (owner 2026-11-09: the apps must be on the computer's own screen, not buttons in the page). Best effort: a failed install leaves the desktop without a panel, never without a desktop."""
-    if (shutil.which("tint2") and shutil.which("xsetroot")) or not box.is_root() or not shutil.which("apt-get"):
+    if (shutil.which("tint2") and shutil.which("xsetroot")) or not box.can_root() or not shutil.which("apt-get"):
         return
     try:
         box.apt_install(["tint2", "x11-xserver-utils"], timeout=120)      # x11-xserver-utils provides xsetroot (the wallpaper colour)
@@ -127,8 +127,8 @@ def _install_packages() -> None:
     if not missing:
         _install_panel_package()
         return
-    if not box.is_root() or not shutil.which("apt-get"):
-        raise RuntimeError("This Studio image has no X11 desktop packages and cannot install them without root.")
+    if not box.can_root() or not shutil.which("apt-get"):
+        raise RuntimeError("This Studio image has no X11 desktop packages and cannot install them without root or passwordless sudo.")
     # Use the same repaired Ubuntu repositories as the terminal toolchain. APT
     # needs the system /tmp and root HOME, not clean_env()'s per-session TMPDIR.
     update = box.apt_update(timeout=240)

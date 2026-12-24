@@ -146,15 +146,17 @@ def apt_update(timeout: int = 420) -> subprocess.CompletedProcess:
     global _APT_INDEX_UPDATED_AT
     if _APT_INDEX_UPDATED_AT and time.monotonic() - _APT_INDEX_UPDATED_AT < 900:
         return subprocess.CompletedProcess(["apt-get", "update"], 0, "reused fresh APT indexes", "")
-    if not is_root() or not shutil.which("apt-get"):
-        raise RuntimeError("APT update requires root and apt-get in this Studio.")
-    prepare_ubuntu_apt_sources()
+    if not can_root() or not shutil.which("apt-get"):
+        raise RuntimeError("APT update requires root (or passwordless sudo) and apt-get in this Studio.")
+    if is_root():
+        prepare_ubuntu_apt_sources()
     # Short network timeouts, IPv4 and a lock wait: after a redeploy the toolchain installer holds the dpkg/apt locks and the mirror can be slow;
     # a bare `apt-get update` then sat for the whole 420 s and the desktop never started (tap probe 2026-11-10: "apt-get update timed out").
     command = ["apt-get", "-o", "Acquire::ForceIPv4=true", "-o", "Acquire::http::Timeout=25", "-o", "Acquire::https::Timeout=25",
                "-o", "Acquire::Retries=2", "-o", "DPkg::Lock::Timeout=120", "update"]
+    cmd, cenv = as_root(command, apt_environment())
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=apt_environment())
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=cenv)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(command, 124, "", f"apt-get update timed out after {timeout} s")
     if result.returncode == 0:
@@ -167,10 +169,12 @@ def apt_repair_dpkg(timeout: int = 420) -> subprocess.CompletedProcess:
     (an earlier install had been killed by its timeout), so the desktop could never install and failed after minutes each time the owner pressed «تشغيل»."""
     env = apt_environment()
     env["DEBIAN_FRONTEND"] = "noninteractive"
-    first = subprocess.run(["dpkg", "--configure", "-a", "--force-confdef", "--force-confold"], capture_output=True, text=True, timeout=timeout, env=env)
+    c1, e1 = as_root(["dpkg", "--configure", "-a", "--force-confdef", "--force-confold"], env)
+    first = subprocess.run(c1, capture_output=True, text=True, timeout=timeout, env=e1)
     if first.returncode != 0:
         return first
-    return subprocess.run(["apt-get", "-o", "DPkg::Lock::Timeout=120", "-f", "install", "-y", "--no-install-recommends"], capture_output=True, text=True, timeout=timeout, env=env)
+    c2, e2 = as_root(["apt-get", "-o", "DPkg::Lock::Timeout=120", "-f", "install", "-y", "--no-install-recommends"], env)
+    return subprocess.run(c2, capture_output=True, text=True, timeout=timeout, env=e2)
 
 
 def _dpkg_interrupted(result: subprocess.CompletedProcess) -> bool:
@@ -179,14 +183,15 @@ def _dpkg_interrupted(result: subprocess.CompletedProcess) -> bool:
 
 def apt_install(packages: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
     """Install trusted OS packages with a clean system environment, not a session sandbox."""
-    if not is_root() or not shutil.which("apt-get"):
-        raise RuntimeError("APT install requires root and apt-get in this Studio.")
+    if not can_root() or not shutil.which("apt-get"):
+        raise RuntimeError("APT install requires root (or passwordless sudo) and apt-get in this Studio.")
     if not packages:
         return subprocess.CompletedProcess(["apt-get", "install"], 0, "", "")
     # lowest CPU / disk priority: after every restart the tools are installed again, and at normal priority that starved the 2 vCPUs for many minutes (users' calls answered slowly or with nothing)
     prefix = ["nice", "-n", "19"] + (["ionice", "-c3"] if shutil.which("ionice") else []) if shutil.which("nice") else []
     command = [*prefix, "apt-get", "-o", "DPkg::Lock::Timeout=600", *apt_cache_options(), "install", "-y", "--no-install-recommends", *packages]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=apt_environment())
+    cmd, cenv = as_root(command, apt_environment())
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=cenv)
     if result.returncode != 0 and _dpkg_interrupted(result):
         # an earlier install was cut off: finish it once, then try again (never in a loop)
         try:
@@ -194,7 +199,7 @@ def apt_install(packages: list[str], timeout: int = 900) -> subprocess.Completed
         except subprocess.TimeoutExpired:
             return result
         if repaired.returncode == 0:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=apt_environment())
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=cenv)
     return result
 
 
@@ -451,6 +456,30 @@ def note_written(home: Path, delta: int) -> None:
 # ---------------------------------------------------------------- running as the session's own user
 def is_root() -> bool:
     return hasattr(os, "geteuid") and os.geteuid() == 0
+
+
+_SUDO_OK: bool | None = None
+
+
+def can_root() -> bool:
+    """Root, or a user whose `sudo -n` works without a password. Live 2026-12-24 (owner's screenshot): Sham Pro's computer on the Lightning Studio, which runs as a normal user with sudo,
+    answered «This Studio image has no X11 desktop packages and cannot install them without root»: the check looked at the user id only, never at sudo."""
+    global _SUDO_OK
+    if is_root():
+        return True
+    if _SUDO_OK is None:
+        try:
+            _SUDO_OK = bool(shutil.which("sudo")) and subprocess.run(["sudo", "-n", "true"], capture_output=True, timeout=10).returncode == 0
+        except Exception:  # noqa: BLE001
+            _SUDO_OK = False
+    return _SUDO_OK
+
+
+def as_root(command: list[str], env: dict[str, str]) -> tuple[list[str], dict[str, str]]:
+    """The command (and the environment it needs) to run it as root: itself when already root, else through `sudo -n env K=V ...` (sudo resets the environment)."""
+    if is_root():
+        return command, env
+    return ["sudo", "-n", "env", *[f"{k}={v}" for k, v in env.items()], *command], os.environ.copy()
 
 
 def _child_setup(uid: int, drop: bool, cpu_seconds: int):
