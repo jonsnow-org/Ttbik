@@ -11,7 +11,7 @@ class HaltTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.store = Store(Path(tempfile.mkdtemp()) / "t.sqlite3")
         self.md = FakeMD()
-        self.now = time.time()
+        self.now = 1_798_000_000.0 - (1_798_000_000 % 86400) + 10 * 3600     # a fixed 10:00 UTC: the 18:00 UTC daily summary must not depend on when CI runs
         self.md.c[(BTC, "1D")] = breakout_series(int(self.now * 1000))
         self.md.px[BTC] = 110.0
         self.notes = Notes()
