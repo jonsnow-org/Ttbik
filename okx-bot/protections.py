@@ -8,6 +8,7 @@ HOUR = 3_600_000
 STOP_WINDOW_H, STOP_LIMIT, STOP_PAUSE_H = 12, 2, 12       # 2 stop-outs within 12h pause all entries for 12h
 DD_WINDOW_H, DD_LIMIT_PCT, DD_PAUSE_H = 48, 0.08, 24      # realized drawdown > 8% of the amount within 48h pauses 24h
 COOLDOWN_H = 24                                           # no re-entry on the same instrument within 24h of its last close
+WIN_COOLDOWN_H = 2                                        # ... but only 2h when that last close was profitable (a win is not a warning sign)
 LOWPROFIT_DAYS, LOWPROFIT_MIN_TRADES, LOWPROFIT_LOCK_H = 7, 3, 48    # instrument with >= 3 trades and net loss in 7 days: locked 48h
 MAX_TRADES_PER_DAY = 6                                    # entries (opened in the last 24h) per user
 
@@ -56,8 +57,13 @@ def check(closed: list[dict], opened_last_24h: int, inst: str, allocation: float
             return False, "prot_drawdown"
 
     same = [p for p in closed if p["inst"] == inst and p.get("exit_ts")]
-    if same and now_ms - max(p["exit_ts"] for p in same) < COOLDOWN_H * HOUR:
-        return False, "prot_cooldown"
+    if same:
+        last = max(same, key=lambda p: p["exit_ts"])
+        cooldown_h = COOLDOWN_H
+        if (last.get("pnl") or 0) > 0:                     # a winning close keeps only a short cooldown
+            cooldown_h = min(COOLDOWN_H, WIN_COOLDOWN_H)
+        if now_ms - last["exit_ts"] < cooldown_h * HOUR:
+            return False, "prot_cooldown"
 
     week = [p for p in same if now_ms - p["exit_ts"] <= LOWPROFIT_DAYS * 24 * HOUR]
     if cfg["lowprofit"] and len(week) >= LOWPROFIT_MIN_TRADES and sum(p.get("pnl") or 0 for p in week) < 0 and now_ms - max(p["exit_ts"] for p in week) < LOWPROFIT_LOCK_H * HOUR:

@@ -822,6 +822,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
         return False                                          # never size a real OKX grid from a guessed minimum
     if margin < need:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        store.log(uid, "skip_size", f"{sig.inst}: grid_too_small margin={margin:.2f} min={need:.2f}")
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_too_small", min=f"{need:.1f}")))
         return False
     ok, gate = risk.order_allowed(sig.inst, gridbot.LEV, len(open_pos), has_stop_loss=True)
@@ -1210,6 +1211,96 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
     return True
 
 
+
+# ---------------------------------------------------------------- small-account Auto helpers
+_GRID_MIN_CACHE: dict[tuple, tuple[float, float | None]] = {}   # (inst, bar_ts) -> (quoted_at, buffered minimum)
+GRID_MIN_CACHE_S = 3600
+
+
+def _log_once_per_bar(store, uid: int, kind: str, inst: str, bar_ts: int, event: str, detail: str) -> None:
+    """Write one audit row per (kind, instrument, signal bar) instead of one per ~35s tick."""
+    key = "audit:" + kind
+    if store.seen(uid, key, inst, int(bar_ts)):
+        return
+    store.mark_seen(uid, key, inst, int(bar_ts))
+    store.log(uid, event, detail)
+
+
+def grid_feasible_margin(amount: float, share: float, risk_scale: float, sig, open_pos: list[dict], portfolio_budget: float) -> float:
+    """The margin _open_grid would size for this grid signal (same formula), so feasibility can be judged before allocating."""
+    strat = REGISTRY.get("grid")
+    price, stop_px = float(sig.entry), float(sig.stop)
+    if price <= 0 or strat is None:
+        return 0.0
+    dist = (stop_px - price) / price
+    scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0)))
+    trade_budget = min(amount * share * strat.risk_per_trade * scale, portfolio_budget)
+    if dist <= 0 or trade_budget <= 0:
+        return 0.0
+    grid_cost_reserve = max(0.0032, gridbot.FEE * 4)
+    notional = min(amount * share * gridbot.LEV - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
+                   trade_budget / (dist + grid_cost_reserve))
+    return max(0.0, notional / gridbot.LEV)
+
+
+async def _grid_buffered_minimum(store, md, sig, live: bool) -> float | None:
+    """OKX's buffered minimum margin for this grid signal; None when unknown (then the allocation is left unchanged)."""
+    key = (sig.inst, int(sig.bar_ts))
+    cached = _GRID_MIN_CACHE.get(key)
+    if cached and time.time() - cached[0] < GRID_MIN_CACHE_S:
+        return cached[1]
+    got = None
+    asker = getattr(md, "grid_min_investment", None)
+    if asker is not None:
+        try:
+            w = float(sig.reason.split(":")[1]); n = int(sig.reason.split(":")[2])
+            lo, hi, _ = gridbot.levels(float(sig.entry), w)
+            q = await asker(sig.inst, lo, hi, n, gridbot.LEV)
+            got = float(q) * 1.1 if q else None
+        except Exception:
+            got = None
+    if got is None:
+        try:
+            rows = store.research_snapshots("native_grid_quote", since_ts=int(time.time() * 1000) - 3 * 86_400_000, limit=200)
+            for r in rows:
+                if r["inst"] == sig.inst and r["payload"].get("buffered_minimum_usdt"):
+                    got = float(r["payload"]["buffered_minimum_usdt"])
+                    break
+        except Exception:
+            got = None
+    if got is None and not live:
+        got = gridbot.MIN_MARGIN_USDT          # paper without a quote uses the same fallback floor as _open_grid
+    _GRID_MIN_CACHE[key] = (time.time(), got)
+    return got
+
+
+async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, open_pos: list[dict], live: bool):
+    """Drop the grid sleeve from this account's Auto allocation when no current grid signal can reach OKX's minimum."""
+    if "grid" not in getattr(decision, "strategies", []) or not decision.weights.get("grid"):
+        return decision
+    grids = list(sigs.get("grid", []) or [])
+    if not grids:
+        return decision
+    amount = float(u["amount"] or 0.0)
+    share = float(decision.weights["grid"])
+    budget = risk.remaining_portfolio_risk(amount, open_pos)
+    scale = float(getattr(decision, "risk_scale", 1.0))
+    unknown = False
+    for sig in grids:
+        need = await _grid_buffered_minimum(store, md, sig, live)
+        if need is None:
+            unknown = True
+            continue
+        if grid_feasible_margin(amount, share, scale, sig, open_pos, budget) >= need:
+            return decision                      # at least one grid can actually be placed
+    if unknown:
+        return decision                          # never drop the sleeve on a guessed minimum
+    for sig in grids:
+        _log_once_per_bar(store, int(u["tg_id"]), "grid_unexecutable", sig.inst, int(sig.bar_ts), "skip_size",
+                          f"{sig.inst}: grid_too_small for this account; grid sleeve excluded from Auto and its share reallocated")
+    return regime.without_grid(decision)
+
+
 async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], sleeve_share: float | None = None, risk_scale: float = 1.0) -> bool:
     """Size against the strategy sleeve, whole-portfolio stop risk and gross exposure budgets."""
     uid, L = u["tg_id"], u["lang"]
@@ -1227,7 +1318,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
                                       float(u["amount"]), now_ms, getattr(strat, "protection_profile", "slow"))
     if not allowed:
         day = int(_today(now_ms).replace("-", ""))
-        store.log(uid, "protection", f"{sig.inst}: {prot}")
+        _log_once_per_bar(store, uid, prot, sig.inst, int(sig.bar_ts), "protection", f"{sig.inst}: {prot}")
         if not store.seen(uid, "prot:" + prot, sig.inst, day):          # tell the user once a day per reason, not every minute
             store.mark_seen(uid, "prot:" + prot, sig.inst, day)
             await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, prot)))
@@ -1262,9 +1353,18 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     total_exposure_left = max(0.0, float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_pos))
     # Small accounts: the smallest contract may use up to the strategy's unscaled budget, inside the hard caps.
     min_budget = min(alloc * strat.risk_per_trade, portfolio_budget, q_info.get("cluster_room", portfolio_budget))
+    min_ceiling = None
+    if strat.id == "copy" and sleeve_share is not None:
+        # Small Auto accounts: the copy sleeve is a fraction of the account, so its own 1.5% can be below the risk of the
+        # smallest exchange contract. Allow that contract up to 0.75% of the WHOLE account, still inside the portfolio,
+        # cluster, daily-loss, kill-switch and leverage caps.
+        account_floor = min(float(u["amount"]) * risk.COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, portfolio_budget,
+                            q_info.get("cluster_room", portfolio_budget))
+        if account_floor > min_budget:
+            min_budget, min_ceiling = account_floor, account_floor
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
                                     open_notional, max_total_notional=total_exposure_left,
-                                    min_contract_budget=min_budget)
+                                    min_contract_budget=min_budget, min_contract_ceiling=min_ceiling)
     if why == "min_contract" and risk.trade_risk_amount(notional, price, sig.stop) > trade_budget:
         store.log(uid, "min_contract_round_up", f"{sig.inst}: budget {trade_budget:.2f} -> "
                   f"{risk.trade_risk_amount(notional, price, sig.stop):.2f} USDT (limit {min_budget:.2f})")
@@ -1542,6 +1642,9 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             await notify(uid, t(L, "owner_entry_pause"))
         return
 
+    open_pos = store.open_positions(uid)
+    if u["strategy"] == "auto":
+        decision = await auto_decision_for_account(store, md, decision, sigs, u, open_pos, live)
     strat_ids = decision.strategies if u["strategy"] == "auto" else [u["strategy"]]
     if u["strategy"] == "auto":
         decision_text = decision.why_ar + "|||" + decision.why_en
@@ -1579,8 +1682,12 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                     store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)   # judged once, like the backtest
                 continue
             if any(p["inst"] == sig.inst for p in open_pos):
+                _log_once_per_bar(store, uid, "skip_inst_busy", sig.inst, int(sig.bar_ts), "skip_entry",
+                                  f"{sig.inst}: {sid} signal skipped, instrument already has an open position")
                 continue
             if len([p for p in open_pos if p["strategy"] == sid]) >= strat.max_positions:
+                _log_once_per_bar(store, uid, "skip_max_positions", sig.inst, int(sig.bar_ts), "skip_entry",
+                                  f"{sig.inst}: {sid} signal skipped, strategy already holds its maximum positions")
                 continue
             if await _open(store, md, notify, u, strat, sig, live, open_pos, share,
                            getattr(decision, "risk_scale", 1.0)):
