@@ -148,6 +148,10 @@ async def _history(get, code: str, pages: int = 3) -> list[dict]:
     return hist
 
 
+def hides_positions(rows: list[dict] | None) -> bool:
+    return bool(rows) and not any(r.get("instId") for r in rows)
+
+
 async def refresh(get) -> list[str]:
     """Rebuild the followed list from public data. `get(path, params, ttl)` is marketdata._get."""
     cands: dict[str, dict] = {}
@@ -161,9 +165,23 @@ async def refresh(get) -> list[str]:
         try:
             histories[code] = await _history(get, code)
         except Exception as e:
+            if "59269" in str(e):                # the leaderboard still lists a trader OKX no longer serves: skip it quietly
+                log.debug("lead trader %s is gone: %s", code, e)
+                continue
             log.warning("history %s failed: %s", code, e)
         await asyncio.sleep(0.1)
-    chosen = select_traders(histories)
+    # Some leaders hide their open positions from the public API (rows without an instrument). They can never produce a
+    # signal, so their place goes to the next qualified trader. The qualification rule itself is unchanged.
+    chosen = []
+    for item in select_traders(histories, top=len(histories)):
+        if len(chosen) >= MAX_TRADERS:
+            break
+        rows = (await current_positions(get, [item[0]])).get(item[0])
+        if hides_positions(rows):
+            log.debug("lead trader %s hides open positions", item[0])
+            continue
+        chosen.append(item)
+        await asyncio.sleep(0.1)
     _state["codes"] = [c for c, _, _ in chosen]
     _state["meta"] = {c: {"mean": m, "n": n, "name": cands[c].get("nickName", "")} for c, m, n in chosen}
     _state["ts"] = time.time()
@@ -193,7 +211,11 @@ async def current_positions(get, codes: list[str]) -> dict[str, list[dict]]:
         try:
             return code, await get("/api/v5/copytrading/public-current-subpositions", {"instType": "SWAP", "uniqueCode": code, "limit": "100"}, 10.0)
         except Exception as e:
-            log.warning("current %s failed: %s", code, e)
+            if "59269" in str(e):                          # gone since the last refresh: stop polling it
+                log.debug("lead trader %s is gone: %s", code, e)
+                _state["codes"] = [c for c in _state["codes"] if c != code]
+            else:
+                log.warning("current %s failed: %s", code, e)
             return code, None
     return {c: rows for c, rows in await asyncio.gather(*(one(c) for c in codes)) if rows is not None}
 

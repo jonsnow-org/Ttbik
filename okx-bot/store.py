@@ -359,6 +359,13 @@ class Store:
             self._db.execute("UPDATE positions SET last_check_ts=? WHERE id=?", (last_check_ts, pos_id))
             self._db.commit()
 
+    def set_position_size(self, pos_id: int, contracts: float, notional: float) -> None:
+        """Follow a size change made at OKX (partial close)."""
+        with self._lock:
+            self._db.execute("UPDATE positions SET contracts=?, notional=?, reconcile_status='ok', reconcile_note=NULL WHERE id=?",
+                             (float(contracts), float(notional), pos_id))
+            self._db.commit()
+
     def set_position_exchange_id(self, pos_id: int, exchange_pos_id: str) -> None:
         with self._lock:
             self._db.execute("UPDATE positions SET exchange_pos_id=? WHERE id=?",
