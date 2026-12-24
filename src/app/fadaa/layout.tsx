@@ -4,7 +4,8 @@ import Script from "next/script";
 export const metadata: Metadata = {
   title: "فضاء | جلسات مؤقتة",
   description: "جلسة مؤقتة لغرض واضح بإسهامات محددة ثم تُغلق.",
-  robots: { index: true, follow: true },
+  // Telegram Mini App shell with no server-rendered content: keep it out of the index.
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

@@ -19,6 +19,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: base, changeFrequency: "daily", priority: 1 },
     { url: `${base}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
+    // Public pages linked from the site that were missing from the sitemap (brand, support, creator hub, sponsorships, English markets).
+    { url: `${base}/brand`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${base}/coffee`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${base}/create`, changeFrequency: "weekly", priority: 0.6 },
+    { url: `${base}/sponsor`, changeFrequency: "monthly", priority: 0.5 },
+    {
+      url: `${base}/en/markets`,
+      changeFrequency: "daily",
+      priority: 0.6,
+      alternates: { languages: { ar: `${base}/markets`, en: `${base}/en/markets` } },
+    },
     { url: `${base}/zenobia/creators.html`, changeFrequency: "weekly", priority: 0.7 },
     { url: `${base}/bots`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${base}/news`, changeFrequency: "hourly", priority: 0.9 },
