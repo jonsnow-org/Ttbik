@@ -83,7 +83,9 @@ def vowelize(text: str) -> tuple[str, str]:
         out = out.strip().strip("«»\"'")
         if same_words(out, text) and ratio(out) > max(0.5, ratio(text) - 0.02):
             return out, model
-        print(f"vowelize {model}: answer changed the words or lacks diacritics ({ratio(out):.2f}), not used")
+        import difflib
+        sim = difflib.SequenceMatcher(None, skeleton(out), skeleton(text), autojunk=False).ratio()
+        print(f"vowelize {model}: not used (same letters {sim:.3f}, diacritics {ratio(out):.2f} vs {ratio(text):.2f})")
     return text, "writer"
 
 
