@@ -21,22 +21,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-research-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "scan",
-  "tag": "auto-12240304-sham-research-track-chec-scan",
-  "retried": false
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-multimodal-checkpoint",
-   "note": "APPLIED to the Kaggle live line: 9:mlp:0.1,8:attn:0.1,7:attn:0.1,8:mlp:0.1,7:mlp:0.1,11:attn:0.1,1:attn:0.1,3:attn:0.1,5:mlp:0.05,1:mlp:0.05,3:mlp:0.05,5:attn:0.05 (diff -0.00341); ModelScope Studio sync deferred because provider accounts are blocked",
-   "at": 1796591665,
-   "stage": "compose"
-  },
   {
    "donor": "HuggingFaceTB/SmolLM2-135M",
    "note": "not applied: verdict GUARD-FAILED",
@@ -390,6 +376,12 @@
    "note": "APPLIED to the Kaggle live line: 11:mlp:0.1,10:mlp:0.1,9:mlp:0.1,8:mlp:0.1,7:mlp:0.1,11:attn:0.1,4:mlp:0.1,6:mlp:0.1 (diff -0.00116); ModelScope Studio sync deferred because provider accounts are blocked",
    "at": 1798081463,
    "stage": "compose"
+  },
+  {
+   "donor": "sham-research-track-checkpoint-v2",
+   "note": "no component beat the head by >= 0.0001 (121 tests)",
+   "at": 1798093955,
+   "stage": "scan"
   }
  ],
  "last_error": {
