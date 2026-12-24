@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
+import { useSectionAd } from '@/components/MonetagAd'
 import { Shell } from './components/Shell'
 import { useFadaa } from './lib/store'
 import { refreshFadaaSnapshot } from './lib/api'
@@ -19,6 +20,8 @@ export default function App() {
   const supervisor = useFadaa((s) => s.supervisor)
   const setReady = useFadaa((s) => s.setReady)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Monetag between inner screens only: never at open (home), in a live room, while joining or creating, on packages or admin
+  useSectionAd(screen, ['sessions', 'archive', 'mine', 'summary'])
 
   useEffect(() => {
     let active = true
