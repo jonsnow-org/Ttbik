@@ -51,7 +51,7 @@ def wikipedia_context(query: str, topic: str) -> dict[str, str]:
 
 SYSTEM = """You write scripts for an Arabic educational YouTube Shorts channel called «شام AI».
 Style: Modern Standard Arabic that sounds natural when spoken, warm and confident, like a good teacher; short sentences; no slang.
-Structure (5 to 7 scenes, 105 to 140 Arabic words in total, about 50 seconds):
+Structure (5 to 7 scenes, 95 to 125 Arabic words in total, about 45 seconds):
 1) a hook question or surprising fact in the first scene (under 12 words),
 2) the explanation in clear steps or facts, one idea per scene,
 3) a short memorable conclusion,
@@ -88,7 +88,7 @@ def _validate(obj: Any) -> None:
         if letters and marks / letters < 0.35:
             raise ValueError("narration is not vowelized")
         words += len(str(s["caption"]).split())
-    if not (80 <= words <= 175):
+    if not (75 <= words <= 150):
         raise ValueError(f"script length {words} words")
     for k in ("title", "thumb", "description"):
         if not str(obj.get(k, "")).strip():

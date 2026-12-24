@@ -30,7 +30,7 @@ export const Root = () => (
       fps={FPS}
       durationInFrames={300}
       defaultProps={explainerDefaults}
-      calculateMetadata={({ props }) => ({ durationInFrames: Math.round(Math.min(59, props.voiceSec + END_SEC) * FPS) })}
+      calculateMetadata={({ props }) => ({ durationInFrames: Math.round(Math.min(90, props.voiceSec + END_SEC) * FPS) })}
     />
     <Composition id="ExplainerCover" component={ExplainerCover} width={1080} height={1920} fps={FPS} durationInFrames={1} defaultProps={explainerDefaults} />
     <Composition id="Cover" component={Cover} width={1080} height={1920} fps={FPS} durationInFrames={1} defaultProps={defaults} />

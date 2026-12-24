@@ -116,7 +116,7 @@ def produce(args: argparse.Namespace) -> int:
     from topics import CATEGORIES, choose_topic
     from voice import best_narration
 
-    state_path, out = Path(args.state), Path(args.out)
+    state_path, out = Path(args.state).resolve(), Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     work = out / "work"
     shutil.rmtree(work, ignore_errors=True)
@@ -133,10 +133,10 @@ def produce(args: argparse.Namespace) -> int:
     shutil.copy(narr["file"], work / "public" / "voice.wav")
     timeline, words = scene_timing(narr)
     voice_sec = narr["seconds"]
-    if voice_sec > 55.5:
+    if voice_sec > 70:
         raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
 
-    pics = scene_images(script["scenes"], work / "public", seed)
+    pics = scene_images(script["scenes"], work / "public", seed, script.get("reference"))
     if sum(1 for p in pics if p["file"]) < max(2, len(pics) // 2):
         raise SystemExit("too few pictures for a good video; not publishing a weak one")
     shutil.copy(REMOTION / "public" / "Cairo.ttf", work / "public" / "Cairo.ttf")
