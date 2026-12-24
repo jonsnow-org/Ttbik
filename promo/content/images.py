@@ -15,6 +15,7 @@ import io
 import json
 import os
 import random
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -116,7 +117,7 @@ def wiki_lead(ref: dict[str, str]) -> tuple[Image.Image, dict[str, str]] | None:
         name = page.get("pageimage")
     except Exception:  # noqa: BLE001
         return None
-    return commons_file(name) if name else None
+    return commons_file(name) if name and re.search(r"\.jpe?g$", name, re.I) else None  # photos, not diagrams
 
 
 def _credit_ok(meta: dict[str, Any]) -> str:
@@ -150,7 +151,7 @@ def commons_file(name: str) -> tuple[Image.Image, dict[str, str]] | None:
 def commons(query: str, used: set[str] | None = None) -> tuple[Image.Image, dict[str, str]] | None:
     api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 8,
-        "gsrsearch": f"filetype:bitmap {query}", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 1440})
+        "gsrsearch": f"filemime:image/jpeg {query}", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 1440})
     try:
         pages = (json.loads(_get(api, timeout=30)).get("query") or {}).get("pages") or {}
     except Exception as e:  # noqa: BLE001
@@ -177,6 +178,13 @@ def commons(query: str, used: set[str] | None = None) -> tuple[Image.Image, dict
     return None
 
 
+def _queries(q: str) -> list[str]:
+    """The search phrase, then shorter forms of it (Commons search matches every word, so long phrases find nothing)."""
+    w = q.split()
+    out = [q] + [" ".join(w[:n]) for n in (3, 2) if len(w) > n]
+    return list(dict.fromkeys(x for x in out if x))
+
+
 def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int, ref: dict[str, str] | None = None, category: str = "") -> list[dict[str, Any]]:
     """Returns per scene {"file": name|None, "source": ..., "credit": {...}|None, "size": [w, h]}."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -196,8 +204,7 @@ def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int, ref: di
                     used.add(got[1]["url"])
                     item.update(credit=got[1], source="wikipedia")
                     return got[0]
-            q = sc.get("query") or ""
-            if q:
+            for q in _queries(sc.get("query") or ""):
                 got = commons(q, used)
                 if got:
                     used.add(got[1]["url"])
