@@ -12,6 +12,12 @@ describe("project questions (Sham Pro knows the owner's projects)", () => {
     expect(isProjectQuestion("انشر هذا في قناتنا الآن")).toBe(false);
     expect(isProjectQuestion("أصلح بوتنا وادفع التعديل")).toBe(false);
   });
+  it("an order to analyse and report is a task for the repository tools, not a question for the document brief (owner 2026-12-24)", () => {
+    expect(isProjectQuestion("اذهب حلل مستودعنا المتصل بك ttibk واعطني تقرير")).toBe(false);
+    expect(isProjectQuestion("راجع بوتاتنا واعطني تقرير عن حالتها")).toBe(false);
+    expect(isProjectQuestion("analyze our repository and report")).toBe(false);
+    expect(isProjectQuestion("كيف يعمل نظامك الترويجي لمواقعنا حاليا؟")).toBe(true);
+  });
   it("picks the topic's own documents first and ends with the overview, at most four", () => {
     const promo = projectDocPaths("كيف يعمل نظامك الترويجي لقنواتنا؟");
     expect(promo[0]).toBe("docs/agents/promo.md");
