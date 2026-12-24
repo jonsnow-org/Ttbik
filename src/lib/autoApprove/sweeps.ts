@@ -50,6 +50,26 @@ async function sendVia(token: string, chatId: string, text: string) {
   if (!j?.ok) throw new Error("telegram send failed");
 }
 
+/**
+ * Row-level security on every table of the public schema, by itself (owner 2026-12-23). Parts of the code create their tables the first time they run
+ * (CREATE TABLE IF NOT EXISTS) and not all of them switch RLS on; 37 tables were found open on 2026-12-23. The app reaches the database as the table owner
+ * (which bypasses RLS) and the REST roles (anon, authenticated) have no rights on these tables, so switching it on changes nothing for the app and adds the
+ * second lock. Idempotent; at most once every 30 minutes per server instance.
+ */
+let lastRlsSweep = 0;
+export async function sweepRowSecurity(force = false): Promise<{ enabled: number }> {
+  if (!force && Date.now() - lastRlsSweep < 30 * 60_000) return { enabled: 0 };
+  lastRlsSweep = Date.now();
+  const { prisma } = await import("@/lib/prisma");
+  const open = await prisma.$queryRaw<{ relname: string }[]>`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity`;
+  let enabled = 0;
+  for (const r of open) {
+    if (!/^[A-Za-z0-9_]{1,63}$/.test(r.relname)) continue;   // only plain names (never interpolate anything else)
+    try { await prisma.$executeRawUnsafe(`ALTER TABLE public."${r.relname}" ENABLE ROW LEVEL SECURITY`); enabled++; } catch { /* a table we do not own: leave it */ }
+  }
+  return { enabled };
+}
+
 export async function runAutoApprovalSweeps() {
   const step = async <T,>(f: () => Promise<T>) => f().catch((e) => ({ error: String(e?.message || e).slice(0, 120) }));
   const { prisma } = await import("@/lib/prisma");
@@ -67,5 +87,6 @@ export async function runAutoApprovalSweeps() {
     owner: async (text) => (await import("@/lib/siteAds")).notifyAdminText(text, "withdrawal", "withdrawals"),
   }));
   const match = await step(async () => (await import("@/lib/autoApprove/matchAuto")).sweepMatchAuto());
-  return { orders, purchases, withdrawals, match };
+  const rls = await step(() => sweepRowSecurity());
+  return { orders, purchases, withdrawals, match, rls };
 }
