@@ -129,6 +129,9 @@ def produce(args: argparse.Namespace) -> int:
     script = write_script(topic)
     print(f"script: {script['title']}  ({script['scriptModel']}, ref: {script['reference'].get('url') or 'none'})")
 
+    from vowelize import prepare_narration
+    tashkeel = prepare_narration(script["scenes"])
+    print(f"diacritics: {tashkeel}")
     narr = best_narration(script["scenes"], work / "voice", prefer=args.voice or "")
     shutil.copy(narr["file"], work / "public" / "voice.wav")
     timeline, words = scene_timing(narr)
@@ -161,8 +164,8 @@ def produce(args: argparse.Namespace) -> int:
         "ytTitle": script["title"].strip()[:90], "ytDescription": yt_desc, "telegram": tg_caption,
         "tags": [str(t)[:40] for t in script.get("tags", [])][:12], "ytCategory": topic["ytCategory"],
         "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1),
-        "images": [p["source"] for p in pics], "imageSizes": [p["size"] for p in pics], "models": {"topic": topic["topicModel"], "script": script["scriptModel"]},
-        "scenes": [{k: s[k] for k in ("caption", "headline", "visual")} for s in script["scenes"]],
+        "images": [p["source"] for p in pics], "imageSizes": [p["size"] for p in pics], "diacritics": tashkeel, "models": {"topic": topic["topicModel"], "script": script["scriptModel"]},
+        "scenes": [{k: s.get(k, "") for k in ("say", "caption", "headline", "visual")} for s in script["scenes"]],
     }
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     size = (out / "video.mp4").stat().st_size / 1e6
