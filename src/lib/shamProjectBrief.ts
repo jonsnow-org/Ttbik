@@ -7,10 +7,14 @@ const ASKING = /(?:كيف|ماذا|ما\s+(?:هو|هي|هذه|الذي)|ما\s|�
 // a write is the agent's job with its permission checks, never a read-only brief
 const WRITE = /ادفع|ارفع|ادمج|دمج|انشر|احذف|عدّل|عدل\s|أصلح|اصلح|صحّح|أنشئ|انشئ|شغّل|شغل|نفّذ|نفذ|\b(?:push|merge|deploy|delete|fix|create)\b/i;
 
+// 2026-12-24 (owner): «اذهب حلل مستودعنا المتصل بك واعطني تقرير» was answered from four overview documents, as if it were a question. It is a TASK (go and analyse, report): it belongs to the
+// repository-analysis tools (github_repo_scan and the agent loop), never to a read-only document brief. A request to analyse, inspect, audit or report is not a question about how something works.
+const TASK = /(?:^|\s)(?:اذهب|حلل|حلّل|تحليل|افحص|فحص|راجع|مراجعة|اقرأ|اقرا|ابحث|اعمل|جهز|جهّز|أعطني|اعطني|اكتب|لخص\s+لي\s+الكود|تقرير)|\b(?:analy[sz]e|audit|inspect|review|scan|report|go\s+and)\b/i;
+
 export function isProjectQuestion(text: string): boolean {
   const t = String(text || "").trim();
   if (t.length < 8 || t.length > 600) return false;
-  return OURS.test(t) && ASKING.test(t) && !WRITE.test(t);
+  return OURS.test(t) && ASKING.test(t) && !WRITE.test(t) && !TASK.test(t);
 }
 
 type Topic = { re: RegExp; paths: string[] };
