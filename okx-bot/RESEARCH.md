@@ -321,3 +321,23 @@ mean +2.35%, PF 4.39 (first half 1.97% vs 2.34%, second half 2.71% vs 2.42%).
 **Rejected.** The win rate rises (4H momentum 32% -> 46%, Trend 37% -> 43%) but the money does not: Trend is unchanged, 4H momentum
 loses more than half of its return with a deeper drawdown, and the copy sleeve is a wash. Waiting also keeps margin tied up and pays
 funding while the stop is the only thing limiting the loss, so a wrong trade is allowed to become a larger one.
+
+### Variant without any stop (the owner's literal rule: never close at a loss, we choose the exit)
+
+The first table kept the exchange stop. This variant removes it: a trade is closed only at the first close in profit after its exit
+signal; no stop, no liquidation modelled, 1x notional, entries and exits from the same strategy rules, OKX candles 2021-2026
+(only instruments that are still listed, so delisted coins, which would be total losses, are missing; funding paid during long
+waits is not charged).
+
+| Strategy | Trades | Closed in profit | Never back in profit by 2026-12 | Typical wait | Price went 33%+ against the entry at some point (3x liquidation zone) |
+|---|---|---|---|---|---|
+| Trend (daily, BTC/ETH/SOL) | 24 | 21 (mean +7.5%) | 3, mean unrealised -70% (worst -87%), stuck about 690 days | median 72 days, 90th percentile 245 | 11 of 24 |
+| 4H momentum (10 coins) | 348 | 338 (mean +4.2%) | 10, mean unrealised -60%, stuck about 700 days | median 6.5 days, 90th percentile 63 | 50 of 348 |
+| Meme breakout (daily) | 46 | 37 (mean +35.6%) | 9, mean unrealised -83%, stuck about 500 days | median 13 days, 90th percentile 88 | 14 of 46 |
+
+With the bot's real limit of 3 open positions, the unrecovered trades occupy the slots: 4H momentum could take only 80 of 348 signals
+and had all 3 slots stuck by the end of the data; the meme sleeve had all 3 stuck from 2025-03-24 and could not trade for the
+remaining 21 months. Trend, summed at one third of the equity per slot, was -17.7% because three trades never recovered.
+**Rejected.** Every closed trade is a win by construction, but the losses are not removed, they stay open: they freeze the account,
+tie up margin, accrue funding and, with leverage, end in liquidation. Account-level P&L is not reliably better, and the worst cases
+are far deeper than any stop.
