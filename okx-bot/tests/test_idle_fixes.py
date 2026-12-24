@@ -22,7 +22,7 @@ class HaltTests(unittest.IsolatedAsyncioTestCase):
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertEqual(self.store.meta_get("trade_halt:1"), "")
         self.assertEqual(len(self.store.open_positions(1)), 1)           # and trading went on
-        self.assertFalse([m for m in self.notes.msgs if "paused new entries" in m[1]])
+        self.assertFalse([m for m in self.notes.msgs if "still unconfirmed" in m[1]])
 
     async def test_real_halt_blocks_entries_and_tells_the_user_once_a_day(self):
         self.store.meta_set("pending_order:1", '{"inst": "%s"}' % BTC)   # an order still awaits reconciliation
@@ -30,9 +30,12 @@ class HaltTests(unittest.IsolatedAsyncioTestCase):
         await engine.tick(self.store, self.notes, self.md, self.now)
         await engine.tick(self.store, self.notes, self.md, self.now + 20)
         self.assertEqual(self.store.open_positions(1), [])
-        notices = [m for m in self.notes.msgs if "paused new entries" in m[1]]
+        self.assertFalse(self.notes.msgs)                                # a halt that may still heal itself is quiet
+        await engine.tick(self.store, self.notes, self.md, self.now + 3700)
+        await engine.tick(self.store, self.notes, self.md, self.now + 3720)
+        notices = [m for m in self.notes.msgs if "still unconfirmed" in m[1]]
         self.assertEqual(len(notices), 1)
-        self.assertIn("pending_order_reconciliation", notices[0][1])
+        self.assertIn(BTC, notices[0][1])
         self.assertTrue(self.store.meta_get("trade_halt:1"))
 
 
@@ -41,8 +44,8 @@ class OpenInterestWarmTests(unittest.IsolatedAsyncioTestCase):
         calls = []
 
         async def fake_get(path, params, ttl=30.0):
-            calls.append(params["instId"])
-            return [{"oi": "1000"}]
+            calls.append(dict(params))
+            return [{"instId": "TEST-USDT-SWAP", "oi": "1000"}, {"instId": "OTHER-USDT-SWAP", "oi": "5"}]
 
         old = marketdata.get_ok
         marketdata._oi_samples.pop("TEST-USDT-SWAP", None)
@@ -52,6 +55,8 @@ class OpenInterestWarmTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await marketdata.warm_open_interest(["TEST-USDT-SWAP"]), 0)   # within 45 s
         finally:
             marketdata.get_ok = old
+        self.assertEqual(calls, [{"instType": "SWAP"}] * 2)               # one bulk request per warm-up, never one per instrument
+        self.assertNotIn("OTHER-USDT-SWAP", marketdata._oi_samples)
         self.assertEqual(len(marketdata._oi_samples["TEST-USDT-SWAP"]), 1)
         # a sample older than ten minutes makes the 10-minute change available
         marketdata._oi_samples["TEST-USDT-SWAP"].appendleft((time.time() - 700, 900.0))

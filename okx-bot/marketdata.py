@@ -141,26 +141,30 @@ def oi_change_10m_pct(inst: str, current_oi: float, now: float | None = None) ->
 
 
 async def warm_open_interest(insts) -> int:
-    """Record one open-interest sample for every instrument the strategies watch, signal or not.
+    """Record one open-interest sample for every listed instrument, signal or not.
 
     The 10-minute OI filter needs a sample at least ten minutes old. Sampling only when a signal appears made every fresh
-    signal (and every signal after a restart) wait ten minutes. Returns how many instruments were sampled; never raises."""
-    import asyncio
-
-    async def one(inst: str) -> int:
-        try:
-            rows = await get_ok("/api/v5/public/open-interest", {"instType": "SWAP", "instId": inst}, ttl=30.0)
-            oi = float(rows[0].get("oi") or 0.0) if rows else 0.0
-            samples = _oi_samples.setdefault(inst, deque(maxlen=40))
-            now = time.time()
-            if oi > 0 and (not samples or now - samples[-1][0] >= 45):
-                samples.append((now, oi))
-                return 1
-        except Exception:                                       # noqa: BLE001 - housekeeping must not stop the tick
-            pass
+    signal (and every signal after a restart) wait ten minutes. One bulk request covers all swaps, so this never bursts
+    into OKX's rate limit. Returns how many instruments were sampled; never raises."""
+    wanted, sampled = set(insts), 0
+    try:
+        rows = await get_ok("/api/v5/public/open-interest", {"instType": "SWAP"}, ttl=30.0)
+    except Exception:                                           # noqa: BLE001 - housekeeping must not stop the tick
         return 0
-
-    return sum(await asyncio.gather(*(one(i) for i in sorted(set(insts)))))
+    now = time.time()
+    for row in rows:
+        inst = row.get("instId")
+        if inst not in wanted:
+            continue
+        try:
+            oi = float(row.get("oi") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        samples = _oi_samples.setdefault(inst, deque(maxlen=40))
+        if oi > 0 and (not samples or now - samples[-1][0] >= 45):
+            samples.append((now, oi))
+            sampled += 1
+    return sampled
 
 
 def _near_mid_depth_usdt(levels: list, mid: float, ct_val: float, side: str,

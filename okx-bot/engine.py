@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import math
 import time
 import hashlib
@@ -557,6 +558,11 @@ def _history_row_for_position(rows: list[dict], pos: dict) -> dict | None:
             candidates.append((abs(ctime - opened), int(row.get("uTime") or 0), row, pnl))
         except (TypeError, ValueError):
             continue
+    # OKX reuses a posId when the same instrument is reopened (for up to 30 days), so older lifetimes share it.
+    # Keep the rows of this lifetime: opened when the bot opened, else the only one closed after that.
+    if candidates and str(pos.get("exchange_pos_id") or "") and opened:
+        near = [c for c in candidates if c[0] <= 300_000]
+        candidates = near or [c for c in candidates if c[1] >= opened - 60_000]
     if not candidates:
         return None
     # Require a unique matching record and nonempty OKX position ID.
@@ -663,12 +669,33 @@ def _exchange_matches_managed(row: dict, pos: dict) -> bool:
 
 
 def _refresh_trade_halt(store, uid: int) -> None:
-    pending = [p for p in store.open_positions(uid) if p.get("reconcile_status") in ("pending", "closing")]
-    key = f"trade_halt:{uid}"
-    if pending:
-        store.meta_set(key, f"{pending[0]['inst']}:{pending[0]['reconcile_status']}")
-    else:
-        store.meta_set(key, "")
+    """The account-wide entry halt exists only while an order's outcome is unknown (its exposure is not in the ledger yet).
+    A position that still needs reconciling stays in the ledger: it keeps its instrument, slot and risk budget and is retried
+    every cycle, so it never has to stop the other instruments."""
+    if not store.meta_get(f"pending_order:{uid}"):
+        store.meta_set(f"trade_halt:{uid}", "")
+
+
+ORDER_ABSENT_GRACE_S = 180      # an order OKX still does not know after this long was never accepted
+PENDING_ADOPT_AFTER_S = 900     # a filled order whose position size still differs after this long is booked as filled
+PENDING_SETTLE_AFTER_S = 1800   # a filled and already closed order with no settled history is booked as an estimate
+RECONCILE_NOTICE_AFTER_S = 900  # OKX settlement lag is normal: mention it only when it lasts
+HALT_NOTICE_AFTER_S = 3600      # an entry halt heals by itself: mention it only when it does not
+_EXCHANGE_REJECTION = re.compile(r"\[5\d{4}\]|scode\W*5\d{4}", re.IGNORECASE)
+
+
+def _order_missing(exc: Exception | None = None, details: dict | None = None) -> bool:
+    """OKX authoritatively knows no such order (error 51603, or an empty answer)."""
+    if exc is not None:
+        text = str(exc).lower()
+        return "51603" in text or "order does not exist" in text
+    return isinstance(details, dict) and not details.get("state") and not details.get("ordId")
+
+
+def _drop_unaccepted_order(store, uid: int, inst: str, why: str) -> None:
+    store.meta_delete(f"pending_order:{uid}")
+    _refresh_trade_halt(store, uid)
+    store.log(uid, "order_never_accepted", f"{inst}: {why}")
 
 
 async def _reconcile_live_position(store, notify: Notify, L: str, pos: dict, reason_hint: str = "closed on exchange") -> bool:
@@ -684,17 +711,22 @@ async def _reconcile_live_position(store, notify: Notify, L: str, pos: dict, rea
         row = None
     if row is None:
         store.set_position_reconcile(pos["id"], "pending", "OKX position is absent but settled history is not yet available")
-        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:pending_reconciliation")
-        day = int(time.time() // 86400)
-        if not store.seen(uid, "reconcile_pending", pos["inst"], day):
-            store.mark_seen(uid, "reconcile_pending", pos["inst"], day)
-            await notify(uid, t(L, "reconcile_pending", inst=pos["inst"]))
+        since_key = f"reconcile_since:{pos['id']}"
+        since = _meta_float(store, since_key)
+        if not since:
+            store.meta_set(since_key, int(time.time()))
+        elif time.time() - since >= RECONCILE_NOTICE_AFTER_S:
+            day = int(time.time() // 86400)
+            if not store.seen(uid, "reconcile_pending", pos["inst"], day):
+                store.mark_seen(uid, "reconcile_pending", pos["inst"], day)
+                await notify(uid, t(L, "reconcile_pending", inst=pos["inst"]))
         return False
     close_px = float(row.get("closeAvgPx") or 0)
     realized = float(row["_bot_realized_pnl"])
     typ = str(row.get("type") or "")
     reason = "OKX liquidation/ADL" if typ in ("3", "4", "5") else reason_hint
     await _close(store, notify, L, pos, close_px, reason, estimated=False, pnl=realized)
+    store.meta_delete(f"reconcile_since:{pos['id']}")
     _refresh_trade_halt(store, uid)
     return True
 
@@ -708,7 +740,6 @@ async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: 
                                  expected_position_id=pos.get("exchange_pos_id"))
     except Exception as exc:
         store.set_position_reconcile(pos["id"], "pending", f"close request needs review: {exc}")
-        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_not_confirmed")
         log.warning("managed close failed %s: %s", pos["inst"], exc)
         if _is_auth_lost(exc):
             await _relink_notice(store, notify, store.user(uid))
@@ -718,11 +749,9 @@ async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: 
         remaining = await okx.open_positions(uid)
         if any(_exchange_matches_managed(p, pos) for p in remaining):
             store.set_position_reconcile(pos["id"], "closing", "close sent; exchange still reports exposure")
-            store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_pending")
             return False
     except Exception as exc:
         store.set_position_reconcile(pos["id"], "closing", f"close sent; read-back failed: {exc}")
-        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:close_pending")
         if _is_auth_lost(exc):
             await _relink_notice(store, notify, store.user(uid))
         return False
@@ -965,7 +994,6 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                 matches = [p for p in exchange if _exchange_matches_managed(p, pos)]
                 if len(matches) > 1:
                     store.set_position_reconcile(pos["id"], "pending", "multiple exchange positions match this bot position")
-                    store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:ambiguous_exchange_positions")
                     continue
                 exchange_pos = matches[0] if matches else None
                 if exchange_pos is None:       # stopped/closed by OKX; use its settled P&L, never a candle estimate
@@ -974,8 +1002,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                 exchange_pos_id = str(exchange_pos.get("posId") or "")
                 if exchange_pos_id:
                     if pos.get("exchange_pos_id") and str(pos["exchange_pos_id"]) != exchange_pos_id:
-                        store.set_position_reconcile(pos["id"], "pending", "OKX position identity changed; manual close/reopen suspected")
-                        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:position_identity_mismatch")
+                        # the bot's position is gone and another one took its place: settle ours from history, leave theirs alone
+                        await _reconcile_live_position(store, notify, L, pos, "closed on exchange")
                         continue
                     if not pos.get("exchange_pos_id"):
                         store.set_position_exchange_id(pos["id"], exchange_pos_id)
@@ -984,13 +1012,20 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                     actual = abs(float(exchange_pos.get("pos") or 0.0))
                     expected = abs(float(pos["contracts"]))
                     if abs(actual - expected) > max(expected * 0.005, 1e-8):
-                        store.set_position_reconcile(pos["id"], "pending", "exchange size differs from the bot ledger; manual adjustment suspected")
-                        store.meta_set(f"trade_halt:{uid}", f"{pos['inst']}:position_size_mismatch")
                         day = int(time.time() // 86400)
-                        if not store.seen(uid, "position_size_mismatch", pos["inst"], day):
-                            store.mark_seen(uid, "position_size_mismatch", pos["inst"], day)
-                            await notify(uid, t(L, "position_size_mismatch", inst=pos["inst"]))
-                        continue
+                        if 0 < actual < expected:          # partly closed at OKX: follow the exchange and keep managing the rest
+                            notional = float(pos["notional"]) * actual / expected
+                            store.set_position_size(pos["id"], actual, notional)
+                            pos.update(contracts=actual, notional=notional)
+                            store.log(uid, "position_resized", f"{pos['inst']}: {expected:g} -> {actual:g} contracts (OKX)")
+                            await notify(uid, t(L, "position_resized", inst=pos["inst"], contracts=f"{actual:g}"))
+                        else:          # larger than the bot opened: never close someone else's exposure, only guard our own stop
+                            store.set_position_reconcile(pos["id"], "pending", "exchange size differs from the bot ledger; manual adjustment suspected")
+                            if not store.seen(uid, "position_size_mismatch", pos["inst"], day):
+                                store.mark_seen(uid, "position_size_mismatch", pos["inst"], day)
+                                await notify(uid, t(L, "position_size_mismatch", inst=pos["inst"]))
+                            await _watch_stop(store, md, notify, u, pos, exchange_pos, price)
+                            continue
                 if pos.get("reconcile_status") != "ok":
                     store.set_position_reconcile(pos["id"], "ok")
                     _refresh_trade_halt(store, uid)
@@ -1050,8 +1085,10 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
     raw = store.meta_get(f"pending_order:{uid}")
     if not raw:
         return False
+    pending, age = None, 0.0
     try:
         pending = json.loads(raw)
+        age = time.time() - float(pending.get("created_ts") or 0)
         if details is None:
             details = await okx.order_details(uid, pending["inst"], cl_ord_id=pending["cl_ord_id"])
         if not isinstance(details, dict):
@@ -1059,8 +1096,17 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
     except Exception as exc:
         if _is_auth_lost(exc):
             raise
-        log.warning("pending order read-back failed for %s: %s", uid, exc)
-        return False
+        if _order_missing(exc) and pending and age >= ORDER_ABSENT_GRACE_S:
+            details = {}
+        else:
+            log.warning("pending order read-back failed for %s: %s", uid, exc)
+            return False
+    if _order_missing(details=details):
+        if age < ORDER_ABSENT_GRACE_S:
+            return False
+        _drop_unaccepted_order(store, uid, str(pending.get("inst")), "OKX has no order with this client id")
+        await notify(uid, t(L, "order_error", inst=pending.get("inst", "?")))
+        return True
 
     state = str(details.get("state") or "").lower()
     rejected = {"canceled", "cancelled", "rejected", "mmp_canceled", "order_failed"}
@@ -1134,6 +1180,20 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         except Exception as exc:
             log.warning("closed-before-adoption history lookup failed for %s: %s", pending.get("inst"), exc)
             settled = None
+        if settled is None and age >= PENDING_SETTLE_AFTER_S:
+            # No exposure is left on OKX. Book it at the stop (the conservative assumption) instead of halting for ever.
+            entry = float(details.get("avgPx") or pending["entry"])
+            stop = float(pending["stop"])
+            position_id = store.add_position(
+                uid, strategy=pending["strategy"], inst=pending["inst"], side=pending["side"], mode="live",
+                notional=filled_contracts * float(pending["ct_val"]) * entry, contracts=filled_contracts, entry=entry,
+                stop=stop, tp=pending.get("tp"), reason=pending["reason"], entry_order_id=order_id or None,
+                opened_ts_ms=int(pending.get("created_ts_ms") or 0) or None)
+            row = next(p for p in store.open_positions(uid) if p["id"] == position_id)
+            store.meta_delete(f"pending_order:{uid}")
+            _refresh_trade_halt(store, uid)
+            await _close(store, notify, L, row, stop, "closed on OKX; settlement not found", estimated=True)
+            return True
         if settled is None:
             store.meta_set(f"trade_halt:{uid}", f"{pending.get('inst')}:pending_closed_order_reconciliation")
             store.log(uid, "pending_order_waiting_settlement", f"{pending.get('inst')}: no unique settled OKX record yet")
@@ -1186,14 +1246,21 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         return False
     desired = float(pending.get("desired_contracts") or filled_contracts)
     tolerance = max(filled_contracts * 0.005, 1e-8)
-    if filled_contracts > desired * 1.005 or abs(contracts - filled_contracts) > tolerance:
+    mismatch = filled_contracts > desired * 1.005 or abs(contracts - filled_contracts) > tolerance
+    if mismatch and age >= PENDING_ADOPT_AFTER_S:
+        # Book what is certainly ours; manage_positions then treats any remaining difference for this instrument only.
+        contracts = min(contracts, filled_contracts, desired)
+    elif mismatch:
         store.meta_set(f"trade_halt:{uid}", f"{pending['inst']}:pending_position_size_mismatch")
         store.log(
             uid, "pending_order_size_mismatch",
             f"{pending['inst']}: order filled {filled_contracts:g}, "
             f"exchange position {contracts:g}, desired <= {desired:g}",
         )
-        await notify(uid, t(L, "position_size_mismatch", inst=pending["inst"]))
+        day = int(time.time() // 86400)
+        if not store.seen(uid, "pending_size_mismatch", pending["inst"], day):     # once, not on every retry
+            store.mark_seen(uid, "pending_size_mismatch", pending["inst"], day)
+            await notify(uid, t(L, "position_size_mismatch", inst=pending["inst"]))
         return False
     ct_val = float(pending["ct_val"])
     notional = contracts * ct_val * entry
@@ -1203,6 +1270,7 @@ async def _recover_pending_entry(store, notify: Notify, u: dict, details: dict |
         stop=float(pending["stop"]), tp=pending.get("tp"), reason=pending["reason"],
         entry_order_id=str(details.get("ordId") or pending.get("ord_id") or "") or None,
         exchange_pos_id=str(exchange_pos.get("posId") or "") or None,
+        opened_ts_ms=int(pending.get("created_ts_ms") or 0) or None,   # history matching keys on the real open time
     )
     store.meta_delete(f"pending_order:{uid}")
     _refresh_trade_halt(store, uid)
@@ -1433,16 +1501,26 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         except Exception as exc:
             # The request may have reached OKX even when the client saw a timeout.
             # Read the deterministic client ID; never submit the order a second time.
+            rejected = bool(_EXCHANGE_REJECTION.search(str(exc))) and not okx_client.is_transient(exc)
             try:
                 order_snapshot = await okx.order_details(uid, sig.inst, cl_ord_id=client_order_id)
                 result = order_snapshot
+                rejected = rejected and _order_missing(details=order_snapshot)
             except Exception as lookup_exc:
                 if _is_auth_lost(lookup_exc):
                     raise
-                pending_data["request_error"] = str(exc)[:180]
-                pending_data["lookup_error"] = str(lookup_exc)[:180]
-                _save_pending_entry(store, uid, pending_data, "submit response and order lookup both failed")
-                await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+                rejected = rejected and _order_missing(lookup_exc)
+                if rejected:
+                    order_snapshot = result = {}
+                else:
+                    pending_data["request_error"] = str(exc)[:180]
+                    pending_data["lookup_error"] = str(lookup_exc)[:180]
+                    _save_pending_entry(store, uid, pending_data, "submit response and order lookup both failed")
+                    await notify(uid, t(L, "order_uncertain", inst=sig.inst))
+                    return False
+            if rejected:
+                _drop_unaccepted_order(store, uid, sig.inst, str(exc)[:200])
+                await notify(uid, t(L, "order_error", inst=sig.inst))
                 return False
 
         row = result[0] if isinstance(result, list) and result else (result if isinstance(result, dict) else {})
@@ -1602,17 +1680,6 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if u.get("paused") or u.get("consent_ver") != config.DISCLAIMER_VERSION or alloc <= 0 or not u.get("strategy"):
         return
 
-    if store.meta_get(f"trade_halt:{uid}") and not store.meta_get(f"pending_order:{uid}"):
-        _refresh_trade_halt(store, uid)          # a halt is only valid while an order or a position still needs reconciling
-    halt = store.meta_get(f"trade_halt:{uid}")
-    if halt:
-        store.log(uid, "trading_halted", str(halt))
-        day = int(_today(now_ms).replace("-", ""))
-        if not store.seen(uid, "halt_notice", "-", day):      # tell the user once a day instead of staying silent
-            store.mark_seen(uid, "halt_notice", "-", day)
-            await notify(uid, t(L, "halt_notice", why=str(halt)))
-        return
-
     ledger = "live" if live else "paper"
     today = _today(now_ms)
     if not live:
@@ -1639,6 +1706,27 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             store.mark_seen(uid, "daycap", "-", int(today.replace("-", "")))
             await notify(uid, t(L, "daily_cap"))
         return
+
+    # An order with an unknown outcome blocks new entries until reconciled. Checked after the kill switch and the daily cap,
+    # so those keep protecting open positions meanwhile.
+    if store.meta_get(f"trade_halt:{uid}"):
+        _refresh_trade_halt(store, uid)
+    halt = store.meta_get(f"trade_halt:{uid}")
+    since_key = f"trade_halt_since:{uid}"
+    if halt:
+        since = _meta_float(store, since_key)
+        if not since:
+            since = now_ms / 1000
+            store.meta_set(since_key, since)
+            store.log(uid, "trading_halted", str(halt))
+        day = int(today.replace("-", ""))
+        if now_ms / 1000 - since >= HALT_NOTICE_AFTER_S and not store.seen(uid, "halt_notice", "-", day):
+            store.mark_seen(uid, "halt_notice", "-", day)
+            await notify(uid, t(L, "halt_notice", inst=str(halt).partition(":")[0]))
+        return
+    if store.meta_get(since_key):
+        store.meta_delete(since_key)
+        store.log(uid, "trading_resumed")
 
     # Existing positions were managed and risk limits checked above. Do not create new exposure during owner maintenance.
     if config.NEW_ENTRIES_PAUSED:
@@ -1696,8 +1784,16 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 _log_once_per_bar(store, uid, "skip_max_positions", sig.inst, int(sig.bar_ts), "skip_entry",
                                   f"{sig.inst}: {sid} signal skipped, strategy already holds its maximum positions")
                 continue
-            if await _open(store, md, notify, u, strat, sig, live, open_pos, share,
-                           getattr(decision, "risk_scale", 1.0)):
+            try:
+                opened = await _open(store, md, notify, u, strat, sig, live, open_pos, share,
+                                     getattr(decision, "risk_scale", 1.0))
+            except Exception as exc:                        # one instrument OKX refuses must not block the others
+                if _is_auth_lost(exc):
+                    raise
+                log.warning("open %s %s failed for %s: %s", sid, sig.inst, uid, exc)
+                _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {exc}")
+                continue
+            if opened:
                 open_pos = store.open_positions(uid)
 
 
@@ -1903,7 +1999,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     warm = getattr(md, "warm_open_interest", None)
     if warm is not None:                                        # keep the OI history warm so a fresh signal is not held for ten minutes
         try:
-            await warm([i for s in REGISTRY.values() for i in s.instruments])
+            await warm(risk.ALLOWED_INSTRUMENTS)
         except Exception:                                       # noqa: BLE001
             log.warning("open-interest warm-up failed")
     sigs = await gather_signals(md, now_ms, store)

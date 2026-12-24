@@ -588,7 +588,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              t(L, "dash_feed_on" if u["feed_on"] == 1 else "dash_feed_off")]
     halt = S().meta_get(f"trade_halt:{uid}")
     if halt:
-        lines.append(t(L, "dash_halt", why=str(halt)))
+        lines.append(t(L, "dash_halt", why=str(halt).partition(":")[0]))
     if d and u["strategy"] == "auto":
         lines.append(t(L, "dash_decision", d=(d.partition("|||")[0] if L == "ar" else d.partition("|||")[2])))
     if u["paused"] and not (u["amount"] and u["strategy"]):

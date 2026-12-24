@@ -455,9 +455,9 @@ TXT["ar"].update({
     "why_grid_min_unavailable": "لم تُرجع OKX الحد الأدنى الدقيق للاستثمار في هذه الشبكة الحقيقية؛ رفض البوت التخمين في الهامش المطلوب.",
     "why_risk_budget_exhausted": "ميزانية المخاطرة المخصصة لهذه الصفقة انتهت.",
     "why_spread_too_wide": "فرق سعر الشراء والبيع أكبر من الحد المسموح.",
-    "reconcile_pending": "⚠️ لم تصل بعد بيانات التسوية النهائية من OKX لصفقة {inst}. أوقف البوت فتح صفقات جديدة حتى يتأكد من الربح أو الخسارة الفعلية. راجع مركزك في OKX.",
-    "position_size_mismatch": "⚠️ حجم مركز {inst} في OKX لا يطابق سجل البوت. أوقفنا فتح صفقات جديدة لحماية مركزك؛ تحقق من أي تعديل يدوي في حسابك.",
-    "order_uncertain": "⚠️ أرسل البوت أمراً على {inst} لكن تعذر التأكد من نتيجته. لن يعيد إرسال الأمر تلقائياً منعاً لتكرار الصفقة، وأوقف فتح صفقات جديدة إلى أن تتم المصالحة.",
+    "reconcile_pending": "ℹ️ ما زالت OKX لم ترسل التسوية النهائية لصفقة {inst}. أعيد المحاولة تلقائياً، والتداول على باقي الأدوات مستمر.",
+    "position_size_mismatch": "⚠️ حجم مركز {inst} في OKX أكبر من سجل البوت أو لا يطابقه (تعديل يدوي على الأرجح). لن ألمس الزيادة، والتداول على باقي الأدوات مستمر.",
+    "order_uncertain": "ℹ️ لم تتأكد بعد نتيجة أمر {inst}. أتحقق منه في OKX دون إعادة إرساله، ثم يستمر التداول تلقائياً.",
     "stop_missing": "⚠️ لم يظهر أمر وقف الخسارة الخاص بصفقة {inst} في OKX، فتعذّر تحريك الوقف. تحقق من وجود وقف خسارة على المركز في OKX.",
     "panic_managed_result": "🛑 توقف فتح الصفقات الجديدة. صفقات تجريبية أُغلقت: {paper}. طلبات إغلاق صفقات حقيقية أُرسلت: {live}. صفقات تحتاج تحققاً يدوياً أو مصالحة من OKX: {skipped}. قد يستغرق تسجيل التسوية بعض الوقت؛ لا تُلغِ الربط الآن.",
     "logout_blocked_positions": "لا يمكن تسجيل الخروج بينما توجد {n} صفقة يديرها البوت. أوقف التداول ثم أغلق أو سوِّ كل المراكز أولاً؛ حذف الربط الآن يمنع متابعة وقفها وتسويتها.",
@@ -515,9 +515,9 @@ TXT["en"].update({
     "why_grid_min_unavailable": "OKX did not return the exact minimum investment for this live grid. The bot refused to guess the required margin.",
     "why_risk_budget_exhausted": "This trade's allocated risk budget is exhausted.",
     "why_spread_too_wide": "The bid/ask spread is wider than the allowed limit.",
-    "reconcile_pending": "⚠️ OKX has not returned final settlement data for {inst}. New entries are halted until the actual result is reconciled. Check the position in OKX.",
-    "position_size_mismatch": "⚠️ The {inst} position size at OKX differs from the bot ledger. New entries are halted for safety; review any manual account changes.",
-    "order_uncertain": "⚠️ An order for {inst} was submitted but its outcome could not be confirmed. It will not be blindly resubmitted; new entries are halted until reconciliation.",
+    "reconcile_pending": "ℹ️ OKX has not sent the final settlement for {inst} yet. I keep retrying; trading on other instruments continues.",
+    "position_size_mismatch": "⚠️ The {inst} position at OKX does not match the bot ledger (likely a manual change). I will not touch the extra size; trading on other instruments continues.",
+    "order_uncertain": "ℹ️ The {inst} order outcome could not be confirmed yet. I am checking OKX without resubmitting it, then trading continues automatically.",
     "stop_missing": "⚠️ The stop-loss order for {inst} was not found at OKX, so the stop could not be moved. Check that the position has a stop loss in OKX.",
     "panic_managed_result": "🛑 New entries are paused. Paper positions closed: {paper}. Live close requests sent: {live}. Positions needing manual review or OKX reconciliation: {skipped}. Settlement may take time; do not unlink the account yet.",
     "logout_blocked_positions": "Logout is blocked while {n} bot-managed position(s) remain. Pause trading and close or reconcile all positions first; deleting the link now would prevent monitoring and settlement.",
@@ -849,10 +849,15 @@ TXT["en"].update({
 
 # ---- trading-halt visibility ----
 TXT["ar"].update({
-    "dash_halt": "⛔ فتح صفقات جديدة متوقف مؤقتاً: {why}. يعود تلقائياً بعد مطابقة OKX.",
-    "halt_notice": "⛔ أوقفتُ فتح صفقات جديدة مؤقتاً ({why}) حتى أطابق وضع حسابك على OKX. صفقاتك المفتوحة ما زالت تحت المراقبة، ويعود التداول تلقائياً. إن بقي الإيقاف أكثر من ساعة فتحقق من ربط OKX أو من الصفقات المفتوحة.",
+    "dash_halt": "⏳ أتحقق من أمر لدى OKX ({why}). الصفقات الجديدة تعود تلقائياً بعد التأكد.",
+    "halt_notice": "⚠️ مضت ساعة ولم أستطع التأكد من أمر {inst} في OKX، لذا لا أفتح صفقات جديدة بعد. أواصل المحاولة، وصفقاتك المفتوحة تحت المراقبة. تحقق من ربط OKX.",
 })
 TXT["en"].update({
-    "dash_halt": "⛔ New entries are paused: {why}. They resume automatically once OKX is reconciled.",
-    "halt_notice": "⛔ I paused new entries ({why}) until your OKX account state is reconciled. Open positions stay under watch and trading resumes by itself. If this lasts more than an hour, check your OKX link or open positions.",
+    "dash_halt": "⏳ Checking an order with OKX ({why}). New entries resume automatically once it is confirmed.",
+    "halt_notice": "⚠️ An {inst} order is still unconfirmed at OKX after an hour, so no new entries yet. I keep retrying and watching open positions. Please check your OKX link.",
 })
+
+
+# ---- size followed from OKX ----
+TXT["ar"].update({"position_resized": "ℹ️ تغيّر حجم مركز {inst} في OKX إلى {contracts} عقد؛ حدّثتُ السجل وأواصل إدارته."})
+TXT["en"].update({"position_resized": "ℹ️ The {inst} position at OKX is now {contracts} contracts; I updated the ledger and keep managing it."})
