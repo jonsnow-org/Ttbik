@@ -41,6 +41,7 @@ jobs:
       SITE: https://ttbik.vercel.app
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
       STUDIO: ecstatic-kirch-421
+      LIGHTNING_TEAMSPACE: document-intelligence-upgrade-project
       ACTION: ${{ inputs.action }}
       LOGNAME_IN: ${{ inputs.log }}
       PATH_IN: ${{ inputs.path }}
