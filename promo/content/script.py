@@ -138,6 +138,36 @@ def _validate(obj: Any) -> None:
         raise ValueError(f"this text would be refused by the channel's rules: «{bad}» (rewrite it; the brand is written «شام AI»)")
 
 
+REVIEW = """You are a strict Arabic editor and fact checker for a short educational video. You get its scenes as JSON.
+Fix every grammar, spelling, word-choice or diacritics (tashkeel) mistake in "say" (it must stay FULLY vowelized, no Latin letters),
+fix any sentence that is unclear or factually wrong (keep it consistent with the reference text), and make every "headline" the scene's
+key idea in 1 to 4 words (never a label such as «سؤال» or «خاتمة» or «تابعنا»). Keep the same number of scenes, the same order and the
+same meaning; keep "visual" and "query" as they are. Answer with the corrected JSON only: {"scenes": [...]}."""
+
+
+def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
+    """A second pass by a model acting as editor. Kept only if the corrected script still passes every check."""
+    scenes = [{k: s.get(k, "") for k in ("say", "headline", "visual", "query")} for s in obj["scenes"]]
+    user = json.dumps({"scenes": scenes}, ensure_ascii=False) + "\n\nReference text:\n" + (ref_text[:1500] or "(none)")
+
+    def ok(ans: Any) -> None:
+        new = ans.get("scenes") if isinstance(ans, dict) else None
+        if not isinstance(new, list) or len(new) != len(scenes):
+            raise ValueError(f"return exactly {len(scenes)} scenes")
+        trial = {**obj, "scenes": [{**old, "say": str(n.get("say", "")), "headline": str(n.get("headline", ""))} for old, n in zip(obj["scenes"], new)]}
+        _validate(trial)
+
+    try:
+        ans, model = chat_json(REVIEW, user, temperature=0.2, max_tokens=3000, validate=ok)
+    except Exception as e:  # noqa: BLE001 - the first draft is already valid
+        print(f"review skipped: {str(e)[:80]}")
+        return obj
+    obj["scenes"] = [{**old, "say": str(n["say"]), "headline": str(n["headline"])} for old, n in zip(obj["scenes"], ans["scenes"])]
+    _validate(obj)
+    obj["reviewModel"] = model
+    return obj
+
+
 def write_script(topic: dict[str, Any]) -> dict[str, Any]:
     ref = wikipedia_context(topic.get("wiki", ""), topic["topic"])
     user = (
@@ -147,6 +177,7 @@ def write_script(topic: dict[str, Any]) -> dict[str, Any]:
         '"scenes": [{"say": "...", "headline": "...", "visual": "...", "query": "..."}]}'
     )
     obj, model = chat_json(SYSTEM, user, temperature=0.55, max_tokens=3800, validate=_validate)
+    obj = review_script(obj, ref["text"])
     obj["reference"] = {k: ref[k] for k in ("lang", "title", "url")}
     obj["scriptModel"] = model
     return obj

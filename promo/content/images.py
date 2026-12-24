@@ -28,6 +28,8 @@ UA = {"User-Agent": "ShamAI-content/1.0 (+https://github.com/jonsnow-org/Ttbik)"
 STYLE = ("no people, no humans, no faces. Cinematic editorial still life or landscape, rich natural colours, soft volumetric light, "
          "ultra detailed, sharp focus, 8k, clean composition with the subject centred, no text, no letters, no screens with writing, no watermark, no logo")
 # pillars whose pictures should be real photos first (factual subjects with good free photos on Wikimedia Commons)
+# never a brand's mark or a screenshot as an illustration (it can be someone else's trademark and says nothing about the idea)
+NOT_A_PICTURE = re.compile(r"logo|icon|emblem|wordmark|trademark|seal of|coat of arms|screenshot|signature|banner|poster|album cover", re.I)
 REAL_FIRST = {"space", "history", "geography", "science", "body", "language"}
 MAX_CF_PER_RUN = int(os.environ.get("CONTENT_CF_MAX", "10"))
 _cf_used = 0
@@ -130,7 +132,7 @@ def openverse(query: str, used: set[str] | None = None) -> tuple[Image.Image, di
     print(f"openverse '{query}': {len(rows)} results")
     for r in rows:
         page = r.get("foreign_landing_url") or r.get("url") or ""
-        if used and page in used or min(r.get("width") or 0, r.get("height") or 0) < 900:
+        if used and page in used or min(r.get("width") or 0, r.get("height") or 0) < 900 or NOT_A_PICTURE.search(str(r.get("title") or "")):
             continue
         try:
             im = _usable(_get(r["url"], timeout=60))
@@ -200,7 +202,7 @@ def commons(query: str, used: set[str] | None = None) -> tuple[Image.Image, dict
         lic = (meta.get("LicenseShortName") or {}).get("value", "")
         if not any(k in lic for k in ("CC BY", "CC0", "Public domain", "PD")) or "NC" in lic or "ND" in lic:
             continue
-        if min(ii.get("width", 0), ii.get("height", 0)) < 900 or (used and ii.get("descriptionurl") in used):
+        if min(ii.get("width", 0), ii.get("height", 0)) < 900 or (used and ii.get("descriptionurl") in used) or NOT_A_PICTURE.search(p.get("title", "")):
             continue
         try:
             im = _usable(_get(ii.get("thumburl") or ii["url"], timeout=60))
@@ -231,6 +233,11 @@ def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int, ref: di
     for k, sc in enumerate(scenes):
         prompt, s = sc.get("visual", ""), rnd.randint(1, 10**6)
         item: dict[str, Any] = {"file": None, "source": "motion", "credit": None, "size": None}
+        # the closing «follow us» scene shows the video's own first picture again (no search for an unrelated one)
+        if k == len(scenes) - 1 and k > 0 and "تابع" in re.sub(r"[\u064B-\u0652]", "", str(sc.get("say", ""))) and res and res[0]["file"]:
+            res.append({**res[0], "credit": None, "source": res[0]["source"] + " (again)"})
+            print(f"scene {k}: first picture again")
+            continue
         im = None
 
         def real() -> Image.Image | None:
