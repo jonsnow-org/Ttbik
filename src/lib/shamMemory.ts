@@ -59,10 +59,23 @@ const LOOSE_KEYS = new Set(["job", "likes"]);
 const isQuestionText = (t: string) => /[؟?]/.test(t) || /^\s*(هل|ما|ماذا|لماذا|كيف|متى|اين|أين|من|كم)\s/.test(t);
 const BAD_FACT_START = /^(أن|ان|ما|لا|اسأل|اسال|أسأل|ان\s|أن\s|الا|إلا|كثيرا|جدا)/;
 
+const FACT_LABELS: Record<string, string> = { name: "اسمك", city: "مدينتك", age: "عمرك", job: "عملك", likes: "ما تحبه" };
+/** Sham Pro (the Qwen body) never sees the `facts` field the Sham 1 host uses; it sees the chat's turns. The stored facts reach it as one earlier exchange, so «ما هو لوني المفضل؟» finds the answer in front of it. */
+export function historyWithFacts(history: Turn[] | undefined, facts: Facts | undefined): Turn[] {
+  const rows = Object.entries(facts || {}).filter(([, v]) => v && String(v).trim());
+  const base = history || [];
+  if (!rows.length) return base;
+  const line = rows.map(([k, v]) => `${FACT_LABELS[k] || (k.startsWith("fav_") ? `${k.slice(4)} المفضل لديك` : k)}: ${v}`).join("، ");
+  return [{ q: "ما الذي تعرفه عني؟", a: `أعرف عنك: ${line}.` }, ...base];
+}
+
 export function extractFacts(text: string): Facts {
   const out: Facts = {};
   const t = " " + (text || "").trim();
   if (isQuestionText(t)) return out;
+  // 2026-12-24 (live suite): «احفظ أن لوني المفضل هو الأزرق» then «ما هو لوني المفضل؟» was answered «أنا لا أملك لونًا مفضلًا»: a stated favourite was never a fact. «لوني/طعامي/فريقي المفضل هو X» and «my favourite color is X» are now facts (key fav_<thing>).
+  const fav = t.match(/(?:^|\s)و?(\S{2,14}?)ي\s+المفضل(?:ة)?\s+(?:هو|هي|:)\s*([^،,.!؟?\n]{1,30})/) || t.match(/my\s+favou?rite\s+(\w{2,20})\s+is\s+([^,.!?\n]{1,30})/i);
+  if (fav && fav[2].trim()) out[`fav_${fav[1].trim().toLowerCase()}`] = fav[2].trim();
   for (const [key, rx] of FACT_RULES) {
     if (out[key]) continue;
     const m = t.match(rx);

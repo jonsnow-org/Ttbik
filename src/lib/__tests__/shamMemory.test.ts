@@ -1,4 +1,4 @@
-import { chatKey, currentSession, relatedEarlier, extractFacts, foldSummary, forgetMemory, loadMemory, saveTurn, WINDOW_TURNS, SUMMARY_EVERY, type Db } from "@/lib/shamMemory";
+import { chatKey, currentSession, relatedEarlier, extractFacts, historyWithFacts, foldSummary, forgetMemory, loadMemory, saveTurn, WINDOW_TURNS, SUMMARY_EVERY, type Db } from "@/lib/shamMemory";
 import { shamChatMemory, shamMemoryForget } from "@/lib/shamStudio";
 
 // a tiny in-memory stand-in for the two tables, answering exactly the SQL shamMemory.ts sends
@@ -86,5 +86,23 @@ describe("shamMemory", () => {
     expect(extractFacts("هل أحب القهوة؟")).toEqual({});
     expect(extractFacts("أحب أن أسألك عن أشياء كثيرة")).toEqual({});
     expect(extractFacts("أحب القهوة").likes).toBe("القهوة");
+  });
+});
+
+describe("favourites are facts (live suite 2026-12-24)", () => {
+  it("a stated favourite is stored, a question about it is not", () => {
+    expect(extractFacts("احفظ في ذاكرتك أن لوني المفضل هو الأزرق.")).toEqual({ "fav_لون": "الأزرق" });
+    expect(extractFacts("my favorite food is falafel")).toEqual({ fav_food: "falafel" });
+    expect(extractFacts("ما هو لوني المفضل؟")).toEqual({});
+  });
+});
+
+describe("facts reach Sham Pro as an earlier exchange", () => {
+  it("puts them first, labelled, and leaves an empty fact set alone", () => {
+    const h = historyWithFacts([{ q: "a", a: "b" }], { "fav_لون": "الأزرق", name: "قصي" });
+    expect(h[0].q).toBe("ما الذي تعرفه عني؟");
+    expect(h[0].a).toContain("الأزرق"); expect(h[0].a).toContain("اسمك: قصي");
+    expect(h[1]).toEqual({ q: "a", a: "b" });
+    expect(historyWithFacts([{ q: "a", a: "b" }], {})).toEqual([{ q: "a", a: "b" }]);
   });
 });
