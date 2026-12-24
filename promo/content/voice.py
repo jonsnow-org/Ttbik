@@ -68,7 +68,7 @@ def _align(marks: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
     return out
 
 
-def narrate(scenes: list[dict[str, Any]], voice: str, work: Path, rate: str = "+4%") -> dict[str, Any]:
+def narrate(scenes: list[dict[str, Any]], voice: str, work: Path, rate: str = "+6%") -> dict[str, Any]:
     """Speak every scene, join them with short breaths, master the result. Returns timing per scene and word."""
     work.mkdir(parents=True, exist_ok=True)
     parts, timeline, t = [], [], 0.0

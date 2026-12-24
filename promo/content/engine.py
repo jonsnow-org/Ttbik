@@ -136,7 +136,7 @@ def produce(args: argparse.Namespace) -> int:
     shutil.copy(narr["file"], work / "public" / "voice.wav")
     timeline, words = scene_timing(narr)
     voice_sec = narr["seconds"]
-    if voice_sec > 70:
+    if voice_sec > 62:
         raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
 
     pics = scene_images(script["scenes"], work / "public", seed, script.get("reference"), topic["category"])
