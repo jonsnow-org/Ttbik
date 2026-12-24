@@ -89,20 +89,56 @@ def cloudflare(prompt: str, seed: int) -> Image.Image | None:
         return None
 
 
+_poll_off = False
+
+
 def pollinations(prompt: str, seed: int) -> Image.Image | None:
+    """Anonymous Pollinations: flux first, then its other free models; stops for the run after repeated refusals (402/429)."""
+    global _last_poll, _poll_off
+    if _poll_off:
+        return None
     q = urllib.parse.quote(f"{prompt}. {STYLE}")
-    url = f"https://image.pollinations.ai/prompt/{q}?width=1080&height=1350&model=flux&nologo=true&private=true&seed={seed}"
-    global _last_poll
-    for attempt in range(3):
+    refused = 0
+    for model in ("flux", "turbo", ""):
+        url = f"https://image.pollinations.ai/prompt/{q}?width=1080&height=1350&nologo=true&private=true&seed={seed}" + (f"&model={model}" if model else "")
         # the anonymous tier allows about one picture every 15 seconds
-        time.sleep(max(0.0, 16 - (time.time() - _last_poll)) + attempt * 10)
+        time.sleep(max(0.0, 16 - (time.time() - _last_poll)))
         _last_poll = time.time()
         try:
             im = _usable(_get(url, timeout=150))
             if im:
                 return im
         except Exception as e:  # noqa: BLE001
-            print(f"pollinations: {str(e)[:120]}")
+            print(f"pollinations {model or 'default'}: {str(e)[:100]}")
+            if "402" in str(e) or "429" in str(e):
+                refused += 1
+    if refused >= 3:
+        _poll_off = True
+        print("pollinations refuses anonymous pictures now: using free photos and motion scenes for the rest of this video")
+    return None
+
+
+def openverse(query: str, used: set[str] | None = None) -> tuple[Image.Image, dict[str, str]] | None:
+    """Openverse (free catalogue of openly licensed photos, no key): large photos that allow commercial use and changes."""
+    api = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(
+        {"q": query, "license_type": "commercial,modification", "size": "large", "page_size": 8, "mature": "false"})
+    try:
+        rows = json.loads(_get(api, timeout=30)).get("results") or []
+    except Exception as e:  # noqa: BLE001
+        print(f"openverse: {str(e)[:100]}")
+        return None
+    print(f"openverse '{query}': {len(rows)} results")
+    for r in rows:
+        page = r.get("foreign_landing_url") or r.get("url") or ""
+        if used and page in used or min(r.get("width") or 0, r.get("height") or 0) < 900:
+            continue
+        try:
+            im = _usable(_get(r["url"], timeout=60))
+        except Exception:  # noqa: BLE001
+            continue
+        if im:
+            lic = f"CC {str(r.get('license', '')).upper()} {r.get('license_version', '')}".strip()
+            return im, {"title": str(r.get("title") or query)[:60], "author": str(r.get("creator") or "Openverse")[:60], "license": lic, "url": page}
     return None
 
 
@@ -151,7 +187,7 @@ def commons_file(name: str) -> tuple[Image.Image, dict[str, str]] | None:
 def commons(query: str, used: set[str] | None = None) -> tuple[Image.Image, dict[str, str]] | None:
     api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 8,
-        "gsrsearch": f"filemime:image/jpeg {query}", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 1440})
+        "gsrsearch": f"filetype:bitmap {query}", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 1440})
     try:
         pages = (json.loads(_get(api, timeout=30)).get("query") or {}).get("pages") or {}
     except Exception as e:  # noqa: BLE001
@@ -205,11 +241,12 @@ def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int, ref: di
                     item.update(credit=got[1], source="wikipedia")
                     return got[0]
             for q in _queries(sc.get("query") or ""):
-                got = commons(q, used)
-                if got:
-                    used.add(got[1]["url"])
-                    item.update(credit=got[1], source="wikimedia")
-                    return got[0]
+                for name, fn in (("wikimedia", commons), ("openverse", openverse)):
+                    got = fn(q, used)
+                    if got:
+                        used.add(got[1]["url"])
+                        item.update(credit=got[1], source=name)
+                        return got[0]
             return None
 
         def ai() -> Image.Image | None:
