@@ -431,6 +431,17 @@ def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: rando
 # real text in all. Text is now 60%; every other direction stays in the one mixture, smaller (a direction is never dropped). MIX_SHARES_OLD is the previous mix.
 MIX_SHARES_OLD = {"text": 0.28, "dialogue": 0.24, "media": 0.08, "video": 0.04, "search": 0.06, "correction": 0.04, "reasoning": 0.07, "tools": 0.10, "rag": 0.05, "media_text": 0.0}
 MIX_SHARES = {"text": 0.60, "dialogue": 0.14, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "media_text": 0.0}
+# 2026-12-24 (owner's screenshot: «مرحبا كيف حالك» -> «البرازيل.»): the line already trains on dialogues, conversations, corrections, search, reasoning, tools and references, but at 14% + 22% of
+# the batches, and a CPU session does only ~240 steps (about 2M tokens): too few chat examples to learn even the reply format. On CPU, pre-training text teaches almost nothing in that time and
+# instruction/tool examples teach visibly, so a CPU session runs the CHAT mix (SHAM_MIX=chat, chosen by the notebook from the device; SHAM_MIX=pretrain forces the old one); a GPU session keeps the text-heavy mix.
+MIX_SHARES_CHAT = {"text": 0.12, "dialogue": 0.40, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.08, "tools": 0.19, "rag": 0.08, "media_text": 0.0}
+PRETRAIN_SHARES = dict(MIX_SHARES)
+
+
+def active_shares() -> dict:
+    import os
+    return dict(MIX_SHARES_CHAT) if os.environ.get("SHAM_MIX", "pretrain").strip().lower() == "chat" else dict(PRETRAIN_SHARES)
+
 
 
 def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, total: int, max_len: int = 512, chat_batch: int = 8, n_dialogues: int = 6000,
@@ -439,9 +450,10 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
     general), many-turn conversations, self-correction pairs, search-then-answer, step-by-step reasoning, tool calls (every tool of Sham's registry), reading references (RAG), and, when
     `media=(image_tokenizer, audio_tokenizer)` is given, pictures, sounds and video inside the dialogue."""
     from sham_chat import (batch_examples, build_chat_example, build_search_example, load_arabic_dialogues, load_wiki_articles, split_holdout)
+    S = active_shares()
     enc = tokenizer.encode
     rng = random.Random(start_step)
-    groups: dict[str, tuple[list, float]] = {"text": (text_batches, MIX_SHARES["text"])}
+    groups: dict[str, tuple[list, float]] = {"text": (text_batches, S["text"])}
     dialogues, progress = load_arabic_dialogues(progress, n_dialogues)
     train_d, hold_d = split_holdout(dialogues, seed=start_step)
     examples = [build_chat_example(enc(q), enc(a), max_len=max_len) for q, a in train_d]
@@ -456,11 +468,11 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
             log(f"many-turn conversations: {len(mt):,}")
     except Exception as exc:                                    # an older sham_chat: the line goes on without it
         log(f"many-turn conversations skipped ({type(exc).__name__})")
-    groups["dialogue"] = (batch_examples(examples, chat_batch, seed=start_step), MIX_SHARES["dialogue"])
+    groups["dialogue"] = (batch_examples(examples, chat_batch, seed=start_step), S["dialogue"])
     try:
         from sham_correct import correction_examples
         corr = correction_examples(enc, train_d, share=0.25, seed=start_step, max_len=max_len)
-        groups["correction"] = (batch_examples(corr, chat_batch, seed=start_step + 4), MIX_SHARES["correction"])
+        groups["correction"] = (batch_examples(corr, chat_batch, seed=start_step + 4), S["correction"])
         log(f"self-correction pairs: {len(corr):,}")
     except Exception as exc:
         log(f"self-correction skipped ({type(exc).__name__})")
@@ -470,26 +482,26 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
         articles = load_wiki_articles(n_search, skip)
         progress["search_skip"] = skip + len(articles)
         search = [x for x in (build_search_example(enc, title, text, rng) for title, text in articles) if x and len(x[0]) <= max_len]
-        groups["search"] = (batch_examples(search, 4, seed=start_step + 3), MIX_SHARES["search"])
+        groups["search"] = (batch_examples(search, 4, seed=start_step + 3), S["search"])
         log(f"search-then-answer examples: {len(search):,}")
     except Exception as exc:
         log(f"search examples skipped ({type(exc).__name__})")
     try:
         from sham_reasoning_data import reasoning_examples, share as reasoning_share
         rs = reasoning_share()
-        groups["reasoning"] = (batch_examples(reasoning_examples(enc, 2400, seed=start_step + 5, max_len=min(384, max_len)), chat_batch, seed=start_step + 5), MIX_SHARES["reasoning"] if rs > 0 else MIX_SHARES["reasoning"] * 0.5)
+        groups["reasoning"] = (batch_examples(reasoning_examples(enc, 2400, seed=start_step + 5, max_len=min(384, max_len)), chat_batch, seed=start_step + 5), S["reasoning"] if rs > 0 else S["reasoning"] * 0.5)
         log("step-by-step reasoning data ready")
     except Exception as exc:
         log(f"reasoning data skipped ({type(exc).__name__})")
     try:
         from sham_tools_data import tool_batches
-        groups["tools"] = (tool_batches(enc, random.Random(start_step + 6), 900, chat_batch, max_len=max_len), MIX_SHARES["tools"])
+        groups["tools"] = (tool_batches(enc, random.Random(start_step + 6), 900, chat_batch, max_len=max_len), S["tools"])
         log(f"tool-call batches: {len(groups['tools'][0]):,}")
     except Exception as exc:
         log(f"tool-call data skipped ({type(exc).__name__})")
     try:
         from sham_rag_data import rag_batches
-        groups["rag"] = (rag_batches(enc, articles, random.Random(start_step + 7), 400, 4, max_len=max_len), MIX_SHARES["rag"])
+        groups["rag"] = (rag_batches(enc, articles, random.Random(start_step + 7), 400, 4, max_len=max_len), S["rag"])
     except Exception as exc:
         log(f"reading-references data skipped ({type(exc).__name__})")
     held_media: list = []
@@ -497,9 +509,9 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
         try:
             m_ex, v_ex, held_media = build_media_examples(tokenizer, media[0], media[1], rng, start_step, log=log)
             if m_ex:
-                groups["media"] = (batch_examples(m_ex, 4, seed=start_step + 1), MIX_SHARES["media"])
+                groups["media"] = (batch_examples(m_ex, 4, seed=start_step + 1), S["media"])
             if v_ex:
-                groups["video"] = (batch_examples(v_ex, 2, seed=start_step + 2), MIX_SHARES["video"])
+                groups["video"] = (batch_examples(v_ex, 2, seed=start_step + 2), S["video"])
         except Exception as exc:
             log(f"media in dialogue skipped this session: {type(exc).__name__}: {str(exc)[:160]}")
     mixed = mix_groups(groups, total, seed=start_step, log=log)
