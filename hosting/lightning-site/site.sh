@@ -17,7 +17,7 @@ kv() { grep -m1 "^$1=" "$B/.env" 2>/dev/null | cut -d= -f2-; }
 pid_of() { case "$1" in server) pgrep -o -f "launch.mjs run $S/site.json" ;; tunnel) pgrep -o -f "$S/cloudflared tunnel .*127.0.0.1:3000" ;; esac; }
 alive() { [ -n "$(pid_of "$1")" ]; }
 stopit() { local p g; for p in $(pid_of "$1"); do g=$(ps -o pgid= -p "$p" 2>/dev/null | tr -d ' '); if [ "$g" = "$p" ]; then kill -TERM -- "-$p" 2>/dev/null; else kill -TERM "$p" 2>/dev/null; fi; done; rm -f "$S/$1.pid"; }
-publish() { NOTE="$(tail -n 4 "$L/site.log" 2>/dev/null; echo "step: $(cat "$S/step" 2>/dev/null)"; [ "$2" = ready ] || tail -n 3 "$L/site-server.log" 2>/dev/null)" GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 60 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$S/built" 2>/dev/null || echo none)" && date +%s >"$S/published.at" && echo "$1 $2" >"$S/published"; }
+publish() { NOTE="$(tail -n 4 "$L/site.log" 2>/dev/null; echo "step: $(cat "$S/step" 2>/dev/null)"; [ "$2" = ready ] || tail -n 3 "$L/site-server.log" 2>/dev/null)" GITHUB_TOKEN="$(kv GITHUB_TOKEN)" timeout 90 python3 "$HERE/publish.py" "$1" "$2" "$(cat "$S/built" 2>/dev/null || echo none)" 2>>"$L/site.log" && date +%s >"$S/published.at" && echo "$1 $2" >"$S/published"; }
 mem_free_kb() { awk '/^MemAvailable:/{print $2}' /proc/meminfo; }
 
 # The build runs in one of two folders (slot a / slot b) and the server runs from that same folder: Next's standalone output links to the
