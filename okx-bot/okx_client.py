@@ -27,6 +27,8 @@ _ALLOWED = {
     ("market", "ticker"), ("market", "candles"),
     ("swap", "leverage"), ("account", "config"), ("account", "positions-history"),
     ("bot", "grid"), ("swap", "algo"),
+    # spot (the "patient" method): market buy with USDT, limit sell at a profit target, read one order, cancel one order
+    ("spot", "place"), ("spot", "get"), ("spot", "cancel"),
 }
 # sub-commands allowed under a module/action pair (everything else, e.g. a future transfer/withdraw, stays blocked)
 _ALLOWED_SUB = {("bot", "grid"): {"create", "details", "stop", "orders"},
@@ -529,6 +531,49 @@ def build_grid_args(inst: str, lo: float, hi: float, n: int, margin: float, leve
     if config.OKX_AI_BUILDER_CODE:
         args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
     return args
+
+
+# ---------- spot (cash) orders for the "patient" method: no leverage, no borrowing, no stop ----------
+
+def spot_buy_args(inst: str, usdt: float, cl_ord_id: str) -> list[str]:
+    args = ["--instId", inst, "--side", "buy", "--ordType", "market", "--sz", fmt_num(usdt), "--tgtCcy", "quote_ccy",
+            "--tdMode", "cash", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+def spot_sell_limit_args(inst: str, qty: float, px: float, cl_ord_id: str) -> list[str]:
+    args = ["--instId", inst, "--side", "sell", "--ordType", "limit", "--sz", fmt_num(qty), "--px", fmt_num(px),
+            "--tdMode", "cash", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def spot_buy(tg_id: int, inst: str, usdt: float, cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "spot", "place", *spot_buy_args(inst, usdt, cl_ord_id)))
+    if row.get("sCode") not in (None, "", "0"):
+        raise OkxError(f"spot buy rejected: {row.get('sMsg') or row.get('sCode')}")
+    return str(row.get("ordId") or "")
+
+
+async def spot_sell_limit(tg_id: int, inst: str, qty: float, px: float, cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "spot", "place", *spot_sell_limit_args(inst, qty, px, cl_ord_id)))
+    if row.get("sCode") not in (None, "", "0"):
+        raise OkxError(f"spot sell rejected: {row.get('sMsg') or row.get('sCode')}")
+    return str(row.get("ordId") or "")
+
+
+async def spot_order(tg_id: int, inst: str, *, ord_id: str | None = None, cl_ord_id: str | None = None) -> dict:
+    if not ord_id and not cl_ord_id:
+        raise OkxError("order_identifier_required")
+    args = ["--instId", inst, "--ordId", str(ord_id)] if ord_id else ["--instId", inst, "--clOrdId", str(cl_ord_id)]
+    return _first_row(await run_okx(tg_id, "spot", "get", *args))
+
+
+async def spot_cancel(tg_id: int, inst: str, ord_id: str) -> None:
+    await run_okx(tg_id, "spot", "cancel", inst, "--ordId", str(ord_id))
 
 
 def _first_row(data: object) -> dict:

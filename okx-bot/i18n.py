@@ -861,3 +861,30 @@ TXT["en"].update({
 # ---- size followed from OKX ----
 TXT["ar"].update({"position_resized": "ℹ️ تغيّر حجم مركز {inst} في OKX إلى {contracts} عقد؛ حدّثتُ السجل وأواصل إدارته."})
 TXT["en"].update({"position_resized": "ℹ️ The {inst} position at OKX is now {contracts} contracts; I updated the ledger and keep managing it."})
+
+
+# ---- "patient" spot method ----
+TXT["ar"].update({
+    "strat_patient": "🐢 صبور (فوري، لا يبيع بخسارة)", "name_patient": "صبور",
+    "desc_patient": ("🐢 صبور: تداول فوري (Spot) بلا رافعة على BTC وETH وSOL. يشتري دفعات صغيرة عند الهبوط ويضع فوراً أمر بيع على المنصة بربح نحو +1% بعد الرسوم، ولا يبيع أبداً بخسارة ولا يضع وقف خسارة. "
+                     "الصفقة الخاسرة تنتظر حتى يرتفع السعر. حدوده: لا يستثمر أكثر من نصف مبلغك، ولا أكثر من دفعتين لكل عملة، ويتوقف عن الشراء إذا زادت الخسارة غير المحققة عن 10% من مبلغك. "
+                     "المخاطرة: بين 2021 و2026 ربح نحو 95% من الدخولات +1% خلال أسابيع، لكن نحو 4.5% لم تعد أبداً وكانت عند نهاية البيانات خاسرة بنحو 60%، وبعضها انتظر أكثر من سنتين. "
+                     "يعني أن مالك قد يبقى عالقاً في عملة هابطة مدة طويلة ولا يُسترد منه شيء حتى ترتفع. ليس مضموناً."),
+    "patient_bought": "🐢 اشتريت {inst} بمبلغ {usdt} USDT بسعر {px}. أمر البيع بالربح موضوع على المنصة عند {target}.",
+    "patient_sold": "✅ بِيعت دفعة {inst} عند {px} بربح {profit} USDT بعد {days} يوم. إجمالي أرباح صبور المحققة: {total} USDT.",
+    "patient_attention": "⚠️ لم أستطع وضع أمر بيع {inst} بعد عدة محاولات. قد تكون العملة نُقلت أو بيعت يدوياً من حسابك. راجع حسابك على OKX.",
+    "patient_brake": "⏸ توقف صبور عن شراء دفعات جديدة لأن الخسارة غير المحققة تجاوزت {pct}% من مبلغك. الدفعات الحالية تنتظر الربح ولا تُباع بخسارة.",
+    "patient_status": "🐢 صبور: دفعات مفتوحة {lots} (مستثمر {deployed} USDT) | غير محقق {unreal} | محقق {realized} ({sold} دفعة بيعت) | أسوأ دفعة {worst}% | أقدمها {days} يوم.",
+})
+TXT["en"].update({
+    "strat_patient": "🐢 Patient (spot, never sells at a loss)", "name_patient": "Patient",
+    "desc_patient": ("🐢 Patient: spot trading with no leverage on BTC, ETH and SOL. It buys small lots on dips and immediately places a sell order on the exchange for about +1% after fees. It never sells at a loss and has no stop loss. "
+                     "A losing lot simply waits until the price recovers. Limits: never more than half of your amount invested, at most two lots per coin, and it stops buying when unrealised losses exceed 10% of your amount. "
+                     "Risk: between 2021 and 2026 about 95% of entries reached +1% within weeks, but about 4.5% never did and ended the data about 60% down, some waiting more than two years. "
+                     "Your money can stay locked in a falling coin for a long time and nothing is returned until it rises. Not guaranteed."),
+    "patient_bought": "🐢 Bought {inst} for {usdt} USDT at {px}. The profit sell order is on the exchange at {target}.",
+    "patient_sold": "✅ A {inst} lot sold at {px} for {profit} USDT profit after {days} days. Patient's total realised profit: {total} USDT.",
+    "patient_attention": "⚠️ I could not place the sell order for {inst} after several tries. The coin may have been moved or sold by hand in your account. Check your OKX account.",
+    "patient_brake": "⏸ Patient stopped buying new lots because unrealised losses passed {pct}% of your amount. Open lots wait for profit and are never sold at a loss.",
+    "patient_status": "🐢 Patient: {lots} open lots ({deployed} USDT invested) | unrealised {unreal} | realised {realized} ({sold} lots sold) | worst lot {worst}% | oldest {days} days.",
+})

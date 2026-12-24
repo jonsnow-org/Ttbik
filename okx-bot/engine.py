@@ -25,6 +25,7 @@ import okx_client
 import protections
 import copytrade
 import gridbot
+import patient
 import regime
 import risk
 import intelligence
@@ -1671,6 +1672,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if store.meta_get(f"pending_order:{uid}") and u.get("connected"):
         await _recover_pending_entry(store, notify, u)
     await manage_positions(store, md, notify, u, live)
+    if u["strategy"] == "patient" or patient.has_lots(store, uid, "live" if live else "paper"):
+        await patient.settle(store, md, notify, u, live, now_ms)      # bookkeeping of fills; never sells at a loss
 
     # Capital or pause settings may have changed during the exchange reconciliation await.
     # Use the latest amount for portfolio sizing and never place a new order after a pause/re-consent.
@@ -1678,6 +1681,14 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     L, alloc = u["lang"], float(u["amount"] or 0.0)
     live = u["mode"] == "live" and config.live_allowed(uid) and bool(u["connected"])
     if u.get("paused") or u.get("consent_ver") != config.DISCLAIMER_VERSION or alloc <= 0 or not u.get("strategy"):
+        return
+
+    if u["strategy"] == "patient":
+        # Spot method with no leverage and no stop: the equity kill switch and the daily-loss cap (which would force a sale
+        # at a loss) do not apply. Its own brakes (cap on invested share, lots per coin, 10 % unrealised-loss brake) do.
+        if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
+            return
+        await patient.buy_step(store, md, notify, u, live, now_ms)
         return
 
     ledger = "live" if live else "paper"
