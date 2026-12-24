@@ -114,7 +114,7 @@ def produce(args: argparse.Namespace) -> int:
     from images import scene_images
     from script import write_script
     from topics import CATEGORIES, choose_topic
-    from voice import best_narration
+    from voice import best_narration, plain
 
     state_path, out = Path(args.state).resolve(), Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -136,7 +136,7 @@ def produce(args: argparse.Namespace) -> int:
     if voice_sec > 70:
         raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
 
-    pics = scene_images(script["scenes"], work / "public", seed, script.get("reference"))
+    pics = scene_images(script["scenes"], work / "public", seed, script.get("reference"), topic["category"])
     if sum(1 for p in pics if p["file"]) < max(2, len(pics) // 2):
         raise SystemExit("too few pictures for a good video; not publishing a weak one")
     shutil.copy(REMOTION / "public" / "Cairo.ttf", work / "public" / "Cairo.ttf")
@@ -145,11 +145,13 @@ def produce(args: argparse.Namespace) -> int:
     rnd = random.Random(seed)
     scenes = []
     for k, (sc, t, pic) in enumerate(zip(script["scenes"], timeline, pics)):
-        scenes.append({"start": round(t["start"], 3), "end": round(t["end"], 3), "headline": sc["headline"].strip(),
+        scenes.append({"start": round(t["start"], 3), "end": round(t["end"], 3), "headline": plain(sc["headline"]).strip(),
                        "image": pic["file"], "hue": rnd.randint(0, 359)})
     cat_ar = next(c["ar"] for c in CATEGORIES if c["id"] == topic["category"])
-    props = {"title": script["title"].strip(), "thumb": script["thumb"].strip(), "category": cat_ar, "scenes": scenes, "words": words,
-             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True}
+    # the cover uses the sharpest picture (largest original), not simply the first one
+    sharp = max((p for p in pics if p["file"]), key=lambda p: min(p["size"] or [0, 0]), default=None)
+    props = {"title": script["title"].strip(), "thumb": plain(script["thumb"]).strip(), "category": cat_ar, "scenes": scenes, "words": words,
+             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": sharp["file"] if sharp else None}
     render(work, props, out)
 
     credits = [p["credit"] for p in pics if p.get("credit")]
@@ -159,7 +161,7 @@ def produce(args: argparse.Namespace) -> int:
         "ytTitle": script["title"].strip()[:90], "ytDescription": yt_desc, "telegram": tg_caption,
         "tags": [str(t)[:40] for t in script.get("tags", [])][:12], "ytCategory": topic["ytCategory"],
         "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1),
-        "images": [p["source"] for p in pics], "models": {"topic": topic["topicModel"], "script": script["scriptModel"]},
+        "images": [p["source"] for p in pics], "imageSizes": [p["size"] for p in pics], "models": {"topic": topic["topicModel"], "script": script["scriptModel"]},
         "scenes": [{k: s[k] for k in ("caption", "headline", "visual")} for s in script["scenes"]],
     }
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")

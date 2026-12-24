@@ -60,9 +60,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           python3 promo/content/llm.py --probe
+          CAT="${{ inputs.category }}"
+          # review pushes: content-preview/<pillar> renders that pillar (an unknown name means the usual rotation)
+          [ "${{ github.event_name }}" = "push" ] && CAT="${GITHUB_REF_NAME#content-preview/}"
           # a weak or failed attempt (no model answer, too few pictures) gets one more try with a new topic
-          python3 promo/content/engine.py produce --state run/state.json --out run/out --category "${{ inputs.category }}" \
-            || python3 promo/content/engine.py produce --state run/state.json --out run/out --category "${{ inputs.category }}"
+          python3 promo/content/engine.py produce --state run/state.json --out run/out --category "$CAT" \
+            || python3 promo/content/engine.py produce --state run/state.json --out run/out --category "$CAT"
           echo "TAG=content-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
       - name: Decide whether this run may publish
         id: policy
