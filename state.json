@@ -9,22 +9,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-multimodal-checkpoint",
-   "kind": "line"
-  },
-  "stage": "scan",
-  "tag": "auto-12242024-sham-multimodal-checkpoi-scan",
-  "retried": false
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-cpu-track-checkpoint-v2",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1796661223,
-   "stage": "compose"
-  },
   {
    "donor": "sham-research-track-checkpoint-v2",
    "note": "not applied: verdict GUARD-FAILED",
@@ -378,6 +364,12 @@
    "note": "APPLIED to the Kaggle live line: 1:attn:0.1,0:mlp:0.05 (diff -0.00015); ModelScope Studio sync deferred because provider accounts are blocked",
    "at": 1798143842,
    "stage": "compose"
+  },
+  {
+   "donor": "sham-multimodal-checkpoint",
+   "note": "no component beat the head by >= 0.0001 (68 tests)",
+   "at": 1798156320,
+   "stage": "scan"
   }
  ],
  "last_error": {
