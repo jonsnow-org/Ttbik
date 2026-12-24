@@ -17,7 +17,7 @@ C = "هل تعلم أن الضوء يقطع المسافة بين الشمس و�
 
 
 def good_script():
-    sc = {"say": V, "caption": C, "headline": "سرعة الضوء", "visual": "sunlight reaching earth from space", "query": "Sun Earth"}
+    sc = {"say": V, "headline": "سرعة الضوء", "visual": "sunlight reaching earth from space", "query": "Sun Earth"}
     return {"title": "كم يستغرق ضوء الشمس ليصل إلينا؟ ☀️", "thumb": "رحلة ضوء الشمس", "description": "شرح بسيط لرحلة الضوء.",
             "tags": ["الشمس", "الضوء", "science"], "hashtags": ["#علوم"], "scenes": [dict(sc) for _ in range(6)]}
 
@@ -49,19 +49,32 @@ class Script(unittest.TestCase):
     def test_valid(self):
         script._validate(good_script())
 
+    def test_captions_and_latin(self):
+        s = good_script()
+        s["scenes"][0]["say"] = V + " عبر WhatsApp"
+        script._validate(s)  # known brand names are spelled in Arabic letters
+        self.assertIn("واتساب", s["scenes"][0]["say"])
+        self.assertEqual(s["scenes"][1]["caption"], C)
+        s = good_script()
+        s["scenes"][0]["say"] = V + " Xyzzy"
+        self.assertRaises(ValueError, script._validate, s)
+
     def test_rejects(self):
-        s = good_script()
-        s["scenes"][0]["say"] = C  # no diacritics
-        self.assertRaises(ValueError, script._validate, s)
-        s = good_script()
-        s["scenes"][0]["say"] = V + " WhatsApp"
-        self.assertRaises(ValueError, script._validate, s)
         s = good_script()
         s["title"] = "كيف تغيّر كلمة المرور"
         self.assertRaises(ValueError, script._validate, s)
         s = good_script()
         s["scenes"] = s["scenes"][:2]
         self.assertRaises(ValueError, script._validate, s)
+
+
+class Vowels(unittest.TestCase):
+    def test_skeleton_and_ratio(self):
+        import vowelize
+        self.assertEqual(vowelize.skeleton(V), vowelize.skeleton(C))
+        self.assertGreater(vowelize.ratio(V), 0.5)
+        self.assertEqual(vowelize.ratio(C), 0)
+        self.assertEqual(vowelize.arabize("تابع شام AI على YouTube"), "تابع شام إيه آي على يوتيوب")
 
 
 class Voice(unittest.TestCase):

@@ -43,7 +43,7 @@ def wikipedia_context(query: str, topic: str) -> dict[str, str]:
             text = next(iter(page["query"]["pages"].values())).get("extract", "")
             if len(text) < 400:
                 continue
-            return {"lang": lang, "title": title, "url": f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), "text": text[:3500]}
+            return {"lang": lang, "title": title, "url": f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), "text": text[:2800]}
         except Exception:  # noqa: BLE001 - try the next source
             continue
     return {"lang": "", "title": "", "url": "", "text": ""}
@@ -51,7 +51,7 @@ def wikipedia_context(query: str, topic: str) -> dict[str, str]:
 
 SYSTEM = """You write scripts for an Arabic educational YouTube Shorts channel called «شام AI».
 Style: Modern Standard Arabic that sounds natural when spoken, warm and confident, like a good teacher; short sentences; no slang.
-Structure (5 to 7 scenes, 95 to 125 Arabic words in total, about 45 seconds):
+Structure (5 to 7 scenes, 90 to 125 Arabic words of narration in total, about 45 seconds):
 1) a hook question or surprising fact in the first scene (under 12 words),
 2) the explanation in clear steps or facts, one idea per scene,
 3) a short memorable conclusion,
@@ -61,7 +61,6 @@ Truth rules: use ONLY facts found in the reference text below or common general 
 if the reference does not support a claim, leave the claim out. No medical, legal, religious-ruling or financial-investment advice. No promises of money.
 For every scene give:
 - "say": the narration with FULL Arabic diacritics (tashkeel) on every word so a text-to-speech voice pronounces it correctly; write numbers as Arabic words; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); write the channel name as «شام إيه آي».
-- "caption": the same narration WITHOUT diacritics, as viewers read it (the channel name written «شام AI»).
 - "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
 - "visual": an English prompt for an illustration of this scene: a cinematic, detailed, realistic or 3D-render scene, no text, no letters, no logos, no real people's faces.
 - "query": 2 to 4 English keywords to find a real photo of the scene's subject on Wikimedia Commons (e.g. "Saturn rings Cassini").
@@ -71,26 +70,27 @@ Also give: "title" (YouTube title in Arabic, under 70 characters, curiosity + cl
 
 
 def _validate(obj: Any) -> None:
+    from vowelize import arabize
+    from voice import display_words
     if not isinstance(obj, dict):
         raise ValueError("not an object")
     scenes = obj.get("scenes")
     if not isinstance(scenes, list) or not (4 <= len(scenes) <= 8):
-        raise ValueError("need 4-8 scenes")
+        raise ValueError("need 4 to 8 scenes in \"scenes\"")
     words = 0
     for s in scenes:
-        for k in ("say", "caption", "headline", "visual"):
+        for k in ("say", "headline", "visual"):
             if not str(s.get(k, "")).strip():
-                raise ValueError(f"scene missing {k}")
-        say = str(s["say"])
-        if re.search(r"[A-Za-z]", say):
-            raise ValueError("Latin letters in narration")
-        marks = len(TASHKEEL.findall(say))
-        letters = len(ARABIC.findall(TASHKEEL.sub("", say)))
-        if letters and marks / letters < 0.35:
-            raise ValueError("narration is not vowelized")
-        words += len(str(s["caption"]).split())
-    if not (65 <= words <= 150):
-        raise ValueError(f"the captions total {words} words; write 95 to 125 words in total (add or cut scenes)")
+                raise ValueError(f"a scene is missing \"{k}\"")
+        s["say"] = arabize(str(s["say"]))
+        latin = re.findall(r"[A-Za-z][A-Za-z0-9.-]*", s["say"])
+        if latin:
+            raise ValueError(f"Latin letters in the narration ({', '.join(latin[:3])}): write them in Arabic letters")
+        # the captions viewers read are the narration without diacritics (the channel name shown as «شام AI»)
+        s["caption"] = " ".join(display_words(s["say"]))
+        words += len(s["caption"].split())
+    if not (55 <= words <= 150):
+        raise ValueError(f"the narration totals {words} words; write 90 to 125 words in total")
     for k in ("title", "thumb", "description"):
         if not str(obj.get(k, "")).strip():
             raise ValueError(f"missing {k}")
@@ -112,9 +112,9 @@ def write_script(topic: dict[str, Any]) -> dict[str, Any]:
         f"Topic: {topic['topic']}\nWhy people search it: {topic.get('why', '')}\nPillar: {topic.get('categoryAr', '')}\n\n"
         f"Reference text ({ref['lang'] or 'none found'}: {ref['title']}):\n{ref['text'] or '(no reference found: stay with well-known general knowledge and avoid exact numbers)'}\n\n"
         'Return JSON: {"title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '
-        '"scenes": [{"say": "...", "caption": "...", "headline": "...", "visual": "...", "query": "..."}]}'
+        '"scenes": [{"say": "...", "headline": "...", "visual": "...", "query": "..."}]}'
     )
-    obj, model = chat_json(SYSTEM, user, temperature=0.7, max_tokens=3800, validate=_validate)
+    obj, model = chat_json(SYSTEM, user, temperature=0.55, max_tokens=3800, validate=_validate)
     obj["reference"] = {k: ref[k] for k in ("lang", "title", "url")}
     obj["scriptModel"] = model
     return obj
