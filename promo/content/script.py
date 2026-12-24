@@ -15,7 +15,7 @@ from typing import Any
 
 from llm import chat_json
 from topics import AVOID
-from policy import channel_safe
+from policy import blocked_part
 
 UA = {"User-Agent": "sham-ai-content-engine (educational videos)"}
 TASHKEEL = re.compile(r"[\u064B-\u0652\u0670]")
@@ -56,12 +56,13 @@ Structure (5 to 7 scenes, 95 to 125 Arabic words in total, about 45 seconds):
 2) the explanation in clear steps or facts, one idea per scene,
 3) a short memorable conclusion,
 4) the last scene ends with a light call to follow the channel (e.g. «تابع شام إيه آي ليصلك جديد كل يوم»).
+Language: correct, natural Modern Standard Arabic; every word must be a real word; no formulas, symbols, equations or Latin abbreviations.
 Truth rules: use ONLY facts found in the reference text below or common general knowledge; never invent numbers, dates, studies or quotes;
 if the reference does not support a claim, leave the claim out. No medical, legal, religious-ruling or financial-investment advice. No promises of money.
 For every scene give:
 - "say": the narration with FULL Arabic diacritics (tashkeel) on every word so a text-to-speech voice pronounces it correctly; write numbers as Arabic words; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); write the channel name as «شام إيه آي».
 - "caption": the same narration WITHOUT diacritics, as viewers read it (the channel name written «شام AI»).
-- "headline": 1 to 4 Arabic words shown big on screen for this scene.
+- "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
 - "visual": an English prompt for an illustration of this scene: a cinematic, detailed, realistic or 3D-render scene, no text, no letters, no logos, no real people's faces.
 - "query": 2 to 4 English keywords to find a real photo of the scene's subject on Wikimedia Commons (e.g. "Saturn rings Cassini").
 Also give: "title" (YouTube title in Arabic, under 70 characters, curiosity + clarity, no clickbait lies, may end with one emoji),
@@ -88,8 +89,8 @@ def _validate(obj: Any) -> None:
         if letters and marks / letters < 0.35:
             raise ValueError("narration is not vowelized")
         words += len(str(s["caption"]).split())
-    if not (75 <= words <= 150):
-        raise ValueError(f"script length {words} words")
+    if not (65 <= words <= 150):
+        raise ValueError(f"the captions total {words} words; write 95 to 125 words in total (add or cut scenes)")
     for k in ("title", "thumb", "description"):
         if not str(obj.get(k, "")).strip():
             raise ValueError(f"missing {k}")
@@ -100,8 +101,9 @@ def _validate(obj: Any) -> None:
         raise ValueError("off-limits subject in title/description")
     public = " ".join([str(obj.get(k, "")) for k in ("title", "thumb", "description")] + [str(t) for t in obj.get("tags", [])]
                       + [str(s.get("caption", "")) + " " + str(s.get("headline", "")) for s in scenes])
-    if not channel_safe(public):
-        raise ValueError("text would be refused by the channel policy (avoid words like password/secret/cron and write the brand as «شام AI»)")
+    bad = blocked_part(public)
+    if bad:
+        raise ValueError(f"this text would be refused by the channel's rules: «{bad}» (rewrite it; the brand is written «شام AI»)")
 
 
 def write_script(topic: dict[str, Any]) -> dict[str, Any]:

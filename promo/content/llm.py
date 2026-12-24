@@ -130,6 +130,8 @@ def chat_json(system: str, user: str, temperature: float = 0.8, max_tokens: int 
             if "gpt-oss" in model:  # reasoning models: keep the thinking short so the answer fits
                 base["reasoning_effort"] = "low"
                 base["max_tokens"] = max_tokens + 1500
+            elif name == "groq":  # per-minute output limits of the free tier
+                base["max_tokens"] = min(max_tokens, 3000)
             if json_mode:
                 base["response_format"] = {"type": "json_object"}
             messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -169,7 +171,27 @@ def chat_json(system: str, user: str, temperature: float = 0.8, max_tokens: int 
     raise RuntimeError("no free model answered")
 
 
+def _probe_github() -> None:
+    key = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not key:
+        return
+    body = {"model": "openai/gpt-4.1-mini", "messages": [{"role": "user", "content": "Say ok"}], "max_tokens": 5}
+    for url in ("https://models.github.ai/inference/chat/completions", "https://models.github.ai/orgs/jonsnow-org/inference/chat/completions",
+                "https://models.inference.ai.azure.com/chat/completions"):
+        for accept in ("application/json", "application/vnd.github+json"):
+            h = {**_headers(key, url), "Accept": accept}
+            try:
+                req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers=h)
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    print("github probe", url, accept, r.status, r.headers.get("content-type"), r.read()[:80], flush=True)
+            except urllib.error.HTTPError as e:
+                print("github probe", url, accept, e.code, e.read()[:120], flush=True)
+            except Exception as e:  # noqa: BLE001
+                print("github probe", url, accept, str(e)[:100], flush=True)
+
+
 if __name__ == "__main__" and "--probe" in sys.argv:
+    _probe_github()
     # which free models are available right now (names only; keys are never printed)
     for name, _u, list_url, env, prefs, _j in PROVIDERS:
         key = os.environ.get(env, "").strip()

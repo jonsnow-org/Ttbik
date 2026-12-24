@@ -25,8 +25,18 @@ EARNINGS = [
 EXCLUDED = re.compile(r"(?:ads[-_\s]?and[-_\s]?earn|بوت الإعلانات والمهام|بوت الإعلان والمهام|البوت الطبي|medical bot)", re.I)
 
 
+def blocked_part(text: str) -> str:
+    """The first piece of text the site would refuse ('' when the text is fine)."""
+    for r in [*BLOCKED, *EARNINGS, EXCLUDED]:
+        m = r.search(text)
+        if m:
+            a = max(0, m.start() - 15)
+            return text[a:m.end() + 15].strip()
+    return ""
+
+
 def channel_safe(text: str) -> bool:
-    return not any(r.search(text) for r in BLOCKED) and not any(r.search(text) for r in EARNINGS) and not EXCLUDED.search(text)
+    return not blocked_part(text)
 
 
 if __name__ == "__main__":
