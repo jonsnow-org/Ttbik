@@ -127,6 +127,8 @@ def produce(args: argparse.Namespace) -> int:
     topic = choose_topic(state["history"], seed=seed, forced_category=args.category or "")
     print(f"topic [{topic['category']}] {topic['topic']}  ({topic['topicModel']})")
     script = write_script(topic)
+    for k in ("title", "thumb", "description"):  # diacritics are for the voice only; titles read better without them
+        script[k] = plain(str(script.get(k, ""))).strip()
     print(f"script: {script['title']}  ({script['scriptModel']}, ref: {script['reference'].get('url') or 'none'})")
 
     from vowelize import prepare_narration

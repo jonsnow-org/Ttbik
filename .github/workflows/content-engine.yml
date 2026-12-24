@@ -12,8 +12,6 @@ on:
       category:
         description: "Force a pillar (tech-tips, ai, science, space, history, money, productivity, language, geography, body); empty = rotate"
         required: false
-  push:
-    branches: ["content-preview/**"]
   schedule:
     - cron: "0 6,12,17 * * *" # 09:00, 15:00, 20:00 Istanbul
 permissions:
@@ -61,8 +59,6 @@ jobs:
         run: |
           python3 promo/content/llm.py --probe
           CAT="${{ inputs.category }}"
-          # review pushes: content-preview/<pillar> renders that pillar (an unknown name means the usual rotation)
-          [ "${{ github.event_name }}" = "push" ] && CAT="${GITHUB_REF_NAME#content-preview/}"
           # a weak or failed attempt (no model answer, too few pictures) gets one more try with a new topic
           python3 promo/content/engine.py produce --state run/state.json --out run/out --category "$CAT" \
             || python3 promo/content/engine.py produce --state run/state.json --out run/out --category "$CAT"
@@ -70,7 +66,7 @@ jobs:
       - name: Decide whether this run may publish
         id: policy
         env:
-          PUBLISH: ${{ github.event_name == 'push' && '0' || inputs.publish }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           PUBLISH_SWITCH_EXISTS=0; [ -f promo/PUBLISH_ON ] && PUBLISH_SWITCH_EXISTS=1
           export PUBLISH_SWITCH_EXISTS
@@ -102,6 +98,14 @@ jobs:
           gh release list -R "$GITHUB_REPOSITORY" -L 400 --json tagName,isDraft -q '.[] | select(.isDraft|not) | .tagName' \
             | grep -E '^content-[0-9]{8}-[0-9]{4}$' | sort -r | tail -n +61 | while read -r t; do
               gh release delete "$t" -R "$GITHUB_REPOSITORY" -y --cleanup-tag || true
+            done
+      - name: Remove review drafts older than two days
+        if: always()
+        run: |
+          CUT=$(date -u -d '2 days ago' +%Y%m%d)
+          gh release list -R "$GITHUB_REPOSITORY" -L 400 --json tagName,isDraft -q '.[] | select(.isDraft) | .tagName' \
+            | grep -E '^content-[0-9]{8}-[0-9]{4}$' | while read -r t; do
+              d=$(echo "$t" | cut -d- -f2); [ "$d" -lt "$CUT" ] && gh release delete "$t" -R "$GITHUB_REPOSITORY" -y || true
             done
       - name: Summary
         if: always()

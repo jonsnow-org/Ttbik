@@ -83,7 +83,7 @@ def wikipedia_context(query: str, topic: str) -> dict[str, str]:
 
 SYSTEM = """You write scripts for an Arabic educational YouTube Shorts channel called «شام AI».
 Style: Modern Standard Arabic that sounds natural when spoken, warm and confident, like a good teacher; short sentences; no slang.
-Structure (5 to 7 scenes, 90 to 120 Arabic words of narration in total, about 45 seconds):
+Structure (5 to 7 scenes, 85 to 115 Arabic words of narration in total, about 45 seconds):
 1) a hook question or surprising fact in the first scene (under 12 words),
 2) the explanation in clear steps or facts, one idea per scene,
 3) a short memorable conclusion,
@@ -125,8 +125,8 @@ def _validate(obj: Any) -> None:
             raise ValueError("the narration must keep full diacritics (tashkeel) on every word")
         s["caption"] = " ".join(display_words(s["say"]))
         words += len(s["caption"].split())
-    if not (55 <= words <= 130):
-        raise ValueError(f"the narration totals {words} words; it must be 90 to 120 words in total")
+    if not (55 <= words <= 118):
+        raise ValueError(f"the narration totals {words} words; it must be 85 to 115 words in total")
     for k in ("title", "thumb", "description"):
         if not str(obj.get(k, "")).strip():
             raise ValueError(f"missing {k}")
@@ -146,7 +146,7 @@ REVIEW = """You are a strict Arabic editor and fact checker for a short educatio
 Fix every grammar, spelling, word-choice or diacritics (tashkeel) mistake in "say" (it must stay FULLY vowelized, no Latin letters),
 fix any sentence that is unclear or factually wrong (keep it consistent with the reference text), and make every "headline" the scene's
 key idea in 1 to 4 words (never a label such as «سؤال» or «خاتمة» or «تابعنا»). Keep the same number of scenes, the same order, the
-same meaning and about the same length (90 to 120 words in total); keep "visual" and "query" as they are. Answer with the corrected JSON only: {"scenes": [...]}."""
+same meaning and about the same length (85 to 115 words in total); keep "visual" and "query" as they are. Answer with the corrected JSON only: {"scenes": [...]}."""
 
 
 def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:

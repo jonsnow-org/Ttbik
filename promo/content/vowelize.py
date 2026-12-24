@@ -1,9 +1,9 @@
 """Full diacritics (tashkeel) for the narration, so the voice reads every word correctly.
 
 The script writer is asked for vowelized text, but general models often vowelize only part of it. Here each scene's narration is
-vowelized again by ALLaM (an Arabic-first model, free on Groq), one scene at a time, in plain text. The answer is accepted only if
+vowelized again by a strong free model on Groq, one scene at a time, in plain text. The answer is accepted only if
 it keeps exactly the same letters and words as the input (diacritics are the only change), so the meaning can never drift.
-If ALLaM is unavailable, the writer's own text is kept.
+If it is unavailable, the writer's own text is kept.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from typing import Any
 TASHKEEL = re.compile(r"[\u064B-\u0652\u0670]")
 ARABIC_LETTER = re.compile(r"[\u0621-\u064A]")
 GROQ = "https://api.groq.com/openai/v1/chat/completions"
-MODELS = ["allam-2-7b", "openai/gpt-oss-120b"]
+MODELS = ["openai/gpt-oss-120b"]  # ALLaM was tried: it rewrites letters (5-15 % of them), so it cannot be trusted here
 
 # Latin words models like to leave in the narration, in the Arabic spelling the voice reads well.
 LATIN = {
