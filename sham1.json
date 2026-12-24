@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://snow-found-encounter-kernel.trycloudflare.com", "t": 1798102543, "started": 1798089366, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798102552, "started": 1798102548, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
