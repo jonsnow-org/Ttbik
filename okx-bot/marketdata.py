@@ -76,6 +76,14 @@ async def instrument(inst: str) -> dict:
     return {"ctVal": float(r["ctVal"]), "minSz": float(r["minSz"]), "lotSz": float(r["lotSz"]), "tickSz": float(r["tickSz"])}
 
 
+async def spot_instrument(inst: str) -> dict:
+    rows = await _get("/api/v5/public/instruments", {"instType": "SPOT", "instId": inst}, ttl=3600)
+    if not rows:
+        raise KeyError(inst)
+    r = rows[0]
+    return {"minSz": float(r["minSz"]), "lotSz": float(r["lotSz"]), "tickSz": float(r["tickSz"]), "base": r["baseCcy"]}
+
+
 async def ticker(inst: str) -> dict:
     rows = await _get("/api/v5/market/ticker", {"instId": inst}, ttl=3)
     r = rows[0]

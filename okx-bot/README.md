@@ -14,6 +14,7 @@ New users start in paper mode. Live trading remains available to every user when
 | 📈 **Trend** (`strategies/trend.py`) | daily Donchian 55/20 on BTC, ETH, SOL; stop 2xATR; exit on 20-day channel; in a confirmed downtrend of the coin, shorts already on a 20-day low | historically PF 2.89; only 79 trades, low sample size | 1.5%, leverage <= 3x |
 | 🎰 **Meme breakout** (`strategies/lottery.py`) | 20-day closing high on 2x volume, 11 liquid meme perps, stop 8%, exit below EMA10 | weak: ~30% win rate, median trade loses, lost money in 2026, survivor-biased list | 0.5%, leverage <= 2x |
 | 👥 **Copy traders** (`copytrade.py`) | follows public OKX lead traders with at least 15 history trades and a positive price-return mean after estimated costs; 8% stop | limited 90-day sample; second half PF 1.29; hypothesis, not proven | 1.5% of its sleeve |
+| 🐢 **Patient** (`patient.py`) | **spot, no leverage, no stop**: buys small lots of BTC/ETH/SOL on a 1% dip below the 24 h average and immediately places an exchange-side limit sell at +1.2% (about +1% net). It has no code path that sells below the target. | history 2021-2026: ~95% of entries reached +1% (median 2-3 days), ~4.5% never did (about -60% at the end of the data, up to 3.8 years of waiting); not in Auto | lot = 12% of the amount (min 5 USDT), max 2 lots per coin, max 50% of the amount invested, buying stops while unrealised loss > 10% of the amount |
 | 🤖 **Auto** (`regime.py`) | classifies BTC regime; chooses Trend, Copy, Meme and a bearish-only Short Grid sleeve; holds at least 20% cash | deterministic and explainable, not a trained model; `/why` explains the state, allocation and risk scale | bounded by per-trade and portfolio risk |
 
 ## Quantitative validation and Auto portfolio research
@@ -203,3 +204,11 @@ order flow imbalance, cumulative volume delta, taker buy ratio, micro-price and 
 while it is under 10 seconds old and fall back to REST otherwise. A snapshot per instrument is stored every 5 minutes
 (kept 120 days) to build point-in-time history. Set `WS_FEED=false` to disable it.
 
+
+## Patient method: what it does and what it cannot do (2026-12-24)
+- Spot only (`tdMode cash`, no borrowing, no leverage). Buys with a market order sized in USDT, reads the fill (OKX takes the buy fee in the coin, so the sell quantity is the net quantity rounded down to the lot size) and places a **limit sell** at `buy x 1.012`, rounded up to the tick. The exchange executes the sale; the bot being offline does not matter.
+- It never sells at a loss: the only sell call is `okx.spot_sell_limit` at the target. There is no stop, no market sell and no kill-switch sale. The equity kill switch and the daily-loss cap are skipped for this method (they would force a sale at a loss); its own brakes are the invested-share cap, lots per coin, a 6 h cooldown per coin and the 10% unrealised-loss brake.
+- Because it never sells at a loss, a lot bought before a long fall can stay open for years and its money is locked meanwhile. The method text says so in plain words, including the 4.5% figure. Logout is blocked while live lots exist, and /panic only pauses new buys (it does not sell lots).
+- State is JSON in `meta` (`patient:<uid>:<ledger>`), written before the fill is read so a crash cannot lose a lot. A sell cancelled by hand on OKX is placed again at the same target; if placing keeps failing 5 times the user is told.
+- Paper ledger: buys at the last price with a 0.1% fee and sells at the target only if a 1H candle that opened after the buy reached it (0.08% fee).
+- Not part of Auto, by design.

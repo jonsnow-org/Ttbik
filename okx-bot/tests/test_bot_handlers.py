@@ -88,7 +88,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "btn_strategy"))
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
-        self.assertEqual(len(labels(markup)), 6)                              # pro 4H, trend, lottery, copy, auto + back to menu
+        self.assertEqual(len(labels(markup)), 7)                              # pro 4H, trend, lottery, copy, patient, auto + back to menu
         self.assertIn("خط أساس تاريخي قبل نموذج المخاطر الحالي", text)       # historical results are not presented as current-engine evidence
         self.assertIn("لا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد", text)
         await self.tap(t("ar", "strat_momentum4h"))
@@ -97,6 +97,11 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "strat_auto"))
         self.assertEqual(bot.S().user(self.uid)["strategy"], "auto")
         self.assertIn(t("ar", "btn_strategy"), labels(self.last()[1]))      # main keyboard is back
+        await self.tap(t("ar", "btn_strategy"))
+        self.assertIn("لا يبيع أبداً بخسارة", self.last()[0])                 # the patient method states what it does ...
+        self.assertIn("4.5%", self.last()[0])                                # ... and its real risk
+        await self.tap(t("ar", "strat_patient"))
+        self.assertEqual(bot.S().user(self.uid)["strategy"], "patient")
 
     async def test_amount_buttons_and_custom_amount(self):
         await self.consent()

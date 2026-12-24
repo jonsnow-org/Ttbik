@@ -296,3 +296,12 @@ variants were already tested above and did not beat the current Auto on drawdown
 Coverage of the Auto mode (which of the five registered strategies it can use): Trend, Meme breakout, Copy traders and the short
 grid are in its allocation; the 4H momentum sleeve is excluded until the promotion policy passes; the short grid needs a confirmed
 BTC downtrend and an account large enough for OKX's grid minimum; Meme breakout is off in a downtrend or high volatility.
+
+
+### Spot "never sell at a loss" study (2026-12-24)
+Rule fixed beforehand: buy every day at the close of 16 large coins (OKX daily candles, 2021-03 to 2026-12, 33,096 entries), sell at the first close at least +1% above the entry, never sell at a loss, no stop. Spot, so no liquidation.
+- 95.5% of entries reached +1%: median 2 days, 90th percentile 46 days, longest 1,382 days (ETH).
+- 4.5% never did by the end of the data (BTC 3.0%, ETH 3.6%, SOL 3.2%); those were at a median -61% (BTC -46%, SOL -54%).
+- Entries made in 2025 H2 / 2026 H1 / 2026 H2 are still stuck 11% / 8% / 20% of the time (falling market), so the stuck share was not constant over time.
+- Deepest dip endured by entries that did recover: median -0.8%, worst -96%.
+Conclusion: usable as an opt-in method with hard limits on how much money it may lock (implemented in `patient.py`), not as a promise of profit; coins that were delisted are missing from the sample, which flatters the numbers.

@@ -22,6 +22,7 @@ import engine
 import marketdata
 import ws_feed
 import okx_client as okx
+import patient
 import public_ip
 import protections
 import risk
@@ -60,7 +61,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("momentum4h", "trend", "lottery", "copy", "auto")
+STRATEGY_IDS = ("momentum4h", "trend", "lottery", "copy", "patient", "auto")
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -589,6 +590,11 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     halt = S().meta_get(f"trade_halt:{uid}")
     if halt:
         lines.append(t(L, "dash_halt", why=str(halt).partition(":")[0]))
+    if u["strategy"] == "patient" or patient.has_lots(S(), uid, "live" if u["mode"] == "live" else "paper"):
+        try:
+            lines.append(await patient.status_line(S(), marketdata, L, uid, u["mode"] == "live"))
+        except Exception:
+            pass
     if d and u["strategy"] == "auto":
         lines.append(t(L, "dash_decision", d=(d.partition("|||")[0] if L == "ar" else d.partition("|||")[2])))
     if u["paused"] and not (u["amount"] and u["strategy"]):
@@ -699,11 +705,12 @@ async def cmd_logout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     L = lang_of(uid)
     open_positions = S().open_positions(uid)
     pending_order = bool(S().meta_get(f"pending_order:{uid}"))
-    if open_positions or pending_order:
+    patient_live = len(patient.load(S(), uid, "live")["lots"])     # spot lots waiting on exchange-side sell orders
+    if open_positions or pending_order or patient_live:
         # Never erase the OAuth state while the bot still has positions or an order to monitor/reconcile.
         S().set(uid, paused=1)
-        await reply(update, t(L, "logout_blocked_positions", n=len(open_positions))
-                    if open_positions else t(L, "logout_blocked_pending_order"))
+        await reply(update, t(L, "logout_blocked_positions", n=len(open_positions) + patient_live)
+                    if (open_positions or patient_live) else t(L, "logout_blocked_pending_order"))
         return
     S().set(uid, paused=1, connected=0)
     t_ = _login_tasks.pop(uid, None)
