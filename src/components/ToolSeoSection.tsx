@@ -42,7 +42,7 @@ export default function ToolSeoSection({ slug }: { slug: string }) {
   const embed = EMBED_TOOLS[slug];
 
   return (
-    <section className="mx-auto mt-10 max-w-xl space-y-8 px-4 pb-10 text-slate-700" aria-label={`شرح ${t.name}`}>
+    <section className="mx-auto mt-4 max-w-xl space-y-6 px-4 pb-2 text-slate-700" aria-label={`شرح ${t.name}`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(howLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appLd) }} />

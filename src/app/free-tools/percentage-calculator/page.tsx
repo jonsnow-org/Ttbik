@@ -15,7 +15,7 @@ export const metadata: Metadata = toolMeta("percentage-calculator", {
 export default function Page() {
   return (
     <>
-      <div className="mx-auto max-w-xl px-4 py-12">
+      <div className="mx-auto max-w-xl px-4 pt-4 pb-8">
         <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">🎁 أداة مجانية بالكامل</span>
         <h1 className="mt-3 text-2xl font-extrabold text-slate-900">حاسبة النسبة المئوية والخصم</h1>
         <p className="mt-2 text-slate-600">أربع حاسبات في صفحة واحدة: نسبة من عدد، جزء من كل، نسبة التغيير، والسعر بعد الخصم — نتيجة فورية أثناء الكتابة.</p>

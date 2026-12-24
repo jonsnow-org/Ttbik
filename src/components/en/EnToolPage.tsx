@@ -57,7 +57,7 @@ export default function EnToolPage({ slug, children }: { slug: string; children:
   };
   const related = EN_TOOL_PAGES.filter((x) => x.slug !== slug).slice(0, 5);
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8" lang="en" dir="ltr">
+    <main className="mx-auto max-w-3xl px-4 pt-4 pb-6" lang="en" dir="ltr">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appLd) }} />
       <EnglishDeskNav />
@@ -75,7 +75,7 @@ export default function EnToolPage({ slug, children }: { slug: string; children:
       {/* the same sponsor line as the Arabic page (one booking shows on both); empty slots invite a sponsor */}
       {t.ar && SPONSOR_TOOL_IDS.has(t.ar) ? <ToolSponsor tool={t.ar} en /> : null}
       <AdSlot position="in-content" label="Below English tool" />
-      <section className="mt-8 space-y-3 text-[15px] leading-8 text-slate-700">
+      <section className="mt-6 space-y-3 text-[15px] leading-8 text-slate-700">
         <h2 className="text-xl font-extrabold text-slate-900">About this tool</h2>
         {t.about.map((p) => (
           <p key={p.slice(0, 20)}>{p}</p>
