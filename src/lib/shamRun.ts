@@ -11,7 +11,7 @@ import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { postShamContinuation } from "@/lib/shamContinuation";
 import { shamVisibleOutput } from "@/lib/shamOutput";
 import { shamAgentRun, shamToolCtx, shamToolDefs } from "@/lib/shamAgent";
-import type { loadMemory } from "@/lib/shamMemory";
+import { historyWithFacts, type loadMemory } from "@/lib/shamMemory";
 import { shamLastFailure, shamReplyTokens, shamStudioEnabled } from "@/lib/shamStudio";
 import { loadChatMemory } from "@/lib/shamThreads";
 import { shamV1Reply } from "@/lib/shamV1Reply";
@@ -259,7 +259,7 @@ export async function shamMiniAppRun(s: ShamSurface, chatId: number, text: strin
         stage = "generate with selected Sham variant";
         await ev(runId, "info", `جاري التوليد عبر ${variant === "v2" ? "استوديو شام برو" : "استوديو شام"} فقط.`);
         // 2026-12-12 (bot «ابحث في الويب…»): the first agent step reads the tool block (~2,300 tokens, ~150 s on the 2-core Oracle body when not cached) and ended at ~110 s on «no answer in time»
-        const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 270000 : 50000, askMs: variant === "v2" ? 250000 : 44000, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await P.task.isActive(runId)) });
+        const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: shamVariant.getStore() === "v2" ? historyWithFacts(mem?.history, mem?.facts) : mem?.history, onEvent, onDelta, onReplace, onStep: () => undefined, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: variant === "v2" ? 270000 : 50000, askMs: variant === "v2" ? 250000 : 44000, maxNew: shamReplyTokens(), mode: shamModeCtx.getStore(), continuable: true, shouldStop: async () => !(await P.task.isActive(runId)) });
         if (!(await P.task.isActive(runId))) return;
         stage = "deliver model result";
         await shamDeliver(s, chatId, r, text, botId, 0, runId, streamed, mem?.history);
@@ -326,7 +326,7 @@ export async function shamAgentAndSend(s: ShamSurface, chatId: number, text: str
   }, 4000);
   try {
     // 2026-12-12 (bot «ابحث في الويب…», twice): the first agent step reads the tool block (~2,300 tokens, ~150 s on the 2-core Oracle body until it is cached); a 110 s limit ended it on «no answer in time»
-    const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: (e) => { steps.onStep?.(e); onStepStream(e); }, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? 270000 : (detailedReply ? 95000 : 50000), askMs: v2 ? 250000 : (detailedReply ? 85000 : 44000), maxNew: shamReplyTokens(), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
+    const r = await shamAgentRun({ mediaAsked: (t) => P.mediaAsked(t), text, history: shamVariant.getStore() === "v2" ? historyWithFacts(mem?.history, mem?.facts) : mem?.history, resume: opts.resume as never, onEvent, onDelta, onReplace, onStep: (e) => { steps.onStep?.(e); onStepStream(e); }, queueNote: (n) => shamQueueNote(runId, n), ctx, tools: shamToolDefs(Boolean(ctx.githubToken), Boolean(ctx.connectors?.length)), budgetMs: v2 ? 270000 : (detailedReply ? 95000 : 50000), askMs: v2 ? 250000 : (detailedReply ? 85000 : 44000), maxNew: shamReplyTokens(), mode: detailedReply ? { ...(shamModeCtx.getStore() || {}), auto: false } : shamModeCtx.getStore(), continuable: true, shouldStop: async () => P.draftStopped(chatId) || !(await P.task.isActive(runId)) });
     if (steps.flush) await steps.flush();
     return shamDeliver(s, chatId, r, text, botId, opts.leg ?? 0, runId, streamed, mem?.history);
   } finally {
