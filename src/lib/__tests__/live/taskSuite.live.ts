@@ -85,10 +85,11 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
       if (e.kind === "tool") tools.push(String(e.text || "").slice(0, 60));
       if (["done", "failed"].includes(String(e.kind))) finished = true;
     }
+    // 2026-12-24: Sham Pro needs ~130 s per model step on the CPU Studio (prefill of the tool block); the old 150 s of silence ended the task after the first progress line and scored a slow answer as "no answer". Now 420 s.
     // a plain reply (no task run) and Sham's replies have no "done" event: finished once an answer exists and nothing new arrived for a while
     const len = answers().map((s: any) => s.text).join("").length;
     if (len !== lastLen) { lastLen = len; stableSince = Date.now(); }
-    if (!sawTaskEvents && len > 0 && Date.now() - stableSince > (model === "sham_v2" ? 150000 : sham ? 20000 : 8000)) finished = true;   // Sham Pro answers on 2 CPUs: a step line («✅ computer_write») can precede the real answer by minutes (2026-12-08 run 47962009030 ended computer-file after 20 s of quiet)
+    if (!sawTaskEvents && len > 0 && Date.now() - stableSince > (model === "sham_v2" ? 420000 : sham ? 20000 : 8000)) finished = true;   // Sham Pro answers on 2 CPUs: a step line («✅ computer_write») can precede the real answer by minutes (2026-12-08 run 47962009030 ended computer-file after 20 s of quiet)
   }
   global.fetch = realFetch;
   // diagnostics (owner 2026-11-22: "the models do not call their tools"): every task event and every message the bot sent, so a failure can be read, not guessed.
