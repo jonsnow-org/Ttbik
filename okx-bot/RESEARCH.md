@@ -296,3 +296,28 @@ variants were already tested above and did not beat the current Auto on drawdown
 Coverage of the Auto mode (which of the five registered strategies it can use): Trend, Meme breakout, Copy traders and the short
 grid are in its allocation; the 4H momentum sleeve is excluded until the promotion policy passes; the short grid needs a confirmed
 BTC downtrend and an account large enough for OKX's grid minimum; Meme breakout is off in a downtrend or high volatility.
+
+## "Hold a losing trade until it is in profit" test (2026-12-24)
+
+Proposal (owner): never close a losing position on an exit signal or when the copied lead trader closes; wait until it is in profit.
+Rule tested, fixed beforehand: the exchange stop stays; an exit signal is remembered, and the position is closed at the first
+close that is in profit (variants: no time limit, 10 days / 3 days for Trend, 12 bars for 4H). Same simulator, fees and sizing as
+the rest of this file; fresh strategy state per window. Cells are `trades / PF / return % / max DD % / Sharpe / win rate`.
+
+| Strategy | Window | Baseline | Hold until profit |
+|---|---|---|---|
+| Trend (daily) | 2022-2024 | 42 / 2.60 / 63.9 / 21.6 / 0.73 / 26% | 42 / 2.53 / 63.1 / 22.7 / 0.72 / 31% |
+| Trend | 2025-2026 | 26 / 3.18 / 29.6 / 8.7 / 0.94 / 54% | 26 / 3.39 / 29.9 / 8.7 / 0.96 / 62% |
+| 4H momentum | 2022-2024 | 748 / 1.46 / 105.4 / 16.1 / 1.28 / 32% | 657 / 1.17 / 40.6 / 20.6 / 0.55 / 46% |
+| 4H momentum | 2025-2026 | 538 / 1.24 / 39.1 / 20.6 / 0.76 / 32% | 481 / 1.16 / 26.4 / 21.6 / 0.54 / 47% |
+| 4H momentum | 2022-2026 | 1286 / 1.36 / 142.4 / 16.1 / 1.06 / 32% | 1137 / 1.16 / 64.7 / 20.6 / 0.53 / 46% |
+
+Time-limited variants (12 bars) recovered only part of the loss (4H, 2022-2026: PF 1.19, return 76.2%).
+**Copy sleeve**, real public lead-trader histories (8 followed traders, 277 usable trades, 1H candles after the lead's exit, 8% stop,
+0.24% costs; in-sample, because the traders were selected from the same histories, so the absolute level is inflated): lead
+closed at a loss for our entry in 61 of 277 trades. Following the lead's exit: mean +2.38% per trade, PF 5.71. Waiting for profit:
+mean +2.35%, PF 4.39 (first half 1.97% vs 2.34%, second half 2.71% vs 2.42%).
+
+**Rejected.** The win rate rises (4H momentum 32% -> 46%, Trend 37% -> 43%) but the money does not: Trend is unchanged, 4H momentum
+loses more than half of its return with a deeper drawdown, and the copy sleeve is a wash. Waiting also keeps margin tied up and pays
+funding while the stop is the only thing limiting the loss, so a wrong trade is allowed to become a larger one.
