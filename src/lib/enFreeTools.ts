@@ -23,4 +23,5 @@ export const EN_FREE_TOOLS = [
   { href: "/en/free-tools/hijri-converter", title: "Hijri date converter", text: "Gregorian to Hijri and back." },
   { href: "/en/free-tools/zakat-calculator", title: "Zakat calculator", text: "Zakat on cash, gold, silver and stock." },
   { href: "/en/free-tools/split-bill", title: "Split bill calculator", text: "Even split with tip, and settle up." },
+  { href: "/en/free-tools/ecommerce-profit-calculator", title: "E-commerce profit calculator", text: "Net profit per order, ROAS and ad budget." },
 ] as const;

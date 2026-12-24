@@ -25,7 +25,7 @@ export default function ToolSupportBar({ en = false }: { en?: boolean }) {
   };
   const btn = "rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800 transition hover:border-indigo-300 hover:bg-indigo-50";
   return (
-    <section dir={en ? "ltr" : "rtl"} aria-label={en ? "Share and support" : "شارك وادعم"} className="mx-auto max-w-4xl px-4 pt-8">
+    <section dir={en ? "ltr" : "rtl"} aria-label={en ? "Share and support" : "شارك وادعم"} className="mx-auto max-w-4xl px-4 pt-5">
       <div className="rounded-2xl border border-indigo-100 bg-gradient-to-l from-indigo-50 to-amber-50 p-4">
         <p className="text-sm font-extrabold text-slate-900">{en ? "Useful? Share it with someone who needs it 👇" : "أعجبتك الأداة؟ شاركها مع من يحتاجها 👇"}</p>
         <div className="mt-3 flex flex-wrap gap-2">

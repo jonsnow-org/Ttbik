@@ -177,7 +177,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="mx-auto max-w-6xl px-4 py-2">
             <AdSlot position="footer-banner" label="Above footer" isOwner={isOwner} />
           </div>
-          <footer className="mt-20 border-t border-slate-200 bg-white">
+          <footer className="mt-8 border-t border-slate-200 bg-white">
             <div className="mx-auto max-w-6xl px-4 py-10">
               <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:justify-between sm:text-left">
                 <a href="/en" className="flex items-center gap-2 text-base font-extrabold text-brand-800">
@@ -267,7 +267,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="mx-auto max-w-6xl px-4 py-2">
           <AdSlot position="footer-banner" label="أسفل الصفحة قبل الفوتر" isOwner={isOwner} />
         </div>
-        <footer className="mt-20 border-t border-slate-200 bg-white">
+        <footer className="mt-8 border-t border-slate-200 bg-white">
           <a href="https://t.me/Admen10bot?startapp=site" className="block bg-slate-950 px-4 py-3 text-center text-sm font-extrabold text-white">تطبيق @Admen10bot — افتح الموقع من البوت</a>
           <div className="mx-auto max-w-6xl px-4 py-10">
             <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:justify-between sm:text-right">
