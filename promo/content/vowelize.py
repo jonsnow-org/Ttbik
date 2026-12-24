@@ -30,8 +30,17 @@ LATIN = {
 
 
 def skeleton(text: str) -> str:
-    """Letters only, without diacritics, tatweel, punctuation or spaces."""
-    return "".join(ARABIC_LETTER.findall(TASHKEEL.sub("", text.replace("\u0640", ""))))
+    """Letters only, without diacritics, tatweel, punctuation or spaces; hamza seats, alif forms, ta marbuta and ya normalised
+    (a vowelizer may correctly fix «اسم» to «إسم» or «هى» to «هي»: that is spelling, not a changed word)."""
+    t = TASHKEEL.sub("", text.replace("\u0640", ""))
+    t = re.sub("[إأآٱ]", "ا", t).replace("ؤ", "و").replace("ئ", "ي").replace("ى", "ي").replace("ة", "ه")
+    return "".join(ARABIC_LETTER.findall(t))
+
+
+def same_words(a: str, b: str) -> bool:
+    import difflib
+    x, y = skeleton(a), skeleton(b)
+    return x == y or difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= 0.985
 
 
 def ratio(text: str) -> float:
@@ -65,7 +74,6 @@ def vowelize(text: str) -> tuple[str, str]:
     key = os.environ.get("GROQ_API_KEY", "").strip()
     if not key or ratio(text) >= 0.8:
         return text, "writer"
-    want = skeleton(text)
     for model in MODELS:
         try:
             out = _ask(model, TASHKEEL.sub("", text), key)
@@ -73,7 +81,7 @@ def vowelize(text: str) -> tuple[str, str]:
             print(f"vowelize {model}: {str(e)[:100]}")
             continue
         out = out.strip().strip("«»\"'")
-        if skeleton(out) == want and ratio(out) > max(0.5, ratio(text)):
+        if same_words(out, text) and ratio(out) > max(0.5, ratio(text) - 0.02):
             return out, model
         print(f"vowelize {model}: answer changed the words or lacks diacritics ({ratio(out):.2f}), not used")
     return text, "writer"

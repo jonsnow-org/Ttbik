@@ -28,25 +28,57 @@ def _json(url: str) -> Any:
         return json.loads(r.read().decode("utf-8"))
 
 
+def _article(lang: str, title: str) -> str:
+    page = _json(f"https://{lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&format=json&redirects=1&titles=" + urllib.parse.quote(title))
+    return next(iter(page["query"]["pages"].values())).get("extract", "")
+
+
+def _keywords(text: str) -> set[str]:
+    t = TASHKEEL.sub("", text.lower())
+    t = re.sub(r"[إأآ]", "ا", t).replace("ة", "ه")
+    stop = {"كيف", "لماذا", "ماذا", "متى", "اين", "هل", "ما", "هو", "هي", "في", "من", "على", "عن", "الى", "او", "و", "the", "of", "and", "how", "why", "what", "a", "in", "to", "is"}
+    return {re.sub(r"^(ال|وال|بال)", "", w) for w in re.findall(r"[\w]{3,}", t) if w not in stop}
+
+
+def _relevant(text: str, title: str, *queries: str) -> bool:
+    """The article must really be about the topic: at least two topic words appear in its title or its first paragraphs."""
+    body = _keywords(title + " " + text[:2500])
+    want = set().union(*(_keywords(q) for q in queries if q))
+    return len(want & body) >= min(2, len(want))
+
+
 def wikipedia_context(query: str, topic: str) -> dict[str, str]:
-    """Best matching article (ar, then en): title, url and up to ~6,000 characters of plain text."""
-    for lang, q in (("ar", topic), ("en", query or topic), ("ar", query)):
-        if not q:
-            continue
-        try:
-            s = _json(f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&srsearch=" + urllib.parse.quote(q))
-            hits = s.get("query", {}).get("search", [])
-            if not hits:
-                continue
-            title = hits[0]["title"]
-            page = _json(f"https://{lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&format=json&redirects=1&titles=" + urllib.parse.quote(title))
-            text = next(iter(page["query"]["pages"].values())).get("extract", "")
-            if len(text) < 400:
-                continue
-            return {"lang": lang, "title": title, "url": f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), "text": text[:2800]}
-        except Exception:  # noqa: BLE001 - try the next source
-            continue
-    return {"lang": "", "title": "", "url": "", "text": ""}
+    """Best matching article: the English search phrase first (precise), its Arabic version when there is one, else Arabic search.
+    An article that is not about the topic is never used (a wrong reference is worse than none)."""
+    empty = {"lang": "", "title": "", "url": "", "text": ""}
+
+    def pack(lang: str, title: str, text: str) -> dict[str, str]:
+        return {"lang": lang, "title": title, "url": f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), "text": text[:2800]}
+
+    try:
+        if query:
+            s = _json("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + urllib.parse.quote(query))
+            for hit in s.get("query", {}).get("search", []):
+                en_title = hit["title"]
+                en_text = _article("en", en_title)
+                if len(en_text) < 400 or not _relevant(en_text, en_title, query):
+                    continue
+                ll = _json("https://en.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=ar&format=json&redirects=1&titles=" + urllib.parse.quote(en_title))
+                links = next(iter(ll["query"]["pages"].values())).get("langlinks") or []
+                if links:
+                    ar_title = links[0]["*"]
+                    ar_text = _article("ar", ar_title)
+                    if len(ar_text) >= 600:
+                        return pack("ar", ar_title, ar_text)
+                return pack("en", en_title, en_text)
+        s = _json("https://ar.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" + urllib.parse.quote(topic))
+        for hit in s.get("query", {}).get("search", []):
+            text = _article("ar", hit["title"])
+            if len(text) >= 400 and _relevant(text, hit["title"], topic):
+                return pack("ar", hit["title"], text)
+    except Exception:  # noqa: BLE001 - no reference: the writer stays with general knowledge and avoids exact numbers
+        pass
+    return empty
 
 
 SYSTEM = """You write scripts for an Arabic educational YouTube Shorts channel called «شام AI».
