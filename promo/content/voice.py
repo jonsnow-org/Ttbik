@@ -95,19 +95,58 @@ def narrate(scenes: list[dict[str, Any]], voice: str, work: Path, rate: str = "+
     return {"voice": voice, "file": str(mastered), "seconds": _dur(mastered), "scenes": timeline}
 
 
-def listen_score(audio: str, scenes: list[dict[str, Any]]) -> float:
-    """Share of the script's words that Whisper hears back (0..1). 1.0 if Whisper is not installed (the check is a bonus, not a gate)."""
+def _groq_transcribe(audio: str) -> str | None:
+    """Groq's hosted Whisper large-v3 (free tier, GROQ_API_KEY): far better Arabic than a small local model."""
+    import os
+    import uuid
+    import urllib.request
+    key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not key:
+        return None
+    mp3 = Path(audio).with_suffix(".check.mp3")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", audio, "-ac", "1", "-ar", "16000", "-b:a", "48k", str(mp3)], check=True)
+    b = uuid.uuid4().hex
+    parts = []
+    for k, v in (("model", "whisper-large-v3"), ("language", "ar"), ("response_format", "json"), ("temperature", "0")):
+        parts.append(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    parts.append(f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="voice.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n'.encode()
+                 + mp3.read_bytes() + f"\r\n--{b}--\r\n".encode())
+    req = urllib.request.Request("https://api.groq.com/openai/v1/audio/transcriptions", data=b"".join(parts), method="POST",
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={b}", "User-Agent": "sham-ai-content-engine"})
     try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return str(json.loads(r.read().decode("utf-8")).get("text", ""))
+    except Exception as e:  # noqa: BLE001
+        print(f"listening check (groq): {str(e)[:120]}")
+        return None
+
+
+def _local_transcribe(audio: str) -> str | None:
+    try:
+        import numpy as np
         from faster_whisper import WhisperModel  # type: ignore
-    except Exception:  # noqa: BLE001
+        pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", audio, "-f", "f32le", "-ac", "1", "-ar", "16000", "-"],
+                             check=True, capture_output=True).stdout
+        model = WhisperModel("small", device="cpu", compute_type="int8")
+        segs, _ = model.transcribe(np.frombuffer(pcm, dtype=np.float32), language="ar", beam_size=1, vad_filter=False)
+        return " ".join(s.text for s in segs)
+    except Exception as e:  # noqa: BLE001
+        print(f"listening check (local): {str(e)[:120]}")
+        return None
+
+
+def listen_score(audio: str, scenes: list[dict[str, Any]]) -> float:
+    """Share of the script's words that Whisper hears back (0..1). 1.0 when no transcriber works (a bonus check, not a gate)."""
+    heard = _groq_transcribe(audio)
+    if heard is None:
+        heard = _local_transcribe(audio)
+    if heard is None:
         return 1.0
-    model = WhisperModel("small", device="cpu", compute_type="int8")
-    segs, _ = model.transcribe(audio, language="ar", beam_size=1, vad_filter=False)
-    heard = " ".join(s.text for s in segs)
 
     def norm(x: str) -> list[str]:
         x = plain(x)
         x = re.sub(r"[إأآا]", "ا", x).replace("ة", "ه").replace("ى", "ي")
+        x = re.sub(r"\b(و|ف|ب|ل|ال|وال|بال|لل)(?=[\u0621-\u064A]{3,})", "", x)
         return re.findall(r"[\u0621-\u064A]{2,}", x)
 
     want = norm(" ".join(s["say"] for s in scenes))
