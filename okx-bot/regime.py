@@ -28,9 +28,12 @@ class MarketState:
     confidence_pct: float
 
 
-def allocate(picks: list[str]) -> dict[str, float]:
-    """Split between available sleeves, keeping at least 20% in cash."""
-    base = {p: BASE_WEIGHT[p] for p in picks if p in BASE_WEIGHT}
+PROBATION_WEIGHT = 0.05      # a sleeve on probation never gets more than this share of the user's amount
+
+
+def allocate(picks: list[str], caps: dict[str, float] | None = None) -> dict[str, float]:
+    """Split between available sleeves, keeping at least 20% in cash. `caps` limits a sleeve below its base weight."""
+    base = {p: min(BASE_WEIGHT[p], (caps or {}).get(p, BASE_WEIGHT[p])) for p in picks if p in BASE_WEIGHT}
     total = sum(base.values())
     if total <= 0:
         return {}
@@ -114,7 +117,7 @@ def bias_allows(strategy, side: str, bias: int | None) -> bool:
 
 def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
            copy_signals: int = 0, grid_signals: int = 0,
-           momentum4h_signals: int = 0, pro_promoted: bool = False) -> Decision:
+           momentum4h_signals: int = 0, pro_promoted: bool = False, pro_probation: bool = False) -> Decision:
     state = classify_market(btc)
     a, above = state.adx, state.above_ema50
     picks: list[str] = []
@@ -134,11 +137,11 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         if copy_signals > 0:
             picks.append("copy")
         # The 4H challenger enters Auto only after the independent research governor approves it.
-        if pro_promoted and momentum4h_signals > 0:
+        if (pro_promoted or pro_probation) and momentum4h_signals > 0:
             picks.append("momentum4h")
         # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
 
-    weights = allocate(picks)
+    weights = allocate(picks, {"momentum4h": PROBATION_WEIGHT} if pro_probation and not pro_promoted else None)
     a_txt = "?" if a is None else f"{a:.0f}"
     state_ar = {
         "unknown": "بيانات السوق غير كافية",
@@ -159,13 +162,13 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         why_ar = (f"حالة BTC: {state_ar}، ADX={a_txt}، زخم 20 يوماً="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
                  f"درجة توافق المؤشرات {state.confidence_pct:.0f}/100. "
-                 f"الإشارات: اتجاه {trend_signals}، ميم {lottery_signals}، نسخ {copy_signals}، شبكة {grid_signals}، زخم 4 ساعات {momentum4h_signals} (اعتماد آلي={bool(pro_promoted)}). "
+                 f"الإشارات: اتجاه {trend_signals}، ميم {lottery_signals}، نسخ {copy_signals}، شبكة {grid_signals}، زخم 4 ساعات {momentum4h_signals} (اعتماد آلي={bool(pro_promoted)}، تحت المراقبة={bool(pro_probation and not pro_promoted)}). "
                  f"التوزيع: {split_ar}. معامل المخاطرة {state.risk_scale:.2f}.")
         why_en = (f"BTC regime: {state_en}, ADX={a_txt}, 20d momentum="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
                  f"Indicator confluence score {state.confidence_pct:.0f}/100. "
                  f"Signals: trend {trend_signals}, meme {lottery_signals}, copy {copy_signals}, grid {grid_signals}, "
-                 f"4H momentum {momentum4h_signals} (promoted={bool(pro_promoted)}). "
+                 f"4H momentum {momentum4h_signals} (promoted={bool(pro_promoted)}, probation={bool(pro_probation and not pro_promoted)}). "
                  f"Allocation: {split_en}. Risk scale {state.risk_scale:.2f}.")
     elif state.name == "unknown":
         why_ar = "لم تتوفر بيانات BTC اليومية الموثوقة؛ يمنع Auto فتح مراكز جديدة حتى تعود البيانات."
