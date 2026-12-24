@@ -16,11 +16,42 @@ import urllib.error
 from typing import Any
 
 PROVIDERS = [
-    # (name, url, env var for the key, models in order of preference)
-    ("github", "https://models.github.ai/inference/chat/completions", "GITHUB_TOKEN", ["openai/gpt-4.1", "openai/gpt-4o", "openai/gpt-4.1-mini", "meta/Llama-3.3-70B-Instruct"]),
-    ("groq", "https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY", ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"]),
-    ("openrouter", "https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY", ["deepseek/deepseek-chat-v3-0324:free", "meta-llama/llama-3.3-70b-instruct:free"]),
+    # (name, chat url, models url, env var for the key, preferred model patterns in order; the live model list decides what exists)
+    ("github", "https://models.github.ai/inference/chat/completions", "https://models.github.ai/catalog/models", "GITHUB_TOKEN",
+     [r"^openai/gpt-4\.1$", r"^openai/gpt-4o$", r"^openai/gpt-5(-chat)?$", r"^deepseek/deepseek-v3", r"^openai/gpt-4\.1-mini$", r"^meta/(meta-)?llama-3\.3-70b"]),
+    ("groq", "https://api.groq.com/openai/v1/chat/completions", "https://api.groq.com/openai/v1/models", "GROQ_API_KEY",
+     [r"^openai/gpt-oss-120b$", r"^moonshotai/kimi-k2", r"^llama-3\.3-70b", r"^qwen/qwen3-32b$", r"^meta-llama/llama-4-maverick", r"^openai/gpt-oss-20b$"]),
+    ("openrouter", "https://openrouter.ai/api/v1/chat/completions", "https://openrouter.ai/api/v1/models", "OPENROUTER_API_KEY",
+     [r"^deepseek/deepseek-chat.*:free$", r"^deepseek/deepseek-v3.*:free$", r"^qwen/qwen3-235b.*:free$", r"^meta-llama/llama-3\.3-70b-instruct:free$", r"^google/gemma-3-27b-it:free$", r":free$"]),
 ]
+_models: dict[str, list[str]] = {}
+
+
+def _get_json(url: str, key: str) -> Any:
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}", "Accept": "application/json", "User-Agent": "sham-ai-content-engine"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def models_for(name: str, url: str, key: str, prefs: list[str]) -> list[str]:
+    """The provider's live model ids, best first by our preference list (at most 4)."""
+    if name in _models:
+        return _models[name]
+    try:
+        data = _get_json(url, key)
+        rows = data.get("data", data) if isinstance(data, dict) else data
+        ids = [str(m.get("id") or m.get("name") or "") for m in rows if isinstance(m, dict)]
+    except Exception as e:  # noqa: BLE001
+        print(f"{name}: model list unavailable ({str(e)[:80]})", file=sys.stderr)
+        ids = []
+    picked: list[str] = []
+    for pat in prefs:
+        for i in sorted(ids):
+            if re.search(pat, i, re.I) and i not in picked:
+                picked.append(i)
+                break
+    _models[name] = picked[:4]
+    return _models[name]
 
 
 def _post(url: str, key: str, body: dict[str, Any], timeout: int = 120) -> dict[str, Any]:
@@ -29,7 +60,11 @@ def _post(url: str, key: str, body: dict[str, Any], timeout: int = 120) -> dict[
         "User-Agent": "sham-ai-content-engine",
     })
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        raw = r.read().decode("utf-8", "replace")
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            raise ValueError(f"HTTP {r.status} non-JSON reply ({r.headers.get('content-type')}): {raw[:120]!r}") from None
 
 
 def extract_json(text: str) -> Any:
@@ -54,11 +89,14 @@ def extract_json(text: str) -> Any:
 def chat_json(system: str, user: str, temperature: float = 0.8, max_tokens: int = 3000, validate=None) -> tuple[Any, str]:
     """Returns (parsed JSON, "provider/model"). `validate(obj)` may raise ValueError to reject an answer and try the next model."""
     errors = []
-    for name, url, env, models in PROVIDERS:
+    for name, url, list_url, env, prefs in PROVIDERS:
         key = os.environ.get(env, "").strip()
         if not key:
             errors.append(f"{name}: no key")
             continue
+        models = models_for(name, list_url, key, prefs)
+        if not models:
+            errors.append(f"{name}: no usable model")
         for model in models:
             body = {
                 "model": model,
@@ -74,7 +112,10 @@ def chat_json(system: str, user: str, temperature: float = 0.8, max_tokens: int 
                 try:
                     data = _post(url, key, {**body, "messages": messages})
                     text = data["choices"][0]["message"]["content"] or ""
-                    obj = extract_json(text)
+                    try:
+                        obj = extract_json(text)
+                    except ValueError:
+                        raise ValueError(f"no JSON in the answer: {text[:100]!r}") from None
                     if validate:
                         try:
                             validate(obj)
@@ -89,7 +130,11 @@ def chat_json(system: str, user: str, temperature: float = 0.8, max_tokens: int 
                             raise
                     return obj, f"{name}/{model}"
                 except urllib.error.HTTPError as e:
-                    msg = f"{name}/{model}: HTTP {e.code}"
+                    try:
+                        detail = e.read().decode("utf-8", "replace")[:160].replace("\n", " ")
+                    except Exception:  # noqa: BLE001
+                        detail = ""
+                    msg = f"{name}/{model}: HTTP {e.code} {detail}"
                     errors.append(msg)
                     if e.code == 429 and attempt == 0:
                         time.sleep(8)
@@ -98,5 +143,12 @@ def chat_json(system: str, user: str, temperature: float = 0.8, max_tokens: int 
                 except Exception as e:  # noqa: BLE001 - any failure moves on to the next model
                     errors.append(f"{name}/{model}: {str(e)[:120]}")
                     break
-    print("LLM attempts failed:\n" + "\n".join(errors), file=sys.stderr)
+    print("LLM attempts failed:\n" + "\n".join(errors), file=sys.stderr, flush=True)
     raise RuntimeError("no free model answered")
+
+
+if __name__ == "__main__" and "--probe" in sys.argv:
+    # which free models answer right now (names only; keys are never printed)
+    for name, url, list_url, env, prefs in PROVIDERS:
+        key = os.environ.get(env, "").strip()
+        print(name, "key" if key else "no key", models_for(name, list_url, key, prefs) if key else [], flush=True)

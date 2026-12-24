@@ -64,6 +64,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
+          python3 promo/content/llm.py --probe
           # a weak or failed attempt (no model answer, too few pictures) gets one more try with a new topic
           python3 promo/content/engine.py produce --state run/state.json --out run/out --category "${{ inputs.category }}" \
             || python3 promo/content/engine.py produce --state run/state.json --out run/out --category "${{ inputs.category }}"
