@@ -59,14 +59,20 @@ describe("site bot services entry point", () => {
     const [m] = sent();
     expect(m.text).toContain(`«${SERVICES_BUTTON}»`);
     expect(m.text.startsWith("بوت المنصة")).toBe(true);
-    expect(m.reply_markup.keyboard.flat().map((b: any) => b.text)).toEqual(expect.arrayContaining(["الرصيد", "المحفظة", "شراء", "الموقع", SERVICES_BUTTON]));
+    expect(m.reply_markup.keyboard.flat().map((b: any) => b.text)).toEqual(expect.arrayContaining(["الموقع", SERVICES_BUTTON]));
+  });
+  it("the banner balance is the owner's: no «الرصيد» button for visitors, and the text gets no numbers", async () => {
+    await hook("الرصيد");
+    const [m] = sent();
+    expect(m.text).not.toMatch(/رصيد البنر|\$/);
+    expect(m.reply_markup.keyboard.flat().map((b: any) => b.text)).not.toContain("الرصيد");
   });
   it("«احصل على بوت مشابه» is not offered in the site bot: not in the keyboard, not in the /start text", async () => {
     await hook("/start");
     const [help] = sent();
     expect(help.text).not.toContain(GETBOT_BUTTON);
     expect(help.reply_markup.keyboard.flat().map((b: any) => b.text)).not.toContain(GETBOT_BUTTON);
-    expect(help.reply_markup.keyboard.flat().map((b: any) => b.text)).toEqual(expect.arrayContaining(["الرصيد", "المحفظة", "شراء", "الموقع", SERVICES_BUTTON]));
+    expect(help.reply_markup.keyboard.flat().map((b: any) => b.text)).toEqual(expect.arrayContaining(["الموقع", SERVICES_BUTTON]));
   });
   it.each(["/start getbot", "/getbot", GETBOT_BUTTON])("%s → a link to the builder's owner bot, no plans here", async (text) => {
     await hook(text);
