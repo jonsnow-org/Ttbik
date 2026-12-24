@@ -18,9 +18,32 @@
    "id": "sham-chat-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12241409-sham-chat-checkpoint-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12241409-sham-chat-checkpoint-confirm",
+  "retried": false,
+  "scanned": 68,
+  "selected": [
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.0002,
+    "se": 4e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 0,
+    "family": "mlp",
+    "alpha": "0.05",
+    "diff": -0.0001,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "0,1",
+   "alphas": "0.05,0.1"
+  }
  },
  "history": [
   {
