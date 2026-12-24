@@ -21,8 +21,9 @@ import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeybo
 
 const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the standby hosts automatically
 // The site bot (بوت الموقع), webhook set by bindSiteBot. A standalone bot: not part of the ads & earn builder (no Bot-table row, no AD_BOT role).
-const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الرصيد" }, { text: "المحفظة" }], [{ text: "شراء" }, { text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
-const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: TREASURY_BUTTON }]] });
+// Public keyboard: only what every visitor can use. The platform's banner balance («الرصيد») is the owner's, so it lives in ownerKeyboard (owner, 2026-12-24).
+const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
+const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: "الرصيد" }], [{ text: TREASURY_BUTTON }]] });
 const isOwnerChat = (id: unknown) => !!process.env.SUPER_ADMIN_TELEGRAM_ID && String(id ?? "") === String(process.env.SUPER_ADMIN_TELEGRAM_ID);
 const HELP_TEXT = `بوت المنصة: 💸 حوالات USDT، الرصيد، المحفظة، الشراء، زر الموقع، و«${SERVICES_BUTTON}».`;
 
@@ -249,7 +250,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if (chatId && !text.startsWith("/ref") && (await officeText(office, String(chatId), text).catch(() => false))) return NextResponse.json({ ok: true });
-    if (chatId && (text === "الرصيد" || text.startsWith("/balance"))) {
+    if (chatId && (text === "الرصيد" || text.startsWith("/balance")) && isOwner(update?.message?.from?.id)) {
       const balance = await bannerBalance();
       await send(chatId, `رصيد البنر: ${balance.total}$\nعدد المدفوع: ${balance.count}\nالنشط الآن: ${balance.active}\nرصيد البوت: ${balance.botBalance}$`);
     } else if (chatId) {
@@ -259,6 +260,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (callback.data === "balance") {
+    if (!isOwner(callback.from?.id)) { await answer(callback.id, "للمالك فقط"); return NextResponse.json({ ok: true }); }
     const balance = await bannerBalance();
     await answer(callback.id, `${balance.total}$`);
     await send(callback.message?.chat?.id, `رصيد البنر: ${balance.total}$`);
