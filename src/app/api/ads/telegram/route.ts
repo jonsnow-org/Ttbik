@@ -194,26 +194,6 @@ export async function POST(req: NextRequest) {
   if (!callback) {
     const text = String(update?.message?.text || "");
     const chatId = update?.message?.chat?.id;
-    // 🅰️🅱️ /athar (owner): opens Athar's own pages as Mini Apps FROM THIS bot. If they open here but not from Athar's bot, the pages are fine and the fault is
-    // in how Athar's bot is wired (stale button, wrong address); if they do not open here either, the fault is the page or its server.
-    if (chatId && isOwner(update?.message?.from?.id) && /^\/athar(@\w+)?$/i.test(text)) {
-      const base = (process.env.NEXT_PUBLIC_ATHAR_URL || "https://athar-meta.jonsnowx1r.workers.dev").replace(/\/$/, "");
-      await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: `🅰️ اختبار أثر من هذا البوت.\nالعنوان: ${base}\nإن فُتح هنا ولم يُفتح من بوت أثر فالمشكلة في ربط زر بوت أثر؛ وإن لم يُفتح هنا فالمشكلة في الصفحة أو خادمها.`, reply_markup: { inline_keyboard: [[{ text: "أثر: الصفحة الرئيسية", web_app: { url: `${base}/?lang=ar` } }], [{ text: "أثر: تاريخ اليوم", web_app: { url: `${base}/today?lang=ar` } }]] } }),
-      }).catch(() => null);
-      return NextResponse.json({ ok: true });
-    }
-    // 🔎 /probe (owner): a diagnostic page that runs inside the phone's own Telegram and reports what it can load and run (public/probe-athar.html → /api/diag)
-    if (chatId && isOwner(update?.message?.from?.id) && /^\/probe(@\w+)?$/i.test(text)) {
-      await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: "🔎 فحص الاتصال: افتح الصفحة وانتظر حتى يظهر الملخص ثم صوّر الشاشة.", reply_markup: { inline_keyboard: [[{ text: "🔎 افتح الفحص", web_app: { url: `${SITE}/probe-athar.html` } }]] } }),
-      }).catch(() => null);
-      return NextResponse.json({ ok: true });
-    }
     // 🏦 the owner's treasury: one message with buttons, inside this chat (src/lib/treasury.ts)
     if (chatId && isOwner(update?.message?.from?.id) && (text === TREASURY_BUTTON || /^\/treasury(@\w+)?$/i.test(text))) {
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
