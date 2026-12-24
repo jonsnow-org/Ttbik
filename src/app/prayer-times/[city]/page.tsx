@@ -97,6 +97,11 @@ export default async function PrayerCityPage(props: { params: Promise<Params> })
         <div className="mb-6">
           <AdSlot position="in-content" label={`تحت عدّاد مواقيت ${city.nameAr}`} />
         </div>
+        <p className="mb-4 text-sm">
+          <Link href={`/ramadan/${city.slug}`} className="font-bold text-emerald-800 hover:underline">
+            🌙 إمساكية رمضان في {city.nameAr}: السحور والإفطار يوماً بيوم ←
+          </Link>
+        </p>
         <p className="mb-6 text-sm text-slate-700">
           اتجاه القبلة من إحداثيات المدينة نحو الكعبة: {Math.round(result.qibla)}° من الشمال الجغرافي.
         </p>

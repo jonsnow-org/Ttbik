@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { withSiteLink } from "@/lib/shareCredit";
 
 const HIJRI_MONTHS = [
   "محرّم",
@@ -206,7 +207,7 @@ export default function HijriConverter() {
       `رقمي: ${result.outDay}/${result.outMonth}/${result.outYear}`,
     ].join("\n");
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(withSiteLink(text));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

@@ -3,6 +3,7 @@
 import { parseLocalizedNumber } from "@/lib/numberInput";
 
 import { useMemo, useState } from "react";
+import { withSiteLink } from "@/lib/shareCredit";
 
 type Expense = { id: number; title: string; amount: number; payer: string; people: string[] };
 
@@ -68,7 +69,7 @@ export default function SharedCosts() {
       "التسوية المقترحة:",
       ...(result.transfers.length ? result.transfers.map((t) => `${t.from} يدفع إلى ${t.to}: ${money(t.amount, currency)}`) : ["لا توجد مبالغ مستحقة حالياً."]),
     ];
-    const text = lines.join("\n");
+    const text = withSiteLink(lines.join("\n"));
     try {
       if (navigator.share) await navigator.share({ title: "تقسيم المصاريف", text });
       else { await navigator.clipboard.writeText(text); alert("نُسخ الملخص. يمكنك إرساله إلى المجموعة."); }

@@ -3,6 +3,7 @@
 import { parseLocalizedNumber } from "@/lib/numberInput";
 
 import { useMemo, useState } from "react";
+import { withSiteLink } from "@/lib/shareCredit";
 
 const PRESETS: { label: string; rate: number }[] = [
   { label: "السعودية 15%", rate: 15 },
@@ -153,7 +154,7 @@ export default function VatCalculator() {
                 `الإجمالي شامل الضريبة: ${fmt(result.total)}`,
               ].join("\n");
               try {
-                await navigator.clipboard.writeText(text);
+                await navigator.clipboard.writeText(withSiteLink(text));
               } catch {
                 /* ignore */
               }

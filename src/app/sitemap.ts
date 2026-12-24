@@ -157,6 +157,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/en/free-tools/business-name-generator`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/business-name-generator`, ar: `${base}/free-tools/business-name-generator` } } },
     { url: `${base}/en/free-tools/ai-writer`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/ai-writer`, ar: `${base}/free-tools/writing-assistant` } } },
     { url: `${base}/en/free-tools/text-summarizer`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/text-summarizer`, ar: `${base}/free-tools/text-analyzer` } } },
+    { url: `${base}/ramadan`, changeFrequency: "daily", priority: 0.9 },
+    ...PRAYER_CITIES.map((c) => ({ url: `${base}/ramadan/${c.slug}`, changeFrequency: "weekly" as const, priority: 0.8 })),
     ...PRAYER_CITIES.map((c) => ({
       url: `${base}/prayer-times/${c.slug}`,
       changeFrequency: "daily" as const,
