@@ -22,10 +22,10 @@ CF = "https://api.cloudflare.com/client/v4/accounts/{acc}/ai/v1"
 
 # (name, chat url, models url or None, key env, preferred model patterns (live list) or fixed ids, JSON mode)
 PROVIDERS: list[tuple[str, str, str | None, str, list[str], bool]] = [
-    ("github", "https://models.github.ai/inference/chat/completions", "https://models.github.ai/catalog/models", "GITHUB_TOKEN",
-     [r"^openai/gpt-4\.1$", r"^openai/gpt-4o$", r"^deepseek/deepseek-v3", r"^openai/gpt-4\.1-mini$", r"^meta/(meta-)?llama-3\.3-70b"], True),
+    ("github", "https://models.github.ai/inference/chat/completions", None, "GITHUB_TOKEN",
+     ["openai/gpt-4.1", "openai/gpt-4o", "openai/gpt-4.1-mini"], True),
     ("groq", "https://api.groq.com/openai/v1/chat/completions", "https://api.groq.com/openai/v1/models", "GROQ_API_KEY",
-     [r"^openai/gpt-oss-120b$", r"^moonshotai/kimi-k2", r"^llama-3\.3-70b", r"^qwen/qwen3-32b$", r"^meta-llama/llama-4-maverick"], False),
+     [r"^openai/gpt-oss-120b$", r"^moonshotai/kimi-k2", r"^llama-3\.3-70b", r"^qwen/qwen3", r"^meta-llama/llama-4-maverick", r"^openai/gpt-oss-20b$"], False),
     ("cloudflare", CF + "/chat/completions", None, "CLOUDFLARE_API_TOKEN",
      ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"], False),
     ("openrouter", "https://openrouter.ai/api/v1/chat/completions", "https://openrouter.ai/api/v1/models", "OPENROUTER_API_KEY",
@@ -34,9 +34,11 @@ PROVIDERS: list[tuple[str, str, str | None, str, list[str], bool]] = [
 _models: dict[str, list[str]] = {}
 
 
-def _headers(key: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Accept": "application/json",
-            "User-Agent": UA, "X-GitHub-Api-Version": "2022-11-28"}
+def _headers(key: str, url: str = "") -> dict[str, str]:
+    h = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "Accept": "application/json", "User-Agent": UA}
+    if "github.ai" in url:
+        h.update({"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+    return h
 
 
 def _read(r: Any) -> Any:
@@ -52,7 +54,7 @@ def _url(u: str) -> str:
 
 
 def _post(url: str, key: str, body: dict[str, Any], timeout: int = 150) -> dict[str, Any]:
-    req = urllib.request.Request(_url(url), data=json.dumps(body).encode("utf-8"), method="POST", headers=_headers(key))
+    req = urllib.request.Request(_url(url), data=json.dumps(body).encode("utf-8"), method="POST", headers=_headers(key, url))
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return _read(r)
 
@@ -69,6 +71,8 @@ def models_for(name: str, list_url: str | None, key: str, prefs: list[str]) -> l
             data = _read(r)
         rows = data.get("data", data) if isinstance(data, dict) else data
         ids = [str(m.get("id") or m.get("name") or "") for m in rows if isinstance(m, dict)]
+        if "--probe" in sys.argv:
+            print(name, "has", ", ".join(sorted(i for i in ids if name != "openrouter" or i.endswith(":free")))[:1500], flush=True)
     except urllib.error.HTTPError as e:
         print(f"{name}: model list HTTP {e.code} {e.read().decode('utf-8', 'replace')[:120]}", file=sys.stderr, flush=True)
         ids = []
@@ -123,6 +127,9 @@ def chat_json(system: str, user: str, temperature: float = 0.8, max_tokens: int 
             errors.append(f"{name}: no usable model")
         for model in models:
             base: dict[str, Any] = {"model": model, "temperature": temperature, "max_tokens": max_tokens}
+            if "gpt-oss" in model:  # reasoning models: keep the thinking short so the answer fits
+                base["reasoning_effort"] = "low"
+                base["max_tokens"] = max_tokens + 1500
             if json_mode:
                 base["response_format"] = {"type": "json_object"}
             messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
