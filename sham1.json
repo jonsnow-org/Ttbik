@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://newsletters-hayes-boundaries-instance.trycloudflare.com", "t": 1798089354, "started": 1798080749, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798089367, "started": 1798089366, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
