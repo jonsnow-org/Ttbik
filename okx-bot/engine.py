@@ -2008,6 +2008,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     except Exception:
         btc = []
     pro_promoted = strategy_governor.is_active(store, now_ms)
+    pro_probation = (not pro_promoted) and strategy_governor.probation_active(store, now_ms)
     decision = regime.choose(
         btc,
         len(sigs.get("trend", [])),
@@ -2016,6 +2017,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
         len(sigs.get("grid", [])),
         momentum4h_signals=len(sigs.get("momentum4h", [])),
         pro_promoted=pro_promoted,
+        pro_probation=pro_probation,
     )
     decision.btc_bias = regime.btc_bias(btc)
     record_auto_decision(store, decision, sigs, now_ms)
