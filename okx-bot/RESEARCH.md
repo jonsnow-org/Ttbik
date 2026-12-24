@@ -273,3 +273,26 @@ a bear rally-rejection short sleeve (lower PF, deeper drawdown).
 inside the 3% portfolio, correlated-cluster and 1.5% per-trade caps. On a simulated 65 USDT Auto account with lot sizes,
 2022-2026 return went from 24.5% to 29.6% (56 -> 76 trades), max drawdown from 7.9% to 9.4% (the 1000 USDT account: 8.8%),
 PF from 3.62 to 2.92, Sharpe from 0.79 to 0.82. It trades more like the tested strategy; it also risks more than before.
+
+## New-idea screen (2026-12-24)
+
+Question: which techniques used by professional desks and published research are not yet in the bot, and do they pass the same
+rule (profit factor >= 1.3 in both the early and the late half, after costs)? Rules, windows and costs were fixed before looking.
+Data: OKX public daily candles. Scripts were run once from a session scratchpad and are not part of the repository, so treat the
+numbers as a record of what was tried, not as a reproducible artefact.
+
+**Reference found (not copied):** Zarattini, Pagani and Barbon, "Catching Crypto Trends" (2025): an equal-weight ensemble of nine
+Donchian lookbacks with volatility sizing, run on a rotating top-20 universe; they report a Sharpe above 1.5 at 10 bps costs.
+The bot's Trend is the same family (single 55/20 channel, ATR stop, three coins). The wider-universe and fast+slow ensemble
+variants were already tested above and did not beat the current Auto on drawdown and Sharpe together, so nothing was changed.
+
+| Idea | Rule (fixed beforehand) | Result | Decision |
+|---|---|---|---|
+| Fade new listings | Short a newly listed crypto perp at the open of day 1, 3 or 7 after listing, 25% stop, hold 7/14/30 days, 0.5% round-trip cost; 220 perps listed 2022-2026 (delisted ones are missing, which understates a short edge) | Naked: listed before 2025 PF 0.41-0.83 in all nine variants; listed 2025-26 PF 1.13-1.87. About half of the trades hit the 25% stop. BTC-hedged: best variant (day 7, 30 days) PF 1.29 overall, 1.36 / 1.25 by half, still under 1.3 | **Rejected.** Works only in the 2025-26 bear market |
+| Daily Donchian 55/20 on stock, ETF and commodity perps | Same entry, exit and 2 ATR stop as Trend, 0.21% round-trip cost, 143 instruments listed on OKX since 2025-04 (about 220 daily bars each) | 348 trades, PF 0.30, win rate 20%; halves PF 0.31 and 0.30. The same simulator gives PF 1.6 / 1.8 / 4.3 on ETH / BTC / SOL over 2021-2026, so the code is not the cause | **Rejected.** Also under one year of history |
+| Dollar-neutral pair mean reversion | 30-day z-score of the log price ratio, enter at |z| > 2, exit at |z| < 0.5, stop at 3.5, 20-day cap, 0.3% for two legs; 30 pairs of large caps against BTC and ETH | Pooled PF 0.76, median pair PF 0.75, 20% of pairs above 1, none at 1.3 in both halves. A first look at five pairs showed XRP/ETH at PF 1.64; it did not survive the 30-pair test and was selection | **Rejected** |
+| LLM trading agents | Public live results only (Alpha Arena, season 1 and 1.5) | Most models lost money; the winners differ between seasons and the organiser says one run proves nothing | **Not added** |
+
+Coverage of the Auto mode (which of the five registered strategies it can use): Trend, Meme breakout, Copy traders and the short
+grid are in its allocation; the 4H momentum sleeve is excluded until the promotion policy passes; the short grid needs a confirmed
+BTC downtrend and an account large enough for OKX's grid minimum; Meme breakout is off in a downtrend or high volatility.
