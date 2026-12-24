@@ -58,10 +58,14 @@ def _save(im: Image.Image, out: Path) -> None:
     im.save(out, "JPEG", quality=92, optimize=True, progressive=True)
 
 
+_cf_off = False
+_last_poll = 0.0
+
+
 def cloudflare(prompt: str, seed: int) -> Image.Image | None:
-    global _cf_used
+    global _cf_used, _cf_off
     acc, tok = os.environ.get("CLOUDFLARE_ACCOUNT_ID"), os.environ.get("CLOUDFLARE_API_TOKEN")
-    if not acc or not tok or _cf_used >= MAX_CF_PER_RUN:
+    if not acc or not tok or _cf_off or _cf_used >= MAX_CF_PER_RUN:
         return None
     _cf_used += 1
     url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/@cf/black-forest-labs/flux-1-schnell"
@@ -72,14 +76,19 @@ def cloudflare(prompt: str, seed: int) -> Image.Image | None:
         return _usable(base64.b64decode(img)) if img else None
     except Exception as e:  # noqa: BLE001
         print(f"cloudflare image: {str(e)[:120]}")
+        if "401" in str(e) or "403" in str(e):
+            _cf_off = True  # this token has no Workers AI right: do not ask again in this run
         return None
 
 
 def pollinations(prompt: str, seed: int) -> Image.Image | None:
     q = urllib.parse.quote(f"{prompt}. {STYLE}")
     url = f"https://image.pollinations.ai/prompt/{q}?width=1080&height=1350&model=flux&nologo=true&private=true&seed={seed}"
-    for wait in (0, 20):
-        time.sleep(wait)
+    global _last_poll
+    for attempt in range(3):
+        # the anonymous tier allows about one picture every 15 seconds
+        time.sleep(max(0.0, 16 - (time.time() - _last_poll)) + attempt * 10)
+        _last_poll = time.time()
         try:
             im = _usable(_get(url, timeout=150))
             if im:
@@ -87,6 +96,48 @@ def pollinations(prompt: str, seed: int) -> Image.Image | None:
         except Exception as e:  # noqa: BLE001
             print(f"pollinations: {str(e)[:120]}")
     return None
+
+
+def wiki_lead(ref: dict[str, str]) -> tuple[Image.Image, dict[str, str]] | None:
+    """The reference article's own lead picture (relevant by construction), when its licence is free."""
+    if not ref.get("title") or not ref.get("lang"):
+        return None
+    api = f"https://{ref['lang']}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+        {"action": "query", "format": "json", "prop": "pageimages", "piprop": "name", "redirects": 1, "titles": ref["title"]})
+    try:
+        page = next(iter(json.loads(_get(api, timeout=30))["query"]["pages"].values()))
+        name = page.get("pageimage")
+    except Exception:  # noqa: BLE001
+        return None
+    return commons_file(name) if name else None
+
+
+def _credit_ok(meta: dict[str, Any]) -> str:
+    lic = (meta.get("LicenseShortName") or {}).get("value", "")
+    if not any(k in lic for k in ("CC BY", "CC0", "Public domain", "PD")) or "NC" in lic or "ND" in lic:
+        return ""
+    return lic
+
+
+def commons_file(name: str) -> tuple[Image.Image, dict[str, str]] | None:
+    import re
+    api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
+        "action": "query", "format": "json", "titles": f"File:{name}", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 1440})
+    try:
+        p = next(iter(json.loads(_get(api, timeout=30))["query"]["pages"].values()))
+        ii = (p.get("imageinfo") or [{}])[0]
+        meta = ii.get("extmetadata") or {}
+        lic = _credit_ok(meta)
+        if not lic or min(ii.get("width", 0), ii.get("height", 0)) < 600:
+            return None
+        im = _usable(_get(ii.get("thumburl") or ii["url"], timeout=60))
+    except Exception as e:  # noqa: BLE001
+        print(f"wiki image: {str(e)[:100]}")
+        return None
+    if not im:
+        return None
+    artist = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value", "")).strip()[:60] or "Wikimedia Commons"
+    return im, {"title": name, "author": artist, "license": lic, "url": ii.get("descriptionurl", "")}
 
 
 def commons(query: str) -> tuple[Image.Image, dict[str, str]] | None:
@@ -98,6 +149,7 @@ def commons(query: str) -> tuple[Image.Image, dict[str, str]] | None:
     except Exception as e:  # noqa: BLE001
         print(f"commons: {str(e)[:120]}")
         return None
+    print(f"commons '{query}': {len(pages)} results")
     for p in sorted(pages.values(), key=lambda x: x.get("index", 99)):
         ii = (p.get("imageinfo") or [{}])[0]
         meta = ii.get("extmetadata") or {}
@@ -118,7 +170,7 @@ def commons(query: str) -> tuple[Image.Image, dict[str, str]] | None:
     return None
 
 
-def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int) -> list[dict[str, Any]]:
+def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int, ref: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """Returns per scene {"file": name|None, "source": ..., "credit": {...}|None}."""
     out_dir.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(seed)
@@ -133,8 +185,13 @@ def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int) -> list
             im = pollinations(prompt, s)
             if im:
                 item["source"] = "pollinations-flux"
-        if im is None and sc.get("query"):
-            got = commons(sc["query"])
+        if im is None and k == 0 and ref:
+            got = wiki_lead(ref)
+            if got:
+                im, item["credit"] = got
+                item["source"] = "wikipedia"
+        if im is None and (sc.get("query") or sc.get("headline")):
+            got = commons(sc.get("query") or sc.get("headline"))
             if got:
                 im, item["credit"] = got
                 item["source"] = "wikimedia"
