@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://duty-bunny-protected-evaluate.trycloudflare.com", "t": 1798113264, "started": 1798102548, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798113281, "started": 1798113280, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
