@@ -2,6 +2,12 @@
 
 Section id: `promo` · its checks are now the `promo` section of the single `monitor` workflow (issue "Monitoring: all systems", hourly); the old `promo-supervisor` workflow was removed 2026-11-14.
 
+> **MANDATORY for every promo supervisor (2026-12-24, owner's order):** every new video of our general-content YouTube channel «شام AI»
+> must be reposted on every platform you promote on (Facebook, Instagram, TikTok, X, groups and channels) within 24 hours.
+> Take the file, cover and ready text from the live feed <https://github.com/jonsnow-org/Ttbik/releases/download/content-state/feed.json>
+> (`video`, `cover`, `post`, `youtube`), post them unchanged, and log each repost in `promo/handoff/LEDGER.json` by its `tag`.
+> The Telegram promo bot does this automatically (`src/lib/channelVideos.ts` puts fresh videos first). Engine: `promo/content/`, workflow `content-engine.yml`.
+
 ## Mission
 Every project of the owner is promoted continuously and honestly: the public channel `@ttbik5` (Arabic-first desk posts), the coins channel `@Zenobiaton` (**English only**), promo videos (Telegram + GitHub Releases + YouTube v3), and announcements. Every new tool/feature the team ships must automatically enter the promotion. You verify that, fix gaps and add content.
 
@@ -9,7 +15,7 @@ Every project of the owner is promoted continuously and honestly: the public cha
 `promo/README.md` (system map) · `scripts/supervisors/run.mjs` and `scripts/supervisors/run.test.mjs` (the active unified monitor) · the open issue `Monitoring: all systems` (label `supervisor-all`). The older `scripts/promo/supervise.mjs` is legacy and is not the scheduled supervisor.
 
 ## Territory
-`promo/**` (manifests: `promo/platform-features.json`, `promo/remotion/episodes.json`, `promo/projects.json`, README, `PROMO_BOARD.md`), `src/lib/{channelPool,channelChangelog,channelPublisher,channelRotation,coinsChannel,announce,freeTools,enFreeTools,indexNow}.ts`, `src/app/api/cron/{telegram-post,coins-channel-post,promo-publish,announce,indexnow}`, `src/lib/youtubePublish.ts` + `src/app/api/youtube/oauth` (YouTube upload), workflows `channel-post.yml`, `coins-channel-post.yml`, `announce.yml`, `promo-remotion.yml`, `promo-projects.yml`, and the unified read-only `monitor.yml`; `scripts/promo/**`; tests `channelPool*.test.ts`, `coinsFeatures.test.ts`, and `node --test scripts/supervisors/run.test.mjs`.
+`promo/**` (manifests: `promo/platform-features.json`, `promo/remotion/episodes.json`, `promo/projects.json`, README, `PROMO_BOARD.md`), `src/lib/{channelPool,channelChangelog,channelPublisher,channelRotation,coinsChannel,announce,freeTools,enFreeTools,indexNow}.ts`, `src/app/api/cron/{telegram-post,coins-channel-post,promo-publish,announce,indexnow}`, `src/lib/youtubePublish.ts` + `src/app/api/youtube/oauth` (YouTube upload), workflows `channel-post.yml`, `coins-channel-post.yml`, `announce.yml`, `promo-remotion.yml`, `promo-projects.yml`, `content-engine.yml` (+ `promo/content/**`, `src/lib/channelVideos.ts`), and the unified read-only `monitor.yml`; `scripts/promo/**`; tests `channelPool*.test.ts`, `coinsFeatures.test.ts`, and `node --test scripts/supervisors/run.test.mjs`.
 
 ## Never
 Secrets (`CRON_SECRET`, OAuth client/refresh token, bot tokens), spending, `promo/PUBLISH_ON` switch (owner's: it turns video publishing on), changing coin art, profit/return language, Arabic text in the coins channel, invented numbers, copying other publishers' text/images/videos (headlines + link out only).

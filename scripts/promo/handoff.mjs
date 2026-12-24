@@ -8,9 +8,19 @@ const catalog = JSON.parse(fs.readFileSync("promo/catalog.json", "utf8"));
 const ledger = JSON.parse(fs.readFileSync("promo/handoff/LEDGER.json", "utf8")).entries || [];
 const PLAT = { instagram: "instagram", facebook: "instagram", tiktok: "tiktok", x: "tiktok" }; // which pack text fits each platform
 
+// Owner's order (2026-12-24): every new video of our YouTube channel goes to every platform a supervisor posts on, first.
+export const FEED_URL = "https://github.com/jonsnow-org/Ttbik/releases/download/content-state/feed.json";
+const CHANNEL_VIDEOS = [
+  "## ⚠️ أولاً وإلزامياً: فيديوهات قناة شام AI",
+  "",
+  `كل فيديو جديد في ${FEED_URL} يُنشر في كل منصة تروّج فيها (فيسبوك، إنستغرام، تيك توك، X، المجموعات) خلال 24 ساعة من صدوره:`,
+  "الملف `video` كما هو، والغلاف `cover`، والنص الجاهز `post` مع رابط يوتيوب. لا تعدّل الفيديو ولا تحذف الشعار. سجّل كل منشور في LEDGER بالمعرّف `tag`.",
+  "",
+];
+
 export function buildHandoff(today = new Date().toISOString().slice(0, 10)) {
   const projects = Object.fromEntries(loadProjects().map((p) => [p.id, p]));
-  const lines = ["# Handoff sheet · ورقة التسليم للمشرفين", "", `Generated ${today}. Post oldest-first, then add a line to promo/handoff/LEDGER.json.`, "", "| Product | Platform | Last posted | Days |", "|---|---|---|---|"];
+  const lines = ["# Handoff sheet · ورقة التسليم للمشرفين", "", ...CHANNEL_VIDEOS, `Generated ${today}. Post oldest-first, then add a line to promo/handoff/LEDGER.json.`, "", "| Product | Platform | Last posted | Days |", "|---|---|---|---|"];
   const todo = [];
   for (const item of catalog.products) {
     const p = projects[item.campaign];

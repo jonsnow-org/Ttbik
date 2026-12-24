@@ -446,8 +446,12 @@ export type TickDeps = {
   clicks?: import("@/lib/promoTrack").ClickStore | null;
   /** which model's supervisor this is (default coder = Nova). Sham Pro uses sham_v2 with its own store, switch and composer. */
   model?: PromoModel;
+  /** our YouTube channel's newest videos, put first in the strategist's portfolio (default: the public feed; tests that inject a strategist get none) */
+  videos?: () => Promise<Project[]>;
 };
 export type TickResult = { result: "off" | "backoff" | "gap" | "cap" | "idle" | "sent" | "skipped" | "failed" | "draft"; chatId?: string; projectId?: number; note?: string };
+
+const defaultVideos = async (): Promise<Project[]> => (await import("@/lib/channelVideos")).channelVideoProjects();
 
 async function defaultOn(model: PromoModel = "coder"): Promise<boolean> {
   const F = await import("@/lib/tgFeatures");
@@ -483,7 +487,8 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
     const instructions = normInstructions(await store.getState("instructions"));
     const S = await import("@/lib/promoStrategy");
     const strat = deps.strategist !== undefined ? deps.strategist : deps.compose === undefined ? (model === "sham_v2" ? S.shamStrategistFor(instructions) : S.novaStrategistFor(instructions)) : null;
-    const portfolio = strat ? S.fullPortfolio(registered.filter((p) => p.enabled)) : registered;
+    const videos = strat ? await (deps.videos || (deps.strategist !== undefined ? async () => [] : defaultVideos))().catch(() => []) : [];
+    const portfolio = strat ? S.fullPortfolio([...videos, ...registered.filter((p) => p.enabled)]) : registered;
     const projects = portfolio;
     let clickRows: { projectId: number; chatId: string; clicks: number }[] | null = null; // read once per tick, only when the strategist runs
     for (const t of dueTargets(await store.targets(), logs, now)) {
@@ -616,7 +621,9 @@ export async function postNow(deps: TickDeps & { chatId: string; projectId?: num
     if (!t) return { result: "idle", note: "unknown group" };
     if (!t.enabled || !t.allowLinks) return { result: "skipped", note: "group is not enabled or links are not confirmed" };
     const registered = await store.projects();
-    const portfolio = (deps.strategist !== undefined || deps.compose === undefined) ? (await import("@/lib/promoStrategy")).fullPortfolio(registered.filter((p) => p.enabled)) : registered.filter((p) => p.enabled);
+    const useStrat = deps.strategist !== undefined || deps.compose === undefined;
+    const videos = useStrat ? await (deps.videos || (deps.strategist !== undefined ? async () => [] : defaultVideos))().catch(() => []) : [];
+    const portfolio = useStrat ? (await import("@/lib/promoStrategy")).fullPortfolio([...videos, ...registered.filter((p) => p.enabled)]) : registered.filter((p) => p.enabled);
     const p = deps.projectId != null ? (portfolio.find((x) => x.id === deps.projectId) || registered.find((x) => x.id === deps.projectId) || null) : pickProject(portfolio.length ? portfolio : registered, t.chatId, logs, now, dedupFor(model));
     if (!p || !p.enabled && deps.projectId == null) return { result: "idle", note: "no project to post" };
     const a = await (deps.apiFor || defaultApiFor)(t.botId).catch(() => null);

@@ -14,8 +14,10 @@ export const maxDuration = 60;
  * &cover=file.jpg (an image asset of the same release) becomes the video's cover instead of Telegram's first-frame preview.
  * YouTube extra: &description=… replaces the caption-built description. ?to=caps answers which extras this deployment supports,
  * so the workflow can fall back to the old caption-with-link shape on a host that runs an older build.
+ * General-content channel (2026-12-24, promo/content + content-engine.yml): tags content-YYYYMMDD-HHMM are accepted too, and YouTube takes
+ * &tags=a,b,c &category=27|28 &synthetic=1 (AI voice and illustrations are disclosed to YouTube). A video with no link gets no comment.
  */
-const PROMO_PUBLISH_CAPS = ["button", "cover", "description"];
+const PROMO_PUBLISH_CAPS = ["button", "cover", "description", "content-tags"];
 const REPO = "jonsnow-org/Ttbik";
 const CHANNELS = { youtube: () => "", general: () => process.env.TELEGRAM_CHANNEL_ID || "@ttbik5", coins: () => process.env.TELEGRAM_COINS_CHANNEL_ID || "@Zenobiaton" } as const;
 
@@ -34,7 +36,7 @@ export async function GET(req: NextRequest) {
   const validLink = (() => { try { return new URL(buttonLink).protocol === "https:"; } catch { return false; } })();
   // Rewrite stale links to the configured public site; the mutation below is sent exactly once.
   let caption = rewriteLegacyLinks(q.get("caption") || "").slice(0, 1000);
-  if (!/^promo-ep-\d{1,4}$/.test(tag) || !/^[\w.-]+\.mp4$/.test(asset) || !Object.prototype.hasOwnProperty.call(CHANNELS, to)) return NextResponse.json({ ok: false, reason: "bad-request" }, { status: 400 });
+  if (!/^(promo-ep-\d{1,4}|content-\d{8}-\d{4})$/.test(tag) || !/^[\w.-]+\.mp4$/.test(asset) || !Object.prototype.hasOwnProperty.call(CHANNELS, to)) return NextResponse.json({ ok: false, reason: "bad-request" }, { status: 400 });
   if (to === "general") caption = ensureEnglishFirst(caption);
   if (to === "coins" && !isEnglishOnlyPublicText(caption)) return NextResponse.json({ ok: false, reason: "coins-channel-must-be-english-only" }, { status: 400 });
   if (!caption || !isSafeForChannel(caption)) return NextResponse.json({ ok: false, reason: "caption-blocked" }, { status: 400 });
@@ -55,9 +57,13 @@ export async function GET(req: NextRequest) {
     if (given && !isSafeForChannel(given)) return NextResponse.json({ ok: false, reason: "description-blocked" }, { status: 400 });
     const body = given || caption;
     const description = [body, link && !body.includes(link) ? link : "", "#Shorts"].filter(Boolean).join("\n\n");
-    const r = await uploadVideo(bytes, { title: `${title} #Shorts`, description, privacy: process.env.YOUTUBE_PRIVACY === "unlisted" ? "unlisted" : "public", lang: q.get("lang") || "en" });
+    const tags = (q.get("tags") || "").split(",").map((t) => t.trim()).filter((t) => t && isSafeForChannel(t)).slice(0, 15);
+    const category = /^\d{1,2}$/.test(q.get("category") || "") ? String(q.get("category")) : undefined;
+    const r = await uploadVideo(bytes, { title: `${title} #Shorts`, description, privacy: process.env.YOUTUBE_PRIVACY === "unlisted" ? "unlisted" : "public", lang: q.get("lang") || "en",
+      tags, category, synthetic: q.get("synthetic") === "1" });
     if (!r.ok) return NextResponse.json(r);
-    const commentText = link ? `الرابط: ${link}` : caption.slice(0, 200);
+    if (!link) return NextResponse.json({ ok: true, to, id: r.id, comment: "none" });
+    const commentText = `الرابط: ${link}`;
     const c = await commentWithLink(r.id, commentText).catch((e) => ({ ok: false as const, reason: String(e).slice(0, 80) }));
     return NextResponse.json({ ok: true, to, id: r.id, comment: c.ok ? "posted" : c.reason });
   }

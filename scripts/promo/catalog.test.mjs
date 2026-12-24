@@ -28,7 +28,8 @@ test("handoff platforms are known and the coins project is never sent to Instagr
 test("ledger entries are well formed and refer to catalog products", () => {
   const known = new Set(catalog.products.map((p) => p.id));
   for (const e of ledger) {
-    assert.ok(known.has(e.id) && PLATFORMS.has(e.platform) && /^\d{4}-\d{2}-\d{2}$/.test(e.date), JSON.stringify(e));
+    // a catalog product, or a video of our YouTube channel logged by its release tag (content-YYYYMMDD-HHMM)
+    assert.ok((known.has(e.id) || /^content-\d{8}-\d{4}$/.test(e.id)) && PLATFORMS.has(e.platform) && /^\d{4}-\d{2}-\d{2}$/.test(e.date), JSON.stringify(e));
   }
 });
 

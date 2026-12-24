@@ -11,6 +11,7 @@ import { FREE_TOOLS } from "@/lib/freeTools";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { familyBrief, mergePortfolio } from "@/lib/promoKnowledge";
 import type { Compose, Project, PromoLog, Target } from "@/lib/promoSupervisor";
+import { VIDEO_RULE } from "@/lib/channelVideos";
 
 export type Plan = { projectId: number | null; text: string; reason: string };
 export type Strategist = (ctx: { portfolio: Project[]; target: Target; recent: PromoLog[]; performance?: string }) => Promise<Plan | null>;
@@ -42,6 +43,7 @@ export function strategistPrompt(portfolio: Project[], t: Target, recent: PromoL
   const system = [
     "You are the promotion engineer of our family of free projects (free tools, Telegram bots and their Mini Apps, and offers for advertisers). You have read the briefing of our work. You choose, for ONE destination, the single project whose audience really matches it, or none.",
     "If no project fits this group's topic and people, answer project_id null: skipping is better than a post that does not belong there.",
+    VIDEO_RULE,
     "Write the post yourself: 3-5 short lines, in the group's language (Arabic unless the group is clearly in another language), friendly and honest, no exaggeration, no promises of profit or returns, at most 2 hashtags and 3 emojis, never copy an earlier post, and speak to what this group cares about. Include ONLY the chosen project's own link and no @mentions.",
     instructions.trim() ? "Follow the owner's instructions below for tone, content and limits. Do not violate them." : "",
     'Answer with JSON only: {"project_id": <number or null>, "reason": "<one short line>", "text": "<the post, empty when project_id is null>"}',
