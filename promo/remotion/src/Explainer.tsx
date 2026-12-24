@@ -21,7 +21,7 @@ type Word = { text: string; startMs: number; endMs: number };
 export type ExplainerScene = { start: number; end: number; headline: string; image?: string | null; hue?: number };
 export type ExplainerProps = {
   title: string; thumb: string; category: string; scenes: ExplainerScene[]; words: Word[]; voiceSec: number;
-  brand?: string; music?: boolean; credit?: string;
+  brand?: string; music?: boolean; credit?: string; coverImage?: string | null;
 };
 
 const pages = (words: Word[]) => {
@@ -180,8 +180,8 @@ export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, w
 };
 
 /** The video's cover (thumbnail): the first picture full-bleed and the thumb words huge. */
-export const ExplainerCover: React.FC<ExplainerProps> = ({ thumb, scenes, brand = "شام AI", category }) => {
-  const s = scenes[0];
+export const ExplainerCover: React.FC<ExplainerProps> = ({ thumb, scenes, brand = "شام AI", category, coverImage }) => {
+  const s = coverImage ? { ...scenes[0], image: coverImage } : scenes[0];
   return (
     <AbsoluteFill style={{ background: "#061224" }}>
       <AbsoluteFill><Picture scene={s} idx={1} local={0} /></AbsoluteFill>

@@ -24,8 +24,10 @@ from typing import Any
 from PIL import Image, ImageStat
 
 UA = {"User-Agent": "ShamAI-content/1.0 (+https://github.com/jonsnow-org/Ttbik)"}
-STYLE = ("cinematic editorial illustration, rich natural colours, soft volumetric light, high detail, sharp focus, "
-         "clean composition with the subject centred, no text, no letters, no watermark, no logo, no people's faces")
+STYLE = ("no people, no humans, no faces. Cinematic editorial still life or landscape, rich natural colours, soft volumetric light, "
+         "ultra detailed, sharp focus, 8k, clean composition with the subject centred, no text, no letters, no screens with writing, no watermark, no logo")
+# pillars whose pictures should be real photos first (factual subjects with good free photos on Wikimedia Commons)
+REAL_FIRST = {"space", "history", "geography", "science", "body", "language"}
 MAX_CF_PER_RUN = int(os.environ.get("CONTENT_CF_MAX", "10"))
 _cf_used = 0
 
@@ -50,12 +52,17 @@ def _usable(raw: bytes) -> Image.Image | None:
     return im
 
 
-def _save(im: Image.Image, out: Path) -> None:
+def _save(im: Image.Image, out: Path) -> tuple[int, int]:
+    """Saves at 1440 px on the long side; a small picture is enlarged with Lanczos and a light sharpening pass."""
+    from PIL import ImageFilter
     w, h = im.size
     k = 1440 / max(w, h)
-    if k < 1:
+    if abs(k - 1) > 0.01:
         im = im.resize((round(w * k), round(h * k)), Image.LANCZOS)
-    im.save(out, "JPEG", quality=92, optimize=True, progressive=True)
+        if k > 1.15:
+            im = im.filter(ImageFilter.UnsharpMask(radius=2.2, percent=70, threshold=2))
+    im.save(out, "JPEG", quality=93, optimize=True, progressive=True)
+    return w, h
 
 
 _cf_off = False
@@ -140,7 +147,7 @@ def commons_file(name: str) -> tuple[Image.Image, dict[str, str]] | None:
     return im, {"title": name, "author": artist, "license": lic, "url": ii.get("descriptionurl", "")}
 
 
-def commons(query: str) -> tuple[Image.Image, dict[str, str]] | None:
+def commons(query: str, used: set[str] | None = None) -> tuple[Image.Image, dict[str, str]] | None:
     api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 8,
         "gsrsearch": f"filetype:bitmap {query}", "prop": "imageinfo", "iiprop": "url|size|extmetadata", "iiurlwidth": 1440})
@@ -156,7 +163,7 @@ def commons(query: str) -> tuple[Image.Image, dict[str, str]] | None:
         lic = (meta.get("LicenseShortName") or {}).get("value", "")
         if not any(k in lic for k in ("CC BY", "CC0", "Public domain", "PD")) or "NC" in lic or "ND" in lic:
             continue
-        if min(ii.get("width", 0), ii.get("height", 0)) < 700:
+        if min(ii.get("width", 0), ii.get("height", 0)) < 900 or (used and ii.get("descriptionurl") in used):
             continue
         try:
             im = _usable(_get(ii.get("thumburl") or ii["url"], timeout=60))
@@ -170,35 +177,52 @@ def commons(query: str) -> tuple[Image.Image, dict[str, str]] | None:
     return None
 
 
-def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int, ref: dict[str, str] | None = None) -> list[dict[str, Any]]:
-    """Returns per scene {"file": name|None, "source": ..., "credit": {...}|None}."""
+def scene_images(scenes: list[dict[str, Any]], out_dir: Path, seed: int, ref: dict[str, str] | None = None, category: str = "") -> list[dict[str, Any]]:
+    """Returns per scene {"file": name|None, "source": ..., "credit": {...}|None, "size": [w, h]}."""
     out_dir.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(seed)
+    real_first = category in REAL_FIRST
+    used: set[str] = set()
     res = []
     for k, sc in enumerate(scenes):
         prompt, s = sc.get("visual", ""), rnd.randint(1, 10**6)
-        item: dict[str, Any] = {"file": None, "source": "motion", "credit": None}
-        im = cloudflare(prompt, s)
-        if im:
-            item["source"] = "cloudflare-flux"
-        else:
-            im = pollinations(prompt, s)
-            if im:
+        item: dict[str, Any] = {"file": None, "source": "motion", "credit": None, "size": None}
+        im = None
+
+        def real() -> Image.Image | None:
+            if k == 0 and ref:
+                got = wiki_lead(ref)
+                if got and got[1]["url"] not in used:
+                    used.add(got[1]["url"])
+                    item.update(credit=got[1], source="wikipedia")
+                    return got[0]
+            q = sc.get("query") or ""
+            if q:
+                got = commons(q, used)
+                if got:
+                    used.add(got[1]["url"])
+                    item.update(credit=got[1], source="wikimedia")
+                    return got[0]
+            return None
+
+        def ai() -> Image.Image | None:
+            got = cloudflare(prompt, s)
+            if got:
+                item["source"] = "cloudflare-flux"
+                return got
+            got = pollinations(prompt, s)
+            if got:
                 item["source"] = "pollinations-flux"
-        if im is None and k == 0 and ref:
-            got = wiki_lead(ref)
-            if got:
-                im, item["credit"] = got
-                item["source"] = "wikipedia"
-        if im is None and (sc.get("query") or sc.get("headline")):
-            got = commons(sc.get("query") or sc.get("headline"))
-            if got:
-                im, item["credit"] = got
-                item["source"] = "wikimedia"
+            return got
+
+        for source in ((real, ai) if real_first else (ai, real)):
+            im = source()
+            if im is not None:
+                break
         if im is not None:
             name = f"scene{k}.jpg"
-            _save(im, out_dir / name)
+            item["size"] = list(_save(im, out_dir / name))
             item["file"] = name
-        print(f"scene {k}: {item['source']}")
+        print(f"scene {k}: {item['source']} {item['size']}")
         res.append(item)
     return res
