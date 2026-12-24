@@ -43,7 +43,7 @@ def wikipedia_context(query: str, topic: str) -> dict[str, str]:
             text = next(iter(page["query"]["pages"].values())).get("extract", "")
             if len(text) < 400:
                 continue
-            return {"lang": lang, "title": title, "url": f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), "text": text[:6000]}
+            return {"lang": lang, "title": title, "url": f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")), "text": text[:3500]}
         except Exception:  # noqa: BLE001 - try the next source
             continue
     return {"lang": "", "title": "", "url": "", "text": ""}
@@ -112,7 +112,7 @@ def write_script(topic: dict[str, Any]) -> dict[str, Any]:
         'Return JSON: {"title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '
         '"scenes": [{"say": "...", "caption": "...", "headline": "...", "visual": "...", "query": "..."}]}'
     )
-    obj, model = chat_json(SYSTEM, user, temperature=0.7, max_tokens=4000, validate=_validate)
+    obj, model = chat_json(SYSTEM, user, temperature=0.7, max_tokens=3800, validate=_validate)
     obj["reference"] = {k: ref[k] for k in ("lang", "title", "url")}
     obj["scriptModel"] = model
     return obj
