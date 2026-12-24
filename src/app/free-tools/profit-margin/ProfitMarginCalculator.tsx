@@ -3,6 +3,7 @@
 import { parseLocalizedNumber } from "@/lib/numberInput";
 
 import { useMemo, useState } from "react";
+import { withSiteLink } from "@/lib/shareCredit";
 
 function parseNum(v: string): number {
   return parseLocalizedNumber(v);
@@ -181,7 +182,7 @@ export default function ProfitMarginCalculator() {
                   lines.push(`الربح المتوقع: ${fmt(result.expectedProfit)}`);
                 }
                 try {
-                  await navigator.clipboard.writeText(lines.join("\n"));
+                  await navigator.clipboard.writeText(withSiteLink(lines.join("\n")));
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 } catch {

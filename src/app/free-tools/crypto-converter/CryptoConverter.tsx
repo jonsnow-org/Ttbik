@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { parseLocalizedNumber } from "@/lib/numberInput";
+import { withSiteLink } from "@/lib/shareCredit";
 
 type Rates = {
   ton: { usd: number; sar: number };
@@ -218,7 +219,7 @@ export default function CryptoConverter() {
                     : null,
                 ].filter(Boolean) as string[];
                 try {
-                  await navigator.clipboard.writeText(lines.join("\n"));
+                  await navigator.clipboard.writeText(withSiteLink(lines.join("\n")));
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 } catch {}

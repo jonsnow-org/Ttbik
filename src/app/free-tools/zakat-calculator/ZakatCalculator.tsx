@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import ShareCard from "@/components/ShareCard";
 import { parseLocalizedNumber } from "@/lib/numberInput";
 import { zakatPriceRequirements, zakatMissingPricesMessage } from "@/lib/zakatPriceRequirements";
+import { withSiteLink } from "@/lib/shareCredit";
 
 function parseNum(v: string): number {
   return Math.max(0, parseLocalizedNumber(v));
@@ -188,7 +189,7 @@ export default function ZakatCalculator() {
               `مبلغ الزكاة (2.5%): ${fmt(result.zakatDue)}`,
             ].filter(Boolean) as string[];
             try {
-              await navigator.clipboard.writeText(lines.join("\n"));
+              await navigator.clipboard.writeText(withSiteLink(lines.join("\n")));
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
             } catch {}

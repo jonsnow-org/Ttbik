@@ -34,6 +34,12 @@ const SUPER_ADMIN_ID = process.env.SUPER_ADMIN_TELEGRAM_ID || "";
 // The owner panel keeps its button as it was; it now opens the bot's own Mini App like every other entry.
 const APP_TEXT = "📱 تطبيق البوت: سلاسلك اليومية، الختمة الجماعية ومسابقات الجروبات في مكان واحد.";
 const SERVICES_BUTTON_ADMIN = "🧭 خدمات وأرباح";
+// /start ramadan: the site's Ramadan timetable pages (/ramadan) send visitors here to keep a chain through the month.
+export const RAMADAN_START =
+  "🌙 أهلاً بك في سلسلة رمضان!\n\n" +
+  "سجّل كل يوم من الشهر واحفظ أيامك المتتالية حتى العيد:\n" +
+  "🌙 الصيام\n🕌 الصلاة\n📖 القراءة (وِردك من القرآن)\n\n" +
+  "اختر الفئة من القائمة ثم اضغط «✅ سجلت اليوم». وللختمة الجماعية مع عائلتك أو مجموعتك اضغط «" + MENU_BUTTON + "».";
 
 /** This bot's own Mini App (src/app/bot-app, STREAK_BOT: daily chains + group khatma + group contests). */
 export const appUrlFor = (botRow: BotRow, section?: "khatma" | "contests", params: Record<string, string> = {}) => botAppUrl(gateUrl(), botRow.id, section, params);
@@ -425,6 +431,7 @@ export async function handleStreakBotUpdate(bot: TelegramBot, botRow: BotRow, up
     if (payload === "khatma") { await sendKhatmaIntro(bot, chatId, appUrlFor(botRow, "khatma")); return; }
     if (payload === "contest") { await sendContestIntro(bot, chatId, appUrlFor(botRow, "contests")); return; }
     if (payload === "app") { await bot.api.sendMessage(chatId, APP_TEXT, { reply_markup: appButton(botRow, APP_BUTTON) }); return; }
+    if (payload === "ramadan") { await bot.api.sendMessage(chatId, RAMADAN_START, { reply_markup: mainMenu(isOwnerId(tgUserId)) }); return; }
     if (payload === PRIZE_START) { await claimPrizes(bot, chatId, tgUserId); return; }
     if (payload && (await openMemorialFromStart(bot, botRow, chatId, payload))) return;
     await bot.api.sendMessage(

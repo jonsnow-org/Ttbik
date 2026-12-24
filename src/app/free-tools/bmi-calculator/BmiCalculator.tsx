@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import ShareCard from "@/components/ShareCard";
 import { parseLocalizedNumber } from "@/lib/numberInput";
+import { withSiteLink } from "@/lib/shareCredit";
 
 function parseNum(v: string): number {
   return parseLocalizedNumber(v);
@@ -76,10 +77,9 @@ export default function BmiCalculator() {
       result.ideal
         ? `الوزن المثالي التقريبي: ${result.ideal.min} – ${result.ideal.max} كغ`
         : "",
-      "حاسبة شام AI — مجانية بلا تسجيل",
     ].filter(Boolean);
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(withSiteLink(lines.join("\n")));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

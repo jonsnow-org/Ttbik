@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { storeNetProfit } from "@/lib/storeProfit";
 import { parseLocalizedNumber } from "@/lib/numberInput";
+import { withSiteLink } from "@/lib/shareCredit";
 
 const parseNum = (v: string) => parseLocalizedNumber(v);
 const fmt = (n: number, d = 2) => n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: d });
@@ -67,7 +68,7 @@ export default function StoreNetProfitCalculator() {
               type="button"
               onClick={async () => {
                 const t = [`متوسط صافي الربح للطلب: ${fmt(r.expectedPerOrder)}`, `هامش الربح الصافي: ${fmt(r.netMarginPct, 1)}%`, `صافي الربح الشهري المتوقع: ${fmt(r.monthly)}`, `أقصى إعلان للطلب دون خسارة: ${r.maxAdPerOrder > 0 ? fmt(r.maxAdPerOrder) : "لا يوجد"}`].join("\n");
-                try { await navigator.clipboard.writeText(t); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ }
+                try { await navigator.clipboard.writeText(withSiteLink(t)); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* ignore */ }
               }}
               className="mt-3 w-full rounded-lg border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
