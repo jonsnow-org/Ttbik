@@ -509,6 +509,25 @@ class ForwardResearchSnapshotTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ask_depth_10bps_usdt", rows[0]["payload"])
         self.assertTrue(store.meta_get("research_snapshot_last_completed_ms"))
 
+    async def test_one_shot_flush_waits_for_market_and_paper_observers(self):
+        import asyncio
+
+        completed = set()
+        old_paper, old_market = engine._FORWARD_PAPER_TASK, engine._RESEARCH_SNAPSHOT_TASK
+
+        async def observer(name):
+            await asyncio.sleep(0)
+            completed.add(name)
+
+        try:
+            engine._FORWARD_PAPER_TASK = asyncio.create_task(observer("paper"))
+            engine._RESEARCH_SNAPSHOT_TASK = asyncio.create_task(observer("market"))
+            await engine.await_forward_paper()
+            self.assertEqual(completed, {"paper", "market"})
+        finally:
+            engine._FORWARD_PAPER_TASK = old_paper
+            engine._RESEARCH_SNAPSHOT_TASK = old_market
+
     async def test_auto_decision_records_sleeve_weights_and_signal_counts(self):
         store = Store(Path(tempfile.mkdtemp()) / "auto-decision.sqlite3")
         decision = regime.choose(breakout_series(1_800_000_000_000), 1, 0, 0, 0)
