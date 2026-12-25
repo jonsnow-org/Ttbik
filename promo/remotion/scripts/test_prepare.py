@@ -416,6 +416,8 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertEqual(bashar["action"], "none")
         self.assertFalse(bashar["interact"])
         self.assertIn("75 ثانية", bashar["script"])
+        self.assertIn("شام إيه آي", bashar["script"])
+        self.assertIn("Sham AI", bashar["kicker"])
         self.assertIn("لا نعد بإجابة فورية", bashar["script"])
         self.assertIn("لا تشارك معلومات شخصية", bashar["note"])
         self.assertNotRegex(bashar["caption"].splitlines()[0], r"[A-Za-z]")
