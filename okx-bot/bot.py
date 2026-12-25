@@ -92,6 +92,7 @@ def more_kb(L: str) -> ReplyKeyboardMarkup:
     return _kb([
         [t(L, "btn_prices"), t(L, "btn_feed")],
         [t(L, "btn_activity"), t(L, "btn_why")],
+        [t(L, "btn_exit_policy")],
         [t(L, "btn_analytics"), t(L, "btn_plans"), t(L, "btn_support")],
         [t(L, "btn_help"), t(L, "btn_lang")],
         [t(L, "btn_disclaimer"), t(L, "btn_logout")],
@@ -146,6 +147,7 @@ def _build_label_map() -> dict[str, str]:
                         ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
                         ("btn_analytics", "analytics"), ("btn_plans", "plans"), ("btn_support", "paysupport"),
+                        ("btn_exit_policy", "exit_policy"),
                         ("btn_more", "more"), ("btn_oauth", "oauth"), ("btn_apikey", "apikey"),
                         ("btn_yes_panic", "panic_yes"), ("btn_yes_logout", "logout_yes"), ("btn_live_yes", "live_yes"),
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
@@ -377,6 +379,21 @@ async def cmd_more(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, t(L, "more_title"), more_kb(L))
 
 
+async def cmd_exit_policy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Toggle discretionary exit control for live positions; exchange-side protection remains mandatory."""
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    u = S().user(uid)
+    current = str(u.get("exit_policy") or "auto")
+    next_policy = "manual" if current != "manual" else "auto"
+    S().set(uid, exit_policy=next_policy)
+    S().log(uid, "exit_policy", next_policy)
+    await reply(update, t(L, "exit_policy_manual_on" if next_policy == "manual" else "exit_policy_auto_on"),
+                more_kb(L), info=True)
+
+
 async def do_check(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     L = lang_of(uid)
@@ -583,6 +600,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     lines = [t(L, "dash_title"),
              t(L, "dash_state_paused" if u["paused"] else "dash_state_running"),
              settings_summary(L, u),
+             t(L, "exit_policy_status_manual" if u.get("exit_policy") == "manual" else "exit_policy_status_auto"),
              t(L, "dash_account", conn=t(L, "yes" if u["connected"] else "no")),
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
@@ -752,7 +770,8 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await reply(update, t(L, "positions_none"), info=True)
         return
     draft = _draft_for(update, ctx)
-    lines = [t(L, "positions_title")]
+    lines = [t(L, "positions_title"),
+             t(L, "exit_policy_status_manual" if u.get("exit_policy") == "manual" else "exit_policy_status_auto")]
     await draft.update("\n".join(lines))
     for p in pos:
         try:
@@ -1327,6 +1346,7 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
               "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
+               "exit_policy": cmd_exit_policy,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check}
     if action in simple:
