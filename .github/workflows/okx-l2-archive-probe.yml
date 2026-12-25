@@ -1,0 +1,35 @@
+name: OKX L2 archive probe
+
+on:
+  push:
+    branches: ["claude/free-services-marketplace-h6rwk2"]
+    paths:
+      - "scripts/okx_l2_archive_probe.py"
+      - ".github/workflows/okx-l2-archive-probe.yml"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: okx-l2-archive-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Query public OKX L2 archive and inspect a bounded sample
+        run: python scripts/okx_l2_archive_probe.py
+      - name: Upload probe report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: okx-l2-archive-probe
+          path: okx_l2_archive_probe.json
+          if-no-files-found: warn
