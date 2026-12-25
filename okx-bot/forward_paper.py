@@ -281,6 +281,10 @@ def _copy_lead_closed(store, pos: dict) -> bool:
     if not observed:
         return False
     _, live_positions = max(observed, key=lambda item: item[0])
+    # The collector requests one page of at most 100 public positions. A full page
+    # may be truncated, so absence there is not proof that the leader closed this lot.
+    if len(live_positions) >= 100:
+        return False
     return not any(str(item.get("subPosId") or "") == str(sub_id) for item in live_positions)
 
 
