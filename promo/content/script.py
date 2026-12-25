@@ -154,7 +154,7 @@ def _validate(obj: Any) -> None:
     last = scenes[-1]
     parts = [x for x in re.split(r"(?<=[.؟!])\s+", str(last["say"]).strip()) if x and "تابع" not in x]
     last["say"] = " ".join(parts + ["تابع شام إيه آي ليصلك جديد كل يوم."])
-    label = re.compile(r"\s*(تابعنا|تابع|اشترك|خاتمة|الخاتمة|النهاية|ختام|سؤال|السؤال|النتيجة|مقدمة|الخلاصة|خلاصة)\s*[.!؟]?\s*")
+    label = re.compile(r"\s*(تابعنا|تابع|اشترك|خاتمة|الخاتمة|النهاية|ختام|سؤال|السؤال|النتيجة|مقدمة|الخلاصة|خلاصة|نصيحة|نصائح|ملاحظة|معلومة|حقيقة|تذكير)\s*[.!؟]?\s*")
     for k, s in enumerate(scenes):
         if label.fullmatch(str(s.get("headline", ""))):
             # a label is no headline: the first and last scenes show the video's own subject, the others their key words
