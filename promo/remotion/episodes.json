@@ -733,36 +733,6 @@
       "ytTitle": "حوّل صورة وصوتاً إلى فيديو ناطق داخل المتصفح | شام AI",
       "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
       "caption": "حوّل صورة وصوتاً إلى فيديو قصير داخل متصفحك دون رفع الملفات إلى خادم. استخدم صوراً تملكها أو لديك إذن بها؛ يظهر وسم AI-generated.\nTurn a picture and voice into a short video in your browser without uploading files. Use only images you own or have permission to use; videos carry an AI-generated label.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/talking-photo"
-    },
-    {
-      "channel": "general",
-      "lang": "ar",
-      "brand": "شام AI",
-      "home": false,
-      "rec": true,
-      "voice": "ar-SA-ZariyahNeural",
-      "rate": "-2%",
-      "tags": "#بَشَر #إجابات_بشرية #شام_AI",
-      "id": 49,
-      "path": "/bashar",
-      "title": "بَشَر: إجابة من إنسان حقيقي",
-      "input": "",
-      "interact": false,
-      "action": "none",
-      "hook": "تريد رأياً بشرياً لا إجابة آلية؟",
-      "script": "في بَشَر من شام إيه آي، تطرح سؤالاً قصيراً ليجيبك شخص حقيقي من العالم العربي. وعندما يتولى أحدهم السؤال، تكون لديه 75 ثانية لإرسال جوابه. ويمكنك أيضاً الإجابة عن أسئلة الآخرين لتكسب رصيداً، فيما يتجدد رصيدك المجاني تلقائياً ضمن حد أقصى. إذا لم يتوفر مجيب، ينتهي السؤال لاحقاً ويُعاد رصيدك؛ لذلك لا نعد بإجابة فورية لكل سؤال. لا تشارك روابط أو أرقام هواتف أو معلومات شخصية.",
-      "kicker": "Real human answers · Sham AI",
-      "bullets": [
-        "اسأل شخصاً حقيقياً لا نموذجاً آلياً",
-        "أجب عن أسئلة الآخرين واكسب رصيداً",
-        "تصفية الروابط وأرقام الهواتف وإخفاء البلاغات المتكررة"
-      ],
-      "note": "لا تُضمن إجابة فورية أو توفر مجيب لكل سؤال. لا تشارك معلومات شخصية أو روابط أو أرقام هواتف.",
-      "button": "💬 اسأل إنساناً",
-      "ctaTitle": "اسأل إنساناً حقيقياً",
-      "ytTitle": "بَشَر: مساحة عربية يجيبك فيها إنسان لا روبوت | شام AI",
-      "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
-      "caption": "في بَشَر، اسأل إنساناً حقيقياً أو أجب عن أسئلة الآخرين لتكسب رصيداً. لا يُضمن توفر مجيب فوري؛ لا تشارك معلومات شخصية أو روابط أو أرقام هواتف.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/bashar"
     }
   ]
 }
