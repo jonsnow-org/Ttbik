@@ -459,10 +459,10 @@ def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) ->
         delta = np.asarray([r.incremental_return for r in rows], dtype=np.float32)
         return x, y, delta
 
-    x_train, y_train, d_train = arrays(train)
+    x_train, y_train, delta_train = arrays(train)
     x_cal, y_cal, delta_cal = arrays(calibration)
-    x_policy, y_policy, d_policy = arrays(policy_rows)
-    x_hold, y_hold, d_hold = arrays(holdout)
+    x_policy, y_policy, delta_policy = arrays(policy_rows)
+    x_hold, y_hold, delta_hold = arrays(holdout)
     if len(set(int(x) for x in y_train)) < 2 or len(set(int(x) for x in y_cal)) < 2:
         report["status"] = "single_class_train_or_calibration"
         return report
@@ -477,7 +477,7 @@ def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) ->
     d_hold = xgb.DMatrix(x_hold, label=y_hold, feature_names=list(FEATURES))
     classifier = xgb.train({**params, "objective": "binary:logistic", "eval_metric": "logloss"},
                            d_train_cls, num_boost_round=160, evals=[(d_cal_cls, "calibration")], verbose_eval=False)
-    d_train_reg = xgb.DMatrix(x_train, label=d_train, weight=train_w, feature_names=list(FEATURES))
+    d_train_reg = xgb.DMatrix(x_train, label=delta_train, weight=train_w, feature_names=list(FEATURES))
     d_cal_reg = xgb.DMatrix(x_cal, label=delta_cal, weight=cal_w, feature_names=list(FEATURES))
     mean_model = xgb.train({**params, "objective": "reg:squarederror", "eval_metric": "rmse"},
                            d_train_reg, num_boost_round=160, evals=[(d_cal_reg, "calibration")], verbose_eval=False)
@@ -509,9 +509,9 @@ def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) ->
     report["policy_selection"] = _metrics(policy_rows, policy_prob, policy_mean, policy_q20, threshold)
     report["holdout"] = _metrics(holdout, hold_prob, hold_mean, hold_q20, threshold)
     report["holdout"]["wait_better_auc"] = round(_auc(y_hold.tolist(), hold_prob.tolist()), 6) if len(set(y_hold.tolist())) > 1 else None
-    report["holdout"]["mean_model_mae_pct"] = round(float(np.mean(np.abs(hold_mean - d_hold))) * 100, 6)
-    report["holdout"]["mean_model_rmse_pct"] = round(float(np.sqrt(np.mean((hold_mean - d_hold) ** 2))) * 100, 6)
-    q_error = d_hold - hold_q20
+    report["holdout"]["mean_model_mae_pct"] = round(float(np.mean(np.abs(hold_mean - delta_hold))) * 100, 6)
+    report["holdout"]["mean_model_rmse_pct"] = round(float(np.sqrt(np.mean((hold_mean - delta_hold) ** 2))) * 100, 6)
+    q_error = delta_hold - hold_q20
     report["holdout"]["q20_pinball_loss"] = round(float(np.mean(np.maximum(0.20 * q_error, -0.80 * q_error))), 8)
     prevalence = float(np.mean(y_hold))
     report["holdout"]["brier_skill_vs_prevalence"] = round(
