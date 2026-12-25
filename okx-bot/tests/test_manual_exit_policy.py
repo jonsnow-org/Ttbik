@@ -152,6 +152,20 @@ class ManualExitPolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.store.meta_get(f"manual_exit_green:{self.position_id}"))
         self.assertEqual(len(self.store.open_positions(self.uid)), 1)
 
+    async def test_no_positive_exit_notice_after_manual_okx_close(self):
+        pos = self.store.open_positions(self.uid)[0]
+        self.store.meta_set(f"manual_exit_pending:{self.position_id}", "strategy exit")
+        md = FakeMD(self.md.daily, price=110.0)
+        with (
+            mock.patch.object(engine.okx, "open_positions", new=AsyncMock(return_value=[])),
+            mock.patch.object(engine, "_reconcile_live_position", new=AsyncMock(return_value=True)),
+            mock.patch.object(engine, "_manual_exit_profit_notice", new=AsyncMock()) as notice,
+        ):
+            await engine.manage_positions(
+                self.store, md, self.notes, self.store.user(self.uid), live=True
+            )
+        notice.assert_not_awaited()
+
     async def test_store_defaults_existing_accounts_to_automatic(self):
         fresh = Store(Path(tempfile.mkdtemp()) / "migration.sqlite3")
         user = fresh.user(123)
