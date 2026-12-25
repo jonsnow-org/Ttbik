@@ -11,14 +11,25 @@ import { POST } from "@/app/api/ops/host-env/route";
 import { HOST_ENV_NEVER } from "@/lib/hostingOps";
 
 const OLD = { ...process.env };
+let now: jest.SpyInstance;
 beforeEach(() => {
+  // the route closes for good at HOST_ENV_CLOSES (2026-12-25): the delivery tests run with the clock pinned before it (CI broke on the closing day)
+  now = jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-20T00:00:00Z"));
   claim.mockReset(); claim.mockResolvedValue(true);
   process.env = { ...OLD, CRON_SECRET: "c".repeat(40), DATABASE_URL: "postgres://x", MASTER_TON_MNEMONIC: "word ".repeat(24).trim(), NEXT_PUBLIC_OWNER_ID: "1" };
 });
+afterEach(() => now.mockRestore());
 afterAll(() => { process.env = OLD; });
 const req = (h: Record<string, string>) => new NextRequest("https://ttbik.example/api/ops/host-env", { method: "POST", headers: h });
 
 describe("host-env", () => {
+  it("is closed for everyone once the delivery window has ended", async () => {
+    now.mockReturnValue(Date.parse("2026-12-25T00:00:01Z"));
+    const r = await POST(req({ "x-host-model": "shampro", authorization: `Bearer ${derivedToken("shampro")}` }));
+    expect(r.status).toBe(403);
+    expect(claim).not.toHaveBeenCalled();
+  });
+
   it("gives the settings once to the Sham Pro host token, without the wallet phrase", async () => {
     const r = await POST(req({ "x-host-model": "shampro", authorization: `Bearer ${derivedToken("shampro")}` }));
     expect(r.status).toBe(200);
