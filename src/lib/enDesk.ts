@@ -16,6 +16,72 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "ukraine-christmas-ceasefire-reports-2026-12-25",
+  "title": "Christmas truce brings a lull in long-range strikes, while reports of local fighting continue",
+  "date": "25 December 2026",
+  "contextDateLabel": "Publication: Ukraine's Presidential Office published the announcement of the truce on 23 December 2026 at 20:45 Kyiv time (18:45 UTC; 21:45 Istanbul). Reuters and AP published follow-up reports on 25 December; neither page reviewed displayed a separate publication time. Event: the first 48-hour period was scheduled from 23 December at 23:00 Kyiv time (21:00 UTC; 00:00 Istanbul on 24 December) to 25 December at 23:00 Kyiv time (21:00 UTC; 00:00 Istanbul on 26 December). Location: front-line areas in Ukraine and adjoining Russian areas; reports described local incidents in Donetsk, Kherson and Zaporizhzhia.",
+  "dek": "Reuters reported that U.S. European Command had received no reports of major long-range strikes since the Russia-Ukraine Christmas truce began, while both sides reported clashes and drone incidents near the front. Reuters and AP said some competing claims could not be independently verified.",
+  "category": "World & Security",
+  "body": [
+    "In a statement dated 23 December 2026, Ukrainian President Volodymyr Zelenskyy said the first phase of a Christmas ceasefire would begin at 23:00 Kyiv time and last 48 hours. Under the announced schedule, the period ran from 21:00 UTC on 23 December to 21:00 UTC on 25 December.",
+    "In a report published on 25 December, Reuters said U.S. European Command had received no reports of major long-range strikes by either side since the truce began. The agency also quoted the Kremlin spokesperson as saying Russia was observing the ceasefire for the time being.",
+    "The lull was not comprehensive. Reuters and AP reported that both sides described clashes and drone incidents near the front line and accused each other of violations. Reuters said it could not immediately obtain independent confirmation of the reports; AP likewise said it could not independently verify the Russian Defence Ministry's claims about violations.",
+    "AP described the current truce as the first of three planned 48-hour pauses, with two further periods planned around New Year and Orthodox Christmas. These are announced or planned dates, not confirmation that the later pauses will take place.",
+    "Publication dates must be separated from the event period: Ukraine's Presidential Office published its announcement on 23 December at 20:45 Kyiv time, while Reuters and AP published follow-up reports on 25 December without a separate publication time visible on the pages reviewed. The first period was scheduled to end at 23:00 Kyiv time on 25 December (21:00 UTC; 00:00 Istanbul on 26 December)."
+  ],
+  "sources": [
+    {
+      "href": "https://www.president.gov.ua/en/news/sogodni-vvecheri-o-23-j-za-kiyevom-maye-pochatisya-pershij-e-107945",
+      "label": "President of Ukraine — announcement of the Christmas ceasefire, 23 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/world/europe/several-people-injured-strikes-ukraines-zaporizhzhia-authorities-say-2026-12-25/",
+      "label": "Reuters — no reports of major long-range strikes as local fighting is reported, 25 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/russia-ukraine-war-christmas-ceasefire-b2d225c16d8643a3b0d788f915843cb0",
+      "label": "Associated Press — competing claims over Christmas truce violations, 25 December 2026"
+    }
+  ]
+},
+{
+  "slug": "pope-leo-xiv-christmas-message-2026-12-25",
+  "title": "Pope Leo XIV urges a renewed awakening of conscience over children suffering in war",
+  "date": "25 December 2026",
+  "contextDateLabel": "Publication: the Vatican's official message is dated 25 December 2026. AP and Reuters published their reports on 25 December; neither page reviewed displayed a separate publication time. Event: the Urbi et Orbi message was delivered at 12:00 noon Vatican time (11:00 UTC; 14:00 Istanbul). Location: the central loggia of St Peter's Basilica, Vatican City. The morning homily was a separate event.",
+  "dek": "In his Christmas Urbi et Orbi message, Pope Leo XIV called for a renewed awakening of conscience and highlighted the suffering of children in Ukraine, Gaza and Sudan. A separate morning homily addressed the challenges posed by artificial intelligence and technological progress.",
+  "category": "World & Humanitarian Affairs",
+  "body": [
+    "Pope Leo XIV delivered his Christmas Urbi et Orbi message from the central loggia of St Peter's Basilica in Vatican City on 25 December 2026 at noon local time. He called for a renewed awakening of conscience and for humanity to recover a sense of dignity and responsibility amid major technological advances, contradictions and conflict.",
+    "The message highlighted the suffering of children in Ukraine, Gaza and Sudan. Leo referred to rising civilian casualties in Ukraine, insufficient humanitarian aid and recent rains worsening conditions for children in Gaza, and the war and humanitarian crisis in Sudan, which he said had left millions without food or medicine. These are descriptions in the official message, not a new independently verified statistical tally.",
+    "The text also referred to grave violations of international humanitarian law in conflicts around the world and called for peace and support for sick people, poor communities, marginalized people and migrants. It did not name specific parties in that passage.",
+    "In a separate Christmas Day homily delivered earlier that morning inside St Peter's Basilica, Leo addressed the increasingly complex and urgent challenges posed by artificial intelligence and technological progress, saying that human dignity should remain the criterion for development. The homily is a separate text from the Urbi et Orbi message.",
+    "The event date must be distinguished from publication dates: the Vatican's official message is dated 25 December 2026, and the Vatican calendar scheduled it for 12:00 noon local time (11:00 UTC; 14:00 Istanbul). AP and Reuters published their reports on the same day, with no publication time visible on the pages reviewed. Location: the central loggia of St Peter's Basilica, Vatican City."
+  ],
+  "sources": [
+    {
+      "href": "https://www.vatican.va/content/leo-xiv/en/messages/urbi/documents/20261225-urbi-et-orbi-natale.html",
+      "label": "Vatican — Christmas Urbi et Orbi message, 25 December 2026"
+    },
+    {
+      "href": "https://press.vatican.va/content/leo-xiv/en/events/event.dir.html/content/vaticanevents/en/2026/12/25/urbi-et-orbi-natale.html",
+      "label": "Vatican — event time and location: noon, 25 December 2026"
+    },
+    {
+      "href": "https://www.vatican.va/content/leo-xiv/en/homilies/2026/documents/20261225-messa-natale.html",
+      "label": "Vatican — Christmas Day homily and AI challenges, 25 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/world/europe/pope-leo-sounds-alarm-about-ai-christmas-sermon-2026-12-25/",
+      "label": "Reuters — coverage of the Christmas message and morning homily, 25 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/vatican-pope-leo-christmas-ai-4af28768a48ee51e052a2bcdfdc97d3e",
+      "label": "Associated Press — coverage of the Christmas message and morning homily, 25 December 2026"
+    }
+  ]
+},
+{
   "slug": "sudan-blue-nile-displacement-378439-2026-12-23",
   "title": "UN estimates 378,439 displaced in Sudan's Blue Nile State during 2026",
   "date": "23 December 2026",
