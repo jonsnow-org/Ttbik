@@ -83,6 +83,20 @@ class TradeLearningTests(unittest.TestCase):
         self.store.meta_set(patient._key(self.uid, "paper"), json.dumps(state))
         self.assertLess(trade_learning.strategy_risk_scale(self.store, self.uid, "paper", "patient", NOW), 1.0)
 
+
+
+    def test_estimated_exchange_settlement_is_excluded_from_learning(self):
+        pos = self.store.add_position(
+            self.uid, strategy="trend", inst="BTC-USDT-SWAP", side="long", mode="live",
+            notional=100.0, contracts=1.0, entry=100.0, stop=95.0, tp=None,
+            reason="learning-test",
+        )
+        self.store.close_position(
+            pos, 95.0, -5.0, "closed on OKX; settlement not found", exit_ts_ms=NOW,
+        )
+        rows = trade_learning._collect(self.store, self.uid, "live", NOW)
+        self.assertEqual(rows.get("trend", []), [])
+
     def test_report_keeps_paper_and_live_separate(self):
         add_closed(self.store, self.uid, "trend", "paper", 1, 1.0)
         report = trade_learning.report(self.store, self.uid, NOW)

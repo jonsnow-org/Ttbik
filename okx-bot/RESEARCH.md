@@ -325,3 +325,38 @@ This collector runs inside the already isolated five-minute forward-paper task. 
 
 A prior exit-model run showed a useful classifier AUC but constant mean and q20 regression predictions. This is not a usable exit policy. The revised workflow selects a small predeclared regression grid using only 2024 calibration observations: the mean model is scored with timestamp-balanced MAE and the q20 model with timestamp-balanced pinball loss. Constant baselines are estimated from 2022–2023 training data. Both regressors must beat their own constant baselines by at least 1% and produce non-constant predictions; otherwise the model export and research gate fail closed. The selected regressors are frozen before 2025 policy selection and 2026 untouched holdout. The holdout must beat both training-constant baselines as well as pass the existing positive incremental-return, HAC confidence, and classifier gates. No selection uses 2026 data.
 
+
+
+## New Momentum 4H and recovery-exit experiments (2026-12-25)
+
+These are pre-deployment research candidates. They do not change the live Momentum 4H entry rule or load any exit model. Results are published only after the public-data research workflow completes; no historical screen alone authorizes a live promotion.
+
+### 4H multi-timeframe confirmation and shock-aware risk
+
+The previous 4H portfolio failed the predeclared 2025-2026 holdout PF gate (1.2636 versus 1.30). The gate is not lowered. Two matched challengers are now replayed against the same 4H core and common-capital Trend+4H reference:
+
+1. **Coin-level daily consensus:** accept a 4H long only if that same coin's last fully closed daily candle set is in positive 20/60-bar time-series momentum and above its EMA50; mirror the test for shorts. The BTC daily direction filter remains in place. An incomplete daily candle, insufficient lookback, neutral state or disagreement rejects the entry.
+2. **Consensus plus volatility shock dampening:** apply the same daily confirmation, then compare the last 20 completed 4H log returns with the preceding 100 returns. When short-term realized volatility exceeds the prior baseline, reduce the entry risk by their ratio, floored at 0.35 and capped at 1.0. It can never raise the strategy's risk budget.
+
+Both challengers use the same point-in-time candle cut, next-open fill, existing ATR stop, slippage/fee/funding model, common portfolio stop-risk and gross-exposure ceilings, liquidity participation stress, and chronological year-by-year, higher-cost and 2025-2026 robustness reporting. The full 4H core is also replayed with its live BTC direction filter enabled, so the reference does not receive an advantage from omitting a live gate. The new candidates remain research-only unless the strict historical gate, forward-paper gates and production-parity tests all pass.
+
+### Recovery-exit data and model redesign
+
+The former recovery-exit challenger was trained from synthetic states based on a different EMA/ROC trend generator than the deployed Momentum 4H entry rule. Its classifier and return regressors also saw multiple age observations from the same hypothetical position; a simple time split could therefore place repeated observations from one position on both sides of a boundary. The revised data builder now:
+
+- creates entries only from the live TimeSeriesMomentum4H state flip (ROC30/ROC90, EMA100, ADX14 >= 20) and next 4H open;
+- applies the BTC daily direction filter once at the entry signal timestamp, matching live order eligibility;
+- simulates the original strategy exit and protective stop, and captures negative-net observations only while the synthetic position is still open;
+- groups repeated ages 3/6/12/24 by (instrument, entry_ts), balances model/evaluation weight per originating position, and uses Newey-West HAC on daily cross-sectional incremental returns;
+- purges the full maximum 24-bar observation age plus the 12-bar outcome horizon before the next chronological partition; and
+- requires at least 30 distinct held positions—not just 30 repeated observations—plus 20 active days, positive incremental return and a positive 95% HAC lower confidence bound.
+
+A separate **classifier-only challenger** now tests whether calibrated probability of “waiting beats exiting now by the required net edge” can outperform immediate exit without relying on the two return regressors that previously collapsed to constant predictions. It is calibrated on 2024, selects one threshold on 2025, and is evaluated on untouched 2026. It must beat prevalence Brier error, exceed the AUC floor and show positive incremental-return confidence bounds. If it passes, only a standalone shadow artifact is exported. The combined classifier + mean + q20 policy still requires both regressors to beat their constant baselines. Neither artifact is wired into the live engine.
+
+### Learning-data integrity
+
+Realized-trade learning now ignores positions closed with an explicit missing-settlement/estimated reason. Estimated P&L must not train strategy risk multipliers or change Auto sleeve weights. Paper, live, user and Patient ledgers remain isolated. The learning overlay remains risk-reducing only.
+
+### External evidence and caveats
+
+Recent crypto momentum research supports testing volatility-managed trend exposure, but also documents severe momentum crash/tail risk; a volatility scaler is therefore a risk limiter, not a reason to raise leverage or relax stops. The daily confirmation hypothesis is a falsifiable filter, not an assumption that longer horizons are always superior. These alternatives must demonstrate net improvement after execution costs and stress, not merely a better raw PF on one window.

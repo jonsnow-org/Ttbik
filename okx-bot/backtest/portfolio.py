@@ -204,7 +204,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                   weights: dict[str, float] | None = None, stress: bool = False,
                   participation: float = MAX_PARTICIPATION, funding_rate: float = FUNDING_8H,
                   funding_history: dict[str, dict[int, float | None]] | None = None,
-                  overlay: "Overlay | None" = None) -> Result:
+                  overlay: "Overlay | None" = None, entry_gate=None) -> Result:
     """Replay 1D/4H strategies through one risk budget and common execution ledger.
 
     Observed funding records use the exact OKX settlement timestamp and *realizedRate*
@@ -403,7 +403,21 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 continue
             if strat.id == "lottery" and not (state.above_ema50 and state.name in ("uptrend", "transition")):
                 continue
-            signals.append((strat, sig, candle, idx, state.risk_scale))
+            custom_scale = 1.0
+            if entry_gate is not None:
+                verdict = entry_gate(strat, sig, ts, history)
+                if isinstance(verdict, tuple):
+                    gate_allowed, custom_scale = bool(verdict[0]), float(verdict[1])
+                else:
+                    gate_allowed = bool(verdict)
+                if not gate_allowed:
+                    continue
+                if not math.isfinite(custom_scale):
+                    continue
+                custom_scale = max(0.0, min(1.0, custom_scale))
+                if custom_scale <= 0:
+                    continue
+            signals.append((strat, sig, candle, idx, state.risk_scale * custom_scale))
 
         # Mark-to-market before assessing portfolio/daily loss gates.
         unreal = sum((1 if p.trade.side == "long" else -1) *

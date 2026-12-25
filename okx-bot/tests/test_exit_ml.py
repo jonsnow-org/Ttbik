@@ -6,9 +6,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backtest.exit_ml import (
     BAR_MS, DAY_MS, FEATURES, MIN_EXPECTED_EDGE, PROFIT_BUFFER, ROUND_TRIP_COST,
-    Sample, _auc, _barrier_return, _fit_platt, _funding_cost, _hac_summary,
-    _policy_returns, _regression_calibration_pass, _time_balanced_weights,
-    _weighted_mae, _weighted_mean, _weighted_pinball, _weighted_quantile, select_threshold,
+    Sample, _auc, _barrier_return, _classifier_metrics, _daily_series, _fit_platt, _funding_cost, _hac_summary,
+    _policy_returns, _regression_calibration_pass, _time_balanced_weights, _weighted_auc,
+    _weighted_mae, _weighted_mean, _weighted_pinball, _weighted_quantile,
+    select_classifier_threshold, select_threshold, split_samples,
 )
 from marketdata import Candle
 
@@ -69,7 +70,8 @@ class ModelDecisionTests(unittest.TestCase):
             delta = 0.008 if i < 120 else -0.004
             exit_now = -0.020
             rows.append(Sample((i + 1) * DAY_MS, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES),
-                               int(delta >= MIN_EXPECTED_EDGE), exit_now + delta, exit_now))
+                               int(delta >= MIN_EXPECTED_EDGE), exit_now + delta, exit_now,
+                               entry_ts=(i + 1) * DAY_MS - 6 * BAR_MS))
             probabilities.append(0.9 if delta > 0 else 0.1)
             expected.append(delta)
             q20.append(delta * 0.8)
@@ -103,6 +105,57 @@ class RegressionCalibrationTests(unittest.TestCase):
         self.assertTrue(_regression_calibration_pass(0.02, 0.03, 0.01, 0.02))
 
 
+
+
+class ClassifierOnlyDecisionTests(unittest.TestCase):
+    def test_classifier_only_policy_passes_only_with_positive_purged_holdout_edge(self):
+        rows, probabilities = [], []
+        for i in range(360):
+            delta = 0.008 if i < 120 else -0.004
+            exit_now = -0.020
+            rows.append(Sample(
+                (i + 1) * DAY_MS, "BTC-USDT-SWAP", 6,
+                tuple(0.0 for _ in FEATURES),
+                int(delta >= MIN_EXPECTED_EDGE), exit_now + delta, exit_now,
+                entry_ts=(i + 1) * DAY_MS - 6 * BAR_MS,
+            ))
+            probabilities.append(0.9 if delta > 0 else 0.1)
+        threshold = select_classifier_threshold(rows, probabilities)
+        self.assertIsNotNone(threshold)
+        metrics = _classifier_metrics(rows, probabilities, threshold)
+        self.assertGreater(metrics["daily_incremental_return_pct"], 0.0)
+        self.assertGreater(metrics["daily_incremental_lcb95_pct"], 0.0)
+        self.assertGreaterEqual(metrics["held_position_count"], 30)
+
+    def test_classifier_only_policy_rejects_no_edge_even_with_high_probability(self):
+        rows = [
+            Sample((i + 1) * DAY_MS, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES),
+                   0, -0.03, -0.02, entry_ts=(i + 1) * DAY_MS - 6 * BAR_MS)
+            for i in range(360)
+        ]
+        self.assertIsNone(select_classifier_threshold(rows, [0.95] * len(rows)))
+
+    def test_sample_partitions_purge_entire_position_group_across_year_boundaries(self):
+        from backtest.exit_ml import (
+            CALIBRATION_START, HOLDOUT_START, POLICY_START,
+            TRAIN_START, MAX_SAMPLE_AGE, HORIZON,
+        )
+        span = (MAX_SAMPLE_AGE + HORIZON) * BAR_MS
+        crossing = Sample(
+            CALIBRATION_START - 2 * DAY_MS, "BTC-USDT-SWAP", 24,
+            tuple(0.0 for _ in FEATURES), 1, 0.01, -0.01,
+            entry_ts=CALIBRATION_START - span // 2,
+        )
+        clean_train = Sample(
+            TRAIN_START + 5 * DAY_MS, "ETH-USDT-SWAP", 6,
+            tuple(0.0 for _ in FEATURES), 1, 0.01, -0.01,
+            entry_ts=TRAIN_START + 5 * DAY_MS - 6 * BAR_MS,
+        )
+        partitions = split_samples([crossing, clean_train])
+        self.assertNotIn(crossing, partitions["train"])
+        self.assertNotIn(crossing, partitions["calibration"])
+        self.assertIn(clean_train, partitions["train"])
+
 class CalibrationTests(unittest.TestCase):
     def test_platt_calibration_converges(self):
         logits = [-3, -2, -1, 1, 2, 3] * 20
@@ -111,15 +164,29 @@ class CalibrationTests(unittest.TestCase):
         self.assertEqual(status, "ok")
         self.assertGreater(a, 0.05)
 
-    def test_cross_asset_weights_equalize_timestamp_weight(self):
+    def test_repeated_ages_from_one_position_share_one_trade_weight(self):
         rows = [
-            Sample(1, "BTC", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
-            Sample(1, "ETH", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
-            Sample(1, "SOL", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
-            Sample(2, "BTC", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
+            Sample(1, "BTC", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1, entry_ts=100),
+            Sample(2, "BTC", 6, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1, entry_ts=100),
+            Sample(1, "ETH", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1, entry_ts=200),
+            Sample(1, "SOL", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1, entry_ts=300),
         ]
         weights = _time_balanced_weights(rows)
-        self.assertAlmostEqual(sum(weights[:3]), sum(weights[3:]), places=6)
+        self.assertAlmostEqual(sum(weights[:2]), weights[2], places=6)
+        self.assertAlmostEqual(weights[2], weights[3], places=6)
+
+    def test_weighted_auc_gives_half_credit_for_tied_scores(self):
+        self.assertAlmostEqual(_weighted_auc([0, 1], [0.5, 0.5], [10.0, 1.0]), 0.5)
+
+    def test_daily_series_averages_position_age_samples_with_equal_trade_weight(self):
+        rows = [
+            Sample(DAY_MS, "BTC", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1, entry_ts=100),
+            Sample(2 * DAY_MS, "BTC", 6, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1, entry_ts=100),
+            Sample(DAY_MS, "ETH", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1, entry_ts=200),
+        ]
+        daily = _daily_series(rows, [1.0, 3.0, 1.0])
+        self.assertAlmostEqual(daily[0], 1.0)
+        self.assertAlmostEqual(daily[1], 3.0)
 
     def test_auc_ties_have_half_credit(self):
         self.assertAlmostEqual(_auc([0, 1], [0.5, 0.5]), 0.5)

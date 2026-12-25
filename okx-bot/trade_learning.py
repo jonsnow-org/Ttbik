@@ -35,6 +35,11 @@ def _collect(store, uid: int, ledger: str, now_ms: int) -> dict[str, list[dict]]
         rows = []
     for row in rows:
         strategy = str(row.get("strategy") or "")
+        close_reason = str(row.get("reason_close") or "").lower()
+        # A close synthesized because OKX settlement history was missing is an estimate,
+        # not a realized outcome. It must not train strategy risk or Auto allocation.
+        if "settlement not found" in close_reason or "estimated" in close_reason:
+            continue
         ts = int(row.get("exit_ts") or 0)
         pnl = _finite(row.get("pnl"))
         notional = _finite(row.get("notional"))

@@ -8,8 +8,11 @@ Nothing is tuned on these numbers; parameters are the round values written in th
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
+import math
 import os
+import statistics
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -132,11 +135,94 @@ CANDIDATES = [
     ("momentum altcoins (1D, ATR trail)", [MomentumAltcoins()], "1D", False),
     ("momentum 4H (10 coins)", [TimeSeriesMomentum4H()], "4H", False),
     ("momentum 4H + BTC regime filter", [TimeSeriesMomentum4H()], "4H", True),
-    ("momentum 4H core (BTC/ETH/SOL)", [Momentum4HCore()], "4H", False),
+    ("momentum 4H core (BTC/ETH/SOL, live BTC gate)", [Momentum4HCore()], "4H", True),
+    ("momentum 4H core + coin 1D confirmation", [Momentum4HCore()], "4H", "asset_daily"),
+    ("momentum 4H core + coin 1D + volatility dampening", [Momentum4HCore()], "4H", "asset_daily_vol"),
     ("trend + momentum together", [TrendDonchian(), TimeSeriesMomentum()], "1D", False),
 ]
 
 
+
+
+
+def asset_daily_consensus_gate(daily_by_inst: dict[str, list], four_hour_by_inst: dict[str, list] | None = None,
+                               *, volatility_dampen: bool = False, timestamp_is_decision: bool = False):
+    """Require the coin's own completed 1D trend to agree with its 4H signal.
+
+    Optional volatility dampening only scales risk down when the last 20 completed
+    4H returns are more volatile than the preceding 120-return reference window.
+    It never increases risk above the baseline and uses no candle after the signal.
+    """
+    daily_closes = {
+        inst: [int(c.ts) + D.BAR_MS["1D"] for c in rows]
+        for inst, rows in daily_by_inst.items()
+    }
+    four_hour_closes = {
+        inst: [int(c.ts) + D.BAR_MS["4H"] for c in rows]
+        for inst, rows in (four_hour_by_inst or {}).items()
+    }
+    daily_rule = TimeSeriesMomentum()
+
+    def gate(strat, sig, ts, history=None):
+        if strat.bar != "4H":
+            return True, 1.0
+        decision_ts = int(ts) if timestamp_is_decision else int(ts) + D.BAR_MS["4H"]
+        daily_rows = daily_by_inst.get(sig.inst) or []
+        closes = daily_closes.get(sig.inst) or []
+        daily_idx = bisect.bisect_right(closes, decision_ts) - 1
+        if daily_idx < 0:
+            return False, 0.0
+        daily_history = daily_rows[max(0, daily_idx - 299):daily_idx + 1]
+        if len(daily_history) < max(daily_rule.SLOW, daily_rule.EMA_N) + 3:
+            return False, 0.0
+        daily_side = daily_rule._state(daily_history)
+        expected_side = 1 if sig.side == "long" else -1
+        if daily_side != expected_side:
+            return False, 0.0
+
+        if not volatility_dampen:
+            return True, 1.0
+
+        if history is None:
+            rows = four_hour_by_inst.get(sig.inst) or []
+            stamps = four_hour_closes.get(sig.inst) or []
+            idx = bisect.bisect_right(stamps, decision_ts) - 1
+            history = rows[max(0, idx - 299):idx + 1] if idx >= 0 else []
+        closes_4h = [float(c.c) for c in history[-121:] if float(c.c) > 0]
+        if len(closes_4h) < 61:
+            return True, 1.0
+        returns = [math.log(b / a) for a, b in zip(closes_4h, closes_4h[1:]) if a > 0 and b > 0]
+        if len(returns) < 120:
+            return True, 1.0
+        # Compare the most recent 20 bars with the preceding 100-bar baseline;
+        # including the shock window in both terms would dilute the risk signal.
+        fast_vol = statistics.pstdev(returns[-20:])
+        reference_vol = statistics.pstdev(returns[-120:-20])
+        if not math.isfinite(fast_vol) or not math.isfinite(reference_vol) or fast_vol <= 1e-12:
+            return True, 1.0
+        scale = max(0.35, min(1.0, reference_vol / fast_vol))
+        return True, scale
+
+    return gate
+
+
+def momentum4h_research_gate(btc_daily: list, daily_by_inst: dict[str, list],
+                            four_hour_by_inst: dict[str, list], *, volatility_dampen: bool = False):
+    """Replay live BTC direction and per-coin 1D confirmation for the 4H research sleeve."""
+    btc_direction = btc_gate(btc_daily, require_bias=True)
+    asset_direction = asset_daily_consensus_gate(
+        daily_by_inst, four_hour_by_inst,
+        volatility_dampen=volatility_dampen, timestamp_is_decision=False,
+    )
+
+    def gate(strat, sig, ts):
+        allowed, market_scale = btc_direction(strat, sig, ts)
+        if not allowed:
+            return False, 0.0
+        allowed, asset_scale = asset_direction(strat, sig, ts)
+        return bool(allowed), max(0.0, min(1.0, float(market_scale) * float(asset_scale)))
+
+    return gate
 
 def stress_entry_acceptance_pct(metrics: dict) -> float:
     """Share of filled entries among filled trades plus low-liquidity entry rejections."""
@@ -214,7 +300,12 @@ def main():
         d = {i: data[bar][i] for s in strats for i in s.instruments if data[bar].get(i)}
         if not d:
             continue
-        gate = btc_gate(btc, require_bias=gated)
+        if gated == "asset_daily":
+            gate = momentum4h_research_gate(btc, data["1D"], data["4H"], volatility_dampen=False)
+        elif gated == "asset_daily_vol":
+            gate = momentum4h_research_gate(btc, data["1D"], data["4H"], volatility_dampen=True)
+        else:
+            gate = btc_gate(btc, require_bias=bool(gated))
         row = {"name": name, "bar": bar, "years": {}}
         for y in YEARS:
             r = run(strats, d, start_ts=ms(y), end_ts=ms(y + 1), gate=gate)
@@ -240,21 +331,34 @@ def main():
         ("momentum_1d_core_reference", [MomentumBTCETH()], {"momentum_core": 0.50}),
         ("trend_plus_momentum_alt_1d", [TrendDonchian(), MomentumAltcoins()], {"trend": 0.40, "momentum_alt": 0.40}),
         ("trend_plus_momentum_4h_core", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
+        ("trend_plus_momentum_4h_daily_aligned", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
+        ("trend_plus_momentum_4h_daily_vol_dampened", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
         ("auto_with_pro_research_candidate", [TrendDonchian(), TimeSeriesMomentum4H(), BreakoutLottery()], PRO_AUTO_CANDIDATE_WEIGHTS),
     ]
     for name, strats, weights in portfolio_candidates:
+        research_entry_gate = None
+        if name == "trend_plus_momentum_4h_daily_aligned":
+            research_entry_gate = asset_daily_consensus_gate(
+                data["1D"], data["4H"], volatility_dampen=False, timestamp_is_decision=True,
+            )
+        elif name == "trend_plus_momentum_4h_daily_vol_dampened":
+            research_entry_gate = asset_daily_consensus_gate(
+                data["1D"], data["4H"], volatility_dampen=True, timestamp_is_decision=True,
+            )
         row = {"name": name, "weights": weights,
                "historical_coverage": "OHLCV strategies only; Copy and native OKX Grid excluded (no point-in-time replay dataset)",
                "low_liquidity_participation_pct_avg_volume": round(LIQUIDITY_STRESS_PARTICIPATION * 100, 5)}
         row["years"] = {}
         for y in YEARS:
-            replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights, funding_history=funding, overlay=overlay)
+            replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights, funding_history=funding, overlay=overlay, entry_gate=research_entry_gate)
             row["years"][y] = portfolio_metrics(replay)
-        full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay)
-        high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True, funding_history=funding, overlay=overlay)
+        full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay, entry_gate=research_entry_gate)
+        high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True, funding_history=funding, overlay=overlay, entry_gate=research_entry_gate)
         tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights,
-                              stress=True, participation=LIQUIDITY_STRESS_PARTICIPATION, funding_history=funding, overlay=overlay)
-        oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay)
+                              stress=True, participation=LIQUIDITY_STRESS_PARTICIPATION, funding_history=funding, overlay=overlay,
+                              entry_gate=research_entry_gate)
+        oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay,
+                            entry_gate=research_entry_gate)
         row["all"] = portfolio_metrics(full)
         row["all_high_cost"] = portfolio_metrics(high)
         row["low_liquidity_stress"] = portfolio_metrics(tight)
@@ -277,7 +381,10 @@ def main():
                 or row["low_liquidity_cost_increase_pct"] >= MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT
             )
         )
-        row["promotion_eligible"], row["promotion_blockers"], row["promotion_checks"] = promotion_assessment(row)
+        row["research_promotion_eligible"], row["research_promotion_blockers"], row["research_promotion_checks"] = promotion_assessment(row)
+        row["promotion_eligible"] = row["research_promotion_eligible"]
+        row["promotion_blockers"] = row["research_promotion_blockers"]
+        row["promotion_checks"] = row["research_promotion_checks"]
         row["pass"] = row["research_screen_pass"]  # backward-compatible screen column; promotion is stricter
         portfolio_rows.append(row)
         print(json.dumps({"portfolio": name, "all": row["all"], "high_cost": row["all_high_cost"],
