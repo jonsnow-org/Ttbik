@@ -1,10 +1,8 @@
-"""Walk-forward XGBoost challenger for managing underwater positions.
+"""Leakage-aware, cost-aware XGBoost challenger for autonomous 4H position exits.
 
-This is research-only. It never imports the OKX account client or submits orders.
-The target is whether a trend-aligned position that is currently net-negative can
-recover to a net-positive exit before its original protective stop, within 12 bars.
-A classifier estimates recovery probability; a regressor estimates the incremental net return
-from waiting rather than exiting now. Both are evaluated chronologically, never with shuffled splits.
+The classifier predicts whether continuing to hold a losing position beats exiting now
+by a minimum net edge. Separate mean and 20th-percentile return models must agree.
+Research-only: this module never imports an account client or submits orders.
 """
 from __future__ import annotations
 
@@ -12,6 +10,7 @@ import argparse
 import json
 import math
 import statistics
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,6 +21,7 @@ from strategies.momentum import TimeSeriesMomentum4H
 
 BAR = "4H"
 BAR_MS = 14_400_000
+DAY_MS = 86_400_000
 HORIZON = 12
 AGES = (3, 6, 12, 24)
 SAMPLE_STRIDE = 3
@@ -30,31 +30,18 @@ PROFIT_BUFFER = 0.0030
 STOP_ATR = 2.5
 FUNDING_PER_8H = 0.0001
 MIN_EXPECTED_EDGE = 0.0015
-TRAIN_START = 1_640_995_200_000  # 2022-01-01 UTC
-VALID_START = 1_735_689_600_000  # 2025-01-01 UTC
-HOLDOUT_START = 1_767_225_600_000  # 2026-01-01 UTC
-HOLDOUT_END = 1_798_761_600_000  # 2027-01-01 UTC
+MIN_LOWER_TAIL_EDGE = 0.0003
+TRAIN_START = 1_640_995_200_000
+CALIBRATION_START = 1_704_067_200_000  # 2024-01-01 UTC
+POLICY_START = 1_735_689_600_000       # 2025-01-01 UTC
+HOLDOUT_START = 1_767_225_600_000      # 2026-01-01 UTC
+HOLDOUT_END = 1_798_761_600_000        # 2027-01-01 UTC
+MIN_TRAIN, MIN_CALIBRATION, MIN_POLICY, MIN_HOLDOUT = 200, 100, 100, 100
 
 FEATURES = (
-    "side",
-    "age_bars",
-    "loss_pct",
-    "loss_r",
-    "roc_3",
-    "roc_6",
-    "roc_12",
-    "roc_24",
-    "ema_8_gap",
-    "ema_21_gap",
-    "ema_55_gap",
-    "atr_pct",
-    "atr_expansion",
-    "adx_14",
-    "volume_z20",
-    "range_atr",
-    "close_location",
-    "pullback_pct",
-    "stop_gap_r",
+    "side", "age_bars", "loss_pct", "loss_r", "roc_3", "roc_6", "roc_12", "roc_24",
+    "ema_8_gap", "ema_21_gap", "ema_55_gap", "atr_pct", "atr_expansion", "adx_14",
+    "volume_z20", "range_atr", "close_location", "pullback_pct", "stop_gap_r",
 )
 
 
@@ -67,6 +54,11 @@ class Sample:
     label: int
     wait_return: float
     exit_now_return: float
+    entry_ts: int = 0
+
+    @property
+    def incremental_return(self) -> float:
+        return self.wait_return - self.exit_now_return
 
 
 def _ema(values: list[float], period: int) -> float:
@@ -86,12 +78,11 @@ def _roc(closes: list[float], period: int, side: int) -> float:
 
 
 def _trend_side(history: list[Candle]) -> int:
-    """Use only information available at the hypothetical entry candle."""
+    """Trend-aligned hypothetical entry based on information available at the signal close."""
     if len(history) < 65 or history[-1].c <= 0:
         return 0
     closes = [float(c.c) for c in history[-220:]]
-    fast = _ema(closes[-100:], 20)
-    slow = _ema(closes[-220:], 55)
+    fast, slow = _ema(closes[-100:], 20), _ema(closes[-220:], 55)
     momentum = closes[-1] / closes[-13] - 1.0
     if closes[-1] > slow and fast > slow and momentum > 0:
         return 1
@@ -101,19 +92,13 @@ def _trend_side(history: list[Candle]) -> int:
 
 
 def _funding_cost(age_bars: int) -> float:
-    # Conservative one-sided proxy; this is not a claim about the realised funding
-    # direction or rate for a specific OKX position.
-    return (max(0, int(age_bars)) * BAR_MS / (8 * 3_600_000)) * FUNDING_PER_8H
+    """Conservative one-sided funding reserve, not a forecast of actual signed OKX funding."""
+    return max(0, int(age_bars)) * BAR_MS / (8 * 3_600_000) * FUNDING_PER_8H
 
 
-def _barrier_return(
-    entry: float,
-    side: int,
-    stop_distance: float,
-    future: list[Candle],
-    age_bars: int = 0,
-) -> float:
-    """Net return at target, protective stop, or horizon; stop wins same-bar ambiguity."""
+def _barrier_return(entry: float, side: int, stop_distance: float,
+                    future: list[Candle], age_bars: int = 0) -> float:
+    """Net return at target, stop or horizon; adverse stop gaps and stop-first same-bar resolution."""
     if entry <= 0 or side not in (-1, 1) or stop_distance <= 0 or not future:
         raise ValueError("invalid barrier simulation inputs")
     stop = entry - side * stop_distance
@@ -123,23 +108,17 @@ def _barrier_return(
         target_hit = candle.h >= target if side > 0 else candle.l <= target
         funding = _funding_cost(age_bars + n)
         if stop_hit:
-            return -stop_distance / entry - ROUND_TRIP_COST - funding
+            fill = min(stop, candle.o) if side > 0 else max(stop, candle.o)
+            return side * (fill / entry - 1.0) - ROUND_TRIP_COST - funding
         if target_hit:
-            return ROUND_TRIP_COST + PROFIT_BUFFER - ROUND_TRIP_COST - funding
-    last = future[-1].c
-    gross = side * (last / entry - 1.0)
-    return gross - ROUND_TRIP_COST - _funding_cost(age_bars + len(future))
+            fill = max(target, candle.o) if side > 0 else min(target, candle.o)
+            return side * (fill / entry - 1.0) - ROUND_TRIP_COST - funding
+    return side * (future[-1].c / entry - 1.0) - ROUND_TRIP_COST - _funding_cost(age_bars + len(future))
 
 
-def _features(
-    history: list[Candle],
-    entry_idx: int,
-    side: int,
-    age: int,
-    entry: float,
-    stop_distance: float,
-) -> tuple[float, ...]:
-    """Build a point-in-time feature row; caller passes candles ending at decision time."""
+def _features(history: list[Candle], entry_idx: int, side: int, age: int,
+              entry: float, stop_distance: float) -> tuple[float, ...]:
+    """Point-in-time features; history must end at the decision candle."""
     current = history[-1]
     closes = [float(c.c) for c in history[-121:]]
     volumes = [max(0.0, float(c.vq)) for c in history[-20:]]
@@ -153,59 +132,42 @@ def _features(
     volume_sd = statistics.pstdev(volumes) if len(volumes) > 1 else 0.0
     volume_z = (volumes[-1] - volume_mean) / volume_sd if volume_sd > 1e-12 else 0.0
     candle_range = max(0.0, float(current.h) - float(current.l))
-    if candle_range > 0:
-        close_location = side * ((close - float(current.l)) / candle_range * 2.0 - 1.0)
-    else:
-        close_location = 0.0
+    close_location = side * ((close - float(current.l)) / candle_range * 2.0 - 1.0) if candle_range > 0 else 0.0
     since_entry = history[max(0, entry_idx):]
     if side > 0:
-        peak = max(float(c.c) for c in since_entry)
-        pullback = max(0.0, (peak - close) / entry * 100.0)
+        pullback = max(0.0, (max(float(c.c) for c in since_entry) - close) / entry * 100.0)
     else:
-        trough = min(float(c.c) for c in since_entry)
-        pullback = max(0.0, (close - trough) / entry * 100.0)
+        pullback = max(0.0, (close - min(float(c.c) for c in since_entry)) / entry * 100.0)
     stop_gap = max(0.0, side * (close - (entry - side * stop_distance)) / stop_distance)
     values = (
-        float(side),
-        float(age),
-        max(0.0, -oriented_return) * 100.0,
+        float(side), float(age), max(0.0, -oriented_return) * 100.0,
         oriented_return / stop_fraction if stop_fraction > 0 else 0.0,
-        _roc(closes, 3, side),
-        _roc(closes, 6, side),
-        _roc(closes, 12, side),
-        _roc(closes, 24, side),
+        _roc(closes, 3, side), _roc(closes, 6, side), _roc(closes, 12, side), _roc(closes, 24, side),
         side * (close / _ema(closes[-40:], 8) - 1.0) * 100.0,
         side * (close / _ema(closes[-80:], 21) - 1.0) * 100.0,
         side * (close / _ema(closes[-121:], 55) - 1.0) * 100.0,
         current_atr / close * 100.0 if close > 0 else 0.0,
         current_atr / slow_atr if slow_atr > 0 else 1.0,
-        float(current_adx or 0.0),
-        max(-8.0, min(8.0, volume_z)),
+        float(current_adx or 0.0), max(-8.0, min(8.0, volume_z)),
         candle_range / current_atr if current_atr > 0 else 0.0,
-        close_location,
-        pullback,
-        stop_gap,
+        close_location, pullback, stop_gap,
     )
     return tuple(float(x) if math.isfinite(float(x)) else 0.0 for x in values)
 
 
-def _stopped_before(candles: list[Candle], start: int, end: int, side: int, stop: float) -> bool:
+def _barrier_touched(candles: list[Candle], start: int, end: int,
+                     side: int, stop: float, target: float) -> bool:
+    """Reject positions whose protective stop or recovery target had already triggered."""
     for candle in candles[start:end + 1]:
-        if (side > 0 and candle.l <= stop) or (side < 0 and candle.h >= stop):
+        if (candle.l <= stop if side > 0 else candle.h >= stop):
             return True
-    return False
-
-
-def _target_touched_before(candles: list[Candle], start: int, end: int, side: int, target: float) -> bool:
-    """A past take-profit touch means the hypothetical trade would already be closed."""
-    for candle in candles[start:end + 1]:
-        if (side > 0 and candle.h >= target) or (side < 0 and candle.l <= target):
+        if (candle.h >= target if side > 0 else candle.l <= target):
             return True
     return False
 
 
 def build_samples(data: dict[str, list[Candle]]) -> list[Sample]:
-    """Generate trend-aligned, underwater position observations from public 4H candles."""
+    """One decision-age per asset/time slice; entry is the next bar open, not a hindsight close."""
     samples: list[Sample] = []
     for inst, candles in sorted(data.items()):
         if len(candles) < 180:
@@ -214,46 +176,44 @@ def build_samples(data: dict[str, list[Candle]]) -> list[Sample]:
             decision_ts = int(candles[decision_idx].ts + BAR_MS)
             if decision_ts < TRAIN_START or decision_ts >= HOLDOUT_END:
                 continue
+            age = AGES[(decision_idx // SAMPLE_STRIDE) % len(AGES)]
+            signal_idx = decision_idx - age
+            entry_idx = signal_idx + 1
+            if entry_idx > decision_idx:
+                continue
+            signal_history = candles[max(0, signal_idx - 120):signal_idx + 1]
+            side = _trend_side(signal_history)
+            if side == 0:
+                continue
+            entry = float(candles[entry_idx].o)
+            entry_atr = atr(signal_history, 14)
             current_price = float(candles[decision_idx].c)
-            for age in AGES:
-                entry_idx = decision_idx - age
-                entry_history = candles[max(0, entry_idx - 120):entry_idx + 1]
-                side = _trend_side(entry_history)
-                if side == 0:
-                    continue
-                entry = float(candles[entry_idx].c)
-                entry_atr = atr(entry_history, 14)
-                if entry <= 0 or entry_atr <= 0:
-                    continue
-                stop_distance = STOP_ATR * entry_atr
-                stop = entry - side * stop_distance
-                if _stopped_before(candles, entry_idx + 1, decision_idx, side, stop):
-                    continue
-                target = entry + side * entry * (ROUND_TRIP_COST + PROFIT_BUFFER)
-                if _target_touched_before(candles, entry_idx + 1, decision_idx, side, target):
-                    continue
-                current_gross = side * (current_price / entry - 1.0)
-                exit_now = current_gross - ROUND_TRIP_COST - _funding_cost(age)
-                # The model is specifically for positions whose executable net mark is red.
-                if exit_now >= 0:
-                    continue
-                future = candles[decision_idx + 1:decision_idx + HORIZON + 1]
-                if len(future) != HORIZON:
-                    continue
-                history = candles[max(0, decision_idx - 120):decision_idx + 1]
-                feature_row = _features(history, max(0, len(history) - (decision_idx - entry_idx + 1)),
-                                        side, age, entry, stop_distance)
-                wait_return = _barrier_return(entry, side, stop_distance, future, age_bars=age)
-                samples.append(Sample(
-                    ts=decision_ts,
-                    inst=inst,
-                    age=age,
-                    features=feature_row,
-                    label=int(wait_return > 0.0),
-                    wait_return=wait_return,
-                    exit_now_return=exit_now,
-                ))
-    return sorted(samples, key=lambda item: (item.ts, item.inst, item.age))
+            if entry <= 0 or entry_atr <= 0 or current_price <= 0:
+                continue
+            stop_distance = STOP_ATR * entry_atr
+            stop = entry - side * stop_distance
+            target = entry + side * entry * (ROUND_TRIP_COST + PROFIT_BUFFER)
+            if _barrier_touched(candles, entry_idx, decision_idx, side, stop, target):
+                continue
+            exit_now = side * (current_price / entry - 1.0) - ROUND_TRIP_COST - _funding_cost(age)
+            if exit_now >= 0:
+                continue
+            future = candles[decision_idx + 1:decision_idx + HORIZON + 1]
+            if len(future) != HORIZON:
+                continue
+            history_start = max(0, decision_idx - 120)
+            history = candles[history_start:decision_idx + 1]
+            feature_entry_idx = max(0, entry_idx - history_start)
+            feature_row = _features(history, feature_entry_idx, side, age, entry, stop_distance)
+            wait_return = _barrier_return(entry, side, stop_distance, future, age_bars=age)
+            incremental = wait_return - exit_now
+            samples.append(Sample(
+                ts=decision_ts, inst=inst, age=age, features=feature_row,
+                label=int(incremental >= MIN_EXPECTED_EDGE),
+                wait_return=wait_return, exit_now_return=exit_now,
+                entry_ts=int(candles[entry_idx].ts),
+            ))
+    return sorted(samples, key=lambda item: (item.ts, item.inst, item.entry_ts))
 
 
 def _auc(labels, scores) -> float | None:
@@ -268,131 +228,212 @@ def _auc(labels, scores) -> float | None:
         j = i + 1
         while j < len(ordered) and ordered[j][0] == ordered[i][0]:
             j += 1
-        average_rank = ((i + 1) + j) / 2.0
-        rank_sum += average_rank * sum(int(label) for _, label in ordered[i:j])
+        rank_sum += ((i + 1) + j) / 2.0 * sum(int(label) for _, label in ordered[i:j])
         i = j
     return (rank_sum - positives * (positives + 1) / 2.0) / (positives * negatives)
 
 
-def _policy_returns(rows: list[Sample], probabilities, expected, threshold: float):
+def _sigmoid(value):
+    import numpy as np
+    return 1.0 / (1.0 + np.exp(-np.clip(np.asarray(value, dtype=np.float64), -35.0, 35.0)))
+
+
+def _fit_platt(logits, labels, weights) -> tuple[float, float, str]:
+    """Fit probability calibration on a separate chronological slice using NumPy only."""
+    import numpy as np
+    z, y, w = np.asarray(logits, dtype=np.float64), np.asarray(labels, dtype=np.float64), np.asarray(weights, dtype=np.float64)
+    if len(z) < MIN_CALIBRATION or len(set(int(v) for v in y)) < 2:
+        return 0.0, 0.0, "insufficient_calibration_classes"
+    x = np.column_stack((z, np.ones(len(z))))
+    theta = np.asarray([1.0, 0.0], dtype=np.float64)
+    reg = np.diag([1e-4, 1e-4])
+    for _ in range(100):
+        p = _sigmoid(x @ theta)
+        grad = x.T @ ((p - y) * w) + reg @ theta
+        curvature = p * (1.0 - p) * w
+        hessian = (x.T * curvature) @ x + reg
+        try:
+            step = np.linalg.solve(hessian, grad)
+        except np.linalg.LinAlgError:
+            return 0.0, 0.0, "singular_calibration"
+        theta -= step
+        if float(np.linalg.norm(step)) < 1e-8:
+            break
+    slope, intercept = float(theta[0]), float(theta[1])
+    if not math.isfinite(slope + intercept) or slope <= 0.05:
+        return slope, intercept, "weak_or_inverted_calibration"
+    return slope, intercept, "ok"
+
+
+def _time_balanced_weights(rows: list[Sample]):
+    """Equal total training weight per timestamp so correlated assets do not multiply one market event."""
+    import numpy as np
+    counts = Counter(row.ts for row in rows)
+    weights = np.asarray([1.0 / counts[row.ts] for row in rows], dtype=np.float32)
+    if len(weights):
+        weights *= len(weights) / float(weights.sum())
+    return weights
+
+
+def _daily_series(rows: list[Sample], values) -> list[float]:
+    grouped: dict[int, list[float]] = defaultdict(list)
+    for row, value in zip(rows, values):
+        grouped[row.ts // DAY_MS].append(float(value))
+    return [statistics.fmean(grouped[day]) for day in sorted(grouped)]
+
+
+def _hac_summary(values: list[float], max_lag: int = 7) -> dict:
+    """Newey-West HAC uncertainty over daily cross-sectional portfolio deltas."""
+    import numpy as np
+    x = np.asarray(values, dtype=np.float64)
+    n = len(x)
+    if n < 2:
+        mean = float(x.mean()) if n else 0.0
+        return {"days": n, "mean": mean, "se": None, "lcb95": None, "t_stat": None}
+    mean = float(x.mean())
+    centered = x - mean
+    lag_limit = min(max_lag, n - 1)
+    variance = float(centered @ centered) / n
+    for lag in range(1, lag_limit + 1):
+        covariance = float(centered[lag:] @ centered[:-lag]) / n
+        variance += 2.0 * (1.0 - lag / (lag_limit + 1.0)) * covariance
+    se = math.sqrt(max(0.0, variance) / n)
+    return {
+        "days": n, "mean": mean, "se": se, "lcb95": mean - 1.96 * se,
+        "t_stat": mean / se if se > 0 else (float("inf") if mean > 0 else 0.0),
+    }
+
+
+def _policy_returns(rows: list[Sample], probabilities, expected, lower_quantile, threshold: float):
     decisions = []
-    for row, probability, estimate in zip(rows, probabilities, expected):
-        hold = float(probability) >= threshold and float(estimate) >= MIN_EXPECTED_EDGE
+    for row, probability, estimate, q20 in zip(rows, probabilities, expected, lower_quantile):
+        hold = (
+            float(probability) >= threshold
+            and float(estimate) >= MIN_EXPECTED_EDGE
+            and float(q20) >= MIN_LOWER_TAIL_EDGE
+        )
         decisions.append((row.wait_return if hold else row.exit_now_return, hold))
     return decisions
 
 
-def _metrics(rows: list[Sample], probabilities, expected, threshold: float | None = None) -> dict:
-    if not rows:
-        return {"samples": 0}
-    if threshold is None:
-        policy = [(row.exit_now_return, False) for row in rows]
-    else:
-        policy = _policy_returns(rows, probabilities, expected, threshold)
-    returns = [x[0] for x in policy]
-    gains = sum(x for x in returns if x > 0)
-    losses = -sum(x for x in returns if x < 0)
-    base = [row.exit_now_return for row in rows]
-    held = sum(1 for _, hold in policy if hold)
-    labels = [row.label for row in rows]
-    probs = [max(1e-7, min(1.0 - 1e-7, float(x))) for x in probabilities]
-    brier = sum((p - y) ** 2 for p, y in zip(probs, labels)) / len(rows)
-    return {
-        "samples": len(rows),
-        "held_count": held,
-        "hold_rate_pct": round(100.0 * held / len(rows), 4),
-        "mean_policy_return_pct": round(statistics.fmean(returns) * 100.0, 6),
-        "median_policy_return_pct": round(statistics.median(returns) * 100.0, 6),
-        "win_rate_pct": round(100.0 * sum(x > 0 for x in returns) / len(returns), 4),
-        "profit_factor_diagnostic": round(gains / losses, 6) if losses > 0 else ("inf" if gains > 0 else None),
-        "exit_now_mean_return_pct": round(statistics.fmean(base) * 100.0, 6),
-        "always_wait_mean_return_pct": round(statistics.fmean(row.wait_return for row in rows) * 100.0, 6),
-        "delta_vs_exit_now_pct_points": round((statistics.fmean(returns) - statistics.fmean(base)) * 100.0, 6),
-        "recovery_auc": round(_auc(labels, probs), 6) if _auc(labels, probs) is not None else None,
-        "recovery_brier": round(brier, 6),
-        "overlap_warning": "Overlapping synthetic position observations; diagnostic screen, not a portfolio backtest.",
-    }
-
-
-def _calibration_bins(rows: list[Sample], probabilities, expected_delta) -> list[dict]:
-    """Show whether recovery probabilities and incremental-return estimates calibrate by bin."""
+def _calibration_bins(rows: list[Sample], probabilities, expected, lower_quantile) -> list[dict]:
     buckets = []
-    for lower, upper in ((0.0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.000001)):
+    bands = ((0.0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.000001))
+    for lower, upper in bands:
         selected = [
-            (row, float(probability), float(delta))
-            for row, probability, delta in zip(rows, probabilities, expected_delta)
-            if lower <= float(probability) < upper
+            (row, float(p), float(mean), float(q))
+            for row, p, mean, q in zip(rows, probabilities, expected, lower_quantile)
+            if lower <= float(p) < upper
         ]
         if not selected:
             continue
-        actual_deltas = [row.wait_return - row.exit_now_return for row, _, _ in selected]
+        actual = [row.incremental_return for row, _, _, _ in selected]
         buckets.append({
             "probability_band": f"{lower:.1f}-{min(upper, 1.0):.1f}",
             "samples": len(selected),
-            "mean_predicted_recovery_pct": round(statistics.fmean(p for _, p, _ in selected) * 100.0, 4),
-            "actual_recovery_rate_pct": round(
-                100.0 * statistics.fmean(row.label for row, _, _ in selected), 4
-            ),
-            "mean_predicted_incremental_return_pct": round(
-                statistics.fmean(delta for _, _, delta in selected) * 100.0, 6
-            ),
-            "mean_realized_incremental_return_pct": round(
-                statistics.fmean(actual_deltas) * 100.0, 6
-            ),
-            "positive_incremental_rate_pct": round(
-                100.0 * statistics.fmean(value > 0 for value in actual_deltas), 4
-            ),
+            "mean_predicted_wait_better_pct": round(statistics.fmean(p for _, p, _, _ in selected) * 100, 4),
+            "actual_wait_better_rate_pct": round(statistics.fmean(row.label for row, _, _, _ in selected) * 100, 4),
+            "mean_predicted_incremental_pct": round(statistics.fmean(m for _, _, m, _ in selected) * 100, 6),
+            "mean_predicted_q20_incremental_pct": round(statistics.fmean(q for _, _, _, q in selected) * 100, 6),
+            "mean_realized_incremental_pct": round(statistics.fmean(actual) * 100, 6),
+            "positive_incremental_rate_pct": round(statistics.fmean(v > 0 for v in actual) * 100, 4),
         })
     return buckets
 
 
-def select_threshold(rows: list[Sample], probabilities, expected) -> float | None:
-    """Choose a single probability threshold on 2025 validation data, then freeze it."""
-    if len(rows) < 300:
+def _metrics(rows: list[Sample], probabilities, expected, lower_quantile, threshold: float | None = None) -> dict:
+    if not rows:
+        return {"samples": 0}
+    policy = (
+        [(row.exit_now_return, False) for row in rows]
+        if threshold is None else _policy_returns(rows, probabilities, expected, lower_quantile, threshold)
+    )
+    policy_returns = [value for value, _ in policy]
+    baseline = [row.exit_now_return for row in rows]
+    deltas = [value - row.exit_now_return for row, (value, _) in zip(rows, policy)]
+    daily_policy = _daily_series(rows, policy_returns)
+    daily_baseline = _daily_series(rows, baseline)
+    delta_stats = _hac_summary(_daily_series(rows, deltas))
+    labels = [row.label for row in rows]
+    probs = [max(1e-7, min(1.0 - 1e-7, float(p))) for p in probabilities]
+    brier = statistics.fmean((p - y) ** 2 for p, y in zip(probs, labels))
+    gains = sum(v for v in policy_returns if v > 0)
+    losses = -sum(v for v in policy_returns if v < 0)
+    held = sum(1 for _, hold in policy if hold)
+    return {
+        "samples": len(rows), "held_count": held, "hold_rate_pct": round(100 * held / len(rows), 4),
+        "active_days": delta_stats["days"],
+        "daily_policy_return_pct": round(statistics.fmean(daily_policy) * 100, 6),
+        "daily_exit_now_return_pct": round(statistics.fmean(daily_baseline) * 100, 6),
+        "daily_incremental_return_pct": round(delta_stats["mean"] * 100, 6),
+        "daily_incremental_lcb95_pct": round(delta_stats["lcb95"] * 100, 6) if delta_stats["lcb95"] is not None else None,
+        "daily_incremental_t_stat": round(delta_stats["t_stat"], 4) if delta_stats["t_stat"] is not None and math.isfinite(delta_stats["t_stat"]) else None,
+        "mean_policy_sample_return_pct": round(statistics.fmean(policy_returns) * 100, 6),
+        "mean_exit_now_sample_return_pct": round(statistics.fmean(baseline) * 100, 6),
+        "always_wait_mean_return_pct": round(statistics.fmean(row.wait_return for row in rows) * 100, 6),
+        "profit_factor_diagnostic": round(gains / losses, 6) if losses > 0 else ("inf" if gains > 0 else None),
+        "win_rate_pct": round(sum(v > 0 for v in policy_returns) * 100 / len(policy_returns), 4),
+        "wait_better_auc": round(_auc(labels, probs), 6) if _auc(labels, probs) is not None else None,
+        "wait_better_brier": round(brier, 6),
+        "probability_calibration_bins": _calibration_bins(rows, probabilities, expected, lower_quantile),
+    }
+
+
+def select_threshold(rows: list[Sample], probabilities, expected, lower_quantile) -> float | None:
+    """Choose once on 2025 and require a positive HAC lower confidence bound."""
+    if len(rows) < MIN_POLICY:
         return None
-    baseline = statistics.fmean(row.exit_now_return for row in rows)
     candidates = []
-    for threshold in (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80):
-        decisions = _policy_returns(rows, probabilities, expected, threshold)
-        held = sum(1 for _, hold in decisions if hold)
-        if held < 50:
+    for threshold in (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90):
+        decisions = _policy_returns(rows, probabilities, expected, lower_quantile, threshold)
+        held = sum(1 for _, keep in decisions if keep)
+        if held < 30:
             continue
-        mean_return = statistics.fmean(value for value, _ in decisions)
-        if mean_return > baseline:
-            candidates.append((mean_return, threshold))
-    return max(candidates)[1] if candidates else None
+        deltas = [value - row.exit_now_return for row, (value, _) in zip(rows, decisions)]
+        summary = _hac_summary(_daily_series(rows, deltas))
+        if summary["days"] < 20:
+            continue
+        if summary["mean"] >= MIN_EXPECTED_EDGE and summary["lcb95"] is not None and summary["lcb95"] > 0:
+            candidates.append((summary["lcb95"], summary["mean"], threshold))
+    return max(candidates)[2] if candidates else None
 
 
-def train_and_evaluate(samples: list[Sample]) -> dict:
-    """Train only on 2022-24, calibrate only on 2025, and report 2026 once."""
-    train = [s for s in samples if TRAIN_START <= s.ts and s.ts + HORIZON * BAR_MS < VALID_START]
-    valid = [s for s in samples if VALID_START <= s.ts and s.ts + HORIZON * BAR_MS < HOLDOUT_START]
+def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) -> dict:
+    """2022-23 train, 2024 calibration, 2025 policy selection, 2026 frozen holdout."""
+    train = [s for s in samples if TRAIN_START <= s.ts and s.ts + HORIZON * BAR_MS < CALIBRATION_START]
+    calibration = [s for s in samples if CALIBRATION_START <= s.ts and s.ts + HORIZON * BAR_MS < POLICY_START]
+    policy_rows = [s for s in samples if POLICY_START <= s.ts and s.ts + HORIZON * BAR_MS < HOLDOUT_START]
     holdout = [s for s in samples if HOLDOUT_START <= s.ts and s.ts + HORIZON * BAR_MS < HOLDOUT_END]
     report = {
-        "schema_version": 1,
-        "model": "XGBoost recovery classifier + incremental net-return regressor",
-        "bar": BAR,
-        "horizon_bars": HORIZON,
-        "horizon_hours": HORIZON * 4,
-        "features": list(FEATURES),
-        "train_period": "2022-01-01 through 2024-12-31",
-        "validation_period": "2025-01-01 through 2025-12-31",
+        "schema_version": 2,
+        "model": "XGBoost wait-vs-exit classifier + mean-return and q20 incremental-return models",
+        "bar": BAR, "horizon_bars": HORIZON, "horizon_hours": HORIZON * 4, "features": list(FEATURES),
+        "train_period": "2022-01-01 through 2023-12-31",
+        "calibration_period": "2024-01-01 through 2024-12-31",
+        "policy_selection_period": "2025-01-01 through 2025-12-31",
         "untouched_holdout_period": "2026-01-01 through 2026-12-31",
-        "sample_counts": {"train": len(train), "validation": len(valid), "holdout": len(holdout)},
-        "execution_model": {
-            "round_trip_cost_fraction": ROUND_TRIP_COST,
-            "net_profit_target_above_entry_fraction": PROFIT_BUFFER,
-            "protective_stop_atr_multiple": STOP_ATR,
-            "conservative_funding_proxy_per_8h": FUNDING_PER_8H,
-            "same_bar_target_and_stop": "stop first",
-        },
-        "live_trading_enabled": False,
-        "status": "insufficient_data",
+        "sample_counts": {"train": len(train), "calibration": len(calibration),
+                          "policy_selection": len(policy_rows), "holdout": len(holdout)},
+        "execution_model": {"entry": "next 4H candle open after completed signal",
+                            "round_trip_cost_fraction": ROUND_TRIP_COST,
+                            "net_profit_target_above_entry_fraction": PROFIT_BUFFER,
+                            "protective_stop_atr_multiple": STOP_ATR,
+                            "conservative_funding_proxy_per_8h": FUNDING_PER_8H,
+                            "same_bar_target_and_stop": "stop first", "stop_gap": "adverse open-through fill"},
+        "sampling": {"one_age_per_asset_decision": True, "sample_stride_bars": SAMPLE_STRIDE,
+                     "decision_age_bars_rotated": list(AGES),
+                     "cross_asset_weighting": "equal total weight per decision timestamp",
+                     "evaluation": "daily cross-sectional mean and Newey-West HAC uncertainty"},
+        "live_trading_enabled": False, "status": "insufficient_data", "model_exported": False,
     }
-    if min(len(train), len(valid), len(holdout)) < 300:
-        report["reason"] = "At least 300 temporally separated observations are required in each split."
+    requirements = {
+        "train": (len(train), MIN_TRAIN), "calibration": (len(calibration), MIN_CALIBRATION),
+        "policy_selection": (len(policy_rows), MIN_POLICY), "holdout": (len(holdout), MIN_HOLDOUT),
+    }
+    missing = [f"{name}={count}<{minimum}" for name, (count, minimum) in requirements.items() if count < minimum]
+    if missing:
+        report["reason"] = "Insufficient separated samples: " + ", ".join(missing)
         return report
-
     try:
         import numpy as np
         import xgboost as xgb
@@ -404,108 +445,114 @@ def train_and_evaluate(samples: list[Sample]) -> dict:
     def arrays(rows):
         x = np.asarray([r.features for r in rows], dtype=np.float32)
         y = np.asarray([r.label for r in rows], dtype=np.float32)
-        target = np.asarray([r.wait_return - r.exit_now_return for r in rows], dtype=np.float32)
-        return x, y, target
+        delta = np.asarray([r.incremental_return for r in rows], dtype=np.float32)
+        return x, y, delta
 
-    x_train, y_train, r_train = arrays(train)
-    x_valid, y_valid, r_valid = arrays(valid)
-    x_hold, y_hold, r_hold = arrays(holdout)
-    if len(set(int(x) for x in y_train)) < 2:
-        report["status"] = "single_class_training_data"
+    x_train, y_train, d_train = arrays(train)
+    x_cal, y_cal, d_cal = arrays(calibration)
+    x_policy, y_policy, d_policy = arrays(policy_rows)
+    x_hold, y_hold, d_hold = arrays(holdout)
+    if len(set(int(x) for x in y_train)) < 2 or len(set(int(x) for x in y_cal)) < 2:
+        report["status"] = "single_class_train_or_calibration"
         return report
 
-    # Use XGBoost's native DMatrix/train API. This deliberately avoids the
-    # scikit-learn wrapper so the research runner needs only XGBoost itself.
-    params = {
-        "max_depth": 3,
-        "eta": 0.025,
-        "subsample": 0.80,
-        "colsample_bytree": 0.80,
-        "min_child_weight": 18,
-        "lambda": 12.0,
-        "alpha": 0.10,
-        "tree_method": "hist",
-        "nthread": 2,
-        "seed": 42,
-        "verbosity": 0,
-    }
-    d_train = xgb.DMatrix(x_train, label=y_train, feature_names=list(FEATURES))
-    d_valid = xgb.DMatrix(x_valid, label=y_valid, feature_names=list(FEATURES))
+    train_w, cal_w = _time_balanced_weights(train), _time_balanced_weights(calibration)
+    params = {"max_depth": 2, "eta": 0.02, "subsample": 0.85, "colsample_bytree": 0.90,
+              "min_child_weight": 25, "lambda": 20.0, "alpha": 0.50, "gamma": 0.05,
+              "tree_method": "hist", "nthread": 2, "seed": 42, "verbosity": 0}
+    d_train_cls = xgb.DMatrix(x_train, label=y_train, weight=train_w, feature_names=list(FEATURES))
+    d_cal = xgb.DMatrix(x_cal, label=y_cal, weight=cal_w, feature_names=list(FEATURES))
+    d_policy = xgb.DMatrix(x_policy, label=y_policy, feature_names=list(FEATURES))
     d_hold = xgb.DMatrix(x_hold, label=y_hold, feature_names=list(FEATURES))
-    classifier = xgb.train(
-        {**params, "objective": "binary:logistic", "eval_metric": "logloss"},
-        d_train,
-        num_boost_round=240,
-        evals=[(d_valid, "validation")],
-        verbose_eval=False,
-    )
-    regressor = xgb.train(
-        {**params, "objective": "reg:squarederror", "eval_metric": "rmse"},
-        xgb.DMatrix(x_train, label=r_train, feature_names=list(FEATURES)),
-        num_boost_round=240,
-        evals=[(xgb.DMatrix(x_valid, label=r_valid, feature_names=list(FEATURES)), "validation")],
-        verbose_eval=False,
-    )
+    classifier = xgb.train({**params, "objective": "binary:logistic", "eval_metric": "logloss"},
+                           d_train_cls, num_boost_round=160, evals=[(d_cal, "calibration")], verbose_eval=False)
+    d_train_reg = xgb.DMatrix(x_train, label=d_train, weight=train_w, feature_names=list(FEATURES))
+    d_cal_reg = xgb.DMatrix(x_cal, label=d_cal, weight=cal_w, feature_names=list(FEATURES))
+    mean_model = xgb.train({**params, "objective": "reg:squarederror", "eval_metric": "rmse"},
+                           d_train_reg, num_boost_round=160, evals=[(d_cal_reg, "calibration")], verbose_eval=False)
+    q20_model = xgb.train({**params, "objective": "reg:quantileerror", "quantile_alpha": 0.20, "eval_metric": "mae"},
+                          d_train_reg, num_boost_round=160, evals=[(d_cal_reg, "calibration")], verbose_eval=False)
 
-    valid_prob = classifier.predict(d_valid)
-    valid_expected = regressor.predict(d_valid)
-    threshold = select_threshold(valid, valid_prob, valid_expected)
-    hold_prob = classifier.predict(d_hold)
-    hold_expected = regressor.predict(d_hold)
+    cal_margin = classifier.predict(d_cal, output_margin=True)
+    platt_a, platt_b, calibration_status = _fit_platt(cal_margin, y_cal, cal_w)
+    report["platt"] = {"slope": platt_a, "intercept": platt_b, "fit_period": "2024"}
+    if calibration_status != "ok":
+        report["status"] = "calibration_failed"
+        report["calibration_status"] = calibration_status
+        return report
 
-    report["model_config"] = {**params, "num_boost_round": 240}
-    report["selected_validation_threshold"] = threshold
-    report["validation"] = _metrics(valid, valid_prob, valid_expected, threshold)
-    report["validation"]["incremental_regression_mae_pct"] = round(
-        float(np.mean(np.abs(valid_expected - (r_valid - np.asarray([r.exit_now_return for r in valid], dtype=np.float32))))) * 100.0, 6
+    def predict(matrix):
+        probability = _sigmoid(platt_a * classifier.predict(matrix, output_margin=True) + platt_b)
+        return probability, mean_model.predict(matrix), q20_model.predict(matrix)
+
+    cal_prob, _, _ = predict(d_cal)
+    policy_prob, policy_mean, policy_q20 = predict(d_policy)
+    hold_prob, hold_mean, hold_q20 = predict(d_hold)
+    threshold = select_threshold(policy_rows, policy_prob, policy_mean, policy_q20)
+    report["model_config"] = {**params, "num_boost_round": 160, "q20_alpha": 0.20}
+    report["selected_policy_threshold"] = threshold
+    report["calibration"] = {
+        "samples": len(calibration), "wait_better_prevalence_pct": round(float(np.mean(y_cal)) * 100, 4),
+        "calibrated_brier": round(float(np.mean((cal_prob - y_cal) ** 2)), 6),
+    }
+    report["policy_selection"] = _metrics(policy_rows, policy_prob, policy_mean, policy_q20, threshold)
+    report["holdout"] = _metrics(holdout, hold_prob, hold_mean, hold_q20, threshold)
+    report["holdout"]["wait_better_auc"] = round(_auc(y_hold.tolist(), hold_prob.tolist()), 6) if len(set(y_hold.tolist())) > 1 else None
+    report["holdout"]["mean_model_mae_pct"] = round(float(np.mean(np.abs(hold_mean - d_hold))) * 100, 6)
+    report["holdout"]["mean_model_rmse_pct"] = round(float(np.sqrt(np.mean((hold_mean - d_hold) ** 2))) * 100, 6)
+    q_error = d_hold - hold_q20
+    report["holdout"]["q20_pinball_loss"] = round(float(np.mean(np.maximum(0.20 * q_error, -0.80 * q_error))), 8)
+    prevalence = float(np.mean(y_hold))
+    report["holdout"]["brier_skill_vs_prevalence"] = round(
+        1.0 - float(np.mean((hold_prob - y_hold) ** 2)) / max(1e-12, prevalence * (1.0 - prevalence)), 6
     )
-    report["validation"]["incremental_regression_rmse_pct"] = round(
-        float(np.sqrt(np.mean((valid_expected - (r_valid - np.asarray([r.exit_now_return for r in valid], dtype=np.float32))) ** 2))) * 100.0, 6
+    report["status"] = "no_policy_edge" if threshold is None else "holdout_evaluated"
+    policy_stats, hold_stats = report["policy_selection"], report["holdout"]
+    report["research_gate_pass"] = bool(
+        threshold is not None and hold_stats.get("held_count", 0) >= 30 and hold_stats.get("active_days", 0) >= 20
+        and (hold_stats.get("daily_incremental_return_pct") or 0.0) >= MIN_EXPECTED_EDGE * 100
+        and (hold_stats.get("daily_incremental_lcb95_pct") or -999.0) > 0.0
+        and (hold_stats.get("wait_better_auc") or 0.0) >= 0.55
+        and (hold_stats.get("brier_skill_vs_prevalence") or -999.0) > 0.0
+        and (policy_stats.get("daily_incremental_lcb95_pct") or -999.0) > 0.0
     )
-    report["validation"]["probability_calibration_bins"] = _calibration_bins(valid, valid_prob, valid_expected)
-    report["holdout"] = _metrics(holdout, hold_prob, hold_expected, threshold)
-    report["holdout"]["incremental_regression_mae_pct"] = round(
-        float(np.mean(np.abs(hold_expected - (r_hold - np.asarray([r.exit_now_return for r in holdout], dtype=np.float32))))) * 100.0, 6
-    )
-    report["holdout"]["incremental_regression_rmse_pct"] = round(
-        float(np.sqrt(np.mean((hold_expected - (r_hold - np.asarray([r.exit_now_return for r in holdout], dtype=np.float32))) ** 2))) * 100.0, 6
-    )
-    report["holdout"]["probability_calibration_bins"] = _calibration_bins(holdout, hold_prob, hold_expected)
-    report["holdout_classifier_auc"] = round(_auc(y_hold.tolist(), hold_prob.tolist()), 6) if len(set(y_hold.tolist())) > 1 else None
-    report["holdout_classifier_brier"] = round(float(np.mean((hold_prob - y_hold) ** 2)), 6)
-    report["status"] = "no_validation_edge" if threshold is None else "holdout_evaluated"
-    if threshold is not None:
-        hold_delta = report["holdout"].get("delta_vs_exit_now_pct_points", 0.0)
-        report["research_gate_pass"] = bool(
-            report["holdout"]["held_count"] >= 50
-            and hold_delta > 0.0
-            and (report["holdout_classifier_auc"] or 0.0) > 0.52
-        )
-    else:
-        report["research_gate_pass"] = False
+    if report["research_gate_pass"] and output_dir is not None:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        classifier.save_model(str(output_dir / "exit_ml_classifier.json"))
+        mean_model.save_model(str(output_dir / "exit_ml_mean.json"))
+        q20_model.save_model(str(output_dir / "exit_ml_q20.json"))
+        (output_dir / "exit_ml_manifest.json").write_text(json.dumps({
+            "schema_version": 1, "features": list(FEATURES), "bar": BAR, "horizon_bars": HORIZON,
+            "probability_threshold": threshold, "mean_incremental_edge": MIN_EXPECTED_EDGE,
+            "lower_quantile_edge": MIN_LOWER_TAIL_EDGE, "q20_alpha": 0.20,
+            "platt": {"slope": platt_a, "intercept": platt_b},
+            "mode": "shadow_only", "holdout": hold_stats,
+        }, indent=2, allow_nan=False) + "\n")
+        report["model_exported"] = True
+    elif output_dir is not None:
+        for name in ("exit_ml_classifier.json", "exit_ml_mean.json", "exit_ml_q20.json", "exit_ml_manifest.json"):
+            (output_dir / name).unlink(missing_ok=True)
     report["promotion_note"] = (
-        "Research challenger only. A holdout pass is not sufficient for live use: it still needs "
-        "independent forward-paper shadow evidence, portfolio-level replay, fees/slippage/funding "
-        "stress, and a guarded deployment review."
+        "A historical pass exports the model for shadow observation only. It still needs live-market calibration "
+        "and independent forward-paper evidence before it can influence discretionary exits. Protective stops, "
+        "liquidation, ADL and account risk breakers remain authoritative."
     )
     return report
 
 
 def _markdown(report: dict) -> str:
     lines = [
-        "# XGBoost recovery-exit challenger",
-        "",
+        "# XGBoost autonomous wait-vs-exit challenger", "",
         f"- Status: **{report.get('status')}**",
         f"- Samples: {json.dumps(report.get('sample_counts', {}), sort_keys=True)}",
-        f"- Validation threshold: {report.get('selected_validation_threshold')}",
-        f"- 2025 validation diagnostics: {json.dumps(report.get('validation', {}), sort_keys=True)}",
-        f"- 2026 holdout: {json.dumps(report.get('holdout', {}), sort_keys=True)}",
+        f"- Policy threshold: {report.get('selected_policy_threshold')}",
+        f"- 2025 selection: {json.dumps(report.get('policy_selection', {}), sort_keys=True)}",
+        f"- 2026 untouched holdout: {json.dumps(report.get('holdout', {}), sort_keys=True)}",
         f"- Research gate pass: {report.get('research_gate_pass', False)}",
-        "",
-        "This is a diagnostic research screen using overlapping synthetic position observations, not a portfolio backtest.",
-        "The model was not connected to the live order path. Protective stops remain mandatory; no model can guarantee that every exit is profitable.",
-        "A holdout pass still requires independent forward-paper shadow evidence and a portfolio-level execution-cost review.",
-        "",
+        f"- Model exported for shadow use: {report.get('model_exported', False)}", "",
+        "The classifier predicts whether waiting beats exiting now by the required net edge, not whether a trade ever turns green.",
+        "Sampling is one decision-age per asset/time slice; evaluation uses daily cross-sectional returns and Newey-West HAC uncertainty.",
+        "No model output is connected to live orders; protective stops remain mandatory.",
     ]
     if report.get("reason"):
         lines.append(f"Reason: {report['reason']}")
@@ -528,18 +575,18 @@ def main() -> None:
             print(f"missing {inst} {BAR}: {exc}", flush=True)
             data[inst] = []
     samples = build_samples(data)
-    report = train_and_evaluate(samples)
+    report = train_and_evaluate(samples, output)
     report["instrument_count"] = len(instruments)
     report["generated_samples"] = len(samples)
     (output / "exit_ml_report.json").write_text(json.dumps(report, indent=2, allow_nan=False))
     (output / "exit_ml_report.md").write_text(_markdown(report) + "\n")
     print(json.dumps({
-        "status": report.get("status"),
-        "samples": report.get("sample_counts"),
-        "threshold": report.get("selected_validation_threshold"),
-        "holdout": report.get("holdout"),
+        "status": report.get("status"), "samples": report.get("sample_counts"),
+        "threshold": report.get("selected_policy_threshold"),
+        "policy_incremental_pct": report.get("policy_selection", {}).get("daily_incremental_return_pct"),
+        "holdout_incremental_pct": report.get("holdout", {}).get("daily_incremental_return_pct"),
         "research_gate_pass": report.get("research_gate_pass", False),
-        "live_trading_enabled": False,
+        "model_exported": report.get("model_exported", False), "live_trading_enabled": False,
     }, allow_nan=False), flush=True)
 
 

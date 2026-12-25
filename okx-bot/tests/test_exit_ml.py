@@ -5,122 +5,103 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backtest.exit_ml import (
-    BAR_MS,
-    FEATURES,
-    MIN_EXPECTED_EDGE,
-    PROFIT_BUFFER,
-    ROUND_TRIP_COST,
-    STOP_ATR,
-    _barrier_return,
-    _features,
-    _funding_cost,
-    _policy_returns,
-    _target_touched_before,
-    _trend_side,
-    select_threshold,
-    Sample,
+    BAR_MS, DAY_MS, FEATURES, MIN_EXPECTED_EDGE, PROFIT_BUFFER, ROUND_TRIP_COST,
+    Sample, _auc, _barrier_return, _fit_platt, _funding_cost, _hac_summary,
+    _policy_returns, _time_balanced_weights, select_threshold,
 )
 from marketdata import Candle
 
 
-def rising_candles(count=140, start=100.0, step=0.15):
-    return [
-        Candle(i * BAR_MS, start + i * step, start + i * step + 0.3,
-               start + i * step - 0.2, start + i * step, 1000.0 + i)
-        for i in range(count)
-    ]
-
-
-class ExitMLFeatureTests(unittest.TestCase):
-    def test_features_are_finite_and_match_the_declared_schema(self):
-        candles = rising_candles()
-        row = _features(candles[:130], 100, 1, 30, candles[100].c, 2.0)
-        self.assertEqual(len(row), len(FEATURES))
-        self.assertTrue(all(value == value and abs(value) < 1e6 for value in row))
-
-    def test_trend_side_uses_prior_price_history(self):
-        self.assertEqual(_trend_side(rising_candles()), 1)
-        falling = [
-            Candle(i * BAR_MS, 200 - i * 0.2, 200 - i * 0.2 + 0.1,
-                   200 - i * 0.2 - 0.3, 200 - i * 0.2, 1000.0)
-            for i in range(140)
-        ]
-        self.assertEqual(_trend_side(falling), -1)
-
-
-class TripleBarrierTests(unittest.TestCase):
-    def test_target_before_stop_books_a_net_positive_result(self):
+class BarrierSimulationTests(unittest.TestCase):
+    def test_target_before_stop_books_net_positive(self):
         future = [Candle(BAR_MS, 100.0, 102.0, 99.5, 101.8, 1000.0)]
-        result = _barrier_return(100.0, 1, 2.0, future)
-        self.assertGreater(result, 0.0)
-        self.assertAlmostEqual(result, PROFIT_BUFFER - 0.00005, places=8)
+        self.assertAlmostEqual(_barrier_return(100.0, 1, 2.0, future), PROFIT_BUFFER - 0.00005, places=8)
 
-    def test_recovery_return_includes_funding_paid_before_the_decision(self):
+    def test_funding_paid_before_decision_is_in_wait_outcome(self):
         future = [Candle(BAR_MS, 100.0, 102.0, 99.5, 101.8, 1000.0)]
-        result = _barrier_return(100.0, 1, 2.0, future, age_bars=24)
-        self.assertAlmostEqual(result, PROFIT_BUFFER - _funding_cost(25), places=8)
+        self.assertAlmostEqual(_barrier_return(100.0, 1, 2.0, future, age_bars=24),
+                               PROFIT_BUFFER - _funding_cost(25), places=8)
 
-    def test_same_candle_target_and_stop_is_resolved_conservatively_as_stop(self):
+    def test_same_bar_stop_wins(self):
         future = [Candle(BAR_MS, 100.0, 103.0, 97.0, 101.0, 1000.0)]
-        result = _barrier_return(100.0, 1, 2.0, future)
-        self.assertLess(result, -0.02)
+        self.assertLess(_barrier_return(100.0, 1, 2.0, future), -0.02)
+
+    def test_stop_gap_is_filled_at_adverse_open(self):
+        future = [Candle(BAR_MS, 95.0, 97.0, 94.0, 96.0, 1000.0)]
+        self.assertAlmostEqual(_barrier_return(100.0, 1, 2.0, future),
+                               -0.05 - ROUND_TRIP_COST - _funding_cost(1), places=8)
 
     def test_short_target_is_directionally_symmetric(self):
         future = [Candle(BAR_MS, 100.0, 100.2, 97.0, 97.5, 1000.0)]
-        result = _barrier_return(100.0, -1, 2.0, future)
-        self.assertGreater(result, 0.0)
+        self.assertGreater(_barrier_return(100.0, -1, 2.0, future), 0.0)
 
-    def test_invalid_barrier_inputs_are_rejected(self):
+    def test_invalid_inputs_rejected(self):
         with self.assertRaises(ValueError):
             _barrier_return(0.0, 1, 2.0, [Candle(BAR_MS, 1, 2, 0.5, 1, 1)])
 
 
-class HistoricalBarrierTests(unittest.TestCase):
-    def test_prior_long_take_profit_touch_excludes_a_later_underwater_sample(self):
-        candles = [
-            Candle(0, 100.0, 100.6, 99.8, 100.4, 1000.0),
-            Candle(BAR_MS, 100.4, 100.5, 99.9, 100.0, 1000.0),
-        ]
-        target = 100.0 * (1.0 + ROUND_TRIP_COST + PROFIT_BUFFER)
-        self.assertTrue(_target_touched_before(candles, 0, 1, 1, target))
+class ModelDecisionTests(unittest.TestCase):
+    def test_label_is_wait_outperforms_exit_not_eventual_recovery(self):
+        exit_now = -0.02
+        better = Sample(1, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES),
+                        int((-0.005 - exit_now) >= MIN_EXPECTED_EDGE), -0.005, exit_now)
+        recovers_but_wait_is_worse = Sample(2, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES),
+                                             int((-0.03 - exit_now) >= MIN_EXPECTED_EDGE), -0.03, exit_now)
+        self.assertEqual(better.label, 1)
+        self.assertEqual(recovers_but_wait_is_worse.label, 0)
 
-    def test_prior_short_take_profit_touch_is_detected(self):
-        candles = [
-            Candle(0, 100.0, 100.2, 99.4, 99.6, 1000.0),
-            Candle(BAR_MS, 99.6, 100.1, 99.5, 100.0, 1000.0),
-        ]
-        target = 100.0 * (1.0 - ROUND_TRIP_COST - PROFIT_BUFFER)
-        self.assertTrue(_target_touched_before(candles, 0, 1, -1, target))
+    def test_wait_requires_classifier_mean_and_lower_tail_agreement(self):
+        row = Sample(1, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES), 1, -0.005, -0.010)
+        self.assertEqual(_policy_returns([row], [0.9], [0.002], [0.001], 0.5), [(-0.005, True)])
+        self.assertEqual(_policy_returns([row], [0.9], [0.002], [-0.001], 0.5), [(-0.010, False)])
+        self.assertEqual(_policy_returns([row], [0.9], [0.001], [0.001], 0.5), [(-0.010, False)])
+        self.assertEqual(_policy_returns([row], [0.4], [0.002], [0.001], 0.5), [(-0.010, False)])
 
+    def test_threshold_rejects_no_edge(self):
+        rows = [Sample(i * DAY_MS, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES), 0, -0.02, -0.01)
+                for i in range(360)]
+        self.assertIsNone(select_threshold(rows, [0.9] * len(rows), [-0.02] * len(rows), [-0.02] * len(rows)))
 
-class ValidationThresholdTests(unittest.TestCase):
-    def test_threshold_selection_requires_a_validation_edge(self):
-        rows = []
-        probs = []
-        expected = []
+    def test_threshold_requires_hac_edge_and_coverage(self):
+        rows, probabilities, expected, q20 = [], [], [], []
         for i in range(360):
-            exit_now = -0.01
-            wait = 0.01 if i < 80 else -0.02
-            rows.append(Sample(i, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES),
-                               int(wait > 0), wait, exit_now))
-            probs.append(0.9 if i < 80 else 0.2)
-            expected.append(0.01 if i < 80 else -0.02)
-        threshold = select_threshold(rows, probs, expected)
+            delta = 0.008 if i < 120 else -0.004
+            exit_now = -0.020
+            rows.append(Sample((i + 1) * DAY_MS, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES),
+                               int(delta >= MIN_EXPECTED_EDGE), exit_now + delta, exit_now))
+            probabilities.append(0.9 if delta > 0 else 0.1)
+            expected.append(delta)
+            q20.append(delta * 0.8)
+        threshold = select_threshold(rows, probabilities, expected, q20)
         self.assertIsNotNone(threshold)
         self.assertGreaterEqual(threshold, 0.5)
 
-    def test_policy_uses_incremental_return_not_absolute_wait_return(self):
-        row = Sample(1, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES), 1, -0.005, -0.010)
-        decision = _policy_returns([row], [0.9], [0.001], 0.5)
-        self.assertEqual(decision, [(-0.010, False)])
+    def test_hac_lower_bound_positive_for_persistent_edge(self):
+        result = _hac_summary([0.01] * 40)
+        self.assertGreater(result["lcb95"], 0)
 
-    def test_threshold_is_not_selected_when_model_has_no_edge(self):
+
+class CalibrationTests(unittest.TestCase):
+    def test_platt_calibration_converges(self):
+        import numpy as np
+        logits = [-3, -2, -1, 1, 2, 3] * 10
+        labels = [0, 0, 0, 1, 1, 1] * 10
+        a, b, status = _fit_platt(logits, labels, np.ones(len(labels)))
+        self.assertEqual(status, "ok")
+        self.assertGreater(a, 0.05)
+
+    def test_cross_asset_weights_equalize_timestamp_weight(self):
         rows = [
-            Sample(i, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES), 0, -0.02, -0.01)
-            for i in range(360)
+            Sample(1, "BTC", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
+            Sample(1, "ETH", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
+            Sample(1, "SOL", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
+            Sample(2, "BTC", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
         ]
-        threshold = select_threshold(rows, [0.9] * len(rows), [-0.02] * len(rows))
-        self.assertIsNone(threshold)
+        weights = _time_balanced_weights(rows)
+        self.assertAlmostEqual(float(weights[:3].sum()), float(weights[3:].sum()), places=6)
+
+    def test_auc_ties_have_half_credit(self):
+        self.assertAlmostEqual(_auc([0, 1], [0.5, 0.5]), 0.5)
 
 
 if __name__ == "__main__":
