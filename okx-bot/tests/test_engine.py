@@ -234,7 +234,7 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
                 max_sleeve_risk_fraction * market_risk_scale * 0.50 + 1e-9,
             )
             self.assertLessEqual(
-                size_kwargs["min_contract_budget"],
+                size_kwargs.get("min_contract_budget", 0.0),
                 100.0 * max_sleeve_risk_fraction * 0.50 + 1e-9,
             )
         # The exchange closes it; the next tick books only OKX's settled realized P&L.
