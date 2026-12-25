@@ -113,11 +113,11 @@ if the reference does not support a claim, leave the claim out. No medical, lega
 For every scene give:
 - "say": the narration in clean, correct Arabic WITHOUT diacritics (a neural voice reads it; wrong diacritics make it sound broken), complete sentences ending with a full stop or question mark; write numbers as digits (e.g. 384,400 كيلومتر), never spelled out; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); end the last scene with exactly «تابع شام إيه آي ليصلك جديد كل يوم.»
 - "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
-- "footage": 2 to 3 English words naming REAL stock video footage that shows this scene (something a camera can film: "ocean waves aerial", "honey bee flower", "city traffic night", "earth from space"); never abstract ideas or text.
+- "footage": 2 to 3 English words naming REAL stock video footage that shows this scene's subject literally (something a camera can film: "ocean waves aerial", "honey bee flower", "city traffic night", "earth from space"). When the sentence has nothing filmable (a date, a name, a number), show the video's main subject instead. Never abstract ideas, people talking, text or animations.
 - "footage_alt": two other short English footage searches for the same scene, broader than the first.
 - "visual": an English prompt for an illustration of this scene (used only if no footage exists): realistic, no text, no logos, no faces.
 - "query": 2 to 3 English keywords for a real photo of the scene's subject (used only if no footage exists).
-Also give: "title" (YouTube title in Arabic, under 70 characters, curiosity + clarity, no clickbait lies, may end with one emoji),
+Also give: "subject_footage" (2 to 3 English words: the main filmable subject of the whole video, e.g. "giant sequoia tree"), "title" (YouTube title in Arabic, under 70 characters, curiosity + clarity, no clickbait lies, may end with one emoji),
 "thumb" (2 to 4 Arabic words for the cover), "description" (2-3 Arabic sentences summarizing the video), "tags" (8-12 Arabic and English search tags),
 "hashtags" (3 Arabic hashtags without spaces). Answer with JSON only."""
 
@@ -207,7 +207,7 @@ def write_script(topic: dict[str, Any], fmt: str = "short") -> dict[str, Any]:
     user = (
         f"Topic: {topic['topic']}\nWhy people search it: {topic.get('why', '')}\nPillar: {topic.get('categoryAr', '')}\n\n"
         f"Reference text ({ref['lang'] or 'none found'}: {ref['title']}):\n{ref['text'] or '(no reference found: stay with well-known general knowledge and avoid exact numbers)'}\n\n"
-        'Return JSON: {"title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '
+        'Return JSON: {"subject_footage": "...", "title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '
         '"scenes": [{"say": "...", "headline": "...", "footage": "...", "footage_alt": ["...", "..."], "visual": "...", "query": "..."}]}'
     )
     obj, model = chat_json(system_prompt(), user, temperature=0.55, max_tokens=3800 if fmt == "short" else 7000, validate=_validate)

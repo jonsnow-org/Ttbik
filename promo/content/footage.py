@@ -28,6 +28,10 @@ NOT_FOOTAGE = re.compile(r"interview|conference|briefing|press|talk|webinar|podc
                          r"what'?s up|interviews|hangout|social|event|launch day|countdown|celebrat", re.I)
 
 
+NOT_STOCK = re.compile(r"green ?screen|chroma|subscribe|youtube|like button|intro|outro|logo|animation|animated|render|cgi|3d|fantasy|"
+                       r"ai[- ]generated|generated|abstract|motion graphics|particles|tunnel|fractal|wallpaper|template|overlay|countdown|\btext\b", re.I)
+
+
 def _fits(text: str, q: str) -> bool:
     """A clip whose title/description mentions none of the search words, or describes an event, is not used."""
     if NOT_FOOTAGE.search(text):
@@ -71,6 +75,8 @@ def pexels(q: str, vertical: bool) -> list[dict[str, Any]]:
         return []
     out = []
     for v in rows:
+        if NOT_STOCK.search(str(v.get("url", ""))):
+            continue
         files = [f for f in v.get("video_files") or [] if f.get("file_type") == "video/mp4" and min(f.get("width") or 0, f.get("height") or 0) >= MIN_SIDE]
         if not files:
             continue
@@ -93,6 +99,9 @@ def pixabay(q: str, vertical: bool) -> list[dict[str, Any]]:
         return []
     out = []
     for v in rows:
+        tags = str(v.get("tags", ""))
+        if NOT_STOCK.search(tags) or not _fits(tags, q):
+            continue
         vids = v.get("videos") or {}
         f = next((vids[k] for k in ("large", "medium") if vids.get(k, {}).get("url") and min(vids[k].get("width", 0), vids[k].get("height", 0)) >= MIN_SIDE), None)
         if f:
@@ -211,7 +220,7 @@ def _cut(src: Path, out: Path, start: float, dur: float, vertical: bool, loop: b
     return r.returncode == 0 and probe(out)["d"] >= dur - 0.3
 
 
-def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path, vertical: bool, seed: int) -> list[dict[str, Any]]:
+def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path, vertical: bool, seed: int, subject: str = "") -> list[dict[str, Any]]:
     """For every scene: {"file": name|None, "source", "credit", "page"}. Never the same clip twice in one video."""
     work.mkdir(parents=True, exist_ok=True)
     raw = work / "raw"
@@ -221,7 +230,9 @@ def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path
     res = []
     for k, (sc, need) in enumerate(zip(scenes, durations)):
         item: dict[str, Any] = {"file": None, "source": "none", "credit": None, "page": ""}
-        queries = [q for q in [sc.get("footage", ""), *(sc.get("footage_alt") or []), sc.get("query", "")] if q]
+        closing = k == len(scenes) - 1 and "تابع" in str(sc.get("say", "")) and subject
+        # the closing «follow us» scene shows the video's own subject again, never a stock «subscribe» animation
+        queries = [subject] if closing else [q for q in [sc.get("footage", ""), *(sc.get("footage_alt") or []), subject, sc.get("query", "")] if q]
         done = False
         for q in dict.fromkeys(queries):
             for src in SOURCES:

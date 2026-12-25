@@ -149,7 +149,7 @@ def produce(args: argparse.Namespace) -> int:
     # real video footage for every scene; a photo only fills a scene no footage source can show
     from footage import scene_clips
     durs = [round(t["end"] - t["start"] + (END_SEC if k == len(timeline) - 1 else 0) + 0.5, 2) for k, t in enumerate(timeline)]
-    clips = scene_clips(script["scenes"], durs, work / "public", vertical=not wide, seed=seed)
+    clips = scene_clips(script["scenes"], durs, work / "public", vertical=not wide, seed=seed, subject=str(script.get("subject_footage", "")))
     n_video = sum(1 for c in clips if c["file"])
     share = float(os.environ.get("CONTENT_MIN_VIDEO_SHARE", "0.75"))  # review runs may lower it to check the layout
     if n_video < max(2, int(len(clips) * share + 0.999)):
