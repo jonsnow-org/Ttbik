@@ -14,16 +14,34 @@ permissions:
   contents: write
   actions: write
 jobs:
+  policy:
+    # Owner 2026-12-25: GitHub is a backup only (hosting/gh-runner/GH_HOSTING: `off` or the models allowed as a warm fallback). Nothing below starts when the model is not allowed.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      models: ${{ steps.p.outputs.models }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: hosting/gh-runner/GH_HOSTING
+      - id: p
+        run: |
+          m=$(head -n1 hosting/gh-runner/GH_HOSTING 2>/dev/null | tr -d ' \r\n' | tr 'A-Z' 'a-z')
+          case "$m" in ""|off|none) m="" ;; esac
+          echo "models=$m" >> "$GITHUB_OUTPUT"; echo "GitHub hosting allowed for: ${m:-nobody (off)}"
   ensure:
-    if: github.event_name == 'schedule'
+    needs: policy
+    if: github.event_name == 'schedule' && needs.policy.outputs.models != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ALLOWED=",${{ needs.policy.outputs.models }},"
           for m in sham1 media shampro qalam; do   # 2026-12-18: Qalam gets the same warm runner fallback as Sham Pro (its Studio tunnel was refused for 429)
             # Hugging Face disabled the Spaces and the public ciphertext repo on 2026-12-06: every model is hosted on a runner now
+            case "$ALLOWED" in *",$m,"*) ;; *) echo "$m: not allowed on GitHub (GH_HOSTING)"; continue ;; esac
             t=$(curl -fsS -m 15 "https://raw.githubusercontent.com/${{ github.repository }}/model-endpoints/$m.json" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d['t']))" 2>/dev/null || echo 99999)
             act=$(gh run list -R ${{ github.repository }} --workflow host-model.yml --json status,displayTitle -L 50 --jq "[.[]|select((.status==\"in_progress\" or .status==\"queued\") and (.displayTitle|contains(\"$m\")))]|length")
             echo "$m heartbeat_age=${t}s active_runs=$act"
@@ -37,7 +55,8 @@ jobs:
             fi
           done
   host:
-    if: github.event_name == 'workflow_dispatch'
+    needs: policy
+    if: github.event_name == 'workflow_dispatch' && contains(format(',{0},', needs.policy.outputs.models), format(',{0},', inputs.model))
     name: host ${{ matrix.model }}
     strategy:
       fail-fast: false
