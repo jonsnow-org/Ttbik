@@ -10,7 +10,7 @@ ONLY = ["2025_2026_holdout_profit_factor_at_least_1_30"]
 
 def policy(now_ms, blockers=ONLY, age_ms=0, holdout=None):
     return {"schema_version": 1, "strategy_id": "momentum4h", "historical_eligible": not blockers, "blockers": blockers,
-            "generated_ts_ms": now_ms - age_ms,
+            "generated_ts_ms": now_ms - age_ms, "source_commit": "probation-test-policy",
             "checks": {"holdout_2025_2026": holdout or {"trades": 324, "profit_factor": 1.26, "return_pct": 4.8}}}
 
 
@@ -30,8 +30,16 @@ class ProbationTests(unittest.TestCase):
         gov.POLICY_PATH.write_text(json.dumps(policy(self.now, **kw)))
 
     def state(self, trades, pf, net, age_ms=0):
-        self.store.meta_set(gov.STATE_KEY, json.dumps({"active": False, "updated_ms": self.now - age_ms,
-                            "lifetime": {"closed_trades": trades, "profit_factor": pf, "net_pnl_usdt": net}}))
+        self.store.meta_set(gov.STATE_KEY, json.dumps({
+            "strategy_id": "momentum4h",
+            "active": False,
+            "updated_ms": self.now - age_ms,
+            "historical_eligible": False,
+            "historical_policy_generated_ms": self.now,
+            "historical_policy_commit": "probation-test-policy",
+            "snapshot_persisted": True,
+            "lifetime": {"closed_trades": trades, "profit_factor": pf, "net_pnl_usdt": net},
+        }))
 
     def test_single_holdout_blocker_allows_probation(self):
         self.write()
