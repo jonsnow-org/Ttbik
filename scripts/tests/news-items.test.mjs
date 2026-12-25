@@ -640,7 +640,7 @@ test("25 December Ukraine Christmas ceasefire report keeps dates, disputed claim
   assert.match(ar.contextDateLabel, /23 ديسمبر 23:00.*25 ديسمبر 23:00/);
   assert.match(en.contextDateLabel, /23 December at 23:00.*25 December at 23:00/);
   assert.match(ar.paragraphs[2], /لم تحصل على تأكيد مستقل/);
-  assert.match(en.body[2], /could not obtain independent confirmation/i);
+  assert.match(en.body[2], /could not immediately obtain independent confirmation/i);
   assert.match(ar.paragraphs[3], /مخطط لهما/);
   assert.match(en.body[3], /planned 48-hour pauses/);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
