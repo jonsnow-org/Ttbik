@@ -203,12 +203,13 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
             size_calls.append((args, kwargs))
             return original_size_trade(*args, **kwargs)
         try:
-            with patch.object(engine.risk, "size_trade", side_effect=capture_size_trade):
-                with patch.object(engine.execution_guard, "decision", return_value={
-                    "risk_scale": 0.50, "samples": 20, "median_bps": 30.0, "p90_bps": 30.0,
-                    "reason": "persistent_severe_adverse_slippage",
-                }):
-                    await engine.tick(self.store, self.notes, self.md, self.now)
+            with patch.object(engine, "schedule_forward_paper", return_value=None):
+                with patch.object(engine.risk, "size_trade", side_effect=capture_size_trade):
+                    with patch.object(engine.execution_guard, "decision", return_value={
+                        "risk_scale": 0.50, "samples": 20, "median_bps": 30.0, "p90_bps": 30.0,
+                        "reason": "persistent_severe_adverse_slippage",
+                    }):
+                        await engine.tick(self.store, self.notes, self.md, self.now)
         finally:
             engine.ws_feed.snapshot = original_snapshot
         place = [c for c in calls if c[0] == "place"]
