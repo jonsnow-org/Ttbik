@@ -412,10 +412,11 @@ function backLabel(lang: Lang) {
 function mainMenu(lang: Lang): Keyboard {
   const kb = new Keyboard()
     .text(t(lang, "btnCreateAd")).text(t(lang, "btnMyAds")).row()
+    .text(EXCHANGE_BUTTON).row()   // owner 2026-12-25: the channels & groups exchange is a main-menu button, not hidden in the Mini App
     .text(t(lang, "btnWatchEarn")).text(t(lang, "btnWallet")).row()
     .text(t(lang, "btnReferrals")).text(t(lang, "btnStats")).row()
     .text(t(lang, "btnLanguage")).text(t(lang, "btnFaq")).row()
-    .text(t(lang, "btnAccounts")).text(APP_BUTTON).row(); // exchange and remittances live inside the Mini App (their old buttons still work on keyboards already on screen)
+    .text(t(lang, "btnAccounts")).text(APP_BUTTON).row(); // remittances live inside the Mini App (the old button still works on keyboards already on screen)
   // No "🔙 Back to main menu" button here on purpose — this IS the main
   // menu, so pressing it would just re-send the exact same screen (owner
   // report, 2026-09-14: confusing to see it while already home). Every

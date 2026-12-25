@@ -9,7 +9,6 @@ import { BOT_LANDINGS } from "@/lib/botLanding";
 import { FREE_TOOLS } from "@/lib/freeTools";
 import { EN_FREE_TOOLS } from "@/lib/enFreeTools";
 import { PRAYER_CITIES } from "@/lib/prayerCities";
-import { SYRIA_CITIES } from "@/lib/local/syriaCities";
 import { withLanguagePairs } from "@/lib/sitemapPairs";
 
 export const revalidate = 30;
@@ -37,18 +36,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/en`, changeFrequency: "weekly", priority: 0.7 },
     { url: `${base}/en/advertise`, changeFrequency: "monthly", priority: 0.4 },
     { url: `${base}/channel-audit`, changeFrequency: "weekly", priority: 0.7 },
-    { url: `${base}/channels/top`, changeFrequency: "daily", priority: 0.7 },
-    // «مدينتك» (2026-12-25): live local pages per Syrian city.
-    { url: `${base}/hayyi`, changeFrequency: "hourly", priority: 0.8 },
-    { url: `${base}/markets/syria`, changeFrequency: "hourly", priority: 0.8 },
-    { url: `${base}/souq`, changeFrequency: "daily", priority: 0.7 },
-    { url: `${base}/blood`, changeFrequency: "hourly", priority: 0.7 },
-    ...SYRIA_CITIES.flatMap((c) => [
-      { url: `${base}/hayyi/${c.slug}`, changeFrequency: "hourly" as const, priority: 0.7 },
-      { url: `${base}/markets/syria/${c.slug}`, changeFrequency: "hourly" as const, priority: 0.7 },
-      { url: `${base}/souq/${c.slug}`, changeFrequency: "daily" as const, priority: 0.6 },
-      { url: `${base}/blood/${c.slug}`, changeFrequency: "hourly" as const, priority: 0.6 },
-    ]),
     { url: `${base}/channels`, changeFrequency: "daily", priority: 0.6 },
     { url: `${base}/khatma`, changeFrequency: "weekly", priority: 0.7 },
     { url: `${base}/contests`, changeFrequency: "daily", priority: 0.6 },

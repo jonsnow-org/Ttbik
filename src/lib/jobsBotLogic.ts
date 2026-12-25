@@ -23,7 +23,7 @@ import {
 import {
   appLink, depositLink, notifyAcceptOutcome, notifyDisputeOpened, notifyDisputeReady, notifyOfferRejected, notifyOfferToOtherParty, notifyReceived,
 } from "@/lib/jobs/notify";
-import { APP_BUTTON, EXCHANGE_BUTTON, EXCHANGE_INTRO, remitPayPayload } from "@/lib/botApp/buttons";
+import { APP_BUTTON, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload } from "@/lib/botApp/buttons";
 import { REMIT_BUTTON, REMIT_INTRO } from "@/lib/remit/remit";
 import { setBotAppMenu } from "@/lib/builderOwnerBot";
 import { gateUrl } from "@/lib/hostingOps";
@@ -195,6 +195,7 @@ function mainMenu(): Keyboard {
   const kb = new Keyboard()
     .text("💼 قسم العمل").text("🛒 قسم المتجر").row()
     .text(TENDER_MENU_LABEL).row()
+    .text(EXCHANGE_BUTTON).row()
     .text("👤 ملفي الشخصي").text("💰 رصيدي وإيداع").row();
   // Direct TON/USDT deposit, the sellers' shops and the services list are reachable from the balance screen / the Mini App; their old buttons still work.
   return kb.text(APP_BUTTON).text("ℹ️ معلومات").resized();
@@ -286,7 +287,7 @@ function appKeyboard(botId: string): InlineKeyboard {
 }
 async function sendAppEntry(bot: TelegramBot, chatId: number, botId: string, section?: "shops" | "orders" | "work" | "tenders") {
   if (section === "work" || section === "tenders") {
-    // Deep links from the site's city pages (/souq): «/start work» opens jobs and professionals, «/start tenders» opens «اطلب وهم يتنافسون».
+    // Deep links «/start work» (jobs and professionals) and «/start tenders» («اطلب وهم يتنافسون»), for links shared outside the bot.
     await bot.api.sendMessage(chatId, section === "work"
       ? "💼 قسم العمل: وظائف شاغرة ومهنيون وحرفيون في منطقتك، ومستقلون يعملون عن بُعد."
       : "🏷 اطلب وهم يتنافسون: اكتب ما تحتاجه مرة واحدة، فيصلك عرض سري من كل مهني مناسب. أعمال التصميم والبرمجة والترجمة تصل للمستقلين في كل مكان.", {
@@ -1366,7 +1367,8 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   const tgUserId = String(msg.from.id);
   const startPayload = String(msg.text || "").startsWith("/start ") ? String(msg.text).slice(7).trim() : "";
   const startPayTo = remitPayPayload(startPayload);
-  const startServiceSection = startPayload === "remit" || startPayload === "exchange" ? startPayload : null;
+  // The exchange button of the main menu opens the exchange like «/start exchange» (no Jobs profile or phone needed for it).
+  const startServiceSection = startPayload === "remit" || startPayload === "exchange" ? startPayload : isExchangeRequest(msg.text) ? "exchange" : null;
   // Platform services are intentionally usable without a Jobs profile or phone check. The Mini App
   // API still enforces this bot's ban/mute/channel gates, and the asset market asks for its own
   // verified phone before a listing or purchase is allowed.

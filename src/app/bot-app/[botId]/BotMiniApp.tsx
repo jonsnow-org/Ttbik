@@ -11,6 +11,7 @@ import { AD_STATUS, TX_LABEL, tr } from "./strings";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import RemitSection from "./Remit";
 import ExchangeSection from "./Exchange";
+import ExchangeHero from "./ExchangeHero";
 import { AdvertiseCta, ShowcaseList, type ShowItem } from "./Showcase";
 
 type Init = {
@@ -89,7 +90,7 @@ function Shell() {
       {cur.name === "referrals" && <Referrals />}
       {cur.name === "stats" && <Stats />}
       {cur.name === "remit" && <RemitSection pay={p.pay || null} />}
-      {cur.name === "exchange" && <ExchangeSection username={init.user.username} />}
+      {cur.name === "exchange" && <ExchangeSection username={init.user.username} tab={p.tab} sub={p.sub} />}
     </main>
   );
 }
@@ -151,6 +152,8 @@ function Home({ init }: { init: Init }) {
         </div>
       </div>
 
+      <div className="mt-4"><ExchangeHero /></div>
+
       <h2 className="mb-2 mt-5 px-1 text-[13px] font-bold" style={{ color: "var(--app-section-header)" }}>{tr(lang, "adSystem")}</h2>
       <div className="grid grid-cols-2 gap-2.5">
         {tile("👀", tr(lang, "watchEarn"), tr(lang, "watchEarnSub"), "earn")}
@@ -164,7 +167,6 @@ function Home({ init }: { init: Init }) {
       <h2 className="mb-2 mt-5 px-1 text-[13px] font-bold" style={{ color: "var(--app-section-header)" }}>{tr(lang, "services")}</h2>
       <div className="space-y-2.5">
         <Feature icon="💸" title={tr(lang, "remit")} sub={tr(lang, "remitSub")} tone="#059669" onClick={() => push({ name: "remit" })} />
-        <Feature icon="📣" title={tr(lang, "exchange")} sub={tr(lang, "exchangeSub")} tone="#7c3aed" onClick={() => push({ name: "exchange" })} />
       </div>
     </>
   );
