@@ -43,7 +43,7 @@ jobs:
       - name: Install (free)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr fonts-noto-core fonts-noto-color-emoji >/dev/null
-          pip install -q "edge-tts>=7" numpy pillow opencv-python-headless
+          pip install -q "edge-tts>=7" numpy pillow "opencv-python-headless<5"
           cd promo/remotion && npm ci --no-audit --no-fund
       - name: Checks
         run: |

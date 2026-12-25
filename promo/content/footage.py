@@ -174,10 +174,11 @@ def clip_ok(path: Path, dur: float) -> tuple[bool, str]:
     Uses OpenCV's face detector and Tesseract OCR when they are installed; without them every clip passes."""
     try:
         import cv2  # type: ignore
-    except Exception:  # noqa: BLE001
+        casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    except Exception as e:  # noqa: BLE001
+        print(f"  clip check unavailable: {str(e)[:80]}")
         return True, "no checker"
     import shutil
-    casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
     faces = texty = 0
     for i, t in enumerate((dur * 0.2, dur * 0.5, dur * 0.8)):
         img = path.with_suffix(f".chk{i}.jpg")
