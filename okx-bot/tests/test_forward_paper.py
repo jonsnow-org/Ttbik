@@ -265,6 +265,18 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(migrated["books"]), set(forward_paper.BOOK_NAMES))
         self.assertEqual(migrated["books"]["auto_full_perps"]["closed"], [])
 
+    def test_patient_cooldown_state_survives_forward_book_reload(self):
+        state = forward_paper._new_state()
+        book = state["books"]["patient_spot"]
+        book["patient_last_buy"] = {"BTC-USDT": self.now_ms}
+        book["patient_next_id"] = 8
+        book["patient_realized"] = 2.25
+        self.store.meta_set(forward_paper.STATE_KEY, json.dumps(state))
+        loaded = forward_paper._load_state(self.store)["books"]["patient_spot"]
+        self.assertEqual(loaded["patient_last_buy"]["BTC-USDT"], self.now_ms)
+        self.assertEqual(loaded["patient_next_id"], 8)
+        self.assertAlmostEqual(loaded["patient_realized"], 2.25)
+
     def test_copy_lead_missing_snapshot_never_means_lead_closed(self):
         pos = {"reason": "copy:leader-1:sub-22", "opened_ts": self.now_ms}
         self.assertFalse(forward_paper._copy_lead_closed(self.store, pos))
