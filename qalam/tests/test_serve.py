@@ -82,8 +82,12 @@ def test_a_newer_round_replaces_the_model_and_a_busy_host_says_so(tmp_path):
         torch.manual_seed(1)
         save_checkpoint(rel / "ckpt.pt", Qalam(tiny_config()), 9, meta={"why": "round 2"})      # the next training round publishes
         assert _post(url, {"text": "hello", "max_new": 2}, key=key)[1]["step"] == 9
-        with mod.ENGINE.lock:                                                                    # somebody else is being answered
+        taken = [mod.ENGINE.slots.acquire() for _ in range(mod.SLOTS)]                           # every slot is writing an answer for somebody else
+        try:
             code, r = _post(url, {"text": "hello"}, key=key)
+        finally:
+            for _ in taken:
+                mod.ENGINE.slots.release()
         assert code == 429 and "busy" in r["error"]
     finally:
         srv.shutdown()
@@ -94,5 +98,38 @@ def test_no_key_configured_refuses_chat(tmp_path):
     srv, url = _serve(mod)
     try:
         assert _post(url, {"text": "hello"}, key="anything")[0] == 503
+    finally:
+        srv.shutdown()
+
+
+def test_several_users_are_answered_at_the_same_time_by_one_server(tmp_path):
+    """The owner's rule: many users on ONE server. Three requests overlap in time (a slow fake generate proves it); a fourth waits for a free slot."""
+    import time
+    mod, _ = _load_server(tmp_path)
+    key = hmac.new(b"s3cret", b"model-token:qalam", hashlib.sha256).hexdigest()
+    srv, url = _serve(mod)
+    try:
+        assert _post(url, {"text": "hello", "max_new": 2}, key=key)[0] == 200          # loads the weights once
+        real = mod.ENGINE.model.generate
+        seen = {"now": 0, "max": 0}
+        guard = threading.Lock()
+
+        def slow(*a, **k):
+            with guard:
+                seen["now"] += 1
+                seen["max"] = max(seen["max"], seen["now"])
+            time.sleep(0.6)
+            try:
+                return real(*a, **k)
+            finally:
+                with guard:
+                    seen["now"] -= 1
+        mod.ENGINE.model.generate = slow
+        out = []
+        ts = [threading.Thread(target=lambda: out.append(_post(url, {"text": "hello", "max_new": 2}, key=key)[0])) for _ in range(mod.SLOTS)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        assert out == [200] * mod.SLOTS
+        assert seen["max"] == mod.SLOTS            # they really overlapped
     finally:
         srv.shutdown()
