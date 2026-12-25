@@ -31,6 +31,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       alternates: { languages: { ar: `${base}/markets`, en: `${base}/en/markets` } },
     },
     { url: `${base}/zenobia/creators.html`, changeFrequency: "weekly", priority: 0.7 },
+    // The coin platform and Zenobia's public pages (2026-12-25: only creators.html was listed, so Google had none of them).
+    { url: `${base}/zenobia/coins.html`, changeFrequency: "daily", priority: 0.7 },
+    { url: `${base}/zenobia/create.html`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${base}/zenobia/hall.html`, changeFrequency: "daily", priority: 0.5 },
+    { url: `${base}/zenobia/silk.html`, changeFrequency: "weekly", priority: 0.5 },
     { url: `${base}/bots`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${base}/news`, changeFrequency: "hourly", priority: 0.9 },
     { url: `${base}/en`, changeFrequency: "weekly", priority: 0.7 },

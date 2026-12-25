@@ -34,7 +34,7 @@ export default async function BotLanding({ params }: { params: Promise<{ slug: s
     "@type": "SoftwareApplication",
     name: b.name,
     url: `${SITE_URL}/bot/${b.slug}`,
-    applicationCategory: "CommunicationApplication",
+    applicationCategory: b.category || "CommunicationApplication",
     operatingSystem: "Telegram",
     inLanguage: "ar",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -49,6 +49,16 @@ export default async function BotLanding({ params }: { params: Promise<{ slug: s
       <a href={b.href} target="_blank" rel="noopener noreferrer" className="mt-5 block rounded-2xl bg-sky-600 px-6 py-3.5 text-center text-lg font-extrabold text-white">
         افتح {b.name} في تليجرام ←
       </a>
+      {b.extra?.length ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {b.extra.map((x) => (
+            <a key={x.href} href={x.href} {...(x.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-bold text-sky-800 hover:bg-sky-100">
+              {x.label}
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {b.note ? <p className="mt-3 rounded-xl bg-amber-50 px-4 py-2.5 text-sm leading-7 text-amber-900">{b.note}</p> : null}
       <h2 className="mt-8 text-xl font-extrabold text-slate-900">المزايا</h2>
       <ul className="mt-2 list-disc space-y-1 ps-6 text-slate-700">{b.features.map((f) => <li key={f}>{f}</li>)}</ul>
       <h2 className="mt-8 text-xl font-extrabold text-slate-900">طريقة الاستخدام</h2>

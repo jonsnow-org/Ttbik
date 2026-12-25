@@ -1,5 +1,5 @@
 import { FREE_TOOLS } from "@/lib/freeTools";
-import { BOT_LANDINGS } from "@/lib/botLanding";
+import { BOT_LANDINGS, TON_PROJECT_SLUGS } from "@/lib/botLanding";
 import { NEWS_ITEMS } from "@/lib/newsItems";
 import { EVENT_ITEMS } from "@/lib/eventsIndex";
 import { EVENT_EXTRAS } from "@/lib/eventsExtra";
@@ -80,7 +80,7 @@ export function buildPool(flags: PoolFlags = { znbt: false, platform: false }): 
     tags: ["#أدوات_مجانية", "#شام_AI"],
     repeatDays: 7,
   }));
-  const bots: PoolItem[] = BOT_LANDINGS.filter((b) => !EXCLUDED_PUBLIC_BOT_SLUGS.has(b.slug)).map((b) => ({
+  const bots: PoolItem[] = BOT_LANDINGS.filter((b) => !EXCLUDED_PUBLIC_BOT_SLUGS.has(b.slug) && !TON_PROJECT_SLUGS.has(b.slug)).map((b) => ({
     kind: "bot",
     id: `bot:${b.slug}`,
     title: noEmoji(b.name),
