@@ -7,7 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backtest.exit_ml import (
     BAR_MS, DAY_MS, FEATURES, MIN_EXPECTED_EDGE, PROFIT_BUFFER, ROUND_TRIP_COST,
     Sample, _auc, _barrier_return, _fit_platt, _funding_cost, _hac_summary,
-    _policy_returns, _time_balanced_weights, select_threshold,
+    _policy_returns, _regression_calibration_pass, _time_balanced_weights,
+    _weighted_mae, _weighted_mean, _weighted_pinball, _weighted_quantile, select_threshold,
 )
 from marketdata import Candle
 
@@ -79,6 +80,27 @@ class ModelDecisionTests(unittest.TestCase):
     def test_hac_lower_bound_positive_for_persistent_edge(self):
         result = _hac_summary([0.01] * 40)
         self.assertGreater(result["lcb95"], 0)
+
+
+class RegressionCalibrationTests(unittest.TestCase):
+    def test_weighted_mae_uses_time_balanced_weights(self):
+        self.assertAlmostEqual(_weighted_mae([1.0, 3.0], [1.0, 2.0], [1.0, 3.0]), 0.75)
+
+    def test_weighted_mean_and_quantile(self):
+        values, weights = [0.0, 10.0, 20.0], [1.0, 1.0, 2.0]
+        self.assertAlmostEqual(_weighted_mean(values, weights), 12.5)
+        self.assertEqual(_weighted_quantile(values, weights, 0.20), 0.0)
+        self.assertEqual(_weighted_quantile(values, weights, 0.80), 20.0)
+
+    def test_weighted_pinball_loss(self):
+        self.assertAlmostEqual(_weighted_pinball([0.0, 2.0], [1.0, 1.0], [1.0, 1.0], 0.20), 0.5)
+
+    def test_constant_regressors_fail_calibration_gate(self):
+        self.assertFalse(_regression_calibration_pass(0.20, 0.30, 0.0, 0.0))
+
+    def test_regressors_must_beat_constant_baselines(self):
+        self.assertFalse(_regression_calibration_pass(0.08, -0.02, 0.01, 0.02))
+        self.assertTrue(_regression_calibration_pass(0.02, 0.03, 0.01, 0.02))
 
 
 class CalibrationTests(unittest.TestCase):
