@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://fans-editions-renewal-der.trycloudflare.com", "t": 1798234063, "started": 1798228314, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798234105, "started": 1798234104, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
