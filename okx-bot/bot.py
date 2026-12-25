@@ -742,26 +742,41 @@ async def do_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE, sid: str):
     await reply(update, t(L, "strategy_set", name=t(L, "name_" + sid)))
 
 
+async def _prices_for(insts) -> dict:
+    """Last prices fetched together; one slow or failing instrument only leaves that price out (shown as unknown)."""
+    async def one(inst):
+        try:
+            return inst, await asyncio.wait_for(marketdata.last_price(inst), PRICE_TIMEOUT_S)
+        except Exception:
+            return inst, None
+    return dict(await asyncio.gather(*(one(i) for i in sorted(set(insts)))))
+
+
 async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = await guard(update)
     if uid is None:
         return
     L = lang_of(uid)
     pos = S().open_positions(uid)
-    if not pos:
+    ledger = "live" if S().user(uid)["mode"] == "live" else "paper"
+    has_patient = patient.has_lots(S(), uid, ledger)
+    if not pos and not has_patient:
         await reply(update, t(L, "positions_none"), info=True)
         return
     draft = _draft_for(update, ctx)
+    await draft.update(t(L, "positions_title"))
+    prices = await _prices_for([p["inst"] for p in pos])
     lines = [t(L, "positions_title")]
-    await draft.update("\n".join(lines))
     for p in pos:
-        try:
-            now = engine.unrealized(p, await marketdata.last_price(p["inst"]))
-        except Exception:
-            now = 0.0
+        px = prices.get(p["inst"])
+        now = f"{engine.unrealized(p, px):+.2f}" if px else "?"
         lines.append(t(L, "pos_line", inst=p["inst"], side=t(L, "side_" + p["side"]), entry=f"{p['entry']:g}", stop=f"{p['stop']:g}",
-                       notional=f"{p['notional']:.2f}", pnl=f"{now:+.2f}", mode=t(L, "mode_" + p["mode"] + "_short")))
-        await draft.update("\n".join(lines))
+                       notional=f"{p['notional']:.2f}", pnl=now, mode=t(L, "mode_" + p["mode"] + "_short")))
+    if has_patient:
+        try:
+            lines.append(await patient.status_line(S(), marketdata, L, uid, ledger == "live"))
+        except Exception:
+            log.warning("patient summary unavailable for the positions screen")
     await reply(update, "\n".join(lines), info=True)
 
 
@@ -1445,6 +1460,26 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
     await show_menu(update, ctx)
 
 
+HANDLER_TIMEOUT_S = 45
+PRICE_TIMEOUT_S = 8
+
+
+async def _say_failed(update: Update, key: str) -> None:
+    """A short, honest answer when a request could not be completed. Never raises."""
+    try:
+        uid = update.effective_user.id
+        await update.effective_message.reply_text(t(lang_of(uid), key))
+    except Exception:
+        log.warning("could not send the failure notice")
+
+
+async def on_error(update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    """Global safety net: without it an exception in any handler leaves the user with no reply at all."""
+    log.error("unhandled error while handling an update", exc_info=ctx.error)
+    if isinstance(update, Update) and update.effective_message is not None and update.effective_user is not None:
+        await _say_failed(update, "request_failed")
+
+
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
     simple = {"home": show_menu, "connect": cmd_connect, "more": cmd_more, "oauth": cmd_oauth, "apikey": cmd_apikey, "amount": cmd_amount,
               "help": cmd_help, "strategy": cmd_strategy, "mode": cmd_mode,
@@ -1453,18 +1488,30 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
               "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check}
-    if action in simple:
-        await simple[action](update, ctx)
-        return
-    kind, _, val = action.partition(":")
-    if kind == "amt":
-        await do_amount(update, ctx, val)
-    elif kind == "st":
-        await do_strategy(update, ctx, val)
-    elif kind == "mode":
-        await do_mode(update, ctx, val)
-    elif kind == "lang":
-        await do_lang(update, ctx, val)
+    async def run():
+        if action in simple:
+            await simple[action](update, ctx)
+            return
+        kind, _, val = action.partition(":")
+        if kind == "amt":
+            await do_amount(update, ctx, val)
+        elif kind == "st":
+            await do_strategy(update, ctx, val)
+        elif kind == "mode":
+            await do_mode(update, ctx, val)
+        elif kind == "lang":
+            await do_lang(update, ctx, val)
+
+    # Telegram updates are handled one after another: one stuck button would silence every later tap. Every action is time-limited
+    # and a failure always answers the user (the cause goes to the log).
+    try:
+        await asyncio.wait_for(run(), HANDLER_TIMEOUT_S)
+    except asyncio.TimeoutError:
+        log.warning("button action %s timed out after %ss", action, HANDLER_TIMEOUT_S)
+        await _say_failed(update, "request_slow")
+    except Exception:
+        log.exception("button action %s failed", action)
+        await _say_failed(update, "request_failed")
 
 
 async def on_legacy_callback(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1569,6 +1616,7 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(on_card_button, pattern=r"^sg:"))
     app.add_handler(CallbackQueryHandler(on_legacy_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_error_handler(on_error)
     return app
 
 
