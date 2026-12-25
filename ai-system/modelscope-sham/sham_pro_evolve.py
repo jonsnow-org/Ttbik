@@ -635,7 +635,7 @@ def run(root: str, model_dir: str, corpus_dir: str, donors: list, experience: st
             sl.heartbeat()
             host_h = S.Host(evaluate_for=host.evaluate_for, layers_for=host.layers_for, guard_sets=host.guard_sets, gap_set_for=host.gap_set_for, live_step=host.live_step, apply=host.apply,
                             after_vs_before=host.after_vs_before, rollback=host.rollback, regenerate_serving_copy=host.regenerate_serving_copy,
-                            compressed_vs_full=host.compressed_vs_full, publish_serving_copy=host.publish_serving_copy, serving_works=host.serving_works, head_accuracy=host.head_accuracy, log=log)
+                            compressed_vs_full=host.compressed_vs_full, publish_serving_copy=host.publish_serving_copy, serving_works=host.serving_works, head_accuracy=host.head_accuracy, promote_pending=host.promote_pending, log=log)
             out = S.tick(state_path, ledger, host_h, order, policy, env, dry_run=dry_run)
             S.publish_status(state_path, ledger)                        # status.json beside the state: what the owner panel reads
             return out
