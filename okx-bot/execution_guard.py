@@ -21,7 +21,7 @@ P90_REDUCE_BPS = 15.0
 MEDIAN_HALF_BPS = 14.0
 P90_HALF_BPS = 30.0
 
-_cache_store_id: int | None = None
+_cache_store: object | None = None
 _cache_loaded_at = 0.0
 _cache_metrics: dict[tuple[str, str], dict] = {}
 
@@ -53,9 +53,8 @@ def _scale(metrics: dict) -> tuple[float, str]:
 
 
 def _load_metrics(store, now_ms: int) -> dict[tuple[str, str], dict]:
-    global _cache_store_id, _cache_loaded_at, _cache_metrics
-    store_id = id(store)
-    if (_cache_store_id == store_id
+    global _cache_store, _cache_loaded_at, _cache_metrics
+    if (_cache_store is store
             and time.monotonic() - _cache_loaded_at < CACHE_TTL_S):
         return _cache_metrics
 
@@ -99,7 +98,7 @@ def _load_metrics(store, now_ms: int) -> dict[tuple[str, str], dict]:
             "latest_ts": latest.get(pair, 0),
         }
 
-    _cache_store_id = store_id
+    _cache_store = store
     _cache_loaded_at = time.monotonic()
     _cache_metrics = metrics
     return metrics
@@ -147,7 +146,7 @@ def report(store, now_ms: int) -> dict:
 
 def clear_cache() -> None:
     """Reset the in-process cache for deterministic unit tests."""
-    global _cache_store_id, _cache_loaded_at, _cache_metrics
-    _cache_store_id = None
+    global _cache_store, _cache_loaded_at, _cache_metrics
+    _cache_store = None
     _cache_loaded_at = 0.0
     _cache_metrics = {}

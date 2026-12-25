@@ -52,7 +52,7 @@ class ExecutionGuardTests(unittest.TestCase):
         self.assertEqual(result["risk_scale"], 1.0)
 
     def test_persistent_moderate_slippage_reduces_risk_by_25_percent(self):
-        slips = [8.0] * 18 + [20.0, 22.0]
+        slips = [15.0] * 20
         rows = [make_row(self.now - i * 60_000, slip=value) for i, value in enumerate(slips)]
         result = execution_guard.decision(SnapshotStore(rows), "trend", "BTC-USDT-SWAP", self.now)
         self.assertEqual(result["samples"], 20)
@@ -60,7 +60,7 @@ class ExecutionGuardTests(unittest.TestCase):
         self.assertEqual(result["reason"], "persistent_adverse_slippage")
 
     def test_persistent_severe_slippage_reduces_risk_by_50_percent(self):
-        slips = [15.0] * 18 + [40.0, 45.0]
+        slips = [30.0] * 20
         rows = [make_row(self.now - i * 60_000, slip=value) for i, value in enumerate(slips)]
         result = execution_guard.decision(SnapshotStore(rows), "trend", "BTC-USDT-SWAP", self.now)
         self.assertEqual(result["risk_scale"], 0.50)

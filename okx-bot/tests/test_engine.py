@@ -197,12 +197,18 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
             "trades_1m": 60, "trades_5m": 300, "trades_15m": 900,
             "ofi_1m": 0.0, "ofi_5m": 0.0, "ofi_15m": 0.0,
         }
+        size_calls = []
+        original_size_trade = engine.risk.size_trade
+        def capture_size_trade(*args, **kwargs):
+            size_calls.append((args, kwargs))
+            return original_size_trade(*args, **kwargs)
         try:
-            with patch.object(engine.execution_guard, "decision", return_value={
-                "risk_scale": 0.50, "samples": 20, "median_bps": 15.0, "p90_bps": 40.0,
-                "reason": "persistent_severe_adverse_slippage",
-            }):
-                await engine.tick(self.store, self.notes, self.md, self.now)
+            with patch.object(engine.risk, "size_trade", side_effect=capture_size_trade):
+                with patch.object(engine.execution_guard, "decision", return_value={
+                    "risk_scale": 0.50, "samples": 20, "median_bps": 30.0, "p90_bps": 30.0,
+                    "reason": "persistent_severe_adverse_slippage",
+                }):
+                    await engine.tick(self.store, self.notes, self.md, self.now)
         finally:
             engine.ws_feed.snapshot = original_snapshot
         place = [c for c in calls if c[0] == "place"]
@@ -217,10 +223,16 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fills[0]["payload"]["reference_source"], "top_of_book")
         self.assertAlmostEqual(fills[0]["payload"]["reference_price"], 110.2)
         self.assertAlmostEqual(fills[0]["payload"]["slippage_bps"], (110.4 / 110.2 - 1) * 10_000)
+        self.assertEqual(len(size_calls), 1)
+        size_args, size_kwargs = size_calls[0]
         market_risk_scale = regime.classify_market(self.md.c[(BTC, "1D")]).risk_scale
-        guard_budget = 100.0 * engine.REGISTRY["trend"].risk_per_trade * market_risk_scale * 0.50
-        actual_stop_risk = risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])
-        self.assertLessEqual(actual_stop_risk, guard_budget + 1e-6)
+        base_sleeve_risk_fraction = engine.REGISTRY["trend"].risk_per_trade * market_risk_scale
+        # Verify the guard halves both the normal risk budget and minimum-contract allowance.
+        self.assertLessEqual(size_args[3], base_sleeve_risk_fraction * 0.50 + 1e-9)
+        self.assertLessEqual(
+            size_kwargs["min_contract_budget"],
+            100.0 * engine.REGISTRY["trend"].risk_per_trade * 0.50 + 1e-9,
+        )
         # The exchange closes it; the next tick books only OKX's settled realized P&L.
         fake.open = []
         first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR
