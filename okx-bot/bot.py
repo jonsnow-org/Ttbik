@@ -1263,6 +1263,52 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "The XGBoost model is disconnected from live exit decisions and orders; multiple samples from one trade are not independent trades.",
         ])
     try:
+        from trade_learning import report as trade_learning_report
+        learning_data = trade_learning_report(S(), uid, now_ms)
+    except Exception:
+        log.exception("could not read realized-trade learning report")
+        learning_data = {
+            "window_days": 90,
+            "minimum_samples": 12,
+            "paper": {"strategies": []},
+            "live": {"strategies": []},
+        }
+
+    learning_names_ar = {
+        "trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين",
+        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "patient": "صبور الفوري",
+    }
+    learning_names_en = {
+        "trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders",
+        "grid": "Grid", "momentum4h": "4H momentum", "patient": "Patient spot",
+    }
+    lines.append("")
+    if L == "ar":
+        lines.append("التعلّم من الصفقات المغلقة — آخر 90 يوماً (الورقي والحقيقي منفصلان):")
+        lines.append("التخفيض بعد 12 صفقة؛ إعادة توزيع حصة الفائز تتطلب 20 صفقة وPF ≥ 1.20.")
+        ledger_labels = (("paper", "ورقي"), ("live", "حقيقي"))
+        names = learning_names_ar
+    else:
+        lines.append("Closed-trade learning — last 90 days (paper and live ledgers are isolated):")
+        lines.append("Risk reductions require 12 trades; winner reallocation requires 20 trades and PF ≥ 1.20.")
+        ledger_labels = (("paper", "paper"), ("live", "live"))
+        names = learning_names_en
+    for ledger_key, ledger_label in ledger_labels:
+        rows = (learning_data.get(ledger_key) or {}).get("strategies") or []
+        if not rows:
+            lines.append(f"{ledger_label}: no settled trades in the window.")
+            continue
+        for item in rows[:6]:
+            sid = str(item.get("strategy") or "—")
+            factor = number(item.get("risk_scale"), 2)
+            reduction = round(max(0.0, 1.0 - float(item.get("risk_scale") or 1.0)) * 100)
+            lines.append(
+                f"{ledger_label} {names.get(sid, sid)}: {item.get('samples', 0)} | "
+                f"PF {profit_factor(item.get('profit_factor'))} | win {number(item.get('win_rate_pct'), 0)}% | "
+                f"avg {number(item.get('avg_return_pct'), 2)}% | risk x{factor} (-{reduction}%)"
+            )
+
+    try:
         from execution_guard import report as execution_report
         execution_quality = execution_report(S(), now_ms)
     except Exception:

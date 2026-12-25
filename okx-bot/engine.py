@@ -10,6 +10,7 @@ exchange-side stop loss, so a position stays protected even if this process (or 
 from __future__ import annotations
 
 import asyncio
+import copy as _copy
 import logging
 import re
 import math
@@ -31,6 +32,7 @@ import risk
 import intelligence
 import analytics
 import execution_guard
+import trade_learning
 import quant
 from i18n import t
 import signals_feed
@@ -536,13 +538,26 @@ TRAIL_MIN_STEP = 0.002          # ignore improvements below 0.2% so the exchange
 TRAIL_RETRY_S = 600
 
 
-async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs: list, live: bool) -> None:
-    """Move the protective stop with the trend. On any doubt the previous exchange stop simply stays."""
+async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs: list, live: bool,
+                       mark_price: float | None = None) -> None:
+    """Combine the strategy trail with a cost-aware R-multiple profit lock; never loosen a stop."""
     uid, L = int(u["tg_id"]), u["lang"]
     current = float(pos.get("trail_stop") or pos["stop"])
+    candidates = []
     level = quant.exchange_stop_level(strat, pos["side"], pos["opened_ts"], cs, current,
-                                      quant.trail_buffer(quant.load_policy(), pos["strategy"]))
-    if level is None or abs(level / current - 1.0) < TRAIL_MIN_STEP:
+                                       quant.trail_buffer(quant.load_policy(), pos["strategy"]))
+    if level is not None and math.isfinite(float(level)):
+        candidates.append(float(level))
+    if mark_price is not None:
+        locked = risk.profit_lock_level(
+            pos["side"], float(pos["entry"]), float(pos["stop"]), float(mark_price), current,
+        )
+        if locked is not None:
+            candidates.append(float(locked))
+    if not candidates:
+        return
+    level = max(candidates) if pos["side"] == "long" else min(candidates)
+    if abs(level / current - 1.0) < TRAIL_MIN_STEP:
         return
     if not live:
         store.set_trail_stop(pos["id"], level)
@@ -870,7 +885,16 @@ async def _grid_stop_pnl(md, uid: int, pos: dict, live: bool, price: float) -> f
     return pnl_of(pos, price)
 
 
-async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], alloc: float, price: float, risk_scale: float = 1.0) -> bool:
+def _finite_exposure(value) -> float:
+    try:
+        parsed = float(value)
+        return parsed if math.isfinite(parsed) and parsed > 0 else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], alloc: float,
+                     price: float, risk_scale: float = 1.0, reserved_exposure: float = 0.0) -> bool:
     """Place a short grid only within both its sleeve budget and the remaining portfolio risk budget."""
     uid, L = u["tg_id"], u["lang"]
     w = float(sig.reason.split(":")[1]); n = int(sig.reason.split(":")[2])
@@ -885,8 +909,13 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
         return False
     # Grid fills are path-dependent; reserve a larger cost allowance than a single market round trip.
     grid_cost_reserve = max(0.0032, gridbot.FEE * 4)
+    total_exposure_left = max(
+        0.0,
+        float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE
+        - risk.gross_exposure_used(open_pos) - _finite_exposure(reserved_exposure),
+    )
     notional = min(alloc * gridbot.LEV - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
-                   trade_budget / (dist + grid_cost_reserve))
+                   total_exposure_left, trade_budget / (dist + grid_cost_reserve))
     if notional <= 0:
         return False
     margin = notional / gridbot.LEV
@@ -1126,7 +1155,7 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                         else:
                             await _close(store, notify, L, pos, price, why)
                     else:
-                        await _ratchet_stop(store, md, notify, u, pos, strat, cs, pos_live)
+                        await _ratchet_stop(store, md, notify, u, pos, strat, cs, pos_live, price)
         except Exception as e:
             log.warning("manage %s failed: %s", pos["inst"], e)
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
@@ -1403,35 +1432,52 @@ async def _grid_buffered_minimum(store, md, sig, live: bool) -> float | None:
     return got
 
 
-async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, open_pos: list[dict], live: bool):
-    """Drop the grid sleeve from this account's Auto allocation when no current grid signal can reach OKX's minimum."""
-    if "grid" not in getattr(decision, "strategies", []) or not decision.weights.get("grid"):
-        return decision
-    grids = list(sigs.get("grid", []) or [])
-    if not grids:
-        return decision
+async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, open_pos: list[dict],
+                                    live: bool, now_ms: int | None = None):
+    """Build an isolated per-account Auto allocation, then apply realized-performance learning."""
+    # tick() shares its market decision among concurrent users. Never mutate that shared object.
+    account_decision = _copy.copy(decision)
+    account_decision.strategies = list(getattr(decision, "strategies", []) or [])
+    account_decision.weights = dict(getattr(decision, "weights", {}) or {})
     amount = float(u["amount"] or 0.0)
-    share = float(decision.weights["grid"])
-    budget = risk.remaining_portfolio_risk(amount, open_pos)
-    scale = float(getattr(decision, "risk_scale", 1.0))
-    unknown = False
-    for sig in grids:
-        need = await _grid_buffered_minimum(store, md, sig, live)
-        if need is None:
-            unknown = True
-            continue
-        if grid_feasible_margin(amount, share, scale, sig, open_pos, budget) >= need:
-            return decision                      # at least one grid can actually be placed
-    if unknown:
-        return decision                          # never drop the sleeve on a guessed minimum
-    for sig in grids:
-        _log_once_per_bar(store, int(u["tg_id"]), "grid_unexecutable", sig.inst, int(sig.bar_ts), "skip_size",
-                          f"{sig.inst}: grid_too_small for this account; grid sleeve excluded from Auto and its share reallocated")
-    return regime.without_grid(decision)
+
+    if "grid" in account_decision.strategies and account_decision.weights.get("grid"):
+        grids = list(sigs.get("grid", []) or [])
+        if grids:
+            share = float(account_decision.weights["grid"])
+            budget = risk.remaining_portfolio_risk(amount, open_pos)
+            scale = float(getattr(account_decision, "risk_scale", 1.0))
+            unknown = False
+            feasible = False
+            for sig in grids:
+                need = await _grid_buffered_minimum(store, md, sig, live)
+                if need is None:
+                    unknown = True
+                    continue
+                if grid_feasible_margin(amount, share, scale, sig, open_pos, budget) >= need:
+                    feasible = True
+                    break
+            if not feasible and not unknown:
+                for sig in grids:
+                    _log_once_per_bar(store, int(u["tg_id"]), "grid_unexecutable", sig.inst, int(sig.bar_ts), "skip_size",
+                                      f"{sig.inst}: grid_too_small for this account; grid sleeve excluded from Auto and its share reallocated")
+                account_decision = regime.without_grid(account_decision)
+
+    ledger = "live" if live else "paper"
+    account_decision = trade_learning.adapt_auto_decision(
+        store, int(u["tg_id"]), ledger, account_decision,
+        int(now_ms if now_ms is not None else time.time() * 1000),
+    )
+    patient_share = float(account_decision.weights.get("patient", 0.0) or 0.0)
+    if patient_share > 0 and amount * patient_share < patient.MIN_LOT_USDT:
+        account_decision = regime.without_patient(account_decision)
+    return account_decision
 
 
-async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], sleeve_share: float | None = None, risk_scale: float = 1.0) -> bool:
-    """Size against the strategy sleeve, whole-portfolio stop risk and gross exposure budgets."""
+async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict],
+                sleeve_share: float | None = None, risk_scale: float = 1.0, *,
+                reserved_exposure: float = 0.0, apply_learning: bool = True) -> bool:
+    """Size against the strategy sleeve, learned strategy quality and whole-portfolio budgets."""
     uid, L = u["tg_id"], u["lang"]
     alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None else 1.0)
     price = await md.last_price(sig.inst)
@@ -1452,7 +1498,14 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             store.mark_seen(uid, "prot:" + prot, sig.inst, day)
             await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, prot)))
         return False
-    signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0)))
+    learning_scale = 1.0
+    if apply_learning:
+        try:
+            learning_scale = trade_learning.strategy_risk_scale(store, uid, ledger, sig.strategy, now_ms)
+        except Exception as exc:
+            log.warning("trade-learning overlay unavailable for %s/%s: %s", sig.strategy, sig.inst, exc)
+            learning_scale = 1.0
+    signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0) * learning_scale))
     portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
     trade_budget = min(alloc * strat.risk_per_trade * signal_scale, portfolio_budget)
     if trade_budget <= 0:
@@ -1461,7 +1514,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_portfolio_risk")))
         return False
     if strat.id == "grid":
-        return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price, risk_scale)
+        return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price,
+                                risk_scale * learning_scale, reserved_exposure)
     q_scale, q_reason, q_info = await _overlay(md, strat, sig, open_pos, float(u["amount"]), trade_budget)
     if q_info:
         try:
@@ -1512,16 +1566,21 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     min_notional = min_contracts * info["ctVal"] * price if live else 0.0
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
     open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
-    total_exposure_left = max(0.0, float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_pos))
+    total_exposure_left = max(
+        0.0,
+        float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE
+        - risk.gross_exposure_used(open_pos) - _finite_exposure(reserved_exposure),
+    )
     # Minimum-contract allowance is scaled too, so it cannot bypass the execution-quality guard.
-    min_budget = min(alloc * strat.risk_per_trade, portfolio_budget, q_info.get("cluster_room", portfolio_budget)) * execution_scale
+    min_budget = (min(alloc * strat.risk_per_trade, portfolio_budget,
+                      q_info.get("cluster_room", portfolio_budget)) * q_scale * signal_scale * execution_scale)
     min_ceiling = None
     if strat.id == "copy" and sleeve_share is not None:
         # Small Auto accounts: the copy sleeve is a fraction of the account, so its own 1.5% can be below the risk of the
         # smallest exchange contract. Allow that contract up to 0.75% of the WHOLE account, still inside the portfolio,
         # cluster, daily-loss, kill-switch and leverage caps.
-        account_floor = min(float(u["amount"]) * risk.COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, portfolio_budget,
-                            q_info.get("cluster_room", portfolio_budget)) * execution_scale
+        account_floor = (min(float(u["amount"]) * risk.COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, portfolio_budget,
+                             q_info.get("cluster_room", portfolio_budget)) * q_scale * signal_scale * execution_scale)
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
@@ -1784,8 +1843,11 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if store.meta_get(f"pending_order:{uid}") and u.get("connected"):
         await _recover_pending_entry(store, notify, u)
     await manage_positions(store, md, notify, u, live)
-    if u["strategy"] == "patient" or patient.has_lots(store, uid, "live" if live else "paper"):
-        await patient.settle(store, md, notify, u, live, now_ms)      # bookkeeping of fills; never sells at a loss
+    # Patient spot lots live in independent paper/live ledgers; keep managing them
+    # even if the user switches the selected mode or strategy after opening a lot.
+    for patient_ledger in ("paper", "live"):
+        if patient.has_lots(store, uid, patient_ledger):
+            await patient.settle(store, md, notify, u, patient_ledger == "live", now_ms)
 
     # Capital or pause settings may have changed during the exchange reconciliation await.
     # Use the latest amount for portfolio sizing and never place a new order after a pause/re-consent.
@@ -1800,7 +1862,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         # at a loss) do not apply. Its own brakes (cap on invested share, lots per coin, 10 % unrealised-loss brake) do.
         if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
             return
-        await patient.buy_step(store, md, notify, u, live, now_ms)
+        patient_scale = trade_learning.strategy_risk_scale(
+            store, uid, "live" if live else "paper", "patient", now_ms,
+        )
+        await patient.buy_step(
+            store, md, notify, u, live, now_ms,
+            allocation_amount=alloc * patient_scale,
+        )
         return
 
     ledger = "live" if live else "paper"
@@ -1862,7 +1930,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
 
     open_pos = store.open_positions(uid)
     if u["strategy"] == "auto":
-        decision = await auto_decision_for_account(store, md, decision, sigs, u, open_pos, live)
+        decision = await auto_decision_for_account(store, md, decision, sigs, u, open_pos, live, now_ms)
     strat_ids = decision.strategies if u["strategy"] == "auto" else [u["strategy"]]
     if u["strategy"] == "auto":
         decision_text = decision.why_ar + "|||" + decision.why_en
@@ -1885,6 +1953,21 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         return
     open_pos = store.open_positions(uid)
     weights = getattr(decision, "weights", None) or {}
+    patient_ledger = "live" if live else "paper"
+    patient_state = patient.load(store, uid, patient_ledger)
+    if u["strategy"] == "auto":
+        patient_share = float(weights.get("patient", 0.0) or 0.0)
+        if patient_share > 0:
+            # Patient's internal 50% deployment cap is applied to a sleeve-sized base:
+            # 0.5 * effective_amount == account_amount * patient_share.
+            patient_budget_base = alloc * patient_share / patient.MAX_DEPLOY_FRAC
+            await patient.buy_step(
+                store, md, notify, u, live, now_ms,
+                allocation_amount=patient_budget_base,
+            )
+            patient_state = patient.load(store, uid, patient_ledger)
+    # Spot capital already tied up in Patient counts against the shared gross-exposure ceiling.
+    patient_exposure = patient.deployed(patient_state)
     for sid in strat_ids:
         strat = REGISTRY.get(sid)
         if not strat:
@@ -1908,8 +1991,12 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                                   f"{sig.inst}: {sid} signal skipped, strategy already holds its maximum positions")
                 continue
             try:
-                opened = await _open(store, md, notify, u, strat, sig, live, open_pos, share,
-                                     getattr(decision, "risk_scale", 1.0))
+                opened = await _open(
+                    store, md, notify, u, strat, sig, live, open_pos, share,
+                    getattr(decision, "risk_scale", 1.0),
+                    reserved_exposure=patient_exposure,
+                    apply_learning=(u["strategy"] != "auto"),
+                )
             except Exception as exc:                        # one instrument OKX refuses must not block the others
                 if _is_auth_lost(exc):
                     raise
@@ -1970,7 +2057,12 @@ async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: s
         return "already_open"
     stop, tp = signals_feed.trade_levels(price, atr_pct, side)
     sig = Signal("manual", inst, side, price, stop, tp, "signal card", int((now or time.time()) * 1000))
-    ok = await _open(store, md, notify, u, _CardStrategy(), sig, live, open_pos)
+    patient_state = patient.load(store, uid, "live" if live else "paper")
+    patient_exposure = patient.deployed(patient_state)
+    ok = await _open(
+        store, md, notify, u, _CardStrategy(), sig, live, open_pos,
+        reserved_exposure=patient_exposure,
+    )
     return "ok" if ok else "blocked"
 
 

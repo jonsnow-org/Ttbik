@@ -250,10 +250,15 @@ async def _settle_live(store, md, notify, uid: int, L: str, st: dict, lot: dict,
     return False
 
 
-async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int) -> None:
-    """At most one new lot per tick, only when every entry rule passes. Never sells."""
+async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int,
+                   allocation_amount: float | None = None) -> None:
+    """At most one new lot per tick, only when every entry rule passes. Never sells.
+
+    Auto may pass an isolated sleeve budget; standalone Patient mode keeps using
+    the user's full configured allocation.
+    """
     uid, L = int(u["tg_id"]), u["lang"]
-    amount = float(u["amount"] or 0.0)
+    amount = float((u.get("amount") or 0.0) if allocation_amount is None else allocation_amount)
     ledger = "live" if live else "paper"
     st = load(store, uid, ledger)
     prices: dict[str, float] = {}

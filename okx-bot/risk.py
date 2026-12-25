@@ -102,6 +102,40 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
     return (peak_equity - equity) / peak_equity >= KILL_DRAWDOWN_PCT
 
 
+def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: float,
+                      current_stop: float, cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> float | None:
+    """Return a monotonic, cost-aware stop at +1R / +1.5R / +2R.
+
+    At +1R protect break-even plus estimated costs; at +1.5R lock 0.5R; at +2R lock
+    1R. The stop must remain behind the live market and may only tighten the current
+    stop. This protects realized gains; it does not predict a take-profit price.
+    """
+    values = (entry, initial_stop, mark_price, current_stop, cost_fraction)
+    if side not in ("long", "short") or not all(math.isfinite(float(v)) for v in values):
+        return None
+    if entry <= 0 or initial_stop <= 0 or mark_price <= 0 or current_stop <= 0 or entry == initial_stop:
+        return None
+    direction = 1.0 if side == "long" else -1.0
+    initial_risk = abs(entry - initial_stop)
+    if initial_risk <= 0:
+        return None
+    realized_r = direction * (mark_price - entry) / initial_risk
+    if realized_r < 1.0:
+        return None
+    locked_r = 1.0 if realized_r >= 2.0 else 0.5 if realized_r >= 1.5 else 0.0
+    cost_pad = entry * (max(0.0, cost_fraction) + 0.0005)
+    candidate = entry + direction * (locked_r * initial_risk + cost_pad)
+    if not math.isfinite(candidate) or candidate <= 0:
+        return None
+    if side == "long":
+        if candidate <= current_stop or candidate >= mark_price * 0.998:
+            return None
+    else:
+        if candidate >= current_stop or candidate <= mark_price * 1.002:
+            return None
+    return candidate
+
+
 def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool) -> tuple[bool, str]:
     if instrument not in ALLOWED_INSTRUMENTS:
         return False, "instrument_not_allowed"
