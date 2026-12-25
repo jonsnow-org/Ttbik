@@ -180,15 +180,21 @@ describe("Business replies by Sham Pro use Sham Pro's own native chat (generate_
       expect(urls.some((u) => u.includes("chat_memory") || u.includes("generate_tldm"))).toBe(false);
       expect(urls.every((u) => u.includes("sham2.test.lightning.ai"))).toBe(true);
       const turns = JSON.parse(bodies[0].data[0]);
-      expect(turns.map((t: any) => t.role)).toEqual(["user", "assistant", "user"]);
-      expect(turns[2].content).toContain("RULES");
-      expect(turns[2].content).toContain("متى تفتحون؟");
+      expect(turns.map((t: any) => t.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+      expect(turns[0].content).toContain("RULES");
+      expect(turns[4].content).toContain("متى تفتحون؟");
     } finally {
       global.fetch = real;
       delete process.env.MODELSCOPE_API_TOKEN;
       delete process.env.SHAM_V2_OVERFLOW_URL;
     }
-    expect(businessShamTurns("R", [{ role: "assistant", text: "x" }, { role: "user", text: "a" }, { role: "user", text: "b" }], "c").map((t) => t.role)).toEqual(["user"]);
+    expect(businessShamTurns("R", [{ role: "assistant", text: "x" }, { role: "user", text: "a" }, { role: "user", text: "b" }], "c").map((t) => t.role)).toEqual(["user", "assistant", "user"]);
+    // the rules turn is identical for two messages a minute apart (the clock rides in the newest turn), so the model's cache keeps it
+    const sys = (min: string) => `RULES\nLocal date and time (x): Thu 25 Dec 2026 10:${min}.\nThe owner's instructions:\nsell`;
+    const a = businessShamTurns(sys("12"), [], "hi")[0].content;
+    const b = businessShamTurns(sys("13"), [], "hello")[0].content;
+    expect(a).toBe(b);
+    expect(businessShamTurns(sys("13"), [], "hello")[2].content).toContain("Thu 25 Dec 2026 10:13");
   });
 });
 

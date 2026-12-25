@@ -336,21 +336,31 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   return { text: null, why };
 };
 
-/** Native user/assistant turns for Sham Pro: consecutive same-role turns merged, the first one a user turn, the rules in front of the newest message. */
+/** Native user/assistant turns for Sham Pro. The rules are the FIRST turn and never change between messages of one chat (the clock line moves to the newest message), so llama.cpp
+ * keeps them in its cache and a new message reads only its own tail: the Studio reads ~13 tokens/s, and the rules used to be read again for every message. */
 export function businessShamTurns(system: string, history: Turn[], incoming: string): Array<{ role: "user" | "assistant"; content: string }> {
-  const out: Array<{ role: "user" | "assistant"; content: string }> = [];
-  for (const h of history.slice(-6)) {   // Sham Pro prefills ~13 tokens/s on the Studio: every earlier turn costs seconds
+  const clockRe = /^Local date and time.*$/m;
+  const clock = (system.match(clockRe) || [""])[0];
+  const rules = system.replace(clockRe, "").replace(/\n{2,}/g, "\n").trim();
+  const out: Array<{ role: "user" | "assistant"; content: string }> = [
+    { role: "user", content: rules },
+    { role: "assistant", content: "Understood. I will follow these rules exactly." },
+  ];
+  let started = false;                       // the earlier turns start with a contact turn
+  for (const h of history.slice(-6)) {       // each earlier turn costs seconds of reading
     const role = h.role === "user" ? "user" : "assistant";
     const text = String(h.text || "").trim();
     if (!text) continue;
-    if (!out.length && role === "assistant") continue;
+    if (!started && role === "assistant") continue;
+    started = true;
     const last = out[out.length - 1];
     if (last && last.role === role) last.content += `\n${text}`;
     else out.push({ role, content: text });
   }
+  const tail = `${clock ? `${clock}\n` : ""}Contact: ${incoming}`;
   const last = out[out.length - 1];
-  if (last && last.role === "user") last.content = `${system}\n\nContact (earlier): ${last.content}\nContact: ${incoming}`;
-  else out.push({ role: "user", content: `${system}\n\nContact: ${incoming}` });
+  if (last && last.role === "user") last.content += `\n${tail}`;
+  else out.push({ role: "user", content: tail });
   return out;
 }
 
