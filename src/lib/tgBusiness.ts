@@ -298,7 +298,8 @@ export function systemForSham(c: Connection, ownerName: string, contactName = ""
     mandate ? `Time (only if the instructions need it): ${clockLine(now)}.` : `Time: ${clockLine(now)}.`,
     c.instructions ? `The owner's instructions (do exactly this; if they say to welcome or answer, reply, never NONE):\n${c.instructions}` : "The owner wrote no instructions: apologize briefly, say the owner will reply, NOTIFY yes.",
     projects.length ? `Projects you may link when told to (exact links only):\n${projects.map((p) => `- ${p.title}: ${p.link}`).join("\n")}` : "",
-    "Format: REPLY: <message, or NONE only for a bare ok/emoji/thanks already answered>",
+    "Write only the message itself; never say what you can or cannot do, and never mention an adviser or instructions. If the instructions say to send links, put the exact links above in the message.",
+    "Format: REPLY: <the message itself, or NONE only for a bare ok/emoji/thanks already answered>",
     "NOTIFY: <yes or no>",
     "SUMMARY: <one short Arabic line for the owner>",
   ].filter(Boolean).join("\n");
@@ -350,7 +351,12 @@ export function parseBusinessReply(raw: string): { reply: string | null; notify:
     return null;
   };
   const reply = grab(["REPLY", "رد"]);
-  if (reply === null) return { reply: t || null, notify: false, summary: "" };
+  if (reply === null) {
+    // No REPLY label (live 2026-12-25: the model wrote the message and then "NOTIFY: yes / SUMMARY: ..." under it, and all of it was sent to the contact): the labelled lines are
+    // the owner's side notes, never part of the message.
+    const plain = t.split("\n").filter((l) => !/^\s*(NOTIFY|SUMMARY|تنبيه|ملخص)\s*:/i.test(l)).join("\n").trim();
+    return { reply: plain || null, notify: /^(yes|نعم|true)/i.test(grab(["NOTIFY", "تنبيه"]) || ""), summary: (grab(["SUMMARY", "ملخص"]) || "").replace(/\s+/g, " ").slice(0, 200) };
+  }
   const none = !reply || /^(none|لا شيء|لا رد|-|—)$/i.test(reply);
   return { reply: none ? null : reply, notify: /^(yes|نعم|true)/i.test(grab(["NOTIFY", "تنبيه"]) || ""), summary: (grab(["SUMMARY", "ملخص"]) || "").replace(/\s+/g, " ").slice(0, 200) };
 }

@@ -351,3 +351,16 @@ describe("Business secretary: the compact rules for Sham Pro", () => {
     expect(systemForSham({ ...c, instructions: "" } as never, "Ali")).toMatch(/wrote no instructions/);
   });
 });
+
+
+describe("Business secretary: a reply without the REPLY label never carries the owner's side notes", () => {
+  it("drops NOTIFY and SUMMARY lines from the message and still reads them", async () => {
+    const { parseBusinessReply } = await import("@/lib/tgBusiness");
+    const r = parseBusinessReply("أهلاً بك! سيرد عليك صاحب الحساب لاحقًا.\nNOTIFY: yes\nSUMMARY: ضيف جديد");
+    expect(r.reply).toBe("أهلاً بك! سيرد عليك صاحب الحساب لاحقًا.");
+    expect(r.notify).toBe(true);
+    expect(r.summary).toBe("ضيف جديد");
+    expect(parseBusinessReply("NOTIFY: no\nSUMMARY: x").reply).toBeNull();
+    expect(parseBusinessReply("REPLY: مرحبا\nNOTIFY: no\nSUMMARY: x").reply).toBe("مرحبا");
+  });
+});
