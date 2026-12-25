@@ -92,7 +92,7 @@ Language: correct, natural Modern Standard Arabic; every word must be a real wor
 Truth rules: use ONLY facts found in the reference text below or common general knowledge; never invent numbers, dates, studies or quotes;
 if the reference does not support a claim, leave the claim out. No medical, legal, religious-ruling or financial-investment advice. No promises of money.
 For every scene give:
-- "say": the narration in clean, correct Arabic WITHOUT diacritics (a neural voice reads it; wrong diacritics make it sound broken), complete sentences ending with a full stop or question mark; write numbers as Arabic words; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); write the channel name as «شام إيه آي».
+- "say": the narration in clean, correct Arabic WITHOUT diacritics (a neural voice reads it; wrong diacritics make it sound broken), complete sentences ending with a full stop or question mark; write numbers as digits (e.g. 384,400 كيلومتر), never spelled out; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); end the last scene with exactly «تابع شام إيه آي ليصلك جديد كل يوم.»
 - "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
 - "footage": 2 to 3 English words naming REAL stock video footage that shows this scene (something a camera can film: "ocean waves aerial", "honey bee flower", "city traffic night", "earth from space"); never abstract ideas or text.
 - "footage_alt": two other short English footage searches for the same scene, broader than the first.
@@ -122,6 +122,11 @@ def _validate(obj: Any) -> None:
             raise ValueError(f"Latin letters in the narration ({', '.join(latin[:3])}): write them in Arabic letters")
         # the captions viewers read are the narration without diacritics (the channel name shown as «شام AI»)
         s["say"] = TASHKEEL.sub("", s["say"])
+    # the call to follow is always the same, correctly written sentence (a model once wrote the channel's name wrong)
+    last = scenes[-1]
+    parts = [x for x in re.split(r"(?<=[.؟!])\s+", str(last["say"]).strip()) if x and "تابع" not in x]
+    last["say"] = " ".join(parts + ["تابع شام إيه آي ليصلك جديد كل يوم."])
+    for s in scenes:
         s["caption"] = " ".join(display_words(s["say"]))
         words += len(s["caption"].split())
     if not (55 <= words <= 118):

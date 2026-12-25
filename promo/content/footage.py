@@ -22,6 +22,19 @@ from typing import Any
 
 UA = {"User-Agent": "ShamAI-content/1.0 (+https://github.com/jonsnow-org/Ttbik)"}
 MIN_SIDE = 720
+# talking heads, events and screen recordings say nothing about the idea and often carry English text
+NOT_FOOTAGE = re.compile(r"interview|conference|briefing|press|talk|webinar|podcast|panel|lecture|meeting|ceremony|speech|q ?& ?a|"
+                         r"live|broadcast|update|news|award|outreach|students|teacher|classroom|screen ?record|tutorial|slides|chat with|"
+                         r"what'?s up|interviews|hangout|social|event|launch day|countdown|celebrat", re.I)
+
+
+def _fits(text: str, q: str) -> bool:
+    """A clip whose title/description mentions none of the search words, or describes an event, is not used."""
+    if NOT_FOOTAGE.search(text):
+        return False
+    words = [w for w in re.findall(r"[a-z]{3,}", q.lower()) if w not in {"the", "and", "from", "with", "view", "footage", "aerial", "close"}]
+    t = text.lower()
+    return not words or sum(1 for w in words if w in t) >= max(1, len(words) // 2)
 
 
 def _get(url: str, headers: dict | None = None, timeout: int = 60) -> bytes:
@@ -89,14 +102,16 @@ def pixabay(q: str, vertical: bool) -> list[dict[str, Any]]:
 
 def nasa(q: str, vertical: bool) -> list[dict[str, Any]]:
     try:
-        items = _json("https://images-api.nasa.gov/search?" + urllib.parse.urlencode({"q": q, "media_type": "video"}))["collection"]["items"][:8]
+        items = _json("https://images-api.nasa.gov/search?" + urllib.parse.urlencode({"q": q, "media_type": "video"}))["collection"]["items"][:25]
     except Exception as e:  # noqa: BLE001
         print(f"nasa: {str(e)[:100]}")
         return []
     out = []
     for it in items:
-        nid = (it.get("data") or [{}])[0].get("nasa_id", "")
-        title = (it.get("data") or [{}])[0].get("title", "")
+        d0 = (it.get("data") or [{}])[0]
+        nid, title = d0.get("nasa_id", ""), d0.get("title", "")
+        if not _fits(f"{title} {d0.get('description', '')[:400]} {' '.join(d0.get('keywords') or [])}", q):
+            continue
         try:
             files = [x["href"] for x in _json(f"https://images-api.nasa.gov/asset/{urllib.parse.quote(nid)}")["collection"]["items"]]
         except Exception:  # noqa: BLE001
@@ -122,6 +137,9 @@ def commons_video(q: str, vertical: bool) -> list[dict[str, Any]]:
     for p in sorted(pages.values(), key=lambda x: x.get("index", 99)):
         vi = (p.get("videoinfo") or [{}])[0]
         meta = vi.get("extmetadata") or {}
+        desc = re.sub(r"<[^>]+>", "", (meta.get("ImageDescription") or {}).get("value", ""))[:400]
+        if not _fits(f"{p.get('title', '')} {desc}", q):
+            continue
         lic = (meta.get("LicenseShortName") or {}).get("value", "")
         if not any(k in lic for k in ("CC BY", "CC0", "Public domain", "PD")) or "NC" in lic or "ND" in lic:
             continue
