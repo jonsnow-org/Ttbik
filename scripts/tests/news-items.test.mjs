@@ -615,7 +615,7 @@ test("25 December Pope Leo XIV message keeps the event, separate homily and bili
   assert.match(en.body[3], /separate.*homily.*artificial intelligence/i);
   assert.match(ar.contextDateLabel, /11:00 UTC.*14:00 إسطنبول/);
   assert.match(en.contextDateLabel, /11:00 UTC.*14:00 Istanbul/);
-  assert.match(ar.contextDateLabel, /05:20.*10:20 UTC.*13:20 إسطنبول/);
-  assert.match(en.contextDateLabel, /5:20 a.m. Eastern Time.*10:20 UTC.*13:20 Istanbul/);
+  assert.match(ar.contextDateLabel, /لا تعرض الصفحتان.*ساعة نشر منفصلة/);
+  assert.match(en.contextDateLabel, /neither page reviewed displayed a separate publication time/);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
