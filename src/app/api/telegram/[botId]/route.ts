@@ -64,7 +64,7 @@ import { handleZenobiaBotUpdate } from "@/lib/zenobiaBotLogic";
 import { handleHubBotUpdate, isHubTemplate } from "@/lib/hubBotLogic";
 import { handleFaqBotUpdate, isFaqTemplate } from "@/lib/faqBotLogic";
 
-export const maxDuration = 120;   // the secretary reply (Telegram Business) can wait ~90 s for Sham Pro inside waitUntil
+export const maxDuration = 300;   // the secretary reply (Telegram Business) can wait ~4.5 min for Sham Pro inside waitUntil: the Studio is 5x slower under load (decode 1 s/token, prefill ~10 tok/s, 2026-12-25)
 
 // The SQL file (in prisma/) that creates each owner-only template's tables.
 const MIGRATION_FOR_TEMPLATE: Record<string, string> = {
