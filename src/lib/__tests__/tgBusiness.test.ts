@@ -318,3 +318,16 @@ describe("Business replies are written as the account owner, not as a chat sessi
     expect(calls.some((c) => c.m === "sendMessage" && c.p.business_connection_id)).toBe(false);
   });
 });
+
+describe("Business secretary: the owner's projects reach the rules only when the instructions ask for promotion", () => {
+  it("lists the projects with their exact links and tells the model never to invent one", async () => {
+    const { systemFor, wantsProjects } = await import("@/lib/tgBusiness");
+    const c = { id: "x", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "sham_v2" as const, instructions: "ارسل له روابط البوتات للترويج" };
+    const s = systemFor(c as never, "Owner", "", new Date("2026-12-25T10:00:00Z"), "instructions", [{ title: "بوت س", link: "https://t.me/s_bot", pitch: "يفعل كذا" }]);
+    expect(s).toContain("https://t.me/s_bot");
+    expect(s).toContain("never invent one");
+    expect(systemFor(c as never, "Owner", "", new Date(), "instructions")).not.toContain("projects you may mention");
+    expect(wantsProjects(c.instructions)).toBe(true);
+    expect(wantsProjects("قدّم الأسعار من القائمة")).toBe(false);
+  });
+});
