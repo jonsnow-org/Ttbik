@@ -14,6 +14,7 @@ export default function ChannelAuditHome() {
       <h1 className="text-2xl font-extrabold">🔎 فحص قناة تيليجرام مجاناً</h1>
       <p className="mt-2 text-sm leading-7 text-slate-600">قبل أن تدفع لإعلان في قناة: هل يشاهد المشتركون فعلاً؟ اكتب معرّف القناة العامة، وخلال ثوانٍ تحصل على نسبة الوصول، متوسط المشاهدات، وتيرة النشر، والسعر العادل لمنشور واحد. التقرير له رابط ثابت ترسله لمن تريد.</p>
       <div className="mt-5"><AuditForm /></div>
+      <a href="/channels/top" className="mt-3 inline-block text-sm font-bold text-sky-700 hover:underline">🏆 ترتيب قنوات تيليجرام العربية حسب المشاهدات الحقيقية ←</a>
       <ul className="mt-6 list-disc space-y-1 pr-5 text-sm text-slate-600">
         <li>يعمل على القنوات العامة فقط، ويقرأ آخر المنشورات من معاينة تيليجرام العامة.</li>
         <li>نسبة مشاهدة أقل من 3% في قناة كبيرة علامة على مشتركين غير نشطين أو مشترَين.</li>

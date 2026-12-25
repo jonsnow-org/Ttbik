@@ -66,6 +66,16 @@ export default async function ChannelAuditReport({ params }: P) {
         <a className="rounded-xl border px-4 py-2 text-sm font-bold" href={`/channels?channel=${encodeURIComponent(a.username)}#join`}>هذه قناتك؟ ابدأ تسجيلها في البورصة</a>
         <a className="rounded-xl border px-4 py-2 text-sm font-bold" href="/channels">أعلن في قنوات موثّقة</a>
       </div>
+      <section className="mt-6 rounded-2xl border bg-white p-4">
+        <p className="text-sm font-bold">🪪 بطاقة أرقام القناة</p>
+        <p className="mt-1 text-xs text-slate-500">ضعها في منشور أو موقع ليرى المعلنون المشاهدات الحقيقية، ورابطها يعيدهم إلى هذا التقرير.</p>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/api/channels/card/${encodeURIComponent(a.username)}`} alt={`بطاقة أرقام @${a.username}`} width={480} height={140} className="mt-3 h-auto w-full max-w-[480px] rounded-xl" />
+        <div className="mt-2 flex flex-wrap gap-3 text-xs font-bold">
+          <a className="text-sky-700 hover:underline" href={`/api/channels/card/${encodeURIComponent(a.username)}`} target="_blank" rel="noopener noreferrer">فتح البطاقة</a>
+          <a className="text-sky-700 hover:underline" href="/channels/top">ترتيب القنوات العربية</a>
+        </div>
+      </section>
       <div className="mt-8"><p className="mb-2 text-sm font-bold">افحص قناة أخرى</p><AuditForm /></div>
     </main>
   );

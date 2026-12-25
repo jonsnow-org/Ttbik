@@ -26,6 +26,7 @@ export default async function ChannelsExchange({ searchParams }: { searchParams:
       <section className="mt-5 rounded-2xl border bg-white p-4">
         <p className="mb-2 text-sm font-bold">🔎 افحص أي قناة مجاناً قبل أن تدفع</p>
         <AuditForm />
+        <a href="/channels/top" className="mt-2 inline-block text-xs font-bold text-sky-700 hover:underline">🏆 ترتيب قنوات تيليجرام العربية حسب المشاهدات الحقيقية ←</a>
       </section>
       <section className="mt-6" aria-label="القنوات المعروضة">
         <h2 className="text-lg font-extrabold">القنوات المعروضة</h2>

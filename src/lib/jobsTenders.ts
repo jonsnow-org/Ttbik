@@ -2,6 +2,7 @@ import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { Prisma } from "@prisma/client";
 import type { JobsProfile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isRemoteCategory } from "@/lib/jobs/core";
 
 /**
  * «اطلب وهم يتنافسون» — reverse auction inside JOBS_BOT (owner request,
@@ -113,7 +114,7 @@ function tenderCard(t: { kind: string; category: string; details: string; budget
   return (
     `${kindIcon(t.kind)} ${t.kind === "SERVICE" ? "مطلوب خدمة" : "مطلوب منتج"}: ${t.category}\n` +
     `📝 ${t.details}\n` +
-    `📍 ${t.governorate}، ${t.city}\n` +
+    (t.kind === "SERVICE" && isRemoteCategory(t.category) ? `🌍 عمل عن بُعد · الطالب من ${t.governorate}، ${t.city}\n` : `📍 ${t.governorate}، ${t.city}\n`) +
     (t.budget ? `💰 الميزانية التقريبية: ${money(t.budget)}\n` : "")
   );
 }
@@ -340,7 +341,8 @@ async function matchingProviders(requesterId: string, t: { kind: string; categor
         ...base,
         roleType: "PROFESSIONAL",
         professionalCategory: { contains: t.category, mode: "insensitive" },
-        OR: [{ governorate: { equals: t.governorate, mode: "insensitive" } }, { city: { equals: t.city, mode: "insensitive" } }],
+        // Remote trades (design, programming, translation…) reach the trade everywhere; hands-on trades stay in the area.
+        ...(isRemoteCategory(t.category) ? {} : { OR: [{ governorate: { equals: t.governorate, mode: "insensitive" as const } }, { city: { equals: t.city, mode: "insensitive" as const } }] }),
       },
       orderBy: { user: { lastActiveAt: "desc" } },
       take: MAX_NOTIFY,
@@ -596,10 +598,12 @@ export async function inboxTenders(userId: string, profile: JobsProfile, limit =
   const blocked = await blockedPeerIds(userId);
   const where: Prisma.JobsTenderWhereInput =
     profile.roleType === "PROFESSIONAL"
-      ? {
-          kind: "SERVICE",
-          OR: [{ governorate: { equals: profile.governorate, mode: "insensitive" } }, { city: { equals: profile.city, mode: "insensitive" } }],
-        }
+      ? isRemoteCategory(profile.professionalCategory)
+        ? { kind: "SERVICE" }   // a remote professional sees requests for the trade from every area
+        : {
+            kind: "SERVICE",
+            OR: [{ governorate: { equals: profile.governorate, mode: "insensitive" } }, { city: { equals: profile.city, mode: "insensitive" } }],
+          }
       : { kind: "PRODUCT" };
   const rows = await prisma.jobsTender.findMany({
     where: { ...where, status: "OPEN", expiresAt: { gt: new Date() }, requesterId: { notIn: [userId, ...blocked] } },

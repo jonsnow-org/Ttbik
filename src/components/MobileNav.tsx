@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Logo from "@/components/Logo";
-import { SIDEBAR_EDITORIAL_SECTION, SIDEBAR_SERVICES_SECTION, TOOL_LINKS } from "@/config/navigation";
+import { SIDEBAR_EDITORIAL_SECTION, SIDEBAR_LOCAL_SECTION, SIDEBAR_SERVICES_SECTION, TOOL_LINKS } from "@/config/navigation";
 
 /**
  * Mobile-only hamburger + slide-in drawer. The per-tool admin shortcuts
@@ -43,6 +43,10 @@ export default function MobileNav({ isOwner }: { isOwner?: boolean }) {
     {
       label: SIDEBAR_EDITORIAL_SECTION.label,
       links: SIDEBAR_EDITORIAL_SECTION.links.map((l) => ({ href: l.href, label: l.label })),
+    },
+    {
+      label: SIDEBAR_LOCAL_SECTION.label,
+      links: SIDEBAR_LOCAL_SECTION.links.map((l) => ({ href: l.href, label: l.label })),
     },
     {
       label: SIDEBAR_SERVICES_SECTION.label,

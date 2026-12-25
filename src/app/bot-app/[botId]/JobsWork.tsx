@@ -28,6 +28,11 @@ function Report({ kind, target }: { kind: string; target: string }) {
   );
 }
 
+/** Remote trades carry 🌍 in the pickers (their tenders and searches are not tied to an area). */
+function remoteMark(init: any, c: string): string {
+  return Array.isArray(init?.remoteCategories) && init.remoteCategories.includes(c) ? `🌍 ${c}` : c;
+}
+
 export function WorkScreen({ tab: initialTab }: { tab?: string }) {
   const { init } = useInit();
   const employer = init.profile?.roleType === "EMPLOYER";
@@ -100,7 +105,8 @@ function ProsList() {
   return (
     <>
       <Section title="ما الحرفة التي تحتاجها؟">
-        <div className="p-3"><Chips items={[...init.categories.map((c) => ({ id: c, label: c })), { id: "__other", label: "✏️ أخرى" }]} value={cat} onChange={setCat} /></div>
+        <div className="p-3"><Chips items={[...init.categories.map((c: string) => ({ id: c, label: remoteMark(init, c) })), { id: "__other", label: "✏️ أخرى" }]} value={cat} onChange={setCat} /></div>
+        <p className="px-3 pb-2 text-[11.5px]" style={{ color: "var(--app-hint)" }}>🌍 مستقلون يعملون عن بُعد: يظهرون من كل المناطق.</p>
         {cat === "__other" && <Field label="اسم الحرفة"><input className={inputCls} style={inputStyle} value={custom} onChange={(e) => setCustom(e.target.value)} /></Field>}
         <Field label="المدينة أو المحافظة (اختياري)"><input className={inputCls} style={inputStyle} value={region} onChange={(e) => setRegion(e.target.value)} /></Field>
         <div className="p-3"><Btn className="w-full" disabled={!category.trim()} onClick={() => void load(0)}>🔍 بحث</Btn></div>
@@ -255,7 +261,8 @@ function TenderForm({ onDone }: { onDone: () => void }) {
     <>
       <Section title="ماذا تحتاج؟">
         <div className="p-3"><Chips items={[{ id: "SERVICE", label: "🛠 خدمة (يصل للمهنيين)" }, { id: "PRODUCT", label: "📦 منتج (يصل للتجار)" }]} value={f.kind} onChange={(v) => { set("kind", v); set("category", ""); setOther(v === "PRODUCT"); }} /></div>
-        {f.kind === "SERVICE" && <div className="px-3 pb-3"><Chips items={[...init.categories.map((c) => ({ id: c, label: c })), { id: "__other", label: "✏️ أخرى" }]} value={other ? "__other" : f.category} onChange={(v) => { if (v === "__other") { setOther(true); set("category", ""); } else { setOther(false); set("category", v); } }} /></div>}
+        {f.kind === "SERVICE" && <div className="px-3 pb-3"><Chips items={[...init.categories.map((c: string) => ({ id: c, label: remoteMark(init, c) })), { id: "__other", label: "✏️ أخرى" }]} value={other ? "__other" : f.category} onChange={(v) => { if (v === "__other") { setOther(true); set("category", ""); } else { setOther(false); set("category", v); } }} /></div>}
+        {f.kind === "SERVICE" && <p className="px-3 pb-2 text-[11.5px]" style={{ color: "var(--app-hint)" }}>🌍 أعمال عن بُعد (تصميم، برمجة، ترجمة…): يصل طلبك للمستقلين من كل المناطق، لا لمنطقتك فقط.</p>}
         {f.kind && other && <Field label={f.kind === "PRODUCT" ? "اسم المنتج باختصار" : "اسم الخدمة"}><input className={inputCls} style={inputStyle} value={f.category} maxLength={60} onChange={(e) => set("category", e.target.value)} /></Field>}
         <Field label="التفاصيل (10–800 حرف)"><textarea className={inputCls} style={inputStyle} rows={4} value={f.details} maxLength={800} onChange={(e) => set("details", e.target.value)} placeholder="الكمية، المواصفات، الموعد، المكان…" /></Field>
         <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", e.target.value)} /></Field>
