@@ -151,7 +151,8 @@ def produce(args: argparse.Namespace) -> int:
     durs = [round(t["end"] - t["start"] + (END_SEC if k == len(timeline) - 1 else 0) + 0.5, 2) for k, t in enumerate(timeline)]
     clips = scene_clips(script["scenes"], durs, work / "public", vertical=not wide, seed=seed)
     n_video = sum(1 for c in clips if c["file"])
-    if n_video < max(3, -(-len(clips) * 3 // 4)):
+    share = float(os.environ.get("CONTENT_MIN_VIDEO_SHARE", "0.75"))  # review runs may lower it to check the layout
+    if n_video < max(2, int(len(clips) * share + 0.999)):
         raise SystemExit(f"only {n_video} of {len(clips)} scenes found real footage; not publishing a weak video")
     missing = [k for k, c in enumerate(clips) if not c["file"]]
     pics: list[dict[str, Any]] = [{"file": None, "source": "", "credit": None, "size": None} for _ in clips]

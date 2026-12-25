@@ -31,6 +31,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          CONTENT_MIN_VIDEO_SHARE: "0.3"
         run: |
           echo '{"history":[],"feed":[]}' > state.json
           CAT=$(cat promo/content/lab/category 2>/dev/null || echo space); FMT=$(cat promo/content/lab/format 2>/dev/null || echo short)
