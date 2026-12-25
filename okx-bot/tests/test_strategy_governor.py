@@ -183,5 +183,91 @@ class StrategyGovernorTests(unittest.TestCase):
                 strategy_governor.POLICY_PATH = old_path
 
 
+    def _probation_decision(self, now, *, state_overrides=None, policy_overrides=None):
+        with tempfile.TemporaryDirectory() as temp:
+            policy = {
+                "schema_version": 1,
+                "strategy_id": "momentum4h",
+                "historical_eligible": False,
+                "blockers": ["2025_2026_holdout_profit_factor_at_least_1_30"],
+                "checks": {"holdout_2025_2026": {"profit_factor": 1.2636, "return_pct": 4.8032}},
+                "generated_ts_ms": now - 1_000,
+                "source_commit": "probation-policy-commit",
+            }
+            policy.update(policy_overrides or {})
+            path = Path(temp) / "policy.json"
+            path.write_text(json.dumps(policy))
+            state = {
+                "strategy_id": "momentum4h",
+                "active": False,
+                "reason": "awaiting_historical_and_forward_evidence",
+                "updated_ms": now - 500,
+                "historical_eligible": False,
+                "historical_policy_generated_ms": policy["generated_ts_ms"],
+                "historical_policy_commit": policy["source_commit"],
+                "snapshot_persisted": True,
+                "lifetime": {"closed_trades": 0},
+            }
+            state.update(state_overrides or {})
+
+            class MemoryStore:
+                def meta_get(self, key):
+                    return json.dumps(state) if key == strategy_governor.STATE_KEY else None
+
+            previous_path = strategy_governor.POLICY_PATH
+            strategy_governor.POLICY_PATH = path
+            try:
+                return strategy_governor.probation_active(MemoryStore(), now)
+            finally:
+                strategy_governor.POLICY_PATH = previous_path
+
+    def test_probation_requires_successfully_persisted_audit_snapshot(self):
+        now = 1_800_000_000_000
+        self.assertTrue(self._probation_decision(now))
+        self.assertFalse(self._probation_decision(now, state_overrides={"snapshot_persisted": False}))
+        self.assertFalse(self._probation_decision(now, state_overrides={"snapshot_persisted": None}))
+
+    def test_probation_requires_state_for_exact_current_policy_version(self):
+        now = 1_800_000_000_000
+        self.assertFalse(self._probation_decision(
+            now, state_overrides={"historical_policy_generated_ms": now - 2_000}
+        ))
+        self.assertFalse(self._probation_decision(
+            now, state_overrides={"historical_policy_commit": "older-policy"}
+        ))
+
+    def test_probation_fails_closed_after_forward_lifetime_deterioration(self):
+        now = 1_800_000_000_000
+        self.assertFalse(self._probation_decision(
+            now, state_overrides={"lifetime": {
+                "closed_trades": 20, "profit_factor": 0.99, "net_pnl_usdt": 2.0,
+            }}
+        ))
+        self.assertFalse(self._probation_decision(
+            now, state_overrides={"lifetime": {
+                "closed_trades": 20, "profit_factor": 1.1, "net_pnl_usdt": 0.0,
+            }}
+        ))
+
+    def test_probation_requires_exactly_the_single_holdout_blocker(self):
+        now = 1_800_000_000_000
+        self.assertFalse(self._probation_decision(
+            now, policy_overrides={"blockers": [
+                "2025_2026_holdout_profit_factor_at_least_1_30",
+                "low_liquidity_stress_profit_factor_at_least_1_15",
+            ]}
+        ))
+        self.assertFalse(self._probation_decision(
+            now, policy_overrides={"checks": {
+                "holdout_2025_2026": {"profit_factor": 1.14, "return_pct": 4.8}
+            }}
+        ))
+        self.assertFalse(self._probation_decision(
+            now, policy_overrides={"checks": {
+                "holdout_2025_2026": {"profit_factor": 1.30, "return_pct": 0.0}
+            }}
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
