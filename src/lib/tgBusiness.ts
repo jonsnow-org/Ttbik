@@ -389,7 +389,7 @@ export function businessShamTurns(system: string, history: Turn[], incoming: str
   const clock = (system.match(clockRe) || [""])[0];
   const rules = system.replace(clockRe, "").replace(/\n{2,}/g, "\n").trim();
   const out: Array<{ role: "user" | "assistant"; content: string }> = [
-    { role: "user", content: rules },
+    { role: "user", content: `[[no-identity]]\n${rules}` },      // the host adds no "you are Sham Pro" identity or reminder: the reply is written as the owner
     { role: "assistant", content: "Understood. I will follow these rules exactly." },
   ];
   let started = false;                       // the earlier turns start with a contact turn

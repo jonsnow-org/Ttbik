@@ -205,11 +205,19 @@ def _clock_tail_chars() -> int:
         return 1200
 
 
+NO_IDENTITY = "[[no-identity]]"
+
+
 def _with_identity(messages: list[dict]) -> list[dict]:
     """The identity leads the prompt (merged into the caller's first system message, if any); the clock is a system message of its own just before the LAST user turn.
     2026-12-11 (owner, bot: ~96 s for one answer): with the clock at the end of the leading system message, every bot turn differed from the cached prompt at the minute, BEFORE the
     whole history, so llama.cpp re-read all of it (status "prefill": 570 of 701 tokens, 27 s per turn on the N1). With the clock just before the new question, the history that came
     before stays the same token prefix as the cached prompt, and a turn re-reads only the last exchange."""
+    # A caller that writes AS someone else (the Telegram Business secretary replies in the account owner's own voice) opens its first turn with this marker: the identity
+    # («أنت شام برو...») and its reminder are then not added. Live 2026-12-25: with them, every secretary reply came out as an assistant's canned «تذكير: لا أستطيع إرسال رسائل...».
+    first = messages[0] if messages else None
+    if first and isinstance(first.get("content"), str) and first["content"].startswith(NO_IDENTITY):
+        return [{**first, "content": first["content"][len(NO_IDENTITY):].lstrip()}] + list(messages[1:])
     ident = identity_system_message()
     if not ident:
         return messages
