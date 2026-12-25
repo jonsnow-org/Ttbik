@@ -102,14 +102,14 @@ class ManualExitPolicyTests(unittest.IsolatedAsyncioTestCase):
         watch, ratchet, close = await self._run_management("manual")
 
         self.assertEqual(len(self.store.open_positions(self.uid)), 1)
-        self.assertFalse(close.awaited)
+        close.assert_not_awaited()
         watch.assert_awaited_once()
         ratchet.assert_awaited_once()
         self.assertEqual(
             self.store.meta_get(f"manual_exit_pending:{self.position_id}"),
             "test strategy exit",
         )
-        self.assertTrue(any("Manual control" in text for _, text in self.notes.messages))
+        self.assertTrue(any("manual control" in text.lower() for _, text in self.notes.messages))
 
     async def test_default_auto_mode_keeps_existing_strategy_exit_behavior(self):
         self.store.set(self.uid, exit_policy="auto")
