@@ -1,6 +1,6 @@
 import React from "react";
 import { loadFont } from "@remotion/fonts";
-import { AbsoluteFill, Audio, Img, interpolate, spring, staticFile, useCurrentFrame, Sequence } from "remotion";
+import { AbsoluteFill, Audio, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, Sequence } from "remotion";
 
 /**
  * «شام AI» explainer Short (general-content channel), 1080x1920 at 30 fps.
@@ -18,7 +18,7 @@ const XF = 12; // cross-fade frames between scenes
 const CARD = { left: 60, top: 250, width: 960, height: 1200 };
 
 type Word = { text: string; startMs: number; endMs: number };
-export type ExplainerScene = { start: number; end: number; headline: string; image?: string | null; hue?: number };
+export type ExplainerScene = { start: number; end: number; headline: string; image?: string | null; video?: string | null; hue?: number };
 export type ExplainerProps = {
   title: string; thumb: string; category: string; scenes: ExplainerScene[]; words: Word[]; voiceSec: number;
   brand?: string; music?: boolean; credit?: string; coverImage?: string | null;
@@ -55,6 +55,7 @@ const Picture: React.FC<{ scene: ExplainerScene; idx: number; local: number; blu
   const dx = (idx % 3 === 0 ? -1 : idx % 3 === 1 ? 1 : 0) * p * 40;
   const style: React.CSSProperties = { width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale}) translateX(${blur ? 0 : dx}px)`,
     filter: blur ? "blur(46px) brightness(0.55) saturate(1.2)" : "none" };
+  if (scene.video) return <OffthreadVideo src={staticFile(scene.video)} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />;
   if (!scene.image) return <Motion hue={scene.hue ?? 210} frame={local + idx * 40} />;
   return <Img src={staticFile(scene.image)} style={style} />;
 };
@@ -68,10 +69,13 @@ const Layer: React.FC<{ scenes: ExplainerScene[]; blur?: boolean }> = ({ scenes,
         const to = Math.round((i === scenes.length - 1 ? s.end + END_SEC : s.end) * FPS) + XF;
         const op = i === 0 ? 1 : interpolate(frame, [from - XF / 2, from + XF / 2], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
         if (frame < from - XF || frame > to) return null;
+        // a clip plays from its own start when its scene begins (a Sequence gives the video its local time)
         return (
-          <AbsoluteFill key={i} style={{ opacity: op }}>
-            <Picture scene={s} idx={i} local={frame - from} blur={blur} />
-          </AbsoluteFill>
+          <Sequence key={i} from={from - XF} durationInFrames={to - from + XF + 1} layout="none">
+            <AbsoluteFill style={{ opacity: op }}>
+              <Picture scene={s} idx={i} local={frame - from} blur={blur} />
+            </AbsoluteFill>
+          </Sequence>
         );
       })}
     </>
@@ -105,14 +109,14 @@ const Headline: React.FC<{ scenes: ExplainerScene[] }> = ({ scenes }) => {
   );
 };
 
-const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
+const Captions: React.FC<{ words: Word[]; top?: number }> = ({ words, top = CARD.top + CARD.height + 34 }) => {
   const frame = useCurrentFrame();
   const ms = (frame / FPS) * 1000;
   const pg = pages(words);
   const cur = pg.find((p) => ms >= p[0].startMs - 120 && ms <= p[p.length - 1].endMs + 260);
   if (!cur) return null;
   return (
-    <div dir="rtl" style={{ position: "absolute", top: CARD.top + CARD.height + 34, left: 70, right: 70, display: "flex", flexWrap: "wrap",
+    <div dir="rtl" style={{ position: "absolute", top, left: 70, right: 70, display: "flex", flexWrap: "wrap",
       justifyContent: "center", gap: "6px 18px", fontFamily: FONT, fontWeight: 800, fontSize: 64, lineHeight: 1.3 }}>
       {cur.map((w, i) => {
         const on = ms >= w.startMs && ms <= w.endMs + 80;
@@ -152,24 +156,36 @@ export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, w
   const intro = interpolate(frame, [0, 60, 75], [1, 1, 0], { extrapolateRight: "clamp" });
   return (
     <AbsoluteFill style={{ background: "#061224" }}>
-      <Layer scenes={scenes} blur />
+      {/* real footage fills the whole frame; a photo-only video keeps the framed card on a blurred copy */}
+      {scenes.some((x) => x.video) ? (
+        <>
+          <Layer scenes={scenes} />
+          <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.1) 24%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.25) 62%, rgba(0,0,0,0.78) 100%)" }} />
+          <div style={{ position: "absolute", top: 230, left: 0, right: 0, height: 330 }}><Headline scenes={scenes} /></div>
+        </>
+      ) : (
+        <>
+          <Layer scenes={scenes} blur />
+          <div style={{ position: "absolute", ...CARD, borderRadius: 48, overflow: "hidden", boxShadow: "0 30px 80px rgba(0,0,0,0.6)", border: "3px solid rgba(255,255,255,0.14)" }}>
+            <Layer scenes={scenes} />
+            <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,0.72) 100%)" }} />
+            <Headline scenes={scenes} />
+          </div>
+        </>
+      )}
       <div style={{ position: "absolute", top: 0, left: 0, height: 10, width: `${(frame / total) * 100}%`, background: GOLD, zIndex: 5 }} />
       <div style={{ position: "absolute", top: 58, left: 60, right: 60, height: 150, display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
         <BrandMark brand={brand} size={40} />
         <div dir="rtl" style={{ position: "relative", height: 80, width: "100%" }}>
           <div style={{ position: "absolute", inset: 0, display: "flex", justifyContent: "center", alignItems: "center", opacity: intro,
-            fontFamily: FONT, fontWeight: 900, fontSize: title.length > 30 ? 40 : 48, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</div>
+            fontFamily: FONT, fontWeight: 900, fontSize: title.length > 30 ? 40 : 48, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+            textShadow: "0 4px 18px rgba(0,0,0,0.8)" }}>{title}</div>
           <div style={{ position: "absolute", inset: 0, display: "flex", justifyContent: "center", alignItems: "center", opacity: 1 - intro }}>
             <span style={{ fontFamily: FONT, fontWeight: 800, fontSize: 34, color: "#0b1830", background: GOLD, borderRadius: 999, padding: "6px 30px" }}>{category}</span>
           </div>
         </div>
       </div>
-      <div style={{ position: "absolute", ...CARD, borderRadius: 48, overflow: "hidden", boxShadow: "0 30px 80px rgba(0,0,0,0.6)", border: "3px solid rgba(255,255,255,0.14)" }}>
-        <Layer scenes={scenes} />
-        <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,0.72) 100%)" }} />
-        <Headline scenes={scenes} />
-      </div>
-      <Captions words={words} />
+      <Captions words={words} top={scenes.some((x) => x.video) ? 1290 : undefined} />
       <Sequence from={endFrom}><EndCard brand={brand} /></Sequence>
       <Audio src={staticFile("voice.wav")} />
       {music ? (
@@ -181,7 +197,7 @@ export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, w
 
 /** The video's cover (thumbnail): the first picture full-bleed and the thumb words huge. */
 export const ExplainerCover: React.FC<ExplainerProps> = ({ thumb, scenes, brand = "شام AI", category, coverImage }) => {
-  const s = coverImage ? { ...scenes[0], image: coverImage } : scenes[0];
+  const s = coverImage ? { ...scenes[0], image: coverImage, video: null } : scenes[0];
   return (
     <AbsoluteFill style={{ background: "#061224" }}>
       <AbsoluteFill><Picture scene={s} idx={1} local={0} /></AbsoluteFill>

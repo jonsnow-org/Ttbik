@@ -8,22 +8,36 @@ permissions:
 jobs:
   lab:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: promo/remotion/package-lock.json
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q "edge-tts>=7" numpy pillow
-      - name: lab
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null && pip install -q "edge-tts>=7" numpy pillow
+          cd promo/remotion && npm ci --no-audit --no-fund
+      - name: produce
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: python3 promo/content/lab/voice_lab.py
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: |
+          echo '{"history":[],"feed":[]}' > state.json
+          CAT=$(cat promo/content/lab/category 2>/dev/null || echo space)
+          python3 promo/content/engine.py produce --state state.json --out out --category "$CAT" || python3 promo/content/engine.py produce --state state.json --out out --category "$CAT"
       - name: upload
         if: always()
         run: |
-          cd promo/content/lab/out && zip -q ../lab.zip * && cd ..
           T=lab-$(date -u +%Y%m%d-%H%M)
-          gh release create "$T" -R "$GITHUB_REPOSITORY" --draft --title "$T" --notes "lab" lab.zip
+          ls out
+          gh release create "$T" -R "$GITHUB_REPOSITORY" --draft --title "$T" --notes "lab" out/video.mp4 out/cover.jpg out/meta.json out/work/public/voice.wav

@@ -31,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 REMOTION = HERE.parent / "remotion"
 REPO = "jonsnow-org/Ttbik"
+END_SEC = 3.2  # the follow card at the end (promo/remotion/src/Explainer.tsx)
 TELEGRAM_CHANNEL = "https://t.me/ttbik5"
 FEED_KEEP = 40
 
@@ -102,9 +103,9 @@ def descriptions(script: dict[str, Any], topic: dict[str, Any], credits: list[di
     if ref.get("url"):
         yt.append(f"📚 المصدر: {ref['title']} (ويكيبيديا) {ref['url']}")
     for c in credits[:4]:
-        yt.append(f"🖼️ صورة: {c['title']} — {c['author']}، {c['license']} {c['url']}")
+        yt.append(f"🎞️ {c['title']} — {c['author']}، {c['license']} {c['url']}")
     yt += ["", "🔔 اشترك في شام AI ليصلك فيديو مفيد كل يوم.", f"📣 قناة تيليجرام: {TELEGRAM_CHANNEL}", "",
-           "ℹ️ التعليق الصوتي والصور التوضيحية مولّدة بالذكاء الاصطناعي، والمعلومات مراجَعة على المصدر المذكور.", "", tags]
+           "ℹ️ التعليق الصوتي مولّد بالذكاء الاصطناعي، والمقاطع حقيقية من مكتبات فيديو حرة، والمعلومات مراجَعة على المصدر المذكور.", "", tags]
     tg = [EN_KICKER.get(topic["category"], "Sham AI ✦") + " ✦", "", f"⚡ {script['title'].strip()}", "", script["description"].strip(), "",
           "🔔 تابع شام AI ليصلك جديد كل يوم", tags]
     return "\n".join(yt).strip(), "\n".join(tg).strip()[:1000]
@@ -141,22 +142,37 @@ def produce(args: argparse.Namespace) -> int:
     if voice_sec > 62:
         raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
 
-    pics = scene_images(script["scenes"], work / "public", seed, script.get("reference"), topic["category"])
-    if sum(1 for p in pics if p["file"]) < max(2, len(pics) // 2):
-        raise SystemExit("too few pictures for a good video; not publishing a weak one")
+    # real video footage for every scene; a photo only fills a scene no footage source can show
+    from footage import scene_clips
+    durs = [round(t["end"] - t["start"] + (END_SEC if k == len(timeline) - 1 else 0) + 0.5, 2) for k, t in enumerate(timeline)]
+    clips = scene_clips(script["scenes"], durs, work / "public", vertical=True, seed=seed)
+    n_video = sum(1 for c in clips if c["file"])
+    if n_video < max(3, -(-len(clips) * 3 // 4)):
+        raise SystemExit(f"only {n_video} of {len(clips)} scenes found real footage; not publishing a weak video")
+    missing = [k for k, c in enumerate(clips) if not c["file"]]
+    pics: list[dict[str, Any]] = [{"file": None, "source": "", "credit": None, "size": None} for _ in clips]
+    if missing:
+        got = scene_images([script["scenes"][k] for k in missing], work / "public", seed, script.get("reference"), topic["category"])
+        for k, g in zip(missing, got):
+            pics[k] = g
     shutil.copy(REMOTION / "public" / "Cairo.ttf", work / "public" / "Cairo.ttf")
     subprocess.run([sys.executable, str(REMOTION / "scripts" / "music.py"), str(work / "public" / "music.mp3"), str(voice_sec + 5)], check=True)
 
     rnd = random.Random(seed)
     scenes = []
-    for k, (sc, t, pic) in enumerate(zip(script["scenes"], timeline, pics)):
+    for k, (sc, t, clip, pic) in enumerate(zip(script["scenes"], timeline, clips, pics)):
         scenes.append({"start": round(t["start"], 3), "end": round(t["end"], 3), "headline": plain(sc["headline"]).strip(),
-                       "image": pic["file"], "hue": rnd.randint(0, 359)})
+                       "video": clip["file"], "image": pic["file"], "hue": rnd.randint(0, 359)})
     cat_ar = next(c["ar"] for c in CATEGORIES if c["id"] == topic["category"])
-    # the cover uses the sharpest picture (largest original), not simply the first one
-    sharp = max((p for p in pics if p["file"]), key=lambda p: min(p["size"] or [0, 0]), default=None)
+    # the cover: a frame of the first clip (sharp, real), taken a second in
+    cover_src = next((c["file"] for c in clips if c["file"]), None)
+    if cover_src:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.0", "-i", str(work / "public" / cover_src), "-frames:v", "1", "-q:v", "2",
+                        str(work / "public" / "coverframe.jpg")], check=True)
     props = {"title": script["title"].strip(), "thumb": plain(script["thumb"]).strip(), "category": cat_ar, "scenes": scenes, "words": words,
-             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": sharp["file"] if sharp else None}
+             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": "coverframe.jpg" if cover_src else None}
+    pics = [{"source": c["source"] if c["file"] else (p["source"] or "motion"), "credit": c["credit"] or p.get("credit"),
+             "size": c.get("original") or p.get("size")} for c, p in zip(clips, pics)]
     render(work, props, out)
 
     credits = [p["credit"] for p in pics if p.get("credit")]

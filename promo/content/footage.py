@@ -1,0 +1,205 @@
+"""Real video footage for each scene, free sources only, best first:
+
+1. Pexels videos (free API key in PEXELS_API_KEY; free to use, no attribution needed),
+2. Pixabay videos (free API key in PIXABAY_API_KEY; free to use),
+3. NASA Image and Video Library (public domain, no key) for space, Earth and weather,
+4. Wikimedia Commons video (free licences, no key; author and licence go into the description).
+
+Every clip is downloaded, checked (real video, at least 720 px on its short side, long enough), and cut to the scene's length,
+cropped to the frame (1080x1920 for Shorts, 1920x1080 for long videos) and encoded at 30 fps with no audio.
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import re
+import subprocess
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+UA = {"User-Agent": "ShamAI-content/1.0 (+https://github.com/jonsnow-org/Ttbik)"}
+MIN_SIDE = 720
+
+
+def _get(url: str, headers: dict | None = None, timeout: int = 60) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=timeout) as r:
+        return r.read()
+
+
+def _json(url: str, headers: dict | None = None) -> Any:
+    return json.loads(_get(url, headers, 30).decode("utf-8"))
+
+
+def probe(path: Path) -> dict[str, float]:
+    try:
+        out = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
+                                       "-of", "json", str(path)], timeout=60).decode()
+        j = json.loads(out)
+        s = (j.get("streams") or [{}])[0]
+        return {"w": float(s.get("width") or 0), "h": float(s.get("height") or 0), "d": float((j.get("format") or {}).get("duration") or 0)}
+    except Exception:  # noqa: BLE001
+        return {"w": 0, "h": 0, "d": 0}
+
+
+# ------------------------------------------------------------------ sources: each returns candidates [{url, w, h, d, credit}]
+def pexels(q: str, vertical: bool) -> list[dict[str, Any]]:
+    key = os.environ.get("PEXELS_API_KEY", "").strip()
+    if not key:
+        return []
+    url = "https://api.pexels.com/videos/search?" + urllib.parse.urlencode(
+        {"query": q, "per_page": 12, "orientation": "portrait" if vertical else "landscape", "size": "medium"})
+    try:
+        rows = _json(url, {"Authorization": key}).get("videos") or []
+    except Exception as e:  # noqa: BLE001
+        print(f"pexels: {str(e)[:100]}")
+        return []
+    out = []
+    for v in rows:
+        files = [f for f in v.get("video_files") or [] if f.get("file_type") == "video/mp4" and min(f.get("width") or 0, f.get("height") or 0) >= MIN_SIDE]
+        if not files:
+            continue
+        # the smallest file that still fills the frame sharply (1080 on the short side), else the largest
+        files.sort(key=lambda f: min(f["width"], f["height"]))
+        best = next((f for f in files if min(f["width"], f["height"]) >= 1080), files[-1])
+        out.append({"url": best["link"], "w": best["width"], "h": best["height"], "d": v.get("duration") or 0, "src": "pexels",
+                    "page": v.get("url", ""), "credit": None})
+    return out
+
+
+def pixabay(q: str, vertical: bool) -> list[dict[str, Any]]:
+    key = os.environ.get("PIXABAY_API_KEY", "").strip()
+    if not key:
+        return []
+    try:
+        rows = _json("https://pixabay.com/api/videos/?" + urllib.parse.urlencode({"key": key, "q": q, "per_page": 12, "safesearch": "true"})).get("hits") or []
+    except Exception as e:  # noqa: BLE001
+        print(f"pixabay: {str(e)[:100]}")
+        return []
+    out = []
+    for v in rows:
+        vids = v.get("videos") or {}
+        f = next((vids[k] for k in ("large", "medium") if vids.get(k, {}).get("url") and min(vids[k].get("width", 0), vids[k].get("height", 0)) >= MIN_SIDE), None)
+        if f:
+            out.append({"url": f["url"], "w": f["width"], "h": f["height"], "d": v.get("duration") or 0, "src": "pixabay", "page": v.get("pageURL", ""), "credit": None})
+    return out
+
+
+def nasa(q: str, vertical: bool) -> list[dict[str, Any]]:
+    try:
+        items = _json("https://images-api.nasa.gov/search?" + urllib.parse.urlencode({"q": q, "media_type": "video"}))["collection"]["items"][:8]
+    except Exception as e:  # noqa: BLE001
+        print(f"nasa: {str(e)[:100]}")
+        return []
+    out = []
+    for it in items:
+        nid = (it.get("data") or [{}])[0].get("nasa_id", "")
+        title = (it.get("data") or [{}])[0].get("title", "")
+        try:
+            files = [x["href"] for x in _json(f"https://images-api.nasa.gov/asset/{urllib.parse.quote(nid)}")["collection"]["items"]]
+        except Exception:  # noqa: BLE001
+            continue
+        mp4 = [f for f in files if f.endswith(".mp4")]
+        pick = next((f for k in ("~large.mp4", "~orig.mp4", "~medium.mp4") for f in mp4 if f.endswith(k)), None)
+        if pick:
+            out.append({"url": pick.replace("http://", "https://"), "w": 0, "h": 0, "d": 0, "src": "nasa", "page": f"https://images.nasa.gov/details/{nid}",
+                        "credit": {"title": title[:60], "author": "NASA", "license": "Public domain", "url": f"https://images.nasa.gov/details/{nid}"}})
+    return out
+
+
+def commons_video(q: str, vertical: bool) -> list[dict[str, Any]]:
+    try:
+        api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
+            "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 10, "gsrsearch": f"filetype:video {q}",
+            "prop": "videoinfo", "viprop": "url|size|derivatives|extmetadata"})
+        pages = (_json(api).get("query") or {}).get("pages") or {}
+    except Exception as e:  # noqa: BLE001
+        print(f"commons video: {str(e)[:100]}")
+        return []
+    out = []
+    for p in sorted(pages.values(), key=lambda x: x.get("index", 99)):
+        vi = (p.get("videoinfo") or [{}])[0]
+        meta = vi.get("extmetadata") or {}
+        lic = (meta.get("LicenseShortName") or {}).get("value", "")
+        if not any(k in lic for k in ("CC BY", "CC0", "Public domain", "PD")) or "NC" in lic or "ND" in lic:
+            continue
+        ders = [d for d in vi.get("derivatives") or [] if d.get("src") and min(int(d.get("width") or 0), int(d.get("height") or 0)) >= MIN_SIDE]
+        ders.sort(key=lambda d: int(d.get("height") or 0))
+        d = next((x for x in ders if min(int(x["width"]), int(x["height"])) >= 1080), ders[-1] if ders else None)
+        if not d and min(vi.get("width", 0), vi.get("height", 0)) >= MIN_SIDE:
+            d = {"src": vi.get("url"), "width": vi.get("width"), "height": vi.get("height")}
+        if not d:
+            continue
+        artist = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value", "")).strip()[:60] or "Wikimedia Commons"
+        out.append({"url": d["src"], "w": int(d.get("width") or 0), "h": int(d.get("height") or 0), "d": float(vi.get("duration") or 0), "src": "wikimedia",
+                    "page": vi.get("descriptionurl", ""), "credit": {"title": p.get("title", "").replace("File:", "")[:60], "author": artist, "license": lic,
+                                                                    "url": vi.get("descriptionurl", "")}})
+    return out
+
+
+SOURCES = [pexels, pixabay, nasa, commons_video]
+
+
+def available() -> list[str]:
+    s = []
+    if os.environ.get("PEXELS_API_KEY"):
+        s.append("pexels")
+    if os.environ.get("PIXABAY_API_KEY"):
+        s.append("pixabay")
+    return s + ["nasa", "wikimedia"]
+
+
+def _cut(src: Path, out: Path, start: float, dur: float, vertical: bool, loop: bool = False) -> bool:
+    W, H = (1080, 1920) if vertical else (1920, 1080)
+    vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},fps=30,"
+          f"eq=contrast=1.04:saturation=1.08,setsar=1,format=yuv420p")
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *(["-stream_loop", "-1"] if loop else []), "-ss", f"{start:.2f}", "-i", str(src), "-t", f"{dur:.2f}", "-an", "-vf", vf,
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-movflags", "+faststart", str(out)], timeout=600)
+    return r.returncode == 0 and probe(out)["d"] >= dur - 0.3
+
+
+def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path, vertical: bool, seed: int) -> list[dict[str, Any]]:
+    """For every scene: {"file": name|None, "source", "credit", "page"}. Never the same clip twice in one video."""
+    work.mkdir(parents=True, exist_ok=True)
+    raw = work / "raw"
+    raw.mkdir(exist_ok=True)
+    rnd = random.Random(seed)
+    used: set[str] = set()
+    res = []
+    for k, (sc, need) in enumerate(zip(scenes, durations)):
+        item: dict[str, Any] = {"file": None, "source": "none", "credit": None, "page": ""}
+        queries = [q for q in [sc.get("footage", ""), *(sc.get("footage_alt") or []), sc.get("query", "")] if q]
+        done = False
+        for q in dict.fromkeys(queries):
+            for src in SOURCES:
+                cands = [c for c in src(q, vertical) if c["url"] not in used]
+                print(f"scene {k} '{q}' {src.__name__}: {len(cands)}")
+                for c in cands[:4]:
+                    f = raw / f"s{k}_{len(used)}.mp4"
+                    try:
+                        f.write_bytes(_get(c["url"], timeout=240))
+                    except Exception as e:  # noqa: BLE001
+                        print(f"  download: {str(e)[:80]}")
+                        continue
+                    info = probe(f)
+                    if min(info["w"], info["h"]) < MIN_SIDE or info["d"] < 3:
+                        continue
+                    used.add(c["url"])
+                    start = rnd.uniform(0, max(0.0, info["d"] - need - 0.5)) if info["d"] > need + 1 else 0
+                    clip_dur = need
+                    name = f"clip{k}.mp4"
+                    # a clip shorter than its scene plays again from the start (never a frozen frame)
+                    if _cut(f, work / name, start, clip_dur, vertical, loop=info["d"] - start < need):
+                        item.update(file=name, source=c["src"], credit=c["credit"], page=c["page"], seconds=round(clip_dur, 2),
+                                    original=[int(info["w"]), int(info["h"])])
+                        done = True
+                        break
+                if done:
+                    break
+            if done:
+                break
+        print(f"scene {k}: {item['source']} {item.get('original')}")
+        res.append(item)
+    return res
