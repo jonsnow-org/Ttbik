@@ -213,7 +213,7 @@ class AdaptiveFactorTests(unittest.TestCase):
             self.assertEqual(fills[("trend", BTC)][0]["slippage_bps"], 4.5)
             self.assertEqual(len(market[BTC]), 1)
             self.assertEqual(meta["valid_execution_fills"], 1)
-            self.assertNotIn("9973", json.dumps(fills))
+            self.assertNotIn("9973", json.dumps(list(fills.values())))
 
     def test_factor_combinations_are_risk_reducing_and_report_missing_inputs(self):
         inputs = {
