@@ -32,6 +32,7 @@ PORT = int(os.environ.get("QALAM_PORT", "8800"))
 STATE = Path(os.environ.get("QALAM_STATE_DIR", "/var/lib/qalam"))
 BASE = os.environ.get("QALAM_RELEASE_BASE", "https://github.com/jonsnow-org/Ttbik/releases/download/qalam-state").rstrip("/")
 IDLE_S = int(os.environ.get("QALAM_IDLE_S", "900"))
+SLOTS = max(1, int(os.environ.get("QALAM_SLOTS", "3")))        # answers written at the same time by this one process (the owner's rule: many users on ONE server)
 CHECK_S = int(os.environ.get("QALAM_CHECK_S", "600"))
 MAX_NEW_CAP = int(os.environ.get("QALAM_MAX_NEW", "160"))
 THREADS = int(os.environ.get("QALAM_THREADS", "1"))
@@ -47,7 +48,9 @@ def expected_key() -> str:
 
 class Engine:
     def __init__(self) -> None:
-        self.lock = threading.Lock()          # one generation at a time
+        self.lock = threading.Lock()          # guards loading / refreshing / unloading the weights only, held for a moment, never during an answer
+        self.slots = threading.BoundedSemaphore(SLOTS)   # up to SLOTS answers are written at once, each with its own cache (generate() is functional)
+        self.active = 0
         self.model = None
         self.tok = None
         self.side: dict = {}
@@ -127,7 +130,7 @@ class Engine:
             self.phase = "ready"                   # a failed refresh keeps the model we have
 
     def drop_if_idle(self) -> None:
-        if self.model is not None and time.time() - self.last_used > IDLE_S and self.lock.acquire(blocking=False):
+        if self.model is not None and self.active == 0 and time.time() - self.last_used > IDLE_S and self.lock.acquire(blocking=False):
             try:
                 self.model = self.tok = None
                 self.phase = "idle"
@@ -138,31 +141,37 @@ class Engine:
 
     # ---- one answer
     def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None) -> dict:
-        if not self.lock.acquire(timeout=1):
-            return {"ok": False, "status": 429, "error": "busy: Qalam is answering someone else"}
+        if not self.slots.acquire(timeout=1):
+            return {"ok": False, "status": 429, "error": f"busy: Qalam is answering {SLOTS} others"}
+        with self.lock:
+            self.active += 1
         try:
             t0 = time.time()
-            self.ensure()
+            with self.lock:                      # a moment: load or refresh the weights, then take our own references to them
+                self.ensure()
+                model, tok, side = self.model, self.tok, self.side
             import torch  # noqa: PLC0415
-            ids = self.tok.encode(text)
-            ids = ids[-min(1024, self.model.cfg.max_seq - max_new - 1):] or ids[-8:]          # the end of a long message is what the next words depend on
+            ids = tok.encode(text)
+            ids = ids[-min(1024, model.cfg.max_seq - max_new - 1):] or ids[-8:]          # the end of a long message is what the next words depend on
             t1 = time.time()
-            eos = self.model.cfg.special_id("EOS")
-            out = self.model.generate(torch.tensor([ids], dtype=torch.long), max_new=max_new, temperature=temperature, top_p=top_p, stop_id=eos, seed=seed)
+            eos = model.cfg.special_id("EOS")
+            out = model.generate(torch.tensor([ids], dtype=torch.long), max_new=max_new, temperature=temperature, top_p=top_p, stop_id=eos, seed=seed)
             gen = [int(t) for t in out.reshape(-1).tolist()]
-            reply = self.tok.decode([t for t in gen if t != eos])
+            reply = tok.decode([t for t in gen if t != eos])
             self.last_used = time.time()
-            return {"ok": True, "reply": reply, "prompt_tokens": len(ids), "new_tokens": len(gen), "step": self.side.get("step"), "sha": str(self.side.get("sha256", ""))[:12],
-                    "why": (self.side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
+            return {"ok": True, "reply": reply, "prompt_tokens": len(ids), "new_tokens": len(gen), "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
+                    "why": (side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": 503, "error": f"{type(exc).__name__}: {str(exc)[:240]}", "phase": self.phase}
         finally:
             self.last_used = time.time()
-            self.lock.release()
+            with self.lock:
+                self.active -= 1
+            self.slots.release()
 
     def health(self) -> dict:
         loaded = self.model is not None
-        return {"ok": True, "model": "qalam", "phase": "busy" if self.lock.locked() and self.phase != "loading" else self.phase, "loaded": loaded, "step": self.side.get("step") if loaded else None,
+        return {"ok": True, "model": "qalam", "phase": "busy" if self.active >= SLOTS and self.phase != "loading" else self.phase, "loaded": loaded, "step": self.side.get("step") if loaded else None,
                 "sha": str(self.side.get("sha256", ""))[:12] if loaded else None, "error": self.error or None, "idle_unload_s": IDLE_S, "key_set": bool(SEED)}
 
 
