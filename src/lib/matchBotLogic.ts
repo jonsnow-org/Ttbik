@@ -916,9 +916,11 @@ async function buildSearchCard(targetUserId: string, viewerId: string, expanded 
   ]);
   if (!profile || !targetUser) return null;
 
-  const [viewerOwn, targetPref] = await Promise.all([
+  const [viewerOwn, targetPref, likedByViewer, likedViewer] = await Promise.all([
     Promise.resolve().then(() => prisma.matchProfile.findUnique({ where: { userId: viewerId } })).catch(() => null),
     Promise.resolve().then(() => prisma.partnerPreference.findUnique({ where: { userId: targetUserId } })).catch(() => null),
+    Promise.resolve().then(() => prisma.matchLike.findUnique({ where: { fromUserId_toUserId: { fromUserId: viewerId, toUserId: targetUserId } } })).catch(() => null),
+    Promise.resolve().then(() => prisma.matchLike.findUnique({ where: { fromUserId_toUserId: { fromUserId: targetUserId, toUserId: viewerId } } })).catch(() => null),
   ]);
   const pct = compatibilityPercent(profile, viewerPref ?? (viewerOwn ? defaultPref(viewerId, viewerOwn) : null), viewerUser ? hasAdvancedFilters(viewerUser) : false);
   // 🤝 both sides meet each other's stated country/age wishes (owner-approved 2026-11-11).
@@ -951,8 +953,12 @@ async function buildSearchCard(targetUserId: string, viewerId: string, expanded 
   // Telegram's 64-byte callback_data limit anyway.
   const kb = new InlineKeyboard();
   kb.text(likeButtonLabel(likeCount), `mlike|${targetUserId}`).text(expanded ? "🔼 إخفاء" : "📖 معلومات", `${expanded ? "mless" : "mmore"}|${targetUserId}`).text(`⭐`, `msuperlike|${targetUserId}`).row();
-  const contactUrl = profile.contactMethod === "TELEGRAM" ? `https://t.me/${profile.contactValue.replace(/^@/, "")}` : `https://wa.me/${profile.contactValue.replace(/[^0-9]/g, "")}`;
-  kb.url("💬 رسالة", contactUrl).row();
+  // Owner's decision 2026-12-25: the contact (WhatsApp number or Telegram handle) shows only after both liked each other, as in the Mini App.
+  // A stranger browsing the search used to get it on every card.
+  if (likedByViewer && likedViewer && profile.contactValue) {
+    const contactUrl = profile.contactMethod === "TELEGRAM" ? `https://t.me/${profile.contactValue.replace(/^@/, "")}` : `https://wa.me/${profile.contactValue.replace(/[^0-9]/g, "")}`;
+    kb.url("💬 رسالة", contactUrl).row();
+  }
   const photoGranted = photoPermission?.status === "GRANTED";
   if (profile.voiceFileId) kb.text("🎙 صوت", `mvoice|${targetUserId}`);
   if (photoGranted && (profile.photoFileId2 || profile.photoFileId3)) kb.text("🖼 صور أخرى", `mphotos|${targetUserId}`);
@@ -2167,8 +2173,8 @@ function exitReasonKeyboard(): InlineKeyboard {
 // Formal contact request (owner spec, 2026-09-05) — once both sides
 // explicitly agree (see the "mcontact" callback), reveal each side's own
 // declared contact info from their MatchProfile, same contactMethod/
-// contactValue already used on the search-result card's "💬 رسالة"
-// button. Random chat has no MatchProfile requirement, so either side may
+// contactValue shown on the search-result card's "💬 رسالة"
+// button once both liked each other. Random chat has no MatchProfile requirement, so either side may
 // not have one — handled gracefully rather than erroring.
 export async function revealContacts(bot: TelegramBot, userA: string, userB: string) {
   const [profileA, profileB] = await Promise.all([
