@@ -211,6 +211,7 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                         if warming:             # a copied coin may not be sampled yet: take it at half size instead
                             context = {**context, "oi_change_10m_pct": 0.0}
                         allowed, scale, reason = intelligence.evaluate_derivatives_signal(c["side"], context)
+                        scale = min(scale, 0.5) if warming else scale
                     except Exception as exc:
                         allowed, reason = False, f"market_context_unavailable: {exc}"
                     if not allowed:
