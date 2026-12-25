@@ -24,6 +24,17 @@ it("each Sham Pro endpoint", async () => {
   console.log("PROBE | endpoints synced:", (await syncEndpointEnv()).join(","));
   await shamVariant.run("v2", async () => {
     await timed("generate_chat (short)", () => shamGenerateChat([{ role: "user", content: "مرحبا" }], 40, 120000));
+    // 2026-12-25: the Telegram Business secretary waited the full 90 s and got nothing. The SAME turns it sends (rules + clock + instructions + earlier turns), twice in a row:
+    // the first read is cold, the second shares the rules prefix with the first (what the cache must make fast).
+    {
+      const { businessShamTurns, systemFor } = await import("@/lib/tgBusiness");
+      const conn = { id: "probe", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "sham_v2" as const, instructions: "كل حساب جديد يقوم بمراسلتي ارسل له ترحيب وسنقوم بالرد لاحقا وارسل له روابط البوتات للترويج لمواقعنا وكذلك قم بارسال ترويج لمواقعنا في كل المجموعات المتاحة التي تسمح بذلك" };
+      const rules = systemFor(conn as never, "المالك", "ضيف", new Date());
+      for (const [i, msg] of ["كيفك معلم وين غاطط", "وينك وين هالغيبة"].entries()) {
+        const turns = businessShamTurns(rules, i ? [{ role: "user", text: "كيفك معلم وين غاطط" } as never, { role: "assistant", text: "أهلاً، سيرد صاحب الحساب قريباً." } as never] : [], msg);
+        await timed(`generate_chat (business turn ${i + 1}, ${Math.round(turns.reduce((n, t) => n + t.content.length, 0) / 3)} tok approx)`, () => shamGenerateChat(turns, 600, 120000, { direct: true }));
+      }
+    }
     await timed("generate_chat_stream (short)", () => { let n = 0; return shamGenerateChatStream([{ role: "user", content: "مرحبا" }], 40, 120000, () => { n++; }, { direct: true }).then((r) => ({ r, pieces: n })); });
     await timed("agent_step", () => shamGenerateAgentStep("مرحبا", [], 40, 120000, "probe"));
     // 2026-12-12: the live suite answered computer tasks with an invented result and ZERO tool calls («النتيجة: ZX7Q-4821»): print what agent_step really returns for the same prompt and tool block
