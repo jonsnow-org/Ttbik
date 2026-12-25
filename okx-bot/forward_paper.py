@@ -100,6 +100,8 @@ def _new_state() -> dict:
     return {
         "version": STATE_VERSION,
         "last_update_ms": 0,
+        "auto_combined_peak_equity": ALLOCATION_USDT,
+        "auto_combined_max_marked_equity_drawdown_pct": 0.0,
         "books": {
             name: {
                 "allocation": ALLOCATION_USDT,
@@ -157,6 +159,10 @@ def _load_state(store) -> dict:
                     stats.update(book["stats"])
                     target["stats"] = stats
         fresh["last_update_ms"] = max(0, int(state.get("last_update_ms") or 0))
+        combined_peak = float(state.get("auto_combined_peak_equity") or ALLOCATION_USDT)
+        combined_dd = float(state.get("auto_combined_max_marked_equity_drawdown_pct") or 0.0)
+        fresh["auto_combined_peak_equity"] = combined_peak if math.isfinite(combined_peak) and combined_peak > 0 else ALLOCATION_USDT
+        fresh["auto_combined_max_marked_equity_drawdown_pct"] = max(0.0, combined_dd) if math.isfinite(combined_dd) else 0.0
         return fresh
     except (TypeError, ValueError, json.JSONDecodeError, KeyError):
         return _new_state()
@@ -724,6 +730,96 @@ def _summary(candidate: str, book: dict, now_ms: int, unrealized: float | None, 
     }
 
 
+
+def _combined_auto_summary(store, state: dict, summaries: dict, now_ms: int) -> dict:
+    """Combine selected perpetual Auto sleeves plus its Patient spot sleeve on one $1,000 basis."""
+    perps = state["books"]["auto_full_perps"]
+    patient_book = state["books"]["patient_spot"]
+    pstats = perps.get("stats") or _empty_stats(ALLOCATION_USDT)
+    sstats = patient_book.get("stats") or _empty_stats(ALLOCATION_USDT)
+    realized = float(pstats.get("realized_net_pnl_usdt") or 0.0) + float(sstats.get("realized_net_pnl_usdt") or 0.0)
+    gross_profit = float(pstats.get("gross_profit_usdt") or 0.0) + float(sstats.get("gross_profit_usdt") or 0.0)
+    gross_loss = float(pstats.get("gross_loss_usdt") or 0.0) + float(sstats.get("gross_loss_usdt") or 0.0)
+    count = int(pstats.get("closed_trade_count") or 0) + int(sstats.get("closed_trade_count") or 0)
+    wins = int(pstats.get("wins") or 0) + int(sstats.get("wins") or 0)
+    perps_unreal = summaries.get("auto_full_perps", {}).get("unrealized_pnl_usdt")
+    spot_unreal = summaries.get("patient_spot", {}).get("unrealized_pnl_usdt")
+    unreal = (float(perps_unreal) + float(spot_unreal)
+              if perps_unreal is not None and spot_unreal is not None else None)
+    equity = ALLOCATION_USDT + realized + unreal if unreal is not None else None
+    peak = float(state.get("auto_combined_peak_equity") or ALLOCATION_USDT)
+    max_marked_dd = float(state.get("auto_combined_max_marked_equity_drawdown_pct") or 0.0)
+    if equity is not None and math.isfinite(equity) and equity > 0:
+        peak = max(peak, equity)
+        dd = (peak - equity) / peak * 100.0
+        max_marked_dd = max(max_marked_dd, dd)
+        state["auto_combined_peak_equity"] = peak
+        state["auto_combined_max_marked_equity_drawdown_pct"] = max_marked_dd
+
+    # Rebuild the combined realized curve from deduplicated forward snapshots. This
+    # avoids adding two independent per-book drawdowns, which would be mathematically wrong.
+    trades = {}
+    for book_name, book in (("auto_full_perps", perps), ("patient_spot", patient_book)):
+        for trade in book.get("closed", []):
+            trade_id = str(trade.get("trade_id") or "")
+            if trade_id:
+                trades[trade_id] = trade
+    try:
+        snapshots = store.research_snapshots("paper_forward_trade", since_ts=0, limit=10000)
+    except Exception:
+        snapshots = []
+    for row in snapshots:
+        payload = row.get("payload") or {}
+        if (payload.get("candidate") in ("auto_full_perps", "patient_spot")
+                and payload.get("event") == "closed"):
+            trade_id = str(payload.get("trade_id") or row.get("snapshot_key") or "")
+            if trade_id:
+                trades[trade_id] = payload
+    ordered = sorted(trades.values(), key=lambda item: (int(item.get("exit_ts") or 0), str(item.get("trade_id") or "")))
+    realized_equity = ALLOCATION_USDT
+    realized_peak = ALLOCATION_USDT
+    realized_dd = 0.0
+    first_trade = None
+    for trade in ordered:
+        realized_equity += float(trade.get("net_pnl") or 0.0)
+        realized_peak = max(realized_peak, realized_equity)
+        if realized_peak > 0:
+            realized_dd = max(realized_dd, (realized_peak - realized_equity) / realized_peak * 100.0)
+        stamp = int(trade.get("exit_ts") or trade.get("opened_ts") or 0)
+        if stamp and (first_trade is None or stamp < first_trade):
+            first_trade = stamp
+
+    perp_notional = sum(float(pos.get("notional") or 0.0) for pos in perps.get("open", []))
+    spot_cost = sum(float(pos.get("notional") or 0.0) for pos in patient_book.get("open", []))
+    return {
+        "candidate": "auto_full",
+        "paper_only": True,
+        "allocation_usdt": ALLOCATION_USDT,
+        "closed_trades": count,
+        "recent_closed_trades": len(ordered),
+        "statistics_scope": "combined full-Auto forward trades; realized drawdown uses all retained (up to one year) snapshots",
+        "first_trade_ts": first_trade,
+        "open_positions": len(perps.get("open", [])) + len(patient_book.get("open", [])),
+        "realized_net_pnl_usdt": round(realized, 6),
+        "realized_return_pct": round(realized / ALLOCATION_USDT * 100.0, 6),
+        "win_rate_pct": round(100.0 * wins / count, 4) if count else None,
+        "profit_factor": round(gross_profit / gross_loss, 6) if gross_loss > 0 else (None if not wins else "inf"),
+        "realized_equity_max_drawdown_pct": round(realized_dd, 6),
+        "unrealized_pnl_usdt": round(unreal, 6) if unreal is not None else None,
+        "current_equity_usdt": round(equity, 6) if equity is not None else None,
+        "max_marked_equity_drawdown_pct": round(max_marked_dd, 6),
+        "gross_open_notional_usdt": round(perp_notional + spot_cost, 6),
+        "perpetual_open_notional_usdt": round(perp_notional, 6),
+        "patient_spot_deployed_usdt": round(spot_cost, 6),
+        "round_trip_execution_cost_fraction": None,
+        "funding_model": "perpetuals: conservative one-sided 1 bp per 8 hours; Patient spot: no funding",
+        "portfolio_scope": "one shared $1,000 virtual account; selected trend, Meme, Momentum 4H, Copy and Grid perp sleeves plus the independently costed Patient spot sleeve; unused capital remains cash",
+        "updated_ms": int(now_ms),
+        "evidence_note": "Forward paper only; Copy exits require successful lead snapshots; Grid uses its hourly path replay; Patient is spot-only and target-only; no exchange orders.",
+    }
+
+
+
 async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
     """Update all virtual portfolios once per five minutes; never submits an exchange order."""
     state = _load_state(store)
@@ -757,6 +853,7 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
         store.record_research_snapshot(
             int(now_ms), "paper_forward_summary", candidate, "latest", summaries[candidate]
         )
+    summaries["auto_full"] = _combined_auto_summary(store, state, summaries, int(now_ms))
     # The independent recovery-exit dataset is research-only. It reads the Pro paper
     # book and public 4H candles; failures must never interrupt the paper or live engine.
     try:
@@ -774,12 +871,20 @@ def report(store) -> dict:
     """Read the latest persistent paper-only comparison without touching OKX."""
     raw = store.meta_get(SUMMARY_KEY)
     if not raw:
-        return {
+        state = _new_state()
+        summaries = {
             name: _summary(name, book, 0, None, None)
-            for name, book in _new_state()["books"].items()
+            for name, book in state["books"].items()
         }
+        summaries["auto_full"] = _combined_auto_summary(store, state, summaries, 0)
+        return summaries
     try:
         data = json.loads(raw)
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict):
+            return {}
+        if "auto_full" not in data:
+            state = _load_state(store)
+            data["auto_full"] = _combined_auto_summary(store, state, data, int(max((row.get("updated_ms") or 0) for row in data.values() if isinstance(row, dict)), default=0))
+        return data
     except (TypeError, ValueError, json.JSONDecodeError):
         return {}
