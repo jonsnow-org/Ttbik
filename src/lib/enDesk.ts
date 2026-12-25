@@ -19,7 +19,7 @@ export const EN_NEWS: DeskItem[] = [
   "slug": "sudan-blue-nile-displacement-378439-2026-12-23",
   "title": "UN estimates 378,439 displaced in Sudan's Blue Nile State during 2026",
   "date": "23 December 2026",
-  "contextDateLabel": "Publication: UN News and Anadolu published their reports on 23 December 2026 (neither page displays a publication time). Data period: 11 January–12 December 2026, according to the IOM statement reported by Anadolu. Location: Blue Nile State, southeastern Sudan; about 98% of the displaced people were recorded within the state, with the remainder in seven other states.",
+  "contextDateLabel": "Publication: IOM DTM Update 007 was originally published on 22 December 2026 and posted on ReliefWeb on 23 December; UN News and Anadolu also published reports on 23 December (no publication time displayed). Data period: 11 January–12 December 2026. Location: Blue Nile State, southeastern Sudan; about 98% of the displaced people were recorded within the state, with the remainder in seven other states.",
   "dek": "The International Organization for Migration estimated that 378,439 people were displaced from locations in Sudan's Blue Nile State between 11 January and 12 December 2026, a 51% increase from 25 November. This is a state- and period-specific estimate, not Sudan's nationwide displacement total.",
   "category": "World & Humanitarian Affairs",
   "body": [
@@ -31,12 +31,20 @@ export const EN_NEWS: DeskItem[] = [
   ],
   "sources": [
     {
+      "href": "https://dtm.iom.int/reports/dtm-focused-flash-alert-blue-nile-state-update-007",
+      "label": "IOM Displacement Tracking Matrix — Blue Nile State Update 007, originally published 22 December 2026"
+    },
+    {
+      "href": "https://reliefweb.int/report/sudan/dtm-sudan-focused-flash-alert-blue-nile-state-update-007-publication-date-22-december-2026",
+      "label": "ReliefWeb / OCHA — IOM report republication, 23 December 2026"
+    },
+    {
       "href": "https://news.un.org/en/story/2026/12/1169061",
       "label": "UN News — displacement and humanitarian needs in Darfur, Kordofan and Blue Nile, 23 December 2026"
     },
     {
       "href": "https://h.aa.com.tr/en/middle-east/over-378-000-displaced-amid-escalating-insecurity-in-sudan-s-blue-nile-state-un/4168919",
-      "label": "Anadolu Agency — IOM estimate of 378,439 displaced in Blue Nile State, 23 December 2026"
+      "label": "Anadolu Agency — independent coverage of the IOM estimate, 23 December 2026"
     }
   ]
 },
