@@ -13,6 +13,7 @@ from backtest.exit_ml import (
     STOP_ATR,
     _barrier_return,
     _features,
+    _target_touched_before,
     _trend_side,
     select_threshold,
     Sample,
@@ -65,6 +66,24 @@ class TripleBarrierTests(unittest.TestCase):
     def test_invalid_barrier_inputs_are_rejected(self):
         with self.assertRaises(ValueError):
             _barrier_return(0.0, 1, 2.0, [Candle(BAR_MS, 1, 2, 0.5, 1, 1)])
+
+
+class HistoricalBarrierTests(unittest.TestCase):
+    def test_prior_long_take_profit_touch_excludes_a_later_underwater_sample(self):
+        candles = [
+            Candle(0, 100.0, 100.6, 99.8, 100.4, 1000.0),
+            Candle(BAR_MS, 100.4, 100.5, 99.9, 100.0, 1000.0),
+        ]
+        target = 100.0 * (1.0 + ROUND_TRIP_COST + PROFIT_BUFFER)
+        self.assertTrue(_target_touched_before(candles, 0, 1, 1, target))
+
+    def test_prior_short_take_profit_touch_is_detected(self):
+        candles = [
+            Candle(0, 100.0, 100.2, 99.4, 99.6, 1000.0),
+            Candle(BAR_MS, 99.6, 100.1, 99.5, 100.0, 1000.0),
+        ]
+        target = 100.0 * (1.0 - ROUND_TRIP_COST - PROFIT_BUFFER)
+        self.assertTrue(_target_touched_before(candles, 0, 1, -1, target))
 
 
 class ValidationThresholdTests(unittest.TestCase):

@@ -195,6 +195,14 @@ def _stopped_before(candles: list[Candle], start: int, end: int, side: int, stop
     return False
 
 
+def _target_touched_before(candles: list[Candle], start: int, end: int, side: int, target: float) -> bool:
+    """A past take-profit touch means the hypothetical trade would already be closed."""
+    for candle in candles[start:end + 1]:
+        if (side > 0 and candle.h >= target) or (side < 0 and candle.l <= target):
+            return True
+    return False
+
+
 def build_samples(data: dict[str, list[Candle]]) -> list[Sample]:
     """Generate trend-aligned, underwater position observations from public 4H candles."""
     samples: list[Sample] = []
@@ -219,6 +227,9 @@ def build_samples(data: dict[str, list[Candle]]) -> list[Sample]:
                 stop_distance = STOP_ATR * entry_atr
                 stop = entry - side * stop_distance
                 if _stopped_before(candles, entry_idx + 1, decision_idx, side, stop):
+                    continue
+                target = entry + side * entry * (ROUND_TRIP_COST + PROFIT_BUFFER)
+                if _target_touched_before(candles, entry_idx + 1, decision_idx, side, target):
                     continue
                 current_gross = side * (current_price / entry - 1.0)
                 exit_now = current_gross - ROUND_TRIP_COST - _funding_cost(age)
