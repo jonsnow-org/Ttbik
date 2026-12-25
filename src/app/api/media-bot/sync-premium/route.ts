@@ -40,3 +40,17 @@ export async function POST(req: NextRequest) {
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
+
+/**
+ * Read side for the bot (payments round 2026-12-25): GET ?user_id=<tg id> → { premium }. Each engine (primary, backup, Lightning) keeps its own
+ * store, and a Stars payment handled by the front door was written only here, so a member who paid could still get the free limit on an engine
+ * that never saw the payment. The engine asks this before it decides a limit. Same secret as POST; answers only yes or no.
+ */
+export async function GET(req: NextRequest) {
+  if (!secretOk(req)) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  const id = (req.nextUrl.searchParams.get("user_id") || "").trim();
+  if (!/^\d{1,20}$/.test(id)) return NextResponse.json({ ok: false, error: "بيانات ناقصة" }, { status: 400 });
+  const { data, error } = await supabaseAdmin().from("media_premium_users").select("tg_user_id").eq("tg_user_id", id).maybeSingle();
+  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true, premium: !!data });
+}

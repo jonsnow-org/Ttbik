@@ -147,8 +147,12 @@ async function handleUpdate(update: any) {
     const dep = parseStarsPayload(String(sp.invoice_payload || ""));
     if (dep && isDepositKind(dep.kind) && dep.userId === String(update.message.from?.id || "")) {
       if (!siteAdStarsEnabled() || sp.currency !== "XTR") return NextResponse.json({ ok: true });
-      const r = await creditStarsDeposit(dep.kind, dep.userId, Number(sp.total_amount || 0), String(sp.telegram_payment_charge_id || "")).catch(() => null);
-      if (r && r.outcome !== "duplicate") {
+      // Only a credit that really happened is announced. "retry" (the transaction rolled back) and a throw used to fall through to «✅ تم شحن»
+      // with the unchanged balance and a 200, so Telegram never redelivered and the Stars were charged with no credit. Now they throw: POST
+      // answers 500 for a payment and Telegram redelivers; the ledger's unique charge id makes the second try credit once ("duplicate" after that).
+      const r = await creditStarsDeposit(dep.kind, dep.userId, Number(sp.total_amount || 0), String(sp.telegram_payment_charge_id || ""));
+      if (r.outcome === "retry") throw new Error(`stars deposit ${dep.kind} not credited yet, asking Telegram to redeliver`);
+      if (r.outcome === "ok") {
         const note = `✅ تم شحن $${r.usd.toFixed(2)} في رصيدك.\n💰 رصيدك الحالي: $${r.balance.toFixed(2)}`;
         await send(update.message.chat.id, note).catch(() => null);
         await notifyDepositInOwnBot(dep.kind, dep.userId, note);
@@ -322,6 +326,12 @@ async function handleUpdate(update: any) {
   const trm = /^tr:(\w+)$/.exec(String(callback.data || ""));
   const wdb = WITHDRAWAL_CALLBACK.test(String(callback.data || ""));
   const sbb = STOP_BANNER_CALLBACK.test(String(callback.data || ""));
+  // The gate above lets anyone tap inside the admin chat; when that chat is a group, any member could mark a withdrawal done or refunded.
+  // The treasury's money buttons answer the owner's own account only.
+  if ((wdb || sbb || (trm && isTreasurySection(trm[1]))) && !(superAdmin && String(callback.from?.id ?? "") === superAdmin)) {
+    await answer(callback.id, "🔒 للمالك فقط");
+    return NextResponse.json({ ok: true });
+  }
   if ((wdb || sbb || (trm && isTreasurySection(trm[1]))) && callback.message?.chat?.id && callback.message?.message_id) {
     const note = wdb ? await handleWithdrawalButton(String(callback.data)).catch(() => "تعذّر التنفيذ") : sbb ? await stopUnprovenBanner(String(callback.data)).catch(() => "تعذّر التنفيذ") : "";
     await answer(callback.id, note);
@@ -347,11 +357,11 @@ async function handleUpdate(update: any) {
     return NextResponse.json({ ok: true });
   }
   if (action === "reject") {
-    await prisma.siteBannerAd.update({
+    const done = await prisma.siteBannerAd.update({
       where: { reservationCode: code },
       data: { adStatus: "REJECTED", paymentStatus: "REFUND_REVIEW" },
     }).catch(() => null);
-    await answer(callback.id, "رُفض الإعلان");
+    await answer(callback.id, done ? "رُفض الإعلان" : "غير موجود");
     return NextResponse.json({ ok: true });
   }
   // The approve button used to set PAID by itself: banners went live although no payment existed (2026-12-22). Now it only activates a banner whose payment is

@@ -167,6 +167,10 @@ export async function claimPrizes(bot: TelegramBot, chatId: number, userId: stri
   }
   const token = bot.token;
   for (const p of rows) {
+    // claim the row first, as retryPendingPrizes does: two taps, the Mini App's claim beside the chat's, or the retry sweep running at the same
+    // moment used to each send the same Premium/gift (a prize costs real Stars)
+    const claimed = await prisma.$queryRaw<{ id: bigint }[]>`UPDATE contest_prizes SET status = 'SENDING' WHERE id = ${p.id} AND status IN ('CLAIMABLE','FAILED_FUNDS') RETURNING id`;
+    if (!claimed.length) continue;
     const st = await deliver(token, p, p).catch(() => "CLAIMABLE");
     if (st === "SENT") await setStatus(p.id, "CLAIMED");
     else {

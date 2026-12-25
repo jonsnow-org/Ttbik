@@ -35,6 +35,31 @@ describe("bots-health covers the bots without a Bot row", () => {
   });
 });
 
+describe("bots-health with the live layout (2026-12-25)", () => {
+  it("checks the site bot even though an inactive old row holds its token, and accepts the media front door on any of our hosts", async () => {
+    jest.resetModules();
+    process.env.CRON_SECRET = "c"; process.env.SITE_BOT_TOKEN = "222:site"; process.env.BOT_TOKEN = "333:media";
+    db.bot.findMany.mockResolvedValueOnce([
+      { id: "b1", token: "111:aaa", template: "FAQ_BOT", isActive: true },
+      { id: "old", token: "222:site", template: "SITE_BANNER_ADMIN", isActive: false },
+    ]);
+    const { gateUrl: gate } = require("@/lib/hostingOps");
+    hooks["222:site"] = `${gate().replace(/\/$/, "")}/api/ads/telegram`;
+    hooks["333:media"] = "https://some-gate.example.workers.dev/api/media-bot/webhook";
+    const { GET } = require("@/app/api/ops/bots-health/route");
+    const r: any = await GET({ headers: { get: (h: string) => (h === "authorization" ? "Bearer c" : null) } });
+    const templates = r.body.bots.map((b: any) => b.template);
+    expect(templates).toContain("SITE_BOT");
+    expect(templates).not.toContain("SITE_BANNER_ADMIN");
+    const by = Object.fromEntries(r.body.bots.map((b: any) => [b.template, b]));
+    expect(by.SITE_BOT.webhookOk).toBe(true);
+    expect(by.MEDIA_BOT.webhookOk).toBe(true);
+    hooks["333:media"] = "http://some-gate.example/api/media-bot/webhook";   // plain http is never accepted
+    const r2: any = await GET({ headers: { get: (h: string) => (h === "authorization" ? "Bearer c" : null) } });
+    expect(Object.fromEntries(r2.body.bots.map((b: any) => [b.template, b])).MEDIA_BOT.webhookOk).toBe(false);
+  });
+});
+
 describe("findSiteBot", () => {
   it("retries after a failed read instead of caching null for a minute", async () => {
     delete process.env.SITE_BOT_TOKEN;

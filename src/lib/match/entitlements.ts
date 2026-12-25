@@ -55,6 +55,19 @@ export async function chargeMatchUser(userId: string, amount: number, type: stri
 }
 class NotCharged extends Error {}
 
+/**
+ * Gives back a charge whose purchase could not be delivered (the like or the gift failed to save after the balance was taken): balance and a
+ * matching ledger row in one transaction. Only for money this code path took a moment ago; never call it for anything else.
+ */
+export async function refundMatchCharge(userId: string, amount: number, type: string): Promise<boolean> {
+  if (!(amount > 0)) return false;
+  return prisma.$transaction(async (tx) => {
+    await tx.matchUser.update({ where: { id: userId }, data: { balance: { increment: amount } } });
+    await tx.matchTransaction.create({ data: { userId, amount, currency: "internal", type: `${type}_REFUND`, status: "COMPLETED" } });
+    return true;
+  }).catch((e) => { console.error(`[match] refund of ${type} failed`, (e as Error)?.message); return false; });
+}
+
 /** Eligible = never bought anything from balance AND never claimed the discount. */
 async function firstPurchaseEligibleTx(tx: any, userId: string): Promise<boolean> {
   const prior = await tx.matchTransaction.count({ where: { userId, currency: "internal", type: { not: "VIP_TRIAL" } } }); // the cheap trial keeps the 20% first-purchase discount for the real upgrade
@@ -248,13 +261,18 @@ export async function toggleIncognito(userId: string, force?: boolean): Promise<
 export async function chargeSuperLike(userId: string, targetUserId: string, note: string): Promise<Purchase> {
   const charge = await chargeMatchUser(userId, PRICE_SUPER_LIKE, "SUPER_LIKE");
   if (!charge.ok) return insufficient(PRICE_SUPER_LIKE, charge.balance);
-  await prisma.matchLike
+  // The like used to be written with .catch(() => null) after the $1 was taken: a failed write left the user charged for nothing.
+  const saved = await prisma.matchLike
     .upsert({
       where: { fromUserId_toUserId: { fromUserId: userId, toUserId: targetUserId } },
       update: { note },
       create: { fromUserId: userId, toUserId: targetUserId, note },
     })
-    .catch(() => null);
+    .then(() => true, () => false);
+  if (!saved) {
+    await refundMatchCharge(userId, Number(charge.charged ?? PRICE_SUPER_LIKE), "SUPER_LIKE");
+    return busy;
+  }
   return { ok: true };
 }
 

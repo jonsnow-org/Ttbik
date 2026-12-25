@@ -25,7 +25,7 @@ import { anonSessionTopic, realtimeConfig } from "@/lib/match/realtime";
 import { STAR_DEPOSIT_TIERS, starsForUsd, starsPayload, usdForStars } from "@/lib/starsPayment";
 import { trackFunnel } from "@/lib/match/growth";
 import { atharClientConfig, atharDateLink, atharDay, dismissMoment, parseYmd, pendingMoments, ymdOf } from "@/lib/match/athar";
-import { chargeMatchUser, PURCHASE_BUSY_TEXT } from "@/lib/match/entitlements";
+import { chargeMatchUser, PURCHASE_BUSY_TEXT, refundMatchCharge } from "@/lib/match/entitlements";
 import { prepareRewind } from "@/lib/match/rewindGuard";
 import { BUY_NOW_KEYS, BUY_NOW_PRICE, FIRST_PURCHASE_DISCOUNT, PRICE_REWIND, vipTrialAvailable, effectivePrice, firstPurchaseEligible, isBuyNowKey, purchaseByKey, purchaseRewind, recordPass, shortfallUsd } from "@/lib/match/entitlements";
 import { ANON_EXIT_REASONS, anonTyping, anonContact, anonEnd, anonPoll, anonReport, anonSend, anonStart, anonVoiceGet, anonVoiceSend } from "@/lib/match/anon";
@@ -653,7 +653,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       if (!(ab && ba) && !ba) return err("الهدايا بين المتطابقين فقط");
       const charge = await chargeMatchUser(tg.id, g.price, "GIFT");
       if (!charge.ok) return NextResponse.json({ ok: false, error: insufficientMsg(g.price, charge.balance), insufficient: true, shortfall: shortfallUsd(g.price, charge.balance), stars: starsForUsd(shortfallUsd(g.price, charge.balance)) }, { status: 400 });
-      await recordGift(tg.id, target, g.key, g.price);
+      // charged first, so a failed write must give the money back (it used to answer 500 with the balance already taken and no gift)
+      const recorded = await recordGift(tg.id, target, g.key, g.price).then(() => true, () => false);
+      if (!recorded) {
+        await refundMatchCharge(tg.id, Number(charge.charged ?? g.price), "GIFT");
+        return err("تعذّر إرسال الهدية الآن، ولم يُخصم من رصيدك شيء. حاول بعد قليل.");
+      }
       await pushNotification(target, "gift", `🎁 وصلتك هدية ${g.emoji} ${g.name} من ${cardName(user.profile?.name) ?? "أحد المتطابقين معك"}`).catch(() => null);
       after(() => bot.api.sendMessage(Number(target), `🎁 وصلتك هدية ${g.emoji} ${g.name}! افتح التطبيق لتراها.`).catch(() => null));
       return NextResponse.json({ ok: true, message: `🎁 أُرسلت ${g.emoji} ${g.name}` });

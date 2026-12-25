@@ -375,6 +375,14 @@ export async function khatmaPreCheckout(botRow: BotRow, pcq: any): Promise<{ ok:
   return { ok: true };
 }
 
+/** A Stars payment that Telegram took but that could not be applied: the payer is told it will be handled by hand, the owner gets the charge id to refund it. */
+async function notifyUnappliedStars(bot: TelegramBot, msg: any, what: string, ref: string): Promise<void> {
+  const sp = msg?.successful_payment || {};
+  if (msg?.chat?.id) await bot.api.sendMessage(msg.chat.id, `⚠️ وصلت دفعتك (${sp.total_amount} ⭐) لكن تعذّر تطبيقها تلقائيًا، وسيراجعها المالك يدويًا ويعيدها إليك إن لزم.`).catch(() => null);
+  const admin = process.env.SUPER_ADMIN_TELEGRAM_ID;
+  if (admin) await bot.api.sendMessage(Number(admin), `⚠️ دفعة نجوم لم تُطبَّق (${what})\nالطلب: ${ref}\nالمبلغ: ${sp.total_amount} ⭐\nالدافع: ${msg?.from?.id ?? "?"}\nمعرّف الدفعة: ${String(sp.telegram_payment_charge_id || "")}\nللاسترداد اليدوي إن لزم.`).catch(() => null);
+}
+
 /** successful_payment for KHATMA:<orderId>. Idempotent on the Telegram charge id. */
 export async function handleKhatmaPayment(bot: TelegramBot, botRow: BotRow, msg: any): Promise<boolean> {
   const sp = msg?.successful_payment;
@@ -385,7 +393,13 @@ export async function handleKhatmaPayment(bot: TelegramBot, botRow: BotRow, msg:
   if (!/^\d{1,12}$/.test(id) || sp.currency !== "XTR") return true;
   const charge = String(sp.telegram_payment_charge_id || "");
   const n = await prisma.$executeRaw`UPDATE khatma_orders SET status = 'PAID', charge_id = ${charge}, paid_at = now() WHERE id = ${BigInt(id)} AND status = 'PENDING' AND bot_id = ${botRow.id}`;
-  if (n !== 1) return true; // duplicate delivery or unknown order
+  if (n !== 1) {
+    // Telegram redelivering the same payment changes nothing. A second, different charge for an order that was already paid
+    // (two invoices tapped, both paid) used to be accepted and then dropped in silence: tell the payer and the owner, with the charge id, for a refund by hand.
+    const prev = (await prisma.$queryRaw<{ charge_id: string | null }[]>`SELECT charge_id FROM khatma_orders WHERE id = ${BigInt(id)}`.catch(() => []))[0];
+    if (!prev || prev.charge_id !== charge) await notifyUnappliedStars(bot, msg, "ختمة تذكارية", `KHATMA:${id}`);
+    return true;
+  }
   const o = (await prisma.$queryRaw<{ user_id: string; name: string; intent: string | null; dedication: string | null; tier: string }[]>`SELECT user_id, name, intent, dedication, tier FROM khatma_orders WHERE id = ${BigInt(id)}`)[0];
   const tier = tierById(o.tier) || MEMORIAL_TIERS[0];
   const slug = makeSlug(crypto.randomBytes(8));
@@ -553,6 +567,7 @@ export async function paySponsor(code: string, method: "stars" | "nowpayments" |
 export async function sponsorPreCheckout(pcq: any): Promise<{ ok: boolean; message?: string }> {
   const payload = String(pcq?.invoice_payload || "");
   if (!payload.startsWith(SPONSOR_STARS_PREFIX) || pcq.currency !== "XTR") return { ok: false, message: "طلب غير معروف" };
+  if (!siteAdStarsEnabled()) return { ok: false, message: "الدفع بالنجوم متوقف مؤقتًا." };   // never take a payment that the handler below would not apply
   const sp = await sponsorByCode(payload.slice(SPONSOR_STARS_PREFIX.length));
   return sp && sp.status === "PENDING_PAYMENT" && Number(pcq.total_amount) >= adStars(sp.price) ? { ok: true } : { ok: false, message: "الطلب غير متاح للدفع (مدفوع مسبقاً أو غير موجود)." };
 }
@@ -561,10 +576,11 @@ export async function handleSponsorStarsPayment(bot: TelegramBot, msg: any): Pro
   const sp = msg?.successful_payment;
   const payload = String(sp?.invoice_payload || "");
   if (!sp || !payload.startsWith(SPONSOR_STARS_PREFIX)) return false;
-  if (sp.currency !== "XTR" || !siteAdStarsEnabled()) return true;
   const code = payload.slice(SPONSOR_STARS_PREFIX.length);
+  // A payment Telegram has taken but that cannot be applied (Stars switched off, order gone, short amount) used to vanish without a word.
+  if (sp.currency !== "XTR" || !siteAdStarsEnabled()) { await notifyUnappliedStars(bot, msg, "رعاية مسابقة", `KSP:${code}`); return true; }
   const row = await sponsorByCode(code);
-  if (!row || Number(sp.total_amount) < adStars(row.price)) return true;
+  if (!row || Number(sp.total_amount) < adStars(row.price)) { await notifyUnappliedStars(bot, msg, "رعاية مسابقة", `KSP:${code}`); return true; }
   const r = await markSponsorPaid(code, `Stars ${sp.total_amount}⭐ ${String(sp.telegram_payment_charge_id || "").slice(0, 24)}`);
   if (r.first) {
     const fresh = await sponsorByCode(code);
