@@ -112,7 +112,7 @@ class ForwardCommandAccessTests(unittest.IsolatedAsyncioTestCase):
                         paper.assert_not_called()
                         exits.assert_not_called()
                         promotion.assert_not_called()
-        self.assertIn("المالك فقط", self.out[-1][0])
+        self.assertIn("مخصص للمالك فقط", self.out[-1][0])
 
     async def test_owner_report_shows_gates_samples_and_live_model_boundary(self):
         paper = {
