@@ -32,6 +32,14 @@ NOT_STOCK = re.compile(r"green ?screen|chroma|subscribe|youtube|like button|intr
                        r"ai[- ]generated|generated|abstract|motion graphics|particles|tunnel|fractal|wallpaper|template|overlay|countdown|\btext\b", re.I)
 
 
+GRIM = re.compile(r"fire|flame|burn|explo|smoke|crash|accident|blood|war\b|weapon|gun|disaster|broken|crack", re.I)
+
+
+def _grim(tags: str, q: str) -> bool:
+    """Fire, crashes or damage illustrate a scene only when the scene itself is about them (a burning phone is no battery tip)."""
+    return bool(GRIM.search(tags)) and not GRIM.search(q)
+
+
 def _fits(text: str, q: str) -> bool:
     """A clip whose title/description mentions none of the search words, or describes an event, is not used."""
     if NOT_FOOTAGE.search(text):
@@ -75,7 +83,7 @@ def pexels(q: str, vertical: bool) -> list[dict[str, Any]]:
         return []
     out = []
     for v in rows:
-        if NOT_STOCK.search(str(v.get("url", ""))):
+        if NOT_STOCK.search(str(v.get("url", ""))) or _grim(str(v.get("url", "")), q):
             continue
         files = [f for f in v.get("video_files") or [] if f.get("file_type") == "video/mp4" and min(f.get("width") or 0, f.get("height") or 0) >= MIN_SIDE]
         if not files:
@@ -100,7 +108,7 @@ def pixabay(q: str, vertical: bool) -> list[dict[str, Any]]:
     out = []
     for v in rows:
         tags = str(v.get("tags", ""))
-        if NOT_STOCK.search(tags) or not _fits(tags, q):
+        if NOT_STOCK.search(tags) or _grim(tags, q) or not _fits(tags, q):
             continue
         vids = v.get("videos") or {}
         f = next((vids[k] for k in ("large", "medium") if vids.get(k, {}).get("url") and min(vids[k].get("width", 0), vids[k].get("height", 0)) >= MIN_SIDE), None)
@@ -157,7 +165,7 @@ def commons_video(q: str, vertical: bool) -> list[dict[str, Any]]:
         vi = (p.get("videoinfo") or [{}])[0]
         meta = vi.get("extmetadata") or {}
         desc = re.sub(r"<[^>]+>", "", (meta.get("ImageDescription") or {}).get("value", ""))[:400]
-        if not _fits(f"{p.get('title', '')} {desc}", q):
+        if not _fits(f"{p.get('title', '')} {desc}", q) or _grim(f"{p.get('title', '')} {desc}", q):
             continue
         lic = (meta.get("LicenseShortName") or {}).get("value", "")
         if not any(k in lic for k in ("CC BY", "CC0", "Public domain", "PD")) or "NC" in lic or "ND" in lic:
@@ -199,13 +207,17 @@ def clip_ok(path: Path, dur: float) -> tuple[bool, str]:
         print(f"  clip check unavailable: {str(e)[:80]}")
         return True, "no checker"
     import shutil
-    faces = texty = 0
+    faces = texty = keyed = 0
     for i, t in enumerate((dur * 0.2, dur * 0.5, dur * 0.8)):
         img = path.with_suffix(f".chk{i}.jpg")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1", "-vf", "scale=960:-2", str(img)], timeout=60)
         frame = cv2.imread(str(img))
         if frame is None:
             continue
+        b, g, r = frame[..., 0].astype(int), frame[..., 1].astype(int), frame[..., 2].astype(int)
+        # a chroma-key background (pure green or blue screen) means an overlay, not real footage
+        if float(((g > 140) & (g > r + 60) & (g > b + 60)).mean()) > 0.3 or float(((b > 140) & (b > r + 80) & (b > g + 50)).mean()) > 0.45:
+            keyed += 1
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         h, w = gray.shape
         found = casc.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=6, minSize=(int(w * 0.07), int(w * 0.07)))
@@ -215,6 +227,8 @@ def clip_ok(path: Path, dur: float) -> tuple[bool, str]:
             txt = subprocess.run(["tesseract", str(img), "-", "--psm", "11", "-l", "eng"], capture_output=True, text=True, timeout=60).stdout
             if len(re.findall(r"\b[A-Za-z]{4,}\b", txt)) >= 4:
                 texty += 1
+    if keyed >= 1:
+        return False, "a green or blue screen overlay"
     if faces >= 2:
         return False, "a person talking to the camera"
     if texty >= 2:
