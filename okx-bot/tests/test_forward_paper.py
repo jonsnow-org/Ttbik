@@ -22,7 +22,12 @@ BTC = "BTC-USDT-SWAP"
 
 class FakeMD:
     def __init__(self):
-        self.prices = {BTC: 100.0}
+        self.prices = {
+            BTC: 100.0,
+            "BTC-USDT": 98.5,
+            "ETH-USDT": 98.5,
+            "SOL-USDT": 98.5,
+        }
         self.hourly = {}
 
     async def last_price(self, inst):
@@ -32,6 +37,9 @@ class FakeMD:
         if bar == "1H":
             return self.hourly.get(inst, [])
         return []
+
+    async def spot_instrument(self, inst):
+        return {"minSz": 0.001, "lotSz": 0.001, "tickSz": 0.01, "base": inst.split("-")[0]}
 
 
 def decision():
@@ -86,7 +94,7 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
             self.now_ms,
         )
         state = forward_paper._load_state(self.store)
-        self.assertEqual(set(summaries), {"auto_ohlcv", "trend_only", "pro_4h"})
+        self.assertEqual(set(summaries), set(forward_paper.BOOK_NAMES))
         self.assertEqual(len(state["books"]["auto_ohlcv"]["open"]), 1)
         self.assertEqual(len(state["books"]["trend_only"]["open"]), 1)
         self.assertEqual(len(state["books"]["pro_4h"]["open"]), 1)
@@ -231,6 +239,113 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(report), {"auto_ohlcv", "trend_only", "pro_4h"})
         self.assertTrue(all(row["paper_only"] for row in report.values()))
         self.assertFalse(hasattr(forward_paper, "place_market"))
+
+
+    def test_auto_full_candidates_include_every_selected_perpetual_sleeve(self):
+        selected = ["trend", "lottery", "momentum4h", "copy", "grid", "patient"]
+        weights = {"trend": 0.30, "lottery": 0.08, "momentum4h": 0.05,
+                   "copy": 0.25, "grid": 0.12, "patient": 0.10}
+        signals = {sid: [object()] for sid in selected}
+        d = SimpleNamespace(strategies=selected, weights=weights)
+        rows = dict(forward_paper._candidate_rows("auto_full_perps", signals, d))
+        self.assertEqual(set(rows), {"trend", "lottery", "momentum4h", "copy", "grid"})
+        self.assertNotIn("patient", rows)
+        self.assertAlmostEqual(rows["copy"], 0.25)
+        self.assertAlmostEqual(rows["grid"], 0.12)
+
+    def test_state_v2_migration_adds_new_books_without_losing_old_ledgers(self):
+        state = forward_paper._new_state()
+        state["version"] = 2
+        old_trade = {"trade_id": "trend:kept", "net_pnl": 4.0, "exit_ts": self.now_ms}
+        state["books"]["trend_only"]["closed"] = [old_trade]
+        self.store.meta_set(forward_paper.STATE_KEY, json.dumps(state))
+        migrated = forward_paper._load_state(self.store)
+        self.assertEqual(migrated["version"], 3)
+        self.assertEqual(migrated["books"]["trend_only"]["closed"], [old_trade])
+        self.assertEqual(set(migrated["books"]), set(forward_paper.BOOK_NAMES))
+        self.assertEqual(migrated["books"]["auto_full_perps"]["closed"], [])
+
+    def test_copy_lead_missing_snapshot_never_means_lead_closed(self):
+        pos = {"reason": "copy:leader-1:sub-22", "opened_ts": self.now_ms}
+        self.assertFalse(forward_paper._copy_lead_closed(self.store, pos))
+        self.store.record_research_snapshot(
+            self.now_ms + 1, "copy_leader_positions", "leader-1", "bucket-1",
+            {"lookup_status": "success", "observed_at": self.now_ms + 1,
+             "positions": [{"subPosId": "sub-22"}]},
+        )
+        self.assertFalse(forward_paper._copy_lead_closed(self.store, pos))
+        # Only a later successful response with an empty positions list closes the copy.
+        self.store.record_research_snapshot(
+            self.now_ms + 2, "copy_leader_positions", "leader-1", "bucket-2",
+            {"lookup_status": "success", "observed_at": self.now_ms + 2, "positions": []},
+        )
+        self.assertTrue(forward_paper._copy_lead_closed(self.store, pos))
+
+    async def test_grid_book_uses_gridbot_path_and_fill_costs(self):
+        import gridbot
+        width, count = 0.10, 25
+        lo, hi, stop = gridbot.levels(100.0, width)
+        sig = Signal("grid", BTC, "short", 100.0, stop, None,
+                     f"grid:{width:.5f}:{count}", self.now_ms - DAY_MS - 60_000)
+        d = SimpleNamespace(
+            strategies=["grid"], weights={"grid": 0.12}, btc_bias=-1,
+            market_state="downtrend", risk_scale=1.0,
+        )
+        opened = await forward_paper._open_signals(
+            forward_paper._new_state()["books"]["grid_only"], "grid_only",
+            {"grid": [sig]}, d, self.md, self.now_ms, store=self.store,
+        )
+        self.assertEqual(len(opened), 1)
+        position = opened[0]
+        self.assertAlmostEqual(position["grid"]["lo"], lo)
+        self.assertAlmostEqual(position["grid"]["hi"], hi)
+        self.assertGreater(position["margin"], gridbot.MIN_MARGIN_USDT)
+
+        book = forward_paper._new_state()["books"]["grid_only"]
+        book["open"].append(position)
+        first_hour = ((self.now_ms + HOUR_MS - 1) // HOUR_MS) * HOUR_MS
+        self.md.hourly[BTC] = [
+            Candle(first_hour, 100.0, stop * 1.04, 99.0, stop * 1.02, 1_000.0)
+        ]
+        closed = await forward_paper._manage_open(book, self.md, first_hour + HOUR_MS, store=self.store)
+        self.assertEqual(len(closed), 1)
+        self.assertEqual(closed[0]["exit_reason"], "grid stop")
+        self.assertEqual(closed[0]["execution_cost"], 0.0)  # included in gridbot's simulated cell fills
+        self.assertNotEqual(closed[0]["grid_net_fraction"], 0.0)
+
+    async def test_patient_spot_only_exits_at_profit_target_and_charges_both_fees(self):
+        import patient
+        hourly = [
+            Candle(self.now_ms - (24-i) * HOUR_MS, 100.0, 100.2, 99.8, 100.0, 1_000.0)
+            for i in range(24)
+        ]
+        self.md.hourly["BTC-USDT"] = hourly
+        self.md.hourly["ETH-USDT"] = hourly
+        self.md.hourly["SOL-USDT"] = hourly
+        book = forward_paper._new_state()["books"]["patient_spot"]
+        d = SimpleNamespace(strategies=["patient"], weights={"patient": 0.10}, market_state="uptrend")
+        opened = await forward_paper._open_patient(book, self.md, d, self.now_ms)
+        self.assertEqual(len(opened), 1)
+        lot = opened[0]
+        self.assertAlmostEqual(lot["notional"], 24.0)  # 12% of the $200 Patient budget base
+        self.assertGreater(lot["target"], lot["entry"])
+        self.assertIsNone(lot["stop"])
+
+        # A normal move that does not touch the target must never liquidate the lot.
+        self.md.hourly["BTC-USDT"] = hourly + [
+            Candle(self.now_ms, lot["entry"], lot["entry"] * 1.005,
+                   lot["entry"] * 0.995, lot["entry"] * 1.002, 1_000.0)
+        ]
+        self.assertEqual(await forward_paper._manage_patient_open(book, self.md, self.now_ms + HOUR_MS), [])
+        # The lot closes only when an hourly high reaches the rounded-up target.
+        self.md.hourly["BTC-USDT"].append(
+            Candle(self.now_ms + HOUR_MS, lot["entry"], lot["target"] + 0.01,
+                   lot["entry"] * 0.99, lot["target"], 1_000.0)
+        )
+        closed = await forward_paper._manage_patient_open(book, self.md, self.now_ms + 2 * HOUR_MS)
+        self.assertEqual(len(closed), 1)
+        self.assertGreater(closed[0]["net_pnl"], 0.0)
+        self.assertGreater(closed[0]["execution_cost"], 0.0)
 
 
 if __name__ == "__main__":
