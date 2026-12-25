@@ -296,7 +296,7 @@ def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path
                     # a clip shorter than its scene plays again from the start (never a frozen frame)
                     if _cut(f, work / name, start, clip_dur, vertical, loop=info["d"] - start < need):
                         item.update(file=name, source=c["src"], credit=c["credit"], page=c["page"], seconds=round(clip_dur, 2),
-                                    original=[int(info["w"]), int(info["h"])])
+                                    original=[int(info["w"]), int(info["h"])], raw=str(f), raw_d=info["d"], raw_start=start)
                         done = True
                         break
                 if done:
@@ -305,4 +305,24 @@ def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path
                 break
         print(f"scene {k}: {item['source']} {item.get('original')}")
         res.append(item)
+    # a scene with no fitting clip shows another part of a clip already in the video (the closing scene: the opening one),
+    # never a still picture in the middle of real footage
+    found = [r for r in res if r["file"]]
+    for k, item in enumerate(res):
+        if item["file"] or not found:
+            continue
+        closing = k == len(res) - 1
+        donors = ([found[0]] if closing else []) + sorted(found, key=lambda r: -float(r.get("raw_d") or 0))
+        for d in donors:
+            raw_d, need = float(d.get("raw_d") or 0), durations[k]
+            other = float(d.get("raw_start") or 0) + float(d.get("seconds") or 0)
+            start = other if raw_d - other >= need + 0.3 else 0.0
+            name = f"clip{k}.mp4"
+            if _cut(Path(d["raw"]), work / name, start, need, vertical, loop=raw_d - start < need):
+                item.update(file=name, source=d["source"], credit=d["credit"], page=d["page"], seconds=round(need, 2), original=d.get("original"), reused=True)
+                print(f"scene {k}: reuses the clip of an earlier scene")
+                break
+    for r in res:
+        for key in ("raw", "raw_d", "raw_start"):
+            r.pop(key, None)
     return res

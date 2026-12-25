@@ -172,15 +172,18 @@ def _validate(obj: Any) -> None:
 
 REVIEW_T = """You are a strict Arabic editor and fact checker for a short educational video. You get its scenes as JSON.
 Fix every grammar, spelling or word-choice mistake in "say" (plain Arabic without diacritics, no Latin letters, natural when read aloud),
-fix any sentence that is unclear or factually wrong (keep it consistent with the reference text), and make every "headline" the scene's
+fix any sentence that is unclear or factually wrong, and make every "headline" the scene's
 key idea in 1 to 4 words (never a label such as «سؤال» or «خاتمة» or «تابعنا»). Keep the same number of scenes, the same order, the
-same meaning and about the same length ({w0} to {w1} words in total); keep "footage", "footage_alt", "visual" and "query" as they are. Answer with the corrected JSON only: {"scenes": [...]}."""
+same meaning and about the same length ({w0} to {w1} words in total); keep "footage", "footage_alt", "visual" and "query" as they are.
+Fact check every claim of who, when, where, how many, "the first" or "invented": keep it only if the reference text states it or it is
+undisputed common knowledge; otherwise rewrite that sentence as a true, more general statement (for example, paper was invented in China,
+Egypt wrote on papyrus; hieroglyphs never became an alphabet). Never invent dates or numbers. Answer with the corrected JSON only: {"scenes": [...]}."""
 
 
 def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
     """A second pass by a model acting as editor. Kept only if the corrected script still passes every check."""
     scenes = [{k: s.get(k, "") for k in ("say", "headline", "footage", "footage_alt", "visual", "query")} for s in obj["scenes"]]
-    user = json.dumps({"scenes": scenes}, ensure_ascii=False) + "\n\nReference text:\n" + (ref_text[:1500] or "(none)")
+    user = json.dumps({"scenes": scenes}, ensure_ascii=False) + "\n\nReference text:\n" + (ref_text[:3500] or "(none)")
 
     def ok(ans: Any) -> None:
         new = ans.get("scenes") if isinstance(ans, dict) else None
