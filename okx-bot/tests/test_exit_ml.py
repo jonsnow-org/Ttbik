@@ -13,6 +13,7 @@ from backtest.exit_ml import (
     STOP_ATR,
     _barrier_return,
     _features,
+    _funding_cost,
     _target_touched_before,
     _trend_side,
     select_threshold,
@@ -52,6 +53,11 @@ class TripleBarrierTests(unittest.TestCase):
         result = _barrier_return(100.0, 1, 2.0, future)
         self.assertGreater(result, 0.0)
         self.assertAlmostEqual(result, PROFIT_BUFFER - 0.00005, places=8)
+
+    def test_recovery_return_includes_funding_paid_before_the_decision(self):
+        future = [Candle(BAR_MS, 100.0, 102.0, 99.5, 101.8, 1000.0)]
+        result = _barrier_return(100.0, 1, 2.0, future, age_bars=24)
+        self.assertAlmostEqual(result, PROFIT_BUFFER - _funding_cost(25), places=8)
 
     def test_same_candle_target_and_stop_is_resolved_conservatively_as_stop(self):
         future = [Candle(BAR_MS, 100.0, 103.0, 97.0, 101.0, 1000.0)]

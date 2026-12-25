@@ -111,6 +111,7 @@ def _barrier_return(
     side: int,
     stop_distance: float,
     future: list[Candle],
+    age_bars: int = 0,
 ) -> float:
     """Net return at target, protective stop, or horizon; stop wins same-bar ambiguity."""
     if entry <= 0 or side not in (-1, 1) or stop_distance <= 0 or not future:
@@ -120,14 +121,14 @@ def _barrier_return(
     for n, candle in enumerate(future, start=1):
         stop_hit = candle.l <= stop if side > 0 else candle.h >= stop
         target_hit = candle.h >= target if side > 0 else candle.l <= target
-        funding = _funding_cost(n)
+        funding = _funding_cost(age_bars + n)
         if stop_hit:
             return -stop_distance / entry - ROUND_TRIP_COST - funding
         if target_hit:
             return ROUND_TRIP_COST + PROFIT_BUFFER - ROUND_TRIP_COST - funding
     last = future[-1].c
     gross = side * (last / entry - 1.0)
-    return gross - ROUND_TRIP_COST - _funding_cost(len(future))
+    return gross - ROUND_TRIP_COST - _funding_cost(age_bars + len(future))
 
 
 def _features(
@@ -242,7 +243,7 @@ def build_samples(data: dict[str, list[Candle]]) -> list[Sample]:
                 history = candles[max(0, decision_idx - 120):decision_idx + 1]
                 feature_row = _features(history, max(0, len(history) - (decision_idx - entry_idx + 1)),
                                         side, age, entry, stop_distance)
-                wait_return = _barrier_return(entry, side, stop_distance, future)
+                wait_return = _barrier_return(entry, side, stop_distance, future, age_bars=age)
                 samples.append(Sample(
                     ts=decision_ts,
                     inst=inst,
