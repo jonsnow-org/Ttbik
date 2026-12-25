@@ -64,7 +64,7 @@ import { handleZenobiaBotUpdate } from "@/lib/zenobiaBotLogic";
 import { handleHubBotUpdate, isHubTemplate } from "@/lib/hubBotLogic";
 import { handleFaqBotUpdate, isFaqTemplate } from "@/lib/faqBotLogic";
 
-export const maxDuration = 60;
+export const maxDuration = 120;   // the secretary reply (Telegram Business) can wait ~90 s for Sham Pro inside waitUntil
 
 // The SQL file (in prisma/) that creates each owner-only template's tables.
 const MIGRATION_FOR_TEMPLATE: Record<string, string> = {
@@ -196,10 +196,15 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         // It also gets a bare Api, with none of the transformers installed on bot.api above: the topic transformer rewrites an answer's
         // payload (message_thread_id), and Telegram refuses a business reply that carries it. The live proof of 2026-11-26 01:38 was refused
         // by the library while the identical call by plain fetch was accepted (message_id 319635), so business sends go out exactly as written.
-        else if (body.business_message) void (async () => {
-          const { Api } = await import("grammy");
-          return B.handleBusinessMessage(new Api(botRow.token) as never, body.business_message);
-        })().catch(() => null);
+        // waitUntil keeps the invocation alive after the answer to Telegram: a bare `void` was frozen mid-model-call (live 2026-12-25 06:02: the
+        // message was logged as "in" and nothing else was ever written, no reply and no failure notice).
+        else if (body.business_message) {
+          const { waitUntil } = await import("@vercel/functions");
+          waitUntil((async () => {
+            const { Api } = await import("grammy");
+            return B.handleBusinessMessage(new Api(botRow.token) as never, body.business_message);
+          })().catch(() => null));
+        }
         return NextResponse.json({ status: "ok" });
       }
       // The buttons under a secretary notice (pause / resume replies, mute one contact): acted on here, by the linked account's own user only (src/lib/tgBusiness.ts).

@@ -1,0 +1,4 @@
+off
+# Which models may be hosted on a GitHub runner. Owner 2026-12-25: GitHub is a BACKUP only: a chain of 6-hour runner jobs for every model, day and night, can get the account suspended.
+# Values: `off` (no model), or a comma list of models (shampro,qalam) allowed as a warm fallback. Read from the repository by host-model.yml and scripts/ops/ensure_model_hosts.sh:
+# with `off` no host-model run starts and no successor is chained. Change it in a PR; the models then run only on the owner's own sites (Lightning Studio, InstaBox, Oracle).
