@@ -277,7 +277,7 @@ class Host:
     serving_works: Callable[[], tuple] = lambda: (False, "no smoke test configured: nothing is published blind")   # the copy must really answer (start it, ask it, check the answer)
     head_accuracy: Callable[[], dict] = lambda: {}               # the head on the LIVE body: {"heldout": (acc, n), "heldout2": (acc, n)}
     log: Callable[[str], None] = lambda s: None
-
+    promote_pending: Callable[[], None] | None = None
 
 def _load(path: str) -> dict:
     try:
@@ -339,6 +339,8 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
             else:
                 rec = {"promoted": True, "at": now, "candidate": c.source, "rollback_to": rollback_to, "lineage": LINEAGE,
                        "confirmed": {f"{l}:{f}": a for (l, f), a in c.confirmed.items()}}
+                if getattr(host, "promote_pending", None) is not None:
+                    host.promote_pending()
                 host.regenerate_serving_copy()                           # serving export of the NEW full weights, every round
                 sok, swhy = serving_ok(host.compressed_vs_full(), policy)
                 works, wwhy = host.serving_works() if sok else (False, "not tried: the compressed copy did not pass its measure")
