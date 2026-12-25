@@ -278,7 +278,7 @@ describe("Business replies are written as the account owner, not as a chat sessi
     await handleBusinessConnection(api, BC({ user: { id: 5001, first_name: "Ali" } }), { db, audience: all, activeModel: async () => "coder" });
     await setConnectionInstructions(5001, "bc1", "ساعات العمل: 9–17. إن سأل أحد عن الموعد قل إن المالك سيرد.", db);
     const generate = async (_m: string, system: string, _h: unknown, incoming: string) => {
-      const strict = /Follow only the owner's instructions/i.test(system) && /Do not calculate, convert, translate/i.test(system);
+      const strict = /Do only what the owner's instructions/i.test(system) && /do not calculate, translate/i.test(system);
       const allowedHours = /ساعات العمل: 9–17/.test(system) && /ساعات|تفتحون|العمل/.test(incoming);
       const translation = /ترجم|translate/i.test(incoming);
       if (strict && translation) return "REPLY: سأنقل طلبك لصاحب الحساب ويرد عليك.\nNOTIFY: yes\nSUMMARY: طلب ترجمة خارج التعليمات";
