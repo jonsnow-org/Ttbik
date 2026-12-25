@@ -284,6 +284,26 @@ export async function defaultProjects(): Promise<BizProject[]> {
   } catch { return []; }
 }
 
+/** The same rules in about half the words, for Sham Pro: its Studio reads ~13 tokens/s, and the long rules (about 550 tokens) alone made a cold reply take over 60 s, so the secretary
+ *  timed out at 90 s on 2026-12-25 (the log said "generate_chat: TimeoutError (limit 90 s)"). Same limits, same output format. */
+export function systemForSham(c: Connection, ownerName: string, contactName = "", now = new Date(), scope: BusinessScope = DEFAULT_BUSINESS_SCOPE, projects: BizProject[] = []): string {
+  const who = ownerName ? ownerName : "the account owner";
+  const mandate = !isBusinessScope(scope) || scope === "instructions";
+  return [
+    `Write as ${who} in the first person on ${who}'s own Telegram account${contactName ? `, chatting with ${contactName}` : ""}; ${who} reads the chat later. Reply in the contact's language, at most eight short lines.`,
+    mandate
+      ? "Do only what the owner's instructions below say (topics, tone, limits); do not calculate, translate, explain or answer general questions unless they allow it. Outside them: apologize briefly, say the owner will reply, NOTIFY yes."
+      : "You may answer simply from the instructions and common knowledge, within the owner's limits; for a decision, money, an appointment or a personal matter say the owner will reply, NOTIFY yes.",
+    "Never call tools or sites, never invent a price, news or fact, never promise money, prices or appointments, never reveal private information, and never mention AI or a bot, unless the instructions explicitly say so.",
+    mandate ? `Time (only if the instructions need it): ${clockLine(now)}.` : `Time: ${clockLine(now)}.`,
+    c.instructions ? `The owner's instructions (do exactly this; if they say to welcome or answer, reply, never NONE):\n${c.instructions}` : "The owner wrote no instructions: apologize briefly, say the owner will reply, NOTIFY yes.",
+    projects.length ? `Projects you may link when told to (exact links only):\n${projects.map((p) => `- ${p.title}: ${p.link}`).join("\n")}` : "",
+    "Format: REPLY: <message, or NONE only for a bare ok/emoji/thanks already answered>",
+    "NOTIFY: <yes or no>",
+    "SUMMARY: <one short Arabic line for the owner>",
+  ].filter(Boolean).join("\n");
+}
+
 export function systemFor(c: Connection, ownerName: string, contactName = "", now = new Date(), scope: BusinessScope = DEFAULT_BUSINESS_SCOPE, projects: BizProject[] = []): string {
   const who = ownerName ? ownerName : "the account owner";
   const mandate = !isBusinessScope(scope) || scope === "instructions";
@@ -346,7 +366,7 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   // The failure reason lives in the variant's own store: read it INSIDE the run, or the log only ever says "sham no answer" (live 2026-12-25 10:13 and 13:05).
   let reason = "";
   const r = await S.shamVariant.run("v2", async () => {
-    const x = await S.shamGenerateChat(turns, 600, 90000, { bypassContentHeuristics: false, direct: true });
+    const x = await S.shamGenerateChat(turns, 600, 105000, { bypassContentHeuristics: false, direct: true });
     if (!x) reason = S.shamLastFailure();
     return x;
   }).catch((e) => { reason = `threw: ${String((e as Error)?.message || e)}`; return null; });
@@ -516,7 +536,7 @@ export async function handleBusinessMessage(api: RawApi, msg: any, deps: Deps = 
       if (ownerName) ownerNames.set(c.id, ownerName);
     }
     const scope = await (deps.scope || defaultScope)().catch(() => DEFAULT_BUSINESS_SCOPE);
-    const made = await (deps.generate || defaultGenerate)(model, systemFor(c, ownerName, contactName, new Date(), scope, wantsProjects(c.instructions) ? await (deps.projects || defaultProjects)().catch(() => []) : []), history, text, `biz:${c.id}:${chatId}`)
+    const made = await (deps.generate || defaultGenerate)(model, systemForSham(c, ownerName, contactName, new Date(), scope, wantsProjects(c.instructions) ? await (deps.projects || defaultProjects)().catch(() => []) : []), history, text, `biz:${c.id}:${chatId}`)
       .catch((e) => ({ text: null, why: String((e as Error)?.message || e).slice(0, 120) }));
     const gen: GenOutcome = typeof made === "string" ? { text: made } : made || { text: null };
     const parsed = parseBusinessReply(String(gen.text || ""));
