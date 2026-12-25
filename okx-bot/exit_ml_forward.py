@@ -236,6 +236,9 @@ def _capture_open_positions(store, state: dict, book: dict, candles_by_inst: dic
                 }
                 state["pending"][key] = payload
                 store.record_research_snapshot(int(now_ms), DECISION_KIND, inst, key, payload)
+        except Exception as exc:  # noqa: BLE001 - one malformed paper row cannot stop the observer
+            log.warning("exit-ML forward position skipped for %s: %s", inst, exc)
+            continue
 
 
 async def update(store, md, book: dict, now_ms: int) -> dict:
