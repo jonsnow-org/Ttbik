@@ -83,10 +83,9 @@ class ModelDecisionTests(unittest.TestCase):
 
 class CalibrationTests(unittest.TestCase):
     def test_platt_calibration_converges(self):
-        import numpy as np
         logits = [-3, -2, -1, 1, 2, 3] * 10
         labels = [0, 0, 0, 1, 1, 1] * 10
-        a, b, status = _fit_platt(logits, labels, np.ones(len(labels)))
+        a, b, status = _fit_platt(logits, labels, [1.0] * len(labels))
         self.assertEqual(status, "ok")
         self.assertGreater(a, 0.05)
 

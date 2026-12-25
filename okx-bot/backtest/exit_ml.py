@@ -239,40 +239,52 @@ def _sigmoid(value):
 
 
 def _fit_platt(logits, labels, weights) -> tuple[float, float, str]:
-    """Fit probability calibration on a separate chronological slice using NumPy only."""
-    import numpy as np
-    z, y, w = np.asarray(logits, dtype=np.float64), np.asarray(labels, dtype=np.float64), np.asarray(weights, dtype=np.float64)
-    if len(z) < MIN_CALIBRATION or len(set(int(v) for v in y)) < 2:
+    """Fit a two-parameter Platt scaler without adding numerical dependencies to the live bot."""
+    z = [float(v) for v in logits]
+    y = [float(v) for v in labels]
+    w = [float(v) for v in weights]
+    if len(z) < MIN_CALIBRATION or len(set(int(v) for v in y)) < 2 or not (len(z) == len(y) == len(w)):
         return 0.0, 0.0, "insufficient_calibration_classes"
-    x = np.column_stack((z, np.ones(len(z))))
-    theta = np.asarray([1.0, 0.0], dtype=np.float64)
-    reg = np.diag([1e-4, 1e-4])
+    slope, intercept, regularizer = 1.0, 0.0, 1e-4
     for _ in range(100):
-        p = _sigmoid(x @ theta)
-        grad = x.T @ ((p - y) * w) + reg @ theta
-        curvature = p * (1.0 - p) * w
-        hessian = (x.T * curvature) @ x + reg
-        try:
-            step = np.linalg.solve(hessian, grad)
-        except np.linalg.LinAlgError:
+        g0 = g1 = h00 = h01 = h11 = 0.0
+        for value, target, weight in zip(z, y, w):
+            raw = max(-35.0, min(35.0, slope * value + intercept))
+            probability = 1.0 / (1.0 + math.exp(-raw))
+            residual = weight * (probability - target)
+            curvature = weight * probability * (1.0 - probability)
+            g0 += residual * value
+            g1 += residual
+            h00 += curvature * value * value
+            h01 += curvature * value
+            h11 += curvature
+        g0 += regularizer * slope
+        g1 += regularizer * intercept
+        h00 += regularizer
+        h11 += regularizer
+        determinant = h00 * h11 - h01 * h01
+        if not math.isfinite(determinant) or abs(determinant) < 1e-12:
             return 0.0, 0.0, "singular_calibration"
-        theta -= step
-        if float(np.linalg.norm(step)) < 1e-8:
+        step0 = (h11 * g0 - h01 * g1) / determinant
+        step1 = (-h01 * g0 + h00 * g1) / determinant
+        slope -= step0
+        intercept -= step1
+        if math.hypot(step0, step1) < 1e-8:
             break
-    slope, intercept = float(theta[0]), float(theta[1])
     if not math.isfinite(slope + intercept) or slope <= 0.05:
         return slope, intercept, "weak_or_inverted_calibration"
     return slope, intercept, "ok"
 
 
-def _time_balanced_weights(rows: list[Sample]):
+def _time_balanced_weights(rows: list[Sample]) -> list[float]:
     """Equal total training weight per timestamp so correlated assets do not multiply one market event."""
-    import numpy as np
     counts = Counter(row.ts for row in rows)
-    weights = np.asarray([1.0 / counts[row.ts] for row in rows], dtype=np.float32)
-    if len(weights):
-        weights *= len(weights) / float(weights.sum())
-    return weights
+    raw = [1.0 / counts[row.ts] for row in rows]
+    total = sum(raw)
+    if total > 0:
+        scale = len(raw) / total
+        raw = [value * scale for value in raw]
+    return raw
 
 
 def _daily_series(rows: list[Sample], values) -> list[float]:
@@ -284,18 +296,17 @@ def _daily_series(rows: list[Sample], values) -> list[float]:
 
 def _hac_summary(values: list[float], max_lag: int = 7) -> dict:
     """Newey-West HAC uncertainty over daily cross-sectional portfolio deltas."""
-    import numpy as np
-    x = np.asarray(values, dtype=np.float64)
+    x = [float(value) for value in values]
     n = len(x)
     if n < 2:
-        mean = float(x.mean()) if n else 0.0
+        mean = sum(x) / n if n else 0.0
         return {"days": n, "mean": mean, "se": None, "lcb95": None, "t_stat": None}
-    mean = float(x.mean())
-    centered = x - mean
+    mean = sum(x) / n
+    centered = [value - mean for value in x]
     lag_limit = min(max_lag, n - 1)
-    variance = float(centered @ centered) / n
+    variance = sum(value * value for value in centered) / n
     for lag in range(1, lag_limit + 1):
-        covariance = float(centered[lag:] @ centered[:-lag]) / n
+        covariance = sum(centered[i] * centered[i - lag] for i in range(lag, n)) / n
         variance += 2.0 * (1.0 - lag / (lag_limit + 1.0)) * covariance
     se = math.sqrt(max(0.0, variance) / n)
     return {
