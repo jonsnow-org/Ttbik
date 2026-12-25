@@ -19,9 +19,9 @@ export const REGISTRY_NAMES: Record<string, [EndpointModel, "url" | "token"]> = 
 
 type Rec = { url: string; t: number; phase: string };
 
-/** Models hosted on a platform with a permanent address (no tunnel, nothing to publish): Nova's computer hub runs on a Sprite (Fly.io), 8 vCPU / 16 GB, isolated from Athar
- *  and from every secret. The address is public, the hub itself answers only to the derived bearer (hosting/sprite/run.sh). Override with MODEL_STATIC_<MODEL>. */
-const STATIC_ENDPOINTS: Partial<Record<EndpointModel, string>> = { computer: "https://nova-computer-test-b7knh.sprites.app" };
+/** Models hosted on a platform with a permanent address (no tunnel, nothing to publish). None now: the computer hub's old Sprite (Fly.io) answers 402 billing_blocked
+ *  (the free $1 trial is spent, checked 2026-12-25), and as a fallback it made every computer tool call fail with that 402 whenever the hub's record was stale. Override with MODEL_STATIC_<MODEL>. */
+const STATIC_ENDPOINTS: Partial<Record<EndpointModel, string>> = {};
 const staticUrl = (model: EndpointModel): string => (process.env[`MODEL_STATIC_${model.toUpperCase()}`] || STATIC_ENDPOINTS[model] || "").trim().replace(/\/+$/, "");
 const cache = new Map<EndpointModel, { rec: Rec | null; at: number }>();
 const inflight = new Map<EndpointModel, Promise<void>>();
