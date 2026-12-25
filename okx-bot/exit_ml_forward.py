@@ -272,21 +272,26 @@ async def update(store, md, book: dict, now_ms: int) -> dict:
     return summary
 
 
-def report(store) -> dict:
-    """Read-only counts for the independent Pro 4H forward recovery-exit dataset."""
+def report(store, now_ms: int | None = None) -> dict:
+    """Read-only sample counts; optional freshness data is calculated without touching the collector."""
     raw = store.meta_get(SUMMARY_KEY)
-    if not raw:
-        return {
-            "paper_only": True, "live_model_enabled": False,
-            "pending_samples": 0, "settled_samples": 0, "invalid_samples": 0,
-        }
     try:
-        value = json.loads(raw)
-        if isinstance(value, dict):
-            return value
+        value = json.loads(raw) if raw else {}
     except (TypeError, ValueError, json.JSONDecodeError):
-        pass
-    return {
-        "paper_only": True, "live_model_enabled": False,
-        "pending_samples": 0, "settled_samples": 0, "invalid_samples": 0,
+        value = {}
+    if not isinstance(value, dict):
+        value = {}
+    result = {
+        "paper_only": True,
+        "live_model_enabled": False,
+        "pending_samples": max(0, int(value.get("pending_samples") or 0)),
+        "settled_samples": max(0, int(value.get("settled_samples") or 0)),
+        "invalid_samples": max(0, int(value.get("invalid_samples") or 0)),
+        "last_sample_ts": max(0, int(value.get("last_sample_ts") or 0)),
+        "updated_ms": max(0, int(value.get("updated_ms") or 0)),
     }
+    if now_ms is not None:
+        age = int(now_ms) - result["updated_ms"] if result["updated_ms"] else None
+        result["age_ms"] = age
+        result["stale"] = age is None or age < 0 or age > 15 * 60_000
+    return result

@@ -262,3 +262,54 @@ def probation_active(store, now_ms: int) -> bool:
         return True
     except (OSError, TypeError, ValueError, json.JSONDecodeError):
         return False
+
+def report(store, now_ms: int) -> dict:
+    """Read-only strategy-gate report for the owner dashboard; never changes trading state."""
+    now_ms = int(now_ms)
+    policy, policy_valid, policy_reason = load_policy(now_ms)
+    try:
+        state = json.loads(store.meta_get(STATE_KEY) or "{}")
+        if not isinstance(state, dict):
+            state = {}
+    except (TypeError, ValueError, json.JSONDecodeError):
+        state = {}
+
+    updated = int(state.get("updated_ms") or 0)
+    age = now_ms - updated if updated else None
+    decision_fresh = age is not None and 0 <= age <= DECISION_MAX_AGE_MS
+    active = bool(state.get("active")) and decision_fresh and policy_valid
+    probation = (not active) and probation_active(store, now_ms)
+    checks = policy.get("checks") if isinstance(policy.get("checks"), dict) else {}
+    holdout = checks.get("holdout_2025_2026") if isinstance(checks.get("holdout_2025_2026"), dict) else {}
+    blockers = policy.get("blockers") if isinstance(policy.get("blockers"), list) else []
+    if not blockers and not policy_valid and policy_reason:
+        blockers = [policy_reason]
+
+    status = "promoted" if active else "probation" if probation else "disabled"
+    decision_reason = str(state.get("reason") or "")
+    if not decision_fresh:
+        decision_reason = "decision_missing_or_stale"
+
+    return {
+        "strategy_id": "momentum4h",
+        "status": status,
+        "historical_eligible": bool(policy.get("historical_eligible")) and policy_valid,
+        "policy_valid": bool(policy_valid),
+        "policy_reason": str(policy_reason),
+        "policy_generated_ts_ms": int(policy.get("generated_ts_ms") or 0),
+        "policy_age_ms": now_ms - int(policy.get("generated_ts_ms") or 0) if policy.get("generated_ts_ms") else None,
+        "historical_blockers": [str(x) for x in blockers[:8]],
+        "holdout_2025_2026": {
+            "trades": int(holdout.get("trades") or 0),
+            "profit_factor": holdout.get("profit_factor"),
+            "return_pct": holdout.get("return_pct"),
+        },
+        "decision_fresh": bool(decision_fresh),
+        "decision_age_ms": age,
+        "decision_reason": decision_reason,
+        "decision_reason_details": [str(x) for x in (state.get("reason_details") or [])[:12]],
+        "forward_100": state.get("forward_100") if isinstance(state.get("forward_100"), dict) else {},
+        "recent_50": state.get("recent_50") if isinstance(state.get("recent_50"), dict) else {},
+        "lifetime": state.get("lifetime") if isinstance(state.get("lifetime"), dict) else {},
+        "probation_active": bool(probation),
+    }

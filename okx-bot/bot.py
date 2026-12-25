@@ -1104,56 +1104,149 @@ async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    """Owner-only readout of the isolated, virtual forward-paper portfolios."""
+    """Owner-only readout of paper portfolios, research gates and recovery-exit data."""
     uid = update.effective_user.id
     L = lang_of(uid)
     if uid not in config.ADMIN_IDS:
         await reply(update, "هذا التقرير مخصص للمالك فقط." if L == "ar" else "This report is owner-only.", info=True)
         return
-    from forward_paper import report
-    books = report(S())
-    labels = {
-        "auto_ohlcv": "Auto OHLCV",
-        "trend_only": "Trend-only",
-        "pro_4h": "Pro 4H",
-    }
+
+    now_ms = int(time.time() * 1000)
+    from forward_paper import report as paper_report
+    books = paper_report(S())
+    try:
+        from exit_ml_forward import report as exit_report
+        exit_data = exit_report(S(), now_ms)
+    except Exception:
+        log.exception("could not read recovery-exit research status")
+        exit_data = {"paper_only": True, "live_model_enabled": False, "pending_samples": 0,
+                     "settled_samples": 0, "invalid_samples": 0, "stale": True}
+    try:
+        from strategy_governor import report as promotion_report
+        promotion = promotion_report(S(), now_ms)
+    except Exception:
+        log.exception("could not read strategy promotion status")
+        promotion = {"status": "disabled", "historical_eligible": False,
+                     "historical_blockers": ["promotion_status_unavailable"],
+                     "decision_reason_details": ["promotion_status_unavailable"]}
+
+    labels = {"auto_ohlcv": "Auto OHLCV", "trend_only": "Trend-only", "pro_4h": "Pro 4H"}
+
+    def number(value, places=2):
+        try:
+            value = float(value)
+            return f"{value:.{places}f}" if math.isfinite(value) else "∞" if value > 0 else "—"
+        except (TypeError, ValueError):
+            return "—"
+
+    def profit_factor(value):
+        return "∞" if value in ("inf", "∞") else number(value)
+
+    def explanation(code):
+        known = {
+            "2025_2026_holdout_profit_factor_at_least_1_30": "معيار PF لنافذة 2025–2026 أقل من 1.30" if L == "ar" else "2025–2026 holdout PF is below 1.30",
+            "historical_gate_not_passed": "لم يجتز التأهيل التاريخي" if L == "ar" else "Historical gate not passed",
+            "historical_policy_stale": "سياسة البحث التاريخي قديمة" if L == "ar" else "Historical policy is stale",
+            "forward_sample_below_100_closed_trades": "عينة الاختبار الورقي أقل من 100 صفقة" if L == "ar" else "Fewer than 100 forward-paper trades",
+            "forward_100_profit_factor_below_1_30": "PF للعينة الورقية أقل من 1.30" if L == "ar" else "Forward-paper PF below 1.30",
+            "forward_100_net_pnl_not_positive": "صافي العينة الورقية غير موجب" if L == "ar" else "Forward-paper net P&L is not positive",
+            "forward_100_drawdown_above_10_pct": "تراجع العينة الورقية تجاوز 10%" if L == "ar" else "Forward-paper drawdown exceeds 10%",
+            "recent_sample_below_50_closed_trades": "العينة الحديثة أقل من 50 صفقة" if L == "ar" else "Fewer than 50 recent trades",
+            "recent_50_profit_factor_below_1_10": "PF للصفقات الحديثة أقل من 1.10" if L == "ar" else "Recent-50 PF below 1.10",
+            "recent_50_net_pnl_not_positive": "صافي الصفقات الحديثة غير موجب" if L == "ar" else "Recent-50 net P&L is not positive",
+            "lifetime_sample_below_100_closed_trades": "السجل التراكمي أقل من 100 صفقة" if L == "ar" else "Lifetime sample below 100 trades",
+            "lifetime_net_pnl_not_positive": "صافي السجل التراكمي غير موجب" if L == "ar" else "Lifetime net P&L is not positive",
+            "lifetime_profit_factor_below_1_15": "PF التراكمي أقل من 1.15" if L == "ar" else "Lifetime PF below 1.15",
+            "lifetime_realized_drawdown_above_12_pct": "التراجع المحقق تجاوز 12%" if L == "ar" else "Realized drawdown exceeds 12%",
+            "lifetime_marked_equity_drawdown_above_12_pct": "التراجع بالقيمة السوقية تجاوز 12%" if L == "ar" else "Marked-equity drawdown exceeds 12%",
+            "decision_missing_or_stale": "قرار الحاكم مفقود أو قديم" if L == "ar" else "Governor decision is missing or stale",
+            "evidence_audit_persistence_failed": "تعذر حفظ سجل تدقيق القرار" if L == "ar" else "Decision audit could not be persisted",
+            "promotion_status_unavailable": "تعذر قراءة حالة التأهيل" if L == "ar" else "Promotion status unavailable",
+        }
+        return known.get(str(code), str(code).replace("_", " "))
+
     if L == "ar":
-        lines = ["تقرير الاختبار الورقي — محاكاة افتراضية فقط، لا توجد أوامر حقيقية."]
+        lines = ["تقرير الاختبار الورقي — محاكاة افتراضية فقط؛ لا توجد أوامر حقيقية."]
         for key in ("auto_ohlcv", "trend_only", "pro_4h"):
             row = books.get(key, {})
-            pf = row.get("profit_factor")
             unrealized = row.get("unrealized_pnl_usdt")
-            pf_text = "—" if pf is None else str(pf)
-            unrealized_text = "—" if unrealized is None else f"{float(unrealized):+.2f} USDT"
+            unrealized_text = "—" if unrealized is None else f"{number(unrealized)} USDT"
             lines.append(
-                f"{labels[key]}: صفقات مغلقة {row.get('closed_trades', 0)} | "
-                f"مفتوحة {row.get('open_positions', 0)} | "
-                f"صافي محقق {float(row.get('realized_net_pnl_usdt') or 0):+.2f} USDT | "
-                f"عائم {unrealized_text} | "
-                f"العائد المحقق {float(row.get('realized_return_pct') or 0):+.2f}% | "
-                f"PF {pf_text} | "
-                f"تراجع محقق {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}% | "
-                f"أقصى تراجع بالقيمة السوقية {float(row.get('max_marked_equity_drawdown_pct') or 0):.2f}%"
+                f"{labels[key]}: مغلقة {row.get('closed_trades', 0)} | مفتوحة {row.get('open_positions', 0)} | "
+                f"صافي محقق {number(row.get('realized_net_pnl_usdt'))} USDT | عائم {unrealized_text} | "
+                f"عائد {number(row.get('realized_return_pct'))}% | PF {profit_factor(row.get('profit_factor'))} | "
+                f"تراجع محقق {number(row.get('realized_equity_max_drawdown_pct'))}% | "
+                f"أقصى تراجع سوقي {number(row.get('max_marked_equity_drawdown_pct'))}%"
             )
-        lines.append("كل دفتر يبدأ بتخصيص افتراضي مستقل قدره 1,000 USDT. الأرقام غير محققة في حساب OKX.")
+        lines.append("كل دفتر يبدأ بتخصيص افتراضي مستقل قدره 1,000 USDT؛ هذه ليست نتائج حساب OKX.")
+        state = promotion.get("status", "disabled")
+        state_text = {"promoted": "معتمدة بعد اجتياز البوابات", "probation": "تحت المراقبة — سقف الحصة 5%", "disabled": "غير مفعّلة"}.get(state, "غير مفعّلة")
+        holdout = promotion.get("holdout_2025_2026") or {}
+        lines.extend([
+            "",
+            "بوابة استراتيجية Pro 4H:",
+            f"الحالة: {state_text} | التأهيل التاريخي: {'اجتاز' if promotion.get('historical_eligible') else 'لم يجتز'}",
+            f"نافذة 2025–2026: {holdout.get('trades', 0)} صفقة | PF {profit_factor(holdout.get('profit_factor'))} | عائد {number(holdout.get('return_pct'))}%",
+        ])
+        blockers = promotion.get("historical_blockers") or []
+        if blockers:
+            lines.append("عوائق التأهيل: " + "؛ ".join(explanation(x) for x in blockers[:3]))
+        details = promotion.get("decision_reason_details") or []
+        if details:
+            lines.append("ما ينقص الاعتماد الورقي: " + "؛ ".join(explanation(x) for x in details[:4]))
+        forward = promotion.get("forward_100") or {}
+        recent = promotion.get("recent_50") or {}
+        lifetime = promotion.get("lifetime") or {}
+        lines.extend([
+            f"عينة Pro الورقية: {forward.get('trades', 0)}/100 | PF {profit_factor(forward.get('profit_factor'))} | صافي {number(forward.get('net_pnl_usdt'))} USDT | DD {number(forward.get('max_drawdown_pct'))}%",
+            f"آخر 50 صفقة: {recent.get('trades', 0)}/50 | PF {profit_factor(recent.get('profit_factor'))} | صافي {number(recent.get('net_pnl_usdt'))} USDT",
+            f"تراكمي Pro الورقي: {lifetime.get('closed_trades', 0)} صفقة | PF {profit_factor(lifetime.get('profit_factor'))} | صافي {number(lifetime.get('net_pnl_usdt'))} USDT",
+            "",
+            "بيانات أبحاث الخروج الآلي:",
+            f"عينات معلّقة {exit_data.get('pending_samples', 0)} | مكتملة {exit_data.get('settled_samples', 0)} | مستبعدة {exit_data.get('invalid_samples', 0)} | التحديث {'حديث' if not exit_data.get('stale', True) else 'قديم أو لم يبدأ'}",
+            "نموذج XGBoost مفصول عن قرارات الخروج والأوامر الحقيقية؛ العينات المتعددة للصفقة الواحدة ليست صفقات مستقلة.",
+        ])
     else:
         lines = ["Forward paper report — virtual simulation only; no real orders."]
         for key in ("auto_ohlcv", "trend_only", "pro_4h"):
             row = books.get(key, {})
-            pf = row.get("profit_factor")
             unrealized = row.get("unrealized_pnl_usdt")
-            pf_text = "—" if pf is None else str(pf)
-            unrealized_text = "—" if unrealized is None else f"{float(unrealized):+.2f} USDT"
+            unrealized_text = "—" if unrealized is None else f"{number(unrealized)} USDT"
             lines.append(
-                f"{labels[key]}: closed {row.get('closed_trades', 0)} | "
-                f"open {row.get('open_positions', 0)} | "
-                f"realized net {float(row.get('realized_net_pnl_usdt') or 0):+.2f} USDT | "
-                f"unrealized {unrealized_text} | "
-                f"realized return {float(row.get('realized_return_pct') or 0):+.2f}% | "
-                f"PF {pf_text} | realized DD {float(row.get('realized_equity_max_drawdown_pct') or 0):.2f}% | "
-                f"marked-equity max DD {float(row.get('max_marked_equity_drawdown_pct') or 0):.2f}%"
+                f"{labels[key]}: closed {row.get('closed_trades', 0)} | open {row.get('open_positions', 0)} | "
+                f"realized net {number(row.get('realized_net_pnl_usdt'))} USDT | unrealized {unrealized_text} | "
+                f"return {number(row.get('realized_return_pct'))}% | PF {profit_factor(row.get('profit_factor'))} | "
+                f"realized DD {number(row.get('realized_equity_max_drawdown_pct'))}% | "
+                f"marked DD {number(row.get('max_marked_equity_drawdown_pct'))}%"
             )
-        lines.append("Each book has a separate virtual 1,000 USDT allocation. These are not OKX account results.")
+        lines.append("Each book has a separate virtual 1,000 USDT allocation; these are not OKX account results.")
+        state = promotion.get("status", "disabled")
+        state_text = {"promoted": "promoted", "probation": "on probation — maximum 5% sleeve", "disabled": "disabled"}.get(state, "disabled")
+        holdout = promotion.get("holdout_2025_2026") or {}
+        lines.extend([
+            "",
+            "Pro 4H strategy gate:",
+            f"Status: {state_text} | historical eligibility: {'passed' if promotion.get('historical_eligible') else 'not passed'}",
+            f"2025–2026 holdout: {holdout.get('trades', 0)} trades | PF {profit_factor(holdout.get('profit_factor'))} | return {number(holdout.get('return_pct'))}%",
+        ])
+        blockers = promotion.get("historical_blockers") or []
+        if blockers:
+            lines.append("Historical blockers: " + "; ".join(explanation(x) for x in blockers[:3]))
+        details = promotion.get("decision_reason_details") or []
+        if details:
+            lines.append("Forward-paper blockers: " + "; ".join(explanation(x) for x in details[:4]))
+        forward = promotion.get("forward_100") or {}
+        recent = promotion.get("recent_50") or {}
+        lifetime = promotion.get("lifetime") or {}
+        lines.extend([
+            f"Pro forward sample: {forward.get('trades', 0)}/100 | PF {profit_factor(forward.get('profit_factor'))} | net {number(forward.get('net_pnl_usdt'))} USDT | DD {number(forward.get('max_drawdown_pct'))}%",
+            f"Recent 50: {recent.get('trades', 0)}/50 | PF {profit_factor(recent.get('profit_factor'))} | net {number(recent.get('net_pnl_usdt'))} USDT",
+            f"Lifetime Pro paper: {lifetime.get('closed_trades', 0)} trades | PF {profit_factor(lifetime.get('profit_factor'))} | net {number(lifetime.get('net_pnl_usdt'))} USDT",
+            "",
+            "Recovery-exit research data:",
+            f"Pending {exit_data.get('pending_samples', 0)} | settled {exit_data.get('settled_samples', 0)} | invalid {exit_data.get('invalid_samples', 0)} | freshness: {'fresh' if not exit_data.get('stale', True) else 'stale or not started'}",
+            "The XGBoost model is disconnected from live exit decisions and orders; multiple samples from one trade are not independent trades.",
+        ])
     await reply(update, "\n".join(lines), info=True)
 
 
