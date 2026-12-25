@@ -888,3 +888,14 @@ TXT["en"].update({
     "patient_brake": "⏸ Patient stopped buying new lots because unrealised losses passed {pct}% of your amount. Open lots wait for profit and are never sold at a loss.",
     "patient_status": "🐢 Patient: {lots} open lots ({deployed} USDT invested) | unrealised {unreal} | realised {realized} ({sold} lots sold) | worst lot {worst}% | oldest {days} days.",
 })
+
+
+# ---- never-silent failures ----
+TXT["ar"].update({
+    "request_slow": "⏳ استغرق هذا الطلب وقتاً أطول من المعتاد فتوقفت عنه. جرّب مرة أخرى بعد قليل. إن تكرر ذلك فالاتصال بـ OKX بطيء الآن.",
+    "request_failed": "⚠️ تعذّر تنفيذ هذا الطلب الآن. لم يتغيّر شيء في صفقاتك. جرّب مرة أخرى بعد قليل.",
+})
+TXT["en"].update({
+    "request_slow": "⏳ This request took longer than normal, so I stopped it. Try again in a moment. If it keeps happening, the connection to OKX is slow right now.",
+    "request_failed": "⚠️ I could not complete this request now. Nothing changed in your trades. Try again in a moment.",
+})
