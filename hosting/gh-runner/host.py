@@ -930,6 +930,28 @@ def oracle_serves() -> bool:
         return False
 
 
+def wake_restarter(api=urllib.request.urlopen) -> str:
+    """Owner's own site (InstaBox / Lightning, no gh CLI): wake sham-restarter.yml, which keeps the Kaggle notebooks (Sham 1's training) cycling and starts lightning-keeper.yml.
+    Owner 2026-12-25: the 15-minute wake used to come only from the Sham 1 runner; with GitHub hosting off nothing woke it (last bot tick 05:32 UTC). A workflow_dispatch needs
+    actions:write; the box's token may hold only contents:write, which is enough for a repository_dispatch (sham-restarter.yml listens for `sham-tick`). Returns what worked."""
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        return "no GITHUB_TOKEN"
+    hdr = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "sham-ai-host"}
+    tries = ((f"https://api.github.com/repos/{REPO}/actions/workflows/sham-restarter.yml/dispatches", {"ref": "claude/free-services-marketplace-h6rwk2"}, "workflow_dispatch"),
+             (f"https://api.github.com/repos/{REPO}/dispatches", {"event_type": "sham-tick"}, "repository_dispatch"))
+    last = ""
+    for url, body, name in tries:
+        try:
+            api(urllib.request.Request(url, data=json.dumps(body).encode(), headers=hdr, method="POST"), timeout=20).read()
+            return name
+        except urllib.error.HTTPError as e:
+            last = f"{name} HTTP {e.code}"
+        except Exception as e:  # noqa: BLE001
+            last = f"{name} {type(e).__name__}"
+    return f"failed ({last})"
+
+
 def dispatch_successor() -> None:
     global SUCCESSOR_SENT
     if ORACLE:
@@ -987,6 +1009,7 @@ def main() -> int:
     successor = False
     published = False
     last_beat = 0.0
+    last_wake = ""
     last_reach = 0.0
     reach_fails = 0
     while time.time() - START < LIFETIME:
@@ -1025,6 +1048,14 @@ def main() -> int:
             last_beat = time.time()
             sh(f"gh workflow run sham-restarter.yml -R {REPO}", check=False)
             log("woke sham-restarter")
+        elif ORACLE and MODEL in ("sham1", "shampro") and os.environ.get("HOST_WAKE_RESTARTER", "1") != "0" and time.time() - last_beat > 900:
+            # the owner's own sites wake it too (InstaBox serves Sham 1, Lightning Sham Pro): either box keeps the tick alive while the other sleeps; the restarter skips a tick
+            # that comes less than 8 minutes after the last one, so two boxes cost one short job per 15 minutes
+            last_beat = time.time()
+            how = wake_restarter()
+            if how != last_wake:
+                log(f"woke sham-restarter: {how}")
+            last_wake = how
         time.sleep(60)
     log("lifetime over; stopping")
     if not successor and not SUCCESSOR_SENT:
