@@ -31,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 REMOTION = HERE.parent / "remotion"
 REPO = "jonsnow-org/Ttbik"
+END_SEC = 3.2  # the follow card at the end (promo/remotion/src/Explainer.tsx)
 TELEGRAM_CHANNEL = "https://t.me/ttbik5"
 FEED_KEEP = 40
 
@@ -80,19 +81,22 @@ def scene_timing(narr: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[
     return narr["scenes"], words
 
 
-def render(work: Path, props: dict[str, Any], out: Path) -> None:
+def render(work: Path, props: dict[str, Any], out: Path, wide: bool = False) -> None:
     pub = work / "public"
     (work / "props.json").write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
     common = ["--props", str(work / "props.json"), "--public-dir", str(pub)]
     raw = work / "raw.mp4"
-    subprocess.run(["npx", "remotion", "render", "src/index.ts", "Explainer", str(raw), *common, "--crf", "16",
+    comp, cover = ("ExplainerWide", "ExplainerWideCover") if wide else ("Explainer", "ExplainerCover")
+    subprocess.run(["npx", "remotion", "render", "src/index.ts", comp, str(raw), *common, "--crf", "16",
                     "--image-format", "jpeg", "--jpeg-quality", "95", "--audio-bitrate", "320k"], cwd=REMOTION, check=True)
-    subprocess.run(["npx", "remotion", "still", "src/index.ts", "ExplainerCover", str(out / "cover.jpg"), *common, "--frame", "0",
+    subprocess.run(["npx", "remotion", "still", "src/index.ts", cover, str(out / "cover.jpg"), *common, "--frame", "0",
                     "--jpeg-quality", "92"], cwd=REMOTION, check=True)
-    # final encode: high quality but under the publisher's 48 MB limit (about 4.5 Mb/s peak for a 1080x1920 Short)
+    # final encode: as good as fits under the publisher's 48 MB limit (a Short peaks at 5 Mb/s; a long video gets the bitrate that fits)
+    secs = float(props["voiceSec"]) + END_SEC
+    rate = 5.0 if not wide else max(2.0, min(6.0, 44 * 8 / secs - 0.25))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-c:v", "libx264", "-preset", "slow", "-crf", "19",
-                    "-maxrate", "5M", "-bufsize", "10M", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", "30",
-                    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out / "video.mp4")], check=True)
+                    "-maxrate", f"{rate:.2f}M", "-bufsize", f"{rate * 2:.2f}M", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", "30",
+                    "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart", str(out / "video.mp4")], check=True)
 
 
 def descriptions(script: dict[str, Any], topic: dict[str, Any], credits: list[dict[str, str]]) -> tuple[str, str]:
@@ -102,9 +106,9 @@ def descriptions(script: dict[str, Any], topic: dict[str, Any], credits: list[di
     if ref.get("url"):
         yt.append(f"📚 المصدر: {ref['title']} (ويكيبيديا) {ref['url']}")
     for c in credits[:4]:
-        yt.append(f"🖼️ صورة: {c['title']} — {c['author']}، {c['license']} {c['url']}")
+        yt.append(f"🎞️ {c['title']} — {c['author']}، {c['license']} {c['url']}")
     yt += ["", "🔔 اشترك في شام AI ليصلك فيديو مفيد كل يوم.", f"📣 قناة تيليجرام: {TELEGRAM_CHANNEL}", "",
-           "ℹ️ التعليق الصوتي والصور التوضيحية مولّدة بالذكاء الاصطناعي، والمعلومات مراجَعة على المصدر المذكور.", "", tags]
+           "ℹ️ التعليق الصوتي مولّد بالذكاء الاصطناعي، والمقاطع حقيقية من مكتبات فيديو حرة، والمعلومات مراجَعة على المصدر المذكور.", "", tags]
     tg = [EN_KICKER.get(topic["category"], "Sham AI ✦") + " ✦", "", f"⚡ {script['title'].strip()}", "", script["description"].strip(), "",
           "🔔 تابع شام AI ليصلك جديد كل يوم", tags]
     return "\n".join(yt).strip(), "\n".join(tg).strip()[:1000]
@@ -126,7 +130,8 @@ def produce(args: argparse.Namespace) -> int:
 
     topic = choose_topic(state["history"], seed=seed, forced_category=args.category or "")
     print(f"topic [{topic['category']}] {topic['topic']}  ({topic['topicModel']})")
-    script = write_script(topic)
+    wide = args.format == "long"
+    script = write_script(topic, args.format)
     for k in ("title", "thumb", "description"):  # diacritics are for the voice only; titles read better without them
         script[k] = plain(str(script.get(k, ""))).strip()
     print(f"script: {script['title']}  ({script['scriptModel']}, ref: {script['reference'].get('url') or 'none'})")
@@ -138,26 +143,42 @@ def produce(args: argparse.Namespace) -> int:
     shutil.copy(narr["file"], work / "public" / "voice.wav")
     timeline, words = scene_timing(narr)
     voice_sec = narr["seconds"]
-    if voice_sec > 62:
+    if voice_sec > (62 if not wide else 200):
         raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
 
-    pics = scene_images(script["scenes"], work / "public", seed, script.get("reference"), topic["category"])
-    if sum(1 for p in pics if p["file"]) < max(2, len(pics) // 2):
-        raise SystemExit("too few pictures for a good video; not publishing a weak one")
+    # real video footage for every scene; a photo only fills a scene no footage source can show
+    from footage import scene_clips
+    durs = [round(t["end"] - t["start"] + (END_SEC if k == len(timeline) - 1 else 0) + 0.5, 2) for k, t in enumerate(timeline)]
+    clips = scene_clips(script["scenes"], durs, work / "public", vertical=not wide, seed=seed, subject=str(script.get("subject_footage", "")))
+    n_video = sum(1 for c in clips if c["file"] and not c.get("reused"))
+    share = float(os.environ.get("CONTENT_MIN_VIDEO_SHARE", "0.75"))  # review runs may lower it to check the layout
+    if n_video < max(2, int(len(clips) * share + 0.999)):
+        raise SystemExit(f"only {n_video} of {len(clips)} scenes found real footage; not publishing a weak video")
+    missing = [k for k, c in enumerate(clips) if not c["file"]]
+    pics: list[dict[str, Any]] = [{"file": None, "source": "", "credit": None, "size": None} for _ in clips]
+    if missing:
+        got = scene_images([script["scenes"][k] for k in missing], work / "public", seed, script.get("reference"), topic["category"])
+        for k, g in zip(missing, got):
+            pics[k] = g
     shutil.copy(REMOTION / "public" / "Cairo.ttf", work / "public" / "Cairo.ttf")
     subprocess.run([sys.executable, str(REMOTION / "scripts" / "music.py"), str(work / "public" / "music.mp3"), str(voice_sec + 5)], check=True)
 
     rnd = random.Random(seed)
     scenes = []
-    for k, (sc, t, pic) in enumerate(zip(script["scenes"], timeline, pics)):
+    for k, (sc, t, clip, pic) in enumerate(zip(script["scenes"], timeline, clips, pics)):
         scenes.append({"start": round(t["start"], 3), "end": round(t["end"], 3), "headline": plain(sc["headline"]).strip(),
-                       "image": pic["file"], "hue": rnd.randint(0, 359)})
+                       "video": clip["file"], "image": pic["file"], "hue": rnd.randint(0, 359)})
     cat_ar = next(c["ar"] for c in CATEGORIES if c["id"] == topic["category"])
-    # the cover uses the sharpest picture (largest original), not simply the first one
-    sharp = max((p for p in pics if p["file"]), key=lambda p: min(p["size"] or [0, 0]), default=None)
+    # the cover: a frame of the first clip (sharp, real), taken a second in
+    cover_src = next((c["file"] for c in clips if c["file"]), None)
+    if cover_src:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.0", "-i", str(work / "public" / cover_src), "-frames:v", "1", "-q:v", "2",
+                        str(work / "public" / "coverframe.jpg")], check=True)
     props = {"title": script["title"].strip(), "thumb": plain(script["thumb"]).strip(), "category": cat_ar, "scenes": scenes, "words": words,
-             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": sharp["file"] if sharp else None}
-    render(work, props, out)
+             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": "coverframe.jpg" if cover_src else None}
+    pics = [{"source": c["source"] if c["file"] else (p["source"] or "motion"), "credit": c["credit"] or p.get("credit"),
+             "size": c.get("original") or p.get("size")} for c, p in zip(clips, pics)]
+    render(work, props, out, wide)
 
     credits = [p["credit"] for p in pics if p.get("credit")]
     yt_desc, tg_caption = descriptions(script, topic, credits)
@@ -165,7 +186,7 @@ def produce(args: argparse.Namespace) -> int:
         "created": now_iso(), "topic": topic, "title": script["title"].strip(), "thumb": script["thumb"].strip(),
         "ytTitle": script["title"].strip()[:90], "ytDescription": yt_desc, "telegram": tg_caption,
         "tags": [str(t)[:40] for t in script.get("tags", [])][:12], "ytCategory": topic["ytCategory"],
-        "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1),
+        "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1), "format": args.format,
         "images": [p["source"] for p in pics], "imageSizes": [p["size"] for p in pics], "diacritics": tashkeel, "models": {"topic": topic["topicModel"], "script": script["scriptModel"], "review": script.get("reviewModel", "")},
         "scenes": [{k: s.get(k, "") for k in ("say", "caption", "headline", "visual")} for s in script["scenes"]],
     }
@@ -203,6 +224,8 @@ def publish(args: argparse.Namespace) -> int:
     yt: dict[str, Any] = {"ok": False, "reason": "skipped"}
     params = {"tag": tag, "asset": asset, "to": "youtube", "title": meta["ytTitle"], "lang": "ar", "caption": meta["telegram"],
               "description": meta["ytDescription"]}
+    if meta.get("format") == "long":
+        params["shorts"] = "0"
     if "content-tags" in caps:
         params.update({"tags": ",".join(meta["tags"]), "category": str(meta["ytCategory"]), "synthetic": "1"})
     yt = _call(params)
@@ -235,6 +258,7 @@ def main() -> int:
     ap.add_argument("--category", default="")
     ap.add_argument("--voice", default="")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--format", choices=["short", "long"], default="short")
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
     return produce(a) if a.cmd == "produce" else publish(a)

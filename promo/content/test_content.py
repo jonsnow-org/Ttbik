@@ -17,7 +17,7 @@ C = "هل تعلم أن الضوء يقطع المسافة بين الشمس و�
 
 
 def good_script():
-    sc = {"say": V, "headline": "سرعة الضوء", "visual": "sunlight reaching earth from space", "query": "Sun Earth"}
+    sc = {"say": V, "headline": "سرعة الضوء", "footage": "sunlight earth space", "visual": "sunlight reaching earth from space", "query": "Sun Earth"}
     return {"title": "كم يستغرق ضوء الشمس ليصل إلينا؟ ☀️", "thumb": "رحلة ضوء الشمس", "description": "شرح بسيط لرحلة الضوء.",
             "tags": ["الشمس", "الضوء", "science"], "hashtags": ["#علوم"], "scenes": [dict(sc) for _ in range(6)]}
 

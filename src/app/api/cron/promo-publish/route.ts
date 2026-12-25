@@ -5,7 +5,7 @@ import { ensureEnglishFirst, isEnglishOnlyPublicText } from "@/lib/publicChannel
 import { posterToken } from "@/lib/coinsChannel";
 import { uploadVideo, youtubeReady, commentWithLink } from "@/lib/youtubePublish";
 
-export const maxDuration = 60;
+export const maxDuration = 300; // a long video (up to 48 MB) is fetched from GitHub and sent to YouTube in one call
 
 /**
  * Posts a rendered promo video (a pre-release asset of this repository, see .github/workflows/promo-remotion.yml) to a Telegram channel.
@@ -16,8 +16,9 @@ export const maxDuration = 60;
  * so the workflow can fall back to the old caption-with-link shape on a host that runs an older build.
  * General-content channel (2026-12-24, promo/content + content-engine.yml): tags content-YYYYMMDD-HHMM are accepted too, and YouTube takes
  * &tags=a,b,c &category=27|28 &synthetic=1 (AI voice and illustrations are disclosed to YouTube). A video with no link gets no comment.
+ * &shorts=0 marks a long 16:9 video: no #Shorts in its title or description.
  */
-const PROMO_PUBLISH_CAPS = ["button", "cover", "description", "content-tags"];
+const PROMO_PUBLISH_CAPS = ["button", "cover", "description", "content-tags", "long"];
 const REPO = "jonsnow-org/Ttbik";
 const CHANNELS = { youtube: () => "", general: () => process.env.TELEGRAM_CHANNEL_ID || "@ttbik5", coins: () => process.env.TELEGRAM_COINS_CHANNEL_ID || "@Zenobiaton" } as const;
 
@@ -56,10 +57,11 @@ export async function GET(req: NextRequest) {
     const given = rewriteLegacyLinks(q.get("description") || "").slice(0, 4800);
     if (given && !isSafeForChannel(given)) return NextResponse.json({ ok: false, reason: "description-blocked" }, { status: 400 });
     const body = given || caption;
-    const description = [body, link && !body.includes(link) ? link : "", "#Shorts"].filter(Boolean).join("\n\n");
+    const short = q.get("shorts") !== "0";
+    const description = [body, link && !body.includes(link) ? link : "", short ? "#Shorts" : ""].filter(Boolean).join("\n\n");
     const tags = (q.get("tags") || "").split(",").map((t) => t.trim()).filter((t) => t && isSafeForChannel(t)).slice(0, 15);
     const category = /^\d{1,2}$/.test(q.get("category") || "") ? String(q.get("category")) : undefined;
-    const r = await uploadVideo(bytes, { title: `${title} #Shorts`, description, privacy: process.env.YOUTUBE_PRIVACY === "unlisted" ? "unlisted" : "public", lang: q.get("lang") || "en",
+    const r = await uploadVideo(bytes, { title: short ? `${title} #Shorts` : title, description, privacy: process.env.YOUTUBE_PRIVACY === "unlisted" ? "unlisted" : "public", lang: q.get("lang") || "en",
       tags, category, synthetic: q.get("synthetic") === "1" });
     if (!r.ok) return NextResponse.json(r);
     if (!link) return NextResponse.json({ ok: true, to, id: r.id, comment: "none" });

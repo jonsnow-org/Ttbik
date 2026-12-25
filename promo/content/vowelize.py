@@ -90,10 +90,10 @@ def vowelize(text: str) -> tuple[str, str]:
 
 
 def prepare_narration(scenes: list[dict[str, Any]]) -> dict[str, Any]:
-    """Arabic spelling for Latin words, then full diacritics, scene by scene. Returns a small report."""
-    who: list[str] = []
+    """Arabic spelling for Latin words, and the narration WITHOUT diacritics.
+    2026-12-25 lab (16 voice/text pairs scored by Whisper large-v3): diacritics added by a model did not help the voice, and their
+    mistakes are what made the first published video sound broken. The neural voice places the vowels itself; we give it clean,
+    correct plain Arabic."""
     for sc in scenes:
-        sc["say"] = arabize(str(sc["say"]))
-        sc["say"], w = vowelize(sc["say"])
-        who.append(w)
-    return {"vowelized": who, "ratio": round(sum(ratio(s["say"]) for s in scenes) / max(1, len(scenes)), 2)}
+        sc["say"] = re.sub(r"\s+", " ", TASHKEEL.sub("", arabize(str(sc["say"])))).strip()
+    return {"vowelized": "voice's own", "ratio": 0.0}

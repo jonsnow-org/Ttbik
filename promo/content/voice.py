@@ -17,9 +17,9 @@ from typing import Any
 
 import edge_tts
 
-VOICES = ["ar-SA-HamedNeural", "ar-SY-LaithNeural", "ar-SA-ZariyahNeural"]
+VOICES = ["ar-SA-ZariyahNeural", "ar-SA-HamedNeural", "ar-QA-MoazNeural"]  # 2026-12-25 lab: these read plain text best
 TASHKEEL = re.compile(r"[\u064B-\u0652\u0670\u0640]")
-GAP_MS = 260  # breath between scenes
+GAP_MS = 140  # breath between scenes (they end on a full stop)
 
 
 def plain(word: str) -> str:
@@ -68,7 +68,7 @@ def _align(marks: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
     return out
 
 
-def narrate(scenes: list[dict[str, Any]], voice: str, work: Path, rate: str = "+6%") -> dict[str, Any]:
+def narrate(scenes: list[dict[str, Any]], voice: str, work: Path, rate: str = "+0%") -> dict[str, Any]:
     """Speak every scene, join them with short breaths, master the result. Returns timing per scene and word."""
     work.mkdir(parents=True, exist_ok=True)
     parts, timeline, t = [], [], 0.0
@@ -87,10 +87,8 @@ def narrate(scenes: list[dict[str, Any]], voice: str, work: Path, rate: str = "+
     joined = work / "joined.wav"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(joined)], check=True)
     mastered = work / "voice.wav"
-    chain = ("highpass=f=75,lowpass=f=11500,"
-             "equalizer=f=180:t=q:w=1.1:g=1.5,equalizer=f=3200:t=q:w=1.2:g=2.5,equalizer=f=7500:t=q:w=1.5:g=-1.5,"
-             "acompressor=threshold=-20dB:ratio=2.8:attack=6:release=90:makeup=2,"
-             "loudnorm=I=-14:TP=-1.5:LRA=7,aresample=48000")
+    # light touch only: the neural voice is already clean; heavy EQ and compression made it sound processed
+    chain = "highpass=f=60,loudnorm=I=-15:TP=-1.5:LRA=9,aresample=48000"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-af", chain, "-ac", "2", str(mastered)], check=True)
     return {"voice": voice, "file": str(mastered), "seconds": _dur(mastered), "scenes": timeline}
 
@@ -157,6 +155,7 @@ def listen_score(audio: str, scenes: list[dict[str, Any]]) -> float:
 
 
 def best_narration(scenes: list[dict[str, Any]], work: Path, prefer: str = "") -> dict[str, Any]:
+    """Reads the script with the two best voices and keeps the one Whisper understands best."""
     order = [prefer] + [v for v in VOICES if v != prefer] if prefer in VOICES else VOICES[:]
     best = None
     for v in order[:2]:
@@ -165,8 +164,6 @@ def best_narration(scenes: list[dict[str, Any]], work: Path, prefer: str = "") -
         print(f"voice {v}: {n['seconds']:.1f}s, heard back {n['listen']:.0%}")
         if best is None or n["listen"] > best["listen"]:
             best = n
-        if n["listen"] >= 0.82:
-            break
     assert best is not None
     return best
 

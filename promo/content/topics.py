@@ -69,13 +69,25 @@ def google_trends(geos=("SA", "EG", "AE", "MA", "IQ")) -> list[str]:
     return [t for t in dict.fromkeys(out) if t and not AVOID.search(t)]
 
 
+# Without a stock-video key (Pexels / Pixabay) only these pillars have enough free real footage (NASA, Wikimedia Commons).
+FOOTAGE_FREE = {"space", "geography", "science"}
+
+
+def usable_categories() -> list[dict[str, Any]]:
+    import os
+    if os.environ.get("PEXELS_API_KEY") or os.environ.get("PIXABAY_API_KEY"):
+        return CATEGORIES
+    return [c for c in CATEGORIES if c["id"] in FOOTAGE_FREE]
+
+
 def pick_category(history: list[dict[str, Any]], rng: random.Random) -> dict[str, Any]:
     """The pillar used least recently (so the channel stays varied), ties broken at random."""
-    last_seen = {c["id"]: -1 for c in CATEGORIES}
+    cats = usable_categories()
+    last_seen = {c["id"]: -1 for c in cats}
     for i, h in enumerate(history):
         if h.get("category") in last_seen:
             last_seen[h["category"]] = i
-    order = sorted(CATEGORIES, key=lambda c: (last_seen[c["id"]], rng.random()))
+    order = sorted(cats, key=lambda c: (last_seen[c["id"]], rng.random()))
     return order[0]
 
 
@@ -104,8 +116,8 @@ def choose_topic(history: list[dict[str, Any]], seed: int | None = None, forced_
     recent = [h.get("topic", "") for h in history[-60:]]
     system = (
         "You plan videos for an Arabic YouTube channel of short, useful explainers (YouTube Shorts, about 50 seconds). "
-        "Pick topics people really search for, that teach something true and lasting, that a narrator can explain clearly in 50 seconds "
-        "with illustrations. Never: politics, religion rulings, medical treatment or dosing, investing/trading/crypto, gambling, adult content, "
+        "Pick topics people really search for, that teach something true and lasting, that a narrator can explain clearly in 50 seconds, "
+        "and that can be SHOWN with real video footage (nature, space, places, animals, the human body in motion, everyday objects), not abstract ideas. Never: politics, religion rulings, medical treatment or dosing, investing/trading/crypto, gambling, adult content, "
         "rumours, living people, breaking news, or promises of money. Answer in JSON."
     )
     user = (
