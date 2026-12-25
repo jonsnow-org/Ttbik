@@ -314,10 +314,11 @@ export async function markDealPaid(code: string, via: string, amountUsd?: number
   return { ok: true, first: true, ...(assetSaleAccepted === undefined ? {} : { assetSaleAccepted }) };
 }
 
+/** The advertiser's own ad/badge orders for the exchange's ads tab. Asset purchases (ASSET_SALE, CHM- codes) live in the asset market, not here. */
 export async function dealsForAdvertiser(tgUserId: string): Promise<string[]> {
   if (!/^\d{1,20}$/.test(tgUserId)) return [];
   await ensureChannelTables();
-  const rows = await prisma.$queryRaw<{ code: string }[]>`SELECT code FROM channel_deals WHERE advertiser_tg_id = ${tgUserId} ORDER BY created_at DESC LIMIT 50`;
+  const rows = await prisma.$queryRaw<{ code: string }[]>`SELECT code FROM channel_deals WHERE advertiser_tg_id = ${tgUserId} AND kind IN ('AD', 'BADGE') ORDER BY created_at DESC LIMIT 50`;
   return rows.map((row) => row.code);
 }
 

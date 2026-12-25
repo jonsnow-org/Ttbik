@@ -1,7 +1,10 @@
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hookSecret, safeEqual } from "@/lib/mediaFrontDoor";
+import { frontDoorUrl, hookSecret, safeEqual } from "@/lib/mediaFrontDoor";
+import { mediaBotToken } from "@/lib/mediaSocial";
+import { findSiteBot } from "@/lib/siteAds";
+import { gateUrl } from "@/lib/hostingOps";
 
 // Live health of every hosted bot (template, @username, webhook registered correctly, pending updates,
 // last Telegram delivery error). Read-only, no tokens in the output. Key = the same token-derived ops key.
@@ -33,16 +36,28 @@ export async function GET(req: NextRequest) {
   const okKey = !!s && safeEqual(req.headers.get("x-ops-key") || "", s);
   const okCron = !!cron && safeEqual(req.headers.get("authorization") || "", `Bearer ${cron}`);
   if (!okKey && !okCron) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const bots = await prisma.bot.findMany({ select: { id: true, token: true, template: true, isActive: true } });
+  const db = await prisma.bot.findMany({ select: { id: true, token: true, template: true, isActive: true } });
+  // The two bots that have no Bot-table row, each with the webhook its own registration sets: the site/platform bot (bindSiteBot, at the gate)
+  // and the media bot (ensureFrontDoor, its front door). Same row shape as the others, so bots-diagnose.yml and the supervisors read them unchanged.
+  const known = new Set(db.map((b) => b.token));
+  const extra: { token: string; template: string; hook: string }[] = [];
+  const site = await findSiteBot().catch(() => null);
+  if (site?.token && !known.has(site.token)) extra.push({ token: site.token, template: "SITE_BOT", hook: `${gateUrl().replace(/\/$/, "")}/api/ads/telegram` });
+  const media = mediaBotToken();
+  if (media && !known.has(media) && media !== site?.token) extra.push({ token: media, template: "MEDIA_BOT", hook: frontDoorUrl() });
+  const bots = [
+    ...db.map((b) => ({ token: b.token, template: b.template as string, active: b.isActive, hook: `${SITE_URL}/api/telegram/${b.id}` })),
+    ...extra.map((b) => ({ ...b, active: true })),
+  ];
   const rows = await Promise.all(
     bots.map(async (b) => {
       const [me, wh] = await Promise.all([tg(b.token, "getMe"), tg(b.token, "getWebhookInfo")]);
       return {
         template: b.template,
         username: me?.username ?? null,
-        active: b.isActive,
+        active: b.active,
         tokenValid: !!me,
-        webhookOk: !!wh && wh.url === `${SITE_URL}/api/telegram/${b.id}`,
+        webhookOk: !!wh && wh.url === b.hook,
         pending: wh?.pending_update_count ?? null,
         lastError: wh?.last_error_message ? String(wh.last_error_message).slice(0, 120) : null,
         lastErrorAgoMin: wh?.last_error_date ? Math.round((Date.now() / 1000 - wh.last_error_date) / 60) : null,

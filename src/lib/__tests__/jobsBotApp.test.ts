@@ -165,8 +165,8 @@ describe("jobs Mini App auth and gates", () => {
     expect(await handleJobsAppAction(bots["bot-j"], tgUser("2"), "store_list", {})).toMatchObject({ ok: false, code: "phone" });
     user("3");
     expect(await handleJobsAppAction(bots["bot-j"], tgUser("3"), "store_list", {})).toMatchObject({ ok: false, code: "profile" });
-    const saved: any = await handleJobsAppAction(bots["bot-j"], tgUser("3"), "profile_save", { profile: { name: "سامي", age: "25", country: "سوريا", governorate: "حلب", city: "حلب", contactMethod: "TELEGRAM", contactValue: "@sami", roleType: "TRADER" } });
-    expect(saved).toMatchObject({ ok: true, profile: { roleType: "TRADER", contactValue: "sami" } });
+    const saved: any = await handleJobsAppAction(bots["bot-j"], tgUser("3"), "profile_save", { profile: { name: "سامي", age: "25", country: "سوريا", governorate: "حلب", city: "حلب", contactMethod: "TELEGRAM", contactValue: "@sami_sy", roleType: "TRADER" } });
+    expect(saved).toMatchObject({ ok: true, profile: { roleType: "TRADER", contactValue: "sami_sy" } });
   });
   it("routes shared platform services through this JOBS_BOT token without a Jobs profile/phone or touching its ledger", async () => {
     user("55", 2, { phoneVerified: false });

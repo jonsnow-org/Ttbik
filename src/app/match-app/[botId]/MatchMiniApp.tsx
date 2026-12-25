@@ -819,6 +819,9 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
   const [strict, setStrict] = useState(false);
   const [gender, setGender] = useState<"" | "MALE" | "FEMALE">(me?.cardGender?.gender || "");
   const [photos, setPhotos] = useState<Record<string, string>>({});
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  const photoInflight = useRef(new Set<string>());
   // 🚻 Mixed cards by default; a specific gender is the paid filter (server re-checks).
   const pickGender = async (g: "" | "MALE" | "FEMALE") => {
     haptic("select");
@@ -840,9 +843,19 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
   useEffect(() => {
     const top = deck?.[0];
     if (top) api("seen", { target: top.ref }); // same visit tracking as the bot's card
-    // Prefetch the photos of the visible stack (top 3) so the next card is ready.
-    // in parallel and a little deeper, and decode each image before it is needed, so the next card is already there when the first is gone
-    for (const c of (deck || []).slice(0, 5)) if (c.photo && !photos[c.ref]) api("photo", { target: c.ref }).then((r: any) => { if (!r.ok) return; try { const im = new Image(); im.src = r.src; } catch {} setPhotos((p) => ({ ...p, [c.ref]: r.src })); });
+    // Prefetch the top card's photo and at most 2 ahead, decoding each before it is needed. The inflight set stops
+    // re-requesting a photo that is still loading (this effect's `photos` is a stale closure), which used to pile up
+    // parallel calls and hold the DB pool.
+    for (const c of (deck || []).slice(0, 3)) {
+      if (!c.photo || photosRef.current[c.ref] || photoInflight.current.has(c.ref)) continue;
+      photoInflight.current.add(c.ref);
+      api("photo", { target: c.ref }).then((r: any) => {
+        photoInflight.current.delete(c.ref);
+        if (!r?.ok) return;
+        try { const im = new Image(); im.src = r.src; } catch {}
+        setPhotos((p) => ({ ...p, [c.ref]: r.src }));
+      }, () => { photoInflight.current.delete(c.ref); });
+    }
   }, [deck]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

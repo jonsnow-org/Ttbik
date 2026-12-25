@@ -29,6 +29,11 @@ function Report({ kind, target }: { kind: string; target: string }) {
 }
 
 /** Remote trades carry 🌍 in the pickers (their tenders and searches are not tied to an area). */
+/** A job post's stored status in words (OPEN | FILLED). */
+export function jobStatusLabel(status: string): string {
+  return status === "OPEN" ? "نشطة" : status === "FILLED" ? "مغلقة" : status;
+}
+
 function remoteMark(init: any, c: string): string {
   return Array.isArray(init?.remoteCategories) && init.remoteCategories.includes(c) ? `🌍 ${c}` : c;
 }
@@ -53,14 +58,16 @@ function JobsList() {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<any[] | null>(null);
   const [more, setMore] = useState(false);
+  const [next, setNext] = useState(0); // the server's offset for the next page (page one may lead with promoted jobs)
   const qRef = useRef(q); qRef.current = q;
   const load = useCallback(async (offset = 0) => {
     if (!offset) setItems(null);
-    const r = await api<{ items: any[]; more: boolean; q: string }>("jobs_search", { q: qRef.current, offset });
+    const r = await api<{ items: any[]; more: boolean; q: string; nextOffset?: number }>("jobs_search", { q: qRef.current, offset });
     if (!r.ok) { toast(r.error || "", "err"); setItems([]); return; }
     if (!offset && !qRef.current && r.q) setQ(r.q);
     setItems((x) => (offset ? [...(x || []), ...r.items] : r.items));
     setMore(r.more);
+    setNext(typeof r.nextOffset === "number" ? r.nextOffset : offset + r.items.length);
   }, [api, toast]);
   useEffect(() => { void load(0); }, [load]);
   const [shownQ, setShownQ] = useState("");
@@ -74,7 +81,7 @@ function JobsList() {
       {items === null ? <Loading lines={4} /> : items.length === 0 ? <Empty icon="💼" title="لا توجد وظائف مطابقة حالياً" sub="جرّب كلمة أخرى، أو عُد لاحقاً." /> : (
         <Section>{items.map((j) => <Row key={j.id} icon="💼" title={j.title} sub={`📍 ${j.governorate}، ${j.city} · 👥 ${j.workers} · ${ago(j.at)}`} onClick={() => push({ name: "job", params: { id: j.id } })} />)}</Section>
       )}
-      {more && <Btn className="mt-2 w-full" kind="soft" onClick={() => void load(items?.length || 0)}>عرض المزيد</Btn>}
+      {more && <Btn className="mt-2 w-full" kind="soft" onClick={() => void load(next)}>عرض المزيد</Btn>}
       {sc && <div className="mt-4">
         <ShowcaseList title="🌍 وظائف عن بُعد من مصادر عامة" items={sc.external} />
         {sc.external.length > 0 && <p className="-mt-2 mb-4 px-1 text-[11px] leading-5" style={{ color: "var(--app-hint)" }}>وظائف حقيقية تُجلب من مواقع عامة مجانية (Remotive وArbeitnow) وتُحدَّث كل بضع ساعات؛ التقديم يتم في الموقع الأصلي.</p>}
@@ -93,11 +100,13 @@ function ProsList() {
   const [region, setRegion] = useState("");
   const [items, setItems] = useState<any[] | null>(null);
   const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(false);
   const category = cat === "__other" ? custom : cat;
   const load = async (offset = 0) => {
     if (!category.trim()) { toast("اختر الحرفة أولاً.", "err"); return; }
-    if (!offset) setItems(null);
+    if (!offset) { setItems(null); setLoading(true); }
     const r = await api<{ items: any[]; more: boolean }>("pros_search", { category, region, offset });
+    setLoading(false);
     if (!r.ok) { toast(r.error || "", "err"); setItems([]); return; }
     setItems((x) => (offset ? [...(x || []), ...r.items] : r.items));
     setMore(r.more);
@@ -111,7 +120,7 @@ function ProsList() {
         <Field label="المدينة أو المحافظة (اختياري)"><input className={inputCls} style={inputStyle} value={region} onChange={(e) => setRegion(e.target.value)} /></Field>
         <div className="p-3"><Btn className="w-full" disabled={!category.trim()} onClick={() => void load(0)}>🔍 بحث</Btn></div>
       </Section>
-      {items === null ? (cat ? <Loading lines={3} /> : null) : items.length === 0 ? <Empty icon="🔨" title="لا يوجد مهنيون مطابقون" sub="جرّب منطقة أخرى، أو انشر طلباً في «اطلب وهم يتنافسون» لتصلك العروض." action={<Btn kind="soft" onClick={() => push({ name: "tenders" })}>🏷 اطلب وهم يتنافسون</Btn>} /> : (
+      {items === null ? (loading ? <Loading lines={3} /> : null) : items.length === 0 ? <Empty icon="🔨" title="لا يوجد مهنيون مطابقون" sub="جرّب منطقة أخرى، أو انشر طلباً في «اطلب وهم يتنافسون» لتصلك العروض." action={<Btn kind="soft" onClick={() => push({ name: "tenders" })}>🏷 اطلب وهم يتنافسون</Btn>} /> : (
         <Section>{items.map((p, i) => <Row key={p.id || i} icon="🔨" title={<>{p.name}{p.mine && <span className="ms-1 text-xs" style={{ color: "var(--app-accent)" }}>(أنت)</span>}</>} sub={`${p.category} · 📍 ${p.governorate}، ${p.city}`} onClick={p.id ? () => push({ name: "pro", params: { id: p.id } }) : undefined} />)}</Section>
       )}
       {more && <Btn className="mt-2 w-full" kind="soft" onClick={() => void load(items?.length || 0)}>عرض المزيد</Btn>}
@@ -125,7 +134,7 @@ function MyJobs({ onPost }: { onPost: () => void }) {
   useEffect(() => { void api<{ items: any[] }>("my_jobs").then((r) => setItems(r.ok ? r.items : [])); }, [api]);
   if (!items) return <Loading lines={3} />;
   if (!items.length) return <Empty icon="📋" title="لم تنشر وظائف بعد" action={<Btn onClick={onPost}>➕ انشر وظيفة</Btn>} />;
-  return <Section>{items.map((j) => <Row key={j.id} icon="💼" title={j.title} sub={`📍 ${j.governorate}، ${j.city} · 👥 ${j.workers} · ${ago(j.at)}`} right={<Pill tone={j.status === "ACTIVE" ? "ok" : "neutral"}>{j.status === "ACTIVE" ? "نشطة" : j.status}</Pill>} onClick={() => push({ name: "job", params: { id: j.id } })} />)}</Section>;
+  return <Section>{items.map((j) => <Row key={j.id} icon="💼" title={j.title} sub={`📍 ${j.governorate}، ${j.city} · 👥 ${j.workers} · ${ago(j.at)}`} right={<Pill tone={j.status === "OPEN" ? "ok" : "neutral"}>{jobStatusLabel(j.status)}</Pill>} onClick={() => push({ name: "job", params: { id: j.id } })} />)}</Section>;
 }
 
 function JobPostForm({ onDone }: { onDone: () => void }) {
@@ -143,7 +152,7 @@ function JobPostForm({ onDone }: { onDone: () => void }) {
     setBusy(false);
     if (!r.ok) { setErr(r.error || ""); return; }
     setDirty(false);
-    toast("✅ تم نشر الوظيفة، ويُشعَر الباحثون المطابقون.");
+    toast("✅ تم نشر الوظيفة.");
     onDone();
   };
   return (
@@ -167,10 +176,20 @@ function JobPostForm({ onDone }: { onDone: () => void }) {
 }
 
 export function JobScreen({ id }: { id: string }) {
-  const { api, open } = useApp();
+  const { api, open, toast, confirm } = useApp();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
   useEffect(() => { void api("job_get", { id }).then((r: any) => (r.ok ? setD(r.job) : setErr(r.error || ""))); }, [api, id]);
+  const closeJob = async () => {
+    if (!(await confirm("إغلاق هذه الوظيفة؟ لن تظهر في البحث بعد الآن."))) return;
+    setClosing(true);
+    const r = await api<{ status: string }>("job_close", { id });
+    setClosing(false);
+    if (!r.ok) { toast(r.error || "", "err"); return; }
+    setD((x: any) => ({ ...x, status: "FILLED" }));
+    toast("🔒 تم إغلاق الوظيفة.");
+  };
   if (err) return <Empty icon="💼" title={err} />;
   if (!d) return <Loading lines={4} />;
   return (
@@ -183,6 +202,9 @@ export function JobScreen({ id }: { id: string }) {
       </Section>
       {d.description && <Section title="الوصف"><p className="whitespace-pre-wrap px-4 py-3 text-[14px] leading-6" style={{ color: "var(--app-text)" }}>{d.description}</p></Section>}
       {!d.mine && d.contact && <Btn className="w-full" onClick={() => open(d.contact)}>📩 تواصل للتقديم</Btn>}
+      {d.mine && (d.status === "OPEN"
+        ? <Btn className="w-full" kind="ghost" disabled={closing} onClick={() => void closeJob()}>🔒 إغلاق الوظيفة</Btn>
+        : <p className="text-center text-sm font-bold" style={{ color: "var(--app-hint)" }}>🔒 الوظيفة {jobStatusLabel(d.status)}</p>)}
       {d.posterId && <Report kind="posting" target={d.posterId} />}
     </>
   );
@@ -207,6 +229,10 @@ export function ProScreen({ id }: { id: string }) {
 }
 
 // ---------------------------------------------------------------- 🏷 tenders
+/** A tender still OPEN past its time can still be awarded (the server allows it), so it is not shown as «مغلق». */
+export function tenderStateLabel(t: { live: boolean; status: string; expiresAt: string }, awarded: string): string {
+  return t.live ? left(t.expiresAt) : t.status === "AWARDED" ? awarded : t.status === "OPEN" ? "انتهت المدة، اختر عرضاً" : "مغلق";
+}
 const left = (iso: string) => {
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return "انتهت المدة";
@@ -231,7 +257,7 @@ export function TendersScreen() {
         openCount >= init.maxOpenTenders ? <Empty icon="⚠️" title={`لديك ${openCount} طلبات مفتوحة بالفعل`} sub={`الحد الأقصى ${init.maxOpenTenders}. أغلق طلباً أو انتظر انتهاءه.`} /> : <TenderForm onDone={async () => { await load(); setTab("mine"); }} />
       ) : tab === "mine" ? (
         d.mine.length === 0 ? <Empty icon="🏷" title="لا توجد طلبات بعد" action={<Btn onClick={() => setTab("new")}>➕ اطلب الآن</Btn>} /> : (
-          <Section>{d.mine.map((t: any) => <Row key={t.id} icon={t.kind === "SERVICE" ? "🛠" : "📦"} title={t.category} sub={`${t.bids} عرض · ${t.live ? left(t.expiresAt) : t.status === "AWARDED" ? "✅ تم الاختيار" : "مغلق"}${t.budget != null ? ` · الميزانية ${money(t.budget)}` : ""}`} right={t.live ? <Pill tone="ok">مفتوح</Pill> : undefined} onClick={() => push({ name: "tender_bids", params: { id: t.id } })} />)}</Section>
+          <Section>{d.mine.map((t: any) => <Row key={t.id} icon={t.kind === "SERVICE" ? "🛠" : "📦"} title={t.category} sub={`${t.bids} عرض · ${tenderStateLabel(t, "✅ تم الاختيار")}${t.budget != null ? ` · الميزانية ${money(t.budget)}` : ""}`} right={t.live ? <Pill tone="ok">مفتوح</Pill> : undefined} onClick={() => push({ name: "tender_bids", params: { id: t.id } })} />)}</Section>
         )
       ) : d.inbox.length === 0 ? <Empty icon="📥" title="لا توجد طلبات مفتوحة تناسب تخصصك الآن" sub="يصلك إشعار في المحادثة عند وصول طلب جديد." /> : (
         <Section>{d.inbox.map((t: any) => <Row key={t.id} icon={t.kind === "SERVICE" ? "🛠" : "📦"} title={t.category} sub={`📍 ${t.governorate || ""} ${t.city || ""} · ${left(t.expiresAt)}${t.budget != null ? ` · ${money(t.budget)}` : ""}`} right={t.myBid ? <Pill tone="info">عرضك {money(t.myBid.price)}</Pill> : <Pill tone="warn">قدّم عرضك</Pill>} onClick={() => push({ name: "tender_bid", params: { id: t.id } })} />)}</Section>
@@ -300,7 +326,7 @@ export function TenderBidsScreen({ id }: { id: string }) {
   };
   return (
     <>
-      <ScreenTitle icon="🏷" title={t.category} sub={t.live ? left(t.expiresAt) : t.status === "AWARDED" ? "✅ تم اختيار عرض" : "مغلق"} />
+      <ScreenTitle icon="🏷" title={t.category} sub={tenderStateLabel(t, "✅ تم اختيار عرض")} />
       {d.bids.length === 0 ? <Empty icon="⏳" title="لم تصل عروض بعد" sub="يصلك إشعار في المحادثة مع كل عرض جديد." /> : (
         <Section title={`العروض (${d.bids.length}) — مرتبة من الأرخص`}>
           {d.bids.map((b: any, i: number) => (
@@ -312,13 +338,13 @@ export function TenderBidsScreen({ id }: { id: string }) {
               <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5" style={{ color: "var(--app-text)" }}>{b.note}</p>
               {t.budget != null && b.price > t.budget && <p className="mt-1 text-[11px]" style={{ color: "#b45309" }}>أعلى من ميزانيتك ({money(t.budget)})</p>}
               <div className="mt-2 flex gap-2">
-                {b.status === "WON" ? <><Pill tone="ok">🏆 الفائز</Pill>{b.contact && <Btn small kind="soft" onClick={() => open(b.contact)}>📩 تواصل</Btn>}</> : t.live && <Btn small onClick={() => award(b)}>✅ اختر هذا العرض</Btn>}
+                {b.status === "WON" ? <><Pill tone="ok">🏆 الفائز</Pill>{b.contact && <Btn small kind="soft" onClick={() => open(b.contact)}>📩 تواصل</Btn>}</> : t.status === "OPEN" && <Btn small onClick={() => award(b)}>✅ اختر هذا العرض</Btn>}
               </div>
             </div>
           ))}
         </Section>
       )}
-      {t.live && <Btn className="w-full" kind="ghost" onClick={close}>🔒 إغلاق الطلب دون اختيار</Btn>}
+      {t.status === "OPEN" && <Btn className="w-full" kind="ghost" onClick={close}>🔒 إغلاق الطلب دون اختيار</Btn>}
     </>
   );
 }

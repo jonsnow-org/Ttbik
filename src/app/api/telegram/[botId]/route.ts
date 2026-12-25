@@ -250,7 +250,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         if (!contest) await handleKhatmaGroupUpdate(bot, botRow, body).catch((e) => { void reportError("bot:khatma-group", e, { botId: botRow?.id }); });
         return NextResponse.json({ status: "ok" });
       }
-      if (chatType && chatType !== "private") {
+      // FAQ_BOT (بوت المعرفة) is the other exception: it promises to answer in a group when mentioned or replied to, and its handler
+      // drops every other group message itself (addressesBot in src/lib/faqBotLogic.ts).
+      if (chatType && chatType !== "private" && !isFaqTemplate(botRow.template)) {
         return NextResponse.json({ status: "ignored", reason: "non-private chat" });
       }
 

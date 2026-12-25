@@ -26,6 +26,8 @@ import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload
  */
 
 const SUPER_ADMIN_ID = process.env.SUPER_ADMIN_TELEGRAM_ID || "";
+/** Shown to a sender instead of the "anonymous" promise when the box owner bought reveal-sender (senderLabel then shows their name and username). */
+export const REVEAL_ON_WARNING = "⚠️ صاحب هذا الصندوق فعّل كشف هوية المرسلين، فسيرى اسمك ومعرّفك.";
 const PRICE_REVEAL_SENDER = 3;
 const PRICE_UNLIMITED_REPLIES = 3;
 const INBOX_PAGE_SIZE = 10;
@@ -238,7 +240,12 @@ async function handleConfessionAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
   }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
-    const recipients = await prisma.confessionUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
+    // This bot's own people only (BotVisit rows, as the streak-reminders cron does) plus its own user rows that predate BotVisit tracking.
+    const [visits, ownRows] = await Promise.all([
+      prisma.botVisit.findMany({ where: { botId: botRow.id }, select: { tgUserId: true } }),
+      prisma.confessionUser.findMany({ where: { botId: botRow.id }, select: { id: true } }),
+    ]);
+    const recipients = [...new Set([...visits.map((v) => v.tgUserId), ...ownRows.map((r) => r.id)])].filter((id) => id !== SUPER_ADMIN_ID).map((id) => ({ id }));
     const messageText = formatBroadcastText(text);
     const { sent } = await sendTelegramBroadcast(
       recipients.map((recipient) => recipient.id),
@@ -405,7 +412,10 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
       });
       await bot.api.sendMessage(
         chatId,
-        "✉️ اكتب رسالتك بحرية — ستصل صاحب الصندوق دون أن يعرف هويتك 🕵️\n\nلا تعرف ماذا تكتب؟ اختر فكرة للبدء:",
+        (boxOwner.revealSenderUnlocked
+          ? `✉️ اكتب رسالتك بحرية — ستصل صاحب الصندوق.\n${REVEAL_ON_WARNING}`
+          : "✉️ اكتب رسالتك بحرية — ستصل صاحب الصندوق دون أن يعرف هويتك 🕵️") +
+          "\n\nلا تعرف ماذا تكتب؟ اختر فكرة للبدء:",
         { reply_markup: topics }
       );
       await bot.api.sendMessage(chatId, "✍️ أو اكتب مباشرة:", { reply_markup: plainBackMenu() });
@@ -463,9 +473,15 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
       },
     });
     await setPending(tgUserId, null);
-    await bot.api.sendMessage(chatId, "✅ وصلت رسالتك 🎭\n\nلن يعرف صاحب الصندوق هويتك، وسيصلك هنا ردّه أو تفاعله إن ردّ.", { reply_markup: mainMenu() });
-
     const boxOwner = await prisma.confessionUser.findUnique({ where: { id: pending.boxOwnerId } });
+    await bot.api.sendMessage(
+      chatId,
+      boxOwner?.revealSenderUnlocked
+        ? `✅ وصلت رسالتك 🎭\n\n${REVEAL_ON_WARNING}\nوسيصلك هنا ردّه أو تفاعله إن ردّ.`
+        : "✅ وصلت رسالتك 🎭\n\nلن يعرف صاحب الصندوق هويتك، وسيصلك هنا ردّه أو تفاعله إن ردّ.",
+      { reply_markup: mainMenu() }
+    );
+
     if (boxOwner) {
       const label = senderLabel({ text, senderName: msg.from.first_name || null, senderUsername: msg.from.username || null }, boxOwner.revealSenderUnlocked);
       await bot.api
@@ -731,7 +747,12 @@ async function handleConfessionCallback(bot: TelegramBot, botRow: BotRow, cq: an
     }
     await setPending(tgUserId, { mode: "writing_confession", boxOwnerId: message.boxOwnerId, followUpOf: message.id });
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
-    await bot.api.sendMessage(chatId, "💬 اكتب ردك — سيصل دون كشف هويتك:", { reply_markup: plainBackMenu() });
+    const followBoxOwner = await prisma.confessionUser.findUnique({ where: { id: message.boxOwnerId } });
+    await bot.api.sendMessage(
+      chatId,
+      followBoxOwner?.revealSenderUnlocked ? `💬 اكتب ردك:\n${REVEAL_ON_WARNING}` : "💬 اكتب ردك — سيصل دون كشف هويتك:",
+      { reply_markup: plainBackMenu() }
+    );
     return;
   }
 

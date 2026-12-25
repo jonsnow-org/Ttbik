@@ -16,6 +16,7 @@ import { BOT_PAID_USD, BOTBUY_STARS_PREFIX, GETBOT_BUTTON, botOrder, codeMessage
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, type Tg } from "@/lib/botSalesChat";
 import { TPL_STARS_PREFIX, markOrderPaid, orderById, renewedMessage, tplCodeMessage } from "@/lib/templateSales";
 import { ownerBotGetbotLink } from "@/lib/builderOwnerBot";
+import { reportError } from "@/lib/errorLog";
 import { STOP_BANNER_CALLBACK, TREASURY_BUTTON, WITHDRAWAL_CALLBACK, handleWithdrawalButton, isTreasurySection, stopUnprovenBanner, treasuryView } from "@/lib/treasury";
 import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeyboard } from "@/lib/servicesInTelegram";
 
@@ -25,7 +26,10 @@ const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the st
 const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
 const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: "الرصيد" }], [{ text: TREASURY_BUTTON }]] });
 const isOwnerChat = (id: unknown) => !!process.env.SUPER_ADMIN_TELEGRAM_ID && String(id ?? "") === String(process.env.SUPER_ADMIN_TELEGRAM_ID);
-const HELP_TEXT = `بوت المنصة: 💸 حوالات USDT، الرصيد، المحفظة، الشراء، زر الموقع، و«${SERVICES_BUTTON}».`;
+// The help names only what the reader's keyboard has: «الرصيد» and the treasury are the owner's; the wallet and purchases live in the Mini App.
+const helpText = (owner: boolean) => owner
+  ? `بوت المنصة: 💸 حوالات USDT، زر الموقع، «${SERVICES_BUTTON}»، «الرصيد» و«${TREASURY_BUTTON}».`
+  : `بوت المنصة: 💸 حوالات USDT، زر الموقع، و«${SERVICES_BUTTON}».`;
 
 export async function POST(req: NextRequest) {
   const secret = req.headers.get("x-telegram-bot-api-secret-token");
@@ -34,6 +38,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   const update = await req.json().catch(() => null);
+  try {
+    return await handleUpdate(update);
+  } catch (e) {
+    // A throw used to escape as a 500, so Telegram redelivered the same update again and again (retry storms, repeated replies).
+    // Money stays as it was: a pre_checkout_query or successful_payment that threw still answers 500, so Telegram redelivers it and the
+    // idempotent crediting (first-time guards per charge id / order) runs again. Everything else is logged and acknowledged with 200.
+    const money = !!(update?.pre_checkout_query || update?.message?.successful_payment);
+    await reportError(money ? "site-bot:payment" : "site-bot", e, { kind: update?.callback_query ? "callback" : update?.message ? "message" : "other" });
+    if (money) throw e;
+    return NextResponse.json({ ok: true });
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleUpdate(update: any) {
   const callback = update?.callback_query;
   const bot = await findSiteBot();
   if (!bot) return NextResponse.json({ ok: true });
@@ -195,6 +214,11 @@ export async function POST(req: NextRequest) {
   if (!callback) {
     const text = String(update?.message?.text || "");
     const chatId = update?.message?.chat?.id;
+    const fromOwner = isOwner(update?.message?.from?.id);
+    // Groups and channels: the bot answers only the explicit commands below (the owner's, and a company's keyed /start rmt_ link),
+    // never chatter with the help text, and never reads group messages as remittance steps.
+    const chatType = String(update?.message?.chat?.type || "");
+    const privateChat = !chatType || chatType === "private";
     // 🏦 the owner's treasury: one message with buttons, inside this chat (src/lib/treasury.ts)
     if (chatId && isOwner(update?.message?.from?.id) && (text === TREASURY_BUTTON || /^\/treasury(@\w+)?$/i.test(text))) {
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
@@ -208,15 +232,15 @@ export async function POST(req: NextRequest) {
     const startPayload = /^\/start\s+(\S+)/.exec(text)?.[1] || "";
     // 💸 the remittance office (src/lib/remit/office.ts): its button, a recipient's pay_<address> link, and the steps typed in the chat
     const office = { token: bot.token, site: SITE, botUsername: await siteBotUsername().catch(() => "") };
-    if (chatId && startPayload.startsWith("pay_") && (await officeStart(office, String(chatId), startPayload).catch(() => false))) return NextResponse.json({ ok: true });
+    if (chatId && privateChat && startPayload.startsWith("pay_") && (await officeStart(office, String(chatId), startPayload).catch(() => false))) return NextResponse.json({ ok: true });
     // «احصل على بوت مشابه» is not offered here (owner, 2026-11-10): it belongs to the ads & earn builder bots. An old link or a typed
     // /getbot is pointed at the builder's owner bot (src/lib/builderOwnerBot.ts), where the checkout runs.
-    if (chatId && (text === GETBOT_BUTTON || startPayload === "getbot" || /^\/getbot(@\w+)?$/i.test(text))) {
+    if (chatId && privateChat && (text === GETBOT_BUTTON || startPayload === "getbot" || /^\/getbot(@\w+)?$/i.test(text))) {
       const link = await ownerBotGetbotLink().catch(() => null);
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: link ? "🤖 إنشاء بوت إعلانات وربح خاص بك يتم من بوت المنصة:" : HELP_TEXT, reply_markup: link ? { inline_keyboard: [[{ text: "🤖 افتح البوت", url: link }]] } : KEYBOARD }),
+        body: JSON.stringify({ chat_id: chatId, text: link ? "🤖 إنشاء بوت إعلانات وربح خاص بك يتم من بوت المنصة:" : helpText(fromOwner), reply_markup: link ? { inline_keyboard: [[{ text: "🤖 افتح البوت", url: link }]] } : KEYBOARD }),
       }).catch(() => null);
       return NextResponse.json({ ok: true });
     }
@@ -238,10 +262,17 @@ export async function POST(req: NextRequest) {
       await send(chatId, await runRefCommand(refCmd).catch(() => "تعذّر الحفظ الآن."));
       return NextResponse.json({ ok: true });
     }
+    // The owner's «الرصيد» before the remittance office: during an open draft the button was read as an amount.
+    if (chatId && fromOwner && (text === "الرصيد" || text.startsWith("/balance"))) {
+      const balance = await bannerBalance();
+      await send(chatId, `رصيد البنر: ${balance.total}$\nعدد المدفوع: ${balance.count}\nالنشط الآن: ${balance.active}\nرصيد البوت: ${balance.botBalance}$`);
+      return NextResponse.json({ ok: true });
+    }
+    if (!privateChat) return NextResponse.json({ ok: true });
     // 🧭 the platform's service pages as Mini App buttons (src/lib/servicesInTelegram.ts); /start shows them too.
     // Before the remittance office's typed steps, so the button never gets read as an amount or address.
     if (chatId && (isServicesRequest(text) || /^\/start(@\w+)?$/i.test(text.trim()))) {
-      if (!isServicesRequest(text)) await send(chatId, HELP_TEXT);
+      if (!isServicesRequest(text)) await send(chatId, helpText(fromOwner));
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -250,11 +281,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if (chatId && !text.startsWith("/ref") && (await officeText(office, String(chatId), text).catch(() => false))) return NextResponse.json({ ok: true });
-    if (chatId && (text === "الرصيد" || text.startsWith("/balance")) && isOwner(update?.message?.from?.id)) {
-      const balance = await bannerBalance();
-      await send(chatId, `رصيد البنر: ${balance.total}$\nعدد المدفوع: ${balance.count}\nالنشط الآن: ${balance.active}\nرصيد البوت: ${balance.botBalance}$`);
-    } else if (chatId) {
-      await send(chatId, text === "المحفظة" ? "المحفظة تُفتح من التطبيق المصغر." : text === "شراء" ? "الشراء يتم داخل التطبيق المصغر." : HELP_TEXT);
+    if (chatId) {
+      await send(chatId, text === "المحفظة" ? "المحفظة تُفتح من التطبيق المصغر." : text === "شراء" ? "الشراء يتم داخل التطبيق المصغر." : helpText(fromOwner));
     }
     return NextResponse.json({ ok: true });
   }

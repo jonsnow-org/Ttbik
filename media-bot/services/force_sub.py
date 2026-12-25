@@ -20,13 +20,26 @@ def _join_url(channel: str) -> str:
     return f"https://t.me/c/{cid}"
 
 
+# Telegram's answers that really mean "this person is not in the channel".
+_NOT_MEMBER_ERRORS = ("user not found", "participant_id_invalid", "user_not_participant", "member not found")
+
+
+def _means_not_member(err: Exception) -> bool:
+    low = str(err).lower()
+    return any(x in low for x in _NOT_MEMBER_ERRORS)
+
+
 async def is_subscribed(bot: "Bot", user_id: int, channel: str) -> bool:
     try:
         member = await bot.get_chat_member(chat_id=channel, user_id=user_id)
         return member.status in ("member", "administrator", "creator")
     except Exception as e:
-        logger.warning("force_sub check failed for %s on %s: %s", user_id, channel, e)
-        return False
+        if _means_not_member(e):
+            return False
+        # Our own problem (bot removed from the channel, wrong channel id, Telegram/network error):
+        # don't lock every user out of the bot because of it.
+        logger.warning("force_sub check could not run for %s on %s, letting the user through: %s", user_id, channel, e)
+        return True
 
 
 async def require_subscription(

@@ -49,7 +49,9 @@ export async function findSiteBot(): Promise<SiteBot | null> {
     const rows = await prisma.$queryRaw<{ token: string }[]>`SELECT token FROM site_bot WHERE key = 'main' LIMIT 1`;
     if (rows[0]?.token) v = { id: "site", token: rows[0].token };
   } catch {
-    v = null;
+    // A failed read is not "no bot": caching it would make the site bot drop every update for a minute after a database blip.
+    // Keep a cached token if there is one, otherwise try again on the next request.
+    return siteBotCache?.v ?? null;
   }
   siteBotCache = { at: Date.now(), v };
   return v;

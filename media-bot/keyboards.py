@@ -144,19 +144,23 @@ def owner_force_sub_keyboard(channels: list[str]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def quality_keyboard(show_summary: bool = False) -> InlineKeyboardMarkup:
+def quality_keyboard(show_summary: bool = False, token: str | None = None) -> InlineKeyboardMarkup:
+    """Quality buttons for one link; `token` ties them to that link (see services/pending.py)."""
+    def cb(action: str) -> str:
+        return f"{action}:{token}" if token else action
+
     rows = [
         [
-            InlineKeyboardButton("🎬 720p", callback_data="dl_720"),
-            InlineKeyboardButton("🎬 480p", callback_data="dl_480"),
-            InlineKeyboardButton("🎬 360p", callback_data="dl_360"),
+            InlineKeyboardButton("🎬 720p", callback_data=cb("dl_720")),
+            InlineKeyboardButton("🎬 480p", callback_data=cb("dl_480")),
+            InlineKeyboardButton("🎬 360p", callback_data=cb("dl_360")),
         ],
         [
-            InlineKeyboardButton("🎵 صوت MP3", callback_data="dl_audio"),
-            InlineKeyboardButton("🎙 رسالة صوتية", callback_data="dl_voice"),
+            InlineKeyboardButton("🎵 صوت MP3", callback_data=cb("dl_audio")),
+            InlineKeyboardButton("🎙 رسالة صوتية", callback_data=cb("dl_voice")),
         ],
     ]
     if show_summary:
-        rows.append([InlineKeyboardButton("🧠 ملخص ذكي من الترجمة", callback_data="dl_summary")])
-    rows.append([InlineKeyboardButton("❌ إلغاء", callback_data="dl_cancel")])
+        rows.append([InlineKeyboardButton("🧠 ملخص ذكي من الترجمة", callback_data=cb("dl_summary"))])
+    rows.append([InlineKeyboardButton("❌ إلغاء", callback_data=cb("dl_cancel"))])
     return InlineKeyboardMarkup(rows)

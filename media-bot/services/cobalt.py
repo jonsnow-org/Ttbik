@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -128,15 +129,18 @@ async def cobalt_download_to_file(
         async with httpx.AsyncClient(timeout=180.0, follow_redirects=True) as client:
             async with client.stream("GET", media_url) as r:
                 if r.status_code >= 400:
+                    shutil.rmtree(tmp, ignore_errors=True)
                     return None, "", f"cobalt download HTTP {r.status_code}"
                 with open(path, "wb") as f:
                     async for chunk in r.aiter_bytes(64 * 1024):
                         f.write(chunk)
         if not path.is_file() or path.stat().st_size < 1000:
+            shutil.rmtree(tmp, ignore_errors=True)
             return None, "", "cobalt: file too small"
         title = Path(filename).stem.replace("_", " ")
         logger.info("cobalt OK via %s size=%s", meta.get("source"), path.stat().st_size)
         return path, title, ""
     except Exception as e:
         logger.warning("cobalt file download failed: %s", e)
+        shutil.rmtree(tmp, ignore_errors=True)
         return None, "", str(e)

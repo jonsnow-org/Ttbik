@@ -19,7 +19,7 @@ import { parseProfileStart } from "@/lib/match/inline";
 import { clearAnonHistory, recordAnonMessage, getAnonFilterRow, getAnonFilterRows, setAnonActiveQueue, setAnonFilterValue, markAnonNotified } from "@/lib/match/appStore";
 import { anonPairOk, activeFilterFor, describeAnonFilter } from "@/lib/match/anonRules";
 import { sanitizeAnonFilter, anonFilterIsEmpty, type AnonFilter } from "@/lib/match/premium";
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { after } from "next/server";
 import { CONTACT_BLOCKED_TEXT, containsContactInfo } from "@/lib/match/contactGuard";
 import { pgRateLimit } from "@/lib/match/rateLimitPg";
@@ -34,6 +34,7 @@ import {
   purchaseByKey, purchaseRewind, recordPass, submitVerificationPhoto, isBuyNowKey, grantReferralVip, purchaseVipTrial, vipTrialAvailable, PRICE_REWIND, firstPurchaseEligible, discountedPrice, FIRST_PURCHASE_DISCOUNT,
 } from "@/lib/match/entitlements";
 import { trackFunnel } from "@/lib/match/growth";
+import { prepareRewind } from "@/lib/match/rewindGuard";
 import { sendOwnCard, ownCardInlineResults, cardReferrer, parseCardStart, showMatchmaker, buyMatchmaker, consumeMatchmakerNote, sendMatchmakerReply, listMatchmakerRequests, handleTrustCallback } from "@/lib/match/trust";
 import { completenessOf, digestOn, digestPromptText, digestToggleKeyboard, handleDigestCallback } from "@/lib/match/engage";
 import { DIGEST_BUTTON_ON, completenessLine } from "@/lib/match/engageRules";
@@ -378,6 +379,19 @@ async function isMutuallyBlocked(aId: string, bId: string): Promise<boolean> {
     where: { OR: [{ blockerId: aId, blockedId: bId }, { blockerId: bId, blockedId: aId }] },
   });
   return !!block;
+}
+
+/**
+ * Same availability rule as openProfileDeepLink (match/hybrid.ts): the target's card, like, voice and photo request
+ * are refused when either side blocked the other, or the target is not APPROVED, hidden, banned or under 18.
+ */
+async function profileAvailableTo(viewerId: string, targetUserId: string): Promise<boolean> {
+  if (!targetUserId || targetUserId === viewerId) return false;
+  const [p, blocked] = await Promise.all([
+    prisma.matchProfile.findUnique({ where: { userId: targetUserId }, include: { user: { select: { isBanned: true } } } }),
+    isMutuallyBlocked(viewerId, targetUserId),
+  ]);
+  return !!p && !blocked && p.status === "APPROVED" && !p.isHidden && !p.user?.isBanned && !(p.age < 18);
 }
 
 // ---------------------------------------------------------------------
@@ -890,6 +904,7 @@ const clip = (v: string, n: number) => (v.length > n ? v.slice(0, n - 1) + "…"
 // otherwise a neutral placeholder picture), so "next" can swap the card in
 // place with editMessageMedia instead of deleting and re-sending a message.
 async function buildSearchCard(targetUserId: string, viewerId: string, expanded = false): Promise<{ photo: string; caption: string; kb: InlineKeyboard } | null> {
+  if (!(await profileAvailableTo(viewerId, targetUserId))) return null; // blocked / not approved / hidden / banned
   const [profile, targetUser, likeCount, reportsReceived, photoPermission, viewerPref, viewerUser] = await Promise.all([
     prisma.matchProfile.findUnique({ where: { userId: targetUserId } }),
     prisma.matchUser.findUnique({ where: { id: targetUserId } }),
@@ -992,7 +1007,11 @@ async function sendSearchCard(bot: TelegramBot, chatId: number, targetUserId: st
     }
   }
   if (shownId == null) {
-    const m = await bot.api.sendPhoto(chatId, card.photo, { caption: card.caption, reply_markup: card.kb });
+    // A placeholder URL or file_id that Telegram refuses must not break browsing: fall back to the text card.
+    const m = await bot.api
+      .sendPhoto(chatId, card.photo, { caption: card.caption, reply_markup: card.kb })
+      .catch(() => bot.api.sendMessage(chatId, card.caption, { reply_markup: card.kb }).catch(() => null));
+    if (!m) return null;
     shownId = m.message_id;
   }
   await trackProfileVisit(targetUserId, viewerId);
@@ -1104,11 +1123,14 @@ async function resumeBrowsing(userId: string, resume: { queue: string[]; index: 
 export async function notifyMutualLike(bot: TelegramBot, fromId: string, toId: string) {
   const back = await prisma.matchLike.findUnique({ where: { fromUserId_toUserId: { fromUserId: toId, toUserId: fromId } } });
   if (!back) return;
-  const [a, b] = await Promise.all([
-    prisma.matchProfile.findUnique({ where: { userId: fromId } }),
-    prisma.matchProfile.findUnique({ where: { userId: toId } }),
+  const [a, b, blocked] = await Promise.all([
+    prisma.matchProfile.findUnique({ where: { userId: fromId }, include: { user: { select: { isBanned: true } } } }),
+    prisma.matchProfile.findUnique({ where: { userId: toId }, include: { user: { select: { isBanned: true } } } }),
+    isMutuallyBlocked(fromId, toId),
   ]);
-  if (!a || !b) return;
+  if (!a || !b || fromId === toId || blocked) return;
+  // Contacts travel only between two live, unbanned profiles.
+  if (a.status !== "APPROVED" || b.status !== "APPROVED" || a.user?.isBanned || b.user?.isBanned) return;
   const contactKb = (p: MatchProfile) =>
     new InlineKeyboard().url(
       "💬 راسل الآن",
@@ -1179,19 +1201,30 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
 
   if (data.startsWith("mlike|")) {
     const targetId = data.split("|")[1];
-    const target = await prisma.matchProfile.findUnique({ where: { userId: targetId } });
-    if (target) {
-      const already = await prisma.matchLike.findUnique({ where: { fromUserId_toUserId: { fromUserId: tgUserId, toUserId: target.userId } } });
-      await prisma.matchLike.upsert({
-        where: { fromUserId_toUserId: { fromUserId: tgUserId, toUserId: target.userId } },
-        update: {},
-        create: { fromUserId: tgUserId, toUserId: target.userId },
-      }).catch(() => null);
-      if (!already) await notifyMutualLike(bot, tgUserId, target.userId);
-      const count = await prisma.matchLike.count({ where: { toUserId: target.userId } });
-      const kb = InlineKeyboard.from(cq.message.reply_markup.inline_keyboard);
-      kb.inline_keyboard[0][0].text = likeButtonLabel(count);
-      await bot.api.editMessageReplyMarkup(chatId, messageId, { reply_markup: kb }).catch(() => null);
+    if (targetId === tgUserId) {
+      await bot.api.answerCallbackQuery(cq.id, { text: "هذا ملفك أنت 🙂" }).catch(() => null);
+      return;
+    }
+    if (!(await profileAvailableTo(tgUserId, targetId))) {
+      await bot.api.answerCallbackQuery(cq.id, { text: "هذا الملف غير متاح الآن." }).catch(() => null);
+      return;
+    }
+    // create (not upsert): only the tap that really inserted the like announces the match, so a double tap
+    // cannot send «💞 إعجاب متبادل» twice.
+    const created = await prisma.matchLike
+      .create({ data: { fromUserId: tgUserId, toUserId: targetId } })
+      .then(() => true, (e: any) => { if (e?.code !== "P2002") console.error("match mlike", e?.message); return false; });
+    if (created) await notifyMutualLike(bot, tgUserId, targetId);
+    const count = await prisma.matchLike.count({ where: { toUserId: targetId } });
+    const rows = cq.message?.reply_markup?.inline_keyboard;
+    if (Array.isArray(rows)) {
+      // The like button is not always first (on the public card the first button is the chat request).
+      const kb = InlineKeyboard.from(rows);
+      const btn = kb.inline_keyboard.flat().find((b: any) => typeof b?.callback_data === "string" && b.callback_data.startsWith("mlike|"));
+      if (btn) {
+        btn.text = likeButtonLabel(count);
+        await bot.api.editMessageReplyMarkup(chatId, messageId, { reply_markup: kb }).catch(() => null);
+      }
     }
     await bot.api.answerCallbackQuery(cq.id, { text: "❤️ تم الإعجاب" }).catch(() => null);
     return;
@@ -1214,6 +1247,12 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   }
   if (data === "mrewind") {
     // ↩️ استرجاع آخر ملف تخطّيته — $PRICE_REWIND (same function as the app).
+    // Availability is checked BEFORE the charge: skipped profiles that are now blocked/hidden/banned/unapproved
+    // are dropped first, so a rewind is never paid for a card that cannot be shown.
+    if (!(await prepareRewind(tgUserId, (id) => profileAvailableTo(tgUserId, id)))) {
+      await bot.api.answerCallbackQuery(cq.id, { text: "لا يوجد ملف سابق لاسترجاعه." }).catch(() => null);
+      return;
+    }
     const r = await purchaseRewind(tgUserId);
     if (!r.ok) {
       await bot.api.answerCallbackQuery(cq.id, { text: r.reason === "no_pass" ? "لا يوجد ملف سابق لاسترجاعه." : `رصيدك لا يكفي ($${PRICE_REWIND}).`, show_alert: r.reason !== "no_pass" }).catch(() => null);
@@ -1223,7 +1262,11 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
     await bot.api.answerCallbackQuery(cq.id, { text: `↩️ تم الاسترجاع (-$${PRICE_REWIND})` }).catch(() => null);
     void trackFunnel(tgUserId, "rewind", undefined, "bot");
     const card = await buildSearchCard(r.targetId, tgUserId, false);
-    if (card) await bot.api.sendPhoto(chatId, card.photo, { caption: card.caption, reply_markup: card.kb }).catch(() => null);
+    if (card) {
+      await bot.api
+        .sendPhoto(chatId, card.photo, { caption: card.caption, reply_markup: card.kb })
+        .catch(() => bot.api.sendMessage(chatId, card.caption, { reply_markup: card.kb }).catch(() => null));
+    }
     return;
   }
   if (data.startsWith("mmore|") || data.startsWith("mless|")) {
@@ -1232,7 +1275,7 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
     if (card) {
       await bot.api.editMessageCaption(chatId, messageId, { caption: card.caption, reply_markup: card.kb }).catch(() => null);
     }
-    await bot.api.answerCallbackQuery(cq.id).catch(() => null);
+    await bot.api.answerCallbackQuery(cq.id, card ? undefined : { text: "هذا الملف غير متاح الآن." }).catch(() => null);
     return;
   }
   if (data.startsWith("mreport|")) {
@@ -1249,6 +1292,11 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   }
   if (data.startsWith("msuperlike|")) {
     const targetId = data.split("|")[1];
+    // Same availability guard as ❤️, before the note is asked for (the charge itself is unchanged, later).
+    if (!(await profileAvailableTo(tgUserId, targetId))) {
+      await bot.api.answerCallbackQuery(cq.id, { text: targetId === tgUserId ? "هذا ملفك أنت 🙂" : "هذا الملف غير متاح الآن." }).catch(() => null);
+      return;
+    }
     const resume = pending?.mode === "search_browsing" ? { queue: pending.queue, index: pending.index, current: pending.current, msgId: pending.msgId, strict: pending.strict } : undefined;
     await setPending(tgUserId, { mode: "superlike_note", targetUserId: targetId, resume });
     await bot.api
@@ -1259,7 +1307,9 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   }
   if (data.startsWith("mvoice|")) {
     const ownerId = data.split("|")[1];
-    const prof = await prisma.matchProfile.findUnique({ where: { userId: ownerId }, select: { voiceFileId: true, status: true } });
+    const prof = (await profileAvailableTo(tgUserId, ownerId))
+      ? await prisma.matchProfile.findUnique({ where: { userId: ownerId }, select: { voiceFileId: true, status: true } })
+      : null;
     if (prof?.voiceFileId && prof.status === "APPROVED") await bot.api.sendVoice(chatId, prof.voiceFileId).catch(() => null);
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     return;
@@ -1279,13 +1329,20 @@ async function handleMatchCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   }
   if (data.startsWith("mphotoreq|")) {
     const ownerId = data.split("|")[1];
-    await prisma.matchPhotoPermission
-      .upsert({
-        where: { ownerId_viewerId: { ownerId, viewerId: tgUserId } },
-        update: {},
-        create: { ownerId, viewerId: tgUserId, status: "PENDING" },
-      })
-      .catch(() => null);
+    if (!(await profileAvailableTo(tgUserId, ownerId))) {
+      await bot.api.answerCallbackQuery(cq.id, { text: "هذا الملف غير متاح الآن." }).catch(() => null);
+      return;
+    }
+    // The owner is asked once per viewer: a repeated tap (or a request already refused) never re-notifies them.
+    const created = await prisma.matchPhotoPermission
+      .create({ data: { ownerId, viewerId: tgUserId, status: "PENDING" } })
+      .then(() => true, (e: any) => { if (e?.code !== "P2002") console.error("match mphotoreq", e?.message); return false; });
+    if (!created) {
+      const existing = await prisma.matchPhotoPermission.findUnique({ where: { ownerId_viewerId: { ownerId, viewerId: tgUserId } } }).catch(() => null);
+      const text = existing?.status === "GRANTED" ? "مسموح لك برؤية الصورة" : existing?.status === "DENIED" ? "لم يوافق صاحب الملف على مشاركة صورته." : "طلبك قيد الانتظار";
+      await bot.api.answerCallbackQuery(cq.id, { text }).catch(() => null);
+      return;
+    }
     await bot.api
       .sendMessage(Number(ownerId), `🔒 يرغب أحد الأعضاء (#${shortId(tgUserId)}) برؤية صورتك في نتائج البحث. هل توافق؟`, {
         reply_markup: new InlineKeyboard().text("✅ نعم، اسمح بالرؤية", `mphotoyes|${tgUserId}`).text("❌ لا", `mphotono|${tgUserId}`),
@@ -2405,12 +2462,33 @@ export async function runBroadcast(bot: TelegramBot, chatId: number, text: strin
   await auditAdmin(String(chatId), "broadcast", null, text, adminVia);
   const recipients = await prisma.matchUser.findMany({ where: broadcastWhere(botId), select: { id: true } });
   const messageText = formatBroadcastText(text);
-  const { sent } = await sendTelegramBroadcast(
-    recipients.map((recipient) => recipient.id),
-    messageText,
-    (recipientId, payload) => bot.api.sendMessage(recipientId, payload),
+  // Per-recipient dedupe (match_broadcast_log, same pattern as the «حدّث ملفك» campaign): a broadcast cut off by the
+  // function time limit and sent again (same text, same UTC day) only reaches the members it has not reached yet.
+  await ensureMatchAppTables().catch(() => null);
+  const campaign = `bcast:${botId || "all"}:${createHash("sha1").update(messageText).digest("hex").slice(0, 16)}:${new Date().toISOString().slice(0, 10)}`;
+  const done = new Set(
+    ((await Promise.resolve()
+      .then(() => prisma.$queryRaw<{ user_id: string }[]>`SELECT user_id FROM match_broadcast_log WHERE campaign = ${campaign}`)
+      .catch(() => [] as { user_id: string }[])) ?? []).map((d) => d.user_id),
   );
-  await bot.api.sendMessage(chatId, `✅ تم إرسال البث إلى ${sent} من أصل ${recipients.length} مستخدم.`, { reply_markup: adminMenu(botId) });
+  const todo = recipients.map((recipient) => recipient.id).filter((id) => !done.has(id));
+  const { sent } = await sendTelegramBroadcast(todo, messageText, async (recipientId, payload) => {
+    const claimed = await Promise.resolve()
+      .then(() => prisma.$executeRaw`INSERT INTO match_broadcast_log (campaign, user_id, ok) VALUES (${campaign}, ${String(recipientId)}, true) ON CONFLICT DO NOTHING`)
+      .catch(() => null);
+    if (claimed === 0) return; // a parallel run already took this member
+    try {
+      return await bot.api.sendMessage(recipientId, payload);
+    } catch (e) {
+      // not delivered: release the claim so a later re-send can still reach this member
+      await Promise.resolve()
+        .then(() => prisma.$executeRaw`DELETE FROM match_broadcast_log WHERE campaign = ${campaign} AND user_id = ${String(recipientId)}`)
+        .catch(() => null);
+      throw e;
+    }
+  });
+  const earlier = recipients.length - todo.length;
+  await bot.api.sendMessage(chatId, `✅ تم إرسال البث إلى ${sent} من أصل ${recipients.length} مستخدم.${earlier ? ` (${earlier} وصلهم من قبل)` : ""}`, { reply_markup: adminMenu(botId) });
 }
 
 async function sendUserLookup(bot: TelegramBot, chatId: number, rawId: string) {

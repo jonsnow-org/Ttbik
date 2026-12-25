@@ -66,8 +66,14 @@ function RemitHome({ home, onSend, onTrack, onReceive, onReload }: { home: Home;
       {home.configured && home.recipients.length > 0 && (
         <Section title="مستلمون محفوظون" hint="اضغط اسماً لإرسال حوالة جديدة له بنقرة.">
           {home.recipients.map((r) => (
-            <Row key={r.address} icon="👤" title={r.name || short(r.address)} sub={<span dir="ltr" className="font-mono">{short(r.address)}</span>} onClick={() => onSend(r.address, r.name || undefined)}
-              right={<Btn small kind="ghost" onClick={async () => { if (!(await confirm("حذف هذا المستلم من القائمة؟"))) return; const x = await api("remit_del_recipient", { address: r.address }); toast(x.ok ? "حُذف" : x.error || "", x.ok ? "ok" : "err"); onReload(); }}>✕</Btn>} />
+            // The ✕ sits beside the row, not inside its <button>: a nested button is invalid and its click bubbled up and opened Send.
+            <div key={r.address} className="relative border-b last:border-b-0" style={{ borderColor: "var(--app-sep)" }}>
+              <div className="absolute inset-y-0 end-2 z-10 flex items-center">
+                <Btn small kind="ghost" onClick={async () => { if (!(await confirm("حذف هذا المستلم من القائمة؟"))) return; const x = await api("remit_del_recipient", { address: r.address }); toast(x.ok ? "حُذف" : x.error || "", x.ok ? "ok" : "err"); onReload(); }}>✕</Btn>
+              </div>
+              <Row icon="👤" title={r.name || short(r.address)} sub={<span dir="ltr" className="font-mono">{short(r.address)}</span>} onClick={() => onSend(r.address, r.name || undefined)}
+                right={<span className="inline-block w-10 shrink-0" aria-hidden />} />
+            </div>
           ))}
         </Section>
       )}

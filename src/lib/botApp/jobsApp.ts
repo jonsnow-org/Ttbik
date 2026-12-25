@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit, type TgWebAppUser } from "@/lib/match/inline";
 import {
   PROFESSIONAL_CATEGORIES, REMOTE_CATEGORIES, ROLES, acceptOfferCore, adminMessageCore, blockUser, chargeJobsUser, confirmReceivedCore, contactUrlOf, counterOfferCore, jobsStoreCommission, jobsStoreCommissionPercent,
-  createJobPostingCore, createOfferCore, deleteListingCore, deleteWantedCore, isBlocked, openDisputeCore, otherPartyOf, rejectOfferCore, reportCore,
+  closeJobPostingCore, createJobPostingCore, createOfferCore, deleteListingCore, deleteWantedCore, isBlocked, openDisputeCore, otherPartyOf, rejectOfferCore, reportCore,
   saveListingCore, saveProfileCore, saveWantedCore, searchJobPostings, searchListings, searchProfessionals, searchWanted, submitDisputeCore,
   toggleListingCore, toggleProfilePause, toggleWantedCore, type StoreFilters,
 } from "@/lib/jobs/core";
@@ -152,7 +152,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (body?.tab === "buy") {
         const r = await searchWanted(uid, String(body?.q || ""), offset, PAGE);
         const names = await namesOf(r.rows.map((w) => w.buyerId));
-        return { ok: true, more: r.more, items: r.rows.map((w) => ({ id: w.id, title: w.title, description: w.description || "", budget: w.budget, status: w.status, at: w.created_at.toISOString(), buyer: names.get(w.buyerId) || null })) };
+        return { ok: true, more: r.more, nextOffset: offset + r.rows.length, items: r.rows.map((w) => ({ id: w.id, title: w.title, description: w.description || "", budget: w.budget, status: w.status, at: w.created_at.toISOString(), buyer: names.get(w.buyerId) || null })) };
       }
       const fids = await featuredListingIds().catch(() => [] as string[]);
       const r = await searchListings(uid, String(body?.q || ""), offset, fids, filtersOf(body?.filters), PAGE);
@@ -160,8 +160,10 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       const names = await namesOf([...r.rows, ...r.featured].map((l) => l.sellerId));
       const top = r.featured.slice(0, 3);
       const topIds = new Set(top.map((x) => x.id));
-      const items = [...top, ...r.rows.filter((x) => !topIds.has(x.id))].map((l) => listingView(l, uid, f, names));
-      return { ok: true, more: r.more, items };
+      // Page one leads with up to 3 featured cards; later pages leave those out. The next offset counts regular rows only, so «عرض المزيد» skips none.
+      const rest = r.rows.filter((x) => !topIds.has(x.id));
+      const items = (offset === 0 ? [...top, ...rest] : rest).map((l) => listingView(l, uid, f, names));
+      return { ok: true, more: r.more, nextOffset: r.nextOffset, items };
     }
     case "listing_get": {
       const l = await prisma.storeListing.findUnique({ where: { id: id(body?.id) } });
@@ -350,7 +352,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (sellerId !== uid && (await isBlocked(uid, sellerId))) return fail("🚫 غير متاح.", "blocked");
       const [p, ls, fids] = await Promise.all([
         prisma.jobsProfile.findUnique({ where: { userId: sellerId } }),
-        prisma.storeListing.findMany({ where: { sellerId, status: "ACTIVE" }, orderBy: { created_at: "desc" }, take: 100 }),
+        prisma.storeListing.findMany({ where: { sellerId, status: "ACTIVE", paymentMethod: "ESCROW" }, orderBy: { created_at: "desc" }, take: 100 }),
         featuredListingIds().catch(() => [] as string[]),
       ]);
       const f = new Set(fids);
@@ -358,7 +360,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       return { ok: true, shop: { slug, name: p?.name || "متجر", place: [p?.city, p?.governorate, p?.country].filter(Boolean).join("، "), mine: sellerId === uid, share: username ? botLink(username, shopStart(slug)) : null }, items };
     }
     case "my_shop": {
-      const count = await prisma.storeListing.count({ where: { sellerId: uid, status: "ACTIVE" } });
+      const count = await prisma.storeListing.count({ where: { sellerId: uid, status: "ACTIVE", paymentMethod: "ESCROW" } });
       if (!count) return { ok: true, slug: null, count: 0, trader: profile.roleType === "TRADER" };
       const slug = await shopSlugFor(uid);
       const deep = username ? botLink(username, shopStart(slug)) : "";
@@ -369,7 +371,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
     case "jobs_search": {
       const q = String(body?.q || "").trim() || (profile.roleType === "SEEKER" ? profile.seekerProfession || "" : "");
       const r = await searchJobPostings(uid, q, Math.max(0, Number(body?.offset) || 0), PAGE);
-      return { ok: true, q, more: r.more, items: r.rows.map((p) => ({ id: p.id, title: p.title, city: p.city, governorate: p.governorate, workers: p.workersCount, at: p.created_at.toISOString() })) };
+      return { ok: true, q, more: r.more, nextOffset: r.nextOffset, items: r.rows.map((p) => ({ id: p.id, title: p.title, city: p.city, governorate: p.governorate, workers: p.workersCount, at: p.created_at.toISOString() })) };
     }
     // Honest filler for quiet screens: Sham AI's own real services/products, real sourced remote jobs, and labelled educational
     // examples (never applyable/purchasable, never counted). Real postings always come first and are untouched.
@@ -393,6 +395,11 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (!rateLimit(`japp-jp:${uid}`, 10, 3600_000)) return fail("طلبات كثيرة، تمهّل قليلاً.");
       const r = await createJobPostingCore(uid, body?.job || {});
       return r.ok ? { ok: true, id: r.id } : fail(r.error);
+    }
+    case "job_close": {
+      // Owner closes a filled job: it leaves search (search lists OPEN only). Same rule as the chat's «🔒 إغلاق الوظيفة».
+      const r = await closeJobPostingCore(uid, id(body?.id));
+      return r.ok ? { ok: true, status: "FILLED" } : fail(r.error);
     }
     case "my_jobs": {
       const rows = await prisma.jobPosting.findMany({ where: { posterId: uid }, orderBy: { created_at: "desc" }, take: 50 });

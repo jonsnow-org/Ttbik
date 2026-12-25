@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import contextlib
 import hashlib
 import json
 import logging
@@ -42,9 +43,10 @@ from keyboards import (
 )
 from services.force_sub import require_subscription
 from services.rewards import refresh_bonus
-from services.downloader import extract_info, download_media, normalize_url, friendly_reason, cleanup_download_directory, EXTRACT_TIMEOUT
+from services.downloader import extract_info, download_media, normalize_url, friendly_reason, cleanup_download_directory, extract_first_url, EXTRACT_TIMEOUT
 from services.archive import (
     get_cached_file_id,
+    store_cache_key,
     archive_and_get_file_id,
     send_from_cache_or_file,
     set_cached_file_id,
@@ -56,6 +58,7 @@ from services.subtitles import youtube_subtitle_text, summarize_points, sample_f
 from services.ai import ai_summary
 from services.premium import verify_premium_code, sync_premium_grant
 from services import notify_prefs
+from services.pending import PendingRequests, split_callback
 
 logging.basicConfig(format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO)
 # httpx logs every request URL at INFO, and Telegram URLs contain the bot token.
@@ -95,8 +98,13 @@ try:
 except ValueError:
     _MAX_PARALLEL = 1
 _dl_lock = asyncio.Semaphore(_MAX_PARALLEL)
-_pending_url: dict[int, str] = {}
-_pending_meta: dict[int, dict] = {}
+# How long a download waits for a free slot ("⏳ في الطابور…") before the old "try again" answer.
+try:
+    _QUEUE_WAIT = max(5.0, float(os.environ.get("DOWNLOAD_QUEUE_WAIT_SECONDS", "300")))
+except ValueError:
+    _QUEUE_WAIT = 300.0
+# Links waiting for a quality choice, one token per link message (services/pending.py).
+_pending = PendingRequests()
 _waiting_channel: set[int] = set()
 _waiting_squad_join: set[int] = set()
 _pending_message_target: dict[int, str] = {}
@@ -237,17 +245,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     args = context.args or []
     if args and args[0].startswith("clone_"):
         item_id = args[0].replace("clone_", "", 1)
-        item = find_local(item_id)
-        if not item:
-            from services.feed import _api_url, _secret
-            import httpx
-            try:
-                async with httpx.AsyncClient(timeout=10.0) as client:
-                    r = await client.put(_api_url(), json={"id": item_id}, headers={"x-feed-secret": _secret()})
-                    if r.status_code < 400:
-                        item = (r.json() or {}).get("item")
-            except Exception:
-                item = None
+        local = find_local(item_id)
+        # The site holds the moderation state (a post hidden after it was published is only hidden there),
+        # so ask it even when this engine still has the post in its own list.
+        remote = await _site_feed_item(item_id, timeout=5.0 if local else 10.0)
+        item = remote or local
+        if item and (item.get("hidden") or (local or {}).get("hidden")):
+            await update.message.reply_text("هذا المنشور غير متاح حالياً.")
+            return
         if not item:
             await update.message.reply_text("انتهت صلاحية هذا الملف أو غير موجود. حمّل الرابط من جديد.")
             return
@@ -280,6 +285,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"{START_GUIDE}\n\n{store.perk_label(user.id)}",
         reply_markup=user_main_keyboard(),
     )
+
+
+async def _site_feed_item(item_id: str, timeout: float = 10.0) -> dict | None:
+    """The feed post as the site has it (with its `hidden` flag), or None when the site does not answer."""
+    from services.feed import _api_url, _secret
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.put(_api_url(), json={"id": item_id}, headers={"x-feed-secret": _secret()})
+            if r.status_code < 400:
+                item = (r.json() or {}).get("item")
+                return item if isinstance(item, dict) else None
+    except Exception:
+        pass
+    return None
 
 
 async def pending_message_relay_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -465,8 +485,8 @@ async def owner_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await update.message.reply_text(f"💎 عدد المشتركين في الترقية المدفوعة: {s['premium']}")
     elif text == "ℹ️ معلومات":
         await update.message.reply_text(INFO_TEXT)
-    elif text.startswith("http"):
-        await _handle_url(update, context, text)
+    elif (link := extract_first_url(text)):
+        await _handle_url(update, context, link)
     else:
         await update.message.reply_text("أرسل رابطاً أو استخدم الأزرار.", reply_markup=owner_main_keyboard())
 
@@ -534,8 +554,8 @@ async def user_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         )
     elif text in ("ℹ️ معلومات", "❓ مساعدة"):
         await update.message.reply_text(INFO_TEXT)
-    elif text.startswith("http"):
-        await _handle_url(update, context, text)
+    elif (link := extract_first_url(text)):
+        await _handle_url(update, context, link)
     else:
         await update.message.reply_text("أرسل رابطاً أو استخدم الأزرار.", reply_markup=user_main_keyboard())
 
@@ -601,11 +621,10 @@ async def _handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE, url: s
         detail = f"\n\n🔧 {err[:200]}" if err and is_owner else ""
         await status_msg.edit_text("❌ تعذر قراءة الرابط.\nجرّب رابطاً مباشراً." + detail)
         return
-    _pending_url[user.id] = url
     is_yt = "youtube" in (info.extractor or "").lower() or "youtu" in url.lower()
-    _pending_meta[user.id] = {"title": info.title, "thumbnail": info.thumbnail, "extractor": info.extractor, "is_youtube": is_yt}
+    tok = _pending.add(user.id, url, {"title": info.title, "thumbnail": info.thumbnail, "extractor": info.extractor, "is_youtube": is_yt})
     duration = f"{int(info.duration) // 60}:{int(info.duration) % 60:02d}" if info.duration else "؟"
-    await status_msg.edit_text(f"✅ {info.title[:80]}\n⏱ {duration}\n📊 {limit_msg}\n\nاختر الجودة:", reply_markup=quality_keyboard(show_summary=is_yt))
+    await status_msg.edit_text(f"✅ {info.title[:80]}\n⏱ {duration}\n📊 {limit_msg}\n\nاختر الجودة:", reply_markup=quality_keyboard(show_summary=is_yt, token=tok))
 
 
 NOTIFY_PAID_TEXT = (
@@ -711,6 +730,10 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if (query.data or "").startswith("mn:"):
         await notify_callbacks(query, context, query.data or "")   # answers the query itself, exactly once
         return
+    if query.data == "premium_stars_buy" and store.is_premium(query.from_user.id):
+        # a callback can be answered once: this alert has to be that answer, not a second call after the generic one
+        await query.answer("الترقية مفعّلة بالفعل.", show_alert=True)
+        return
     await query.answer()
     data = query.data or ""
     user_id = query.from_user.id
@@ -733,9 +756,6 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await query.edit_message_text("✅ تم التحقق. أرسل الرابط الآن.")
         return
     if data == "premium_stars_buy":
-        if store.is_premium(user_id):
-            await query.answer("الترقية مفعّلة بالفعل.", show_alert=True)
-            return
         await context.bot.send_invoice(
             chat_id=query.message.chat_id,
             title="💎 ترقية بوت الوسائط",
@@ -794,7 +814,7 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         if not (store.is_premium(user_id) or user_id == cfg.owner_id):
             await query.edit_message_text(
-                "💎 إنشاء الغرف ميزة مدفوعة.\n\nيمكنك الانضمام إلى غرفة صديق برمزه مجاناً من «🔑 الانضمام لغرفة أخرى».\nلإنشاء غرفتك فعّل الترقية المدفوعة (💎 الترقية المدفوعة).",
+                "💎 الغرف الخاصة (إنشاءً وانضماماً) ميزة مدفوعة.\n\nلإنشاء غرفتك أو الانضمام إلى غرفة صديق برمزه فعّل الترقية المدفوعة (💎 الترقية المدفوعة).",
                 reply_markup=_squad_kb(user_id),
             )
             return
@@ -859,33 +879,37 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await query.edit_message_text("تعذر الحذف.")
             return
 
+    # quality buttons carry the token of their own link ("dl_720:ab12cd34"); old buttons without it use the last link
+    token: str | None = None
+    if data.startswith("dl_"):
+        data, token = split_callback(data)
+
     if data == "dl_summary":
-        url = _pending_url.get(user_id)
+        url, _ = _pending.get(user_id, token)
         if not url:
             await query.edit_message_text("انتهت صلاحية الطلب.")
             return
         await query.edit_message_text("🧠 جاري التلخيص...")
         plain, lang = await youtube_subtitle_text(normalize_url(url))
         if not plain:
-            await query.edit_message_text("تعذر جلب ترجمة.", reply_markup=quality_keyboard(show_summary=False))
+            await query.edit_message_text("تعذر جلب ترجمة.", reply_markup=quality_keyboard(show_summary=False, token=token))
             return
         # the real summary comes from the site's AI (Groq, Sham Pro as the backup); without it the old three-sentence extract is shown
         is_prem = store.is_premium(user_id) or user_id == cfg.owner_id
         ai, why = await ai_summary("", sample_for_ai(plain), user_id, premium=is_prem)
         if ai:
-            await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{ai[:3500]}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False))
+            await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{ai[:3500]}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False, token=token))
             return
         points = summarize_points(plain, 3)
         body = "\n".join(f"• {p}" for p in points)
         # a free member who used the day's AI summaries still gets the short extract, with the way to more
         nudge = "\n\n⭐ وصلت حدّ الملخصات الذكية المجانية اليوم. الاشتراك المميز (/premium) يعطيك ملخصات أكثر." if why == "limit" and not is_prem else ""
-        await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{body}{nudge}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False))
+        await query.edit_message_text(f"🧠 ملخص ({lang or 'auto'}):\n\n{body}{nudge}\n\nهل تريد التحميل؟", reply_markup=quality_keyboard(show_summary=False, token=token))
         return
 
-    url = _pending_url.get(user_id)
+    url, meta = _pending.get(user_id, token)
     if data == "dl_cancel":
-        _pending_url.pop(user_id, None)
-        _pending_meta.pop(user_id, None)
+        _pending.drop(user_id, token)
         await query.edit_message_text("تم الإلغاء.")
         return
 
@@ -904,16 +928,15 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     quality, media_type = mapping[data]
-    meta = _pending_meta.get(user_id) or {}
     dname = getattr(from_user, "first_name", None) or "مستخدم"
 
-    cached = get_cached_file_id(url, media_type, quality) or store.file_cache.get(f"{url}|{media_type}|{quality}")
+    cached = get_cached_file_id(url, media_type, quality) or store.file_cache.get(store_cache_key(url, media_type, quality))
     if cached:
         await query.edit_message_text("⚡ من الأرشيف...")
         ok, fid = await send_from_cache_or_file(context.bot, query.message.chat_id, cached, None, media_type, meta.get("title") or "cached")
         if ok:
             store.record_download(user_id)
-            feed_fid = get_cached_file_id(url, media_type, f"{quality}|stream") or fid or cached
+            feed_fid = get_cached_file_id(url, media_type, f"{quality}|stream") or store.file_cache.get(store_cache_key(url, media_type, f"{quality}|stream")) or fid or cached
             if media_type not in ("audio", "voice") and not await _streamable(context.bot, feed_fid):
                 logger.info("cached clip is over the 20MB streaming limit and has no stream copy: not published to the feed (%s)", url[:60])
             else:
@@ -923,13 +946,17 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
 
     if _dl_lock.locked():
+        await query.edit_message_text("⏳ في الطابور… يوجد تحميل آخر قيد المعالجة، وسيبدأ تحميلك تلقائياً بعده.")
+    try:
+        await asyncio.wait_for(_dl_lock.acquire(), timeout=_QUEUE_WAIT)
+    except asyncio.TimeoutError:
         await query.edit_message_text("⏳ يوجد تحميل آخر قيد المعالجة.\nانتظر قليلاً ثم أعد المحاولة.")
         return
 
-    await query.edit_message_text("⬇️ جاري التحميل...")
     result, dl_err = None, ""
     try:
-        async with _dl_lock:
+        async with _holding(_dl_lock):
+            await query.edit_message_text("⬇️ جاري التحميل...")
             try:
                 result, dl_err = await download_media(url, quality=quality, media_type=media_type)
             except Exception as e:
@@ -963,6 +990,15 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 gc.collect()
             except Exception:
                 pass
+
+
+@contextlib.asynccontextmanager
+async def _holding(sem: asyncio.Semaphore):
+    """Releases a semaphore that was already acquired (with a wait limit) when the block ends."""
+    try:
+        yield
+    finally:
+        sem.release()
 
 
 async def _streamable(bot, file_id: str) -> bool:
@@ -1071,6 +1107,9 @@ def _build_app() -> Application:
         .read_timeout(30.0)
         .write_timeout(30.0)
         .pool_timeout(30.0)
+        # Handle updates side by side: one download (up to minutes) no longer freezes the bot for
+        # everyone; downloads themselves stay limited by _dl_lock and wait in its queue.
+        .concurrent_updates(8)
         .build()
     )
     app.add_error_handler(_error_handler)

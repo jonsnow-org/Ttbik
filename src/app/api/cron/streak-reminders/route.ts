@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { streaksAtRisk } from "@/lib/streakBotLogic";
 
 // Daily "don't break your streak" nudge for STREAK_BOT (docs/claude-feature-backlog.md
 // item 5) — runs once a day (see vercel.json), well after midnight UTC so
@@ -11,15 +12,12 @@ import { prisma } from "@/lib/prisma";
 // engaged).
 export const maxDuration = 60;
 
-function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 const CATEGORY_TITLES: Record<string, string> = {
   fasting: "🌙 الصيام",
   prayer: "🕌 الصلاة",
   reading: "📖 القراءة",
   exercise: "🏃 الرياضة",
+  quiz: "🧠 سؤال اليوم",
 };
 
 export async function GET(req: NextRequest) {
@@ -29,7 +27,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const today = todayKey();
   const bots = await prisma.bot.findMany({ where: { template: "STREAK_BOT", isActive: true }, select: { id: true, token: true } });
 
   let sent = 0;
@@ -41,7 +38,7 @@ export async function GET(req: NextRequest) {
       const user = await prisma.streakUser.findUnique({ where: { id: v.tgUserId }, include: { streaks: true } });
       if (!user || user.isBanned || (user.mutedUntil && user.mutedUntil > new Date())) continue;
 
-      const atRisk = user.streaks.filter((s) => s.currentStreak > 0 && s.lastCheckInDate !== today);
+      const atRisk = streaksAtRisk(user.streaks);
       if (atRisk.length === 0) continue;
       candidates++;
 

@@ -178,12 +178,13 @@ export async function GET(req: NextRequest) {
     if (sessionIds.length) {
       let contributionQuery = ctx.db.from("fadaa_contributions").select("*")
         .in("session_id", sessionIds)
-        .order("created_at", { ascending: true })
+        // Newest 500 (oldest-first would freeze busy sessions on their first 500 posts), shown oldest → newest.
+        .order("created_at", { ascending: false })
         .limit(500);
       if (!ctx.isOwner) contributionQuery = contributionQuery.eq("hidden", false);
       const { data, error: contributionError } = await contributionQuery;
       if (contributionError) throw contributionError;
-      contributions = (data || []).map((row) => mapContribution(row as ContributionRow));
+      contributions = (data || []).map((row) => mapContribution(row as ContributionRow)).reverse();
     }
 
     // Expiry is enforced by the server, not a browser timer or localStorage.
