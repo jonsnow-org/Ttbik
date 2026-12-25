@@ -66,3 +66,17 @@ def test_a_failed_build_leaves_one_slot():
     with pool.take() as (m, primary):
         assert (m, primary) == ("primary", True)
     assert pool.size == 1
+
+
+def test_a_build_that_is_not_ready_is_retried_at_a_later_chat():
+    lock = threading.Lock()
+    calls = {"n": 0}
+
+    def late():
+        calls["n"] += 1
+        return None if calls["n"] == 1 else ["extra0"]
+    pool = SlotPool(lambda: "primary", lock, late, lambda: 0.01)
+    pool.build_now()
+    assert pool.size == 1 and calls["n"] == 1
+    pool.build_now()
+    assert pool.size == 2

@@ -13,7 +13,7 @@ from typing import Any, Callable, Iterator
 
 
 class SlotPool:
-    def __init__(self, primary: Callable[[], Any], primary_lock: threading.Lock, build_extra: Callable[[], list[Any]], wait: Callable[[], float]):
+    def __init__(self, primary: Callable[[], Any], primary_lock: threading.Lock, build_extra: Callable[[], "list[Any] | None"], wait: Callable[[], float]):
         self._primary = primary
         self._lock = primary_lock
         self._build = build_extra
@@ -28,7 +28,11 @@ class SlotPool:
             if self._built:
                 return
             try:
-                self._extra = [(m, threading.Lock()) for m in self._build()]
+                made = self._build()
+                if made is None:                  # the fast copy is not ready yet (the host is still starting): try again at a later chat
+                    self._started = False
+                    return
+                self._extra = [(m, threading.Lock()) for m in made]
             except Exception as exc:  # noqa: BLE001  (a failed build leaves the host as it was: one slot)
                 print(f"sham_slots: extra slots not built ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
                 self._extra = []

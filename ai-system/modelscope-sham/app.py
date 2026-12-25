@@ -52,7 +52,7 @@ _LOCK = threading.Lock()
 
 def _build_extra_chat_models() -> list:
     """Extra llama.cpp contexts over the SAME mapped weights, for chats that arrive while the primary context is busy (sham_slots.py). SHAM_EXTRA_SLOTS (default 1 on Sham v2, 0 else)."""
-    n = int(os.environ.get("SHAM_EXTRA_SLOTS", "1" if _V2 else "0") or 0)
+    n = int(os.environ.get("SHAM_EXTRA_SLOTS", "1" if _V2 else "2") or 0)      # Sham 1 is small: two more contexts cost little
     if n <= 0:
         return []
     import copy
@@ -61,7 +61,7 @@ def _build_extra_chat_models() -> list:
     primary = serve._state["model"]
     fm0 = sham_gguf.cached_fast(primary)
     if fm0 is None:
-        return []
+        return None            # not built yet: the pool asks again at a later chat
     out = []
     for _ in range(n):
         fm = sham_gguf.LlamaCppModel(fm0.path, n_ctx=int(os.environ.get("SHAM_EXTRA_CTX", "4096")), threads=int(os.environ.get("SHAM_EXTRA_THREADS", "1")), reuse_prefix=True)
@@ -938,19 +938,18 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
             yield json.dumps({"type": "error", "text": "generate_chat_stream needs a final user message."}, ensure_ascii=False)
             return
         n = int(max(1, min(MAX_NEW_TOKENS, max_new_tokens or MAX_NEW_TOKENS)))
-        if not _LOCK.acquire(timeout=_busy_wait()):
-            yield _busy()
-            return
-        try:
-            from sham_studio_chat import studio_generate_stream
-            for piece in studio_generate_stream(serve._state["model"], serve._state["text_tokenizer"], user, n):
-                if piece:
-                    yield piece
-        except Exception as exc:
-            print(f"generate_chat_stream (legacy) failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
-            yield json.dumps({"type": "error", "text": "Sham streamed chat failed: " + str(exc)[:180]}, ensure_ascii=False)
-        finally:
-            _LOCK.release()
+        with _SLOTS.take() as (model, _primary):
+            if model is None:
+                yield _busy()
+                return
+            try:
+                from sham_studio_chat import studio_generate_stream
+                for piece in studio_generate_stream(model, serve._state["text_tokenizer"], user, n):
+                    if piece:
+                        yield piece
+            except Exception as exc:
+                print(f"generate_chat_stream (legacy) failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+                yield json.dumps({"type": "error", "text": "Sham streamed chat failed: " + str(exc)[:180]}, ensure_ascii=False)
         return
     try:
         clean, n, temp, _thought = _chat_params(messages_json, max_new_tokens, temperature, think_tokens)
