@@ -2143,10 +2143,20 @@ def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, dec
 
 
 async def await_forward_paper() -> None:
-    """Let one-shot scheduler processes flush the non-blocking paper observer before exit."""
-    task = _FORWARD_PAPER_TASK
-    if task is not None and not task.done():
-        await task
+    """Let one-shot schedulers flush both non-blocking research observers before exit."""
+    pending = (
+        ("forward-paper", _FORWARD_PAPER_TASK),
+        ("market-research", _RESEARCH_SNAPSHOT_TASK),
+    )
+    for name, task in pending:
+        if task is None:
+            continue
+        try:
+            await task
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("%s observer failed during one-shot flush", name)
 
 
 # ---------------------------------------------------------------- public entry points
