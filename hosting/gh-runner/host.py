@@ -658,7 +658,7 @@ def _log_hits() -> list:
 def _top_tail() -> list:
     """The busiest processes of the box right now, so a slow model can be explained from the public registry (2026-12-25: the Studio decoded at 1 s/token with load 4.0 and nobody could see what was using the CPUs)."""
     try:
-        out = subprocess.run(["ps", "-eo", "pcpu,pmem,rss,etimes,comm,args", "--sort=-pcpu"], capture_output=True, text=True, timeout=5).stdout.splitlines()[:7]
+        out = subprocess.run(["ps", "-eo", "pcpu,pmem,rss,etimes,comm", "--sort=-pcpu"], capture_output=True, text=True, timeout=5).stdout.splitlines()[:7]
         load = os.getloadavg()
         return [f"--- top (load {load[0]:.1f} {load[1]:.1f} {load[2]:.1f}) ---"] + [" ".join(l.split())[:150] for l in out]
     except Exception:  # noqa: BLE001
