@@ -112,5 +112,14 @@ jobs:
           # from this tick (every ~15 minutes) unless one is already queued or running.
           lk=0; for st in queued in_progress; do n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/lightning-keeper.yml/runs?status=$st&per_page=1" --jq .total_count 2>/dev/null || echo 0); lk=$((lk + n)); done
           if [ "$lk" -gt 0 ]; then echo "lightning-keeper.yml: a run is active"; else gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/lightning-keeper.yml/dispatches" -f ref=claude/free-services-marketplace-h6rwk2 && echo "lightning-keeper.yml: started"; fi
+          # InstaBox (owner 2026-12-25): Sham 1 and the computer run there, and the free plan pauses the machine at the end of each run (8 h at most) and when idle.
+          # A machine that paused itself wakes on an HTTP request to one of its public ports (instabox.sh/docs/machines/auto-pause); its quick tunnels are not public ports,
+          # so nothing woke it (live 2026-12-25: silent 11:42-13:08 UTC). When Sham 1's record is stale, one request to the site copy's public port wakes it; during
+          # the cooldown after a max-run pause the wake is refused and the next tick tries again. A machine the owner paused by hand does not wake this way.
+          sa=$(curl -fsS -m 15 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/model-endpoints/sham1.json?t=$(date +%s)" 2>/dev/null | python3 -c "import json,sys,time;d=json.load(sys.stdin);print(int(time.time()-d.get('t',0)))" 2>/dev/null || echo 99999)
+          if [ "$sa" -gt 300 ]; then
+            code=$(curl -s -o /dev/null -m 60 -w '%{http_code}' "https://3000-agrhqlwfykdynwfxk7pwiu4d4m.instabox.tech/api/health" || echo 000)
+            echo "InstaBox: Sham 1 record ${sa}s old, wake request answered HTTP $code"
+          else echo "InstaBox: Sham 1 record ${sa}s old, awake"; fi
           # Model hosts (owner 2026-12-16): start a runner host for any model whose registry heartbeat is silent and has no active run (scripts/ops/ensure_model_hosts.sh).
           bash scripts/ops/ensure_model_hosts.sh || true
