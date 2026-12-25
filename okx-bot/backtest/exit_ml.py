@@ -363,7 +363,7 @@ def train_and_evaluate(samples: list[Sample]) -> dict:
 
     try:
         import numpy as np
-        from xgboost import XGBClassifier, XGBRegressor
+        import xgboost as xgb
     except Exception as exc:
         report["status"] = "dependency_error"
         report["reason"] = f"XGBoost unavailable: {exc}"
@@ -371,7 +371,7 @@ def train_and_evaluate(samples: list[Sample]) -> dict:
 
     def arrays(rows):
         x = np.asarray([r.features for r in rows], dtype=np.float32)
-        y = np.asarray([r.label for r in rows], dtype=np.int32)
+        y = np.asarray([r.label for r in rows], dtype=np.float32)
         target = np.asarray([r.wait_return for r in rows], dtype=np.float32)
         return x, y, target
 
@@ -382,32 +382,46 @@ def train_and_evaluate(samples: list[Sample]) -> dict:
         report["status"] = "single_class_training_data"
         return report
 
-    common = {
-        "n_estimators": 240,
+    # Use XGBoost's native DMatrix/train API. This deliberately avoids the
+    # scikit-learn wrapper so the research runner needs only XGBoost itself.
+    params = {
         "max_depth": 3,
-        "learning_rate": 0.025,
+        "eta": 0.025,
         "subsample": 0.80,
         "colsample_bytree": 0.80,
         "min_child_weight": 18,
-        "reg_lambda": 12.0,
-        "reg_alpha": 0.10,
+        "lambda": 12.0,
+        "alpha": 0.10,
         "tree_method": "hist",
-        "n_jobs": 2,
-        "random_state": 42,
+        "nthread": 2,
+        "seed": 42,
         "verbosity": 0,
     }
-    classifier = XGBClassifier(objective="binary:logistic", eval_metric="logloss", **common)
-    regressor = XGBRegressor(objective="reg:squarederror", eval_metric="rmse", **common)
-    classifier.fit(x_train, y_train, eval_set=[(x_valid, y_valid)], verbose=False)
-    regressor.fit(x_train, r_train, eval_set=[(x_valid, r_valid)], verbose=False)
+    d_train = xgb.DMatrix(x_train, label=y_train, feature_names=list(FEATURES))
+    d_valid = xgb.DMatrix(x_valid, label=y_valid, feature_names=list(FEATURES))
+    d_hold = xgb.DMatrix(x_hold, label=y_hold, feature_names=list(FEATURES))
+    classifier = xgb.train(
+        {**params, "objective": "binary:logistic", "eval_metric": "logloss"},
+        d_train,
+        num_boost_round=240,
+        evals=[(d_valid, "validation")],
+        verbose_eval=False,
+    )
+    regressor = xgb.train(
+        {**params, "objective": "reg:squarederror", "eval_metric": "rmse"},
+        xgb.DMatrix(x_train, label=r_train, feature_names=list(FEATURES)),
+        num_boost_round=240,
+        evals=[(xgb.DMatrix(x_valid, label=r_valid, feature_names=list(FEATURES)), "validation")],
+        verbose_eval=False,
+    )
 
-    valid_prob = classifier.predict_proba(x_valid)[:, 1]
-    valid_expected = regressor.predict(x_valid)
+    valid_prob = classifier.predict(d_valid)
+    valid_expected = regressor.predict(d_valid)
     threshold = select_threshold(valid, valid_prob, valid_expected)
-    hold_prob = classifier.predict_proba(x_hold)[:, 1]
-    hold_expected = regressor.predict(x_hold)
+    hold_prob = classifier.predict(d_hold)
+    hold_expected = regressor.predict(d_hold)
 
-    report["model_config"] = common
+    report["model_config"] = {**params, "num_boost_round": 240}
     report["selected_validation_threshold"] = threshold
     report["validation"] = _metrics(valid, valid_prob, valid_expected, threshold)
     report["holdout"] = _metrics(holdout, hold_prob, hold_expected, threshold)
