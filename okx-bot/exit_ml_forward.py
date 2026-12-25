@@ -218,6 +218,7 @@ def _capture_open_positions(store, state: dict, book: dict, candles_by_inst: dic
                 payload = {
                     "schema_version": 1,
                     "trade_id": trade_id,
+                    "dependence_group": trade_id,
                     "candidate": "pro_4h",
                     "inst": inst,
                     "side": side,

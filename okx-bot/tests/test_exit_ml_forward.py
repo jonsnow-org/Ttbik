@@ -82,6 +82,7 @@ class ExitMLForwardObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(decisions), 1)
         payload = decisions[0]["payload"]
         self.assertEqual(payload["candidate"], "pro_4h")
+        self.assertEqual(payload["dependence_group"], payload["trade_id"])
         self.assertEqual(payload["age"], 3)
         self.assertLess(payload["exit_now_return"], 0.0)
         self.assertEqual(len(payload["features"]), len(__import__("backtest.exit_ml", fromlist=["FEATURES"]).FEATURES))
