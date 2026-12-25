@@ -389,6 +389,10 @@ async def cmd_exit_policy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     current = str(u.get("exit_policy") or "auto")
     next_policy = "manual" if current != "manual" else "auto"
     S().set(uid, exit_policy=next_policy)
+    if next_policy == "auto":
+        for pos in S().open_positions(uid):
+            S().meta_delete(f"manual_exit_pending:{pos['id']}")
+            S().meta_delete(f"manual_exit_green:{pos['id']}")
     S().log(uid, "exit_policy", next_policy)
     await reply(update, t(L, "exit_policy_manual_on" if next_policy == "manual" else "exit_policy_auto_on"),
                 more_kb(L), info=True)
