@@ -888,3 +888,38 @@ TXT["en"].update({
     "patient_brake": "⏸ Patient stopped buying new lots because unrealised losses passed {pct}% of your amount. Open lots wait for profit and are never sold at a loss.",
     "patient_status": "🐢 Patient: {lots} open lots ({deployed} USDT invested) | unrealised {unreal} | realised {realized} ({sold} lots sold) | worst lot {worst}% | oldest {days} days.",
 })
+
+
+# ---- per-account manual exit policy for live positions ----
+TXT["ar"].update({
+    "btn_exit_policy": "🧭 التحكم في البيع",
+    "exit_policy_auto_on": ("✅ عادت إدارة الخروج التلقائية. قد يغلق البوت الصفقات عند إشارة الاستراتيجية أو انتهاء المدة أو إغلاق المتداول المنسوخ. "
+                           "تظل حماية OKX وحدود المخاطرة مفعّلة."),
+    "exit_policy_manual_on": ("🧭 فُعّل التحكم اليدوي في البيع للصفقات الحقيقية. لن يغلق البوت الصفقة بسبب إشارة استراتيجية أو انتهاء المدة أو إغلاق المتداول المنسوخ؛ "
+                             "سيبلغك بحدوث إشارة خروج ويترك لك البيع من حساب OKX. "
+                             "مهم: وقف الخسارة على المنصة، ومراقب الوقف، ومفتاح الطوارئ والتصفية ما زالت قادرة على الإغلاق بخسارة لحماية الحساب. "
+                             "هذا الوضع لا يضمن الربح وقد يجمّد الهامش طويلاً."),
+    "exit_policy_status_auto": "سياسة البيع: تلقائية.",
+    "exit_policy_status_manual": "سياسة البيع: تحكم يدوي للصفقات الحقيقية (مع بقاء وقف الحماية والطوارئ).",
+    "manual_exit_deferred": ("🧭 إشارة خروج للصفقة {inst}: {reason}. لم أغلقها لأن التحكم اليدوي مفعّل. "
+                             "الربح/الخسارة غير المحققة التقديرية بعد احتياطي تنفيذ {pnl} USDT؛ ليست قيمة تسوية من OKX. "
+                             "يمكنك اتخاذ قرار البيع مباشرة في OKX. وقف الحماية والطوارئ ما زالا يعملان."),
+    "manual_exit_green": ("🟢 أصبحت {inst} موجبة تقديرياً بعد احتياطي الرسوم والانزلاق ({pnl} USDT). "
+                          "لم أرسل أمر بيع؛ البيع بقرارك من OKX، وقد تختلف التسوية الفعلية بسبب التمويل والتنفيذ."),
+})
+TXT["en"].update({
+    "btn_exit_policy": "🧭 Exit control",
+    "exit_policy_auto_on": ("✅ Automatic exits are restored. The bot may close on a strategy exit, time limit or copied-leader exit. "
+                           "OKX protection and risk limits remain active."),
+    "exit_policy_manual_on": ("🧭 Manual exit control is enabled for live positions. The bot will not close because of a strategy signal, time limit or copied-leader exit; "
+                             "it will notify you and leave the sale to you in OKX. "
+                             "Important: the exchange stop, stop watchdog, emergency kill switch and liquidation can still close at a loss to protect the account. "
+                             "This mode does not guarantee profit and may tie up margin for a long time."),
+    "exit_policy_status_auto": "Exit policy: automatic.",
+    "exit_policy_status_manual": "Exit policy: manual control for live positions (protective stops and emergency exits remain active).",
+    "manual_exit_deferred": ("🧭 Exit signal for {inst}: {reason}. I did not close it because manual control is enabled. "
+                             "Indicative unrealised P&L after the execution reserve: {pnl} USDT; this is not OKX settled P&L. "
+                             "You can decide and sell directly in OKX. Protective and emergency exits remain active."),
+    "manual_exit_green": ("🟢 {inst} is now indicatively positive after the fee/slippage reserve ({pnl} USDT). "
+                          "I did not send a sell order; selling remains your decision in OKX, and settled P&L can differ because of funding and execution."),
+})

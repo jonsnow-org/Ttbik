@@ -127,6 +127,13 @@ Do not use Render's free tier for this bot: it sleeps after 15 minutes and its 7
 `signals_feed.py` scans gold, silver, oil, TSLA/NVDA/AAPL/SPX, HYPE, majors and memes on 1H candles (EMA 9/21/50, MACD, RSI, 24h momentum). Only strong consensus (|score| >= 4) becomes a card; flat markets (e.g. closed stock/gold perps at weekends) are skipped. The engine loop pushes at most one card per user every 3 h and 5 a day (05:00-22:00 UTC; "📡 Signal alerts" button turns it off). A card shows price, 24h change, indicator label, stop and target, with **Long/Short** and **Next signal** inline buttons. Tapping Long/Short opens a stop-protected trade in the user's mode (paper by default; live stays gated) with 1% risk of the user's amount, same risk gates as automatic trades, refused if the price moved > 0.4% since the card. Honest note: indicator consensus describes the current tape and was never shown profitable here.
 
 
+## Live exit control
+
+Each account can choose **Automatic** or **Manual exit control** from More. The default remains Automatic.
+Manual control applies only to real perpetual positions and defers discretionary exits (strategy exit, copied-leader exit and maximum holding time) to the user; it notifies on an exit signal and when the indicative mark-to-market P&L later clears a small cost reserve. The bot does not send a sell order in this mode.
+
+This is **not** a no-loss guarantee. OKX exchange-side stops, the stop watchdog, portfolio/daily risk kill switches, liquidation and ADL remain active and may close a position at a loss. Manual mode can keep margin occupied indefinitely and incur funding; the indicative notification is not settled OKX P&L. Spot Patient remains a separate, non-leveraged method with its own bounded capital allocation.
+ 
 ## Entry protections (`protections.py`)
 Modelled on Freqtrade's StoplossGuard / MaxDrawdown / CooldownPeriod / LowProfitPairs, plus a frequency cap (the LLM trading contests lost mostly to over-trading and leverage). They only block NEW entries, for automatic trades and signal-card taps alike: 2 stop-outs within 12h -> pause 12h; realized loss > 8% of the amount within 48h -> pause 24h; same instrument re-entry cooldown 24h; an instrument with 3+ trades and a net loss in 7 days -> blocked 48h; max 6 entries per 24h. The user is told once a day per reason, not every minute.
 
