@@ -11,7 +11,7 @@ jest.mock("@/lib/channelPublisher", () => ({
   isSafeForChannel: jest.fn(() => true),
 }));
 jest.mock("@/lib/publicChannelPolicy", () => ({
-  ensureEnglishFirst: (value: string) => value,
+  ensureArabicOpening: (value: string) => value,
   isEnglishOnlyPublicText: jest.fn(() => true),
 }));
 jest.mock("@/lib/coinsChannel", () => ({

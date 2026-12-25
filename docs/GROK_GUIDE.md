@@ -21,7 +21,7 @@ Run `node scripts/agent-guard.mjs --base origin/claude/free-services-marketplace
 - Never push directly to `main` or the protected default branch, never force-push, and never merge a routine manual sync PR. `main` is a deployment mirror, not a development branch.
 - Vercel's default-branch deployment is a standby when available; Oracle is primary behind the Cloudflare gate.
 - Verify before claiming: `npx tsc --noEmit -p .`, jest (`cd athar && npx jest --config ../jest.media.config.js --rootDir .. <pattern>`), `scripts/agent/render-check.mjs` for pages. Details: `docs/REPO_NOTEBOOK.md` §7.
-- Language: coins channel and coins platform users are **English only**; public texts English first; reports to the owner in short Arabic. Never promise profit.
+- Language: coins channel and coins platform users are **English only**; the general channel is Arabic only (no English opening line, owner 2026-12-25); reports to the owner in short Arabic. Never promise profit.
 - When a decision, payment, secret, mainnet action or launch is needed: stop, comment on an issue, label `needs-owner`.
 
 ## Your roll call

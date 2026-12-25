@@ -5,7 +5,7 @@ import { callGroq } from "@/lib/groq";
 import { fetchTopStories } from "@/lib/newsRss";
 import { CHANNEL_CHANGELOG } from "@/lib/channelChangelog";
 import sitemap from "@/app/sitemap";
-import { ensureEnglishFirst, hasEarningsClaim as policyHasEarningsClaim, isExcludedPublicPromoProductText } from "@/lib/publicChannelPolicy";
+import { ensureArabicOpening, hasEarningsClaim as policyHasEarningsClaim, isExcludedPublicPromoProductText } from "@/lib/publicChannelPolicy";
 
 /**
  * Telegram channel publisher (owner request, 2026-09-25): three runs a day
@@ -233,7 +233,7 @@ export async function sendToChannel(
   const token = await channelBotToken();
   const channel = process.env.TELEGRAM_CHANNEL_ID || "@ttbik5";
   if (!token || !channel) return false;
-  text = ensureEnglishFirst(freshenSiteLinks(rewriteLegacyLinks(text))); // English first, then Arabic; legacy links use the public site
+  text = ensureArabicOpening(freshenSiteLinks(rewriteLegacyLinks(text))); // Arabic only (no English opening line); legacy links use the public site
   if (!isSafeForChannel(text)) return false; // Final fail-closed guard for every publisher caller.
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",

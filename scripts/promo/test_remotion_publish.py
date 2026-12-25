@@ -18,9 +18,10 @@ class RemotionPublishTests(unittest.TestCase):
         value.update(overrides)
         return value
 
-    def test_general_channel_opens_with_a_specific_english_line_and_keeps_arabic_copy(self):
+    def test_general_channel_is_arabic_only_and_keeps_arabic_copy(self):
         caption = public_caption(self.base())
-        self.assertTrue(caption.startswith("Free tool · Sham AI\n\n"))
+        self.assertTrue(caption.startswith("⚡ "))
+        self.assertNotIn("Free tool · Sham AI", caption)
         self.assertNotIn("Sham AI update", caption)
         self.assertIn("أداة جديدة", caption)
         # the link goes in the button under the video, not as a raw address
@@ -35,7 +36,7 @@ class RemotionPublishTests(unittest.TestCase):
             kicker="Prayer times · Sham AI",
         )
         caption = public_caption(episode)
-        self.assertTrue(caption.startswith("Prayer times · Sham AI"))
+        self.assertNotIn("Prayer times · Sham AI", caption)
         self.assertIn("✔️ فائدة أولى", caption)
         self.assertIn("ℹ️ تنبيه قصير", caption)
         self.assertNotIn("An English translation", caption)
@@ -106,7 +107,7 @@ class RemotionPublishTests(unittest.TestCase):
         caption = public_caption(episode)
         self.assertNotIn("secret", caption.lower())
         self.assertNotIn("password", caption.lower())
-        self.assertTrue(caption.startswith("Free tool · Sham AI"))
+        self.assertTrue(caption.startswith("⚡ "))
         self.assertIn("/free-tools/json-workbench", public_caption(episode, with_link=True))
 
 if __name__ == "__main__":
