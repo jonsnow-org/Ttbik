@@ -40,10 +40,15 @@ class ResearchReportTests(unittest.TestCase):
             "source_commit": "test",
         }))
         self.store.meta_set(strategy_governor.STATE_KEY, json.dumps({
+            "strategy_id": "momentum4h",
             "active": False,
             "updated_ms": self.now - 60_000,
             "reason": "awaiting_historical_and_forward_evidence",
             "reason_details": ["historical_gate_not_passed"],
+            "historical_eligible": False,
+            "historical_policy_generated_ms": self.now - 60_000,
+            "historical_policy_commit": "test",
+            "snapshot_persisted": True,
             "lifetime": {"closed_trades": 0, "net_pnl_usdt": 0.0},
         }))
 
