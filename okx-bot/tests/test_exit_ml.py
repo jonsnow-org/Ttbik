@@ -14,6 +14,7 @@ from backtest.exit_ml import (
     _barrier_return,
     _features,
     _funding_cost,
+    _policy_returns,
     _target_touched_before,
     _trend_side,
     select_threshold,
@@ -107,6 +108,11 @@ class ValidationThresholdTests(unittest.TestCase):
         threshold = select_threshold(rows, probs, expected)
         self.assertIsNotNone(threshold)
         self.assertGreaterEqual(threshold, 0.5)
+
+    def test_policy_uses_incremental_return_not_absolute_wait_return(self):
+        row = Sample(1, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES), 1, -0.005, -0.010)
+        decision = _policy_returns([row], [0.9], [0.001], 0.5)
+        self.assertEqual(decision, [(-0.010, False)])
 
     def test_threshold_is_not_selected_when_model_has_no_edge(self):
         rows = [

@@ -3,8 +3,8 @@
 This is research-only. It never imports the OKX account client or submits orders.
 The target is whether a trend-aligned position that is currently net-negative can
 recover to a net-positive exit before its original protective stop, within 12 bars.
-A classifier estimates recovery probability; a regressor estimates the net return
-from waiting. Both are evaluated chronologically, never with shuffled splits.
+A classifier estimates recovery probability; a regressor estimates the incremental net return
+from waiting rather than exiting now. Both are evaluated chronologically, never with shuffled splits.
 """
 from __future__ import annotations
 
@@ -277,7 +277,7 @@ def _auc(labels, scores) -> float | None:
 def _policy_returns(rows: list[Sample], probabilities, expected, threshold: float):
     decisions = []
     for row, probability, estimate in zip(rows, probabilities, expected):
-        hold = float(probability) >= threshold and float(estimate) >= row.exit_now_return + MIN_EXPECTED_EDGE
+        hold = float(probability) >= threshold and float(estimate) >= MIN_EXPECTED_EDGE
         decisions.append((row.wait_return if hold else row.exit_now_return, hold))
     return decisions
 
@@ -314,6 +314,38 @@ def _metrics(rows: list[Sample], probabilities, expected, threshold: float | Non
     }
 
 
+def _calibration_bins(rows: list[Sample], probabilities, expected_delta) -> list[dict]:
+    """Show whether recovery probabilities and incremental-return estimates calibrate by bin."""
+    buckets = []
+    for lower, upper in ((0.0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.000001)):
+        selected = [
+            (row, float(probability), float(delta))
+            for row, probability, delta in zip(rows, probabilities, expected_delta)
+            if lower <= float(probability) < upper
+        ]
+        if not selected:
+            continue
+        actual_deltas = [row.wait_return - row.exit_now_return for row, _, _ in selected]
+        buckets.append({
+            "probability_band": f"{lower:.1f}-{min(upper, 1.0):.1f}",
+            "samples": len(selected),
+            "mean_predicted_recovery_pct": round(statistics.fmean(p for _, p, _ in selected) * 100.0, 4),
+            "actual_recovery_rate_pct": round(
+                100.0 * statistics.fmean(row.label for row, _, _ in selected), 4
+            ),
+            "mean_predicted_incremental_return_pct": round(
+                statistics.fmean(delta for _, _, delta in selected) * 100.0, 6
+            ),
+            "mean_realized_incremental_return_pct": round(
+                statistics.fmean(actual_deltas) * 100.0, 6
+            ),
+            "positive_incremental_rate_pct": round(
+                100.0 * statistics.fmean(value > 0 for value in actual_deltas), 4
+            ),
+        })
+    return buckets
+
+
 def select_threshold(rows: list[Sample], probabilities, expected) -> float | None:
     """Choose a single probability threshold on 2025 validation data, then freeze it."""
     if len(rows) < 300:
@@ -338,7 +370,7 @@ def train_and_evaluate(samples: list[Sample]) -> dict:
     holdout = [s for s in samples if HOLDOUT_START <= s.ts and s.ts + HORIZON * BAR_MS < HOLDOUT_END]
     report = {
         "schema_version": 1,
-        "model": "XGBoost recovery classifier + net-return regressor",
+        "model": "XGBoost recovery classifier + incremental net-return regressor",
         "bar": BAR,
         "horizon_bars": HORIZON,
         "horizon_hours": HORIZON * 4,
@@ -372,7 +404,7 @@ def train_and_evaluate(samples: list[Sample]) -> dict:
     def arrays(rows):
         x = np.asarray([r.features for r in rows], dtype=np.float32)
         y = np.asarray([r.label for r in rows], dtype=np.float32)
-        target = np.asarray([r.wait_return for r in rows], dtype=np.float32)
+        target = np.asarray([r.wait_return - r.exit_now_return for r in rows], dtype=np.float32)
         return x, y, target
 
     x_train, y_train, r_train = arrays(train)
@@ -424,7 +456,21 @@ def train_and_evaluate(samples: list[Sample]) -> dict:
     report["model_config"] = {**params, "num_boost_round": 240}
     report["selected_validation_threshold"] = threshold
     report["validation"] = _metrics(valid, valid_prob, valid_expected, threshold)
+    report["validation"]["incremental_regression_mae_pct"] = round(
+        float(np.mean(np.abs(valid_expected - (r_valid - np.asarray([r.exit_now_return for r in valid], dtype=np.float32))))) * 100.0, 6
+    )
+    report["validation"]["incremental_regression_rmse_pct"] = round(
+        float(np.sqrt(np.mean((valid_expected - (r_valid - np.asarray([r.exit_now_return for r in valid], dtype=np.float32))) ** 2))) * 100.0, 6
+    )
+    report["validation"]["probability_calibration_bins"] = _calibration_bins(valid, valid_prob, valid_expected)
     report["holdout"] = _metrics(holdout, hold_prob, hold_expected, threshold)
+    report["holdout"]["incremental_regression_mae_pct"] = round(
+        float(np.mean(np.abs(hold_expected - (r_hold - np.asarray([r.exit_now_return for r in holdout], dtype=np.float32))))) * 100.0, 6
+    )
+    report["holdout"]["incremental_regression_rmse_pct"] = round(
+        float(np.sqrt(np.mean((hold_expected - (r_hold - np.asarray([r.exit_now_return for r in holdout], dtype=np.float32))) ** 2))) * 100.0, 6
+    )
+    report["holdout"]["probability_calibration_bins"] = _calibration_bins(holdout, hold_prob, hold_expected)
     report["holdout_classifier_auc"] = round(_auc(y_hold.tolist(), hold_prob.tolist()), 6) if len(set(y_hold.tolist())) > 1 else None
     report["holdout_classifier_brier"] = round(float(np.mean((hold_prob - y_hold) ** 2)), 6)
     report["status"] = "no_validation_edge" if threshold is None else "holdout_evaluated"
@@ -452,6 +498,7 @@ def _markdown(report: dict) -> str:
         f"- Status: **{report.get('status')}**",
         f"- Samples: {json.dumps(report.get('sample_counts', {}), sort_keys=True)}",
         f"- Validation threshold: {report.get('selected_validation_threshold')}",
+        f"- 2025 validation diagnostics: {json.dumps(report.get('validation', {}), sort_keys=True)}",
         f"- 2026 holdout: {json.dumps(report.get('holdout', {}), sort_keys=True)}",
         f"- Research gate pass: {report.get('research_gate_pass', False)}",
         "",
