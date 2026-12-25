@@ -1092,7 +1092,7 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
         try:
             price = await md.last_price(pos["inst"])
             manual_hold = manual_exit_enabled(u, pos)
-            if manual_hold:
+            if manual_hold and pos["strategy"] != "grid":
                 await _manual_exit_profit_notice(store, notify, u, pos, price)
             if pos["strategy"] == "grid":                 # an OKX grid bot is not a plain position: it has its own lifecycle
                 await manage_grid(store, md, notify, u, pos, pos_live, price, manual_hold=manual_hold)
