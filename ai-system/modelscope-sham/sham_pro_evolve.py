@@ -453,6 +453,8 @@ class TorchHost:
 
     # -- taking apart and blending (in place, then restored)
     def _blend(self, spec: dict) -> None:
+        if self.src is None:
+            return
         sd = dict(self.model.named_parameters())
         for layer, fams in spec.items():
             for fam, alpha in fams.items():
@@ -505,7 +507,8 @@ class TorchHost:
                 raise RuntimeError("no tensor of the donor matches this model's names: the donor is not of this model's family")
             self._gap = self._find_gap()
         else:
-            self.src = SafeDir(self._read_and_train())
+            src_path = self._read_and_train()
+            self.src = SafeDir(src_path) if src_path else None
             self._gap = []
         self._prepared = dict(work)
 
@@ -527,7 +530,7 @@ class TorchHost:
         self.log(f"gap windows: {len(idx)} of {len(pool)}")
         return [pool[i] for i in idx]
 
-    def _read_and_train(self) -> str:
+    def _read_and_train(self) -> str | None:
         """Sham Pro reads: verified rows + fetched passages -> only the surprising-but-learnable ones -> a copy trained on a part, the rest stays unseen for the confirm/final slices of the cycle."""
         passages = []
         if self.experience and os.path.exists(self.experience):
@@ -540,6 +543,9 @@ class TorchHost:
         losses = self._losses(self.model, passages)
         keep = [passages[i] for i in S.surprising(losses)]
         self.log(f"reading: {len(passages)} passages, {len(keep)} worth learning")
+        if not keep:
+            self.log("reading: nothing worth learning, skipping full 4B load")
+            return None
         torch = self.torch
         copy = self.AM.from_pretrained(self.live_ptr["path"], dtype=torch.float32)
         copy.train()
@@ -581,8 +587,12 @@ class TorchHost:
         name = "audit" if self.corpus.texts("audit") else "final"
         r = self._paired(self._losses(new, self._slice(name)), self._base(name))
         del new
-        self.reg.promote(vid, parent, method, path, {**metrics, "audit": r})
+        self._pending_audit = r
         return r
+
+    def promote_pending(self) -> None:
+        vid, parent, method, path, metrics = self._pending
+        self.reg.promote(vid, parent, method, path, {**metrics, "audit": self._pending_audit})
 
     def rollback(self, to_id: str) -> None:
         self.reg.rollback(to_id, self.pending_vid, "automatic: worse than its parent on the audit slice")
