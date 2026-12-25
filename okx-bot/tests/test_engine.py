@@ -1,5 +1,6 @@
 import os, sys, tempfile, time, unittest
 import json
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
@@ -197,7 +198,11 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
             "ofi_1m": 0.0, "ofi_5m": 0.0, "ofi_15m": 0.0,
         }
         try:
-            await engine.tick(self.store, self.notes, self.md, self.now)
+            with patch.object(engine.execution_guard, "decision", return_value={
+                "risk_scale": 0.50, "samples": 20, "median_bps": 15.0, "p90_bps": 40.0,
+                "reason": "persistent_severe_adverse_slippage",
+            }):
+                await engine.tick(self.store, self.notes, self.md, self.now)
         finally:
             engine.ws_feed.snapshot = original_snapshot
         place = [c for c in calls if c[0] == "place"]
@@ -212,6 +217,10 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fills[0]["payload"]["reference_source"], "top_of_book")
         self.assertAlmostEqual(fills[0]["payload"]["reference_price"], 110.2)
         self.assertAlmostEqual(fills[0]["payload"]["slippage_bps"], (110.4 / 110.2 - 1) * 10_000)
+        market_risk_scale = regime.classify_market(self.md.c[(BTC, "1D")]).risk_scale
+        guard_budget = 100.0 * engine.REGISTRY["trend"].risk_per_trade * market_risk_scale * 0.50
+        actual_stop_risk = risk.trade_risk_amount(p["notional"], p["entry"], p["stop"])
+        self.assertLessEqual(actual_stop_risk, guard_budget + 1e-6)
         # The exchange closes it; the next tick books only OKX's settled realized P&L.
         fake.open = []
         first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR

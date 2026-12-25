@@ -143,6 +143,7 @@ class ForwardCommandAccessTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("324 صفقة", text)
         self.assertIn("11", text)
         self.assertIn("مفصول عن قرارات الخروج", text)
+        self.assertIn("حاكم جودة التنفيذ", text)
 
 
 if __name__ == "__main__":

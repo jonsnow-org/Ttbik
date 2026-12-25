@@ -1513,7 +1513,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
     open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
     total_exposure_left = max(0.0, float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_pos))
-    # Small accounts: the smallest contract may use up to the strategy's unscaled budget, inside the hard caps.
+    # Minimum-contract allowance is scaled too, so it cannot bypass the execution-quality guard.
     min_budget = min(alloc * strat.risk_per_trade, portfolio_budget, q_info.get("cluster_room", portfolio_budget)) * execution_scale
     min_ceiling = None
     if strat.id == "copy" and sleeve_share is not None:
