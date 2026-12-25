@@ -29,11 +29,11 @@ def _get_json(url: str) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
-def _list_day(day: date) -> dict:
+def _list_day(day: date, module: str) -> dict:
     start = datetime.combine(day, time.min, tzinfo=timezone.utc)
     end = start + timedelta(days=1) - timedelta(milliseconds=1)
     params = {
-        "module": "4",
+        "module": str(module),
         "instType": "SWAP",
         "instFamilyList": ",".join(FAMILIES),
         "dateAggrType": "daily",
@@ -124,42 +124,51 @@ def main() -> None:
     report = {
         "research_only": True,
         "endpoint": "GET /api/v5/public/market-data-history",
-        "module": "4 (400-level orderbook)",
+        "modules_tested": {"4": "400-level", "6": "50-level (deprecated; probe only)"},
         "date_utc": PROBE_DAY.isoformat(),
         "families": list(FAMILIES),
         "credentialed": False,
         "orders_submitted": 0,
     }
     try:
-        body = _list_day(PROBE_DAY)
-        report["okx_code"] = str(body.get("code") or "")
-        report["okx_message"] = str(body.get("msg") or "")[:300]
-        if report["okx_code"] != "0":
-            raise RuntimeError(f"OKX response {report['okx_code']}: {report['okx_message']}")
-        entries = []
-        for group in body.get("data") or []:
-            for detail in group.get("details") or []:
-                family = str(detail.get("instFamily") or "")
-                for item in detail.get("groupDetails") or []:
-                    entries.append({
-                        "inst_family": family,
-                        "filename": item.get("filename"),
-                        "size_mb": item.get("sizeMB"),
-                        "url": item.get("url"),
-                    })
-        entries.sort(key=lambda row: (row["inst_family"], str(row["filename"])))
-        report["files_found"] = len(entries)
-        report["total_size_mb"] = round(sum(float(item.get("size_mb") or 0) for item in entries), 3)
-        report["files"] = [
-            {key: value for key, value in item.items() if key != "url"}
-            for item in entries
-        ]
-        small = next((item for item in entries
-                      if float(item.get("size_mb") or 0) <= MAX_SAMPLE_MB), None)
-        report["sample_archive"] = _probe_sample(small) if small else {
-            "sample_status": "no_archive_below_size_limit",
-            "sample_limit_mb": MAX_SAMPLE_MB,
-        }
+        report["modules"] = {}
+        for module in ("4", "6"):
+            body = _list_day(PROBE_DAY, module)
+            module_report = {
+                "okx_code": str(body.get("code") or ""),
+                "okx_message": str(body.get("msg") or "")[:300],
+            }
+            if module_report["okx_code"] != "0":
+                module_report["status"] = "api_error"
+                report["modules"][module] = module_report
+                continue
+            entries = []
+            for group in body.get("data") or []:
+                for detail in group.get("details") or []:
+                    family = str(detail.get("instFamily") or "")
+                    for item in detail.get("groupDetails") or []:
+                        entries.append({
+                            "inst_family": family,
+                            "filename": item.get("filename"),
+                            "size_mb": item.get("sizeMB"),
+                            "url": item.get("url"),
+                        })
+            entries.sort(key=lambda row: (row["inst_family"], str(row["filename"])))
+            module_report["files_found"] = len(entries)
+            module_report["total_size_mb"] = round(
+                sum(float(item.get("size_mb") or 0) for item in entries), 3
+            )
+            module_report["files"] = [
+                {key: value for key, value in item.items() if key != "url"}
+                for item in entries
+            ]
+            small = next((item for item in entries
+                          if 0 < float(item.get("size_mb") or 0) <= MAX_SAMPLE_MB), None)
+            module_report["sample_archive"] = _probe_sample(small) if small else {
+                "sample_status": "no_archive_below_size_limit",
+                "sample_limit_mb": MAX_SAMPLE_MB,
+            }
+            report["modules"][module] = module_report
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, RuntimeError) as exc:
         report["status"] = "probe_failed"
         report["error"] = str(exc)[:400]
