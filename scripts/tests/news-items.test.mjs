@@ -589,3 +589,33 @@ test("23 December Sudan Blue Nile displacement update has matching bilingual fig
   assert.match(en.dek, /not Sudan's nationwide displacement total/);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+
+test("25 December Pope Leo XIV message keeps the event, separate homily and bilingual timestamps aligned", () => {
+  const slug = "pope-leo-xiv-christmas-message-2026-12-25";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic Pope Leo Christmas item");
+  assert.ok(en, "missing English Pope Leo Christmas item");
+  assert.equal(ar.dateIso, "2026-12-25");
+  assert.equal(en.date, "25 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href === "https://www.vatican.va/content/leo-xiv/en/messages/urbi/documents/20261225-urbi-et-orbi-natale.html"));
+  assert.ok(ar.sources.some((source) => source.href === "https://press.vatican.va/content/leo-xiv/en/events/event.dir.html/content/vaticanevents/en/2026/12/25/urbi-et-orbi-natale.html"));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/world/europe/pope-leo-sounds-alarm")));
+  assert.ok(ar.sources.some((source) => source.href.startsWith("https://apnews.com/article/")));
+  assert.match(ar.paragraphs[1], /أوكرانيا.*غزة.*السودان/);
+  assert.match(en.body[1], /Ukraine.*Gaza.*Sudan/);
+  assert.match(ar.paragraphs[3], /عظة.*الصباح.*الذكاء الاصطناعي/);
+  assert.match(en.body[3], /separate.*homily.*artificial intelligence/i);
+  assert.match(ar.contextDateLabel, /11:00 UTC.*14:00 إسطنبول/);
+  assert.match(en.contextDateLabel, /11:00 UTC.*14:00 Istanbul/);
+  assert.match(ar.contextDateLabel, /05:20.*10:20 UTC.*13:20 إسطنبول/);
+  assert.match(en.contextDateLabel, /5:20 a.m. Eastern Time.*10:20 UTC.*13:20 Istanbul/);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
