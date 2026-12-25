@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://frame-disclaimers-improved-providing.trycloudflare.com", "t": 1798194600, "started": 1798182253, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798194649, "started": 1798194649, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
