@@ -109,7 +109,9 @@ Structure ({s0} to {s1} scenes, {w0} to {w1} Arabic words of narration in total,
 4) the last scene ends with a light call to follow the channel (e.g. «تابع شام إيه آي ليصلك جديد كل يوم»).
 Language: correct, natural Modern Standard Arabic; every word must be a real word; no formulas, symbols, equations or Latin abbreviations.
 Truth rules: use ONLY facts found in the reference text below or common general knowledge; never invent numbers, dates, studies or quotes;
-if the reference does not support a claim, leave the claim out. No medical, legal, religious-ruling or financial-investment advice. No promises of money.
+if the reference does not support a claim, leave the claim out. The video must directly answer its title's question from start to end:
+the reference is background only, and if it is about a side subject (for example leap seconds for «what if Earth stopped spinning»),
+use only what fits and answer the real question from well-known science. Never drift to another subject. No medical, legal, religious-ruling or financial-investment advice. No promises of money.
 For every scene give:
 - "say": the narration in clean, correct Arabic WITHOUT diacritics (a neural voice reads it; wrong diacritics make it sound broken), complete sentences ending with a full stop or question mark; write numbers as digits (e.g. 384,400 كيلومتر), never spelled out; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); end the last scene with exactly «تابع شام إيه آي ليصلك جديد كل يوم.»
 - "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
@@ -146,10 +148,15 @@ def _validate(obj: Any) -> None:
             raise ValueError(f"Latin letters in the narration ({', '.join(latin[:3])}): write them in Arabic letters")
         # the captions viewers read are the narration without diacritics (the channel name shown as «شام AI»)
         s["say"] = TASHKEEL.sub("", s["say"])
+        if re.search(r"[⁄/÷×=^%]", s["say"]):
+            raise ValueError("a symbol (/, ⁄, =, %…) in the narration: say it in words (e.g. «جزء من 86400»)")
     # the call to follow is always the same, correctly written sentence (a model once wrote the channel's name wrong)
     last = scenes[-1]
     parts = [x for x in re.split(r"(?<=[.؟!])\s+", str(last["say"]).strip()) if x and "تابع" not in x]
     last["say"] = " ".join(parts + ["تابع شام إيه آي ليصلك جديد كل يوم."])
+    if re.fullmatch(r"\s*(تابعنا|تابع|اشترك|خاتمة|الخاتمة|النهاية|ختام|سؤال|النتيجة)\s*[.!]?\s*", str(last.get("headline", ""))):
+        # a label is no headline: the closing scene shows the video's own subject
+        last["headline"] = " ".join(re.sub(r"[^\w\s]", "", str(obj.get("thumb") or obj.get("title") or "")).split()[:4]) or last["headline"]
     for s in scenes:
         s["caption"] = " ".join(display_words(s["say"]))
         words += len(s["caption"].split())
@@ -175,6 +182,7 @@ Fix every grammar, spelling or word-choice mistake in "say" (plain Arabic withou
 fix any sentence that is unclear or factually wrong, and make every "headline" the scene's
 key idea in 1 to 4 words (never a label such as «سؤال» or «خاتمة» or «تابعنا»). Keep the same number of scenes, the same order, the
 same meaning and about the same length ({w0} to {w1} words in total); keep "footage", "footage_alt", "visual" and "query" as they are.
+The video's title is given: if any scene drifts away from answering that title's question, rewrite it so the whole video answers it.
 Fact check every claim of who, when, where, how many, "the first" or "invented": keep it only if the reference text states it or it is
 undisputed common knowledge; otherwise rewrite that sentence as a true, more general statement (for example, paper was invented in China,
 Egypt wrote on papyrus; hieroglyphs never became an alphabet). Never invent dates or numbers. Answer with the corrected JSON only: {"scenes": [...]}."""
@@ -183,7 +191,7 @@ Egypt wrote on papyrus; hieroglyphs never became an alphabet). Never invent date
 def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
     """A second pass by a model acting as editor. Kept only if the corrected script still passes every check."""
     scenes = [{k: s.get(k, "") for k in ("say", "headline", "footage", "footage_alt", "visual", "query")} for s in obj["scenes"]]
-    user = json.dumps({"scenes": scenes}, ensure_ascii=False) + "\n\nReference text:\n" + (ref_text[:3500] or "(none)")
+    user = "Title: " + str(obj.get("title", "")) + "\n" + json.dumps({"scenes": scenes}, ensure_ascii=False) + "\n\nReference text:\n" + (ref_text[:3500] or "(none)")
 
     def ok(ans: Any) -> None:
         new = ans.get("scenes") if isinstance(ans, dict) else None
