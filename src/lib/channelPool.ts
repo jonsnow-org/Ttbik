@@ -5,7 +5,7 @@ import { EVENT_ITEMS } from "@/lib/eventsIndex";
 import { EVENT_EXTRAS } from "@/lib/eventsExtra";
 import { ARTICLE_ITEMS } from "@/lib/articlesIndex";
 import { SITE_URL } from "@/lib/siteUrl";
-import { EXCLUDED_PUBLIC_BOT_SLUGS, ensureEnglishFirst } from "@/lib/publicChannelPolicy";
+import { EXCLUDED_PUBLIC_BOT_SLUGS } from "@/lib/publicChannelPolicy";
 // One designed card per free tool (promo/remotion/scripts/tool-cards.mjs): tool name and promise beside the real page in a phone.
 import TOOL_CARDS from "../../public/promo/tools/manifest.json";
 
@@ -24,7 +24,7 @@ export type PoolItem = {
   tags: string[];
   emoji?: string; // leading emoji of the headline (taken from the source title when it has one)
   image?: string; // a designed card for this item (absolute URL); the post goes out as a photo with the text as its caption
-  en?: string; // one short English line that opens the post (the public channel is English-first); item-specific, never a generic header
+  en?: string; // a short English line about the item; no longer printed (the general channel is Arabic only since 2026-12-25)
   // Evergreen content (tools, bots) may repeat after this many days; dated
   // content (news/events/articles) is posted once.
   repeatDays: number;
@@ -248,7 +248,7 @@ export const HEADERS: Record<PoolKind, string> = {
   coin: "🏛 عملة زنوبيا",
 };
 
-/** The English line that opens each post (the public channel is English-first): short, specific to the kind, never "Sham AI update". */
+/** A short English line per kind. Not printed since 2026-12-25 (the general channel is Arabic only); kept for the coins-side copy. */
 export const EN_KICKER: Record<PoolKind, string> = {
   tool: "Free tool · Sham AI",
   bot: "Telegram bot · Sham AI",
@@ -281,12 +281,11 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const escKeepCode = (s: string) => esc(s).replace(/&lt;(\/?)code&gt;/g, "<$1code>");
 
 /**
- * A clean channel post: one specific English line, a bold headline, the Arabic text, one perk line, a nudge to the button, tags.
+ * A clean channel post, Arabic only (the owner, 2026-12-25): a bold headline, the Arabic text, one perk line, a nudge to the button, tags.
  * The link lives in the button and the large preview above the text, so no raw URL is printed.
  * Three layouts rotate so the channel does not look copy-pasted.
  */
 export function formatPost(item: PoolItem, variant: number): string {
-  const en = esc(item.en || EN_KICKER[item.kind]);
   const head = `${item.emoji ? item.emoji + " " : ""}${esc(item.title)}`;
   const b = escKeepCode(item.blurb);
   const tags = item.tags.join(" ");
@@ -294,10 +293,10 @@ export function formatPost(item: PoolItem, variant: number): string {
   const nudge = NUDGE[item.kind];
   switch (variant % 3) {
     case 0:
-      return ensureEnglishFirst(`<i>${en}</i>\n\n<b>${head}</b>\n\n${b}${perk ? `\n\n${perk}` : ""}\n\n${nudge}\n${tags}`);
+      return `<b>${head}</b>\n\n${b}${perk ? `\n\n${perk}` : ""}\n\n${nudge}\n${tags}`;
     case 1:
-      return ensureEnglishFirst(`<i>${en}</i>\n\n<b>${head}</b>\n${b}\n\n${nudge}\n\n${tags}`);
+      return `<b>${head}</b>\n${b}\n\n${nudge}\n\n${tags}`;
     default:
-      return ensureEnglishFirst(`<i>${en}</i>\n\n<b>${head}</b>\n\n<blockquote>${b}</blockquote>${perk ? `\n${perk}` : ""}\n\n${nudge}\n${tags}`);
+      return `<b>${head}</b>\n\n<blockquote>${b}</blockquote>${perk ? `\n${perk}` : ""}\n\n${nudge}\n${tags}`;
   }
 }

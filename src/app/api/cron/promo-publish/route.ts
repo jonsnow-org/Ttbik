@@ -1,7 +1,7 @@
 import { rewriteLegacyLinks } from "@/lib/siteUrl";
 import { NextRequest, NextResponse } from "next/server";
 import { channelBotToken, isSafeForChannel } from "@/lib/channelPublisher";
-import { ensureEnglishFirst, isEnglishOnlyPublicText } from "@/lib/publicChannelPolicy";
+import { ensureArabicOpening, isEnglishOnlyPublicText } from "@/lib/publicChannelPolicy";
 import { posterToken } from "@/lib/coinsChannel";
 import { uploadVideo, youtubeReady, commentWithLink } from "@/lib/youtubePublish";
 
@@ -42,8 +42,8 @@ export async function GET(req: NextRequest) {
   // Rewrite stale links to the configured public site; the mutation below is sent exactly once.
   let caption = rewriteLegacyLinks(q.get("caption") || "").slice(0, 1000);
   if (!/^(promo-ep-\d{1,4}|content-\d{8}-\d{4})$/.test(tag) || !/^[\w.-]+\.mp4$/.test(asset) || !Object.prototype.hasOwnProperty.call(CHANNELS, to)) return NextResponse.json({ ok: false, reason: "bad-request" }, { status: 400 });
-  // The general-content videos (content-* tags) are Arabic only: the owner asked for no English opening line on them (2026-12-25).
-  if (to === "general" && !tag.startsWith("content-")) caption = ensureEnglishFirst(caption);
+  // The general channel is Arabic only (the owner, 2026-12-25): no English opening line on any post.
+  if (to === "general") caption = ensureArabicOpening(caption);
   if (to === "coins" && !isEnglishOnlyPublicText(caption)) return NextResponse.json({ ok: false, reason: "coins-channel-must-be-english-only" }, { status: 400 });
   if (!caption || !isSafeForChannel(caption)) return NextResponse.json({ ok: false, reason: "caption-blocked" }, { status: 400 });
   const yt = to === "youtube";

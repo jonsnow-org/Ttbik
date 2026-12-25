@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-// The general channel's videos (content-* tags, 2026-12-25): Arabic only (no English opening line forced on them), a second
+// The general channel's videos (2026-12-25): Arabic only (an English opening line is dropped), a second
 // button to one of our own tools or bots under the YouTube one, and 16:9 dimensions for the long videos.
 jest.mock("@/lib/siteUrl", () => ({
   rewriteLegacyLinks: (value: string) => value,
@@ -10,7 +10,7 @@ jest.mock("@/lib/channelPublisher", () => ({
   isSafeForChannel: jest.fn(() => true),
 }));
 jest.mock("@/lib/publicChannelPolicy", () => ({
-  ensureEnglishFirst: jest.fn((value: string) => `Sham AI ✦\n\n${value}`),
+  ensureArabicOpening: jest.fn((value: string) => value.replace(/^Free tool · Sham AI\n\n/, "")),
   isEnglishOnlyPublicText: jest.fn(() => true),
 }));
 jest.mock("@/lib/coinsChannel", () => ({ posterToken: jest.fn() }));
@@ -66,8 +66,8 @@ describe("general-content videos on Telegram", () => {
     expect(JSON.parse(String(sent?.get("reply_markup"))).inline_keyboard).toHaveLength(2);
   });
 
-  it("still puts the English line first on the project promos", async () => {
-    await GET(request("promo-ep-30"));
-    expect(String(sent?.get("caption"))).toMatch(/^Sham AI ✦/);
+  it("drops an English opening line from the project promos too (the general channel is Arabic only)", async () => {
+    await GET(request("promo-ep-30", { caption: "Free tool · Sham AI\n\n⚡ أداة" }));
+    expect(String(sent?.get("caption"))).toBe("⚡ أداة");
   });
 });

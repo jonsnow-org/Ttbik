@@ -15,23 +15,23 @@ export function isEnglishOnlyPublicText(...parts: unknown[]): boolean {
   return parts.every((part) => !hasArabicScript(part));
 }
 
-/** Last-resort opening line when a writer forgot its own English line (the old generic "Sham AI update" header read like a log line). */
-export const ENGLISH_FALLBACK_LINE = "Sham AI ✦";
-
-/** English public channel posts must begin with an English line before Arabic copy. */
-export function ensureEnglishFirst(text: string): string {
-  const value = String(text ?? "").trim();
-  if (!value) return value;
-  const firstVisibleLine = value
-    .replace(/<[^>]*>/g, "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find(Boolean) || "";
-  // English first means the first Latin letter comes before the first Arabic one: Arabic copy that merely contains a brand token such as "AI" is not English-first.
-  const latin = firstVisibleLine.search(/[A-Za-z]/);
-  const arabic = firstVisibleLine.search(ARABIC_SCRIPT);
-  const englishFirst = latin >= 0 && (arabic < 0 || latin < arabic);
-  return englishFirst ? value : `${ENGLISH_FALLBACK_LINE}\n\n${value}`;
+/**
+ * The general channel is Arabic only (the owner, 2026-12-25: «احذفه من الكل», after the English opening lines such as
+ * "Science in 60 seconds"). Any English-only line ahead of the first Arabic line (an old kicker, a stored template's header,
+ * "Sham AI ✦") is dropped; the rest of the post is kept as written. The coins channel is untouched: it stays English only.
+ */
+export function ensureArabicOpening(text: string): string {
+  const lines = String(text ?? "").trim().split(/\r?\n/);
+  let k = 0;
+  while (k < lines.length) {
+    const visible = lines[k].replace(/<[^>]*>/g, "").trim();
+    if (!visible) { k += 1; continue; }
+    // a bold line is a post's headline (a product name such as "Palmyra Launch" may be all Latin): it stays
+    const headline = /^\s*<b>/i.test(lines[k]);
+    if (!headline && !ARABIC_SCRIPT.test(visible) && /[A-Za-z]/.test(visible) && !/https?:\/\//i.test(visible)) { k += 1; continue; }
+    break;
+  }
+  return k < lines.length ? lines.slice(k).join("\n").trim() : String(text ?? "").trim();
 }
 
 /** Detect positive claims, not neutral mentions or explicit risk disclaimers. */
