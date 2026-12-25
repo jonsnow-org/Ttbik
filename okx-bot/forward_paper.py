@@ -482,7 +482,7 @@ async def _manage_open(book: dict, md, now_ms: int, store=None) -> list[dict]:
     return exits
 
 
-async def _open_signals(book: dict, candidate: str, signals: dict, decision, md, now_ms: int) -> list[dict]:
+async def _open_signals(book: dict, candidate: str, signals: dict, decision, md, now_ms: int, store=None) -> list[dict]:
     if getattr(decision, "market_state", "unknown") == "unknown":
         return []
     opened: list[dict] = []
@@ -552,9 +552,9 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                     margin = notional / float(gridbot.LEV)
                     minimum = float(gridbot.MIN_MARGIN_USDT)
                     try:
-                        quotes = store.research_snapshots(
+                        quotes = (store.research_snapshots(
                             "native_grid_quote", since_ts=int(now_ms) - 3 * 86_400_000, limit=500,
-                        )
+                        ) if store is not None else [])
                     except Exception:
                         quotes = []
                     for quote in quotes:
@@ -699,8 +699,12 @@ def _summary(candidate: str, book: dict, now_ms: int, unrealized: float | None, 
         "current_equity_usdt": round(current_equity, 6) if current_equity is not None else None,
         "max_marked_equity_drawdown_pct": round(float(book.get("max_equity_drawdown_pct") or 0.0), 6),
         "gross_open_notional_usdt": round(sum(float(p["notional"]) for p in book["open"]), 6),
-        "funding_model": "conservative one-sided 1 bp per 8 hours; actual settlement not assumed",
         "round_trip_execution_cost_fraction": None if candidate == "patient_spot" else ROUND_TRIP_COST,
+        "funding_model": (
+            "not applicable: spot-only, no borrowing or perpetual funding"
+            if candidate == "patient_spot" else
+            "conservative one-sided 1 bp per 8 hours; actual settlement not assumed"
+        ),
         "portfolio_scope": (
             "spot-only Patient sleeve. Budget base equals account allocation times Patient weight divided by its 50% deployment cap."
             if candidate == "patient_spot" else
@@ -727,7 +731,7 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
             opened = await _open_patient(book, md, decision, int(now_ms))
         else:
             closed = await _manage_open(book, md, int(now_ms), store=store)
-            opened = await _open_signals(book, candidate, signals, decision, md, int(now_ms))
+            opened = await _open_signals(book, candidate, signals, decision, md, int(now_ms), store=store)
         for trade in opened:
             store.record_research_snapshot(
                 int(now_ms), "paper_forward_trade", trade["inst"], trade["trade_id"],
