@@ -765,6 +765,7 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
+    u = S().user(uid)
     pos = S().open_positions(uid)
     if not pos:
         await reply(update, t(L, "positions_none"), info=True)
