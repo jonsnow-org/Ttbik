@@ -84,7 +84,7 @@ def pexels(q: str, vertical: bool) -> list[dict[str, Any]]:
         files.sort(key=lambda f: min(f["width"], f["height"]))
         best = next((f for f in files if min(f["width"], f["height"]) >= 1080), files[-1])
         out.append({"url": best["link"], "w": best["width"], "h": best["height"], "d": v.get("duration") or 0, "src": "pexels",
-                    "page": v.get("url", ""), "credit": None})
+                    "page": v.get("url", ""), "credit": None, "thumb": v.get("image", "")})
     return out
 
 
@@ -105,7 +105,9 @@ def pixabay(q: str, vertical: bool) -> list[dict[str, Any]]:
         vids = v.get("videos") or {}
         f = next((vids[k] for k in ("large", "medium") if vids.get(k, {}).get("url") and min(vids[k].get("width", 0), vids[k].get("height", 0)) >= MIN_SIDE), None)
         if f:
-            out.append({"url": f["url"], "w": f["width"], "h": f["height"], "d": v.get("duration") or 0, "src": "pixabay", "page": v.get("pageURL", ""), "credit": None})
+            thumb = f.get("thumbnail") or (vids.get("small") or {}).get("thumbnail") or ""
+            out.append({"url": f["url"], "w": f["width"], "h": f["height"], "d": v.get("duration") or 0, "src": "pixabay", "page": v.get("pageURL", ""), "credit": None,
+                        "thumb": thumb})
     return out
 
 
@@ -119,6 +121,7 @@ def nasa(q: str, vertical: bool) -> list[dict[str, Any]]:
     for it in items:
         d0 = (it.get("data") or [{}])[0]
         nid, title = d0.get("nasa_id", ""), d0.get("title", "")
+        nthumb = next((l.get("href", "") for l in it.get("links") or [] if l.get("render") == "image" or str(l.get("href", "")).endswith(".jpg")), "")
         if not _fits(f"{title} {d0.get('description', '')[:400]} {' '.join(d0.get('keywords') or [])}", q):
             continue
         try:
@@ -129,6 +132,7 @@ def nasa(q: str, vertical: bool) -> list[dict[str, Any]]:
         pick = next((f for k in ("~large.mp4", "~orig.mp4", "~medium.mp4") for f in mp4 if f.endswith(k)), None)
         if pick:
             out.append({"url": pick.replace("http://", "https://"), "w": 0, "h": 0, "d": 0, "src": "nasa", "page": f"https://images.nasa.gov/details/{nid}",
+                        "thumb": nthumb.replace("http://", "https://"),
                         "credit": {"title": title[:60], "author": "NASA", "license": "Public domain", "url": f"https://images.nasa.gov/details/{nid}"}})
     return out
 
@@ -137,7 +141,7 @@ def commons_video(q: str, vertical: bool) -> list[dict[str, Any]]:
     try:
         api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
             "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 10, "gsrsearch": f"filetype:video {q}",
-            "prop": "videoinfo", "viprop": "url|size|derivatives|extmetadata"})
+            "prop": "videoinfo", "viprop": "url|size|derivatives|extmetadata", "viurlwidth": 640})
         pages = (_json(api).get("query") or {}).get("pages") or {}
     except Exception as e:  # noqa: BLE001
         print(f"commons video: {str(e)[:100]}")
@@ -161,6 +165,7 @@ def commons_video(q: str, vertical: bool) -> list[dict[str, Any]]:
             continue
         artist = re.sub(r"<[^>]+>", "", (meta.get("Artist") or {}).get("value", "")).strip()[:60] or "Wikimedia Commons"
         out.append({"url": d["src"], "w": int(d.get("width") or 0), "h": int(d.get("height") or 0), "d": float(vi.get("duration") or 0), "src": "wikimedia",
+                    "thumb": vi.get("thumburl", ""),
                     "page": vi.get("descriptionurl", ""), "credit": {"title": p.get("title", "").replace("File:", "")[:60], "author": artist, "license": lic,
                                                                     "url": vi.get("descriptionurl", "")}})
     return out
@@ -211,9 +216,27 @@ def clip_ok(path: Path, dur: float) -> tuple[bool, str]:
     return True, "ok"
 
 
+def _bars(src: Path, start: float) -> str:
+    """Black bars baked into a clip (letterbox): returns an ffmpeg crop that removes them, or ''."""
+    try:
+        r = subprocess.run(["ffmpeg", "-ss", f"{start + 0.5:.2f}", "-i", str(src), "-t", "2", "-vf", "cropdetect=24:2:0", "-f", "null", "-"],
+                           capture_output=True, text=True, timeout=120)
+        found = re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", r.stderr)
+        if not found:
+            return ""
+        w, h, x, y = map(int, found[-1])
+        info = probe(src)
+        if info["w"] and info["h"] and w * h < 0.9 * info["w"] * info["h"] and w * h > 0.3 * info["w"] * info["h"]:
+            return f"crop={w}:{h}:{x}:{y}"
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def _cut(src: Path, out: Path, start: float, dur: float, vertical: bool, loop: bool = False) -> bool:
     W, H = (1080, 1920) if vertical else (1920, 1080)
-    vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},fps=30,"
+    crop = _bars(src, start)
+    vf = (f"{crop + ',' if crop else ''}scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},fps=30,"
           f"eq=contrast=1.04:saturation=1.08,setsar=1,format=yuv420p")
     r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *(["-stream_loop", "-1"] if loop else []), "-ss", f"{start:.2f}", "-i", str(src), "-t", f"{dur:.2f}", "-an", "-vf", vf,
                         "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-movflags", "+faststart", str(out)], timeout=600)
@@ -235,10 +258,23 @@ def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path
         queries = [subject] if closing else [q for q in [sc.get("footage", ""), *(sc.get("footage_alt") or []), subject, sc.get("query", "")] if q]
         done = False
         for q in dict.fromkeys(queries):
+            pool: list[dict[str, Any]] = []
             for src in SOURCES:
                 cands = [c for c in src(q, vertical) if c["url"] not in used]
                 print(f"scene {k} '{q}' {src.__name__}: {len(cands)}")
-                for c in cands[:4]:
+                pool += cands[:10]
+                if len(pool) >= 10:
+                    break
+            # rank by what the pictures show (CLIP), not by the search engine's order; unrelated clips are dropped
+            from vision import THRESHOLD, scores
+            sc_text = f"{q}"
+            got = scores([c.get("thumb", "") for c in pool], sc_text)
+            if any(g is not None for g in got):
+                ranked = sorted(zip(got, range(len(pool))), key=lambda t: -(t[0] or 0))
+                print(f"  vision: {[g for g, _ in ranked[:5]]}")
+                pool = [pool[i] for g, i in ranked if g is not None and g >= THRESHOLD]
+            for src in (None,):
+                for c in pool[:4]:
                     f = raw / f"s{k}_{len(used)}.mp4"
                     try:
                         f.write_bytes(_get(c["url"], timeout=240))

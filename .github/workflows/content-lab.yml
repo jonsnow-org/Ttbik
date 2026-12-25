@@ -21,8 +21,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Vision model cache (CLIP, read once anonymously)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: clip-model-vit-b32-v1
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr fonts-noto-core >/dev/null && pip install -q "edge-tts>=7" numpy pillow "opencv-python-headless<5"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr fonts-noto-core >/dev/null && pip install -q "edge-tts>=7" numpy pillow "opencv-python-headless<5" && pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers
           cd promo/remotion && npm ci --no-audit --no-fund
       - name: produce
         env:
