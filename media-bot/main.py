@@ -56,7 +56,7 @@ from services.feed import publish_feed_item, find_local, increment_clone, list_u
 from services.compress import make_stream_copy, drop_stream_copy
 from services.subtitles import youtube_subtitle_text, summarize_points, sample_for_ai, guess_tags
 from services.ai import ai_summary
-from services.premium import verify_premium_code, sync_premium_grant
+from services.premium import verify_premium_code, sync_premium_grant, refresh_premium
 from services import notify_prefs
 from services.pending import PendingRequests, split_callback
 
@@ -501,7 +501,7 @@ async def user_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     text = (update.message.text or "").strip()
     if user.id in _waiting_squad_join:
         _waiting_squad_join.discard(user.id)
-        if not (store.is_premium(user.id) or user.id == cfg.owner_id):
+        if not (await refresh_premium(store, user.id, context.bot, cfg.archive_channel_id) or user.id == cfg.owner_id):
             await update.message.reply_text("💎 الغرف ميزة مدفوعة.", reply_markup=_squad_kb(user.id))
             return
         msg = store.join_squad(user.id, text)
@@ -514,6 +514,7 @@ async def user_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if text == "📥 تحميل وسائط":
         await update.message.reply_text("أرسل الرابط مباشرة وسأعرض الخيارات.")
     elif text == "⚙️ إعداداتي":
+        await refresh_premium(store, user.id, context.bot, cfg.archive_channel_id)
         await refresh_bonus(store, user.id)
         code = store.get_user_squad(user.id)
         await update.message.reply_text(
@@ -547,7 +548,7 @@ async def user_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             )
         await update.message.reply_text(body, parse_mode="Markdown", reply_markup=_squad_kb(user.id))
     elif text == "💎 الترقية المدفوعة":
-        is_prem = store.is_premium(user.id)
+        is_prem = await refresh_premium(store, user.id, context.bot, cfg.archive_channel_id)
         await update.message.reply_text(
             _premium_info_text(user.id),
             reply_markup=None if is_prem else premium_keyboard(),
@@ -591,7 +592,7 @@ async def premium_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     ok, msg = await verify_premium_code(args[0], user.id)
     if ok:
         store.set_premium(user.id, args[0])
-        await _save(context.bot)
+        await persist(context.bot, cfg.archive_channel_id, force=True)
     await update.message.reply_text(msg)
 
 
@@ -604,6 +605,7 @@ async def _handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE, url: s
     if is_owner:
         store.set_share(user.id, True)
     if not is_owner:
+        await refresh_premium(store, user.id, context.bot, cfg.archive_channel_id)
         await refresh_bonus(store, user.id)
     allowed, limit_msg = store.can_download(user.id, is_owner)
     if not allowed:
@@ -921,6 +923,7 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     if not is_owner:
+        await refresh_premium(store, user_id, context.bot, cfg.archive_channel_id)
         await refresh_bonus(store, user_id)
     allowed, limit_msg = store.can_download(user_id, is_owner)
     if not allowed:
@@ -1072,7 +1075,7 @@ async def successful_payment_callback(update: Update, context: ContextTypes.DEFA
     if update.message.successful_payment.invoice_payload != "media_premium_stars":
         return
     store.set_premium(user.id, "stars")
-    await _save(context.bot)
+    await persist(context.bot, cfg.archive_channel_id, force=True)
     await sync_premium_grant(user.id, "telegram_stars")
     await update.message.reply_text(
         f"✅ تم الدفع بنجاح! الترقية مفعّلة الآن.\nحدك اليومي: {PREMIUM_DAILY_LIMIT} تحميل."

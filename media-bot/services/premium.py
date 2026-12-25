@@ -67,3 +67,38 @@ async def sync_premium_grant(tg_user_id: int, source: str) -> None:
             )
     except Exception as e:
         logger.warning("premium sync failed: %s", e)
+
+
+# Each engine keeps its own store, and the front door handles a Stars payment itself (it writes media_premium_users on the site).
+# Before a limit is decided, the engine asks the site once every few minutes whether this member is premium there.
+_premium_cache: dict[int, tuple[float, bool]] = {}
+PREMIUM_CACHE_SECONDS = 300
+
+
+async def refresh_premium(store, user_id: int, bot=None, archive_channel_id: str | None = None) -> bool:
+    """True when this member is premium, locally or on the site. Never raises; a site that can't be reached keeps the local answer."""
+    if store.is_premium(user_id):
+        return True
+    import time
+    now = time.time()
+    hit = _premium_cache.get(user_id)
+    if hit and now - hit[0] < PREMIUM_CACHE_SECONDS:
+        return hit[1]
+    premium = False
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as client:
+            r = await client.get(_sync_api_url(), params={"user_id": str(user_id)}, headers={"x-feed-secret": _secret()})
+            if r.status_code == 200:
+                premium = bool((r.json() or {}).get("premium"))
+            else:
+                return False
+    except Exception as e:
+        logger.info("premium check on the site failed: %s", e)
+        return False
+    _premium_cache[user_id] = (now, premium)
+    if premium:
+        store.set_premium(user_id, "site")
+        if bot is not None and archive_channel_id:
+            from services.store import persist
+            await persist(bot, archive_channel_id, force=True)
+    return premium

@@ -113,15 +113,22 @@ function insufficientBalanceText(userId: string, needed: number, have: number): 
 // Deducts `amount` from the user's CONFESSION_BOT balance and logs a
 // ConfessionTransaction atomically — same shape as chargeMatchUser /
 // chargeJobsUser elsewhere in this codebase.
-async function chargeConfessionUser(userId: string, amount: number, type: string): Promise<{ ok: boolean; balance: number }> {
+/**
+ * Buys one upgrade, once. The check of the balance and the charge used to be two steps (a quick double tap paid twice), and nothing looked at whether
+ * the upgrade was already on (an old keyboard charged again). Now the charge, the switch and the ledger row are one transaction, and the charge only
+ * happens on a row that still has the upgrade off and enough balance.
+ */
+async function buyConfessionUpgrade(userId: string, amount: number, type: string, flag: "revealSenderUnlocked" | "unlimitedRepliesUnlocked"): Promise<{ ok: boolean; already?: boolean; balance: number }> {
+  const done = await prisma.$transaction(async (tx) => {
+    const r = await tx.confessionUser.updateMany({ where: { id: userId, [flag]: false, balance: { gte: amount } }, data: { balance: { decrement: amount }, [flag]: true } });
+    if (r.count !== 1) return false;
+    await tx.confessionTransaction.create({ data: { userId, amount, currency: "internal", type, status: "COMPLETED" } });
+    return true;
+  });
   const user = await prisma.confessionUser.findUnique({ where: { id: userId } });
   const balance = Number(user?.balance || 0);
-  if (balance < amount) return { ok: false, balance };
-  await prisma.$transaction([
-    prisma.confessionUser.update({ where: { id: userId }, data: { balance: { decrement: amount } } }),
-    prisma.confessionTransaction.create({ data: { userId, amount, currency: "internal", type, status: "COMPLETED" } }),
-  ]);
-  return { ok: true, balance: balance - amount };
+  if (done) return { ok: true, balance };
+  return { ok: false, already: !!user?.[flag], balance };
 }
 async function isBlockedFrom(boxOwnerId: string, senderId: string): Promise<boolean> {
   const b = await prisma.confessionBlock.findUnique({ where: { ownerId_blockedSenderId: { ownerId: boxOwnerId, blockedSenderId: senderId } } });
@@ -580,22 +587,22 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
     return;
   }
   if (text === `🕵️ كشف هوية المرسلين ($${PRICE_REVEAL_SENDER})`) {
-    const charge = await chargeConfessionUser(tgUserId, PRICE_REVEAL_SENDER, "REVEAL_SENDER");
+    const charge = await buyConfessionUpgrade(tgUserId, PRICE_REVEAL_SENDER, "REVEAL_SENDER", "revealSenderUnlocked");
+    const updated = (await prisma.confessionUser.findUnique({ where: { id: tgUserId } })) || user;
     if (!charge.ok) {
-      await bot.api.sendMessage(chatId, insufficientBalanceText(tgUserId, PRICE_REVEAL_SENDER, charge.balance), { reply_markup: upgradesMenu(user) });
+      await bot.api.sendMessage(chatId, charge.already ? "✅ هذه الترقية مفعّلة لديك مسبقًا، ولم يُخصم شيء." : insufficientBalanceText(tgUserId, PRICE_REVEAL_SENDER, charge.balance), { reply_markup: upgradesMenu(updated) });
       return;
     }
-    const updated = await prisma.confessionUser.update({ where: { id: tgUserId }, data: { revealSenderUnlocked: true } });
     await bot.api.sendMessage(chatId, "✅ تم تفعيل كشف هوية المرسلين.", { reply_markup: upgradesMenu(updated) });
     return;
   }
   if (text === `♾️ ردود غير محدودة ($${PRICE_UNLIMITED_REPLIES})`) {
-    const charge = await chargeConfessionUser(tgUserId, PRICE_UNLIMITED_REPLIES, "UNLIMITED_REPLIES");
+    const charge = await buyConfessionUpgrade(tgUserId, PRICE_UNLIMITED_REPLIES, "UNLIMITED_REPLIES", "unlimitedRepliesUnlocked");
+    const updated = (await prisma.confessionUser.findUnique({ where: { id: tgUserId } })) || user;
     if (!charge.ok) {
-      await bot.api.sendMessage(chatId, insufficientBalanceText(tgUserId, PRICE_UNLIMITED_REPLIES, charge.balance), { reply_markup: upgradesMenu(user) });
+      await bot.api.sendMessage(chatId, charge.already ? "✅ هذه الترقية مفعّلة لديك مسبقًا، ولم يُخصم شيء." : insufficientBalanceText(tgUserId, PRICE_UNLIMITED_REPLIES, charge.balance), { reply_markup: upgradesMenu(updated) });
       return;
     }
-    const updated = await prisma.confessionUser.update({ where: { id: tgUserId }, data: { unlimitedRepliesUnlocked: true } });
     await bot.api.sendMessage(chatId, "✅ تم تفعيل الردود غير المحدودة.", { reply_markup: upgradesMenu(updated) });
     return;
   }

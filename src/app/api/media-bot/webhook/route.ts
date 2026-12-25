@@ -1,5 +1,6 @@
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { NextRequest, NextResponse } from "next/server";
+import { waitUntil } from "@vercel/functions";
 import { mediaDb, MEDIA_OWNER_ID, isMediaPremium } from "@/lib/mediaSocial";
 import {
   getEngineUrls,
@@ -487,13 +488,15 @@ export async function POST(req: NextRequest) {
 
   if (update.pre_checkout_query) {
     await handlePreCheckout(update);
-    forward(raw, secret).catch(() => {});
+    waitUntil(forward(raw, secret, startedAt).catch(() => {}));
     return NextResponse.json({ ok: true });
   }
 
   if (update.message?.successful_payment) {
     await handleSuccessfulPayment(update);
-    forward(raw, secret).catch(() => {});
+    // A bare un-awaited forward could be frozen with the function once it answered, so the engine never saw the payment and kept the
+    // member on the free limit. waitUntil keeps it alive; the engine also reads media_premium_users back (services/premium.py refresh_premium).
+    waitUntil(forward(raw, secret, startedAt).catch(() => {}));
     return NextResponse.json({ ok: true });
   }
 
