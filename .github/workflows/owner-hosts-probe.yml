@@ -2,7 +2,7 @@ name: "Owner hosts probe: Sham 1 and the computer (read-only)"
 
 # Owner 2026-12-25: Sham 1 and the computer left the GitHub runners (GH_HOSTING off) and run on the owner's own site (InstaBox). This reads their registry records
 # and asks each one, through its own published address with the derived bearer, what the site would ask: Sham 1's status and one short chat, the computer's status,
-# its shell box (one `echo`) and its browser. It starts no host and changes nothing. Manual only.
+# its shell box (one `echo`) and its browser (opens example.com). It starts no host and changes nothing. Manual only.
 on:
   workflow_dispatch: {}
 
@@ -12,7 +12,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - name: Probe Sham 1 and the computer
         env:
@@ -40,14 +40,14 @@ jobs:
               return ("event: complete" in out), round(time.time() - t0, 1), val[:400]
           bad = 0
           for m, checks in (("sham1", [("status", []), ("chat_auto", ["مرحبا", 40]), ("chat_auto", ["كم يساوي 2 + 2؟", 40])]),
-                            ("computer", [("status", []), ("box_status", ["{}"]), ("box_do", [json.dumps({"session": "sham-ai-probe", "action": "run", "command": "echo ok-$((20+22))", "timeout": 30})]), ("browser_status", [])])):
+                            ("computer", [("status", []), ("box_status", ["{}"]), ("box_do", [json.dumps({"session": "sham-ai-probe", "action": "run", "command": "echo ok-$((20+22))", "timeout": 30})]), ("browser_do", [json.dumps({"session": "sham-ai-probe", "action": "open", "url": "https://example.com"})]), ("browser_status", [])])):
               rec = json.loads(urllib.request.urlopen(RAW + m + ".json?t=" + str(int(time.time())), timeout=20).read())
               age = int(time.time() - int(rec.get("t", 0)))
               print(f"== {m}: phase={rec.get('phase')} host={rec.get('host')} run={rec.get('run')} age={age}s started={time.strftime('%H:%M', time.gmtime(int(rec.get('started', 0))))} UTC")
               if rec.get("phase") != "ready" or age > 900:
                   print("  the site would NOT use this record"); bad += 1
               for api, data in checks:
-                  ok, s, val = call(rec["url"], tok(m), api, data)
+                  ok, s, val = call(rec["url"], tok(m), api, data, wait=420)
                   print(f"  {api}: {'OK' if ok else 'FAIL'} in {s}s :: {val}")
                   bad += 0 if ok else 1
           print("RESULT", "all answered" if not bad else f"{bad} problem(s)")
