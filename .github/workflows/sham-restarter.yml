@@ -8,6 +8,9 @@ name: Sham Restarter (keeps the Kaggle notebooks in a continuous cycle)
 on:
   schedule:
     - cron: "*/30 * * * *"
+  repository_dispatch:
+    # owner 2026-12-25: the owner's own sites (InstaBox, Lightning) wake this every 15 minutes with a token that may hold only contents:write (hosting/gh-runner/host.py wake_restarter)
+    types: [sham-tick]
   workflow_dispatch:
     inputs:
       tracks:
