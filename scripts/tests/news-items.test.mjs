@@ -619,3 +619,29 @@ test("25 December Pope Leo XIV message keeps the event, separate homily and bili
   assert.match(en.contextDateLabel, /neither page reviewed displayed a separate publication time/);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+test("25 December Ukraine Christmas ceasefire report keeps dates, disputed claims and bilingual sources aligned", () => {
+  const slug = "ukraine-christmas-ceasefire-reports-2026-12-25";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic Ukraine ceasefire item");
+  assert.ok(en, "missing English Ukraine ceasefire item");
+  assert.equal(ar.dateIso, "2026-12-25");
+  assert.equal(en.date, "25 December 2026");
+  assert.equal(ar.paragraphs.length, 5);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.ok(ar.sources.some((source) => source.href.includes("president.gov.ua/en/news/")));
+  assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/world/europe/")));
+  assert.ok(ar.sources.some((source) => source.href.startsWith("https://apnews.com/article/")));
+  assert.match(ar.contextDateLabel, /23 ديسمبر 23:00.*25 ديسمبر 23:00/);
+  assert.match(en.contextDateLabel, /23 December at 23:00.*25 December at 23:00/);
+  assert.match(ar.paragraphs[2], /لم تحصل على تأكيد مستقل/);
+  assert.match(en.body[2], /could not obtain independent confirmation/i);
+  assert.match(ar.paragraphs[3], /مخطط لهما/);
+  assert.match(en.body[3], /planned 48-hour pauses/);
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
