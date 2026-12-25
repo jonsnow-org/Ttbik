@@ -24,6 +24,12 @@ it("each Sham Pro endpoint", async () => {
   console.log("PROBE | endpoints synced:", (await syncEndpointEnv()).join(","));
   await shamVariant.run("v2", async () => {
     await timed("generate_chat (short)", () => shamGenerateChat([{ role: "user", content: "مرحبا" }], 40, 120000));
+    // The owner's rule: many users on ONE server. Two chats at the same moment must both be answered (the second on an extra slot), neither "busy".
+    {
+      const t0 = Date.now();
+      const both = await Promise.all([0, 1].map((i) => shamVariant.run("v2", () => shamGenerateChat([{ role: "user", content: i ? "ما عاصمة فرنسا؟" : "مرحبا" }], 40, 150000)).then((r) => ({ i, s: Math.round((Date.now() - t0) / 1000), type: (r as { type?: string } | null)?.type || "null" }))));
+      console.log("PROBE | two chats at once |", JSON.stringify(both), "| both answered:", both.every((b) => b.type === "text"));
+    }
     await timed("generate_chat_stream (short)", () => { let n = 0; return shamGenerateChatStream([{ role: "user", content: "مرحبا" }], 40, 120000, () => { n++; }, { direct: true }).then((r) => ({ r, pieces: n })); });
     await timed("agent_step", () => shamGenerateAgentStep("مرحبا", [], 40, 120000, "probe"));
     // 2026-12-12: the live suite answered computer tasks with an invented result and ZERO tool calls («النتيجة: ZX7Q-4821»): print what agent_step really returns for the same prompt and tool block
