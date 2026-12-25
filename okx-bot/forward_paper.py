@@ -255,11 +255,191 @@ def _finish_trade(book: dict, pos: dict, raw_exit: float, exit_ts: int, reason: 
     return closed
 
 
-async def _manage_open(book: dict, md, now_ms: int) -> list[dict]:
+
+def _copy_lead_closed(store, pos: dict) -> bool:
+    """Only a successful later public snapshot can prove that a Copy lead closed."""
+    import copytrade
+    tag = copytrade.parse_tag(str(pos.get("reason") or ""))
+    if not tag:
+        return False
+    code, sub_id = tag
+    try:
+        rows = store.research_snapshots(
+            "copy_leader_positions", since_ts=int(pos.get("opened_ts") or 0), limit=2000,
+        )
+    except Exception:
+        return False
+    observed = []
+    for row in rows:
+        payload = row.get("payload") or {}
+        stamp = int(payload.get("observed_at") or row.get("ts") or 0)
+        if (str(row.get("inst") or "") == code
+                and stamp >= int(pos.get("opened_ts") or 0)
+                and payload.get("lookup_status") == "success"
+                and isinstance(payload.get("positions"), list)):
+            observed.append((stamp, payload["positions"]))
+    if not observed:
+        return False
+    _, live_positions = max(observed, key=lambda item: item[0])
+    return not any(str(item.get("subPosId") or "") == str(sub_id) for item in live_positions)
+
+
+async def _grid_replay(pos: dict, md):
+    import gridbot
+    hourly = await md.candles(pos["inst"], "1H", 200)
+    bars = [row for row in hourly if int(row.ts) >= int(pos["opened_ts"])]
+    if not bars:
+        return 0.0, "running", None
+    grid = pos.get("grid") or {}
+    fraction, status = gridbot.simulate_short(
+        bars, float(pos["entry"]), float(grid["lo"]), float(grid["hi"]),
+        int(grid["n"]), max_bars=gridbot.MAX_DAYS * 24,
+    )
+    return float(fraction), str(status), bars[-1]
+
+
+def _finish_grid_trade(book: dict, pos: dict, fraction: float, exit_ts: int,
+                       exit_price: float, reason: str) -> dict:
+    _accrue_funding(pos, exit_ts)
+    gross = float(fraction) * float(pos["notional"])
+    funding = float(pos.get("funding_paid") or 0.0)
+    closed = {
+        **pos, "status": "closed", "exit": float(exit_price), "exit_ts": int(exit_ts),
+        "exit_reason": str(reason)[:120], "gross_pnl": gross,
+        # Grid simulator includes entry/exit fees for every cell fill.
+        "execution_cost": 0.0, "grid_net_fraction": float(fraction),
+        "net_pnl": gross - funding,
+    }
+    book["closed"].append(closed)
+    _accumulate_closed(book.setdefault("stats", _empty_stats(float(book.get("allocation") or ALLOCATION_USDT))), closed)
+    if len(book["closed"]) > CLOSED_HISTORY_LIMIT:
+        del book["closed"][:-CLOSED_HISTORY_LIMIT]
+    book["open"] = [item for item in book["open"] if item["trade_id"] != pos["trade_id"]]
+    return closed
+
+
+async def _manage_patient_open(book: dict, md, now_ms: int) -> list[dict]:
+    """Spot-only Patient lots: sell at the configured target, never at a loss or on a timer."""
+    import patient
+    exits = []
+    for pos in list(book["open"]):
+        try:
+            hourly = await md.candles(pos["inst"], "1H", 100)
+            target = float(pos["target"])
+            fills = [bar for bar in hourly
+                     if int(bar.ts) >= int(pos["opened_ts"]) and float(bar.h) >= target]
+            if not fills:
+                continue
+            fill_bar = fills[0]
+            qty, cost, entry = float(pos["qty"]), float(pos["notional"]), float(pos["entry"])
+            proceeds = qty * target * (1.0 - patient.FEE_SELL)
+            gross = qty * (target - entry)
+            fees = max(0.0, cost - qty * entry) + qty * target * patient.FEE_SELL
+            closed = {
+                **pos, "status": "closed", "exit": target,
+                "exit_ts": int(fill_bar.ts + HOUR_MS), "exit_reason": "patient profit target",
+                "gross_pnl": gross, "execution_cost": fees, "funding_paid": 0.0,
+                "net_pnl": proceeds - cost,
+            }
+            book["closed"].append(closed)
+            _accumulate_closed(book.setdefault("stats", _empty_stats(float(book.get("allocation") or ALLOCATION_USDT))), closed)
+            book["open"] = [item for item in book["open"] if item["trade_id"] != pos["trade_id"]]
+            exits.append(closed)
+        except Exception:
+            # Missing spot data is never an exit instruction.
+            continue
+    return exits
+
+
+async def _open_patient(book: dict, md, decision, now_ms: int) -> list[dict]:
+    """Forward-paper Patient spot sleeve, sized with the live account-weight/deployment rule."""
+    import patient
+    selected = set(getattr(decision, "strategies", []) or [])
+    weights = getattr(decision, "weights", {}) or {}
+    share = float(weights.get("patient") or 0.0)
+    if "patient" not in selected or not math.isfinite(share) or share <= 0:
+        return []
+    budget_base = float(book["allocation"]) * share / patient.MAX_DEPLOY_FRAC
+    state = {
+        "lots": [{"inst": p["inst"], "buy_px": p["entry"], "cost": p["notional"], "qty": p["qty"]}
+                 for p in book["open"]],
+        "closed": book.get("patient_closed_journal", []),
+        "realized": float(book.get("patient_realized") or 0.0),
+        "next_id": int(book.get("patient_next_id") or 1),
+        "last_buy": book.setdefault("patient_last_buy", {}),
+    }
+    prices = {}
+    for inst in patient.COINS:
+        try:
+            prices[inst] = float(await md.last_price(inst))
+        except Exception:
+            continue
+    unreal = patient.unrealized(state, prices)
+    for inst in patient.COINS:
+        price = prices.get(inst)
+        if not price or not math.isfinite(price) or price <= 0:
+            continue
+        try:
+            hourly = await md.candles(inst, "1H", 30)
+            info = await md.spot_instrument(inst)
+        except Exception:
+            continue
+        closes = [float(row.c) for row in hourly][-24:]
+        allowed, _ = patient.should_buy(inst, price, closes, state, budget_base, int(now_ms), float(unreal))
+        if not allowed:
+            continue
+        lot_cash = patient.lot_size(budget_base)
+        qty = patient.round_down(lot_cash * (1.0 - patient.FEE_BUY) / price, float(info["lotSz"]))
+        if qty < float(info["minSz"]):
+            continue
+        target = patient.target_price(price, float(info["tickSz"]))
+        trade_id = f"patient_spot:{inst}:{int(now_ms)}:{state['next_id']}"
+        pos = {
+            "trade_id": trade_id, "candidate": "patient_spot", "strategy": "patient",
+            "inst": inst, "side": "long", "entry": float(price), "stop": None, "tp": float(target),
+            "target": float(target), "qty": float(qty), "notional": float(lot_cash),
+            "risk_budget_usdt": float(lot_cash), "opened_ts": int(now_ms),
+            "last_check_ts": int(now_ms), "signal_bar_ts": int(hourly[-1].ts) if hourly else int(now_ms),
+            "reason": "Patient spot dip; target-only exit; no leverage",
+            "market_state": str(getattr(decision, "market_state", "unknown")),
+            "funding_events": 0, "funding_paid": 0.0, "status": "open", "paper_only": True,
+        }
+        book["open"].append(pos)
+        state["lots"].append({"inst": inst, "buy_px": price, "cost": lot_cash, "qty": qty})
+        state["next_id"] += 1
+        state["last_buy"][inst] = int(now_ms)
+        book["patient_next_id"] = state["next_id"]
+        book["patient_last_buy"] = state["last_buy"]
+        book["patient_closed_journal"] = state["closed"]
+        book["patient_realized"] = state["realized"]
+        return [pos]  # same as the live strategy: at most one spot purchase per tick
+    return []
+
+
+async def _manage_open(book: dict, md, now_ms: int, store=None) -> list[dict]:
     exits: list[dict] = []
     candle_cache: dict[tuple[str, str], list[Candle]] = {}
     for pos in list(book["open"]):
         strategy = REGISTRY.get(pos["strategy"])
+        if pos.get("strategy") == "grid":
+            try:
+                fraction, status, last_bar = await _grid_replay(pos, md)
+                _accrue_funding(pos, now_ms)
+                if status in ("stop", "time") and last_bar is not None:
+                    exits.append(_finish_grid_trade(
+                        book, pos, fraction, int(last_bar.ts + HOUR_MS),
+                        float(last_bar.c), f"grid {status}",
+                    ))
+            except Exception:
+                continue
+            continue
+        if pos.get("strategy") == "copy" and store is not None and _copy_lead_closed(store, pos):
+            try:
+                px = float(await md.last_price(pos["inst"]))
+                exits.append(_finish_trade(book, pos, px, int(now_ms), "copy lead closed"))
+            except Exception:
+                continue
+            continue
         if strategy is None:
             continue
         key = (pos["inst"], "1H")
