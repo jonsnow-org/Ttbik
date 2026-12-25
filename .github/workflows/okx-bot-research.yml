@@ -44,7 +44,7 @@ concurrency:
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: okx-bot
@@ -72,6 +72,11 @@ jobs:
           set -o pipefail
           python -m backtest.run --out results 2>&1 | tail -60
           cat results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Adaptive multi-factor ablation (research only)
+        run: |
+          set -o pipefail
+          python -m backtest.adaptive_factors --cache bt_cache --out results 2>&1 | tail -120
+          cat results/adaptive_factors.md >> "$GITHUB_STEP_SUMMARY"
       - name: Train and evaluate XGBoost recovery-exit challenger (shadow only)
         run: |
           set -o pipefail

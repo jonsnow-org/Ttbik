@@ -360,3 +360,23 @@ Realized-trade learning now ignores positions closed with an explicit missing-se
 ### External evidence and caveats
 
 Recent crypto momentum research supports testing volatility-managed trend exposure, but also documents severe momentum crash/tail risk; a volatility scaler is therefore a risk limiter, not a reason to raise leverage or relax stops. The daily confirmation hypothesis is a falsifiable filter, not an assumption that longer horizons are always superior. These alternatives must demonstrate net improvement after execution costs and stress, not merely a better raw PF on one window.
+
+
+## Adaptive multi-factor selector — research-only implementation (2026-12-25)
+
+The offline adaptive-factor experiment is implemented in `backtest/adaptive_factors.py` and runs after the standard walk-forward backtest. It uses the same portfolio simulator, sleeve weights, common stop-risk and gross-exposure limits, strategy definitions, quant overlay, next-open execution, fees, funding treatment and liquidity participation assumptions for the baseline and every challenger. The only variant-level change is an additional risk-reducing factor gate in the research simulator. The module does not import the live engine, exchange order clients, user credentials or live position management, and it cannot submit an order or publish strategy promotion eligibility.
+
+### Predeclared ablation set
+
+- Multi-timeframe trend: compare the same instrument's last fully completed 1D and 4H trend states (EMA50 and 20/60-bar momentum); unresolved history is unavailable.
+- Perpetual basis: same-timestamp completed mark/index candles; side-aware basis penalty. Mark and index bars must share the exact opening timestamp and be complete.
+- Settled funding: uses only actual settled rates (`realizedRate`) dated no later than the decision. Predicted `fundingRate` is never relabelled as settled. The archive downloader records its source/coverage, and the existing REST history refresh is merged for recent settlements.
+- Liquidity proxy: trailing completed 20-bar quote volume and high-low range. It is labelled a proxy, not actual spread, depth or fill slippage.
+- L2 depth and spread: only point-in-time public market-context snapshots at or before the decision, and no older than 15 minutes. Missing forward snapshots are counted; this factor is not silently backfilled from OHLCV.
+- Actual slippage: only prior live fills with a fresh top-of-book execution reference (not last-trade fallback), grouped by strategy/instrument; requires at least eight fills in the trailing 90 days and uses the trailing p90. The research loader discards the pseudonymous user prefix from the snapshot key.
+- Recent strategy performance: up to 20 prior closed simulator trades from the trailing 90 days, using net P&L after modeled fees, slippage and settled/conservative funding; requires at least eight completed trades. A trade closed after the decision cannot affect the factor.
+- Correlation/exposure: trailing completed daily returns, same-direction open positions and a 1.5% account allocation cluster stop-risk cap; missing return history is reported as unavailable.
+
+Every factor is tested individually, basis + funding are also tested as a carry pair, and all factors are tested together. Baseline, single-factor and combined results include 2022–2026 full sample, 2022–2024 design period, separate 2025/2026 slices and the 2025–2026 chronological robustness period. High-cost and severe liquidity-participation stress are compared for the baseline and combined set. This 2025–2026 period is not described as a pristine blind holdout because it was inspected in previous research.
+
+All factor scales are clamped to 0–1 and can only reduce risk. Missing data does not create an artificial penalty or benefit: the factor is recorded as unavailable. Forward L2 and execution samples are loaded only when an explicitly supplied read-only SQLite snapshot database is available; without it, the report must show zero/insufficient coverage and these two factors are not considered validated. No positive backtest delta alone permits live use. Independent forward shadow evidence and the existing strict project gates remain mandatory.

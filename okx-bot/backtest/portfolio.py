@@ -204,7 +204,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                   weights: dict[str, float] | None = None, stress: bool = False,
                   participation: float = MAX_PARTICIPATION, funding_rate: float = FUNDING_8H,
                   funding_history: dict[str, dict[int, float | None]] | None = None,
-                  overlay: "Overlay | None" = None, entry_gate=None) -> Result:
+                  overlay: "Overlay | None" = None, entry_gate=None, factor_gate=None) -> Result:
     """Replay 1D/4H strategies through one risk budget and common execution ledger.
 
     Observed funding records use the exact OKX settlement timestamp and *realizedRate*
@@ -459,6 +459,31 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                     continue
                 if sum(p.trade.strategy == strat.id for p in positions) >= strat.max_positions:
                     continue
+                if factor_gate is not None:
+                    factor_history = series[pair][max(0, idx - 299):idx + 1]
+                    factor_context = {
+                        "positions": tuple(positions),
+                        "closed_trades": tuple(result.trades),
+                        "daily_strategy_pnl": daily_pnl,
+                        "marks": marks,
+                        "allocation": allocation,
+                        "shares": shares,
+                        "data": data,
+                        "decision_ts": ts,
+                    }
+                    factor_verdict = factor_gate(strat, sig, ts, factor_history, factor_context)
+                    if isinstance(factor_verdict, tuple):
+                        factor_allowed = bool(factor_verdict[0])
+                        factor_scale = float(factor_verdict[1])
+                    else:
+                        factor_allowed = bool(factor_verdict)
+                        factor_scale = 1.0
+                    if not factor_allowed or not math.isfinite(factor_scale):
+                        continue
+                    factor_scale = max(0.0, min(1.0, factor_scale))
+                    if factor_scale <= 0.0:
+                        continue
+                    market_scale = max(0.0, min(1.0, market_scale * factor_scale))
                 avg_vol = _avg_volume(series[pair], idx)
                 part = execution_participation
                 capacity = avg_vol * part
@@ -527,6 +552,8 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
     result.daily_strategy_pnl = {k: dict(v) for k, v in daily_pnl.items()}
     if result.equity and result.trades:
         result.equity[-1] = (result.equity[-1][0], allocation + realized)
+    if factor_gate is not None and callable(getattr(factor_gate, "report", None)):
+        result.stats["adaptive_factors"] = factor_gate.report()
     return result
 
 
