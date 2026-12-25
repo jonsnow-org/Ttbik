@@ -1090,12 +1090,14 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         # a stated output / done action that no tool of THIS turn produced is never returned as the answer: the app asks the body for the real call (one retry), else says nothing ran
         if exg and user_text and not done_tools and exg.offers_exec(active_names) and exg.asks_execution(user_text) and exg.claims_result(raw_text):
             print("agent_step: the reply states a tool result no tool produced; one retry with the call's opening forced", flush=True)
+            raw2, retry_note = "", ""
             # the model's own retry (live 2026-12-19 path probe 50488957133: «أنشئ على حاسوبك ملفاً» answered «أنشأت note.txt» with no call, 33 s, then an error):
             # the same body writes again, but its reply is made to START as a call to the execution tool, so it can only continue the call, not narrate a result
             try:
                 forced = '<tool_call>{"name": "' + run_tool_name + '", "arguments": {"command": "'
                 raw2 = forced + str(_studio_chat().studio_generate(model, tok, str(prompt or "") + forced, n, search_fn=None) or "")
                 call2 = extract_tool_call(raw2, str(prompt or ""), active_names)
+                retry_note = "forced call not parsed" if not call2 else ("tool not embedded: " + str(call2.get("name")))
                 if call2 and call2["name"] in embedded.EMBEDDED:
                     ran2 = embedded.run_call(call2, str(session or "default"))
                     return json.dumps({"type": "embedded_step", "text": call2.get("text", ""),
@@ -1103,8 +1105,10 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
                                                      "function": {"name": call2["name"], "arguments": json.dumps(call2["arguments"], ensure_ascii=False, separators=(",", ":"))}},
                                        "result": str(ran2)[:3500]}, ensure_ascii=False)
             except Exception as exc2:  # noqa: BLE001
+                retry_note = f"forced retry raised {type(exc2).__name__}: {str(exc2)[:120]}"
                 print("agent_step: the forced retry failed:", exc2, flush=True)
-            return json.dumps({"type": "tool_call_error",
+            print("agent_step: forced retry gave no call:", retry_note, "| second text:", raw2[:200].replace("\n", " "), flush=True)
+            return json.dumps({"type": "tool_call_error", "retry": retry_note, "raw2": raw2[:240],
                                "text": "كتب شام نتيجة لم تُنتجها أي أداة، فلم تُعرض. لم يُنفَّذ شيء بعد: استدعِ الأداة المناسبة (مثل computer_run) ثم أجب من نتيجتها الحقيقية.",
                                "raw": raw_text[:240]}, ensure_ascii=False)
         fenced_call = raw_text.startswith(chr(96) * 3) and '"name"' in raw_text
