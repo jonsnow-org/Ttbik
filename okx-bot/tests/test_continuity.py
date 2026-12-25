@@ -153,7 +153,7 @@ class StarvationAndCopyTests(Base):
     async def test_one_refused_instrument_does_not_block_the_next_signal(self):
         seen = []
 
-        async def fake_open(store, md, notify, u, strat, sig, *a):
+        async def fake_open(store, md, notify, u, strat, sig, *a, **kwargs):
             seen.append(sig.inst)
             if sig.inst == BTC:
                 raise engine.okx_client.OkxError("Error: [59102] leverage refused")

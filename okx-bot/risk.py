@@ -122,7 +122,8 @@ def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: 
     realized_r = direction * (mark_price - entry) / initial_risk
     if realized_r < 1.0:
         return None
-    locked_r = 1.0 if realized_r >= 2.0 else 0.5 if realized_r >= 1.5 else 0.0
+    # Trail in half-R steps, keeping roughly one R of unrealized profit behind.
+    locked_r = max(0.0, math.floor((realized_r - 1.0) * 2.0 + 1e-12) / 2.0)
     cost_pad = entry * (max(0.0, cost_fraction) + 0.0005)
     candidate = entry + direction * (locked_r * initial_risk + cost_pad)
     if not math.isfinite(candidate) or candidate <= 0:

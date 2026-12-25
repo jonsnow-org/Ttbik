@@ -1156,6 +1156,10 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                             await _close(store, notify, L, pos, price, why)
                     else:
                         await _ratchet_stop(store, md, notify, u, pos, strat, cs, pos_live, price)
+            else:
+                # Manually opened signal-card positions have no registered strategy exit,
+                # but still receive the generic R-based profit-lock stop manager.
+                await _ratchet_stop(store, md, notify, u, pos, None, [], pos_live, price)
         except Exception as e:
             log.warning("manage %s failed: %s", pos["inst"], e)
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
@@ -1499,13 +1503,16 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, prot)))
         return False
     learning_scale = 1.0
-    if apply_learning:
-        try:
-            learning_scale = trade_learning.strategy_risk_scale(store, uid, ledger, sig.strategy, now_ms)
-        except Exception as exc:
-            log.warning("trade-learning overlay unavailable for %s/%s: %s", sig.strategy, sig.inst, exc)
-            learning_scale = 1.0
-    signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0) * learning_scale))
+    try:
+        # In Auto, the sleeve weight already contains this reduction. The separate
+        # minimum-contract ceiling below still consumes the factor so a venue minimum
+        # cannot quietly bypass realized-performance learning.
+        learning_scale = trade_learning.strategy_risk_scale(store, uid, ledger, sig.strategy, now_ms)
+    except Exception as exc:
+        log.warning("trade-learning overlay unavailable for %s/%s: %s", sig.strategy, sig.inst, exc)
+        learning_scale = 1.0
+    signal_learning_scale = learning_scale if apply_learning else 1.0
+    signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0) * signal_learning_scale))
     portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
     trade_budget = min(alloc * strat.risk_per_trade * signal_scale, portfolio_budget)
     if trade_budget <= 0:
@@ -1514,8 +1521,9 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_portfolio_risk")))
         return False
     if strat.id == "grid":
+        grid_learning_scale = learning_scale if apply_learning else 1.0
         return await _open_grid(store, md, notify, u, strat, sig, live, open_pos, alloc, price,
-                                risk_scale * learning_scale, reserved_exposure)
+                                risk_scale * grid_learning_scale, reserved_exposure)
     q_scale, q_reason, q_info = await _overlay(md, strat, sig, open_pos, float(u["amount"]), trade_budget)
     if q_info:
         try:
@@ -1573,14 +1581,14 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     )
     # Minimum-contract allowance is scaled too, so it cannot bypass the execution-quality guard.
     min_budget = (min(alloc * strat.risk_per_trade, portfolio_budget,
-                      q_info.get("cluster_room", portfolio_budget)) * q_scale * signal_scale * execution_scale)
+                      q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale)
     min_ceiling = None
     if strat.id == "copy" and sleeve_share is not None:
         # Small Auto accounts: the copy sleeve is a fraction of the account, so its own 1.5% can be below the risk of the
         # smallest exchange contract. Allow that contract up to 0.75% of the WHOLE account, still inside the portfolio,
         # cluster, daily-loss, kill-switch and leverage caps.
         account_floor = (min(float(u["amount"]) * risk.COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, portfolio_budget,
-                             q_info.get("cluster_room", portfolio_budget)) * q_scale * signal_scale * execution_scale)
+                             q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale)
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,

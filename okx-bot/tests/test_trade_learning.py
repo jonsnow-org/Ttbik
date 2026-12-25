@@ -124,10 +124,14 @@ class ProfitLockTests(unittest.TestCase):
         self.assertAlmostEqual(profit_lock_level("long", entry, stop, 110.0, stop), 100.19)
         self.assertAlmostEqual(profit_lock_level("long", entry, stop, 115.0, stop), 105.19)
         self.assertAlmostEqual(profit_lock_level("long", entry, stop, 120.0, stop), 110.19)
+        self.assertAlmostEqual(profit_lock_level("long", entry, stop, 125.0, stop), 115.19)
+        self.assertAlmostEqual(profit_lock_level("long", entry, stop, 130.0, stop), 120.19)
 
     def test_short_position_lock_is_directionally_correct_and_never_widens(self):
         from risk import profit_lock_level
         self.assertAlmostEqual(profit_lock_level("short", 100.0, 110.0, 80.0, 110.0), 89.81)
+        self.assertAlmostEqual(profit_lock_level("short", 100.0, 110.0, 75.0, 110.0), 84.81)
+        self.assertAlmostEqual(profit_lock_level("short", 100.0, 110.0, 70.0, 110.0), 79.81)
         self.assertIsNone(profit_lock_level("short", 100.0, 110.0, 89.0, 90.0))
         self.assertIsNone(profit_lock_level("long", 100.0, 90.0, 109.0, 90.0))
         self.assertIsNone(profit_lock_level("long", 100.0, 90.0, 120.0, 111.0))
@@ -194,3 +198,20 @@ class AutoExecutionIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(state["lots"][0]["cost"], 24.0)
         self.assertLessEqual(patient.deployed(state), 100.0)
         self.assertTrue(messages)
+
+
+class ManualCardPositionProtectionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_manual_card_position_gets_generic_profit_lock_without_a_registry_strategy(self):
+        store = Store(Path(tempfile.mkdtemp()) / "manual.sqlite3")
+        pos_id = store.add_position(
+            44, strategy="manual", inst="BTC-USDT-SWAP", side="long", mode="paper",
+            notional=100.0, contracts=None, entry=100.0, stop=90.0, tp=None,
+            reason="signal card", opened_ts_ms=NOW - 60_000,
+        )
+        pos = store.open_positions(44)[0]
+        await engine._ratchet_stop(
+            store, None, None, {"tg_id": 44, "lang": "en"}, pos, None, [], False, 120.0,
+        )
+        updated = store.open_positions(44)[0]
+        self.assertEqual(updated["id"], pos_id)
+        self.assertAlmostEqual(updated["trail_stop"], 110.19)

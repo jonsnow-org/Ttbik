@@ -25,7 +25,8 @@ class AllocationTests(unittest.TestCase):
         btc = [Candle(1_700_000_000_000 + i * 86_400_000, 100+i, 101+i, 99+i, 100+i, 1000)
                for i in range(140)]
         d = regime.choose(btc, 1, 0, 2)
-        self.assertEqual(set(d.strategies), {"trend", "copy"})
+        self.assertEqual(set(d.strategies), {"trend", "copy", "patient"})
+        self.assertGreater(d.weights["patient"], 0.0)
         self.assertIn("%", d.why_ar); self.assertIn("cash", d.why_en)
 
 
