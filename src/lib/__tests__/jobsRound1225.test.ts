@@ -134,7 +134,7 @@ describe("jobs tab search", () => {
 });
 
 describe("Mini App labels", () => {
-  const dir = path.join(process.cwd(), "src/app/bot-app/[botId]");
+  const dir = path.join(__dirname, "..", "..", "app", "bot-app", "[botId]");
   const work = fs.readFileSync(path.join(dir, "JobsWork.tsx"), "utf8");
   const store = fs.readFileSync(path.join(dir, "JobsStore.tsx"), "utf8");
   it("shows «نشطة»/«مغلقة» for a job's status, never the raw OPEN", () => {
