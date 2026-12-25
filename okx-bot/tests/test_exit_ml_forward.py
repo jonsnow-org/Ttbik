@@ -106,7 +106,7 @@ class ExitMLForwardObserverTests(unittest.IsolatedAsyncioTestCase):
             self.bars.append(Candle(
                 BASE_TS + i * BAR_MS,
                 99.0,
-                100.30,   # reaches the cost-aware recovery target
+                100.50,   # reaches the cost-aware recovery target
                 98.90,
                 100.20,
                 1_200.0,
