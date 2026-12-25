@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Host one of the owner's models on a free GitHub-hosted runner (public repo: 4 vCPU / 16 GB, unlimited minutes).
 
-  host.py sham1 | shampro | media | computer
+  host.py sham1 | shampro | computer
 
 Why: both ModelScope accounts are blacklisted and the Lightning route needs hands in a terminal. A runner needs nothing
 from the owner. The job starts the model's OWN app (the same app.py the Studios ran), opens a Cloudflare quick tunnel,
@@ -596,40 +596,6 @@ def stage_bank(env: dict) -> None:
 
 
 
-def launch_media(port: str = "7872", token: str = "") -> None:
-    """Nova's own media server (image: SDXS-512, speech: Piper Arabic, video: AnimateDiff-Lightning) on port 7872, weights from their public upstream repos."""
-    for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):   # the Space carries an expired public-variable token; every upstream here is public, and an expired token turns downloads into 401
-        os.environ.pop(k, None)
-    root = WORK.parent / "media"
-    assets = root / "assets"
-    assets.mkdir(parents=True, exist_ok=True)
-    sh(f"grep -v '^gradio' {ROOT}/ai-system/modelscope-media/requirements-lightning.txt > /tmp/req-media.txt; pip install -q -r /tmp/req-media.txt huggingface_hub" + ("" if SPACE_MODE else " gradio==6.29.1"))
-    from huggingface_hub import snapshot_download, hf_hub_download
-    if not (assets / "sdxs" / "model_index.json").exists():
-        snapshot_download("IDKiro/sdxs-512-dreamshaper", local_dir=str(assets / "sdxs"))
-    (assets / "piper").mkdir(exist_ok=True)
-    for f in ("ar_JO-kareem-medium.onnx", "ar_JO-kareem-medium.onnx.json"):
-        if not (assets / "piper" / f).exists():
-            hf_hub_download("rhasspy/piper-voices", f"ar/ar_JO/kareem/medium/{f}", local_dir=str(assets / "piper_dl"))
-            shutil.copy(assets / "piper_dl" / "ar" / "ar_JO" / "kareem" / "medium" / f, assets / "piper" / f)
-    # video (optional, large): base + motion adapter
-    vid = assets / "video_animatediff"
-    try:
-        if not (vid / "base" / "model_index.json").exists():
-            snapshot_download("emilianJR/epiCRealism", local_dir=str(vid / "base"), allow_patterns=["model_index.json", "scheduler/*", "feature_extractor/*", "tokenizer/*", "text_encoder/*.safetensors", "text_encoder/config.json", "unet/*.safetensors", "unet/config.json", "vae/*.safetensors", "vae/config.json"])
-        if not (vid / "adapter" / "animatediff_lightning_4step_diffusers.safetensors").exists():
-            hf_hub_download("ByteDance/AnimateDiff-Lightning", "animatediff_lightning_4step_diffusers.safetensors", local_dir=str(vid / "adapter"))
-    except Exception as e:  # noqa: BLE001
-        log(f"video weights not staged ({type(e).__name__}): image and speech still serve")
-    env = dict(os.environ)
-    mt = token or os.environ.get("HOST_TOKEN_MEDIA", "").strip()
-    env.update(NOVA_MEDIA_MODEL_DIR=str(assets), NOVA_VIDEO_MODEL_DIR=str(vid), NOVA_MEDIA_LOCAL_ONLY="1", NOVA_MEDIA_LIGHTNING_REQUIRE_AUTH="1", NOVA_MEDIA_API_TOKEN=mt, PORT=port, PYTHONUNBUFFERED="1")
-    for k in ("MODELSCOPE_TOKEN", "MODELSCOPE_API_TOKEN", "KAGGLE_API_TOKEN", "HF_TOKEN", "CRON_SECRET", "GITHUB_TOKEN", "GH_TOKEN", "HOST_TOKEN", "HOST_TOKEN_MEDIA"):
-        env.pop(k, None)
-    subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-media/app.py")], env=env, stdout=open(WORK.parent / "media.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-media"))
-    log(f"media server started on {port}")
-
-
 def launch_computer(port: str = "7880") -> None:
     """Nova's computer hub (shell box, browser, desktop) on 7880; the mux guards it with HOST_TOKEN_COMPUTER."""
     root = WORK.parent / "computer"
@@ -946,8 +912,8 @@ def dispatch_successor() -> None:
 
 # ---------------------------------------------------------------- main
 def main() -> int:
-    if MODEL not in ("sham1", "shampro", "media", "computer", "qalam"):
-        raise SystemExit("usage: host.py sham1|shampro|media|computer|qalam")
+    if MODEL not in ("sham1", "shampro", "computer", "qalam"):
+        raise SystemExit("usage: host.py sham1|shampro|computer|qalam")
     WORK.mkdir(parents=True, exist_ok=True)
     if not ORACLE and not SPACE_MODE and not RUNNER_STANDBY and MODEL not in RUNNER_FIRST and oracle_serves():
         log("the Oracle host serves this model: nothing to do here"); return 0
@@ -960,10 +926,7 @@ def main() -> int:
     if not SPACE_MODE:
         publish("", "booting", force=True, tail="starting")
     try:
-        if MODEL == "media":
-            launch_media(str(PORT), token)
-            app = None
-        elif MODEL == "qalam":
+        if MODEL == "qalam":
             app = launch_qalam(token)
         elif MODEL == "computer":      # the hub has no auth of its own: the guard proxy owns the public port and checks the derived bearer
             free_computer_orphans()
@@ -1001,7 +964,7 @@ def main() -> int:
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
             try:
-                lf = WORK.parent / "media.log" if MODEL == "media" else WORK.parent / "computer.log" if MODEL == "computer" else WORK / "server.log"
+                lf = WORK.parent / "computer.log" if MODEL == "computer" else WORK / "server.log"
                 tl = "\n".join(lf.read_text(errors="ignore").splitlines()[-25:])[-2500:]
             except Exception:  # noqa: BLE001
                 tl = ""
