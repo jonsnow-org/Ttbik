@@ -35,13 +35,8 @@ END_SEC = 3.2  # the follow card at the end (promo/remotion/src/Explainer.tsx)
 TELEGRAM_CHANNEL = "https://t.me/ttbik5"
 FEED_KEEP = 40
 
-# The owner's rule for the public channel: every post opens with an English line (a real one, per pillar).
-EN_KICKER = {
-    "tech-tips": "Tech tip in 60 seconds", "ai": "AI, simply explained", "science": "Science in 60 seconds",
-    "space": "Space facts", "history": "A minute of history", "money": "Smart money habits",
-    "productivity": "Work smarter", "language": "Learn Arabic better", "geography": "Around the world",
-    "body": "How your body works",
-}
+# The general channel's posts are Arabic only, with no English opening line (the owner, 2026-12-25: «Science in 60 seconds» is
+# an unneeded word in the post). The route keeps the English-first rule for every other post.
 
 
 def load_state(path: Path) -> dict[str, Any]:
@@ -99,18 +94,35 @@ def render(work: Path, props: dict[str, Any], out: Path, wide: bool = False) -> 
                     "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart", str(out / "video.mp4")], check=True)
 
 
-def descriptions(script: dict[str, Any], topic: dict[str, Any], credits: list[dict[str, str]]) -> tuple[str, str]:
+def offer_line(offer: dict[str, str] | None, with_url: bool = True) -> str:
+    """One line that brings the viewer to our tool or bot (the owner, 2026-12-25: every video carries a link to our projects)."""
+    if not offer:
+        return ""
+    url = f" {offer['url']}" if with_url else ""
+    if offer["kind"] == "bot":
+        return f"🤖 جرّب {offer['title']} على تيليجرام مجاناً:{url}".rstrip(":")
+    if offer["kind"] == "tool":
+        return f"🧰 جرّب أداة «{offer['title']}» مجاناً على موقع شام AI:{url}".rstrip(":")
+    return f"🧰 أكثر من 30 أداة مجانية بلا تسجيل على موقع شام AI:{url}".rstrip(":")
+
+
+def descriptions(script: dict[str, Any], topic: dict[str, Any], credits: list[dict[str, str]], offer: dict[str, str] | None = None,
+                 tg_url: bool = True) -> tuple[str, str]:
     tags = " ".join(h if h.startswith("#") else f"#{h}" for h in script.get("hashtags", [])[:3])
     ref = script.get("reference") or {}
     yt = [script["description"].strip(), ""]
+    if offer:
+        yt += [offer_line(offer), ""]
     if ref.get("url"):
         yt.append(f"📚 المصدر: {ref['title']} (ويكيبيديا) {ref['url']}")
     for c in credits[:4]:
         yt.append(f"🎞️ {c['title']} — {c['author']}، {c['license']} {c['url']}")
     yt += ["", "🔔 اشترك في شام AI ليصلك فيديو مفيد كل يوم.", f"📣 قناة تيليجرام: {TELEGRAM_CHANNEL}", "",
            "ℹ️ التعليق الصوتي مولّد بالذكاء الاصطناعي، والمقاطع حقيقية من مكتبات فيديو حرة، والمعلومات مراجَعة على المصدر المذكور.", "", tags]
-    tg = [EN_KICKER.get(topic["category"], "Sham AI ✦") + " ✦", "", f"⚡ {script['title'].strip()}", "", script["description"].strip(), "",
-          "🔔 تابع شام AI ليصلك جديد كل يوم", tags]
+    tg = [f"⚡ {script['title'].strip()}", "", script["description"].strip(), ""]
+    if offer:
+        tg += [offer_line(offer, with_url=tg_url), ""]
+    tg += ["🔔 تابع شام AI ليصلك جديد كل يوم", tags]
     return "\n".join(yt).strip(), "\n".join(tg).strip()[:1000]
 
 
@@ -135,6 +147,10 @@ def produce(args: argparse.Namespace) -> int:
     for k in ("title", "thumb", "description"):  # diacritics are for the voice only; titles read better without them
         script[k] = plain(str(script.get(k, ""))).strip()
     print(f"script: {script['title']}  ({script['scriptModel']}, ref: {script['reference'].get('url') or 'none'})")
+    from offers import catalog, general, pick
+    matched = pick(script, topic, catalog())
+    offer = matched or general()
+    print(f"offer: {offer['id'] if offer else 'none'} ({'matched' if matched else 'general'})")
 
     from vowelize import prepare_narration
     tashkeel = prepare_narration(script["scenes"])
@@ -175,16 +191,19 @@ def produce(args: argparse.Namespace) -> int:
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.0", "-i", str(work / "public" / cover_src), "-frames:v", "1", "-q:v", "2",
                         str(work / "public" / "coverframe.jpg")], check=True)
     props = {"title": script["title"].strip(), "thumb": plain(script["thumb"]).strip(), "category": cat_ar, "scenes": scenes, "words": words,
-             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": "coverframe.jpg" if cover_src else None}
+             "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": "coverframe.jpg" if cover_src else None,
+             "offer": f"{'🤖' if matched['kind'] == 'bot' else '🧰'} جرّب {matched['title']} مجاناً · الرابط في الوصف" if matched else ""}
     pics = [{"source": c["source"] if c["file"] else (p["source"] or "motion"), "credit": c["credit"] or p.get("credit"),
              "size": c.get("original") or p.get("size")} for c, p in zip(clips, pics)]
     render(work, props, out, wide)
 
     credits = [p["credit"] for p in pics if p.get("credit")]
-    yt_desc, tg_caption = descriptions(script, topic, credits)
+    yt_desc, tg_caption = descriptions(script, topic, credits, offer)
+    _yt2, tg_caption_button = descriptions(script, topic, credits, offer, tg_url=False)  # the link rides a button where the site can
     meta = {
         "created": now_iso(), "topic": topic, "title": script["title"].strip(), "thumb": script["thumb"].strip(),
-        "ytTitle": script["title"].strip()[:90], "ytDescription": yt_desc, "telegram": tg_caption,
+        "ytTitle": script["title"].strip()[:90], "ytDescription": yt_desc, "telegram": tg_caption, "telegramButtoned": tg_caption_button,
+        "offer": offer, "offerMatched": bool(matched),
         "tags": [str(t)[:40] for t in script.get("tags", [])][:12], "ytCategory": topic["ytCategory"],
         "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1), "format": args.format,
         "images": [p["source"] for p in pics], "imageSizes": [p["size"] for p in pics], "diacritics": tashkeel, "models": {"topic": topic["topicModel"], "script": script["scriptModel"], "review": script.get("reviewModel", "")},
@@ -228,20 +247,30 @@ def publish(args: argparse.Namespace) -> int:
         params["shorts"] = "0"
     if "content-tags" in caps:
         params.update({"tags": ",".join(meta["tags"]), "category": str(meta["ytCategory"]), "synthetic": "1"})
+    offer = meta.get("offer") or None
+    if offer:
+        params["link"] = offer["url"]  # in the description already; the site also pins it as the first comment
     yt = _call(params)
     print("youtube:", json.dumps({k: yt.get(k) for k in ("ok", "id", "reason")}, ensure_ascii=False))
-    yt_url = f"https://youtube.com/shorts/{yt['id']}" if yt.get("ok") and yt.get("id") else ""
+    long = meta.get("format") == "long"
+    yt_url = (f"https://youtu.be/{yt['id']}" if long else f"https://youtube.com/shorts/{yt['id']}") if yt.get("ok") and yt.get("id") else ""
 
     tg_params = {"tag": tag, "asset": asset, "cover": cover, "to": "general", "caption": meta["telegram"]}
+    if long and "wide" in caps:
+        tg_params["wide"] = "1"
     if yt_url and "button" in caps:
         tg_params.update({"link": yt_url, "button": "▶️ شاهده واشترك على يوتيوب"})
+        if offer and "link2" in caps and meta.get("telegramButtoned"):
+            label = ("🤖 افتح " if offer["kind"] == "bot" else "🧰 جرّب ") + offer["title"]
+            tg_params.update({"caption": meta["telegramButtoned"], "link2": offer["url"], "button2": label[:40]})
     tg = _call(tg_params)
     print("telegram:", json.dumps({k: tg.get(k) for k in ("ok", "button", "cover", "reason")}, ensure_ascii=False))
 
     dl = f"https://github.com/{REPO}/releases/download/{tag}"
     entry = {"tag": tag, "date": meta["created"], "title": meta["title"], "category": meta["topic"]["categoryAr"],
              "youtube": yt_url, "video": f"{dl}/{asset}", "cover": f"{dl}/{cover}",
-             "post": meta["telegram"] + (f"\n\n▶️ {yt_url}" if yt_url else ""), "seconds": meta["seconds"]}
+             "post": meta["telegram"] + (f"\n\n▶️ {yt_url}" if yt_url else ""), "seconds": meta["seconds"],
+             "offer": (offer or {}).get("url", "")}
     state["history"].append({"topic": meta["topic"]["topic"], "category": meta["topic"]["category"], "title": meta["title"],
                              "date": meta["created"], "tag": tag, "youtube": yt.get("id", ""), "telegram": bool(tg.get("ok"))})
     if yt.get("ok") or tg.get("ok"):

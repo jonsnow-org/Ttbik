@@ -106,6 +106,9 @@ def is_duplicate(topic: str, history: list[dict[str, Any]]) -> bool:
     return False
 
 
+TOOL_PILLARS = {"tech-tips", "ai", "money", "productivity", "language", "body"}
+
+
 def choose_topic(history: list[dict[str, Any]], seed: int | None = None, forced_category: str = "") -> dict[str, Any]:
     rng = random.Random(seed)
     cat = next((c for c in CATEGORIES if c["id"] == forced_category), None) or pick_category(history, rng)
@@ -114,6 +117,13 @@ def choose_topic(history: list[dict[str, Any]], seed: int | None = None, forced_
         suggestions += youtube_suggestions(s)
     trends = google_trends() if cat["id"] in ("tech-tips", "ai", "science", "space") else []
     recent = [h.get("topic", "") for h in history[-60:]]
+    tool_hint = ""
+    if cat["id"] in TOOL_PILLARS and rng.random() < 0.4:  # some topics lead to one of our tools; most stay purely general
+        try:
+            from offers import catalog, topic_hint
+            tool_hint = topic_hint(rng.sample(catalog(), k=min(14, len(catalog()))))
+        except Exception:  # noqa: BLE001
+            tool_hint = ""
     system = (
         "You plan videos for an Arabic YouTube channel of short, useful explainers (YouTube Shorts, about 50 seconds). "
         "Pick topics people really search for, that teach something true and lasting, that a narrator can explain clearly in 50 seconds, "
@@ -124,6 +134,8 @@ def choose_topic(history: list[dict[str, Any]], seed: int | None = None, forced_
         f"Pillar: {cat['ar']}\n"
         f"What people type on YouTube (search suggestions):\n- " + "\n- ".join(suggestions[:25] or ["(none)"]) + "\n"
         + (f"Trending searches in Arab countries today (use only if one fits the pillar and is evergreen):\n- " + "\n- ".join(trends[:25]) + "\n" if trends else "")
+        + (f"Our own free tools and bots: {tool_hint}. If one of them fits this pillar naturally, make the FIRST topic a genuinely useful "
+           "explainer on the task that tool helps with (teach the task itself, never an advert).\n" if tool_hint else "")
         + "Topics the channel already covered (do not repeat or rephrase them):\n- " + "\n- ".join(recent or ["(none yet)"]) + "\n\n"
         "Propose 5 different topics in Arabic. For each: a precise topic (one line), why people search it (one line), and a Wikipedia search phrase in English "
         "that would find a factual reference for it. "

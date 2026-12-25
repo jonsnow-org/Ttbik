@@ -115,7 +115,7 @@ use only what fits and answer the real question from well-known science. Never d
 For every scene give:
 - "say": the narration in clean, correct Arabic WITHOUT diacritics (a neural voice reads it; wrong diacritics make it sound broken), complete sentences ending with a full stop or question mark; write numbers as digits (e.g. 384,400 كيلومتر), never spelled out; no Latin letters (write brand names in Arabic letters, e.g. «واتساب»); end the last scene with exactly «تابع شام إيه آي ليصلك جديد كل يوم.»
 - "headline": 1 to 4 Arabic words shown big on screen: the key fact or idea of this scene (never a label like «خاتمة» or «النتيجة» or «سؤال»).
-- "footage": 2 to 3 English words naming REAL stock video footage that shows this scene's subject literally (something a camera can film: "ocean waves aerial", "honey bee flower", "city traffic night", "earth from space"). When the sentence has nothing filmable (a date, a name, a number), show the video's main subject instead. Never abstract ideas, people talking, text or animations.
+- "footage": 2 to 3 English words naming REAL stock video footage that shows this scene's subject literally (something a camera can film: "ocean waves aerial", "honey bee flower", "city traffic night", "earth from space"). When the sentence has nothing filmable (a date, a name, a number), show the video's main subject instead. Never abstract ideas, people talking, text, icons, check marks, charts, screens with graphics or animations: always a real object, place, animal or action.
 - "footage_alt": two other short English footage searches for the same scene, broader than the first.
 - "visual": an English prompt for an illustration of this scene (used only if no footage exists): realistic, no text, no logos, no faces.
 - "query": 2 to 3 English keywords for a real photo of the scene's subject (used only if no footage exists).
@@ -148,6 +148,8 @@ def _validate(obj: Any) -> None:
             raise ValueError(f"Latin letters in the narration ({', '.join(latin[:3])}): write them in Arabic letters")
         # the captions viewers read are the narration without diacritics (the channel name shown as «شام AI»)
         s["say"] = TASHKEEL.sub("", s["say"])
+        # «و18.5» shows on screen as a stray letter next to the number: the conjunction stands apart from a figure
+        s["say"] = re.sub(r"(?<![\u0621-\u064a])و(?=\d)", "و ", s["say"])
         if re.search(r"[⁄/÷×=^%]", s["say"]):
             raise ValueError("a symbol (/, ⁄, =, %…) in the narration: say it in words (e.g. «جزء من 86400»)")
     # the call to follow is always the same, correctly written sentence (a model once wrote the channel's name wrong)

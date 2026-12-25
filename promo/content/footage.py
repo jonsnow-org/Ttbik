@@ -29,7 +29,9 @@ NOT_FOOTAGE = re.compile(r"interview|conference|briefing|press|talk|webinar|podc
 
 
 NOT_STOCK = re.compile(r"green ?screen|chroma|subscribe|youtube|like button|intro|outro|logo|animation|animated|render|cgi|3d|fantasy|"
-                       r"ai[- ]generated|generated|abstract|motion graphics|particles|tunnel|fractal|wallpaper|template|overlay|countdown|\btext\b", re.I)
+                       r"ai[- ]generated|generated|abstract|motion graphics|particles|tunnel|fractal|wallpaper|template|overlay|countdown|\btext\b|"
+                       r"\bhud\b|infographic|hologram|\bicons?\b|check ?mark|\btick\b|\bui\b|interface|futuristic|digital art|illustration|cartoon|"
+                       r"\bgraph|\bchart|loop(?:able)?\b|transition|glitch|neon lines", re.I)
 
 
 GRIM = re.compile(r"fire|flame|burn|explo|smoke|crash|accident|blood|war\b|weapon|gun|disaster|broken|crack", re.I)
@@ -278,6 +280,8 @@ def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path
         queries = [subject] if closing else [q for q in [sc.get("footage", ""), *(sc.get("footage_alt") or []), subject, sc.get("query", "")] if q]
         done = False
         for q in dict.fromkeys(queries):
+            if NOT_STOCK.search(q):  # a search for an animation or a graphic finds no real footage
+                continue
             pool: list[dict[str, Any]] = []
             for src in SOURCES:
                 cands = [c for c in src(q, vertical) if c["url"] not in used]

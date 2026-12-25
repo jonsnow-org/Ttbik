@@ -93,8 +93,13 @@ class Publish(unittest.TestCase):
     def test_texts(self):
         s = good_script()
         s["reference"] = {"lang": "ar", "title": "ضوء", "url": "https://ar.wikipedia.org/wiki/x"}
-        yt, tg = engine.descriptions(s, {"category": "science"}, [])
-        self.assertTrue(tg.startswith("Science in 60 seconds"))
+        offer = {"id": "tool:/x", "kind": "tool", "title": "حاسبة", "about": "", "url": "https://example.org/x"}
+        yt, tg = engine.descriptions(s, {"category": "science"}, [], offer)
+        self.assertFalse(any(ch.isascii() and ch.isalpha() for ch in tg.splitlines()[0]))  # no English opening line
+        self.assertIn("https://example.org/x", yt)
+        self.assertIn("https://example.org/x", tg)
+        _yt, tg2 = engine.descriptions(s, {"category": "science"}, [], offer, tg_url=False)
+        self.assertNotIn("https://", tg2)
         self.assertIn("ويكيبيديا", yt)
         self.assertIn("الذكاء الاصطناعي", yt)
         self.assertLessEqual(len(tg), 1000)
@@ -111,6 +116,19 @@ class Publish(unittest.TestCase):
             self.assertEqual(len(feed["videos"]), engine.FEED_KEEP)
             self.assertIn("إلزامي", feed["rule"])
 
+
+
+class Offers(unittest.TestCase):
+    def test_catalog(self):
+        import offers
+        c = offers.catalog()
+        ids = {o["id"] for o in c}
+        self.assertGreater(len([o for o in c if o["kind"] == "tool"]), 20)
+        self.assertIn("bot:media-downloader", ids)
+        self.assertNotIn("bot:ads-and-earn", ids)
+        self.assertNotIn("tool:/bashar", ids)
+        self.assertTrue(all(o["url"].startswith("https://") for o in c))
+        self.assertTrue(all(o["title"] and not offers.EMOJI.search(o["title"]) for o in c))
 
 if __name__ == "__main__":
     unittest.main()

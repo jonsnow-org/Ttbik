@@ -22,6 +22,8 @@ export type ExplainerScene = { start: number; end: number; headline: string; ima
 export type ExplainerProps = {
   title: string; thumb: string; category: string; scenes: ExplainerScene[]; words: Word[]; voiceSec: number;
   brand?: string; music?: boolean; credit?: string; coverImage?: string | null;
+  /** One line about our own tool or bot that the video's topic is about (its link is in the description and the post). */
+  offer?: string;
 };
 
 const pages = (words: Word[]) => {
@@ -130,7 +132,7 @@ const Captions: React.FC<{ words: Word[]; top?: number }> = ({ words, top = CARD
   );
 };
 
-const EndCard: React.FC<{ brand: string }> = ({ brand }) => {
+const EndCard: React.FC<{ brand: string; offer?: string }> = ({ brand, offer }) => {
   const frame = useCurrentFrame();
   const k = spring({ frame, fps: FPS, config: { damping: 13 } });
   const pulse = 1 + Math.sin(frame / 4) * 0.035;
@@ -145,11 +147,18 @@ const EndCard: React.FC<{ brand: string }> = ({ brand }) => {
         <span>اشترك</span>
         <svg viewBox="0 0 24 24" width={54} height={54} fill="#fff"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1Z" /></svg>
       </div>
+      {offer ? (
+        <div dir="rtl" style={{ fontFamily: FONT, fontWeight: 800, fontSize: 40, color: "#fde68a", textAlign: "center", lineHeight: 1.4,
+          maxWidth: "86%", background: "rgba(255,255,255,0.08)", border: "2px solid rgba(253,230,138,0.45)", borderRadius: 28, padding: "18px 34px",
+          opacity: interpolate(frame, [10, 22], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
+          {offer}
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };
 
-export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, words, voiceSec, brand = "شام AI", music = true }) => {
+export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, words, voiceSec, brand = "شام AI", music = true, offer = "" }) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const wide = width > height; // a long 16:9 video for the main YouTube feed
@@ -188,7 +197,7 @@ export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, w
         </div>
       </div>
       <Captions words={words} top={wide ? 840 : scenes.some((x) => x.video) ? 1290 : undefined} />
-      <Sequence from={endFrom}><EndCard brand={brand} /></Sequence>
+      <Sequence from={endFrom}><EndCard brand={brand} offer={offer} /></Sequence>
       <Audio src={staticFile("voice.wav")} />
       {music ? (
         <Audio src={staticFile("music.mp3")} volume={(f) => interpolate(f, [0, 20, endFrom, endFrom + 15, total - 20, total], [0.0, 0.07, 0.07, 0.22, 0.22, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
