@@ -64,7 +64,12 @@ class NeverSilent(unittest.IsolatedAsyncioTestCase):
         self.assertIn("+0.10", text)
 
     async def test_error_handler_is_registered_and_never_raises(self):
-        app = bot.build_app()
+        old_token = bot.config.TOKEN
+        bot.config.TOKEN = "123456:TEST-TOKEN-NOT-REAL"                  # CI sets no token; building the app only needs a well-formed one
+        try:
+            app = bot.build_app()
+        finally:
+            bot.config.TOKEN = old_token
         self.assertTrue(app.error_handlers)
         await bot.on_error(None, SimpleNamespace(error=RuntimeError("x")))      # no update (e.g. a polling error): must not raise
 
