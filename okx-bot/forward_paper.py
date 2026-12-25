@@ -8,8 +8,11 @@ market observations without sharing capital or changing user positions.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import strategy_governor
+
+log = logging.getLogger(__name__)
 
 import regime
 import risk
@@ -464,6 +467,13 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
         store.record_research_snapshot(
             int(now_ms), "paper_forward_summary", candidate, "latest", summaries[candidate]
         )
+    # The independent recovery-exit dataset is research-only. It reads the Pro paper
+    # book and public 4H candles; failures must never interrupt the paper or live engine.
+    try:
+        import exit_ml_forward
+        await exit_ml_forward.update(store, md, state["books"]["pro_4h"], int(now_ms))
+    except Exception:  # noqa: BLE001 - a research observer cannot own the trading loop
+        log.exception("forward exit-ML dataset observer failed")
     state["last_update_ms"] = int(now_ms)
     store.meta_set(STATE_KEY, json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
     store.meta_set(SUMMARY_KEY, json.dumps(summaries, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
