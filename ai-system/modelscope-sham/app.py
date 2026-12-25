@@ -48,6 +48,38 @@ MAX_NEW_TOKENS = int(os.environ.get("SHAM_MAX_NEW_TOKENS", ("4096" if _OPEN else
 REFRESH_SECONDS = int(os.environ.get("SHAM_REFRESH_SECONDS", 1200))
 STATE = {"phase": "starting", "detail": "", "step": 0, "revision": "", "loaded_at": 0, "error": ""}   # status() also names "model" (MODEL_ID): the bot only sends Sham v2 traffic to an overflow Studio that reports sham-v2
 _LOCK = threading.Lock()
+
+
+def _build_extra_chat_models() -> list:
+    """Extra llama.cpp contexts over the SAME mapped weights, for chats that arrive while the primary context is busy (sham_slots.py). SHAM_EXTRA_SLOTS (default 1 on Sham v2, 0 else)."""
+    n = int(os.environ.get("SHAM_EXTRA_SLOTS", "1" if _V2 else "0") or 0)
+    if n <= 0:
+        return []
+    import copy
+    import serve
+    import sham_gguf
+    primary = serve._state["model"]
+    fm0 = sham_gguf.cached_fast(primary)
+    if fm0 is None:
+        return []
+    out = []
+    for _ in range(n):
+        fm = sham_gguf.LlamaCppModel(fm0.path, n_ctx=int(os.environ.get("SHAM_EXTRA_CTX", "4096")), threads=int(os.environ.get("SHAM_EXTRA_THREADS", "1")), reuse_prefix=True)
+        alias = copy.copy(primary)       # a new object over the same tensors: the fast copy is found by object id
+        sham_gguf._FAST[(id(alias), "prebuilt")] = fm
+        sham_gguf.KIND[id(alias)] = sham_gguf.KIND.get(id(primary), "gguf")
+        out.append(alias)
+    print(f"sham_slots: {len(out)} extra chat context(s), {os.environ.get('SHAM_EXTRA_THREADS', '1')} thread(s) each, ctx {os.environ.get('SHAM_EXTRA_CTX', '4096')}", flush=True)
+    return out
+
+
+def _primary_model():
+    import serve
+    return serve._state["model"]
+
+
+from sham_slots import SlotPool  # noqa: E402  (after _LOCK: the pool shares it)
+_SLOTS = SlotPool(_primary_model, _LOCK, _build_extra_chat_models, lambda: _busy_wait())
 HOT = HERE / "_hot"            # signed code synced from the model repo (studio_code/): new code reaches the Studio without a Redeploy click
 _PROC = {"p": None, "sig": ""}
 
@@ -874,22 +906,20 @@ def generate_chat(messages_json: str, max_new_tokens: float = 512, temperature: 
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         return json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
     clean = _with_live_facts(clean)
-    if not _LOCK.acquire(timeout=_busy_wait()):
-        return _busy()
-    try:
-        model = serve._state["model"]
-        tok = serve._state["text_tokenizer"]
-        with _identity(_last_user(clean)):
-            answer = _studio_chat().qwen3_chat_messages(model, tok, clean, n, temperature=temp, think_tokens=thought)
-        return json.dumps({"type": "text", "text": answer}, ensure_ascii=False)
-    except Exception as exc:
-        print(f"generate_chat failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
-        _m = sys.modules.get("model")      # 2026-11-11 diagnostics: which model module is loaded and the full stack of the failure
-        print("generate_chat traceback:", traceback.format_exc()[-3000:], "| model module:", getattr(_m, "__file__", None),
-              "has MOTION_VOCAB_BASE:", hasattr(_m, "MOTION_VOCAB_BASE"), "| sys.path:", sys.path[:6], flush=True)
-        return json.dumps({"type": "error", "text": "Sham v2 chat generation failed: " + str(exc)[:180]}, ensure_ascii=False)
-    finally:
-        _LOCK.release()
+    with _SLOTS.take() as (model, primary):
+        if model is None:
+            return _busy()
+        try:
+            tok = serve._state["text_tokenizer"]
+            with (_identity(_last_user(clean)) if primary else contextlib.nullcontext()):
+                answer = _studio_chat().qwen3_chat_messages(model, tok, clean, n, temperature=temp, think_tokens=thought)
+            return json.dumps({"type": "text", "text": answer}, ensure_ascii=False)
+        except Exception as exc:
+            print(f"generate_chat failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+            _m = sys.modules.get("model")      # 2026-11-11 diagnostics: which model module is loaded and the full stack of the failure
+            print("generate_chat traceback:", traceback.format_exc()[-3000:], "| model module:", getattr(_m, "__file__", None),
+                  "has MOTION_VOCAB_BASE:", hasattr(_m, "MOTION_VOCAB_BASE"), "| sys.path:", sys.path[:6], flush=True)
+            return json.dumps({"type": "error", "text": "Sham v2 chat generation failed: " + str(exc)[:180]}, ensure_ascii=False)
 
 
 def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temperature: float = 0.6, think_tokens: float = 0):
@@ -928,20 +958,19 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
         yield json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
         return
     clean = _with_live_facts(clean)
-    if not _LOCK.acquire(timeout=_busy_wait()):
-        yield _busy()
-        return
-    try:
-        from sham_studio_chat import qwen3_chat_stream
-        with _identity(_last_user(clean)):
-            for piece in qwen3_chat_stream(serve._state["model"], serve._state["text_tokenizer"], clean, n, temperature=temp):
-                if piece:
-                    yield piece
-    except Exception as exc:
-        print(f"generate_chat_stream failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
-        yield json.dumps({"type": "error", "text": "Sham v2 streamed chat failed: " + str(exc)[:180]}, ensure_ascii=False)
-    finally:
-        _LOCK.release()
+    with _SLOTS.take() as (model, primary):
+        if model is None:
+            yield _busy()
+            return
+        try:
+            from sham_studio_chat import qwen3_chat_stream
+            with (_identity(_last_user(clean)) if primary else contextlib.nullcontext()):
+                for piece in qwen3_chat_stream(model, serve._state["text_tokenizer"], clean, n, temperature=temp):
+                    if piece:
+                        yield piece
+        except Exception as exc:
+            print(f"generate_chat_stream failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+            yield json.dumps({"type": "error", "text": "Sham v2 streamed chat failed: " + str(exc)[:180]}, ensure_ascii=False)
 
 
 def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160, session: str = "") -> str:
