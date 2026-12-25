@@ -5,8 +5,8 @@
   "historical_eligible": false,
   "blockers": ["scheduled_research_or_test_job_failed"],
   "checks": {},
-  "generated_at": "2026-12-25T17:42:52Z",
-  "generated_ts_ms": 1798220572512,
-  "source_commit": "96659f81b8eb04dcefe09a55f22f8bbf2931602b",
+  "generated_at": "2026-12-25T17:44:00Z",
+  "generated_ts_ms": 1798220640499,
+  "source_commit": "53cec863a0ed7175d94b49ba35aa9d9243761797",
   "policy_note": "Automatic fail-closed policy: the latest research or unit test run failed."
 }
