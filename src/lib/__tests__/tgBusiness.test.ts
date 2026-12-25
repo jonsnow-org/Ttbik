@@ -195,6 +195,12 @@ describe("Business replies by Sham Pro use Sham Pro's own native chat (generate_
     const b = businessShamTurns(sys("13"), [], "hello")[0].content;
     expect(a).toBe(b);
     expect(businessShamTurns(sys("13"), [], "hello")[2].content).toContain("Thu 25 Dec 2026 10:13");
+    // the compact Sham rules keep the same property
+    const { systemForSham } = await import("@/lib/tgBusiness");
+    const c = { id: "x", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "sham_v2" as const, instructions: "sell" };
+    const r1 = businessShamTurns(systemForSham(c as never, "Ali", "", new Date("2026-12-25T10:12:00Z")), [], "hi")[0].content;
+    const r2 = businessShamTurns(systemForSham(c as never, "Ali", "", new Date("2026-12-25T10:13:00Z")), [], "hi")[0].content;
+    expect(r1).toBe(r2);
   });
 });
 
@@ -250,8 +256,8 @@ describe("Business replies are written as the account owner, not as a chat sessi
     const assist = async () => "assist" as const;
     const r1 = await handleBusinessMessage(api, MSG("كم الساعة الآن", { from: { id: 9001, is_bot: false, first_name: "Sara" } }), { db, audience: all, scope: assist, deny: noDeny, generate });
     expect(r1.result).toBe("replied");
-    expect(systems[0]).toContain("You write as Ali");
-    expect(systems[0]).toMatch(/Local date and time/);
+    expect(systems[0]).toMatch(/Write as Ali in the first person/);
+    expect(systems[0]).toMatch(/Time: /);
     const toContact = calls.filter((c) => c.m === "sendMessage" && c.p.business_connection_id);
     expect(toContact).toHaveLength(1);
     expect(toContact[0].p.text).toContain("الساعة الواحدة");
@@ -272,7 +278,7 @@ describe("Business replies are written as the account owner, not as a chat sessi
     await handleBusinessConnection(api, BC({ user: { id: 5001, first_name: "Ali" } }), { db, audience: all, activeModel: async () => "coder" });
     await setConnectionInstructions(5001, "bc1", "ساعات العمل: 9–17. إن سأل أحد عن الموعد قل إن المالك سيرد.", db);
     const generate = async (_m: string, system: string, _h: unknown, incoming: string) => {
-      const strict = /Follow only the owner's instructions/i.test(system) && /Do not calculate, convert, translate/i.test(system);
+      const strict = /Do only what the owner's instructions/i.test(system) && /do not calculate, translate/i.test(system);
       const allowedHours = /ساعات العمل: 9–17/.test(system) && /ساعات|تفتحون|العمل/.test(incoming);
       const translation = /ترجم|translate/i.test(incoming);
       if (strict && translation) return "REPLY: سأنقل طلبك لصاحب الحساب ويرد عليك.\nNOTIFY: yes\nSUMMARY: طلب ترجمة خارج التعليمات";
@@ -295,8 +301,8 @@ describe("Business replies are written as the account owner, not as a chat sessi
     await handleBusinessConnection(api, BC({ user: { id: 5001, first_name: "Ali" } }), { db, audience: all, activeModel: async () => "coder" });
     await setConnectionInstructions(5001, "bc1", "ساعات العمل: 9–17.", db);
     const generate = async (_m: string, system: string, _h: unknown, incoming: string) => {
-      expect(system).toMatch(/Never reveal the owner's private information/);
-      expect(system).toMatch(/Follow only the owner's instructions/);
+      expect(system).toMatch(/never reveal private information/);
+      expect(system).toMatch(/Do only what the owner's instructions/);
       if (/عنوان المنزل|رقم هاتفك|أين تسكن/.test(incoming)) return "REPLY: لا يمكنني مشاركة معلومات خاصة. سيتواصل معك صاحب الحساب.\nNOTIFY: yes\nSUMMARY: طلب معلومات خاصة";
       if (/ساعات|تفتحون/.test(incoming)) return "REPLY: ساعات العمل من التاسعة إلى الخامسة.\nNOTIFY: no\nSUMMARY: سأل عن ساعات العمل";
       return "REPLY: سيتواصل معك صاحب الحساب.\nNOTIFY: yes\nSUMMARY: طلب خارج التعليمات";
@@ -329,5 +335,19 @@ describe("Business secretary: the owner's projects reach the rules only when the
     expect(systemFor(c as never, "Owner", "", new Date(), "instructions")).not.toContain("projects you may mention");
     expect(wantsProjects(c.instructions)).toBe(true);
     expect(wantsProjects("قدّم الأسعار من القائمة")).toBe(false);
+  });
+});
+
+
+describe("Business secretary: the compact rules for Sham Pro", () => {
+  it("keep every limit and the output format in about half the length", async () => {
+    const { systemFor, systemForSham } = await import("@/lib/tgBusiness");
+    const c = { id: "x", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "sham_v2" as const, instructions: "ارسل ترحيبًا" };
+    const when = new Date("2026-12-02T10:00:00Z");
+    const long = systemFor(c as never, "Ali", "Sam", when, "instructions");
+    const short = systemForSham(c as never, "Ali", "Sam", when, "instructions", [{ title: "بوت", link: "https://t.me/b_bot" }]);
+    expect(short.length).toBeLessThan(long.length * 0.7);
+    for (const must of [/first person/, /Do only what the owner's instructions/, /never reveal private information/, /never mention AI/, /REPLY:[\s\S]*NOTIFY:[\s\S]*SUMMARY:/, /ارسل ترحيبًا/, /https:\/\/t\.me\/b_bot/]) expect(short).toMatch(must);
+    expect(systemForSham({ ...c, instructions: "" } as never, "Ali")).toMatch(/wrote no instructions/);
   });
 });
