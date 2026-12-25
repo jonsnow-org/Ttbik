@@ -25,22 +25,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-cpu-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "scan",
-  "tag": "auto-12251102-sham-cpu-track-checkpoin-scan",
-  "retried": false
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-chat-checkpoint",
-   "note": "failed twice",
-   "at": 1796763572,
-   "stage": "confirm"
-  },
   {
    "donor": "sham-multimodal-checkpoint",
    "note": "not applied: verdict BETTER (the line moved)",
@@ -394,6 +380,12 @@
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1798196543,
    "stage": "compose"
+  },
+  {
+   "donor": "sham-cpu-track-checkpoint-v2",
+   "note": "no component beat the head by >= 0.0001 (116 tests)",
+   "at": 1798210813,
+   "stage": "scan"
   }
  ],
  "last_error": {
