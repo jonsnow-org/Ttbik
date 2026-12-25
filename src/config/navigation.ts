@@ -97,6 +97,23 @@ export function serviceBotLink(id: string, chainsBot: string = CHAINS_BOT_USERNA
   return chainsBotLink(id, chainsBot);
 }
 
+/**
+ * «مدينتك» (2026-12-25): live local pages that a chatbot cannot answer — what neighbours report about power, water and the internet,
+ * the market dollar price per Syrian city from user reports, the city's jobs, craftsmen and products from the jobs & store bot,
+ * open blood requests from the medical bot, and the ranking of Arabic Telegram channels. Site menus only (not the bots' keyboards).
+ */
+export const LOCAL_LINKS = [
+  { id: "hayyi", href: "/hayyi", label: "🏘 حيّي", desc: "هل الكهرباء والماء والإنترنت تعمل الآن في حيّك؟ من بلاغات الجيران." },
+  { id: "syp", href: "/markets/syria", label: "💵 سعر الدولار في مدينتك", desc: "سعر السوق في كل مدينة سورية من بلاغات الناس اليوم." },
+  { id: "souq", href: "/souq", label: "🛒 سوق المدينة", desc: "وظائف وحرفيون ومستقلون عن بُعد ومنتجات بدفع مضمون." },
+  { id: "blood", href: "/blood", label: "🩸 نبض: تبرع بالدم", desc: "طلبات تبرع مفتوحة الآن حسب المدينة والفصيلة." },
+  { id: "channels-top", href: "/channels/top", label: "🏆 ترتيب القنوات العربية", desc: "قنوات تيليجرام حسب المشاهدات الحقيقية، والموثّقة ☑️." },
+] as const;
+export const SIDEBAR_LOCAL_SECTION: NavSection = {
+  label: "مدينتك",
+  links: LOCAL_LINKS.map((s) => ({ id: s.id, href: s.href, label: s.label })),
+};
+
 export const SIDEBAR_SERVICES_SECTION: NavSection = {
   label: "خدمات وأرباح",
   links: SERVICE_LINKS.map((s) => ({ id: s.id, href: s.href, label: s.label })),

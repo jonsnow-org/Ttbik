@@ -2,6 +2,7 @@ import { FREE_TOOLS } from "@/lib/freeTools";
 import { BOT_LANDINGS } from "@/lib/botLanding";
 import { TOOL_SEO } from "@/lib/toolSeo";
 import { SITE_URL } from "@/lib/siteUrl";
+import { LOCAL_LINKS } from "@/config/navigation";
 
 // /llms.txt -- a plain-text map of the site for AI assistants and answer
 // engines (ChatGPT, Perplexity, Gemini, Claude...): what the site is, what
@@ -26,6 +27,9 @@ ${tools}
 
 ## بوتات تليجرام / Telegram bots
 ${bots}
+
+## مدينتك الآن: بيانات حية من الناس / Live local data from people
+${LOCAL_LINKS.map((l) => `- [${l.label.replace(/^\S+\s/, "")}](${SITE_URL}${l.href}): ${l.desc}`).join("\n")}
 
 ## صفحات رئيسية / Key pages
 - [الرئيسية](${SITE_URL}/)

@@ -10,7 +10,7 @@ import type { Bot as BotRow, JobsProfile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, type TgWebAppUser } from "@/lib/match/inline";
 import {
-  PROFESSIONAL_CATEGORIES, ROLES, acceptOfferCore, adminMessageCore, blockUser, chargeJobsUser, confirmReceivedCore, contactUrlOf, counterOfferCore, jobsStoreCommission, jobsStoreCommissionPercent,
+  PROFESSIONAL_CATEGORIES, REMOTE_CATEGORIES, ROLES, acceptOfferCore, adminMessageCore, blockUser, chargeJobsUser, confirmReceivedCore, contactUrlOf, counterOfferCore, jobsStoreCommission, jobsStoreCommissionPercent,
   createJobPostingCore, createOfferCore, deleteListingCore, deleteWantedCore, isBlocked, openDisputeCore, otherPartyOf, rejectOfferCore, reportCore,
   saveListingCore, saveProfileCore, saveWantedCore, searchJobPostings, searchListings, searchProfessionals, searchWanted, submitDisputeCore,
   toggleListingCore, toggleProfilePause, toggleWantedCore, type StoreFilters,
@@ -106,7 +106,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
     return {
       ok: true, gate: joined ? null : { channel: String(botRow.requiredChannel || "").replace(/^@/, "") }, phoneVerified: user.phoneVerified,
       user: { id: uid, firstName: tg.firstName || "", username: tg.username || "" }, bot: { username }, profile: profileView(profile),
-      balance: user.balance, counts: { offersWaiting, ordersOpen, active }, categories: PROFESSIONAL_CATEGORIES, roles: ROLES.map((r) => ({ id: r, label: roleLabel(r) })),
+      balance: user.balance, counts: { offersWaiting, ordersOpen, active }, categories: PROFESSIONAL_CATEGORIES, remoteCategories: REMOTE_CATEGORIES, roles: ROLES.map((r) => ({ id: r, label: roleLabel(r) })),
       durations: Object.entries(TENDER_DURATIONS).map(([label, hours]) => ({ label: label.replace("⏱ ", ""), hours })), maxOpenTenders: TENDER_MAX_OPEN,
       commissionPercent: jobsStoreCommissionPercent(),
       feature: { price: FEATURE_PRICE_USD, days: FEATURE_DAYS },

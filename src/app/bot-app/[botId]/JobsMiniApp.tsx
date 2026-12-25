@@ -15,7 +15,7 @@ import ExchangeSection from "./Exchange";
 export type JobsInit = {
   ok: boolean; error?: string; code?: string; gate: { channel: string } | null; phoneVerified: boolean;
   user: { id: string; firstName: string; username: string }; bot: { username: string }; profile: any | null; balance: number;
-  counts: { offersWaiting: number; ordersOpen: number; active: number }; commissionPercent: number; categories: string[]; roles: { id: string; label: string }[];
+  counts: { offersWaiting: number; ordersOpen: number; active: number }; commissionPercent: number; categories: string[]; remoteCategories?: string[]; roles: { id: string; label: string }[];
   durations: { label: string; hours: number }[]; maxOpenTenders: number; feature: { price: number; days: number };
 };
 const InitCtx = createContext<{ init: JobsInit; reload: () => Promise<void> } | null>(null);
@@ -391,7 +391,7 @@ export function ProfileForm({ first }: { first?: boolean }) {
           <>
             <div className="px-4 py-3">
               <div className="mb-2 text-xs font-bold" style={{ color: "var(--app-hint)" }}>الحرفة/الخدمة التي تقدّمها</div>
-              <Chips items={[...init.categories.map((c) => ({ id: c, label: c })), { id: "__other", label: "✏️ مهنة أخرى" }]} value={other ? "__other" : f.professionalCategory} onChange={(v) => { if (v === "__other") { setOther(true); set("professionalCategory", ""); } else { setOther(false); set("professionalCategory", v); } }} />
+              <Chips items={[...init.categories.map((c: string) => ({ id: c, label: Array.isArray(init.remoteCategories) && init.remoteCategories.includes(c) ? `🌍 ${c}` : c })), { id: "__other", label: "✏️ مهنة أخرى" }]} value={other ? "__other" : f.professionalCategory} onChange={(v) => { if (v === "__other") { setOther(true); set("professionalCategory", ""); } else { setOther(false); set("professionalCategory", v); } }} />
             </div>
             {other && input("professionalCategory", "اكتب اسم مهنتك")}
             <Field label="وصف موجز لأعمالك وخبرتك (يظهر لمن يبحث عنك)"><textarea className={inputCls} style={inputStyle} rows={3} value={f.professionalDescription} onChange={(e) => set("professionalDescription", e.target.value)} /></Field>

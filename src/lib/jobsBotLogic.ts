@@ -284,7 +284,16 @@ function appKeyboard(botId: string): InlineKeyboard {
     .webApp("📂 طلباتي", appLink(botId, "orders")).webApp("🏪 متجري", appLink(botId, "myshop")).row()
     .webApp("💼 العمل", appLink(botId, "work")).webApp("🏷 المناقصات", appLink(botId, "tenders"));
 }
-async function sendAppEntry(bot: TelegramBot, chatId: number, botId: string, section?: "shops" | "orders") {
+async function sendAppEntry(bot: TelegramBot, chatId: number, botId: string, section?: "shops" | "orders" | "work" | "tenders") {
+  if (section === "work" || section === "tenders") {
+    // Deep links from the site's city pages (/souq): «/start work» opens jobs and professionals, «/start tenders» opens «اطلب وهم يتنافسون».
+    await bot.api.sendMessage(chatId, section === "work"
+      ? "💼 قسم العمل: وظائف شاغرة ومهنيون وحرفيون في منطقتك، ومستقلون يعملون عن بُعد."
+      : "🏷 اطلب وهم يتنافسون: اكتب ما تحتاجه مرة واحدة، فيصلك عرض سري من كل مهني مناسب. أعمال التصميم والبرمجة والترجمة تصل للمستقلين في كل مكان.", {
+      reply_markup: new InlineKeyboard().webApp(section === "work" ? "💼 افتح قسم العمل" : "🏷 اطلب عروضاً", appLink(botId, section)),
+    });
+    return;
+  }
   if (section === "shops") {
     await bot.api.sendMessage(chatId, "🛍 متاجر البائعين: تصفّح المتاجر والمنتجات بالصور واطلب مباشرة، أو افتح متجرك وشارك رابطه.", {
       reply_markup: new InlineKeyboard().webApp("🛍 تصفّح المتاجر", appLink(botId, "shops")).row().webApp("🏪 متجري", appLink(botId, "myshop")),
@@ -1602,6 +1611,11 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   if (text === APP_BUTTON || /^\/app(@\w+)?$/i.test(text) || text === "/start app" || text === "/start orders") {
     await setPending(tgUserId, null);
     await sendAppEntry(bot, chatId, botRow.id);
+    return;
+  }
+  if (text === "/start work" || text === "/start tenders") {
+    await setPending(tgUserId, null);
+    await sendAppEntry(bot, chatId, botRow.id, text === "/start work" ? "work" : "tenders");
     return;
   }
   if (text === SHOPS_BUTTON || text === "/start shops") {

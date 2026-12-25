@@ -16,12 +16,25 @@ import { promotedIds } from "@/lib/promote";
 export const RESULTS_PAGE_SIZE = 5;
 export const MAX_PHOTOS = 5;
 export const MAX_PRICE = 10_000_000;
+export const REMOTE_CATEGORIES = [
+  "مصمم جرافيك", "مبرمج ومطوّر مواقع وتطبيقات", "مترجم", "كاتب ومحرر محتوى", "مونتاج فيديو", "مسوّق إلكتروني وإدارة صفحات",
+  "مدرّس خصوصي أونلاين", "إدخال بيانات ومساعد افتراضي",
+] as const;
+/** True when a trade is done online, so area does not matter (matches loosely, like the rest of the jobs bot). */
+export function isRemoteCategory(category: string | null | undefined): boolean {
+  const c = String(category || "").trim().toLowerCase();
+  if (!c) return false;
+  return REMOTE_CATEGORIES.some((r) => r.toLowerCase().includes(c) || c.includes(r.toLowerCase())) || /عن ?بعد|اونلاين|أونلاين|online|remote|فريلانس|freelanc/i.test(c);
+}
 export const PROFESSIONAL_CATEGORIES = [
   "نجار", "حداد", "سباك", "كهربائي", "دهان", "ميكانيكي سيارات",
   "فني تكييف وتبريد", "بنّاء", "مبلّط", "فني جبس وديكور", "حداد ألمنيوم",
   "فني زجاج", "سائق", "بستاني", "عامل نظافة", "خياط",
   "حلاق ومصفف شعر", "فني كمبيوتر وموبايل", "مصوّر", "طباخ وشيف",
   "عامل مطعم", "حارس أمن", "عامل مستودع وتحميل",
+  // Remote work (2026-12-25, «العمل الحر عن بُعد»): a service tender in one of these reaches professionals of that trade in every
+  // area and country, not only the requester's; and such a professional sees requests from everywhere.
+  ...REMOTE_CATEGORIES,
 ];
 export type RoleType = "SEEKER" | "EMPLOYER" | "TRADER" | "PROFESSIONAL";
 export const ROLES: RoleType[] = ["SEEKER", "EMPLOYER", "PROFESSIONAL", "TRADER"];
@@ -463,7 +476,8 @@ export async function searchProfessionals(viewerId: string, category: string, re
     where: {
       roleType: "PROFESSIONAL", isPaused: false, userId: { notIn: blocked },
       professionalCategory: { contains: cat, mode: "insensitive" },
-      OR: reg ? [{ city: { contains: reg, mode: "insensitive" } }, { governorate: { contains: reg, mode: "insensitive" } }] : undefined,
+      // A remote trade is not tied to an area, so the region filter is dropped for it.
+      OR: reg && !isRemoteCategory(cat) ? [{ city: { contains: reg, mode: "insensitive" } }, { governorate: { contains: reg, mode: "insensitive" } }] : undefined,
     },
     orderBy: { created_at: "desc" }, skip: offset, take: take + 1,
   });

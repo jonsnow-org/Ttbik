@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AdSlot from "@/components/AdSlot";
 import { FREE_TOOLS } from "@/lib/freeTools";
-import { SERVICE_LINKS } from "@/config/navigation";
+import { LOCAL_LINKS, SERVICE_LINKS } from "@/config/navigation";
 
 // Full literal class strings so Tailwind's scanner generates them.
 const TOOL_GRADIENTS = [
@@ -98,6 +98,19 @@ export default async function HomePage() {
           </div>
           <span className="shrink-0 rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white">زيارة ←</span>
         </a>
+      </section>
+
+      <section id="local" className="mx-auto max-w-6xl scroll-mt-24 px-4 pt-8">
+        <h2 className="text-xl font-extrabold text-slate-900 sm:text-2xl">🏙 مدينتك الآن</h2>
+        <p className="mt-1 text-sm text-slate-600">ما لا تعرفه أي محادثة ذكاء اصطناعي: ما يحدث في حيّك ومدينتك اليوم، من الناس أنفسهم.</p>
+        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {LOCAL_LINKS.map((s) => (
+            <Link key={s.href} href={s.href} className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-emerald-200 transition hover:-translate-y-0.5 hover:shadow-md">
+              <h3 className="text-sm font-extrabold leading-snug text-slate-900 sm:text-base">{s.label}</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-600">{s.desc}</p>
+            </Link>
+          ))}
+        </div>
       </section>
 
       <section id="services" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-8">
