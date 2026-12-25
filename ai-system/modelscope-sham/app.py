@@ -1098,7 +1098,11 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
                 # live 2026-12-25 (path probe): the body continued the opening with a NARRATION ("الملف note.txt تم إنشاؤه...") instead of a shell command, so no call was parsed.
                 # One line before the opening says what the field holds and shows the shape; the opening itself is unchanged.
                 hint = "\n[تصحيح] الحقل command يحوي أمر shell واحدًا فقط، لا شرحًا ولا نتيجة. مثال لإنشاء ملف وقراءته: printf '%s' 'TEXT' > file.txt && cat file.txt\n"
-                raw2 = forced + str(_studio_chat().studio_generate(model, tok, str(prompt or "") + hint + forced, n, search_fn=None) or "")
+                cont = str(_studio_chat().studio_generate(model, tok, str(prompt or "") + hint + forced, n, search_fn=None) or "")
+                # live 2026-12-25 (probe): with the hint the body wrote the right command but REPEATED the whole call after the forced opening ({"command": "{"name": ...}}), so the join
+                # was not valid JSON. A continuation that is itself a complete call stands alone; anything else continues the forced opening.
+                lead = cont.lstrip()
+                raw2 = ("<tool_call>" + lead) if lead.startswith('{"name"') else (lead if lead.startswith("<tool_call>") else forced + cont)
                 call2 = extract_tool_call(raw2, str(prompt or ""), active_names)
                 retry_note = "forced call not parsed" if not call2 else ("tool not embedded: " + str(call2.get("name")))
                 if call2 and call2["name"] in embedded.EMBEDDED:
