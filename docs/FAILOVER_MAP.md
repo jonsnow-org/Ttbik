@@ -19,6 +19,6 @@
 
 ## 3) ما تبقى من القائمة القديمة
 - أسرار نوفا في الموقع (`AI_NOVA_LIGHTNING_URLS`، `AI_NOVA_LIGHTNING_TOKEN`، `AI_NOVA2_TOKEN`) تُحذف.
-- مجلدات `hosting/lightning-models` و`lightning-nova-media` و`modelscope-cn` (ملف واحد، لا يشير إليها شيء) تُحذف بعد التحقق.
+- مجلدات `hosting/lightning-models` و`modelscope-cn` (ملف واحد، لا يشير إليها شيء) تُحذف بعد التحقق.
 - `studio-guard` على Cloudflare يُحذف من لوحة Cloudflare.
 - التدريب: كاكل الأساس (`sham-restarter.yml`)؛ ModelScope الصيني محجوب؛ Hugging Face Spaces أُوقفت.
