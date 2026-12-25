@@ -520,6 +520,70 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                 ):
                     book["seen"][seen_key] = int(sig.bar_ts)
                     continue
+                if sid == "grid":
+                    import gridbot
+                    try:
+                        _, width_text, count_text = str(sig.reason).split(":")
+                        width, grid_count = float(width_text), int(count_text)
+                        lo, hi, stop_px = gridbot.levels(price, width)
+                    except (ValueError, TypeError):
+                        book["seen"][seen_key] = int(sig.bar_ts)
+                        continue
+                    distance = (stop_px - price) / price
+                    if distance <= 0:
+                        book["seen"][seen_key] = int(sig.bar_ts)
+                        continue
+                    grid_cost_reserve = max(0.0032, gridbot.FEE * 4)
+                    open_notional = sum(float(p["notional"]) for p in book["open"])
+                    remaining_risk = risk.remaining_portfolio_risk(
+                        allocation, book["open"], cost_fraction=grid_cost_reserve,
+                    )
+                    market_scale = max(0.0, min(1.0, float(getattr(decision, "risk_scale", 1.0))))
+                    signal_scale = max(0.0, min(1.0, float(getattr(sig, "risk_scale", 1.0))))
+                    trade_budget = min(
+                        allocation * share * float(strategy.risk_per_trade) * market_scale * signal_scale,
+                        remaining_risk,
+                    )
+                    notional = min(
+                        allocation * share * float(gridbot.LEV),
+                        max(0.0, allocation * MAX_GROSS_MULTIPLE - open_notional),
+                        trade_budget / (distance + grid_cost_reserve) if trade_budget > 0 else 0.0,
+                    )
+                    margin = notional / float(gridbot.LEV)
+                    minimum = float(gridbot.MIN_MARGIN_USDT)
+                    try:
+                        quotes = store.research_snapshots(
+                            "native_grid_quote", since_ts=int(now_ms) - 3 * 86_400_000, limit=500,
+                        )
+                    except Exception:
+                        quotes = []
+                    for quote in quotes:
+                        payload = quote.get("payload") or {}
+                        if (str(quote.get("inst") or "") == sig.inst
+                                and int(payload.get("bar_ts") or -1) == int(sig.bar_ts)
+                                and int(payload.get("grid_count") or 0) == grid_count
+                                and abs(float(payload.get("lo") or 0) - lo) / max(abs(lo), 1e-12) < 1e-4
+                                and abs(float(payload.get("hi") or 0) - hi) / max(abs(hi), 1e-12) < 1e-4):
+                            minimum = max(minimum, float(payload.get("buffered_minimum_usdt") or 0.0))
+                    if notional <= 0 or margin < minimum:
+                        book["seen"][seen_key] = int(sig.bar_ts)
+                        continue
+                    trade_id = f"{candidate}:grid:{sig.inst}:{int(sig.bar_ts)}"
+                    pos = {
+                        "trade_id": trade_id, "candidate": candidate, "strategy": "grid",
+                        "inst": sig.inst, "side": "short", "entry": price, "stop": stop_px,
+                        "tp": None, "notional": float(notional), "margin": float(margin),
+                        "risk_budget_usdt": float(trade_budget), "opened_ts": int(now_ms),
+                        "last_check_ts": int(now_ms), "signal_bar_ts": int(sig.bar_ts),
+                        "reason": str(sig.reason)[:240], "grid": {"lo": lo, "hi": hi, "n": grid_count},
+                        "market_state": str(getattr(decision, "market_state", "unknown")),
+                        "funding_events": 0, "funding_paid": 0.0,
+                        "status": "open", "paper_only": True,
+                    }
+                    book["open"].append(pos)
+                    book["seen"][seen_key] = int(sig.bar_ts)
+                    opened.append(pos)
+                    continue
                 open_notional = sum(float(p["notional"]) for p in book["open"])
                 remaining_risk = risk.remaining_portfolio_risk(
                     allocation, book["open"], cost_fraction=ROUND_TRIP_COST
@@ -584,9 +648,16 @@ async def _mark_to_market(book: dict, md) -> tuple[float | None, float | None]:
             price = float(await md.last_price(pos["inst"]))
             if not math.isfinite(price) or price <= 0:
                 return None, None
-            direction = 1.0 if pos["side"] == "long" else -1.0
-            move = direction * (price - float(pos["entry"])) / float(pos["entry"]) * float(pos["notional"])
-            unrealized += move - float(pos["notional"]) * ROUND_TRIP_COST - float(pos.get("funding_paid") or 0.0)
+            if pos.get("strategy") == "patient":
+                import patient
+                unrealized += float(pos["qty"]) * price * (1.0 - patient.FEE_SELL) - float(pos["notional"])
+            elif pos.get("strategy") == "grid":
+                fraction, _, _ = await _grid_replay(pos, md)
+                unrealized += fraction * float(pos["notional"]) - float(pos.get("funding_paid") or 0.0)
+            else:
+                direction = 1.0 if pos["side"] == "long" else -1.0
+                move = direction * (price - float(pos["entry"])) / float(pos["entry"]) * float(pos["notional"])
+                unrealized += move - float(pos["notional"]) * ROUND_TRIP_COST - float(pos.get("funding_paid") or 0.0)
         except Exception:
             return None, None
     realized = float(book.get("stats", {}).get("realized_net_pnl_usdt") or 0.0)
@@ -629,7 +700,13 @@ def _summary(candidate: str, book: dict, now_ms: int, unrealized: float | None, 
         "max_marked_equity_drawdown_pct": round(float(book.get("max_equity_drawdown_pct") or 0.0), 6),
         "gross_open_notional_usdt": round(sum(float(p["notional"]) for p in book["open"]), 6),
         "funding_model": "conservative one-sided 1 bp per 8 hours; actual settlement not assumed",
-        "round_trip_execution_cost_fraction": ROUND_TRIP_COST,
+        "round_trip_execution_cost_fraction": None if candidate == "patient_spot" else ROUND_TRIP_COST,
+        "portfolio_scope": (
+            "spot-only Patient sleeve. Budget base equals account allocation times Patient weight divided by its 50% deployment cap."
+            if candidate == "patient_spot" else
+            "full regime-selected perpetual Auto sleeves; Patient spot is reported separately in patient_spot."
+            if candidate == "auto_full_perps" else "independent virtual strategy book"
+        ),
         "updated_ms": int(now_ms),
         "evidence_note": "Forward paper observations only; no real fills, no user account data, no orders.",
     }
@@ -645,8 +722,12 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
         }
     summaries = {}
     for candidate, book in state["books"].items():
-        closed = await _manage_open(book, md, int(now_ms))
-        opened = await _open_signals(book, candidate, signals, decision, md, int(now_ms))
+        if candidate == "patient_spot":
+            closed = await _manage_patient_open(book, md, int(now_ms))
+            opened = await _open_patient(book, md, decision, int(now_ms))
+        else:
+            closed = await _manage_open(book, md, int(now_ms), store=store)
+            opened = await _open_signals(book, candidate, signals, decision, md, int(now_ms))
         for trade in opened:
             store.record_research_snapshot(
                 int(now_ms), "paper_forward_trade", trade["inst"], trade["trade_id"],
