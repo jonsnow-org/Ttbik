@@ -21,22 +21,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-research-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "scan",
-  "tag": "auto-12251500-sham-research-track-chec-scan",
-  "retried": false
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-multimodal-checkpoint",
-   "note": "not applied: verdict BETTER (the line moved)",
-   "at": 1796803146,
-   "stage": "compose"
-  },
   {
    "donor": "HuggingFaceTB/SmolLM2-135M",
    "note": "not applied: verdict GUARD-FAILED",
@@ -389,6 +375,12 @@
    "donor": "sham-cpu-track-checkpoint-v2",
    "note": "no component beat the head by >= 0.0001 (116 tests)",
    "at": 1798210813,
+   "stage": "scan"
+  },
+  {
+   "donor": "sham-research-track-checkpoint-v2",
+   "note": "no component beat the head by >= 0.0001 (122 tests)",
+   "at": 1798223281,
    "stage": "scan"
   }
  ],
