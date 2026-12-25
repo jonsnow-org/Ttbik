@@ -169,6 +169,38 @@ def available() -> list[str]:
     return s + ["nasa", "wikimedia"]
 
 
+def clip_ok(path: Path, dur: float) -> tuple[bool, str]:
+    """Looks at three frames of a clip: no talking head (a large face) and no burned-in captions or slides (much Latin text).
+    Uses OpenCV's face detector and Tesseract OCR when they are installed; without them every clip passes."""
+    try:
+        import cv2  # type: ignore
+    except Exception:  # noqa: BLE001
+        return True, "no checker"
+    import shutil
+    casc = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    faces = texty = 0
+    for i, t in enumerate((dur * 0.2, dur * 0.5, dur * 0.8)):
+        img = path.with_suffix(f".chk{i}.jpg")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1", "-vf", "scale=960:-2", str(img)], timeout=60)
+        frame = cv2.imread(str(img))
+        if frame is None:
+            continue
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        h, w = gray.shape
+        found = casc.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=6, minSize=(int(w * 0.07), int(w * 0.07)))
+        if any(fw * fh > 0.02 * w * h for (_x, _y, fw, fh) in found):
+            faces += 1
+        if shutil.which("tesseract"):
+            txt = subprocess.run(["tesseract", str(img), "-", "--psm", "11", "-l", "eng"], capture_output=True, text=True, timeout=60).stdout
+            if len(re.findall(r"\b[A-Za-z]{4,}\b", txt)) >= 4:
+                texty += 1
+    if faces >= 2:
+        return False, "a person talking to the camera"
+    if texty >= 2:
+        return False, "text burned into the picture"
+    return True, "ok"
+
+
 def _cut(src: Path, out: Path, start: float, dur: float, vertical: bool, loop: bool = False) -> bool:
     W, H = (1080, 1920) if vertical else (1920, 1080)
     vf = (f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},fps=30,"
@@ -203,6 +235,11 @@ def scene_clips(scenes: list[dict[str, Any]], durations: list[float], work: Path
                         continue
                     info = probe(f)
                     if min(info["w"], info["h"]) < MIN_SIDE or info["d"] < 3:
+                        continue
+                    ok, why = clip_ok(f, info["d"])
+                    if not ok:
+                        print(f"  skipped: {why}")
+                        used.add(c["url"])
                         continue
                     used.add(c["url"])
                     start = rnd.uniform(0, max(0.0, info["d"] - need - 0.5)) if info["d"] > need + 1 else 0

@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null && pip install -q "edge-tts>=7" numpy pillow
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr fonts-noto-core >/dev/null && pip install -q "edge-tts>=7" numpy pillow opencv-python-headless
           cd promo/remotion && npm ci --no-audit --no-fund
       - name: produce
         env:
