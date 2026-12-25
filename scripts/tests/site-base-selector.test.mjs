@@ -27,8 +27,10 @@ esac
 `);
     fs.writeFileSync(path.join(bin, "curl"), `#!/bin/sh
 case "$*" in
-  *gate.example*) printf '%s' "${gateStatus}" ;;
-  *oracle.example*) printf '%s' "${oracleStatus}" ;;
+  *gate.example/api/health*) printf '%s' "${gateStatus}" ;;
+  *oracle.example/api/health*) printf '%s' "${oracleStatus}" ;;
+  *gate.example*) printf '200' ;; # the edge homepage may still respond while the app is down
+  *oracle.example*) printf '200' ;;
   *) printf '000' ;;
 esac
 `);
@@ -51,7 +53,7 @@ test("selects Gate first and never probes Oracle when Gate is healthy", () => {
   assert.match(r.stdout, /SITE_BASE_SOURCE=gate/);
 });
 
-test("falls back to Oracle only after Gate fails its read-only probe", () => {
+test("falls back when Gate's edge homepage responds but its application health route fails", () => {
   const r = runProbe("530", "200");
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /SITE_BASE=https:\/\/oracle\.example/);
