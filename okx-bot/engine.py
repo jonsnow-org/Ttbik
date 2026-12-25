@@ -573,9 +573,50 @@ async def _close(store, notify: Notify, L: str, pos: dict, exit_price: float, re
     if pnl is None:
         pnl = pnl_of(pos, exit_price)
     store.close_position(pos["id"], exit_price, pnl, reason)
+    store.meta_delete(f"manual_exit_pending:{pos['id']}")
+    store.meta_delete(f"manual_exit_green:{pos['id']}")
     store.log(pos["tg_id"], "closed", f"{pos['inst']} {pos['side']} pnl={pnl:.4f} {reason}")
     key = "closed_est" if estimated else "closed"
     await notify(pos["tg_id"], t(L, key, inst=pos["inst"], pnl=f"{pnl:+.2f}", reason=reason))
+
+
+def manual_exit_enabled(u: dict, pos: dict) -> bool:
+    """Manual control suppresses discretionary exits only for real exchange positions."""
+    return pos.get("mode") == "live" and str(u.get("exit_policy") or "auto") == "manual"
+
+
+MANUAL_EXIT_COST_BUFFER_PCT = 0.0030  # indicative alert reserve only; never a promise of realised profit
+
+
+async def _record_manual_exit(store, notify: Notify, u: dict, pos: dict, price: float, reason: str) -> None:
+    """Remember a discretionary exit request without closing a live position in manual-exit mode.
+
+    Exchange-side SL, stop watchdog, account kill switch and OKX liquidation/ADL reconciliation remain active.
+    """
+    uid, L = int(u["tg_id"]), u["lang"]
+    key = f"manual_exit_pending:{pos['id']}"
+    if store.meta_get(key):
+        return
+    store.meta_set(key, str(reason)[:120])
+    indicative = unrealized(pos, price) - float(pos.get("notional") or 0.0) * MANUAL_EXIT_COST_BUFFER_PCT
+    store.log(uid, "manual_exit_deferred", f"{pos['inst']}: {reason}; indicative_after_cost_buffer={indicative:.4f}")
+    await notify(uid, t(L, "manual_exit_deferred", inst=pos["inst"], reason=reason,
+                        pnl=f"{indicative:+.2f}"))
+
+
+async def _manual_exit_profit_notice(store, notify: Notify, u: dict, pos: dict, price: float) -> None:
+    """Notify once when a deferred exit later has an indicative positive buffer; never places an order."""
+    uid, L = int(u["tg_id"]), u["lang"]
+    pending = f"manual_exit_pending:{pos['id']}"
+    green = f"manual_exit_green:{pos['id']}"
+    if not store.meta_get(pending) or store.meta_get(green):
+        return
+    indicative = unrealized(pos, price) - float(pos.get("notional") or 0.0) * MANUAL_EXIT_COST_BUFFER_PCT
+    if indicative <= max(0.01, float(pos.get("notional") or 0.0) * 0.001):
+        return
+    store.meta_set(green, int(time.time()))
+    store.log(uid, "manual_exit_indicative_green", f"{pos['inst']}: indicative_after_cost_buffer={indicative:.4f}")
+    await notify(uid, t(L, "manual_exit_green", inst=pos["inst"], pnl=f"{indicative:+.2f}"))
 
 
 def _is_auth_lost(exc: Exception) -> bool:
@@ -818,7 +859,7 @@ async def _close_live_managed(store, notify: Notify, L: str, pos: dict, reason: 
     return await _reconcile_live_position(store, notify, L, pos, reason)
 
 
-async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool, price: float) -> None:
+async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool, price: float, manual_hold: bool = False) -> None:
     """Paper: replay the grid on hourly candles. Live: follow the real OKX bot (never close on a failed lookup)."""
     uid, L = u["tg_id"], u["lang"]
     g = gridbot.parse_tag(pos.get("reason_open") or "")
@@ -841,6 +882,9 @@ async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool,
         await _close(store, notify, L, pos, price, "grid stopped (exchange)", estimated=False, pnl=det["pnl"])
         return
     if age_ms > gridbot.MAX_DAYS * 86_400_000 and det["state"] not in ("stopping",):
+        if manual_hold:
+            await _record_manual_exit(store, notify, u, pos, price, "grid maximum holding period reached")
+            return
         await okx.grid_stop(uid, pos["inst"], g["algo"])
         det = await okx.grid_details(uid, g["algo"])
         await _close(store, notify, L, pos, price, "grid time stop", estimated=False, pnl=det["pnl"])
@@ -1047,8 +1091,11 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
         strat = REGISTRY.get(pos["strategy"])
         try:
             price = await md.last_price(pos["inst"])
+            manual_hold = manual_exit_enabled(u, pos)
+            if manual_hold:
+                await _manual_exit_profit_notice(store, notify, u, pos, price)
             if pos["strategy"] == "grid":                 # an OKX grid bot is not a plain position: it has its own lifecycle
-                await manage_grid(store, md, notify, u, pos, pos_live, price)
+                await manage_grid(store, md, notify, u, pos, pos_live, price, manual_hold=manual_hold)
                 continue
             if pos_live:
                 matches = [p for p in exchange if _exchange_matches_managed(p, pos)]
@@ -1104,23 +1151,32 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
             if tagged and getattr(md, "get_ok", None) is not None and int(time.time() * 1000) - pos["opened_ts"] > 120_000:
                 still = await copytrade.lead_open_ids(md.get_ok, tagged[0])
                 if still is not None and tagged[1] not in still:      # the lead closed it: we follow (never on a failed lookup)
-                    if pos_live:
+                    if manual_hold:
+                        await _record_manual_exit(store, notify, u, pos, price, "lead trader closed")
+                    elif pos_live:
                         await _close_live_managed(store, notify, L, pos, "lead trader closed")
+                        continue
                     else:
                         await _close(store, notify, L, pos, price, "lead trader closed")
-                    continue
+                        continue
             if strat and strat.max_hold_ms and int(time.time() * 1000) - pos["opened_ts"] > strat.max_hold_ms:   # time stop
-                if pos_live:
+                if manual_hold:
+                    await _record_manual_exit(store, notify, u, pos, price, "strategy maximum holding period reached")
+                elif pos_live:
                     await _close_live_managed(store, notify, L, pos, "time stop")
+                    continue
                 else:
                     await _close(store, notify, L, pos, price, "time stop")
-                continue
+                    continue
             if strat:                                  # strategy-specific exit (channel / EMA / trailing stop) on a bar that closed after entry
                 cs = await md.candles(pos["inst"], strat.bar, HISTORY)
                 if cs and cs[-1].ts + BAR_MS[strat.bar] > pos["opened_ts"] + min(HOUR_MS, BAR_MS[strat.bar] // 4):
                     do_exit, why = strat.exit_for(pos["side"], pos["opened_ts"], pos["entry"], cs)
                     if do_exit:
-                        if pos_live:
+                        if manual_hold:
+                            await _record_manual_exit(store, notify, u, pos, price, why)
+                            await _ratchet_stop(store, md, notify, u, pos, strat, cs, pos_live)
+                        elif pos_live:
                             await _close_live_managed(store, notify, L, pos, why)
                         else:
                             await _close(store, notify, L, pos, price, why)
