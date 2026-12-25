@@ -137,6 +137,10 @@ def _load_state(store) -> dict:
                     "closed": book.get("closed") if isinstance(book.get("closed"), list) else [],
                     "seen": book.get("seen") if isinstance(book.get("seen"), dict) else {},
                 })
+                # Preserve auxiliary Spot-only Patient cooldown/journal state on every reload.
+                for key in ("patient_last_buy", "patient_next_id", "patient_realized", "patient_closed_journal"):
+                    if key in book:
+                        target[key] = book[key]
                 peak = float(book.get("peak_equity") or ALLOCATION_USDT)
                 max_dd = float(book.get("max_equity_drawdown_pct") or 0.0)
                 target["peak_equity"] = peak if math.isfinite(peak) and peak > 0 else ALLOCATION_USDT
