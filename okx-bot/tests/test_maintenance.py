@@ -17,7 +17,8 @@ class MaintenanceTests(unittest.TestCase):
         self.store = Store(self.dir / "t.sqlite3")
 
     def test_prunes_old_audit_once_a_day_and_writes_a_backup(self):
-        now_ms = int(time.time() * 1000)
+        day_ms = 86_400_000
+        now_ms = (int(time.time() * 1000) // day_ms) * day_ms + 12 * 3_600_000  # anchor at noon UTC; +1 h must remain same day
         self.store.log(1, "fresh", "x")
         with self.store._lock:
             self.store._db.execute("INSERT INTO audit(ts, tg_id, event, detail) VALUES(?,?,?,?)",
