@@ -329,7 +329,7 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   void memoryKey;
   const S = await import("@/lib/shamStudio");
   const turns = businessShamTurns(system, history, incoming);
-  const r = await S.shamVariant.run("v2", () => S.shamGenerateChat(turns, 420, 90000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
+  const r = await S.shamVariant.run("v2", () => S.shamGenerateChat(turns, 200, 90000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
   const t = r && r.type === "text" ? String(r.text || "").trim() : "";
   if (t) return t;
   const why = r ? `sham ${r.type}${r.reason ? `: ${String(r.reason).slice(0, 100)}` : ""}` : `sham no answer${S.shamLastFailure() ? `: ${String(S.shamLastFailure()).slice(0, 120)}` : ""}`;
@@ -339,7 +339,7 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
 /** Native user/assistant turns for Sham Pro: consecutive same-role turns merged, the first one a user turn, the rules in front of the newest message. */
 export function businessShamTurns(system: string, history: Turn[], incoming: string): Array<{ role: "user" | "assistant"; content: string }> {
   const out: Array<{ role: "user" | "assistant"; content: string }> = [];
-  for (const h of history.slice(-10)) {
+  for (const h of history.slice(-6)) {   // Sham Pro prefills ~13 tokens/s on the Studio: every earlier turn costs seconds
     const role = h.role === "user" ? "user" : "assistant";
     const text = String(h.text || "").trim();
     if (!text) continue;
