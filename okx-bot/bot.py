@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import asyncio
+import json
 import logging
 import math
 import os
@@ -962,17 +963,144 @@ async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, "\n".join(lines), info=True)
 
 
+def _signal_scan_summary(L: str) -> str:
+    """Human-readable view of the latest global scan; never exposes user or account data."""
+    try:
+        raw = S().meta_get("signal_scan_diag")
+        if not raw:
+            return ""
+        scan = json.loads(raw)
+        ts_ms = int(scan.get("ts_ms") or 0)
+        if ts_ms <= 0:
+            return ""
+        age = max(0.0, time.time() - ts_ms / 1000.0)
+        elapsed = float(scan.get("elapsed_ms") or 0.0)
+        totals = scan.get("totals") or {}
+        checked = int(totals.get("checked") or 0)
+        signals = int(totals.get("signals") or 0)
+        blocked = int(totals.get("blocked") or 0)
+        errors = int(totals.get("errors") or 0)
+        no_signal = int(totals.get("no_signal") or 0)
+        no_data = int(totals.get("no_data") or 0)
+        stale = int(totals.get("stale") or 0)
+        if L == "ar":
+            lines = [
+                f"آخر مسح للسوق: {_ago(L, age)}، مدة الفحص {elapsed:.0f} ms.",
+                f"إجمالي فحوص الاستراتيجيات/الأصول: {checked} | إشارات اجتازت فلاتر السوق: {signals} | رفضها فلتر السوق: {blocked}.",
+                f"لم تتحقق شروط الدخول: {no_signal} | بيانات غير متاحة: {no_data} | شموع قديمة: {stale} | أخطاء: {errors}.",
+            ]
+            names = {
+                "trend": "الاتجاه", "momentum": "الزخم اليومي", "momentum4h": "Pro أربع ساعات",
+                "lottery": "اختراق العملات", "grid": "الشبكة القصيرة", "copy": "نسخ المتداولين",
+            }
+            reasons = {
+                "derivatives_context_invalid": "بيانات المشتقات غير مكتملة",
+                "spread_too_wide": "الفارق السعري واسع",
+                "orderbook_depth_too_thin": "عمق دفتر الأوامر منخفض",
+                "orderbook_depth_invalid": "بيانات عمق دفتر الأوامر غير صالحة",
+                "open_interest_history_warming": "سجل الفائدة المفتوحة لم يكتمل",
+                "long_funding_crowded": "تمويل الشراء مزدحم",
+                "short_funding_crowded": "تمويل البيع مزدحم",
+                "open_interest_unwind": "انخفاض حاد في الفائدة المفتوحة",
+                "adverse_order_flow": "تدفق الأوامر يعاكس الصفقة",
+                "market_context_unavailable": "تعذر جلب بيانات المشتقات",
+                "scan_error": "خطأ في جلب بيانات أو فحص أصل",
+                "copy_scan_error": "خطأ في جلب إشارات المتداولين",
+            }
+        else:
+            lines = [
+                f"Latest market scan: {_ago(L, age)}; duration {elapsed:.0f} ms.",
+                f"Strategy/instrument checks: {checked} | signals passing market filters: {signals} | rejected by market filters: {blocked}.",
+                f"No setup: {no_signal} | missing data: {no_data} | stale candles: {stale} | errors: {errors}.",
+            ]
+            names = {
+                "trend": "Trend", "momentum": "Daily momentum", "momentum4h": "Pro 4H",
+                "lottery": "Meme breakout", "grid": "Short grid", "copy": "Copy traders",
+            }
+            reasons = {
+                "derivatives_context_invalid": "incomplete derivatives context",
+                "spread_too_wide": "spread too wide",
+                "orderbook_depth_too_thin": "insufficient order-book depth",
+                "orderbook_depth_invalid": "invalid order-book depth",
+                "open_interest_history_warming": "open-interest history warming",
+                "long_funding_crowded": "crowded long funding",
+                "short_funding_crowded": "crowded short funding",
+                "open_interest_unwind": "sharp open-interest unwind",
+                "adverse_order_flow": "adverse order flow",
+                "market_context_unavailable": "derivatives context unavailable",
+                "scan_error": "market-data/scan error",
+                "copy_scan_error": "copy-trader scan error",
+            }
+
+        if age > max(3 * config.ENGINE_INTERVAL, 180):
+            lines.append("تنبيه: بيانات المسح قديمة؛ افحص نبض المحرك." if L == "ar"
+                         else "Warning: scan data is stale; check the engine heartbeat.")
+        strategies = scan.get("strategies") or {}
+        for sid, stats in strategies.items():
+            if not isinstance(stats, dict):
+                continue
+            n = int(stats.get("checked") or 0)
+            if not n:
+                continue
+            fields = (
+                int(stats.get("signals") or 0), int(stats.get("no_signal") or 0),
+                int(stats.get("blocked") or 0), int(stats.get("no_data") or 0),
+                int(stats.get("stale") or 0), int(stats.get("errors") or 0),
+            )
+            label = names.get(sid, sid)
+            if L == "ar":
+                lines.append(
+                    f"• {label}: فُحص {n} | إشارات {fields[0]} | شروط غير متحققة {fields[1]} | "
+                    f"رفض {fields[2]} | بيانات مفقودة {fields[3]} | قديمة {fields[4]} | أخطاء {fields[5]}"
+                )
+            else:
+                lines.append(
+                    f"• {label}: checked {n} | signals {fields[0]} | no setup {fields[1]} | "
+                    f"blocked {fields[2]} | no data {fields[3]} | stale {fields[4]} | errors {fields[5]}"
+                )
+        copy_stats = scan.get("copy") or {}
+        if int(copy_stats.get("checked") or 0):
+            copy_signals = int(copy_stats.get("signals") or 0)
+            copy_blocked = int(copy_stats.get("blocked") or 0)
+            copy_errors = int(copy_stats.get("errors") or 0)
+            lines.append(
+                f"• {'نسخ المتداولين' if L == 'ar' else 'Copy traders'}: "
+                + (f"إشارات {copy_signals} | رفض {copy_blocked} | أخطاء {copy_errors}"
+                   if L == "ar" else f"signals {copy_signals} | blocked {copy_blocked} | errors {copy_errors}")
+            )
+        blocked_reasons = scan.get("blocked_reasons") or {}
+        if blocked_reasons:
+            top = sorted(blocked_reasons.items(), key=lambda item: int(item[1] or 0), reverse=True)[:4]
+            if L == "ar":
+                lines.append("أكثر أسباب الرفض: " + "، ".join(
+                    f"{reasons.get(str(k), str(k))} ({int(v)})" for k, v in top
+                ))
+            else:
+                lines.append("Top rejection reasons: " + ", ".join(
+                    f"{reasons.get(str(k), str(k))} ({int(v)})" for k, v in top
+                ))
+        return "\n".join(lines)
+    except Exception:
+        log.exception("could not render signal scan diagnostics")
+        return ""
+
+
 async def cmd_why(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = await guard(update)
     if uid is None:
         return
     L = lang_of(uid)
     d = S().user(uid)["last_decision"]
-    if not d:
-        await reply(update, t(L, "why_none"), info=True)
-        return
-    ar, _, en = d.partition("|||")
-    await reply(update, t(L, "why_title") + "\n" + (ar if L == "ar" else en), info=True)
+    lines = []
+    if d:
+        ar, _, en = d.partition("|||")
+        lines.append(t(L, "why_title") + "\n" + (ar if L == "ar" else en))
+    else:
+        lines.append(t(L, "why_none"))
+    scan = _signal_scan_summary(L)
+    if scan:
+        lines.append(scan)
+    await reply(update, "\n\n".join(lines), info=True)
 
 
 async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
