@@ -26,9 +26,16 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: clip-model-vit-b32-v1
-      - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr fonts-noto-core >/dev/null && pip install -q "edge-tts>=7" numpy pillow "opencv-python-headless<5" && pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers
-          cd promo/remotion && npm ci --no-audit --no-fund
+      - name: apt
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr fonts-noto-core >/dev/null
+      - name: pip
+        timeout-minutes: 8
+        run: |
+          pip install "edge-tts>=7" numpy pillow "opencv-python-headless<5"
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers
+      - name: npm
+        run: cd promo/remotion && npm ci --no-audit --no-fund
       - name: produce
         env:
           GITHUB_TOKEN: ${{ github.token }}
