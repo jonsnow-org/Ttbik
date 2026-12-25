@@ -29,6 +29,18 @@ let ready: Promise<void> | null = null;
 export function ensureTrustTables(): Promise<void> {
   if (!ready) {
     ready = (async () => {
+      // Every ALTER/REVOKE below takes an ACCESS EXCLUSIVE lock even when it changes nothing, and this used to run on
+      // every cold instance. One catalog read first: when both tables exist with RLS on and the newest column is
+      // there, the DDL already ran on this database, so skip it.
+      try {
+        const probe = await prisma.$queryRaw<{ ok: boolean }[]>`SELECT (
+            (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = current_schema() AND c.relname IN ('match_matchmaker', 'match_matchmaker_sent') AND c.relrowsecurity) = 2
+            AND EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'match_matchmaker_sent' AND column_name = 'verdict_at')
+          ) AS ok`;
+        if (probe[0]?.ok === true) return;
+      } catch { /* catalog read failed → run the idempotent DDL below as before */ }
       await prisma.$executeRawUnsafe(
         `CREATE TABLE IF NOT EXISTS match_matchmaker (id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, bot_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'AWAITING_NOTE', note TEXT, paid NUMERIC NOT NULL, replies INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ)`
       );

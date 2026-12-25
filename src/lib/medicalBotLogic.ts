@@ -185,6 +185,7 @@ type PendingAction =
   | { mode: "clinic_edit_doctor"; step: "specialty" | "days" | "hours"; data: { specialty?: string; days?: string[] } }
   | { mode: "facility_edit_phone" }
   | { mode: "facility_edit_location" }
+  | { mode: "patient_edit_location" }
   | { mode: "booking_time"; doctorId: string; dayCode: DayCode }
   | { mode: "booking_confirm"; doctorId: string; appointmentAtIso: string }
   | { mode: "prescription_query"; facilityId: string }
@@ -233,6 +234,7 @@ function dayLabelToCode(text: string): DayCode | null {
   return found ? found[0] : null;
 }
 
+const PATIENT_UPDATE_LOCATION_LABEL = "📍 تحديث موقعي";
 function patientMainMenu(): Keyboard {
   return new Keyboard()
     .text("💊 صيدليات مناوبة قريبة").text("🏥 مستشفيات وعيادات")
@@ -241,7 +243,7 @@ function patientMainMenu(): Keyboard {
     .row()
     .text("📅 حجوزاتي").text(BLOOD_MENU_LABEL)
     .row()
-    .text("ℹ️ معلومات")
+    .text(PATIENT_UPDATE_LOCATION_LABEL).text("ℹ️ معلومات")
     .resized();
 }
 function clinicMainMenu(): Keyboard {
@@ -380,7 +382,8 @@ export async function handleMedicalBotUpdate(bot: TelegramBot, botRow: BotRow, u
   if (
     (pending?.mode === "patient_reg" && pending.step === "location") ||
     (pending?.mode === "facility_reg" && pending.step === "location") ||
-    pending?.mode === "facility_edit_location"
+    pending?.mode === "facility_edit_location" ||
+    pending?.mode === "patient_edit_location"
   ) {
     await bot.api.sendMessage(chatId, "📍 يرجى الضغط على زر مشاركة الموقع أدناه.", { reply_markup: shareLocationMenu() });
     return;
@@ -490,17 +493,21 @@ async function handleLocationMessage(
 ) {
   if (pending?.mode === "patient_reg" && pending.step === "location") {
     const d = pending.data;
-    await prisma.medPatientProfile.create({
-      data: {
-        userId: tgUserId,
-        gender: d.gender || "",
-        country: d.country || "",
-        province: d.province || "",
-        city: d.city || "",
-        area: d.area || "",
-        latitude: location.latitude,
-        longitude: location.longitude,
-      },
+    // upsert: a double-tapped share (or a re-run wizard for a user who already
+    // has a profile) must not crash on the unique userId (P2002).
+    const profileData = {
+      gender: d.gender || "",
+      country: d.country || "",
+      province: d.province || "",
+      city: d.city || "",
+      area: d.area || "",
+      latitude: location.latitude,
+      longitude: location.longitude,
+    };
+    await prisma.medPatientProfile.upsert({
+      where: { userId: tgUserId },
+      update: profileData,
+      create: { userId: tgUserId, ...profileData },
     });
     await setPending(tgUserId, null);
     await bot.api.sendMessage(chatId, "✅ تم إنشاء ملفك الطبي بنجاح!", { reply_markup: patientMainMenu() });
@@ -535,6 +542,20 @@ async function handleLocationMessage(
       chatId,
       `✅ تم تفعيل حساب ${roleFacilityLabel(role)} "${facility.name}" بنجاح!`,
       { reply_markup: mainMenuFor(role, facility.isDuty) }
+    );
+    return;
+  }
+
+  if (pending?.mode === "patient_edit_location") {
+    const updated = await prisma.medPatientProfile.updateMany({
+      where: { userId: tgUserId },
+      data: { latitude: location.latitude, longitude: location.longitude },
+    });
+    await setPending(tgUserId, null);
+    await bot.api.sendMessage(
+      chatId,
+      updated.count > 0 ? "✅ تم تحديث موقعك بنجاح — ستُحسب أقرب الخدمات من موقعك الجديد." : "⚠️ يجب إكمال تسجيل ملفك الطبي أولاً. اضغط /start.",
+      { reply_markup: patientMainMenu() }
     );
     return;
   }
@@ -863,6 +884,22 @@ async function routePatientMenu(bot: TelegramBot, chatId: number, tgUserId: stri
     await sendPatientAppointments(bot, chatId, tgUserId);
     return;
   }
+  if (text === PATIENT_UPDATE_LOCATION_LABEL) {
+    const profile = await requirePatientLocation(bot, chatId, tgUserId);
+    if (!profile) return;
+    await setPending(tgUserId, { mode: "patient_edit_location" });
+    await bot.api.sendMessage(chatId, "📍 شارك موقعك الحالي الجديد:", { reply_markup: shareLocationMenu() });
+    return;
+  }
+  await bot.api.sendMessage(chatId, "اختر من القائمة 👇", { reply_markup: patientMainMenu() });
+}
+
+// A CLINIC/HOSPITAL/PHARMACY user whose activation code was redeemed but whose
+// registration wizard was abandoned has no facility row yet — resume the
+// wizard (same as routeStart does) instead of answering with silence.
+async function promptFinishFacilityReg(bot: TelegramBot, chatId: number, tgUserId: string, role: FacilityType) {
+  await setPending(tgUserId, { mode: "facility_reg", step: "name", data: { targetRole: role } });
+  await bot.api.sendMessage(chatId, `⚠️ لم يكتمل تسجيل حسابك بعد.\n🏷 أدخل اسم ${roleFacilityLabel(role)}:`, { reply_markup: plainBackMenu() });
 }
 
 async function sendNearbyPharmacies(bot: TelegramBot, chatId: number, lat: number, lng: number) {
@@ -1054,7 +1091,10 @@ async function handleBookingTimeStep(bot: TelegramBot, chatId: number, tgUserId:
 // ---------------------------------------------------------------------
 async function routePharmacyMenu(bot: TelegramBot, chatId: number, tgUserId: string, text: string) {
   const facility = await prisma.medFacility.findUnique({ where: { ownerId: tgUserId } });
-  if (!facility) return;
+  if (!facility) {
+    await promptFinishFacilityReg(bot, chatId, tgUserId, "PHARMACY");
+    return;
+  }
 
   if (text === "🟢 تفعيل المناوبة" || text === "🔴 إيقاف المناوبة") {
     const updated = await prisma.medFacility.update({ where: { id: facility.id }, data: { isDuty: !facility.isDuty } });
@@ -1077,6 +1117,7 @@ async function routePharmacyMenu(bot: TelegramBot, chatId: number, tgUserId: str
     await bot.api.sendMessage(chatId, "شارك الموقع الجديد:", { reply_markup: shareLocationMenu() });
     return;
   }
+  await bot.api.sendMessage(chatId, "اختر من القائمة 👇", { reply_markup: mainMenuFor(facility.type as MedRoleStr, facility.isDuty) });
 }
 
 async function sendPendingPrescriptionQueries(bot: TelegramBot, chatId: number, facilityId: string) {
@@ -1100,7 +1141,10 @@ async function sendPendingPrescriptionQueries(bot: TelegramBot, chatId: number, 
 // ---------------------------------------------------------------------
 async function routeHospitalMenu(bot: TelegramBot, chatId: number, tgUserId: string, text: string) {
   const facility = await prisma.medFacility.findUnique({ where: { ownerId: tgUserId } });
-  if (!facility) return;
+  if (!facility) {
+    await promptFinishFacilityReg(bot, chatId, tgUserId, "HOSPITAL");
+    return;
+  }
 
   if (text === "📅 حجوزات اليوم") {
     await sendTodayAppointmentsForFacility(bot, chatId, facility.id);
@@ -1125,6 +1169,7 @@ async function routeHospitalMenu(bot: TelegramBot, chatId: number, tgUserId: str
     await bot.api.sendMessage(chatId, "أدخل اسم القسم (مثال: عظمية):", { reply_markup: plainBackMenu() });
     return;
   }
+  await bot.api.sendMessage(chatId, "اختر من القائمة 👇", { reply_markup: hospitalMainMenu() });
 }
 
 async function sendDepartmentsManagement(bot: TelegramBot, chatId: number, facilityId: string) {
@@ -1222,7 +1267,10 @@ async function handleDoctorAddStep(bot: TelegramBot, chatId: number, tgUserId: s
 // ---------------------------------------------------------------------
 async function routeClinicMenu(bot: TelegramBot, chatId: number, tgUserId: string, text: string) {
   const facility = await prisma.medFacility.findUnique({ where: { ownerId: tgUserId } });
-  if (!facility) return;
+  if (!facility) {
+    await promptFinishFacilityReg(bot, chatId, tgUserId, "CLINIC");
+    return;
+  }
 
   if (text === "📅 حجوزات اليوم") {
     await sendTodayAppointmentsForFacility(bot, chatId, facility.id);
@@ -1243,6 +1291,7 @@ async function routeClinicMenu(bot: TelegramBot, chatId: number, tgUserId: strin
     await bot.api.sendMessage(chatId, "شارك الموقع الجديد:", { reply_markup: shareLocationMenu() });
     return;
   }
+  await bot.api.sendMessage(chatId, "اختر من القائمة 👇", { reply_markup: mainMenuFor(facility.type as MedRoleStr, facility.isDuty) });
 }
 
 async function handleClinicEditDoctorStep(bot: TelegramBot, chatId: number, tgUserId: string, pending: Extract<PendingAction, { mode: "clinic_edit_doctor" }>, text: string) {
@@ -1464,7 +1513,19 @@ async function handleCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
 
   if (data.startsWith("medrole|")) {
     const role = data.split("|")[1] as MedRoleStr;
-    await ensureMedUser(botRow.id, tgUserId);
+    const existingUser = await ensureMedUser(botRow.id, tgUserId);
+    // A stale role-picker tap from an already-registered user must not restart
+    // registration (the wizard's create() would then hit the unique userId /
+    // ownerId) — show their own main menu instead.
+    const ownFacility = await prisma.medFacility.findUnique({ where: { ownerId: tgUserId } });
+    const ownProfile = ownFacility ? null : await prisma.medPatientProfile.findUnique({ where: { userId: tgUserId } });
+    if (ownFacility || (ownProfile && role === "PATIENT")) {
+      await setPending(tgUserId, null);
+      const homeRole = (ownFacility ? existingUser.role : "PATIENT") as MedRoleStr;
+      await bot.api.sendMessage(chatId, "✅ حسابك مسجّل مسبقاً.\n🏠 القائمة الرئيسية:", { reply_markup: mainMenuFor(homeRole, ownFacility?.isDuty) });
+      await bot.api.answerCallbackQuery(cq.id).catch(() => null);
+      return;
+    }
     if (role === "PATIENT") {
       await setPending(tgUserId, { mode: "patient_reg", step: "fullName", data: {} });
       await bot.api.sendMessage(chatId, "أدخل اسمك الكامل:", { reply_markup: plainBackMenu() });
@@ -1555,10 +1616,31 @@ async function handleCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
 
   if (data.startsWith("medapptcancel|")) {
     const apptId = data.split("|")[1];
-    const appt = await prisma.medAppointment.findUnique({ where: { id: apptId } });
+    const appt = await prisma.medAppointment.findUnique({
+      where: { id: apptId },
+      include: { doctor: { include: { facility: true, department: { include: { facility: true } } } } },
+    });
     if (appt && appt.patientId === tgUserId) {
-      await prisma.medAppointment.update({ where: { id: apptId }, data: { status: "CANCELLED" } });
+      const cancelled = await prisma.medAppointment.updateMany({
+        where: { id: apptId, patientId: tgUserId, status: { in: ["PENDING", "CONFIRMED"] } },
+        data: { status: "CANCELLED" },
+      });
+      if (cancelled.count === 0) {
+        await bot.api.answerCallbackQuery(cq.id, { text: "هذا الحجز لم يعد قائمًا" }).catch(() => null);
+        return;
+      }
       await bot.api.answerCallbackQuery(cq.id, { text: "✅ تم إلغاء الحجز" }).catch(() => null);
+      // Tell the facility, so it doesn't keep the slot (or confirm a cancelled booking).
+      const facility = appt.doctor.facility || appt.doctor.department?.facility;
+      if (facility?.ownerId) {
+        const patientUser = await prisma.medUser.findUnique({ where: { id: tgUserId } }).catch(() => null);
+        await bot.api
+          .sendMessage(
+            Number(facility.ownerId),
+            `🚫 ألغى المريض حجزه\n👤 ${patientUser?.fullName || tgUserId}\n👨‍⚕️ د. ${appt.doctor.name}\n🕐 ${formatDateTime(appt.appointmentAt)}`
+          )
+          .catch(() => null);
+      }
     } else {
       await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     }
@@ -1581,7 +1663,13 @@ async function handleCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
       return;
     }
     const newStatus = prefix === "medapptok" ? "CONFIRMED" : "CANCELLED";
-    await prisma.medAppointment.update({ where: { id: apptId }, data: { status: newStatus } });
+    // Only a still-PENDING booking can be confirmed/refused: the patient may
+    // have cancelled it meanwhile (or the button was already pressed once).
+    const decided = await prisma.medAppointment.updateMany({ where: { id: apptId, status: "PENDING" }, data: { status: newStatus } });
+    if (decided.count === 0) {
+      await bot.api.answerCallbackQuery(cq.id, { text: "هذا الحجز لم يعد قائمًا", show_alert: true }).catch(() => null);
+      return;
+    }
     await bot.api
       .sendMessage(
         Number(appt.patientId),

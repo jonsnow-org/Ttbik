@@ -84,14 +84,24 @@ async function forwardTo(base: string, raw: string, secret: string, timeoutMs: n
 // stalls users; the backup (Render, which may need to wake) only gets the
 // update when the primary did not take it, so nothing is processed twice.
 const PRIMARY_TIMEOUT_MS = 10_000;
+// Everything forward() may spend, so the fallback handlers below still fit
+// inside maxDuration (60s) after the last engine's wait. The last engine gets
+// what is left of this budget (never under 3s), not a fixed 55s on top of the
+// earlier engines' 10s each.
+const FORWARD_BUDGET_MS = 50_000;
+const LAST_ENGINE_MIN_MS = 3_000;
 
-async function forward(raw: string, secret: string): Promise<Outcome> {
+async function forward(raw: string, secret: string, startedAt: number = Date.now()): Promise<Outcome> {
   const engines = await getEngineUrls().catch(() => [] as string[]);
   if (!engines.length) return "down";
   let last: Outcome = "down";
   for (let i = 0; i < engines.length; i++) {
     const isLast = i === engines.length - 1;
-    last = await forwardTo(engines[i], raw, secret, isLast ? FORWARD_TIMEOUT_MS : PRIMARY_TIMEOUT_MS);
+    const left = FORWARD_BUDGET_MS - (Date.now() - startedAt);
+    const timeoutMs = isLast
+      ? Math.min(FORWARD_TIMEOUT_MS, Math.max(LAST_ENGINE_MIN_MS, left))
+      : PRIMARY_TIMEOUT_MS;
+    last = await forwardTo(engines[i], raw, secret, timeoutMs);
     if (last === "delivered") return "delivered";
   }
   return last;
@@ -112,11 +122,11 @@ async function sendCloned(chatId: number, itemId: string): Promise<boolean> {
   if (!db) return false;
   const { data } = await db
     .from("media_feed")
-    .select("id,file_id,media_type,title,clones")
+    .select("id,file_id,media_type,title,clones,hidden")
     .eq("id", itemId)
     .maybeSingle();
   const item = data as any;
-  if (!item?.file_id) return false;
+  if (!item?.file_id || item.hidden) return false;   // a post hidden by moderation is never sent again through a clone link
   const type = String(item.media_type || "video");
   const title = String(item.title || "media").slice(0, 64);
   let res;
@@ -462,6 +472,7 @@ async function handleMessage(update: any, outcome: Outcome): Promise<void> {
 }
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
   const secret = hookSecret();
   if (!secret || !safeEqual(req.headers.get("x-telegram-bot-api-secret-token") || "", secret)) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
@@ -486,7 +497,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
-  const outcome = await forward(raw, secret);
+  const outcome = await forward(raw, secret, startedAt);
   if (outcome === "delivered") return NextResponse.json({ ok: true });
 
   try {

@@ -26,6 +26,7 @@ import { STAR_DEPOSIT_TIERS, starsForUsd, starsPayload, usdForStars } from "@/li
 import { trackFunnel } from "@/lib/match/growth";
 import { atharClientConfig, atharDateLink, atharDay, dismissMoment, parseYmd, pendingMoments, ymdOf } from "@/lib/match/athar";
 import { chargeMatchUser, PURCHASE_BUSY_TEXT } from "@/lib/match/entitlements";
+import { prepareRewind } from "@/lib/match/rewindGuard";
 import { BUY_NOW_KEYS, BUY_NOW_PRICE, FIRST_PURCHASE_DISCOUNT, PRICE_REWIND, vipTrialAvailable, effectivePrice, firstPurchaseEligible, isBuyNowKey, purchaseByKey, purchaseRewind, recordPass, shortfallUsd } from "@/lib/match/entitlements";
 import { ANON_EXIT_REASONS, anonTyping, anonContact, anonEnd, anonPoll, anonReport, anonSend, anonStart, anonVoiceGet, anonVoiceSend } from "@/lib/match/anon";
 import { fileMatchReport, isMatchAdmin, trackProfileVisit, buildSearchQueue, compatibilityPercent, containsMatchBannedWords, defaultPref, grantReferralReward, notifyAdminNewProfile, notifyMutualLike, plainBackMenu } from "@/lib/matchBotLogic";
@@ -59,6 +60,8 @@ function insufficientMsg(needed: number, balance: number): string {
 }
 /** Target actions that need a live (APPROVED) profile. Report/block/existing threads stay possible. */
 const LIVE_TARGET_ACTIONS = new Set(["photo", "seen", "swipe", "request", "photo_request", "compliment", "dm_unlock", "dm_send", "gift_send", "ai_opener"]);
+/** Actions refused on a hidden (isHidden) profile unless the two already matched. Banned targets are refused for every action above. */
+const HIDDEN_GUARDED_ACTIONS = new Set(["photo", "swipe", "request", "photo_request", "compliment", "gift_send"]);
 
 function purchaseError(r: Exclude<Purchase, { ok: true }>): string {
   if (r.reason === "insufficient") return `رصيدك $${r.balance.toFixed(2)} لا يكفي (المطلوب $${r.needed.toFixed(2)}). اشحن رصيدك من الأسفل.`;
@@ -213,9 +216,16 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     }
     if (action === "visitors") {
       if (!(user.profileVisitorsUnlocked || vip)) return err("فعّل «👀 من زار ملفي» أولاً");
-      const visits = await prisma.matchProfileVisit.findMany({ where: { ownerId: tg.id }, orderBy: { visitedAt: "desc" }, take: 20 });
-      const profs = await prisma.matchProfile.findMany({ where: { userId: { in: visits.map((v) => v.viewerId) } } });
-      const byUser = new Map(profs.map((p) => [p.userId, p]));
+      const allVisits = await prisma.matchProfileVisit.findMany({ where: { ownerId: tg.id }, orderBy: { visitedAt: "desc" }, take: 20 });
+      const viewerIds = allVisits.map((v) => v.viewerId);
+      // Same visibility as cards(): no blocked (either way), banned, hidden or non-approved visitors.
+      const [profs, vblocks] = await Promise.all([
+        prisma.matchProfile.findMany({ where: { userId: { in: viewerIds }, status: "APPROVED", isHidden: false, user: { isBanned: false } } }),
+        prisma.matchBlock.findMany({ where: { OR: [{ blockerId: tg.id, blockedId: { in: viewerIds } }, { blockedId: tg.id, blockerId: { in: viewerIds } }] } }),
+      ]);
+      const vBlocked = new Set(vblocks.flatMap((b) => [b.blockerId, b.blockedId]));
+      const byUser = new Map(profs.filter((p) => !vBlocked.has(p.userId)).map((p) => [p.userId, p]));
+      const visits = allVisits.filter((v) => byUser.has(v.viewerId));
       return NextResponse.json({
         ok: true,
         items: visits.map((v) => {
@@ -449,6 +459,16 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     }
     if (action === "rewind") {
       // ↩️ paid ($PRICE_REWIND), same function as the bot's «↩️ السابق»; skips are recorded on ✖️.
+      // The target is checked BEFORE the charge (skips that can no longer be shown are dropped), so cards() below
+      // does not refuse a card that was just paid for.
+      const showable = async (id: string) => {
+        const [p, b] = await Promise.all([
+          prisma.matchProfile.findUnique({ where: { userId: id }, include: { user: { select: { botId: true, isBanned: true } } } }),
+          prisma.matchBlock.findFirst({ where: { OR: [{ blockerId: tg.id, blockedId: id }, { blockerId: id, blockedId: tg.id }] } }),
+        ]);
+        return !!p && !b && id !== tg.id && p.status === "APPROVED" && !p.isHidden && !p.user.isBanned && p.user.botId === botId;
+      };
+      if (!(await prepareRewind(tg.id, showable))) return err("لا يوجد ملف سابق لاسترجاعه");
       const r = await purchaseRewind(tg.id);
       if (!r.ok) return r.reason === "no_pass" ? err("لا يوجد ملف سابق لاسترجاعه") : err(insufficientMsg(r.needed, r.balance));
       void trackFunnel(tg.id, "rewind");
@@ -579,6 +599,14 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
     // Moderation gate: only live (APPROVED) profiles can be seen or contacted from the app. A pending or
     // rejected profile's photo was still served and it could still get likes, requests and compliments.
     if (LIVE_TARGET_ACTIONS.has(action) && targetProfile.status !== "APPROVED") return err("هذا الملف غير متاح", 404);
+    // A hidden profile is out of discovery: no photo, swipe, request, compliment or gift unless the two already matched.
+    if (targetProfile.isHidden && HIDDEN_GUARDED_ACTIONS.has(action)) {
+      const [ab, ba] = await Promise.all([
+        prisma.matchLike.findUnique({ where: { fromUserId_toUserId: { fromUserId: tg.id, toUserId: target } } }),
+        prisma.matchLike.findUnique({ where: { fromUserId_toUserId: { fromUserId: target, toUserId: tg.id } } }),
+      ]);
+      if (!(ab && ba)) return err("هذا الملف غير متاح", 404);
+    }
     const blocked = await prisma.matchBlock.findFirst({ where: { OR: [{ blockerId: tg.id, blockedId: target }, { blockerId: target, blockedId: tg.id }] } });
 
     if (action === "photo") {
@@ -587,14 +615,20 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       if (photoCache.has(targetProfile.photoFileId)) {
         return NextResponse.json({ ok: true, src: `data:image/jpeg;base64,${photoCache.get(targetProfile.photoFileId)}` }, { headers: { "Cache-Control": "private, max-age=600" } });
       }
-      const file = await bot.api.getFile(targetProfile.photoFileId).catch(() => null);
+      // Bounded Telegram calls: a slow getFile/download used to run into the 30 s function limit while holding the request.
+      const file = await Promise.race([
+        bot.api.getFile(targetProfile.photoFileId).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+      ]);
       if (!file?.file_path || (file.file_size ?? 0) > 2_000_000) return err("الصورة غير متاحة", 404);
-      const res = await fetch(`https://api.telegram.org/file/bot${botRow.token}/${file.file_path}`).catch(() => null);
+      const res = await fetch(`https://api.telegram.org/file/bot${botRow.token}/${file.file_path}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
       if (!res?.ok) return err("الصورة غير متاحة", 404);
+      const rawBuf = await res.arrayBuffer().catch(() => null);
+      if (!rawBuf) return err("الصورة غير متاحة", 404);
       const cached = photoCache.get(targetProfile.photoFileId);
       let b64 = cached;
       if (!b64) {
-        const raw = Buffer.from(await res.arrayBuffer());
+        const raw = Buffer.from(rawBuf);
         // Cards show the photo at phone size: shrink it (a typical Telegram photo is 150-600 KB, this is about 40-90 KB), so the next card appears sooner.
         const small = await sharp(raw).rotate().resize({ width: 720, height: 960, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 74, mozjpeg: true }).toBuffer().catch(() => null);
         b64 = (small ?? raw).toString("base64");
@@ -684,7 +718,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
         if (scrubContacts(note) !== note.replace(/\s+/g, " ").trim()) return err("🔒 لا تضع أرقاماً أو حسابات في الرسالة");
         const r = await chargeSuperLike(tg.id, target, note);
         if (!r.ok) return err(purchaseError(r));
-        await notifyMutualLike(bot, tg.id, target).catch(() => null); // bot does the same after a super like
+        // announce only a NEW like (an existing like was already announced when it became mutual)
+        if (!existed) await notifyMutualLike(bot, tg.id, target).catch(() => null);
       } else {
         // create (not upsert): only the request that really inserted the like may announce the match, so two
         // parallel taps cannot both send «💞 إعجاب متبادل» to both people.

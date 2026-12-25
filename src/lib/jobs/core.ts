@@ -8,7 +8,7 @@
  *    StoreOrder all succeed together or not at all, so a double tap or two offers accepted at once can never charge twice.
  *  - settleEscrow: only the caller that wins ESCROWED → RELEASED/REFUNDED pays.
  */
-import { autoCheckListing } from "@/lib/autoApprove/jobsAuto";
+import { autoCheckJobPosting, autoCheckListing } from "@/lib/autoApprove/jobsAuto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { promotedIds } from "@/lib/promote";
@@ -39,9 +39,23 @@ export const PROFESSIONAL_CATEGORIES = [
 export type RoleType = "SEEKER" | "EMPLOYER" | "TRADER" | "PROFESSIONAL";
 export const ROLES: RoleType[] = ["SEEKER", "EMPLOYER", "PROFESSIONAL", "TRADER"];
 
+/** A Telegram username as Telegram accepts it (5–32 Latin letters, digits and _, starting with a letter), after stripping @ or a t.me link. */
+export const TG_HANDLE_ERROR = "⚠️ معرّف تلجرام غير صالح. اكتبه بالحروف الإنجليزية والأرقام و _ فقط، من 5 إلى 32 حرفاً ويبدأ بحرف، بلا مسافات (مثال: @ali_shop).";
+export function normalizeTelegramHandle(v: unknown): string {
+  return String(v ?? "").trim().replace(/^(?:https?:\/\/)?(?:www\.)?t(?:elegram)?\.me\//i, "").replace(/^@/, "").trim();
+}
+export function isValidTelegramHandle(v: unknown): boolean {
+  return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(String(v ?? ""));
+}
+/** The contact button's URL, or null when the stored value cannot make a valid link (a bad URL button makes Telegram refuse the whole message). */
 export function contactUrlOf(p: { contactMethod: string; contactValue: string } | null | undefined): string | null {
   if (!p) return null;
-  return p.contactMethod === "TELEGRAM" ? `https://t.me/${p.contactValue.replace(/^@/, "")}` : `https://wa.me/${p.contactValue.replace(/[^0-9]/g, "")}`;
+  if (p.contactMethod === "TELEGRAM") {
+    const h = normalizeTelegramHandle(p.contactValue);
+    return isValidTelegramHandle(h) ? `https://t.me/${h}` : null;
+  }
+  const digits = String(p.contactValue ?? "").replace(/[^0-9]/g, "");
+  return digits ? `https://wa.me/${digits}` : null;
 }
 /** Same parsing as the chat's price steps (digits and a dot), bounded. */
 export function parsePrice(v: unknown): number | null {
@@ -133,8 +147,9 @@ export function validateProfile(d: ProfileInput): { ok: true; data: Record<strin
   const contactMethod = d.contactMethod === "WHATSAPP" ? "WHATSAPP" : d.contactMethod === "TELEGRAM" ? "TELEGRAM" : null;
   if (!contactMethod) return { ok: false, error: "اختر وسيلة التواصل." };
   const raw = clean(d.contactValue, 64);
-  const contactValue = contactMethod === "WHATSAPP" ? raw.replace(/[^0-9+]/g, "") : raw.replace(/^@/, "");
+  const contactValue = contactMethod === "WHATSAPP" ? raw.replace(/[^0-9+]/g, "") : normalizeTelegramHandle(raw);
   if (!contactValue) return { ok: false, error: contactMethod === "WHATSAPP" ? "أرسل رقم واتساب." : "أرسل معرّفك في تلجرام." };
+  if (contactMethod === "TELEGRAM" && !isValidTelegramHandle(contactValue)) return { ok: false, error: TG_HANDLE_ERROR };
   const roleType = ROLES.includes(d.roleType as RoleType) ? (d.roleType as RoleType) : null;
   if (!roleType) return { ok: false, error: "اختر نوع ملفك الشخصي." };
   let seekerProfession: string | null = null, employerBusinessName: string | null = null, professionalCategory: string | null = null, professionalDescription: string | null = null;
@@ -243,11 +258,12 @@ export async function searchListings(viewerId: string, keyword: string, offset: 
   const orderBy: Prisma.StoreListingOrderByWithRelationInput = f.sort === "price_asc" ? { price: "asc" } : f.sort === "price_desc" ? { price: "desc" } : { created_at: "desc" };
   const rows = await prisma.storeListing.findMany({ where, orderBy, skip: offset, take: take + 1 });
   let featured: typeof rows = [];
-  if (offset === 0 && featuredIds.length && (!f.sort || f.sort === "new")) {
+  // Worked out on every page (not only the first) so the Mini App can keep page one's featured cards out of later pages.
+  if (featuredIds.length && (!f.sort || f.sort === "new")) {
     const fr = await prisma.storeListing.findMany({ where: { ...where, id: { in: featuredIds } } });
     featured = featuredIds.map((id) => fr.find((r) => r.id === id)).filter((r): r is (typeof fr)[number] => !!r);
   }
-  return { rows: rows.slice(0, take), featured, more: rows.length > take };
+  return { rows: rows.slice(0, take), featured, more: rows.length > take, nextOffset: offset + Math.min(rows.length, take) };
 }
 export async function searchWanted(viewerId: string, keyword: string, offset: number, take = 20) {
   const blocked = await blockedPeerIds(viewerId);
@@ -441,32 +457,46 @@ export async function createJobPostingCore(userId: string, d: Record<string, unk
   const contactMethod = d.contactMethod === "WHATSAPP" ? "WHATSAPP" : d.contactMethod === "TELEGRAM" ? "TELEGRAM" : null;
   if (!contactMethod) return { ok: false as const, error: "اختر وسيلة التواصل." };
   const raw = clean(d.contactValue, 64);
-  const contactValue = contactMethod === "WHATSAPP" ? raw.replace(/[^0-9+]/g, "") : raw.replace(/^@/, "");
+  const contactValue = contactMethod === "WHATSAPP" ? raw.replace(/[^0-9+]/g, "") : normalizeTelegramHandle(raw);
   if (!contactValue) return { ok: false as const, error: "أرسل معرّف تلجرام أو رقم واتساب." };
-  const workersCount = Math.min(10_000, Math.max(1, Number(String(d.workersCount ?? "").replace(/[^0-9]/g, "")) || 1));
-  const p = await prisma.jobPosting.create({ data: { posterId: userId, title, keywords, workersCount, governorate, city, description: clean(d.description, 1500) || null, contactMethod, contactValue } });
+  if (contactMethod === "TELEGRAM" && !isValidTelegramHandle(contactValue)) return { ok: false as const, error: TG_HANDLE_ERROR };
+  const workersCount = Math.min(1000, Math.max(1, Number(String(d.workersCount ?? "").replace(/[^0-9]/g, "")) || 1));
+  const description = clean(d.description, 1500) || null;
+  // Same automatic moderation as the chat's wizard (text/scam rules, daily limit, duplicate of an open post).
+  const verdict = await autoCheckJobPosting(userId, { title, keywords, workersCount, governorate, city, description, contactValue });
+  if (!verdict.ok) return { ok: false as const, error: "❌ لم تُنشر الوظيفة:\n• " + verdict.reasons.join("\n• ") };
+  const p = await prisma.jobPosting.create({ data: { posterId: userId, title, keywords, workersCount, governorate, city, description, contactMethod, contactValue } });
   return { ok: true as const, id: p.id };
+}
+/** The poster closes their own open job (OPEN → FILLED); search shows OPEN only. Shared by the chat and the Mini App. */
+export async function closeJobPostingCore(userId: string, postingId: string) {
+  if (!postingId) return { ok: false as const, error: "وظيفة غير صالحة." };
+  const r = await prisma.jobPosting.updateMany({ where: { id: postingId, posterId: userId, status: "OPEN" }, data: { status: "FILLED" } });
+  return r.count ? { ok: true as const } : { ok: false as const, error: "هذه الوظيفة مغلقة مسبقاً أو ليست لك." };
 }
 export async function searchJobPostings(viewerId: string, keyword: string, offset: number, take = 20) {
   const kw = clean(keyword, 60);
-  if (!kw) return { rows: [], more: false };
   const blocked = await blockedPeerIds(viewerId);
-  const rows = await prisma.jobPosting.findMany({
-    where: { status: "OPEN", posterId: { notIn: blocked }, OR: [{ title: { contains: kw, mode: "insensitive" } }, { keywords: { contains: kw, mode: "insensitive" } }] },
-    orderBy: { created_at: "desc" }, skip: offset, take: take + 1,
-  });
-  let out = rows.slice(0, take);
-  if (offset === 0) { // 🚀 paid promotions lead page one (src/lib/promote.ts)
-    const ids = await promotedIds("posting");
-    if (ids.length) {
-      const lead = await prisma.jobPosting.findMany({ where: { id: { in: ids }, status: "OPEN", posterId: { notIn: blocked }, OR: [{ title: { contains: kw, mode: "insensitive" } }, { keywords: { contains: kw, mode: "insensitive" } }] } });
-      const order = new Map(ids.map((id, i) => [id, i]));
-      lead.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-      const seen = new Set(lead.map((x) => x.id));
-      out = [...lead, ...out.filter((x) => !seen.has(x.id))].slice(0, take);
-    }
+  // An empty word lists the newest open jobs (the tab used to show a false «no jobs» for anyone without a saved profession).
+  const where: Prisma.JobPostingWhereInput = {
+    status: "OPEN", posterId: { notIn: blocked },
+    ...(kw ? { OR: [{ title: { contains: kw, mode: "insensitive" } }, { keywords: { contains: kw, mode: "insensitive" } }] } : {}),
+  };
+  const rows = await prisma.jobPosting.findMany({ where, orderBy: { created_at: "desc" }, skip: offset, take: take + 1 });
+  const regular = rows.slice(0, take);
+  // 🚀 paid promotions lead page one (src/lib/promote.ts). They are worked out on every page so that a later page never repeats
+  // one, and page one is not cut short (the regular rows stay whole, so nextOffset never skips any).
+  let lead: typeof rows = [];
+  const ids = await promotedIds("posting");
+  if (ids.length) {
+    lead = await prisma.jobPosting.findMany({ where: { ...where, id: { in: ids } } });
+    const order = new Map(ids.map((id, i) => [id, i]));
+    lead.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    lead = lead.slice(0, take);
   }
-  return { rows: out, more: rows.length > take };
+  const leadIds = new Set(lead.map((x) => x.id));
+  const rest = regular.filter((x) => !leadIds.has(x.id));
+  return { rows: offset === 0 ? [...lead, ...rest] : rest, more: rows.length > take, nextOffset: offset + regular.length };
 }
 export async function searchProfessionals(viewerId: string, category: string, region: string, offset: number, take = 20) {
   const cat = clean(category, 60), reg = clean(region, 60);

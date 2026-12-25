@@ -14,10 +14,11 @@ import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { FEATURE_CALLBACK, SHOP_BUTTON, parseShopStart, withFeaturedFirst } from "@/lib/jobs/shopRules";
 import { handlePromoCallback, promoteButton, PROMO_CALLBACK } from "@/lib/promoteChat";
+import { moreCallbackFor, type MoreQuery } from "@/lib/jobs/callbackData";
 import { PROMO_STARS_PREFIX, markPromoPaid, promoOrder, promoPaidMessage, promotedIds } from "@/lib/promote";
 import { featureButton, featureListing, featuredListingIds, featuredUntil, sendMyShop, sendShopInBot } from "@/lib/jobs/shop";
 import {
-  PROFESSIONAL_CATEGORIES, acceptOfferCore, blockedPeerIds, chargeJobsUser, confirmReceivedCore, counterOfferCore, createOfferCore, deleteListingCore, jobsStoreCommission, jobsStoreCommissionPercent, escrowFeeBreakdown,
+  PROFESSIONAL_CATEGORIES, TG_HANDLE_ERROR, acceptOfferCore, blockedPeerIds, chargeJobsUser, closeJobPostingCore, confirmReceivedCore, contactUrlOf, isValidTelegramHandle, normalizeTelegramHandle, counterOfferCore, createOfferCore, deleteListingCore, jobsStoreCommission, jobsStoreCommissionPercent, escrowFeeBreakdown,
   deleteWantedCore, isBlocked, openDisputeCore, rejectOfferCore, saveListingCore, saveWantedCore, settleEscrow, submitDisputeCore, toggleListingCore, toggleWantedCore,
 } from "@/lib/jobs/core";
 import {
@@ -59,6 +60,20 @@ import {
 
 const SUPER_ADMIN_ID = process.env.SUPER_ADMIN_TELEGRAM_ID || "";
 const RESULTS_PAGE_SIZE = 5;
+const MORE_LABEL = "➡️ 5 نتائج أخرى";
+/**
+ * Adds «➡️ 5 نتائج أخرى» whose callback_data always fits Telegram's 64 bytes (src/lib/jobs/callbackData.ts). A query that fits
+ * stays in the button (old format); a longer one is kept in the user's pendingAction and the button carries only `jmore|p|<offset>`.
+ * If the user is in the middle of another step the button is left out rather than overwrite that step.
+ */
+async function addMoreButton(kb: InlineKeyboard, userId: string, query: MoreQuery, nextOffset: number) {
+  const cb = moreCallbackFor(query, nextOffset);
+  if (!cb.needsStore) { kb.text(MORE_LABEL, cb.data); return; }
+  const cur = (await prisma.jobsUser.findUnique({ where: { id: userId }, select: { pendingAction: true } }).catch(() => null))?.pendingAction as PendingAction | null | undefined;
+  if (cur && cur.mode !== "search_more") return;
+  await setPending(userId, { mode: "search_more", query });
+  kb.text(MORE_LABEL, cb.data);
+}
 const ESCROW_AUTO_RELEASE_DAYS = 7;
 
 const OTHER_CATEGORY_LABEL = "✏️ مهنة أخرى (اكتبها)";
@@ -161,6 +176,7 @@ type PendingAction =
   | { mode: "admin_unban" }
   | { mode: "admin_channel" }
   | { mode: "admin_reply"; targetUserId: string; messageId: string }
+  | { mode: "search_more"; query: MoreQuery } // a search too long to fit in a «➡️ 5 نتائج أخرى» button (Telegram caps callback_data at 64 bytes)
   | TenderPending;
 
 // ---------------------------------------------------------------------
@@ -433,7 +449,12 @@ async function consumeProfileStep(bot: TelegramBot, chatId: number, userId: stri
     data.contactMethod = text === "✈️ تلجرام" ? "TELEGRAM" : "WHATSAPP";
   } else if (step === "contactValue") {
     if (!text) return;
-    data.contactValue = data.contactMethod === "WHATSAPP" ? text.replace(/[^0-9+]/g, "") : text.replace(/^@/, "");
+    const v = data.contactMethod === "WHATSAPP" ? text.replace(/[^0-9+]/g, "") : normalizeTelegramHandle(text);
+    if (data.contactMethod === "WHATSAPP" ? !v.replace(/[^0-9]/g, "") : !isValidTelegramHandle(v)) {
+      await bot.api.sendMessage(chatId, data.contactMethod === "WHATSAPP" ? "أرسل رقم واتساب صحيحاً (أرقام فقط، مثل +963…)." : TG_HANDLE_ERROR, { reply_markup: plainBackMenu() });
+      return;
+    }
+    data.contactValue = v;
   } else if (step === "role") {
     const map: Record<string, RoleType> = {
       "👷 باحث عن عمل": "SEEKER",
@@ -561,7 +582,12 @@ async function consumeJobPostingStep(bot: TelegramBot, chatId: number, userId: s
     data.contactMethod = text === "✈️ تلجرام" ? "TELEGRAM" : "WHATSAPP";
   } else if (step === "contactValue") {
     if (!text) return;
-    data.contactValue = data.contactMethod === "WHATSAPP" ? text.replace(/[^0-9+]/g, "") : text.replace(/^@/, "");
+    const v = data.contactMethod === "WHATSAPP" ? text.replace(/[^0-9+]/g, "") : normalizeTelegramHandle(text);
+    if (data.contactMethod === "WHATSAPP" ? !v.replace(/[^0-9]/g, "") : !isValidTelegramHandle(v)) {
+      await bot.api.sendMessage(chatId, data.contactMethod === "WHATSAPP" ? "أرسل رقم واتساب صحيحاً (أرقام فقط، مثل +963…)." : TG_HANDLE_ERROR, { reply_markup: plainBackMenu() });
+      return;
+    }
+    data.contactValue = v;
   }
 
   await advanceJobPostingStep(bot, chatId, userId, step, data);
@@ -627,7 +653,7 @@ async function sendJobPostingResults(bot: TelegramBot, chatId: number, keyword: 
     kb.text(`👁 عرض ${i + 1}`, `jview|posting|${p.id}`).row();
     return `${i + 1}. ${promotedSet.has(p.id) ? "⭐ " : ""}🏢 ${p.title} — ${p.city} — عدد المطلوب: ${p.workersCount}`;
   });
-  if (postings.length === RESULTS_PAGE_SIZE) kb.text("➡️ 5 نتائج أخرى", `jmore|posting|${encodeURIComponent(keyword)}|${offset + RESULTS_PAGE_SIZE}`);
+  if (postings.length === RESULTS_PAGE_SIZE) await addMoreButton(kb, viewerId, { kind: "posting", q: keyword }, offset + RESULTS_PAGE_SIZE);
   await bot.api.sendMessage(chatId, `🔍 نتائج البحث عن "${keyword}":\n\n${lines.join("\n")}`, { reply_markup: kb });
 }
 
@@ -653,7 +679,7 @@ async function sendProfessionalResults(bot: TelegramBot, chatId: number, categor
     kb.text(`👁 عرض ${i + 1}`, `jview|profile|${p.userId}`).row();
     return `${i + 1}. 🔨 ${p.professionalCategory} — ${p.city}`;
   });
-  if (pros.length === RESULTS_PAGE_SIZE) kb.text("➡️ 5 نتائج أخرى", `jmore|professional|${encodeURIComponent(category)}|${encodeURIComponent(region)}|${offset + RESULTS_PAGE_SIZE}`);
+  if (pros.length === RESULTS_PAGE_SIZE) await addMoreButton(kb, viewerId, { kind: "professional", q: category, region }, offset + RESULTS_PAGE_SIZE);
   await bot.api.sendMessage(chatId, `🔍 نتائج البحث عن مهني "${category}":\n\n${lines.join("\n")}`, { reply_markup: kb });
 }
 
@@ -693,7 +719,7 @@ async function sendStoreResults(bot: TelegramBot, chatId: number, keyword: strin
     kb.text(`👁 عرض ${i + 1}`, `jview|listing|${l.id}`).row();
     return `${i + 1}. ${star ? "⭐" : "🛒"} ${l.title} — $${l.price.toFixed(2)}`;
   });
-  if (listings.length === RESULTS_PAGE_SIZE) kb.text("➡️ 5 نتائج أخرى", `jmore|listing|${encodeURIComponent(keyword)}|${offset + RESULTS_PAGE_SIZE}`);
+  if (listings.length === RESULTS_PAGE_SIZE) await addMoreButton(kb, viewerId, { kind: "listing", q: keyword }, offset + RESULTS_PAGE_SIZE);
   const title = keyword ? `🔍 نتائج البحث عن "${keyword}":` : "🛒 منتجات معروضة:";
   await bot.api.sendMessage(chatId, `${title}\n\n${lines.join("\n")}`, { reply_markup: kb });
 }
@@ -753,7 +779,7 @@ async function sendWantedResults(bot: TelegramBot, chatId: number, keyword: stri
     kb.text(`👁 عرض ${i + 1}`, `jview|wanted|${w.id}`).row();
     return `${i + 1}. 🛍 ${w.title}${w.budget ? ` — ميزانية تقريبية: $${w.budget.toFixed(2)}` : ""}`;
   });
-  if (wanted.length === RESULTS_PAGE_SIZE) kb.text("➡️ 5 نتائج أخرى", `jmore|wanted|${encodeURIComponent(keyword)}|${offset + RESULTS_PAGE_SIZE}`);
+  if (wanted.length === RESULTS_PAGE_SIZE) await addMoreButton(kb, viewerId, { kind: "wanted", q: keyword }, offset + RESULTS_PAGE_SIZE);
   const title = keyword ? `🔍 نتائج البحث عن طلب شراء "${keyword}":` : "🛍 طلبات شراء معروضة:";
   await bot.api.sendMessage(chatId, `${title}\n\n${lines.join("\n")}`, { reply_markup: kb });
 }
@@ -808,14 +834,17 @@ async function sendJobPostingCard(bot: TelegramBot, chatId: number, id: string, 
     return;
   }
   const poster = await prisma.jobsProfile.findUnique({ where: { userId: p.posterId } });
-  const contactUrl = p.contactMethod === "TELEGRAM" ? `https://t.me/${p.contactValue.replace(/^@/, "")}` : `https://wa.me/${p.contactValue.replace(/[^0-9]/g, "")}`;
+  const contactUrl = contactUrlOf(p); // null for a handle Telegram would refuse as a link (that would fail the whole card)
   const text =
     `${roleLabel("EMPLOYER")}${poster ? ` — ${poster.employerBusinessName || poster.name}` : ""}\n\n` +
     `📢 ${p.title}\n📍 ${p.governorate}، ${p.city}\n👥 عدد المطلوب: ${p.workersCount}\n` +
     (p.description ? `📝 ${p.description}\n` : "") + `🏷 ${p.keywords}\n${relativeTime(p.created_at)}`;
-  const kb = new InlineKeyboard()
-    .url("💬 تواصل", contactUrl).row();
-  if (viewerId === p.posterId && p.status === "OPEN") { const pb = promoteButton("posting", p.id); kb.text(pb.text, pb.data).row(); }
+  const kb = new InlineKeyboard();
+  if (contactUrl) kb.url("💬 تواصل", contactUrl).row();
+  if (viewerId === p.posterId && p.status === "OPEN") {
+    const pb = promoteButton("posting", p.id);
+    kb.text(pb.text, pb.data).row().text("🔒 إغلاق الوظيفة", `jclosejob|${p.id}`).row();
+  }
   kb.text("🚩 إبلاغ", `jreport|posting|${p.posterId}`).text("⛔ حظر", `jblock|${p.posterId}`);
   await bot.api.sendMessage(chatId, text, { reply_markup: kb });
 }
@@ -827,11 +856,11 @@ async function sendProfessionalCard(bot: TelegramBot, chatId: number, userId: st
     await bot.api.sendMessage(chatId, "🚫 غير متاح.");
     return;
   }
-  const contactUrl = p.contactMethod === "TELEGRAM" ? `https://t.me/${p.contactValue.replace(/^@/, "")}` : `https://wa.me/${p.contactValue.replace(/[^0-9]/g, "")}`;
+  const contactUrl = contactUrlOf(p);
   const text = `${roleLabel("PROFESSIONAL")}\n\n👤 ${p.name}\n🔨 ${p.professionalCategory}\n📍 ${p.governorate}، ${p.city}\n` + (p.professionalDescription ? `📝 ${p.professionalDescription}\n` : "");
-  const kb = new InlineKeyboard()
-    .url("💬 تواصل", contactUrl).row()
-    .text("🚩 إبلاغ", `jreport|profile|${p.userId}`).text("⛔ حظر", `jblock|${p.userId}`);
+  const kb = new InlineKeyboard();
+  if (contactUrl) kb.url("💬 تواصل", contactUrl).row();
+  kb.text("🚩 إبلاغ", `jreport|profile|${p.userId}`).text("⛔ حظر", `jblock|${p.userId}`);
   await bot.api.sendMessage(chatId, text, { reply_markup: kb });
 }
 
@@ -1192,7 +1221,7 @@ async function openDispute(bot: TelegramBot, chatId: number, userId: string, ord
   }
   await setPending(userId, { mode: "dispute_statement", orderId, side: r.side });
   await bot.api.sendMessage(chatId, "⚠️ تم فتح نزاع. اكتب إفادتك بخصوص هذا الطلب (ما حدث بالتفصيل):", { reply_markup: plainBackMenu() });
-  await notifyDisputeOpened(bot, orderId, r.otherSide, r.order.amount, botId);
+  if (r.opened) await notifyDisputeOpened(bot, orderId, r.otherSide, r.order.amount, botId); // the other side hears once, not on every press
 }
 async function submitDisputeStatement(bot: TelegramBot, chatId: number, userId: string, orderId: string, side: "buyer" | "seller", statement: string) {
   await setPending(userId, { mode: "dispute_evidence", orderId, side, statement });
@@ -2164,6 +2193,20 @@ async function handleJobsCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
   }
   if (data.startsWith("jmore|")) {
     const parts = data.split("|");
+    if (parts[1] === "p") { // the query is kept server-side (see addMoreButton)
+      const pend = (await prisma.jobsUser.findUnique({ where: { id: tgUserId }, select: { pendingAction: true } }))?.pendingAction as PendingAction | null | undefined;
+      if (pend?.mode !== "search_more") {
+        await bot.api.answerCallbackQuery(cq.id, { text: "انتهت صلاحية هذا الزر، أعد البحث." }).catch(() => null);
+        return;
+      }
+      const q = pend.query, off = Math.max(0, Number(parts[2]) || 0);
+      if (q.kind === "posting") await sendJobPostingResults(bot, chatId, q.q, off, tgUserId);
+      else if (q.kind === "professional") await sendProfessionalResults(bot, chatId, q.q, q.region, off, tgUserId);
+      else if (q.kind === "listing") await sendStoreResults(bot, chatId, q.q, off, tgUserId);
+      else if (q.kind === "wanted") await sendWantedResults(bot, chatId, q.q, off, tgUserId);
+      await bot.api.answerCallbackQuery(cq.id).catch(() => null);
+      return;
+    }
     if (parts[1] === "posting") await sendJobPostingResults(bot, chatId, decodeURIComponent(parts[2]), Number(parts[3]), tgUserId);
     else if (parts[1] === "professional") await sendProfessionalResults(bot, chatId, decodeURIComponent(parts[2]), decodeURIComponent(parts[3]), Number(parts[4]), tgUserId);
     else if (parts[1] === "listing") await sendStoreResults(bot, chatId, decodeURIComponent(parts[2]), Number(parts[3]), tgUserId);
@@ -2194,6 +2237,12 @@ async function handleJobsCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
     }
     await startStoreListingWizard(bot, chatId, tgUserId, listingId);
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
+    return;
+  }
+  if (data.startsWith("jclosejob|")) {
+    const r = await closeJobPostingCore(tgUserId, data.split("|")[1] || "");
+    await bot.api.answerCallbackQuery(cq.id, { text: r.ok ? "🔒 تم إغلاق الوظيفة." : r.error }).catch(() => null);
+    if (r.ok) await bot.api.sendMessage(chatId, "🔒 تم إغلاق الوظيفة، ولن تظهر في البحث بعد الآن.").catch(() => null);
     return;
   }
   if (data.startsWith("jtogglelisting|")) {

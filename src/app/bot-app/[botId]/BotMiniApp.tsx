@@ -7,7 +7,7 @@ import {
   AppFrame, AppProvider, Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, getTg, inputCls, inputStyle, money, moneyCpc, useApp,
   type Lang, type Screen,
 } from "./ui";
-import { AD_STATUS, TX_LABEL, tr } from "./strings";
+import { AD_STATUS, TX_DEBIT_TYPES, TX_LABEL, tr } from "./strings";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import RemitSection from "./Remit";
 import ExchangeSection from "./Exchange";
@@ -192,7 +192,7 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
   const [type, setType] = useState<string>(init.config.types[1]?.type || "TELEGRAM");
   const [cards, setCards] = useState<Card[] | null>(null);
   const [house, setHouse] = useState<{ items: ShowItem[]; advertise: { sponsor: string; advertise: string } | null }>({ items: [], advertise: null });
-  const [state, setState] = useState<Record<string, { until?: number; opened?: boolean; busy?: boolean; done?: number }>>({});
+  const [state, setState] = useState<Record<string, { until?: number; opened?: boolean; busy?: boolean; done?: number; url?: string }>>({});
   const [need, setNeed] = useState<{ kind: "phone" | "link"; platform?: string } | null>(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneNotice, setPhoneNotice] = useState("");
@@ -243,13 +243,25 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
     const onReturn = () => { if (document.visibilityState === "visible") void sync(); };
     window.addEventListener("focus", onReturn);
     document.addEventListener("visibilitychange", onReturn);
-    return () => { window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn); };
-  }, [api]);
+    // Telegram clients often fire neither focus nor visibilitychange when the
+    // Mini App comes back after openLink; WebApp's own "activated" event does.
+    const onActivated = () => void sync();
+    try { tg?.onEvent?.("activated", onActivated); } catch { /* old clients */ }
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+      try { tg?.offEvent?.("activated", onActivated); } catch { /* old clients */ }
+    };
+  }, [api, tg]);
 
   const doOpen = async (c: Card) => {
+    // Already opened: just reopen the same link. Calling earn_open again would
+    // mint a fresh click and reset a running or finished watch timer.
+    const known = stateRef.current[c.id];
+    if (known?.opened && known.url) { open(known.url); return; }
     const r = await api<{ url: string; timer: number }>("earn_open", { adId: c.id });
     if (!r.ok) { toast(r.error || "", "err"); setCards((x) => x?.filter((y) => y.id !== c.id) || x); return; }
-    setState((s) => ({ ...s, [c.id]: { ...s[c.id], opened: true, until: r.timer === 0 ? Date.now() : undefined } }));
+    setState((s) => ({ ...s, [c.id]: { ...s[c.id], opened: true, url: r.url, until: r.timer === 0 ? Date.now() : undefined } }));
     open(r.url);
   };
   const doVerify = async (c: Card) => {
@@ -257,7 +269,7 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
       const status = await api<{ started: boolean; remainingSeconds: number }>("earn_status", { adId: c.id });
       if (!status.ok) { toast(status.error || "", "err"); return; }
       if (!status.started || status.remainingSeconds > 0) {
-        setState((s) => ({ ...s, [c.id]: { ...s[c.id], opened: true, until: status.started ? Date.now() + status.remainingSeconds * 1000 : undefined } }));
+        setState((s) => ({ ...s, [c.id]: { ...s[c.id], until: status.started ? Date.now() + status.remainingSeconds * 1000 : undefined } }));
         toast(status.started ? `${tr(lang, "wait")} ${status.remainingSeconds}${tr(lang, "sec")}` : tr(lang, "openFirst"), "err");
         return;
       }
@@ -382,8 +394,8 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Btn onClick={() => doOpen(c)} kind={st.opened ? "soft" : "primary"} className="flex-1">{c.kind === "join" ? `📢 ${tr(lang, "join")}` : `🔗 ${tr(lang, "open")}`}{c.timer ? ` (${c.timer}${tr(lang, "sec")})` : ""}</Btn>
                   {!c.forced && (
-                    <Btn onClick={() => doVerify(c)} disabled={st.busy || (left != null && left > 0) || (c.timer > 0 && (!st.opened || st.until == null))} className="flex-1">
-                      {left != null && left > 0 ? `⏳ ${tr(lang, "wait")} ${left}${tr(lang, "sec")}` : c.timer > 0 && !st.until ? tr(lang, "openFirst") : `✅ ${tr(lang, "verify")}`}
+                    <Btn onClick={() => doVerify(c)} disabled={st.busy || (left != null && left > 0) || (c.timer > 0 && !st.opened)} className="flex-1">
+                      {left != null && left > 0 ? `⏳ ${tr(lang, "wait")} ${left}${tr(lang, "sec")}` : c.timer > 0 && !st.opened ? tr(lang, "openFirst") : `✅ ${tr(lang, "verify")}`}
                     </Btn>
                   )}
                   <div className="flex w-full justify-between">
@@ -676,9 +688,10 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
           {!w && <div className="p-3"><Loading lines={2} /></div>}
           {w && w.txs.length === 0 && <Empty icon="🧾" title={tr(lang, "noHistory")} />}
           {w?.txs.map((x) => {
-            const minus = ["WITHDRAWAL", "AD_PAYMENT", "OWNER_WITHDRAWAL"].includes(x.type);
+            const minus = x.amount < 0 || TX_DEBIT_TYPES.includes(x.type);
+            const abs = Math.abs(x.amount);
             const label = TX_LABEL[x.type]?.[lang === "en" ? 1 : 0] || x.type;
-            return <Row key={x.id} icon={minus ? "↗" : "↘"} title={label} sub={`${new Date(x.at).toLocaleString(lang === "en" ? "en-GB" : "ar")} · ${x.status}`} right={<span className="text-sm font-extrabold" dir="ltr" style={{ color: minus ? "var(--app-danger)" : "#059669" }}>{minus ? "−" : "+"}{x.amount < 0.01 ? moneyCpc(x.amount) : money(x.amount)}</span>} />;
+            return <Row key={x.id} icon={minus ? "↗" : "↘"} title={label} sub={`${new Date(x.at).toLocaleString(lang === "en" ? "en-GB" : "ar")} · ${x.status}`} right={<span className="text-sm font-extrabold" dir="ltr" style={{ color: minus ? "var(--app-danger)" : "#059669" }}>{minus ? "−" : "+"}{abs < 0.01 ? moneyCpc(abs) : money(abs)}</span>} />;
           })}
         </Section>
       )}

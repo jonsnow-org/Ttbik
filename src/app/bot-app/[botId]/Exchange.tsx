@@ -441,6 +441,8 @@ function AssetMarket({ initialTab = "browse" }: { initialTab?: "browse" | "sell"
     else toast(r.error || "تعذّر تحميل سوق الأصول.", "err");
   }, [api, toast]);
   useEffect(() => { void load(); }, [load]);
+  // An open sale is an inner screen: Telegram's Back returns to «صفقاتي» instead of leaving the exchange.
+  useInnerBack(!!sale && tab === "deals", () => { setSale(null); setManualPay(null); });
 
   const identityReady = !!data?.identity?.phoneVerified && !!data.identity.phoneNumber && !!data.identity.username && data.identity.username !== "unknown";
   const requestIdentity = async () => {
@@ -598,7 +600,7 @@ function AssetMarket({ initialTab = "browse" }: { initialTab?: "browse" | "sell"
                 {sale.settlementReference && <Copyable label="مرجع التسوية" value={sale.settlementReference} />}
                 <p className="text-xs" style={{ color: "var(--app-hint)" }}>قيمة الصفقة ${sale.price.toFixed(2)} · مستحق البائع ${sale.sellerAmount.toFixed(2)}</p>
               </Section>
-              {sale.status === "PENDING_PAYMENT" && (
+              {sale.status === "PENDING_PAYMENT" && sale.buyerTelegramId === data.identity?.telegramId && (
                 <Section title="أكمل الدفع">
                   <p className="text-sm">الحجز صالح 30 دقيقة من إنشائه. ادفع عبر طريقة متاحة أدناه.</p>
                   <div className="flex flex-wrap gap-2"><Btn small onClick={() => pay("stars")}>⭐ نجوم</Btn><Btn small onClick={() => pay("nowpayments")}>🪙 دفع إلكتروني</Btn><Btn small onClick={() => pay("usdt")}>USDT</Btn></div>

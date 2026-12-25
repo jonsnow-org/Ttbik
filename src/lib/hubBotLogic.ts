@@ -42,7 +42,8 @@ const INTRO: Record<string, string> = {
   HUB_MIND_BOT: `💛 رفيق الدعم النفسي الأولي\nاكتب ما تشعر به وسأسمعك. عندي تمارين تنفس وتثبيت ومتتبع مزاج.\nمحادثتك لا تُحفظ، ويمكنك حذف سجل مزاجك بكتابة «انسَ معلوماتي».\n\n${MIND_DISCLAIMER}\nإن كنت في خطر الآن اضغط «🆘 أرقام الطوارئ».`,
   HUB_DIALECT_BOT: "🗣️ مترجم اللهجات\nاختر اللهجة الهدف من الأزرار ثم أرسل النص، أو اكتب مباشرة: «حوّل للمصري: …».",
   HUB_REPURPOSE_BOT: "♻️ محوّل المحتوى\nاختر الشكل (منشورات، سلسلة تغريدات، سكربت فيديو، نشرة) ثم ألصق مقالك (80 حرفاً على الأقل).",
-  HUB_POINTS_BOT: "🏆 نقاط شام\nنقاطك مشتركة بين كل أدوات المنشئ على الموقع والبوتات. استبدلها برصيد في «بشر» من الموقع: " + "/create",
+  // A getter, so the site address is read when the message is sent (a bare "/create" showed as a bot command, not a link)
+  get HUB_POINTS_BOT() { return "🏆 نقاط شام\nنقاطك مشتركة بين كل أدوات المنشئ على الموقع والبوتات. استبدلها برصيد في «بشر» من الموقع: " + site() + "/create"; },
 };
 
 async function send(bot: TelegramBot, chatId: number, text: string, template: string, extra: Record<string, unknown> = {}) {

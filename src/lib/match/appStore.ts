@@ -42,9 +42,12 @@ CREATE INDEX IF NOT EXISTS match_review_cards_user_idx ON match_review_cards (us
 CREATE TABLE IF NOT EXISTS match_digest_optin (user_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT true, updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS match_digest_optin_bot_idx ON match_digest_optin (bot_id) WHERE enabled;
 ALTER TABLE "MatchProfile" ADD COLUMN IF NOT EXISTS "statusLine" TEXT;
+CREATE INDEX IF NOT EXISTS match_like_to_idx ON "MatchLike" ("toUserId");
+CREATE INDEX IF NOT EXISTS match_visit_viewer_idx ON "MatchProfileVisit" ("viewerId", "visitedAt");
+CREATE INDEX IF NOT EXISTS match_block_blocked_idx ON "MatchBlock" ("blockedId");
 CREATE TABLE IF NOT EXISTS match_app_schema (id INT PRIMARY KEY, version INT NOT NULL)`;
 /** Bump when DDL_FALLBACK changes; the DDL then runs once per database, not on every cold start. */
-export const MATCH_APP_SCHEMA_VERSION = 10;
+export const MATCH_APP_SCHEMA_VERSION = 11; // v11: MatchLike(toUserId), visit viewer, block blocked indexes
 
 export function ensureMatchAppTables(): Promise<void> {
   if (!ready) {

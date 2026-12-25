@@ -84,6 +84,16 @@ export function yesterdayKey(): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** A chain is alive only while its last check-in is today or yesterday; an ended chain still holds its old number in the row until the next check-in, so show 0 (same rule as streakWidget's shownStreak). Pure. */
+export function aliveStreak(e: { currentStreak: number; lastCheckInDate: string | null }, today = todayKey(), yesterday = yesterdayKey()): number {
+  return e.lastCheckInDate === today || e.lastCheckInDate === yesterday ? e.currentStreak : 0;
+}
+
+/** Chains the daily reminder may still save: alive (last check-in yesterday), not yet checked in today. One whose last check-in is older already ended — reminding it would promise a streak that is gone. Pure. */
+export function streaksAtRisk<T extends { currentStreak: number; lastCheckInDate: string | null }>(streaks: T[], today = todayKey(), yesterday = yesterdayKey()): T[] {
+  return streaks.filter((s) => s.currentStreak > 0 && s.lastCheckInDate !== today && s.lastCheckInDate === yesterday);
+}
+
 // ---------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------
@@ -132,6 +142,14 @@ export function adminMenu(): Keyboard {
     .text(USER_PANEL_BUTTON).text(APP_BUTTON).row()
     .text(SERVICES_BUTTON_ADMIN)
     .resized();
+}
+
+/** Every button label of the user panel (and the owner's panel switches) — never valid as typed input such as a memorial name. */
+export function isMainMenuLabel(text: string): boolean {
+  return (
+    !!findCategoryByLabel(text) ||
+    [TODAY_LABEL, BOARD_BUTTON, ALL_BUTTON, MENU_BUTTON, MEMORIAL_BUTTON, CONTEST_BUTTON, APP_BUTTON, INFO_BUTTON, ADMIN_PANEL_BUTTON, USER_PANEL_BUTTON, backLabel(), "✅ سجلت اليوم", "📤 مشاركة"].includes(text)
+  );
 }
 
 /** Texts of the user panel: the owner's admin panel hands them to the regular flow, so every user feature can be tried from the owner's account. */
@@ -191,7 +209,7 @@ function entryStatusText(cat: StreakCategory, entry: { currentStreak: number; lo
   const lines = [
     `${cat.emoji} ${cat.title}`,
     "",
-    `🔥 سلسلتك الحالية: ${entry.currentStreak} يوم متتالي`,
+    `🔥 سلسلتك الحالية: ${aliveStreak(entry)} يوم متتالي`,
     `🏆 أطول سلسلة: ${entry.longestStreak} يوم`,
     "",
     checkedInToday ? "✅ سجّلت اليوم بالفعل، عد غداً لتكمل سلسلتك!" : "لم تسجّل اليوم بعد — اضغط «✅ سجلت اليوم» للحفاظ على سلسلتك.",
@@ -199,8 +217,9 @@ function entryStatusText(cat: StreakCategory, entry: { currentStreak: number; lo
   return lines.join("\n");
 }
 
-export function shareCardText(cat: StreakCategory, entry: { currentStreak: number }): string {
-  return `🔥 سلسلتي في ${cat.title} ${cat.emoji}: ${entry.currentStreak} يوم متتالي!\n\nانضم إلي وابدأ سلسلتك الخاصة 💪`;
+export function shareCardText(cat: StreakCategory, entry: { currentStreak: number; lastCheckInDate?: string | null }): string {
+  const days = entry.lastCheckInDate === undefined ? entry.currentStreak : aliveStreak({ currentStreak: entry.currentStreak, lastCheckInDate: entry.lastCheckInDate });
+  return `🔥 سلسلتي في ${cat.title} ${cat.emoji}: ${days} يوم متتالي!\n\nانضم إلي وابدأ سلسلتك الخاصة 💪`;
 }
 
 // ---------------------------------------------------------------------
@@ -210,7 +229,7 @@ async function sendAdminStats(bot: TelegramBot, botRow: BotRow, chatId: number) 
   const notAdmin = { id: { not: SUPER_ADMIN_ID || "__none__" } };
   const [ownUsers, activeStreaksCount, banned] = await Promise.all([
     prisma.streakUser.count({ where: { botId: botRow.id, ...notAdmin } }),
-    prisma.streakEntry.count({ where: { currentStreak: { gt: 0 }, user: { botId: botRow.id, ...notAdmin } } }),
+    prisma.streakEntry.count({ where: { currentStreak: { gt: 0 }, lastCheckInDate: { in: [todayKey(), yesterdayKey()] }, user: { botId: botRow.id, ...notAdmin } } }),
     prisma.streakUser.count({ where: { botId: botRow.id, isBanned: true } }),
   ]);
   const usersCount = await countBotVisitors(botRow.id, SUPER_ADMIN_ID, ownUsers);
@@ -260,7 +279,12 @@ async function handleStreakAdmin(bot: TelegramBot, botRow: BotRow, msg: any): Pr
   }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
-    const recipients = await prisma.streakUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
+    // This bot's own people only (BotVisit rows, as the streak-reminders cron does) plus its own user rows that predate BotVisit tracking — never another chains bot's users.
+    const [visits, ownRows] = await Promise.all([
+      prisma.botVisit.findMany({ where: { botId: botRow.id }, select: { tgUserId: true } }),
+      prisma.streakUser.findMany({ where: { botId: botRow.id }, select: { id: true } }),
+    ]);
+    const recipients = [...new Set([...visits.map((v) => v.tgUserId), ...ownRows.map((r) => r.id)])].filter((id) => id !== SUPER_ADMIN_ID).map((id) => ({ id }));
     const messageText = formatBroadcastText(text);
     let sent = 0;
     for (const r of recipients) {
@@ -420,8 +444,10 @@ export async function handleStreakBotUpdate(bot: TelegramBot, botRow: BotRow, up
     return;
   }
 
-  if (pending && (pending.mode === "khatma_name" || pending.mode === "khatma_dedication") && !text.startsWith("/") && text !== MENU_BUTTON && text !== MEMORIAL_BUTTON) {
-    if (await consumeKhatmaText(bot, botRow, chatId, tgUserId, text, pending, (p) => setPending(tgUserId, p))) return;
+  if (pending && (pending.mode === "khatma_name" || pending.mode === "khatma_dedication")) {
+    // A main-menu button pressed mid-order is a menu press, never the memorial's name or dedication: drop the order step and route it below.
+    if (text.startsWith("/") || isMainMenuLabel(text)) await setPending(tgUserId, null);
+    else if (await consumeKhatmaText(bot, botRow, chatId, tgUserId, text, pending, (p) => setPending(tgUserId, p))) return;
   }
 
   if (text === "/start" || text.startsWith("/start ")) {
@@ -535,7 +561,7 @@ export async function handleStreakBotUpdate(bot: TelegramBot, botRow: BotRow, up
     const lines = entries
       .map((e) => {
         const cat = findCategory(e.category) || (e.category === "quiz" ? { emoji: "🧠", title: "سؤال اليوم" } : undefined);
-        return `${cat?.emoji || ""} ${cat?.title || e.category}: 🔥 ${e.currentStreak} يوم (أطول: ${e.longestStreak})`;
+        return `${cat?.emoji || ""} ${cat?.title || e.category}: 🔥 ${aliveStreak(e)} يوم (أطول: ${e.longestStreak})`;
       })
       .join("\n");
     await bot.api.sendMessage(chatId, `📊 كل سلاسلك:\n\n${lines}`, { reply_markup: mainMenu(isOwnerId(tgUserId)) });

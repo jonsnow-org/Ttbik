@@ -37,6 +37,12 @@ async function passesChannelGate(bot: TelegramBot, botRow: BotRow, tgId: string,
   return ok;
 }
 
+/** A group khatma belongs to its group: membership as Telegram reports it now (a bot removed from the group, or a lookup error, counts as not a member). */
+async function isGroupMember(bot: TelegramBot, chatId: string | null, uid: string): Promise<boolean> {
+  const m = chatId ? await bot.api.getChatMember(chatId, Number(uid)).catch(() => null) : null;
+  return !!m && ["creator", "administrator", "member", "restricted"].includes(m.status);
+}
+
 async function streaksOf(uid: string) {
   const rows = await prisma.streakEntry.findMany({ where: { userId: uid } });
   const today = todayKey();
@@ -133,7 +139,10 @@ export async function handleStreakAppAction(botRow: BotRow, tg: TgWebAppUser, ac
     case "kh_board": {
       const k = await khatmaForApp(botRow.id, { id: body?.id ? String(body.id) : undefined, slug: body?.slug ? String(body.slug) : undefined });
       if (!k) return fail("هذه الختمة غير متاحة.", "gone");
-      const v = await khatmaView(k);
+      // Group boards are numbered in sequence, so an id alone proves nothing: like kh_tap, only a member of that group may read its board (names of who holds each juz).
+      if (k.kind === "GROUP" && !(await isGroupMember(bot, k.chat_id, uid))) return fail("هذه ختمة مجموعة، والاطلاع عليها لأعضاء المجموعة فقط.", "not_member");
+      // The group's chat id is never sent to the app (the client does not use it).
+      const { chatId: _chatId, ...v } = await khatmaView(k);
       return {
         ok: true, khatma: { ...v, board: v.board.map((j) => ({ juz: j.juz, state: j.done ? "done" : j.userId ? "taken" : "free", mine: j.userId === uid, by: j.userId && j.userId !== uid ? j.userName : null })) },
         joinUrl: k.kind === "MEMORIAL" && k.slug && username ? `https://t.me/${username}?start=k_${k.slug}` : null,
@@ -147,10 +156,7 @@ export async function handleStreakAppAction(botRow: BotRow, tg: TgWebAppUser, ac
       const juz = Number(body?.juz);
       if (!Number.isInteger(juz) || juz < 1 || juz > JUZ_COUNT) return fail("رقم جزء غير صحيح.");
       // A group board belongs to its group: only a member of that group may take or mark a juz from the app.
-      if (k.kind === "GROUP") {
-        const m = k.chat_id ? await bot.api.getChatMember(k.chat_id, Number(uid)).catch(() => null) : null;
-        if (!m || !["creator", "administrator", "member", "restricted"].includes(m.status)) return fail("هذه ختمة مجموعة، والمشاركة فيها لأعضاء المجموعة فقط.", "not_member");
-      }
+      if (k.kind === "GROUP" && !(await isGroupMember(bot, k.chat_id, uid))) return fail("هذه ختمة مجموعة، والمشاركة فيها لأعضاء المجموعة فقط.", "not_member");
       const r = await tapJuzCore(bot, k, juz, uid, tgName(tg));
       if (k.kind === "GROUP") await refreshGroupBoard(bot, k);
       if (!r.ok) return fail(r.message, "busy");

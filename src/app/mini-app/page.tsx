@@ -18,7 +18,8 @@ type CommentRow = { id: string; post_id: string; parent_id: string | null; from_
 type Relations = { following: string[]; mutes: string[]; blocks: string[]; blockedBy: string[] };
 type Report = { id: string; post_id: string; post_title: string; post_owner_id: string; reporter_id: string; reporter_name: string; reason: string; reason_label: string; details: string; status: string; created_at: number };
 
-const BOT_USERNAME = process.env.NEXT_PUBLIC_MEDIA_BOT_USERNAME || "";
+// Falls back to the media bot's own handle so the ⚡ buttons never point at "#" when the env var is missing.
+const BOT_USERNAME = (process.env.NEXT_PUBLIC_MEDIA_BOT_USERNAME || "").trim() || "ArabicAds_bot";
 const OWNER_IDS = (process.env.NEXT_PUBLIC_OWNER_ID || "420066855").split(",").map((s) => s.trim());
 const SITE = publicSiteUrl();
 const LS = { follow: "mb_following", profile: "mb_profile", liked: "mb_liked", followMigrated: "mb_follow_migrated", names: "mb_names", autoplay: "mb_autoplay", seen: "mb_seen" };
@@ -1938,7 +1939,7 @@ function SheetButton({ icon, label, hint, color, onClick }: { icon: string; labe
 // when it scrolls near the screen so ads don't slow the first load.
 function FeedAdBefore({ index, createdAt, onOpenAthar, plain, children }: { index: number; createdAt?: number; onOpenAthar: (url: string, where: string) => void; plain?: boolean; children: React.ReactNode }) {
   // every 5th post is preceded by a card: an ad, and in between (5th, 15th, 25th ...) Athar's card for the post's own day;
-  // when Athar does not answer that slot shows nothing (Monetag only since 2026-12-18: its ad shows when the app opens).
+  // when Athar does not answer that slot shows nothing (Monetag only since 2026-12-18: its ad is the interstitial between inner sections, see useSectionAd — never when the app opens).
   return (
     <>
       {!plain && index > 0 && index % 10 === 5 && <AtharFeedCard createdAt={createdAt} onOpen={onOpenAthar} fallback={null} />}

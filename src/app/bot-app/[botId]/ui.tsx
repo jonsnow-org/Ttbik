@@ -42,8 +42,8 @@ export function AppProvider({ botId, initial, lang, setLang, children }: { botId
   const tg = getTg();
   const [stack, setStack] = useState<Screen[]>(initial.name === "home" ? [initial] : [{ name: "home" }, initial]);
   const [toastMsg, setToast] = useState<{ id: number; text: string; kind: "ok" | "err" } | null>(null);
-  // Monetag full-screen ad on inner sections only (never at open, never wallet, exchange, transfers, store checkout or creating) — owner 2026-12-19
-  useSectionAd(stack[stack.length - 1]?.name || "home", ["earn", "contests", "khatma", "referrals", "stats", "ads"]);
+  // Monetag full-screen ad on inner sections only (never at open, never wallet, exchange, transfers, store checkout, creating, or My ads with its top-up/refund money steps) — owner 2026-12-19
+  useSectionAd(stack[stack.length - 1]?.name || "home", ["earn", "contests", "khatma", "referrals", "stats"]);
   const toastSequence = useRef(0);
   const dirty = useRef(false);
   const intercept = useRef<(() => void) | null>(null);

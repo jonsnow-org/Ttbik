@@ -2,7 +2,7 @@ import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { Prisma } from "@prisma/client";
 import type { JobsProfile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { isRemoteCategory } from "@/lib/jobs/core";
+import { contactUrlOf, isRemoteCategory } from "@/lib/jobs/core";
 
 /**
  * «اطلب وهم يتنافسون» — reverse auction inside JOBS_BOT (owner request,
@@ -86,8 +86,9 @@ async function blockedPeerIds(userId: string): Promise<string[]> {
   const rows = await prisma.jobsBlock.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] }, select: { blockerId: true, blockedId: true } });
   return rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId));
 }
-function contactUrl(p: Pick<JobsProfile, "contactMethod" | "contactValue">): string {
-  return p.contactMethod === "TELEGRAM" ? `https://t.me/${p.contactValue.replace(/^@/, "")}` : `https://wa.me/${p.contactValue.replace(/[^0-9]/g, "")}`;
+/** null when the stored handle cannot make a valid link (a bad URL button makes Telegram refuse the whole message). */
+function contactUrl(p: Pick<JobsProfile, "contactMethod" | "contactValue">): string | null {
+  return contactUrlOf(p);
 }
 function money(n: number): string {
   return `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -525,7 +526,8 @@ export async function awardBidCore(bot: TelegramBot, userId: string, bidId: stri
     prisma.jobsProfile.findUnique({ where: { userId } }),
   ]);
   const reqKb = new InlineKeyboard();
-  if (requester) reqKb.url("💬 تواصل مع صاحب الطلب", contactUrl(requester));
+  const requesterUrl = requester ? contactUrl(requester) : null;
+  if (requesterUrl) reqKb.url("💬 تواصل مع صاحب الطلب", requesterUrl);
   await bot.api
     .sendMessage(Number(bid.bidderId), `🎉 فاز عرضك (${money(bid.price)}) على طلب «${t.category}»!\n📍 ${t.governorate}، ${t.city}\n\nتواصل مع صاحب الطلب ${requester?.name || ""} لإتمام العمل.`, { reply_markup: reqKb })
     .catch(() => null);

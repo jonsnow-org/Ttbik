@@ -115,7 +115,11 @@ export const tr = (lang: "ar" | "en", k: SKey) => S[k][lang === "en" ? 1 : 0];
 export const TX_LABEL: Record<string, [string, string]> = {
   DEPOSIT: ["إيداع", "Deposit"], WITHDRAWAL: ["سحب", "Withdrawal"], TASK_REWARD: ["مكافأة مهمة", "Task reward"], AD_PAYMENT: ["دفع إعلان", "Ad payment"],
   AD_REFUND: ["استرداد إعلان", "Ad refund"], REFERRAL_COMMISSION: ["عمولة إحالة", "Referral commission"], REFERRAL_B2B_COMMISSION: ["عمولة شراكة", "Partner commission"],
+  PENALTY: ["خصم مكافأة مخالفة", "Reward reversal (penalty)"], CREATOR_EARNING_PENDING: ["أرباح بوتك (قيد الحجز)", "Your bot's earnings (on hold)"],
+  PLATFORM_PROFIT: ["أرباح المنصة", "Platform profit"], OWNER_WITHDRAWAL: ["سحب أرباح البوت", "Bot earnings withdrawal"],
 };
+/** Ledger types stored as a positive amount that leave the wallet. Any negative amount (e.g. PENALTY) is a debit too. */
+export const TX_DEBIT_TYPES = ["WITHDRAWAL", "AD_PAYMENT", "OWNER_WITHDRAWAL"];
 export const AD_STATUS: Record<string, [string, string, "ok" | "warn" | "bad" | "neutral" | "info"]> = {
   ACTIVE: ["نشط", "Active", "ok"], PAUSED: ["متوقف مؤقتاً", "Paused", "warn"], EXPIRED: ["انتهت الميزانية", "Budget used", "neutral"],
   CANCELLED: ["ملغى", "Cancelled", "neutral"], REJECTED: ["مرفوض", "Rejected", "bad"], FLAGGED: ["مجمّد للمراجعة", "Under review", "bad"],

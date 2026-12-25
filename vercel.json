@@ -101,7 +101,7 @@
     },
     {
       "path": "/api/cron/match-digest",
-      "schedule": "0 17 * * *"
+      "schedule": "25 17 * * *"
     },
     {
       "path": "/api/cron/remit-status",
@@ -213,7 +213,7 @@
     },
     {
       "path": "/api/cron/match-activity",
-      "schedule": "0 17 * * *"
+      "schedule": "45 17 * * *"
     },
     {
       "path": "/api/cron/athar-birthdays",
