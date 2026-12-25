@@ -107,16 +107,16 @@ jobs:
       - name: Keep the newest 60 video releases (older videos stay on YouTube)
         if: steps.policy.outputs.enabled == 'true'
         run: |
-          gh release list -R "$GITHUB_REPOSITORY" -L 400 --json tagName,isDraft -q '.[] | select(.isDraft|not) | .tagName' \
+          gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft -q '.[] | select(.isDraft|not) | .tagName' \
             | grep -E '^content-[0-9]{8}-[0-9]{4}$' | sort -r | tail -n +61 | while read -r t; do
               gh release delete "$t" -R "$GITHUB_REPOSITORY" -y --cleanup-tag || true
             done
-      - name: Remove review drafts older than two days
+      - name: Remove review drafts older than two days (content-* from here, lab-* from the content-lab preview branch)
         if: always()
         run: |
           CUT=$(date -u -d '2 days ago' +%Y%m%d)
-          gh release list -R "$GITHUB_REPOSITORY" -L 400 --json tagName,isDraft -q '.[] | select(.isDraft) | .tagName' \
-            | grep -E '^content-[0-9]{8}-[0-9]{4}$' | while read -r t; do
+          gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName,isDraft -q '.[] | select(.isDraft) | .tagName' \
+            | grep -E '^(content|lab)-[0-9]{8}-[0-9]{4}$' | while read -r t; do
               d=$(echo "$t" | cut -d- -f2); [ "$d" -lt "$CUT" ] && gh release delete "$t" -R "$GITHUB_REPOSITORY" -y || true
             done
       - name: Summary

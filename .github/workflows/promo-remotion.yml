@@ -36,7 +36,7 @@ jobs:
       - name: Pick episode
         id: pick
         run: |
-          DONE=$(gh release list -R "$GITHUB_REPOSITORY" -L 200 --json tagName -q '.[].tagName' | sed -n 's/^promo-ep-\([0-9]*\)$/\1/p' | paste -sd, -)
+          DONE=$(gh release list -R "$GITHUB_REPOSITORY" -L 1000 --json tagName -q '.[].tagName' | sed -n 's/^promo-ep-\([0-9]*\)$/\1/p' | paste -sd, -)
           FORCE="${{ inputs.episode }}"
           ID=$(python3 scripts/prepare.py "$DONE" "$FORCE") || { echo "Episode selection failed; see QUEUE_EXHAUSTED / NO_READY_EPISODE reason above." >&2; exit 1; }
           if [ -z "$ID" ]; then echo "Episode selector returned an empty id; refusing a no-op run." >&2; exit 1; fi
@@ -132,3 +132,14 @@ jobs:
           else
             echo "YouTube upload endpoint returned HTTP $code; non-fatal, no retry to prevent duplicate uploads."
           fi
+      - name: Free space - drop the files of promo episodes older than 30 days (newest 10 always kept; the release stays, so the episode is never rendered again)
+        if: always()
+        run: |
+          CUT=$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' \
+            | jq -rs --arg cut "$CUT" '[.[] | select(.draft | not) | select(.tag_name | test("^promo-ep-[0-9]+$"))]
+                | sort_by(.published_at) | reverse | .[10:] | .[] | select(.published_at < $cut) | .assets[] | "\(.id) \(.name)"' \
+            | while read -r id name; do
+                echo "removing old file $name (the video stays on YouTube/Telegram)"
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" >/dev/null || true
+              done
