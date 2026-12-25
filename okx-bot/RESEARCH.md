@@ -305,3 +305,12 @@ Rule fixed beforehand: buy every day at the close of 16 large coins (OKX daily c
 - Entries made in 2025 H2 / 2026 H1 / 2026 H2 are still stuck 11% / 8% / 20% of the time (falling market), so the stuck share was not constant over time.
 - Deepest dip endured by entries that did recover: median -0.8%, worst -96%.
 Conclusion: usable as an opt-in method with hard limits on how much money it may lock (implemented in `patient.py`), not as a promise of profit; coins that were delisted are missing from the sample, which flatters the numbers.
+
+
+## Predictive loss-recovery exit challenger (research only)
+
+The manual-exit control is intentionally absent: position management remains autonomous. The XGBoost challenger is being evaluated as an internal decision aid for positions whose executable mark is currently net-negative. It estimates both (1) the probability of reaching a net-positive recovery target before the original protective stop within 12 four-hour bars and (2) the net return expected from waiting. It may only recommend waiting when the recovery probability clears a threshold calibrated on 2025 validation data and the return estimate exceeds exiting now by a fixed cost-aware margin.
+
+The research dataset uses trend-aligned synthetic position states from public 4H OKX candles. It uses a chronological split (2022–2024 training, 2025 threshold calibration, 2026 untouched holdout), round-trip cost assumptions, a conservative funding proxy, and stop-first handling when stop and target are both touched in one candle. The samples overlap in time, so this is a diagnostic screen, not a portfolio backtest. A positive result must still be confirmed with portfolio-level replay and independent forward-paper shadow evidence before the model can influence any live exit.
+
+The model is not loaded by the live engine and cannot send orders. Exchange-side protective stops, liquidation, ADL, account kill switches and emergency risk controls remain authoritative. No algorithm can guarantee that every position closes at a profit; preserving margin and preventing catastrophic loss take priority over waiting for break-even.

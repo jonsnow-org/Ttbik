@@ -9,8 +9,8 @@ from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
            "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day",
-           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode", "exit_policy"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT", "exit_policy": "TEXT NOT NULL DEFAULT 'auto'"}
+           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT"}
 
 
 class Store:

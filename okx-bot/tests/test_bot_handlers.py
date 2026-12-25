@@ -64,7 +64,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(got), 10)
         await self.tap(t("ar", "btn_more"))
         more = labels(self.last()[1])
-        for key in ("btn_prices", "btn_feed", "btn_activity", "btn_why", "btn_exit_policy", "btn_analytics", "btn_plans", "btn_support",
+        for key in ("btn_prices", "btn_feed", "btn_activity", "btn_why", "btn_analytics", "btn_plans", "btn_support",
                     "btn_help", "btn_lang", "btn_disclaimer", "btn_logout", "btn_home"):
             self.assertIn(t("ar", key), more)
 
@@ -73,19 +73,6 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         for key in ("btn_amount", "btn_strategy", "btn_mode", "btn_panic", "btn_logout", "btn_lang", "btn_status", "btn_report"):
             await self.tap(t("ar", key))
             self.assertFalse(hasattr(self.last()[1], "inline_keyboard"), key)
-
-
-    async def test_manual_exit_control_is_opt_in_and_can_be_restored_to_auto(self):
-        await self.consent()
-        self.assertEqual(bot.S().user(self.uid)["exit_policy"], "auto")
-        await self.tap(t("ar", "btn_more"))
-        self.assertIn(t("ar", "btn_exit_policy"), labels(self.last()[1]))
-        await self.tap(t("ar", "btn_exit_policy"))
-        self.assertEqual(bot.S().user(self.uid)["exit_policy"], "manual")
-        self.assertIn("التحكم اليدوي", self.last()[0])
-        await self.tap(t("ar", "btn_exit_policy"))
-        self.assertEqual(bot.S().user(self.uid)["exit_policy"], "auto")
-        self.assertIn("التلقائية", self.last()[0])
 
     async def test_every_label_in_every_keyboard_is_routable(self):
         await self.consent()
