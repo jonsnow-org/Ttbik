@@ -460,7 +460,7 @@ def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) ->
         return x, y, delta
 
     x_train, y_train, d_train = arrays(train)
-    x_cal, y_cal, d_cal = arrays(calibration)
+    x_cal, y_cal, delta_cal = arrays(calibration)
     x_policy, y_policy, d_policy = arrays(policy_rows)
     x_hold, y_hold, d_hold = arrays(holdout)
     if len(set(int(x) for x in y_train)) < 2 or len(set(int(x) for x in y_cal)) < 2:
@@ -472,19 +472,19 @@ def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) ->
               "min_child_weight": 25, "lambda": 20.0, "alpha": 0.50, "gamma": 0.05,
               "tree_method": "hist", "nthread": 2, "seed": 42, "verbosity": 0}
     d_train_cls = xgb.DMatrix(x_train, label=y_train, weight=train_w, feature_names=list(FEATURES))
-    d_cal = xgb.DMatrix(x_cal, label=y_cal, weight=cal_w, feature_names=list(FEATURES))
+    d_cal_cls = xgb.DMatrix(x_cal, label=y_cal, weight=cal_w, feature_names=list(FEATURES))
     d_policy = xgb.DMatrix(x_policy, label=y_policy, feature_names=list(FEATURES))
     d_hold = xgb.DMatrix(x_hold, label=y_hold, feature_names=list(FEATURES))
     classifier = xgb.train({**params, "objective": "binary:logistic", "eval_metric": "logloss"},
-                           d_train_cls, num_boost_round=160, evals=[(d_cal, "calibration")], verbose_eval=False)
+                           d_train_cls, num_boost_round=160, evals=[(d_cal_cls, "calibration")], verbose_eval=False)
     d_train_reg = xgb.DMatrix(x_train, label=d_train, weight=train_w, feature_names=list(FEATURES))
-    d_cal_reg = xgb.DMatrix(x_cal, label=d_cal, weight=cal_w, feature_names=list(FEATURES))
+    d_cal_reg = xgb.DMatrix(x_cal, label=delta_cal, weight=cal_w, feature_names=list(FEATURES))
     mean_model = xgb.train({**params, "objective": "reg:squarederror", "eval_metric": "rmse"},
                            d_train_reg, num_boost_round=160, evals=[(d_cal_reg, "calibration")], verbose_eval=False)
     q20_model = xgb.train({**params, "objective": "reg:quantileerror", "quantile_alpha": 0.20, "eval_metric": "mae"},
                           d_train_reg, num_boost_round=160, evals=[(d_cal_reg, "calibration")], verbose_eval=False)
 
-    cal_margin = classifier.predict(d_cal, output_margin=True)
+    cal_margin = classifier.predict(d_cal_cls, output_margin=True)
     platt_a, platt_b, calibration_status = _fit_platt(cal_margin, y_cal, cal_w)
     report["platt"] = {"slope": platt_a, "intercept": platt_b, "fit_period": "2024"}
     if calibration_status != "ok":
@@ -496,7 +496,7 @@ def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) ->
         probability = _sigmoid(platt_a * classifier.predict(matrix, output_margin=True) + platt_b)
         return probability, mean_model.predict(matrix), q20_model.predict(matrix)
 
-    cal_prob, _, _ = predict(d_cal)
+    cal_prob, _, _ = predict(d_cal_cls)
     policy_prob, policy_mean, policy_q20 = predict(d_policy)
     hold_prob, hold_mean, hold_q20 = predict(d_hold)
     threshold = select_threshold(policy_rows, policy_prob, policy_mean, policy_q20)
