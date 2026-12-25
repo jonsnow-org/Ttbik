@@ -40,9 +40,15 @@ def _keywords(text: str) -> set[str]:
     return {re.sub(r"^(ال|وال|بال)", "", w) for w in re.findall(r"[\w]{3,}", t) if w not in stop}
 
 
+ADULT = re.compile(r"penile|penis|sexual|erotic|erection|porn|genital|vagina|orgasm|نكاح|جنسي|جنسية|انتصاب|القضيب|المهبل", re.I)
+
+
 def _relevant(text: str, title: str, *queries: str) -> bool:
-    """The article must really be about the topic: at least two topic words appear in its title or its first paragraphs."""
-    body = _keywords(title + " " + text[:2500])
+    """The article must really be about the topic: at least two topic words appear in its title or its opening, and it is never about
+    an adult subject (a word shared by chance once matched an article that has no place in an educational video)."""
+    if ADULT.search(title) or ADULT.search(text[:1500]):
+        return False
+    body = _keywords(title + " " + text[:800])
     want = set().union(*(_keywords(q) for q in queries if q))
     return len(want & body) >= min(2, len(want))
 
