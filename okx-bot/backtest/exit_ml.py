@@ -741,7 +741,7 @@ def train_and_evaluate(samples: list[Sample], output_dir: Path | None = None) ->
                             "same_bar_target_and_stop": "stop first", "stop_gap": "adverse open-through fill"},
         "sampling": {
             "entry_rule": "live TimeSeriesMomentum4H state flip: ROC30/ROC90, EMA100, ADX>=20",
-            "btc_daily_direction_filter": btc_daily is not None,
+            "btc_daily_direction_filter": "required at entry signal time by build_samples; missing BTC daily history yields no eligible samples",
             "decision_ages_bars": list(AGES),
             "position_group": "(instrument, entry_ts)",
             "group_weighting": "equal total weight per originating position across all repeated ages",
