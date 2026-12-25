@@ -51,8 +51,8 @@ _LOCK = threading.Lock()
 
 
 def _build_extra_chat_models() -> list:
-    """Extra llama.cpp contexts over the SAME mapped weights, for chats that arrive while the primary context is busy (sham_slots.py). SHAM_EXTRA_SLOTS (default 1 on Sham v2, 0 else)."""
-    n = int(os.environ.get("SHAM_EXTRA_SLOTS", "1" if _V2 else "2") or 0)      # Sham 1 is small: two more contexts cost little
+    """Extra llama.cpp contexts over the SAME mapped weights, for chats that arrive while the primary context is busy (sham_slots.py). SHAM_EXTRA_SLOTS (default 0 on Sham v2 until its memory is measured on the Studio, 2 on Sham 1)."""
+    n = int(os.environ.get("SHAM_EXTRA_SLOTS", "0" if _V2 else "2") or 0)      # Sham 1 is small: two more contexts cost little
     if n <= 0:
         return []
     import copy
