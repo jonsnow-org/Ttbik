@@ -19,7 +19,7 @@ export const EN_NEWS: DeskItem[] = [
   "slug": "pope-leo-xiv-christmas-message-2026-12-25",
   "title": "Pope Leo XIV urges a renewed awakening of conscience over children suffering in war",
   "date": "25 December 2026",
-  "contextDateLabel": "Publication: the Vatican's official message is dated 25 December 2026. AP published its report on the separate morning homily at 5:20 a.m. Eastern Time (10:20 UTC; 13:20 Istanbul); Reuters published its report on 25 December without a publication time visible on the page reviewed. Event: the Urbi et Orbi message was delivered at 12:00 noon Vatican time (11:00 UTC; 14:00 Istanbul). Location: the central loggia of St Peter's Basilica, Vatican City. The morning homily was a separate event.",
+  "contextDateLabel": "Publication: the Vatican's official message is dated 25 December 2026. AP and Reuters published their reports on 25 December; neither page reviewed displayed a separate publication time. Event: the Urbi et Orbi message was delivered at 12:00 noon Vatican time (11:00 UTC; 14:00 Istanbul). Location: the central loggia of St Peter's Basilica, Vatican City. The morning homily was a separate event.",
   "dek": "In his Christmas Urbi et Orbi message, Pope Leo XIV called for a renewed awakening of conscience and highlighted the suffering of children in Ukraine, Gaza and Sudan. A separate morning homily addressed the challenges posed by artificial intelligence and technological progress.",
   "category": "World & Humanitarian Affairs",
   "body": [
@@ -27,7 +27,7 @@ export const EN_NEWS: DeskItem[] = [
     "The message highlighted the suffering of children in Ukraine, Gaza and Sudan. Leo referred to rising civilian casualties in Ukraine, insufficient humanitarian aid and recent rains worsening conditions for children in Gaza, and the war and humanitarian crisis in Sudan, which he said had left millions without food or medicine. These are descriptions in the official message, not a new independently verified statistical tally.",
     "The text also referred to grave violations of international humanitarian law in conflicts around the world and called for peace and support for sick people, poor communities, marginalized people and migrants. It did not name specific parties in that passage.",
     "In a separate Christmas Day homily delivered earlier that morning inside St Peter's Basilica, Leo addressed the increasingly complex and urgent challenges posed by artificial intelligence and technological progress, saying that human dignity should remain the criterion for development. The homily is a separate text from the Urbi et Orbi message.",
-    "The event date must be distinguished from publication dates: the Vatican's official message is dated 25 December 2026, and the Vatican calendar scheduled it for 12:00 noon local time (11:00 UTC; 14:00 Istanbul). AP published its report on the morning homily at 5:20 a.m. Eastern Time (10:20 UTC; 13:20 Istanbul); Reuters published its report on the same day without a publication time visible. Location: the central loggia of St Peter's Basilica, Vatican City."
+    "The event date must be distinguished from publication dates: the Vatican's official message is dated 25 December 2026, and the Vatican calendar scheduled it for 12:00 noon local time (11:00 UTC; 14:00 Istanbul). AP and Reuters published their reports on the same day, with no publication time visible on the pages reviewed. Location: the central loggia of St Peter's Basilica, Vatican City."
   ],
   "sources": [
     {
@@ -48,7 +48,7 @@ export const EN_NEWS: DeskItem[] = [
     },
     {
       "href": "https://apnews.com/article/vatican-pope-leo-christmas-ai-4af28768a48ee51e052a2bcdfdc97d3e",
-      "label": "Associated Press — report on the morning homily, published 25 December 2026 at 5:20 a.m. ET"
+      "label": "Associated Press — coverage of the Christmas message and morning homily, 25 December 2026"
     }
   ]
 },
