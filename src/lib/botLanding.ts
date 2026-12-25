@@ -112,7 +112,7 @@ export const BOT_LANDINGS: BotLanding[] = [
   // only Telegram links and English JS pages. Wording repeats what each bot's own welcome says; no return or price promise, ever.
   {
     slug: "palmyra-launch",
-    href: "https://t.me/PalmyraLaunchBot?start=ar",
+    href: "https://t.me/PalmyraLaunchBot",
     name: "منصة تدمر لانش لإطلاق العملات",
     h1: "أنشئ عملتك الرقمية على شبكة TON خلال دقائق: منصة تدمر لانش (Palmyra Launch)",
     summary: "منصة تطلق فيها عملتك الخاصة على شبكة TON وتتداولها من تيليجرام أو من المتصفح، دون برمجة ولا خبرة في العقود الذكية. الرسوم ثابتة وتظهر لك قبل أي تأكيد.",

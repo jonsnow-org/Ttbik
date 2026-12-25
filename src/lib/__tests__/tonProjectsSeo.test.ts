@@ -1,9 +1,6 @@
 // Owner 2026-12-25: the coin platform, Zenobia and Athar had no users and Google had no page about them. These tests keep their
 // indexable Arabic pages honest (no promise of profit), listed in the sitemap, and out of the channel's bot rotation (they already
-// have their own fixed posts there), and keep the Arabic page's bot link opening the platform bot in Arabic.
-jest.mock("@/lib/hostingPanel", () => ({ handlePlatformCallback: jest.fn(), platformKeyboard: jest.fn(), platformText: jest.fn() }));
-jest.mock("@/lib/hostingOps", () => ({ HOSTING: { gateUrl: "https://gate.example" } }));
-
+// have their own fixed posts there).
 import fs from "fs";
 import path from "path";
 import { BOT_LANDINGS, TON_PROJECT_SLUGS } from "@/lib/botLanding";
@@ -29,7 +26,7 @@ describe("TON project landing pages", () => {
 
   it("links only to the projects' own bots and to our own pages", () => {
     for (const b of pages) {
-      expect(b.href).toMatch(/^https:\/\/t\.me\/(PalmyraLaunchBot|Zenobia_Palmyrabot|AtharDaysBot)(\?start=ar)?$/);
+      expect(b.href).toMatch(/^https:\/\/t\.me\/(PalmyraLaunchBot|Zenobia_Palmyrabot|AtharDaysBot)$/);
       for (const x of b.extra || []) expect(x.href).toMatch(/^(\/zenobia\/|https:\/\/t\.me\/Zenobiaton$)/);
     }
   });
@@ -48,21 +45,5 @@ describe("TON project landing pages", () => {
     const hrefs = LIVE_BOTS.map((b) => b.href as string);
     for (const u of ["https://t.me/AtharDaysBot", "https://t.me/PalmyraLaunchBot", "https://t.me/Zenobia_Palmyrabot"]) expect(hrefs).toContain(u);
     for (const h of hrefs) expect(h).not.toContain("?start=");
-  });
-});
-
-describe("the platform bot's /start ar", () => {
-  const run = async (text: string, language_code = "en") => {
-    const { handlePlatformBotUpdate } = await import("@/lib/platformBotLogic");
-    const sent: string[] = [];
-    const bot = { api: { sendMessage: jest.fn(async (_c: number, t: string) => { sent.push(t); }), setChatMenuButton: jest.fn(async () => true) } };
-    await handlePlatformBotUpdate(bot as never, { ownerId: "1" } as never, { message: { chat: { id: 5 }, from: { id: 5, language_code }, text } });
-    return sent[0] || "";
-  };
-  it("opens in Arabic", async () => {
-    expect(await run("/start ar")).toContain("تدمر لانش");
-  });
-  it("keeps English for a plain /start", async () => {
-    expect(await run("/start")).toMatch(/^🪙 Palmyra Launch\nLaunch/);
   });
 });
