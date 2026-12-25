@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://proceed-ignored-equal-vol.trycloudflare.com", "t": 1798172524, "started": 1798161805, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798172568, "started": 1798172568, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
