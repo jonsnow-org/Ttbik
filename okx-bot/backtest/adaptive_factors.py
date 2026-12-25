@@ -10,6 +10,8 @@ import bisect
 import json
 import math
 import sqlite3
+import statistics
+from statistics import NormalDist
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,6 +38,8 @@ WARMUP = int(datetime(2021, 3, 1, tzinfo=timezone.utc).timestamp() * 1000)
 FULL_START = int(datetime(2022, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
 FULL_END = int(datetime(2027, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
 MIN_SLIPPAGE_SAMPLES = 8
+MIN_RECENT_PERFORMANCE_SAMPLES = 20
+RECENT_PERFORMANCE_LOOKBACK_MS = 180 * DAY
 SNAPSHOT_MAX_AGE_MS = 15 * 60_000
 FACTOR_NAMES = (
     "mtf_trend",
@@ -59,7 +63,15 @@ VARIANTS = {
     "actual_slippage": ("actual_slippage",),
     "recent_performance": ("recent_performance",),
     "correlation_exposure": ("correlation_exposure",),
+    "trend_performance": ("mtf_trend", "recent_performance"),
     "combined": FACTOR_NAMES,
+    "combined_geometric": FACTOR_NAMES,
+    "combined_arithmetic": FACTOR_NAMES,
+}
+
+VARIANT_AGGREGATION = {
+    "combined_geometric": "geometric_mean",
+    "combined_arithmetic": "arithmetic_mean",
 }
 
 
@@ -121,15 +133,15 @@ def _mtf_trend_scale(inst: str, side: str, decision_ts: int,
     a, b = daily == desired, four_hour == desired
     if a and b:
         return 1.0
-    if (a and four_hour == 0) or (b and daily == 0):
-        return 0.85
-    if (a and four_hour == -desired) or (b and daily == -desired):
-        return 0.65
-    if daily == 0 and four_hour == 0:
-        return 0.70
-    if daily == 0 or four_hour == 0:
-        return 0.55
-    return 0.35
+    # Neutral or mixed evidence is not itself a reason to cut a valid signal.
+    # Scale down only when both completed horizons disagree, or one is strongly
+    # opposed while the other is neutral. This avoids penalizing missing conviction
+    # as though it were evidence of a bad trade.
+    if daily == -desired and four_hour == -desired:
+        return 0.60
+    if daily == -desired or four_hour == -desired:
+        return 0.82
+    return 1.0
 
 
 def _asof(mapping: dict[int, float], decision_ts: int, max_age_ms: int | None = None) -> float | None:
@@ -160,7 +172,26 @@ def _basis_scale(inst: str, side: str, bar: str, decision_ts: int,
     adverse_bps = side_sign * basis * 10_000.0
     if adverse_bps <= 0:
         return 1.0
-    return max(0.55, 1.0 - 0.45 * min(1.0, adverse_bps / 25.0))
+
+    # Ordinary positive/negative basis is common in perps. Penalize only an
+    # unusually adverse reading relative to the instrument's own prior basis
+    # distribution, never relative to observations after the decision time.
+    cutoff = int(decision_ts) - 90 * DAY
+    prior_adverse = sorted(
+        side_sign * float(value) * 10_000.0
+        for stamp, value in series.items()
+        if cutoff <= int(stamp) < int(decision_ts)
+        and math.isfinite(float(value))
+        and side_sign * float(value) > 0
+    )
+    threshold = 5.0
+    if len(prior_adverse) >= 20:
+        threshold = max(threshold, prior_adverse[min(len(prior_adverse) - 1,
+                                                     math.ceil(0.90 * len(prior_adverse)) - 1)])
+    excess_bps = adverse_bps - threshold
+    if excess_bps <= 0:
+        return 1.0
+    return max(0.65, 1.0 - 0.35 * min(1.0, excess_bps / max(threshold, 5.0)))
 
 
 def _funding_scale(inst: str, side: str, decision_ts: int,
@@ -270,33 +301,61 @@ def _actual_slippage_scale(strat, inst: str, decision_ts: int,
     return max(0.40, 1.0 - 0.02 * min(30.0, p90 - 3.0))
 
 
-def _recent_performance_scale(strat, decision_ts: int, closed_trades) -> float | None:
-    cutoff = int(decision_ts) - 90 * DAY
-    rows = [
+def _recent_performance_scale(strat, decision_ts: int, closed_trades,
+                              inst: str | None = None) -> float | None:
+    """Confidence-gated recent net performance in initial-risk units (R).
+
+    Use instrument-local trades when there are enough; otherwise fall back to
+    a larger strategy-level sample. Small losing streaks cannot throttle a sleeve.
+    """
+    cutoff = int(decision_ts) - RECENT_PERFORMANCE_LOOKBACK_MS
+    eligible = [
         trade for trade in closed_trades
         if getattr(trade, "strategy", None) == strat.id
-        and cutoff <= int(getattr(trade, "exit_ts", 0) or 0) <= int(decision_ts)
+        and cutoff <= int(getattr(trade, "exit_ts", 0) or 0) < int(decision_ts)
     ]
-    rows.sort(key=lambda trade: int(getattr(trade, "exit_ts", 0) or 0))
-    rows = rows[-20:]
-    if len(rows) < 8:
+    eligible.sort(key=lambda trade: int(getattr(trade, "exit_ts", 0) or 0))
+
+    local = [trade for trade in eligible if inst and getattr(trade, "inst", None) == inst]
+    if len(local) >= MIN_RECENT_PERFORMANCE_SAMPLES:
+        rows = local[-40:]
+    elif len(eligible) >= 30:
+        rows = eligible[-40:]
+    else:
         return None
-    pnls = [float(trade.pnl) for trade in rows if math.isfinite(float(trade.pnl))]
-    if len(pnls) < 8:
+
+    net_r = []
+    for trade in rows:
+        try:
+            entry = float(trade.entry)
+            stop = float(trade.stop)
+            notional = float(trade.notional)
+            pnl = float(trade.pnl)
+            initial_risk = notional * abs(entry - stop) / entry if entry > 0 else 0.0
+        except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+            continue
+        if initial_risk <= 0 or not all(math.isfinite(v) for v in (initial_risk, pnl)):
+            continue
+        # Wins from long trend tails remain meaningful but cannot dominate a short
+        # sample; costs are already embedded in the realized net PnL.
+        net_r.append(max(-3.0, min(5.0, pnl / initial_risk)))
+
+    if len(net_r) < MIN_RECENT_PERFORMANCE_SAMPLES:
         return None
-    gross_profit = sum(max(0.0, value) for value in pnls)
-    gross_loss = -sum(min(0.0, value) for value in pnls)
-    expectancy = sum(pnls) / len(pnls)
-    profit_factor = gross_profit / gross_loss if gross_loss > 0 else (math.inf if gross_profit > 0 else 0.0)
-    if expectancy < 0 and profit_factor < 0.80:
-        return 0.55
-    if expectancy < 0:
-        return 0.70
-    if profit_factor < 1.0:
-        return 0.80
-    if profit_factor < 1.20:
-        return 0.90
-    return 1.0
+    mean_r = statistics.mean(net_r)
+    std_r = statistics.stdev(net_r) if len(net_r) > 1 else 0.0
+    if std_r <= 1e-9:
+        probability_negative = 1.0 if mean_r < 0 else 0.0
+    else:
+        standard_error = std_r / math.sqrt(len(net_r))
+        probability_negative = NormalDist().cdf(-mean_r / standard_error)
+
+    # Require 80% statistical confidence of negative net expectancy before
+    # reducing risk. The reduction ramps from 0% to at most 30%.
+    if probability_negative <= 0.80:
+        return 1.0
+    confidence = min(1.0, max(0.0, (probability_negative - 0.80) / 0.20))
+    return max(0.70, 1.0 - 0.30 * confidence)
 
 
 def _daily_return_map(inst: str, decision_ts: int,
@@ -378,50 +437,80 @@ def _factor_values(strat, sig, decision_ts: int, history: list[Candle], context:
         "liquidity_proxy": _liquidity_proxy_scale(strat, sig, decision_ts, history, context),
         "l2_depth": _l2_depth_scale(inst, strat, context, inputs["market_snapshots"]),
         "actual_slippage": _actual_slippage_scale(strat, inst, decision_ts, inputs["execution_samples"]),
-        "recent_performance": _recent_performance_scale(strat, decision_ts, context.get("closed_trades") or ()),
+        "recent_performance": _recent_performance_scale(
+            strat, decision_ts, context.get("closed_trades") or (), inst=inst,
+        ),
         "correlation_exposure": _correlation_exposure_scale(strat, sig, decision_ts, context),
     }
 
 
-def make_factor_gate(enabled: tuple[str, ...] | list[str], inputs: dict):
-    """Create one isolated, deterministic, risk-reducing factor gate for a single replay."""
+def make_factor_gate(enabled: tuple[str, ...] | list[str], inputs: dict,
+                     aggregation: str = "product"):
+    """Create a deterministic, risk-reducing research gate with explicit aggregation."""
+    if aggregation not in {"product", "geometric_mean", "arithmetic_mean"}:
+        raise ValueError(f"unsupported factor aggregation: {aggregation}")
     counters = {
         name: {"evaluations": 0, "available": 0, "missing": 0, "blocked": 0, "scale_sum": 0.0}
         for name in set(enabled)
     }
+    strategy_counters: dict[str, dict] = {}
 
     def gate(strat, sig, decision_ts, history, context):
         values = _factor_values(strat, sig, int(decision_ts), history, context, inputs)
         scales = []
+        strategy = strategy_counters.setdefault(strat.id, {
+            name: {"evaluations": 0, "available": 0, "missing": 0, "blocked": 0, "scale_sum": 0.0}
+            for name in set(enabled)
+        })
         for name in enabled:
             counter = counters[name]
+            by_strategy = strategy[name]
             counter["evaluations"] += 1
+            by_strategy["evaluations"] += 1
             value = values.get(name)
             if value is None or not math.isfinite(float(value)):
                 counter["missing"] += 1
+                by_strategy["missing"] += 1
                 continue
             scale = max(0.0, min(1.0, float(value)))
             counter["available"] += 1
+            by_strategy["available"] += 1
             counter["scale_sum"] += scale
+            by_strategy["scale_sum"] += scale
             if scale < 0.999999:
                 counter["blocked"] += 1
+                by_strategy["blocked"] += 1
             scales.append(scale)
-        combined = math.prod(scales) if scales else 1.0
+
+        if not scales:
+            combined = 1.0
+        elif aggregation == "product":
+            combined = math.prod(scales)
+        elif aggregation == "geometric_mean":
+            combined = math.prod(scales) ** (1.0 / len(scales))
+        else:
+            combined = sum(scales) / len(scales)
         return combined > 0.0, min(1.0, max(0.0, combined))
 
+    def _summarize(counter):
+        available = counter["available"]
+        return {
+            "evaluations": counter["evaluations"],
+            "available": available,
+            "missing": counter["missing"],
+            "blocked_or_scaled": counter["blocked"],
+            "coverage_pct": round(100.0 * available / counter["evaluations"], 2)
+            if counter["evaluations"] else 0.0,
+            "mean_applied_scale": round(counter["scale_sum"] / available, 6) if available else None,
+        }
+
     def report():
-        out = {}
-        for name, counter in counters.items():
-            available = counter["available"]
-            out[name] = {
-                "evaluations": counter["evaluations"],
-                "available": available,
-                "missing": counter["missing"],
-                "blocked_or_scaled": counter["blocked"],
-                "coverage_pct": round(100.0 * available / counter["evaluations"], 2)
-                if counter["evaluations"] else 0.0,
-                "mean_applied_scale": round(counter["scale_sum"] / available, 6) if available else None,
-            }
+        out = {name: _summarize(counter) for name, counter in counters.items()}
+        out["_aggregation"] = aggregation
+        out["_by_strategy"] = {
+            strategy_id: {name: _summarize(counter) for name, counter in row.items()}
+            for strategy_id, row in strategy_counters.items()
+        }
         return out
 
     gate.report = report
@@ -646,7 +735,10 @@ def run_adaptive_research(cache_dir: Path, out_dir: Path, snapshot_db: str | Non
             "fixed_before_run": True,
             "time_alignment": "only candles with close timestamp <= decision timestamp; funding events <= decision timestamp",
             "baseline": "same portfolio simulator, quant overlay, costs, next-open fills and risk caps; no new factors",
-            "factor_application": "risk scales are clamped to [0,1]; missing data is reported and leaves that factor neutral",
+            "factor_application": "risk scales are clamped to [0,1]; missing data is reported and leaves that factor neutral; product, geometric-mean and arithmetic-mean aggregation are compared without changing baseline sizing",
+            "recent_performance": "risk-normalized net R, 180-day window, at least 20 same-instrument trades or 30 pooled strategy trades, 80% confidence of negative expectancy before any reduction",
+            "basis": "adverse mark/index basis is penalized only above a 5 bps floor or the instrument-side rolling 90th percentile from prior 90 days",
+            "mtf_trend": "neutral and mixed timeframes remain neutral; scale-down only for completed multi-timeframe conflict",
             "funding": "OKX realizedRate only; predicted fundingRate excluded; no fallback rate is relabeled as observed",
             "basis": "same-timestamp completed mark/index close ratio; mark/index timestamps must match",
             "liquidity_proxy": "trailing completed OHLCV quote volume and range, distinguished from measured spread/depth",
@@ -679,7 +771,7 @@ def run_adaptive_research(cache_dir: Path, out_dir: Path, snapshot_db: str | Non
         for variant, enabled in VARIANTS.items():
             if variant == "baseline":
                 continue
-            gate = make_factor_gate(enabled, inputs)
+            gate = make_factor_gate(enabled, inputs, VARIANT_AGGREGATION.get(variant, "product"))
             replay = run_auto_core(
                 strategies, data, allocation=1000.0, start_ts=FULL_START, end_ts=FULL_END,
                 weights=weights, funding_history=inputs["funding"], overlay=overlay,
@@ -791,7 +883,7 @@ def _write_reports(report: dict, out_dir: Path):
         "",
         "## Stress checks",
         "",
-        "High-cost and very-low-participation stresses are reported for the unmodified baseline and the complete factor set only. Individual factor rows above are ablations, not separate promotion candidates.",
+        "High-cost and very-low-participation stresses are reported for the unmodified baseline and the product-aggregated complete factor set. The geometric/arithmetic mean variants are additional non-stressed ablations, not promotion candidates.",
         "",
         "## Interpretation guardrails",
         "",
