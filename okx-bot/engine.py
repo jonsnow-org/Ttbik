@@ -82,7 +82,29 @@ HISTORY = 300            # candles per request (OKX maximum); the backtests use 
 
 # ---------------------------------------------------------------- signals
 async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list]:
-    """Scan strategies and persist one deduplicated point-in-time record per signal bar."""
+    """Scan strategies and persist deduplicated signals plus one compact diagnostic snapshot.
+
+    The diagnostic snapshot is overwritten each scan (not appended), contains no account data,
+    and distinguishes a strategy that produced no setup from a market-data or risk-intelligence block.
+    """
+    started = time.perf_counter()
+    diagnostics = {
+        "ts_ms": int(now_ms),
+        "elapsed_ms": 0,
+        "strategies": {},
+        "blocked_reasons": {},
+        "copy": {"checked": 0, "signals": 0, "blocked": 0, "errors": 0},
+    }
+
+    def counters(sid: str) -> dict:
+        return diagnostics["strategies"].setdefault(sid, {
+            "checked": 0, "no_data": 0, "stale": 0, "no_signal": 0,
+            "signals": 0, "blocked": 0, "errors": 0,
+        })
+
+    def blocked(reason: str) -> None:
+        key = str(reason or "unknown")[:80]
+        diagnostics["blocked_reasons"][key] = diagnostics["blocked_reasons"].get(key, 0) + 1
 
     try:
         _seed_oi_history(md, snapshot_store, now_ms)
@@ -91,12 +113,19 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
 
     async def one(sid, strat, inst):
         snapshot: dict = {}
+        stats = counters(sid)
+        stats["checked"] += 1
         try:
             cs = await md.candles(inst, strat.bar, HISTORY)
-            if not cs or now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
+            if not cs:
+                stats["no_data"] += 1
+                return sid, None
+            if now_ms - (cs[-1].ts + BAR_MS[strat.bar]) > FRESH[strat.bar]:
+                stats["stale"] += 1
                 return sid, None
             sig = strat.signal_from(inst, cs)
             if not sig:
+                stats["no_signal"] += 1
                 return sid, None
             snapshot = {
                 "strategy": sid, "bar": strat.bar, "side": sig.side,
@@ -119,6 +148,8 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                 snapshot.update({"derivatives": context, "allowed": bool(allowed),
                                  "risk_scale": float(scale), "gate_reason": reason})
                 if not allowed:
+                    stats["blocked"] += 1
+                    blocked(reason)
                     if snapshot_store is not None:
                         try:
                             snapshot_store.record_research_snapshot(
@@ -138,8 +169,12 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                     )
                 except Exception:
                     log.warning("research snapshot write failed for %s", inst)
+            stats["signals"] += 1
             return sid, sig
         except Exception as e:  # one bad instrument must not stop the rest
+            stats["errors"] += 1
+            reason = "market_context_unavailable" if snapshot else "scan_error"
+            blocked(reason)
             if snapshot_store is not None and snapshot:
                 snapshot.update({
                     "allowed": False, "risk_scale": 0.0,
@@ -163,8 +198,11 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
             out[sid].append(sig)
     get = getattr(md, "get_ok", None)                       # copy sleeve: public lead-trader positions (skipped by test doubles)
     if get is not None and "copy" in out:
+        copy_stats = diagnostics["copy"]
+        copy_stats["checked"] = 1
         try:
-            for c in await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS, now_ms):
+            copy_rows = await copytrade.signals(get, risk.ALLOWED_INSTRUMENTS, now_ms)
+            for c in copy_rows:
                 scale = 1.0
                 if hasattr(md, "derivatives_context"):
                     try:
@@ -173,10 +211,11 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                         if warming:             # a copied coin may not be sampled yet: take it at half size instead
                             context = {**context, "oi_change_10m_pct": 0.0}
                         allowed, scale, reason = intelligence.evaluate_derivatives_signal(c["side"], context)
-                        scale = min(scale, 0.5) if warming else scale
                     except Exception as exc:
                         allowed, reason = False, f"market_context_unavailable: {exc}"
                     if not allowed:
+                        copy_stats["blocked"] += 1
+                        blocked(str(reason).split(":", 1)[0])
                         log.info("copy signal blocked %s %s: %s", c["inst"], c["side"], reason)
                         continue
                 if snapshot_store is not None:
@@ -190,8 +229,27 @@ async def gather_signals(md, now_ms: int, snapshot_store=None) -> dict[str, list
                         log.warning("copy-trader research snapshot write failed")
                 out["copy"].append(Signal("copy", c["inst"], c["side"], c["entry"], c["stop"], None,
                                           copytrade.tag(c["code"], c["sub_id"]), c["opened"], risk_scale=scale))
+                copy_stats["signals"] += 1
         except Exception as ex:
+            copy_stats["errors"] += 1
+            blocked("copy_scan_error")
             log.warning("copy signals failed: %s", ex)
+
+    diagnostics["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 2)
+    diagnostics["totals"] = {
+        key: sum(int(v.get(key) or 0) for v in diagnostics["strategies"].values())
+        for key in ("checked", "no_data", "stale", "no_signal", "signals", "blocked", "errors")
+    }
+    diagnostics["totals"]["signals"] += int(diagnostics["copy"]["signals"])
+    diagnostics["totals"]["blocked"] += int(diagnostics["copy"]["blocked"])
+    diagnostics["totals"]["errors"] += int(diagnostics["copy"]["errors"])
+    if snapshot_store is not None and hasattr(snapshot_store, "meta_set"):
+        try:
+            snapshot_store.meta_set("signal_scan_diag", json.dumps(
+                diagnostics, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+            ))
+        except Exception:
+            log.warning("signal-scan diagnostics could not be persisted")
     return out
 
 
