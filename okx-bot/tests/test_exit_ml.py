@@ -83,8 +83,8 @@ class ModelDecisionTests(unittest.TestCase):
 
 class CalibrationTests(unittest.TestCase):
     def test_platt_calibration_converges(self):
-        logits = [-3, -2, -1, 1, 2, 3] * 10
-        labels = [0, 0, 0, 1, 1, 1] * 10
+        logits = [-3, -2, -1, 1, 2, 3] * 20
+        labels = [0, 0, 0, 1, 1, 1] * 20
         a, b, status = _fit_platt(logits, labels, [1.0] * len(labels))
         self.assertEqual(status, "ok")
         self.assertGreater(a, 0.05)
@@ -97,7 +97,7 @@ class CalibrationTests(unittest.TestCase):
             Sample(2, "BTC", 3, tuple(0.0 for _ in FEATURES), 0, -0.1, -0.1),
         ]
         weights = _time_balanced_weights(rows)
-        self.assertAlmostEqual(float(weights[:3].sum()), float(weights[3:].sum()), places=6)
+        self.assertAlmostEqual(sum(weights[:3]), sum(weights[3:]), places=6)
 
     def test_auc_ties_have_half_credit(self):
         self.assertAlmostEqual(_auc([0, 1], [0.5, 0.5]), 0.5)
