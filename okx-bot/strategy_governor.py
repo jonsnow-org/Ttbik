@@ -252,6 +252,22 @@ def probation_active(store, now_ms: int) -> bool:
         age = int(now_ms) - int(state.get("updated_ms") or 0)
         if age < 0 or age > DECISION_MAX_AGE_MS:
             return False
+
+        # Probation is still a live-entry permission. Require the exact current policy
+        # to have been evaluated and its audit snapshot to have been durably persisted.
+        # Without these checks, a failed audit write could block full promotion but
+        # accidentally leave the 5% probation sleeve open.
+        if state.get("strategy_id") != "momentum4h":
+            return False
+        if state.get("snapshot_persisted") is not True:
+            return False
+        if state.get("historical_eligible") is not False:
+            return False
+        if int(state.get("historical_policy_generated_ms") or 0) != generated:
+            return False
+        if str(state.get("historical_policy_commit") or "") != str(policy.get("source_commit") or ""):
+            return False
+
         life = state.get("lifetime") or {}
         if int(life.get("closed_trades") or 0) >= PROBATION_MIN_TRADES:
             pf = life.get("profit_factor")
