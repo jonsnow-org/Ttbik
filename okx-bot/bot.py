@@ -985,7 +985,7 @@ def _signal_scan_summary(L: str) -> str:
         stale = int(totals.get("stale") or 0)
         if L == "ar":
             lines = [
-                f"آخر مسح للسوق: منذ {_ago(L, age)}، مدة الفحص {elapsed:.0f} ms.",
+                f"آخر مسح للسوق: {_ago(L, age)}، مدة الفحص {elapsed:.0f} ms.",
                 f"إجمالي فحوص الاستراتيجيات/الأصول: {checked} | إشارات اجتازت فلاتر السوق: {signals} | رفضها فلتر السوق: {blocked}.",
                 f"لم تتحقق شروط الدخول: {no_signal} | بيانات غير متاحة: {no_data} | شموع قديمة: {stale} | أخطاء: {errors}.",
             ]
@@ -1009,7 +1009,7 @@ def _signal_scan_summary(L: str) -> str:
             }
         else:
             lines = [
-                f"Latest market scan: {_ago(L, age)} ago; duration {elapsed:.0f} ms.",
+                f"Latest market scan: {_ago(L, age)}; duration {elapsed:.0f} ms.",
                 f"Strategy/instrument checks: {checked} | signals passing market filters: {signals} | rejected by market filters: {blocked}.",
                 f"No setup: {no_signal} | missing data: {no_data} | stale candles: {stale} | errors: {errors}.",
             ]
