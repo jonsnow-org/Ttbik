@@ -91,7 +91,7 @@ class ValidationThresholdTests(unittest.TestCase):
         rows = []
         probs = []
         expected = []
-        for i in range(120):
+        for i in range(360):
             exit_now = -0.01
             wait = 0.01 if i < 80 else -0.02
             rows.append(Sample(i, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES),
@@ -105,7 +105,7 @@ class ValidationThresholdTests(unittest.TestCase):
     def test_threshold_is_not_selected_when_model_has_no_edge(self):
         rows = [
             Sample(i, "BTC-USDT-SWAP", 6, tuple(0.0 for _ in FEATURES), 0, -0.02, -0.01)
-            for i in range(120)
+            for i in range(360)
         ]
         threshold = select_threshold(rows, [0.9] * len(rows), [-0.02] * len(rows))
         self.assertIsNone(threshold)
