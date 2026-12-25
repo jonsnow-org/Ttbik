@@ -1103,7 +1103,9 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
                 # was not valid JSON. A continuation that is itself a complete call stands alone; anything else continues the forced opening.
                 lead = cont.lstrip()
                 raw2 = ("<tool_call>" + lead) if lead.startswith('{"name"') else (lead if lead.startswith("<tool_call>") else forced + cont)
-                call2 = extract_tool_call(raw2, str(prompt or ""), active_names)
+                # extract_tool_call reads the allowed names from "- name(" lines of the prompt it is given: the probe's prompt carries none (the tools travel in tools_json), so the
+                # names the caller really offered are appended, or a perfectly good call (printf ... > note.txt && cat note.txt, live 2026-12-25) is never recognised.
+                call2 = extract_tool_call(raw2, str(prompt or "") + "".join(f"\n- {n}(" for n in active_names), active_names)
                 retry_note = "forced call not parsed" if not call2 else ("tool not embedded: " + str(call2.get("name")))
                 if call2 and call2["name"] in embedded.EMBEDDED:
                     ran2 = embedded.run_call(call2, str(session or "default"))
