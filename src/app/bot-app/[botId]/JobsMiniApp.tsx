@@ -11,6 +11,7 @@ import { StoreScreen, ProductScreen, WantedScreen, ListingForm, WantedForm, Shop
 import { WorkScreen, JobScreen, ProScreen, TendersScreen, TenderBidsScreen, TenderBidScreen } from "./JobsWork";
 import RemitSection from "./Remit";
 import ExchangeSection from "./Exchange";
+import ExchangeHero from "./ExchangeHero";
 
 export type JobsInit = {
   ok: boolean; error?: string; code?: string; gate: { channel: string } | null; phoneVerified: boolean;
@@ -230,7 +231,7 @@ function Screens({ cur }: { cur: Screen }) {
     case "profile_edit": return <ProfileForm />;
     case "info": return <InfoScreen />;
     case "remit": return <RemitSection pay={p.pay || null} />;
-    case "exchange": return <ExchangeSection username={init.user.username} />;
+    case "exchange": return <ExchangeSection username={init.user.username} tab={p.tab} sub={p.sub} />;
   }
   return <Home />;
 }
@@ -255,6 +256,7 @@ function Home() {
           <span>‹</span>
         </button>
       )}
+      <ExchangeHero />
       {/* The same buttons, in the same order, as the bot's main menu. */}
       <div className="mb-2 mt-4 px-1 text-[13px] font-extrabold" style={{ color: "var(--app-hint)" }}>القائمة الرئيسية</div>
       <div className="grid grid-cols-2 gap-2.5">
@@ -278,7 +280,6 @@ function PlatformServicesAccess() {
       <div className="mb-2 mt-5 px-1 text-[13px] font-extrabold" style={{ color: "var(--app-hint)" }}>خدمات المنصة</div>
       <div className="space-y-2.5">
         <PlatformServiceTile icon="💸" title="حوالات USDT" sub="أرسل حوالة USDT وتابع حالتها خطوة بخطوة" tone="#059669" onClick={() => push({ name: "remit" })} />
-        <PlatformServiceTile icon="📣" title="بورصة القنوات والجروبات" sub="اشترِ إعلاناً في قناة موثّقة أو اعرض قناتك للبيع" tone="#7c3aed" onClick={() => push({ name: "exchange" })} />
       </div>
     </>
   );

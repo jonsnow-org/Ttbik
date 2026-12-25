@@ -14,7 +14,7 @@ import {
 } from "@/lib/remit/office";
 import { coinById, FINAL, PAY_COINS, RECEIVE, STATUS_AR } from "@/lib/remit/changenow";
 import {
-  createAdDeal, createBadgeOrder, dealByCode, dealsForAdvertiser, dealsForChannel, listingByToken,
+  auditByUsername, createAdDeal, createBadgeOrder, dealByCode, dealsForAdvertiser, dealsForChannel, listingByToken,
   listingTokensForOwner, payDeal, publicListings, requestListing, submitPost, verifyListing,
 } from "@/lib/channels/exchange";
 import {
@@ -25,6 +25,7 @@ import { BADGE_PRICE_USD, COMMISSION_RATE, MAX_DEAL_USD, MIN_DEAL_USD } from "@/
 import { isValidTronPayoutAddress } from "@/lib/channels/payoutAddress";
 import { rateLimit, type TgWebAppUser } from "@/lib/match/inline";
 import { exchangeShowcase } from "@/lib/liveContent/channelShowcase";
+import { TOPICS, channelDirectory } from "@/lib/channels/directory";
 
 export type PlatformIdentity = {
   firstName: string;
@@ -59,7 +60,9 @@ const PLATFORM_SERVICE_ACTIONS = new Set<string>([
   "ex_list_verify",
   "ex_manage",
   "ex_post",
-  "ex_badge"
+  "ex_badge",
+  "ex_rank",
+  "ex_audit"
 ]);
 export function isPlatformServiceAction(action: string): boolean {
   return PLATFORM_SERVICE_ACTIONS.has(action);
@@ -212,6 +215,20 @@ export async function handlePlatformServiceAction(
     case "ex_asset_receive": {
       const r = await confirmAssetReceipt(String(body?.code || "").toUpperCase(), tgId);
       return r.ok ? { ok: true, verified: r.verified, manualReview: !!r.manualReview } : fail(r.error);
+    }
+    // ------------------------------------------------------------------ 🏆 ترتيب القنوات وفحصها داخل البورصة (read only, no money)
+    case "ex_rank": {
+      try {
+        const rows = await channelDirectory(150);
+        return { ok: true, topics: TOPICS.map((t) => ({ id: t.id, label: t.label })), channels: rows };
+      } catch {
+        return fail("تعذّر تحميل ترتيب القنوات الآن.");
+      }
+    }
+    case "ex_audit": {
+      if (!rateLimit(`platform:${botRow.id}:ex-audit:${tgId}`, 12, 600_000)) return fail("فحوص كثيرة. حاول بعد دقائق.");
+      const r = await auditByUsername(String(body?.channel || "")).catch(() => ({ ok: false as const, error: "تعذّر الفحص الآن." }));
+      return r.ok ? { ok: true, report: r.report, cached: r.cached } : fail(r.error);
     }
     // ------------------------------------------------------------------ 📣 بورصة القنوات والجروبات (15% escrow commission, 100% platform)
     case "ex_list": {

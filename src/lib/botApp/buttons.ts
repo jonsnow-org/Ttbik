@@ -2,12 +2,19 @@
 // Inline web_app buttons (not reply-keyboard web_app buttons): only those carry the signed initData the app's API needs.
 export const APP_BUTTON = "📱 التطبيق";
 export const APP_INTRO = "📱 تطبيق البوت: الإعلانات والربح والمحفظة والحوالات وبورصة القنوات في مكان واحد داخل تيليجرام. اضغط الزر:";
-export const EXCHANGE_BUTTON = "📣 بورصة القنوات";
-export const EXCHANGE_INTRO = "📣 بورصة القنوات والجروبات: اشترِ إعلاناً في قناة موثّقة أو اعرض قناتك وابدأ ببيع الإعلانات، والمبلغ محفوظ لدى المنصة حتى التحقق من النشر. اضغط الزر:";
+// The channels & groups exchange is a main-menu button in both bots (owner 2026-12-25: it was hidden). The older label keeps
+// working on keyboards already on screen.
+export const EXCHANGE_BUTTON = "🏪 بيع وشراء القنوات والجروبات";
+const EXCHANGE_BUTTON_OLD = "📣 بورصة القنوات";
+export const EXCHANGE_INTRO =
+  "🏪 بيع وشراء القنوات والجروبات\n\n" +
+  "• اعرض قناتك أو جروبك للبيع، أو اشترِ قناة جاهزة: لا يُصرف المبلغ للبائع قبل التحقق من نقل الملكية.\n" +
+  "• اشترِ إعلاناً في قناة بأرقام مشاهدة مفحوصة، أو بِع إعلانات قناتك: المبلغ محفوظ لدى المنصة حتى التحقق من النشر.\n" +
+  "• افحص أي قناة مجاناً وشاهد ترتيب القنوات العربية حسب المشاهدات الحقيقية.\n\nاضغط الزر:";
 
 export function isExchangeRequest(text: string | null | undefined): boolean {
   const t = String(text || "").trim();
-  return t === EXCHANGE_BUTTON || /^\/exchange(@\w+)?$/i.test(t);
+  return t === EXCHANGE_BUTTON || t === EXCHANGE_BUTTON_OLD || /^\/exchange(@\w+)?$/i.test(t);
 }
 
 /** `/start pay_<TRC20 address>`: a recipient's «send me» link. Returns the address, or null for any other payload. Pure. */

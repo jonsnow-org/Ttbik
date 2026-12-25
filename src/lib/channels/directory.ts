@@ -1,8 +1,8 @@
 /**
- * «ترتيب قنوات تيليجرام العربية» (2026-12-25): a public, weekly-fresh ranking of every public channel anyone has audited on the
- * site (channel_audits), by the views a post really gets, with a topic guessed from the title and description. ☑️ verified channels
- * (paid badge, ownership proven in the exchange) are marked, and a listed channel links straight to "advertise in it". Each audit
- * adds a channel, so the directory grows as owners and advertisers use the free audit. Read only: no money and no new table.
+ * «🏆 الترتيب والفحص» inside the channels & groups exchange of both bots' Mini Apps (2026-12-25): a ranking of every public channel
+ * anyone has audited (channel_audits, last 30 days), by the views a post really gets, with a topic guessed from the title and
+ * description. ☑️ verified channels (paid badge, ownership proven in the exchange) are marked, and listed ones lead to buying an ad.
+ * Each audit adds a channel, so the ranking grows as owners and advertisers use the free audit. Read only: no money and no new table.
  */
 import { prisma } from "@/lib/prisma";
 import { ensureChannelTables } from "@/lib/channels/exchange";
@@ -52,15 +52,4 @@ export async function channelDirectory(limit = 300): Promise<DirectoryRow[]> {
   // Verified channels first among equals: sort by views, then a small lift for ☑️.
   out.sort((a, b) => b.medianViews * (b.verified ? 1.15 : 1) - a.medianViews * (a.verified ? 1.15 : 1));
   return out.slice(0, limit);
-}
-
-/** The card a channel owner can show (views, reach, grade, ☑️), from the cached audit only: never fetches t.me. */
-export async function cachedAudit(username: string): Promise<{ report: AuditReport; verified: boolean } | null> {
-  await ensureChannelTables();
-  const key = username.toLowerCase();
-  const rows = await prisma.$queryRaw<{ report: any; verified_until: Date | null }[]>`
-    SELECT a.report, l.verified_until FROM channel_audits a LEFT JOIN channel_listings l ON lower(l.username) = a.username WHERE a.username = ${key} LIMIT 1`;
-  const rep = rows[0]?.report?.report as AuditReport | undefined;
-  if (!rep) return null;
-  return { report: rep, verified: !!(rows[0].verified_until && rows[0].verified_until > new Date()) };
 }
