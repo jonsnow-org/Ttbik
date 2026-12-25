@@ -329,7 +329,7 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   void memoryKey;
   const S = await import("@/lib/shamStudio");
   const turns = businessShamTurns(system, history, incoming);
-  const r = await S.shamVariant.run("v2", () => S.shamGenerateChat(turns, 200, 90000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
+  const r = await S.shamVariant.run("v2", () => S.shamGenerateChat(turns, 600, 90000, { bypassContentHeuristics: false, direct: true })).catch(() => null);
   const t = r && r.type === "text" ? String(r.text || "").trim() : "";
   if (t) return t;
   const why = r ? `sham ${r.type}${r.reason ? `: ${String(r.reason).slice(0, 100)}` : ""}` : `sham no answer${S.shamLastFailure() ? `: ${String(S.shamLastFailure()).slice(0, 120)}` : ""}`;
