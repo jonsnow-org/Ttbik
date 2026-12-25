@@ -17,6 +17,7 @@ Studio only serves.
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 import time
@@ -196,8 +197,12 @@ def rollback_needed(after_vs_before: Paired, policy: Policy | None = None) -> tu
 def serving_ok(compressed_vs_full: Paired, policy: Policy | None = None) -> tuple:
     """The compressed serving copy against the FULL weights it was made from, paired on frozen windows. Worse than serving_slack + its band -> not published, the previous serving copy stays."""
     p = policy or Policy()
-    limit = p.serving_slack + band(compressed_vs_full["se"], 1, p.family_wise)
-    if compressed_vs_full["mean_diff"] > limit:
+    mean_diff = compressed_vs_full.get("mean_diff")
+    se = compressed_vs_full.get("se")
+    if mean_diff is None or se is None or not math.isfinite(mean_diff) or not math.isfinite(se):
+        return False, "invalid serving metric (NaN/inf or missing): keep the previous serving copy"
+    limit = p.serving_slack + band(se, 1, p.family_wise)
+    if mean_diff > limit:
         return False, f"the compressed copy is worse than the full weights by {compressed_vs_full['mean_diff']:+.5f} (limit {limit:.5f}): keep the previous serving copy"
     return True, "the compressed copy is within its limit"
 
@@ -217,7 +222,9 @@ def head_ok(before: dict, after: dict, floor: float = HEAD_FLOOR) -> tuple:
     for k in ("heldout", "heldout2"):
         if k not in after:
             return False, f"the head gate {k} was not measured: a promotion is never approved blind"
-        (a, n), (b, _) = after[k], before.get(k, after[k])
+        if k not in before:
+            return False, f"the head gate {k} has no baseline measurement: cannot verify Wilson band"
+        (a, n), (b, _) = after[k], before[k]
         if a < floor:
             return False, f"head {k} {a:.3f} is below the floor {floor}"
         if a < b - wilson_half_width(b, n):
@@ -312,11 +319,6 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
         state["in_flight"] = {"work": work, "at": now}                  # kept: the next tick measures it again on the new head
     else:
         state["in_flight"] = None
-        if work["kind"] == "donor":
-            state.setdefault("done_donors", []).append(work["donor"])
-            state["last_donor_at"] = now
-        else:
-            state["reading_pending"] = 0
     if c.decision == "candidate" and research:
         out["reason"] = "the gate PASSED; not applied (dry run / research: no publish target for the new weights)"
         extra["gate_passed_not_applied"] = True
@@ -348,6 +350,12 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
                 state.setdefault("history", []).append(rec)
                 out.update(promoted=True, serving_published=published, serving_why=pwhy)
                 extra.update(rec)
+    if out.get("promoted") is True:
+        if work["kind"] == "donor":
+            state.setdefault("done_donors", []).append(work["donor"])
+            state["last_donor_at"] = now
+        else:
+            state["reading_pending"] = 0
     with open(ledger_path, "a", encoding="utf-8") as f:
         f.write(ledger_line(c, extra) + "\n")
     _save(state_path, state)
