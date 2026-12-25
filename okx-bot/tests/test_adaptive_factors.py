@@ -113,13 +113,24 @@ class AdaptiveFactorTests(unittest.TestCase):
         data["1D"][BTC] = daily + [Candle(decision, 1.0, 10_000.0, 0.5, 9_000.0, 1_000_000.0)]
         self.assertEqual(_mtf_trend_scale(BTC, "long", decision, data), aligned)
 
-    def test_basis_penalizes_adverse_premium_by_position_direction(self):
-        series = {"1D": {BTC: {DAY: 0.002}}, "4H": {}}
-        long_scale = _basis_scale(BTC, "long", "1D", DAY, series)
-        short_scale = _basis_scale(BTC, "short", "1D", DAY, series)
-        self.assertLess(long_scale, 1.0)
+    def test_multitimeframe_neutral_daily_state_does_not_penalize_aligned_4h(self):
+        daily = [Candle(i * DAY, 100.0, 101.0, 99.0, 100.0, 1_000_000.0) for i in range(90)]
+        four_hour = candles(90, bar_ms=4 * 60 * 60_000)
+        decision = max(daily[-1].ts + DAY, four_hour[-1].ts + 4 * 60 * 60_000)
+        scale = _mtf_trend_scale(BTC, "long", decision, {"1D": {BTC: daily}, "4H": {BTC: four_hour}})
+        self.assertEqual(scale, 1.0)
+
+    def test_basis_penalizes_only_extreme_adverse_premium_relative_to_past(self):
+        past = {stamp * DAY: 0.0002 for stamp in range(1, 41)}
+        ordinary = {"1D": {BTC: {**past, 41 * DAY: 0.0003}}, "4H": {}}
+        extreme = {"1D": {BTC: {**past, 41 * DAY: 0.002}}, "4H": {}}
+        ordinary_scale = _basis_scale(BTC, "long", "1D", 41 * DAY, ordinary)
+        extreme_scale = _basis_scale(BTC, "long", "1D", 41 * DAY, extreme)
+        short_scale = _basis_scale(BTC, "short", "1D", 41 * DAY, extreme)
+        self.assertEqual(ordinary_scale, 1.0)
+        self.assertLess(extreme_scale, 1.0)
         self.assertEqual(short_scale, 1.0)
-        self.assertIsNone(_basis_scale(BTC, "long", "1D", 10 * DAY, series))
+        self.assertIsNone(_basis_scale(BTC, "long", "1D", 200 * DAY, extreme))
 
     def test_funding_factor_uses_only_settled_events_before_decision(self):
         decision = 10 * DAY
@@ -145,16 +156,29 @@ class AdaptiveFactorTests(unittest.TestCase):
         self.assertIsNone(_actual_slippage_scale(SimpleNamespace(id="trend"), BTC, 100 * DAY,
                                                  {("trend", BTC): rows}))
 
-    def test_recent_performance_uses_only_prior_closed_net_results(self):
+    def test_recent_performance_requires_20_prior_net_r_observations_and_confidence(self):
         strategy = SimpleNamespace(id="trend")
         trades = [
-            SimpleNamespace(strategy="trend", exit_ts=i * DAY, pnl=-1.0)
-            for i in range(8)
+            SimpleNamespace(strategy="trend", inst=BTC, exit_ts=i * DAY,
+                            pnl=-30.0, notional=1_000.0, entry=100.0, stop=90.0)
+            for i in range(1, 21)
         ]
-        trades.append(SimpleNamespace(strategy="trend", exit_ts=20 * DAY, pnl=10_000.0))
-        scale = _recent_performance_scale(strategy, 10 * DAY, trades)
-        self.assertEqual(scale, 0.55)
-        self.assertIsNone(_recent_performance_scale(strategy, 5 * DAY, trades))
+        trades.append(SimpleNamespace(strategy="trend", inst=BTC, exit_ts=21 * DAY,
+                                      pnl=100_000.0, notional=1_000.0, entry=100.0, stop=90.0))
+        scale = _recent_performance_scale(strategy, 21 * DAY, trades, inst=BTC)
+        self.assertAlmostEqual(scale, 0.70)
+        # Only ten observations existed as of this earlier decision.
+        self.assertIsNone(_recent_performance_scale(strategy, 11 * DAY, trades, inst=BTC))
+
+    def test_recent_performance_is_neutral_when_negative_edge_is_not_confident(self):
+        strategy = SimpleNamespace(id="trend")
+        values = [-20.0] * 10 + [15.0] * 10
+        trades = [
+            SimpleNamespace(strategy="trend", inst=BTC, exit_ts=i * DAY,
+                            pnl=pnl, notional=1_000.0, entry=100.0, stop=90.0)
+            for i, pnl in enumerate(values, 1)
+        ]
+        self.assertEqual(_recent_performance_scale(strategy, 21 * DAY, trades, inst=BTC), 1.0)
 
     def test_correlation_exposure_only_counts_same_direction_cluster_risk(self):
         rows = candles(40)
@@ -215,7 +239,7 @@ class AdaptiveFactorTests(unittest.TestCase):
             self.assertEqual(meta["valid_execution_fills"], 1)
             self.assertNotIn("9973", json.dumps(list(fills.values())))
 
-    def test_factor_combinations_are_risk_reducing_and_report_missing_inputs(self):
+    def test_factor_aggregation_compares_product_geometric_and_arithmetic(self):
         inputs = {
             "basis": {"1D": {BTC: {DAY: 0.01}}, "4H": {}},
             "funding": {BTC: {DAY: 0.001}},
@@ -230,13 +254,21 @@ class AdaptiveFactorTests(unittest.TestCase):
         with patch("backtest.adaptive_factors._factor_values", return_value={
             "basis": 0.5, "settled_funding": 0.8,
         }):
-            gate = make_factor_gate(("basis", "settled_funding"), inputs)
-            allowed, scale = gate(strat, sig, DAY, [], context)
+            product = make_factor_gate(("basis", "settled_funding"), inputs, "product")
+            geometric = make_factor_gate(("basis", "settled_funding"), inputs, "geometric_mean")
+            arithmetic = make_factor_gate(("basis", "settled_funding"), inputs, "arithmetic_mean")
+            allowed, product_scale = product(strat, sig, DAY, [], context)
+            _, geometric_scale = geometric(strat, sig, DAY, [], context)
+            _, arithmetic_scale = arithmetic(strat, sig, DAY, [], context)
             self.assertTrue(allowed)
-            self.assertAlmostEqual(scale, 0.4)
-            report = gate.report()
+            self.assertAlmostEqual(product_scale, 0.4)
+            self.assertAlmostEqual(geometric_scale, (0.5 * 0.8) ** 0.5)
+            self.assertAlmostEqual(arithmetic_scale, 0.65)
+            report = geometric.report()
+            self.assertEqual(report["_aggregation"], "geometric_mean")
             self.assertEqual(report["basis"]["available"], 1)
             self.assertEqual(report["settled_funding"]["blocked_or_scaled"], 1)
+            self.assertEqual(report["_by_strategy"]["trend"]["basis"]["available"], 1)
 
         with patch("backtest.adaptive_factors._factor_values", return_value={"basis": None}):
             gate = make_factor_gate(("basis",), inputs)
