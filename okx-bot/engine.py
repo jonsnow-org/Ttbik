@@ -30,6 +30,7 @@ import regime
 import risk
 import intelligence
 import analytics
+import execution_guard
 import quant
 from i18n import t
 import signals_feed
@@ -1473,6 +1474,39 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         store.log(uid, "quant_skip", f"{sig.inst}: {q_reason}")
         return False
     trade_budget *= q_scale
+    execution_scale = 1.0
+    execution_metrics = {"samples": 0, "median_bps": 0.0, "p90_bps": 0.0, "reason": "paper_or_unavailable"}
+    if live:
+        try:
+            execution_metrics = execution_guard.decision(store, sig.strategy, sig.inst, now_ms)
+            execution_scale = min(1.0, max(0.50, float(execution_metrics.get("risk_scale") or 1.0)))
+        except Exception as exc:  # optional safety overlay must never break position management
+            log.warning("execution-quality guard unavailable for %s: %s", sig.inst, exc)
+            execution_scale = 1.0
+        if execution_scale < 1.0:
+            trade_budget *= execution_scale
+            try:
+                store.record_research_snapshot(
+                    now_ms, "execution_guard_decision", sig.inst,
+                    f"{sig.strategy}:{int(sig.bar_ts)}",
+                    {
+                        "strategy": sig.strategy,
+                        "risk_scale": execution_scale,
+                        "samples": int(execution_metrics.get("samples") or 0),
+                        "median_bps": float(execution_metrics.get("median_bps") or 0.0),
+                        "p90_bps": float(execution_metrics.get("p90_bps") or 0.0),
+                        "reason": str(execution_metrics.get("reason") or "")[:80],
+                    },
+                )
+            except Exception:
+                log.warning("execution guard decision snapshot write failed for %s", sig.inst)
+            store.log(
+                uid, "execution_guard",
+                f"{sig.strategy}/{sig.inst}: risk scale {execution_scale:.2f}, "
+                f"n={execution_metrics.get('samples', 0)}, "
+                f"median={execution_metrics.get('median_bps', 0.0):.1f}bps, "
+                f"p90={execution_metrics.get('p90_bps', 0.0):.1f}bps",
+            )
     info = await md.instrument(sig.inst)
     min_contracts = okx_client.minimum_contracts(info["minSz"], info["lotSz"]) if live else 0.0
     min_notional = min_contracts * info["ctVal"] * price if live else 0.0
@@ -1480,14 +1514,14 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
     total_exposure_left = max(0.0, float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_pos))
     # Small accounts: the smallest contract may use up to the strategy's unscaled budget, inside the hard caps.
-    min_budget = min(alloc * strat.risk_per_trade, portfolio_budget, q_info.get("cluster_room", portfolio_budget))
+    min_budget = min(alloc * strat.risk_per_trade, portfolio_budget, q_info.get("cluster_room", portfolio_budget)) * execution_scale
     min_ceiling = None
     if strat.id == "copy" and sleeve_share is not None:
         # Small Auto accounts: the copy sleeve is a fraction of the account, so its own 1.5% can be below the risk of the
         # smallest exchange contract. Allow that contract up to 0.75% of the WHOLE account, still inside the portfolio,
         # cluster, daily-loss, kill-switch and leverage caps.
         account_floor = min(float(u["amount"]) * risk.COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, portfolio_budget,
-                            q_info.get("cluster_room", portfolio_budget))
+                            q_info.get("cluster_room", portfolio_budget)) * execution_scale
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
@@ -1554,6 +1588,11 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         store.meta_set(f"pending_order:{uid}", json.dumps(pending_data, separators=(",", ":")))
         store.meta_set(f"trade_halt:{uid}", f"{sig.inst}:order_submission_in_progress")
         store.log(uid, "order_submitting", f"{sig.inst} clOrdId={client_order_id}")
+        # Capture a fresh executable-side quote immediately before the market order.
+        # The last-trade fallback is logged but excluded from adaptive risk calibration.
+        execution_reference, execution_reference_source = analytics.execution_reference(
+            sig.side, price, ws_feed.snapshot(sig.inst),
+        )
         order_snapshot: dict | None = None
         try:
             result = await okx.place_market(uid, sig.inst, sig.side, contracts, sig.stop, sig.tp,
@@ -1700,13 +1739,27 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     if live:
         store.meta_delete(f"pending_order:{uid}")
         _refresh_trade_halt(store, uid)
-        slip = analytics.slippage_bps(sig.side, price, entry)
+        slip = analytics.slippage_bps(sig.side, execution_reference, entry) if execution_reference is not None else None
+        last_trade_slip = analytics.slippage_bps(sig.side, price, entry)
         if slip is not None:
-            store.log(uid, "execution", f"{sig.inst} signal={sig.entry:g} mid={price:g} fill={entry:g} slippage={slip:.1f}bps")
+            store.log(
+                uid, "execution",
+                f"{sig.inst} signal={sig.entry:g} last={price:g} fill={entry:g} "
+                f"reference={execution_reference_source}:{execution_reference:g} slippage={slip:.1f}bps",
+            )
             try:
-                store.record_research_snapshot(now_ms, "execution_quality", sig.inst, f"{uid % 9973}:{int(sig.bar_ts)}:{sig.strategy}",
-                                               {"slippage_bps": slip,
-                                                "vs_signal_bps": analytics.slippage_bps(sig.side, sig.entry, entry)})
+                store.record_research_snapshot(
+                    now_ms, "execution_quality", sig.inst,
+                    f"{uid % 9973}:{int(sig.bar_ts)}:{sig.strategy}",
+                    {
+                        "slippage_bps": slip,
+                        "reference_source": execution_reference_source,
+                        "reference_price": execution_reference,
+                        "last_price": price,
+                        "vs_last_price_bps": last_trade_slip,
+                        "vs_signal_bps": analytics.slippage_bps(sig.side, sig.entry, entry),
+                    },
+                )
             except Exception:
                 log.warning("execution snapshot write failed for %s", sig.inst)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} {sig.side} notional={notional:.2f}")

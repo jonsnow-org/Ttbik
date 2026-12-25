@@ -187,7 +187,19 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         fake = FakeOkx()
         engine.okx = fake
         config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
-        await engine.tick(self.store, self.notes, self.md, self.now)
+        original_snapshot = engine.ws_feed.snapshot
+        engine.ws_feed.snapshot = lambda inst: {
+            "bid": 110.0, "ask": 110.2, "mid": 110.1, "microprice": 110.1,
+            "spread_bps": 18.165, "obi": 0.0, "age_s": 0.2, "history_s": 180.0,
+            "cvd_1m": 0.0, "cvd_5m": 0.0, "cvd_15m": 0.0,
+            "taker_buy_ratio_1m": 0.5, "taker_buy_ratio_5m": 0.5, "taker_buy_ratio_15m": 0.5,
+            "trades_1m": 60, "trades_5m": 300, "trades_15m": 900,
+            "ofi_1m": 0.0, "ofi_5m": 0.0, "ofi_15m": 0.0,
+        }
+        try:
+            await engine.tick(self.store, self.notes, self.md, self.now)
+        finally:
+            engine.ws_feed.snapshot = original_snapshot
         place = [c for c in calls if c[0] == "place"]
         self.assertEqual(len(place), 1)
         self.assertEqual(place[0][2], "long")
@@ -195,6 +207,11 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("lev", BTC, 3), calls)
         p = self.store.open_positions(1)[0]
         self.assertEqual((p["mode"], p["entry"]), ("live", 110.4))              # real fill price from the exchange
+        fills = self.store.research_snapshots("execution_quality", since_ts=0)
+        self.assertEqual(len(fills), 1)
+        self.assertEqual(fills[0]["payload"]["reference_source"], "top_of_book")
+        self.assertAlmostEqual(fills[0]["payload"]["reference_price"], 110.2)
+        self.assertAlmostEqual(fills[0]["payload"]["slippage_bps"], (110.4 / 110.2 - 1) * 10_000)
         # The exchange closes it; the next tick books only OKX's settled realized P&L.
         fake.open = []
         first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR

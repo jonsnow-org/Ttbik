@@ -194,6 +194,23 @@ class AnalyticsTests(unittest.TestCase):
         self.assertIn("trend", report["by_strategy"])
 
 
+
+class ExecutionReferenceTests(unittest.TestCase):
+    def test_long_uses_fresh_ask_and_short_uses_fresh_bid(self):
+        book = {"bid": 99.9, "ask": 100.1, "age_s": 0.4}
+        self.assertEqual(analytics.execution_reference("long", 100.0, book), (100.1, "top_of_book"))
+        self.assertEqual(analytics.execution_reference("short", 100.0, book), (99.9, "top_of_book"))
+
+    def test_stale_or_invalid_book_falls_back_to_last_trade(self):
+        stale = {"bid": 99.9, "ask": 100.1, "age_s": 2.1}
+        self.assertEqual(analytics.execution_reference("long", 100.0, stale), (100.0, "last_price"))
+        crossed = {"bid": 100.2, "ask": 100.1, "age_s": 0.1}
+        self.assertEqual(analytics.execution_reference("short", 100.0, crossed), (100.0, "last_price"))
+
+    def test_invalid_last_price_reports_unavailable(self):
+        self.assertEqual(analytics.execution_reference("long", 0.0, None), (None, "unavailable"))
+
+
 class ExchangeOrderIdempotencyTests(unittest.TestCase):
     def test_duplicate_persistence_for_same_exchange_order_returns_existing_position(self):
         store = Store(Path(tempfile.mkdtemp()) / "orders.sqlite3")

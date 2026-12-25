@@ -1,6 +1,8 @@
 """Paid quantitative analytics over the bot's own closed-position ledger."""
 from __future__ import annotations
 
+import math
+
 from collections import defaultdict
 
 
@@ -58,6 +60,30 @@ def summarize(closed: list[dict], allocation: float) -> dict:
         "by_strategy": by_strategy,
         "source_note": "Closed-position ledger; live entries use OKX realized P&L when reconciliation is available.",
     }
+
+
+def execution_reference(side: str, last_price: float, book: dict | None,
+                        max_age_s: float = 2.0) -> tuple[float | None, str]:
+    """Use a fresh executable-side top-of-book quote, else an audit-only last-price fallback."""
+    if side not in ("long", "short"):
+        return None, "unavailable"
+    try:
+        age = float((book or {}).get("age_s"))
+        bid = float((book or {}).get("bid"))
+        ask = float((book or {}).get("ask"))
+        if (math.isfinite(age) and 0.0 <= age <= max_age_s
+                and math.isfinite(bid) and math.isfinite(ask)
+                and bid > 0 and ask >= bid):
+            return (ask if side == "long" else bid), "top_of_book"
+    except (TypeError, ValueError):
+        pass
+    try:
+        last = float(last_price)
+        if math.isfinite(last) and last > 0:
+            return last, "last_price"
+    except (TypeError, ValueError):
+        pass
+    return None, "unavailable"
 
 
 def slippage_bps(side: str, reference: float, fill: float) -> float | None:

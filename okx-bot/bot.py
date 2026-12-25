@@ -1247,6 +1247,37 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"Pending {exit_data.get('pending_samples', 0)} | settled {exit_data.get('settled_samples', 0)} | invalid {exit_data.get('invalid_samples', 0)} | freshness: {'fresh' if not exit_data.get('stale', True) else 'stale or not started'}",
             "The XGBoost model is disconnected from live exit decisions and orders; multiple samples from one trade are not independent trades.",
         ])
+    try:
+        from execution_guard import report as execution_report
+        execution_quality = execution_report(S(), now_ms)
+    except Exception:
+        log.exception("could not read execution quality guard report")
+        execution_quality = {"rows": []}
+    guard_rows = execution_quality.get("rows") or []
+    if L == "ar":
+        lines.append("")
+        lines.append("حاكم جودة التنفيذ — آخر 30 يوماً، مرجع أفضل عرض/طلب:")
+        if guard_rows:
+            for item in guard_rows[:6]:
+                lines.append(
+                    f"{item.get('strategy', '—')}/{item.get('inst', '—')}: "
+                    f"{item.get('samples', 0)} تنفيذ | وسيط {number(item.get('median_bps'), 1)}bps | "
+                    f"P90 {number(item.get('p90_bps'), 1)}bps | تخفيض حجم {item.get('risk_reduction_pct', 0)}%"
+                )
+        else:
+            lines.append("لا توجد عينة 20 تنفيذًا موثوقًا لأي زوج حتى الآن؛ لا يُطبّق أي تخفيض.")
+    else:
+        lines.append("")
+        lines.append("Execution-quality guard — last 30 days, fresh best-bid/ask reference:")
+        if guard_rows:
+            for item in guard_rows[:6]:
+                lines.append(
+                    f"{item.get('strategy', '—')}/{item.get('inst', '—')}: "
+                    f"{item.get('samples', 0)} fills | median {number(item.get('median_bps'), 1)}bps | "
+                    f"P90 {number(item.get('p90_bps'), 1)}bps | size reduction {item.get('risk_reduction_pct', 0)}%"
+                )
+        else:
+            lines.append("No pair has 20 reliable fills yet; no size reduction is applied.")
     await reply(update, "\n".join(lines), info=True)
 
 
