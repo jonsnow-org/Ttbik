@@ -81,9 +81,22 @@ def wikipedia_context(query: str, topic: str) -> dict[str, str]:
     return empty
 
 
-SYSTEM = """You write scripts for an Arabic educational YouTube Shorts channel called «شام AI».
+# the two formats: a Short (vertical, under a minute) and a long video (16:9, two to three minutes, the main YouTube feed)
+FORMATS = {
+    "short": {"scenes": (5, 7), "hard_scenes": (4, 8), "words": (85, 115), "hard_words": (55, 118), "secs": 45, "kind": "YouTube Shorts"},
+    "long": {"scenes": (10, 14), "hard_scenes": (8, 16), "words": (300, 380), "hard_words": (240, 400), "secs": 150, "kind": "YouTube video"},
+}
+FMT = dict(FORMATS["short"])
+
+
+def use_format(name: str) -> None:
+    FMT.clear()
+    FMT.update(FORMATS.get(name, FORMATS["short"]))
+
+
+SYSTEM_T = """You write scripts for an Arabic educational {kind} channel called «شام AI».
 Style: Modern Standard Arabic that sounds natural when spoken, warm and confident, like a good teacher; short sentences; no slang.
-Structure (5 to 7 scenes, 85 to 115 Arabic words of narration in total, about 45 seconds):
+Structure ({s0} to {s1} scenes, {w0} to {w1} Arabic words of narration in total, about {secs} seconds):
 1) a hook question or surprising fact in the first scene (under 12 words),
 2) the explanation in clear steps or facts, one idea per scene,
 3) a short memorable conclusion,
@@ -103,14 +116,19 @@ Also give: "title" (YouTube title in Arabic, under 70 characters, curiosity + cl
 "hashtags" (3 Arabic hashtags without spaces). Answer with JSON only."""
 
 
+def system_prompt() -> str:
+    return SYSTEM_T.format(kind=FMT["kind"], s0=FMT["scenes"][0], s1=FMT["scenes"][1], w0=FMT["words"][0], w1=FMT["words"][1], secs=FMT["secs"])
+
+
 def _validate(obj: Any) -> None:
     from vowelize import arabize
     from voice import display_words
     if not isinstance(obj, dict):
         raise ValueError("not an object")
     scenes = obj.get("scenes")
-    if not isinstance(scenes, list) or not (4 <= len(scenes) <= 8):
-        raise ValueError("need 4 to 8 scenes in \"scenes\"")
+    lo, hi = FMT["hard_scenes"]
+    if not isinstance(scenes, list) or not (lo <= len(scenes) <= hi):
+        raise ValueError(f"need {FMT['scenes'][0]} to {FMT['scenes'][1]} scenes in \"scenes\"")
     words = 0
     for s in scenes:
         for k in ("say", "headline", "footage"):
@@ -129,8 +147,8 @@ def _validate(obj: Any) -> None:
     for s in scenes:
         s["caption"] = " ".join(display_words(s["say"]))
         words += len(s["caption"].split())
-    if not (55 <= words <= 118):
-        raise ValueError(f"the narration totals {words} words; it must be 85 to 115 words in total")
+    if not (FMT["hard_words"][0] <= words <= FMT["hard_words"][1]):
+        raise ValueError(f"the narration totals {words} words; it must be {FMT['words'][0]} to {FMT['words'][1]} words in total")
     for k in ("title", "thumb", "description"):
         if not str(obj.get(k, "")).strip():
             raise ValueError(f"missing {k}")
@@ -146,11 +164,11 @@ def _validate(obj: Any) -> None:
         raise ValueError(f"this text would be refused by the channel's rules: «{bad}» (rewrite it; the brand is written «شام AI»)")
 
 
-REVIEW = """You are a strict Arabic editor and fact checker for a short educational video. You get its scenes as JSON.
+REVIEW_T = """You are a strict Arabic editor and fact checker for a short educational video. You get its scenes as JSON.
 Fix every grammar, spelling or word-choice mistake in "say" (plain Arabic without diacritics, no Latin letters, natural when read aloud),
 fix any sentence that is unclear or factually wrong (keep it consistent with the reference text), and make every "headline" the scene's
 key idea in 1 to 4 words (never a label such as «سؤال» or «خاتمة» or «تابعنا»). Keep the same number of scenes, the same order, the
-same meaning and about the same length (85 to 115 words in total); keep "footage", "footage_alt", "visual" and "query" as they are. Answer with the corrected JSON only: {"scenes": [...]}."""
+same meaning and about the same length ({w0} to {w1} words in total); keep "footage", "footage_alt", "visual" and "query" as they are. Answer with the corrected JSON only: {"scenes": [...]}."""
 
 
 def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
@@ -166,7 +184,8 @@ def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
         _validate(trial)
 
     try:
-        ans, model = chat_json(REVIEW, user, temperature=0.2, max_tokens=3000, validate=ok)
+        ans, model = chat_json(REVIEW_T.replace("{w0}", str(FMT["words"][0])).replace("{w1}", str(FMT["words"][1])), user,
+                               temperature=0.2, max_tokens=3000 if FMT["secs"] < 100 else 6000, validate=ok)
     except Exception as e:  # noqa: BLE001 - the first draft is already valid
         print(f"review skipped: {str(e)[:80]}")
         return obj
@@ -176,7 +195,8 @@ def review_script(obj: dict[str, Any], ref_text: str) -> dict[str, Any]:
     return obj
 
 
-def write_script(topic: dict[str, Any]) -> dict[str, Any]:
+def write_script(topic: dict[str, Any], fmt: str = "short") -> dict[str, Any]:
+    use_format(fmt)
     ref = wikipedia_context(topic.get("wiki", ""), topic["topic"])
     user = (
         f"Topic: {topic['topic']}\nWhy people search it: {topic.get('why', '')}\nPillar: {topic.get('categoryAr', '')}\n\n"
@@ -184,7 +204,7 @@ def write_script(topic: dict[str, Any]) -> dict[str, Any]:
         'Return JSON: {"title": "...", "thumb": "...", "description": "...", "tags": ["..."], "hashtags": ["#..."], '
         '"scenes": [{"say": "...", "headline": "...", "footage": "...", "footage_alt": ["...", "..."], "visual": "...", "query": "..."}]}'
     )
-    obj, model = chat_json(SYSTEM, user, temperature=0.55, max_tokens=3800, validate=_validate)
+    obj, model = chat_json(system_prompt(), user, temperature=0.55, max_tokens=3800 if fmt == "short" else 7000, validate=_validate)
     obj = review_script(obj, ref["text"])
     obj["reference"] = {k: ref[k] for k in ("lang", "title", "url")}
     obj["scriptModel"] = model

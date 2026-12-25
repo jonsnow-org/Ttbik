@@ -154,4 +154,19 @@ describe("YouTube publishing treats comments as best-effort", () => {
     expect(upload).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tags: ["علوم", "السماء", "science"], category: "27", synthetic: true, lang: "ar" }));
     expect(comment).not.toHaveBeenCalled();
   });
+
+  test("a long video (shorts=0) gets no #Shorts in its title or description", async () => {
+    const url = new URL("https://site.test/api/cron/promo-publish");
+    url.searchParams.set("tag", "content-20261225-1500");
+    url.searchParams.set("asset", "content-20261225-1500.mp4");
+    url.searchParams.set("to", "youtube");
+    url.searchParams.set("caption", "A minute of history ✦ قصة الكتابة");
+    url.searchParams.set("title", "قصة الكتابة من البداية");
+    url.searchParams.set("shorts", "0");
+    const response = await GET(new NextRequest(url, { headers: { authorization: "Bearer test-only-cron-secret" } }));
+    expect((await response.json() as Record<string, unknown>).ok).toBe(true);
+    const meta = upload.mock.calls[0][1];
+    expect(meta.title).toBe("قصة الكتابة من البداية");
+    expect(meta.description).not.toContain("#Shorts");
+  });
 });

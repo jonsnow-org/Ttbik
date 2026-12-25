@@ -1,6 +1,6 @@
 import React from "react";
 import { loadFont } from "@remotion/fonts";
-import { AbsoluteFill, Audio, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, Sequence } from "remotion";
+import { AbsoluteFill, Audio, Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, Sequence } from "remotion";
 
 /**
  * «شام AI» explainer Short (general-content channel), 1080x1920 at 30 fps.
@@ -151,6 +151,8 @@ const EndCard: React.FC<{ brand: string }> = ({ brand }) => {
 
 export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, words, voiceSec, brand = "شام AI", music = true }) => {
   const frame = useCurrentFrame();
+  const { width, height } = useVideoConfig();
+  const wide = width > height; // a long 16:9 video for the main YouTube feed
   const total = (voiceSec + END_SEC) * FPS;
   const endFrom = Math.round(voiceSec * FPS);
   const intro = interpolate(frame, [0, 60, 75], [1, 1, 0], { extrapolateRight: "clamp" });
@@ -161,7 +163,7 @@ export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, w
         <>
           <Layer scenes={scenes} />
           <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.1) 24%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.25) 62%, rgba(0,0,0,0.78) 100%)" }} />
-          <div style={{ position: "absolute", top: 230, left: 0, right: 0, height: 330 }}><Headline scenes={scenes} /></div>
+          <div style={{ position: "absolute", top: wide ? 110 : 230, left: 0, right: 0, height: wide ? 300 : 330 }}><Headline scenes={scenes} /></div>
         </>
       ) : (
         <>
@@ -185,7 +187,7 @@ export const Explainer: React.FC<ExplainerProps> = ({ title, category, scenes, w
           </div>
         </div>
       </div>
-      <Captions words={words} top={scenes.some((x) => x.video) ? 1290 : undefined} />
+      <Captions words={words} top={wide ? 840 : scenes.some((x) => x.video) ? 1290 : undefined} />
       <Sequence from={endFrom}><EndCard brand={brand} /></Sequence>
       <Audio src={staticFile("voice.wav")} />
       {music ? (

@@ -33,8 +33,8 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           echo '{"history":[],"feed":[]}' > state.json
-          CAT=$(cat promo/content/lab/category 2>/dev/null || echo space)
-          python3 promo/content/engine.py produce --state state.json --out out --category "$CAT" || python3 promo/content/engine.py produce --state state.json --out out --category "$CAT"
+          CAT=$(cat promo/content/lab/category 2>/dev/null || echo space); FMT=$(cat promo/content/lab/format 2>/dev/null || echo short)
+          python3 promo/content/engine.py produce --state state.json --out out --category "$CAT" --format "$FMT" || python3 promo/content/engine.py produce --state state.json --out out --category "$CAT" --format "$FMT"
       - name: upload
         if: always()
         run: |

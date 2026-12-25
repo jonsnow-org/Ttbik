@@ -81,19 +81,22 @@ def scene_timing(narr: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[
     return narr["scenes"], words
 
 
-def render(work: Path, props: dict[str, Any], out: Path) -> None:
+def render(work: Path, props: dict[str, Any], out: Path, wide: bool = False) -> None:
     pub = work / "public"
     (work / "props.json").write_text(json.dumps(props, ensure_ascii=False), encoding="utf-8")
     common = ["--props", str(work / "props.json"), "--public-dir", str(pub)]
     raw = work / "raw.mp4"
-    subprocess.run(["npx", "remotion", "render", "src/index.ts", "Explainer", str(raw), *common, "--crf", "16",
+    comp, cover = ("ExplainerWide", "ExplainerWideCover") if wide else ("Explainer", "ExplainerCover")
+    subprocess.run(["npx", "remotion", "render", "src/index.ts", comp, str(raw), *common, "--crf", "16",
                     "--image-format", "jpeg", "--jpeg-quality", "95", "--audio-bitrate", "320k"], cwd=REMOTION, check=True)
-    subprocess.run(["npx", "remotion", "still", "src/index.ts", "ExplainerCover", str(out / "cover.jpg"), *common, "--frame", "0",
+    subprocess.run(["npx", "remotion", "still", "src/index.ts", cover, str(out / "cover.jpg"), *common, "--frame", "0",
                     "--jpeg-quality", "92"], cwd=REMOTION, check=True)
-    # final encode: high quality but under the publisher's 48 MB limit (about 4.5 Mb/s peak for a 1080x1920 Short)
+    # final encode: as good as fits under the publisher's 48 MB limit (a Short peaks at 5 Mb/s; a long video gets the bitrate that fits)
+    secs = float(props["voiceSec"]) + END_SEC
+    rate = 5.0 if not wide else max(2.0, min(6.0, 44 * 8 / secs - 0.25))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-c:v", "libx264", "-preset", "slow", "-crf", "19",
-                    "-maxrate", "5M", "-bufsize", "10M", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", "30",
-                    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out / "video.mp4")], check=True)
+                    "-maxrate", f"{rate:.2f}M", "-bufsize", f"{rate * 2:.2f}M", "-pix_fmt", "yuv420p", "-profile:v", "high", "-r", "30",
+                    "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart", str(out / "video.mp4")], check=True)
 
 
 def descriptions(script: dict[str, Any], topic: dict[str, Any], credits: list[dict[str, str]]) -> tuple[str, str]:
@@ -127,7 +130,8 @@ def produce(args: argparse.Namespace) -> int:
 
     topic = choose_topic(state["history"], seed=seed, forced_category=args.category or "")
     print(f"topic [{topic['category']}] {topic['topic']}  ({topic['topicModel']})")
-    script = write_script(topic)
+    wide = args.format == "long"
+    script = write_script(topic, args.format)
     for k in ("title", "thumb", "description"):  # diacritics are for the voice only; titles read better without them
         script[k] = plain(str(script.get(k, ""))).strip()
     print(f"script: {script['title']}  ({script['scriptModel']}, ref: {script['reference'].get('url') or 'none'})")
@@ -139,13 +143,13 @@ def produce(args: argparse.Namespace) -> int:
     shutil.copy(narr["file"], work / "public" / "voice.wav")
     timeline, words = scene_timing(narr)
     voice_sec = narr["seconds"]
-    if voice_sec > 62:
+    if voice_sec > (62 if not wide else 200):
         raise SystemExit(f"narration too long for a Short: {voice_sec:.1f}s")
 
     # real video footage for every scene; a photo only fills a scene no footage source can show
     from footage import scene_clips
     durs = [round(t["end"] - t["start"] + (END_SEC if k == len(timeline) - 1 else 0) + 0.5, 2) for k, t in enumerate(timeline)]
-    clips = scene_clips(script["scenes"], durs, work / "public", vertical=True, seed=seed)
+    clips = scene_clips(script["scenes"], durs, work / "public", vertical=not wide, seed=seed)
     n_video = sum(1 for c in clips if c["file"])
     if n_video < max(3, -(-len(clips) * 3 // 4)):
         raise SystemExit(f"only {n_video} of {len(clips)} scenes found real footage; not publishing a weak video")
@@ -173,7 +177,7 @@ def produce(args: argparse.Namespace) -> int:
              "voiceSec": round(voice_sec, 3), "brand": "شام AI", "music": True, "coverImage": "coverframe.jpg" if cover_src else None}
     pics = [{"source": c["source"] if c["file"] else (p["source"] or "motion"), "credit": c["credit"] or p.get("credit"),
              "size": c.get("original") or p.get("size")} for c, p in zip(clips, pics)]
-    render(work, props, out)
+    render(work, props, out, wide)
 
     credits = [p["credit"] for p in pics if p.get("credit")]
     yt_desc, tg_caption = descriptions(script, topic, credits)
@@ -181,7 +185,7 @@ def produce(args: argparse.Namespace) -> int:
         "created": now_iso(), "topic": topic, "title": script["title"].strip(), "thumb": script["thumb"].strip(),
         "ytTitle": script["title"].strip()[:90], "ytDescription": yt_desc, "telegram": tg_caption,
         "tags": [str(t)[:40] for t in script.get("tags", [])][:12], "ytCategory": topic["ytCategory"],
-        "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1),
+        "reference": script.get("reference"), "voice": narr["voice"], "listen": narr["listen"], "seconds": round(voice_sec + 3.2, 1), "format": args.format,
         "images": [p["source"] for p in pics], "imageSizes": [p["size"] for p in pics], "diacritics": tashkeel, "models": {"topic": topic["topicModel"], "script": script["scriptModel"], "review": script.get("reviewModel", "")},
         "scenes": [{k: s.get(k, "") for k in ("say", "caption", "headline", "visual")} for s in script["scenes"]],
     }
@@ -219,6 +223,8 @@ def publish(args: argparse.Namespace) -> int:
     yt: dict[str, Any] = {"ok": False, "reason": "skipped"}
     params = {"tag": tag, "asset": asset, "to": "youtube", "title": meta["ytTitle"], "lang": "ar", "caption": meta["telegram"],
               "description": meta["ytDescription"]}
+    if meta.get("format") == "long":
+        params["shorts"] = "0"
     if "content-tags" in caps:
         params.update({"tags": ",".join(meta["tags"]), "category": str(meta["ytCategory"]), "synthetic": "1"})
     yt = _call(params)
@@ -251,6 +257,7 @@ def main() -> int:
     ap.add_argument("--category", default="")
     ap.add_argument("--voice", default="")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--format", choices=["short", "long"], default="short")
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
     return produce(a) if a.cmd == "produce" else publish(a)
