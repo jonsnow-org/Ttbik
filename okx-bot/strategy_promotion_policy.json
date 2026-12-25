@@ -3,10 +3,34 @@
   "strategy_id": "momentum4h",
   "research_candidate": "auto_with_pro_research_candidate",
   "historical_eligible": false,
-  "blockers": ["scheduled_research_or_test_job_failed"],
-  "checks": {},
-  "generated_at": "2026-12-25T19:29:05Z",
-  "generated_ts_ms": 1798226945122,
-  "source_commit": "a5ea250bd15f766451dfb217ca06b5370c83d6c6",
-  "policy_note": "Automatic fail-closed policy: the latest research or unit test run failed."
+  "blockers": [
+    "2025_2026_holdout_profit_factor_at_least_1_30"
+  ],
+  "checks": {
+    "annual_years_pf_ge_1_30": 4,
+    "full_sample": {
+      "trades": 794,
+      "profit_factor": 1.4527,
+      "max_drawdown_pct": 6.1454,
+      "return_pct": 19.9552
+    },
+    "high_cost": {
+      "profit_factor": 1.3934,
+      "return_pct": 17.7823
+    },
+    "low_liquidity_stress": {
+      "trades": 794,
+      "profit_factor": 1.3167,
+      "return_pct": 13.9536
+    },
+    "holdout_2025_2026": {
+      "trades": 324,
+      "profit_factor": 1.2636,
+      "return_pct": 4.8032
+    }
+  },
+  "generated_at": "2026-12-25T19:33:42.979541+00:00",
+  "generated_ts_ms": 1798227222979,
+  "source_commit": "2d5b3146ff341bb28a4c88150017be1b882e0cd7",
+  "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration."
 }
