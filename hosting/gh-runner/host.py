@@ -650,7 +650,17 @@ def _log_hits() -> list:
             if "Traceback (most recent call last)" in all_lines[i]:
                 tb = [l[:200] for l in all_lines[i:i + 200] if not l.startswith("    ")][-16:]
                 break
-        return hits + errs + ["--- last traceback ---"] + tb + _ensure_tail()
+        return hits + errs + ["--- last traceback ---"] + tb + _ensure_tail() + _top_tail()
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _top_tail() -> list:
+    """The busiest processes of the box right now, so a slow model can be explained from the public registry (2026-12-25: the Studio decoded at 1 s/token with load 4.0 and nobody could see what was using the CPUs)."""
+    try:
+        out = subprocess.run(["ps", "-eo", "pcpu,pmem,rss,etimes,comm,args", "--sort=-pcpu"], capture_output=True, text=True, timeout=5).stdout.splitlines()[:7]
+        load = os.getloadavg()
+        return [f"--- top (load {load[0]:.1f} {load[1]:.1f} {load[2]:.1f}) ---"] + [" ".join(l.split())[:150] for l in out]
     except Exception:  # noqa: BLE001
         return []
 
