@@ -195,6 +195,12 @@ describe("Business replies by Sham Pro use Sham Pro's own native chat (generate_
     const b = businessShamTurns(sys("13"), [], "hello")[0].content;
     expect(a).toBe(b);
     expect(businessShamTurns(sys("13"), [], "hello")[2].content).toContain("Thu 25 Dec 2026 10:13");
+    // the compact Sham rules keep the same property
+    const { systemForSham } = await import("@/lib/tgBusiness");
+    const c = { id: "x", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "sham_v2" as const, instructions: "sell" };
+    const r1 = businessShamTurns(systemForSham(c as never, "Ali", "", new Date("2026-12-25T10:12:00Z")), [], "hi")[0].content;
+    const r2 = businessShamTurns(systemForSham(c as never, "Ali", "", new Date("2026-12-25T10:13:00Z")), [], "hi")[0].content;
+    expect(r1).toBe(r2);
   });
 });
 

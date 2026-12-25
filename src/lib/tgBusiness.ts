@@ -379,7 +379,7 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
 /** Native user/assistant turns for Sham Pro. The rules are the FIRST turn and never change between messages of one chat (the clock line moves to the newest message), so llama.cpp
  * keeps them in its cache and a new message reads only its own tail: the Studio reads ~13 tokens/s, and the rules used to be read again for every message. */
 export function businessShamTurns(system: string, history: Turn[], incoming: string): Array<{ role: "user" | "assistant"; content: string }> {
-  const clockRe = /^Local date and time.*$/m;
+  const clockRe = /^(Local date and time|Time)\b.*$/m;      // both rule sets: the clock rides in the newest turn so the rules turn never changes
   const clock = (system.match(clockRe) || [""])[0];
   const rules = system.replace(clockRe, "").replace(/\n{2,}/g, "\n").trim();
   const out: Array<{ role: "user" | "assistant"; content: string }> = [
