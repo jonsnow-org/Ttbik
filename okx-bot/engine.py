@@ -1092,8 +1092,6 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
         try:
             price = await md.last_price(pos["inst"])
             manual_hold = manual_exit_enabled(u, pos)
-            if manual_hold and pos["strategy"] != "grid":
-                await _manual_exit_profit_notice(store, notify, u, pos, price)
             if pos["strategy"] == "grid":                 # an OKX grid bot is not a plain position: it has its own lifecycle
                 await manage_grid(store, md, notify, u, pos, pos_live, price, manual_hold=manual_hold)
                 continue
@@ -1138,6 +1136,9 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                     _refresh_trade_halt(store, uid)
                 if await _watch_stop(store, md, notify, u, pos, exchange_pos, price):
                     continue
+                # Only notify after OKX confirms the position still exists and its protective stop is covered.
+                if manual_hold:
+                    await _manual_exit_profit_notice(store, notify, u, pos, price)
             else:
                 hourly = await md.candles(pos["inst"], "1H", 100)
                 effective = {**pos, "stop": pos["trail_stop"]} if pos.get("trail_stop") else pos
