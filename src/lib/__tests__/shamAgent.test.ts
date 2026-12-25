@@ -852,7 +852,7 @@ describe("Sham's loop detection (Nova's stall rules, kept after Nova)", () => {
     }));
     expect(["text", "more", "none"]).toContain(r.kind);
     expect(seen.length).toBeGreaterThanOrEqual(2);
-  });
+  }, 45_000);     // five real web_search steps: the default 5 s timed out on slow runners (flaky on canonical too, 2026-12-25)
 });
 
 describe("Sham obeys the user's own confirmation rules", () => {
