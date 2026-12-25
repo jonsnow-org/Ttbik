@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://ensuring-fcc-gbp-patrick.trycloudflare.com", "t": 1798234054, "started": 1798228998, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798234058, "started": 1798234057, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
