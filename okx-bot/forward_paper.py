@@ -32,7 +32,8 @@ HOUR_MS = 60 * 60_000
 BAR_MS = {"1D": 86_400_000, "4H": 14_400_000, "1H": HOUR_MS}
 FRESH_MS = {"1D": 18 * HOUR_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}
 CLOSED_HISTORY_LIMIT = 500
-STATE_VERSION = 2
+STATE_VERSION = 3
+BOOK_NAMES = ("auto_ohlcv", "auto_full_perps", "trend_only", "pro_4h", "copy_only", "grid_only", "patient_spot")
 
 
 def _empty_stats(allocation: float, history_basis: str = "since_observer_start") -> dict:
@@ -109,7 +110,7 @@ def _new_state() -> dict:
                 "peak_equity": ALLOCATION_USDT,
                 "max_equity_drawdown_pct": 0.0,
             }
-            for name in ("auto_ohlcv", "trend_only", "pro_4h")
+            for name in BOOK_NAMES
         },
     }
 
@@ -120,9 +121,10 @@ def _load_state(store) -> dict:
         return _new_state()
     try:
         state = json.loads(raw)
-        if state.get("version") not in (1, STATE_VERSION) or not isinstance(state.get("books"), dict):
+        version = int(state.get("version") or 0)
+        if version not in (1, 2, STATE_VERSION) or not isinstance(state.get("books"), dict):
             return _new_state()
-        legacy = state.get("version") == 1
+        legacy = version == 1
         fresh = _new_state()
         snapshots = store.research_snapshots("paper_forward_trade", since_ts=0, limit=10000) if legacy else []
         for name in fresh["books"]:
@@ -167,16 +169,31 @@ def _candidate_rows(name: str, signals: dict, decision) -> list[tuple[str, float
         return [("trend", 1.0)] if signals.get("trend") else []
     if name == "pro_4h":
         return [("momentum4h", 1.0)] if signals.get("momentum4h") else []
+    weights = getattr(decision, "weights", {}) or {}
+    selected = set(getattr(decision, "strategies", []) or [])
     if name == "auto_ohlcv":
-        weights = getattr(decision, "weights", {}) or {}
-        selected = set(getattr(decision, "strategies", []) or [])
-        # Historical comparison only covers the OHLCV Trend + Meme sleeves.
-        return [
-            (sid, min(0.50, max(0.0, float(weights.get(sid) or 0.0))))
-            for sid in ("trend", "lottery")
-            if sid in selected and float(weights.get(sid) or 0.0) > 0 and signals.get(sid)
-        ]
-    return []
+        ids = ("trend", "lottery")
+    elif name == "auto_full_perps":
+        ids = ("trend", "lottery", "momentum4h", "copy", "grid")
+    elif name == "copy_only":
+        ids = ("copy",)
+    elif name == "grid_only":
+        ids = ("grid",)
+    else:
+        return []
+    fixed = {"copy": 0.30, "grid": 0.12}
+    rows = []
+    for sid in ids:
+        if sid not in selected or not signals.get(sid):
+            continue
+        share = float(weights.get(sid) or 0.0)
+        if name == "auto_ohlcv":
+            share = min(0.50, max(0.0, share))
+        elif name in ("copy_only", "grid_only") and share <= 0:
+            share = fixed[sid]
+        if math.isfinite(share) and share > 0:
+            rows.append((sid, min(0.80, share)))
+    return rows
 
 
 def _accrue_funding(pos: dict, through_ts: int) -> None:
