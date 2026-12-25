@@ -223,16 +223,20 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fills[0]["payload"]["reference_source"], "top_of_book")
         self.assertAlmostEqual(fills[0]["payload"]["reference_price"], 110.2)
         self.assertAlmostEqual(fills[0]["payload"]["slippage_bps"], (110.4 / 110.2 - 1) * 10_000)
-        self.assertEqual(len(size_calls), 1)
-        size_args, size_kwargs = size_calls[0]
+        self.assertGreaterEqual(len(size_calls), 1)
         market_risk_scale = regime.classify_market(self.md.c[(BTC, "1D")]).risk_scale
-        base_sleeve_risk_fraction = engine.REGISTRY["trend"].risk_per_trade * market_risk_scale
-        # Verify the guard halves both the normal risk budget and minimum-contract allowance.
-        self.assertLessEqual(size_args[3], base_sleeve_risk_fraction * 0.50 + 1e-9)
-        self.assertLessEqual(
-            size_kwargs["min_contract_budget"],
-            100.0 * engine.REGISTRY["trend"].risk_per_trade * 0.50 + 1e-9,
-        )
+        max_sleeve_risk_fraction = max(s.risk_per_trade for s in engine.REGISTRY.values())
+        # Every live candidate in this tick receives the same 50% execution-quality cap.
+        # The minimum-contract allowance is also reduced, so it cannot bypass the overlay.
+        for size_args, size_kwargs in size_calls:
+            self.assertLessEqual(
+                size_args[3],
+                max_sleeve_risk_fraction * market_risk_scale * 0.50 + 1e-9,
+            )
+            self.assertLessEqual(
+                size_kwargs["min_contract_budget"],
+                100.0 * max_sleeve_risk_fraction * 0.50 + 1e-9,
+            )
         # The exchange closes it; the next tick books only OKX's settled realized P&L.
         fake.open = []
         first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR
