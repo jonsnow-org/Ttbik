@@ -129,6 +129,28 @@ class ExitMLForwardObserverTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(payload["future_bars"], 12)
         self.assertFalse(payload["live_model_enabled"])
 
+    async def test_incomplete_future_window_expires_without_fabricated_label(self):
+        await exit_ml_forward.update(self.store, self.md, self.book, self.decision_now)
+        # Drop one candle from the 12-bar horizon; after the grace window it must be invalid, not labelled.
+        for i in range(103, 115):
+            if i == 108:
+                continue
+            self.bars.append(Candle(
+                BASE_TS + i * BAR_MS, 99.0, 100.50, 98.90, 100.20, 1_200.0
+            ))
+        self.md.rows[BTC] = self.bars
+        future_end = self.bars[102].ts + BAR_MS + 12 * BAR_MS
+        now = future_end + exit_ml_forward.DATA_GAP_GRACE_MS + 1
+        summary = await exit_ml_forward.update(self.store, self.md, {"open": []}, now)
+        state = exit_ml_forward._load_state(self.store)
+        settled = self.store.research_snapshots(exit_ml_forward.SAMPLE_KIND, since_ts=0, limit=20)
+        invalid = self.store.research_snapshots(exit_ml_forward.INVALID_KIND, since_ts=0, limit=20)
+        self.assertEqual(state["pending"], {})
+        self.assertEqual(summary["invalid_samples"], 1)
+        self.assertEqual(settled, [])
+        self.assertEqual(len(invalid), 1)
+        self.assertEqual(invalid[0]["payload"]["reason"], "incomplete_forward_candle_window")
+
     async def test_ignores_green_or_non_pro_positions(self):
         green_bars = make_bars(close=101.0, high=101.2)
         green_md = FakeMD(green_bars)
