@@ -154,9 +154,12 @@ def _validate(obj: Any) -> None:
     last = scenes[-1]
     parts = [x for x in re.split(r"(?<=[.؟!])\s+", str(last["say"]).strip()) if x and "تابع" not in x]
     last["say"] = " ".join(parts + ["تابع شام إيه آي ليصلك جديد كل يوم."])
-    if re.fullmatch(r"\s*(تابعنا|تابع|اشترك|خاتمة|الخاتمة|النهاية|ختام|سؤال|النتيجة)\s*[.!]?\s*", str(last.get("headline", ""))):
-        # a label is no headline: the closing scene shows the video's own subject
-        last["headline"] = " ".join(re.sub(r"[^\w\s]", "", str(obj.get("thumb") or obj.get("title") or "")).split()[:4]) or last["headline"]
+    label = re.compile(r"\s*(تابعنا|تابع|اشترك|خاتمة|الخاتمة|النهاية|ختام|سؤال|السؤال|النتيجة|مقدمة|الخلاصة|خلاصة)\s*[.!؟]?\s*")
+    for k, s in enumerate(scenes):
+        if label.fullmatch(str(s.get("headline", ""))):
+            # a label is no headline: the first and last scenes show the video's own subject, the others their key words
+            src = str(obj.get("thumb") or obj.get("title") or "") if k in (0, len(scenes) - 1) else str(s["say"])
+            s["headline"] = " ".join(re.sub(r"[^\w\s]", "", src).split()[:4]) or s["headline"]
     for s in scenes:
         s["caption"] = " ".join(display_words(s["say"]))
         words += len(s["caption"].split())

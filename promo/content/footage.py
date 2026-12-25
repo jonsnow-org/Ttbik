@@ -111,6 +111,9 @@ def pixabay(q: str, vertical: bool) -> list[dict[str, Any]]:
     return out
 
 
+NASA_GEAR = re.compile(r"rocket|launch|orion|artemis|capsule|spacecraft|shuttle|\bsls\b|booster|astronaut|crew|mission|test|spacex|module", re.I)
+
+
 def nasa(q: str, vertical: bool) -> list[dict[str, Any]]:
     try:
         items = _json("https://images-api.nasa.gov/search?" + urllib.parse.urlencode({"q": q, "media_type": "video"}))["collection"]["items"][:25]
@@ -123,6 +126,9 @@ def nasa(q: str, vertical: bool) -> list[dict[str, Any]]:
         nid, title = d0.get("nasa_id", ""), d0.get("title", "")
         nthumb = next((l.get("href", "") for l in it.get("links") or [] if l.get("render") == "image" or str(l.get("href", "")).endswith(".jpg")), "")
         if not _fits(f"{title} {d0.get('description', '')[:400]} {' '.join(d0.get('keywords') or [])}", q):
+            continue
+        # NASA's own gear (rockets, capsules, logos) fits a scene only when the scene is about it
+        if NASA_GEAR.search(title) and not NASA_GEAR.search(q):
             continue
         try:
             files = [x["href"] for x in _json(f"https://images-api.nasa.gov/asset/{urllib.parse.quote(nid)}")["collection"]["items"]]
