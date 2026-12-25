@@ -94,7 +94,9 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
             self.now_ms,
         )
         state = forward_paper._load_state(self.store)
-        self.assertEqual(set(summaries), set(forward_paper.BOOK_NAMES))
+        self.assertEqual(set(summaries), set(forward_paper.BOOK_NAMES) | {"auto_full"})
+        self.assertEqual(summaries["auto_full"]["allocation_usdt"], 1000.0)
+        self.assertIn("Patient spot sleeve", summaries["auto_full"]["portfolio_scope"])
         self.assertEqual(len(state["books"]["auto_ohlcv"]["open"]), 1)
         self.assertEqual(len(state["books"]["trend_only"]["open"]), 1)
         self.assertEqual(len(state["books"]["pro_4h"]["open"]), 1)
@@ -236,7 +238,7 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
 
     def test_report_is_read_only_and_labels_books_as_paper_only(self):
         report = forward_paper.report(self.store)
-        self.assertEqual(set(report), set(forward_paper.BOOK_NAMES))
+        self.assertEqual(set(report), set(forward_paper.BOOK_NAMES) | {"auto_full"})
         self.assertTrue(all(row["paper_only"] for row in report.values()))
         self.assertFalse(hasattr(forward_paper, "place_market"))
 
