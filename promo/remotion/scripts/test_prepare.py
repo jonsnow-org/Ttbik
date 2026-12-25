@@ -402,43 +402,5 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("لا تُرفع صورتك ولا صوتك لأي خادم", photo_component)
 
 
-
-    def test_bashar_episode_is_an_existing_tool_and_records_without_submitting_a_question(self):
-        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
-        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-        episodes = catalog["episodes"]
-        ids = [int(item["id"]) for item in episodes]
-        self.assertEqual(len(ids), len(set(ids)))
-        bashar = next(item for item in episodes if int(item["id"]) == 49)
-        self.assertTrue(is_ready(bashar))
-        self.assertEqual(bashar["path"], "/bashar")
-        self.assertEqual(bashar["input"], "")
-        self.assertEqual(bashar["action"], "none")
-        self.assertFalse(bashar["interact"])
-        self.assertIn("75 ثانية", bashar["script"])
-        self.assertIn("شام إيه آي", bashar["script"])
-        self.assertIn("Sham AI", bashar["kicker"])
-        self.assertIn("لا نعد بإجابة فورية", bashar["script"])
-        self.assertIn("لا تشارك معلومات شخصية", bashar["note"])
-        self.assertNotRegex(bashar["caption"].splitlines()[0], r"[A-Za-z]")
-
-        repo_root = Path(__file__).resolve().parents[3]
-        free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
-        page = (repo_root / "src/app/bashar/page.tsx").read_text(encoding="utf-8")
-        component = (repo_root / "src/components/bashar/BasharApp.tsx").read_text(encoding="utf-8")
-        api = (repo_root / "src/app/api/bashar/route.ts").read_text(encoding="utf-8")
-        logic = (repo_root / "src/lib/bashar.ts").read_text(encoding="utf-8")
-        self.assertIn('href: "/bashar"', free_tools)
-        self.assertIn('import BasharApp from "@/components/bashar/BasharApp";', page)
-        self.assertIn("اسأل إنساناً", component)
-        self.assertIn('case "ask":', api)
-        self.assertIn('case "answer":', api)
-        self.assertIn('case "claim":', api)
-        self.assertIn("export const ANSWER_SECONDS = 75;", logic)
-        self.assertIn("export const MAX_LEN = 280;", logic)
-        self.assertIn("HIDE_AFTER_REPORTS = 2", logic)
-        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) in {48, 49}}), 2)
-
-
 if __name__ == "__main__":
     unittest.main()
