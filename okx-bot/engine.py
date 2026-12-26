@@ -1998,7 +1998,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
             return
         patient_ledger = "live" if live else "paper"
-        allowed, risk_reason = await _patient_entry_risk_gate(
+        allowed, _ = await _patient_entry_risk_gate(
             store, md, notify, u, patient_ledger, now_ms,
         )
         if not allowed:
