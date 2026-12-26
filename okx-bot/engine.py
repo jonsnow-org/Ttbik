@@ -1919,6 +1919,43 @@ async def _notify_standalone_gate(store, notify: Notify, uid: int, lang: str,
     await notify(uid, ar if lang == "ar" else en)
 
 
+async def _patient_entry_risk_gate(store, md, notify: Notify, u: dict,
+                                    ledger: str, now_ms: int) -> tuple[bool, str]:
+    """Protect Patient entries with account loss limits without selling any existing spot lot.
+
+    Patient is target-only by design. The 5% daily cap and 15% peak drawdown
+    therefore suspend new buys (and pause the user on the kill threshold) while
+    existing exchange-side profit-limit sells continue to be settled normally.
+    """
+    uid, L = int(u["tg_id"]), u["lang"]
+    alloc = float(u.get("amount") or 0.0)
+    today = _today(int(now_ms))
+    equity, _ = await _equity(store, md, uid, alloc, ledger)
+    current = _sync_baseline(store, store.user(uid), ledger, equity, alloc, today)
+    if current.get("day_ts") != today:
+        store.set(uid, day_ts=today, day_start_equity=equity)
+        current["day_ts"], current["day_start_equity"] = today, equity
+
+    peak = max(float(current.get("peak_equity") or alloc), equity)
+    store.set(uid, peak_equity=peak)
+
+    if risk.kill_switch(peak, equity):
+        store.set(uid, paused=1)
+        store.log(uid, "patient_kill_switch", f"equity={equity:.2f} peak={peak:.2f}; existing spot lots retained")
+        await notify(uid, t(L, "kill_switch"))
+        return False, "kill_switch"
+
+    if risk.daily_loss_exceeded(float(current.get("day_start_equity") or equity), equity, alloc):
+        day_key = int(today.replace("-", ""))
+        if not store.seen(uid, "patient_daycap", "-", day_key):
+            store.mark_seen(uid, "patient_daycap", "-", day_key)
+            store.log(uid, "patient_daily_cap", f"equity={equity:.2f}; new spot buys blocked; existing lots retained")
+            await notify(uid, t(L, "daily_cap"))
+        return False, "daily_cap"
+
+    return True, "ok"
+
+
 async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision, now_ms: int) -> None:
     # The active-user list is a tick snapshot. Refresh it here so an amount/mode/pause
     # change made while the market scan was running is respected before sizing new orders.
@@ -1956,11 +1993,18 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         if gate:
             await _notify_standalone_gate(store, notify, uid, L, "patient", gate, now_ms)
             return
-        # Spot method has no leverage or stop; its own deployment and unrealised-loss brakes apply.
+        # Patient never liquidates a lot at a loss, but account loss limits still
+        # suspend new purchases; existing profit-limit sells remain under settlement.
         if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
             return
+        patient_ledger = "live" if live else "paper"
+        allowed, risk_reason = await _patient_entry_risk_gate(
+            store, md, notify, u, patient_ledger, now_ms,
+        )
+        if not allowed:
+            return
         patient_scale = trade_learning.strategy_risk_scale(
-            store, uid, "live" if live else "paper", "patient", now_ms,
+            store, uid, patient_ledger, "patient", now_ms,
         )
         await patient.buy_step(
             store, md, notify, u, live, now_ms,
