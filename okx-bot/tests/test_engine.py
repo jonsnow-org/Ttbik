@@ -606,7 +606,7 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         del self.s.ADX_MIN                                 # back to the class value
 
-    async def _run(self, btc_up):
+    async def _run(self, btc_up, promoted=True):
         store, md, notes = Store(Path(tempfile.mkdtemp()) / "t.sqlite3"), FakeMD(), Notes()
         now = time.time()
         cs = self._series(int(now * 1000))
@@ -614,7 +614,8 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         md.c[(BTC, "1D")] = self._btc(int(now * 1000), btc_up)
         md.px["ETH-USDT-SWAP"] = cs[-1].c
         make_user(store, strategy="momentum4h")
-        await engine.tick(store, notes, md, now)
+        with patch.object(engine.strategy_governor, "is_active", return_value=promoted):
+            await engine.tick(store, notes, md, now)
         return store.open_positions(1)
 
     async def test_long_opens_when_btc_regime_is_up(self):
@@ -624,6 +625,9 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         market_risk_scale = regime.classify_market(self._btc(int(time.time() * 1000), True)).risk_scale
         self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]),
                              100.0 * 0.0075 * market_risk_scale + 1e-8)
+
+    async def test_direct_manual_pro_is_blocked_without_historical_promotion(self):
+        self.assertEqual(await self._run(btc_up=True, promoted=False), [])
 
     async def test_long_blocked_when_btc_regime_is_down(self):
         self.assertEqual(await self._run(btc_up=False), [])
