@@ -376,6 +376,7 @@ describe("Business secretary: the history it sees is not poisoned by its own bad
       { role: "user" as const, text: "هلا" }, { role: "assistant" as const, text: "أهلاً بك!" },
       { role: "user" as const, text: "شكراً" }, { role: "assistant" as const, text: "أهلاً بك!" },
       { role: "assistant" as const, text: "REPLY: x\nNOTIFY: yes" },
+      { role: "assistant" as const, text: "تُعرف العبارة كسؤال. الموارد: https://www.youtube.com/watch?v=x" },
     ]);
     expect(out.filter((t) => t.role === "user")).toHaveLength(4);
     expect(out.filter((t) => t.role === "assistant").map((t) => t.text)).toEqual(["أهلاً بك!"]);
