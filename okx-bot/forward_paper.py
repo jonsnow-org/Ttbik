@@ -7,10 +7,12 @@ market observations without sharing capital or changing user positions.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
 import strategy_governor
+import factor_adoption
 import forward_factors
 
 log = logging.getLogger(__name__)
@@ -148,7 +150,7 @@ def _load_state(store) -> dict:
                 # Preserve auxiliary Spot-only Patient cooldown/journal state on every reload.
                 if "factor_evidence" in book and isinstance(book.get("factor_evidence"), dict):
                     target["factor_evidence"] = book["factor_evidence"]
-                for key in ("patient_last_buy", "patient_next_id", "patient_realized", "patient_closed_journal"):
+                for key in ("patient_last_buy", "patient_next_id", "patient_realized", "patient_closed_journal", "factor_skipped"):
                     if key in book:
                         target[key] = book[key]
                 peak = float(book.get("peak_equity") or ALLOCATION_USDT)
@@ -580,7 +582,7 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                             except Exception:
                                 daily_by_inst[other] = []
                     factor_values = forward_factors.calculate_scales(
-                        strategy=strategy, signal=sig, decision_ts=int(now_ms),
+                        strategy=strategy, signal=sig, decision_ts=forward_factors.decision_time(cached["context"], now_ms),
                         history=cached["history"], daily=cached["daily"], four_hour=cached["four_hour"],
                         context=cached["context"],
                         market_snapshots=factor_snapshots.get("market_context", []),
@@ -595,6 +597,8 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                         factor_values, selected_factors, forward_factors.AGGREGATION.get(candidate, "product"),
                     )
                     if factor_scale <= 0:
+                        book["factor_skipped"] = (list(book.get("factor_skipped") or [])
+                                                  + [f"{sid}:{sig.inst}:{int(sig.bar_ts)}"])[-CLOSED_HISTORY_LIMIT:]
                         book["seen"][seen_key] = int(sig.bar_ts)
                         continue
                 if sid == "grid":
@@ -667,7 +671,7 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                 )
                 sleeve_budget = allocation * share * float(strategy.risk_per_trade)
                 market_scale = max(0.0, min(1.0, float(getattr(decision, "risk_scale", 1.0))))
-                signal_scale = max(0.0, min(1.0, float(getattr(sig, "risk_scale", 1.0))))
+                signal_scale = max(0.0, min(1.0, float(getattr(sig, "risk_scale", 1.0)))) * factor_scale
                 trade_budget = min(sleeve_budget * market_scale * signal_scale, remaining_risk)
                 if trade_budget <= 0:
                     book["seen"][seen_key] = int(sig.bar_ts)
@@ -708,6 +712,7 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                     "funding_events": 0,
                     "funding_paid": 0.0,
                     "adaptive_factor_scale": float(factor_scale),
+                    "factor_applied": candidate in forward_factors.FACTOR_BOOKS,   # earlier books did not scale size
                     "adaptive_factor_values": factor_values or {},
                     "status": "open",
                     "paper_only": True,
@@ -931,6 +936,7 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
             int(now_ms), "paper_forward_summary", candidate, "latest", summaries[candidate]
         )
     summaries["auto_full"] = _combined_auto_summary(store, state, summaries, int(now_ms))
+    factor_adoption.evaluate(store, state["books"], int(now_ms))
     # The independent recovery-exit dataset is research-only. It reads the Pro paper
     # book and public 4H candles; failures must never interrupt the paper or live engine.
     try:
@@ -942,6 +948,11 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
     store.meta_set(STATE_KEY, json.dumps(state, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
     store.meta_set(SUMMARY_KEY, json.dumps(summaries, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
     return summaries
+
+
+def baseline_closed(store) -> list[dict]:
+    """Closed trades of the baseline paper book (input of the recent-performance factor)."""
+    return _load_state(store)["books"]["auto_ohlcv"]["closed"]
 
 
 def report(store) -> dict:

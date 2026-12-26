@@ -934,3 +934,26 @@ TXT["en"].update({
                   "• Exchange-side stop on every trade and an automatic stop at -15% from peak.\n"
                   "⚠️ For users who accept higher risk; it can lose money."),
 })
+
+
+# ---- smart Auto and factor adoption ----
+TXT["ar"].update({
+    "strat_auto_smart": "🧠 البوت يقرر (برافعة أو بدون)", "name_auto_smart": "البوت يقرر",
+    "desc_auto_smart": ("🧠 البوت يقرر: يقرأ حالة السوق ويختار بنفسه.\n"
+                        "• اتجاه واضح وقوي في BTC: يعمل برافعة حتى 3x.\n"
+                        "• غير ذلك: يعمل بلا رافعة.\n"
+                        "• الصفقات المفتوحة لا تُغلق عند تبديل الاختيار؛ لكل منها وقفها.\n"
+                        "⚠️ روبوت تداول وقد يخسر؛ لا ربح مضمون."),
+    "dash_factors_on": "🧪 عوامل تقليل المخاطرة المعتمدة: {names}",
+    "dash_factors_wait": "🧪 عوامل المخاطرة: تجمع دليلها ({n}/{need} صفقة)، ولم يُعتمد أي منها بعد.",
+})
+TXT["en"].update({
+    "strat_auto_smart": "🧠 Bot decides (leverage or not)", "name_auto_smart": "Bot decides",
+    "desc_auto_smart": ("🧠 Bot decides: it reads the market and picks the path itself.\n"
+                        "• Clear, strong BTC trend: leveraged, up to 3x.\n"
+                        "• Otherwise: no leverage.\n"
+                        "• Switching never closes open positions; each keeps its own stop.\n"
+                        "⚠️ A trading robot that can lose money; no profit is guaranteed."),
+    "dash_factors_on": "🧪 Adopted risk-reducing factors: {names}",
+    "dash_factors_wait": "🧪 Risk factors are collecting evidence ({n}/{need} trades); none adopted yet.",
+})

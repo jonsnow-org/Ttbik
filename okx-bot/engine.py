@@ -36,6 +36,7 @@ import trade_learning
 import quant
 from i18n import t
 import signals_feed
+import factor_adoption
 import forward_paper
 import strategy_governor
 import ws_feed
@@ -79,7 +80,14 @@ COST = 0.0014            # paper round-trip cost (fee + slippage), the same figu
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
 FRESH_MS = 18 * HOUR_MS  # a daily signal is acted on only within 18 h of the bar's close
 BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS}
-AUTO_IDS = ("auto", "auto1x")      # auto = leveraged perps (<=3x); auto1x = no leverage (1x perps + Patient spot)
+# auto = leveraged perps (<=3x); auto1x = no leverage (1x perps + Patient spot); auto_smart = the bot picks one of the two
+AUTO_IDS = ("auto", "auto1x", "auto_smart")
+SMART_MIN_CONFIDENCE = 60.0        # leverage only in a clear BTC trend; fixed beforehand, never tuned
+
+
+def smart_mode(decision) -> str:
+    clear = getattr(decision, "market_state", "unknown") in ("uptrend", "downtrend")
+    return "auto" if clear and float(getattr(decision, "confidence_pct", 0.0) or 0.0) >= SMART_MIN_CONFIDENCE else "auto1x"
 
 
 def is_auto(u) -> bool:
@@ -1578,6 +1586,18 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         learning_scale = 1.0
     signal_learning_scale = learning_scale if apply_learning else 1.0
     signal_scale = max(0.0, min(1.0, risk_scale * getattr(sig, "risk_scale", 1.0) * signal_learning_scale))
+    factor_scale = 1.0
+    if is_auto(u) and strat.id != "grid":
+        factor_scale, factor_names = await factor_adoption.live_scale(
+            store, md, strat, sig, now_ms, open_positions=open_pos,
+            baseline_closed=forward_paper.baseline_closed(store),
+            allocation=float(u["amount"]), share=float(sleeve_share or 0.0))
+        if factor_scale < 1.0:
+            store.log(uid, "factor_scale", f"{sig.strategy}/{sig.inst}: {factor_scale:.2f} from {','.join(factor_names)}")
+        if factor_scale <= 0:
+            store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+            return False
+        signal_scale *= factor_scale
     portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
     trade_budget = min(alloc * strat.risk_per_trade * signal_scale, portfolio_budget)
     if trade_budget <= 0:
@@ -1648,14 +1668,14 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     )
     # Minimum-contract allowance is scaled too, so it cannot bypass the execution-quality guard.
     min_budget = (min(alloc * strat.risk_per_trade, portfolio_budget,
-                      q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale)
+                      q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
     min_ceiling = None
     if strat.id == "copy" and sleeve_share is not None:
         # Small Auto accounts: the copy sleeve is a fraction of the account, so its own 1.5% can be below the risk of the
         # smallest exchange contract. Allow that contract up to 0.75% of the WHOLE account, still inside the portfolio,
         # cluster, daily-loss, kill-switch and leverage caps.
         account_floor = (min(float(u["amount"]) * risk.COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, portfolio_budget,
-                             q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale)
+                             q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
@@ -2112,10 +2132,17 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         return
 
     open_pos = store.open_positions(uid)
+    smart = u["strategy"] == "auto_smart"
+    if smart:
+        u = {**u, "strategy": smart_mode(decision)}        # decides new entries only; open positions keep their own stops
     if is_auto(u):
         decision = await auto_decision_for_account(store, md, decision, sigs, u, open_pos, live, now_ms)
     strat_ids = decision.strategies if is_auto(u) else [u["strategy"]]
     if is_auto(u):
+        if smart:
+            lev_on = u["strategy"] == "auto"
+            decision.why_ar += " اختار البوت الآن: " + ("برافعة (اتجاه واضح)." if lev_on else "بلا رافعة (الاتجاه غير واضح).")
+            decision.why_en += " The bot chose: " + ("leveraged (clear trend)." if lev_on else "no leverage (trend not clear).")
         decision_text = decision.why_ar + "|||" + decision.why_en
         if decision_text != u.get("last_decision"):
             store.set(uid, last_decision=decision_text)

@@ -302,6 +302,17 @@ def correlation_exposure_scale(strategy, signal, decision_ts: int, open_position
     return portfolio_opt.cluster_scale(signal.inst, signal.side, candidate_risk, open_risks, covariance, allocation)
 
 
+def decision_time(context: dict | None, now_ms: int) -> int:
+    """The moment of the decision: the order book is fetched just after ``now_ms`` was taken, so its stamp is the later one.
+
+    Without this every freshly fetched book looked like future data and the basis and depth factors were always missing.
+    """
+    stamp = _finite((context or {}).get("book_timestamp"))
+    if stamp is not None and 0 < stamp - int(now_ms) <= 5 * 60_000:
+        return int(stamp)
+    return int(now_ms)
+
+
 def calculate_scales(*, strategy, signal, decision_ts: int, history: list, daily: list, four_hour: list,
                      context: dict, market_snapshots: list[dict], funding_snapshots: list[dict],
                      execution_snapshots: list[dict], baseline_closed: list[dict],

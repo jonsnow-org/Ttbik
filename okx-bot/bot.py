@@ -20,6 +20,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, Con
 
 import config
 import engine
+import factor_adoption
 import marketdata
 import ws_feed
 import okx_client as okx
@@ -62,7 +63,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "patient")
+STRATEGY_IDS = ("auto_smart", "auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "patient")
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -596,6 +597,11 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             lines.append(await patient.status_line(S(), marketdata, L, uid, u["mode"] == "live"))
         except Exception:
             pass
+    if engine.is_auto(u):
+        names, seen = factor_adoption.progress(S())
+        label = "، ".join(factor_adoption.NAMES_AR.get(n, n) for n in names) if L == "ar" else ", ".join(names)
+        lines.append(t(L, "dash_factors_on", names=label) if names
+                     else t(L, "dash_factors_wait", n=seen, need=factor_adoption.MIN_MATCHED))
     if d and engine.is_auto(u):
         lines.append(t(L, "dash_decision", d=(d.partition("|||")[0] if L == "ar" else d.partition("|||")[2])))
     if u["paused"] and not (u["amount"] and u["strategy"]):
