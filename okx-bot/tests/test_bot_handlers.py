@@ -64,9 +64,11 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(got), 11)
         await self.tap(t("ar", "btn_more"))
         more = labels(self.last()[1])
-        for key in ("btn_prices", "btn_activity", "btn_why", "btn_analytics", "btn_plans", "btn_support",
-                    "btn_help", "btn_lang", "btn_disclaimer", "btn_logout", "btn_home"):
+        for key in ("btn_prices", "btn_activity", "btn_analytics", "btn_plans",
+                    "btn_help", "btn_lang", "btn_disclaimer", "btn_connect", "btn_home"):
             self.assertIn(t("ar", key), more)
+        for key in ("btn_why", "btn_support", "btn_logout"):     # auto only / inside plans / once linked
+            self.assertNotIn(t("ar", key), more)
 
     async def test_no_inline_buttons_anywhere(self):
         await self.consent()
@@ -77,7 +79,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_label_in_every_keyboard_is_routable(self):
         await self.consent()
         L = "ar"
-        kbs = [bot.main_kb(self.uid), bot.amount_kb(L), bot.strategy_kb(L), bot.mode_kb(L), bot.lang_kb(L), bot.login_kb(L), bot.more_kb(L), bot.connect_kb(L),
+        kbs = [bot.main_kb(self.uid), bot.amount_kb(L), bot.strategy_kb(L), bot.mode_kb(L), bot.lang_kb(L), bot.login_kb(L), bot.more_kb(L), bot.plans_kb(L), bot.connect_kb(L),
                bot.confirm_kb(L, "btn_yes_panic"), bot.confirm_kb(L, "btn_yes_logout"), bot.confirm_kb(L, "btn_live_yes"), bot.consent_kb(L)]
         for k in kbs:
             for lab in labels(k):
