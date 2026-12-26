@@ -22,12 +22,14 @@ class _Request:
         self.todo: list[int] | None = None      # the tokens still to decode (set by the scheduler at admission)
         self.logits = None
         self.n = 0
+        self.total = self.reused = 0             # of a whole prompt: its length and how much was not read again
+        self.t0 = time.time()
         self.error = ""
         self.done = threading.Event()
 
 
 class BatchEngine:
-    def __init__(self, model_path: str, slots: int = 3, ctx_per_slot: int = 4096, threads: int = 4, n_batch: int = 512, llm=None, cells: int = 0):
+    def __init__(self, model_path: str, slots: int = 3, ctx_per_slot: int = 4096, threads: int = 4, n_batch: int = 512, llm=None, cells: int = 0, park_mb: int = 512):
         import llama_cpp
         from llama_cpp import Llama
         self.api = llama_cpp
@@ -50,7 +52,11 @@ class BatchEngine:
         self.batch = llama_cpp.llama_batch_init(self.n_batch, 0, 1)
         self.n_vocab = self.llm.n_vocab()
         self.cache: list[list[int]] = [[] for _ in range(self.slots)]      # the tokens each sequence holds in llama.cpp's memory
-        self.stats = {"batches": 0, "tokens": 0, "max_together": 0, "shared_prefix": 0}
+        # Parked conversations: when a sequence is about to be given to another prompt, what it holds is kept in RAM (llama.cpp's own sequence state, exact) and comes
+        # back when that conversation or a longer copy of its start returns, instead of being read again (reading 640 tokens takes ~50 s on the Studio's 4 cores).
+        self.parked: list[tuple[list[int], object]] = []       # (tokens, ctypes buffer), oldest first
+        self.park_bytes = int(park_mb) << 20
+        self.stats = {"batches": 0, "tokens": 0, "max_together": 0, "shared_prefix": 0, "parked": 0, "resumed": 0}
         self._pending: list[_Request] = []
         self._leased: set[int] = set()
         self._cv = threading.Condition()
@@ -88,6 +94,47 @@ class BatchEngine:
             k += 1
         return k
 
+    PARK_MIN = 64          # shorter sequences are cheaper to read again than to keep
+
+    def _park(self, seq: int) -> None:
+        toks = self.cache[seq]
+        if len(toks) < self.PARK_MIN or not self.park_bytes:
+            return
+        size = self.api.llama_state_seq_get_size(self.ctx, seq)
+        if not size or size > self.park_bytes:
+            return
+        if any(t[: len(toks)] == toks for t, _ in self.parked):      # already kept (or a longer copy of it)
+            return
+        buf = (ctypes.c_uint8 * size)()
+        if self.api.llama_state_seq_get_data(self.ctx, buf, size, seq) != size:
+            return
+        self.parked = [(t, b) for t, b in self.parked if toks[: len(t)] != t]
+        self.parked.append((list(toks), buf))
+        while sum(len(b) for _, b in self.parked) > self.park_bytes:
+            self.parked.pop(0)
+        self.stats["parked"] += 1
+
+    def _resume(self, seq: int, tokens: list[int], have: int, limit: int) -> int:
+        """Puts the parked conversation that shares the longest start with `tokens` into `seq`, if it beats what is live by PARK_MIN; returns the tokens now held."""
+        best, hit = have + self.PARK_MIN - 1, None
+        for i, (toks, _) in enumerate(self.parked):
+            k = self._common(toks, tokens, limit)
+            if k > best:
+                best, hit = k, i
+        if hit is None:
+            return 0
+        toks, buf = self.parked[hit]
+        self.api.llama_memory_seq_rm(self.mem, seq, -1, -1)
+        if self.api.llama_state_seq_set_data(self.ctx, buf, len(buf), seq) != len(buf):      # no room in the shared pool: read it instead
+            self.api.llama_memory_seq_rm(self.mem, seq, -1, -1)
+            self.cache[seq] = []
+            return 0
+        self.parked.append(self.parked.pop(hit))
+        self.api.llama_memory_seq_rm(self.mem, seq, best, -1)
+        self.cache[seq] = toks[:best]
+        self.stats["resumed"] += best
+        return best
+
     def _admit(self, r: _Request) -> None:
         seq = r.seq
         if r.past is None:                       # a whole prompt: keep what this sequence already holds, or copy a longer start from another sequence
@@ -99,7 +146,12 @@ class BatchEngine:
                     k = self._common(self.cache[other], r.tokens, limit)
                     if k > best:
                         src, best = other, k
-            if src != seq and best >= 16:
+            if keep < len(self.cache[seq]):      # this sequence is about to forget part of what it holds: keep a copy
+                self._park(seq)
+            resumed = self._resume(seq, r.tokens, best, limit)
+            if resumed:
+                keep = resumed
+            elif src != seq and best >= 16:
                 self.api.llama_memory_seq_rm(self.mem, seq, -1, -1)
                 self.api.llama_memory_seq_cp(self.mem, src, seq, 0, best)
                 keep = best
@@ -108,6 +160,7 @@ class BatchEngine:
                 self.api.llama_memory_seq_rm(self.mem, seq, keep, -1)
             self.cache[seq] = r.tokens[:keep]
             r.todo = r.tokens[keep:]
+            r.total, r.reused = len(r.tokens), keep
         else:
             if r.past < len(self.cache[seq]):
                 self.api.llama_memory_seq_rm(self.mem, seq, r.past, -1)
@@ -115,6 +168,12 @@ class BatchEngine:
             r.todo = list(r.tokens)
         if len(self.cache[seq]) + len(r.todo) > self.ctx_per_slot:
             r.error = f"prompt longer than this agent's context ({self.ctx_per_slot} tokens)"
+
+    def _note(self, r: _Request) -> None:
+        log = _prefill_log()
+        if log is not None:
+            log.append({"tokens": r.total, "reused": r.reused, "read": r.total - r.reused, "s": round(time.time() - r.t0, 2), "slot": r.seq})
+            del log[:-12]
 
     def _finish(self, r: _Request) -> None:
         r.done.set()
@@ -182,6 +241,7 @@ class BatchEngine:
                 working |= self._leased
             for seq in range(self.slots):
                 if seq not in working and self.cache[seq]:
+                    self._park(seq)
                     self.api.llama_memory_seq_rm(self.mem, seq, -1, -1)
                     self.cache[seq] = []
             rc = self.api.llama_decode(self.ctx, b)
@@ -205,8 +265,18 @@ class BatchEngine:
                 row = self.api.llama_get_logits_ith(self.ctx, last)
                 r.logits = np.ctypeslib.as_array(ctypes.cast(row, ctypes.POINTER(ctypes.c_float)), shape=(self.n_vocab,)).astype(np.float32, copy=True)
                 r.n = len(self.cache[r.seq])
+                if r.total:                      # what each new step really cost to read, in the host's status next to the primary's
+                    self._note(r)
                 with self._cv:
                     self._finish(r)
+
+
+def _prefill_log():
+    try:
+        import sham_gguf
+        return sham_gguf.PREFILL
+    except Exception:  # noqa: BLE001  (a test or a tool without the model code)
+        return None
 
 
 class BatchSlot(torch.nn.Module):          # a Module so that the callers' switch to inference mode works; it holds no weights
