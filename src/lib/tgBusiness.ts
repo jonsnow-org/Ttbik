@@ -372,7 +372,7 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   // The failure reason lives in the variant's own store: read it INSIDE the run, or the log only ever says "sham no answer" (live 2026-12-25 10:13 and 13:05).
   let reason = "";
   const r = await S.shamVariant.run("v2", async () => {
-    const x = await S.shamGenerateChat(turns, 600, 270000, { bypassContentHeuristics: false, direct: true });
+    const x = await S.shamGenerateChat(turns, 600, 270000, { bypassContentHeuristics: false, direct: true, temperature: 0.3 });
     if (!x) reason = S.shamLastFailure();
     return x;
   }).catch((e) => { reason = `threw: ${String((e as Error)?.message || e)}`; return null; });
