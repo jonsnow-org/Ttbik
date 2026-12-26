@@ -1,4 +1,4 @@
-import { addRunNote, isStopMessage, takeRunNotes } from "@/lib/shamSteer";
+import { addRunNote, isStopMessage, takeRunNotes } from "@/lib/runSteer";
 
 const fake = () => {
   const rows: Array<{ id: number; run_id: string; text: string }> = [];

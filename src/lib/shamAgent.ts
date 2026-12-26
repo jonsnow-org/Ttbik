@@ -117,7 +117,7 @@ async function shamAgentRunInner(opts: {
   askMs?: number;                           // the longest wait for one Studio answer (default 30 s inside the webhook; the background legs wait much longer)
   queueNote?: (attempt: number) => Promise<string | null>;   // the line shown while every Studio is busy with others (queue position / estimate)
   continuable?: boolean;
-  takeNotes?: () => Promise<string[]>;        // messages the user sent while this task works (shamSteer.ts): read before each step
+  takeNotes?: () => Promise<string[]>;        // messages the user sent while this task works (runSteer.ts): read before each step
   shouldStop?: () => Promise<boolean>;        // model-specific cooperative cancellation check                    // true: out of time / steps with work still going = hand over to the next leg instead of answering now
 }): Promise<ShamAgentResult> {
   const now = opts.now || Date.now;

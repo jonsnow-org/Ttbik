@@ -1,7 +1,8 @@
+// Neutral module (neither Nova nor Sham: the boundary test forbids Sham modules importing coder*).
 // Messages the owner sends WHILE a Sham task is working join that task (like a coding agent), instead of starting a second task that fights the first one for the single model host.
 // The note is stored on the running run; the agent loop reads it before its next step, and one that arrives after the last step is answered right after the task's own answer.
 import { coderChatKey, prismaDb, type Db } from "@/lib/coderAuth";
-import { ensureTaskTables, shamTaskSlot } from "@/lib/coderTasks";
+import { ensureTaskTables, shamTaskSlot, stopTaskRow } from "@/lib/coderTasks";
 
 export const STEER_PREFIX = "[رسالة من المستخدم أثناء العمل على المهمة]";
 
@@ -43,3 +44,5 @@ export async function takeRunNotes(runId: string, db: Db = prismaDb): Promise<st
 
 /** A short "stop it" while a task works stops the task (it is not a note for the model). */
 export const isStopMessage = (text: string): boolean => /^\s*(\/stop|stop|cancel|توقف|أوقف|اوقف|إيقاف|ايقاف|الغ|إلغاء|الغاء)(\s+(المهمة|العمل))?\s*[.!]?\s*$/i.test(String(text || ""));
+
+export const stopRunningRun = (chatId: number | string, runId: string, db: Db = prismaDb): Promise<boolean> => stopTaskRow(chatId, runId, db);
