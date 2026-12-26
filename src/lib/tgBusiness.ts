@@ -227,7 +227,7 @@ export async function historyOf(db: Db, c: Connection, chatId: string, model: Bu
  *  text, though the same rules and message gave a proper reply in the live probe). So an assistant turn that repeats an earlier assistant turn, or is a known bad pattern, is not shown to it again. */
 export function cleanHistory<T extends { role: "user" | "assistant"; text: string }>(turns: T[]): T[] {
   const seen = new Set<string>();
-  const BAD = /^\s*تذكير\s*:|لا أستطيع إرسال رسائل|\bNOTIFY\s*:|\bSUMMARY\s*:/i;
+  const BAD = /^\s*تذكير\s*:|لا أستطيع إرسال رسائل|\bNOTIFY\s*:|\bSUMMARY\s*:|(?:youtube|tiktok)\.com\/|الموارد\s*:/i;
   return turns.filter((t) => {
     if (t.role === "user") return true;
     const key = t.text.replace(/\s+/g, " ").trim();
