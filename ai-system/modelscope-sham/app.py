@@ -1466,9 +1466,9 @@ def generate_text(prompt: str, max_new_tokens: float = 60) -> str:
 def build_ui():
     import gradio as gr
     chat = gr.Interface(generate_text, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)],
-                        gr.Textbox(label="text"), api_name="generate_text", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
+                        gr.Textbox(label="text"), api_name="generate_text", flagging_mode="never", concurrency_limit=8)
     anyk = gr.Interface(generate_any, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
-                        api_name="generate_any", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
+                        api_name="generate_any", flagging_mode="never", concurrency_limit=8)
     media = gr.Interface(
         generate_media_from_panel,
         [
@@ -1497,7 +1497,7 @@ def build_ui():
     web = gr.Interface(ask_web, [gr.Textbox(label="question"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
                        api_name="ask_web", flagging_mode="never")
     auto = gr.Interface(chat_auto, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
-                        api_name="chat_auto", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
+                        api_name="chat_auto", flagging_mode="never", concurrency_limit=8)
     st = gr.Interface(status, None, gr.Textbox(label="status"), api_name="status", flagging_mode="never")
     interfaces = [chat, anyk, media, legacy, read, web, auto, st]
     labels = ["شام", "شام (نص أو وسائط)", "وسائط بطلب", "وسائط (واجهة قديمة)", "فهم وسائط", "بحث حي", "رسالة عادية (توجيه تلقائي)", "الحالة"]
@@ -1507,7 +1507,7 @@ def build_ui():
             [gr.Textbox(label="messages_json"), gr.Number(label="max_new_tokens", value=512),
              gr.Number(label="temperature", value=0.6), gr.Number(label="think_tokens", value=0)],
             gr.Textbox(label="native Qwen3 chat result"), api_name="generate_chat", flagging_mode="never",
-            concurrency_limit=8, concurrency_id="agents")
+            concurrency_limit=8)
         interfaces.insert(1, native_chat)
         labels.insert(1, "محادثة Qwen3 منظّمة")
         tldm_chat = gr.Interface(
@@ -1535,14 +1535,14 @@ def build_ui():
         generate_chat_stream,
         [gr.Textbox(label="messages_json"), gr.Number(label="max_new_tokens", value=512),
          gr.Number(label="temperature", value=0.6), gr.Number(label="think_tokens", value=0)],
-        gr.Textbox(label="streamed chat"), api_name="generate_chat_stream", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
+        gr.Textbox(label="streamed chat"), api_name="generate_chat_stream", flagging_mode="never", concurrency_limit=8)
     interfaces.insert(2 if _V2 else 1, chat_stream)
     labels.insert(2 if _V2 else 1, "محادثة مباشرة (بث)")
     # Only the dedicated Sham v2 wrapper exposes this API; v1 keeps its existing Studio interface.
     if _V2 and os.environ.get("SHAM_NATIVE_TOOL_CALLS", "").strip() == "1":
         agent = gr.Interface(agent_step, [gr.Textbox(label="prompt"), gr.Textbox(label="active tool schemas JSON", value="[]"),
                                              gr.Number(label="max_new_tokens", value=160), gr.Textbox(label="session", value="")],
-                             gr.Textbox(label="structured agent result"), api_name="agent_step", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
+                             gr.Textbox(label="structured agent result"), api_name="agent_step", flagging_mode="never", concurrency_limit=8)
         interfaces.insert(1, agent)
         labels.insert(1, "وكيل شام v2 (استدعاءات منظّمة)")
     interfaces.append(gr.Interface(computer_changes, gr.Textbox(label="body"), gr.Textbox(label="changes"),
