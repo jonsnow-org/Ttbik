@@ -262,7 +262,7 @@ class ForwardPaperTests(unittest.IsolatedAsyncioTestCase):
         state["books"]["trend_only"]["closed"] = [old_trade]
         self.store.meta_set(forward_paper.STATE_KEY, json.dumps(state))
         migrated = forward_paper._load_state(self.store)
-        self.assertEqual(migrated["version"], 3)
+        self.assertEqual(migrated["version"], 4)
         self.assertEqual(migrated["books"]["trend_only"]["closed"], [old_trade])
         self.assertEqual(set(migrated["books"]), set(forward_paper.BOOK_NAMES))
         self.assertEqual(migrated["books"]["auto_full_perps"]["closed"], [])

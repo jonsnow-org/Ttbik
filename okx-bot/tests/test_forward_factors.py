@@ -32,7 +32,7 @@ class ForwardFactorTests(unittest.TestCase):
         scale = forward_factors.mtf_trend_scale(BTC, "long", decision, daily, opposing)
         self.assertIn(scale, (0.60, 0.82))
         # An unfinished future bar cannot change a point-in-time decision.
-        poisoned = four + [Candle(decision, 100, 1000, 1, 900, 1e9)]
+        poisoned = opposing + [Candle(decision, 100, 1000, 1, 900, 1e9)]
         self.assertEqual(forward_factors.mtf_trend_scale(BTC, "long", decision, daily, poisoned), scale)
 
     def test_basis_uses_prior_adverse_distribution_and_fails_closed_when_missing(self):
