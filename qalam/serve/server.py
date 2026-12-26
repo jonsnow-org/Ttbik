@@ -52,6 +52,7 @@ class Engine:
         self.slots = threading.BoundedSemaphore(SLOTS)   # up to SLOTS answers are written at once, each with its own cache (generate() is functional)
         self.active = 0
         self.model = None
+        self.batcher = None            # the shared decode step of the answers being written now
         self.tok = None
         self.side: dict = {}
         self.loaded_at = 0.0
@@ -132,12 +133,20 @@ class Engine:
     def drop_if_idle(self) -> None:
         if self.model is not None and self.active == 0 and time.time() - self.last_used > IDLE_S and self.lock.acquire(blocking=False):
             try:
-                self.model = self.tok = None
+                self.model = self.tok = self.batcher = None
                 self.phase = "idle"
                 import gc  # noqa: PLC0415
                 gc.collect()
             finally:
                 self.lock.release()
+
+    def _batcher(self, model):
+        """One scheduler per loaded model: the answers being written at the same moment are decoded in ONE forward pass per token (qalam/batching.py)."""
+        from qalam.batching import QalamBatcher  # noqa: PLC0415
+        with self.lock:
+            if self.batcher is None or self.batcher.model is not model:
+                self.batcher = QalamBatcher(model)
+            return self.batcher
 
     # ---- one answer
     def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None) -> dict:
@@ -155,7 +164,7 @@ class Engine:
             ids = ids[-min(1024, model.cfg.max_seq - max_new - 1):] or ids[-8:]          # the end of a long message is what the next words depend on
             t1 = time.time()
             eos = model.cfg.special_id("EOS")
-            out = model.generate(torch.tensor([ids], dtype=torch.long), max_new=max_new, temperature=temperature, top_p=top_p, stop_id=eos, seed=seed)
+            out = self._batcher(model).generate(torch.tensor([ids], dtype=torch.long), max_new, temperature=temperature, top_p=top_p, stop_id=eos, seed=seed)
             gen = [int(t) for t in out.reshape(-1).tolist()]
             reply = tok.decode([t for t in gen if t != eos])
             self.last_used = time.time()
