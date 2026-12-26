@@ -99,6 +99,8 @@ def summarize(closed: list[dict], allocation: float) -> dict:
     ]
     return {
         **overall,
+        # Stable explicit alias used by owner diagnostics; retain "pnl" for existing callers.
+        "net_pnl": overall["pnl"],
         "return_pct": overall["pnl"] / allocation * 100 if allocation > 0 else 0.0,
         "max_drawdown": max_dd,
         "max_drawdown_pct": max_dd / allocation * 100 if allocation > 0 else 0.0,
