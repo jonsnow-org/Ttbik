@@ -17,95 +17,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-checkpoint",
-   "kind": "line"
-  },
-  "stage": "compose",
-  "tag": "auto-12251828-sham-checkpoint-compose",
-  "retried": false,
-  "scanned": 120,
-  "selected": [
-   {
-    "layer": 10,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00028,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00021,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 1,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00017,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "mlp",
-    "alpha": "0.1",
-    "diff": -0.00015,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 9,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.00014,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 0,
-    "family": "attn",
-    "alpha": "0.05",
-    "diff": -0.00013,
-    "se": 3e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 10,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.0001,
-    "se": 2e-05,
-    "verdict": "BETTER"
-   },
-   {
-    "layer": 4,
-    "family": "attn",
-    "alpha": "0.1",
-    "diff": -0.0001,
-    "se": 1e-05,
-    "verdict": "BETTER"
-   }
-  ],
-  "redo": {
-   "layers": "0,1,4,9,10",
-   "alphas": "0.02,0.05,0.1",
-   "spec": "10:mlp:0.1,9:mlp:0.1,1:attn:0.1,0:mlp:0.1,9:attn:0.1,0:attn:0.05,10:attn:0.1,4:attn:0.1"
-  },
-  "spec": "10:mlp:0.1,9:mlp:0.1,1:attn:0.1,0:mlp:0.1,9:attn:0.1,0:attn:0.05,10:attn:0.1,4:attn:0.1"
- },
+ "current": null,
  "history": [
-  {
-   "donor": "HuggingFaceTB/SmolLM2-135M",
-   "note": "not applied: verdict GUARD-FAILED",
-   "at": 1796837285,
-   "stage": "compose"
-  },
   {
    "donor": "Qwen/Qwen3-0.6B",
    "note": "not applied: verdict GUARD-FAILED",
@@ -459,6 +372,12 @@
    "note": "no component beat the head by >= 0.0001 (122 tests)",
    "at": 1798223281,
    "stage": "scan"
+  },
+  {
+   "donor": "sham-checkpoint",
+   "note": "not applied: verdict BETTER (the line moved)",
+   "at": 1798244280,
+   "stage": "compose"
   }
  ],
  "last_error": {
