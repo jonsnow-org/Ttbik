@@ -978,6 +978,135 @@ async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, "\n".join(lines), info=True)
 
 
+async def cmd_losses(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Owner-only loss attribution across isolated live/paper ledgers and forward-paper challengers."""
+    uid = update.effective_user.id
+    if uid not in config.ADMIN_IDS:
+        await reply(update, "هذا التقرير متاح لمالك البوت فقط." if lang_of(uid) == "ar"
+                    else "This diagnostic report is available to the bot owner only.", info=True)
+        return
+
+    import analytics as quant_analytics
+    L = lang_of(uid)
+    user = S().user(uid)
+    allocation = float(user.get("amount") or 0.0)
+    now_ms = int(time.time() * 1000)
+    lines = [
+        "🔎 تقرير تشخيص الخسائر — سجل حسابك فقط" if L == "ar"
+        else "🔎 Loss diagnostics — this account's ledger only",
+        f"رأس المال المحدد: {allocation:.2f} USDT | الوضع الحالي: {user.get('mode')} | الاستراتيجية: {user.get('strategy')}" if L == "ar"
+        else f"Configured amount: {allocation:.2f} USDT | selected mode: {user.get('mode')} | strategy: {user.get('strategy')}",
+        "الأرباح المحققة لا تشمل المراكز المفتوحة؛ صفقات Live تعتمد على تسوية OKX عند توفرها." if L == "ar"
+        else "Realized results exclude open positions; Live P&L uses OKX settlement history when available.",
+    ]
+
+    for ledger in ("live", "paper"):
+        closed = S().closed_positions(uid, None, mode=ledger)
+        report = quant_analytics.summarize(closed, allocation)
+        label = "حقيقي Live" if ledger == "live" else "ورقي Paper"
+        if L != "ar":
+            label = "Live" if ledger == "live" else "Paper"
+        lines.extend([
+            "",
+            f"— {label}: {report['trades']} صفقة | صافي {report['net_pnl']:+.3f} USDT | PF {_fmt_pf(report['profit_factor'])}"
+            if L == "ar" else
+            f"— {label}: {report['trades']} trades | net {report['net_pnl']:+.3f} USDT | PF {_fmt_pf(report['profit_factor'])}",
+            f"فوز {report['wins']} / خسارة {report['losses']} | متوسط الصفقة {report['expectancy']:+.3f} | أقصى تراجع محقق {report['max_drawdown_pct']:.2f}%"
+            if L == "ar" else
+            f"Wins {report['wins']} / losses {report['losses']} | expectancy {report['expectancy']:+.3f} | max realized DD {report['max_drawdown_pct']:.2f}%",
+            f"أطول سلسلة خسائر: {report['longest_losing_streak']} | تسويات تقديرية غير مؤكدة: {report['estimated_closes']}"
+            if L == "ar" else
+            f"Longest losing streak: {report['longest_losing_streak']} | estimated/unconfirmed settlements: {report['estimated_closes']}",
+        ])
+
+        for title, key in (
+            (("الخسارة حسب الاستراتيجية", "by_strategy") if L == "ar" else ("Loss by strategy", "by_strategy")),
+            (("الخسارة حسب العملة", "by_instrument") if L == "ar" else ("Loss by instrument", "by_instrument")),
+            (("الخسارة حسب سبب الإغلاق", "by_close_reason") if L == "ar" else ("Loss by close reason", "by_close_reason")),
+        ):
+            losing = [(name, values) for name, values in report[key].items() if float(values.get("pnl") or 0.0) < 0]
+            losing.sort(key=lambda item: float(item[1].get("pnl") or 0.0))
+            if losing:
+                lines.append(f"{title}:")
+                for name, values in losing[:3]:
+                    lines.append(f"  • {name}: {values['pnl']:+.3f} USDT / {values['trades']}")
+
+        open_rows = [p for p in S().open_positions(uid) if p.get("mode") == ledger]
+        if open_rows:
+            lines.append("المراكز المفتوحة (تقدير غير محقق):" if L == "ar" else "Open positions (unrealized estimate):")
+            for pos in open_rows[:5]:
+                try:
+                    price = await marketdata.last_price(pos["inst"])
+                    pnl = engine.unrealized(pos, price)
+                    stop = float(pos.get("trail_stop") or pos.get("stop") or 0.0)
+                    stop_risk = risk.trade_risk_amount(float(pos["notional"]), float(pos["entry"]), stop) if stop > 0 else None
+                    extra = f" | خطر الوقف≈{stop_risk:.3f}" if L == "ar" and stop_risk is not None else (
+                        f" | stop-risk≈{stop_risk:.3f}" if stop_risk is not None else ""
+                    )
+                    lines.append(f"  • {pos['strategy']} {pos['inst']} {pos['side']}: {pnl:+.3f} USDT{extra}")
+                except Exception:
+                    lines.append(f"  • {pos.get('strategy')} {pos.get('inst')}: تعذر تحديث السعر" if L == "ar"
+                                 else f"  • {pos.get('strategy')} {pos.get('inst')}: mark price unavailable")
+
+        try:
+            patient_state = await patient.summary(S(), marketdata, uid, ledger)
+            if patient_state["lots"] or patient_state["sold"]:
+                lines.append(
+                    f"Patient: {patient_state['lots']} مراكز | مستثمر {patient_state['deployed']:.2f} | غير محقق {patient_state['unrealized']:+.3f} | محقق {patient_state['realized']:+.3f} | أسوأ مركز {patient_state['worst_pct']:.1f}% | أقدم مركز {patient_state['oldest_days']:.0f} يوم"
+                    if L == "ar" else
+                    f"Patient: {patient_state['lots']} lots | deployed {patient_state['deployed']:.2f} | unrealized {patient_state['unrealized']:+.3f} | realized {patient_state['realized']:+.3f} | worst lot {patient_state['worst_pct']:.1f}% | oldest {patient_state['oldest_days']:.0f}d"
+                )
+        except Exception as exc:
+            lines.append(f"Patient: تعذر قراءة السجل ({str(exc)[:90]})" if L == "ar"
+                         else f"Patient: ledger unavailable ({str(exc)[:90]})")
+
+    try:
+        learning = engine.trade_learning.report(S(), uid, now_ms)
+        lines.append("")
+        lines.append("التعلّم من الصفقات المحققة:" if L == "ar" else "Realized-trade learning:")
+        for ledger in ("live", "paper"):
+            entries = learning.get(ledger, {}).get("strategies", [])
+            if entries:
+                for item in entries[:5]:
+                    lines.append(
+                        f"  • {ledger}/{item['strategy']}: n={item['samples']} | PF {_fmt_pf(item['profit_factor'])} | صافي {item['net_pnl_usdt']:+.3f} | معامل مخاطرة {item['risk_scale']:.2f}"
+                        if L == "ar" else
+                        f"  • {ledger}/{item['strategy']}: n={item['samples']} | PF {_fmt_pf(item['profit_factor'])} | net {item['net_pnl_usdt']:+.3f} | risk scale {item['risk_scale']:.2f}"
+                    )
+    except Exception as exc:
+        lines.append(f"تعذر تقرير التعلم: {str(exc)[:100]}" if L == "ar" else f"Learning report unavailable: {str(exc)[:100]}")
+
+    try:
+        governor = engine.strategy_governor.report(S(), now_ms)
+        holdout = governor.get("holdout_2025_2026") or {}
+        lines.extend([
+            "",
+            f"بوابة Pro 4H: {governor.get('status')} | مؤهل تاريخياً: {governor.get('historical_eligible')} | PF فترة 2025–2026: {holdout.get('profit_factor')} | أسباب المنع: {', '.join(governor.get('historical_blockers') or []) or '—'}"
+            if L == "ar" else
+            f"Pro 4H gate: {governor.get('status')} | historical eligible: {governor.get('historical_eligible')} | 2025–26 PF: {holdout.get('profit_factor')} | blockers: {', '.join(governor.get('historical_blockers') or []) or '—'}",
+        ])
+    except Exception:
+        pass
+
+    try:
+        forward = engine.forward_paper.report(S())
+        auto = forward.get("auto_full") or {}
+        lines.append(
+            f"اختبار Auto الورقي المستقل: {auto.get('closed_trades', 0)} صفقة | صافي {float(auto.get('realized_net_pnl_usdt') or 0):+.3f} | PF {_fmt_pf(auto.get('profit_factor'))} | تراجع محقق {float(auto.get('realized_equity_max_drawdown_pct') or 0):.2f}%"
+            if L == "ar" else
+            f"Independent Auto forward-paper: {auto.get('closed_trades', 0)} trades | net {float(auto.get('realized_net_pnl_usdt') or 0):+.3f} | PF {_fmt_pf(auto.get('profit_factor'))} | realized DD {float(auto.get('realized_equity_max_drawdown_pct') or 0):.2f}%"
+        )
+    except Exception:
+        pass
+
+    lines.append(
+        "مهم: التقرير يفصل Live عن Paper ولا يخلطهما. الربح/الخسارة غير المحققة لا تساوي نتيجة تسوية نهائية."
+        if L == "ar" else
+        "Live and Paper are isolated. Unrealized P&L is not a settled result."
+    )
+    await reply(update, "\n".join(lines)[:3900], info=True)
+
+
 def _signal_scan_summary(L: str) -> str:
     """Human-readable view of the latest global scan; never exposes user or account data."""
     try:
@@ -1633,6 +1762,7 @@ async def _post_init(app: Application):
             ("amount", "تحديد رأس المال / Set allocation"),
             ("status", "حالة البوت / Bot status"),
             ("forward", "تقرير الاختبار الورقي / Forward paper report"),
+            ("losses", "تشخيص الخسائر / Loss diagnostics (owner)"),
         ])
     except Exception:
         log.warning("set_my_commands failed")
@@ -1655,7 +1785,7 @@ def build_app() -> Application:
                      ("strategy", cmd_strategy), ("positions", cmd_positions), ("report", cmd_report), ("why", cmd_why),
                      ("prices", cmd_prices), ("activity", cmd_activity), ("analytics", cmd_analytics),
                      ("plans", cmd_plans), ("paysupport", cmd_paysupport), ("refund", cmd_refund),
-                     ("forward", cmd_forward), ("menu", show_menu)]:
+                     ("forward", cmd_forward), ("losses", cmd_losses), ("menu", show_menu)]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
