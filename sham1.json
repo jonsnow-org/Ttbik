@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://caring-scripts-spatial-press.trycloudflare.com", "t": 1798315845, "started": 1798312277, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798315894, "started": 1798315890, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
