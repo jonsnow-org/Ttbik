@@ -1923,9 +1923,9 @@ async def _patient_entry_risk_gate(store, md, notify: Notify, u: dict,
                                     ledger: str, now_ms: int) -> tuple[bool, str]:
     """Protect Patient entries with account loss limits without selling any existing spot lot.
 
-    Patient is target-only by design. The 5% daily cap and 15% peak drawdown
-    therefore suspend new buys (and pause the user on the kill threshold) while
-    existing exchange-side profit-limit sells continue to be settled normally.
+    Patient is target-only by design. The 5% daily cap suspends new buys. At the
+    15% peak drawdown threshold, the bot closes any managed perpetual exposure,
+    pauses new entries, and leaves Patient spot lots and their target-limit sells intact.
     """
     uid, L = int(u["tg_id"]), u["lang"]
     alloc = float(u.get("amount") or 0.0)
@@ -1940,8 +1940,11 @@ async def _patient_entry_risk_gate(store, md, notify: Notify, u: dict,
     store.set(uid, peak_equity=peak)
 
     if risk.kill_switch(peak, equity):
+        # Close only positions in the perpetual positions ledger. Patient spot lots
+        # live in a separate journal and must keep their existing profit-limit sells.
+        await _kill_positions(store, md, notify, store.user(uid), ledger)
         store.set(uid, paused=1)
-        store.log(uid, "patient_kill_switch", f"equity={equity:.2f} peak={peak:.2f}; existing spot lots retained")
+        store.log(uid, "patient_kill_switch", f"equity={equity:.2f} peak={peak:.2f}; Patient spot lots retained")
         await notify(uid, t(L, "kill_switch"))
         return False, "kill_switch"
 
