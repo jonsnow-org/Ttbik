@@ -414,3 +414,19 @@ improve return/drawdown in both periods and were not adopted. Momentum4h alone s
 Correction: the momentum4h late lock was removed again. With it inside the official acceptance replay, Auto with Pro had only
 3 of 5 years at profit factor 1.30 (4 without), a second failed gate. `backtest/run.py` now replays `risk.LOCK_RULES`, so the
 acceptance test and the live sell rule cannot drift apart again.
+
+## AI exit, second design (backtest/exit_ai.py, backtest/exit_stale.py)
+
+Target changed to "sell now vs keep the bot's own exit". Ridge and shallow XGBoost, walk-forward, 3,896 momentum4h and 712
+trend positions on 17 perpetuals. Every model version lost against doing nothing on 2023-2024 (momentum4h -0.5% to -0.8% per
+position), so no AI exit is connected.
+
+Stale-loser rule on the live portfolio replay (return% / max drawdown%, 2022-24 | 2025-26):
+
+| portfolio | unchanged | 6 days (candidate) | 12 days (seen after) |
+|---|---|---|---|
+| current Auto | 19.5/9.0 \| 8.0/4.0 | 17.9/8.0 \| 7.9/3.5 | 19.7/7.9 \| 8.7/3.6 |
+| Auto with Pro | 15.2/6.0 \| 4.1/3.6 | 14.2/5.8 \| 3.4/3.6 | 15.5/5.8 \| 3.9/3.6 |
+
+The 6-day candidate fails the acceptance rule (Auto with Pro is worse). 12 days was not the pre-chosen value and is slightly
+worse on Auto with Pro in 2025-26, so nothing is adopted without the owner's decision.
