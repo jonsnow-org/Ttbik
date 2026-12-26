@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://gear-collapse-allen-boulevard.trycloudflare.com", "t": 1798271646, "started": 1798260933, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798271653, "started": 1798271652, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
