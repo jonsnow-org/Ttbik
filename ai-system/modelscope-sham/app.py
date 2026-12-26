@@ -78,7 +78,8 @@ def _primary_model():
     return serve._state["model"]
 
 
-from sham_slots import SlotPool  # noqa: E402  (after _LOCK: the pool shares it)
+from sham_slots import SlotPool  # noqa: E402
+from sham_plain import plain_turns  # noqa: E402  (after _LOCK: the pool shares it)
 _SLOTS = SlotPool(_primary_model, _LOCK, _build_extra_chat_models, lambda: _busy_wait())
 HOT = HERE / "_hot"            # signed code synced from the model repo (studio_code/): new code reaches the Studio without a Redeploy click
 _PROC = {"p": None, "sig": ""}
@@ -905,7 +906,7 @@ def generate_chat(messages_json: str, max_new_tokens: float = 512, temperature: 
         clean, n, temp, thought = _chat_params(messages_json, max_new_tokens, temperature, think_tokens)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         return json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
-    clean = _with_live_facts(clean)
+    clean = clean if plain_turns(clean) else _with_live_facts(clean)
     with _SLOTS.take() as (model, primary):
         if model is None:
             return _busy()
@@ -956,7 +957,7 @@ def generate_chat_stream(messages_json: str, max_new_tokens: float = 512, temper
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         yield json.dumps({"type": "error", "text": str(exc)[:240]}, ensure_ascii=False)
         return
-    clean = _with_live_facts(clean)
+    clean = clean if plain_turns(clean) else _with_live_facts(clean)
     with _SLOTS.take() as (model, primary):
         if model is None:
             yield _busy()
