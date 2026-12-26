@@ -50,6 +50,9 @@ setup() {
 # body_off names the body it switched off (an empty file is from before: the 1.7B body). A new default body starts with the guard clear.
 body_is_off() { return 1; }   # no fallback body exists any more (owner 2026-12-12)
 
+# Memory a model group really HOLDS: anonymous + shared pages. Plain RSS also counts the mmap-ed weight files (given back under pressure), so a healthy Sham Pro read
+# 13.5 GB and was killed every 5 minutes, right after it became ready (live 2026-12-26, studio report: "shampro over cap (13552680 kB)").
+group_kb() { local pid; for pid in $(ps -o pid= -g "$1" 2>/dev/null); do cat "/proc/$pid/status" 2>/dev/null; done | awk '/^(RssAnon|RssShmem):/ {s+=$2} END {print s+0}'; }
 alive() { local p; p=$(cat "$B/pid/$1" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 
 start_model() {
@@ -126,7 +129,7 @@ ensure() {
   elif [ -f "$B/site/server.pid" ]; then bash "$B/ttbik/hosting/lightning-site/site.sh" stop >>"$B/log/site-run.log" 2>&1 9>&-; fi
   for m in $MODELS; do
     if alive "$m"; then
-      p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
+      p=$(cat "$B/pid/$m"); kb=$(group_kb "$p")
       if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; date +%s >>"$B/log/overcap.log"; recent=$(awk -v n="$(date +%s)" 'n-$1<10800' "$B/log/overcap.log" 2>/dev/null | wc -l); if [ "${recent:-0}" -ge 3 ] && ! body_is_off; then echo "$(date -u +%FT%TZ) the new Sham Pro body hit the memory cap 3 times in 3 h: switched off, the old body is staged again" >>"$B/log/ensure.log"; fi; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
     fi
     alive "$m" || {
