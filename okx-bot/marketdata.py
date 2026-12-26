@@ -194,6 +194,31 @@ def _near_mid_depth_usdt(levels: list, mid: float, ct_val: float, side: str,
     return total
 
 
+
+
+async def settled_funding_history(inst: str, limit: int = 400) -> list[tuple[int, float]]:
+    """Return confirmed, actually settled funding events from OKX public history.
+
+    The history endpoint also exposes a predicted/current fundingRate in some responses;
+    this collector deliberately accepts only realizedRate and never substitutes a forecast.
+    """
+    wanted = max(1, min(400, int(limit)))
+    rows = await get_ok("/api/v5/public/funding-rate-history", {"instId": inst, "limit": str(wanted)}, ttl=300.0)
+    out: dict[int, float] = {}
+    cutoff = int(time.time() * 1000) - 90 * 86_400_000
+    for row in rows or []:
+        try:
+            stamp = int(row["fundingTime"])
+            raw = row.get("realizedRate")
+            if raw is None or stamp < cutoff:
+                continue
+            rate = float(raw)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if stamp > 0 and math.isfinite(rate):
+            out[stamp] = rate
+    return sorted(out.items())
+
 async def derivatives_context(inst: str) -> dict:
     """Funding, OI, spread and near-mid order-book depth from public OKX endpoints.
 

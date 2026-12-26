@@ -11,6 +11,7 @@ import json
 import logging
 import math
 import strategy_governor
+import forward_factors
 
 log = logging.getLogger(__name__)
 
@@ -32,8 +33,8 @@ HOUR_MS = 60 * 60_000
 BAR_MS = {"1D": 86_400_000, "4H": 14_400_000, "1H": HOUR_MS}
 FRESH_MS = {"1D": 18 * HOUR_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}
 CLOSED_HISTORY_LIMIT = 500
-STATE_VERSION = 3
-BOOK_NAMES = ("auto_ohlcv", "auto_full_perps", "trend_only", "pro_4h", "copy_only", "grid_only", "patient_spot")
+STATE_VERSION = 4
+BOOK_NAMES = ("auto_ohlcv", "auto_full_perps", "trend_only", "pro_4h", "copy_only", "grid_only", "patient_spot", *forward_factors.FACTOR_BOOKS.keys())
 
 
 def _empty_stats(allocation: float, history_basis: str = "since_observer_start") -> dict:
@@ -97,23 +98,28 @@ def _rebuild_stats(book: dict, snapshots: list[dict], allocation: float, candida
 
 
 def _new_state() -> dict:
+    books = {}
+    for name in BOOK_NAMES:
+        book = {
+            "allocation": ALLOCATION_USDT,
+            "open": [],
+            "closed": [],
+            "seen": {},
+            "stats": _empty_stats(ALLOCATION_USDT),
+            "peak_equity": ALLOCATION_USDT,
+            "max_equity_drawdown_pct": 0.0,
+        }
+        if name in forward_factors.FACTOR_BOOKS:
+            book["factor_evidence"] = {
+                "evaluations": 0, "available": {}, "missing": {}, "reduced": {}, "scale_sum": {},
+            }
+        books[name] = book
     return {
         "version": STATE_VERSION,
         "last_update_ms": 0,
         "auto_combined_peak_equity": ALLOCATION_USDT,
         "auto_combined_max_marked_equity_drawdown_pct": 0.0,
-        "books": {
-            name: {
-                "allocation": ALLOCATION_USDT,
-                "open": [],
-                "closed": [],
-                "seen": {},
-                "stats": _empty_stats(ALLOCATION_USDT),
-                "peak_equity": ALLOCATION_USDT,
-                "max_equity_drawdown_pct": 0.0,
-            }
-            for name in BOOK_NAMES
-        },
+        "books": books,
     }
 
 
@@ -124,7 +130,7 @@ def _load_state(store) -> dict:
     try:
         state = json.loads(raw)
         version = int(state.get("version") or 0)
-        if version not in (1, 2, STATE_VERSION) or not isinstance(state.get("books"), dict):
+        if version not in (1, 2, 3, STATE_VERSION) or not isinstance(state.get("books"), dict):
             return _new_state()
         legacy = version == 1
         fresh = _new_state()
@@ -140,6 +146,8 @@ def _load_state(store) -> dict:
                     "seen": book.get("seen") if isinstance(book.get("seen"), dict) else {},
                 })
                 # Preserve auxiliary Spot-only Patient cooldown/journal state on every reload.
+                if "factor_evidence" in book and isinstance(book.get("factor_evidence"), dict):
+                    target["factor_evidence"] = book["factor_evidence"]
                 for key in ("patient_last_buy", "patient_next_id", "patient_realized", "patient_closed_journal"):
                     if key in book:
                         target[key] = book[key]
@@ -175,6 +183,8 @@ def is_due(store, now_ms: int) -> bool:
 
 
 def _candidate_rows(name: str, signals: dict, decision) -> list[tuple[str, float]]:
+    if name in forward_factors.FACTOR_BOOKS:
+        name = "auto_ohlcv"
     if name == "trend_only":
         return [("trend", 1.0)] if signals.get("trend") else []
     if name == "pro_4h":
@@ -496,7 +506,9 @@ async def _manage_open(book: dict, md, now_ms: int, store=None) -> list[dict]:
     return exits
 
 
-async def _open_signals(book: dict, candidate: str, signals: dict, decision, md, now_ms: int, store=None) -> list[dict]:
+async def _open_signals(book: dict, candidate: str, signals: dict, decision, md, now_ms: int, store=None,
+                       factor_snapshots: dict | None = None, factor_cache: dict | None = None,
+                       baseline_closed: list[dict] | None = None) -> list[dict]:
     if getattr(decision, "market_state", "unknown") == "unknown":
         return []
     opened: list[dict] = []
@@ -534,6 +546,57 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                 ):
                     book["seen"][seen_key] = int(sig.bar_ts)
                     continue
+                factor_values = None
+                factor_scale = 1.0
+                if candidate in forward_factors.FACTOR_BOOKS:
+                    factor_cache = factor_cache if factor_cache is not None else {}
+                    factor_snapshots = factor_snapshots if factor_snapshots is not None else {}
+                    key = (str(sig.inst), str(strategy.bar))
+                    cached = factor_cache.get(key)
+                    if cached is None:
+                        async def load_candles(inst, bar, limit=180):
+                            try:
+                                return await md.candles(inst, bar, limit)
+                            except Exception:
+                                return []
+                        history, daily, four_hour = await asyncio.gather(
+                            load_candles(sig.inst, strategy.bar, 180),
+                            load_candles(sig.inst, "1D", 180),
+                            load_candles(sig.inst, "4H", 180),
+                        )
+                        try:
+                            context_loader = getattr(md, "derivatives_context", None)
+                            context = await context_loader(sig.inst) if context_loader else {}
+                        except Exception:
+                            context = {}
+                        cached = {"history": history, "daily": daily, "four_hour": four_hour, "context": context or {}}
+                        factor_cache[key] = cached
+                    daily_by_inst = {sig.inst: cached["daily"]}
+                    for open_pos in book["open"]:
+                        other = str(open_pos.get("inst") or "")
+                        if other and other not in daily_by_inst:
+                            try:
+                                daily_by_inst[other] = await md.candles(other, "1D", 180)
+                            except Exception:
+                                daily_by_inst[other] = []
+                    factor_values = forward_factors.calculate_scales(
+                        strategy=strategy, signal=sig, decision_ts=int(now_ms),
+                        history=cached["history"], daily=cached["daily"], four_hour=cached["four_hour"],
+                        context=cached["context"],
+                        market_snapshots=factor_snapshots.get("market_context", []),
+                        funding_snapshots=factor_snapshots.get("settled_funding", []),
+                        execution_snapshots=factor_snapshots.get("execution_quality", []),
+                        baseline_closed=baseline_closed or [], open_positions=list(book["open"]),
+                        daily_by_inst=daily_by_inst, allocation=allocation, share=share,
+                    )
+                    selected_factors = forward_factors.FACTOR_BOOKS[candidate]
+                    forward_factors.record_evidence(book, selected_factors, factor_values)
+                    factor_scale = forward_factors.aggregate(
+                        factor_values, selected_factors, forward_factors.AGGREGATION.get(candidate, "product"),
+                    )
+                    if factor_scale <= 0:
+                        book["seen"][seen_key] = int(sig.bar_ts)
+                        continue
                 if sid == "grid":
                     import gridbot
                     try:
@@ -553,7 +616,7 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                         allocation, book["open"], cost_fraction=grid_cost_reserve,
                     )
                     market_scale = max(0.0, min(1.0, float(getattr(decision, "risk_scale", 1.0))))
-                    signal_scale = max(0.0, min(1.0, float(getattr(sig, "risk_scale", 1.0))))
+                    signal_scale = max(0.0, min(1.0, float(getattr(sig, "risk_scale", 1.0)))) * factor_scale
                     trade_budget = min(
                         allocation * share * float(strategy.risk_per_trade) * market_scale * signal_scale,
                         remaining_risk,
@@ -627,6 +690,8 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                 pos = {
                     "trade_id": trade_id,
                     "candidate": candidate,
+        "factor_evidence": book.get("factor_evidence"),
+        "factor_books_are_paper_only": candidate in forward_factors.FACTOR_BOOKS,
                     "strategy": sid,
                     "inst": sig.inst,
                     "side": sig.side,
@@ -642,6 +707,8 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                     "market_state": str(getattr(decision, "market_state", "unknown")),
                     "funding_events": 0,
                     "funding_paid": 0.0,
+                    "adaptive_factor_scale": float(factor_scale),
+                    "adaptive_factor_values": factor_values or {},
                     "status": "open",
                     "paper_only": True,
                 }
@@ -829,13 +896,23 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
             for name, book in state["books"].items()
         }
     summaries = {}
+    factor_cutoff = int(now_ms) - 90 * 86_400_000
+    factor_snapshots = {
+        kind: store.research_snapshots(kind, since_ts=factor_cutoff, limit=10000)
+        for kind in ("market_context", "settled_funding", "execution_quality")
+    }
+    factor_cache = {}
     for candidate, book in state["books"].items():
         if candidate == "patient_spot":
             closed = await _manage_patient_open(book, md, int(now_ms))
             opened = await _open_patient(book, md, decision, int(now_ms))
         else:
             closed = await _manage_open(book, md, int(now_ms), store=store)
-            opened = await _open_signals(book, candidate, signals, decision, md, int(now_ms), store=store)
+            opened = await _open_signals(
+                book, candidate, signals, decision, md, int(now_ms), store=store,
+                factor_snapshots=factor_snapshots, factor_cache=factor_cache,
+                baseline_closed=state["books"]["auto_ohlcv"]["closed"],
+            )
         for trade in opened:
             store.record_research_snapshot(
                 int(now_ms), "paper_forward_trade", trade["inst"], trade["trade_id"],

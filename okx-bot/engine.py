@@ -343,7 +343,7 @@ async def sample_research_context(store, md, now_ms: int) -> dict:
 
     instruments = sorted({inst for strat in REGISTRY.values() for inst in strat.instruments})
     semaphore = asyncio.Semaphore(4)
-    saved = {"market_context": 0, "grid_candidates": 0, "copy_leaders": 0}
+    saved = {"market_context": 0, "settled_funding": 0, "grid_candidates": 0, "copy_leaders": 0}
 
     async def one_market(inst: str) -> None:
         async with semaphore:
@@ -357,7 +357,26 @@ async def sample_research_context(store, md, now_ms: int) -> dict:
             except Exception as exc:
                 log.debug("forward market snapshot unavailable for %s: %s", inst, exc)
 
+    async def one_funding(inst: str) -> None:
+        loader = getattr(md, "settled_funding_history", None)
+        if loader is None:
+            return
+        try:
+            settlements = await loader(inst)
+            for funding_ts, realized_rate in settlements:
+                if realized_rate is None or int(funding_ts) > int(now_ms):
+                    continue
+                store.record_research_snapshot(
+                    now_ms, "settled_funding", inst, str(int(funding_ts)),
+                    {"funding_time": int(funding_ts), "realized_rate": float(realized_rate),
+                     "observed_at": int(now_ms), "source": "okx_realizedRate"},
+                )
+                saved["settled_funding"] += 1
+        except Exception as exc:
+            log.debug("settled funding snapshot unavailable for %s: %s", inst, exc)
+
     await asyncio.gather(*(one_market(inst) for inst in instruments))
+    await asyncio.gather(*(one_funding(inst) for inst in instruments))
 
     # Persist Copy leader selection and its point-in-time open positions. A present-but-empty
     # position list is distinct from a failed public API lookup and is recorded as such.
