@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://shine-guidance-greater-housing.trycloudflare.com", "t": 1798252430, "started": 1798249047, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798252451, "started": 1798252450, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
