@@ -39,6 +39,9 @@ FEED_KEEP = 40
 # an unneeded word in the post). The route keeps the English-first rule for every other post.
 
 
+
+WEAK_FOOTAGE_EXIT = 3  # the quality gate refused this topic: too few scenes found real footage
+
 def load_state(path: Path) -> dict[str, Any]:
     if path.exists():
         try:
@@ -169,7 +172,10 @@ def produce(args: argparse.Namespace) -> int:
     n_video = sum(1 for c in clips if c["file"] and not c.get("reused"))
     share = float(os.environ.get("CONTENT_MIN_VIDEO_SHARE", "0.75"))  # review runs may lower it to check the layout
     if n_video < max(2, int(len(clips) * share + 0.999)):
-        raise SystemExit(f"only {n_video} of {len(clips)} scenes found real footage; not publishing a weak video")
+        # exit code 3 = refused by the quality gate (not an error): the workflow tries a new topic, and a day where no topic finds enough real footage ends
+        # as a skipped day instead of a broken run (content-engine #20, 2026-12-25, was red only because the gate did its job)
+        print(f"only {n_video} of {len(clips)} scenes found real footage; not publishing a weak video", file=sys.stderr)
+        raise SystemExit(WEAK_FOOTAGE_EXIT)
     missing = [k for k, c in enumerate(clips) if not c["file"]]
     pics: list[dict[str, Any]] = [{"file": None, "source": "", "credit": None, "size": None} for _ in clips]
     if missing:

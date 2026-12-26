@@ -72,9 +72,12 @@ class FakeHost:
         return parent
 
     def after_vs_before(self):
+        return {"mean_diff": 0.05 if self.regress else -0.001, "se": 0.001, "windows": 64}
+
+    def promote_pending(self):
+        # the real TorchHost promotes only here, after the audit and head gates pass (bdd3f87); the fake follows the same order
         vid, parent = self.pending
         self.reg.promote(vid, parent, "donor", "/m/" + vid, {})
-        return {"mean_diff": 0.05 if self.regress else -0.001, "se": 0.001, "windows": 64}
 
     def rollback(self, to):
         self.rolled = to
