@@ -297,7 +297,7 @@ def paper_stop_check(pos: dict, hourly: list) -> tuple[float | None, str, int]:
 
 
 async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, float]:
-    """Equity of ONE ledger. Paper results never enter live equity (and the other way round)."""
+    """Equity of ONE ledger, including Patient spot lots as well as perpetual positions."""
     realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid, None, mode=mode))
     unreal = 0.0
     for p in store.open_positions(uid):
@@ -307,6 +307,22 @@ async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, 
             unreal += unrealized(p, await md.last_price(p["inst"]))
         except Exception:
             pass
+
+    # Patient is stored in a separate JSON journal, not the perpetual positions table.
+    # Omitting it understated Auto equity and could delay the daily-loss/kill-switch gates.
+    patient_state = patient.load(store, int(uid), mode)
+    patient_realized = float(patient_state.get("realized") or 0.0)
+    realized += patient_realized
+    patient_prices = {}
+    for lot in patient_state.get("lots", []):
+        inst = str(lot.get("inst") or "")
+        if not inst or inst in patient_prices:
+            continue
+        try:
+            patient_prices[inst] = float(await md.last_price(inst))
+        except Exception:
+            continue
+    unreal += patient.unrealized(patient_state, patient_prices)
     return alloc + realized + unreal, realized
 
 
@@ -437,13 +453,25 @@ def record_auto_decision(store, decision, sigs: dict, now_ms: int) -> None:
 
 # ---------------------------------------------------------------- loss baselines, one per ledger
 def _ledger_baseline(store, uid: int, mode: str, equity: float, alloc: float, today: str) -> dict:
-    """Peak and day-start equity rebuilt from this mode's own closed trades."""
+    """Peak and day-start equity rebuilt from this mode's closed trades, including Patient sales."""
     closed = sorted(store.closed_positions(uid, None, mode=mode), key=lambda p: (p["exit_ts"] or 0, p["id"]))
     running = peak = alloc
     for p in closed:
         running += p["pnl"] or 0.0
         peak = max(peak, running)
     today_pnl = sum(p["pnl"] or 0.0 for p in closed if p["exit_ts"] and _today(p["exit_ts"]) == today)
+
+    # Patient's realised result lives outside the perpetual positions table.
+    patient_state = patient.load(store, int(uid), mode)
+    patient_today = 0.0
+    for row in patient_state.get("closed", []):
+        try:
+            stamp = int(row.get("sell_ts") or 0)
+            if stamp and _today(stamp) == today:
+                patient_today += float(row.get("profit") or 0.0)
+        except (TypeError, ValueError):
+            continue
+    today_pnl += patient_today
     return {"peak_equity": max(peak, equity), "day_start_equity": equity - today_pnl, "day_ts": today}
 
 
@@ -1891,6 +1919,46 @@ async def _notify_standalone_gate(store, notify: Notify, uid: int, lang: str,
     await notify(uid, ar if lang == "ar" else en)
 
 
+async def _patient_entry_risk_gate(store, md, notify: Notify, u: dict,
+                                    ledger: str, now_ms: int) -> tuple[bool, str]:
+    """Protect Patient entries with account loss limits without selling any existing spot lot.
+
+    Patient is target-only by design. The 5% daily cap suspends new buys. At the
+    15% peak drawdown threshold, the bot closes any managed perpetual exposure,
+    pauses new entries, and leaves Patient spot lots and their target-limit sells intact.
+    """
+    uid, L = int(u["tg_id"]), u["lang"]
+    alloc = float(u.get("amount") or 0.0)
+    today = _today(int(now_ms))
+    equity, _ = await _equity(store, md, uid, alloc, ledger)
+    current = _sync_baseline(store, store.user(uid), ledger, equity, alloc, today)
+    if current.get("day_ts") != today:
+        store.set(uid, day_ts=today, day_start_equity=equity)
+        current["day_ts"], current["day_start_equity"] = today, equity
+
+    peak = max(float(current.get("peak_equity") or alloc), equity)
+    store.set(uid, peak_equity=peak)
+
+    if risk.kill_switch(peak, equity):
+        # Close only positions in the perpetual positions ledger. Patient spot lots
+        # live in a separate journal and must keep their existing profit-limit sells.
+        await _kill_positions(store, md, notify, store.user(uid), ledger)
+        store.set(uid, paused=1)
+        store.log(uid, "patient_kill_switch", f"equity={equity:.2f} peak={peak:.2f}; Patient spot lots retained")
+        await notify(uid, t(L, "kill_switch"))
+        return False, "kill_switch"
+
+    if risk.daily_loss_exceeded(float(current.get("day_start_equity") or equity), equity, alloc):
+        day_key = int(today.replace("-", ""))
+        if not store.seen(uid, "patient_daycap", "-", day_key):
+            store.mark_seen(uid, "patient_daycap", "-", day_key)
+            store.log(uid, "patient_daily_cap", f"equity={equity:.2f}; new spot buys blocked; existing lots retained")
+            await notify(uid, t(L, "daily_cap"))
+        return False, "daily_cap"
+
+    return True, "ok"
+
+
 async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision, now_ms: int) -> None:
     # The active-user list is a tick snapshot. Refresh it here so an amount/mode/pause
     # change made while the market scan was running is respected before sizing new orders.
@@ -1928,11 +1996,18 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         if gate:
             await _notify_standalone_gate(store, notify, uid, L, "patient", gate, now_ms)
             return
-        # Spot method has no leverage or stop; its own deployment and unrealised-loss brakes apply.
+        # Patient never liquidates a lot at a loss, but account loss limits still
+        # suspend new purchases; existing profit-limit sells remain under settlement.
         if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
             return
+        patient_ledger = "live" if live else "paper"
+        allowed, _ = await _patient_entry_risk_gate(
+            store, md, notify, u, patient_ledger, now_ms,
+        )
+        if not allowed:
+            return
         patient_scale = trade_learning.strategy_risk_scale(
-            store, uid, "live" if live else "paper", "patient", now_ms,
+            store, uid, patient_ledger, "patient", now_ms,
         )
         await patient.buy_step(
             store, md, notify, u, live, now_ms,
