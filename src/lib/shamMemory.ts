@@ -61,12 +61,20 @@ const BAD_FACT_START = /^(أن|ان|ما|لا|اسأل|اسال|أسأل|ان\s|
 
 const FACT_LABELS: Record<string, string> = { name: "اسمك", city: "مدينتك", age: "عمرك", job: "عملك", likes: "ما تحبه" };
 /** Sham Pro (the Qwen body) never sees the `facts` field the Sham 1 host uses; it sees the chat's turns. The stored facts reach it as one earlier exchange, so «ما هو لوني المفضل؟» finds the answer in front of it. */
-export function historyWithFacts(history: Turn[] | undefined, facts: Facts | undefined): Turn[] {
+/** «لوني المفضل» is stored as fav_لون: said back to the user it is «لونك المفضل» (a word ending in ة opens into ت). */
+const favYours = (word: string): string => `${word.replace(/ة$/, "ت")}ك المفضل${word.endsWith("ة") ? "ة" : ""}`;
+/** The user asks about themself («ما هو لوني المفضل؟», «ما اسمي؟», «ماذا تعرف عني؟»). */
+const asksAboutSelf = (t: string) => /(?:ي\s+المفضل|(?:^|\s)(?:اسمي|عمري|مدينتي|عملي|شغلي)(?:\s|[؟?]|$)|تعرف(?:ه)?\s+عني|my\s+(?:favou?rite|name|age|city|job))/i.test(String(t || ""));
+
+export function historyWithFacts(history: Turn[] | undefined, facts: Facts | undefined, text = ""): Turn[] {
   const rows = Object.entries(facts || {}).filter(([, v]) => v && String(v).trim());
   const base = history || [];
   if (!rows.length) return base;
-  const line = rows.map(([k, v]) => `${FACT_LABELS[k] || (k.startsWith("fav_") ? `${k.slice(4)} المفضل لديك` : k)}: ${v}`).join("، ");
-  return [{ q: "ما الذي تعرفه عني؟", a: `أعرف عنك: ${line}.` }, ...base];
+  const line = rows.map(([k, v]) => `${FACT_LABELS[k] || (k.startsWith("fav_") ? favYours(k.slice(4)) : k)}: ${v}`).join("، ");
+  const said = { q: "ما الذي تعرفه عني؟", a: `أعرف عنك: ${line}.` };
+  // When the question is about the user, the stored facts go LAST, right before it: at the top of the history the 4B body read «لوني المفضل» as a question about
+  // its own colour (live 2026-12-26), and a long history trimmed them away.
+  return asksAboutSelf(text) ? [...base, said] : [said, ...base];
 }
 
 export function extractFacts(text: string): Facts {

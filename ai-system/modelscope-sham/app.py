@@ -87,7 +87,7 @@ def _build_extra_chat_models() -> list:
     from sham_batch import BatchEngine
     ctx = int(os.environ.get("SHAM_EXTRA_CTX", "8192" if _V2 else "2048"))
     ctx = min(ctx, int(getattr(primary.cfg, "max_seq_len", ctx) or ctx))
-    engine = BatchEngine(fm0.path, slots=n, ctx_per_slot=ctx, threads=os.cpu_count() or 4,
+    engine = BatchEngine(fm0.path, slots=n, ctx_per_slot=ctx, threads=os.cpu_count() or 4, park_dir=os.environ.get("SHAM_PARK_DIR", str(HERE / "_parked")),
                          cells=int(os.environ.get("SHAM_AGENT_CELLS", "0") or 0) or max(ctx, n * min(ctx, 2048)))
     out = []
     for i in range(n):
