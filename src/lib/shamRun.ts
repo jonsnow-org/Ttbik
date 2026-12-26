@@ -1,3 +1,4 @@
+import type { Db } from "@/lib/runSteer";
 import { addRunNote, isStopMessage, runningShamRun, stopRunningRun, takeRunNotes } from "@/lib/runSteer";
 import { shamConfirmText, shamRunTool, shamSavePending, shamSaveRun, shamTakePending, type ShamRun } from "@/lib/shamExec";
 import { stepStart, stepEnd, renderSteps, type StepLog } from "@/lib/stepStream";
@@ -425,6 +426,15 @@ export async function shamStartAppTask(a: { chatId: number; text: string; botId:
   const runId = `sham-${a.chatId}-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`;
   // Tag the run with the chat's open thread so the Mini App's Sham chat can stream this run's text live (same `thread` op as Nova).
   const threadId = await P.threadId(a.chatId, g.variant, a.db);
+  // A message sent while this thread's task works joins it (like the chat in Telegram); «توقف» stops it. A new thread starts another agent beside it.
+  const working = await runningShamRun(a.chatId, g.variant, a.db as Db | undefined, String(threadId || ""));
+  if (working) {
+    if (isStopMessage(a.text)) { await stopRunningRun(a.chatId, working, a.db as Db | undefined); return { runId: working, queued: false }; }
+    if (await addRunNote(working, a.text, a.db as Db | undefined)) {
+      await P.task.event(working, "info", `📌 استلمت رسالتك أثناء العمل وأضفتها إلى المهمة: ${a.text.slice(0, 160)}`, a.db).catch(() => null);
+      return { runId: working, queued: false };
+    }
+  }
   await P.startTask(a.chatId, { runId, variant: g.variant, title: a.text.slice(0, 200), botId: a.botId, threadId: threadId || undefined }, a.db);
   await P.task.event(runId, "info", `بدأت المهمة باستخدام ${a.modelId === "sham_v2" ? "شام v2" : "شام"}.`, a.db).catch(() => null);
   P.later(() => a.run(g.variant, g.mode, runId).catch(async (e) => {

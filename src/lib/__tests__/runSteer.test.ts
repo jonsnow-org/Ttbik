@@ -1,4 +1,4 @@
-import { addRunNote, isStopMessage, takeRunNotes } from "@/lib/runSteer";
+import { addRunNote, isStopMessage, runningShamRun, takeRunNotes } from "@/lib/runSteer";
 
 const fake = () => {
   const rows: Array<{ id: number; run_id: string; text: string }> = [];
@@ -26,5 +26,11 @@ describe("messages sent while a Sham task works", () => {
   it("a short stop word stops the task, a sentence that merely contains it is a note", () => {
     for (const t of ["توقف", "أوقف المهمة", "stop", "/stop", "إلغاء."]) expect(isStopMessage(t)).toBe(true);
     for (const t of ["لا تتوقف حتى تنتهي", "أضف زر إيقاف للتطبيق", "stop the server after the tests"]) expect(isStopMessage(t)).toBe(false);
+  });
+  it("in the Mini App a message joins only the task of its own thread: another thread is another agent", async () => {
+    const db = { exec: async () => {}, query: async () => [{ run_id: "sham-b", thread_id: "t2" }, { run_id: "sham-a", thread_id: "t1" }] } as never;
+    expect(await runningShamRun(1, "v2", db, "t1")).toBe("sham-a");
+    expect(await runningShamRun(1, "v2", db, "t3")).toBeNull();
+    expect(await runningShamRun(1, "v2", db)).toBe("sham-b");
   });
 });
