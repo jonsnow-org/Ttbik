@@ -9,6 +9,8 @@ import intelligence
 import marketdata
 import risk
 import regime
+import engine
+from unittest.mock import patch
 import okx_client
 from marketdata import Candle, _near_mid_depth_usdt
 from store import Store
@@ -176,6 +178,88 @@ class RegimeTests(unittest.TestCase):
         self.assertNotIn("momentum4h", blocked.strategies)
         self.assertIn("momentum4h", approved.strategies)
         self.assertLessEqual(sum(approved.weights.values()), 0.80)
+
+
+class StandaloneStrategyGovernanceTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "standalone-gates.sqlite3")
+        self.now_ms = 1_800_000_000_000
+
+    @staticmethod
+    def decision(state, above=True, confidence=70.0):
+        return type("Decision", (), {
+            "market_state": state,
+            "btc_above_ema50": above,
+            "confidence_pct": confidence,
+        })()
+
+    def test_manual_momentum4h_cannot_bypass_unmet_promotion_gate(self):
+        with patch.object(engine.strategy_governor, "is_active", return_value=False):
+            self.assertEqual(
+                engine.standalone_entry_blocker(
+                    self.store, "momentum4h", self.decision("uptrend"), self.now_ms
+                ),
+                "momentum4h_not_promoted",
+            )
+
+    def test_manual_momentum4h_allowed_only_after_full_promotion(self):
+        with patch.object(engine.strategy_governor, "is_active", return_value=True):
+            self.assertIsNone(
+                engine.standalone_entry_blocker(
+                    self.store, "momentum4h", self.decision("uptrend"), self.now_ms
+                )
+            )
+
+    def test_grid_is_short_only_in_confirmed_downtrend(self):
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "grid", self.decision("sideways"), self.now_ms
+            ),
+            "grid_requires_confirmed_downtrend",
+        )
+        self.assertIsNone(
+            engine.standalone_entry_blocker(
+                self.store, "grid", self.decision("downtrend", above=False), self.now_ms
+            )
+        )
+
+    def test_meme_breakout_requires_eligible_btc_regime(self):
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "lottery", self.decision("downtrend", above=False), self.now_ms
+            ),
+            "meme_requires_bullish_regime",
+        )
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "lottery", self.decision("uptrend", above=False), self.now_ms
+            ),
+            "meme_requires_bullish_regime",
+        )
+        self.assertIsNone(
+            engine.standalone_entry_blocker(
+                self.store, "lottery", self.decision("transition", above=True), self.now_ms
+            )
+        )
+
+    def test_patient_direct_mode_uses_auto_regime_confidence_gate(self):
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "patient", self.decision("downtrend", above=False), self.now_ms
+            ),
+            "patient_requires_eligible_regime",
+        )
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "patient", self.decision("sideways", confidence=34.9), self.now_ms
+            ),
+            "patient_requires_eligible_regime",
+        )
+        self.assertIsNone(
+            engine.standalone_entry_blocker(
+                self.store, "patient", self.decision("sideways", confidence=35.0), self.now_ms
+            )
+        )
 
 
 class AnalyticsTests(unittest.TestCase):
