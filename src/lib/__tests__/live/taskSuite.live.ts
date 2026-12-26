@@ -56,6 +56,15 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
       later(() => continueShamRun(bot, Number(who), b.botId, rest.join("#")));
       return new Response("{}", { status: 202 });
     }
+    // What really reaches the model (read a failure, never guess it): the size and the end of every prompt, and whether the transcript carries the tool's result.
+    const m = url.match(/gradio_api\/call\/(generate_chat|generate_chat_stream|agent_step|generate_any)$/);
+    if (m && init?.body) {
+      try {
+        const data = JSON.parse(String(init.body)).data as unknown[];
+        const sent = String(data?.[0] || "");
+        process.stderr.write(`SUITE_SENT | ${model} | ${task.id} | ${m[1]} | ${sent.length} chars | result-in-prompt=${/souqtools|package\.json \(/.test(sent)} | ${sent.slice(-420).replace(/\s+/g, " ")}\n`);
+      } catch { /* diagnostics only */ }
+    }
     return realFetch(input, init);
   }) as any;
   const startId = Number(((await db.query(`SELECT COALESCE(MAX(id),0) AS m FROM coder_task_events`).catch(() => [{ m: 0 }])) as any[])[0]?.m || 0);
