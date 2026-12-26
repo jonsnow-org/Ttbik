@@ -28,6 +28,12 @@ from strategies.momentum import UNIVERSE as MOMENTUM_UNIVERSE, TimeSeriesMomentu
 from strategies.trend import TrendDonchian
 
 
+def _cap_leverage(strategy, leverage=1.0):
+    """Same strategy with its leverage capped (the no-leverage Auto path trades perps at 1x)."""
+    strategy.max_leverage = float(leverage)
+    return strategy
+
+
 def ms(y, m=1, d=1):
     return int(datetime(y, m, d, tzinfo=timezone.utc).timestamp() * 1000)
 
@@ -342,6 +348,11 @@ def main():
         ("trend_plus_momentum_4h_daily_aligned", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
         ("trend_plus_momentum_4h_daily_vol_dampened", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
         ("auto_with_pro_research_candidate", [TrendDonchian(), TimeSeriesMomentum4H(), BreakoutLottery()], PRO_AUTO_CANDIDATE_WEIGHTS),
+        # Predeclared 2026-12-26 (research only, nothing is wired to live): the no-leverage Auto path runs every perp at 1x,
+        # and one weight variant moves share from the weak Meme sleeve to Trend. Three runs, fixed beforehand, no further tuning.
+        ("current_auto_1x_no_leverage", [_cap_leverage(TrendDonchian()), _cap_leverage(BreakoutLottery())], CURRENT_AUTO_CORE_WEIGHTS),
+        ("auto_trend60_meme4", [TrendDonchian(), BreakoutLottery()], {"trend": 0.60, "lottery": 0.04}),
+        ("auto_trend60_meme4_1x_no_leverage", [_cap_leverage(TrendDonchian()), _cap_leverage(BreakoutLottery())], {"trend": 0.60, "lottery": 0.04}),
     ]
     for name, strats, weights in portfolio_candidates:
         research_entry_gate = None
