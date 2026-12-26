@@ -110,7 +110,8 @@ def test_several_users_are_answered_at_the_same_time_by_one_server(tmp_path):
     srv, url = _serve(mod)
     try:
         assert _post(url, {"text": "hello", "max_new": 2}, key=key)[0] == 200          # loads the weights once
-        real = mod.ENGINE.model.generate
+        batcher = mod.ENGINE._batcher(mod.ENGINE.model)      # the shared decode step all answers go through
+        real = batcher.generate
         seen = {"now": 0, "max": 0}
         guard = threading.Lock()
 
@@ -124,7 +125,7 @@ def test_several_users_are_answered_at_the_same_time_by_one_server(tmp_path):
             finally:
                 with guard:
                     seen["now"] -= 1
-        mod.ENGINE.model.generate = slow
+        batcher.generate = slow
         out = []
         ts = [threading.Thread(target=lambda: out.append(_post(url, {"text": "hello", "max_new": 2}, key=key)[0])) for _ in range(mod.SLOTS)]
         [t.start() for t in ts]
