@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import engine
+from marketdata import Candle
 import factor_adoption
 import risk
 from store import Store
@@ -56,6 +57,36 @@ class ModeTests(unittest.IsolatedAsyncioTestCase):
         high, _, _ = await self.run_tick(strategy="trend", risk_level=1.5)
         self.assertEqual(len(base.open_positions(1)), 1)
         self.assertAlmostEqual(high.open_positions(1)[0]["notional"], base.open_positions(1)[0]["notional"] * 1.5, places=3)
+
+
+
+HOUR = 3_600_000
+
+
+class SwitchingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_switching_between_every_method_keeps_the_open_position_and_never_errors(self):
+        store = Store(Path(tempfile.mkdtemp()) / "w.sqlite3")
+        md, notes, now = FakeMD(), Notes(), time.time()
+        md.c[(BTC, "1D")] = breakout_series(int(now * 1000))
+        md.px[BTC] = 110.0
+        make_user(store, amount=1000.0, strategy="trend")
+        await engine.tick(store, notes, md, now)
+        opened = store.open_positions(1)
+        self.assertEqual(len(opened), 1)
+        for sid in ("auto", "manual", "auto_smart", "patient", "copy", "lottery", "momentum4h", "auto1x", "trend"):
+            store.set(1, strategy=sid)
+            await engine.tick(store, notes, md, now + 60)
+            held = [p for p in store.open_positions(1) if p["id"] == opened[0]["id"]]
+            self.assertEqual(len(held), 1, sid)                      # switching never closes or duplicates it
+            self.assertEqual(len([p for p in store.open_positions(1) if p["inst"] == BTC]), 1, sid)
+        errors = [r for r in store._db.execute("SELECT * FROM audit WHERE event IN ('tick_error','open_error')").fetchall()]
+        self.assertEqual(errors, [])
+        md.px[BTC] = 1.0                                             # the stop still works after all the switching
+        next_hour = (int(now * 1000) // HOUR + 1) * HOUR             # paper stops are read from hourly candles
+        md.c[(BTC, "1H")] = [Candle(next_hour, 2.0, 2.0, 1.0, 1.0, 10.0)]
+        store.set(1, strategy="manual")
+        await engine.tick(store, notes, md, now + 120)
+        self.assertEqual(store.open_positions(1), [])
 
 
 if __name__ == "__main__":
