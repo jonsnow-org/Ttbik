@@ -1077,6 +1077,25 @@ async def cmd_losses(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         lines.append(f"تعذر تقرير التعلم: {str(exc)[:100]}" if L == "ar" else f"Learning report unavailable: {str(exc)[:100]}")
 
     try:
+        execution = engine.execution_guard.report(S(), now_ms)
+        execution_rows = execution.get("rows") or []
+        lines.append("")
+        lines.append("قياس انزلاق التنفيذ من أفضل سعر شراء/بيع إلى التعبئة:" if L == "ar"
+                     else "Measured execution slippage from executable top of book to fill:")
+        if execution_rows:
+            for item in execution_rows[:5]:
+                lines.append(
+                    f"  • {item['strategy']} / {item['inst']}: n={item['samples']} | median {item['median_bps']:.2f}bps | P90 {item['p90_bps']:.2f}bps | تقليص المخاطرة {item['risk_reduction_pct']}%"
+                    if L == "ar" else
+                    f"  • {item['strategy']} / {item['inst']}: n={item['samples']} | median {item['median_bps']:.2f}bps | P90 {item['p90_bps']:.2f}bps | risk cut {item['risk_reduction_pct']}%"
+                )
+        else:
+            lines.append("لا توجد 20 تعبئة موثقة لكل سوق/استراتيجية بعد؛ لم يتم اختلاق قياس للانزلاق." if L == "ar"
+                         else "Fewer than 20 qualifying fills per strategy/market; no slippage estimate is fabricated.")
+    except Exception as exc:
+        lines.append(f"تعذر تقرير التنفيذ: {str(exc)[:100]}" if L == "ar" else f"Execution report unavailable: {str(exc)[:100]}")
+
+    try:
         governor = engine.strategy_governor.report(S(), now_ms)
         holdout = governor.get("holdout_2025_2026") or {}
         lines.extend([
