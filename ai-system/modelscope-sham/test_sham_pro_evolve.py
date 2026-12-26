@@ -84,6 +84,9 @@ class FakeHost:
         self.reg.rollback(to, self.pending[0], "regressed")
 
     def head_accuracy(self): return {"heldout": (0.9, 100), "heldout2": (0.9, 100)}
+    def head_accuracy_pending(self):
+        self.head_measured = self.pending[0]                                # the candidate, never the still-live parent
+        return {"heldout": (0.9, 100), "heldout2": (0.9, 100)}
     def regenerate_serving_copy(self): pass
     def compressed_vs_full(self): return {"mean_diff": 0.0, "se": 0.001, "windows": 64}
     def publish_serving_copy(self): return True, "published"
@@ -106,6 +109,12 @@ class RunTests(unittest.TestCase):
             self.assertTrue(out["promoted"], out)
             self.assertEqual(E.Registry(d).live()["id"], "v1")
             self.assertFalse(os.path.exists(os.path.join(d, "evolve.lock")))        # the slot is always released
+
+    def test_head_gate_measures_the_candidate_not_the_live_parent(self):
+        with tempfile.TemporaryDirectory() as d:
+            hosts = []
+            E.run(d, "/m/v0", "", ["d1"], order=self.ORDER, env=KAGGLE, host_factory=lambda: hosts.append(FakeHost(d)) or hosts[-1])
+            self.assertEqual(hosts[0].head_measured, "v1")
 
     def test_dry_run_runs_the_gate_but_applies_nothing_and_writes_status(self):
         with tempfile.TemporaryDirectory() as d:

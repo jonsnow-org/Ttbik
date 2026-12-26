@@ -277,7 +277,8 @@ class Host:
     serving_works: Callable[[], tuple] = lambda: (False, "no smoke test configured: nothing is published blind")   # the copy must really answer (start it, ask it, check the answer)
     head_accuracy: Callable[[], dict] = lambda: {}               # the head on the LIVE body: {"heldout": (acc, n), "heldout2": (acc, n)}
     log: Callable[[str], None] = lambda s: None
-    promote_pending: Callable[[], None] | None = None
+    promote_pending: Callable[[], None] | None = None             # hosts that write the candidate first and make it live only after every gate (apply() does not promote)
+    head_accuracy_pending: Callable[[], dict] | None = None      # such a host must measure the head on the CANDIDATE: the live body is still the parent, so measuring it twice approves blind
 
 def _load(path: str) -> dict:
     try:
@@ -293,6 +294,12 @@ def _save(path: str, state: dict) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, path)                                        # atomic: a kill never leaves half a state file
+
+
+def _retry_later(out: dict) -> bool:
+    """A candidate that passed every gate but was refused only because of timing (too soon after the last promotion, the weekly limit) is tried again later."""
+    r = str(out.get("reason", ""))
+    return out.get("decision") == "candidate" and not out.get("promoted") and (r.startswith("too soon") or r.startswith("the weekly promotion limit"))
 
 
 def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | None = None, policy: Policy | None = None, env: dict | None = None, now: float | None = None, dry_run: bool = False) -> dict:
@@ -330,7 +337,11 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
             rollback_to = host.apply(c)
             bad, bwhy = rollback_needed(host.after_vs_before(), policy)
             if not bad:
-                hok, hwhy = head_ok(head_before, host.head_accuracy())
+                measure_after = host.head_accuracy_pending if getattr(host, "promote_pending", None) is not None else host.head_accuracy
+                if measure_after is None:
+                    hok, hwhy = False, "the head gate cannot measure the candidate before it is live: a promotion is never approved blind"
+                else:
+                    hok, hwhy = head_ok(head_before, measure_after())
                 bad, bwhy = (not hok), hwhy
             if bad:
                 host.rollback(rollback_to)
@@ -352,7 +363,9 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
                 state.setdefault("history", []).append(rec)
                 out.update(promoted=True, serving_published=published, serving_why=pwhy)
                 extra.update(rec)
-    if out.get("promoted") is True:
+    if state.get("in_flight") is None and not research and not _retry_later(out):
+        # the source is used up once its cycle reached a verdict (promoted, rolled back, no change, refused for good). Marking it only on promotion
+        # made a donor or a reading that never helps come back on every tick forever (each tick a full 4B load) and kept every later donor waiting.
         if work["kind"] == "donor":
             state.setdefault("done_donors", []).append(work["donor"])
             state["last_donor_at"] = now
