@@ -297,7 +297,7 @@ def paper_stop_check(pos: dict, hourly: list) -> tuple[float | None, str, int]:
 
 
 async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, float]:
-    """Equity of ONE ledger. Paper results never enter live equity (and the other way round)."""
+    """Equity of ONE ledger, including Patient spot lots as well as perpetual positions."""
     realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid, None, mode=mode))
     unreal = 0.0
     for p in store.open_positions(uid):
@@ -307,6 +307,22 @@ async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, 
             unreal += unrealized(p, await md.last_price(p["inst"]))
         except Exception:
             pass
+
+    # Patient is stored in a separate JSON journal, not the perpetual positions table.
+    # Omitting it understated Auto equity and could delay the daily-loss/kill-switch gates.
+    patient_state = patient.load(store, int(uid), mode)
+    patient_realized = float(patient_state.get("realized") or 0.0)
+    realized += patient_realized
+    patient_prices = {}
+    for lot in patient_state.get("lots", []):
+        inst = str(lot.get("inst") or "")
+        if not inst or inst in patient_prices:
+            continue
+        try:
+            patient_prices[inst] = float(await md.last_price(inst))
+        except Exception:
+            continue
+    unreal += patient.unrealized(patient_state, patient_prices)
     return alloc + realized + unreal, realized
 
 
@@ -437,13 +453,25 @@ def record_auto_decision(store, decision, sigs: dict, now_ms: int) -> None:
 
 # ---------------------------------------------------------------- loss baselines, one per ledger
 def _ledger_baseline(store, uid: int, mode: str, equity: float, alloc: float, today: str) -> dict:
-    """Peak and day-start equity rebuilt from this mode's own closed trades."""
+    """Peak and day-start equity rebuilt from this mode's closed trades, including Patient sales."""
     closed = sorted(store.closed_positions(uid, None, mode=mode), key=lambda p: (p["exit_ts"] or 0, p["id"]))
     running = peak = alloc
     for p in closed:
         running += p["pnl"] or 0.0
         peak = max(peak, running)
     today_pnl = sum(p["pnl"] or 0.0 for p in closed if p["exit_ts"] and _today(p["exit_ts"]) == today)
+
+    # Patient's realised result lives outside the perpetual positions table.
+    patient_state = patient.load(store, int(uid), mode)
+    patient_today = 0.0
+    for row in patient_state.get("closed", []):
+        try:
+            stamp = int(row.get("sell_ts") or 0)
+            if stamp and _today(stamp) == today:
+                patient_today += float(row.get("profit") or 0.0)
+        except (TypeError, ValueError):
+            continue
+    today_pnl += patient_today
     return {"peak_equity": max(peak, equity), "day_start_equity": equity - today_pnl, "day_ts": today}
 
 
