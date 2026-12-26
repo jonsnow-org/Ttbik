@@ -731,7 +731,8 @@ async function shamAgentRunInner(opts: {
     const block = toolsNow.length ? shamToolBlock(toolsNow) + "\n\n" : "";
     const conv = shamToolConversation(messages, [], { ...lim, maxChars: Math.max(4000, lim.maxChars - block.length) });
     const prompt = `${block}${head ? `${head}\n` : ""}${conv}`;
-    let reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+    let askT = Math.min(opts.askMs ?? 90000, left() - 1000);        // what this call was really given (the leg's budget may be what limits it)
+    let reply = await stepAsk(prompt, maxNew, askT, toolsNow);
     if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
     // every Studio is on other people's work: the request WAITS in line (the user sees the position, never "busy") and is asked again; out of time it moves to the next background leg
     for (let q = 1; (reply?.type === "busy" || reply?.type === "loading") && left() > 14000 && q <= 12; q++) {
@@ -747,6 +748,12 @@ async function shamAgentRunInner(opts: {
     // owner with silence or «no answer from Sham in time» (live 2026-11-26: self_review's real report never reached him). With no work done yet,
     // the background leg is still the right place to wait longer.
     if (!reply) {
+      // The call was cut by THIS leg's time budget, not by a silent host (a step reads its new tokens at ~12 tok/s on the Studio's CPU): after real tool work the
+      // next leg asks again, and what the host already read stays cached there. Live 2026-12-26: file-read and code-run failed «no answer» at 270 s with their
+      // tool results in hand. The leg chain stays bounded (SHAM_V2_LEGS).
+      const askMs = opts.askMs ?? 90000;
+      if (opts.continuable && askT < askMs * 0.8 && (used.length > 0 || steps > 0) && messages.some((m) => (m as { role?: string }).role === "tool") && !answersDirectly(lastToolAnswer(messages, 1500), used, selfDev, true))
+        return { kind: "more", messages, used, steps };
       // a self-development turn already carries its real report in the transcript (the engine ran self_review first):
       // it answers even on a resumed leg that used no tool itself
       const fromTool = used.length || selfDev ? lastToolAnswer(messages, 1500) : "";
@@ -798,12 +805,15 @@ async function shamAgentRunInner(opts: {
       // Live suite 2026-12-12 (computer-file, code-run): the body ran the SAME command three times and never answered, so the steps ran out. These steps never pass the stall check below
       // (they ran inside the Studio), so a repeat of an identical call that already succeeded is answered here: the result is in the transcript, finish or do something different.
       const sig = callSig(c);
-      if (embeddedRuns.has(sig) && !/^error/i.test(result)) {
+      const failed = /^error/i.test(result) || /^exit code [1-9]/i.test(result);       // a command that exits non-zero failed, whatever its text starts with
+      if (embeddedRuns.has(sig) && failed) {
+        messages.push({ role: "user", content: "[تصحيح من المحرك] هذا الأمر نفسه فشل قبل قليل بالخطأ نفسه؛ لا تكرره. غيّر الأمر: في بايثون لا تأتي for أو while أو if بعد «;» في سطر واحد، فاكتب البرنامج في ملف بـ computer_write ثم شغّله، أو استعمل تعبيرًا واحدًا مثل print(sum(i*i for i in range(1, 11)))." } as CoderMessage);
+      } else if (embeddedRuns.has(sig)) {
         messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
       }
       embeddedRuns.set(sig, result);
       // a step that ended in an error: fix THAT call (live mission 2026-12-12: the clone failed on a mistyped URL and the model went to four web searches instead). A repository clone gets the exact URL.
-      if (/^error/i.test(result)) {
+      if (failed && (messages[messages.length - 1] as { role?: string }).role !== "user") {
         const named = c.function.name === "computer_repo" ? repoFromRequest(opts.text) : "";
         messages.push({ role: "user", content: `[تصحيح من المحرك] فشلت الخطوة الأخيرة (${c.function.name}) بخطأ. اقرأ رسالة الخطأ وأعد الاستدعاء مصحّحًا؛ لا تتجه إلى بحث الويب بدل إصلاحه.${named ? ` العنوان الصحيح بالضبط: computer_repo(url="https://github.com/${named}")` : ""}` } as CoderMessage);
       }

@@ -16,11 +16,12 @@ jest.mock("@/lib/prisma", () => {
   const actual = jest.requireActual("@/lib/prisma");
   const row = { id: "bot1", token: "T", webhookSecret: "whs", isActive: true, template: "NOVA_BOT" };
   const bot = new Proxy(actual.prisma.bot, { get: (t: any, k) => (k === "findUnique" ? async (a: any) => (a?.where?.id === "bot1" ? row : t.findUnique(a)) : t[k]) });
-  return { ...actual, prisma: new Proxy(actual.prisma, { get: (t: any, k) => (k === "bot" ? bot : t[k]) }) };
+  // the Shams keep memory and threads through prisma's raw SQL; the runner has no database, so they silently kept nothing (live 2026-12-26: a saved colour was
+  // never recalled). Raw SQL goes to the suite's own in-memory SQL.
+  const sql = () => require("../pgDb").pgDb();
+  const raw: Record<string, unknown> = { $executeRawUnsafe: (q: string, ...a: unknown[]) => sql().exec(q, ...a), $queryRawUnsafe: (q: string, ...a: unknown[]) => sql().query(q, ...a) };
+  return { ...actual, prisma: new Proxy(actual.prisma, { get: (t: any, k) => (k === "bot" ? bot : typeof k === "string" && k in raw ? raw[k] : t[k]) }) };
 });
-// The Shams keep memory, threads and run notes on `prismaDb`; the runner has no database, so they silently kept nothing and «ما هو لوني المفضل؟» could never pass
-// (live 2026-12-26). They get the suite's own in-memory SQL instead.
-jest.mock("@/lib/coderAuth", () => ({ ...jest.requireActual("@/lib/coderAuth"), prismaDb: require("../pgDb").pgDb() }));
 jest.mock("@/lib/shamExec", () => {
   const runs = new Map<string, any>();
   return { ...jest.requireActual("@/lib/shamExec"),
