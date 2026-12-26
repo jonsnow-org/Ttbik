@@ -220,3 +220,10 @@ while it is under 10 seconds old and fall back to REST otherwise. A snapshot per
 A multiplier on the risk per trade (x1, x1.5, x2), chosen with the menu button for single methods and manual cards. In the Auto
 modes the bot sets it: x1, or x1.5 for trend/lottery only when the BTC trend is clear, the latest 20 closed trades are net
 positive, the account is within 3% of its best and no market factor warns. Portfolio, daily-loss and kill-switch caps do not scale.
+
+## Paid plan (Telegram Stars, monthly)
+
+`plan.py`: 350 Stars every 30 days (`QUANT_PRO_STARS`). Unlocks with real money the «bot decides», copy-trading and 4H
+momentum methods and the automatic risk level, plus the analytics screen. Paper mode, the other methods and every safety
+action stay free. Ids in `ADMIN_IDS` are never charged; with no `ADMIN_IDS` nothing is locked or sold
+(`PAYWALL_ENABLED=false` also turns it off).

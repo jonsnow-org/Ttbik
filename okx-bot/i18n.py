@@ -588,7 +588,7 @@ TXT["ar"].update({
         "📡 تنبيهات الإشارات: تشغيل/إيقاف بطاقات فرص السوق الاختيارية؛ الضغط على شراء/بيع داخل البطاقة قد يفتح صفقة وفق وضعك ومخاطرتك.\n"
         "🛑 إغلاق الكل وإيقاف: يوقف الدخول ويغلق المراكز التي فتحها هذا البوت فقط، ولا يلمس صفقاتك اليدوية الأخرى.\n"
         "🔔 الإعلانات العامة: تفعيل أو إيقاف رسائل الإدارة الجماعية فقط؛ لا يعطل تنبيهات الصفقات والأمان.\n"
-        "💎 التحليلات والخطط: تحليلات Quant Pro اختيارية مدفوعة بـ Telegram Stars؛ التداول الأساسي ليس مشروطاً بالاشتراك.\n"
+        "⭐ الخطط المدفوعة: اشتراك شهري بنجوم تلجرام لبعض طرق المال الحقيقي وللتحليل؛ الوضع التجريبي وكل أزرار الأمان مجانية.\n"
         "🌐 اللغة: العربية أو الإنجليزية. ⚠️ إخلاء المسؤولية: يوضح المخاطر. 🚪 تسجيل خروج: يلغي الربط بعد تسوية المراكز والأوامر التي يتابعها البوت.\n\n"
         "مهم: الوضع التلقائي يحتفظ عادةً بما لا يقل عن 20% نقداً، وتبقى الأقسام التي لا تجد فرصة دون استثمار. لا توجد أرباح مضمونة."
     ),
@@ -636,7 +636,7 @@ TXT["en"].update({
         "📡 Signal alerts toggles optional market cards; tapping Buy/Sell on a card can open a trade under your current mode and risk limits.\n"
         "🛑 Close all and stop pauses entries and closes positions opened by this bot only; manual OKX positions are not touched.\n"
         "🔔 Public announcements controls owner broadcast messages only; trade and safety notifications remain enabled.\n"
-        "💎 Analytics/Plans are optional Quant Pro analytics paid with Telegram Stars; core trading is not subscription-gated.\n"
+        "⭐ Paid plans: a monthly Telegram Stars subscription for some real-money methods and the analytics; paper mode and all safety buttons are free.\n"
         "🌐 Language switches Arabic/English. ⚠️ Disclaimer explains risk. 🚪 Log out revokes the link after bot-managed positions and pending orders are reconciled.\n\n"
         "Important: Auto normally keeps at least 20% in cash. Sleeves without an eligible opportunity remain uninvested. Profits are not guaranteed."
     ),
@@ -713,7 +713,7 @@ TXT["ar"].update({
         "💹 الأسعار الحية: أسعار السوق. 📑 التقرير: النتائج المحققة وغير المحققة. 📋 النشاط: سجل أحداث حسابك.\n"
         "🤖 لماذا قرر؟: يشرح آخر قرار للتوزيع التلقائي. 📡 تنبيهات الإشارات: تشغيل أو إيقاف بطاقات فرص السوق؛ أزرارها قد تفتح صفقة وفق وضعك وحدود المخاطر.\n"
         "🛑 إيقاف وإغلاق صفقات البوت: يوقف الدخول ويغلق المراكز التي يديرها هذا البوت فقط، ولا يلمس صفقاتك اليدوية.\n"
-        "💎 التحليلات والخطط: Quant Pro اختياري عبر Telegram Stars؛ التداول الأساسي ليس مشروطاً بالاشتراك.\n"
+        "⭐ الخطط المدفوعة: اشتراك شهري بنجوم تلجرام لبعض طرق المال الحقيقي وللتحليل؛ الوضع التجريبي وكل أزرار الأمان مجانية.\n"
         "🌐 اللغة: العربية أو الإنجليزية. ⚠️ إخلاء المسؤولية: يوضح المخاطر. 🚪 تسجيل الخروج: يتطلب تسوية مراكز وأوامر البوت أولاً.\n\n"
         "لا توجد أرباح مضمونة. لا تستثمر مالاً لا تستطيع تحمل خسارته."
     ),
@@ -749,7 +749,7 @@ TXT["en"].update({
         "💹 Live prices shows market prices. 📑 Report summarizes realized/unrealized results. 📋 Activity lists recent account events.\n"
         "🤖 Why this decision explains the latest Auto allocation. 📡 Signal alerts toggles optional market cards; tapping one can open a trade under your mode and risk limits.\n"
         "🛑 Stop & close bot positions pauses entries and closes only positions managed by this bot; manual OKX trades are untouched.\n"
-        "💎 Analytics/Plans are optional Quant Pro analytics paid with Telegram Stars; core trading is not subscription-gated.\n"
+        "⭐ Paid plans: a monthly Telegram Stars subscription for some real-money methods and the analytics; paper mode and all safety buttons are free.\n"
         "🌐 Language switches Arabic/English. ⚠️ Disclaimer explains risks. 🚪 Log out requires bot-managed positions and orders to be reconciled first.\n\n"
         "Profits are not guaranteed. Never allocate money you cannot afford to lose."
     ),
@@ -993,4 +993,40 @@ TXT["en"].update({
     "risk_set": "✅ Risk level: {level}",
     "risk_auto": ("🤖 In the automatic modes the bot picks the level: ×1 usually, ×1.5 only when the BTC trend is clear, the latest "
                   "20 trades are net positive, the account is near its best and no market factor warns. See «❓ Why»."),
+})
+
+# ---- paid plan (monthly Stars subscription) ----
+TXT["ar"].update({
+    "plan_offer": ("⭐ الخطة المدفوعة: {stars} نجمة تلجرام كل 30 يوماً، تتجدد تلقائياً، وتلغيها متى شئت من إعدادات تلجرام (نجومي).\n\n"
+                   "تفتح بالمال الحقيقي: 🧠 البوت يقرر، نسخ المتداولين، زخم 4 ساعات، مستوى المخاطرة التلقائي. وتفتح التحليل الكمي.\n"
+                   "مجاني دائماً: الوضع التجريبي بكل ميزاته، بقية الطرق، الإيقاف والإغلاق ووقف الخسارة.\n\n"
+                   "⚠️ الاشتراك لا يضمن أي ربح، وقد تخسر."),
+    "plan_pay_hint": "اضغط الزر للدفع داخل تلجرام:",
+    "btn_subscribe": "⭐ اشترك — {stars} نجمة شهرياً",
+    "plan_invoice_title": "الخطة المدفوعة (شهرياً)",
+    "plan_invoice_description": "ميزات البوت المدفوعة، تتجدد كل 30 يوماً ويمكن إلغاؤها. لا تضمن ربحاً.",
+    "plan_invoice_line": "اشتراك 30 يوماً",
+    "plan_active": "⭐ اشتراكك فعّال. المتبقي من الفترة الحالية {days} يوماً و{hours} ساعة. يُلغى التجديد من إعدادات تلجرام (نجومي).",
+    "plan_owner": "👑 أنت مالك البوت: كل الميزات مفتوحة لك مجاناً.",
+    "plan_none": "كل الميزات متاحة حالياً دون اشتراك.",
+    "plan_needed_live": "🔒 هذه الطريقة من الخطة المدفوعة: لن يفتح البوت بها صفقات حقيقية دون اشتراك. من «🧰 المزيد» ← «⭐ الخطط المدفوعة»، أو جرّبها مجاناً بالوضع التجريبي.",
+    "plan_free_in_paper": "ℹ️ مجانية في الوضع التجريبي، وتحتاج اشتراكاً مع المال الحقيقي.",
+    "plan_locked_entries": "🔒 طريقتك من الخطة المدفوعة، فلا صفقات حقيقية جديدة دون اشتراك. صفقاتك المفتوحة ما زالت تُدار ومحمية.",
+})
+TXT["en"].update({
+    "plan_offer": ("⭐ Paid plan: {stars} Telegram Stars every 30 days, renews automatically, cancel any time in Telegram settings (My Stars).\n\n"
+                   "Unlocks with real money: 🧠 Bot decides, copy traders, 4H momentum, the automatic risk level. Also the analytics screen.\n"
+                   "Always free: paper mode with everything, the other methods, pause, close all and stops.\n\n"
+                   "⚠️ A subscription does not guarantee any profit; you can lose money."),
+    "plan_pay_hint": "Tap the button to pay inside Telegram:",
+    "btn_subscribe": "⭐ Subscribe — {stars} Stars a month",
+    "plan_invoice_title": "Paid plan (monthly)",
+    "plan_invoice_description": "The bot's paid features, renewed every 30 days, cancellable. No profit is guaranteed.",
+    "plan_invoice_line": "30-day subscription",
+    "plan_active": "⭐ Your subscription is active. {days} days and {hours} hours left in this period. Cancel renewal in Telegram settings (My Stars).",
+    "plan_owner": "👑 You own this bot: every feature is free for you.",
+    "plan_none": "Every feature is currently available without a subscription.",
+    "plan_needed_live": "🔒 This method is part of the paid plan: without a subscription it opens no real trades. See «🧰 More» → «⭐ Paid plans», or try it free in paper mode.",
+    "plan_free_in_paper": "ℹ️ Free in paper mode; real money needs a subscription.",
+    "plan_locked_entries": "🔒 Your method is part of the paid plan, so no new real trades without a subscription. Open positions are still managed and protected.",
 })

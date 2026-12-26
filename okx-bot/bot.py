@@ -13,8 +13,9 @@ import logging
 import math
 import os
 import time
+from datetime import datetime, timezone
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, ReplyKeyboardMarkup, Update
+from telegram import BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, ReplyKeyboardMarkup, Update
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes,
                           MessageHandler, PreCheckoutQueryHandler, filters)
 
@@ -25,6 +26,7 @@ import marketdata
 import ws_feed
 import okx_client as okx
 import patient
+import plan
 import public_ip
 import protections
 import risk
@@ -82,24 +84,32 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
     L = u["lang"]
     rows = [
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_report")],
-        [t(L, "btn_connect"), t(L, "btn_amount")],
-        [t(L, "btn_strategy"), t(L, "btn_mode")],
-        [t(L, "btn_risk")],
+        [t(L, "btn_strategy"), t(L, "btn_amount"), t(L, "btn_mode")],
         [t(L, "btn_resume") if u["paused"] else t(L, "btn_pause"), t(L, "btn_panic")],
         [t(L, "btn_more")],
     ]
+    if not u["connected"]:
+        rows.insert(0, [t(L, "btn_connect")])                 # needed once; afterwards it lives in «More»
+    if not engine.is_auto(u):
+        rows[-1].insert(0, t(L, "btn_risk"))                  # automatic methods pick the level themselves
     return _kb(rows)
 
 
-def more_kb(L: str) -> ReplyKeyboardMarkup:
+def more_kb(L: str, u: dict | None = None) -> ReplyKeyboardMarkup:
+    connected = bool(u and u["connected"])
+    first = [t(L, "btn_prices")] + ([t(L, "btn_why")] if u and engine.is_auto(u) else [])
     return _kb([
-        [t(L, "btn_prices")],
-        [t(L, "btn_activity"), t(L, "btn_why")],
-        [t(L, "btn_analytics"), t(L, "btn_plans"), t(L, "btn_support")],
-        [t(L, "btn_help"), t(L, "btn_lang")],
-        [t(L, "btn_disclaimer"), t(L, "btn_logout")],
+        first,
+        [t(L, "btn_activity"), t(L, "btn_analytics")],
+        [t(L, "btn_plans"), t(L, "btn_help")],
+        [t(L, "btn_lang"), t(L, "btn_disclaimer")],
+        [t(L, "btn_connect")] + ([t(L, "btn_logout")] if connected else []),
         [t(L, "btn_home")],
     ])
+
+
+def plans_kb(L: str) -> ReplyKeyboardMarkup:
+    return _kb([[t(L, "btn_support")], [t(L, "btn_home")]])
 
 
 def connect_kb(L: str) -> ReplyKeyboardMarkup:
@@ -386,7 +396,7 @@ async def cmd_more(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    await reply(update, t(L, "more_title"), more_kb(L))
+    await reply(update, t(L, "more_title"), more_kb(L, S().user(uid)))
 
 
 async def do_check(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -506,7 +516,10 @@ async def do_live_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if config.live_allowed(uid) and u["connected"] and u["amount"]:
         S().set(uid, mode="live", paused=0 if u["strategy"] else 1)
         S().log(uid, "mode", "live")
-        await reply(update, t(L, "live_set", amount=f"{u['amount']:g}"))
+        text = t(L, "live_set", amount=f"{u['amount']:g}")
+        if u["strategy"] in plan.PAID_METHODS and plan.locked(S(), uid, True):
+            text += "\n\n" + t(L, "plan_needed_live")
+        await reply(update, text)
     else:
         S().set(uid, mode="paper")
         await reply(update, t(L, "live_cancelled"))
@@ -518,6 +531,10 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     text = (update.effective_message.text or "").strip()
     action = LABELS.get(text)
+    sent = getattr(update.effective_message, "date", None)
+    if isinstance(sent, datetime) and action not in ("panic", "panic_yes") \
+            and (datetime.now(timezone.utc) - sent).total_seconds() > STALE_TAP_SECONDS:
+        return                      # queued while the bot was restarting: a late «start» or «live» must not be replayed
     if not consented(uid):
         if action in ("consent:yes", "consent:no"):
             await do_consent(update, ctx, action == "consent:yes")
@@ -712,7 +729,7 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     S().log(uid, "panic_requested", f"paper={closed_paper}; live_close_sent={closed_live}; skipped={skipped_live}; pending_order={pending_order}")
     message = t(L, "panic_managed_result", paper=closed_paper, live=closed_live, skipped=skipped_live)
     if pending_order:
-        message += "\\n" + t(L, "panic_pending_order")
+        message += "\n" + t(L, "panic_pending_order")
     await reply(update, message)
 
 
@@ -759,6 +776,11 @@ async def do_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE, sid: str):
     text = t(L, "strategy_set", name=t(L, "name_" + sid))
     if sid == "manual":
         text = t(L, "desc_manual") + "\n\n" + text
+    if sid in plan.PAID_METHODS:
+        if plan.locked(S(), uid, S().user(uid)["mode"] == "live"):
+            text += "\n\n" + t(L, "plan_needed_live")
+        elif not plan.has_pro(S(), uid):
+            text += "\n\n" + t(L, "plan_free_in_paper")
     await reply(update, text)
 
 
@@ -814,7 +836,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     closed = S().closed_positions(uid, None, mode=u["mode"])
     realized = sum(p["pnl"] or 0.0 for p in closed)
     unreal = 0.0
-    open_pos = S().open_positions(uid)
+    open_pos = [p for p in S().open_positions(uid) if p["mode"] == u["mode"]]
     for index, p in enumerate(open_pos, start=1):
         try:
             unreal += engine.unrealized(p, await marketdata.last_price(p["inst"]))
@@ -828,7 +850,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, final_text)
 
 
-QUANT_PRO_STARS = int(os.getenv("QUANT_PRO_STARS", "350"))
+QUANT_PRO_STARS = plan.STARS
 QUANT_PRO_DAYS = 30
 QUANT_PRO_PAYLOAD = "okx_quant_pro_30d"
 
@@ -846,21 +868,31 @@ async def cmd_plans(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
+    if uid in config.ADMIN_IDS:
+        await reply(update, t(L, "plan_owner"), info=True)
+        return
     active = S().subscription(uid)
     if active:
         remaining = max(0, int(active["expires_ts"]) - int(time.time()))
         await reply(update, t(L, "plan_active", days=remaining // 86400,
-                              hours=(remaining % 86400) // 3600))
+                              hours=(remaining % 86400) // 3600), plans_kb(L))
         return
-    await reply(update, t(L, "plan_offer", stars=QUANT_PRO_STARS, days=QUANT_PRO_DAYS))
-    await update.effective_message.reply_invoice(
+    if not plan.enforced():
+        await reply(update, t(L, "plan_none"), info=True)
+        return
+    await reply(update, t(L, "plan_offer", stars=QUANT_PRO_STARS), plans_kb(L))
+    link = await ctx.bot.create_invoice_link(
         title=t(L, "plan_invoice_title"),
-        description=t(L, "plan_invoice_description", days=QUANT_PRO_DAYS),
+        description=t(L, "plan_invoice_description"),
         payload=QUANT_PRO_PAYLOAD,
         provider_token="",
         currency="XTR",
         prices=[LabeledPrice(t(L, "plan_invoice_line"), QUANT_PRO_STARS)],
+        subscription_period=plan.PERIOD_SECONDS,          # Telegram renews it every 30 days until the user cancels
     )
+    await update.effective_message.reply_text(
+        t(L, "plan_pay_hint"),
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(t(L, "btn_subscribe", stars=QUANT_PRO_STARS), url=link)]]))
 
 
 async def on_pre_checkout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -954,6 +986,11 @@ async def cmd_refund(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not refunded:
         await reply(update, t(lang_of(admin_id), "refund_failed"))
         return
+    try:                                       # stop the monthly renewal too; a one-time charge has none
+        await ctx.bot.edit_user_star_subscription(
+            user_id=target_uid, telegram_payment_charge_id=charge_id, is_canceled=True)
+    except Exception as exc:
+        S().log(target_uid, "subscription_cancel_note", repr(exc)[:200])
     marked = S().mark_payment_refunded(target_uid, charge_id)
     if not marked:
         S().log(target_uid, "refund_reconciliation", f"Telegram refund succeeded but local record needs review: {charge_id}")
@@ -972,13 +1009,12 @@ async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    active = S().subscription(uid)
-    if not active:
+    if not plan.has_pro(S(), uid):
         await cmd_plans(update, ctx)
         return
 
     import analytics as quant_analytics
-    rows = S().closed_positions(uid, None)
+    rows = S().closed_positions(uid, None, mode=S().user(uid)["mode"])
     report = quant_analytics.summarize(rows, float(S().user(uid)["amount"] or 0.0))
     grouped = report["by_strategy"]
     lines = [
@@ -1684,6 +1720,7 @@ async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def cmd_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     ctx.user_data.pop("await_amount", None)
+    ctx.user_data.pop("await_apikey", None)
     await reply(update, t(lang_of(uid), "input_cancelled"))
 
 
@@ -1698,6 +1735,7 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 
 
 HANDLER_TIMEOUT_S = 45
+STALE_TAP_SECONDS = 120
 PRICE_TIMEOUT_S = 8
 
 
@@ -1819,15 +1857,19 @@ async def _post_init(app: Application):
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
         app.create_task(_health_server(config.HEALTH_PORT))
     try:   # keyboard-first bot; commands remain shortcuts for the most common actions
-        await app.bot.set_my_commands([
+        commands = [
             ("start", "القائمة الرئيسية / Main menu"),
             ("menu", "القائمة / Menu"),
             ("help", "شرح الأزرار / Button guide"),
             ("amount", "تحديد رأس المال / Set allocation"),
             ("status", "حالة البوت / Bot status"),
-            ("forward", "تقرير الاختبار الورقي / Forward paper report"),
-            ("losses", "تشخيص الخسائر / Loss diagnostics (owner)"),
-        ])
+            ("paysupport", "دعم الدفع / Payment support"),
+        ]
+        await app.bot.set_my_commands(commands)
+        owner = commands + [("forward", "تقرير الاختبار الورقي / Forward paper report"),
+                            ("losses", "تشخيص الخسائر / Loss diagnostics")]
+        for admin_id in config.ADMIN_IDS:
+            await app.bot.set_my_commands(owner, scope=BotCommandScopeChat(admin_id))
     except Exception:
         log.warning("set_my_commands failed")
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
@@ -1874,7 +1916,7 @@ def main():
                         webhook_url=f"{config.WEBHOOK_URL}/{config.WEBHOOK_SECRET}", secret_token=config.WEBHOOK_SECRET,
                         drop_pending_updates=False)
     else:
-        app.run_polling(drop_pending_updates=True)
+        app.run_polling(drop_pending_updates=False)    # a queued Stars renewal must never be discarded
 
 
 if __name__ == "__main__":

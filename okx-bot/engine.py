@@ -27,6 +27,7 @@ import protections
 import copytrade
 import gridbot
 import patient
+import plan
 import regime
 import risk
 import intelligence
@@ -2169,6 +2170,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             decision.why_ar += " اختار البوت الآن: " + ("برافعة (اتجاه واضح)." if lev_on else "بلا رافعة (الاتجاه غير واضح).")
             decision.why_en += " The bot chose: " + ("leveraged (clear trend)." if lev_on else "no leverage (trend not clear).")
         level = auto_risk_level(store, uid, "live" if live else "paper", alloc, decision)
+        if plan.locked(store, uid, live):
+            level = 1.0                                     # the automatic raise is part of the paid plan
         decision.why_ar += f" مستوى المخاطرة: ×{level:g}."
         decision.why_en += f" Risk level: x{level:g}."
         decision_text = decision.why_ar + "|||" + decision.why_en
@@ -2186,6 +2189,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 )
             except Exception:
                 log.warning("Auto research snapshot write failed for user %s", uid)
+    paid_locked = plan.locked(store, uid, live)
+    if paid_locked and (smart or u["strategy"] in plan.PAID_METHODS):
+        day = int(now_ms // 86_400_000)
+        if not store.seen(uid, "plan_locked", "", day):
+            store.mark_seen(uid, "plan_locked", "", day)
+            await notify(uid, t(L, "plan_locked_entries"))
+        return
     if getattr(decision, "market_state", "unknown") == "unknown":
         store.log(uid, "market_data_block", "BTC daily regime is unknown; no new entries")
         return
@@ -2213,8 +2223,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     patient_exposure = patient.deployed(patient_state)
     for sid in strat_ids:
         strat = REGISTRY.get(sid)
-        if not strat:
-            continue
+        if not strat or (paid_locked and sid in plan.PAID_SLEEVES):
+            continue                                        # not marked as seen: subscribing picks a fresh signal up
         share = weights.get(sid) if is_auto(u) else None
         if is_auto(u) and not share:
             continue
