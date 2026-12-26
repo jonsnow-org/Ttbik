@@ -209,18 +209,16 @@ class BatchEngine:
                     self._finish(r)
 
 
-class BatchSlot:
+class BatchSlot(torch.nn.Module):          # a Module so that the callers' switch to inference mode works; it holds no weights
     """One agent's sequence in the shared context; same call shape as sham_gguf.LlamaCppModel."""
 
     def __init__(self, engine: BatchEngine, seq: int):
+        super().__init__()
         self.engine, self.seq = engine, seq
         self.n_ctx, self.n_vocab = engine.ctx_per_slot, engine.n_vocab
         self.cfg = type("Cfg", (), {"max_seq_len": engine.ctx_per_slot})()
 
-    def eval(self):
-        return self
-
-    def parameters(self):
+    def parameters(self, recurse: bool = True):
         yield torch.empty(0)
 
     def busy(self, on: bool) -> None:
@@ -229,7 +227,7 @@ class BatchSlot:
             (self.engine._leased.add if on else self.engine._leased.discard)(self.seq)
             self.engine._cv.notify_all()
 
-    def __call__(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
+    def forward(self, input_ids: torch.Tensor, past_key_values=None, use_cache: bool = True):
         req = _Request(self.seq, [int(t) for t in input_ids[0].tolist()], None if past_key_values is None else int(past_key_values))
         self.engine.submit(req)
         return torch.from_numpy(req.logits).view(1, 1, -1), None, req.n
