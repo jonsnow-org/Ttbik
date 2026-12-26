@@ -25,22 +25,8 @@
    "kind": "hf"
   }
  ],
- "current": {
-  "donor": {
-   "id": "sham-cpu-track-checkpoint-v2",
-   "kind": "line"
-  },
-  "stage": "scan",
-  "tag": "auto-12261920-sham-cpu-track-checkpoin-scan",
-  "retried": false
- },
+ "current": null,
  "history": [
-  {
-   "donor": "sham-chat-checkpoint",
-   "note": "APPLIED to the Kaggle live line: 7:attn:0.1,9:mlp:0.1,1:attn:0.1,8:mlp:0.1,8:attn:0.1,3:attn:0.1,7:mlp:0.1,2:attn:0.1,1:mlp:0.1,5:mlp:0.1,3:mlp:0.05 (diff -0.00297); ModelScope Studio sync deferred because provider accounts are blocked",
-   "at": 1796963812,
-   "stage": "compose"
-  },
   {
    "donor": "sham-multimodal-checkpoint",
    "note": "APPLIED to the Kaggle live line: 7:attn:0.1,8:attn:0.1,11:attn:0.1,5:attn:0.05 (diff -0.00081); ModelScope Studio sync deferred because provider accounts are blocked",
@@ -394,6 +380,12 @@
    "note": "not applied: verdict GUARD-FAILED",
    "at": 1798312810,
    "stage": "compose"
+  },
+  {
+   "donor": "sham-cpu-track-checkpoint-v2",
+   "note": "no component beat the head by >= 0.0001 (116 tests)",
+   "at": 1798324052,
+   "stage": "scan"
   }
  ],
  "last_error": {
