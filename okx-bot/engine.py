@@ -610,9 +610,11 @@ async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs
                                        quant.trail_buffer(quant.load_policy(), pos["strategy"]))
     if level is not None and math.isfinite(float(level)):
         candidates.append(float(level))
-    if mark_price is not None:
+    rule = risk.lock_rule(pos.get("strategy"))
+    if mark_price is not None and rule:
         locked = risk.profit_lock_level(
             pos["side"], float(pos["entry"]), float(pos["stop"]), float(mark_price), current,
+            start_r=rule[0], gap_r=rule[1],
         )
         if locked is not None:
             candidates.append(float(locked))

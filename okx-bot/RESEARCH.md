@@ -393,3 +393,12 @@ Reproducible in `backtest/run.py` (portfolio candidates `trend_wide_10_research`
 
 - **Wider Trend universe: rejected.** The same rule on 10 coins halves the PF and deepens the drawdown; this now reproduces the earlier scratchpad finding.
 - **Meme sleeve inside Auto: weak.** Without it the full window has higher return, PF, Sharpe (0.86 vs 0.80) and Calmar, 0.4 points more drawdown, and a better 2025-26 result. By year the sleeve helped slightly in 2022, 2024 and 2026 (under 0.5 points each) and cost 4.8 points in 2023 and 1.2 in 2025. Evidence for removing it is modest; any live change is the owner's decision.
+
+## Sell rules and capital management (`python -m backtest.exit_capital`, 2022-2026)
+
+The live profit lock (from +1R, staying 1R behind) had never been replayed. Intrabar, it cut the Auto core return from 27.4% to
+13.5% and the Auto-with-Pro return from 19.3% to 3.5%. Now each strategy has its own rule (`risk.LOCK_RULES`): none for daily
+trend/lottery, from +2R and 2R behind for momentum4h (Auto with Pro: 25.6% return, drawdown 7.9%, profit factor up in both
+2022-2024 and 2025-2026). copy and grid keep the old rule: they are not measured. The per-strategy variant was added after
+seeing the first run, so its evidence is weaker than a predeclared one. Compounding on equity and a drawdown brake did not
+improve return/drawdown in both periods and were not adopted. Momentum4h alone still has holdout PF about 1.07: it stays in probation.

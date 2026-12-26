@@ -9,6 +9,8 @@ import engine
 import factor_adoption
 import forward_factors
 import forward_paper
+import risk
+from marketdata import Candle
 from store import Store
 from test_engine import BTC, FakeMD, Notes, breakout_series, make_user
 
@@ -19,7 +21,7 @@ def books(n, base_pnls, factor_pnls, changed=20, factor="mtf_trend"):
     base = {"closed": [{"trade_id": f"auto_ohlcv:trend:X:{i}", "exit_ts": i, "net_pnl": base_pnls(i)} for i in range(n)]}
     fact = {"closed": [{"trade_id": f"factor_mtf:trend:X:{i}", "exit_ts": i, "net_pnl": factor_pnls(i),
                         "factor_applied": True, "adaptive_factor_scale": 0.5 if i < changed else 1.0} for i in range(n)]}
-    return {"auto_ohlcv": base, factor_adoption.SINGLE[factor]: fact}
+    return {"factor_baseline": base, factor_adoption.SINGLE[factor]: fact}
 
 
 def loser_every_third(i):
@@ -111,6 +113,33 @@ class PaperSizingFixTests(unittest.IsolatedAsyncioTestCase):
             forward_factors.calculate_scales = original
         self.assertGreater(sizes["auto_ohlcv"], 0)
         self.assertAlmostEqual(sizes["factor_mtf"], sizes["auto_ohlcv"] * 0.5, places=4)
+
+
+class SellRuleTests(unittest.TestCase):
+    def test_each_strategy_has_its_own_lock(self):
+        self.assertIsNone(risk.lock_rule("trend"))                 # daily winners run to their own exit
+        self.assertEqual(risk.lock_rule("momentum4h"), (2.0, 2.0))
+        self.assertEqual(risk.lock_rule("copy"), risk.DEFAULT_LOCK)
+        late = risk.lock_rule("momentum4h")
+        self.assertIsNone(risk.profit_lock_level("long", 100, 90, 118, 90, start_r=late[0], gap_r=late[1]))
+        self.assertGreater(risk.profit_lock_level("long", 100, 90, 121, 90, start_r=late[0], gap_r=late[1]), 100)
+
+    def test_paper_momentum4h_locks_late_and_keeps_the_initial_stop(self):
+        hour = forward_paper.HOUR_MS
+        pos = {"strategy": "momentum4h", "side": "long", "entry": 100.0, "stop": 90.0, "tp": None, "opened_ts": 0}
+        bars = [Candle(0, 100, 131, 99, 130, 1.0), Candle(hour, 130, 130, 105, 106, 1.0)]
+        price, why, _ = forward_paper._stop_exit(pos, bars)
+        self.assertEqual(why, "stop loss")
+        self.assertGreater(price, 100.0)                  # sold above entry, not at the initial stop
+        self.assertEqual(pos["stop"], 90.0)
+
+    def test_factor_books_add_momentum4h_to_a_matched_baseline(self):
+        decision = SimpleNamespace(weights={"trend": 0.5}, strategies=["trend"])
+        signals = {"trend": [1], "momentum4h": [1]}
+        ids = lambda name: [sid for sid, _ in forward_paper._candidate_rows(name, signals, decision)]
+        self.assertEqual(ids("factor_mtf"), ["trend", "momentum4h"])
+        self.assertEqual(ids("factor_baseline"), ids("factor_mtf"))
+        self.assertEqual(ids("auto_ohlcv"), ["trend"])             # the existing baseline book is unchanged
 
 
 class DecisionTimeTests(unittest.TestCase):

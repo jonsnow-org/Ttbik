@@ -102,8 +102,20 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
     return (peak_equity - equity) / peak_equity >= KILL_DRAWDOWN_PCT
 
 
+# Where the profit lock starts and how far behind it stays, in R (initial risk), per strategy. None = no lock.
+# Measured with `python -m backtest.exit_capital` (2022-2026, intrabar): the old single (1R, 1R) rule halved the
+# daily-trend return; momentum4h does better with a later lock. copy/grid were not measured and keep the old rule.
+LOCK_RULES = {"trend": None, "lottery": None, "momentum4h": (2.0, 2.0)}
+DEFAULT_LOCK = (1.0, 1.0)
+
+
+def lock_rule(strategy_id: str) -> tuple | None:
+    return LOCK_RULES.get(strategy_id, DEFAULT_LOCK)
+
+
 def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: float,
-                      current_stop: float, cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> float | None:
+                      current_stop: float, cost_fraction: float = ESTIMATED_ROUND_TRIP_COST,
+                      start_r: float = 1.0, gap_r: float = 1.0) -> float | None:
     """Return a monotonic, cost-aware stop at +1R / +1.5R / +2R.
 
     At +1R protect break-even plus estimated costs; at +1.5R lock 0.5R; at +2R lock
@@ -120,10 +132,10 @@ def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: 
     if initial_risk <= 0:
         return None
     realized_r = direction * (mark_price - entry) / initial_risk
-    if realized_r < 1.0:
+    if realized_r < start_r:
         return None
     # Trail in half-R steps, keeping roughly one R of unrealized profit behind.
-    locked_r = max(0.0, math.floor((realized_r - 1.0) * 2.0 + 1e-12) / 2.0)
+    locked_r = max(0.0, math.floor((realized_r - gap_r) * 2.0 + 1e-12) / 2.0)
     cost_pad = entry * (max(0.0, cost_fraction) + 0.0005)
     candidate = entry + direction * (locked_r * initial_risk + cost_pad)
     if not math.isfinite(candidate) or candidate <= 0:
