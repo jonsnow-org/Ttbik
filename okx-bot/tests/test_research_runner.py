@@ -6,6 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backtest.run import (
+    TrendWide,
     asset_daily_consensus_gate, data_universe_by_bar, stress_entry_acceptance_pct,
     execution_cost_stress_increase_pct, MomentumBTCETH, Momentum4HCore, MomentumAltcoins,
 )
@@ -119,6 +120,17 @@ class ResearchDataUniverseTests(unittest.TestCase):
         self.assertTrue(set(Momentum4HCore().instruments).issubset(set(universe["4H"])))
         self.assertTrue(set(MomentumAltcoins().instruments).issubset(set(universe["1D"])))
         self.assertFalse(set(MomentumAltcoins().instruments) & set(TrendDonchian().instruments))
+
+    def test_wide_trend_research_keeps_the_trend_rule_and_only_widens_the_universe(self):
+        wide, base = TrendWide(), TrendDonchian()
+        self.assertEqual(wide.id, base.id)
+        for attr in ("bar", "risk_per_trade", "max_leverage", "max_positions", "ENTRY_N", "EXIT_N", "ATR_N", "STOP_K", "BEAR_ENTRY_N"):
+            self.assertEqual(getattr(wide, attr), getattr(base, attr), attr)
+        self.assertTrue(set(base.instruments) < set(wide.instruments))
+        self.assertEqual(len(wide.instruments), 10)
+        self.assertTrue(set(wide.instruments).issubset(set(data_universe_by_bar()["1D"])))
+        import strategies
+        self.assertIs(type(strategies.REGISTRY["trend"]), TrendDonchian)   # research class never reaches live trading
 
     def test_every_standalone_candidate_asset_is_downloaded_at_its_own_bar(self):
         universe = data_universe_by_bar()

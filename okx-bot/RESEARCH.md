@@ -380,3 +380,16 @@ The offline adaptive-factor experiment is implemented in `backtest/adaptive_fact
 Every factor is tested individually, basis + funding are also tested as a carry pair, and all factors are tested together. Baseline, single-factor and combined results include 2022–2026 full sample, 2022–2024 design period, separate 2025/2026 slices and the 2025–2026 chronological robustness period. High-cost and severe liquidity-participation stress are compared for the baseline and combined set. This 2025–2026 period is not described as a pristine blind holdout because it was inspected in previous research.
 
 All factor scales are clamped to 0–1 and can only reduce risk. Missing data does not create an artificial penalty or benefit: the factor is recorded as unavailable. Forward L2 and execution samples are loaded only when an explicitly supplied read-only SQLite snapshot database is available; without it, the report must show zero/insufficient coverage and these two factors are not considered validated. No positive backtest delta alone permits live use. Independent forward shadow evidence and the existing strict project gates remain mandatory.
+
+## Trend universe and Meme sleeve check (2026-12-26)
+
+Reproducible in `backtest/run.py` (portfolio candidates `trend_wide_10_research` and `trend_only_reference`, PR #2187 research run). Shared-capital replay, same overlay, costs and 0.50 Trend weight. Cells are `return % / PF / max DD %`.
+
+| Portfolio | 2022-2026 | 2022 | 2023 | 2024 | 2025 | 2026 | 2025-26 |
+|---|---|---|---|---|---|---|---|
+| Current Auto (Trend + Meme) | 27.7 / 2.57 / 9.0 | 3.3 / 1.72 / 4.3 | 6.1 / 2.07 / 6.0 | 3.7 / 1.87 / 8.8 | -1.6 / 0.54 / 3.6 | 10.3 / 10.5 / 2.9 | 8.2 |
+| Trend only | 34.2 / 2.95 / 9.4 | 2.9 / 1.58 / 4.7 | 10.9 / 3.33 / 7.0 | 3.2 / 1.81 / 8.5 | -0.3 / 0.92 / 3.2 | 9.8 / 7.42 / 3.1 | 9.0 |
+| Trend rule on 10 coins | 17.6 / 1.55 / 12.0 | -1.8 / 0.81 / 6.5 | 9.2 / 2.59 / 6.3 | 2.6 / 1.33 / 11.9 | 0.7 / 1.19 / 4.2 | 4.1 / 1.80 / 4.8 | 4.5 |
+
+- **Wider Trend universe: rejected.** The same rule on 10 coins halves the PF and deepens the drawdown; this now reproduces the earlier scratchpad finding.
+- **Meme sleeve inside Auto: weak.** Without it the full window has higher return, PF, Sharpe (0.86 vs 0.80) and Calmar, 0.4 points more drawdown, and a better 2025-26 result. By year the sleeve helped slightly in 2022, 2024 and 2026 (under 0.5 points each) and cost 4.8 points in 2023 and 1.2 in 2025. Evidence for removing it is modest; any live change is the owner's decision.
