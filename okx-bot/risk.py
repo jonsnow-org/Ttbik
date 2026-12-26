@@ -104,9 +104,44 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
 
 # Where the profit lock starts and how far behind it stays, in R (initial risk), per strategy. None = no lock.
 # Measured with `python -m backtest.exit_capital` (2022-2026, intrabar): the old single (1R, 1R) rule halved the
-# daily-trend return; momentum4h does better with a later lock. copy/grid were not measured and keep the old rule.
-LOCK_RULES = {"trend": None, "lottery": None, "momentum4h": (2.0, 2.0)}
+# daily-trend return. momentum4h had a later (2R, 2R) lock for a while: it raised the portfolio return, but replayed inside
+# the official acceptance test it left only 3 of 5 years at profit factor 1.30 (4 without it), so it has none.
+# copy/grid were not measured and keep the old rule.
+LOCK_RULES = {"trend": None, "lottery": None, "momentum4h": None}
 DEFAULT_LOCK = (1.0, 1.0)
+
+
+# Risk level = multiplier on a strategy's risk per trade. The portfolio stop-risk, exposure, daily-loss and kill-switch
+# caps are NOT multiplied, so every level stays inside them.
+RISK_LEVELS = (1.0, 1.5, 2.0)          # what a user can choose for a single method
+AUTO_RAISE = 1.5                       # the most the Auto modes may raise it by themselves
+AUTO_CLEAR_CONFIDENCE = 60.0
+AUTO_MAX_DRAWDOWN = 0.03
+AUTO_NEEDS_TRADES = 20                 # the account's latest closed trades must be net positive before any raise
+AUTO_RAISED_STRATEGIES = ("trend", "lottery")     # the only sleeves the raise was measured on
+
+
+def auto_level(market_state: str, confidence: float, drawdown: float) -> float:
+    """The Auto modes' own level: raised only in a clear BTC trend while the account is near its best. Fixed beforehand."""
+    clear = market_state in ("uptrend", "downtrend") and float(confidence or 0.0) >= AUTO_CLEAR_CONFIDENCE
+    return AUTO_RAISE if clear and drawdown < AUTO_MAX_DRAWDOWN else 1.0
+
+
+def auto_level_for_account(market_state: str, confidence: float, allocation: float, pnls: list[float]) -> float:
+    """``auto_level`` with the evidence requirement, from closed-trade P&L in time order."""
+    recent = pnls[-AUTO_NEEDS_TRADES:]
+    if len(recent) < AUTO_NEEDS_TRADES or sum(float(p or 0.0) for p in recent) <= 0:
+        return 1.0
+    return auto_level(market_state, confidence, drawdown_from_pnls(allocation, pnls))
+
+
+def drawdown_from_pnls(allocation: float, pnls: list[float]) -> float:
+    """Fraction below the best realised balance, from closed-trade P&L in time order."""
+    balance = peak = float(allocation)
+    for pnl in pnls:
+        balance += float(pnl or 0.0)
+        peak = max(peak, balance)
+    return max(0.0, (peak - balance) / peak) if peak > 0 else 1.0
 
 
 def lock_rule(strategy_id: str) -> tuple | None:

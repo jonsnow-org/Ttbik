@@ -85,6 +85,19 @@ AUTO_IDS = ("auto", "auto1x", "auto_smart")
 SMART_MIN_CONFIDENCE = 60.0        # leverage only in a clear BTC trend; fixed beforehand, never tuned
 
 
+def user_level(u: dict) -> float:
+    """The risk level the user chose for single methods and signal cards."""
+    value = float(u.get("risk_level") or 1.0)
+    return value if value in risk.RISK_LEVELS else 1.0
+
+
+def auto_risk_level(store, uid: int, ledger: str, allocation: float, decision) -> float:
+    closed = sorted(store.closed_positions(uid, 200, mode=ledger), key=lambda p: p.get("exit_ts") or 0)
+    return risk.auto_level_for_account(getattr(decision, "market_state", "unknown"),
+                                       getattr(decision, "confidence_pct", 0.0), allocation,
+                                       [float(p.get("pnl") or 0.0) for p in closed])
+
+
 def smart_mode(decision) -> str:
     clear = getattr(decision, "market_state", "unknown") in ("uptrend", "downtrend")
     return "auto" if clear and float(getattr(decision, "confidence_pct", 0.0) or 0.0) >= SMART_MIN_CONFIDENCE else "auto1x"
@@ -1555,7 +1568,7 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
 
 async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict],
                 sleeve_share: float | None = None, risk_scale: float = 1.0, *,
-                reserved_exposure: float = 0.0, apply_learning: bool = True) -> bool:
+                reserved_exposure: float = 0.0, apply_learning: bool = True, level: float = 1.0) -> bool:
     """Size against the strategy sleeve, learned strategy quality and whole-portfolio budgets."""
     uid, L = u["tg_id"], u["lang"]
     alloc = float(u["amount"]) * (sleeve_share if sleeve_share is not None else 1.0)
@@ -1601,7 +1614,14 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             return False
         signal_scale *= factor_scale
     portfolio_budget = risk.remaining_portfolio_risk(float(u["amount"]), open_pos)
-    trade_budget = min(alloc * strat.risk_per_trade * signal_scale, portfolio_budget)
+    if level > 1.0 and is_auto(u):
+        flag = await factor_adoption.red_flag(
+            store, md, strat, sig, now_ms, open_positions=open_pos, baseline_closed=forward_paper.baseline_closed(store),
+            allocation=float(u["amount"]), share=float(sleeve_share or 0.0))
+        if flag:
+            store.log(uid, "risk_level", f"{sig.inst}: kept at x1, warning from {flag}")
+            level = 1.0
+    trade_budget = min(alloc * strat.risk_per_trade * signal_scale * level, portfolio_budget)
     if trade_budget <= 0:
         store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
         store.log(uid, "risk_budget", f"{sig.inst}: portfolio risk budget exhausted")
@@ -2133,6 +2153,9 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             await notify(uid, t(L, "owner_entry_pause"))
         return
 
+    if u["strategy"] == "manual":
+        return                  # manual mode: the bot manages what is open; only the user opens (from a signal card)
+
     open_pos = store.open_positions(uid)
     smart = u["strategy"] == "auto_smart"
     if smart:
@@ -2145,6 +2168,9 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             lev_on = u["strategy"] == "auto"
             decision.why_ar += " اختار البوت الآن: " + ("برافعة (اتجاه واضح)." if lev_on else "بلا رافعة (الاتجاه غير واضح).")
             decision.why_en += " The bot chose: " + ("leveraged (clear trend)." if lev_on else "no leverage (trend not clear).")
+        level = auto_risk_level(store, uid, "live" if live else "paper", alloc, decision)
+        decision.why_ar += f" مستوى المخاطرة: ×{level:g}."
+        decision.why_en += f" Risk level: x{level:g}."
         decision_text = decision.why_ar + "|||" + decision.why_en
         if decision_text != u.get("last_decision"):
             store.set(uid, last_decision=decision_text)
@@ -2213,6 +2239,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                     getattr(decision, "risk_scale", 1.0),
                     reserved_exposure=patient_exposure,
                     apply_learning=(not is_auto(u)),
+                    level=((level if sid in risk.AUTO_RAISED_STRATEGIES else 1.0) if is_auto(u) else user_level(u)),
                 )
             except Exception as exc:                        # one instrument OKX refuses must not block the others
                 if _is_auth_lost(exc):
@@ -2261,6 +2288,8 @@ async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: s
         return "need_amount"
     if config.NEW_ENTRIES_PAUSED:
         return "paused"
+    if u.get("strategy") != "manual":
+        return "auto_mode"                               # in the automatic modes the bot decides; cards are a manual-mode tool
     live = u["mode"] == "live"
     if live and not (config.live_allowed(uid) and u["connected"]):
         store.set(uid, mode="paper")
@@ -2278,7 +2307,7 @@ async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: s
     patient_exposure = patient.deployed(patient_state)
     ok = await _open(
         store, md, notify, u, _CardStrategy(), sig, live, open_pos,
-        reserved_exposure=patient_exposure,
+        reserved_exposure=patient_exposure, level=user_level(u),
     )
     return "ok" if ok else "blocked"
 

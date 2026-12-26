@@ -206,7 +206,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                   funding_history: dict[str, dict[int, float | None]] | None = None,
                   overlay: "Overlay | None" = None, entry_gate=None, factor_gate=None,
                   profit_lock: tuple[float, float] | dict | None = None, lock_intrabar: bool = False,
-                  drawdown_brake: bool = False, compound: bool = False) -> Result:
+                  drawdown_brake: bool = False, compound: bool = False, auto_level: bool = False, auto_needs_wins: int = 0) -> Result:
     """Replay 1D/4H strategies through one risk budget and common execution ledger.
 
     Observed funding records use the exact OKX settlement timestamp and *realizedRate*
@@ -397,6 +397,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
         else:
             state = None
         signals = []
+        levels: dict = {}
         for bar, inst, idx, candle in closed:
             strat = next((s for s in strategies if s.bar == bar and inst in s.instruments), None)
             if not strat:
@@ -428,6 +429,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 if custom_scale <= 0:
                     continue
             signals.append((strat, sig, candle, idx, state.risk_scale * custom_scale))
+            levels[sig.inst] = (state.name, state.confidence_pct)
 
         # Mark-to-market before assessing portfolio/daily loss gates.
         unreal = sum((1 if p.trade.side == "long" else -1) *
@@ -505,6 +507,11 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 remaining = risk.remaining_portfolio_risk(base, open_risk)
                 brake = max(0.25, 1.0 - (peak - equity) / peak / risk.KILL_DRAWDOWN_PCT) if drawdown_brake and peak > 0 else 1.0
                 budget = min(base * share * strat.risk_per_trade * max(0.0, min(1.0, market_scale)) * brake, remaining)
+                if auto_level and strat.id in risk.AUTO_RAISED_STRATEGIES:
+                    dd = (peak - equity) / peak if peak > 0 else 1.0
+                    recent = result.trades[-auto_needs_wins:] if auto_needs_wins else []
+                    if not auto_needs_wins or (len(recent) >= auto_needs_wins and sum(t.pnl for t in recent) > 0):
+                        budget = min(budget * risk.auto_level(*levels[sig.inst], dd), remaining)
                 if overlay is not None:
                     budget *= overlay.scale(strat, sig, series[pair][max(0, idx - 299):idx + 1], ts, positions,
                                             base, budget, share)

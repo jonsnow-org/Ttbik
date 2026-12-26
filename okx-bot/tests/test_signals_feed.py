@@ -27,7 +27,7 @@ class FakeMD:
 class CardTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.st = Store(Path(tempfile.mkdtemp()) / "s.sqlite3")
-        self.st.set(1, consent_ts=1, consent_ver=config.DISCLAIMER_VERSION, lang="ar", amount=100.0, paused=1)
+        self.st.set(1, consent_ts=1, consent_ver=config.DISCLAIMER_VERSION, lang="ar", amount=100.0, paused=1, strategy="manual")
         self.sent = []
         signals_feed._cache.update(ts=0.0, cards=[])
 
@@ -90,7 +90,6 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
     async def test_feed_tick_spacing_daily_cap_quiet_hours_and_toggle(self):
         md = FakeMD(trend_candles())
         sent = []
-        self.st.set(1, feed_on=1)                                                              # alerts are opt-in
         async def send(uid, card, idx): sent.append((uid, card.inst))
         noon = 1_800_000_000 - (1_800_000_000 % 86400) + 12 * 3600
         self.assertEqual(await engine.feed_tick(self.st, send, md, noon), 1)
@@ -100,7 +99,7 @@ class CardTests(unittest.IsolatedAsyncioTestCase):
         night = noon + 11 * 3600                                                               # 23:00 UTC
         signals_feed._cache.update(ts=0.0)
         self.assertEqual(await engine.feed_tick(self.st, send, md, night), 0)
-        self.st.set(1, feed_on=0)
+        self.st.set(1, strategy="auto")                                                        # automatic mode: no cards
         self.assertEqual(await engine.feed_tick(self.st, send, md, noon + 9 * 3600), 0)
 
 

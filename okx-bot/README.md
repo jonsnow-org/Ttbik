@@ -15,6 +15,7 @@ New users start in paper mode. Live trading remains available to every user when
 | 🎰 **Meme breakout** (`strategies/lottery.py`) | 20-day closing high on 2x volume, 11 liquid meme perps, stop 8%, exit below EMA10 | weak: ~30% win rate, median trade loses, lost money in 2026, survivor-biased list | 0.5%, leverage <= 2x |
 | 👥 **Copy traders** (`copytrade.py`) | follows public OKX lead traders with at least 15 history trades and a positive price-return mean after estimated costs; 8% stop | limited 90-day sample; second half PF 1.29; hypothesis, not proven | 1.5% of its sleeve |
 | 🐢 **Patient** (`patient.py`) | **spot, no leverage, no stop**: buys small lots of BTC/ETH/SOL on a 1% dip below the 24 h average and immediately places an exchange-side limit sell at +1.2% (about +1% net). It has no code path that sells below the target. | history 2021-2026: ~95% of entries reached +1% (median 2-3 days), ~4.5% never did (about -60% at the end of the data, up to 3.8 years of waiting); not in Auto | lot = 12% of the amount (min 5 USDT), max 2 lots per coin, max 50% of the amount invested, buying stops while unrealised loss > 10% of the amount |
+| ✋ **Manual** | Signal cards only (they lost money in replay, and say so); the bot opens nothing by itself and manages stops | user decides |
 | 🤖 **Auto, three choices** (`regime.py`; `auto_smart` picks leveraged only in a clear BTC trend, confidence >= 60, else no leverage; forward-proven risk factors are adopted automatically by `factor_adoption.py`) — — **no leverage** (`auto1x`: every strategy at 1x + Patient spot, no short grid) and **leveraged** (`auto`: up to 3x, short grid, no spot sleeve); each single method can still be chosen on its own | classifies BTC regime; chooses Trend, Copy, Meme and a bearish-only Short Grid sleeve; holds at least 20% cash | deterministic and explainable, not a trained model; `/why` explains the state, allocation and risk scale | bounded by per-trade and portfolio risk |
 
 ## Quantitative validation and Auto portfolio research
@@ -213,3 +214,9 @@ while it is under 10 seconds old and fall back to REST otherwise. A snapshot per
 - State is JSON in `meta` (`patient:<uid>:<ledger>`), written before the fill is read so a crash cannot lose a lot. A sell cancelled by hand on OKX is placed again at the same target; if placing keeps failing 5 times the user is told.
 - Paper ledger: buys at the last price with a 0.1% fee and sells at the target only if a 1H candle that opened after the buy reached it (0.08% fee).
 - Not part of Auto, by design.
+
+### Risk level
+
+A multiplier on the risk per trade (x1, x1.5, x2), chosen with the menu button for single methods and manual cards. In the Auto
+modes the bot sets it: x1, or x1.5 for trend/lottery only when the BTC trend is clear, the latest 20 closed trades are net
+positive, the account is within 3% of its best and no market factor warns. Portfolio, daily-loss and kill-switch caps do not scale.

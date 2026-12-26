@@ -9,8 +9,8 @@ from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
            "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day",
-           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT"}
+           "risk_level", "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT", "risk_level": "REAL"}
 
 
 class Store:
@@ -189,9 +189,9 @@ class Store:
             self._db.commit()
 
     def feed_users(self, consent_ver: str) -> list[dict]:
-        """Consented users who did not switch the signal alerts off."""
+        """Signal cards go to manual-mode users only: in the automatic modes the bot trades by itself."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND strategy='manual'", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
     def users_with_pending_orders(self, consent_ver: str | None = None) -> list[dict]:

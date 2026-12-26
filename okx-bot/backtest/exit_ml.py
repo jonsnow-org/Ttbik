@@ -39,6 +39,10 @@ POLICY_START = 1_735_689_600_000       # 2025-01-01 UTC
 HOLDOUT_START = 1_767_225_600_000      # 2026-01-01 UTC
 HOLDOUT_END = 1_798_761_600_000        # 2027-01-01 UTC
 MIN_TRAIN, MIN_CALIBRATION, MIN_POLICY, MIN_HOLDOUT = 200, 100, 100, 100
+# Extra large perps used only to learn from (the ten traded ones gave 112 training samples of the 200 required).
+# Chosen as long-listed, liquid names before looking at any model result; the bot does not trade them because of this.
+TRAINING_ONLY = tuple(f"{c}-USDT-SWAP" for c in
+                      ("DOT", "UNI", "ATOM", "NEAR", "FIL", "ETC", "BCH", "APT", "ARB", "OP", "TRX", "SUI", "XLM", "AAVE"))
 
 MIN_REGRESSION_SKILL = 0.01
 REGRESSION_CANDIDATES = (
@@ -1057,7 +1061,7 @@ def main() -> None:
     args = parser.parse_args()
     cache, output = Path(args.cache), Path(args.out)
     output.mkdir(parents=True, exist_ok=True)
-    instruments = tuple(TimeSeriesMomentum4H().instruments)
+    instruments = tuple(TimeSeriesMomentum4H().instruments) + TRAINING_ONLY
     data = {}
     for inst in instruments:
         try:

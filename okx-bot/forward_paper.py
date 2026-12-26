@@ -244,7 +244,7 @@ def _stop_exit(pos: dict, candles: list[Candle]) -> tuple[float | None, str, int
     first_full_hour = ((int(pos["opened_ts"]) + HOUR_MS - 1) // HOUR_MS) * HOUR_MS
     start = max(first_full_hour, int(pos.get("last_check_ts") or first_full_hour))
     last_processed = int(pos.get("last_check_ts") or first_full_hour)
-    rule = risk.lock_rule(pos.get("strategy")) if pos.get("strategy") == "momentum4h" else None
+    rule = risk.lock_rule("momentum4h") if pos.get("strategy") == "momentum4h" else None
     for candle in candles:
         if candle.ts < start:
             continue
@@ -260,7 +260,7 @@ def _stop_exit(pos: dict, candles: list[Candle]) -> tuple[float | None, str, int
                 return max(stop, candle.o), "stop loss", last_processed
             if pos.get("tp") is not None and candle.l <= float(pos["tp"]):
                 return float(pos["tp"]), "take profit", last_processed
-        if rule:     # same late lock as live; it applies from the next candle
+        if rule:     # the live lock for this strategy, if it has one; it applies from the next candle
             locked = risk.profit_lock_level(pos["side"], float(pos["entry"]), float(pos["stop"]),
                                             candle.h if pos["side"] == "long" else candle.l, stop,
                                             start_r=rule[0], gap_r=rule[1])

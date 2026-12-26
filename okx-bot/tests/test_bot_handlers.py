@@ -57,14 +57,14 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(markup.one_time_keyboard and markup.resize_keyboard)
         got = labels(markup)
         for key in ("btn_status", "btn_positions", "btn_report", "btn_connect", "btn_amount", "btn_strategy", "btn_mode",
-                    "btn_resume", "btn_panic", "btn_more"):
+                    "btn_resume", "btn_panic", "btn_more", "btn_risk"):
             self.assertIn(t("ar", key), got)
         for key in ("btn_prices", "btn_why", "btn_lang", "btn_disclaimer", "btn_logout", "btn_activity", "btn_feed"):
             self.assertNotIn(t("ar", key), got)                  # moved into «🧰 المزيد»
-        self.assertEqual(len(got), 10)
+        self.assertEqual(len(got), 11)
         await self.tap(t("ar", "btn_more"))
         more = labels(self.last()[1])
-        for key in ("btn_prices", "btn_feed", "btn_activity", "btn_why", "btn_analytics", "btn_plans", "btn_support",
+        for key in ("btn_prices", "btn_activity", "btn_why", "btn_analytics", "btn_plans", "btn_support",
                     "btn_help", "btn_lang", "btn_disclaimer", "btn_logout", "btn_home"):
             self.assertIn(t("ar", key), more)
 
@@ -86,6 +86,8 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_strategy_screen_lists_all_with_honest_text(self):
         await self.consent()
         await self.tap(t("ar", "btn_strategy"))
+        self.assertEqual(labels(self.last()[1]), [t("ar", "grp_auto"), t("ar", "strat_manual"), t("ar", "btn_home")])
+        await self.tap(t("ar", "grp_auto"))
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
         self.assertEqual(len(labels(markup)), 9)                              # three Auto paths, five single methods + back to menu
@@ -98,6 +100,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.S().user(self.uid)["strategy"], "auto")
         self.assertIn(t("ar", "btn_strategy"), labels(self.last()[1]))      # main keyboard is back
         await self.tap(t("ar", "btn_strategy"))
+        await self.tap(t("ar", "grp_auto"))
         self.assertIn("لا يبيع أبداً بخسارة", self.last()[0])                 # the patient method states what it does ...
         self.assertIn("4.5%", self.last()[0])                                # ... and its real risk
         await self.tap(t("ar", "strat_patient"))
@@ -177,6 +180,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(t("ar", "btn_plans"), got)
         # Paid entitlement is separate from trading setup; users can still select paper/live methods.
         await self.tap(t("ar", "btn_strategy"))
+        await self.tap(t("ar", "grp_auto"))
         self.assertIn(t("ar", "strat_auto"), labels(self.last()[1]))
 
     async def test_panic_targets_only_bot_managed_positions_and_keeps_live_mode_for_monitoring(self):
@@ -247,11 +251,17 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_feed_toggle_and_card_buttons(self):
         await self.consent()
-        self.assertIsNone(bot.S().user(self.uid)["feed_on"])                  # default OFF: the bot decides and trades by itself
-        await self.tap(t("ar", "btn_feed"))
-        self.assertEqual(bot.S().user(self.uid)["feed_on"], 1)
-        await self.tap(t("ar", "btn_feed"))
-        self.assertEqual(bot.S().user(self.uid)["feed_on"], 0)
+        await self.tap(t("ar", "btn_strategy"))
+        await self.tap(t("ar", "strat_manual"))                               # cards belong to manual mode
+        self.assertEqual(bot.S().user(self.uid)["strategy"], "manual")
+        await self.tap(t("ar", "btn_risk"))
+        await self.tap(t("ar", "risk_15"))
+        self.assertEqual(bot.S().user(self.uid)["risk_level"], 1.5)
+        await self.tap(t("ar", "strat_auto"))
+        await self.tap(t("ar", "btn_risk"))
+        self.assertIn("يحدد البوت المستوى بنفسه", self.last()[0])
+        await self.tap(t("ar", "strat_manual"))
+        bot.S().set(self.uid, risk_level=1.0)
         import signals_feed as sf
         card = sf.Card("BTC-USDT-SWAP", 100.0, 3.2, 5, 70.0, 0.5)
         kb = bot.card_kb("ar", card, 0)
