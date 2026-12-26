@@ -704,14 +704,21 @@ class PatientEntryRiskGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(engine.patient.load(self.store, 61, "paper")["lots"]), 1)
         self.assertTrue(any("Daily loss limit" in message for _, message in self.notes.msgs))
 
-    async def test_peak_drawdown_pauses_patient_buys_without_force_selling_spot_lots(self):
+    async def test_peak_drawdown_closes_perps_but_keeps_patient_spot_lots(self):
         self._book_loss(-16.0)
+        self.md.px[BTC] = 100.0
+        self.store.add_position(
+            61, strategy="trend", inst=BTC, side="long", mode="paper",
+            notional=20.0, contracts=None, entry=100.0, stop=95.0,
+            tp=None, reason="pre-existing perpetual exposure",
+        )
         allowed, reason = await engine._patient_entry_risk_gate(
             self.store, self.md, self.notes, self.store.user(61), "paper", self.now_ms,
         )
         self.assertFalse(allowed)
         self.assertEqual(reason, "kill_switch")
         self.assertEqual(self.store.user(61)["paused"], 1)
+        self.assertEqual(self.store.open_positions(61), [])
         self.assertEqual(len(engine.patient.load(self.store, 61, "paper")["lots"]), 1)
         self.assertTrue(any("15%" in message for _, message in self.notes.msgs))
 
