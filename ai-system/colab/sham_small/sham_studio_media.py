@@ -20,6 +20,7 @@ through the signed hot copy (app.py loads it from there).
 """
 from __future__ import annotations
 
+import contextlib
 import base64
 import io
 
@@ -330,8 +331,11 @@ def media_preference(model, tokenizer, prompt: str, today=None) -> str:
 
 
 def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str, max_new_tokens: int = 60, today=None,
-                 choose=first_choice, motion_tokenizer=None, num_frames: int | None = None) -> dict:
-    """Text unless the MODEL itself starts a picture / sound / clip: see the module docstring."""
+                 choose=first_choice, motion_tokenizer=None, num_frames: int | None = None, media_model=None) -> dict:
+    """`media_model`: a callable giving a context manager that yields the model for a picture / sound / clip (the server writes words on an agent slot and
+    takes its primary context only for media). None: the same model for both.
+
+    Text unless the MODEL itself starts a picture / sound / clip: see the module docstring."""
     from sham_decoding import chat_prompt_ids
     from sham_studio_chat import build_user_text, studio_generate
     stripped = prompt.strip()
@@ -345,11 +349,14 @@ def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str
     ids = tokenizer.encode(build_user_text(prompt, today))[-384:]
     wrapped = chat_prompt_ids(ids)
     first = choose(model, wrapped, tokenizer.vocab_size)
+    guard = media_model or (lambda: contextlib.nullcontext(model))
     try:
         if first == SpecialTokens.IMAGE_START:
-            return _image_result(model, image_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]])
+            with guard() as mm:
+                return _image_result(mm, image_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]])
         if first == SpecialTokens.AUDIO_START:
-            return _audio_result(model, audio_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]])
+            with guard() as mm:
+                return _audio_result(mm, audio_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]])
         if first == SpecialTokens.VIDEO_START:
             if motion_tokenizer is None:
                 return dict(NO_VIDEO)
@@ -358,8 +365,9 @@ def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str
                 # Live 2026-11-16: the published head has 42256 token rows, the motion ids start at 42260: sampling them gave an all -inf row and an
                 # IndexError, and every plain message the model started as a clip died with "تعذّر توليد الرد". Without the motion rows there is no clip to make.
                 raise RuntimeError("the model has no motion token rows (vocab %d < %d)" % (int(model.cfg.vocab_size), TOTAL_VOCAB_SIZE))
-            return _video_result(model, image_tokenizer, motion_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]],
-                                 num_frames or _video_frames())
+            with guard() as mm:
+                return _video_result(mm, image_tokenizer, motion_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]],
+                                     num_frames or _video_frames())
     except Exception as exc:
         # a picture / sound / clip that cannot be made is never the whole answer to a message: the words come instead
         print(f"generate_any: the model chose media but it failed ({type(exc).__name__}: {str(exc)[:120]}); answering in words", flush=True)

@@ -664,20 +664,26 @@ def generate_any(prompt: str, max_new_tokens: float = 60) -> str:
     except (TypeError, ValueError):
         token_cap = 768
     n = int(max(1, min(MAX_NEW_TOKENS, token_cap, max_new_tokens)))
-    if not _LOCK.acquire(timeout=_busy_wait()):
-        return _busy()
-    try:
-        with _identity(prompt):
-            res = _studio_media().generate_any(serve._state["model"], serve._state["text_tokenizer"], serve._state["image_tokenizer"],
-                                                    serve._state["audio_tokenizer"], prompt, n,
-                                                    motion_tokenizer=serve._state.get("motion_tokenizer"))
-        return json.dumps(_vet(res), ensure_ascii=False)
-    except Exception as exc:
-        print(f"generate_any failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
-        return _json_notice("تعذّر توليد الرد الآن.")
-    finally:
-        _LOCK.release()
+    with _SLOTS.take() as (model, primary):      # words are written on an agent slot, so several people and agents are answered at the same time
+        if model is None:
+            return _busy()
+        try:
+            with (_identity(prompt) if primary else contextlib.nullcontext()):
+                res = _studio_media().generate_any(model, serve._state["text_tokenizer"], serve._state["image_tokenizer"],
+                                                   serve._state["audio_tokenizer"], prompt, n, motion_tokenizer=serve._state.get("motion_tokenizer"),
+                                                   **({} if primary else {"media_model": _primary_for_media}))
+            return json.dumps(_vet(res), ensure_ascii=False)
+        except Exception as exc:
+            print(f"generate_any failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+            return _json_notice("تعذّر توليد الرد الآن.")
 
+
+@contextlib.contextmanager
+def _primary_for_media():
+    """A picture / sound / clip is made on the primary model (one at a time); only the words run side by side."""
+    import serve
+    with _LOCK:
+        yield serve._state["model"]
 
 
 def _chat_params(messages_json: str, max_new_tokens: float, temperature: float, think_tokens: float):
@@ -1461,7 +1467,7 @@ def build_ui():
     chat = gr.Interface(generate_text, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)],
                         gr.Textbox(label="text"), api_name="generate_text", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
     anyk = gr.Interface(generate_any, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
-                        api_name="generate_any", flagging_mode="never")
+                        api_name="generate_any", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
     media = gr.Interface(
         generate_media_from_panel,
         [
@@ -1490,7 +1496,7 @@ def build_ui():
     web = gr.Interface(ask_web, [gr.Textbox(label="question"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
                        api_name="ask_web", flagging_mode="never")
     auto = gr.Interface(chat_auto, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
-                        api_name="chat_auto", flagging_mode="never")
+                        api_name="chat_auto", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
     st = gr.Interface(status, None, gr.Textbox(label="status"), api_name="status", flagging_mode="never")
     interfaces = [chat, anyk, media, legacy, read, web, auto, st]
     labels = ["شام", "شام (نص أو وسائط)", "وسائط بطلب", "وسائط (واجهة قديمة)", "فهم وسائط", "بحث حي", "رسالة عادية (توجيه تلقائي)", "الحالة"]
