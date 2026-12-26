@@ -576,6 +576,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     for k in [k for k in env if k.startswith(("HOST_TOKEN_", "RELEASE_KEY_"))]:
         env.pop(k, None)
     free_app_port(model)
+    env["PYTHONFAULTHANDLER"] = "1"          # a crash inside llama.cpp / torch prints the Python stack into server.log instead of dying silently
     return subprocess.Popen([sys.executable, str(ROOT / "ai-system/modelscope-sham/app.py")], env=env,
                             stdout=open(WORK / "server.log", "ab"), stderr=subprocess.STDOUT, cwd=str(ROOT / "ai-system/modelscope-sham"))
 
@@ -1035,7 +1036,16 @@ def main() -> int:
                 publish(url, "tunnel-lost", force=True, tail="the published address stopped answering")
                 break
         if isinstance(app, subprocess.Popen) and app.poll() is not None:
-            log("app exited"); break
+            # WHY it died, where it can be read (a negative code is a signal: -9 = killed for memory, -11 = segmentation fault)
+            why = f"app exited with code {app.poll()}"
+            log(why)
+            try:
+                died = (WORK / "server.log").read_text(errors="ignore").splitlines()[-25:]
+            except OSError:
+                died = []
+            publish(url, "app-exited", force=True, tail="\n".join([why] + died)[-2500:])
+            time.sleep(90)          # long enough to be read in the record's history before the successor writes over it
+            break
         if not successor and not SUCCESSOR_SENT and time.time() - START > SUCCESSOR_AT:
             dispatch_successor(); successor = True
         if MODEL == "sham1" and not ORACLE and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs

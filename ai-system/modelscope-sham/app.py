@@ -60,13 +60,13 @@ def _free_mb() -> int:
 
 
 def _agent_slots() -> int:
-    """How many agents decode together. SHAM_EXTRA_SLOTS decides; else it follows the free memory: a 4B body needs ~650 MB of KV cache per agent
-    (keeping 2 GB spare for the rest of the box), Sham 1 is small."""
+    """How many agents decode together. SHAM_EXTRA_SLOTS decides; else it follows the free memory: a 4B body is budgeted 650 MB per agent
+    (keeping 3 GB spare: with 2 GB spare the Studio's process died on the first two chats at once, live 2026-12-26), Sham 1 is small."""
     fixed = os.environ.get("SHAM_EXTRA_SLOTS", "").strip()
     if fixed:
         return max(0, int(fixed))
     free = _free_mb()
-    return max(0, min(4, (free - 2000) // 650)) if _V2 else 4
+    return max(0, min(4, (free - 3000) // 650)) if _V2 else 4
 
 
 def _build_extra_chat_models() -> list:
@@ -88,7 +88,7 @@ def _build_extra_chat_models() -> list:
     ctx = int(os.environ.get("SHAM_EXTRA_CTX", "8192" if _V2 else "2048"))
     ctx = min(ctx, int(getattr(primary.cfg, "max_seq_len", ctx) or ctx))
     engine = BatchEngine(fm0.path, slots=n, ctx_per_slot=ctx, threads=os.cpu_count() or 4,
-                         cells=int(os.environ.get("SHAM_AGENT_CELLS", "0") or 0) or max(ctx, n * min(ctx, 4096)))
+                         cells=int(os.environ.get("SHAM_AGENT_CELLS", "0") or 0) or max(ctx, n * min(ctx, 2048)))
     out = []
     for i in range(n):
         fm = engine.slot(i)
@@ -417,6 +417,10 @@ def _load(model_dir: Path) -> None:
                 "Full Sham Pro serving refused: native motion_tokenizer.pt and motion_rows.pt "
                 "must load and match this exact checkpoint. No slide-show or untrained-motion fallback is allowed."
             )
+    try:        # the agents' shared context is built HERE, with nobody waiting and its memory measured, never while a chat is being written
+        _SLOTS.build_now()
+    except Exception as exc:  # noqa: BLE001
+        _say(f"agent slots not built at start: {type(exc).__name__}: {str(exc)[:120]}")
     STATE.update(phase="ready", detail=str(serve._state.get("source", "")), loaded_at=int(time.time()), error="",
                  context_tokens=int(getattr(getattr(serve._state.get("model"), "cfg", None), "max_seq_len", 0)))
     _say("ready: the model is loaded")
