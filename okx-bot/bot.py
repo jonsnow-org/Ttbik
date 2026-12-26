@@ -64,6 +64,7 @@ def consented(uid: int) -> bool:
 # ---------- keyboards (persistent bottom menu) ----------
 
 STRATEGY_IDS = ("auto_smart", "auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "patient")
+LEVEL_KEYS = {1.0: "risk_1", 1.5: "risk_15", 2.0: "risk_2"}
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -83,6 +84,7 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_report")],
         [t(L, "btn_connect"), t(L, "btn_amount")],
         [t(L, "btn_strategy"), t(L, "btn_mode")],
+        [t(L, "btn_risk")],
         [t(L, "btn_resume") if u["paused"] else t(L, "btn_pause"), t(L, "btn_panic")],
         [t(L, "btn_more")],
     ]
@@ -91,7 +93,7 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
 
 def more_kb(L: str) -> ReplyKeyboardMarkup:
     return _kb([
-        [t(L, "btn_prices"), t(L, "btn_feed")],
+        [t(L, "btn_prices")],
         [t(L, "btn_activity"), t(L, "btn_why")],
         [t(L, "btn_analytics"), t(L, "btn_plans"), t(L, "btn_support")],
         [t(L, "btn_help"), t(L, "btn_lang")],
@@ -107,6 +109,15 @@ def connect_kb(L: str) -> ReplyKeyboardMarkup:
 def amount_kb(L: str) -> ReplyKeyboardMarkup:
     a = [_amt_label(x) for x in config.PRESET_AMOUNTS]
     return _kb([a[:3], a[3:], [t(L, "amount_other")], [t(L, "btn_home")]])
+
+
+def group_kb(L: str) -> ReplyKeyboardMarkup:
+    """The first choice: does the bot trade (automatic) or does the user (manual)?"""
+    return _kb([[t(L, "grp_auto")], [t(L, "strat_manual")], [t(L, "btn_home")]])
+
+
+def risk_kb(L: str) -> ReplyKeyboardMarkup:
+    return _kb([[t(L, k)] for k in LEVEL_KEYS.values()] + [[t(L, "btn_home")]])
 
 
 def strategy_kb(L: str) -> ReplyKeyboardMarkup:
@@ -144,7 +155,7 @@ def _build_label_map() -> dict[str, str]:
     for key, action in [("btn_home", "home"), ("btn_cancel", "home"), ("btn_connect", "connect"), ("btn_amount", "amount"),
                         ("btn_help", "help"),
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
-                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
+                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_risk", "risk"), ("grp_auto", "grp:auto"), ("strat_manual", "st:manual"), ("risk_1", "risk:1"), ("risk_15", "risk:1.5"), ("risk_2", "risk:2"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
                         ("btn_analytics", "analytics"), ("btn_plans", "plans"), ("btn_support", "paysupport"),
                         ("btn_more", "more"), ("btn_oauth", "oauth"), ("btn_apikey", "apikey"),
@@ -588,7 +599,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
-             t(L, "dash_feed_on" if u["feed_on"] == 1 else "dash_feed_off")]
+             t(L, "dash_feed_on" if u["strategy"] == "manual" else "dash_feed_off")]
     halt = S().meta_get(f"trade_halt:{uid}")
     if halt:
         lines.append(t(L, "dash_halt", why=str(halt).partition(":")[0]))
@@ -735,17 +746,20 @@ async def cmd_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    await reply(update, t(L, "strategy_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in STRATEGY_IDS), strategy_kb(L))
+    await reply(update, t(L, "group_pick"), group_kb(L))
 
 
 async def do_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE, sid: str):
     uid = update.effective_user.id
-    if sid not in STRATEGY_IDS:
+    if sid not in STRATEGY_IDS + ("manual",):
         return
     L = lang_of(uid)
     S().set(uid, strategy=sid)
     S().log(uid, "strategy", sid)
-    await reply(update, t(L, "strategy_set", name=t(L, "name_" + sid)))
+    text = t(L, "strategy_set", name=t(L, "name_" + sid))
+    if sid == "manual":
+        text = t(L, "desc_manual") + "\n\n" + text
+    await reply(update, text)
 
 
 async def _prices_for(insts) -> dict:
@@ -1607,14 +1621,37 @@ async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     res = await engine.open_from_card(S(), marketdata, make_notifier(ctx.application), uid, c.inst, side, c.price, c.atr_pct)
     S().log(uid, "card_trade", f"{c.inst} {side} {res}")
     if res != "ok":
-        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists"}.get(res, "card_blocked")), info=True)
+        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists", "auto_mode": "card_auto_mode"}.get(res, "card_blocked")), info=True)
 
 
 async def do_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Old keyboards still carry the alerts button: cards now belong to manual mode."""
+    await reply(update, t(lang_of(update.effective_user.id), "feed_moved"), info=True)
+
+
+async def show_auto_methods(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    L = lang_of(update.effective_user.id)
+    await reply(update, t(L, "strategy_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in STRATEGY_IDS), strategy_kb(L))
+
+
+async def cmd_risk(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
-    on = S().user(uid)["feed_on"] != 1
-    S().set(uid, feed_on=1 if on else 0)
-    await reply(update, t(lang_of(uid), "feed_on" if on else "feed_off"), info=True)
+    u = S().user(uid)
+    L = u["lang"]
+    if engine.is_auto(u):
+        await reply(update, t(L, "risk_auto"), info=True)
+    else:
+        await reply(update, t(L, "risk_pick", now=t(L, LEVEL_KEYS[engine.user_level(u)])), risk_kb(L))
+
+
+async def set_risk(update: Update, ctx: ContextTypes.DEFAULT_TYPE, value: str):
+    uid = update.effective_user.id
+    level = float(value)
+    if level not in LEVEL_KEYS:
+        return
+    S().set(uid, risk_level=level)
+    S().log(uid, "risk_level", value)
+    await reply(update, t(lang_of(uid), "risk_set", level=t(lang_of(uid), LEVEL_KEYS[level])), main_kb(uid))
 
 
 # ---------- confirmations and dispatcher ----------
@@ -1685,7 +1722,7 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
               "help": cmd_help, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
-              "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
+              "prices": cmd_prices, "feed": do_feed, "risk": cmd_risk, "grp:auto": show_auto_methods, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
               "live_yes": do_live_confirm, "chk:login": do_check}
     async def run():
@@ -1701,6 +1738,8 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
             await do_mode(update, ctx, val)
         elif kind == "lang":
             await do_lang(update, ctx, val)
+        elif kind == "risk":
+            await set_risk(update, ctx, val)
 
     # Telegram updates are handled one after another: one stuck button would silence every later tap. Every action is time-limited
     # and a failure always answers the user (the cause goes to the log).

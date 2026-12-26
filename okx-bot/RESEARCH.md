@@ -402,3 +402,15 @@ trend/lottery, from +2R and 2R behind for momentum4h (Auto with Pro: 25.6% retur
 2022-2024 and 2025-2026). copy and grid keep the old rule: they are not measured. The per-strategy variant was added after
 seeing the first run, so its evidence is weaker than a predeclared one. Compounding on equity and a drawdown brake did not
 improve return/drawdown in both periods and were not adopted. Momentum4h alone still has holdout PF about 1.07: it stays in probation.
+
+### Auto risk level, exit model (same date)
+
+- Plain rule (x1.5 in a clear BTC trend, drawdown < 3%): better 2022-2024, worse 2025-2026. Adding "latest 20 trades net
+  positive" (second and last attempt, so weaker evidence): Auto with Pro 29.2% vs 25.6% return, 2025-2026 about unchanged
+  (4.75% vs 4.80%, drawdown 3.75% vs 3.58%); current Auto unchanged. The gain is small; it mostly stays at x1.
+- Exit model: with 14 training-only coins the sample minimums are now met (218/136/151/141). It still fails its own gate at
+  classifier calibration (no usable skill on 2024), so it stays unconnected to orders.
+
+Correction: the momentum4h late lock was removed again. With it inside the official acceptance replay, Auto with Pro had only
+3 of 5 years at profit factor 1.30 (4 without), a second failed gate. `backtest/run.py` now replays `risk.LOCK_RULES`, so the
+acceptance test and the live sell rule cannot drift apart again.

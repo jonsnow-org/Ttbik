@@ -957,3 +957,40 @@ TXT["en"].update({
     "dash_factors_on": "🧪 Adopted risk-reducing factors: {names}",
     "dash_factors_wait": "🧪 Risk factors are collecting evidence ({n}/{need} trades); none adopted yet.",
 })
+
+
+# ---- two general modes (automatic / manual) and the risk level ----
+TXT["ar"].update({
+    "group_pick": ("اختر من يتخذ القرار:\n\n🤖 الآلي: البوت يدخل ويخرج من الصفقات بنفسه، ولا يرسل لك بطاقات للضغط.\n"
+                   "✋ اليدوي: البوت يرسل إشارات، وأنت تقرر. لا يفتح شيئاً بدونك.\n\nلا توجد طريقة تضمن ربحاً."),
+    "grp_auto": "🤖 الوضع الآلي", "strat_manual": "✋ الوضع اليدوي", "name_manual": "اليدوي",
+    "desc_manual": ("✋ الوضع اليدوي: تصلك بطاقات إشارة (حتى 5 يومياً) وأنت تضغط للتنفيذ.\n"
+                    "⚠️ في الاختبار على نحو 9800 إشارة كانت الإشارات خاسرة في المجمل، فلا تعتمد عليها وحدها.\n"
+                    "• البوت يدير وقف الخسارة للصفقات التي تفتحها."),
+    "card_auto_mode": "البطاقات للوضع اليدوي فقط. في الوضع الآلي البوت يقرر وينفذ بنفسه.",
+    "feed_moved": "تنبيهات الإشارات أصبحت جزءاً من «الوضع اليدوي»: اختره من «🎯 الطريقة».",
+    "btn_risk": "🎚 مستوى المخاطرة",
+    "risk_1": "🟢 عادي ×1", "risk_15": "🟡 متوسط ×1.5", "risk_2": "🔴 مرتفع ×2",
+    "risk_pick": ("مستواك الآن: {now}\nيضاعف مخاطرة الصفقة، فيكبر الربح والخسارة معاً. في المحاكاة: العادي هبط 9% كحد أقصى، "
+                  "والمتوسط 12%، والمرتفع 14%. حدود الخسارة اليومية والإيقاف عند -15% تبقى كما هي."),
+    "risk_set": "✅ مستوى المخاطرة: {level}",
+    "risk_auto": ("🤖 في الأوضاع التلقائية يحدد البوت المستوى بنفسه: ×1 عادة، و×1.5 فقط عندما يكون اتجاه البيتكوين واضحاً، "
+                  "وآخر 20 صفقة رابحة في المجمل، والحساب قريب من أعلى رصيد له، ولا يوجد تحذير من عوامل السوق. تراه في «❓ لماذا»."),
+})
+TXT["en"].update({
+    "group_pick": ("Who decides?\n\n🤖 Automatic: the bot opens and closes trades itself and sends no cards to tap.\n"
+                   "✋ Manual: the bot sends signals and you decide. It opens nothing without you.\n\nNo method guarantees profit."),
+    "grp_auto": "🤖 Automatic mode", "strat_manual": "✋ Manual mode", "name_manual": "Manual",
+    "desc_manual": ("✋ Manual mode: you get signal cards (up to 5 a day) and tap to execute.\n"
+                    "⚠️ Tested on about 9,800 signals, they lost money overall, so do not rely on them alone.\n"
+                    "• The bot manages the stop-loss of the trades you open."),
+    "card_auto_mode": "Cards are for manual mode only. In automatic mode the bot decides and executes itself.",
+    "feed_moved": "Signal alerts are now part of Manual mode: choose it under «🎯 Method».",
+    "btn_risk": "🎚 Risk level",
+    "risk_1": "🟢 Normal ×1", "risk_15": "🟡 Medium ×1.5", "risk_2": "🔴 High ×2",
+    "risk_pick": ("Your level now: {now}\nIt multiplies the risk per trade, so gains and losses grow together. In the replay the deepest "
+                  "fall was 9% normal, 12% medium, 14% high. The daily loss limit and the -15% stop stay as they are."),
+    "risk_set": "✅ Risk level: {level}",
+    "risk_auto": ("🤖 In the automatic modes the bot picks the level: ×1 usually, ×1.5 only when the BTC trend is clear, the latest "
+                  "20 trades are net positive, the account is near its best and no market factor warns. See «❓ Why»."),
+})
