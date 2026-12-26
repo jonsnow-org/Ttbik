@@ -1835,6 +1835,62 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     return True
 
 
+def standalone_entry_blocker(store, strategy_id: str, decision, now_ms: int) -> str | None:
+    """Apply the same market/research gates to direct strategy selection as Auto.
+
+    Auto already applies these conditions in regime.choose(). Without this guard,
+    direct selection could bypass the 4H promotion gate, bearish-only Grid rule,
+    Meme regime filter, or Patient spot eligibility.
+    """
+    state = str(getattr(decision, "market_state", "unknown") or "unknown")
+    if strategy_id == "momentum4h":
+        return None if strategy_governor.is_active(store, int(now_ms)) else "momentum4h_not_promoted"
+    if strategy_id == "grid" and state != "downtrend":
+        return "grid_requires_confirmed_downtrend"
+    if strategy_id == "lottery":
+        above = getattr(decision, "btc_above_ema50", None)
+        if state not in ("uptrend", "transition") or above is not True:
+            return "meme_requires_bullish_regime"
+    if strategy_id == "patient":
+        try:
+            confidence = float(getattr(decision, "confidence_pct", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            confidence = 0.0
+        if state not in ("uptrend", "sideways") or confidence < 35.0:
+            return "patient_requires_eligible_regime"
+    return None
+
+
+async def _notify_standalone_gate(store, notify: Notify, uid: int, lang: str,
+                                  strategy_id: str, reason: str, now_ms: int) -> None:
+    day = int(_today(int(now_ms)).replace("-", ""))
+    key = f"standalone_gate:{strategy_id}:{reason}"
+    if store.seen(uid, key, "-", day):
+        return
+    store.mark_seen(uid, key, "-", day)
+    store.log(uid, "standalone_entry_block", f"{strategy_id}: {reason}")
+    messages = {
+        "momentum4h_not_promoted": (
+            "تم إيقاف الدخول المباشر لاستراتيجية Pro 4H حتى تجتاز بوابة الترقية التاريخية والاختبار الورقي.",
+            "Direct Pro 4H entries are disabled until the strategy passes historical promotion and forward-paper gates.",
+        ),
+        "grid_requires_confirmed_downtrend": (
+            "الشبكة القصيرة لا تفتح صفقات إلا في اتجاه هابط مؤكد لـ BTC.",
+            "Short Grid only opens in a confirmed BTC downtrend.",
+        ),
+        "meme_requires_bullish_regime": (
+            "اختراق الميم متوقف خارج الاتجاه الصاعد أو المرحلة الانتقالية المؤهلة فوق EMA50.",
+            "Meme breakout is blocked outside an eligible uptrend/transition above BTC EMA50.",
+        ),
+        "patient_requires_eligible_regime": (
+            "الشراء الصبور متوقف حتى يكون BTC في اتجاه صاعد أو سوق عرضي بدرجة توافق لا تقل عن 35.",
+            "Patient spot buying is paused until BTC is uptrending or sideways with confidence of at least 35/100.",
+        ),
+    }
+    ar, en = messages.get(reason, ("تم منع الدخول بسبب بوابة الاستراتيجية.", "Entry blocked by the strategy governance gate."))
+    await notify(uid, ar if lang == "ar" else en)
+
+
 async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision, now_ms: int) -> None:
     # The active-user list is a tick snapshot. Refresh it here so an amount/mode/pause
     # change made while the market scan was running is respected before sizing new orders.
@@ -1866,8 +1922,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         return
 
     if u["strategy"] == "patient":
-        # Spot method with no leverage and no stop: the equity kill switch and the daily-loss cap (which would force a sale
-        # at a loss) do not apply. Its own brakes (cap on invested share, lots per coin, 10 % unrealised-loss brake) do.
+        # Existing lots were settled above. New standalone purchases must use the
+        # same BTC-regime eligibility as the Auto Patient sleeve.
+        gate = standalone_entry_blocker(store, "patient", decision, now_ms)
+        if gate:
+            await _notify_standalone_gate(store, notify, uid, L, "patient", gate, now_ms)
+            return
+        # Spot method has no leverage or stop; its own deployment and unrealised-loss brakes apply.
         if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
             return
         patient_scale = trade_learning.strategy_risk_scale(
@@ -1959,6 +2020,11 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if getattr(decision, "market_state", "unknown") == "unknown":
         store.log(uid, "market_data_block", "BTC daily regime is unknown; no new entries")
         return
+    if u["strategy"] != "auto":
+        gate = standalone_entry_blocker(store, str(u["strategy"]), decision, now_ms)
+        if gate:
+            await _notify_standalone_gate(store, notify, uid, L, str(u["strategy"]), gate, now_ms)
+            return
     open_pos = store.open_positions(uid)
     weights = getattr(decision, "weights", None) or {}
     patient_ledger = "live" if live else "paper"
