@@ -104,5 +104,7 @@ describe("facts reach Sham Pro as an earlier exchange", () => {
     expect(h[0].a).toContain("الأزرق"); expect(h[0].a).toContain("اسمك: قصي");
     expect(h[1]).toEqual({ q: "a", a: "b" });
     expect(historyWithFacts([{ q: "a", a: "b" }], {})).toEqual([{ q: "a", a: "b" }]);
+    const self = historyWithFacts([{ q: "a", a: "b" }], { "fav_لون": "الأزرق" }, "ما هو لوني المفضل؟");
+    expect(self[self.length - 1].a).toContain("لونك المفضل: الأزرق");      // right before the question, in the second person
   });
 });

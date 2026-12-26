@@ -32,3 +32,4 @@ __pycache__/
 
 # Qalam training artifacts (tokenizers, packed data, checkpoints, cached downloads)
 qalam/artifacts/
+ai-system/modelscope-sham/_parked/
