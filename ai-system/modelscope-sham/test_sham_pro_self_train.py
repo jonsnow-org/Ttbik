@@ -169,6 +169,41 @@ class Tick(unittest.TestCase):
         self.assertEqual(out["decision"], "rolled-back")
         self.assertEqual(calls, ["apply", "rollback:v7"])
 
+    def test_deferred_promotion_measures_the_head_on_the_candidate(self):
+        h, calls = self.host(head=lambda: calls.append("head:live") or {"heldout": (0.8, 36), "heldout2": (0.7, 42)})
+        h.promote_pending = lambda: calls.append("promote")
+        h.head_accuracy_pending = lambda: calls.append("head:candidate") or {"heldout": (0.5, 36), "heldout2": (0.7, 42)}
+        out, *_ = self.run_tick(h, {"donors": ["d"], "done_donors": []})
+        self.assertEqual(out["decision"], "rolled-back")                       # the candidate's head fell: caught although the live parent did not change
+        self.assertEqual(calls, ["head:live", "apply", "head:candidate", "rollback:v7"])
+
+    def test_deferred_promotion_without_a_candidate_measure_is_never_approved(self):
+        h, calls = self.host()
+        h.promote_pending = lambda: calls.append("promote")
+        out, *_ = self.run_tick(h, {"donors": ["d"], "done_donors": []})
+        self.assertEqual(out["decision"], "rolled-back")
+        self.assertNotIn("promote", calls)
+
+    def test_a_donor_that_does_not_help_is_used_once_not_forever(self):
+        h, calls = self.host(after=0.05)                                        # rolled back
+        out, sp, _ = self.run_tick(h, {"donors": ["a", "b"], "done_donors": []})
+        self.assertEqual(out["decision"], "rolled-back")
+        st = json.load(open(sp))
+        self.assertEqual(st["done_donors"], ["a"])                            # the next tick moves on to "b"
+        self.assertEqual(S.choose_work(st, S.StandingOrder(min_days_between_donors=0), 3e9)["donor"], "b")
+
+    def test_a_reading_with_nothing_to_learn_resets_the_counter(self):
+        h, _ = self.host(ev=lambda spec, sl: {"mean_diff": 0.0, "se": 0.001, "windows": 64})
+        out, sp, _ = self.run_tick(h, {"reading_pending": 30})
+        self.assertFalse(out["promoted"])
+        self.assertEqual(json.load(open(sp))["reading_pending"], 0)
+
+    def test_a_good_candidate_refused_only_for_timing_is_kept(self):
+        h, _ = self.host()
+        out, sp, _ = self.run_tick(h, {"donors": ["d"], "done_donors": [], "history": [{"promoted": True, "at": 2e9 - 3600}]})
+        self.assertTrue(out["reason"].startswith("too soon"), out)
+        self.assertEqual(json.load(open(sp)).get("done_donors"), [])
+
     def test_stale_line_is_remeasured_next_tick(self):
         steps = iter([1, 2])
         h, calls = self.host(live=lambda: next(steps))
