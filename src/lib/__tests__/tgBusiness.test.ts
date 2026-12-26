@@ -364,3 +364,20 @@ describe("Business secretary: a reply without the REPLY label never carries the 
     expect(parseBusinessReply("REPLY: مرحبا\nNOTIFY: no\nSUMMARY: x").reply).toBe("مرحبا");
   });
 });
+
+
+describe("Business secretary: the history it sees is not poisoned by its own bad replies", () => {
+  it("drops repeated and known-bad assistant turns and keeps every contact turn", async () => {
+    const { cleanHistory } = await import("@/lib/tgBusiness");
+    const bad = "تذكير: لا أستطيع إرسال رسائل أو تفاعلات على حسابات Telegram.";
+    const out = cleanHistory([
+      { role: "user" as const, text: "كيف حالك" }, { role: "assistant" as const, text: bad },
+      { role: "user" as const, text: "وين غايب" }, { role: "assistant" as const, text: bad },
+      { role: "user" as const, text: "هلا" }, { role: "assistant" as const, text: "أهلاً بك!" },
+      { role: "user" as const, text: "شكراً" }, { role: "assistant" as const, text: "أهلاً بك!" },
+      { role: "assistant" as const, text: "REPLY: x\nNOTIFY: yes" },
+    ]);
+    expect(out.filter((t) => t.role === "user")).toHaveLength(4);
+    expect(out.filter((t) => t.role === "assistant").map((t) => t.text)).toEqual(["أهلاً بك!"]);
+  });
+});

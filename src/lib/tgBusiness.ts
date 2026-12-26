@@ -220,7 +220,21 @@ export async function historyOf(db: Db, c: Connection, chatId: string, model: Bu
     `SELECT dir, text FROM tg_business_log WHERE connection_id = $1 AND chat_id = $2 AND model = $3 AND dir IN ('in', 'own', 'out', 'sent') ORDER BY at DESC, id DESC LIMIT $4`,
     c.id, chatId, model, limit,
   );
-  return rows.reverse().map((r) => ({ role: r.dir === "in" ? "user" : "assistant", text: String(r.text || "") }));
+  return cleanHistory(rows.reverse().map((r) => ({ role: r.dir === "in" ? "user" as const : "assistant" as const, text: String(r.text || "") })));
+}
+
+/** The model copies what its own earlier replies look like (live 2026-12-26: four identical canned "reminder: I cannot send messages..." replies in one chat made every new reply the same
+ *  text, though the same rules and message gave a proper reply in the live probe). So an assistant turn that repeats an earlier assistant turn, or is a known bad pattern, is not shown to it again. */
+export function cleanHistory<T extends { role: "user" | "assistant"; text: string }>(turns: T[]): T[] {
+  const seen = new Set<string>();
+  const BAD = /^\s*تذكير\s*:|لا أستطيع إرسال رسائل|\bNOTIFY\s*:|\bSUMMARY\s*:/i;
+  return turns.filter((t) => {
+    if (t.role === "user") return true;
+    const key = t.text.replace(/\s+/g, " ").trim();
+    if (!key || BAD.test(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 export async function activityOf(userId: string | number, id: string, db: Db = prismaDb, limit = 40): Promise<LogRow[]> {
   await tables(db);
