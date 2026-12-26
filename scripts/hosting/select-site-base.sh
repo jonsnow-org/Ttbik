@@ -15,7 +15,9 @@ ORACLE_BASE="$(jq -r '.oracleUrl // empty' "$CONFIG")"
 probe() {
   local base="${1%/}" status
   [[ -n "$base" ]] || return 1
-  status="$(curl -sS -L --connect-timeout 8 --max-time 20 -o /dev/null -w '%{http_code}' "$base/" 2>/dev/null || true)"
+  # The edge may serve the homepage while the application origin is stopped.
+  # /api/health is a no-DB application probe, so it verifies the origin itself.
+  status="$(curl -sS -L --connect-timeout 8 --max-time 20 -o /dev/null -w '%{http_code}' "$base/api/health" 2>/dev/null || true)"
   [[ "$status" =~ ^[23][0-9]{2}$ ]]
 }
 
