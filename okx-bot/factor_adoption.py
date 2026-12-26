@@ -24,7 +24,7 @@ MIN_MATCHED = 100
 MIN_CHANGED = 10
 RECENT = 50
 MAX_AGE_MS = 30 * 60_000                 # a stale verdict adopts nothing
-STRATEGIES = ("trend", "lottery")        # the only strategies the factor books trade, so the only ones the evidence covers
+STRATEGIES = ("trend", "lottery", "momentum4h")   # the only strategies the factor books trade, so the only ones the evidence covers
 SINGLE = {names[0]: book for book, names in forward_factors.FACTOR_BOOKS.items() if len(names) == 1}
 NAMES_AR = {"mtf_trend": "توافق الأطر الزمنية", "basis": "فرق العقد عن السعر", "settled_funding": "رسوم التمويل",
             "liquidity_proxy": "السيولة", "l2_depth": "عمق دفتر الأوامر", "actual_slippage": "الانزلاق الفعلي",
@@ -70,7 +70,7 @@ def judge(baseline: dict, book: dict) -> dict:
 
 
 def evaluate(store, books: dict, now_ms: int) -> dict:
-    baseline = books.get("auto_ohlcv") or {}
+    baseline = books.get("factor_baseline") or {}
     factors = {name: judge(baseline, books.get(book) or {}) for name, book in SINGLE.items()}
     state = {"updated_ms": int(now_ms), "factors": factors,
              "adopted": sorted(n for n, row in factors.items() if row["adopted"])}

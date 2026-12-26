@@ -36,7 +36,7 @@ BAR_MS = {"1D": 86_400_000, "4H": 14_400_000, "1H": HOUR_MS}
 FRESH_MS = {"1D": 18 * HOUR_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}
 CLOSED_HISTORY_LIMIT = 500
 STATE_VERSION = 4
-BOOK_NAMES = ("auto_ohlcv", "auto_full_perps", "trend_only", "pro_4h", "copy_only", "grid_only", "patient_spot", *forward_factors.FACTOR_BOOKS.keys())
+BOOK_NAMES = ("auto_ohlcv", "auto_full_perps", "trend_only", "pro_4h", "copy_only", "grid_only", "patient_spot", "factor_baseline", *forward_factors.FACTOR_BOOKS.keys())
 
 
 def _empty_stats(allocation: float, history_basis: str = "since_observer_start") -> dict:
@@ -184,9 +184,17 @@ def is_due(store, now_ms: int) -> bool:
     return int(now_ms) - int(state["last_update_ms"]) >= UPDATE_INTERVAL_MS
 
 
+FACTOR_M4H_SHARE = 0.10
+
+
 def _candidate_rows(name: str, signals: dict, decision) -> list[tuple[str, float]]:
     if name in forward_factors.FACTOR_BOOKS:
-        name = "auto_ohlcv"
+        name = "factor_baseline"
+    if name == "factor_baseline":       # auto_ohlcv plus momentum4h: ~170 trades a year instead of ~30
+        rows = _candidate_rows("auto_ohlcv", signals, decision)
+        if signals.get("momentum4h"):
+            rows.append(("momentum4h", FACTOR_M4H_SHARE))
+        return rows
     if name == "trend_only":
         return [("trend", 1.0)] if signals.get("trend") else []
     if name == "pro_4h":
@@ -236,20 +244,28 @@ def _stop_exit(pos: dict, candles: list[Candle]) -> tuple[float | None, str, int
     first_full_hour = ((int(pos["opened_ts"]) + HOUR_MS - 1) // HOUR_MS) * HOUR_MS
     start = max(first_full_hour, int(pos.get("last_check_ts") or first_full_hour))
     last_processed = int(pos.get("last_check_ts") or first_full_hour)
+    rule = risk.lock_rule(pos.get("strategy")) if pos.get("strategy") == "momentum4h" else None
     for candle in candles:
         if candle.ts < start:
             continue
         last_processed = candle.ts + HOUR_MS
+        stop = float(pos.get("lock_stop") or pos["stop"])      # "stop" stays the initial one: risk budgeting uses it
         if pos["side"] == "long":
-            if candle.l <= float(pos["stop"]):
-                return min(float(pos["stop"]), candle.o), "stop loss", last_processed
+            if candle.l <= stop:
+                return min(stop, candle.o), "stop loss", last_processed
             if pos.get("tp") is not None and candle.h >= float(pos["tp"]):
                 return float(pos["tp"]), "take profit", last_processed
         else:
-            if candle.h >= float(pos["stop"]):
-                return max(float(pos["stop"]), candle.o), "stop loss", last_processed
+            if candle.h >= stop:
+                return max(stop, candle.o), "stop loss", last_processed
             if pos.get("tp") is not None and candle.l <= float(pos["tp"]):
                 return float(pos["tp"]), "take profit", last_processed
+        if rule:     # same late lock as live; it applies from the next candle
+            locked = risk.profit_lock_level(pos["side"], float(pos["entry"]), float(pos["stop"]),
+                                            candle.h if pos["side"] == "long" else candle.l, stop,
+                                            start_r=rule[0], gap_r=rule[1])
+            if locked is not None:
+                pos["lock_stop"] = locked
     return None, "", last_processed
 
 
@@ -916,7 +932,7 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
             opened = await _open_signals(
                 book, candidate, signals, decision, md, int(now_ms), store=store,
                 factor_snapshots=factor_snapshots, factor_cache=factor_cache,
-                baseline_closed=state["books"]["auto_ohlcv"]["closed"],
+                baseline_closed=state["books"]["factor_baseline"]["closed"],
             )
         for trade in opened:
             store.record_research_snapshot(
@@ -952,7 +968,7 @@ async def update(store, md, signals: dict, decision, now_ms: int) -> dict:
 
 def baseline_closed(store) -> list[dict]:
     """Closed trades of the baseline paper book (input of the recent-performance factor)."""
-    return _load_state(store)["books"]["auto_ohlcv"]["closed"]
+    return _load_state(store)["books"]["factor_baseline"]["closed"]
 
 
 def report(store) -> dict:

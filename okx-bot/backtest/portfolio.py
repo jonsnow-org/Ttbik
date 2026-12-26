@@ -204,7 +204,9 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                   weights: dict[str, float] | None = None, stress: bool = False,
                   participation: float = MAX_PARTICIPATION, funding_rate: float = FUNDING_8H,
                   funding_history: dict[str, dict[int, float | None]] | None = None,
-                  overlay: "Overlay | None" = None, entry_gate=None, factor_gate=None) -> Result:
+                  overlay: "Overlay | None" = None, entry_gate=None, factor_gate=None,
+                  profit_lock: tuple[float, float] | dict | None = None, lock_intrabar: bool = False,
+                  drawdown_brake: bool = False, compound: bool = False) -> Result:
     """Replay 1D/4H strategies through one risk budget and common execution ledger.
 
     Observed funding records use the exact OKX settlement timestamp and *realizedRate*
@@ -374,6 +376,14 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                                                       quant.trail_buffer(overlay.policy, strat.id))
                     if level is not None:
                         pos.trail = level
+            rule = profit_lock.get(tr.strategy) if isinstance(profit_lock, dict) else profit_lock
+            if rule:
+                current = tr.stop if pos.trail is None else pos.trail
+                mark = (candle.h if tr.side == "long" else candle.l) if lock_intrabar else candle.c
+                locked = risk.profit_lock_level(tr.side, tr.entry, tr.stop, mark, current,
+                                                start_r=rule[0], gap_r=rule[1])
+                if locked is not None:
+                    pos.trail = locked          # takes effect from the next bar (no look-ahead)
 
         # Generate only confirmed-bar signals. A signal executes at the next bar open at ts.
         # BTC regime is unchanged between daily closes; cache it by completed daily bar.
@@ -491,20 +501,22 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                     stats["liquidity_rejections"] += 1
                     continue
                 open_risk = [{"notional": p.trade.notional, "entry": p.trade.entry, "stop": p.trade.stop} for p in positions]
-                remaining = risk.remaining_portfolio_risk(allocation, open_risk)
-                budget = min(allocation * share * strat.risk_per_trade * max(0.0, min(1.0, market_scale)), remaining)
+                base = max(0.0, equity) if compound else allocation
+                remaining = risk.remaining_portfolio_risk(base, open_risk)
+                brake = max(0.25, 1.0 - (peak - equity) / peak / risk.KILL_DRAWDOWN_PCT) if drawdown_brake and peak > 0 else 1.0
+                budget = min(base * share * strat.risk_per_trade * max(0.0, min(1.0, market_scale)) * brake, remaining)
                 if overlay is not None:
                     budget *= overlay.scale(strat, sig, series[pair][max(0, idx - 299):idx + 1], ts, positions,
-                                            allocation, budget, share)
+                                            base, budget, share)
                     if budget <= 0:
                         stats["overlay_rejections"] = stats.get("overlay_rejections", 0) + 1
                         continue
-                gross_left = max(0.0, allocation * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_risk))
+                gross_left = max(0.0, base * risk.MAX_GROSS_EXPOSURE_MULTIPLE - risk.gross_exposure_used(open_risk))
                 sleeve_open_notional = sum(
                     p.trade.notional for p in positions if p.trade.strategy == strat.id
                 )
                 notional, _ = risk.size_trade(
-                    allocation * share, next_bar.o, sig.stop, budget / max(allocation * share, 1e-12),
+                    base * share, next_bar.o, sig.stop, budget / max(base * share, 1e-12),
                     min(strat.max_leverage, risk.MAX_LEVERAGE), 0.0,
                     sleeve_open_notional, max_total_notional=gross_left,
                 )
