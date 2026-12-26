@@ -752,7 +752,7 @@ async function shamAgentRunInner(opts: {
       // next leg asks again, and what the host already read stays cached there. Live 2026-12-26: file-read and code-run failed «no answer» at 270 s with their
       // tool results in hand. The leg chain stays bounded (SHAM_V2_LEGS).
       const askMs = opts.askMs ?? 90000;
-      if (opts.continuable && askT < askMs * 0.8 && (used.length > 0 || steps > 0) && messages.some((m) => (m as { role?: string }).role === "tool") && !answersDirectly(lastToolAnswer(messages, 1500), used, selfDev, true))
+      if (opts.continuable && askT < askMs * 0.8 && messages.some((m) => (m as { role?: string }).role === "tool") && !answersDirectly(lastToolAnswer(messages, 1500), used, selfDev, true))
         return { kind: "more", messages, used, steps };
       // a self-development turn already carries its real report in the transcript (the engine ran self_review first):
       // it answers even on a resumed leg that used no tool itself
