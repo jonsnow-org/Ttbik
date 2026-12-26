@@ -1,3 +1,4 @@
+import { shamDirectChatMessages } from "@/lib/shamReplyGuard";
 import { chatKey, currentSession, relatedEarlier, extractFacts, historyWithFacts, foldSummary, forgetMemory, loadMemory, saveTurn, WINDOW_TURNS, SUMMARY_EVERY, type Db } from "@/lib/shamMemory";
 import { shamChatMemory, shamMemoryForget } from "@/lib/shamStudio";
 
@@ -106,5 +107,8 @@ describe("facts reach Sham Pro as an earlier exchange", () => {
     expect(historyWithFacts([{ q: "a", a: "b" }], {})).toEqual([{ q: "a", a: "b" }]);
     const self = historyWithFacts([{ q: "a", a: "b" }], { "fav_لون": "الأزرق" }, "ما هو لوني المفضل؟");
     expect(self[self.length - 1].a).toContain("لونك المفضل: الأزرق");      // right before the question, in the second person
+    const sent = shamDirectChatMessages(self, "ما هو لوني المفضل؟");
+    expect(sent[sent.length - 1].content).toContain("لونك المفضل: الأزرق");
+    expect(sent[sent.length - 1].content).toContain("ما هو لوني المفضل؟");
   });
 });

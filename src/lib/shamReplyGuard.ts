@@ -91,6 +91,14 @@ export function shamDirectChatMessages(history: Array<{ q?: string; a?: string }
   if (out.length && out[out.length - 1].role === "user" && out[out.length - 1].content === current) {
     return shamRecentChatTurns(out);
   }
+  // A question about the user themself, with the stored facts just before it (historyWithFacts): they travel INSIDE the question. As a separate earlier turn the
+  // 4B body still answered «أنا لا أملك لونًا مفضلًا» (live 2026-12-26, twice).
+  const known = out.length >= 2 && out[out.length - 2].content === "ما الذي تعرفه عني؟" ? out[out.length - 1].content : "";
+  if (known) {
+    out.splice(out.length - 2, 2);
+    out.push({ role: "user", content: `معلومة محفوظة عني أنا (المستخدم) — ${known.replace(/^أعرف عنك:\s*/, "")}\nأجبني منها: ${current}` });
+    return shamRecentChatTurns(out);
+  }
   out.push({ role: "user", content: current });
   return shamRecentChatTurns(out);
 }
