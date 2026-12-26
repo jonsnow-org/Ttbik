@@ -182,7 +182,7 @@ class AutoExecutionIntegrationTests(unittest.IsolatedAsyncioTestCase):
         store = Store(Path(tempfile.mkdtemp()) / "auto.sqlite3")
         decision = regime.choose(self.strong_uptrend(), 1, 0, 0, 0)
         original_weights = dict(decision.weights)
-        user = {"tg_id": 89, "amount": 1000.0}
+        user = {"tg_id": 89, "amount": 1000.0, "strategy": "auto1x"}
         adjusted = await engine.auto_decision_for_account(
             store, None, decision, {}, user, [], False, NOW,
         )
@@ -190,7 +190,7 @@ class AutoExecutionIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(decision.weights, original_weights)
 
         small = await engine.auto_decision_for_account(
-            store, None, decision, {}, {"tg_id": 90, "amount": 10.0}, [], False, NOW,
+            store, None, decision, {}, {"tg_id": 90, "amount": 10.0, "strategy": "auto1x"}, [], False, NOW,
         )
         self.assertNotIn("patient", small.weights)
         self.assertEqual(decision.weights, original_weights)

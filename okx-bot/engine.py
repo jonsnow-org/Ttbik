@@ -79,6 +79,13 @@ COST = 0.0014            # paper round-trip cost (fee + slippage), the same figu
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
 FRESH_MS = 18 * HOUR_MS  # a daily signal is acted on only within 18 h of the bar's close
 BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS}
+AUTO_IDS = ("auto", "auto1x")      # auto = leveraged perps (<=3x); auto1x = no leverage (1x perps + Patient spot)
+
+
+def is_auto(u) -> bool:
+    return str(u.get("strategy") or "") in AUTO_IDS
+
+
 FRESH = {"1D": FRESH_MS, "4H": 3 * HOUR_MS, "1H": 45 * 60_000}   # a signal older than this is stale (the move already happened)
 HISTORY = 300            # candles per request (OKX maximum); the backtests use the same depth
 
@@ -1473,6 +1480,17 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
     account_decision.weights = dict(getattr(decision, "weights", {}) or {})
     amount = float(u["amount"] or 0.0)
 
+    # Two Auto paths. No-leverage Auto: every strategy at 1x plus the Patient spot sleeve, no short grid (it needs leverage).
+    # Leveraged Auto: the perp strategies (up to 3x) and the grid, no spot sleeve.
+    if str(u.get("strategy")) == "auto1x":
+        account_decision = regime.without_grid(account_decision, (
+            " (وضع بلا رافعة: شبكة البيع مستبعدة لأنها تحتاج رافعة.)",
+            " (No-leverage mode: the short grid is excluded because it needs leverage.)"))
+    else:
+        account_decision = regime.without_patient(account_decision, (
+            "وضع برافعة: القسم الفوري «صبور» غير مدرج هنا، وهو في «تلقائي بلا رافعة».",
+            "Leveraged mode: the spot Patient sleeve is not part of this path; it lives in No-leverage Auto."))
+
     if "grid" in account_decision.strategies and account_decision.weights.get("grid"):
         grids = list(sigs.get("grid", []) or [])
         if grids:
@@ -1601,6 +1619,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     min_contracts = okx_client.minimum_contracts(info["minSz"], info["lotSz"]) if live else 0.0
     min_notional = min_contracts * info["ctVal"] * price if live else 0.0
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
+    if str(u.get("strategy")) == "auto1x":
+        lev = 1                                           # no-leverage Auto: perps at 1x, never borrowed exposure
     open_notional = sum(p["notional"] for p in open_pos if sleeve_share is None or p["strategy"] == sig.strategy)
     total_exposure_left = max(
         0.0,
@@ -2073,10 +2093,10 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         return
 
     open_pos = store.open_positions(uid)
-    if u["strategy"] == "auto":
+    if is_auto(u):
         decision = await auto_decision_for_account(store, md, decision, sigs, u, open_pos, live, now_ms)
-    strat_ids = decision.strategies if u["strategy"] == "auto" else [u["strategy"]]
-    if u["strategy"] == "auto":
+    strat_ids = decision.strategies if is_auto(u) else [u["strategy"]]
+    if is_auto(u):
         decision_text = decision.why_ar + "|||" + decision.why_en
         if decision_text != u.get("last_decision"):
             store.set(uid, last_decision=decision_text)
@@ -2095,7 +2115,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if getattr(decision, "market_state", "unknown") == "unknown":
         store.log(uid, "market_data_block", "BTC daily regime is unknown; no new entries")
         return
-    if u["strategy"] != "auto":
+    if not is_auto(u):
         gate = standalone_entry_blocker(store, str(u["strategy"]), decision, now_ms)
         if gate:
             await _notify_standalone_gate(store, notify, uid, L, str(u["strategy"]), gate, now_ms)
@@ -2104,7 +2124,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     weights = getattr(decision, "weights", None) or {}
     patient_ledger = "live" if live else "paper"
     patient_state = patient.load(store, uid, patient_ledger)
-    if u["strategy"] == "auto":
+    if is_auto(u):
         patient_share = float(weights.get("patient", 0.0) or 0.0)
         if patient_share > 0:
             # Patient's internal 50% deployment cap is applied to a sleeve-sized base:
@@ -2121,8 +2141,8 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         strat = REGISTRY.get(sid)
         if not strat:
             continue
-        share = weights.get(sid) if u["strategy"] == "auto" else None
-        if u["strategy"] == "auto" and not share:
+        share = weights.get(sid) if is_auto(u) else None
+        if is_auto(u) and not share:
             continue
         for sig in sigs.get(sid, []):
             if store.seen(uid, sig.strategy, sig.inst, sig.bar_ts):
@@ -2144,7 +2164,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                     store, md, notify, u, strat, sig, live, open_pos, share,
                     getattr(decision, "risk_scale", 1.0),
                     reserved_exposure=patient_exposure,
-                    apply_learning=(u["strategy"] != "auto"),
+                    apply_learning=(not is_auto(u)),
                 )
             except Exception as exc:                        # one instrument OKX refuses must not block the others
                 if _is_auth_lost(exc):

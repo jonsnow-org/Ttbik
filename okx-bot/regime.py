@@ -188,7 +188,7 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
                     state.risk_scale, state.atr_pct, state.confidence_pct)
 
 
-def without_grid(decision: "Decision") -> "Decision":
+def without_grid(decision: "Decision", mode_note: tuple[str, str] | None = None) -> "Decision":
     """Per-account view of an Auto decision without the grid sleeve, for accounts too small to meet OKX's grid minimum.
 
     The freed grid weight goes to the executable `copy` / `trend` sleeves (proportionally, never above MAX_SINGLE);
@@ -230,6 +230,8 @@ def without_grid(decision: "Decision") -> "Decision":
         split_ar, split_en = f"نقد {cash}%", f"cash {cash}%"
     note_ar = " (استُبعدت شبكة البيع: الحد الأدنى لهامشها لدى OKX أكبر مما يسمح به حجم الحساب، وأُعيد توزيع حصتها.)"
     note_en = " (Short grid excluded: its OKX minimum margin exceeds what this account size allows; its share was reallocated.)"
+    if mode_note:
+        note_ar, note_en = mode_note
     why_ar = decision.why_ar.split(" التوزيع: ")[0] + f" التوزيع: {split_ar}. معامل المخاطرة {decision.risk_scale:.2f}." + note_ar
     why_en = decision.why_en.split(" Allocation: ")[0] + f" Allocation: {split_en}. Risk scale {decision.risk_scale:.2f}." + note_en
     return Decision(picks, decision.adx, decision.btc_above_ema50, decision.trend_signals, decision.lottery_signals,
@@ -238,7 +240,7 @@ def without_grid(decision: "Decision") -> "Decision":
 
 
 
-def without_patient(decision: "Decision") -> "Decision":
+def without_patient(decision: "Decision", mode_note: tuple[str, str] | None = None) -> "Decision":
     """Remove the spot sleeve when its per-account budget cannot meet the exchange minimum."""
     if not float(decision.weights.get("patient", 0.0)):
         return decision
@@ -270,6 +272,9 @@ def without_patient(decision: "Decision") -> "Decision":
     split_en = " · ".join(f"{names_en.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
     why_ar = decision.why_ar.split(" التوزيع: ")[0] + f" التوزيع: {split_ar}. استُبعد صبور لأن حصة الحساب لا تبلغ الحد الأدنى للشراء."
     why_en = decision.why_en.split(" Allocation: ")[0] + f" Allocation: {split_en}. Patient was excluded because its account sleeve is below the minimum buy size."
+    if mode_note:
+        why_ar = decision.why_ar.split(" التوزيع: ")[0] + f" التوزيع: {split_ar}. {mode_note[0]}"
+        why_en = decision.why_en.split(" Allocation: ")[0] + f" Allocation: {split_en}. {mode_note[1]}"
     return Decision(picks, decision.adx, decision.btc_above_ema50, decision.trend_signals, decision.lottery_signals,
                     decision.copy_signals, weights, why_ar, why_en, decision.btc_bias, decision.market_state,
                     decision.risk_scale, decision.btc_atr_pct, decision.confidence_pct)
