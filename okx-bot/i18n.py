@@ -899,3 +899,38 @@ TXT["en"].update({
     "request_slow": "⏳ This request took longer than normal, so I stopped it. Try again in a moment. If it keeps happening, the connection to OKX is slow right now.",
     "request_failed": "⚠️ I could not complete this request now. Nothing changed in your trades. Try again in a moment.",
 })
+
+
+# ---- two Auto paths (no leverage / leveraged) ----
+TXT["ar"].update({
+    "strat_auto1x": "🤖 تلقائي بلا رافعة (موصى به)", "name_auto1x": "التلقائي بلا رافعة",
+    "strat_auto": "🤖 تلقائي برافعة (حتى 3x)", "name_auto": "التلقائي برافعة",
+    "strat_trend": "📈 الاتجاه (برافعة حتى 3x)", "strat_copy": "👥 نسخ المتداولين (برافعة حتى 3x)",
+    "strat_lottery": "🎰 اختراق الميم (برافعة حتى 3x)", "strat_momentum4h": "🧠 احترافي زخم 4 ساعات (برافعة حتى 3x)",
+    "strat_patient": "🐢 صبور (فوري، بلا رافعة)",
+    "desc_auto1x": ("🤖 تلقائي بلا رافعة: البوت يحلل السوق ويقسّم مبلغك بنفسه بين كل الطرق، ولا يقترض أبداً.\n"
+                    "• يدخل: الاتجاه والنسخ والميم والزخم بمركز 1x (بلا اقتراض)، مع «صبور» الفوري.\n"
+                    "• بلا شبكة البيع (تحتاج رافعة). يبقى جزء نقداً، وقد يبقى نقداً كله إن لم تظهر فرصة.\n"
+                    "• خسارتك القصوى لكل صفقة أصغر لأن حجمها محدود بمبلغك دون رافعة.\n"
+                    "⚠️ روبوت تداول وقد يخسر؛ لا ربح مضمون."),
+    "desc_auto": ("🤖 تلقائي برافعة: نفس الذكاء، لكن بمراكز حتى 3x وفيه شبكة البيع في الهبوط المؤكد.\n"
+                  "• أرباحه وخسائره أكبر من بلا رافعة. لا يضم «صبور» (فوري).\n"
+                  "• وقف خسارة على المنصة لكل صفقة، وإيقاف تلقائي عند خسارة 15% من الذروة.\n"
+                  "⚠️ للمستخدم الذي يقبل مخاطرة أعلى؛ قد يخسر."),
+})
+TXT["en"].update({
+    "strat_auto1x": "🤖 Auto, no leverage (recommended)", "name_auto1x": "Auto (no leverage)",
+    "strat_auto": "🤖 Auto, leveraged (up to 3x)", "name_auto": "Auto (leveraged)",
+    "strat_trend": "📈 Trend (leveraged, up to 3x)", "strat_copy": "👥 Copy traders (leveraged, up to 3x)",
+    "strat_lottery": "🎰 Meme breakout (leveraged, up to 3x)", "strat_momentum4h": "🧠 Pro 4H momentum (leveraged, up to 3x)",
+    "strat_patient": "🐢 Patient (spot, no leverage)",
+    "desc_auto1x": ("🤖 Auto, no leverage: the bot analyses the market and splits your amount across every method itself, and never borrows.\n"
+                    "• It trades Trend, Copy, Meme and Momentum at 1x (no borrowing) plus the Patient spot sleeve.\n"
+                    "• No short grid (it needs leverage). Part stays in cash, and all of it may stay in cash when nothing qualifies.\n"
+                    "• Per-trade loss is smaller because size is capped by your amount, with no leverage.\n"
+                    "⚠️ A trading robot that can lose money; no profit is guaranteed."),
+    "desc_auto": ("🤖 Auto, leveraged: same intelligence, but positions up to 3x and the short grid in a confirmed downtrend.\n"
+                  "• Bigger gains and bigger losses than the no-leverage path. It does not include the spot Patient sleeve.\n"
+                  "• Exchange-side stop on every trade and an automatic stop at -15% from peak.\n"
+                  "⚠️ For users who accept higher risk; it can lose money."),
+})

@@ -62,7 +62,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("momentum4h", "trend", "lottery", "copy", "patient", "auto")
+STRATEGY_IDS = ("auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "patient")
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -596,7 +596,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             lines.append(await patient.status_line(S(), marketdata, L, uid, u["mode"] == "live"))
         except Exception:
             pass
-    if d and u["strategy"] == "auto":
+    if d and engine.is_auto(u):
         lines.append(t(L, "dash_decision", d=(d.partition("|||")[0] if L == "ar" else d.partition("|||")[2])))
     if u["paused"] and not (u["amount"] and u["strategy"]):
         lines.append(t(L, "need_setup"))
