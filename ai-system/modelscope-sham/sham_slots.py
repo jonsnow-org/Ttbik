@@ -2,13 +2,15 @@
 
 The host's `_LOCK` still protects the primary llama.cpp context (every other endpoint, agent steps and tools, uses it). The chat endpoints now also own EXTRA slots: more
 llama.cpp contexts over the SAME mapped weights (the file is mmap-ed, so the extra memory is only each context's KV cache). A chat takes the primary context when it is free,
-else a free extra slot, else waits for the primary like before. Measured with the 4 contexts of one 110M GGUF in four threads: the same tokens as one context decoding the four
+else a free extra slot, else waits for whichever frees first. Since 2026-12-26 the extra slots are sequences of ONE shared context (sham_batch.py),
+so the agents working together are decoded in one batch. Measured with the 4 contexts of one 110M GGUF in four threads: the same tokens as one context decoding the four
 prompts one after the other (the outputs are identical), and not slower on 4 cores.
 """
 from __future__ import annotations
 
 import contextlib
 import threading
+import time
 from typing import Any, Callable, Iterator
 
 
@@ -51,25 +53,33 @@ class SlotPool:
 
     @contextlib.contextmanager
     def take(self) -> Iterator[tuple[Any, bool]]:
-        """Yields (model, is_primary); (None, False) when every slot stayed busy for the whole wait."""
+        """Yields (model, is_primary); (None, False) when every slot stayed busy for the whole wait.
+
+        With the shared agent context (sham_batch.py) the extra slots go FIRST: everything working at the same moment then decodes in one batch on one server.
+        The primary context is the overflow slot (and stays free for pictures, sound and the heads). Without it the primary goes first, as before."""
         self._ensure_extra()
-        if self._lock.acquire(blocking=False):
-            try:
-                yield self._primary(), True
-            finally:
-                self._lock.release()
-            return
-        for model, lk in self._extra:
-            if lk.acquire(blocking=False):
+        deadline = None
+        while True:
+            batched = any(getattr(m, "batch_slot", None) is not None for m, _ in self._extra)
+            for model, lk in ([*self._extra, (None, self._lock)] if batched else [(None, self._lock), *self._extra]):
+                if not lk.acquire(blocking=False):
+                    continue
+                slot = getattr(model, "batch_slot", None)
                 try:
-                    yield model, False
+                    if slot is not None:
+                        slot.busy(True)          # the scheduler waits a few ms for this agent's token, so that it travels with the others
+                    if model is None:
+                        yield self._primary(), True
+                    else:
+                        yield model, False
                 finally:
+                    if slot is not None:
+                        slot.busy(False)
                     lk.release()
                 return
-        if self._lock.acquire(timeout=self._wait()):
-            try:
-                yield self._primary(), True
-            finally:
-                self._lock.release()
-            return
-        yield None, False
+            if deadline is None:
+                deadline = time.monotonic() + self._wait()
+            if time.monotonic() >= deadline:
+                yield None, False
+                return
+            time.sleep(0.02)                     # any slot that frees first is taken, not only the primary

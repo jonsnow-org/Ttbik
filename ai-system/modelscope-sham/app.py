@@ -50,26 +50,55 @@ STATE = {"phase": "starting", "detail": "", "step": 0, "revision": "", "loaded_a
 _LOCK = threading.Lock()
 
 
+def _free_mb() -> int:
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            return next(int(line.split()[1]) // 1024 for line in f if line.startswith("MemAvailable:"))
+    except (OSError, StopIteration, ValueError):
+        return 0
+
+
+def _agent_slots() -> int:
+    """How many agents decode together. SHAM_EXTRA_SLOTS decides; else it follows the free memory: a 4B body needs ~650 MB of KV cache per agent
+    (keeping 2 GB spare for the rest of the box), Sham 1 is small."""
+    fixed = os.environ.get("SHAM_EXTRA_SLOTS", "").strip()
+    if fixed:
+        return max(0, int(fixed))
+    free = _free_mb()
+    return max(0, min(4, (free - 2000) // 650)) if _V2 else 4
+
+
 def _build_extra_chat_models() -> list:
-    """Extra llama.cpp contexts over the SAME mapped weights, for chats that arrive while the primary context is busy (sham_slots.py). SHAM_EXTRA_SLOTS (default 0 on Sham v2 until its memory is measured on the Studio, 2 on Sham 1)."""
-    n = int(os.environ.get("SHAM_EXTRA_SLOTS", "0" if _V2 else "2") or 0)      # Sham 1 is small: two more contexts cost little
-    if n <= 0:
-        return []
+    """The agents' slots: sequences of ONE shared llama.cpp context over the SAME mapped weights (sham_batch.py), so that agents working together are decoded in
+    one batch on this server (owner's rule: a multi-agent system, never a request queue). The primary context keeps serving pictures, sound and the heads."""
     import copy
+    import dataclasses
     import serve
     import sham_gguf
     primary = serve._state["model"]
     fm0 = sham_gguf.cached_fast(primary)
     if fm0 is None:
         return None            # not built yet: the pool asks again at a later chat
+    n = _agent_slots()
+    if n <= 0:
+        print(f"sham_slots: no agent slots ({_free_mb()} MB free)", flush=True)
+        return []
+    from sham_batch import BatchEngine
+    ctx = int(os.environ.get("SHAM_EXTRA_CTX", "8192" if _V2 else "2048"))
+    ctx = min(ctx, int(getattr(primary.cfg, "max_seq_len", ctx) or ctx))
+    engine = BatchEngine(fm0.path, slots=n, ctx_per_slot=ctx, threads=os.cpu_count() or 4,
+                         cells=int(os.environ.get("SHAM_AGENT_CELLS", "0") or 0) or max(ctx, n * min(ctx, 4096)))
     out = []
-    for _ in range(n):
-        fm = sham_gguf.LlamaCppModel(fm0.path, n_ctx=int(os.environ.get("SHAM_EXTRA_CTX", "4096")), threads=int(os.environ.get("SHAM_EXTRA_THREADS", "1")), reuse_prefix=True)
+    for i in range(n):
+        fm = engine.slot(i)
         alias = copy.copy(primary)       # a new object over the same tensors: the fast copy is found by object id
+        alias.__dict__["batch_slot"] = fm
+        if dataclasses.is_dataclass(getattr(primary, "cfg", None)):
+            alias.__dict__["cfg"] = dataclasses.replace(primary.cfg, max_seq_len=ctx)       # prompts are trimmed to what an agent's slot holds
         sham_gguf._FAST[(id(alias), "prebuilt")] = fm
         sham_gguf.KIND[id(alias)] = sham_gguf.KIND.get(id(primary), "gguf")
         out.append(alias)
-    print(f"sham_slots: {len(out)} extra chat context(s), {os.environ.get('SHAM_EXTRA_THREADS', '1')} thread(s) each, ctx {os.environ.get('SHAM_EXTRA_CTX', '4096')}", flush=True)
+    print(f"sham_slots: {len(out)} agent slot(s) in one shared context ({ctx} tokens each, {_free_mb()} MB free after)", flush=True)
     return out
 
 
@@ -1000,140 +1029,140 @@ def agent_step(prompt: str, tools_json: str = "[]", max_new_tokens: float = 160,
         step = _live_agent_step(user_text, n)
         if step:
             return step
-    if not _LOCK.acquire(timeout=_busy_wait()):
-        return _busy()
-    try:
+    # a slot of its own, not the one lock: the agents (the parent and its helpers, several users) work at the same time on this server
+    with _SLOTS.take() as (model, _primary):
+        if model is None:
+            return _busy()
         try:
-            supplied_tools = json.loads(tools_json or "[]")
-        except (TypeError, ValueError, json.JSONDecodeError):
-            return json.dumps({"type": "tool_call_error", "text": "قائمة الأدوات المرسلة من محرك Sham ليست JSON صالحاً."}, ensure_ascii=False)
-        if not isinstance(supplied_tools, list):
-            return json.dumps({"type": "tool_call_error", "text": "قائمة الأدوات يجب أن تكون مصفوفة."}, ensure_ascii=False)
-        active_names = []
-        for item in supplied_tools:
-            fn = item.get("function") if isinstance(item, dict) else None
-            name = fn.get("name") if isinstance(fn, dict) else None
-            if isinstance(name, str) and name.strip():
-                active_names.append(name.strip())
-        if len(active_names) != len(set(active_names)):
-            return json.dumps({"type": "tool_call_error", "text": "قائمة الأدوات تحتوي أسماء مكررة."}, ensure_ascii=False)
-        tok, model = serve._state["text_tokenizer"], serve._state["model"]
-        from sham_toolcall import OPEN_TAG
-        from sham_native_tools import extract_tool_call
-        import sham_embedded_tools as embedded
-        # A command the user NAMED («شغّل الأمر echo X») runs on the model's own computer before the body writes a word, and the body answers from the real output
-        # (live 2026-12-17, path probe 49908958435: «الناتج: ZX7Q-4821» with no call — an invented, and wrong, output).
-        exg = _exec_guard()
-        done_tools = exg.turn_results(str(prompt or "")) if exg else set()
-        cmd = exg.explicit_command(user_text) if exg and user_text else ""
-        run_tool = exg.exec_tool(active_names) if exg else ""
-        run_tool_name = run_tool or "computer_run"
-        if cmd and run_tool and not done_tools and embedded.enabled():
-            ran = embedded.run_call({"name": run_tool, "arguments": {"command": cmd}}, str(session or "default"))
-            return json.dumps({"type": "embedded_step", "text": f"أنفّذ الأمر: {cmd}",
-                               "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
-                                             "function": {"name": run_tool, "arguments": json.dumps({"command": cmd}, ensure_ascii=False, separators=(",", ":"))}},
-                               "result": str(ran)[:3500]}, ensure_ascii=False)
-        # ...and once that command's real output is in the prompt, the reply is written from it here, with no body call: nothing to invent, no second identical run
-        # (live 2026-12-17 mission 49934847133: the body re-ran the same echo and the step ended 98 s later without an answer).
-        if cmd and run_tool and run_tool in done_tools:
-            out = exg.run_output(str(prompt or ""), run_tool)
-            if out is not None:
-                return json.dumps({"type": "text", "text": exg.answer_from_output(cmd, out)}, ensure_ascii=False)
-        # The computer and the browser are part of the model's own loop (owner 2026-11-08): when the model writes a call to one of them it runs HERE. ONE step per Studio call:
-        # the app keeps its own loop (progress cards between steps, streamed reports, the task carried across its background legs), so no call here ever runs long enough
-        # to cut the connection. Every other tool is returned to the web app as before.
-        kind, first, result = embedded.step(lambda p: _studio_chat().studio_generate(model, tok, p, n, search_fn=None), extract_tool_call, str(prompt or ""), active_names,
-                                            str(session or "default"))
-        if kind == "handoff":
-            import sham_desktop
-            offer = sham_desktop.pop_show(str(session or "default"))
-            h = result if isinstance(result, dict) else {}
-            payload = {"type": "handoff", "text": first.get("text", ""),
-                       "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
-                                     "function": {"name": first["name"], "arguments": json.dumps(first.get("arguments") or {}, ensure_ascii=False, separators=(",", ":"))}},
-                       "handoff": {k: h[k] for k in ("kind", "reason", "url") if h.get(k)},
-                       "result": json.dumps(h, ensure_ascii=False)[:3500],
-                       "ok": bool(h.get("ok", True))}
-            if offer:
-                payload["desktop"] = offer
-            return json.dumps(payload, ensure_ascii=False)
-        if kind == "embedded":
-            import sham_desktop
-            offer = sham_desktop.pop_show(str(session or "default")) if first.get("name") == "desktop" else None      # the model chose to show its screen: the offer travels IN its reply
-            return json.dumps({"type": "embedded_step", **({"desktop": offer} if offer else {}), "text": first.get("text", ""), "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
-                               "function": {"name": first["name"], "arguments": json.dumps(first["arguments"], ensure_ascii=False, separators=(",", ":"))}},
-                               "result": str(result)[:3500]}, ensure_ascii=False)
-        raw, trace = first, []
-        call = extract_tool_call(raw, str(prompt or ""), active_names)
-        if call:
-            tool_calls = [{
-                "id": "call_" + uuid.uuid4().hex[:16],
-                "type": "function",
-                "function": {
-                    "name": call["name"],
-                    "arguments": json.dumps(call["arguments"], ensure_ascii=False, separators=(",", ":")),
-                },
-            }]
-            return json.dumps({
-                "type": "tool_calls",
-                "embedded": trace,
-                "text": call.get("text", ""),
-                "tool_calls": tool_calls,
-                "message": {"role": "assistant", "content": call.get("text", ""), "tool_calls": tool_calls},
-            }, ensure_ascii=False)
-        raw_text = str(raw or "").strip()
-        # the body answered from memory that today's date is «in the future» / it cannot check: the turn is searched (once) instead of returning that text
-        if live and "web_search" in active_names and user_text and not answered and live.claims_future(raw_text):
-            step = _live_agent_step(user_text, n, answer=False)       # the model lock is held here: the next step answers from the embedded result
-            if step:
-                return step
-        # a stated output / done action that no tool of THIS turn produced is never returned as the answer: the app asks the body for the real call (one retry), else says nothing ran
-        if exg and user_text and not done_tools and exg.offers_exec(active_names) and exg.asks_execution(user_text) and exg.claims_result(raw_text):
-            print("agent_step: the reply states a tool result no tool produced; one retry with the call's opening forced", flush=True)
-            raw2, retry_note = "", ""
-            # the model's own retry (live 2026-12-19 path probe 50488957133: «أنشئ على حاسوبك ملفاً» answered «أنشأت note.txt» with no call, 33 s, then an error):
-            # the same body writes again, but its reply is made to START as a call to the execution tool, so it can only continue the call, not narrate a result
             try:
-                forced = '<tool_call>{"name": "' + run_tool_name + '", "arguments": {"command": "'
-                # live 2026-12-25 (path probe): the body continued the opening with a NARRATION ("الملف note.txt تم إنشاؤه...") instead of a shell command, so no call was parsed.
-                # One line before the opening says what the field holds and shows the shape; the opening itself is unchanged.
-                hint = "\n[تصحيح] الحقل command يحوي أمر shell واحدًا فقط، لا شرحًا ولا نتيجة. مثال لإنشاء ملف وقراءته: printf '%s' 'TEXT' > file.txt && cat file.txt\n"
-                cont = str(_studio_chat().studio_generate(model, tok, str(prompt or "") + hint + forced, n, search_fn=None) or "")
-                # live 2026-12-25 (probe): with the hint the body wrote the right command but REPEATED the whole call after the forced opening ({"command": "{"name": ...}}), so the join
-                # was not valid JSON. A continuation that is itself a complete call stands alone; anything else continues the forced opening.
-                lead = cont.lstrip()
-                raw2 = ("<tool_call>" + lead) if lead.startswith('{"name"') else (lead if lead.startswith("<tool_call>") else forced + cont)
-                # extract_tool_call reads the allowed names from "- name(" lines of the prompt it is given: the probe's prompt carries none (the tools travel in tools_json), so the
-                # names the caller really offered are appended, or a perfectly good call (printf ... > note.txt && cat note.txt, live 2026-12-25) is never recognised.
-                call2 = extract_tool_call(raw2, str(prompt or "") + "".join(f"\n- {n}(" for n in active_names), active_names)
-                retry_note = "forced call not parsed" if not call2 else ("tool not embedded: " + str(call2.get("name")))
-                if call2 and call2["name"] in embedded.EMBEDDED:
-                    ran2 = embedded.run_call(call2, str(session or "default"))
-                    return json.dumps({"type": "embedded_step", "text": call2.get("text", ""),
-                                       "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
-                                                     "function": {"name": call2["name"], "arguments": json.dumps(call2["arguments"], ensure_ascii=False, separators=(",", ":"))}},
-                                       "result": str(ran2)[:3500]}, ensure_ascii=False)
-            except Exception as exc2:  # noqa: BLE001
-                retry_note = f"forced retry raised {type(exc2).__name__}: {str(exc2)[:120]}"
-                print("agent_step: the forced retry failed:", exc2, flush=True)
-            print("agent_step: forced retry gave no call:", retry_note, "| second text:", raw2[:200].replace("\n", " "), flush=True)
-            return json.dumps({"type": "tool_call_error", "retry": retry_note, "raw2": raw2[:240],
-                               "text": "كتب شام نتيجة لم تُنتجها أي أداة، فلم تُعرض. لم يُنفَّذ شيء بعد: استدعِ الأداة المناسبة (مثل computer_run) ثم أجب من نتيجتها الحقيقية.",
-                               "raw": raw_text[:240]}, ensure_ascii=False)
-        fenced_call = raw_text.startswith(chr(96) * 3) and '"name"' in raw_text
-        if OPEN_TAG in raw_text or raw_text.startswith('{"name"') or fenced_call:
-            return json.dumps({
-                "type": "tool_call_error",
-                "text": "ولّد شام استدعاء أداة غير مكتمل أو غير مسموح. لم تُنفّذ أي أداة؛ أعد المحاولة بصيغة صحيحة.",
-                "raw": str(raw or "")[:240],
-            }, ensure_ascii=False)
-        return json.dumps({"type": "text", "text": str(raw or "").strip(), **({"embedded": trace} if trace else {})}, ensure_ascii=False)
-    except Exception as exc:
-        print(f"agent_step failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
-        return _json_notice("تعذّر إنشاء خطوة وكيل منظّمة الآن.")
-    finally:
-        _LOCK.release()
+                supplied_tools = json.loads(tools_json or "[]")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return json.dumps({"type": "tool_call_error", "text": "قائمة الأدوات المرسلة من محرك Sham ليست JSON صالحاً."}, ensure_ascii=False)
+            if not isinstance(supplied_tools, list):
+                return json.dumps({"type": "tool_call_error", "text": "قائمة الأدوات يجب أن تكون مصفوفة."}, ensure_ascii=False)
+            active_names = []
+            for item in supplied_tools:
+                fn = item.get("function") if isinstance(item, dict) else None
+                name = fn.get("name") if isinstance(fn, dict) else None
+                if isinstance(name, str) and name.strip():
+                    active_names.append(name.strip())
+            if len(active_names) != len(set(active_names)):
+                return json.dumps({"type": "tool_call_error", "text": "قائمة الأدوات تحتوي أسماء مكررة."}, ensure_ascii=False)
+            tok = serve._state["text_tokenizer"]
+            from sham_toolcall import OPEN_TAG
+            from sham_native_tools import extract_tool_call
+            import sham_embedded_tools as embedded
+            # A command the user NAMED («شغّل الأمر echo X») runs on the model's own computer before the body writes a word, and the body answers from the real output
+            # (live 2026-12-17, path probe 49908958435: «الناتج: ZX7Q-4821» with no call — an invented, and wrong, output).
+            exg = _exec_guard()
+            done_tools = exg.turn_results(str(prompt or "")) if exg else set()
+            cmd = exg.explicit_command(user_text) if exg and user_text else ""
+            run_tool = exg.exec_tool(active_names) if exg else ""
+            run_tool_name = run_tool or "computer_run"
+            if cmd and run_tool and not done_tools and embedded.enabled():
+                ran = embedded.run_call({"name": run_tool, "arguments": {"command": cmd}}, str(session or "default"))
+                return json.dumps({"type": "embedded_step", "text": f"أنفّذ الأمر: {cmd}",
+                                   "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                                 "function": {"name": run_tool, "arguments": json.dumps({"command": cmd}, ensure_ascii=False, separators=(",", ":"))}},
+                                   "result": str(ran)[:3500]}, ensure_ascii=False)
+            # ...and once that command's real output is in the prompt, the reply is written from it here, with no body call: nothing to invent, no second identical run
+            # (live 2026-12-17 mission 49934847133: the body re-ran the same echo and the step ended 98 s later without an answer).
+            if cmd and run_tool and run_tool in done_tools:
+                out = exg.run_output(str(prompt or ""), run_tool)
+                if out is not None:
+                    return json.dumps({"type": "text", "text": exg.answer_from_output(cmd, out)}, ensure_ascii=False)
+            # The computer and the browser are part of the model's own loop (owner 2026-11-08): when the model writes a call to one of them it runs HERE. ONE step per Studio call:
+            # the app keeps its own loop (progress cards between steps, streamed reports, the task carried across its background legs), so no call here ever runs long enough
+            # to cut the connection. Every other tool is returned to the web app as before.
+            kind, first, result = embedded.step(lambda p: _studio_chat().studio_generate(model, tok, p, n, search_fn=None), extract_tool_call, str(prompt or ""), active_names,
+                                                str(session or "default"))
+            if kind == "handoff":
+                import sham_desktop
+                offer = sham_desktop.pop_show(str(session or "default"))
+                h = result if isinstance(result, dict) else {}
+                payload = {"type": "handoff", "text": first.get("text", ""),
+                           "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                         "function": {"name": first["name"], "arguments": json.dumps(first.get("arguments") or {}, ensure_ascii=False, separators=(",", ":"))}},
+                           "handoff": {k: h[k] for k in ("kind", "reason", "url") if h.get(k)},
+                           "result": json.dumps(h, ensure_ascii=False)[:3500],
+                           "ok": bool(h.get("ok", True))}
+                if offer:
+                    payload["desktop"] = offer
+                return json.dumps(payload, ensure_ascii=False)
+            if kind == "embedded":
+                import sham_desktop
+                offer = sham_desktop.pop_show(str(session or "default")) if first.get("name") == "desktop" else None      # the model chose to show its screen: the offer travels IN its reply
+                return json.dumps({"type": "embedded_step", **({"desktop": offer} if offer else {}), "text": first.get("text", ""), "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                   "function": {"name": first["name"], "arguments": json.dumps(first["arguments"], ensure_ascii=False, separators=(",", ":"))}},
+                                   "result": str(result)[:3500]}, ensure_ascii=False)
+            raw, trace = first, []
+            call = extract_tool_call(raw, str(prompt or ""), active_names)
+            if call:
+                tool_calls = [{
+                    "id": "call_" + uuid.uuid4().hex[:16],
+                    "type": "function",
+                    "function": {
+                        "name": call["name"],
+                        "arguments": json.dumps(call["arguments"], ensure_ascii=False, separators=(",", ":")),
+                    },
+                }]
+                return json.dumps({
+                    "type": "tool_calls",
+                    "embedded": trace,
+                    "text": call.get("text", ""),
+                    "tool_calls": tool_calls,
+                    "message": {"role": "assistant", "content": call.get("text", ""), "tool_calls": tool_calls},
+                }, ensure_ascii=False)
+            raw_text = str(raw or "").strip()
+            # the body answered from memory that today's date is «in the future» / it cannot check: the turn is searched (once) instead of returning that text
+            if live and "web_search" in active_names and user_text and not answered and live.claims_future(raw_text):
+                step = _live_agent_step(user_text, n, answer=False)       # the model lock is held here: the next step answers from the embedded result
+                if step:
+                    return step
+            # a stated output / done action that no tool of THIS turn produced is never returned as the answer: the app asks the body for the real call (one retry), else says nothing ran
+            if exg and user_text and not done_tools and exg.offers_exec(active_names) and exg.asks_execution(user_text) and exg.claims_result(raw_text):
+                print("agent_step: the reply states a tool result no tool produced; one retry with the call's opening forced", flush=True)
+                raw2, retry_note = "", ""
+                # the model's own retry (live 2026-12-19 path probe 50488957133: «أنشئ على حاسوبك ملفاً» answered «أنشأت note.txt» with no call, 33 s, then an error):
+                # the same body writes again, but its reply is made to START as a call to the execution tool, so it can only continue the call, not narrate a result
+                try:
+                    forced = '<tool_call>{"name": "' + run_tool_name + '", "arguments": {"command": "'
+                    # live 2026-12-25 (path probe): the body continued the opening with a NARRATION ("الملف note.txt تم إنشاؤه...") instead of a shell command, so no call was parsed.
+                    # One line before the opening says what the field holds and shows the shape; the opening itself is unchanged.
+                    hint = "\n[تصحيح] الحقل command يحوي أمر shell واحدًا فقط، لا شرحًا ولا نتيجة. مثال لإنشاء ملف وقراءته: printf '%s' 'TEXT' > file.txt && cat file.txt\n"
+                    cont = str(_studio_chat().studio_generate(model, tok, str(prompt or "") + hint + forced, n, search_fn=None) or "")
+                    # live 2026-12-25 (probe): with the hint the body wrote the right command but REPEATED the whole call after the forced opening ({"command": "{"name": ...}}), so the join
+                    # was not valid JSON. A continuation that is itself a complete call stands alone; anything else continues the forced opening.
+                    lead = cont.lstrip()
+                    raw2 = ("<tool_call>" + lead) if lead.startswith('{"name"') else (lead if lead.startswith("<tool_call>") else forced + cont)
+                    # extract_tool_call reads the allowed names from "- name(" lines of the prompt it is given: the probe's prompt carries none (the tools travel in tools_json), so the
+                    # names the caller really offered are appended, or a perfectly good call (printf ... > note.txt && cat note.txt, live 2026-12-25) is never recognised.
+                    call2 = extract_tool_call(raw2, str(prompt or "") + "".join(f"\n- {n}(" for n in active_names), active_names)
+                    retry_note = "forced call not parsed" if not call2 else ("tool not embedded: " + str(call2.get("name")))
+                    if call2 and call2["name"] in embedded.EMBEDDED:
+                        ran2 = embedded.run_call(call2, str(session or "default"))
+                        return json.dumps({"type": "embedded_step", "text": call2.get("text", ""),
+                                           "tool_call": {"id": "call_" + uuid.uuid4().hex[:16], "type": "function",
+                                                         "function": {"name": call2["name"], "arguments": json.dumps(call2["arguments"], ensure_ascii=False, separators=(",", ":"))}},
+                                           "result": str(ran2)[:3500]}, ensure_ascii=False)
+                except Exception as exc2:  # noqa: BLE001
+                    retry_note = f"forced retry raised {type(exc2).__name__}: {str(exc2)[:120]}"
+                    print("agent_step: the forced retry failed:", exc2, flush=True)
+                print("agent_step: forced retry gave no call:", retry_note, "| second text:", raw2[:200].replace("\n", " "), flush=True)
+                return json.dumps({"type": "tool_call_error", "retry": retry_note, "raw2": raw2[:240],
+                                   "text": "كتب شام نتيجة لم تُنتجها أي أداة، فلم تُعرض. لم يُنفَّذ شيء بعد: استدعِ الأداة المناسبة (مثل computer_run) ثم أجب من نتيجتها الحقيقية.",
+                                   "raw": raw_text[:240]}, ensure_ascii=False)
+            fenced_call = raw_text.startswith(chr(96) * 3) and '"name"' in raw_text
+            if OPEN_TAG in raw_text or raw_text.startswith('{"name"') or fenced_call:
+                return json.dumps({
+                    "type": "tool_call_error",
+                    "text": "ولّد شام استدعاء أداة غير مكتمل أو غير مسموح. لم تُنفّذ أي أداة؛ أعد المحاولة بصيغة صحيحة.",
+                    "raw": str(raw or "")[:240],
+                }, ensure_ascii=False)
+            return json.dumps({"type": "text", "text": str(raw or "").strip(), **({"embedded": trace} if trace else {})}, ensure_ascii=False)
+        except Exception as exc:
+            print(f"agent_step failed ({type(exc).__name__}: {str(exc)[:160]})", flush=True)
+            return _json_notice("تعذّر إنشاء خطوة وكيل منظّمة الآن.")
 
 
 def computer_changes(body: str = "") -> str:
@@ -1410,15 +1439,19 @@ def generate_text(prompt: str, max_new_tokens: float = 60) -> str:
     from generate import generate_tokens
     from model import SpecialTokens
     n = int(max(1, min(MAX_NEW_TOKENS, max_new_tokens)))
-    with _LOCK:
-        tok, model = serve._state["text_tokenizer"], serve._state["model"]
-        try:        # 2026-10-12: dialogue layout + today's date as context + the model's own learned web search (sham_studio_chat.py, hot code)
-            return _studio_chat().studio_generate(model, tok, prompt, n)
-        except Exception as exc:        # never take the Studio down: the raw continuation below is the old behaviour
-            print(f"studio_generate failed ({type(exc).__name__}: {str(exc)[:120]}) — raw continuation", flush=True)
-        ids = torch.tensor([tok.encode(prompt)], dtype=torch.long)
-        out = generate_tokens(model, ids, max_new_tokens=n, temperature=0.8, top_k=50, top_p=0.95, eos_id=SpecialTokens.EOS, repetition_penalty=1.3,
-                              allowed_ranges=[(0, tok.vocab_size)] * n)
+    with _SLOTS.take() as (model, _primary):        # an agent slot: several chats and agents are written at the same time on this server
+        hold = contextlib.nullcontext()
+        if model is None:                       # every slot busy: this plain-text endpoint has no "busy" envelope, it waits for the primary as before
+            model, hold = serve._state["model"], _LOCK
+        tok = serve._state["text_tokenizer"]
+        with hold:
+            try:        # 2026-10-12: dialogue layout + today's date as context + the model's own learned web search (sham_studio_chat.py, hot code)
+                return _studio_chat().studio_generate(model, tok, prompt, n)
+            except Exception as exc:        # never take the Studio down: the raw continuation below is the old behaviour
+                print(f"studio_generate failed ({type(exc).__name__}: {str(exc)[:120]}) — raw continuation", flush=True)
+            ids = torch.tensor([tok.encode(prompt)], dtype=torch.long)
+            out = generate_tokens(model, ids, max_new_tokens=n, temperature=0.8, top_k=50, top_p=0.95, eos_id=SpecialTokens.EOS, repetition_penalty=1.3,
+                                  allowed_ranges=[(0, tok.vocab_size)] * n)
     new = [i for i in out[0, ids.shape[1]:].tolist() if i != SpecialTokens.EOS]
     return tok.decode(new)
 
@@ -1426,7 +1459,7 @@ def generate_text(prompt: str, max_new_tokens: float = 60) -> str:
 def build_ui():
     import gradio as gr
     chat = gr.Interface(generate_text, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)],
-                        gr.Textbox(label="text"), api_name="generate_text", flagging_mode="never")
+                        gr.Textbox(label="text"), api_name="generate_text", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
     anyk = gr.Interface(generate_any, [gr.Textbox(label="prompt"), gr.Number(label="max_new_tokens", value=60)], gr.Textbox(label="json"),
                         api_name="generate_any", flagging_mode="never")
     media = gr.Interface(
@@ -1466,7 +1499,8 @@ def build_ui():
             generate_chat,
             [gr.Textbox(label="messages_json"), gr.Number(label="max_new_tokens", value=512),
              gr.Number(label="temperature", value=0.6), gr.Number(label="think_tokens", value=0)],
-            gr.Textbox(label="native Qwen3 chat result"), api_name="generate_chat", flagging_mode="never")
+            gr.Textbox(label="native Qwen3 chat result"), api_name="generate_chat", flagging_mode="never",
+            concurrency_limit=8, concurrency_id="agents")
         interfaces.insert(1, native_chat)
         labels.insert(1, "محادثة Qwen3 منظّمة")
         tldm_chat = gr.Interface(
@@ -1494,14 +1528,14 @@ def build_ui():
         generate_chat_stream,
         [gr.Textbox(label="messages_json"), gr.Number(label="max_new_tokens", value=512),
          gr.Number(label="temperature", value=0.6), gr.Number(label="think_tokens", value=0)],
-        gr.Textbox(label="streamed chat"), api_name="generate_chat_stream", flagging_mode="never")
+        gr.Textbox(label="streamed chat"), api_name="generate_chat_stream", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
     interfaces.insert(2 if _V2 else 1, chat_stream)
     labels.insert(2 if _V2 else 1, "محادثة مباشرة (بث)")
     # Only the dedicated Sham v2 wrapper exposes this API; v1 keeps its existing Studio interface.
     if _V2 and os.environ.get("SHAM_NATIVE_TOOL_CALLS", "").strip() == "1":
         agent = gr.Interface(agent_step, [gr.Textbox(label="prompt"), gr.Textbox(label="active tool schemas JSON", value="[]"),
                                              gr.Number(label="max_new_tokens", value=160), gr.Textbox(label="session", value="")],
-                             gr.Textbox(label="structured agent result"), api_name="agent_step", flagging_mode="never")
+                             gr.Textbox(label="structured agent result"), api_name="agent_step", flagging_mode="never", concurrency_limit=8, concurrency_id="agents")
         interfaces.insert(1, agent)
         labels.insert(1, "وكيل شام v2 (استدعاءات منظّمة)")
     interfaces.append(gr.Interface(computer_changes, gr.Textbox(label="body"), gr.Textbox(label="changes"),

@@ -80,3 +80,48 @@ def test_a_build_that_is_not_ready_is_retried_at_a_later_chat():
     assert pool.size == 1 and calls["n"] == 1
     pool.build_now()
     assert pool.size == 2
+
+
+class _FakeSlot:
+    def __init__(self):
+        self.calls = []
+
+    def busy(self, on):
+        self.calls.append(on)
+
+
+class _Alias:
+    def __init__(self):
+        self.batch_slot = _FakeSlot()
+
+
+def test_agent_slots_of_the_shared_context_go_first_and_are_marked_busy():
+    a, b = _Alias(), _Alias()
+    lock = threading.Lock()
+    pool = SlotPool(lambda: "primary", lock, lambda: [a, b], lambda: 0.05)
+    pool.build_now()
+    with pool.take() as (m1, p1):
+        with pool.take() as (m2, p2):
+            with pool.take() as (m3, p3):          # both agent slots taken: the primary context is the overflow
+                assert (m1, p1, m2, p2, m3, p3) == (a, False, b, False, "primary", True)
+                assert a.batch_slot.calls == [True]
+    assert a.batch_slot.calls == [True, False] and b.batch_slot.calls == [True, False]
+
+
+def test_a_waiting_agent_takes_whichever_slot_frees_first():
+    a = _Alias()
+    lock = threading.Lock()
+    pool = SlotPool(lambda: "primary", lock, lambda: [a], lambda: 3.0)
+    pool.build_now()
+    lock.acquire()                                  # the primary never frees during the test
+
+    def short():
+        with pool.take():
+            time.sleep(0.2)
+    t = threading.Thread(target=short)
+    t.start()
+    time.sleep(0.05)
+    with pool.take() as (m, primary):
+        assert m is a and primary is False
+    t.join()
+    lock.release()
