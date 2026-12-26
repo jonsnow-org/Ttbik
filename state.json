@@ -18,8 +18,8 @@
    "id": "sham-chat-checkpoint",
    "kind": "line"
   },
-  "stage": "confirm",
-  "tag": "auto-12260018-sham-chat-checkpoint-confirm",
+  "stage": "compose",
+  "tag": "auto-12260018-sham-chat-checkpoint-compose",
   "retried": false,
   "scanned": 68,
   "selected": [
@@ -41,9 +41,11 @@
    }
   ],
   "redo": {
-   "layers": "1,2",
-   "alphas": "0.1"
-  }
+   "layers": "1",
+   "alphas": "0.02,0.05,0.1",
+   "spec": "1:attn:0.1"
+  },
+  "spec": "1:attn:0.1"
  },
  "history": [
   {
