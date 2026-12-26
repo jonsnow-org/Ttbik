@@ -801,6 +801,27 @@ def public_reachable(url: str, opener=urllib.request.urlopen) -> bool:
         return False
 
 
+def lightning_public_url(token: str, opener=urllib.request.urlopen) -> str:
+    """A Lightning Studio publishes a port at its own https address: no Cloudflare quick tunnel (and no 429) when that port is public. Used ONLY when the MODEL
+    itself answers there (a private port answers with Lightning's sign-in page, which is not the model); else the tunnel, as before."""
+    space = os.environ.get("LIGHTNING_CLOUD_SPACE_ID", "").strip()
+    if HOST_KIND != "lightning" or not space or os.environ.get("HOST_TUNNEL") == "1":
+        return ""
+    url = f"https://{PORT}-{space}.cloudspaces.litng.ai"
+    try:
+        if MODEL == "qalam":
+            req = urllib.request.Request(url + "/health", headers={"User-Agent": "sham-ai-host"})
+            ok = json.loads(opener(req, timeout=20).read(4000)).get("model") == "qalam"
+        else:
+            req = urllib.request.Request(url + "/gradio_api/call/status", data=b'{"data": []}', method="POST",
+                                         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "sham-ai-host"})
+            ok = bool(json.loads(opener(req, timeout=20).read(4000)).get("event_id"))
+    except Exception as exc:  # noqa: BLE001
+        log(f"Lightning public port {PORT} not usable ({type(exc).__name__}): using a tunnel")
+        return ""
+    return url if ok else ""
+
+
 def start_tunnel() -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
     errors = []
@@ -975,7 +996,7 @@ def main() -> int:
             time.sleep(60)
             if isinstance(app, subprocess.Popen) and app.poll() is not None:
                 raise SystemExit("app exited")
-    own = oracle_public_url()
+    own = oracle_public_url() or lightning_public_url(token)
     tunnel, url = (_NoTunnel(), own) if own else start_tunnel()
     log(f"{'public address' if own else 'tunnel'} {url}")
     ready_since = None
