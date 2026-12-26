@@ -76,7 +76,15 @@ export function stripSpeakerLabel(text: string): string {
 }
 
 export async function shamAgentRun(opts: Parameters<typeof shamAgentRunInner>[0]): Promise<ShamAgentResult> {
-  const r = await shamAgentRunInner(opts);
+  let r = await shamAgentRunInner(opts);
+  if (r.kind === "text" && opts.takeNotes) {
+    const late = (await opts.takeNotes().catch(() => [])) || [];
+    if (late.length) {
+      const next = await shamAgentRunInner({ ...opts, resume: undefined, text: late.join("\n"), history: [...(opts.history || []), { q: opts.text, a: r.text }] });
+      const added = next.kind === "text" ? next.text : "وصلتني رسالتك أثناء العمل ولم أستطع إكمالها الآن؛ أعد إرسالها.";
+      r = { ...r, text: `${r.text}\n\n— بخصوص رسالتك أثناء العمل —\n${added}`, used: [...r.used, ...next.used], steps: r.steps + next.steps };
+    }
+  }
   if (r.kind === "text") return { ...r, text: stripSpeakerLabel(r.text) || r.text };
   if (r.kind === "ask") return { ...r, question: stripSpeakerLabel(r.question) || r.question };
   return r;
@@ -109,6 +117,7 @@ async function shamAgentRunInner(opts: {
   askMs?: number;                           // the longest wait for one Studio answer (default 30 s inside the webhook; the background legs wait much longer)
   queueNote?: (attempt: number) => Promise<string | null>;   // the line shown while every Studio is busy with others (queue position / estimate)
   continuable?: boolean;
+  takeNotes?: () => Promise<string[]>;        // messages the user sent while this task works (runSteer.ts): read before each step
   shouldStop?: () => Promise<boolean>;        // model-specific cooperative cancellation check                    // true: out of time / steps with work still going = hand over to the next leg instead of answering now
 }): Promise<ShamAgentResult> {
   const now = opts.now || Date.now;
@@ -708,6 +717,10 @@ async function shamAgentRunInner(opts: {
   for (; steps < maxSteps; steps++) {
     if (await isStopped()) return { kind: "stopped", used, steps };
     if (left() < 6000) { outOfTime = true; break; }
+    for (const note of (await opts.takeNotes?.().catch(() => [])) || []) {
+      messages.push({ role: "user", content: `[رسالة من المستخدم أثناء العمل على المهمة] ${note}` });
+      opts.onEvent?.("info", "📌 قرأ شام رسالتك الجديدة وسيأخذها في الخطوة التالية.");
+    }
     // a greeting or a plain code question: no tool block in the prompt (about 1,000 tokens fewer to read); only on the very first step of a fresh request
     const bare = prof.lite && !selfDev && steps === 0 && !opts.resume && recoveries === 0;
     const toolsNow = bare ? [] : opts.tools;
