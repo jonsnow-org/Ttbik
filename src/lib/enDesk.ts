@@ -17,10 +17,12 @@ export type DeskItem = {
 export const EN_NEWS: DeskItem[] = [
 {
   "slug": "ukraine-christmas-ceasefire-reports-2026-12-25",
-  "title": "Christmas truce brings a lull in long-range strikes, while reports of local fighting continue",
+  "title": "New attacks hit Kyiv after Christmas ceasefire as Ukraine warns of further strikes",
   "date": "25 December 2026",
-  "contextDateLabel": "Publication: Ukraine's Presidential Office published the announcement of the truce on 23 December 2026 at 20:45 Kyiv time (18:45 UTC; 21:45 Istanbul). Reuters and AP published follow-up reports on 25 December; neither page reviewed displayed a separate publication time. Event: the first 48-hour period was scheduled from 23 December at 23:00 Kyiv time (21:00 UTC; 00:00 Istanbul on 24 December) to 25 December at 23:00 Kyiv time (21:00 UTC; 00:00 Istanbul on 26 December). Location: front-line areas in Ukraine and adjoining Russian areas; reports described local incidents in Donetsk, Kherson and Zaporizhzhia.",
-  "dek": "Reuters reported that U.S. European Command had received no reports of major long-range strikes since the Russia-Ukraine Christmas truce began, while both sides reported clashes and drone incidents near the front. Reuters and AP said some competing claims could not be independently verified.",
+  "updatedDateIso": "2026-12-26",
+  "updatedDateLabel": "26 December 2026",
+  "contextDateLabel": "Original publication: Ukraine's Presidential Office published the ceasefire announcement on 23 December 2026 at 20:45 Kyiv time (18:45 UTC; 21:45 Istanbul), followed by Reuters and AP reports on 25 December. Last editorial update: 26 December 2026. Update sources: Ukraine's National Police published its statement on 26 December at 09:20 Kyiv time (07:20 UTC; 10:20 Istanbul); the Ukrainian President's Office published an address on 26 December at 16:35 Kyiv time (14:35 UTC; 17:35 Istanbul). Event: the first ceasefire period was scheduled from 23 December at 23:00 Kyiv time (21:00 UTC) to 25 December at 23:00 Kyiv time (21:00 UTC; 00:00 Istanbul on 26 December). After it ended, reports described attacks and damage in Kyiv. Location: Kyiv and frontline areas of Ukraine. This article does not state a specific time for the attacks.",
+  "dek": "After the first holiday ceasefire period ended, Ukraine's National Police said one person died from injuries and 13 others were injured in Kyiv, with water and energy services disrupted in parts of the capital. Ukraine's president later cited intelligence indicating preparations for further strikes; that warning has not been independently verified.",
   "category": "World & Security",
   "body": [
     "Update, 26 December: Ukraine's National Police said one man died in hospital from his injuries and 13 other people were injured in attacks on Kyiv after the first ceasefire period ended. Police reported damage to residential buildings, an educational facility, a shop and vehicles in the Dniprovskyi district. The police statement was published on 26 December at 09:20 Kyiv time (07:20 UTC; 10:20 Istanbul).",

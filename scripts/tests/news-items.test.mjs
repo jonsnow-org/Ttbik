@@ -641,7 +641,7 @@ test("25 December Ukraine Christmas ceasefire report keeps dates, disputed claim
   assert.ok(ar.sources.some((source) => source.href.includes("president.gov.ua/en/news/")));
   assert.ok(ar.sources.some((source) => source.href.includes("reuters.com/world/europe/")));
   assert.ok(ar.sources.some((source) => source.href.startsWith("https://apnews.com/article/")));
-  assert.ok(ar.sources.some((source) => source.href === "https://npu.gov.ua/news/u-kyievi-vnaslidok-vorozhoho-obstrilu-odna-liudyna-zahynula-13-poraneni-politsiia-dokumentuie-nasлідky-rosiiskoi-ataky".replace("nasлідky","naslidky")));
+  assert.ok(ar.sources.some((source) => source.href === "https://npu.gov.ua/news/u-kyievi-vnaslidok-vorozhoho-obstrilu-odna-liudyna-zahynula-13-poraneni-politsiia-dokumentuie-naslidky-rosiiskoi-ataky"));
   assert.ok(ar.sources.some((source) => source.href === "https://www.reuters.com/world/europe/mayor-says-missiles-struck-kyiv-after-christmas-ceasefire-2026-12-25/"));
   assert.ok(ar.sources.some((source) => source.href === "https://apnews.com/article/08ca5e9d0296462084e720b09efafcf0"));
   assert.ok(ar.sources.some((source) => source.href === "https://www.president.gov.ua/en/news/rozvidniki-gur-zdobuli-chitku-informaciyu-pro-pidgotovku-ros-107985"));
@@ -649,8 +649,10 @@ test("25 December Ukraine Christmas ceasefire report keeps dates, disputed claim
   assert.match(en.body[0], /26 December.*13 other people were injured/);
   assert.match(ar.paragraphs[2], /تحذير منسوب.*لم يتسن التحقق منه بصورة مستقلة/);
   assert.match(en.body[2], /attributed Ukrainian warning.*not been independently verified/i);
-  assert.match(ar.contextDateLabel, /23 ديسمبر 23:00.*25 ديسمبر/);\n  assert.match(ar.contextDateLabel, /آخر تحديث تحريري: 26 ديسمبر 2026/);
-  assert.match(en.contextDateLabel, /23 December at 23:00.*25 December/);\n  assert.match(en.contextDateLabel, /Last editorial update: 26 December 2026/);
+  assert.match(ar.contextDateLabel, /23 ديسمبر 23:00.*25 ديسمبر/);
+  assert.match(ar.contextDateLabel, /آخر تحديث تحريري: 26 ديسمبر 2026/);
+  assert.match(en.contextDateLabel, /23 December at 23:00.*25 December/);
+  assert.match(en.contextDateLabel, /Last editorial update: 26 December 2026/);
   assert.match(ar.paragraphs[5], /لم تحصل على تأكيد مستقل/);
   assert.match(en.body[5], /could not immediately obtain independent confirmation/i);
   assert.match(ar.paragraphs[6], /مخطط لهما/);
