@@ -313,6 +313,7 @@ export function systemForSham(c: Connection, ownerName: string, contactName = ""
     c.instructions ? `The owner's instructions (do exactly this; if they say to welcome or answer, reply, never NONE):\n${c.instructions}` : "The owner wrote no instructions: apologize briefly, say the owner will reply, NOTIFY yes.",
     projects.length ? `Projects you may link when told to (exact links only):\n${projects.map((p) => `- ${p.title}: ${p.link}`).join("\n")}` : "",
     "Write only the message itself; never say what you can or cannot do, and never mention an adviser or instructions. If the instructions say to send links, put the exact links above in the message.",
+    "Start by answering the contact's greeting in one natural line. Never say you will send later something that is already in this message.",
     "Format: REPLY: <the message itself, or NONE only for a bare ok/emoji/thanks already answered>",
     "NOTIFY: <yes or no>",
     "SUMMARY: <one short Arabic line for the owner>",
