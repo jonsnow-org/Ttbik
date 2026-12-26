@@ -9,28 +9,28 @@
   "checks": {
     "annual_years_pf_ge_1_30": 4,
     "full_sample": {
-      "trades": 794,
-      "profit_factor": 1.4526,
-      "max_drawdown_pct": 6.1454,
-      "return_pct": 19.9531
+      "trades": 797,
+      "profit_factor": 1.4543,
+      "max_drawdown_pct": 6.1526,
+      "return_pct": 20.0709
     },
     "high_cost": {
-      "profit_factor": 1.3933,
-      "return_pct": 17.7803
+      "profit_factor": 1.3948,
+      "return_pct": 17.8883
     },
     "low_liquidity_stress": {
-      "trades": 794,
-      "profit_factor": 1.3167,
-      "return_pct": 13.9516
+      "trades": 797,
+      "profit_factor": 1.3185,
+      "return_pct": 14.0645
     },
     "holdout_2025_2026": {
-      "trades": 324,
-      "profit_factor": 1.2634,
-      "return_pct": 4.8012
+      "trades": 327,
+      "profit_factor": 1.2477,
+      "return_pct": 4.5771
     }
   },
-  "generated_at": "2026-12-26T20:10:45.209288+00:00",
-  "generated_ts_ms": 1798315845209,
-  "source_commit": "7d27828c63b27a3ef3e1891e1a99672a33e64fed",
+  "generated_at": "2026-12-26T21:06:17.972367+00:00",
+  "generated_ts_ms": 1798319177972,
+  "source_commit": "53a8852f1c1fb8914fffab97bc1676ca6f03d6eb",
   "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration."
 }
