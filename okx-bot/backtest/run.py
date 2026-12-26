@@ -24,7 +24,7 @@ from backtest.portfolio import (
     metrics as portfolio_metrics, run_auto_core,
 )
 from strategies.lottery import BreakoutLottery
-from strategies.momentum import TimeSeriesMomentum, TimeSeriesMomentum4H
+from strategies.momentum import UNIVERSE as MOMENTUM_UNIVERSE, TimeSeriesMomentum, TimeSeriesMomentum4H
 from strategies.trend import TrendDonchian
 
 
@@ -124,6 +124,13 @@ class MomentumAltcoins(TimeSeriesMomentum):
                         if inst not in TrendDonchian.instruments)
     max_positions = 5
     risk_per_trade = 0.01
+
+
+class TrendWide(TrendDonchian):
+    """Research only: the unchanged Trend rule (Donchian 55/20, 2xATR stop, downtrend 20-day short) on the
+    10-coin liquid universe instead of BTC/ETH/SOL. Same id so the live quant overlay (trail, volatility target,
+    correlation clusters) is replayed exactly as for Trend; only the instrument list differs."""
+    instruments = MOMENTUM_UNIVERSE
 
 
 CANDIDATES = [
@@ -256,7 +263,7 @@ def data_universe_by_bar() -> dict[str, list[str]]:
             inst for strategy in strategies for inst in strategy.instruments
         )
     portfolio_strategies = {
-        "1D": [TrendDonchian(), BreakoutLottery(), MomentumBTCETH(), MomentumAltcoins()],
+        "1D": [TrendDonchian(), TrendWide(), BreakoutLottery(), MomentumBTCETH(), MomentumAltcoins()],
         "4H": [TimeSeriesMomentum4H(), Momentum4HCore()],
     }
     for bar, strategies in portfolio_strategies.items():
@@ -328,6 +335,7 @@ def main():
     portfolio_candidates = [
         ("current_auto_ohlcv_core", [TrendDonchian(), BreakoutLottery()], CURRENT_AUTO_CORE_WEIGHTS),
         ("trend_only_reference", [TrendDonchian()], {"trend": 0.50}),
+        ("trend_wide_10_research", [TrendWide()], {"trend": 0.50}),
         ("momentum_1d_core_reference", [MomentumBTCETH()], {"momentum_core": 0.50}),
         ("trend_plus_momentum_alt_1d", [TrendDonchian(), MomentumAltcoins()], {"trend": 0.40, "momentum_alt": 0.40}),
         ("trend_plus_momentum_4h_core", [TrendDonchian(), Momentum4HCore()], {"trend": 0.40, "momentum4h_core": 0.40}),
@@ -446,6 +454,11 @@ def main():
             f"{m.get('actual_funding_events')} | {m.get('conservative_fallback_funding_events')} | {r['good_years']}/5 | "
             f"{'yes' if r['research_screen_pass'] else 'no'} | {'yes' if r['promotion_eligible'] else 'no'} |"
         )
+    lines += ["", "Portfolio per year (return % / PF / max DD %):", "",
+              "| portfolio candidate | " + " | ".join(map(str, YEARS)) + " |", "|---|" + "---|" * len(YEARS)]
+    for r in portfolio_rows:
+        cells = [f"{m.get('return_pct')} / {m.get('profit_factor')} / {m.get('max_drawdown_pct')}" for m in r["years"].values()]
+        lines.append(f"| {r['name']} | " + " | ".join(cells) + " |")
     lines += [
         "",
         "Strategy correlation uses daily realized P&L observations and is included in results.json under each portfolio candidate's all.daily_strategy_correlation.",
