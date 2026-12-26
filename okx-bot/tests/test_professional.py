@@ -277,6 +277,24 @@ class AnalyticsTests(unittest.TestCase):
         self.assertEqual(report["longest_losing_streak"], 1)
         self.assertIn("trend", report["by_strategy"])
 
+    def test_summary_attributes_losses_by_instrument_side_and_exit_reason(self):
+        base = 1_800_000_000_000
+        report = analytics.summarize([
+            {"id": 1, "strategy": "trend", "inst": "BTC-USDT-SWAP", "side": "long",
+             "pnl": 2.0, "opened_ts": base, "exit_ts": base + 3_600_000, "reason_close": "take profit"},
+            {"id": 2, "strategy": "lottery", "inst": "DOGE-USDT-SWAP", "side": "long",
+             "pnl": -3.0, "opened_ts": base, "exit_ts": base + 7_200_000, "reason_close": "stop loss"},
+            {"id": 3, "strategy": "grid", "inst": "ETH-USDT-SWAP", "side": "short",
+             "pnl": -1.0, "opened_ts": base, "exit_ts": base + 10_800_000,
+             "reason_close": "settlement not found (estimated)"},
+        ], 100.0)
+        self.assertEqual(report["by_instrument"]["DOGE-USDT-SWAP"]["pnl"], -3.0)
+        self.assertEqual(report["by_side"]["short"]["losses"], 1)
+        self.assertEqual(report["by_close_reason"]["stop loss"]["losses"], 1)
+        self.assertEqual(report["estimated_closes"], 1)
+        self.assertAlmostEqual(report["average_holding_hours"], 2.0)
+        self.assertEqual(report["worst_trades"][0]["inst"], "DOGE-USDT-SWAP")
+
 
 
 class ExecutionReferenceTests(unittest.TestCase):
