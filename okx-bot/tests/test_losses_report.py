@@ -52,7 +52,6 @@ class LossReportRegression(unittest.IsolatedAsyncioTestCase):
         try:
             await bot.cmd_losses(update, SimpleNamespace())
         finally:
-            bot.store.close()
             bot.store = old_store
             bot.config.ADMIN_IDS = old_admins
 
