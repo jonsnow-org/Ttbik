@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://evaluations-timber-atom-adjust.trycloudflare.com", "t": 1798278888, "started": 1798275201, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798278931, "started": 1798278931, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
