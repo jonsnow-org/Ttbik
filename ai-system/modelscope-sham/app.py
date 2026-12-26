@@ -18,6 +18,7 @@ Settings (Studio settings → environment variables — set once by the owner, n
 
 Nothing here answers by rule: every reply is the trained model's own generation.
 """
+import contextlib
 import json
 import os
 import hmac
