@@ -429,4 +429,5 @@ Stale-loser rule on the live portfolio replay (return% / max drawdown%, 2022-24 
 | Auto with Pro | 15.2/6.0 \| 4.1/3.6 | 14.2/5.8 \| 3.4/3.6 | 15.5/5.8 \| 3.9/3.6 |
 
 The 6-day candidate fails the acceptance rule (Auto with Pro is worse). 12 days was not the pre-chosen value and is slightly
-worse on Auto with Pro in 2025-26, so nothing is adopted without the owner's decision.
+worse on Auto with Pro in 2025-26, so it was put to the owner, who chose on 2026-12-26 to adopt 12 days
+(`TrendDonchian.stale_days`). It applies to every daily trend position, paper and live, including ones already open.

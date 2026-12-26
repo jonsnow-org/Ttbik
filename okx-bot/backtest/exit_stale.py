@@ -17,19 +17,12 @@ from backtest.portfolio import Overlay, metrics, run_auto_core
 from backtest.run import WARMUP, data_universe_by_bar, ms
 from strategies.trend import TrendDonchian
 
-DAY = 86_400_000
 
 
-class StaleLoser(TrendDonchian):
-    def __init__(self, days: int):
-        super().__init__()
-        self.stale_days = days
-
-    def exit_for(self, side, entry_ts, entry, history):
-        age = (history[-1].ts - entry_ts) // DAY + 1
-        if age >= self.stale_days and (history[-1].c - entry) * (1 if side == "long" else -1) < 0:
-            return True, "still losing after the time limit"
-        return super().exit_for(side, entry_ts, entry, history)
+def trend_with(days: int) -> TrendDonchian:
+    strategy = TrendDonchian()
+    strategy.stale_days = days
+    return strategy
 
 
 def main():
@@ -52,10 +45,10 @@ def main():
     for pname, (make, weights) in PORTFOLIOS.items():
         if pname == "momentum4h_alone":
             continue
-        for days in (None, 6, 12, 24):
+        for days in (0, 6, 12, 24):      # 0 = rule off
             row = {}
             for period, (y0, y1) in PERIODS.items():
-                strategies = [StaleLoser(days) if days and s.id == "trend" else s for s in make()]
+                strategies = [trend_with(days) if s.id == "trend" else s for s in make()]
                 m = metrics(run_auto_core(strategies, data, start_ts=ms(y0), end_ts=ms(y1), weights=weights,
                                           funding_history=funding, overlay=overlay))
                 row[period] = {k: m.get(k) for k in ("trades", "profit_factor", "return_pct", "max_drawdown_pct")}
