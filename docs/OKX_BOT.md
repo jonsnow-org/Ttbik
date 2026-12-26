@@ -53,6 +53,11 @@ Status: `/var/lib/ttbik/okxbot_status`; log: `/var/lib/ttbik/okxbot.log`. A fail
 - Panic closes only bot-managed positions; it does not sweep manual positions. Logout is blocked while the bot has open or unreconciled positions.
 - Quant Pro is an optional, one-time 30-day Telegram Stars subscription. It exposes historical win rate, profit factor, expectancy, average wins/losses, realized drawdown, losing streaks and strategy breakdown. Core trading remains usable without a subscription.
 
+- **Standalone strategy governance:** direct selection now uses the same eligibility rules as Auto. Pro 4H cannot open manually unless the full historical + forward-paper promotion gate passes (the 5% probation sleeve is Auto-only); Short Grid requires a confirmed BTC downtrend; Meme breakout requires uptrend/transition with BTC above EMA50; Patient buying requires uptrend/sideways and confidence >=35. Existing positions continue to be managed while new entries are blocked.
+- **Unified Auto equity:** account equity, daily-loss baseline and drawdown kill switch include the matching Paper/Live Patient spot journal (realized sales and marked open lots), so spot losses are no longer omitted from Auto's account-level risk view.
+- **Owner-only loss diagnostics:** `/losses` is available to `ADMIN_IDS` without a Quant Pro subscription. It keeps Live and Paper separate, attributes realized P&L by strategy/instrument/side/exit reason/month, shows open-position mark-to-market and Patient lots, reports learning/governor state, and displays measured top-of-book-to-fill slippage only after the 20-fill evidence threshold.
+
+
 - **Telegram Stars payments:** optional 30-day, non-recurring Quant Pro analytics subscription. Successful payments are recorded by unique charge ID; `/paysupport` forwards requests to configured admins; admin-only `/refund` uses Telegram's Stars refund API and expires the matching entitlement. Core trading remains available without subscription.
 
 ## Methods, Auto portfolio, copy trading, monetisation
