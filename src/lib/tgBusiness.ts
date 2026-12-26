@@ -353,6 +353,18 @@ export function systemFor(c: Connection, ownerName: string, contactName = "", no
 }
 
 /** The model's three-line answer. Arabic labels are accepted too. A plain answer is the reply itself. */
+/** The 4B body (q4) sometimes writes a listed link with spaces or tabs inside it ("https:// t.me/Slaselbot"). A link of the owner's projects is put back exactly as listed. */
+export function repairLinks(reply: string, projects: BizProject[]): string {
+  let out = reply;
+  for (const p of projects) {
+    const link = String(p.link || "");
+    if (!/^https?:\/\//.test(link)) continue;
+    const loose = link.split("").map((ch) => ch.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&")).join("\\s*");
+    out = out.replace(new RegExp(loose, "g"), link);
+  }
+  return out;
+}
+
 export function parseBusinessReply(raw: string): { reply: string | null; notify: boolean; summary: string } {
   let t = String(raw || "").trim();
   const fence = t.match(/^```(?:\w+)?\s*([\s\S]*?)\s*```$/);
@@ -556,11 +568,12 @@ export async function handleBusinessMessage(api: RawApi, msg: any, deps: Deps = 
       if (ownerName) ownerNames.set(c.id, ownerName);
     }
     const scope = await (deps.scope || defaultScope)().catch(() => DEFAULT_BUSINESS_SCOPE);
-    const made = await (deps.generate || defaultGenerate)(model, systemForSham(c, ownerName, contactName, new Date(), scope, wantsProjects(c.instructions) ? await (deps.projects || defaultProjects)().catch(() => []) : []), history, text, `biz:${c.id}:${chatId}`)
+    const projs: BizProject[] = wantsProjects(c.instructions) ? await (deps.projects || defaultProjects)().catch(() => []) : [];
+    const made = await (deps.generate || defaultGenerate)(model, systemForSham(c, ownerName, contactName, new Date(), scope, projs), history, text, `biz:${c.id}:${chatId}`)
       .catch((e) => ({ text: null, why: String((e as Error)?.message || e).slice(0, 120) }));
     const gen: GenOutcome = typeof made === "string" ? { text: made } : made || { text: null };
     const parsed = parseBusinessReply(String(gen.text || ""));
-    const reply = parsed.reply;
+    const reply = parsed.reply ? repairLinks(parsed.reply, projs) : parsed.reply;
     const tellOwner = async (note: string) => {
       if (!parsed.notify) return;
       const last = noticeAt.get(`n:${gapKey}`) || 0;

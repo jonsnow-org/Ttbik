@@ -30,6 +30,22 @@ it("each Sham Pro endpoint", async () => {
       const both = await Promise.all([0, 1].map((i) => shamVariant.run("v2", () => shamGenerateChat([{ role: "user", content: i ? "ما عاصمة فرنسا؟" : "مرحبا" }], 40, 150000)).then((r) => ({ i, s: Math.round((Date.now() - t0) / 1000), type: (r as { type?: string } | null)?.type || "null" }))));
       console.log("PROBE | two chats at once |", JSON.stringify(both), "| both answered:", both.every((b) => b.type === "text"));
     }
+    // The Telegram Business secretary exactly as production sends it (compact rules, the no-identity marker, temperature 0.3), with the owner's real kind of instruction and the
+    // four Sham Pro projects: the FULL reply text is printed so its quality is read, not guessed (live 2026-12-25: canned "reminder: I cannot send messages" replies).
+    {
+      const { businessShamTurns, systemForSham } = await import("@/lib/tgBusiness");
+      const conn = { id: "probe", userId: "1", userChatId: "1", rights: {}, enabled: true, model: "sham_v2" as const, instructions: "كل حساب جديد يقوم بمراسلتي ارسل له ترحيب وسنقوم بالرد لاحقا وارسل له روابط البوتات للترويج لمواقعنا" };
+      const projects = [{ title: "فضاء", link: "https://t.me/spacearabicbot" }, { title: "سلاسل يومية", link: "https://t.me/Slaselbot" }, { title: "فرص عمل ومتجر", link: "https://t.me/Saragptbotbot" }, { title: "اعترافات صارحني", link: "https://t.me/ie3terafatbot" }];
+      const rules = systemForSham(conn as never, "المالك", "ضيف", new Date(), "instructions", projects);
+      for (const [i, msg] of ["كيف حالك", "مرحبا صديقي وين غايب"].entries()) {
+        const turns = businessShamTurns(rules, [], msg);
+        const t0 = Date.now();
+        const r = await shamVariant.run("v2", () => shamGenerateChat(turns, 600, 270000, { direct: true, temperature: 0.3 }));
+        const { parseBusinessReply } = await import("@/lib/tgBusiness");
+        const text = r && r.type === "text" ? String(r.text || "") : "";
+        console.log(`PROBE | secretary turn ${i + 1} | ${Math.round((Date.now() - t0) / 1000)}s | rules ${rules.length} chars | type=${r?.type} | REPLY=${JSON.stringify(parseBusinessReply(text).reply)} | RAW=${JSON.stringify(text.slice(0, 500))}`);
+      }
+    }
     await timed("generate_chat_stream (short)", () => { let n = 0; return shamGenerateChatStream([{ role: "user", content: "مرحبا" }], 40, 120000, () => { n++; }, { direct: true }).then((r) => ({ r, pieces: n })); });
     await timed("agent_step", () => shamGenerateAgentStep("مرحبا", [], 40, 120000, "probe"));
     // 2026-12-12: the live suite answered computer tasks with an invented result and ZERO tool calls («النتيجة: ZX7Q-4821»): print what agent_step really returns for the same prompt and tool block

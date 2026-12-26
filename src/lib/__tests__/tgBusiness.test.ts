@@ -381,3 +381,14 @@ describe("Business secretary: the history it sees is not poisoned by its own bad
     expect(out.filter((t) => t.role === "assistant").map((t) => t.text)).toEqual(["أهلاً بك!"]);
   });
 });
+
+
+describe("Business secretary: the owner's links are put back exactly as listed", () => {
+  it("repairs spaces and tabs the body wrote inside a listed link", async () => {
+    const { repairLinks } = await import("@/lib/tgBusiness");
+    const projects = [{ title: "سلاسل", link: "https://t.me/Slaselbot" }, { title: "فرص", link: "https://t.me/Saragptbotbot" }];
+    expect(repairLinks("أ: https:// t.me/Slaselbot و https://\t\tt.me/Saragptbotbot", projects)).toBe("أ: https://t.me/Slaselbot و https://t.me/Saragptbotbot");
+    expect(repairLinks("https://t.me/Slaselbot", projects)).toBe("https://t.me/Slaselbot");
+    expect(repairLinks("no links", projects)).toBe("no links");
+  });
+});
