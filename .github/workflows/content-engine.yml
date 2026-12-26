@@ -71,11 +71,28 @@ jobs:
           python3 promo/content/llm.py --probe
           CAT="${{ inputs.category }}"
           FMT="${{ inputs.format }}"; [ "${{ github.event.schedule }}" = "30 15 * * *" ] && FMT=long; [ -z "$FMT" ] && FMT=short
-          # a weak or failed attempt (no model answer, too few pictures) gets one more try with a new topic
-          python3 promo/content/engine.py produce --state run/state.json --out run/out --category "$CAT" --format "$FMT" \
-            || python3 promo/content/engine.py produce --state run/state.json --out run/out --category "$CAT" --format "$FMT"
+          # a weak or failed attempt (no model answer, too few real clips) is tried again with a new topic, three topics in all.
+          # When every topic is refused only by the quality gate (exit 3: not enough real footage), the day is skipped on purpose: nothing is published
+          # and the run stays green. Any other failure still fails the run.
+          code=1
+          for attempt in 1 2 3; do
+            set +e
+            python3 promo/content/engine.py produce --state run/state.json --out run/out --category "$CAT" --format "$FMT"
+            code=$?
+            set -e
+            [ "$code" = "0" ] && break
+            echo "attempt $attempt ended with code $code"
+          done
+          if [ "$code" = "3" ]; then
+            echo "::notice::No topic found enough real footage after 3 tries; nothing is published this run (quality gate)."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+            echo "### Skipped: no topic found enough real footage (3 tries)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [ "$code" = "0" ] || exit "$code"
           echo "TAG=content-$(date -u +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
       - name: Decide whether this run may publish
+        if: env.SKIP != '1'
         id: policy
         env:
           PUBLISH: ${{ inputs.publish }}
@@ -84,6 +101,7 @@ jobs:
           export PUBLISH_SWITCH_EXISTS
           node scripts/promo/remotion-publish-policy.mjs | tee -a "$GITHUB_OUTPUT"
       - name: Release the video (public pre-release to publish, draft to review)
+        if: env.SKIP != '1'
         run: |
           cp run/out/video.mp4 "run/out/$TAG.mp4"; cp run/out/cover.jpg "run/out/$TAG.jpg"
           TITLE=$(python3 -c "import json;print(json.load(open('run/out/meta.json'))['title'])")
@@ -122,7 +140,8 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          [ -f run/out/meta.json ] && python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          [ -f run/out/meta.json ] || exit 0   # a skipped or failed run has no meta.json: the summary must not turn the run red by itself
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
           import json
           m = json.load(open("run/out/meta.json"))
           print(f"### {m['title']}\n\n- topic: {m['topic']['topic']} ({m['topic']['categoryAr']})\n- voice: {m['voice']} (heard back {m['listen']:.0%})"
