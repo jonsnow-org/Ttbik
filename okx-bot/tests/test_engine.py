@@ -629,6 +629,38 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self._run(btc_up=False), [])
 
 
+class PatientEquityAccountingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_patient_realized_and_unrealized_pnl_are_in_the_matching_ledger(self):
+        store = Store(Path(tempfile.mkdtemp()) / "patient-equity.sqlite3")
+        md = FakeMD()
+        make_user(store, uid=31, amount=100.0)
+        now_ms = int(time.time() * 1000)
+        patient_state = {
+            "lots": [{"id": 1, "inst": "BTC-USDT", "status": "selling",
+                      "buy_ts": now_ms - HOUR, "buy_px": 100.0,
+                      "cost": 10.0, "qty": 0.1, "target": 101.2}],
+            "closed": [{"inst": "ETH-USDT", "profit": 2.0,
+                        "cost": 10.0, "buy_ts": now_ms - 2 * HOUR,
+                        "sell_ts": now_ms}],
+            "realized": 2.0, "next_id": 2, "last_buy": {},
+        }
+        engine.patient.save(store, 31, "paper", patient_state)
+        md.px["BTC-USDT"] = 80.0
+
+        equity, realized = await engine._equity(store, md, 31, 100.0, "paper")
+        patient_unrealized = engine.patient.unrealized(patient_state, {"BTC-USDT": 80.0})
+        self.assertAlmostEqual(realized, 2.0)
+        self.assertAlmostEqual(equity, 100.0 + 2.0 + patient_unrealized)
+
+        live_equity, live_realized = await engine._equity(store, md, 31, 100.0, "live")
+        self.assertAlmostEqual(live_equity, 100.0)
+        self.assertAlmostEqual(live_realized, 0.0)
+
+        today = engine._today(now_ms)
+        baseline = engine._ledger_baseline(store, 31, "paper", equity, 100.0, today)
+        self.assertAlmostEqual(baseline["day_start_equity"], equity - 2.0)
+
+
 class LostLoginTests(unittest.IsolatedAsyncioTestCase):
     """A user whose stored OKX login can no longer be read is told once, not failed silently every tick."""
     def setUp(self):
