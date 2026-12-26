@@ -266,6 +266,19 @@ describe("Sham's own agent loop", () => {
     expect(seen).toEqual([question, question]);
   });
 
+  it("a step cut by the leg's time budget after real tool work goes on in the next leg, it does not fail", async () => {
+    let calls = 0;
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "شغّل الأمر echo ZX7 على حاسوبك ثم لخص الناتج", ctx, tools: shamToolDefs(false), budgetMs: 40000, askMs: 250000, continuable: true,
+      agentAsk: async () => {
+        calls++;
+        return calls === 1 ? { type: "embedded_step" as const, text: "", tool_call: { id: "c1", type: "function" as const, function: { name: "computer_run", arguments: '{"command":"cat a.log"}' } }, result: "exit code 0\nline one\nline two" } as any : null;
+      },
+    }));
+    expect(["more", "text"]).toContain(r.kind);
+    expect(r.kind).not.toBe("none");
+  });
+
   it("Sham v2 keeps technical capability questions on ordinary chat", async () => {
     const seen: string[] = [];
     const question = "هل لديك خبرة في الكود";
