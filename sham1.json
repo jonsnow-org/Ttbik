@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://michigan-springer-privileges-capitol.trycloudflare.com", "t": 1798302526, "started": 1798294319, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798302551, "started": 1798302550, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
