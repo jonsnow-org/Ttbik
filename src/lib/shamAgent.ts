@@ -707,9 +707,17 @@ async function shamAgentRunInner(opts: {
     const readerTools = opts.tools.filter((t) => SHAM_HELPER_TOOLS.has(t.function.name));
     const testerTools = opts.tools.filter((t) => SHAM_HELPER_TOOLS.has(t.function.name) || SHAM_TESTER_TOOLS.has(t.function.name));
     if (!readerTools.length) return "error: no read-only tools are available for helpers.";
-    const budget = Math.min(70000, left() - 8000);
+    // one model step alone took over 70 s on the 4-core host, so a 70 s helper never finished (live 2026-12-27); the rest of the leg stays for the answer
+    const budget = Math.max(20000, Math.min(170000, left() - 45000));
     const reports = await Promise.all(tasks.map(async (t, i) => {
       try {
+        // a job that already names its read tool and inputs runs at once: no helper model turn is spent on choosing it
+        if (t.direct && SHAM_HELPER_TOOLS.has(t.direct.tool)) {
+          const c: CoderToolCall = { id: `helper-${i}`, type: "function", function: { name: t.direct.tool, arguments: JSON.stringify(t.direct.args) } };
+          opts.onEvent?.("info", `وكيل ${i + 1} «${t.title}»: ${t.direct.tool} ${c.function.arguments.slice(0, 120)}`);
+          const out = String(await exec(c, opts.ctx));
+          return { ...t, ok: !/^error/i.test(out), text: clip(out, 900), used: [t.direct.tool] };
+        }
         const r = await shamAgentRun({ text: shamHelperPrompt(t), ctx: opts.ctx, tools: t.role === "tester" ? testerTools : readerTools, budgetMs: budget, maxSteps: shamHelperSteps(t.role), maxNew, mode: opts.mode, ask: opts.ask, exec: opts.exec, now: opts.now, askMs: Math.min(opts.askMs ?? 30000, budget - 2000),
           onEvent: (k, tx) => { if (k === "tool") opts.onEvent?.("info", `وكيل ${i + 1} «${t.title}»: ${tx.slice(0, 160)}`); } });
         if (r.kind === "text") return { ...t, ok: true, text: r.text.slice(0, 900), used: r.used };

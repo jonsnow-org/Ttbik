@@ -5,7 +5,7 @@
 //   - tester: reading tools + its own disposable sandbox (clone, run, wait, read, search). Never writes to GitHub or to Sham's permanent computer. At most ONE per call (the VM is the costly part).
 // Every helper reports in the same four lines (JOB / DONE / NOT DONE / OUTPUT), so the parent combines reports instead of re-reading prose.
 export type ShamHelperRole = "reader" | "tester";
-export type ShamHelperTask = { title: string; task: string; role: ShamHelperRole };
+export type ShamHelperTask = { title: string; task: string; role: ShamHelperRole; direct?: { tool: string; args: Record<string, unknown> } };
 
 export const SHAM_TESTER_TOOLS: ReadonlySet<string> = new Set(["sandbox_clone", "sandbox_exec", "sandbox_wait", "sandbox_read_file", "sandbox_search"]);
 export const shamHelperSteps = (role: ShamHelperRole): number => (role === "tester" ? 5 : 3);
@@ -42,9 +42,18 @@ export function normalizeShamTasks(a: Record<string, unknown>, max = 3): ShamHel
       role = job.role;
       title = `${job.title}: ${arg}`;
     }
+    // {name, action:"github_read_file", repo, path} — the body writes a job as a tool call (live 2026-12-27, twice refused, then the task timed out): run that tool as the job.
+    let direct: ShamHelperTask["direct"];
+    const action = String(o?.action || o?.tool || "").trim();
+    if (!task && action) {
+      const args = Object.fromEntries(Object.entries(o || {}).filter(([k]) => !["name", "title", "action", "tool", "role"].includes(k)));
+      direct = { tool: action, args };
+      task = `استعمل الأداة ${action} بهذه المدخلات ${JSON.stringify(args)} ثم اذكر ما أظهرته.`.slice(0, 700);
+      title = title || String(o?.name || action);
+    }
     if (!task) continue;
     if (role === "tester") { if (testers >= 1) role = "reader"; else testers++; }
-    out.push({ title: (title || task).replace(/\s+/g, " ").slice(0, 70), task, role });
+    out.push({ title: (title || task).replace(/\s+/g, " ").slice(0, 70), task, role, ...(direct ? { direct } : {}) });
     if (out.length >= max) break;
   }
   return out;
