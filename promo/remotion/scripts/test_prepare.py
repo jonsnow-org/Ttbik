@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -311,6 +312,15 @@ class EpisodeQueueTests(unittest.TestCase):
         app = Path(__file__).resolve().parents[3] / "src/app"
         for item in ready:
             self.assertTrue((app / item["path"].lstrip("/") / "page.tsx").is_file())
+
+    def test_new_arabic_episodes_have_a_vowelized_narration_without_latin_letters(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
+        for item in (e for e in episodes if int(e["id"]) >= 48 and e.get("lang", "ar") == "ar"):
+            say = item.get("say", "")
+            self.assertFalse(re.search(r"[A-Za-z0-9]", say), item["id"])
+            marks = len(re.findall("[\u064B-\u0652]", say))
+            self.assertGreater(marks, len(re.findall("[\u0621-\u064A]", say)) * 0.5, item["id"])
 
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)

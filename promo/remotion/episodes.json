@@ -711,7 +711,7 @@
       "home": false,
       "rec": true,
       "voice": "ar-SA-ZariyahNeural",
-      "rate": "-2%",
+      "rate": "+0%",
       "tags": "#صورة_تتكلم #خصوصية #شام_AI",
       "id": 48,
       "path": "/free-tools/talking-photo",
@@ -732,7 +732,8 @@
       "ctaTitle": "جرّبها بملفات تملكها",
       "ytTitle": "حوّل صورة وصوتاً إلى فيديو ناطق داخل المتصفح | شام AI",
       "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
-      "caption": "حوّل صورة وصوتاً إلى فيديو قصير داخل متصفحك دون رفع الملفات إلى خادم. استخدم صوراً تملكها أو لديك إذن بها؛ يظهر وسم AI-generated.\nTurn a picture and voice into a short video in your browser without uploading files. Use only images you own or have permission to use; videos carry an AI-generated label.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/talking-photo"
+      "caption": "حوّل صورة وصوتاً إلى فيديو قصير داخل متصفحك دون رفع الملفات إلى خادم. استخدم صوراً تملكها أو لديك إذن بها؛ يظهر وسم AI-generated.\nTurn a picture and voice into a short video in your browser without uploading files. Use only images you own or have permission to use; videos carry an AI-generated label.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/talking-photo",
+      "say": "أَدَاةُ الصُّورَةِ النَّاطِقَةِ فِي شَام إِيه آي تُتِيحُ لَكَ أَنْ تَخْتَارَ صُورَةً، ثُمَّ تَرْفَعَ صَوْتاً أَوْ تُسَجِّلَ صَوْتَكَ، فَيَتَحَرَّكُ الْفَمُ مَعَ الْكَلَامِ، وَتُنَزِّلُ فِيدْيُو قَصِيراً. تَتِمُّ الْمُعَالَجَةُ دَاخِلَ الْمُتَصَفِّحِ، فَلَا تُرْفَعُ صُورَتُكَ وَلَا صَوْتُكَ إِلَى أَيِّ خَادِم. اسْتَخْدِمْ صُورَةً تَمْلِكُهَا، أَوْ صُورَةَ شَخْصٍ أَذِنَ لَكَ، وَفَعِّلِ الْإِقْرَارَ قَبْلَ الْإِنْشَاء. مُدَّةُ الصَّوْتِ لَا تَتَجَاوَزُ سِتِّينَ ثَانِيَة، وَتَظْهَرُ عَلَى الْفِيدْيُو عَلَامَةٌ تُبَيِّنُ أَنَّهُ مُوَلَّدٌ بِالذَّكَاءِ الِاصْطِنَاعِيّ."
     },
     {
       "channel": "general",
@@ -741,7 +742,7 @@
       "home": false,
       "rec": true,
       "voice": "ar-SA-ZariyahNeural",
-      "rate": "-2%",
+      "rate": "+0%",
       "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
       "tags": "#فحص_قنوات #تيليجرام #شام_AI",
       "id": 49,
@@ -762,7 +763,8 @@
       "button": "🔎 افحص قناة",
       "ctaTitle": "افحص القناة قبل أن تدفع",
       "ytTitle": "هل مشاهدات القناة حقيقية؟ فحص قناة تيليجرام مجاناً | شام AI",
-      "caption": "اكتب معرّف قناة عامة واعرف نسبة الوصول ومتوسط المشاهدات ووتيرة النشر قبل أن تدفع لإعلان. الأرقام تقديرية.\nCheck a public Telegram channel's reach, average views and posting pace before paying for an ad. Figures are estimates.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/channel-audit"
+      "caption": "اكتب معرّف قناة عامة واعرف نسبة الوصول ومتوسط المشاهدات ووتيرة النشر قبل أن تدفع لإعلان. الأرقام تقديرية.\nCheck a public Telegram channel's reach, average views and posting pace before paying for an ad. Figures are estimates.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/channel-audit",
+      "say": "قَبْلَ أَنْ تَدْفَعَ لِإِعْلَانٍ فِي قَنَاةِ تِيلِيغْرَام، افْتَحْ صَفْحَةَ فَحْصِ الْقَنَوَاتِ فِي شَام إِيه آي، وَاكْتُبْ مُعَرِّفَ الْقَنَاةِ الْعَامَّة. يَقْرَأُ الْفَحْصُ آخِرَ الْمَنْشُورَات، وَيَعْرِضُ نِسْبَةَ الْوُصُول، وَمُتَوَسِّطَ الْمُشَاهَدَات، وَوَتِيرَةَ النَّشْر، وَسِعْراً تَقْدِيرِيّاً لِمَنْشُورٍ وَاحِد، مَعَ رَابِطٍ لِلتَّقْرِيرِ يُمْكِنُكَ مُشَارَكَتُه. الْأَرْقَامُ تَقْدِيرِيَّة، فَرَاجِعْ مُحْتَوَى الْقَنَاةِ وَجُمْهُورَهَا أَيْضاً."
     },
     {
       "channel": "general",
@@ -771,7 +773,7 @@
       "home": false,
       "rec": true,
       "voice": "ar-SA-ZariyahNeural",
-      "rate": "-2%",
+      "rate": "+0%",
       "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
       "tags": "#ختمة_القرآن #تيليجرام #شام_AI",
       "id": 50,
@@ -792,7 +794,8 @@
       "button": "📖 افتح صفحة الختمة",
       "ctaTitle": "ابدأ ختمة مع أحبابك",
       "ytTitle": "ختمة قرآن جماعية على تيليجرام خطوة بخطوة | شام AI",
-      "caption": "وزّعوا الأجزاء الثلاثين على مجموعتكم بضغطة، وتصل رسالة الختم والدعاء عند الاكتمال.\nSplit the 30 juz across your Telegram group with one tap; a completion message and dua arrive when done.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/khatma"
+      "caption": "وزّعوا الأجزاء الثلاثين على مجموعتكم بضغطة، وتصل رسالة الختم والدعاء عند الاكتمال.\nSplit the 30 juz across your Telegram group with one tap; a completion message and dua arrive when done.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/khatma",
+      "say": "أَضِفْ بُوتَ الْخَتْمَةِ إِلَى مَجْمُوعَةِ الْعَائِلَةِ أَوِ الْأَصْدِقَاء، ثُمَّ اكْتُبْ أَمْرَ الْخَتْمَة. تَظْهَرُ لَوْحَةُ الْأَجْزَاءِ الثَّلَاثِين، وَيَأْخُذُ كُلُّ شَخْصٍ جُزْءاً بِضَغْطَة، ثُمَّ يُعَلِّمُهُ حِينَ يَنْتَهِي. عِنْدَ اكْتِمَالِ الْأَجْزَاءِ تَصِلُ رِسَالَةُ الْخَتْمِ وَالدُّعَاء، وَيُمْكِنُكُمْ بَدْءُ خَتْمَةٍ جَدِيدَةٍ بِضَغْطَة. الْخَتْمَةُ الْجَمَاعِيَّةُ مَجَّانِيَّة، وَتَجِدُونَ رَابِطَ إِضَافَةِ الْبُوتِ فِي صَفْحَةِ الْخَتْمَةِ عَلَى شَام إِيه آي."
     }
   ]
 }
