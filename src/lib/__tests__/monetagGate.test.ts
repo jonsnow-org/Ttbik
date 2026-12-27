@@ -44,3 +44,13 @@ describe("automated browsers", () => {
     expect(isAutomatedBrowser({ webdriver: false, userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile Safari/537.36" })).toBe(false);
   });
 });
+
+describe("site tags load once per document (2026-12-27)", () => {
+  it("never removes and re-adds the tags on a link move, and leaves an excluded page clean", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const src: string = require("fs").readFileSync(require("path").join(__dirname, "../../components/MonetagInPagePush.tsx"), "utf8");
+    expect(src).toContain("loadedInThisDocument");
+    expect(src).not.toMatch(/\.remove\(\)/);
+    expect(src).toContain("window.location.replace(window.location.href)");
+  });
+});
