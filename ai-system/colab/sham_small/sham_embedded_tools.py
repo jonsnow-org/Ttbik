@@ -11,7 +11,10 @@ Switch: SHAM_INTERNAL_COMPUTER=0 turns the embedded tools off (default on).
 from __future__ import annotations
 
 import json
+import os
+import sys
 import threading
+from pathlib import Path
 
 import sham_computer
 
@@ -131,11 +134,23 @@ def run_handoff(args: dict, session: str, desktop_mod=None) -> dict:
     return out
 
 
+def load_browser():
+    """browser_computer, wherever this app runs from. A staged Studio has it beside this file; a host running from the repository has it in modelscope-media
+    (live 2026-12-27 on the Lightning host: «ModuleNotFoundError: No module named 'browser_computer'»). Its default store (/mnt/workspace) exists only on ModelScope."""
+    if not Path("/mnt/workspace").is_dir():
+        os.environ.setdefault("BROWSER_STORE", str(Path.home() / "models" / "browser"))
+    media = Path(__file__).resolve().parents[2] / "modelscope-media"
+    if media.is_dir() and str(media) not in sys.path:
+        sys.path.append(str(media))
+    import browser_computer
+    return browser_computer
+
+
 def run_embedded(name: str, args: dict, session: str) -> str:
     """Run one embedded tool and return its result text (never raises)."""
     try:
         if name == BROWSER:
-            import browser_computer
+            browser_computer = load_browser()
             reply = json.loads(browser_computer.api_browser_do(json.dumps({**(args or {}), "session": session or "default"}, ensure_ascii=False)))
             if reply.get("ok") is False:
                 return "error: " + str(reply.get("error") or "the browser failed")[:300]
