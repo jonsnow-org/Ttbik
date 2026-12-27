@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
 import { botRecipients } from "@/lib/botBroadcast";
@@ -373,7 +374,7 @@ export async function handleQuizBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }

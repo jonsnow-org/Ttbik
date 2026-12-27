@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { autoCheckJobPosting } from "@/lib/autoApprove/jobsAuto";
 import { ownerGate } from "@/lib/ownerPanel";
@@ -1570,7 +1571,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }

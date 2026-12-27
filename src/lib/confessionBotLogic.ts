@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { ownerGate } from "@/lib/ownerPanel";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
@@ -377,7 +378,7 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }

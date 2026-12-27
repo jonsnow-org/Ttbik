@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import crypto from "crypto";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -235,7 +236,7 @@ export async function handleNameCompatBotUpdate(bot: TelegramBot, botRow: BotRow
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }

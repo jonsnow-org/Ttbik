@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
@@ -170,7 +171,7 @@ const normChannel = (x: string) => x.trim().replace(/^@/, "").replace(/^https?:\
 async function isMember(bot: TelegramBot, channel: string, tgId: string): Promise<boolean> {
   try {
     const m = await bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId));
-    return ["creator", "administrator", "member", "restricted"].includes(m.status);
+    return isChatMember(m);
   } catch (e: any) {
     return !/user not found|participant/i.test(String(e?.description || e?.message || ""));
   }

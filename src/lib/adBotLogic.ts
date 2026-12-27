@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { youtubeStartUrl, hasYoutubeLink } from "./youtubeLink";
 import { isServicesRequest } from "@/lib/servicesInTelegram";
 import { APP_BUTTON, APP_INTRO, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload } from "@/lib/botApp/buttons";
@@ -279,7 +280,7 @@ export async function isChannelMember(bot: TelegramBot, channelHandle: string, t
   try {
     const handle = `@${normalizeChannelHandle(channelHandle)}`;
     const member = await bot.api.getChatMember(handle, Number(tgUserId));
-    return ["creator", "administrator", "member"].includes(member.status);
+    return isChatMember(member);
   } catch {
     return false;
   }

@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { NextRequest, NextResponse } from "next/server";
 import { Bot as TelegramBot } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +16,8 @@ function isAuthorized(req: NextRequest): boolean {
   return !!process.env.CRON_SECRET && (auth === `Bearer ${process.env.CRON_SECRET}`);
 }
 
+export const maxDuration = 300;
+
 export async function GET(req: NextRequest) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -23,14 +26,18 @@ export async function GET(req: NextRequest) {
   const since = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
   const candidates = await prisma.transaction.findMany({
     where: { type: "TASK_REWARD", status: "COMPLETED", created_at: { gte: since }, txHash: { startsWith: "task_" } },
-    take: 500,
+    // oldest first and a wider window: without an order the same first 500 rows were re-checked every day and the rest never
+    orderBy: { created_at: "asc" },
+    take: 3000,
   });
 
   let checked = 0;
   let penalized = 0;
   const botCache = new Map<string, TelegramBot>();
 
+  const deadline = Date.now() + 280_000;
   for (const tx of candidates) {
+    if (Date.now() > deadline) break;
     const adId = tx.txHash?.match(/^task_(.+)_[^_]+$/)?.[1];
     if (!adId) continue;
     const ad = await prisma.ad.findUnique({ where: { id: adId } });
@@ -48,7 +55,7 @@ export async function GET(req: NextRequest) {
     let stillMember = true;
     try {
       const member = await bot.api.getChatMember(ad.content, Number(tx.userId));
-      stillMember = ["creator", "administrator", "member"].includes(member.status);
+      stillMember = isChatMember(member);
     } catch {
       // Inconclusive (bot no longer admin, channel deleted, rate limit) —
       // never penalize on a check we can't actually confirm.
@@ -56,13 +63,17 @@ export async function GET(req: NextRequest) {
     }
     if (stillMember) continue;
 
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: tx.userId }, data: { balance: { decrement: Number(tx.amount) } } }),
-      prisma.transaction.update({ where: { id: tx.id }, data: { status: "REJECTED" } }),
-      prisma.transaction.create({
+    // claim the reward row first, so an overlapping or repeated run can never claw the same reward back twice
+    const clawed = await prisma.$transaction(async (db) => {
+      const claim = await db.transaction.updateMany({ where: { id: tx.id, status: "COMPLETED" }, data: { status: "REJECTED" } });
+      if (claim.count !== 1) return false;
+      await db.user.update({ where: { id: tx.userId }, data: { balance: { decrement: Number(tx.amount) } } });
+      await db.transaction.create({
         data: { userId: tx.userId, botId: tx.botId, amount: -Number(tx.amount), currency: "internal", type: "PENALTY", status: "COMPLETED" },
-      }),
-    ]);
+      });
+      return true;
+    });
+    if (!clawed) continue;
     penalized++;
 
     await bot.api
