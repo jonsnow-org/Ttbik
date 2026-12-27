@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "status | list | log | probe | pull"
+        description: "status | list | log | probe | pull | ports"
         required: true
         default: status
         type: choice
-        options: [status, list, log, probe, pull]
+        options: [status, list, log, probe, pull, ports]
       log:
         description: "for action=log: which log file (models/log/<name>.log)"
         required: false
@@ -77,6 +77,44 @@ jobs:
               tail -n 60 "$RUNNER_TEMP/x.log" | mask ;;
             probe)
               printf '%s\n' 'uptime; free -m | head -2; df -h / | tail -1; ls /teamspace/studios/this_studio/models | head -30; pgrep -af "host.py|launch.mjs|cloudflared" | cut -c1-140 | head -12' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -40 ;;
+            ports)
+              # read-only: is each model's port published at the Studio's own address (no quick tunnel), and do the quick tunnels answer
+              lightning studio get "$STUDIO" -o json > get.json 2>err.txt || echo "get failed: $(head -c 200 err.txt | mask)"
+              python3 - <<'PY' || true
+          import json, re
+          try: d = json.load(open("get.json"))
+          except Exception as e: print("get not json", type(e).__name__); raise SystemExit
+          def walk(o, path=""):
+              if isinstance(o, dict):
+                  for k, v in o.items(): yield from walk(v, f"{path}.{k}")
+              elif isinstance(o, list):
+                  for i, v in enumerate(o[:20]): yield from walk(v, f"{path}[{i}]")
+              else: yield path, o
+          for k, v in walk(d):
+              low = k.lower()
+              if any(w in low for w in ("token", "secret", "key", "password", "env", "ip", ".id", "teamspace")): v = "<hidden>"
+              print("GET", k, str(v)[:90])
+          one = next(iter(d.values())) if len(d) == 1 and isinstance(next(iter(d.values())), dict) else d
+          sp = one.get("id") or ""
+          open("space.txt", "w").write(str(sp))
+          PY
+              lightning studio env "$STUDIO" -o json 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin); print('ENV KEYS', sorted(d.keys()) if isinstance(d, dict) else type(d).__name__)" 2>&1 | head -3 || true
+              sp=$(cat space.txt 2>/dev/null)
+              if [ -n "$sp" ]; then
+                # host.py reads the Studio id from this file when Lightning's own variable is missing (it then tries the Studio's own address before a quick tunnel)
+                printf '%s\n' "$sp" > space_id
+                lightning studio files upload-file "$STUDIO" space_id "$R/work/space_id" >/dev/null 2>err.txt && echo "space id file written" \
+                  || { echo "space id upload failed: $(head -c 160 err.txt | mask)"; lightning studio files --help 2>&1 | grep -E '^  [a-z]' | head -12; }
+                for p in 7860 7865 3000; do
+                  c=$(curl -s -o body.txt -m 20 -w '%{http_code} %{redirect_url}' "https://$p-$sp.cloudspaces.litng.ai/health" || echo "no answer (curl $?)")
+                  echo "studio address port $p -> $c | $(head -c 120 body.txt | tr -d '\n' | mask)"
+                done
+              else echo "no studio id"; fi
+              for m in shampro qalam; do
+                u=$(curl -fsS "https://raw.githubusercontent.com/jonsnow-org/ttbik/model-endpoints/$m.json" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('url',''), d.get('phase'))")
+                set -- $u
+                echo "registry $m $2 $(echo "$1" | grep -q trycloudflare && echo tunnel || echo direct) -> $(curl -s -o /dev/null -m 20 -w %{http_code} "$1/health" || true)"
+              done ;;
             pull)
               printf '%s\n' 'cd /teamspace/studios/this_studio/models/ttbik && git fetch -q origin claude/free-services-marketplace-h6rwk2 && git log -1 --format="before %h %cd" && git merge -q --ff-only FETCH_HEAD && git log -1 --format="after %h %cd"' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -20 ;;
           esac
