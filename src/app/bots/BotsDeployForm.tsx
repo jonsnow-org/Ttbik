@@ -159,7 +159,7 @@ export default function BotsDeployForm({ isOwner, adSlot }: { isOwner: boolean; 
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium">اختر قالب البوت</label>
-          <select
+          <select aria-label="قالب البوت"
             value={template}
             disabled={loading}
             onChange={(e) => setTemplate(e.target.value)}

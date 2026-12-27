@@ -42,7 +42,7 @@ export default function WidgetBuilder({ site }: { site: string }) {
             </button>
           ))}
         </div>
-        <textarea readOnly value={code} dir="ltr" rows={4} className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2 font-mono text-[11px] text-slate-700" />
+        <textarea aria-label="كود التضمين" readOnly value={code} dir="ltr" rows={4} className="w-full rounded-xl border border-slate-300 bg-slate-50 p-2 font-mono text-[11px] text-slate-700" />
         <button type="button" onClick={copy} className="w-full rounded-xl bg-indigo-700 py-2 text-sm font-bold text-white hover:bg-indigo-800">
           {copied ? "✅ نُسخ الكود" : "📋 انسخ الكود"}
         </button>

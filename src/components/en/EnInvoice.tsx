@@ -29,9 +29,9 @@ export default function EnInvoice() {
     <div dir="ltr" lang="en" className="space-y-5 text-left">
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 print:hidden">
         <div className="grid gap-3 sm:grid-cols-4">
-          <select className={inp} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option>Invoice</option><option>Service agreement</option></select>
+          <select aria-label="Document type" className={inp} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option>Invoice</option><option>Service agreement</option></select>
           <input className={inp} placeholder="Number" value={no} onChange={(e) => setNo(e.target.value)} />
-          <input className={inp} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input aria-label="Date" className={inp} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <input className={inp} placeholder="Currency (USD, EUR…)" value={cur} onChange={(e) => setCur(e.target.value)} />
         </div>
         <textarea className={inp} rows={3} placeholder="From (your name, business, address)" value={from} onChange={(e) => setFrom(e.target.value)} />

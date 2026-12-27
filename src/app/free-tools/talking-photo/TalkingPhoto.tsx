@@ -283,7 +283,7 @@ export default function TalkingPhoto({ lang = "ar" }: { lang?: Lang }) {
     <div dir={dir} className="space-y-4">
       <section className="rounded-2xl border border-slate-200 bg-white p-4">
         <h2 className="mb-2 text-sm font-extrabold text-slate-900">{t.pickImage}</h2>
-        <input type="file" accept="image/*" onChange={(e) => void onImage(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+        <input aria-label="اختر الصورة" type="file" accept="image/*" onChange={(e) => void onImage(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
         <div className="mt-3 flex justify-center">
           <canvas ref={viewRef} onPointerDown={onTap} width={4} height={4} className={`max-h-[60vh] w-full max-w-sm touch-none rounded-xl bg-slate-100 ${hasImage ? "" : "hidden"}`} />
         </div>

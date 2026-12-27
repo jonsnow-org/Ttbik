@@ -260,7 +260,7 @@ export default function HijriConverter() {
           <label className="mb-1 block text-sm font-semibold text-slate-700">
             الشهر
           </label>
-          <select
+          <select aria-label="الشهر"
             value={month}
             onChange={(e) => setMonth(e.target.value)}
             className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none bg-white"
