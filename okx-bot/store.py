@@ -165,6 +165,12 @@ class Store:
                 self._db.rollback()
                 raise
 
+    def patient_users(self) -> list[int]:
+        """Users who may hold Patient lots (their sells must be followed even while paused)."""
+        with self._lock:
+            rows = self._db.execute("SELECT k FROM meta WHERE k LIKE 'patient:%:live'").fetchall()
+        return [int(r[0].split(":")[1]) for r in rows]
+
     def retire_demo(self) -> int:
         """Demo mode was removed: drop simulated open positions and Patient lots. Real (live) records are untouched."""
         with self._lock:

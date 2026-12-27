@@ -177,6 +177,34 @@ async def settle(store, md, notify, u: dict, live: bool, now_ms: int) -> None:
         save(store, uid, ledger, st)
 
 
+async def sell_lot(store, md, u: dict, live: bool, lot_id: int, now_ms: int) -> str:
+    """The user sells one lot now: replace its profit target with a market sell. 'ok', 'gone' or 'pending'."""
+    uid = int(u["tg_id"])
+    ledger = "live" if live else "paper"
+    st = load(store, uid, ledger)
+    lot = next((l for l in st["lots"] if l["id"] == lot_id), None)
+    if lot is None:
+        return "gone"
+    if lot["status"] == "buying":
+        return "pending"
+    if not live:
+        px = await md.last_price(lot["inst"])
+
+        async def quiet(*_):
+            return None
+        await _record_sale(quiet, uid, u["lang"], st, lot, lot["qty"] * px * (1 - FEE_SELL), px)
+        save(store, uid, ledger, st)
+        return "ok"
+    if lot["status"] == "selling":
+        await okx.spot_cancel(uid, lot["inst"], lot["sell_ord"])      # raises if the target filled first: settle records it
+        lot.update(status="sell_pending", sell_ord=None)
+        save(store, uid, ledger, st)
+    lot["sell_ord"] = await okx.spot_sell_market(uid, lot["inst"], lot["qty"], _cl_id(uid, now_ms, "m"))
+    lot["status"] = "selling"                                          # settle() books the fill and its fee
+    save(store, uid, ledger, st)
+    return "ok"
+
+
 async def _record_sale(notify, uid: int, L: str, st: dict, lot: dict, proceeds: float, px: float) -> None:
     profit = proceeds - float(lot["cost"])
     st["lots"] = [l for l in st["lots"] if l["id"] != lot["id"]]
@@ -251,7 +279,7 @@ async def _settle_live(store, md, notify, uid: int, L: str, st: dict, lot: dict,
 
 
 async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int,
-                   allocation_amount: float | None = None) -> None:
+                   allocation_amount: float | None = None, only: str | None = None) -> None:
     """At most one new lot per tick, only when every entry rule passes. Never sells.
 
     Auto may pass an isolated sleeve budget; standalone Patient mode keeps using
@@ -271,7 +299,7 @@ async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int,
     brake_day = int(time.strftime("%Y%m%d", time.gmtime(now_ms / 1000)))
     for inst in COINS:
         px = prices.get(inst)
-        if not px:
+        if not px or (only and inst != only):
             continue
         try:
             cs = await md.candles(inst, "1H", 30)

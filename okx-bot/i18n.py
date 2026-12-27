@@ -1049,3 +1049,29 @@ TXT["en"].update({
     "activate_needed": "⏸ Demo mode was removed. The bot opens no trade until you link OKX, press «⚙️ Activate» and confirm.",
     "btn_mode": "⚙️ Activate", "mode_live": "💵 Activate real trading",
 })
+
+# ---- manual mode: strategy signals and per-position selling ----
+TXT["ar"].update({
+    "desc_manual": ("✋ الوضع اليدوي (مجاني): تصلك إشارة من كل استراتيجية حين يتحقق شرطها، وأنت وحدك تقرر الدخول ومتى تبيع.\n"
+                    "• البوت لا يبيع عنك، لكنه يضع وقف خسارة لكل صفقة عقود على المنصة.\n"
+                    "• تبيع أي صفقة من «📂 الصفقات».\n⚠️ لا ربح مضمون؛ قد تخسر."),
+    "sc_perp": "📡 إشارة من «{name}»\n{side} {sym} عند {price}\nوقف الخسارة: {stop}\nأنت تقرر الدخول ومتى تبيع.",
+    "sc_grid": "📡 إشارة من «شبكة البيع»\n{sym} في هبوط مؤكد، السعر {price}، وقف الشبكة {stop}.\nتشغّلها أنت وتوقفها من «📂 الصفقات»، وتتوقف أيضاً عند وقف الشبكة أو بعد 7 أيام.",
+    "sc_patient": "📡 إشارة من «صبور»\n{sym} هبط إلى {price}. شراء فوري بلا رافعة مع أمر بيع تلقائي عند {tp}، ويمكنك البيع قبله من «📂 الصفقات».",
+    "btn_close_one": "✖️ إغلاق {side} {inst}", "btn_sell_lot": "✖️ بيع {inst} ({usdt} USDT)",
+    "close_confirm": "تأكيد البيع الآن بسعر السوق؟ قد يكون بخسارة.", "btn_close_yes": "✅ نعم، بع الآن",
+    "close_ok": "✅ أُرسل البيع.", "close_gone": "هذه الصفقة مغلقة بالفعل.",
+    "close_pending": "لم تؤكد المنصة بعد؛ يتابعها البوت. تحقق من «📂 الصفقات» بعد قليل.",
+})
+TXT["en"].update({
+    "desc_manual": ("✋ Manual mode (free): every strategy sends you a signal when its condition is met, and you alone decide whether to enter and when to sell.\n"
+                    "• The bot does not sell for you, but it keeps a stop-loss on the exchange for every futures position.\n"
+                    "• Sell any position from «📂 Positions».\n⚠️ No profit is guaranteed; you can lose money."),
+    "sc_perp": "📡 Signal from «{name}»\n{side} {sym} at {price}\nStop-loss: {stop}\nYou decide whether to enter and when to sell.",
+    "sc_grid": "📡 Signal from «Short grid»\n{sym} is in a confirmed downtrend at {price}, grid stop {stop}.\nYou start it and stop it from «📂 Positions»; it also stops at the grid stop or after 7 days.",
+    "sc_patient": "📡 Signal from «Patient»\n{sym} dipped to {price}. A spot buy with no leverage and an automatic sell order at {tp}; you may sell earlier from «📂 Positions».",
+    "btn_close_one": "✖️ Close {side} {inst}", "btn_sell_lot": "✖️ Sell {inst} ({usdt} USDT)",
+    "close_confirm": "Sell now at market price? It may be at a loss.", "btn_close_yes": "✅ Yes, sell now",
+    "close_ok": "✅ Sell sent.", "close_gone": "That position is already closed.",
+    "close_pending": "The exchange has not confirmed yet; the bot is following it. Check «📂 Positions» shortly.",
+})
