@@ -32,15 +32,6 @@ const isHookPath = (p) => /^\/api\/(telegram\/|payments\/|orders\/payment-webhoo
 const NAME_RE = /^[a-z][a-z0-9]{1,15}$/;
 const BLIP_PAUSE_MS = 400;            // one quick second try on Oracle before failing over (see proxy)
 const isBlip = (st) => [502, 503, 504].includes(st) || (st >= 520 && st <= 530);
-// 2026-12-27 (owner): a scheduled job moves to the next server of ours ONLY when the first one never received it: its platform's own page says
-// the app is stopped (Altare: «This app isn't responding»), an empty 502 from its proxy, the connection was refused, or Cloudflare could not reach it
-// (521/522/523/525/526/530). Never after a timeout and never on 503/504/520/524: the job may already be running there (duplicate posts / payouts).
-const JOB_UNREACHED = [521, 522, 523, 525, 526, 530];
-export async function jobNotReached(r) {
-  if (JOB_UNREACHED.includes(r.status)) return true;
-  if (r.status !== 502) return false;
-  try { const t = (await r.clone().text()).slice(0, 4000); return !t.trim() || /isn[’']t responding|is stopped or isn[’']t listening/i.test(t); } catch { return false; }
-}
 const DOWN_MS = 30_000;                 // after a failure, the primary is skipped for this long, then tried again
 const DOWN_LONG_MS = 120_000;           // ...but when the primary did not answer AT ALL (timeout / Cloudflare 52x): skip it for 2 min, shared by every instance through KV (2026-12-13: Oracle deleted, every new instance waited 20 s)
 const ORACLE_FAST_MS = 8_000;           // a page that has a standby behind it gives Oracle 8 s (it normally answers in under a second), not 20
@@ -230,6 +221,23 @@ function markDown(name, env, ctx, ms) {
   if (fresh && ms >= DOWN_LONG_MS && env.GATE && ctx && ctx.waitUntil) ctx.waitUntil(env.GATE.put(key, String(until), { expirationTtl: 120 }).catch(() => {}));
 }
 
+// A job is sent once and never replayed, so a server that is stopped must be skipped BEFORE sending: its app is asked /api/health first (read-only,
+// no database). 2026-12-27: the first backup answered 502 "This app isn't responding" and every scheduled job and channel post failed with it,
+// while the next server was healthy. With one candidate there is nothing to choose and nothing is asked.
+async function pickJobServer(chain, downs, bases, request, gateHost, env, ctx) {
+  const order = [...chain.filter((n) => !downs.has(n)), ...chain.filter((n) => downs.has(n))];
+  if (order.length < 2) return order[0];
+  const ping = new Request(new URL("/api/health", request.url), { method: "GET" });
+  for (const name of order) {
+    try {
+      const r = await callOrigin(bases[name], ping, undefined, gateHost, WAKE_MS, undefined, name, false);
+      if (r.ok) return name;
+    } catch { /* not answering: ask the next one */ }
+    markDown(name, env, ctx, DOWN_MS);
+  }
+  return order[0];   // none answers: send it to the first one and report what it says
+}
+
 async function proxy(request, env, ctx) {
   const gate = new URL(request.url), bases = origins(env);
   const mode = await getMode(env);
@@ -243,11 +251,9 @@ async function proxy(request, env, ctx) {
   const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname) && gate.pathname !== "/api/cron/auto-money";
   const chain = chainOf(env), vercelFirst = vercelFirstOf(env), downs = new Set([...chain, ...(vercelFirst ? ["vercel"] : [])].filter((n) => isDown(n, now)));
   const standbyOff = String(env.STANDBY || "").toLowerCase() === "off";
-  // a job goes to our own servers only (the first one not marked down; a pinned one alone when pinned), never to the standby, and passes to the next
-  // one only when the server never received it (jobNotReached / a refused connection), never after a timeout (owner 2026-12-27)
-  const jobTo = chain.includes(mode) ? mode : chain.find((n) => !downs.has(n)) || chain[0];
-  const jobChain = chain.includes(mode) ? [jobTo] : [jobTo, ...chain.filter((n) => n !== jobTo && !downs.has(n))];
-  const order = isJob && jobTo && (mode !== "vercel" || standbyOff) ? jobChain : planChain(mode, chain, downs, standbyPaused, standbyOff, vercelFirst);
+  // a job goes to ONE of our own servers (a pinned one when pinned, else the first that answers its health check), never to the standby, never replayed
+  const jobTo = chain.includes(mode) ? mode : isJob ? await pickJobServer(chain, downs, bases, request, gate.host, env, ctx) : chain[0];
+  const order = isJob && jobTo && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff, vercelFirst);
   const api = isApiPath(gate.pathname), hook = !safe && isHookPath(gate.pathname);
   const owned = (n) => n !== "vercel";
   const first = vercelFirst && !standbyOff && !standbyPaused ? "vercel" : chain[0];   // the server that should answer when all is well
@@ -275,7 +281,7 @@ async function proxy(request, env, ctx) {
         await new Promise((ok) => setTimeout(ok, BLIP_PAUSE_MS));
         r = await callOrigin(bases[name], request, body, gate.host, timeout, extra, name, fo);
       }
-      if (safe && owned(name) && more && isBlip(r.status) && (!isJob || await jobNotReached(r))) {
+      if (safe && owned(name) && more && isBlip(r.status)) {
         await new Promise((ok) => setTimeout(ok, BLIP_PAUSE_MS));
         try { const again = await callOrigin(bases[name], request, body, gate.host, timeout, extra, name, fo); if (!isBlip(again.status)) r = again; } catch { /* keep the first answer and fail over */ }
       }
@@ -287,7 +293,7 @@ async function proxy(request, env, ctx) {
         return updatingPage();
       }
       // Oracle is the only usable server (standby paused): a read-only request waits for it through a restart instead of failing at once
-      if (safe && owned(name) && !more && mode === "auto" && standbyPaused && isBlip(r.status) && (!isJob || await jobNotReached(r))) {
+      if (safe && owned(name) && !more && mode === "auto" && standbyPaused && isBlip(r.status)) {
         for (const ms of WAIT_STEPS_MS) {
           await new Promise((ok) => setTimeout(ok, ms));
           try { const again = await callOrigin(bases[name], request, body, gate.host, timeout, extra, name, fo); if (!isBlip(again.status)) { r = again; break; } } catch { /* keep waiting */ }
@@ -303,19 +309,19 @@ async function proxy(request, env, ctx) {
       // its own page (520-530: «Error 1016 Origin DNS error» when sslip.io's DNS fails for a moment, 522 timeout, 523 unreachable...): the owner saw that page inside the Mini App
       // an extra server's own platform says it is asleep and cannot wake yet (InstaBox: 409 machine cooldown) or is gone (410): next server
       if (owned(name) && name !== "oracle" && [409, 410].includes(r.status) && more) { if (mode === "auto") markDown(name, env, ctx, DOWN_LONG_MS); last = r; continue; }
-      if (([502, 503, 504].includes(r.status) || (r.status >= 520 && r.status <= 530)) && more && (!isJob || await jobNotReached(r))) {
-        if (tracked(name) && mode === "auto") markDown(name, env, ctx, isJob || (r.status >= 520 && r.status <= 530) ? DOWN_LONG_MS : DOWN_MS);
+      if (([502, 503, 504].includes(r.status) || (r.status >= 520 && r.status <= 530)) && more) {
+        if (tracked(name) && mode === "auto") markDown(name, env, ctx, r.status >= 520 && r.status <= 530 ? DOWN_LONG_MS : DOWN_MS);
         last = r; continue;
       }
       return finish(r, name, bases, gate.origin);
     } catch (e) {
       const timedOut = e && e.name === "AbortError";
       // never replay a request that may already be running (a timeout on a write, or a slow API answer on Vercel); a refused connection never reached the server
-      if (more && (!timedOut || (safe && !waitAll && !isJob))) {
+      if (more && (!timedOut || (safe && !waitAll))) {
         if (tracked(name) && mode === "auto") markDown(name, env, ctx, timedOut && name !== "vercel" ? DOWN_LONG_MS : DOWN_MS);
         continue;
       }
-      if (safe && owned(name) && mode === "auto" && standbyPaused && !(isJob && timedOut)) {
+      if (safe && owned(name) && mode === "auto" && standbyPaused) {
         for (const ms of WAIT_STEPS_MS) {
           await new Promise((ok) => setTimeout(ok, ms));
           try { const again = await callOrigin(bases[name], request, body, gate.host, timeout, undefined, name, false); if (!isBlip(again.status)) return finish(again, name, bases, gate.origin); } catch { /* keep waiting */ }

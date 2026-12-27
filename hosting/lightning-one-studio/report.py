@@ -70,6 +70,8 @@ def main() -> int:
         "cpu_line": run("top -bn2 -d3 | grep -E '^%?Cpu' | tail -1; nproc; taskset -pc $(pgrep -f modelscope-sham/app.py | head -1) 2>/dev/null"),
         # why a host stopped (19:49Z it vanished with no record): its own last lines, without the per-minute phase lines
         "host_tail": run(f"grep -h '^\\[host:shampro\\]' {B}/log/shampro.log 2>/dev/null | grep -v ' phase=' | grep -v '://' | tail -14 | cut -c1-200"),
+        # who killed a process (the host vanished at 19:49Z with no line of its own): the kernel's and the user-space memory killer's words
+        "kills": run("(sudo -n journalctl --since '-12h' --no-pager 2>/dev/null || journalctl --since '-12h' --no-pager 2>/dev/null) | grep -iE 'oomd|out of memory|killed process|oom-kill' | tail -8 | cut -c1-200"),
         "agent_log": run(f"grep -h -E 'agent_step|forced retry' {B}/log/shampro.log 2>/dev/null | tail -6; grep -h -A14 Traceback {B}/log/shampro.log 2>/dev/null | grep -E 'Error|Exception|line [0-9]+' | grep -v '://' | tail -12 | cut -c1-220"),
         "site_files": run("ls -la --time-style=+%H:%M ~/models/site ~/models/media 2>&1 | grep -v -E 'site.json|engine.env' | cut -c1-120"),
     }

@@ -242,7 +242,7 @@ class EpisodeQueueTests(unittest.TestCase):
         episodes = catalog["episodes"]
         by_id = {int(item["id"]): item for item in episodes}
         done = set(range(1, 35))
-        ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
+        ready = [item for item in episodes if int(item["id"]) not in done and int(item["id"]) <= 48 and is_ready(item)]
 
         self.assertEqual([int(item["id"]) for item in ready], [42, 43, 44, 45, 46, 47, 48])
         paths = [item["path"] for item in ready]
@@ -303,6 +303,15 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("280 * DAY", pregnancy_component)
         self.assertIn("لا يغني عن الفحص بالسونار", pregnancy_component)
 
+    def test_refill_after_episode_47_keeps_three_ready_real_pages(self):
+        catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
+        episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
+        ready = [item for item in episodes if int(item["id"]) > 47 and is_ready(item)]
+        self.assertEqual([item["path"] for item in ready], ["/free-tools/talking-photo", "/channel-audit", "/khatma"])
+        app = Path(__file__).resolve().parents[3] / "src/app"
+        for item in ready:
+            self.assertTrue((app / item["path"].lstrip("/") / "page.tsx").is_file())
+
     def test_forced_episode_preserves_explicit_rerender_behavior(self):
         self.assertEqual(select_episode(self.episodes, {1, 2, 3}, forced_id="2")["id"], 2)
         self.assertIn("FORCED_EPISODE_NOT_FOUND", no_episode_reason(self.episodes, set(), forced_id="99"))
@@ -322,7 +331,7 @@ class EpisodeQueueTests(unittest.TestCase):
         self.assertIn("AI output needs review", episode["caption"])
         self.assertIn("لا تلصق بيانات شخصية", episode["note"])
         self.assertFalse(episode["home"])
-        self.assertEqual(len({item["path"] for item in episodes if int(item["id"]) >= 42}), 7)
+        self.assertEqual(len({item["path"] for item in episodes if 42 <= int(item["id"]) <= 48}), 7)
 
         repo_root = Path(__file__).resolve().parents[3]
         free_tools = (repo_root / "src/lib/freeTools.ts").read_text(encoding="utf-8")
@@ -349,7 +358,7 @@ class EpisodeQueueTests(unittest.TestCase):
         episodes = catalog["episodes"]
         by_id = {int(item["id"]): item for item in episodes}
         done = set(range(1, 46))
-        ready = [item for item in episodes if int(item["id"]) not in done and is_ready(item)]
+        ready = [item for item in episodes if 45 < int(item["id"]) <= 48 and int(item["id"]) not in done and is_ready(item)]
 
         self.assertEqual([int(item["id"]) for item in ready], [46, 47, 48])
         paths = [item["path"] for item in ready]
