@@ -650,6 +650,9 @@ async function shamAgentRunInner(opts: {
   let futureNudges = 0;
   let prefRules: PrefRule[] | null = null;
   const embeddedRuns = new Map<string, string>();   // computer / browser steps the model ran inside its own loop: signature -> its result (a repeat is not progress)
+  // live 2026-12-27: the browser answered «unavailable» and the body made the same call 13 times until the task's 900 s were gone. A call that failed 3 times takes its tool out of this task.
+  const failCount = new Map<string, number>();
+  const deadTools = new Set<string>();
   const stallState = newStallState();   // Nova's loop/stall rules (shamStall.ts): reflection and a new plan instead of the same step again
   let forcedFinal = false;
   const runMedia = async (call: CoderToolCall, usedNow: string[], stepNow: number): Promise<ShamAgentResult> => {
@@ -726,7 +729,7 @@ async function shamAgentRunInner(opts: {
     }
     // a greeting or a plain code question: no tool block in the prompt (about 1,000 tokens fewer to read); only on the very first step of a fresh request
     const bare = prof.lite && !selfDev && steps === 0 && !opts.resume && recoveries === 0;
-    const toolsNow = bare ? [] : opts.tools;
+    const toolsNow = bare ? [] : opts.tools.filter((t) => !deadTools.has(t.function.name));
     const repoNote = v2 && toolsNow.some((t) => t.function?.name === "computer_repo") ? repoTaskNote(opts.text, opts.ctx.runId) : "";
     const head = [k.note, toolsNow.length && v2 ? await selfNoteOf() : "", repoNote].filter(Boolean).join("\n");
     // 2026-12-11 (speed): the tool block comes FIRST and is the same text every step of a request, so the body's llama.cpp cache keeps it (identity + tools are read once);
@@ -815,6 +818,14 @@ async function shamAgentRunInner(opts: {
         messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
       }
       embeddedRuns.set(sig, result);
+      if (failed) {
+        failCount.set(sig, (failCount.get(sig) || 0) + 1);
+        if (failCount.get(sig)! >= 3) {
+          deadTools.add(c.function.name);
+          messages.push({ role: "user", content: `[تصحيح من المحرك] الأداة ${c.function.name} فشلت ثلاث مرات ولن تُستدعى ثانية في هذه المهمة. أكمل بأداة أخرى، أو أخبر المستخدم أنها لا تعمل الآن ولا تدّعِ أنك استعملتها.` });
+          continue;
+        }
+      }
       // a step that ended in an error: fix THAT call (live mission 2026-12-12: the clone failed on a mistyped URL and the model went to four web searches instead). A repository clone gets the exact URL.
       if (failed && (messages[messages.length - 1] as { role?: string }).role !== "user") {
         const named = c.function.name === "computer_repo" ? repoFromRequest(opts.text) : "";
