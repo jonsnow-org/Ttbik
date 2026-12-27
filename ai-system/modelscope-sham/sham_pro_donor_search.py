@@ -115,11 +115,12 @@ def done_from_status(status: dict | None) -> list[str]:
     """Donors already tried, read from the published status (history[].source is `donor:<cache path>/models--Org--Name/snapshots/<rev>`): each run asks for NEW ones only."""
     import re
     out: list[str] = []
+    out += [str(d) for d in (status or {}).get("donors_tried", []) or []]        # the whole list, carried from run to run (history holds only the last run)
     for r in (status or {}).get("history", []) or []:
         m = re.search(r"models--([^/]+?)--([^/]+)", str((r or {}).get("source") or ""))
         if m:
             out.append(f"{m.group(1)}/{m.group(2)}")
-    return out
+    return list(dict.fromkeys(out))
 
 
 def published_status(repo: str, branch: str = "sham-pro-self-train-state") -> dict | None:
