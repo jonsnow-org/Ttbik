@@ -49,3 +49,12 @@ describe("Sham helper roles and preset jobs (Nova's, Sham's copy)", () => {
     expect(parent2).toMatch(/## وكيل 2 \(reader\): طبيب CI: o\/r — DONE/);
   });
 });
+
+describe("a job written as a tool call", () => {
+  it("becomes a task with a direct read call (live 2026-12-27)", () => {
+    const [t] = normalizeShamTasks({ tasks: [{ name: "read_package_name", action: "github_read_file", repo: "o/r", path: "package.json" }] });
+    expect(t.title).toBe("read_package_name");
+    expect(t.direct).toEqual({ tool: "github_read_file", args: { repo: "o/r", path: "package.json" } });
+    expect(t.task).toContain("github_read_file");
+  });
+});
