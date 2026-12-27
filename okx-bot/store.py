@@ -165,6 +165,16 @@ class Store:
                 self._db.rollback()
                 raise
 
+    def retire_demo(self) -> int:
+        """Demo mode was removed: drop simulated open positions and Patient lots. Real (live) records are untouched."""
+        with self._lock:
+            rows = self._db.execute("SELECT id, entry FROM positions WHERE status='open' AND mode!='live'").fetchall()
+            self._db.execute("DELETE FROM meta WHERE k LIKE 'patient:%:paper'")
+            self._db.commit()
+        for r in rows:
+            self.close_position(r["id"], r["entry"], 0.0, "demo mode removed")
+        return len(rows)
+
     def active_users(self, consent_ver: str) -> list[dict]:
         """Users the engine may act for: consent given, amount and strategy chosen, not paused."""
         with self._lock:

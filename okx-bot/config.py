@@ -18,6 +18,8 @@ ADMIN_IDS = _ids("ADMIN_IDS")
 ENGINE_INTERVAL = int(os.getenv("ENGINE_INTERVAL", "20"))      # seconds between engine ticks (signal scan + position management)
 LIVE_ENABLED = os.getenv("LIVE_ENABLED", "true").strip().lower() == "true"
 LIVE_ALLOWLIST = _ids("LIVE_ALLOWLIST") | ADMIN_IDS
+# Demo (paper) trading is not offered. The flag only lets the test suite drive the engine without an exchange.
+DEMO_ENABLED = os.getenv("DEMO_ENABLED", "false").strip().lower() == "true"
 # Operator switch: when true, every user who linked their own OKX account, set an amount and confirmed live mode may trade live.
 # Each user still has to opt in themselves; nothing is switched to live on their behalf.
 LIVE_ALL_USERS = os.getenv("LIVE_ALL_USERS", "true").strip().lower() == "true"
