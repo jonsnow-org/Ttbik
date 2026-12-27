@@ -1597,8 +1597,16 @@ async function handleCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
       return;
     }
     const facility = doctor.facility || doctor.department?.facility;
+    const appointmentAt = new Date(pending.appointmentAtIso);
+    // A double tap on «تأكيد» must not book (and announce) the same slot twice.
+    const same = await prisma.medAppointment.findFirst({ where: { patientId: tgUserId, doctorId: doctor.id, appointmentAt, status: { in: ["PENDING", "CONFIRMED"] } } });
+    if (same) {
+      await setPending(tgUserId, null);
+      await bot.api.answerCallbackQuery(cq.id, { text: "هذا الحجز مسجّل مسبقاً" }).catch(() => null);
+      return;
+    }
     const appt = await prisma.medAppointment.create({
-      data: { patientId: tgUserId, doctorId: doctor.id, appointmentAt: new Date(pending.appointmentAtIso), status: "PENDING" },
+      data: { patientId: tgUserId, doctorId: doctor.id, appointmentAt, status: "PENDING" },
     });
     await setPending(tgUserId, null);
     await bot.api.sendMessage(chatId, "✅ تم إرسال طلب الحجز، بانتظار تأكيد المنشأة.", { reply_markup: patientMainMenu() });

@@ -9,9 +9,9 @@ import { Bot as TelegramBot } from "grammy";
 // silently never fires on time would be worse than not having it. A
 // tighter schedule can be added later if the Vercel plan supports it.
 //
-// Window is intentionally wide (next 18-36h) rather than exactly 24h, so
-// a single daily run still catches every CONFIRMED appointment happening
-// "tomorrow" regardless of what time of day the cron itself runs.
+// The cron runs once a day, so the window must be at least 24h wide or some
+// appointment hours are never covered (an 18-36h window missed a quarter of
+// them). From now to +36h also catches a booking confirmed late.
 function isAuthorized(req: NextRequest): boolean {
   const auth = req.headers.get("authorization");
   return !!process.env.CRON_SECRET && (auth === `Bearer ${process.env.CRON_SECRET}`);
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
   }
 
   const now = new Date();
-  const windowStart = new Date(now.getTime() + 18 * 60 * 60 * 1000);
+  const windowStart = now;
   const windowEnd = new Date(now.getTime() + 36 * 60 * 60 * 1000);
 
   const appointments = await prisma.medAppointment.findMany({
@@ -39,6 +39,7 @@ export async function GET(req: NextRequest) {
       appointmentAt: { gte: windowStart, lt: windowEnd },
     },
     include: { doctor: { include: { facility: true, department: { include: { facility: true } } } } },
+    orderBy: { appointmentAt: "asc" },
     take: 200,
   });
 
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
     await bot.api
       .sendMessage(
         Number(appt.patientId),
-        `⏰ تذكير: لديك موعد غداً مع د. ${appt.doctor.name}${facility ? ` في ${facility.name}` : ""}\n🕐 ${formatDateTime(appt.appointmentAt)}`
+        `⏰ تذكير: لديك موعد قريب مع د. ${appt.doctor.name}${facility ? ` في ${facility.name}` : ""}\n🕐 ${formatDateTime(appt.appointmentAt)}`
       )
       .catch(() => null);
     await prisma.medAppointment.update({ where: { id: appt.id }, data: { reminder24hSent: true } });
