@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT / "notebooks"))
 from qalam import Qalam, tools, toolcorpus  # noqa: E402
 from qalam.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
 from qalam.config import FROZEN_HASH, config_hash, small_config, tiny_config  # noqa: E402
-from qalam.data import Record, admit, dedup, leak_report, pack  # noqa: E402
+from qalam.data import Record, admit, chat_example, dedup, leak_report, pack  # noqa: E402
 from qalam.dataquality import assess  # noqa: E402
 from qalam.decompose import Policy, append_ledger, decompose_round, live_check, merge, rollback, row_losses  # noqa: E402
 from qalam.lora import weights_hash  # noqa: E402
@@ -52,7 +52,10 @@ LR = float(os.environ.get("QALAM_LR", "3e-4"))
 LR_DECAY = os.environ.get("QALAM_LR_DECAY", "1") != "0"      # warm-up + decay to 10% inside one round; QALAM_LR_DECAY=0 is the old constant rate
 PER_TOOL = int(os.environ.get("QALAM_PER_TOOL", "24"))
 SLICE_ROWS = int(os.environ.get("QALAM_SLICE_ROWS", "24"))       # rows per measuring slice (scan / confirm / final / audit); guard slices use half
-MIX = {"ar": 0.30, "en": 0.25, "code": 0.15, "tools": 0.30}       # what the copy trains on
+MIX = {"ar": 0.25, "en": 0.20, "code": 0.15, "tools": 0.25, "chat": 0.15}       # what a round trains on
+# owner 2026-12-27: direct, full training of the model is the main path (every path of the model, not parts picked from a copy). "take-apart" is kept for donor work.
+MODE = os.environ.get("QALAM_MODE", "direct")
+MAX_WORSE = float(os.environ.get("QALAM_MAX_WORSE", "1.05"))      # a direct round whose held-out loss grows past this on any path is not saved
 DOMAINS = tuple(MIX)
 _T0 = time.time()
 
@@ -161,7 +164,26 @@ def build_domains(tok, cfg) -> dict[str, dict]:
     out["tools"] = {"train": pack(cfg, [x["ids"] for x in tr], SEQ, loss_masks=[x["mask"] for x in tr]), "held": pack(cfg, [x["ids"] for x in he], SEQ, loss_masks=[x["mask"] for x in he]),
                     "held_items": he}
     say(f"tools: {len(seen)} of {len(tools.ORDER)} tools, {len(tr)} training episodes, {len(he)} held-out episodes (shapes {toolcorpus.HELD_SHAPES})")
+    out["chat"] = chat_domain(tok, cfg)
     return out
+
+
+def chat_domain(tok, cfg) -> dict:
+    """Conversation: only the assistant's tokens are trained on."""
+    if SIZE == "tiny":
+        train = [(f"ما هي المدينة {i}؟", "دمشق مدينة كتاب علم") for i in range(30)]
+        held = [(f"name a letter {i}", "alpha beta gamma delta") for i in range(12)]
+    else:
+        import chat_data  # noqa: PLC0415
+        import mix_data  # noqa: PLC0415
+        train, held = chat_data.pairs(STATE / "raw", mix_data.round_index(STATE), max(100, int(ARTICLES * MIX["chat"])), say)
+    assert train and held, "no chat data"
+
+    def rows(ps):
+        ex = [chat_example(cfg, tok.encode, "", [("user", u), ("assistant", a)]) for u, a in ps]
+        return pack(cfg, [x[0] for x in ex], SEQ, loss_masks=[x[1] for x in ex])
+    say(f"chat: {len(train)} train / {len(held)} frozen held-out conversations")
+    return {"train": rows(train), "held": rows(held)}
 
 
 def _take(rows: dict, idx: list[int]) -> dict:
@@ -203,10 +225,14 @@ def sample_batch(domains: dict[str, dict], rng: random.Random, g: torch.Generato
     return ids, seg, lm
 
 
-def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s: float, max_steps: int | None = None) -> tuple[Qalam, int, float]:
+def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s: float, max_steps: int | None = None, opt_box: dict | None = None) -> tuple[Qalam, int, float]:
     cand = copy.deepcopy(live)
     cand.train()
     opt = torch.optim.AdamW(cand.parameters(), lr=LR, betas=(0.9, 0.95), weight_decay=0.1)
+    if opt_box is not None:                                  # direct training goes on from its own optimizer state (same step only)
+        if opt_box.get("state"):
+            opt.load_state_dict(opt_box["state"])
+        opt_box["opt"] = opt
     rng, g = random.Random(steps_done), torch.Generator().manual_seed(1000 + steps_done)
     t0, n, last = time.time(), 0, 0.0
     while time.time() - t0 < budget_s and (max_steps is None or n < max_steps):
@@ -255,6 +281,51 @@ def mean_loss(model: Qalam, rows: dict) -> float:
     return sum(ls) / max(1, len(ls))
 
 
+# ------------------------------------------------------------------------------------------------ direct training: the model itself goes on
+def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sha: str, before: dict, tool_acc_before: float, max_steps: int | None) -> int:
+    opt_file = STATE / "opt.pt"
+    box: dict = {}
+    if opt_file.exists():
+        blob = torch.load(opt_file, map_location="cpu", weights_only=True)
+        if blob.get("step") == step:                             # an optimizer state from another step is dropped, never mixed in
+            box["state"] = blob["opt"]
+    trained, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps, opt_box=box)
+    after = {d: mean_loss(trained, domains[d]["held"]) for d in DOMAINS}
+    worse = [d for d in DOMAINS if not after[d] <= before[d] * MAX_WORSE]
+    kept = n_steps > 0 and not worse
+    start = step
+    if kept:
+        step += n_steps
+        save_checkpoint(STATE / "ckpt.pt", trained, step, parent_sha=parent, meta={"config_hash": config_hash(cfg), "notebook": "selfimprove", "stage": "direct", "tokenizer_sha256": tok_sha})
+        tmp = STATE / "opt.pt.tmp"
+        torch.save({"step": step, "opt": box["opt"].state_dict()}, tmp)
+        os.replace(tmp, opt_file)
+    model, shown = (trained, after) if kept else (live, before)
+    decision = "trained" if kept else ("rolled-back" if worse else "no-change")
+    reason = f"held-out loss grew on {', '.join(worse)}" if worse else ("" if kept else "no step was trained")
+    say(f"direct round: {decision} {reason} | " + " ".join(f"{d} {before[d]:.3f}->{after[d]:.3f}" for d in DOMAINS))
+    tool_acc_after = tool_id_accuracy(model, cfg, domains["tools"]["held_items"])
+    gen = sum(shown.values()) / len(shown)
+    try:
+        from pretrain import write_samples  # noqa: PLC0415
+        write_samples(model, tok, step, gen)
+    except Exception as exc:  # noqa: BLE001
+        say(f"samples skipped ({type(exc).__name__})")
+    line = {"t": int(time.time()), "candidate": f"direct training, {n_steps} steps on {', '.join(DOMAINS)}", "decision": decision, "reason": reason, "copy_steps": n_steps,
+            "step_before": start, "step_after": step, "merged": kept, "loss_before": before, "loss_after": shown, "loss_trained": after,
+            "tool_choice_before": round(tool_acc_before, 3), "tool_choice_after": round(tool_acc_after, 3), "tools": len(tools.ORDER)}
+    with open(STATE / "selfimprove_ledger.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")
+    with open(STATE / "progress.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps({"step": step, "held_loss": round(gen, 4), "slice_steps": n_steps, "merged": kept, "t": int(time.time())}) + "\n")
+    summary = {"path": "direct", "decision": decision, "reason": reason, "merged_components": [], "repaired": [], "end_step": step, "start_step": start, "total_steps": 0,
+               "held_before": sum(before.values()) / len(before), "held_after": gen, "loss_before": before, "loss_after": shown, "tool_choice_before": tool_acc_before,
+               "tool_choice_after": tool_acc_after, "tools": len(tools.ORDER), "seconds": round(time.time() - _T0), "t": int(time.time()), "data_mix": list(MIX_REPORT)}
+    (STATE / "last_slice.json").write_text(json.dumps(summary), encoding="utf-8")
+    print(json.dumps(summary), flush=True)
+    return 0
+
+
 # ------------------------------------------------------------------------------------------------ one round
 def main() -> int:
     STATE.mkdir(parents=True, exist_ok=True)
@@ -286,7 +357,10 @@ def main() -> int:
     tool_acc_before = tool_id_accuracy(live, cfg, domains["tools"]["held_items"])
     say(f"held-out loss before: " + " ".join(f"{d}={v:.3f}" for d, v in before.items()) + f" | tool choice {tool_acc_before:.2f}")
 
-    cand, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=int(os.environ["QALAM_MAX_STEPS"]) if os.environ.get("QALAM_MAX_STEPS") else None)
+    max_steps = int(os.environ["QALAM_MAX_STEPS"]) if os.environ.get("QALAM_MAX_STEPS") else None
+    if MODE == "direct":
+        return direct_round(live, domains, cfg, step, parent, tok, tok_sha, before, tool_acc_before, max_steps)
+    cand, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps)
     say(f"the copy trained {n_steps} steps (last causal {last_loss:.3f}); taking it apart")
     policy = Policy(alphas=tuple(float(x) for x in os.environ.get("QALAM_ALPHAS", "0.25,0.5,1.0").split(",")), max_components=int(os.environ.get("QALAM_MAX_COMPONENTS", "24")))
     rnd, bl = decompose_round(live, cand.state_dict(), slices, guards, policy, candidate=f"own copy, {n_steps} steps on language, code and {len(tools.ORDER)} tools", log=say)
