@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://seq-probability-ted-circle.trycloudflare.com", "t": 1798344329, "started": 1798340316, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798344353, "started": 1798344347, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
