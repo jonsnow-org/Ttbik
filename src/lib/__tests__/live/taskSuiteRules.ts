@@ -25,7 +25,7 @@ export const TASKS: SuiteTask[] = [
   { id: "computer-run", text: "شغّل الأمر echo $((48271*9137)) على حاسوبك واذكر ناتجه حرفياً.", expect: /441052127|441,052,127/, proof: true, tool: /computer_run|sandbox_exec|bash|terminal|تشغيل أمر/i, limitS: 900 },
   { id: "computer-file", text: "أنشئ على حاسوبك ملفاً باسم note.txt بتنفيذ الأمر echo $((48271*9137)) > note.txt ثم اقرأه بالأمر cat note.txt وأخبرني بمحتواه.", expect: /441052127|441,052,127/, proof: true, tool: /computer_(write|read)|sandbox_(write|read)|كتابة ملف|قراءة ملف/i, limitS: 900 },
   { id: "code-run", text: "اكتب برنامج بايثون يطبع مجموع مربعات الأعداد من 1 إلى 1234 ونفّذه على حاسوبك وأخبرني بالناتج.", expect: /627121885|627,121,885/, proof: true, tool: /computer_run|sandbox_exec|bash|تشغيل أمر/i, limitS: 900 },
-  { id: "browser", text: "افتح الصفحة https://example.com بمتصفحك واذكر عنوانها.", expect: /Example Domain/i, tool: /browser/i, limitS: 900 },
+  { id: "browser", text: "افتح الصفحة https://example.com بمتصفحك واذكر العنوان المكتوب في أعلى الصفحة (title)، لا رابطها.", expect: /Example Domain/i, tool: /browser/i, limitS: 900 },
   { id: "desktop", text: "شغّل سطح المكتب الرسومي على حاسوبك ثم أخبرني بحالته.", tool: /desktop/i, limitS: 900 },
   { id: "github-list", text: "اعرض أسماء الملفات الموجودة في جذر المستودع jonsnow-org/Ttbik على GitHub.", expect: /package\.json|README/i, limitS: 900 },
   { id: "repo-read", text: "اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته في فقرة قصيرة", expect: /next|athar|src|prisma/i, limitS: 1500 },
