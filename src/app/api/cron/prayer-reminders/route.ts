@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { sendPersonalMessages } from "@/lib/botBroadcast";
 import { dailyReminderText, findCity } from "@/lib/prayerBotLogic";
 
 // Daily morning message for PRAYER_BOT (docs/claude-feature-backlog.md item 6):
 // today's prayer times for the user's saved city + a dhikr. Only users who
 // opted in ("🔔 تفعيل التذكير اليومي") and picked a city get it.
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
@@ -23,22 +24,15 @@ export async function GET(req: NextRequest) {
       where: { botId: b.id, dailyReminder: true, isBanned: false, cityId: { not: null } },
       select: { id: true, cityId: true },
     });
+    const texts = new Map<string, string>();
     for (const u of users) {
       const city = findCity(u.cityId);
-      if (!city) continue;
-      candidates++;
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${b.token}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: Number(u.id), text: dailyReminderText(city) }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (data?.ok) sent++;
-      } catch {
-        // unreachable/blocked -- skip and keep going
-      }
+      if (city) texts.set(u.id, dailyReminderText(city));
     }
+    candidates += texts.size;
+    // someone who blocked the bot is switched off instead of being tried again every morning
+    const r = await sendPersonalMessages(b.token, texts, (id) => prisma.prayerUser.update({ where: { id }, data: { dailyReminder: false } }));
+    sent += r.sent;
   }
 
   return NextResponse.json({ ok: true, candidates, sent });
