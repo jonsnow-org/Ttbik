@@ -73,6 +73,9 @@ export function isEchoedPriorReply(reply: string, history: Array<{ q?: string; a
   });
 }
 
+/** The start of a user turn that carries the stored facts inside it. */
+export const STORED_FACTS_LEAD = "معلومة محفوظة عني أنا (المستخدم)";
+
 /**
  * Native role messages for Sham 2 direct chat. The current user text is always the
  * final turn, even when history already ends with the same question (never omitted,
@@ -96,7 +99,7 @@ export function shamDirectChatMessages(history: Array<{ q?: string; a?: string }
   const known = out.length >= 2 && out[out.length - 2].content === "ما الذي تعرفه عني؟" ? out[out.length - 1].content : "";
   if (known) {
     out.splice(out.length - 2, 2);
-    out.push({ role: "user", content: `معلومة محفوظة عني أنا (المستخدم) — ${known.replace(/^أعرف عنك:\s*/, "")}\nأجبني منها: ${current}` });
+    out.push({ role: "user", content: `${STORED_FACTS_LEAD} — ${known.replace(/^أعرف عنك:\s*/, "")}\nأجبني منها: ${current}` });
     return shamRecentChatTurns(out);
   }
   out.push({ role: "user", content: current });

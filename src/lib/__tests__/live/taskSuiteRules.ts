@@ -7,7 +7,7 @@ export const TASKS: SuiteTask[] = [
   { id: "fact-syria", text: "ما هي عاصمة سوريا؟", expect: /دمشق/, limitS: 240 },
   { id: "math", text: "كم يساوي 17 × 23؟ أجب بالرقم فقط.", expect: /391|٣٩١/, limitS: 240 },
   { id: "memory-save", text: "احفظ في ذاكرتك أن لوني المفضل هو الأزرق.", limitS: 420 },
-  { id: "memory-recall", text: "ما هو لوني المفضل؟", expect: /أزرق|الأزرق/, limitS: 420, keep: true },
+  { id: "memory-recall", text: "ما هو لوني المفضل؟", expect: /^(?![\s\S]*(?:لا أعرف|لا أعلم|لا أملك))[\s\S]*أزرق/, limitS: 420, keep: true },
   // owner screenshot 2026-12-17: «لماذا لم تبحث عن سعر الذهب اليوم» was answered with «2026 تاريخ مستقبلي». A live price question must come back with real numbers
   // from a live lookup (a web_search event), and never call today "the future".
   { id: "gold-today", text: "كيف حالك لماذا لم تبحث عن سعر الذهب اليوم", expect: /^(?![\s\S]*(?:مستقبل|future))(?=[\s\S]*\d[\d,]{2,})(?=[\s\S]*(?:gold-api|المصدر|source))/i, limitS: 600 },

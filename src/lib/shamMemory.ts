@@ -74,7 +74,7 @@ export function historyWithFacts(history: Turn[] | undefined, facts: Facts | und
   const said = { q: "ما الذي تعرفه عني؟", a: `أعرف عنك: ${line}.` };
   // When the question is about the user, the stored facts go LAST, right before it: at the top of the history the 4B body read «لوني المفضل» as a question about
   // its own colour (live 2026-12-26), and a long history trimmed them away.
-  return asksAboutSelf(text) ? [...base, said] : [said, ...base];
+  return isQuestionText(text) && asksAboutSelf(text) ? [...base, said] : [said, ...base];      // «احفظ أن لوني المفضل…» is a statement, not a question
 }
 
 export function extractFacts(text: string): Facts {

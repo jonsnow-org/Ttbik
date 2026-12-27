@@ -17,7 +17,7 @@ import { clockAnswer } from "@/lib/shamClock";
 import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
 import { ownAbilityTurn, isOwnAbilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
-import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
+import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER, STORED_FACTS_LEAD } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { shamClockLine } from "@/lib/shamPrompt";
 import { isPlainQuestion, needsFreshFacts, requiresProgressCard, resolveProfile } from "@/lib/modes";
@@ -596,7 +596,10 @@ async function shamAgentRunInner(opts: {
     if (direct?.type === "text") {
       let answer = String(direct.text || "").trim();
       const prior = [...(opts.history || []), ...historyFromTurns(chatMessages.slice(0, -1))];
-      const stale = isTrainingStatusReply(answer) || isEchoedPriorReply(answer, prior, opts.text);
+      // A question about the user with the stored facts inside it: repeating an earlier «your favourite colour is blue» IS the answer. Taken as a copy, the retry
+      // asked the bare question again and got «لا أعرف» (live 2026-12-27, the request trace).
+      const fromMemory = lastUserContent(chatMessages).startsWith(STORED_FACTS_LEAD);
+      const stale = isTrainingStatusReply(answer) || (!fromMemory && isEchoedPriorReply(answer, prior, opts.text));
       if (stale && answer && left() > 8000) {
         // The new user turn was ignored (copied previous reply) or the body recited a training report.
         // Retry once with only this question so a cached/truncated prompt cannot be reused.
