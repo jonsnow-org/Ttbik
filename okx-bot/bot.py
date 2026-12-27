@@ -726,7 +726,8 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     for p in paper:
         try:
             px = await marketdata.last_price(p["inst"])
-            pnl = engine.pnl_of(p, px)
+            pnl = (await engine._grid_stop_pnl(marketdata, uid, p, False, px) if p["strategy"] == "grid"
+                   else engine.pnl_of(p, px))
             S().close_position(p["id"], px, pnl, "panic (paper)")
             closed_paper += 1
         except Exception as exc:

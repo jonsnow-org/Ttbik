@@ -604,10 +604,15 @@ async def grid_stop(tg_id: int, inst: str, algo_id: str) -> None:
     await run_okx(tg_id, "bot", "grid", "stop", "--algoId", algo_id, "--algoOrdType", "contract_grid", "--instId", inst, "--stopType", "1")
 
 
-async def stop_all_grids(tg_id: int) -> int:
+async def grid_orders(tg_id: int) -> list[dict]:
+    """Running contract grids of this account."""
     data = await run_okx(tg_id, "bot", "grid", "orders", "--algoOrdType", "contract_grid")
+    return data if isinstance(data, list) else []
+
+
+async def stop_all_grids(tg_id: int) -> int:
     n = 0
-    for row in (data if isinstance(data, list) else []):
+    for row in await grid_orders(tg_id):
         if row.get("algoId") and row.get("instId"):
             await grid_stop(tg_id, row["instId"], row["algoId"])
             n += 1

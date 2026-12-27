@@ -325,6 +325,26 @@ def paper_stop_check(pos: dict, hourly: list) -> tuple[float | None, str, int]:
     return None, "", nxt
 
 
+async def _grid_unrealized(md, uid: int, pos: dict, live: bool) -> float:
+    """A grid holds only the cells it has filled, so it is never valued as a full short of its notional.
+    Live: OKX's own figure; paper: the same hourly replay that closes it."""
+    g = gridbot.parse_tag(pos.get("reason_open") or "")
+    if not g:
+        return unrealized(pos, await md.last_price(pos["inst"]))
+    if live and g["algo"] != "paper":
+        return float((await okx.grid_details(uid, g["algo"]))["pnl"])
+    bars = [c for c in await md.candles(pos["inst"], "1H", 200) if c.ts + HOUR_MS > pos["opened_ts"]]
+    if not bars:
+        return 0.0
+    return gridbot.simulate_short(bars, pos["entry"], g["lo"], g["hi"], g["n"])[0] * pos["notional"]
+
+
+def _ledger_positions(store, uid: int, live: bool) -> list[dict]:
+    """Open positions of the ledger a new entry belongs to: the other ledger's trades never use its slots or risk budget."""
+    ledger = "live" if live else "paper"
+    return [p for p in store.open_positions(uid) if p.get("mode") == ledger]
+
+
 async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, float]:
     """Equity of ONE ledger, including Patient spot lots as well as perpetual positions."""
     realized = sum(p["pnl"] or 0.0 for p in store.closed_positions(uid, None, mode=mode))
@@ -333,7 +353,10 @@ async def _equity(store, md, uid: int, alloc: float, mode: str) -> tuple[float, 
         if p.get("mode") != mode:
             continue
         try:
-            unreal += unrealized(p, await md.last_price(p["inst"]))
+            if p["strategy"] == "grid":
+                unreal += await _grid_unrealized(md, uid, p, mode == "live")
+            else:
+                unreal += unrealized(p, await md.last_price(p["inst"]))
         except Exception:
             pass
 
@@ -557,6 +580,10 @@ async def _kill_positions(store, md, notify: Notify, u: dict, mode: str) -> None
             await _close(store, notify, L, p, px, "kill switch", pnl=grid_pnl)
         except Exception as e:
             log.warning("kill close failed: %s", e)
+    if any(p.get("mode") == mode for p in store.open_positions(uid)):
+        store.meta_set(f"kill_pending:{uid}", mode)          # retried by manage_card_trades while the user stays paused
+    else:
+        store.meta_delete(f"kill_pending:{uid}")
 
 
 async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: float, today: str) -> None:
@@ -971,6 +998,20 @@ def _finite_exposure(value) -> float:
         return 0.0
 
 
+async def _find_created_grid(store, uid: int, inst: str, lo: float, hi: float, n: int) -> str | None:
+    """The create call timed out: adopt the running grid only when exactly one untracked grid on OKX has this range."""
+    known = {(gridbot.parse_tag(p.get("reason_open") or "") or {}).get("algo") for p in store.open_positions(uid)}
+    try:
+        found = [str(r["algoId"]) for r in await okx.grid_orders(uid)
+                 if r.get("instId") == inst and r.get("algoId") and str(r["algoId"]) not in known
+                 and int(r.get("gridNum") or 0) == n
+                 and abs(float(r.get("minPx") or 0) / lo - 1) < 0.002 and abs(float(r.get("maxPx") or 0) / hi - 1) < 0.002]
+    except Exception as exc:
+        log.warning("grid read-back failed for %s: %s", inst, exc)
+        return None
+    return found[0] if len(found) == 1 else None
+
+
 async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool, open_pos: list[dict], alloc: float,
                      price: float, risk_scale: float = 1.0, reserved_exposure: float = 0.0) -> bool:
     """Place a short grid only within both its sleeve budget and the remaining portfolio risk budget."""
@@ -1042,8 +1083,10 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
         except okx.OkxError as e:
             store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
             store.log(uid, "order_error", f"{sig.inst} grid: {e}")
-            await notify(uid, t(L, "order_error", inst=sig.inst))
-            return False
+            algo = await _find_created_grid(store, uid, sig.inst, lo, hi, n) if okx.is_transient(e) else None
+            if algo is None:
+                await notify(uid, t(L, "grid_uncertain" if okx.is_transient(e) else "order_error", inst=sig.inst))
+                return False
     pos_id = store.add_position(uid, strategy="grid", inst=sig.inst, side="short", mode="live" if live else "paper", notional=notional,
                                 contracts=None, entry=price, stop=stop_px, tp=None, reason=gridbot.grid_tag(algo, lo, hi, n))
     store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
@@ -1149,7 +1192,13 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
     uid, L = u["tg_id"], u["lang"]
     managed = store.open_positions(uid)
     has_live = any(p.get("mode") == "live" for p in managed)
-    exchange = await okx.open_positions(uid) if has_live else []
+    exchange, exchange_error = [], None
+    if has_live:
+        try:
+            exchange = await okx.open_positions(uid)
+        except Exception as exc:                  # live trades wait (their exchange stops protect them); paper ones go on
+            exchange_error = exc
+            managed = [p for p in managed if p.get("mode") != "live"]
     for pos in managed:
         pos_live = pos.get("mode") == "live"
         strat = REGISTRY.get(pos["strategy"])
@@ -1243,6 +1292,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
             if _is_auth_lost(e):
                 await _relink_notice(store, notify, u)
+    if exchange_error is not None:
+        raise exchange_error
 
 
 def _save_pending_entry(store, uid: int, order_data: dict, reason: str) -> None:
@@ -2001,9 +2052,9 @@ async def _notify_standalone_gate(store, notify: Notify, uid: int, lang: str,
     await notify(uid, ar if lang == "ar" else en)
 
 
-async def _patient_entry_risk_gate(store, md, notify: Notify, u: dict,
-                                    ledger: str, now_ms: int) -> tuple[bool, str]:
-    """Protect Patient entries with account loss limits without selling any existing spot lot.
+async def _entry_risk_gate(store, md, notify: Notify, u: dict,
+                           ledger: str, now_ms: int) -> tuple[bool, str]:
+    """Account loss limits for Patient buys and signal-card taps, without selling any existing spot lot.
 
     Patient is target-only by design. The 5% daily cap suspends new buys. At the
     15% peak drawdown threshold, the bot closes any managed perpetual exposure,
@@ -2026,15 +2077,15 @@ async def _patient_entry_risk_gate(store, md, notify: Notify, u: dict,
         # live in a separate journal and must keep their existing profit-limit sells.
         await _kill_positions(store, md, notify, store.user(uid), ledger)
         store.set(uid, paused=1)
-        store.log(uid, "patient_kill_switch", f"equity={equity:.2f} peak={peak:.2f}; Patient spot lots retained")
+        store.log(uid, "kill_switch", f"equity={equity:.2f} peak={peak:.2f}; Patient spot lots retained")
         await notify(uid, t(L, "kill_switch"))
         return False, "kill_switch"
 
     if risk.daily_loss_exceeded(float(current.get("day_start_equity") or equity), equity, alloc):
         day_key = int(today.replace("-", ""))
-        if not store.seen(uid, "patient_daycap", "-", day_key):
-            store.mark_seen(uid, "patient_daycap", "-", day_key)
-            store.log(uid, "patient_daily_cap", f"equity={equity:.2f}; new spot buys blocked; existing lots retained")
+        if not store.seen(uid, "daycap", "-", day_key):
+            store.mark_seen(uid, "daycap", "-", day_key)
+            store.log(uid, "daily_cap", f"equity={equity:.2f}; new entries blocked; existing positions retained")
             await notify(uid, t(L, "daily_cap"))
         return False, "daily_cap"
 
@@ -2074,19 +2125,21 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if u["strategy"] == "patient":
         # Existing lots were settled above. New standalone purchases must use the
         # same BTC-regime eligibility as the Auto Patient sleeve.
+        # The loss limits are checked first: they also watch perpetual positions left from another method,
+        # so they must run even when no new spot buy is eligible.
+        patient_ledger = "live" if live else "paper"
+        if not live:
+            await _guard_background_live(store, md, notify, u, alloc, _today(now_ms))
+            if store.user(uid)["paused"]:
+                return
+        allowed, _ = await _entry_risk_gate(store, md, notify, u, patient_ledger, now_ms)
+        if not allowed:
+            return
         gate = standalone_entry_blocker(store, "patient", decision, now_ms)
         if gate:
             await _notify_standalone_gate(store, notify, uid, L, "patient", gate, now_ms)
             return
-        # Patient never liquidates a lot at a loss, but account loss limits still
-        # suspend new purchases; existing profit-limit sells remain under settlement.
         if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
-            return
-        patient_ledger = "live" if live else "paper"
-        allowed, _ = await _patient_entry_risk_gate(
-            store, md, notify, u, patient_ledger, now_ms,
-        )
-        if not allowed:
             return
         patient_scale = trade_learning.strategy_risk_scale(
             store, uid, patient_ledger, "patient", now_ms,
@@ -2157,7 +2210,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if u["strategy"] == "manual":
         return                  # manual mode: the bot manages what is open; only the user opens (from a signal card)
 
-    open_pos = store.open_positions(uid)
+    open_pos = _ledger_positions(store, uid, live)
     smart = u["strategy"] == "auto_smart"
     if smart:
         u = {**u, "strategy": smart_mode(decision)}        # decides new entries only; open positions keep their own stops
@@ -2204,7 +2257,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
         if gate:
             await _notify_standalone_gate(store, notify, uid, L, str(u["strategy"]), gate, now_ms)
             return
-    open_pos = store.open_positions(uid)
+    open_pos = _ledger_positions(store, uid, live)
     weights = getattr(decision, "weights", None) or {}
     patient_ledger = "live" if live else "paper"
     patient_state = patient.load(store, uid, patient_ledger)
@@ -2258,7 +2311,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 _log_once_per_bar(store, uid, "open_error", sig.inst, int(sig.bar_ts), "open_error", f"{sig.inst}: {exc}")
                 continue
             if opened:
-                open_pos = store.open_positions(uid)
+                open_pos = _ledger_positions(store, uid, live)
 
 
 async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
@@ -2277,6 +2330,12 @@ async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
             has_live = any(p.get("mode") == "live" for p in positions)
             live = has_live and bool(u["connected"])
             await manage_positions(store, md, notify, u, live)
+            pending_kill = store.meta_get(f"kill_pending:{uid}")
+            if pending_kill:
+                if store.user(uid)["paused"]:
+                    await _kill_positions(store, md, notify, store.user(uid), str(pending_kill))
+                else:
+                    store.meta_delete(f"kill_pending:{uid}")          # the user resumed: their call now
         except Exception as exc:
             if _is_auth_lost(exc):
                 await _relink_notice(store, notify, u)
@@ -2305,10 +2364,16 @@ async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: s
         store.set(uid, mode="paper")
         live = False
         await notify(uid, t(u["lang"], "live_blocked"))
+    if store.meta_get(f"pending_order:{uid}") or store.meta_get(f"trade_halt:{uid}"):
+        return "blocked"                                 # an order with an unknown outcome: a second one would lose track of it
+    now_ms = int((now or time.time()) * 1000)
+    allowed, _ = await _entry_risk_gate(store, md, notify, u, "live" if live else "paper", now_ms)
+    if not allowed:
+        return "blocked"
     price = await md.last_price(inst)
     if abs(price / seen_price - 1) > 0.004:
         return "stale"                                   # the card is older than the move: refuse instead of chasing
-    open_pos = store.open_positions(uid)
+    open_pos = _ledger_positions(store, uid, live)
     if any(p["inst"] == inst for p in open_pos):
         return "already_open"
     stop, tp = signals_feed.trade_levels(price, atr_pct, side)
@@ -2555,13 +2620,20 @@ async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) ->
         if store.user(uid)["digest_day"] == today:
             continue
         store.set(uid, digest_day=today)
-        closed = store.closed_positions(uid, mode=store.user(uid)["mode"])
+        mode = store.user(uid)["mode"]
+        spot = patient.load(store, int(uid), mode)
+        closed = store.closed_positions(uid, None, mode=mode)
         day_start = int(datetime.strptime(today, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() * 1000)
         todays = [p for p in closed if (p["exit_ts"] or 0) >= day_start]
         L = u["lang"]
-        await notify(uid, t(L, "digest", today=f"{sum(p['pnl'] or 0 for p in todays):+.2f}", n_today=len(todays),
-                            n_open=len(store.open_positions(uid)), total=f"{sum(p['pnl'] or 0 for p in closed):+.2f}",
-                            n_total=len(closed), wins=sum(1 for p in closed if (p['pnl'] or 0) > 0)))
+        sales = spot.get("closed", [])
+        sales_today = [s for s in sales if int(s.get("sell_ts") or 0) >= day_start]
+        today_pnl = sum(p["pnl"] or 0 for p in todays) + sum(float(s.get("profit") or 0) for s in sales_today)
+        total = sum(p["pnl"] or 0 for p in closed) + float(spot.get("realized") or 0.0)
+        wins = sum(1 for p in closed if (p['pnl'] or 0) > 0) + sum(1 for s in sales if float(s.get("profit") or 0) > 0)
+        await notify(uid, t(L, "digest", today=f"{today_pnl:+.2f}", n_today=len(todays) + len(sales_today),
+                            n_open=sum(1 for p in store.open_positions(uid) if p.get("mode") == mode) + len(spot["lots"]),
+                            total=f"{total:+.2f}", n_total=len(closed) + len(sales), wins=wins))
 
 
 def build_feed() -> "ws_feed.Feed":
