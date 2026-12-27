@@ -513,6 +513,30 @@ def free_app_port(model: str) -> None:
                     if not Path(f"/proc/{pid}").exists():
                         break
                     time.sleep(1)
+    if model == "sham1" or not _port_inodes(PORT):
+        return
+    # still busy: an orphan whose environment and sockets this user may not read. Every Sham app that does not say it is Sham 1 is stopped.
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) == me:
+            continue
+        try:
+            if "modelscope-sham/app.py" not in (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore"):
+                continue
+        except Exception:  # noqa: BLE001
+            continue
+        try:
+            if b"SHAM_MS_MODEL=sham-v1-local" in (d / "environ").read_bytes():
+                continue
+        except Exception:  # noqa: BLE001
+            pass
+        log(f"port {PORT} is still held: stopping Sham app pid {d.name}")
+        try:
+            os.kill(int(d.name), 9)
+        except OSError as e:
+            log(f"could not stop pid {d.name}: {e}")
+    time.sleep(2)
+    if _port_inodes(PORT):
+        log(f"port {PORT} is still held by a process this host cannot see")
 
 
 def launch_sham(model: str, token: str) -> subprocess.Popen:
@@ -923,7 +947,7 @@ def publish_record(url: str, phase: str, force: bool = False, tail: str = "") ->
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
         log("no GITHUB_TOKEN: not publishing"); return
-    d = Path("/tmp/endpoints-repo")
+    d = Path(f"/tmp/endpoints-repo-{MODEL}")      # one per model: two hosts on one box removed each other's clone mid-write (live 2026-12-27)
     for attempt in range(6):
         shutil.rmtree(d, ignore_errors=True)
         sh(f"git clone -q --depth 1 --branch model-endpoints https://x-access-token:{token}@github.com/{REPO}.git {d} 2>/dev/null || "
