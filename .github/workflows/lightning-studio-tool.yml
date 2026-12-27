@@ -78,19 +78,39 @@ jobs:
             probe)
               printf '%s\n' 'uptime; free -m | head -2; df -h / | tail -1; ls /teamspace/studios/this_studio/models | head -30; pgrep -af "host.py|launch.mjs|cloudflared" | cut -c1-140 | head -12' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -40 ;;
             ports)
-              # read-only: is each model's port published at the Studio's own address (no quick tunnel), and which quick tunnels are alive
-              printf '%s\n' 'echo "space_id ${LIGHTNING_CLOUD_SPACE_ID:-MISSING}"; env | grep -o "^LIGHTNING_[A-Z_]*" | sort | tr "\n" " "; echo; ss -ltnp 2>/dev/null | grep -E ":(7860|7865|3000) " | cut -c1-120; for p in 7860 7865; do echo "local $p $(curl -s -o /dev/null -m 10 -w %{http_code} http://127.0.0.1:$p/health)"; done; pgrep -af cloudflared | cut -c1-160; for f in /teamspace/studios/this_studio/models/work/*/tunnel.log; do echo "$f $(grep -o "https://[a-z0-9-]*\.trycloudflare\.com" $f | tail -1) $(grep -c 429 $f)x429"; done' 'exit' | timeout 120 lightning studio ssh "$STUDIO" > ports.txt 2>&1 || echo "ssh exit $?"
-              sp=$(grep -o 'space_id [A-Za-z0-9_-]*' ports.txt | head -1 | cut -d' ' -f2)
-              grep -v "^space_id" ports.txt | mask | tail -40 || true
-              if [ -n "$sp" ] && [ "$sp" != MISSING ]; then
-                echo "space id present (${#sp} chars)"
-                for p in 7860 7865; do
+              # read-only: is each model's port published at the Studio's own address (no quick tunnel), and do the quick tunnels answer
+              lightning studio get "$STUDIO" -o json > get.json 2>err.txt || echo "get failed: $(head -c 200 err.txt | mask)"
+              python3 - <<'PY' || true
+          import json, re
+          try: d = json.load(open("get.json"))
+          except Exception as e: print("get not json", type(e).__name__); raise SystemExit
+          def walk(o, path=""):
+              if isinstance(o, dict):
+                  for k, v in o.items(): yield from walk(v, f"{path}.{k}")
+              elif isinstance(o, list):
+                  for i, v in enumerate(o[:20]): yield from walk(v, f"{path}[{i}]")
+              else: yield path, o
+          for k, v in walk(d):
+              low = k.lower()
+              if any(w in low for w in ("token", "secret", "key", "password", "env")): v = "<hidden>"
+              print("GET", k, str(v)[:90])
+          sp = d.get("id") or d.get("cloudspace_id") or ""
+          open("space.txt", "w").write(str(sp))
+          PY
+              lightning studio public-ip "$STUDIO" 2>&1 | head -3 | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.([0-9]+)/x.x.x.\1/g'
+              lightning studio env "$STUDIO" -o json 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin); print('ENV KEYS', sorted(d.keys()) if isinstance(d, dict) else type(d).__name__)" 2>&1 | head -3 || true
+              sp=$(cat space.txt 2>/dev/null)
+              if [ -n "$sp" ]; then
+                for p in 7860 7865 3000; do
                   c=$(curl -s -o body.txt -m 20 -w '%{http_code} %{redirect_url}' "https://$p-$sp.cloudspaces.litng.ai/health")
                   echo "studio address port $p -> $c | $(head -c 120 body.txt | tr -d '\n' | mask)"
                 done
-              else echo "space id MISSING in the Studio shell"; fi
-              for u in $(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' ports.txt | sort -u); do echo "tunnel $u /health -> $(curl -s -o /dev/null -m 20 -w %{http_code} $u/health)"; done
-              lightning studio --help 2>&1 | head -40 | mask ;;
+              else echo "no studio id"; fi
+              for m in shampro qalam; do
+                u=$(curl -fsS "https://raw.githubusercontent.com/jonsnow-org/ttbik/model-endpoints/$m.json" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('url',''), d.get('phase'))")
+                set -- $u
+                echo "registry $m $2 -> $(curl -s -o /dev/null -m 20 -w %{http_code} "$1/health")"
+              done ;;
             pull)
               printf '%s\n' 'cd /teamspace/studios/this_studio/models/ttbik && git fetch -q origin claude/free-services-marketplace-h6rwk2 && git log -1 --format="before %h %cd" && git merge -q --ff-only FETCH_HEAD && git log -1 --format="after %h %cd"' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -20 ;;
           esac
