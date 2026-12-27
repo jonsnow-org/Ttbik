@@ -89,5 +89,20 @@ class SwitchingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(store.open_positions(1), [])
 
 
+
+class ProtectionLineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_status_shows_how_much_of_each_limit_is_used(self):
+        import bot
+        bot.store = Store(Path(tempfile.mkdtemp()) / "g.sqlite3")
+        now = time.time()
+        make_user(bot.store, amount=100.0, strategy="trend")
+        self.assertIsNone(await bot.protection_usage(bot.store.user(1), now))          # no baseline yet
+        bot.store.set(1, equity_mode="paper", peak_equity=110.0, day_start_equity=102.0,
+                      day_ts=engine._today(int(now * 1000)))
+        day, drawdown = await bot.protection_usage(bot.store.user(1), now)
+        self.assertAlmostEqual(day, 0.02)
+        self.assertAlmostEqual(drawdown, 10 / 110)
+
+
 if __name__ == "__main__":
     unittest.main()
