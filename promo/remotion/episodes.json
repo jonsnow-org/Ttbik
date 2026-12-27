@@ -733,6 +733,66 @@
       "ytTitle": "حوّل صورة وصوتاً إلى فيديو ناطق داخل المتصفح | شام AI",
       "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
       "caption": "حوّل صورة وصوتاً إلى فيديو قصير داخل متصفحك دون رفع الملفات إلى خادم. استخدم صوراً تملكها أو لديك إذن بها؛ يظهر وسم AI-generated.\nTurn a picture and voice into a short video in your browser without uploading files. Use only images you own or have permission to use; videos carry an AI-generated label.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/free-tools/talking-photo"
+    },
+    {
+      "channel": "general",
+      "lang": "ar",
+      "brand": "شام AI",
+      "home": false,
+      "rec": true,
+      "voice": "ar-SA-ZariyahNeural",
+      "rate": "-2%",
+      "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
+      "tags": "#فحص_قنوات #تيليجرام #شام_AI",
+      "id": 49,
+      "path": "/channel-audit",
+      "title": "فحص قناة تيليجرام مجاناً قبل أن تدفع لإعلان",
+      "input": "",
+      "interact": false,
+      "action": "none",
+      "hook": "ستدفع لإعلان في قناة؟ افحصها أولاً",
+      "script": "قبل أن تدفع لإعلان في قناة تيليجرام، افتح صفحة فحص القنوات في شام AI واكتب معرّف القناة العامة. يقرأ الفحص آخر المنشورات من معاينة تيليجرام العامة، ويعرض نسبة الوصول ومتوسط المشاهدات ووتيرة النشر وسعراً تقديرياً لمنشور واحد، مع رابط للتقرير يمكنك مشاركته. الأرقام تقديرية ولا تكفي وحدها للحكم على قناة، فراجع محتواها وجمهورها أيضاً.",
+      "kicker": "Free Telegram channel audit · Sham AI",
+      "bullets": [
+        "نسبة الوصول ومتوسط المشاهدات",
+        "وتيرة النشر وسعر إعلان تقديري",
+        "تقرير برابط قابل للمشاركة"
+      ],
+      "note": "القنوات العامة فقط. النتائج تقديرية من المنشورات العامة وليست حكماً قاطعاً على أي قناة.",
+      "button": "🔎 افحص قناة",
+      "ctaTitle": "افحص القناة قبل أن تدفع",
+      "ytTitle": "هل مشاهدات القناة حقيقية؟ فحص قناة تيليجرام مجاناً | شام AI",
+      "caption": "اكتب معرّف قناة عامة واعرف نسبة الوصول ومتوسط المشاهدات ووتيرة النشر قبل أن تدفع لإعلان. الأرقام تقديرية.\nCheck a public Telegram channel's reach, average views and posting pace before paying for an ad. Figures are estimates.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/channel-audit"
+    },
+    {
+      "channel": "general",
+      "lang": "ar",
+      "brand": "شام AI",
+      "home": false,
+      "rec": true,
+      "voice": "ar-SA-ZariyahNeural",
+      "rate": "-2%",
+      "site": "https://ttbik-gate.jonsnowx1r.workers.dev",
+      "tags": "#ختمة_القرآن #تيليجرام #شام_AI",
+      "id": 50,
+      "path": "/khatma",
+      "title": "ختمة جماعية لمجموعتك على تيليجرام",
+      "input": "",
+      "interact": false,
+      "action": "none",
+      "hook": "تريدون ختمة قرآن مع العائلة أو الأصدقاء؟",
+      "script": "أضف بوت الختمة إلى مجموعة العائلة أو الأصدقاء، ثم اكتب أمر الختمة. تظهر لوحة الأجزاء الثلاثين، ويأخذ كل شخص جزءاً بضغطة، ثم يعلّمه حين ينتهي. عند اكتمال الأجزاء تصل رسالة الختم والدعاء، ويمكنكم بدء ختمة جديدة بضغطة. الختمة الجماعية مجانية، وتجدون رابط إضافة البوت في صفحة الختمة على شام AI.",
+      "kicker": "Group Quran khatma on Telegram · Sham AI",
+      "bullets": [
+        "ثلاثون جزءاً تتوزع بضغطة",
+        "متابعة ما قُرئ وما بقي",
+        "رسالة الختم والدعاء عند الاكتمال"
+      ],
+      "note": "الختمة الجماعية في المجموعات مجانية.",
+      "button": "📖 افتح صفحة الختمة",
+      "ctaTitle": "ابدأ ختمة مع أحبابك",
+      "ytTitle": "ختمة قرآن جماعية على تيليجرام خطوة بخطوة | شام AI",
+      "caption": "وزّعوا الأجزاء الثلاثين على مجموعتكم بضغطة، وتصل رسالة الختم والدعاء عند الاكتمال.\nSplit the 30 juz across your Telegram group with one tap; a completion message and dua arrive when done.\nhttps://ttbik-gate.jonsnowx1r.workers.dev/khatma"
     }
   ]
 }
