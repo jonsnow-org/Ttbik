@@ -83,7 +83,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     await Promise.race([Promise.resolve(work), new Promise((res) => setTimeout(res, task.limitS * 1000))]);
   } catch (e) {
     global.fetch = realFetch;
-    return { first: -1, total: Math.round((Date.now() - t0) / 1000), reply: "", finished: true, tools: ["EXCEPTION " + String((e as Error)?.message || e).slice(0, 160)] };
+    return { first: -1, total: Math.round((Date.now() - t0) / 1000), reply: "", finished: true, tools: ["EXCEPTION " + String((e as Error)?.message || e).slice(0, 160)], outputs: [] as string[] };
   }
   const answers = () => sent.filter((s: any) => s.text && !PROGRESS.test(s.text));
   let first = -1;
@@ -91,7 +91,9 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
   let finished = false;
   let stableSince = 0;
   let lastLen = -1;
-  const tools: string[] = [];
+  const tools: string[] = [];       // only calls that did not come back as an error
+  const outputs: string[] = [];
+  let pendingTool = "";
   let lastEvent = startId;
   let sawTaskEvents = false;
   while (Date.now() - t0 < task.limitS * 1000 && !finished) {
@@ -102,7 +104,12 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     for (const e of rows) {
       lastEvent = Number(e.id);
       sawTaskEvents = true;
-      if (e.kind === "tool") tools.push(String(e.text || "").slice(0, 60));
+      if (e.kind === "tool") { if (pendingTool) tools.push(pendingTool); pendingTool = String(e.text || "").slice(0, 60); }
+      if (e.kind === "info") {
+        const out = String(e.text || "");
+        if (/^(?:error|exit code [1-9])/i.test(out)) pendingTool = "";
+        else { outputs.push(out); if (pendingTool) { tools.push(pendingTool); pendingTool = ""; } }
+      }
       if (["done", "failed"].includes(String(e.kind))) finished = true;
     }
     // 2026-12-24: Sham Pro needs ~130 s per model step on the CPU Studio (prefill of the tool block); the old 150 s of silence ended the task after the first progress line and scored a slow answer as "no answer". Now 420 s.
@@ -122,7 +129,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     for (const e of evs.slice(0, 60)) process.stderr.write(`SUITE_EVT | ${model} | ${task.id} | ${e.kind} | ${String(e.text || "").replace(/\s+/g, " ").slice(0, 200)}\n`);
     for (const m of sent.slice(0, 40)) process.stderr.write(`SUITE_MSG | ${model} | ${task.id} | ${String((m as any).text || "").replace(/\s+/g, " ").slice(0, 200)}\n`);
   } catch { /* diagnostics only */ }
-  return { first, answer: answerAt, total: Math.round((Date.now() - t0) / 1000), reply: answers().map((s: any) => String(s.text)).join("\n"), finished, tools };
+  return { first, answer: answerAt, total: Math.round((Date.now() - t0) / 1000), reply: answers().map((s: any) => String(s.text)).join("\n"), finished, tools: pendingTool ? [...tools, pendingTool] : tools, outputs };
 }
 
 test("task suite: every model separately", async () => {
@@ -141,7 +148,7 @@ test("task suite: every model separately", async () => {
     await require("@/lib/shamMemory").ensureTables(db);
     for (const task of tasks) {
       const r = await runTask(model, task, db);
-      const v = judge(task, model, r.reply, r.finished, r.tools);
+      const v = judge(task, model, r.reply, r.finished, r.tools, r.outputs);
       const row = { model, task: task.id, pass: v.pass, first_s: r.first, total_s: r.total, why: v.why, tools: r.tools.length, reply: r.reply.replace(/\s+/g, " ").slice(0, 220) };
       rows.push(row);
       process.stderr.write(`SUITE | ${model} | ${task.id} | ${v.pass ? "PASS" : "FAIL"} | first ${r.first}s | answer ${r.answer ?? -1}s | total ${r.total}s | ${v.why || "ok"} | tools ${r.tools.length} | ${row.reply}\n`);
