@@ -53,7 +53,7 @@
   var IMG = { child: "stage-1-child-sq.jpg", queen: "stage-2-queen-sq.jpg", warrior: "stage-3-warrior-sq.jpg", captive: "stage-4-captive-sq.jpg", legend: "stage-5-legend-sq.jpg" };
   var ANIM = { child: "stage-1-child.mp4", queen: "stage-2-queen.mp4", warrior: "stage-3-warrior.mp4", captive: "stage-4-captive.mp4", legend: "stage-5-legend.mp4" };
   var STAGE = { child: "Child / طفلة", queen: "Queen / ملكة", warrior: "Warrior / محاربة", captive: "Captive / أسيرة", legend: "Legend / خلود" };
-  var ui = new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + "/zenobia/tonconnect-manifest-v2.json", buttonRootId: "btn" });
+  var ui = window.TON_CONNECT_UI ? new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + "/zenobia/tonconnect-manifest-v2.json", buttonRootId: "btn" }) : { account: null, onStatusChange: function () {} }; // wallet library blocked or offline: the page still shows its data
   function load(wallet) {
     fetch("/api/zenobia/board" + (wallet ? "?wallet=" + encodeURIComponent(wallet) : "")).then(function (r) { return r.json(); }).then(function (b) {
       var rows = $("rows"); rows.textContent = "";

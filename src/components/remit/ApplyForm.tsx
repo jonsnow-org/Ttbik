@@ -29,7 +29,7 @@ export default function ApplyForm({ plans }: { plans: { key: string; price: numb
       <input className={input} maxLength={120} placeholder="التحويل من وإلى (مثال: تركيا ⇄ سوريا، السعودية → سوريا)" value={f.corridors} onChange={set("corridors")} />
       <input className={input} dir="ltr" placeholder="https://موقعكم (اختياري)" value={f.url} onChange={set("url")} />
       <input required className={input} dir="ltr" placeholder="@telegram_username" value={f.contact} onChange={set("contact")} />
-      <select className={input} value={f.plan} onChange={set("plan")}>
+      <select aria-label="الباقة" className={input} value={f.plan} onChange={set("plan")}>
         {plans.map((p) => <option key={p.key} value={p.key}>{p.title} · ${p.price} / {p.days} يوماً</option>)}
       </select>
       <label className="flex items-start gap-2 text-xs leading-6"><input type="checkbox" checked={f.agree} onChange={set("agree")} /> أقرّ بأن الشركة مرخّصة لتحويل الأموال في بلدها، وأن المعلومات صحيحة، وأن المنصة تعرض معلوماتنا فقط ولا تستلم أموال العملاء ولا تضمن التحويل.</label>

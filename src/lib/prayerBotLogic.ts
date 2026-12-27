@@ -1,5 +1,8 @@
+import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
+import { botRecipients } from "@/lib/botBroadcast";
+import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import type { Bot as BotRow } from "@prisma/client";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { startGuide } from "@/lib/botStartGuide";
@@ -286,15 +289,9 @@ async function handlePrayerAdmin(bot: TelegramBot, botRow: BotRow, msg: any): Pr
   }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
-    const recipients = await prisma.prayerUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
-    const messageText = formatBroadcastText(text);
-    let sent = 0;
-    for (const r of recipients) {
-      try {
-        await bot.api.sendMessage(Number(r.id), messageText);
-        sent++;
-      } catch {}
-    }
+    const own = await prisma.prayerUser.findMany({ where: { botId: botRow.id }, select: { id: true } });
+    const recipients = await botRecipients(botRow.id, own.map((r) => r.id), SUPER_ADMIN_ID);
+    const { sent } = await sendTelegramBroadcast(recipients, formatBroadcastText(text), (id, payload) => bot.api.sendMessage(id, payload));
     await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`);
     return true;
   }
@@ -387,7 +384,7 @@ export async function handlePrayerBotUpdate(bot: TelegramBot, botRow: BotRow, up
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }

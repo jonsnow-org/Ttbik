@@ -6,6 +6,7 @@
  * Remittances (src/lib/remit/office.ts, ChangeNOW partner fee) and the channels & groups exchange (src/lib/channels/exchange.ts,
  * 15% escrow commission) earn 100% for the platform: no supervisor or user share is created for them here.
  */
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { depositInvoiceLink } from "@/lib/starsDeposits";
 import { autoProcessWithdrawal } from "@/lib/autoApprove/withdrawAuto";
 import { publicSiteUrl } from "@/lib/siteUrl";
@@ -39,7 +40,7 @@ const SOCIAL: Record<string, SocialPlatform> = { TWITTER: "twitter", TIKTOK: "ti
 export type AppResult = { ok: true; [k: string]: unknown } | { ok: false; error: string; code?: string; [k: string]: unknown };
 const fail = (error: string, code?: string, extra: Record<string, unknown> = {}): AppResult => ({ ok: false, error, ...(code ? { code } : {}), ...extra });
 const isType = (v: unknown): v is AdTypeStr => typeof v === "string" && (AD_TYPES as string[]).includes(v);
-const num = (v: unknown) => Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+const num = (v: unknown) => parseLocalizedNumber(String(v ?? ""));
 
 // Required-channel gate (the bot asks for it on /start; the app asks too, for every user who is not the platform or the bot's supervisor).
 const gateCache = new Map<string, { at: number; ok: boolean }>();
@@ -268,7 +269,7 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
       if (op === "resume" && ad.status === "PAUSED") { await prisma.ad.update({ where: { id: ad.id }, data: { status: "ACTIVE" } }); return { ok: true, message: t(lang, "myAdResumed") }; }
       const open = ad.status === "ACTIVE" || ad.status === "PAUSED" || ad.status === "EXPIRED";
       if (op === "topup" && open) {
-        const amount = round2(Number(String(body?.amount ?? "").trim().replace(",", ".")));
+        const amount = round2(parseLocalizedNumber(String(body?.amount ?? "")));
         if (!Number.isFinite(amount) || amount <= 0) return fail(t(lang, "myAdTopupInvalid"));
         const fresh = await prisma.user.findUnique({ where: { id: tgId } });
         if (amount > Number(fresh?.balance || 0) || !(await topupAdCore(tgId, ad, amount))) return fail(`رصيدك ${Number(fresh?.balance || 0).toFixed(2)}$ لا يكفي ${amount.toFixed(2)}$.`, "insufficient");

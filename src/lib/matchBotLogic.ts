@@ -1,3 +1,4 @@
+import { normalizeLocalizedDigits } from "@/lib/numberInput";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { ownerGate } from "@/lib/ownerPanel";
 import { classifyProfile } from "@/lib/profileAutoReview";
@@ -561,9 +562,9 @@ async function consumeProfileStep(bot: TelegramBot, chatId: number, userId: stri
     data.gender = text === "👨 ذكر" ? "MALE" : "FEMALE";
   } else if (step === "name") {
     if (!text) return;
-    data.name = text;
+    data.name = text.slice(0, 40);
   } else if (step === "age") {
-    const age = Number(text.replace(/[^0-9]/g, ""));
+    const age = Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, ""));
     if (!Number.isFinite(age) || age < 18 || age > 100) {
       await bot.api.sendMessage(chatId, "أرسل عمراً صحيحاً (18 فأكثر).");
       return;
@@ -571,7 +572,7 @@ async function consumeProfileStep(bot: TelegramBot, chatId: number, userId: stri
     data.age = age;
   } else if (step === "country") {
     if (!text) return;
-    data.country = text;
+    data.country = text.slice(0, 60);
   } else if (step === "job") {
     data.job = isSkip(text) ? null : text;
   } else if (step === "education") {
@@ -680,9 +681,9 @@ async function consumePrefStep(bot: TelegramBot, chatId: number, userId: string,
     if (!text) return;
     data.country = text;
   } else if (step === "ageMin") {
-    data.ageMin = isSkip(text) ? null : Number(text.replace(/[^0-9]/g, "")) || null;
+    data.ageMin = isSkip(text) ? null : Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, "")) || null;
   } else if (step === "ageMax") {
-    data.ageMax = isSkip(text) ? null : Number(text.replace(/[^0-9]/g, "")) || null;
+    data.ageMax = isSkip(text) ? null : Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, "")) || null;
   } else if (step === "job") {
     data.job = isSkip(text) ? null : text;
   } else if (step === "education") {
@@ -926,8 +927,8 @@ async function buildSearchCard(targetUserId: string, viewerId: string, expanded 
   // 🤝 both sides meet each other's stated country/age wishes (owner-approved 2026-11-11).
   const mutual = !!viewerOwn && twoWayFit(viewerOwn, viewerPref, profile, targetPref ?? null);
   const head = [
-    `👤 ${profile.name}، ${profile.age}${profile.verificationStatus === "VERIFIED" ? " ☑️" : ""}`,
-    `🌍 ${profile.country}${profile.city ? ` · ${clip(profile.city, 40)}` : ""}`,
+    `👤 ${clip(profile.name, 40)}، ${profile.age}${profile.verificationStatus === "VERIFIED" ? " ☑️" : ""}`,
+    `🌍 ${clip(profile.country, 40)}${profile.city ? ` · ${clip(profile.city, 40)}` : ""}`,
     profile.statusLine ? `💬 ${clip(profile.statusLine, 80)}` : null,
     pct != null ? `💞 توافق ${pct}%` : null,
     mutual ? TWO_WAY_BADGE : null,
@@ -2219,7 +2220,9 @@ export async function endRandomChat(bot: TelegramBot, tgUserId: string, sessionI
 export async function grantReferralReward(bot: TelegramBot, profileUserId: string) {
   const referredUser = await prisma.matchUser.findUnique({ where: { id: profileUserId } });
   if (referredUser?.referredBy && !referredUser.referralRewardGranted) {
-    await prisma.matchUser.update({ where: { id: profileUserId }, data: { referralRewardGranted: true } }).catch(() => null);
+    // Claim first: two approvals arriving together must not reward the referrer twice.
+    const claim = await prisma.matchUser.updateMany({ where: { id: profileUserId, referralRewardGranted: false }, data: { referralRewardGranted: true } }).catch(() => ({ count: 0 }));
+    if (claim.count !== 1) return;
     // Limit (owner order 2026-10-18): invites reward at most REFERRAL_REWARDS_PER_30D free boosts per person per 30 days, so they never replace buying.
     if (!(await referralRewardAllowed(referredUser.referredBy, profileUserId).catch(() => true))) {
       await bot.api.sendMessage(Number(referredUser.referredBy), "🎁 اعتُمد ملف صديق دعوته! بلغتَ حد المكافآت لهذا الشهر، وستعود المكافآت بعد انقضائه.").catch(() => null);

@@ -35,7 +35,7 @@ export default function BrandForm() {
         <button type="button" onClick={() => setPlacement("bmi-calculator")} className={`rounded-full px-3 py-1 text-sm font-bold ${placement === "bmi-calculator" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>الوزن</button>
       </div>
       <input className="w-full rounded-xl border px-3 py-2" placeholder="اسم موقعك" value={name} onChange={(e) => setName(e.target.value)} />
-      <input className="w-full rounded-xl border px-3 py-2" type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+      <input aria-label="اللون" className="w-full rounded-xl border px-3 py-2" type="color" value={color} onChange={(e) => setColor(e.target.value)} />
       <input dir="ltr" className="w-full rounded-xl border px-3 py-2 text-left" placeholder="https://موقعك" value={url} onChange={(e) => setUrl(e.target.value)} />
       <p className="text-sm">10$ دفعة واحدة، الرابط يبقى سنة.</p>
       <button type="button" onClick={save} className="rounded-full bg-amber-600 px-4 py-2 text-sm font-extrabold text-white">توليد الرابط</button>

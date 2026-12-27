@@ -1,5 +1,8 @@
+import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
+import { botRecipients } from "@/lib/botBroadcast";
+import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import type { Bot as BotRow } from "@prisma/client";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { startGuide } from "@/lib/botStartGuide";
@@ -113,15 +116,9 @@ async function handleCapsuleAdmin(bot: TelegramBot, botRow: BotRow, msg: any): P
   }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
-    const recipients = await prisma.capsuleUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
-    const messageText = formatBroadcastText(text);
-    let sent = 0;
-    for (const r of recipients) {
-      try {
-        await bot.api.sendMessage(Number(r.id), messageText);
-        sent++;
-      } catch {}
-    }
+    const own = await prisma.capsuleUser.findMany({ where: { botId: botRow.id }, select: { id: true } });
+    const recipients = await botRecipients(botRow.id, own.map((r) => r.id), SUPER_ADMIN_ID);
+    const { sent } = await sendTelegramBroadcast(recipients, formatBroadcastText(text), (id, payload) => bot.api.sendMessage(id, payload));
     await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`);
     return true;
   }
@@ -237,13 +234,19 @@ async function claimCapsule(bot: TelegramBot, chatId: number, tgUserId: string, 
     await bot.api.sendMessage(chatId, "⚠️ حُجزت هذه الكبسولة لشخص آخر.", { reply_markup: mainMenu() });
     return;
   }
-  await prisma.capsule.update({ where: { id: cap.id }, data: { recipientId: tgUserId } });
+  // conditional write: two friends opening the same link at once must not both be told it is theirs
+  const claimed = await prisma.capsule.updateMany({ where: { id: cap.id, deliveredAt: null, OR: [{ recipientId: null }, { recipientId: tgUserId }] }, data: { recipientId: tgUserId } });
+  if (claimed.count !== 1) {
+    await bot.api.sendMessage(chatId, "⚠️ حُجزت هذه الكبسولة لشخص آخر.", { reply_markup: mainMenu() });
+    return;
+  }
+  const already = cap.recipientId === tgUserId;
   await bot.api.sendMessage(
     chatId,
     `🎁 حُجزت لك كبسولة من صديق!\n\nستصلك رسالته في ${fmtDate(cap.deliverAt)} — لا تحذف البوت حتى ذلك الحين ⏳\n\nيمكنك أيضاً كتابة كبسولة لنفسك:`,
     { reply_markup: mainMenu() }
   );
-  await bot.api.sendMessage(Number(cap.senderId), "✅ صديقك فتح رابط كبسولتك وحُجزت له. ستصله في الموعد.").catch(() => null);
+  if (!already) await bot.api.sendMessage(Number(cap.senderId), "✅ صديقك فتح رابط كبسولتك وحُجزت له. ستصله في الموعد.").catch(() => null);
 }
 
 export async function handleCapsuleBotUpdate(bot: TelegramBot, botRow: BotRow, update: any) {
@@ -269,7 +272,7 @@ export async function handleCapsuleBotUpdate(bot: TelegramBot, botRow: BotRow, u
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }

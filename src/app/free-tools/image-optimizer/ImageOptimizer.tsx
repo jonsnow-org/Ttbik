@@ -303,7 +303,7 @@ export default function ImageOptimizer({ lang = "ar" }: { lang?: "ar" | "en" }) 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6" dir={lang === "en" ? "ltr" : "rtl"}>
       <div className="rounded-xl border-2 border-dashed border-slate-300 p-6 text-center">
-        <input
+        <input aria-label={t.format === "Output format" ? "Choose an image" : "اختر صورة"}
           type="file"
           accept="image/*,image/jpeg,image/png,image/webp,image/gif"
           onChange={handleUpload}
@@ -326,7 +326,7 @@ export default function ImageOptimizer({ lang = "ar" }: { lang?: "ar" | "en" }) 
         <div className="mt-4 space-y-4">
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">{t.format}</label>
-            <select
+            <select aria-label={t.format}
               value={format}
               onChange={(e) => setFormat(e.target.value as Format)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"

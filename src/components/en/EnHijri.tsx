@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useMemo, useState } from "react";
 import { Card, Result, Seg } from "./EnUi";
 
@@ -49,11 +50,11 @@ export default function EnHijri() {
         <label className="block text-sm font-bold text-slate-700">Gregorian date<input type="date" value={g} onChange={(e) => setG(e.target.value)} className={inp} /></label>
       ) : (
         <div className="grid grid-cols-3 gap-2">
-          <label className="block text-sm font-bold text-slate-700">Day<input value={hd} onChange={(e) => setHd(e.target.value)} inputMode="numeric" className={inp} /></label>
+          <label className="block text-sm font-bold text-slate-700">Day<input value={hd} onChange={(e) => setHd(toWesternDigits(e.target.value))} inputMode="numeric" className={inp} /></label>
           <label className="block text-sm font-bold text-slate-700">Month
             <select value={hm} onChange={(e) => setHm(e.target.value)} className={inp}>{H_MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</select>
           </label>
-          <label className="block text-sm font-bold text-slate-700">Year (AH)<input value={hy} onChange={(e) => setHy(e.target.value)} inputMode="numeric" className={inp} /></label>
+          <label className="block text-sm font-bold text-slate-700">Year (AH)<input value={hy} onChange={(e) => setHy(toWesternDigits(e.target.value))} inputMode="numeric" className={inp} /></label>
         </div>
       )}
       <Result label={dir === "g2h" ? "Hijri date (Umm al-Qura)" : "Gregorian date"} value={out} />

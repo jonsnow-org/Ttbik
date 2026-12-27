@@ -1,3 +1,5 @@
+import { parseLocalizedNumber } from "@/lib/numberInput";
+import { isChatMember } from "@/lib/tgMember";
 import { youtubeStartUrl, hasYoutubeLink } from "./youtubeLink";
 import { isServicesRequest } from "@/lib/servicesInTelegram";
 import { APP_BUTTON, APP_INTRO, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload } from "@/lib/botApp/buttons";
@@ -279,7 +281,7 @@ export async function isChannelMember(bot: TelegramBot, channelHandle: string, t
   try {
     const handle = `@${normalizeChannelHandle(channelHandle)}`;
     const member = await bot.api.getChatMember(handle, Number(tgUserId));
-    return ["creator", "administrator", "member"].includes(member.status);
+    return isChatMember(member);
   } catch {
     return false;
   }
@@ -1182,7 +1184,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   }
   if (pending?.mode === "myads_topup_amount") {
     const { adId } = pending;
-    const amount = round2(Number(text.trim().replace(",", ".")));
+    const amount = round2(parseLocalizedNumber(text));
     if (!Number.isFinite(amount) || amount <= 0) {
       await bot.api.sendMessage(chatId, t(lang, "myAdTopupInvalid"));
       return;
@@ -1244,7 +1246,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   }
   if (pending?.mode === "chain_dep_amount") {
     const chain = pending.chain as Chain;
-    const usd = Number(text.replace(/[^0-9.]/g, ""));
+    const usd = parseLocalizedNumber(text);
     const r = await createDepositRequest(user.id, chain, usd);
     if (!r.ok) {
       const why: Record<string, string> = {
@@ -1488,7 +1490,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (pending?.mode === "admin_credit_amount" && tgUserId === SUPER_ADMIN_ID) {
-    const amount = Number(text.replace(/[^0-9.]/g, ""));
+    const amount = parseLocalizedNumber(text);
     if (!Number.isFinite(amount) || amount <= 0) {
       await bot.api.sendMessage(chatId, "أرسل رقماً صحيحاً أكبر من صفر.");
       return;
@@ -1558,7 +1560,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (pending?.mode === "owner_withdraw_amount" && tgUserId === botRow.ownerId) {
-    const amount = Number(text.replace(/[^0-9.]/g, ""));
+    const amount = parseLocalizedNumber(text);
     if (!Number.isFinite(amount) || amount < MIN_OWNER_WITHDRAWAL) {
       await bot.api.sendMessage(chatId, `الحد الأدنى للسحب $${MIN_OWNER_WITHDRAWAL}. أرسل رقماً صحيحاً.`);
       return;
@@ -1617,12 +1619,12 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     // BotVisit is the accurate "who has actually started this bot" list.
     const visits = await prisma.botVisit.findMany({ where: { botId: botRow.id }, select: { tgUserId: true } });
     const messageText = formatBroadcastText(text);
+    await setPending(user.id, null);
     const { sent, failed } = await sendTelegramBroadcast(
       visits.map((visit) => visit.tgUserId),
       messageText,
       (recipientId, payload) => bot.api.sendMessage(recipientId, payload),
     );
-    await setPending(user.id, null);
     await bot.api.sendMessage(chatId, `تم الإرسال: ${sent} نجح، ${failed} فشل.`, { reply_markup: ownerMainMenu(lang) });
     return;
   }
@@ -1748,8 +1750,8 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (pending?.mode === "admin_broadcast" && tgUserId === SUPER_ADMIN_ID) {
-    await runBroadcast(bot, chatId, text);
     await setPending(user.id, null);
+    await runBroadcast(bot, chatId, text);
     return;
   }
   if (pending?.mode === "purchase_bot_reference") {
@@ -1853,14 +1855,14 @@ async function consumeCreateAdStep(bot: TelegramBot, chatId: number, user: any, 
     }
     updated.target = text.trim();
   } else if (step === "budget") {
-    const budget = Number(text.replace(/[^0-9.]/g, ""));
+    const budget = parseLocalizedNumber(text);
     if (!Number.isFinite(budget) || budget <= 0) {
       await bot.api.sendMessage(chatId, t(lang, "adBudgetError"));
       return;
     }
     updated.budget = budget;
   } else if (step === "cpc") {
-    const cpc = Number(text.replace(/[^0-9.]/g, ""));
+    const cpc = parseLocalizedNumber(text);
     const minCpc = MIN_CPC_BY_TYPE[type];
     if (!Number.isFinite(cpc) || cpc < minCpc) {
       await bot.api.sendMessage(chatId, t(lang, "adCpcMinError", { platform: TYPE_LABEL[type][lang], min: minCpc }));
@@ -1954,7 +1956,7 @@ export function userWithdrawalAdminText(userId: string, amount: number, address:
 }
 
 async function consumeWithdrawAmount(bot: TelegramBot, chatId: number, user: any, address: string, text: string, lang: Lang, botOwnerId?: string | null) {
-  const amount = Number(text.replace(/[^0-9.]/g, ""));
+  const amount = parseLocalizedNumber(text);
   const r = await requestUserWithdrawalCore(user.id, address, amount);
   if (!r.ok) {
     await bot.api.sendMessage(chatId, r.reason === "min" ? t(lang, "withdrawMinError", { min: MIN_WITHDRAWAL }) : t(lang, "withdrawInsufficient", { balance: fmt(r.balance) }));
@@ -1977,17 +1979,7 @@ export function withdrawNotify(bot: TelegramBot): WithdrawNotify {
 
 async function runBroadcast(bot: TelegramBot, chatId: number, text: string) {
   const users = await prisma.user.findMany({ select: { id: true } });
-  const messageText = formatBroadcastText(text);
-  let sent = 0;
-  let failed = 0;
-  for (const u of users) {
-    try {
-      await bot.api.sendMessage(Number(u.id), messageText);
-      sent++;
-    } catch {
-      failed++;
-    }
-  }
+  const { sent, failed } = await sendTelegramBroadcast(users.map((u) => u.id), formatBroadcastText(text), (id, payload) => bot.api.sendMessage(id, payload));
   await bot.api.sendMessage(chatId, `تم الإرسال: ${sent} نجح، ${failed} فشل.`, { reply_markup: ADMIN_MENU });
 }
 

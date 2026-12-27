@@ -8,6 +8,7 @@
  *    StoreOrder all succeed together or not at all, so a double tap or two offers accepted at once can never charge twice.
  *  - settleEscrow: only the caller that wins ESCROWED → RELEASED/REFUNDED pays.
  */
+import { normalizeLocalizedDigits, parseLocalizedNumber } from "@/lib/numberInput";
 import { autoCheckJobPosting, autoCheckListing } from "@/lib/autoApprove/jobsAuto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -59,7 +60,7 @@ export function contactUrlOf(p: { contactMethod: string; contactValue: string } 
 }
 /** Same parsing as the chat's price steps (digits and a dot), bounded. */
 export function parsePrice(v: unknown): number | null {
-  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  const n = typeof v === "number" ? v : parseLocalizedNumber(String(v ?? ""));
   return Number.isFinite(n) && n > 0 && n < MAX_PRICE ? Math.round(n * 100) / 100 : null;
 }
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/\s+\n/g, "\n").trim().slice(0, max);
@@ -140,7 +141,7 @@ export type ProfileInput = {
 export function validateProfile(d: ProfileInput): { ok: true; data: Record<string, string | number | null> } | { ok: false; error: string } {
   const name = clean(d.name, 60);
   if (!name) return { ok: false, error: "اكتب اسمك." };
-  const age = Number(String(d.age ?? "").replace(/[^0-9]/g, ""));
+  const age = Number(normalizeLocalizedDigits(String(d.age ?? "")).replace(/[^0-9]/g, ""));
   if (!Number.isFinite(age) || age < 16 || age > 90) return { ok: false, error: "أرسل عمراً صحيحاً (16 فأكثر)." };
   const country = clean(d.country, 60), governorate = clean(d.governorate, 60), city = clean(d.city, 60);
   if (!country || !governorate || !city) return { ok: false, error: "أكمل الدولة والمحافظة والمدينة." };

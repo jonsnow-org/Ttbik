@@ -3,6 +3,7 @@
 // The jobs/store bot's own Mini App (JOBS_BOT, @Saragptbotbot). It mirrors the bot: 🛒 the store (sell listings and buy requests,
 // offers, escrow), 🛍 seller shops, 📂 my orders, 💼 work, 🏷 tenders, 💰 balance and 👤 profile — the same rules as the chat
 // (src/lib/botApp/jobsApp.ts). Nothing here opens the website.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import { MAIN_TABS, sectionScreen } from "@/lib/botApp/jobsNav";
@@ -368,7 +369,7 @@ export function ProfileForm({ first }: { first?: boolean }) {
     if (!first) back();
   };
   const input = (k: string, label: string, ph = "", type = "text") => (
-    <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} type={type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => set(k, e.target.value)} /></Field>
+    <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} type={type === "number" ? "text" : type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => set(k, type === "number" ? toWesternDigits(e.target.value) : e.target.value)} /></Field>
   );
   return (
     <>

@@ -33,7 +33,7 @@ function Out({ text }: { text: string }) {
   if (!text) return null;
   return (
     <div className="mt-3">
-      <textarea readOnly={false} defaultValue={text} key={text} rows={Math.min(22, text.split("\n").length + 2)} className={box + " whitespace-pre-wrap leading-7"} />
+      <textarea aria-label="النص الناتج" readOnly={false} defaultValue={text} key={text} rows={Math.min(22, text.split("\n").length + 2)} className={box + " whitespace-pre-wrap leading-7"} />
       <button className="mt-1 text-xs text-indigo-700 underline" onClick={() => navigator.clipboard?.writeText(text)}>نسخ</button>
     </div>
   );
@@ -151,9 +151,9 @@ function Apps({ apps, onChange }: { apps: any[]; onChange: () => void }) {
             ))}
           </div>
         </div>
-        <textarea className={box + " mt-3"} rows={3} value={desc} onChange={(e) => { setDesc(e.target.value); setColorChoice(""); }} maxLength={1500} />
+        <textarea aria-label="وصف المشروع" className={box + " mt-3"} rows={3} value={desc} onChange={(e) => { setDesc(e.target.value); setColorChoice(""); }} maxLength={1500} />
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <select className={box} value={tpl} onChange={(e) => setTpl(e.target.value)}>
+          <select aria-label="قالب البوت" className={box} value={tpl} onChange={(e) => setTpl(e.target.value)}>
             <option value="">القالب: تلقائي من الوصف</option>
             <option value="store">🛒 متجر</option><option value="booking">📅 حجز مواعيد</option><option value="menu">🍽️ قائمة مطعم</option>
             <option value="portfolio">🎨 معرض أعمال</option><option value="links">🔗 صفحة روابط</option><option value="quiz">❓ اختبار</option>
@@ -207,7 +207,7 @@ function Legal({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-4">
       <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">⚖️ معلومات قانونية عامة وليست استشارة قانونية. لأي قضية فعلية راجع محامياً مرخّصاً. لا نساعد في التزوير أو إخفاء الأدلة أو التهرب من القضاء.</div>
-      <select className={box} value={country} onChange={(e) => setCountry(e.target.value)}>{COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select>
+      <select aria-label="الدولة" className={box} value={country} onChange={(e) => setCountry(e.target.value)}>{COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select>
       <div className={card}>
         <h2 className="font-extrabold">اعرض وقائع مشكلتك</h2>
         <textarea className={box + " mt-2"} rows={4} placeholder="من؟ ماذا حدث؟ متى؟ ما المستندات لديك؟" value={facts} onChange={(e) => setFacts(e.target.value)} />
@@ -217,7 +217,7 @@ function Legal({ onDone }: { onDone: () => void }) {
       </div>
       <div className={card}>
         <h2 className="font-extrabold">صياغة مستند قابل للتعديل</h2>
-        <select className={box + " mt-2"} value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(DOCS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+        <select aria-label="نوع المستند" className={box + " mt-2"} value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(DOCS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {DOCS[kind].fields.map((f) => <input key={kind + f} className={box} placeholder={f} value={vals[f] || ""} onChange={(e) => setVals({ ...vals, [f]: e.target.value })} />)}
         </div>
@@ -241,7 +241,7 @@ function Mind({ onDone }: { onDone: () => void }) {
       <div className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">💛 دعم أولي فقط: لا تشخيص ولا أدوية. إن كنت في خطر اتصل بالطوارئ فوراً. محادثتك لا تُحفظ.</div>
       <div className={card}>
         <h2 className="font-extrabold">كيف تشعر الآن؟</h2>
-        <textarea className={box + " mt-2"} rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={1200} />
+        <textarea aria-label="نص الرسالة" className={box + " mt-2"} rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={1200} />
         <button className={btn + " mt-2"} disabled={c.busy} onClick={async () => { const r = await c.run("mind_chat", { text: msg }); setCrisis(!!r.crisis); }}>{c.busy ? "…" : "أرسل"}</button>
         {c.error && <p className="mt-2 text-sm text-rose-600">{c.error}</p>}
         {c.out && <div className={`mt-3 whitespace-pre-wrap rounded-xl p-3 text-sm leading-7 ${crisis ? "bg-rose-50 text-rose-900 ring-2 ring-rose-400" : "bg-slate-50"}`}>{c.out}</div>}
@@ -280,10 +280,10 @@ function Dialect({ onDone }: { onDone: () => void }) {
   return (
     <div className={card}>
       <div className="grid grid-cols-2 gap-2">
-        <select className={box} value={from} onChange={(e) => setFrom(e.target.value)}>{opts.map(([k, l]) => <option key={k} value={k}>من: {l}</option>)}</select>
-        <select className={box} value={to} onChange={(e) => setTo(e.target.value)}>{opts.map(([k, l]) => <option key={k} value={k}>إلى: {l}</option>)}</select>
+        <select aria-label="لغة المصدر" className={box} value={from} onChange={(e) => setFrom(e.target.value)}>{opts.map(([k, l]) => <option key={k} value={k}>من: {l}</option>)}</select>
+        <select aria-label="لغة الهدف" className={box} value={to} onChange={(e) => setTo(e.target.value)}>{opts.map(([k, l]) => <option key={k} value={k}>إلى: {l}</option>)}</select>
       </div>
-      <textarea className={box + " mt-2"} rows={4} value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} />
+      <textarea aria-label="النص" className={box + " mt-2"} rows={4} value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} />
       <button className={btn + " mt-2"} disabled={r.busy} onClick={async () => { await r.run("dialect", { text, from, to }); onDone(); }}>{r.busy ? "يترجم…" : "حوّل"}</button>
       {r.error && <p className="mt-2 text-sm text-rose-600">{r.error}</p>}
       <Out text={r.out} />
@@ -297,10 +297,10 @@ function Repurpose({ onDone }: { onDone: () => void }) {
   const r = useRun();
   return (
     <div className={card}>
-      <select className={box} value={format} onChange={(e) => setFormat(e.target.value)}>
+      <select aria-label="الصيغة المطلوبة" className={box} value={format} onChange={(e) => setFormat(e.target.value)}>
         <option value="posts">منشورات تواصل</option><option value="thread">سلسلة تغريدات</option><option value="video">سكربت فيديو قصير</option><option value="newsletter">فقرة نشرة بريدية</option>
       </select>
-      <textarea className={box + " mt-2"} rows={6} placeholder="ألصق المقال هنا" value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} />
+      <textarea aria-label="النص" className={box + " mt-2"} rows={6} placeholder="ألصق المقال هنا" value={text} onChange={(e) => setText(e.target.value)} maxLength={3000} />
       <button className={btn + " mt-2"} disabled={r.busy} onClick={async () => { await r.run("repurpose", { text, format }); onDone(); }}>{r.busy ? "يحوّل…" : "حوّل المحتوى"}</button>
       {r.error && <p className="mt-2 text-sm text-rose-600">{r.error}</p>}
       <Out text={r.out} />

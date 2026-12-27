@@ -1,11 +1,12 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useEffect, useState } from "react";
 import { formatLocalDate } from "@/lib/dateDifference";
 
 type Item = { desc: string; qty: string; price: string };
 const inp = "w-full rounded-xl border border-slate-300 px-3 py-2 text-sm";
-const n = (v: string) => { const x = parseFloat(v.replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
+const n = (v: string) => { const x = parseFloat(toWesternDigits(v).replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
 const money = (x: number) => x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function EnInvoice() {
@@ -29,9 +30,9 @@ export default function EnInvoice() {
     <div dir="ltr" lang="en" className="space-y-5 text-left">
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 print:hidden">
         <div className="grid gap-3 sm:grid-cols-4">
-          <select className={inp} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option>Invoice</option><option>Service agreement</option></select>
+          <select aria-label="Document type" className={inp} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option>Invoice</option><option>Service agreement</option></select>
           <input className={inp} placeholder="Number" value={no} onChange={(e) => setNo(e.target.value)} />
-          <input className={inp} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input aria-label="Date" className={inp} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <input className={inp} placeholder="Currency (USD, EUR…)" value={cur} onChange={(e) => setCur(e.target.value)} />
         </div>
         <textarea className={inp} rows={3} placeholder="From (your name, business, address)" value={from} onChange={(e) => setFrom(e.target.value)} />

@@ -1,6 +1,9 @@
+import { isChatMember } from "@/lib/tgMember";
 import crypto from "crypto";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
+import { botRecipients } from "@/lib/botBroadcast";
+import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import type { Bot as BotRow } from "@prisma/client";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { startGuide } from "@/lib/botStartGuide";
@@ -20,6 +23,12 @@ import { earnPoints } from "@/lib/platformPoints";
 
 const SUPER_ADMIN_ID = process.env.SUPER_ADMIN_TELEGRAM_ID || "";
 const HISTORY_PAGE_SIZE = 5;
+const MAX_NAME = 40; // a very long "name" made the result card exceed Telegram's message limit, so the user got nothing back
+
+/** A usable name: one short line, not a command. Pure. */
+export function isValidName(text: string): boolean {
+  return text.length <= MAX_NAME && !text.startsWith("/") && !text.includes("\n");
+}
 
 // ---------------------------------------------------------------------
 // Types
@@ -133,15 +142,9 @@ async function handleNameCompatAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
   }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
-    const recipients = await prisma.nameCompatUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
-    const messageText = formatBroadcastText(text);
-    let sent = 0;
-    for (const r of recipients) {
-      try {
-        await bot.api.sendMessage(Number(r.id), messageText);
-        sent++;
-      } catch {}
-    }
+    const own = await prisma.nameCompatUser.findMany({ where: { botId: botRow.id }, select: { id: true } });
+    const recipients = await botRecipients(botRow.id, own.map((r) => r.id), SUPER_ADMIN_ID);
+    const { sent } = await sendTelegramBroadcast(recipients, formatBroadcastText(text), (id, payload) => bot.api.sendMessage(id, payload));
     await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`);
     return true;
   }
@@ -233,7 +236,7 @@ export async function handleNameCompatBotUpdate(bot: TelegramBot, botRow: BotRow
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }
@@ -263,6 +266,11 @@ export async function handleNameCompatBotUpdate(bot: TelegramBot, botRow: BotRow
   }
 
   const pending = user.pendingAction as PendingAction | null;
+
+  if ((pending?.mode === "awaiting_name1" || pending?.mode === "awaiting_name2") && !isValidName(text)) {
+    await bot.api.sendMessage(chatId, `⚠️ أرسل اسماً واحداً لا يتجاوز ${MAX_NAME} حرفاً.`, { reply_markup: plainBackMenu() });
+    return;
+  }
 
   if (pending?.mode === "awaiting_name1") {
     await setPending(tgUserId, { mode: "awaiting_name2", name1: text });

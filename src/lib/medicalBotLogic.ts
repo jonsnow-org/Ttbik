@@ -1,3 +1,4 @@
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { ownerGate } from "@/lib/ownerPanel";
 import { generateMedicalActivationCode, redeemMedicalActivationCode } from "@/lib/medicalActivation";
@@ -757,7 +758,11 @@ async function handleFacilityRegStep(
     return;
   }
   if (step === "doctorFee") {
-    const fee = text === SKIP_LABEL ? null : parseFloat(text);
+    const fee = text === SKIP_LABEL ? null : parseLocalizedNumber(text, { fallback: -1 });
+    if (fee !== null && fee < 0) {
+      await bot.api.sendMessage(chatId, "⚠️ أرسل السعر رقماً فقط (مثال: 20) أو اضغط تخطّي.", { reply_markup: skipMenu() });
+      return;
+    }
     const facility = await prisma.medFacility.findUnique({ where: { ownerId: tgUserId } });
     if (!facility) return; // shouldn't happen — facility is created at the location step
     await prisma.medDoctor.create({
@@ -1245,7 +1250,11 @@ async function handleDoctorAddStep(bot: TelegramBot, chatId: number, tgUserId: s
     return;
   }
   if (step === "fee") {
-    const fee = text === SKIP_LABEL ? null : parseFloat(text);
+    const fee = text === SKIP_LABEL ? null : parseLocalizedNumber(text, { fallback: -1 });
+    if (fee !== null && fee < 0) {
+      await bot.api.sendMessage(chatId, "⚠️ أرسل السعر رقماً فقط (مثال: 20) أو اضغط تخطّي.", { reply_markup: skipMenu() });
+      return;
+    }
     await prisma.medDoctor.create({
       data: {
         departmentId: data.departmentId,
@@ -1588,8 +1597,16 @@ async function handleCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
       return;
     }
     const facility = doctor.facility || doctor.department?.facility;
+    const appointmentAt = new Date(pending.appointmentAtIso);
+    // A double tap on «تأكيد» must not book (and announce) the same slot twice.
+    const same = await prisma.medAppointment.findFirst({ where: { patientId: tgUserId, doctorId: doctor.id, appointmentAt, status: { in: ["PENDING", "CONFIRMED"] } } });
+    if (same) {
+      await setPending(tgUserId, null);
+      await bot.api.answerCallbackQuery(cq.id, { text: "هذا الحجز مسجّل مسبقاً" }).catch(() => null);
+      return;
+    }
     const appt = await prisma.medAppointment.create({
-      data: { patientId: tgUserId, doctorId: doctor.id, appointmentAt: new Date(pending.appointmentAtIso), status: "PENDING" },
+      data: { patientId: tgUserId, doctorId: doctor.id, appointmentAt, status: "PENDING" },
     });
     await setPending(tgUserId, null);
     await bot.api.sendMessage(chatId, "✅ تم إرسال طلب الحجز، بانتظار تأكيد المنشأة.", { reply_markup: patientMainMenu() });

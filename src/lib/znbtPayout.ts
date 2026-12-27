@@ -77,11 +77,13 @@ async function sendFromPayoutWallet(to: string, amount: bigint, mode: "amount" |
   const { wallet, kp } = await openPayoutWallet();
   const w = client().open(wallet);
   const seqno = await w.getSeqno();
+  // A lost reply does not mean the message was not accepted, so an error here is not a failure:
+  // the seqno check below decides, and "not moved" is treated as unknown (never retried on its own).
   await w.sendTransfer({
     seqno, secretKey: kp.secretKey,
     sendMode: mode === "all" ? SendMode.CARRY_ALL_REMAINING_BALANCE : SendMode.PAY_GAS_SEPARATELY + SendMode.IGNORE_ERRORS,
     messages: [internal({ to: Address.parse(to), value: amount, bounce: false, body: beginCell().storeUint(0, 32).storeStringTail(comment).endCell() })],
-  });
+  }).catch((e) => console.error("[znbt-payout] send reply lost", String((e as Error)?.message || e).slice(0, 200)));
   for (let i = 0; i < 12; i++) {   // the seqno moving proves the message was accepted
     await new Promise((r) => setTimeout(r, 2500));
     try { if ((await w.getSeqno()) > seqno) return true; } catch { /* keep waiting */ }
@@ -95,10 +97,23 @@ export async function withdrawAll(to: string): Promise<boolean> {
   return sendFromPayoutWallet(to, 0n, "all", "Palmyra Launch payout wallet withdrawal");
 }
 
+// One payout run at a time: the cron and the owner's /referrals pay (or a redelivered update) must not both pay the same reward.
+const LOCK_KEY = "payout_lock";
+async function takeLock(): Promise<boolean> {
+  await ensureRefTables(); await ensureState();
+  const n = await prisma.$executeRawUnsafe(`INSERT INTO znbt_ref_state (key, value) VALUES ($1,'1') ON CONFLICT (key) DO UPDATE SET value='1', updated_at=now() WHERE znbt_ref_state.value='0' OR znbt_ref_state.updated_at < now() - interval '5 minutes'`, LOCK_KEY);
+  return Number(n) > 0;
+}
+
 /** Pays what is due (above the minimum, inside the caps, within the wallet's balance). `force` = the owner pressed pay: runs even if automatic payouts are off. */
 export async function runPayouts(force = false): Promise<{ sent: number; total: bigint; note: string }> {
   if (!force && !(await payoutsEnabled())) return { sent: 0, total: 0n, note: "automatic payouts are off" };
-  await ensureRefTables();
+  if (!(await takeLock())) return { sent: 0, total: 0n, note: "a payout run is already in progress" };
+  try { return await payDue(); }
+  finally { await setState(LOCK_KEY, "0").catch(() => null); }
+}
+
+async function payDue(): Promise<{ sent: number; total: bigint; note: string }> {
   const stuck = (await prisma.$queryRawUnsafe(`SELECT 1 FROM znbt_ref_payouts WHERE status IN ('pending','unknown') LIMIT 1`)) as unknown[];
   if (stuck.length) return { sent: 0, total: 0n, note: "an earlier payout is unresolved: check the wallet, then /referrals resolve" };
   const info = await payoutWalletInfo();

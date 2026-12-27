@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The ads & earn bot's own Mini App: it works like the bot (watch & earn, create an ad, my ads, wallet, referrals, stats) and adds
 // two sections close to its work: USDT remittances and the channels & groups exchange. Nothing here opens the website.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppFrame, AppProvider, Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, getTg, inputCls, inputStyle, money, moneyCpc, useApp,
@@ -459,10 +460,10 @@ function CreateAd({ init, onDone }: { init: Init; onDone: () => void }) {
           <input dir="ltr" className={inputCls} style={inputStyle} placeholder={f.type === "TELEGRAM" ? tr(lang, "targetTg") : "https://"} value={f.target} onChange={(e) => { set("target", e.target.value); setNote(null); }} onBlur={checkTarget} />
         </Field>
         <Field label={tr(lang, "budget")}>
-          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="10" value={f.budget} onChange={(e) => set("budget", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="10" value={f.budget} onChange={(e) => set("budget", toWesternDigits(e.target.value))} />
         </Field>
         <Field label={tr(lang, "cpc")} hint={`${tr(lang, "minCpc")}: ${moneyCpc(t.minCpc)}`}>
-          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={String(t.minCpc)} value={f.cpc} onChange={(e) => set("cpc", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={String(t.minCpc)} value={f.cpc} onChange={(e) => set("cpc", toWesternDigits(e.target.value))} />
         </Field>
       </Section>
       <Section title={lang === "en" ? "Campaign estimate" : "ملخص حملتك قبل الإطلاق"}>
@@ -554,7 +555,7 @@ function MyAds({ onChange }: { onChange: () => void }) {
                   </div>
                   {["ACTIVE", "PAUSED", "EXPIRED"].includes(a.status) && (
                     <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: "var(--app-chip)" }}>
-                      <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={`${tr(lang, "topupAd")} ($)`} value={topup} onChange={(e) => setTopup(e.target.value)} />
+                      <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={`${tr(lang, "topupAd")} ($)`} value={topup} onChange={(e) => setTopup(toWesternDigits(e.target.value))} />
                       <Btn small onClick={() => op(a, "topup", topup)} disabled={!(Number(topup) > 0)}>{tr(lang, "topupAd")}</Btn>
                     </div>
                   )}
@@ -628,7 +629,7 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
           {init.config.crypto && (
             <Section title={`🪙 ${tr(lang, "depositCrypto")}`} hint={tr(lang, "depositCryptoSub")}>
               <div className="flex items-center gap-2 p-3">
-                <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} value={cryptoAmt} onChange={(e) => setCryptoAmt(e.target.value)} />
+                <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} value={cryptoAmt} onChange={(e) => setCryptoAmt(toWesternDigits(e.target.value))} />
                 <Btn onClick={crypto} disabled={!(Number(cryptoAmt) >= 1)}>{tr(lang, "pay")} {money(Number(cryptoAmt) || 0)}</Btn>
               </div>
             </Section>
@@ -647,7 +648,7 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
                   <Chips items={init.config.chains.map((c) => ({ id: c.chain, label: c.label }))} value={chain} onChange={setChain} />
                   {chain && (
                     <div className="flex items-center gap-2">
-                      <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} placeholder={`${init.config.chainMin}–${init.config.chainMax} $`} value={chainUsd} onChange={(e) => setChainUsd(e.target.value)} />
+                      <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} placeholder={`${init.config.chainMin}–${init.config.chainMax} $`} value={chainUsd} onChange={(e) => setChainUsd(toWesternDigits(e.target.value))} />
                       <Btn onClick={async () => { const r = await api<any>("deposit_chain", { chain, usd: chainUsd }); if (r.ok) setChainReq(r.request); else toast(r.error || "", "err"); }}>{lang === "en" ? "Get address" : "احصل على العنوان"}</Btn>
                     </div>
                   )}
@@ -674,7 +675,7 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
             </Field>
             <Field label={`${tr(lang, "amount")} ($)`} hint={`${tr(lang, "withdrawMin")}: ${money(init.config.minWithdrawal)}`}>
               <div className="flex items-center gap-2">
-                <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="5" value={wd.amount} onChange={(e) => { setWd((s) => ({ ...s, amount: e.target.value })); setDirty(true); }} />
+                <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="5" value={wd.amount} onChange={(e) => { setWd((s) => ({ ...s, amount: toWesternDigits(e.target.value) })); setDirty(true); }} />
                 <Btn small kind="soft" onClick={() => setWd((s) => ({ ...s, amount: String(Math.floor(bal * 100) / 100) }))}>MAX</Btn>
               </div>
             </Field>

@@ -1,3 +1,4 @@
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { Prisma } from "@prisma/client";
 import type { JobsProfile } from "@prisma/client";
@@ -98,7 +99,7 @@ function hoursLeft(d: Date): string {
   return h >= 48 ? `${Math.round(h / 24)} أيام` : `${h} ساعة`;
 }
 function parsePrice(text: string): number | null {
-  const n = Number(text.replace(/[^0-9.]/g, ""));
+  const n = parseLocalizedNumber(text);
   return Number.isFinite(n) && n > 0 && n < 10_000_000 ? n : null;
 }
 // Loose both-ways match, same spirit as the professional search elsewhere
