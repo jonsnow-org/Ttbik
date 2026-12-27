@@ -1,4 +1,4 @@
-"""Two Auto paths: no-leverage (1x perps + Patient spot, no grid) and leveraged (up to 3x, grid, no spot sleeve)."""
+"""Two Auto paths: no-leverage (1x perps + Patient spot, no grid) and leveraged (up to 3x, grid + Patient spot)."""
 import asyncio
 import tempfile
 import time
@@ -33,16 +33,14 @@ class DecisionPathTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(out.weights.get("patient", 0.0), 0.0)
         self.assertNotIn("grid", out.weights)
 
-    async def test_leveraged_path_has_no_patient(self):
+    async def test_leveraged_path_keeps_patient_too(self):
         out = await self.build("auto")
-        self.assertNotIn("patient", out.weights)
-        self.assertNotIn("patient", out.strategies)
-        self.assertLessEqual(sum(out.weights.values()), 1.0 - regime.CASH_RESERVE + 1e-9)   # freed share stays under the cash reserve
+        self.assertGreater(out.weights.get("patient", 0.0), 0.0)
+        self.assertLessEqual(sum(out.weights.values()), 1.0 - regime.CASH_RESERVE + 1e-9)
 
-    async def test_leveraged_path_note_explains_where_patient_went(self):
-        out = await self.build("auto")
-        self.assertIn("بلا رافعة", out.why_ar)
-        self.assertIn("No-leverage", out.why_en)
+    async def test_patient_is_left_out_of_either_path_when_the_share_is_below_one_lot(self):
+        for mode in ("auto", "auto1x"):
+            self.assertNotIn("patient", (await self.build(mode, amount=30.0)).weights, mode)
 
     def test_is_auto_recognises_both_paths_only(self):
         self.assertTrue(engine.is_auto({"strategy": "auto"}))

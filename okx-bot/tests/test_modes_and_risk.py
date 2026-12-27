@@ -2,6 +2,7 @@
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import engine
@@ -115,6 +116,25 @@ class PositionCountTests(unittest.TestCase):
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 6, True, "copy"), (False, "too_many_positions"))
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 3, True, "momentum4h"), (False, "too_many_positions"))
         self.assertEqual(risk.MAX_PORTFOLIO_RISK_PCT, 0.03)          # the money limit is unchanged
+
+
+
+class AutoModesKeepEveryMethodTests(unittest.IsolatedAsyncioTestCase):
+    async def sleeves(self, mode, state):
+        btc = regime.MarketState(state, 30.0, 1, True, 3.0, 8.0, 0.9, 80.0)
+        with mock.patch.object(regime, "classify_market", return_value=btc):
+            decision = regime.choose([], 1, 1, 1, 1, 1, pro_probation=True)
+        store = Store(Path(tempfile.mkdtemp()) / "s.sqlite3")
+        make_user(store, amount=10_000.0, strategy=mode)
+        out = await engine.auto_decision_for_account(store, FakeMD(), decision, {}, store.user(1), [], False)
+        return set(out.weights)
+
+    async def test_every_auto_path_offers_every_method_the_market_allows(self):
+        shared = {"trend", "copy", "momentum4h"}
+        for mode in ("auto", "auto1x"):
+            self.assertEqual(await self.sleeves(mode, "uptrend"), shared | {"lottery", "patient"}, mode)
+        self.assertEqual(await self.sleeves("auto", "downtrend"), shared | {"grid"})
+        self.assertEqual(await self.sleeves("auto1x", "downtrend"), shared)
 
 
 if __name__ == "__main__":

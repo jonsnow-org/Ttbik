@@ -914,7 +914,7 @@ TXT["ar"].update({
                     "• خسارتك القصوى لكل صفقة أصغر لأن حجمها محدود بمبلغك دون رافعة.\n"
                     "⚠️ روبوت تداول وقد يخسر؛ لا ربح مضمون."),
     "desc_auto": ("🤖 تلقائي برافعة: نفس الذكاء، لكن بمراكز حتى 3x وفيه شبكة البيع في الهبوط المؤكد.\n"
-                  "• أرباحه وخسائره أكبر من بلا رافعة. لا يضم «صبور» (فوري).\n"
+                  "• أرباحه وخسائره أكبر من بلا رافعة. يضم «صبور» أيضاً (شراء فوري بلا رافعة).\n"
                   "• وقف خسارة على المنصة لكل صفقة، وإيقاف تلقائي عند خسارة 15% من الذروة.\n"
                   "⚠️ للمستخدم الذي يقبل مخاطرة أعلى؛ قد يخسر."),
 })
@@ -930,7 +930,7 @@ TXT["en"].update({
                     "• Per-trade loss is smaller because size is capped by your amount, with no leverage.\n"
                     "⚠️ A trading robot that can lose money; no profit is guaranteed."),
     "desc_auto": ("🤖 Auto, leveraged: same intelligence, but positions up to 3x and the short grid in a confirmed downtrend.\n"
-                  "• Bigger gains and bigger losses than the no-leverage path. It does not include the spot Patient sleeve.\n"
+                  "• Bigger gains and bigger losses than the no-leverage path. It also includes the Patient spot sleeve (bought without leverage).\n"
                   "• Exchange-side stop on every trade and an automatic stop at -15% from peak.\n"
                   "⚠️ For users who accept higher risk; it can lose money."),
 })
