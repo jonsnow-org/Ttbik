@@ -6,7 +6,9 @@ ep() { python3 -c "import json,sys;print(json.load(open('episode.json')).get(sys
 SITE=$(ep site)
 P=$(ep path)
 IN=$(ep input)
-TXT=$(ep script)
+# «say» = the narration with full tashkeel and no Latin letters (a plain script makes the voice guess the vowels and stumble)
+TXT=$(ep say)
+[ -n "$TXT" ] || TXT=$(ep script)
 VOICE=$(ep voice)
 LANGV=$(ep lang ar)
 HOMEV=$(python3 -c "import json;print('0' if json.load(open('episode.json')).get('home') is False else '1')")
@@ -20,7 +22,7 @@ mkdir -p out rec public
 
 # 1. narration (free edge-tts), loudness-normalised so the voice stays clear over the music
 python3 scripts/tts.py "$TXT" "$VOICE" "$RATE" public
-ffmpeg -y -loglevel error -i public/voice.mp3 -af "loudnorm=I=-15:TP=-1.5:LRA=9" -ar 44100 public/voice-norm.mp3 && mv public/voice-norm.mp3 public/voice.mp3
+ffmpeg -y -loglevel error -i public/voice.mp3 -af "highpass=f=60,loudnorm=I=-15:TP=-1.5:LRA=9,aresample=48000" -b:a 160k public/voice-norm.mp3 && mv public/voice-norm.mp3 public/voice.mp3
 VOICE_SEC=$(ffprobe -v error -show_entries format=duration -of csv=p=0 public/voice.mp3)
 NEED=$(python3 -c "print(round(float('$VOICE_SEC') + 4.5, 1))")
 
