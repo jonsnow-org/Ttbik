@@ -487,6 +487,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     sh("pip install -q --index-url https://download.pytorch.org/whl/cpu torch")
     sh(f"grep -v '^torch$' {ROOT}/ai-system/modelscope-sham/requirements-lightning.txt > /tmp/req-sham.txt && pip install -q -r /tmp/req-sham.txt")
     env = dict(os.environ)
+    prewarm_browser(env)
     rt_path = ""
     if model == "sham1":
         sh("pip install -q kaggle six")
@@ -800,6 +801,21 @@ def public_reachable(url: str, opener=urllib.request.urlopen) -> bool:
         return e.code not in TUNNEL_DEAD_CODES
     except Exception:  # noqa: BLE001
         return False
+
+
+def prewarm_browser(env: dict) -> None:
+    """The model's embedded browser downloads Chromium at its first use and answers «the browser is installing» meanwhile (live 2026-12-27 on the Lightning host): install it
+    before the app starts and hand the same copy to the browser's store. A failure changes nothing: the browser then installs itself as before."""
+    store = Path(env.get("BROWSER_STORE") or Path.home() / "models" / "browser")
+    env["BROWSER_STORE"] = str(store)
+    try:
+        sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true", check=False)
+        cache, pw = Path.home() / ".cache/ms-playwright", store / "pw"
+        if cache.is_dir() and not pw.exists():
+            store.mkdir(parents=True, exist_ok=True)
+            pw.symlink_to(cache, target_is_directory=True)
+    except Exception as exc:  # noqa: BLE001 - a missing browser must never stop the model from serving
+        log(f"browser prewarm failed: {type(exc).__name__}: {str(exc)[:120]}")
 
 
 def lightning_public_url(token: str, opener=urllib.request.urlopen) -> str:
