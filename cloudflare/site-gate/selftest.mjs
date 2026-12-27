@@ -232,8 +232,30 @@ reset(); script.instabox = () => { const e = new Error("t"); e.name = "AbortErro
 r = await get("/hook", { method: "POST", body: "{}" }, xEnv); assert.equal(r.status, 504); assert.equal(calls.length, 1);
 // a job goes to ONE server of ours (the first not marked down), never to the standby
 reset(); r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "instabox ok");
-reset(); _state.down.instabox = Date.now() + 60_000; script.modal = () => new Response("down", { status: 502 });
-r = await get("/api/cron/x", undefined, xEnv); assert.ok(calls.length === 1 && calls[0].url.startsWith(M), "a failed job is never replayed");
+reset(); _state.down.instabox = Date.now() + 60_000; script.modal = () => new Response("down", { status: 503 });
+r = await get("/api/cron/x", undefined, xEnv); assert.ok(calls.length === 1 && calls[0].url.startsWith(M), "a job that may have run (503) is never replayed");
+// 2026-12-27 (owner): a job passes to the next server of ours ONLY when the first one never received it
+const ALTARE_STOPPED = '<!doctype html><title>This app isn’t responding</title><p>The server behind this domain is stopped or isn’t listening on its port.</p>';
+reset(); script.instabox = () => new Response(ALTARE_STOPPED, { status: 502, headers: { "content-type": "text/html" } });
+r = await get("/api/cron/telegram-post", undefined, xEnv); assert.equal(await r.text(), "modal ok", "a stopped app (platform page) passes the job to the next server");
+assert.ok(calls.filter((c) => c.url.startsWith(X)).length <= 2, "the stopped server gets at most one quick second try"); assert.ok(!calls.some((c) => c.url.startsWith(S)), "never the standby");
+assert.ok(Number(kvData.get("down_until_instabox")) > Date.now(), "the stopped server is skipped by every instance for a while");
+calls = []; r = await get("/api/cron/telegram-post", undefined, xEnv); assert.equal(await r.text(), "modal ok"); assert.ok(!calls.some((c) => c.url.startsWith(X)), "next job goes straight to the next server");
+reset(); script.instabox = () => new Response("", { status: 502 }); r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "modal ok", "an empty 502 from the proxy: not received");
+reset(); script.instabox = () => new Response("err", { status: 522 }); r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "modal ok", "Cloudflare could not connect: not received");
+reset(); script.instabox = () => { throw new TypeError("refused"); }; r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "modal ok", "a refused connection: not received");
+reset(); script.instabox = () => new Response("asleep", { status: 409 }); r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "modal ok", "a sleeping InstaBox: not received");
+reset(); script.instabox = () => new Response("Bad gateway from the app", { status: 502 }); r = await get("/api/cron/x", undefined, xEnv);
+assert.equal(r.status, 502); assert.equal(calls.length, 1, "a 502 with an app's own body may have run: never replayed");
+for (const st of [503, 504, 520, 524]) { reset(); script.instabox = () => new Response("x", { status: st }); r = await get("/api/cron/x", undefined, xEnv); assert.equal(r.status, st); assert.equal(calls.length, 1, st + ": the job may have run, never replayed"); }
+reset(); script.instabox = () => { const e = new Error("t"); e.name = "AbortError"; throw e; }; r = await get("/api/cron/x", undefined, xEnv);
+assert.equal(r.status, 504); assert.equal(calls.length, 1, "a job that timed out is never replayed anywhere");
+reset(); _state.standbyPausedUntil = Date.now() + 60_000; script.instabox = () => { const e = new Error("t"); e.name = "AbortError"; throw e; }; script.modal = () => { throw new TypeError("refused"); }; script.oracle = () => { throw new TypeError("refused"); };
+r = await get("/api/cron/x", undefined, xEnv); assert.equal(calls.filter((c) => c.url.startsWith(X)).length, 1, "a timed-out job is not re-sent while waiting for a restart");
+reset(); _state.standbyPausedUntil = Date.now() + 60_000; for (const k of ["instabox", "modal", "oracle"]) script[k] = () => new Response("x", { status: 503 });
+r = await get("/api/cron/x", undefined, xEnv); assert.equal(calls.length, 1, "a job answered 503 is not re-sent while waiting for a restart");
+// a pinned server keeps every job, even when it is stopped
+reset("instabox"); script.instabox = () => new Response(ALTARE_STOPPED, { status: 502 }); r = await get("/api/cron/x", undefined, xEnv); assert.equal(r.status, 502); assert.equal(calls.length, 1);
 // pin a server of ours through a nonce; an unknown name is refused
 reset("instabox"); r = await get("/pinned", undefined, xEnv); assert.equal(await r.text(), "instabox ok");
 reset(); script.instabox = (u) => u.includes("gate-verify") ? Response.json({ ok: true, action: "mode:modal" }) : new Response("x");
