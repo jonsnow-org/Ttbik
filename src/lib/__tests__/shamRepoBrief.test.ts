@@ -27,6 +27,7 @@ describe("shamRepoBrief", () => {
     expect(pageToRead("اكتب سكربت يحمّل https://example.com")).toBe("");
     expect(pageToRead("حلل https://github.com/octocat/Hello-World")).toBe("");
     expect(pageToRead("مرحبا")).toBe("");
+    expect(pageToRead("افتح الصفحة https://example.com بمتصفحك واذكر العنوان")).toBe("");
   });
 });
 

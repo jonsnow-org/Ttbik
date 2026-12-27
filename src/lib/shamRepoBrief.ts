@@ -52,11 +52,14 @@ export function repoBriefTurn(request: string, repo: string, scan: string, prs: 
 const PAGE_ASK = /اقرأ|إقرأ|لخص|لخّص|تلخيص|ملخص|ماذا\s+(?:في|يقول|تقول)|ما\s+(?:محتوى|الذي\s+في|فكرة)|محتوى|اشرح|الصفحة|الرابط|المقال|\b(?:read|summari[sz]e|summary|what\s+does|tl;?dr|explain)\b/i;
 const PAGE_WORK = /اكتب\s+(?:كود|برنامج|سكربت)|برمج|نفّ?ذ|شغّ?ل|ثبّ?ت|حمّل|نزّل|\b(?:scrape|crawl|download|install|run|deploy|write\s+(?:a\s+)?(?:script|code|program))\b/i;
 
+// A request that names the browser wants the browser tool (it renders the page), not the engine's plain fetch.
+const PAGE_BROWSER = /متصفّ?ح|\bbrowser\b/i;
+
 /** The page a message asks to read, or "" (no URL, a GitHub repository, or work rather than reading). */
 export function pageToRead(text: string): string {
   const t = String(text || "");
   const m = /https?:\/\/[^\s<>"'«»)]+/i.exec(t);
-  if (!m || !PAGE_ASK.test(t) || PAGE_WORK.test(t)) return "";
+  if (!m || !PAGE_ASK.test(t) || PAGE_WORK.test(t) || PAGE_BROWSER.test(t)) return "";
   const url = m[0].replace(/[.,،؛:!?؟]+$/, "");
   if (/^https?:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(url)) return "";
   return url;
