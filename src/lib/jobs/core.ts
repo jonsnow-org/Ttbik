@@ -8,7 +8,7 @@
  *    StoreOrder all succeed together or not at all, so a double tap or two offers accepted at once can never charge twice.
  *  - settleEscrow: only the caller that wins ESCROWED → RELEASED/REFUNDED pays.
  */
-import { normalizeLocalizedDigits } from "@/lib/numberInput";
+import { normalizeLocalizedDigits, parseLocalizedNumber } from "@/lib/numberInput";
 import { autoCheckJobPosting, autoCheckListing } from "@/lib/autoApprove/jobsAuto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -60,7 +60,7 @@ export function contactUrlOf(p: { contactMethod: string; contactValue: string } 
 }
 /** Same parsing as the chat's price steps (digits and a dot), bounded. */
 export function parsePrice(v: unknown): number | null {
-  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+  const n = typeof v === "number" ? v : parseLocalizedNumber(String(v ?? ""));
   return Number.isFinite(n) && n > 0 && n < MAX_PRICE ? Math.round(n * 100) / 100 : null;
 }
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/\s+\n/g, "\n").trim().slice(0, max);
