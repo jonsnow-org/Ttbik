@@ -52,17 +52,21 @@ function safeEqual(a, b) {
   return d === 0;
 }
 /** The extra servers of our own, in priority order: [[name, base], ...]. Bad entries are ignored. */
-export function extraOrigins(env) {
-  const out = [];
-  for (const part of String((env && env.EXTRA_ORIGINS) || "").split(",")) {
+// 2026-12-27 (owner): LATE_ORIGINS = servers of ours kept only as the LAST backup, after the extras, Oracle and the registry (Lightning); for pages Vercel
+// stays first. Same format as EXTRA_ORIGINS. Used for Altare, whose account another engineer holds: "اتركه خيار احتياطي بعد سقوط انستا بوكس وليثنينك وفيرسيل".
+const lateNames = (env) => extraOrigins(env, true).map(([n]) => n);
+export function extraOrigins(env, lateOnly = false) {
+  const out = [], late = [];
+  const parts = [...String((env && env.EXTRA_ORIGINS) || "").split(",").map((p) => [p, false]), ...String((env && env.LATE_ORIGINS) || "").split(",").map((p) => [p, true])];
+  for (const [part, isLate] of parts) {
     const i = part.indexOf("=");
     if (i < 0) continue;
     const name = part.slice(0, i).trim().toLowerCase(), base = part.slice(i + 1).trim().replace(/\/$/, "");
     if (!NAME_RE.test(name) || name === "oracle" || name === "vercel" || out.some(([n]) => n === name)) continue;
     if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(base)) continue;
-    out.push([name, base]);
+    out.push([name, base]); if (isLate) late.push([name, base]);
   }
-  return out;
+  return lateOnly ? late : out;
 }
 // 2026-12-16 (owner): Lightning is one more BACKUP after our servers. Its address changes (Cloudflare quick tunnel), so it is read from the model registry:
 // REGISTRY_ORIGINS = "lightning=lightning-site" -> https://raw.githubusercontent.com/<repo>/model-endpoints/lightning-site.json ({url, phase, t}).
@@ -103,7 +107,7 @@ const origins = (env) => ({
 /** Our own servers in the order they are tried (extras first, then Oracle). Vercel is the standby, never in this list. */
 // PRIMARY_ORIGIN = "off": Oracle is not asked at all (2026-12-17: the VM is deleted, its old address only cost every request a timeout). Set the new address to bring it back.
 export const oracleOff = (env) => /^(off|none|disabled?)$/i.test(String((env && env.PRIMARY_ORIGIN) || "").trim());
-const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), ...(oracleOff(env) ? [] : ["oracle"]), ...liveRegistry(env)];
+const chainOf = (env) => { const late = lateNames(env); return [...extraOrigins(env).map(([n]) => n).filter((n) => !late.includes(n)), ...(oracleOff(env) ? [] : ["oracle"]), ...liveRegistry(env), ...late]; };
 const modesOf = (env) => [...MODES, ...extraOrigins(env).map(([n]) => n)];
 const isDown = (name, now = Date.now()) => (name === "oracle" ? state.downUntil : state.down[name] || 0) > now;
 const vercelFirstOf = (env) => ["on", "1", "true", "yes"].includes(String((env && env.VERCEL_FIRST) || "").toLowerCase());

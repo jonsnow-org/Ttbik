@@ -4,7 +4,7 @@
 
 ## ما كان يعمل عليه
 - **نسخة كاملة من الموقع (Next.js)** باسم `ttbik-fallback` على `https://ttbik-fallback.go.altare.global`، متصلة بقاعدة البيانات نفسها (تحقق PR #2100: `/api/health?deep=1` يعيد `db:true`).
-- هو **أول خوادمنا** في `EXTRA_ORIGINS` في `cloudflare/site-gate/wrangler.jsonc` (قبل InstaBox ثم Lightning). الصفحات تذهب إلى Vercel أولًا، أما **المهام المجدولة** (`/api/cron/*`, `/api/media-cleanup`) وبث الوسائط فتذهب إلى خوادمنا، أي إليه أولًا.
+- كان **أول خوادمنا** في `EXTRA_ORIGINS` قبل InstaBox. منذ 2026-12-27 (أمر المالك) صار في `LATE_ORIGINS`: آخر احتياطي بعد InstaBox وLightning، وبعد Vercel للصفحات. الصفحات تذهب إلى Vercel أولًا، والمهام المجدولة (`/api/cron/*`, `/api/media-cleanup`) وبث الوسائط إلى خوادمنا.
 - المهام التي تمرّ عبره: site-crons، hosting-gate-sync، referral-sync، znbt-guard، znbt-index، channel-post، coins-channel-post، zenobia-watch، athar-stars، athar-mints. أما `auto-money` فيعمل على Vercel أيضًا.
 - لم يكن عليه أثر ولا محرك بوت الوسائط (يبقيان على InstaBox).
 
@@ -21,5 +21,5 @@
 1. App Hosting من GitHub: الفرع `claude/free-services-marketplace-h6rwk2`، النشر تلقائي مع كل دفع (البناء الفاشل لا يغيّر النسخة العاملة).
 2. مسار الصحة `/api/health` في Deployments → Settings → Health، والمنفذ من `PORT` على `0.0.0.0`.
 3. الإعدادات السرية تُنقل مرة واحدة من الموقع نفسه (مثل `/api/ops/host-env` لـ Lightning) ولا تمر بالسجلات ولا بالمستودع ولا بشخص. لا تُرسل عبارة المحفظة الساخنة.
-4. حدّث العنوان في `EXTRA_ORIGINS` بعد أن يعيد `/api/health?deep=1` القيمة `db:true`.
+4. حدّث العنوان في `LATE_ORIGINS` بعد أن يعيد `/api/health?deep=1` القيمة `db:true`. الحساب القديم يعرفه بوت جروك الذي أنشأه، وانضم إليه حساب المالك الجديد عضوًا.
 5. إن توقف مرة أخرى فالبوابة تنقل المهام إلى InstaBox تلقائيًا، ويبقى إعادة تشغيله من لوحة Altare.
