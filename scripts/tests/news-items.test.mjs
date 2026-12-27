@@ -606,7 +606,7 @@ test("27 December SK hynix HBM4E update has matched Arabic and English dates, so
     (en.sources || []).map((source) => source.href).sort()
   );
   assert.equal(ar.sources.length, 2);
-  assert.ok(ar.description.includes("بحسب"));
+  assert.ok(ar.description.includes("تنسب الشركة"));
   assert.ok(en.dek.includes("The company reports"));
   assert.ok(ar.paragraphs.join(" ").includes("لم تحدد المصادر موقع مصنع الإنتاج"));
   assert.ok(en.body.join(" ").includes("did not identify the manufacturing plant"));
