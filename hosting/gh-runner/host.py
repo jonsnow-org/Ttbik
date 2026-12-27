@@ -450,12 +450,43 @@ def free_computer_orphans() -> None:
                 break
 
 
+def _port_inodes(port: int) -> set:
+    """Socket inodes listening on this TCP port (IPv4 and IPv6)."""
+    found = set()
+    for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            rows = Path(f).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            c = row.split()
+            if len(c) > 9 and c[3] == "0A" and int(c[1].rsplit(":", 1)[1], 16) == port:
+                found.add(f"socket:[{c[9]}]")
+    return found
+
+
+def _listens_on(proc: Path, inodes: set) -> bool:
+    if not inodes:
+        return False
+    try:
+        for fd in (proc / "fd").iterdir():
+            try:
+                if os.readlink(fd) in inodes:
+                    return True
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return False
+
+
 def free_app_port(model: str) -> None:
     """Oracle, live 2026-12-10 14:50-15:00Z: an app.py of the PREVIOUS host kept port 7860 after a self-update restart, so every new app died on «Cannot find empty port 7860», the host
     restarted every ~3 minutes (5 starts in 30 min = the body guard) while the orphan, running old code, answered. Before launching, stop any app.py of THIS model left behind
     (matched by its own environment: same PORT and same SHAM_MS_MODEL; Sham 1's app is never touched)."""
     want = "sham-v1-local" if model == "sham1" else "sham-v2-local"
     me = os.getpid()
+    inodes = _port_inodes(PORT)
     for d in Path("/proc").iterdir():
         if not d.name.isdigit() or int(d.name) == me:
             continue
@@ -463,10 +494,14 @@ def free_app_port(model: str) -> None:
             cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
             if "modelscope-sham/app.py" not in cmd:
                 continue
-            env = dict(x.split("=", 1) for x in (d / "environ").read_bytes().decode(errors="ignore").split("\0") if "=" in x)
         except Exception:  # noqa: BLE001 - gone, or not ours
             continue
-        if env.get("PORT") == str(PORT) and env.get("SHAM_MS_MODEL") == want:
+        try:
+            env = dict(x.split("=", 1) for x in (d / "environ").read_bytes().decode(errors="ignore").split("\0") if "=" in x)
+        except Exception:  # noqa: BLE001
+            env = {}
+        # Lightning, live 2026-12-27 16:17-16:55Z: the environment match missed the orphan and every new app died on the busy port. A Sham app that LISTENS on our port is the orphan.
+        if (env.get("PORT") == str(PORT) and env.get("SHAM_MS_MODEL") == want) or _listens_on(d, inodes):
             pid = int(d.name)
             log(f"an earlier {model} app (pid {pid}) still holds port {PORT}: stopping it")
             for sig, wait in ((15, 20), (9, 5)):
@@ -875,7 +910,15 @@ def start_tunnel() -> tuple[subprocess.Popen, str]:
     raise SystemExit("no tunnel URL after retries")
 
 
-def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:   # force no longer overrides the two guards below only for ready records
+def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
+    """publish_record, never fatal: an error here ended the host at 16:17Z on 2026-12-27 and left its app holding the port."""
+    try:
+        publish_record(url, phase, force, tail)
+    except Exception as e:  # noqa: BLE001
+        log(f"publish failed ({type(e).__name__}: {str(e)[:160]})")
+
+
+def publish_record(url: str, phase: str, force: bool = False, tail: str = "") -> None:   # force no longer overrides the two guards below only for ready records
     """Write <model>.json on the model-endpoints branch. A newer run's fresh record is never overwritten."""
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
