@@ -367,6 +367,17 @@ describe("Sham's own agent loop", () => {
     expect(prompts[2]).toContain("نفّذتَ هذا الاستدعاء نفسه");          // the repeat gets the finish-now note
   });
 
+  it("the third identical success ends the tool steps and the answer is written from the transcript (live 2026-12-27: nine identical runs, no answer)", async () => {
+    const step = { type: "embedded_step", text: "", tool_call: { id: "c", type: "function", function: { name: "computer_run", arguments: JSON.stringify({ command: "echo $((2*3))" }) } }, result: "exit code 0\n6" };
+    let asked = 0;
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "شغّل الأمر echo $((2*3)) على حاسوبك واذكر ناتجه", ctx, tools: shamToolDefs(false), budgetMs: 60000, maxSteps: 12,
+      agentAsk: async () => { asked++; return step as any; }, ask: script([say("الناتج 6")], []),
+    }));
+    expect(asked).toBe(3);
+    expect(r.kind).not.toBe("none");
+  });
+
   it("a computer step that fails is answered with a fix-it note, with the exact repository URL for a failed clone (live mission 2026-12-12: a mistyped URL, then web searches)", async () => {
     const prompts: string[] = [];
     const bad = { type: "embedded_step", text: "", tool_call: { id: "call_a", type: "function", function: { name: "computer_repo", arguments: JSON.stringify({ url: "https://github.com/jonsnow-org/Ttb\u0643" }) } }, result: "error: the URL contains non-Latin character(s)" };
