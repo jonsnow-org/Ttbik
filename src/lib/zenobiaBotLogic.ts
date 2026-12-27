@@ -290,11 +290,11 @@ export async function handleZenobiaBotUpdate(bot: TelegramBot, botRow: BotRow, b
     const refRaw = text.startsWith("/start") ? text.split(/\s+/)[1] || "" : "";
     const ref = /^ref_(\d{5,15})$/.exec(refRaw)?.[1];
     const refOk = ref && ref !== id ? ref : null;
-    await prisma.$executeRawUnsafe(
+    const inserted = await prisma.$executeRawUnsafe(
       `INSERT INTO zenobia_user (bot_id, tg_user_id, lang, name, ref_by) VALUES ($1,$2,'en',$3,$4) ON CONFLICT DO NOTHING`,
       botId, id, name, refOk,
     );
-    if (refOk) {
+    if (refOk && Number(inserted) > 0) { // a redelivered or parallel /start must not reward the inviter twice
       await prisma.$executeRawUnsafe(
         `UPDATE zenobia_user SET points = points + 5 WHERE bot_id=$1 AND tg_user_id=$2`, botId, refOk,
       );
