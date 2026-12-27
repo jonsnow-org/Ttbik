@@ -1,3 +1,4 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
 import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -243,7 +244,8 @@ function mainMenu(reminders: boolean): Keyboard {
   return new Keyboard()
     .text("🕌 مواقيت اليوم").text("⏭ الصلاة القادمة").row()
     .text("📿 ذكر اليوم").text("📍 تغيير المدينة").row()
-    .text(reminders ? "🔕 إيقاف التذكير اليومي" : "🔔 تفعيل التذكير اليومي").text("ℹ️ معلومات")
+    .text(reminders ? "🔕 إيقاف التذكير اليومي" : "🔔 تفعيل التذكير اليومي").text("ℹ️ معلومات").row()
+    .text(SHARE_BOT_BUTTON)
     .resized();
 }
 function cityMenu(): Keyboard {
@@ -457,6 +459,11 @@ export async function handlePrayerBotUpdate(bot: TelegramBot, botRow: BotRow, up
       on ? "🔔 تم التفعيل — سأرسل لك كل صباح مواقيت اليوم مع ذكر." : "🔕 تم إيقاف التذكير اليومي.",
       { reply_markup: mainMenu(on) }
     );
+    return;
+  }
+
+  if (text === SHARE_BOT_BUTTON) {
+    await sendBotShare(bot, chatId, "🕌 مواقيت الصلاة لمدينتك مع تذكير يومي:");
     return;
   }
 

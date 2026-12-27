@@ -45,7 +45,9 @@ describe("Mini App entry points are visible and actionable in their owning bots"
     const activate = appFile("api/admin/bots/activate-fadaa/route.ts");
     expect(src).toMatch(/if \(text\.startsWith\("\/start"\)\)[\s\S]*?setChatMenuButton\([\s\S]*?text: "🌌 فضاء"/);
     expect(activate).toContain('text: "🌌 فضاء"');
-    expect(src).toContain('new Keyboard().text("🌌 فضاء")');
+    // the in-chat reply keyboard only duplicated that menu button and was removed; old ones are cleared on /start
+    expect(src).toContain("remove_keyboard: true");
+    expect(src).toContain('.webApp("🌌 فتح فضاء"');
   });
 
   it("media bot uses the standard Arabic Mini App menu title", () => {

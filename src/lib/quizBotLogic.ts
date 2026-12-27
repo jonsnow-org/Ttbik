@@ -1,3 +1,4 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
 import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -185,7 +186,7 @@ function isBack(text: string): boolean {
 function mainMenu(): Keyboard {
   const kb = new Keyboard();
   for (const quiz of QUIZ_DEFINITIONS) kb.text(quiz.menuLabel).row();
-  kb.text("📜 آخر نتائجي").text("ℹ️ معلومات");
+  kb.text("📜 آخر نتائجي").text("ℹ️ معلومات").row().text(SHARE_BOT_BUTTON);
   return kb.resized();
 }
 function plainBackMenu(): Keyboard {
@@ -467,6 +468,11 @@ export async function handleQuizBotUpdate(bot: TelegramBot, botRow: BotRow, upda
       })
       .join("\n");
     await bot.api.sendMessage(chatId, `📜 آخر ${results.length} نتيجة:\n\n${lines}`, { reply_markup: mainMenu() });
+    return;
+  }
+
+  if (text === SHARE_BOT_BUTTON) {
+    await sendBotShare(bot, chatId, "🧠 اختبارات شخصية قصيرة، جرّبها:");
     return;
   }
 

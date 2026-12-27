@@ -1,3 +1,4 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
 import { syriaWallNow } from "@/lib/syriaWallClock";
 import { parseLocalizedNumber } from "@/lib/numberInput";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
@@ -244,6 +245,8 @@ function patientMainMenu(): Keyboard {
     .text("📅 حجوزاتي").text(BLOOD_MENU_LABEL)
     .row()
     .text(PATIENT_UPDATE_LOCATION_LABEL).text("ℹ️ معلومات")
+    .row()
+    .text(SHARE_BOT_BUTTON)
     .resized();
 }
 function clinicMainMenu(): Keyboard {
@@ -785,6 +788,11 @@ async function handleFacilityRegStep(
 // ---------------------------------------------------------------------
 async function routeMainMenuText(bot: TelegramBot, botRow: BotRow, chatId: number, tgUserId: string, user: { role: string }, text: string) {
   const role = user.role as MedRoleStr;
+
+  if (text === SHARE_BOT_BUTTON) {
+    await sendBotShare(bot, chatId, "🏥 المساعد الطبي: صيدليات مناوبة ومشافٍ ومواعيد قريبة منك:");
+    return;
+  }
 
   if (text === "ℹ️ معلومات") {
     const me = await bot.api.getMe();

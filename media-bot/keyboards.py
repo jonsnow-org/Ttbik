@@ -59,8 +59,7 @@ def menu_button_default() -> MenuButtonDefault:
 def owner_main_keyboard() -> ReplyKeyboardMarkup:
     keyboard = [
         [KeyboardButton("📊 إحصائيات"), KeyboardButton("📢 قنوات الاشتراك")],
-        [KeyboardButton("⚙️ إعدادات البوت"), KeyboardButton("👥 إدارة المستخدمين")],
-        [KeyboardButton("💎 الميزات المدفوعة"), KeyboardButton("ℹ️ معلومات")],
+        [KeyboardButton("⚙️ إعدادات البوت"), KeyboardButton("ℹ️ معلومات")],
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 

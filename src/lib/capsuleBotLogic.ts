@@ -1,3 +1,4 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
 import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
@@ -43,7 +44,8 @@ const BACK = "◀️ رجوع";
 function mainMenu(): Keyboard {
   return new Keyboard()
     .text("📝 كبسولة لنفسي").text("🎁 كبسولة لصديق").row()
-    .text("📦 كبساتي").text("ℹ️ معلومات")
+    .text("📦 كبساتي").text("ℹ️ معلومات").row()
+    .text(SHARE_BOT_BUTTON)
     .resized();
 }
 function delayMenu(): Keyboard {
@@ -350,6 +352,11 @@ export async function handleCapsuleBotUpdate(bot: TelegramBot, botRow: BotRow, u
       waiting.length ? `📦 كبساتك المغلقة:\n\n${lines.join("\n")}\n\n✅ سُلّم لك حتى الآن: ${delivered}` : `لا توجد كبسولات مغلقة الآن.\n✅ سُلّم لك حتى الآن: ${delivered}`,
       { reply_markup: mainMenu() }
     );
+    return;
+  }
+
+  if (text === SHARE_BOT_BUTTON) {
+    await sendBotShare(bot, chatId, "⏳ اكتب رسالة تصلك أو تصل صديقك في المستقبل:");
     return;
   }
 
