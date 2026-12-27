@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Bot as TelegramBot } from "grammy";
+import { syriaWallNow } from "@/lib/syriaWallClock";
 
 // Day-before appointment reminder for MEDICAL_BOT (owner spec, 2026-09-04).
 // Deliberately only the ~24h-before reminder, not a 1h-before one: every
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const now = new Date();
+  const now = syriaWallNow();
   const windowStart = now;
   const windowEnd = new Date(now.getTime() + 36 * 60 * 60 * 1000);
 
