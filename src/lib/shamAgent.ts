@@ -650,6 +650,7 @@ async function shamAgentRunInner(opts: {
   let finishNudges = 0;
   let futureNudges = 0;
   let prefRules: PrefRule[] | null = null;
+  const embeddedRepeats = new Map<string, number>(); // live 2026-12-27: the same successful command ran nine times in one task, the note alone did not stop it
   const embeddedRuns = new Map<string, string>();   // computer / browser steps the model ran inside its own loop: signature -> its result (a repeat is not progress)
   // live 2026-12-27: the browser answered «unavailable» and the body made the same call 13 times until the task's 900 s were gone. A call that failed 3 times takes its tool out of this task.
   const failCount = new Map<string, number>();
@@ -825,6 +826,10 @@ async function shamAgentRunInner(opts: {
         messages.push({ role: "user", content: "[تصحيح من المحرك] هذا الأمر نفسه فشل قبل قليل بالخطأ نفسه؛ لا تكرره. غيّر الأمر: في بايثون لا تأتي for أو while أو if بعد «;» في سطر واحد، فاكتب البرنامج في ملف بـ computer_write ثم شغّله، أو استعمل تعبيرًا واحدًا مثل print(sum(i*i for i in range(1, 11)))." } as CoderMessage);
       } else if (embeddedRuns.has(sig)) {
         messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
+      }
+      if (embeddedRuns.has(sig) && !failed) {
+        embeddedRepeats.set(sig, (embeddedRepeats.get(sig) || 0) + 1);
+        if (embeddedRepeats.get(sig)! >= 2) { forcedFinal = true; break; }      // the third identical success: answer from what is in the transcript
       }
       embeddedRuns.set(sig, result);
       if (failed) {

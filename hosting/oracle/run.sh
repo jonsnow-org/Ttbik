@@ -83,7 +83,7 @@ start_model() {
 
 # Self-update (owner order 2026-12-06: nothing by hand): every minute look at the repository; when the code that decides how a model is HOSTED or how it runs changed,
 # take the new copy and restart the models so they run it. Anything else (site, workflows, docs) is ignored.
-WATCH="hosting/gh-runner hosting/oracle hosting/hf-space ai-system/colab/sham_small ai-system/modelscope-sham"
+WATCH="hosting/gh-runner hosting/oracle hosting/hf-space ai-system/colab/sham_small ai-system/modelscope-sham ai-system/modelscope-media"
 selfupdate() {
   [ -d "$B/ttbik/.git" ] || return 0
   local old new
