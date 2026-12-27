@@ -316,4 +316,17 @@ reset(); r = await get("/api/cron/x", undefined, { ...env, VERCEL_FIRST: "on", P
   r = await get("/nope", undefined, vEnv); assert.equal(r.status, 404); assert.equal(calls.length, 1, "a 404 from the first-choice server is final");
   _state.down = {};
 }
+// 2026-12-27 (owner): LATE_ORIGINS = Altare only as the last backup, after InstaBox, Lightning and (for pages) Vercel
+{
+  const A = "https://ttbik-fallback.go.altare.global";
+  const lEnv = { ...env, VERCEL_FIRST: "on", PRIMARY_ORIGIN: "off", EXTRA_ORIGINS: "instabox=" + X, LATE_ORIGINS: "altare=" + A + ",instabox=https://dup.x", REGISTRY_ORIGINS: "lightning=lightning-site" };
+  assert.deepEqual(extraOrigins(lEnv), [["instabox", X], ["altare", A]], "a late server is one of ours; a name already used is ignored");
+  reset(); _reg.at = 0; _reg.live = {}; script.registry = () => Response.json({ url: L, phase: "ready", t: Math.floor(Date.now() / 1000) });
+  j = await (await get("/__gate/state", undefined, lEnv)).json();
+  assert.deepEqual(j.servers, ["instabox", "lightning", "altare"], "Altare after InstaBox and Lightning");
+  assert.deepEqual(j.effective, ["vercel", "instabox", "lightning", "altare"], "pages: Vercel, InstaBox, Lightning, then Altare");
+  reset(); _reg.at = 0; _reg.live = {}; script.registry = () => Response.json({ url: L, phase: "ready", t: Math.floor(Date.now() / 1000) });
+  r = await get("/api/cron/x", undefined, lEnv); assert.equal(await r.text(), "instabox ok", "a job goes to InstaBox first");
+  assert.ok(!calls.some((c) => c.url.startsWith(A)), "Altare is not asked while InstaBox answers");
+}
 console.log("site-gate selftest: all checks passed");
