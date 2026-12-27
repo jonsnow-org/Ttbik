@@ -134,7 +134,7 @@ class AutoModesKeepEveryMethodTests(unittest.IsolatedAsyncioTestCase):
         for mode in ("auto", "auto1x"):
             self.assertEqual(await self.sleeves(mode, "uptrend"), shared | {"lottery", "patient"}, mode)
         self.assertEqual(await self.sleeves("auto", "downtrend"), shared | {"grid"})
-        self.assertEqual(await self.sleeves("auto1x", "downtrend"), shared)
+        self.assertEqual(await self.sleeves("auto1x", "downtrend"), shared | {"grid"})
 
 
 if __name__ == "__main__":

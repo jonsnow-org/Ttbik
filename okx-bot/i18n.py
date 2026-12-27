@@ -910,7 +910,7 @@ TXT["ar"].update({
     "strat_patient": "🐢 صبور (فوري، بلا رافعة)",
     "desc_auto1x": ("🤖 تلقائي بلا رافعة: البوت يحلل السوق ويقسّم مبلغك بنفسه بين كل الطرق، ولا يقترض أبداً.\n"
                     "• يدخل: الاتجاه والنسخ والميم والزخم بمركز 1x (بلا اقتراض)، مع «صبور» الفوري.\n"
-                    "• بلا شبكة البيع (تحتاج رافعة). يبقى جزء نقداً، وقد يبقى نقداً كله إن لم تظهر فرصة.\n"
+                    "• وشبكة البيع في الهبوط المؤكد بلا رافعة (1x). يبقى جزء نقداً، وقد يبقى نقداً كله إن لم تظهر فرصة.\n"
                     "• خسارتك القصوى لكل صفقة أصغر لأن حجمها محدود بمبلغك دون رافعة.\n"
                     "⚠️ روبوت تداول وقد يخسر؛ لا ربح مضمون."),
     "desc_auto": ("🤖 تلقائي برافعة: نفس الذكاء، لكن بمراكز حتى 3x وفيه شبكة البيع في الهبوط المؤكد.\n"
@@ -926,7 +926,7 @@ TXT["en"].update({
     "strat_patient": "🐢 Patient (spot, no leverage)",
     "desc_auto1x": ("🤖 Auto, no leverage: the bot analyses the market and splits your amount across every method itself, and never borrows.\n"
                     "• It trades Trend, Copy, Meme and Momentum at 1x (no borrowing) plus the Patient spot sleeve.\n"
-                    "• No short grid (it needs leverage). Part stays in cash, and all of it may stay in cash when nothing qualifies.\n"
+                    "• Plus the short grid in a confirmed downtrend, at 1x. Part stays in cash, and all of it may stay in cash when nothing qualifies.\n"
                     "• Per-trade loss is smaller because size is capped by your amount, with no leverage.\n"
                     "⚠️ A trading robot that can lose money; no profit is guaranteed."),
     "desc_auto": ("🤖 Auto, leveraged: same intelligence, but positions up to 3x and the short grid in a confirmed downtrend.\n"
@@ -998,8 +998,8 @@ TXT["en"].update({
 # ---- paid plan (monthly Stars subscription) ----
 TXT["ar"].update({
     "plan_offer": ("⭐ الخطة المدفوعة: {stars} نجمة تلجرام كل 30 يوماً، تتجدد تلقائياً، وتلغيها متى شئت من إعدادات تلجرام (نجومي).\n\n"
-                   "تفتح بالمال الحقيقي: 🧠 البوت يقرر، نسخ المتداولين، زخم 4 ساعات، مستوى المخاطرة التلقائي. وتفتح التحليل الكمي.\n"
-                   "مجاني دائماً: الوضع التجريبي بكل ميزاته، بقية الطرق، الإيقاف والإغلاق ووقف الخسارة.\n\n"
+                   "تفتح بالمال الحقيقي: كل الأوضاع التلقائية (🧠 البوت يقرر، برافعة، بلا رافعة)، نسخ المتداولين، زخم 4 ساعات، اختراق الميم، صبور، مستوى المخاطرة التلقائي. وتفتح التحليل الكمي.\n"
+                   "مجاني دائماً: الوضع التجريبي بكل ميزاته، الوضع اليدوي، طريقة «الاتجاه» الآلية، الإيقاف والإغلاق ووقف الخسارة.\n\n"
                    "⚠️ الاشتراك لا يضمن أي ربح، وقد تخسر."),
     "plan_pay_hint": "اضغط الزر للدفع داخل تلجرام:",
     "btn_subscribe": "⭐ اشترك — {stars} نجمة شهرياً",
@@ -1015,8 +1015,8 @@ TXT["ar"].update({
 })
 TXT["en"].update({
     "plan_offer": ("⭐ Paid plan: {stars} Telegram Stars every 30 days, renews automatically, cancel any time in Telegram settings (My Stars).\n\n"
-                   "Unlocks with real money: 🧠 Bot decides, copy traders, 4H momentum, the automatic risk level. Also the analytics screen.\n"
-                   "Always free: paper mode with everything, the other methods, pause, close all and stops.\n\n"
+                   "Unlocks with real money: every Auto mode (🧠 Bot decides, leveraged, no leverage), copy traders, 4H momentum, meme breakout, Patient, the automatic risk level. Also the analytics screen.\n"
+                   "Always free: paper mode with everything, manual mode, the automatic Trend method, pause, close all and stops.\n\n"
                    "⚠️ A subscription does not guarantee any profit; you can lose money."),
     "plan_pay_hint": "Tap the button to pay inside Telegram:",
     "btn_subscribe": "⭐ Subscribe — {stars} Stars a month",
