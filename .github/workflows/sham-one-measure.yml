@@ -1,0 +1,22 @@
+name: "Sham 1 measure (read only): carried candidate vs published line on the frozen sets"
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install "tokenizers<1" numpy kaggle six
+      - name: Measure
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: python ai-system/supervision/sham_one_measure.py
