@@ -715,7 +715,7 @@ def _log_hits() -> list:
             if "Traceback (most recent call last)" in all_lines[i]:
                 tb = [l[:200] for l in all_lines[i:i + 200] if not l.startswith("    ")][-16:]
                 break
-        return hits + errs + ["--- last traceback ---"] + tb + _ensure_tail() + _top_tail()
+        return hits + errs + ["--- last traceback ---"] + tb + ["--- address ---", _NOTED.get("address", "")] + _ensure_tail() + _top_tail()
     except Exception:  # noqa: BLE001
         return []
 
@@ -965,6 +965,9 @@ def prewarm_browser(env: dict) -> None:
         log(f"browser prewarm failed: {type(exc).__name__}: {str(exc)[:120]}")
 
 
+_NOTED: dict = {}
+
+
 def studio_space_id() -> str:
     """The Studio's id: Lightning's own variable, else the file that the Lightning Studio tool (ports action) writes beside the models' work folders."""
     sid = os.environ.get("LIGHTNING_CLOUD_SPACE_ID", "").strip()
@@ -980,6 +983,9 @@ def lightning_public_url(token: str, opener=urllib.request.urlopen) -> str:
     """A Lightning Studio publishes a port at its own https address: no Cloudflare quick tunnel (and no 429) when that port is public. Used ONLY when the MODEL
     itself answers there (a private port answers with Lightning's sign-in page, which is not the model); else the tunnel, as before."""
     space = studio_space_id()
+    if HOST_KIND == "lightning" and not space and not _NOTED.get("space"):
+        _NOTED["space"] = True
+        log("no Lightning Studio id (LIGHTNING_CLOUD_SPACE_ID or work/space_id): the Studio's own port cannot be tried, quick tunnel only")
     if HOST_KIND != "lightning" or not space or os.environ.get("HOST_TUNNEL") == "1":
         return ""
     url = f"https://{PORT}-{space}.cloudspaces.litng.ai"
@@ -1192,6 +1198,7 @@ def main() -> int:
     else:
         tunnel, url = (_NoTunnel(), own) if own else start_tunnel(app if isinstance(app, subprocess.Popen) else None, token)
     log(f"{'public address' if own else 'tunnel'} {url}")
+    _NOTED["address"] = ("Studio's own port" if own else "kept tunnel" if kept else "new tunnel") + f"; studio id {'present' if studio_space_id() else 'missing'}"
     last_direct = time.time()
     drop_tunnel = not KEEP_TUNNEL
     ready_since = None
@@ -1239,6 +1246,7 @@ def main() -> int:
                 tunnel.terminate()
                 forget_tunnel()
                 tunnel, url = _NoTunnel(), direct
+                _NOTED["address"] = "Studio's own port (moved from a tunnel)"
                 publish(url, "ready", force=True, tail="moved to the Studio's own public port")
         if isinstance(app, subprocess.Popen) and app.poll() is not None:
             # WHY it died, where it can be read (a negative code is a signal: -9 = killed for memory, -11 = segmentation fault)
