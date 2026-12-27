@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import engine
+import regime
 from marketdata import Candle
 import factor_adoption
 import risk
@@ -56,7 +57,9 @@ class ModeTests(unittest.IsolatedAsyncioTestCase):
         base, _, _ = await self.run_tick(strategy="trend")
         high, _, _ = await self.run_tick(strategy="trend", risk_level=1.5)
         self.assertEqual(len(base.open_positions(1)), 1)
-        self.assertAlmostEqual(high.open_positions(1)[0]["notional"], base.open_positions(1)[0]["notional"] * 1.5, places=3)
+        # The hard 1.5% per-trade limit still caps a raised level: the base size is already MIN_RISK_SCALE of it.
+        gain = min(1.5, 1.0 / regime.MIN_RISK_SCALE)
+        self.assertAlmostEqual(high.open_positions(1)[0]["notional"], base.open_positions(1)[0]["notional"] * gain, places=3)
 
 
 
