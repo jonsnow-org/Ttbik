@@ -904,9 +904,8 @@ def lightning_public_url(token: str, opener=urllib.request.urlopen) -> str:
     return url if ok else ""
 
 
-def start_tunnel() -> tuple[subprocess.Popen, str]:
+def start_tunnel(app=None, token: str = "") -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
-    errors = []
     # InstaBox 2026-12-19: three models on one box, each retrying 8 times then restarting at once, kept Cloudflare answering 429 for Sham 1 for over an hour. After a failed round
     # every model of the box waits out a shared cool-down (10 minutes) before it asks again.
     cool = WORK.parent / "tunnel.cooldown"
@@ -917,21 +916,27 @@ def start_tunnel() -> tuple[subprocess.Popen, str]:
             time.sleep(wait)
     except OSError:
         pass
-    for attempt in range(8):
+    attempt = 0
+    while True:
         got = _cloudflared() if attempt % 3 != 2 else _localhost_run()
         if got:
             cool.unlink(missing_ok=True)
             return got
-        errors.append(f"attempt {attempt}")
+        if app is not None and app.poll() is not None:
+            raise SystemExit("app exited while waiting for a tunnel")
+        own = lightning_public_url(token) if token else ""      # the model may have finished loading since: a public Studio port needs no tunnel
+        if own:
+            return _NoTunnel(), own
         publish("", "tunnel-retry", force=True, tail=f"tunnel attempt {attempt} failed; log: " + (WORK / 'tunnel.log').read_text(errors='ignore')[-300:] if (WORK / 'tunnel.log').exists() else "")
-        time.sleep(20 + attempt * 20)
-    publish("", "tunnel-failed", force=True, tail="; ".join(errors))
-    try:
-        cool.parent.mkdir(parents=True, exist_ok=True)
-        cool.touch()
-    except OSError:
-        pass
-    raise SystemExit("no tunnel URL after retries")
+        if attempt == 7:
+            try:
+                cool.parent.mkdir(parents=True, exist_ok=True)
+                cool.touch()                                    # the other models of this box wait too
+            except OSError:
+                pass
+        # never give up while the model is loaded: restarting it (2026-12-27, a 429 lasting over 20 minutes) reloaded 12 GB every round and asked Cloudflare even more
+        time.sleep(min(20 + attempt * 20, 600))
+        attempt += 1
 
 
 def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
@@ -1087,7 +1092,7 @@ def main() -> int:
             if isinstance(app, subprocess.Popen) and app.poll() is not None:
                 raise SystemExit("app exited")
     own = oracle_public_url() or lightning_public_url(token)
-    tunnel, url = (_NoTunnel(), own) if own else start_tunnel()
+    tunnel, url = (_NoTunnel(), own) if own else start_tunnel(app if isinstance(app, subprocess.Popen) else None, token)
     log(f"{'public address' if own else 'tunnel'} {url}")
     ready_since = None
     successor = False
