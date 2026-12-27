@@ -6,6 +6,7 @@
  * Remittances (src/lib/remit/office.ts, ChangeNOW partner fee) and the channels & groups exchange (src/lib/channels/exchange.ts,
  * 15% escrow commission) earn 100% for the platform: no supervisor or user share is created for them here.
  */
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { depositInvoiceLink } from "@/lib/starsDeposits";
 import { autoProcessWithdrawal } from "@/lib/autoApprove/withdrawAuto";
 import { publicSiteUrl } from "@/lib/siteUrl";
@@ -268,7 +269,7 @@ export async function handleAdAppAction(botRow: BotRow, tg: TgWebAppUser, action
       if (op === "resume" && ad.status === "PAUSED") { await prisma.ad.update({ where: { id: ad.id }, data: { status: "ACTIVE" } }); return { ok: true, message: t(lang, "myAdResumed") }; }
       const open = ad.status === "ACTIVE" || ad.status === "PAUSED" || ad.status === "EXPIRED";
       if (op === "topup" && open) {
-        const amount = round2(Number(String(body?.amount ?? "").trim().replace(",", ".")));
+        const amount = round2(parseLocalizedNumber(String(body?.amount ?? "")));
         if (!Number.isFinite(amount) || amount <= 0) return fail(t(lang, "myAdTopupInvalid"));
         const fresh = await prisma.user.findUnique({ where: { id: tgId } });
         if (amount > Number(fresh?.balance || 0) || !(await topupAdCore(tgId, ad, amount))) return fail(`رصيدك ${Number(fresh?.balance || 0).toFixed(2)}$ لا يكفي ${amount.toFixed(2)}$.`, "insufficient");

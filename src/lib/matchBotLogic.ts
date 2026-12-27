@@ -1,3 +1,4 @@
+import { normalizeLocalizedDigits } from "@/lib/numberInput";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { ownerGate } from "@/lib/ownerPanel";
 import { classifyProfile } from "@/lib/profileAutoReview";
@@ -563,7 +564,7 @@ async function consumeProfileStep(bot: TelegramBot, chatId: number, userId: stri
     if (!text) return;
     data.name = text;
   } else if (step === "age") {
-    const age = Number(text.replace(/[^0-9]/g, ""));
+    const age = Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, ""));
     if (!Number.isFinite(age) || age < 18 || age > 100) {
       await bot.api.sendMessage(chatId, "أرسل عمراً صحيحاً (18 فأكثر).");
       return;
@@ -680,9 +681,9 @@ async function consumePrefStep(bot: TelegramBot, chatId: number, userId: string,
     if (!text) return;
     data.country = text;
   } else if (step === "ageMin") {
-    data.ageMin = isSkip(text) ? null : Number(text.replace(/[^0-9]/g, "")) || null;
+    data.ageMin = isSkip(text) ? null : Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, "")) || null;
   } else if (step === "ageMax") {
-    data.ageMax = isSkip(text) ? null : Number(text.replace(/[^0-9]/g, "")) || null;
+    data.ageMax = isSkip(text) ? null : Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, "")) || null;
   } else if (step === "job") {
     data.job = isSkip(text) ? null : text;
   } else if (step === "education") {

@@ -1,3 +1,4 @@
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { ownerGate } from "@/lib/ownerPanel";
 import { generateMedicalActivationCode, redeemMedicalActivationCode } from "@/lib/medicalActivation";
@@ -757,7 +758,11 @@ async function handleFacilityRegStep(
     return;
   }
   if (step === "doctorFee") {
-    const fee = text === SKIP_LABEL ? null : parseFloat(text);
+    const fee = text === SKIP_LABEL ? null : parseLocalizedNumber(text, { fallback: -1 });
+    if (fee !== null && fee < 0) {
+      await bot.api.sendMessage(chatId, "⚠️ أرسل السعر رقماً فقط (مثال: 20) أو اضغط تخطّي.", { reply_markup: skipMenu() });
+      return;
+    }
     const facility = await prisma.medFacility.findUnique({ where: { ownerId: tgUserId } });
     if (!facility) return; // shouldn't happen — facility is created at the location step
     await prisma.medDoctor.create({
@@ -1245,7 +1250,11 @@ async function handleDoctorAddStep(bot: TelegramBot, chatId: number, tgUserId: s
     return;
   }
   if (step === "fee") {
-    const fee = text === SKIP_LABEL ? null : parseFloat(text);
+    const fee = text === SKIP_LABEL ? null : parseLocalizedNumber(text, { fallback: -1 });
+    if (fee !== null && fee < 0) {
+      await bot.api.sendMessage(chatId, "⚠️ أرسل السعر رقماً فقط (مثال: 20) أو اضغط تخطّي.", { reply_markup: skipMenu() });
+      return;
+    }
     await prisma.medDoctor.create({
       data: {
         departmentId: data.departmentId,

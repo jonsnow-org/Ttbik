@@ -1,3 +1,4 @@
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { Bot as TelegramBot, InlineKeyboard, InputFile, Keyboard } from "grammy";
 import { handleAiAgentUpdate } from "@/lib/aiAgentBridge";
 import type { ShamStepEvent } from "@/lib/shamAgent";
@@ -517,7 +518,7 @@ const STUDIO_CALC_TOOLS: Record<
     instructions:
       "🕌 أرسل صافي أموالك الزكوية بعد خصم الديون (نقد + قيمة ذهب/فضة + أسهم) كرقم واحد — [حاسبة الزكاة]\nمثال: 20000",
     handle: async (input) => {
-      const net = parseFloat(input.replace(/,/g, "").replace(/[^0-9.-]/g, ""));
+      const net = parseLocalizedNumber(input, { fallback: NaN });
       if (!isFinite(net) || net <= 0) return { error: "أرسل رقماً صحيحاً أكبر من صفر، مثال: 20000" };
       const zakat = net * 0.025;
       return {
@@ -570,7 +571,7 @@ const STUDIO_CALC_TOOLS: Record<
       "💱 أرسل: المبلغ ثم العملة المصدر ثم الهدف (TON, BTC, ETH, USDT, USD, SAR) — [محوّل العملات]\nمثال: 10 USDT SAR",
     handle: async (input) => {
       const parts = input.trim().split(/\s+/);
-      const amount = Number(parts[0]);
+      const amount = parseLocalizedNumber(parts[0] || "");
       const from = (parts[1] || "").toUpperCase();
       const to = (parts[2] || "").toUpperCase();
       const COIN_IDS: Record<string, string> = { TON: "the-open-network", BTC: "bitcoin", ETH: "ethereum", USDT: "tether" };
