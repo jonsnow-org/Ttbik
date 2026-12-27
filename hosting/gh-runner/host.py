@@ -502,6 +502,10 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             if r.returncode == 0 and {f.name for f in got} == {"final_merged.pt", "sham_small_tokenizer.json"}:
                 for f in got:
                     shutil.move(str(f), str(assets / f.name))
+                # 2026-12-27: the line publishes the media tokenizers it trained with (it may switch to a better picture tokenizer); serve that pair, not the merged head's
+                for f in [f for f in one.rglob("*") if f.is_file() and f.name in ("image_tokenizer.pt", "audio_tokenizer.pt")]:
+                    if not (assets / f.name).exists():
+                        shutil.move(str(f), str(assets / f.name))
                 log("Sham 1 serves sham-one-checkpoint (the one line)")
             else:
                 log("sham-one-checkpoint has not published yet: Sham 1 serves the merged head")
@@ -511,7 +515,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
                     for f in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
                         sh(f"kaggle datasets download -d {ds} -f {f} -p {assets} --unzip -q", env=env)
             shutil.rmtree(one, ignore_errors=True)
-            for f in ("image_tokenizer.pt", "audio_tokenizer.pt"):      # the media tokenizers still come from the merged head's dataset (the line does not train them)
+            for f in ("image_tokenizer.pt", "audio_tokenizer.pt"):      # a media tokenizer the line did not publish still comes from the merged head's dataset
                 if not (assets / f).exists():
                     sh(f"kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -f {f} -p {assets} --unzip -q", check=False, env=env)
         extra = dict(SHAM_MS_MODEL="sham-v1-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="0", SHAM_GGUF_V2="0")
