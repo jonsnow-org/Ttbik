@@ -92,12 +92,12 @@ jobs:
               else: yield path, o
           for k, v in walk(d):
               low = k.lower()
-              if any(w in low for w in ("token", "secret", "key", "password", "env")): v = "<hidden>"
+              if any(w in low for w in ("token", "secret", "key", "password", "env", "ip", ".id", "teamspace")): v = "<hidden>"
               print("GET", k, str(v)[:90])
-          sp = d.get("id") or d.get("cloudspace_id") or ""
+          one = next(iter(d.values())) if len(d) == 1 and isinstance(next(iter(d.values())), dict) else d
+          sp = one.get("id") or ""
           open("space.txt", "w").write(str(sp))
           PY
-              lightning studio public-ip "$STUDIO" 2>&1 | head -3 | sed -E 's/[0-9]+\.[0-9]+\.[0-9]+\.([0-9]+)/x.x.x.\1/g'
               lightning studio env "$STUDIO" -o json 2>/dev/null | python3 -c "import json,sys; d=json.load(sys.stdin); print('ENV KEYS', sorted(d.keys()) if isinstance(d, dict) else type(d).__name__)" 2>&1 | head -3 || true
               sp=$(cat space.txt 2>/dev/null)
               if [ -n "$sp" ]; then
