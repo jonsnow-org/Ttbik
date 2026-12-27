@@ -11,6 +11,7 @@ ADX_TREND = 25.0
 CASH_RESERVE = 0.20
 BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12, "momentum4h": 0.10, "patient": 0.10}
 MAX_SINGLE = 0.50
+MIN_RISK_SCALE = 0.75      # the market regime may trim a trade's size, never by more than a quarter (see RESEARCH.md)
 BIAS_EMA = 100
 REGIME_EMA = 50
 HIGH_VOL_ATR_PCT = 0.08
@@ -102,7 +103,7 @@ def classify_market(btc: list[Candle]) -> MarketState:
     confidence = max(0.0, min(100.0,
         (0.40 * adx_score + 0.35 * momentum_score + 0.25 * ema_score) * vol_penalty * 100.0))
     confidence_scale = 0.40 + 0.60 * confidence / 100.0
-    scale = base_scale * confidence_scale
+    scale = max(base_scale * confidence_scale, MIN_RISK_SCALE)
     return MarketState(name, strength, bias, above50, volatility, momentum, scale, confidence)
 
 
