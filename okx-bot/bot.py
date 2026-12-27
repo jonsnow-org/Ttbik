@@ -135,7 +135,8 @@ def strategy_kb(L: str) -> ReplyKeyboardMarkup:
 
 
 def mode_kb(L: str) -> ReplyKeyboardMarkup:
-    return _kb([[t(L, "mode_paper"), t(L, "mode_live")], [t(L, "btn_home")]])
+    first = [t(L, "mode_paper"), t(L, "mode_live")] if config.DEMO_ENABLED else [t(L, "mode_live")]
+    return _kb([first, [t(L, "btn_home")]])
 
 
 def confirm_kb(L: str, yes_key: str) -> ReplyKeyboardMarkup:
@@ -487,6 +488,9 @@ async def cmd_mode(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def do_mode(update: Update, ctx: ContextTypes.DEFAULT_TYPE, which: str):
     uid = update.effective_user.id
     L = lang_of(uid)
+    if which == "paper" and not config.DEMO_ENABLED:        # an old keyboard may still offer it
+        await reply(update, t(L, "activate_needed"), mode_kb(L))
+        return
     if which == "paper":
         S().set(uid, mode="paper")
         S().log(uid, "mode", "paper")
@@ -704,6 +708,10 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if u["mode"] == "live" and not u["connected"]:
         await reply(update, t(L, "resume_live_need"), info=True)
         return
+    if u["mode"] != "live" and not config.DEMO_ENABLED:
+        S().set(uid, paused=0)                              # nothing opens until activation is confirmed
+        await reply(update, t(L, "activate_needed"), mode_kb(L))
+        return
     S().set(uid, paused=0)
     S().log(uid, "resumed")
     await reply(update, t(L, "resumed_ok") + "\n" + settings_summary(L, S().user(uid)) + "\n" + t(L, "resumed_what"))
@@ -798,7 +806,7 @@ async def do_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE, sid: str):
     if sid == "manual":
         text = t(L, "desc_manual") + "\n\n" + text
     if sid in plan.PAID_METHODS:
-        if plan.locked(S(), uid, S().user(uid)["mode"] == "live"):
+        if plan.locked(S(), uid, S().user(uid)["mode"] == "live" or not config.DEMO_ENABLED):
             text += "\n\n" + t(L, "plan_needed_live")
         elif not plan.has_pro(S(), uid):
             text += "\n\n" + t(L, "plan_free_in_paper")
@@ -1875,6 +1883,10 @@ async def _post_stop(app: Application):
 
 async def _post_init(app: Application):
     global _engine
+    if not config.DEMO_ENABLED:
+        retired = S().retire_demo()
+        if retired:
+            log.info("demo mode removed: %s simulated positions closed", retired)
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
         app.create_task(_health_server(config.HEALTH_PORT))
     try:   # keyboard-first bot; commands remain shortcuts for the most common actions

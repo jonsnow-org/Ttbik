@@ -2119,6 +2119,13 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     if u.get("paused") or u.get("consent_ver") != config.DISCLAIMER_VERSION or alloc <= 0 or not u.get("strategy"):
         return
 
+    if not live and not config.DEMO_ENABLED:                # not activated (or the link is gone): nothing new is opened
+        await _guard_background_live(store, md, notify, u, alloc, _today(now_ms))   # real positions stay protected
+        if not store.seen(uid, "activate_needed", "-", 0):
+            store.mark_seen(uid, "activate_needed", "-", 0)
+            await notify(uid, t(L, "activate_needed"))
+        return
+
     if u["strategy"] == "patient":
         # Existing lots were settled above. New standalone purchases must use the
         # same BTC-regime eligibility as the Auto Patient sleeve.
@@ -2367,6 +2374,9 @@ async def open_from_card(store, md, notify: Notify, uid: int, inst: str, side: s
         store.set(uid, mode="paper")
         live = False
         await notify(uid, t(u["lang"], "live_blocked"))
+    if not live and not config.DEMO_ENABLED:
+        await notify(uid, t(u["lang"], "activate_needed"))
+        return "blocked"
     if store.meta_get(f"pending_order:{uid}") or store.meta_get(f"trade_halt:{uid}"):
         return "blocked"                                 # an order with an unknown outcome: a second one would lose track of it
     now_ms = int((now or time.time()) * 1000)
