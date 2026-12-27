@@ -393,3 +393,14 @@ describe("Business secretary: the owner's links are put back exactly as listed",
     expect(repairLinks("no links", projects)).toBe("no links");
   });
 });
+
+describe("a garbled secretary reply is recognised and written again", () => {
+  it("catches doubled words and mixed letters, and keeps normal Arabic", async () => {
+    const { isGarbledReply } = await import("@/lib/tgBusiness");
+    expect(isGarbledReply("REPLY: مرحبا صديقي، عدت وعايّش بس أكيد بس بس أنت في المكان الصحيح\nNOTIFY: yes")).toBe(true);
+    expect(isGarbledReply("REPLY: أهلًا بك، هذا هو الرابط الـspace\nNOTIFY: no")).toBe(false);
+    expect(isGarbledReply("REPLY: كيف حالكabc اليوم\nNOTIFY: no")).toBe(true);
+    expect(isGarbledReply("REPLY: أهلًا وسهلًا، الحمد لله بخير. كيف حالك أنت؟\nNOTIFY: no\nSUMMARY: تحية")).toBe(false);
+    expect(isGarbledReply("REPLY: شكرا جدا جدا https://t.me/spacearabicbot\nNOTIFY: no")).toBe(false);
+  });
+});
