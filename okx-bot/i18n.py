@@ -998,8 +998,8 @@ TXT["en"].update({
 # ---- paid plan (monthly Stars subscription) ----
 TXT["ar"].update({
     "plan_offer": ("⭐ الخطة المدفوعة: {stars} نجمة تلجرام كل 30 يوماً، تتجدد تلقائياً، وتلغيها متى شئت من إعدادات تلجرام (نجومي).\n\n"
-                   "تفتح بالمال الحقيقي: كل الأوضاع التلقائية (🧠 البوت يقرر، برافعة، بلا رافعة)، نسخ المتداولين، زخم 4 ساعات، مستوى المخاطرة التلقائي. وتفتح التحليل الكمي.\n"
-                   "مجاني دائماً: الوضع التجريبي بكل ميزاته، بقية الطرق، الإيقاف والإغلاق ووقف الخسارة.\n\n"
+                   "تفتح بالمال الحقيقي: كل الأوضاع التلقائية (🧠 البوت يقرر، برافعة، بلا رافعة)، نسخ المتداولين، زخم 4 ساعات، اختراق الميم، صبور، مستوى المخاطرة التلقائي. وتفتح التحليل الكمي.\n"
+                   "مجاني دائماً: الوضع التجريبي بكل ميزاته، الوضع اليدوي، طريقة «الاتجاه» الآلية، الإيقاف والإغلاق ووقف الخسارة.\n\n"
                    "⚠️ الاشتراك لا يضمن أي ربح، وقد تخسر."),
     "plan_pay_hint": "اضغط الزر للدفع داخل تلجرام:",
     "btn_subscribe": "⭐ اشترك — {stars} نجمة شهرياً",
@@ -1015,8 +1015,8 @@ TXT["ar"].update({
 })
 TXT["en"].update({
     "plan_offer": ("⭐ Paid plan: {stars} Telegram Stars every 30 days, renews automatically, cancel any time in Telegram settings (My Stars).\n\n"
-                   "Unlocks with real money: every Auto mode (🧠 Bot decides, leveraged, no leverage), copy traders, 4H momentum, the automatic risk level. Also the analytics screen.\n"
-                   "Always free: paper mode with everything, the other methods, pause, close all and stops.\n\n"
+                   "Unlocks with real money: every Auto mode (🧠 Bot decides, leveraged, no leverage), copy traders, 4H momentum, meme breakout, Patient, the automatic risk level. Also the analytics screen.\n"
+                   "Always free: paper mode with everything, manual mode, the automatic Trend method, pause, close all and stops.\n\n"
                    "⚠️ A subscription does not guarantee any profit; you can lose money."),
     "plan_pay_hint": "Tap the button to pay inside Telegram:",
     "btn_subscribe": "⭐ Subscribe — {stars} Stars a month",

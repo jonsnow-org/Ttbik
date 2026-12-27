@@ -2138,6 +2138,12 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             return
         if store.meta_get(f"trade_halt:{uid}") or config.NEW_ENTRIES_PAUSED:
             return
+        if plan.locked(store, uid, live):                   # open lots were settled above; only new buys are paid
+            day = int(now_ms // 86_400_000)
+            if not store.seen(uid, "plan_locked", "", day):
+                store.mark_seen(uid, "plan_locked", "", day)
+                await notify(uid, t(L, "plan_locked_entries"))
+            return
         patient_scale = trade_learning.strategy_risk_scale(
             store, uid, patient_ledger, "patient", now_ms,
         )

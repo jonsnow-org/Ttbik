@@ -41,6 +41,8 @@ class DecisionPathTests(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(config, "ADMIN_IDS", {99}):
             for mode in ("auto", "auto1x", "auto_smart"):
                 self.assertIn(mode, plan.PAID_METHODS)
+            self.assertEqual({s for s in ("trend", "manual", "copy", "lottery", "momentum4h", "patient")
+                              if s not in plan.PAID_METHODS}, {"trend", "manual"})
             self.assertTrue(plan.locked(store, 5, True))             # a user with real money
             self.assertFalse(plan.locked(store, 5, False))           # paper stays free
             self.assertFalse(plan.locked(store, 99, True))           # the owner is never charged
