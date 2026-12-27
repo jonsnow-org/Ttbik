@@ -23,12 +23,13 @@ export default function RemitSection({ pay }: { pay: string | null }) {
   const { api } = useApp();
   const [home, setHome] = useState<Home | null>(null);
   const [view, setView] = useState<{ v: "home" } | { v: "send"; addr?: string; name?: string } | { v: "track"; t: T } | { v: "receive" }>(pay && TRON.test(pay) ? { v: "send", addr: pay } : { v: "home" });
-  const load = useCallback(async () => { const r = await api<Home>("remit_home"); if (r.ok) setHome(r); }, [api]);
+  const [failed, setFailed] = useState("");
+  const load = useCallback(async () => { const r = await api<Home>("remit_home"); if (r.ok) { setHome(r); setFailed(""); } else setFailed(r.error || "تعذّر التحميل"); }, [api]);
   useEffect(() => { void load(); }, [load]);
   // The section keeps its own sub-screens; Telegram's Back button returns to the remittances home first.
   useInnerBack(view.v !== "home", () => { setView({ v: "home" }); void load(); });
 
-  if (!home) return <><ScreenTitle icon="💸" title="حوالات USDT" /><Loading /></>;
+  if (!home) return <><ScreenTitle icon="💸" title="حوالات USDT" />{failed ? <Empty icon="⚠️" title={failed} action={<Btn onClick={() => { setFailed(""); void load(); }}>إعادة المحاولة</Btn>} /> : <Loading />}</>;
   if (view.v === "send") return <Send home={home} initAddr={view.addr} initName={view.name} onCreated={(t) => { setView({ v: "track", t }); void load(); }} onCancel={() => setView({ v: "home" })} />;
   if (view.v === "track") return <Track t={view.t} onBack={() => { setView({ v: "home" }); void load(); }} />;
   if (view.v === "receive") return <Receive onBack={() => setView({ v: "home" })} />;

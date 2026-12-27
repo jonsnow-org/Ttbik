@@ -1,3 +1,4 @@
+import { syriaWallNow } from "@/lib/syriaWallClock";
 import { parseLocalizedNumber } from "@/lib/numberInput";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { ownerGate } from "@/lib/ownerPanel";
@@ -85,11 +86,9 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 
 // Plain calendar next-occurrence of a weekday, including today — used
 // only for the day-picker button label, where no time is known yet.
-// Deliberately simple server-local time, no per-country timezone
-// handling, matching the general simplicity level elsewhere in this
-// project.
+// Times are Syria wall-clock times (see syriaWallClock.ts).
 function nextOccurrenceDate(dayCode: DayCode): Date {
-  const now = new Date();
+  const now = syriaWallNow();
   const targetDow = DAY_CODES.indexOf(dayCode);
   const diff = (targetDow - now.getDay() + 7) % 7;
   const result = new Date(now);
@@ -108,7 +107,7 @@ function nextOccurrenceDate(dayCode: DayCode): Date {
 function resolveAppointmentDateTime(dayCode: DayCode, hour: number, minute: number): Date {
   const result = nextOccurrenceDate(dayCode);
   result.setHours(hour, minute, 0, 0);
-  if (result.getTime() <= Date.now()) {
+  if (result.getTime() <= syriaWallNow().getTime()) {
     result.setDate(result.getDate() + 7);
   }
   return result;
@@ -1374,7 +1373,7 @@ async function sendTodayAppointmentsForFacility(bot: TelegramBot, chatId: number
     await bot.api.sendMessage(chatId, "لا يوجد أطباء مضافون بعد.");
     return;
   }
-  const startOfDay = new Date();
+  const startOfDay = syriaWallNow();
   startOfDay.setHours(0, 0, 0, 0);
   const endOfDay = new Date(startOfDay);
   endOfDay.setDate(endOfDay.getDate() + 1);

@@ -411,7 +411,8 @@ function WalletScreen() {
   const { api, tg, toast, haptic } = useApp();
   const { reload } = useInit();
   const [w, setW] = useState<any>(null);
-  const load = useCallback(async () => { const r = await api("wallet"); if (r.ok) setW(r); else toast(r.error || "", "err"); }, [api, toast]);
+  const [failed, setFailed] = useState("");
+  const load = useCallback(async () => { const r = await api("wallet"); if (r.ok) { setW(r); setFailed(""); } else { setFailed(r.error || "تعذّر تحميل الرصيد"); toast(r.error || "", "err"); } }, [api, toast]);
   useEffect(() => { void load(); }, [load]);
   const buy = async (stars: number) => {
     const r = await api<{ link: string }>("stars_invoice", { stars });
@@ -421,7 +422,7 @@ function WalletScreen() {
     };
     if (tg?.openInvoice) tg.openInvoice(r.link, done); else window.open(r.link, "_blank");
   };
-  if (!w) return <Loading lines={4} />;
+  if (!w) return failed ? <Empty icon="⚠️" title={failed} action={<Btn onClick={() => { setFailed(""); void load(); }}>إعادة المحاولة</Btn>} /> : <Loading lines={4} />;
   const label = (t: string) => ({ DEPOSIT: "إيداع", ESCROW_HOLD: "حجز لطلب", ESCROW_RELEASE: "تحرير مبلغ طلب", ESCROW_REFUND: "استرداد طلب", STORE_FEATURE: "تمييز منتج", WITHDRAWAL: "سحب" } as Record<string, string>)[t] || t;
   const plus = (t: string) => ["DEPOSIT", "ESCROW_RELEASE", "ESCROW_REFUND"].includes(t);
   return (

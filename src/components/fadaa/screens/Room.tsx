@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useState } from 'react'
 import { CONTRIB_KINDS, t } from '../lib/i18n'
 import { formatRemaining, peopleCount, useFadaa } from '../lib/store'
@@ -8,7 +9,8 @@ export function RoomScreen() {
   const locale = useFadaa((s) => s.locale)
   const id = useFadaa((s) => s.activeSessionId)
   const session = useFadaa((s) => s.sessions.find((item) => item.id === id))
-  const contributions = useFadaa((s) => s.contributions.filter((item) => item.sessionId === id && !item.hidden))
+  // useShallow: a fresh array on every read loops forever in zustand 5 (the screen never rendered)
+  const contributions = useFadaa(useShallow((s) => s.contributions.filter((item) => item.sessionId === id && !item.hidden)))
   const user = useFadaa((s) => s.user)
   const go = useFadaa((s) => s.go)
   const showToast = useFadaa((s) => s.showToast)
@@ -25,17 +27,16 @@ export function RoomScreen() {
     return () => window.clearInterval(timer)
   }, [])
 
+  // leaving the room (no role yet, or the session closed) happens after render, not during it
+  const redirect = !session ? null : !session.roles[user.id] ? 'join' : session.status === 'closed' ? 'summary' : null
+  useEffect(() => {
+    if (redirect && id) go(redirect, id)
+  }, [redirect, id, go])
+
   if (!session) return <div className="empty card">{t(locale, 'empty_sessions')}</div>
 
   const role = session.roles[user.id]
-  if (!role) {
-    go('join', session.id)
-    return null
-  }
-  if (session.status === 'closed') {
-    go('summary', session.id)
-    return null
-  }
+  if (redirect) return null
 
   const kinds = CONTRIB_KINDS[locale][session.kind] ?? CONTRIB_KINDS.ar[session.kind]
   const remaining = session.closesAt - now
