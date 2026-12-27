@@ -1,4 +1,4 @@
-import { isChatMember } from "@/lib/tgMember";
+import { passesChannelGate } from "@/lib/tgMember";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
@@ -167,14 +167,8 @@ const STAGE_CAPTION: Record<Lang, Record<Stage, string>> = {
 
 // ---- mandatory-subscription channel (Bot.requiredChannel, the field the other bots use) ----
 const normChannel = (x: string) => x.trim().replace(/^@/, "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/^(t\.me|telegram\.me)\//i, "").replace(/\/+$/, "").split(/[?#]/)[0];
-/** false only when Telegram says the person is not in the channel. If the bot cannot check (not an admin there), nobody is locked out. */
 async function isMember(bot: TelegramBot, channel: string, tgId: string): Promise<boolean> {
-  try {
-    const m = await bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId));
-    return isChatMember(m);
-  } catch (e: any) {
-    return !/user not found|participant/i.test(String(e?.description || e?.message || ""));
-  }
+  return passesChannelGate(() => bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId)));
 }
 
 // ---- storage (raw SQL; the table is created on first use) ----

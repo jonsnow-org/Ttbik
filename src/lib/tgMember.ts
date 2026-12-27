@@ -9,3 +9,16 @@ export function isChatMember(member: unknown): boolean {
   if (m.status === "creator" || m.status === "administrator" || m.status === "member") return true;
   return m.status === "restricted" && m.is_member === true;
 }
+
+/**
+ * The channel gate Athar and Zenobia share (owner decision, 2026-12-27): false only when Telegram says the person is not
+ * in the channel. If the bot cannot check (it is not an admin there, or the channel is gone), nobody is locked out.
+ */
+export async function passesChannelGate(ask: () => Promise<unknown>): Promise<boolean> {
+  try {
+    return isChatMember(await ask());
+  } catch (e) {
+    const err = e as { description?: unknown; message?: unknown } | null;
+    return !/user not found|participant/i.test(String(err?.description || err?.message || ""));
+  }
+}
