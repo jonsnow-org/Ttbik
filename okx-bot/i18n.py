@@ -1097,3 +1097,6 @@ TXT["en"].update({
     "ntf_now_on": "✅ {name} switched on.", "ntf_now_off": "🔕 {name} switched off.",
     "card": "📊 General indicators (not one of the bot's strategies)\n\n{dot} {sym} ${price} · {chg}% in 24h\nDirection: {label}\nRSI {rsi} · stop {stop} · target {tp}\n\n⚠️ These lost money in historical testing. The button opens a stop-protected trade with your real money and amount, risking 1% of it.",
 })
+
+TXT["ar"].update({"name_indicators": "المؤشرات اليومية"})
+TXT["en"].update({"name_indicators": "Daily indicators"})

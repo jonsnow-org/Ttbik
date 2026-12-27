@@ -611,7 +611,7 @@ async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: floa
 
 
 # ---------------------------------------------------------------- quantitative overlay and trailing stops
-CLOSED_BAR_STRATEGIES = ("trend", "momentum4h", "lottery")     # size these on closed bars only
+CLOSED_BAR_STRATEGIES = ("trend", "momentum4h", "lottery", "indicators")     # size these on closed bars only
 
 
 async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
@@ -2595,6 +2595,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         momentum4h_signals=len(sigs.get("momentum4h", [])),
         pro_promoted=pro_promoted,
         pro_probation=pro_probation,
+        indicator_signals=len(sigs.get("indicators", [])),
     )
     decision.btc_bias = regime.btc_bias(btc)
     record_auto_decision(store, decision, sigs, now_ms)

@@ -1542,11 +1542,11 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     learning_names_ar = {
         "trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين",
-        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "patient": "صبور الفوري",
+        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
     }
     learning_names_en = {
         "trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders",
-        "grid": "Grid", "momentum4h": "4H momentum", "patient": "Patient spot",
+        "grid": "Grid", "momentum4h": "4H momentum", "indicators": "Daily indicators", "patient": "Patient spot",
     }
     lines.append("")
     if L == "ar":
