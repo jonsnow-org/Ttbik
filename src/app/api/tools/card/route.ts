@@ -130,6 +130,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : "db error";
-    return NextResponse.json({ error: "تعذر إنشاء البطاقة", detail: msg }, { status: 500 });
+    console.error("tools/card", msg);
+    return NextResponse.json({ error: "تعذر إنشاء البطاقة" }, { status: 500 });
   }
 }
