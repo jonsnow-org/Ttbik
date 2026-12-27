@@ -39,7 +39,24 @@ def test_direct_rounds_train_the_model_itself_on_every_path(tmp_path):
     texts = ["alpha beta gamma delta kappa sigma omega lambda " * 20, "القاهرة دمشق كتاب علم نهر جبل مدينة ماء " * 20, "def return import class if else for while " * 20]
     QalamTokenizer.train(texts, vocab_size=cfg.text_vocab).save(tmp_path / "tokenizer.json")
     first = _run(tmp_path, mode="direct")
-    assert first["path"] == "direct" and set(first["loss_before"]) == {"ar", "en", "code", "tools", "chat"}
+    assert first["path"] == "direct" and set(first["loss_before"]) == {"ar", "en", "code", "tools", "chat", "think", "agent", "long"}
     assert first["decision"] == "trained" and first["end_step"] == 20, first
     second = _run(tmp_path, mode="direct")
     assert second["start_step"] == 20 and (tmp_path / "opt.pt").exists()
+
+
+def test_reasoning_answers_are_right_and_agent_steps_really_run():
+    import random
+    import re
+    sys.path.insert(0, str(ROOT / "train"))
+    import think_data
+    rng = random.Random(1)
+    for i in range(60):
+        task, out = think_data.reasoning_pair(rng, i % 2 == 0)
+        assert "[plan]" in out and out.count("[step]") >= 2 and re.search(r"ANSWER: -?\d+$", out), out
+        if "change" in task or "يُرَدّ" in task:
+            n, price, paid = [int(x) for x in re.findall(r"\d+", task)]
+            assert int(out.rsplit(" ", 1)[1]) == paid - n * price
+    cfg = tiny_config()
+    ids, mask = think_data.agent_episode(cfg, lambda s: [1] * len(s.split()), random.Random(3))
+    assert ids.count(cfg.special_id("TOOL_BEGIN")) == 3 and len(ids) == len(mask) and sum(mask) > 0
