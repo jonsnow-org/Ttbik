@@ -695,7 +695,7 @@ class PatientEntryRiskGateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_daily_loss_cap_blocks_new_patient_buys_but_keeps_existing_lots(self):
         self._book_loss(-6.0)
-        allowed, reason = await engine._patient_entry_risk_gate(
+        allowed, reason = await engine._entry_risk_gate(
             self.store, self.md, self.notes, self.store.user(61), "paper", self.now_ms,
         )
         self.assertFalse(allowed)
@@ -712,7 +712,7 @@ class PatientEntryRiskGateTests(unittest.IsolatedAsyncioTestCase):
             notional=20.0, contracts=None, entry=100.0, stop=95.0,
             tp=None, reason="pre-existing perpetual exposure",
         )
-        allowed, reason = await engine._patient_entry_risk_gate(
+        allowed, reason = await engine._entry_risk_gate(
             self.store, self.md, self.notes, self.store.user(61), "paper", self.now_ms,
         )
         self.assertFalse(allowed)

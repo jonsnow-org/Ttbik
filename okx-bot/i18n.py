@@ -1034,3 +1034,7 @@ TXT["en"].update({
 # ---- account protection limits on the status screen ----
 TXT["ar"].update({"dash_limits": "🛡 الحماية: خسارة اليوم {day} من حد {daycap} (يوقف فتح الصفقات) • التراجع عن القمة {dd} من حد {kill} (يغلق الصفقات ويوقف البوت)"})
 TXT["en"].update({"dash_limits": "🛡 Protection: today's loss {day} of {daycap} (stops new trades) • fall from peak {dd} of {kill} (closes and stops)"})
+
+# ---- a grid whose creation could not be confirmed ----
+TXT["ar"].update({"grid_uncertain": "⚠️ لم أتأكد من إنشاء شبكة {inst} (انقطع الاتصال بـ OKX). افتح «بوتات التداول» في OKX: إن وجدت شبكة لا تظهر في «📈 المراكز» فأوقفها."})
+TXT["en"].update({"grid_uncertain": "⚠️ I could not confirm whether the {inst} grid was created (the OKX connection dropped). Open Trading bots on OKX: if you see a grid that is not listed under Positions, stop it."})
