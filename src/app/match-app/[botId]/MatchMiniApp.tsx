@@ -146,7 +146,16 @@ export default function MatchMiniApp({ botId }: { botId: string }) {
     return () => window.clearInterval(id);
   }, [boot, me?.registered, api]);
 
-  // BackButton: never collapses the app by itself, asks before leaving (owner's choice).
+  // BackButton: first closes what is open on top (a sheet or a chat); with nothing open it asks before leaving
+  // (owner's choice: the app never collapses by itself).
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (modal) setModal(null);
+    else if (info) setInfo(null);
+    else if (chatWith) { setChatWith(null); api("dm_unread").then((r: any) => r?.ok && setDmUnread(r.n || 0)); }
+    else return false;
+    return true;
+  };
   useEffect(() => {
     const w = tg();
     if (!w?.BackButton) return;
@@ -154,6 +163,7 @@ export default function MatchMiniApp({ botId }: { botId: string }) {
     w.BackButton.show();
     const h = () => {
       haptic("light");
+      if (backRef.current()) return;
       if (w.showConfirm) w.showConfirm("هل تريد الخروج من التطبيق؟", (ok: boolean) => { if (ok) w.close(); });
       else if (window.confirm("هل تريد الخروج من التطبيق؟")) w.close();
     };
@@ -1987,7 +1997,8 @@ function ChatSheet({ card, api, say, onClose, onUpgrade }: { card: Card; api: an
   const poll = useCallback(async () => {
     const r = await api("dm_thread", { target: card.ref, after: last.current });
     if (!r?.ok) return;
-    if (r.messages?.length) { last.current = r.messages[r.messages.length - 1].id; setMsgs((m) => [...m, ...r.messages]); }
+    // the timer and «send» can ask at the same moment with the same `after`: keep each message once
+    if (r.messages?.length) { last.current = r.messages[r.messages.length - 1].id; setMsgs((m) => { const seen = new Set(m.map((x) => x.id)); return [...m, ...r.messages.filter((x: DM) => !seen.has(x.id))]; }); }
     setState(r.state);
   }, [api, card.ref]);
   useEffect(() => { poll(); const id = window.setInterval(() => document.visibilityState === "visible" && poll(), 5000); return () => window.clearInterval(id); }, [poll]);
@@ -2171,6 +2182,8 @@ function VoiceButton({ api, say, onSent }: { api: any; say: any; onSent: () => v
   const t0 = useRef(0);
   const cancelled = useRef(false);
   const stopTimer = () => { if (timer.current) clearInterval(timer.current); timer.current = null; };
+  // the chat can end or the tab change while recording: drop the note and release the microphone
+  useEffect(() => () => { cancelled.current = true; stopTimer(); if (mr.current?.state === "recording") mr.current.stop(); }, []);
   const start = async () => {
     try {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { say("التسجيل غير مدعوم على جهازك", "error"); return; }
