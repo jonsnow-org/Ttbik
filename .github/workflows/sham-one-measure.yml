@@ -1,6 +1,10 @@
 name: "Sham 1 measure (read only): carried candidate vs published line on the frozen sets"
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "1 = also the learning-rate probe (continue the line a few dozen steps, measure; publishes nothing)"
+        default: "0"
 permissions:
   contents: read
 jobs:
@@ -14,9 +18,16 @@ jobs:
           python-version: "3.11"
       - run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install "tokenizers<1" numpy kaggle six
+          pip install "tokenizers<1" numpy kaggle six datasets
       - name: Measure
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: python ai-system/supervision/sham_one_measure.py
+      - name: Learning-rate probe
+        if: ${{ inputs.probe == '1' }}
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          HF_TOKEN: ""
+        run: python ai-system/supervision/sham_one_lr_probe.py
