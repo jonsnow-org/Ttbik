@@ -27,6 +27,7 @@ import marketdata
 import ws_feed
 import okx_client as okx
 import patient
+import prefs
 import plan
 import public_ip
 import protections
@@ -85,10 +86,12 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
     L = u["lang"]
     rows = [
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_report")],
-        [t(L, "btn_strategy"), t(L, "btn_amount"), t(L, "btn_mode")],
+        [t(L, "btn_strategy"), t(L, "btn_amount")],
         [t(L, "btn_resume") if u["paused"] else t(L, "btn_pause"), t(L, "btn_panic")],
-        [t(L, "btn_more")],
+        [t(L, "btn_settings"), t(L, "btn_more")],
     ]
+    if u["mode"] != "live" or not u["connected"]:             # once activated the button has nothing left to do
+        rows[1].append(t(L, "btn_mode"))
     if not u["connected"]:
         rows.insert(0, [t(L, "btn_connect")])                 # needed once; afterwards it lives in «More»
     if not engine.is_auto(u):
@@ -97,16 +100,40 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
 
 
 def more_kb(L: str, u: dict | None = None) -> ReplyKeyboardMarkup:
-    connected = bool(u and u["connected"])
     first = [t(L, "btn_prices")] + ([t(L, "btn_why")] if u and engine.is_auto(u) else [])
     return _kb([
         first,
         [t(L, "btn_activity"), t(L, "btn_analytics")],
         [t(L, "btn_plans"), t(L, "btn_help")],
-        [t(L, "btn_lang"), t(L, "btn_disclaimer")],
-        [t(L, "btn_connect")] + ([t(L, "btn_logout")] if connected else []),
         [t(L, "btn_home")],
     ])
+
+
+def settings_kb(L: str, uid: int) -> ReplyKeyboardMarkup:
+    """One row per notification switch (the label shows its current state), then account and language."""
+    u = S().user(uid)
+    rows = [[t(L, f"ntf_{c}_{'off' if prefs.muted(S(), uid, c) else 'on'}")] for c in prefs.CATEGORIES]
+    rows.append([t(L, "btn_lang"), t(L, "btn_disclaimer")])
+    rows.append([t(L, "btn_logout") if u["connected"] else t(L, "btn_connect")])
+    rows.append([t(L, "btn_home")])
+    return _kb(rows)
+
+
+async def cmd_settings(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    await reply(update, t(L, "settings_title"), settings_kb(L, uid))
+
+
+async def do_notify_toggle(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cat: str):
+    uid = await guard(update)
+    if uid is None or cat not in prefs.CATEGORIES:
+        return
+    L = lang_of(uid)
+    on = prefs.toggle(S(), uid, cat)
+    await reply(update, t(L, "ntf_now_on" if on else "ntf_now_off", name=t(L, "ntf_name_" + cat)), settings_kb(L, uid))
 
 
 def plans_kb(L: str) -> ReplyKeyboardMarkup:
@@ -175,6 +202,10 @@ def _build_label_map() -> dict[str, str]:
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
                         ("agree", "consent:yes"), ("decline", "consent:no"), ("check_btn", "chk:login")]:
         add(key, action)
+    add("btn_settings", "settings")
+    for c in prefs.CATEGORIES:
+        add(f"ntf_{c}_on", "ntf:" + c)
+        add(f"ntf_{c}_off", "ntf:" + c)
     for s_ in STRATEGY_IDS:
         add("strat_" + s_, "st:" + s_)
     for a in config.PRESET_AMOUNTS:
@@ -1880,13 +1911,15 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
               "prices": cmd_prices, "feed": do_feed, "risk": cmd_risk, "grp:auto": show_auto_methods, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
-              "live_yes": do_live_confirm, "chk:login": do_check}
+              "live_yes": do_live_confirm, "chk:login": do_check, "settings": cmd_settings}
     async def run():
         if action in simple:
             await simple[action](update, ctx)
             return
         kind, _, val = action.partition(":")
-        if kind == "amt":
+        if kind == "ntf":
+            await do_notify_toggle(update, ctx, val)
+        elif kind == "amt":
             await do_amount(update, ctx, val)
         elif kind == "st":
             await do_strategy(update, ctx, val)

@@ -258,7 +258,7 @@ TXT["ar"].update({
     "live_need_amount": "حدد المبلغ أولاً من «💰 المبلغ».",
     "live_confirm": "⚠️ تداول حقيقي بأموالك: قد تخسر جزءاً من المبلغ المخصص أو كله، ولا أحد يضمن الربح، والنتائج السابقة لا تضمن المستقبل. لن يُنفذ البوت صفقة إلا بإشارة تجتاز قواعد المخاطر، وكل صفقة لها وقف خسارة على OKX، ويمكنك الإيقاف أو إغلاق الكل في أي لحظة. اضغط الزر فقط إن كنت تقبل هذه المخاطر.",
     "live_set": "✅ الوضع الآن: حقيقي. المبلغ المخصص {amount} USDT. للإيقاف الفوري استخدم «⏸ إيقاف» أو «🛑 إغلاق الكل» من القائمة.",
-    "strategy_set": "✅ الطريقة المختارة: {name}.\nاضغط «▶️ بدء التداول» من القائمة. وللتأكد من الوضع: «⚙️ الوضع».",
+    "strategy_set": "✅ الطريقة المختارة: {name}.\nاضغط «▶️ بدء التداول» من القائمة. وإن لم تفعّل التداول بعد فاضغط «⚙️ التفعيل».",
     "need_setup": "حدد المبلغ من «💰 المبلغ» والطريقة من «🎯 طريقة التداول» أولاً.",
     "resume_live_need": "الوضع الحقيقي يحتاج حساباً مربوطاً: اضغط «🔗 ربط حساب OKX».",
     "why_none": "لا يوجد قرار تلقائي مسجل بعد. اختر «🤖 تلقائي» من «🎯 طريقة التداول» ثم «▶️ بدء التداول».",
@@ -580,7 +580,7 @@ TXT["ar"].update({
         "💰 المبلغ: يحدد الإجمالي الذي يسمح للمحرك بإدارته، وليس مبلغ إيداع. تغييره لا يوقف البوت، لكن الزيادة في الوضع الحقيقي تتطلب رصيداً حراً إضافياً.\n"
         "➕ إضافة رأس مال: اكتب مقدار الزيادة فقط؛ يضيفه البوت إلى التخصيص الحالي دون إعادة تشغيل. المراكز القائمة تبقى كما هي، والزيادة تؤثر في الصفقات الجديدة.\n"
         "🎯 طريقة التداول: اختر استراتيجية؛ «التلقائي» يوزع رأس المال على الأقسام المؤهلة ولا يفتح صفقة لمجرد وجود رصيد.\n"
-        "⚙️ الوضع: التداول بمال حقيقي، ويبدأ بعد ربط OKX وتأكيدك الصريح.\n"
+        "⚙️ التفعيل: التداول بمال حقيقي، ويبدأ بعد ربط OKX وتأكيدك الصريح.\n"
         "▶️ بدء التداول / ⏸ إيقاف التداول: يسمحان أو يمنعان فتح صفقات جديدة. الإيقاف لا يغلق الصفقات المفتوحة؛ يستمر المحرك بإدارتها.\n"
         "📊 الحالة: تعرض حالة المحرك والرصيد والصفقات والحمايات. 📈 الصفقات: تعرض المراكز التي يتابعها هذا البوت.\n"
         "💹 أسعار حية: تعرض أسعار السوق لفترة قصيرة. 📑 التقرير: ملخص النتائج المحققة وغير المحققة. 📋 النشاط: سجل آخر أحداث حسابك.\n"
@@ -628,7 +628,7 @@ TXT["en"].update({
         "💰 Amount: sets the total budget available to the engine; it is not a deposit. Changing it does not stop the bot. Live increases require additional free balance.\n"
         "➕ Add capital: enter only the increment. It increases the current allocation without restarting. Open positions stay unchanged; future entries use the larger budget.\n"
         "🎯 Trading method: choose a strategy. Auto allocates capital to eligible sleeves; it does not open a trade merely because funds exist.\n"
-        "⚙️ Mode: Real money only; it starts after you link OKX and confirm.\n"
+        "⚙️ Activate: Real money only; it starts after you link OKX and confirm.\n"
         "▶️ Start / ⏸ Pause: allow or block new entries. Pause does not close open positions; the engine keeps managing them.\n"
         "📊 Status shows engine, balance, positions and protections. 📈 Positions lists bot-managed positions.\n"
         "💹 Live prices shows market prices briefly. 📑 Report summarizes realized/unrealized results. 📋 Activity lists recent account events.\n"
@@ -707,7 +707,7 @@ TXT["ar"].update({
         "🔗 ربط OKX: يفتح رابطاً ورمزاً توافق عليهما في موقع OKX الرسمي؛ لا ترسل كلمة مرور. ويمكنك اختيار الربط بمفتاح API (قراءة وتداول فقط، دون سحب) كطريقة بديلة أثبت. لا ينقل أموالاً.\n"
         "💰 رأس المال: يعرض التخصيص الحالي ويطلب الإجمالي الجديد. مثال: غيّر 10 إلى 15 بكتابة 15، لا 5. لا يتوقف البوت ولا تتغير المراكز المفتوحة؛ يطبق التخصيص على الصفقات القادمة فقط.\n"
         "🎯 طريقة التداول: اختر استراتيجية؛ «التلقائي» يوزع الميزانية على الأقسام المؤهلة، ويترك النقد غير المستخدم دون استثمار عندما لا توجد فرصة.\n"
-        "⚙️ الوضع: التداول بمال حقيقي: يرسل أوامر إلى حساب OKX المرتبط بعد موافقتك الصريحة.\n"
+        "⚙️ التفعيل: التداول بمال حقيقي: يرسل أوامر إلى حساب OKX المرتبط بعد موافقتك الصريحة.\n"
         "▶️ بدء التداول / ⏸ إيقاف التداول: يسمحان أو يمنعان فتح صفقات جديدة. الإيقاف لا يغلق المراكز المفتوحة؛ يستمر البوت بإدارتها.\n"
         "📊 الحالة: حالة المحرك والرصيد والصفقات والحمايات. 📈 الصفقات: المراكز التي يتابعها البوت.\n"
         "💹 الأسعار الحية: أسعار السوق. 📑 التقرير: النتائج المحققة وغير المحققة. 📋 النشاط: سجل أحداث حسابك.\n"
@@ -743,14 +743,14 @@ TXT["en"].update({
         "🔗 Link OKX: opens an official OKX link and one-time code. Never send a password. You may instead link with an API key (Read and Trade only, never Withdraw) as a more stable alternative. It does not transfer funds.\n"
         "💰 Capital: shows the current allocation and asks for the new total. To change 10 to 15, enter 15, not 5. The bot does not pause and open positions are not resized; only future entries use the new total.\n"
         "🎯 Trading method: choose a strategy. Auto allocates to eligible sleeves and leaves unused capital in cash when there is no valid opportunity.\n"
-        "⚙️ Mode: Real money only: orders go to your linked OKX account after your explicit confirmation.\n"
+        "⚙️ Activate: Real money only: orders go to your linked OKX account after your explicit confirmation.\n"
         "▶️ Start / ⏸ Pause: allow or block new entries. Pause does not close open positions; the engine keeps managing them.\n"
         "📊 Status shows engine, balance, positions and protections. 📈 Positions lists bot-managed positions.\n"
         "💹 Live prices shows market prices. 📑 Report summarizes realized/unrealized results. 📋 Activity lists recent account events.\n"
-        "🤖 Why this decision explains the latest Auto allocation. 📡 Signal alerts toggles optional market cards; tapping one can open a trade under your mode and risk limits.\n"
+        "🤖 Why this decision explains the latest Auto allocation. ✋ In manual mode you receive strategy signals and general-indicator cards, and you decide.\n"
         "🛑 Stop & close bot positions pauses entries and closes only positions managed by this bot; manual OKX trades are untouched.\n"
         "⭐ Paid plans: a monthly Telegram Stars subscription for some real-money methods and the analytics; manual mode, the Trend method and all safety buttons are free.\n"
-        "🌐 Language switches Arabic/English. ⚠️ Disclaimer explains risks. 🚪 Log out requires bot-managed positions and orders to be reconciled first.\n\n"
+        "🛠 Settings: notification switches, language, disclaimer, linking and logout. 🚪 Log out requires bot-managed positions and orders to be reconciled first.\n\n"
         "Profits are not guaranteed. Never allocate money you cannot afford to lose."
     ),
     "input_cancelled": "Input cancelled. The capital allocation was not changed.",
@@ -776,7 +776,7 @@ TXT["ar"].update({
                      "• «🔑 الربط بمفتاح API»: طريقة بديلة أكثر ثباتاً؛ مفتاح API لا تنتهي صلاحيته ولا يرتبط بهوية الخادم مثل جلسة الربط. "
                      "أنشئ مفتاحاً بصلاحيتَي «قراءة» و«تداول» فقط، دون صلاحية «سحب» أبداً."),
     "connect_menu_linked": ("✅ حسابك في OKX مرتبط حالياً ({how}).\n\nيمكنك تغيير طريقة الربط من الخيارين أدناه، "
-                            "أو فصل الحساب من «🧰 المزيد» ثم «🚪 تسجيل خروج»."),
+                            "أو فصل الحساب من «🛠 الإعدادات» ثم «🚪 تسجيل خروج»."),
     "conn_via_apikey": "بمفتاح API",
     "conn_via_oauth": "عبر موقع OKX",
     "apikey_prompt": ("🔑 الربط بمفتاح API\n\n"
@@ -811,7 +811,7 @@ TXT["en"].update({
                      "• «🔑 Link with an API key»: a more stable alternative; an API key does not expire and is not tied to the server identity like the link session. "
                      "Create a key with only «Read» and «Trade» permissions, never «Withdraw»."),
     "connect_menu_linked": ("✅ Your OKX account is currently linked ({how}).\n\nYou can change the connection method with the options below, "
-                            "or unlink it from «🧰 More» then «🚪 Log out»."),
+                            "or unlink it from «🛠 Settings» then «🚪 Log out»."),
     "conn_via_apikey": "with an API key",
     "conn_via_oauth": "through the OKX website",
     "apikey_prompt": ("🔑 Link with an API key\n\n"
@@ -1074,4 +1074,26 @@ TXT["en"].update({
     "close_confirm": "Sell now at market price? It may be at a loss.", "btn_close_yes": "✅ Yes, sell now",
     "close_ok": "✅ Sell sent.", "close_gone": "That position is already closed.",
     "close_pending": "The exchange has not confirmed yet; the bot is following it. Check «📂 Positions» shortly.",
+})
+
+# ---- settings screen and notification switches ----
+TXT["ar"].update({
+    "btn_settings": "🛠 الإعدادات",
+    "settings_title": "🛠 الإعدادات\nاضغط على أي إشعار لتشغيله أو إيقافه. تنبيهات الأمان (وقف الخسارة وحدود الخسارة ومشاكل الأوامر والدخول) تبقى دائماً.",
+    "ntf_trades_on": "🔔 إشعارات الصفقات ✅", "ntf_trades_off": "🔕 إشعارات الصفقات ❌",
+    "ntf_signals_on": "🔔 الإشارات ✅", "ntf_signals_off": "🔕 الإشارات ❌",
+    "ntf_digest_on": "🔔 الملخص اليومي ✅", "ntf_digest_off": "🔕 الملخص اليومي ❌",
+    "ntf_name_trades": "إشعارات الصفقات", "ntf_name_signals": "الإشارات", "ntf_name_digest": "الملخص اليومي",
+    "ntf_now_on": "✅ تم تشغيل {name}.", "ntf_now_off": "🔕 تم إيقاف {name}.",
+    "card": "📊 مؤشرات عامة (ليست من استراتيجيات البوت)\n\n{dot} {sym} ${price} · {chg}% خلال 24 ساعة\nالاتجاه: {label}\nRSI {rsi} · وقف الخسارة {stop} · الهدف {tp}\n\n⚠️ خسرت في الاختبار التاريخي. الضغط على الزر يفتح صفقة بوقف خسارة بمالك الحقيقي وفق مبلغك، بمخاطرة 1% منه.",
+})
+TXT["en"].update({
+    "btn_settings": "🛠 Settings",
+    "settings_title": "🛠 Settings\nTap a notification to switch it on or off. Safety alerts (stop-loss, loss limits, order and login problems) always arrive.",
+    "ntf_trades_on": "🔔 Trade notices ✅", "ntf_trades_off": "🔕 Trade notices ❌",
+    "ntf_signals_on": "🔔 Signals ✅", "ntf_signals_off": "🔕 Signals ❌",
+    "ntf_digest_on": "🔔 Daily summary ✅", "ntf_digest_off": "🔕 Daily summary ❌",
+    "ntf_name_trades": "Trade notices", "ntf_name_signals": "Signals", "ntf_name_digest": "Daily summary",
+    "ntf_now_on": "✅ {name} switched on.", "ntf_now_off": "🔕 {name} switched off.",
+    "card": "📊 General indicators (not one of the bot's strategies)\n\n{dot} {sym} ${price} · {chg}% in 24h\nDirection: {label}\nRSI {rsi} · stop {stop} · target {tp}\n\n⚠️ These lost money in historical testing. The button opens a stop-protected trade with your real money and amount, risking 1% of it.",
 })

@@ -12,6 +12,7 @@ import time
 import config
 import engine
 import patient
+import prefs
 import regime
 from strategies import REGISTRY
 from strategies.base import Signal
@@ -50,6 +51,8 @@ async def push(store, md, send, sigs: dict, bias, now_ms: int) -> int:
     sent, day = 0, now_ms // 86_400_000
     for u in users:
         uid = u["tg_id"]
+        if prefs.muted(store, uid, "signals"):
+            continue
         key = f"cards:{uid}:{day}"
         count = int(store.meta_get(key) or 0)
         for s in signals:

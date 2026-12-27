@@ -52,7 +52,7 @@ class PaidPlan(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(t("ar", "btn_risk"), got)
         u = bot.S().user(USER)
         self.assertIn(t("ar", "btn_why"), labels(bot.more_kb("ar", u)))
-        self.assertIn(t("ar", "btn_connect"), labels(bot.more_kb("ar", u)))     # relinking stays possible
+        self.assertIn(t("ar", "btn_logout"), labels(bot.settings_kb("ar", USER)))     # relinking: log out, then link
 
     async def test_a_late_tap_is_ignored_but_stop_all_is_not(self):
         await self.consent()

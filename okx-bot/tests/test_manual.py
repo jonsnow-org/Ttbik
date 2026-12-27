@@ -10,6 +10,7 @@ os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 import config  # noqa: E402
 import manual  # noqa: E402
 import patient  # noqa: E402
+import prefs  # noqa: E402
 from store import Store  # noqa: E402
 from strategies.base import Signal  # noqa: E402
 
@@ -59,6 +60,32 @@ class ManualCards(unittest.TestCase):
         finally:
             config.DEMO_ENABLED = old
         self.assertEqual(res, "stale")
+
+
+class Notifications(unittest.TestCase):
+    def test_switch_mutes_only_that_category(self):
+        s = make_store()
+        got = []
+
+        async def send(uid, text):
+            got.append(text)
+        self.assertFalse(prefs.toggle(s, 7, "trades"))
+        asyncio.run(prefs.gated(s, send, "trades")(7, "a"))
+        asyncio.run(prefs.gated(s, send, "digest")(7, "b"))
+        self.assertTrue(prefs.toggle(s, 7, "trades"))
+        asyncio.run(prefs.gated(s, send, "trades")(7, "c"))
+        self.assertEqual(got, ["b", "c"])
+
+    def test_muted_signals_send_no_strategy_cards(self):
+        s = make_store()
+        prefs.toggle(s, 7, "signals")
+        got = []
+
+        async def send(uid, sig):
+            got.append(sig)
+        sigs = {"trend": [Signal("trend", "BTC-USDT-SWAP", "long", 100, 90, None, "r", 1)]}
+        asyncio.run(manual.push(s, MD(), send, sigs, 1, 1_800_000_000_000))
+        self.assertEqual(got, [])
 
 
 class ManualSelling(unittest.TestCase):
