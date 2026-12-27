@@ -532,7 +532,7 @@ const STUDIO_CALC_TOOLS: Record<
     label: "📈 حاسبة هامش الربح",
     instructions: "📈 أرسل التكلفة والسعر مفصولين بمسافة — [حاسبة هامش الربح]\nمثال: 50 100",
     handle: async (input) => {
-      const [cost, price] = input.trim().split(/\s+/).map(Number);
+      const [cost, price] = input.trim().split(/\s+/).map((x) => parseLocalizedNumber(x, { fallback: NaN }));
       if (!isFinite(cost) || !isFinite(price) || price <= 0) {
         return { error: "أرسل رقمين: التكلفة ثم السعر، مثال: 50 100" };
       }
@@ -548,7 +548,7 @@ const STUDIO_CALC_TOOLS: Record<
     label: "🧾 حاسبة الضريبة (VAT)",
     instructions: "🧾 أرسل المبلغ ونسبة الضريبة مفصولين بمسافة (النسبة اختيارية، افتراضي 15%) — [حاسبة الضريبة]\nمثال: 100 15",
     handle: async (input) => {
-      const parts = input.trim().split(/\s+/).map(Number);
+      const parts = input.trim().split(/\s+/).map((x) => parseLocalizedNumber(x, { fallback: NaN }));
       const amount = parts[0];
       const rate = isFinite(parts[1]) ? parts[1] : 15;
       if (!isFinite(amount) || amount < 0 || rate < 0) return { error: "أرسل رقماً صحيحاً للمبلغ، مثال: 100 15" };
