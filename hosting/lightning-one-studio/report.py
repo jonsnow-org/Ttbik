@@ -66,6 +66,10 @@ def main() -> int:
         "crash": run(f"grep -h -A30 'Fatal Python error' {B}/work/shampro/server.log 2>/dev/null | grep -E '^Fatal|File \"' | grep -v '://' | tail -24 | sed -E 's#/teamspace/studios/this_studio/models/##' | cut -c1-200"),
         # load 10-15 with ~1.2 cores used (2026-12-27 15:58Z) means threads waiting, not computing: stall figures, the app's memory split and its thread states
         "stall": run("for f in cpu io memory; do echo \"$f $(grep some /proc/pressure/$f 2>/dev/null)\"; done; p=$(pgrep -f modelscope-sham/app.py | head -1); [ -n \"$p\" ] && { grep -E '^(VmRSS|RssAnon|RssFile|VmSwap|Threads)' /proc/$p/status; awk '{print \"major_faults\", $12}' /proc/$p/stat; ps -L -p $p -o stat= | sort | uniq -c; }"),
+        # 2026-12-27: load 11 with one app using ~1.4 of 4 cores and 3.6 s per token. The CPU line's last figure (st) is time the hypervisor took away
+        "cpu_line": run("top -bn2 -d3 | grep -E '^%?Cpu' | tail -1; nproc; taskset -pc $(pgrep -f modelscope-sham/app.py | head -1) 2>/dev/null"),
+        # why a host stopped (19:49Z it vanished with no record): its own last lines, without the per-minute phase lines
+        "host_tail": run(f"grep -h '^\\[host:shampro\\]' {B}/log/shampro.log 2>/dev/null | grep -v ' phase=' | grep -v '://' | tail -14 | cut -c1-200"),
         "agent_log": run(f"grep -h -E 'agent_step|forced retry' {B}/log/shampro.log 2>/dev/null | tail -6; grep -h -A14 Traceback {B}/log/shampro.log 2>/dev/null | grep -E 'Error|Exception|line [0-9]+' | grep -v '://' | tail -12 | cut -c1-220"),
         "site_files": run("ls -la --time-style=+%H:%M ~/models/site ~/models/media 2>&1 | grep -v -E 'site.json|engine.env' | cut -c1-120"),
     }
