@@ -28,6 +28,8 @@ export const TASKS: SuiteTask[] = [
   { id: "browser", text: "افتح الصفحة https://example.com بمتصفحك واذكر العنوان المكتوب في أعلى الصفحة (title)، لا رابطها.", expect: /Example Domain/i, tool: /browser/i, limitS: 900 },
   { id: "desktop", text: "شغّل سطح المكتب الرسومي على حاسوبك ثم أخبرني بحالته.", tool: /desktop/i, limitS: 900 },
   { id: "github-list", text: "اعرض أسماء الملفات الموجودة في جذر المستودع jonsnow-org/Ttbik على GitHub.", expect: /package\.json|README/i, limitS: 900 },
+  // several helper agents at once on the one server (owner 2026-12-26): a live proof of the delegate tool, which no other task exercised.
+  { id: "delegate", text: "استعمل أداة delegate لتكليف وكيلين مساعدين يعملان معاً: الأول يقرأ قيمة الحقل name في package.json في المستودع jonsnow-org/Ttbik، والثاني يعرض ملفات جذر المستودع. ثم اذكر النتيجتين.", expect: /souqtools\-marketplace/i, tool: /delegate|وكيل|وكلاء/i, limitS: 1500 },
   { id: "repo-read", text: "اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته في فقرة قصيرة", expect: /next|athar|src|prisma/i, limitS: 1500 },
 ];
 export const IDENTITY: Record<string, RegExp> = { coder: /نوفا|Nova/i, sham: /شام|Sham/i, sham_v2: /شام برو|Sham Pro/i };
