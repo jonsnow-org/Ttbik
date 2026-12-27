@@ -110,5 +110,7 @@ describe("facts reach Sham Pro as an earlier exchange", () => {
     const sent = shamDirectChatMessages(self, "ما هو لوني المفضل؟");
     expect(sent[sent.length - 1].content).toContain("لونك المفضل: الأزرق");
     expect(sent[sent.length - 1].content).toContain("ما هو لوني المفضل؟");
+    const stated = historyWithFacts([{ q: "a", a: "b" }], { "fav_لون": "الأزرق" }, "احفظ أن لوني المفضل هو الأزرق.");
+    expect(stated[0].q).toBe("ما الذي تعرفه عني؟");       // a statement: the facts stay at the top, nothing is wrapped into it
   });
 });
