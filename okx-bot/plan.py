@@ -1,6 +1,6 @@
 """The paid plan (Telegram Stars): what it unlocks, and for whom it is free.
 
-Paid, and only with real money: the «bot decides» method, the copy-trading and 4H momentum strategies (also as Auto sleeves)
+Paid, and only with real money: all three Auto modes, the copy-trading and 4H momentum strategies (also as Auto sleeves)
 and the automatic risk level; plus the analytics screen. Paper trading, the other methods and everything that protects money
 (pause, close all, stops, managing open positions) are never paid. The owner (ADMIN_IDS) is never charged.
 """
@@ -12,7 +12,7 @@ import config
 
 STARS = int(os.getenv("QUANT_PRO_STARS", "350"))
 PERIOD_SECONDS = 30 * 86_400                       # Telegram's only subscription period
-PAID_METHODS = ("auto_smart", "copy", "momentum4h")
+PAID_METHODS = ("auto_smart", "auto1x", "auto", "copy", "momentum4h")
 PAID_SLEEVES = ("copy", "momentum4h")
 
 

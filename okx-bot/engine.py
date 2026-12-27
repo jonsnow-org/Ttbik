@@ -81,7 +81,7 @@ COST = 0.0014            # paper round-trip cost (fee + slippage), the same figu
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
 FRESH_MS = 18 * HOUR_MS  # a daily signal is acted on only within 18 h of the bar's close
 BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS}
-# auto = leveraged perps (<=3x); auto1x = no leverage (1x perps); both may use the Patient spot sleeve. auto_smart = the bot picks one of the two
+# auto = leveraged perps (<=3x); auto1x = no leverage (1x perps and grid); both may use the Patient spot sleeve. auto_smart = the bot picks one of the two
 AUTO_IDS = ("auto", "auto1x", "auto_smart")
 SMART_MIN_CONFIDENCE = 60.0        # leverage only in a clear BTC trend; fixed beforehand, never tuned
 
@@ -102,6 +102,11 @@ def auto_risk_level(store, uid: int, ledger: str, allocation: float, decision) -
 def smart_mode(decision) -> str:
     clear = getattr(decision, "market_state", "unknown") in ("uptrend", "downtrend")
     return "auto" if clear and float(getattr(decision, "confidence_pct", 0.0) or 0.0) >= SMART_MIN_CONFIDENCE else "auto1x"
+
+
+def grid_leverage(u: dict) -> int:
+    """The short grid's leverage: none on the no-leverage Auto path."""
+    return 1 if str(u.get("strategy")) == "auto1x" else gridbot.LEV
 
 
 def is_auto(u) -> bool:
@@ -1016,6 +1021,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
                      price: float, risk_scale: float = 1.0, reserved_exposure: float = 0.0) -> bool:
     """Place a short grid only within both its sleeve budget and the remaining portfolio risk budget."""
     uid, L = u["tg_id"], u["lang"]
+    lev = grid_leverage(u)
     w = float(sig.reason.split(":")[1]); n = int(sig.reason.split(":")[2])
     lo, hi, stop_px = gridbot.levels(price, w)
     dist = (stop_px - price) / price
@@ -1033,14 +1039,14 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
         float(u["amount"]) * risk.MAX_GROSS_EXPOSURE_MULTIPLE
         - risk.gross_exposure_used(open_pos) - _finite_exposure(reserved_exposure),
     )
-    notional = min(alloc * gridbot.LEV - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
+    notional = min(alloc * lev - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
                    total_exposure_left, trade_budget / (dist + grid_cost_reserve))
     if notional <= 0:
         return False
-    margin = notional / gridbot.LEV
+    margin = notional / lev
     need = gridbot.MIN_MARGIN_USDT
     asker = getattr(md, "grid_min_investment", None)          # OKX's real minimum depends on the instrument, the range and the cell count
-    got = await asker(sig.inst, lo, hi, n, gridbot.LEV) if asker is not None else None
+    got = await asker(sig.inst, lo, hi, n, lev) if asker is not None else None
     if got:
         need = got * 1.1
         try:
@@ -1048,7 +1054,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
                 int(time.time() * 1000), "native_grid_quote", sig.inst,
                 f"{int(sig.bar_ts)}:{lo:.8g}:{hi:.8g}:{n}",
                 {"bar_ts": int(sig.bar_ts), "lo": lo, "hi": hi, "grid_count": n,
-                 "stop": stop_px, "leverage": gridbot.LEV, "minimum_investment_usdt": float(got),
+                 "stop": stop_px, "leverage": lev, "minimum_investment_usdt": float(got),
                  "buffered_minimum_usdt": float(need), "live": bool(live)},
             )
         except Exception:
@@ -1063,7 +1069,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
         store.log(uid, "skip_size", f"{sig.inst}: grid_too_small margin={margin:.2f} min={need:.2f}")
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_grid_too_small", min=f"{need:.1f}")))
         return False
-    ok, gate = risk.order_allowed(sig.inst, gridbot.LEV, len(open_pos), has_stop_loss=True)
+    ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True)
     if not ok:
         store.log(uid, "gate_block", f"{sig.inst}: {gate}")
         return False
@@ -1079,7 +1085,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
                 store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
                 await notify(uid, t(L, "skip_size", inst=sig.inst, why=t(L, "why_balance")))
                 return False
-            algo = await okx.grid_create(uid, sig.inst, lo, hi, n, margin, gridbot.LEV, stop_px, info["tickSz"])
+            algo = await okx.grid_create(uid, sig.inst, lo, hi, n, margin, lev, stop_px, info["tickSz"])
         except okx.OkxError as e:
             store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
             store.log(uid, "order_error", f"{sig.inst} grid: {e}")
@@ -1517,7 +1523,7 @@ def _log_once_per_bar(store, uid: int, kind: str, inst: str, bar_ts: int, event:
     store.log(uid, event, detail)
 
 
-def grid_feasible_margin(amount: float, share: float, risk_scale: float, sig, open_pos: list[dict], portfolio_budget: float) -> float:
+def grid_feasible_margin(amount: float, share: float, risk_scale: float, sig, open_pos: list[dict], portfolio_budget: float, lev: int = gridbot.LEV) -> float:
     """The margin _open_grid would size for this grid signal (same formula), so feasibility can be judged before allocating."""
     strat = REGISTRY.get("grid")
     price, stop_px = float(sig.entry), float(sig.stop)
@@ -1529,14 +1535,14 @@ def grid_feasible_margin(amount: float, share: float, risk_scale: float, sig, op
     if dist <= 0 or trade_budget <= 0:
         return 0.0
     grid_cost_reserve = max(0.0032, gridbot.FEE * 4)
-    notional = min(amount * share * gridbot.LEV - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
+    notional = min(amount * share * lev - sum(p["notional"] for p in open_pos if p["strategy"] == "grid"),
                    trade_budget / (dist + grid_cost_reserve))
-    return max(0.0, notional / gridbot.LEV)
+    return max(0.0, notional / lev)
 
 
-async def _grid_buffered_minimum(store, md, sig, live: bool) -> float | None:
+async def _grid_buffered_minimum(store, md, sig, live: bool, lev: int = gridbot.LEV) -> float | None:
     """OKX's buffered minimum margin for this grid signal; None when unknown (then the allocation is left unchanged)."""
-    key = (sig.inst, int(sig.bar_ts))
+    key = (sig.inst, int(sig.bar_ts), lev)
     cached = _GRID_MIN_CACHE.get(key)
     if cached and time.time() - cached[0] < GRID_MIN_CACHE_S:
         return cached[1]
@@ -1546,7 +1552,7 @@ async def _grid_buffered_minimum(store, md, sig, live: bool) -> float | None:
         try:
             w = float(sig.reason.split(":")[1]); n = int(sig.reason.split(":")[2])
             lo, hi, _ = gridbot.levels(float(sig.entry), w)
-            q = await asker(sig.inst, lo, hi, n, gridbot.LEV)
+            q = await asker(sig.inst, lo, hi, n, lev)
             got = float(q) * 1.1 if q else None
         except Exception:
             got = None
@@ -1554,7 +1560,8 @@ async def _grid_buffered_minimum(store, md, sig, live: bool) -> float | None:
         try:
             rows = store.research_snapshots("native_grid_quote", since_ts=int(time.time() * 1000) - 3 * 86_400_000, limit=200)
             for r in rows:
-                if r["inst"] == sig.inst and r["payload"].get("buffered_minimum_usdt"):
+                if (r["inst"] == sig.inst and r["payload"].get("leverage", gridbot.LEV) == lev
+                        and r["payload"].get("buffered_minimum_usdt")):
                     got = float(r["payload"]["buffered_minimum_usdt"])
                     break
         except Exception:
@@ -1574,13 +1581,7 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
     account_decision.weights = dict(getattr(decision, "weights", {}) or {})
     amount = float(u["amount"] or 0.0)
 
-    # Two Auto paths, both with every method including the Patient spot sleeve (spot never borrows, on either path).
-    # The one difference: no-leverage Auto has no short grid, which needs leverage.
-    if str(u.get("strategy")) == "auto1x":
-        account_decision = regime.without_grid(account_decision, (
-            " (وضع بلا رافعة: شبكة البيع مستبعدة لأنها تحتاج رافعة.)",
-            " (No-leverage mode: the short grid is excluded because it needs leverage.)"))
-
+    # Both Auto paths offer every method; on the no-leverage path the short grid and the perps run at 1x.
     if "grid" in account_decision.strategies and account_decision.weights.get("grid"):
         grids = list(sigs.get("grid", []) or [])
         if grids:
@@ -1590,11 +1591,11 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
             unknown = False
             feasible = False
             for sig in grids:
-                need = await _grid_buffered_minimum(store, md, sig, live)
+                need = await _grid_buffered_minimum(store, md, sig, live, grid_leverage(u))
                 if need is None:
                     unknown = True
                     continue
-                if grid_feasible_margin(amount, share, scale, sig, open_pos, budget) >= need:
+                if grid_feasible_margin(amount, share, scale, sig, open_pos, budget, grid_leverage(u)) >= need:
                     feasible = True
                     break
             if not feasible and not unknown:

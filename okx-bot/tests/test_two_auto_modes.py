@@ -1,12 +1,14 @@
-"""Two Auto paths: no-leverage (1x perps + Patient spot, no grid) and leveraged (up to 3x, grid + Patient spot)."""
+"""Two Auto paths: no-leverage (1x perps and grid + Patient spot) and leveraged (up to 3x, grid + Patient spot)."""
 import asyncio
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import config
 import engine
+import plan
 import regime
 from store import Store
 from test_engine import FakeMD, Notes, breakout_series, make_user, BTC
@@ -28,10 +30,20 @@ class DecisionPathTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(d.weights, before)                      # shared market decision is never mutated
         return out
 
-    async def test_no_leverage_path_has_patient_and_no_grid(self):
+    async def test_no_leverage_path_has_patient_and_runs_the_grid_at_one_times(self):
         out = await self.build("auto1x")
         self.assertGreater(out.weights.get("patient", 0.0), 0.0)
-        self.assertNotIn("grid", out.weights)
+        self.assertEqual(engine.grid_leverage({"strategy": "auto1x"}), 1)
+        self.assertEqual(engine.grid_leverage({"strategy": "auto"}), engine.gridbot.LEV)
+
+    def test_every_auto_mode_is_paid_for_users_and_free_for_the_owner(self):
+        store = Store(Path(tempfile.mkdtemp()) / "p.sqlite3")
+        with mock.patch.object(config, "ADMIN_IDS", {99}):
+            for mode in ("auto", "auto1x", "auto_smart"):
+                self.assertIn(mode, plan.PAID_METHODS)
+            self.assertTrue(plan.locked(store, 5, True))             # a user with real money
+            self.assertFalse(plan.locked(store, 5, False))           # paper stays free
+            self.assertFalse(plan.locked(store, 99, True))           # the owner is never charged
 
     async def test_leveraged_path_keeps_patient_too(self):
         out = await self.build("auto")
