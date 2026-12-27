@@ -1,3 +1,4 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
 import { isChatMember } from "@/lib/tgMember";
 import crypto from "crypto";
 import { Bot as TelegramBot, Keyboard } from "grammy";
@@ -52,7 +53,7 @@ function isBack(text: string): boolean {
 function mainMenu(): Keyboard {
   return new Keyboard()
     .text("💞 احسب نسبة التوافق").text("📜 آخر نتائجي").row()
-    .text("ℹ️ معلومات")
+    .text("ℹ️ معلومات").text(SHARE_BOT_BUTTON)
     .resized();
 }
 function plainBackMenu(): Keyboard {
@@ -321,6 +322,11 @@ export async function handleNameCompatBotUpdate(bot: TelegramBot, botRow: BotRow
     }
     const lines = results.map((r) => `«${r.name1}» × «${r.name2}»: ${r.percentage}%`).join("\n");
     await bot.api.sendMessage(chatId, `📜 آخر ${results.length} نتيجة:\n\n${lines}`, { reply_markup: mainMenu() });
+    return;
+  }
+
+  if (text === SHARE_BOT_BUTTON) {
+    await sendBotShare(bot, chatId, "💞 احسب نسبة التوافق بين أي اسمين:");
     return;
   }
 

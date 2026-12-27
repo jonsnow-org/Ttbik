@@ -30,10 +30,10 @@ function kb(rows: string[][]): Keyboard {
 }
 const MENUS: Record<string, string[][]> = {
   HUB_APP_BOT: [["🧱 تطبيق جديد", "📱 تطبيقاتي"], ["🏆 نقاطي", "ℹ️ مساعدة"]],
-  HUB_LEGAL_BOT: [["📄 خطاب شكوى", "🏠 عقد إيجار"], ["💼 عقد عمل", "🤐 اتفاقية عدم إفصاح"], ["🌍 اختيار البلد", "🏆 نقاطي"]],
-  HUB_MIND_BOT: [["🌬️ تمرين تنفس", "🌿 تمرين تثبيت"], ["📊 سجّل مزاجي", "📈 مزاجي آخر أسبوعين"], ["📚 عن القلق", "📚 عن النوم"], ["🆘 أرقام الطوارئ", "🗑 انسَ معلوماتي"]],
-  HUB_DIALECT_BOT: [["إلى المصرية", "إلى الشامية"], ["إلى الخليجية", "إلى المغاربية"], ["إلى الفصحى", "🏆 نقاطي"]],
-  HUB_REPURPOSE_BOT: [["منشورات", "سلسلة تغريدات"], ["سكربت فيديو", "نشرة بريدية"], ["🏆 نقاطي"]],
+  HUB_LEGAL_BOT: [["📄 خطاب شكوى", "🏠 عقد إيجار"], ["💼 عقد عمل", "🤐 اتفاقية عدم إفصاح"], ["🌍 اختيار البلد", "🏆 نقاطي"], ["ℹ️ مساعدة"]],
+  HUB_MIND_BOT: [["🌬️ تمرين تنفس", "🌿 تمرين تثبيت"], ["📊 سجّل مزاجي", "📈 مزاجي آخر أسبوعين"], ["📚 عن القلق", "📚 عن النوم"], ["🆘 أرقام الطوارئ", "🗑 انسَ معلوماتي"], ["ℹ️ مساعدة"]],
+  HUB_DIALECT_BOT: [["إلى المصرية", "إلى الشامية"], ["إلى الخليجية", "إلى المغاربية"], ["إلى الفصحى", "🏆 نقاطي"], ["ℹ️ مساعدة"]],
+  HUB_REPURPOSE_BOT: [["منشورات", "سلسلة تغريدات"], ["سكربت فيديو", "نشرة بريدية"], ["🏆 نقاطي", "ℹ️ مساعدة"]],
   HUB_POINTS_BOT: [["🏆 نقاطي", "🥇 لوحة الصدارة"], ["ℹ️ كيف أكسب النقاط"]],
 };
 const INTRO: Record<string, string> = {
@@ -83,6 +83,7 @@ export async function handleHubBotUpdate(bot: TelegramBot, botRow: BotRow, updat
     return;
   }
   if (text === "🏆 نقاطي") return send(bot, chatId, await pointsText(uid), template);
+  if (text === "ℹ️ مساعدة") return send(bot, chatId, INTRO[template], template);
 
   const st = await getState(sk).catch(() => ({} as Record<string, any>));
   const needAi = async () => {
@@ -93,7 +94,6 @@ export async function handleHubBotUpdate(bot: TelegramBot, botRow: BotRow, updat
 
   switch (template) {
     case "HUB_APP_BOT": {
-      if (text === "ℹ️ مساعدة") return send(bot, chatId, INTRO[template], template);
       if (text === "🧱 تطبيق جديد") { await setState(sk, { ...st, mode: "new" }); return send(bot, chatId, "صف تطبيقك بجملة واحدة أو أكثر:", template); }
       const mine = await appsOf(uid);
       if (text === "📱 تطبيقاتي") {
