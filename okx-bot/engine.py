@@ -81,7 +81,7 @@ COST = 0.0014            # paper round-trip cost (fee + slippage), the same figu
 HOUR_MS, DAY_MS = 3_600_000, 86_400_000
 FRESH_MS = 18 * HOUR_MS  # a daily signal is acted on only within 18 h of the bar's close
 BAR_MS = {"1D": DAY_MS, "4H": 4 * HOUR_MS, "1H": HOUR_MS}
-# auto = leveraged perps (<=3x); auto1x = no leverage (1x perps + Patient spot); auto_smart = the bot picks one of the two
+# auto = leveraged perps (<=3x); auto1x = no leverage (1x perps); both may use the Patient spot sleeve. auto_smart = the bot picks one of the two
 AUTO_IDS = ("auto", "auto1x", "auto_smart")
 SMART_MIN_CONFIDENCE = 60.0        # leverage only in a clear BTC trend; fixed beforehand, never tuned
 
@@ -1574,16 +1574,12 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
     account_decision.weights = dict(getattr(decision, "weights", {}) or {})
     amount = float(u["amount"] or 0.0)
 
-    # Two Auto paths. No-leverage Auto: every strategy at 1x plus the Patient spot sleeve, no short grid (it needs leverage).
-    # Leveraged Auto: the perp strategies (up to 3x) and the grid, no spot sleeve.
+    # Two Auto paths, both with every method including the Patient spot sleeve (spot never borrows, on either path).
+    # The one difference: no-leverage Auto has no short grid, which needs leverage.
     if str(u.get("strategy")) == "auto1x":
         account_decision = regime.without_grid(account_decision, (
             " (وضع بلا رافعة: شبكة البيع مستبعدة لأنها تحتاج رافعة.)",
             " (No-leverage mode: the short grid is excluded because it needs leverage.)"))
-    else:
-        account_decision = regime.without_patient(account_decision, (
-            "وضع برافعة: القسم الفوري «صبور» غير مدرج هنا، وهو في «تلقائي بلا رافعة».",
-            "Leveraged mode: the spot Patient sleeve is not part of this path; it lives in No-leverage Auto."))
 
     if "grid" in account_decision.strategies and account_decision.weights.get("grid"):
         grids = list(sigs.get("grid", []) or [])
