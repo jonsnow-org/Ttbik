@@ -1101,6 +1101,17 @@
       "reads": [],
       "writes": []
     },
+    "sham_one_measure": {
+      "file": ".github/workflows/sham-one-measure.yml",
+      "title": "قياس نسخة شام 1 المحمولة مقابل الخط المنشور على المجموعات المجمّدة (قراءة فقط، لا ينشر)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [
+        "sham-one-checkpoint",
+        "sham-one-candidate"
+      ],
+      "writes": []
+    },
     "sham_lineage_peek": {
       "file": ".github/workflows/sham-lineage-peek.yml",
       "title": "قراءة سجل نقاط حفظ دفاتر الأدوات والوسائط لشام برو (للقراءة فقط): ما قاسته كل جلسة وهل قبلت البوابة",
