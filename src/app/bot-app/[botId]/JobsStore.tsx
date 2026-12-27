@@ -3,6 +3,7 @@
 // 🛒 Store, 🛍 seller shops, 🏪 my shop and 📂 my orders of the jobs/store bot's Mini App. Same rules as the chat: selling and
 // buy requests are for «تاجر» profiles, prices are negotiated through offers, escrow holds the buyer's balance until they confirm
 // receipt (or 7 days pass without a dispute), and either side can open a dispute that the admins decide.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, money, useApp } from "./ui";
 import { ago, photoUrl, shareLink, useInit } from "./JobsMiniApp";
@@ -101,8 +102,8 @@ export function StoreScreen({ tab: initialTab, otab }: { tab?: string; otab?: st
           {showF && (
             <div className="mt-2 rounded-2xl p-3" style={{ background: "var(--app-card)" }}>
               <div className="mb-2 flex gap-2">
-                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أقل سعر $" value={filters.min} onChange={(e) => setFilters((f: any) => ({ ...f, min: e.target.value }))} />
-                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أعلى سعر $" value={filters.max} onChange={(e) => setFilters((f: any) => ({ ...f, max: e.target.value }))} />
+                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أقل سعر $" value={filters.min} onChange={(e) => setFilters((f: any) => ({ ...f, min: toWesternDigits(e.target.value) }))} />
+                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أعلى سعر $" value={filters.max} onChange={(e) => setFilters((f: any) => ({ ...f, max: toWesternDigits(e.target.value) }))} />
               </div>
               <div className="mb-2 flex flex-wrap gap-2">
                 <Btn small kind={filters.escrow ? "primary" : "soft"} onClick={() => setFilters((f: any) => ({ ...f, escrow: !f.escrow }))}>🔒 حجز آمن فقط</Btn>
@@ -197,7 +198,7 @@ function OfferBox({ kind, id, suggested, cta, onDone }: { kind: "LISTING" | "WAN
   };
   return (
     <Section title={cta} hint={kind === "LISTING" ? "يمكنك الطلب بالسعر المعروض أو اقتراح سعر آخر. يرد البائع بالقبول أو الرفض أو سعر مقابل." : "اقترح سعرك للمشتري، ويرد بالقبول أو الرفض أو سعر مقابل."}>
-      <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="مثال: 25" /></Field>
+      <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={price} onChange={(e) => setPrice(toWesternDigits(e.target.value))} placeholder="مثال: 25" /></Field>
       <div className="p-3"><Btn className="w-full" disabled={busy || !price} onClick={send}>{busy ? "…" : "📨 إرسال العرض"}</Btn></div>
     </Section>
   );
@@ -395,7 +396,7 @@ export function ListingForm({ id }: { id?: string }) {
       <Section title="المنتج">
         <Field label="العنوان"><input className={inputCls} style={inputStyle} value={f.title} maxLength={100} onChange={(e) => set("title", e.target.value)} placeholder="مثال: هاتف سامسونج A54 مستعمل" /></Field>
         <Field label="الوصف"><textarea className={inputCls} style={inputStyle} rows={4} value={f.description} maxLength={1500} onChange={(e) => set("description", e.target.value)} placeholder="الحالة، المواصفات، ما يشمله…" /></Field>
-        <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.price} onChange={(e) => set("price", e.target.value)} placeholder="مثال: 120" /></Field>
+        <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.price} onChange={(e) => set("price", toWesternDigits(e.target.value))} placeholder="مثال: 120" /></Field>
       </Section>
       <Section title="طريقة التسليم">
         <div className="p-3"><Chips items={[{ id: "PICKUP_MANUAL", label: "📍 استلام يدوي" }, { id: "SHIPPING", label: "🚚 يوجد شحن" }]} value={f.deliveryMethod} onChange={(v) => set("deliveryMethod", v)} /></div>
@@ -438,7 +439,7 @@ export function WantedForm({ id }: { id?: string }) {
       <Section>
         <Field label="ماذا تريد أن تشتري؟"><input className={inputCls} style={inputStyle} value={f.title} maxLength={100} onChange={(e) => set("title", e.target.value)} /></Field>
         <Field label="التفاصيل (اختياري)"><textarea className={inputCls} style={inputStyle} rows={3} value={f.description} maxLength={1500} onChange={(e) => set("description", e.target.value)} /></Field>
-        <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", e.target.value)} /></Field>
+        <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", toWesternDigits(e.target.value))} /></Field>
       </Section>
       {err && <p className="mb-2 px-1 text-sm font-bold" style={{ color: "var(--app-danger)" }}>{err}</p>}
       <MainAction text={id ? "💾 حفظ" : "📢 نشر الطلب"} onClick={save} busy={busy} />
@@ -621,7 +622,7 @@ function OffersList({ offers, reload }: { offers: any[]; reload: () => Promise<v
       {actions && (
         counter?.id === o.id ? (
           <div className="mt-2 flex gap-2">
-            <input autoFocus className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="سعرك المقابل $" value={counter?.price ?? ""} onChange={(e) => setCounter({ id: o.id, price: e.target.value })} />
+            <input autoFocus className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="سعرك المقابل $" value={counter?.price ?? ""} onChange={(e) => setCounter({ id: o.id, price: toWesternDigits(e.target.value) })} />
             <Btn small disabled={!counter?.price} onClick={sendCounter}>إرسال</Btn>
             <Btn small kind="ghost" onClick={() => setCounter(null)}>إلغاء</Btn>
           </div>

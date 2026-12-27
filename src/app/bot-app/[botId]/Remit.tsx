@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 💸 USDT remittances inside the bot's Mini App: the same ChangeNOW office as the chat (live quote, guided pay-in, HW-… tracking,
 // receipts, saved recipients, «receive» link). The platform earns the partner fee; nothing else is charged.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import QR from "@/lib/qrMin";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, useApp, useInnerBack, useInterval } from "./ui";
@@ -135,7 +136,7 @@ function Send({ home, initAddr, initName, onCreated, onCancel }: { home: Home; i
       </Section>
       <Section>
         <Field label={`المبلغ بـ ${coinLabel}`} error={q?.err || null} hint={q?.min ? `أقل مبلغ الآن: ${fmt(q.min)} ${coinLabel}` : undefined}>
-          <input dir="ltr" inputMode="decimal" className={`${inputCls} text-[22px] font-extrabold`} style={inputStyle} placeholder="100" value={f.amount} onChange={(e) => set("amount", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={`${inputCls} text-[22px] font-extrabold`} style={inputStyle} placeholder="100" value={f.amount} onChange={(e) => set("amount", toWesternDigits(e.target.value))} />
         </Field>
         <div className="flex items-center justify-between px-4 py-3" style={{ background: "color-mix(in srgb,#059669 9%, transparent)" }}>
           <span className="text-xs font-bold" style={{ color: "var(--app-hint)" }}>يصل للمستلم تقريباً</span>

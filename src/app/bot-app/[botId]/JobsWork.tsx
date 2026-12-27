@@ -3,6 +3,7 @@
 // 💼 Work (job postings and professionals) and 🏷 «اطلب وهم يتنافسون» (sealed tenders) of the jobs/store bot's Mini App.
 // Same rules as the chat: posting jobs is for «معلن وظيفة», service tenders reach «مهني» profiles of the same trade, product
 // tenders reach «تاجر» profiles in the requester's country, bids are sealed and the requester picks one.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Chips, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, money, useApp } from "./ui";
 import { ago, useInit } from "./JobsMiniApp";
@@ -291,7 +292,7 @@ function TenderForm({ onDone }: { onDone: () => void }) {
         {f.kind === "SERVICE" && <p className="px-3 pb-2 text-[11.5px]" style={{ color: "var(--app-hint)" }}>🌍 أعمال عن بُعد (تصميم، برمجة، ترجمة…): يصل طلبك للمستقلين من كل المناطق، لا لمنطقتك فقط.</p>}
         {f.kind && other && <Field label={f.kind === "PRODUCT" ? "اسم المنتج باختصار" : "اسم الخدمة"}><input className={inputCls} style={inputStyle} value={f.category} maxLength={60} onChange={(e) => set("category", e.target.value)} /></Field>}
         <Field label="التفاصيل (10–800 حرف)"><textarea className={inputCls} style={inputStyle} rows={4} value={f.details} maxLength={800} onChange={(e) => set("details", e.target.value)} placeholder="الكمية، المواصفات، الموعد، المكان…" /></Field>
-        <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", e.target.value)} /></Field>
+        <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", toWesternDigits(e.target.value))} /></Field>
       </Section>
       <Section title="مدة استقبال العروض">
         <div className="p-3"><Chips items={init.durations.map((d) => ({ id: String(d.hours), label: d.label }))} value={f.hours} onChange={(v) => set("hours", v)} /></div>
@@ -384,7 +385,7 @@ export function TenderBidScreen({ id }: { id: string }) {
         <Row icon="👥" title={`عروض المنافسين حتى الآن: ${typeof d.competitors === "number" ? d.competitors : "—"}`} sub="العروض سرية: لا يرى أي مقدّم عرض أسعار الآخرين." />
       </Section>
       <Section title={d.mine ? "✏️ عدّل عرضك" : "💬 قدّم عرضك السري"}>
-        <Field label="سعرك بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+        <Field label="سعرك بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={price} onChange={(e) => setPrice(toWesternDigits(e.target.value))} /></Field>
         <Field label="وصف مختصر لعرضك (5–400 حرف)"><textarea className={inputCls} style={inputStyle} rows={3} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       </Section>
       <MainAction text={d.mine ? "💾 تحديث العرض" : "📨 إرسال العرض"} onClick={send} busy={busy} disabled={!price || note.trim().length < 5} />

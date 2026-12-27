@@ -6,6 +6,7 @@
  * Telegram initData, verified server-side). Anonymous chat uses short
  * polling (no paid realtime). Telegram MainButton/BackButton/haptics wired.
  */
+import { toWesternDigits } from "@/lib/numberInput";
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
 import { useSectionAd } from "@/components/MonetagAd";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -321,7 +322,7 @@ function Field({ label, value, onChange, type = "text", area, placeholder }: { l
       <span className="text-xs text-slate-500">{label}</span>
       {area
         ? <textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cls} />
-        : <input value={value} type={type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cls} />}
+        : <input value={value} type={type === "number" ? "text" : type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => onChange(type === "number" ? toWesternDigits(e.target.value) : e.target.value)} placeholder={placeholder} className={cls} />}
     </label>
   );
 }

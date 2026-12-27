@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 📣 Channels & groups exchange inside the bot's Mini App: ownership proof, ad orders, seller delivery
 // (list and verify a channel, deliver posts, verified badge). The platform's 15% commission and the badge price are 100% platform.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, useApp, useInnerBack, useStore } from "./ui";
 import { AdvertiseCta, ShowcaseList, type ShowItem } from "./Showcase";
@@ -312,7 +313,7 @@ function Sell({ rules, username, onListed }: { rules: Rules; username: string; o
       <Section>
         <Field label="معرّف القناة أو الجروب العام"><input dir="ltr" className={inputCls} style={inputStyle} placeholder="@yourchannel" value={f.channel} onChange={(e) => set("channel", e.target.value.trim())} /></Field>
         <Field label="سعر المنشور الواحد ($)" hint={price > 0 ? `يصلك ${(price * (1 - rules.commissionPct / 100)).toFixed(2)}$ عن كل منشور بعد عمولة المنصة ${rules.commissionPct}%.` : `بين ${rules.minPrice}$ و${rules.maxPrice}$`}>
-          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="20" value={f.price} onChange={(e) => set("price", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="20" value={f.price} onChange={(e) => set("price", toWesternDigits(e.target.value))} />
         </Field>
         <Field label="محفظة استلام أرباحك (USDT-TRC20 أو TON)"><input dir="ltr" className={`${inputCls} font-mono text-[14px]`} style={inputStyle} placeholder="عنوان TRC20 أو TON صالح" value={f.payoutAddress} onChange={(e) => set("payoutAddress", e.target.value.trim())} /></Field>
         <Field label="معرّفك للتواصل"><input dir="ltr" className={inputCls} style={inputStyle} placeholder="@username" value={f.ownerContact} onChange={(e) => set("ownerContact", e.target.value.trim())} /></Field>
@@ -567,7 +568,7 @@ function AssetMarket({ initialTab = "browse" }: { initialTab?: "browse" | "sell"
             </Field>
             <Field label="اسم الأصل"><input className={inputCls} style={inputStyle} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="اسم القناة أو المجموعة أو البوت" /></Field>
             <Field label="وصف الأصل"><textarea rows={4} maxLength={1800} className={`${inputCls} resize-none`} style={inputStyle} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="المجال، الجمهور، المميزات، سبب البيع، وأي معلومات مهمة..." /></Field>
-            <Field label="سعر البيع بالدولار (مبلغ موجب)"><input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="100" /></Field>
+            <Field label="سعر البيع بالدولار (مبلغ موجب)"><input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} value={form.price} onChange={(e) => setForm({ ...form, price: toWesternDigits(e.target.value) })} placeholder="100" /></Field>
             <Field label="محفظة استلام مستحق البيع (USDT-TRC20 أو TON)"><input dir="ltr" className={`${inputCls} font-mono text-xs`} style={inputStyle} value={form.payoutAddress} onChange={(e) => setForm({ ...form, payoutAddress: e.target.value.trim() })} placeholder="عنوان المحفظة" /></Field>
           </Section>
           <MainAction text="إرسال العرض للتحقق" onClick={create} disabled={busy || !identityReady} busy={busy} color="#7c3aed" />

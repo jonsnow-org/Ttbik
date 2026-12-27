@@ -40,7 +40,7 @@ const SOCIAL: Record<string, SocialPlatform> = { TWITTER: "twitter", TIKTOK: "ti
 export type AppResult = { ok: true; [k: string]: unknown } | { ok: false; error: string; code?: string; [k: string]: unknown };
 const fail = (error: string, code?: string, extra: Record<string, unknown> = {}): AppResult => ({ ok: false, error, ...(code ? { code } : {}), ...extra });
 const isType = (v: unknown): v is AdTypeStr => typeof v === "string" && (AD_TYPES as string[]).includes(v);
-const num = (v: unknown) => Number(String(v ?? "").replace(/[^0-9.]/g, ""));
+const num = (v: unknown) => parseLocalizedNumber(String(v ?? ""));
 
 // Required-channel gate (the bot asks for it on /start; the app asks too, for every user who is not the platform or the bot's supervisor).
 const gateCache = new Map<string, { at: number; ok: boolean }>();

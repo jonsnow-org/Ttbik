@@ -4,6 +4,7 @@
  * src/lib/jobsTenders.ts, src/lib/jobs/shop.ts): the same gates (ban, mute, required channel, verified phone, profile), the same
  * roles, the same escrow, offers, disputes, featured listings and tenders. Chat notifications go out through src/lib/jobs/notify.ts. The shared platform services (USDT remittances and channel/group exchange) are dispatched to src/lib/botApp/platformServices.ts and never use the Jobs balance ledger.
  */
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { isChatMember } from "@/lib/tgMember";
 import { depositInvoiceLink } from "@/lib/starsDeposits";
 import { Bot as TelegramBot } from "grammy";
@@ -81,7 +82,7 @@ async function namesOf(ids: string[]) {
   return new Map(ps.map((p) => [p.userId, `${p.name}${p.city ? ` · ${p.city}` : ""}`]));
 }
 function filtersOf(b: any): StoreFilters {
-  const n = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
+  const n = (v: unknown) => { const x = parseLocalizedNumber(String(v ?? "")); return x > 0 ? x : null; };
   return { min: n(b?.min), max: n(b?.max), escrow: !!b?.escrow, shipping: !!b?.shipping, sort: ["price_asc", "price_desc"].includes(b?.sort) ? b.sort : "new" };
 }
 
