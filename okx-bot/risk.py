@@ -108,7 +108,7 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
 # daily-trend return. momentum4h had a later (2R, 2R) lock for a while: it raised the portfolio return, but replayed inside
 # the official acceptance test it left only 3 of 5 years at profit factor 1.30 (4 without it), so it has none.
 # copy/grid were not measured and keep the old rule.
-LOCK_RULES = {"trend": None, "lottery": None, "momentum4h": None}
+LOCK_RULES = {"trend": None, "lottery": None, "momentum4h": None, "indicators": None}
 DEFAULT_LOCK = (1.0, 1.0)
 
 

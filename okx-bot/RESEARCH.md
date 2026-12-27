@@ -473,3 +473,17 @@ The regime multiplier often cut a trade to about 40% of its planned size, leavin
 The number of trades does not change; only their size. Drawdown grows with size, and 1.00 comes close to the 15% kill
 switch, so it was not adopted. 0.75 was chosen after seeing these results. Sizing each trade from the whole amount
 instead of its method's share was also tried: max DD 14.0% and 4H momentum fails its low-liquidity gates.
+
+## Indicator consensus: hourly loses, daily kept with a small size
+
+Study of 384 variants (timeframe, threshold, BTC-independent daily-trend and ADX filters, fresh-signal only, stop/target,
+long-only) on the 15 card markets, costs 0.15% round trip, stop-first on ambiguous bars, split at 2025-07-01.
+
+| rule | trades before / after | profit factor before / after |
+|---|---|---|
+| hourly card rule (score 4, stop 1.5 ATR, 2R) | 8074 / 9254 | 0.95 / 0.89 |
+| daily, fresh score 4, stop 2 ATR, 3R (adopted) | 224 / 254 | 1.35 / 1.40 |
+
+Adopted rule by year: 2023 1.67, 2024 1.23, 2025 1.22, 2026 1.51. Only 3 of 384 variants passed 1.3 in both periods, all
+daily, so selection luck cannot be ruled out. Funding fees are not in the figures and it was not replayed inside the Auto
+portfolio. Trades: stocks and gold have short histories (most from 2026); TSLA lost money overall.

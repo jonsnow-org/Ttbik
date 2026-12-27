@@ -9,7 +9,7 @@ from strategies.base import adx, atr, ema, roc
 
 ADX_TREND = 25.0
 CASH_RESERVE = 0.20
-BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12, "momentum4h": 0.10, "patient": 0.10}
+BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12, "momentum4h": 0.10, "patient": 0.10, "indicators": 0.10}
 MAX_SINGLE = 0.50
 MIN_RISK_SCALE = 0.75      # the market regime may trim a trade's size, never by more than a quarter (see RESEARCH.md)
 BIAS_EMA = 100
@@ -118,7 +118,8 @@ def bias_allows(strategy, side: str, bias: int | None) -> bool:
 
 def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
            copy_signals: int = 0, grid_signals: int = 0,
-           momentum4h_signals: int = 0, pro_promoted: bool = False, pro_probation: bool = False) -> Decision:
+           momentum4h_signals: int = 0, pro_promoted: bool = False, pro_probation: bool = False,
+           indicator_signals: int = 0) -> Decision:
     state = classify_market(btc)
     a, above = state.adx, state.above_ema50
     picks: list[str] = []
@@ -140,6 +141,8 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         # The 4H challenger enters Auto only after the independent research governor approves it.
         if (pro_promoted or pro_probation) and momentum4h_signals > 0:
             picks.append("momentum4h")
+        if indicator_signals > 0:
+            picks.append("indicators")
         # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
 
     # Patient is a spot-only, unleveraged sleeve. Auto enables it only in a sufficiently
@@ -159,8 +162,8 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         "transition": "مرحلة انتقالية",
     }.get(state.name, state.name)
     state_en = state.name.replace("_", " ")
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "patient": "صبور الفوري"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "patient": "Patient spot"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "indicators": "Daily indicators", "patient": "Patient spot"}
 
     if picks or "patient" in weights:
         cash = round((1 - sum(weights.values())) * 100)
@@ -221,8 +224,8 @@ def without_grid(decision: "Decision", mode_note: tuple[str, str] | None = None)
         if given <= 1e-12:
             break
     weights = {p: math.floor(w * 10_000 + 1e-9) / 10_000 for p, w in weights.items()}
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "momentum4h": "زخم 4 ساعات المعتمد", "patient": "صبور الفوري"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "momentum4h": "Promoted 4H momentum", "patient": "Patient spot"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "momentum4h": "زخم 4 ساعات المعتمد", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "momentum4h": "Promoted 4H momentum", "indicators": "Daily indicators", "patient": "Patient spot"}
     cash = round((1 - sum(weights.values())) * 100)
     if picks:
         split_ar = " · ".join(f"{names_ar.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
@@ -266,8 +269,8 @@ def without_patient(decision: "Decision", mode_note: tuple[str, str] | None = No
         if given <= 1e-12:
             break
     weights = {p: math.floor(w * 10_000 + 1e-9) / 10_000 for p, w in weights.items()}
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "indicators": "المؤشرات اليومية"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "indicators": "Daily indicators"}
     cash = round((1 - sum(weights.values())) * 100)
     split_ar = " · ".join(f"{names_ar.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
     split_en = " · ".join(f"{names_en.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
