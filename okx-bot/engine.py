@@ -27,6 +27,7 @@ import protections
 import copytrade
 import gridbot
 import patient
+import prefs
 import plan
 import regime
 import risk
@@ -701,7 +702,7 @@ async def _close(store, notify: Notify, L: str, pos: dict, exit_price: float, re
     store.close_position(pos["id"], exit_price, pnl, reason)
     store.log(pos["tg_id"], "closed", f"{pos['inst']} {pos['side']} pnl={pnl:.4f} {reason}")
     key = "closed_est" if estimated else "closed"
-    await notify(pos["tg_id"], t(L, key, inst=pos["inst"], pnl=f"{pnl:+.2f}", reason=reason))
+    await prefs.gated(store, notify, "trades")(pos["tg_id"], t(L, key, inst=pos["inst"], pnl=f"{pnl:+.2f}", reason=reason))
 
 
 def _is_auth_lost(exc: Exception) -> bool:
@@ -1097,7 +1098,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
                                 contracts=None, entry=price, stop=stop_px, tp=None, reason=gridbot.grid_tag(algo, lo, hi, n))
     store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} short-grid notional={notional:.2f} margin={margin:.2f} range={lo:.6g}-{hi:.6g} n={n}")
-    await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_short"), inst=sig.inst,
+    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_short"), inst=sig.inst,
                         notional=f"{notional:.2f}", entry=f"{price:g}", stop=f"{stop_px:g}", reason=t(L, "grid_reason", lo=f"{lo:.6g}", hi=f"{hi:.6g}", n=n)))
     return True
 
@@ -1989,7 +1990,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             except Exception:
                 log.warning("execution snapshot write failed for %s", sig.inst)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} {sig.side} notional={notional:.2f}")
-    await notify(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=sig.inst,
+    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=sig.inst,
                         notional=f"{notional:.2f}", entry=f"{entry:g}", stop=f"{sig.stop:g}", reason=sig.reason))
     return True
 
@@ -2429,7 +2430,7 @@ async def feed_tick(store, send, md=marketdata, now: float | None = None) -> int
     for u in store.feed_users(config.DISCLAIMER_VERSION):
         uid = u["tg_id"]
         count = (u.get("feed_count") or 0) if u.get("feed_day") == today else 0
-        if count >= 5 or now - (u.get("feed_last_ts") or 0) < 3 * 3600:
+        if prefs.muted(store, uid, "signals") or count >= 5 or now - (u.get("feed_last_ts") or 0) < 3 * 3600:
             continue
         idx = next((i for i, c in enumerate(cards) if c.inst != u.get("feed_last_inst")), None)
         if idx is None:
@@ -2652,7 +2653,7 @@ async def send_digests(store, notify: Notify, users: list[dict], now_ms: int) ->
     today = _today(now_ms)
     for u in users:
         uid = u["tg_id"]
-        if store.user(uid)["digest_day"] == today:
+        if store.user(uid)["digest_day"] == today or prefs.muted(store, uid, "digest"):
             continue
         store.set(uid, digest_day=today)
         mode = store.user(uid)["mode"]

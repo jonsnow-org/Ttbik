@@ -57,18 +57,24 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(markup.one_time_keyboard and markup.resize_keyboard)
         got = labels(markup)
         for key in ("btn_status", "btn_positions", "btn_report", "btn_connect", "btn_amount", "btn_strategy", "btn_mode",
-                    "btn_resume", "btn_panic", "btn_more", "btn_risk"):
+                    "btn_resume", "btn_panic", "btn_more", "btn_risk", "btn_settings"):
             self.assertIn(t("ar", key), got)
         for key in ("btn_prices", "btn_why", "btn_lang", "btn_disclaimer", "btn_logout", "btn_activity", "btn_feed"):
             self.assertNotIn(t("ar", key), got)                  # moved into «🧰 المزيد»
-        self.assertEqual(len(got), 11)
+        self.assertEqual(len(got), 12)
         await self.tap(t("ar", "btn_more"))
         more = labels(self.last()[1])
         for key in ("btn_prices", "btn_activity", "btn_analytics", "btn_plans",
-                    "btn_help", "btn_lang", "btn_disclaimer", "btn_connect", "btn_home"):
+                    "btn_help", "btn_home"):
             self.assertIn(t("ar", key), more)
-        for key in ("btn_why", "btn_support", "btn_logout"):     # auto only / inside plans / once linked
+        for key in ("btn_why", "btn_support", "btn_logout", "btn_lang", "btn_connect"):     # auto only / plans / settings
             self.assertNotIn(t("ar", key), more)
+        await self.tap(t("ar", "btn_settings"))
+        settings = labels(self.last()[1])
+        for key in ("ntf_trades_on", "ntf_signals_on", "ntf_digest_on", "btn_lang", "btn_disclaimer", "btn_connect"):
+            self.assertIn(t("ar", key), settings)
+        await self.tap(t("ar", "ntf_trades_on"))
+        self.assertIn(t("ar", "ntf_trades_off"), labels(self.last()[1]))
 
     async def test_no_inline_buttons_anywhere(self):
         await self.consent()
@@ -79,7 +85,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_label_in_every_keyboard_is_routable(self):
         await self.consent()
         L = "ar"
-        kbs = [bot.main_kb(self.uid), bot.amount_kb(L), bot.strategy_kb(L), bot.mode_kb(L), bot.lang_kb(L), bot.login_kb(L), bot.more_kb(L), bot.plans_kb(L), bot.connect_kb(L),
+        kbs = [bot.main_kb(self.uid), bot.amount_kb(L), bot.strategy_kb(L), bot.mode_kb(L), bot.lang_kb(L), bot.login_kb(L), bot.more_kb(L), bot.settings_kb(L, self.uid), bot.plans_kb(L), bot.connect_kb(L),
                bot.confirm_kb(L, "btn_yes_panic"), bot.confirm_kb(L, "btn_yes_logout"), bot.confirm_kb(L, "btn_live_yes"), bot.consent_kb(L)]
         for k in kbs:
             for lab in labels(k):
