@@ -52,7 +52,9 @@ LR = float(os.environ.get("QALAM_LR", "3e-4"))
 LR_DECAY = os.environ.get("QALAM_LR_DECAY", "1") != "0"      # warm-up + decay to 10% inside one round; QALAM_LR_DECAY=0 is the old constant rate
 PER_TOOL = int(os.environ.get("QALAM_PER_TOOL", "24"))
 SLICE_ROWS = int(os.environ.get("QALAM_SLICE_ROWS", "24"))       # rows per measuring slice (scan / confirm / final / audit); guard slices use half
-MIX = {"ar": 0.25, "en": 0.20, "code": 0.15, "tools": 0.25, "chat": 0.15}       # what a round trains on
+MIX = {"ar": 0.20, "en": 0.15, "code": 0.10, "tools": 0.20, "chat": 0.15, "think": 0.10, "agent": 0.10}       # what a round trains on
+LONG_SEQ = int(os.environ.get("QALAM_LONG_SEQ", "2048"))         # long context: every LONG_EVERY-th step reads one document this long instead of the short rows
+LONG_EVERY = int(os.environ.get("QALAM_LONG_EVERY", "10"))
 # owner 2026-12-27: direct, full training of the model is the main path (every path of the model, not parts picked from a copy). "take-apart" is kept for donor work.
 MODE = os.environ.get("QALAM_MODE", "direct")
 MAX_WORSE = float(os.environ.get("QALAM_MAX_WORSE", "1.05"))      # a direct round whose held-out loss grows past this on any path is not saved
@@ -165,6 +167,41 @@ def build_domains(tok, cfg) -> dict[str, dict]:
                     "held_items": he}
     say(f"tools: {len(seen)} of {len(tools.ORDER)} tools, {len(tr)} training episodes, {len(he)} held-out episodes (shapes {toolcorpus.HELD_SHAPES})")
     out["chat"] = chat_domain(tok, cfg)
+    out.update(path_domains(tok, cfg, recs))
+    return out
+
+
+def path_domains(tok, cfg, recs: dict) -> dict:
+    """Reasoning, multi-step agent work and long context (think_data.py)."""
+    import think_data  # noqa: PLC0415
+    tiny = SIZE == "tiny"
+    rnd = 0 if tiny else (STATE / "selfimprove_ledger.jsonl").read_text(encoding="utf-8").count("\n") if (STATE / "selfimprove_ledger.jsonl").exists() else 0
+
+    def think(n: int, seed: str) -> dict:
+        r = random.Random(seed)
+        ex = [chat_example(cfg, tok.encode, "", [("user", t), ("assistant", a)]) for t, a in (think_data.reasoning_pair(r, i % 2 == 0) for i in range(n))]
+        return pack(cfg, [x[0] for x in ex], SEQ, loss_masks=[x[1] for x in ex])
+
+    def agent(n: int, seed: str) -> dict:
+        r = random.Random(seed)
+        ex = [x for x in (think_data.agent_episode(cfg, tok.encode, r) for _ in range(n)) if x]
+        assert ex, "no agent episode ran"
+        return pack(cfg, [x[0] for x in ex], SEQ, loss_masks=[x[1] for x in ex])
+
+    filler = [r.text for d in ("ar", "en") for r in recs[d]]
+
+    def long(n: int, seed: str, answer_only: bool) -> dict:
+        r = random.Random(seed)
+        length = min(LONG_SEQ, cfg.max_seq) - 2
+        rows = []
+        for _ in range(n):
+            ids, mask = think_data.long_document(cfg, tok.encode, filler, r, length, answer_only)
+            rows.append(pack(cfg, [ids], length + 1, loss_masks=[mask]))
+        return {k: torch.cat([x[k] for x in rows]) for k in rows[0]}
+    out = {"think": {"train": think(40 if tiny else 1200, f"think-{rnd}"), "held": think(16 if tiny else 120, "think-held")},
+           "agent": {"train": agent(8 if tiny else 200, f"agent-{rnd}"), "held": agent(4 if tiny else 30, "agent-held")},
+           "long": {"train": long(4 if tiny else 200, f"long-{rnd}", False), "held": long(2 if tiny else 8, "long-held", True)}}
+    say("reasoning, agent and long-context rows ready: " + " ".join(f"{d}={v['train']['ids'].shape[0]}" for d, v in out.items()))
     return out
 
 
@@ -236,7 +273,11 @@ def train_copy(live: Qalam, domains: dict[str, dict], steps_done: int, budget_s:
     rng, g = random.Random(steps_done), torch.Generator().manual_seed(1000 + steps_done)
     t0, n, last = time.time(), 0, 0.0
     while time.time() - t0 < budget_s and (max_steps is None or n < max_steps):
-        ids, seg, lm = sample_batch(domains, rng, g)
+        if "long" in domains and LONG_EVERY and (n + 1) % LONG_EVERY == 0:
+            row = _take(domains["long"]["train"], [rng.randrange(domains["long"]["train"]["ids"].shape[0])])
+            ids, seg, lm = row["ids"], row["segments"], row["loss_mask"]
+        else:
+            ids, seg, lm = sample_batch(domains, rng, g)
         opt.zero_grad(set_to_none=True)
         if LR_DECAY:
             # 2026-12-20: four rounds in a row (about 19 h) ended «no-change» at step 53426: a fresh AdamW at a constant 3e-4 leaves the copy noisy at the end of its round, so no piece beat the live
@@ -290,8 +331,9 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
         if blob.get("step") == step:                             # an optimizer state from another step is dropped, never mixed in
             box["state"] = blob["opt"]
     trained, n_steps, last_loss = train_copy(live, domains, step, BUDGET_S, max_steps=max_steps, opt_box=box)
-    after = {d: mean_loss(trained, domains[d]["held"]) for d in DOMAINS}
-    worse = [d for d in DOMAINS if not after[d] <= before[d] * MAX_WORSE]
+    before = {**before, "long": mean_loss(live, domains["long"]["held"])}       # recall of the fact hidden in a long document
+    after = {d: mean_loss(trained, domains[d]["held"]) for d in before}
+    worse = [d for d in before if not after[d] <= before[d] * MAX_WORSE]
     kept = n_steps > 0 and not worse
     start = step
     if kept:
@@ -303,7 +345,7 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
     model, shown = (trained, after) if kept else (live, before)
     decision = "trained" if kept else ("rolled-back" if worse else "no-change")
     reason = f"held-out loss grew on {', '.join(worse)}" if worse else ("" if kept else "no step was trained")
-    say(f"direct round: {decision} {reason} | " + " ".join(f"{d} {before[d]:.3f}->{after[d]:.3f}" for d in DOMAINS))
+    say(f"direct round: {decision} {reason} | " + " ".join(f"{d} {before[d]:.3f}->{after[d]:.3f}" for d in before))
     tool_acc_after = tool_id_accuracy(model, cfg, domains["tools"]["held_items"])
     gen = sum(shown.values()) / len(shown)
     try:
@@ -311,7 +353,7 @@ def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sh
         write_samples(model, tok, step, gen)
     except Exception as exc:  # noqa: BLE001
         say(f"samples skipped ({type(exc).__name__})")
-    line = {"t": int(time.time()), "candidate": f"direct training, {n_steps} steps on {', '.join(DOMAINS)}", "decision": decision, "reason": reason, "copy_steps": n_steps,
+    line = {"t": int(time.time()), "candidate": f"direct training, {n_steps} steps on {', '.join(before)}", "decision": decision, "reason": reason, "copy_steps": n_steps,
             "step_before": start, "step_after": step, "merged": kept, "loss_before": before, "loss_after": shown, "loss_trained": after,
             "tool_choice_before": round(tool_acc_before, 3), "tool_choice_after": round(tool_acc_after, 3), "tools": len(tools.ORDER)}
     with open(STATE / "selfimprove_ledger.jsonl", "a", encoding="utf-8") as f:
