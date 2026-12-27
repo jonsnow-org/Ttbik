@@ -8,6 +8,7 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     botUpdateAnnouncement: {
       findMany: async () => rows.filter((r) => r.sentAt === null),
+      updateMany: async ({ where, data }: any) => { const r = rows.find((x) => x.id === where.id && x.sentAt === null); if (!r) return { count: 0 }; Object.assign(r, data); return { count: 1 }; },
       update: async ({ where, data }: any) => { updates.push({ id: where.id, ...data }); const r = rows.find((x) => x.id === where.id); if (r) Object.assign(r, data); return r; },
     },
     bot: { findFirst: async () => null, findMany: async () => [] },

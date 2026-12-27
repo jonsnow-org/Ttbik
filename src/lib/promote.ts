@@ -91,6 +91,8 @@ export async function promoOrder(id: string): Promise<PromoOrder | null> {
 /** The one «paid» transition: PENDING → PAID once, and the promotion is live. `first` is true exactly once. */
 export async function markPromoPaid(id: string, via: string, db: any = prisma): Promise<{ first: boolean; order: PromoOrder | null; until: Date | null }> {
   await ensurePromoTables();
+  // «PAID» and the promotion itself must land together: a failure between them would leave a paid order with nothing live and no retry.
+  if (db === prisma && typeof (prisma as any).$transaction === "function") return (prisma as any).$transaction((tx: unknown) => markPromoPaid(id, via, tx));
   const o = (await db.$queryRaw`SELECT * FROM promo_orders WHERE id = ${id}`)[0] as PromoOrder | undefined;
   if (!o) return { first: false, order: null, until: null };
   const moved = Number(await db.$executeRaw`UPDATE promo_orders SET status = 'PAID', paid_at = now(), via = ${via.slice(0, 160)} WHERE id = ${id} AND status = 'PENDING'`);
