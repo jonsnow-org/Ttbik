@@ -5,7 +5,7 @@ import { join } from "path";
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "__tests__" ? [] : files(join(dir, e.name))) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
 
 it("every parameter given to make_interval(years..hours/mins) is cast to int", () => {
-  const bad = files(join(process.cwd(), "src")).flatMap((f) =>
+  const bad = files(join(__dirname, "..", "..")).flatMap((f) =>
     (readFileSync(f, "utf8").match(/make_interval\((?:years|months|weeks|days|hours|mins) => (?:\$\{[^}]*\}|\$\d+)(?!::)/g) || []).map((m) => `${f}: ${m}`));
   expect(bad).toEqual([]);
 });
