@@ -16,6 +16,25 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "sk-hynix-hbm4e-mass-production-2026-12-27",
+  "title": "SK hynix begins mass production of new HBM4E memory for AI data centres",
+  "date": "27 December 2026",
+  "contextDateLabel": "Publication: SK hynix's newsroom statement is dated 27 December 2026, with no visible publication time; Reuters also dated its report 27 December, with no clear publication time on the page. Event: the company announced the start of mass production on 27 December 2026. Location: Seoul, South Korea, according to the statement's dateline; the sources do not identify the manufacturing plant.",
+  "dek": "SK hynix says it has begun mass production of an eight-layer, 32GB HBM4E memory product for AI systems. The company reports speeds above 16Gbps per pin and more than 20% better power efficiency than the previous generation; Reuters also cites an analyst who expects early output to focus on customer qualification samples rather than large commercial shipments.",
+  "category": "Technology & AI",
+  "body": [
+    "South Korean company SK hynix said on 27 December 2026 that it had completed development of its new HBM4E memory and begun mass production of an eight-layer version. The company's statement says the configuration stacks eight 32-gigabit DRAM dies for a total capacity of 32 gigabytes, targeting the needs of AI accelerators and data centres.",
+    "The company says the memory delivers data rates above 16 gigabits per second per pin and improves power efficiency by more than 20% compared with its previous-generation HBM4. These are manufacturer-reported specifications; Reuters did not independently measure the performance claims.",
+    "Reuters independently reported the production announcement, but also cited an Omdia analyst who said the early output appeared aimed at commercial samples for qualification by several customers, rather than necessarily indicating immediate large-volume shipments. The company did not specify when customer supply would begin, and the sources did not identify the manufacturing plant.",
+    "Publication dates are distinct from the event date: the SK hynix statement and Reuters report are both dated 27 December 2026, and neither page displays a clear publication time. The company announced the production start on that date. The statement is datelined Seoul, South Korea; the actual manufacturing location was not disclosed."
+  ],
+  "sources": [
+    { "href": "https://news.skhynix.com/en/mass-production-hbm4e/", "label": "SK hynix Newsroom — HBM4E development completed and mass production begins, 27 December 2026" },
+    { "href": "https://www.reuters.com/world/asia-pacific/sk-hynix-starts-hbm4e-chip-production-samsung-rivalry-intensifies-2026-12-27/", "label": "Reuters — SK hynix starts HBM4E chip production, 27 December 2026" }
+  ]
+},
+
+{
   "slug": "sudan-blue-nile-displacement-378439-2026-12-23",
   "title": "UN estimates 378,439 displaced in Sudan's Blue Nile State during 2026",
   "date": "23 December 2026",
