@@ -1112,6 +1112,14 @@
       ],
       "writes": []
     },
+    "sham_kaggle_stop": {
+      "file": ".github/workflows/sham-kaggle-stop.yml",
+      "title": "إيقاف جلسة دفتر واحد جارية على كاكل (تبدأ بقراءة فقط؛ لا تكتب أي مجموعة)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [],
+      "writes": []
+    },
     "sham_lineage_peek": {
       "file": ".github/workflows/sham-lineage-peek.yml",
       "title": "قراءة سجل نقاط حفظ دفاتر الأدوات والوسائط لشام برو (للقراءة فقط): ما قاسته كل جلسة وهل قبلت البوابة",
