@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://headquarters-strain-mature-apnic.trycloudflare.com", "t": 1798355313, "started": 1798344348, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798355324, "started": 1798355323, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
