@@ -104,5 +104,15 @@ class ProtectionLineTests(unittest.IsolatedAsyncioTestCase):
         self.assertAlmostEqual(drawdown, 10 / 110)
 
 
+
+class PositionCountTests(unittest.TestCase):
+    def test_small_positions_no_longer_fill_every_slot_after_three(self):
+        import risk
+        self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 3, True, "copy"), (True, "ok"))
+        self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 6, True, "copy"), (False, "too_many_positions"))
+        self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 3, True, "momentum4h"), (False, "too_many_positions"))
+        self.assertEqual(risk.MAX_PORTFOLIO_RISK_PCT, 0.03)          # the money limit is unchanged
+
+
 if __name__ == "__main__":
     unittest.main()

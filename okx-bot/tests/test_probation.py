@@ -29,12 +29,12 @@ class ProbationTests(unittest.TestCase):
     def write(self, **kw):
         gov.POLICY_PATH.write_text(json.dumps(policy(self.now, **kw)))
 
-    def state(self, trades, pf, net, age_ms=0):
+    def state(self, trades, pf, net, age_ms=0, eligible=False):
         self.store.meta_set(gov.STATE_KEY, json.dumps({
             "strategy_id": "momentum4h",
             "active": False,
             "updated_ms": self.now - age_ms,
-            "historical_eligible": False,
+            "historical_eligible": eligible,
             "historical_policy_generated_ms": self.now,
             "historical_policy_commit": "probation-test-policy",
             "snapshot_persisted": True,
@@ -45,11 +45,16 @@ class ProbationTests(unittest.TestCase):
         self.write()
         self.assertTrue(gov.probation_active(self.store, self.now))
 
-    def test_any_other_blocker_or_no_blocker_does_not(self):
+    def test_any_other_blocker_does_not(self):
         self.write(blockers=ONLY + ["full_sample_profit_factor_at_least_1_30"])
         self.assertFalse(gov.probation_active(self.store, self.now))
-        self.write(blockers=[])                       # already eligible: the normal promotion path decides
+        self.write(blockers=[])                       # the saved evaluation does not match this policy yet
         self.assertFalse(gov.probation_active(self.store, self.now))
+
+    def test_passing_every_historical_gate_is_never_worse_than_missing_one(self):
+        self.write(blockers=[])
+        self.state(0, None, 0.0, eligible=True)
+        self.assertTrue(gov.probation_active(self.store, self.now))
 
     def test_stale_policy_or_state_or_weak_holdout_fail_closed(self):
         self.write(age_ms=40 * 3_600_000)

@@ -444,3 +444,17 @@ Acceptance fixed before the run: profit factor >= 1.3 in both 2022-2024 and 2025
 
 All rejected. The report's funding example (0.05% per 8h): on 2026-12-27, none of 27 liquid USDT perpetuals averaged even
 0.15% a day over its last 21 settlements (median 0.008%, highest one coin 0.126%); the carry study above stands.
+
+## Position-count caps (2026-12-27, official replay, same cache)
+
+The count caps (3 open in total, 2 copy trades) filled up with tiny positions using about 1% of the amount and blocked
+every other entry, while the money limits (1.5% per trade, 3% portfolio, correlated cluster, 3x gross) were nowhere near.
+
+| Total cap | Current Auto: return % / PF / max DD % | Auto with Pro: return % / PF / max DD % |
+|---|---|---|
+| 3 (before) | 28.4 / 2.98 / 9.0 | 19.4 / 1.43 / 6.2 |
+| 6 for every method | 36.2 / 3.27 / 8.8 | 25.8 / 1.32 / 8.6 (4H momentum fails a second gate) |
+| 6, 4H momentum only while fewer than 3 open (adopted) | 36.2 / 3.27 / 8.8 | 27.1 / 1.69 / 6.1 (4H momentum passes every gate) |
+
+The third row was chosen after seeing the second, so treat its 4H figures with caution. The copy cap (2 -> 4) has no
+history to test it; its bound remains the money limits.

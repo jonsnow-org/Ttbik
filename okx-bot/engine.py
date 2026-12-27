@@ -1775,7 +1775,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             reason_text = t(L, "why_" + why)
         await notify(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
         return False
-    ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True)
+    ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True, strategy_id=sig.strategy)
     if not ok:
         store.log(uid, "gate_block", f"{sig.inst}: {gate}")
         return False

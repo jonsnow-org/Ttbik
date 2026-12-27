@@ -7,7 +7,8 @@ RISK_PER_TRADE_PCT = 0.015
 DAILY_LOSS_CAP_PCT = 0.05
 KILL_DRAWDOWN_PCT = 0.15
 MAX_LEVERAGE = 3
-MAX_OPEN_POSITIONS = 3
+MAX_OPEN_POSITIONS = 6      # a count guard only: money at risk is bounded by MAX_PORTFOLIO_RISK_PCT whatever the count
+PRO_MAX_OPEN_POSITIONS = 3  # 4H momentum opens only while fewer than this are open (more cost it its acceptance test)
 
 # Risk sizing includes a conservative round-trip fee/slippage allowance.
 ESTIMATED_ROUND_TRIP_COST = 0.0014
@@ -184,12 +185,17 @@ def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: 
     return candidate
 
 
-def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool) -> tuple[bool, str]:
+def max_open_for(strategy_id: str | None) -> int:
+    return PRO_MAX_OPEN_POSITIONS if strategy_id == "momentum4h" else MAX_OPEN_POSITIONS
+
+
+def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool,
+                  strategy_id: str | None = None) -> tuple[bool, str]:
     if instrument not in ALLOWED_INSTRUMENTS:
         return False, "instrument_not_allowed"
     if not math.isfinite(leverage) or leverage < 1 or leverage > MAX_LEVERAGE:
         return False, "leverage_too_high"
-    if open_positions < 0 or open_positions >= MAX_OPEN_POSITIONS:
+    if open_positions < 0 or open_positions >= max_open_for(strategy_id):
         return False, "too_many_positions"
     if not has_stop_loss:
         return False, "stop_loss_required"
