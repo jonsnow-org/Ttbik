@@ -18,12 +18,13 @@ export default function KhatmaSection({ startK }: { startK: string | null }) {
   const { api } = useApp();
   const [home, setHome] = useState<Home | null>(null);
   const [view, setView] = useState<View>(startK ? (/^\d+$/.test(startK) ? { v: "board", id: startK } : { v: "board", slug: startK }) : { v: "home" });
-  const load = useCallback(async () => { const r = await api<Home>("kh_home"); if (r.ok) setHome(r); }, [api]);
+  const [failed, setFailed] = useState("");
+  const load = useCallback(async () => { const r = await api<Home>("kh_home"); if (r.ok) { setHome(r); setFailed(""); } else setFailed(r.error || "تعذّر التحميل"); }, [api]);
   useEffect(() => { void load(); }, [load]);
   useInnerBack(view.v !== "home", () => { setView({ v: "home" }); void load(); });
 
   if (view.v === "board") return <BoardView id={view.id} slug={view.slug} />;
-  if (!home) return <><ScreenTitle icon="📖" title="الختمة الجماعية" /><Loading /></>;
+  if (!home) return <><ScreenTitle icon="📖" title="الختمة الجماعية" />{failed ? <Empty icon="⚠️" title={failed} action={<Btn onClick={() => { setFailed(""); void load(); }}>إعادة المحاولة</Btn>} /> : <Loading />}</>;
   if (view.v === "memorial") return <Memorial home={home} onDone={() => { setView({ v: "home" }); void load(); }} />;
   return <KhatmaHome home={home} onOpen={(id, slug) => setView({ v: "board", id, slug })} onMemorial={() => setView({ v: "memorial" })} />;
 }
@@ -89,16 +90,18 @@ function BoardView({ id, slug }: { id?: string; slug?: string }) {
   const [b, setB] = useState<Board | null | false>(null);
   const [joinUrl, setJoinUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [error, setError] = useState("");
   const load = useCallback(async () => {
     const r = await api<{ khatma: Board; joinUrl: string | null }>("kh_board", { id, slug });
-    if (!r.ok) { setB(false); return; }
+    // a poll that fails must not replace a board that is already on screen
+    if (!r.ok) { setB((cur) => cur || false); setError(r.error || ""); return; }
     setB(r.khatma);
     setJoinUrl(r.joinUrl);
   }, [api, id, slug]);
   useEffect(() => { void load(); }, [load]);
   useInterval(() => { void load(); }, 15_000);
   if (b === null) return <Loading lines={4} />;
-  if (b === false) return <Section><Empty icon="📕" title="هذه الختمة غير متاحة" /></Section>;
+  if (b === false) return <Section><Empty icon="📕" title={error || "هذه الختمة غير متاحة"} action={<Btn onClick={() => { setB(null); void load(); }}>إعادة المحاولة</Btn>} /></Section>;
   const tapJuz = async (c: Cell) => {
     if (c.state !== "free" && !c.mine) { toast(`الجزء ${ar(c.juz)} مع ${c.by || "مشارك"}`, "err"); return; }
     setBusy(c.juz);
