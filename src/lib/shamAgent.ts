@@ -14,7 +14,7 @@ import { afterCall as stallAfterCall, afterText as stallAfterText, beforeCall as
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolveShamRepo, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
 import { clockAnswer } from "@/lib/shamClock";
-import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
+import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates, wantsShortBrief } from "@/lib/shamRepoBrief";
 import { ownAbilityTurn, isOwnAbilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
 import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER, STORED_FACTS_LEAD } from "@/lib/shamReplyGuard";
@@ -279,9 +279,10 @@ async function shamAgentRunInner(opts: {
       if (scan && !/^error/i.test(scan) && left() > 20000) {
         const turns = [{ role: "user" as const, content: repoBriefTurn(opts.text, repo, scan, /^error/i.test(prs) ? "" : prs) }];
         const budget = Math.max(1000, left() - 1500);
+        const maxTokens = wantsShortBrief(opts.text) ? 260 : 700;
         const spoken = opts.onDelta
-          ? await shamGenerateChatStream(turns, 700, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
-          : await shamGenerateChat(turns, 700, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+          ? await shamGenerateChatStream(turns, maxTokens, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+          : await shamGenerateChat(turns, maxTokens, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
         const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
         if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
         if (opts.continuable) return { kind: "more", messages, used, steps: 1 };

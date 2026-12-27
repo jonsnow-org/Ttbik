@@ -36,7 +36,20 @@ export function repoNameCandidates(text: string): string[] {
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
 /** The one user turn the body answers: the request, the real data, and how to answer. Kept short: every token is read on a 2-core CPU before the first word. */
+// A short explanation was asked for. The full brief (2,400 characters in, 700 tokens out) does not finish inside one model step on 4 CPU cores (live 2026-12-27: 225 s timeout, twice).
+export function wantsShortBrief(request: string): boolean {
+  return /قصير|باختصار|مختصر|بإيجاز|فقرة|\bshort\b|\bbrief(?:ly)?\b/i.test(String(request || ""));
+}
+
 export function repoBriefTurn(request: string, repo: string, scan: string, prs: string): string {
+  if (wantsShortBrief(request)) {
+    return [
+      request.trim(),
+      `[بيانات حقيقية قرأها المحرك الآن من GitHub عن المستودع ${repo}]`,
+      clip(scan.trim(), 1200),
+      "أجب عن طلبي أعلاه في فقرة قصيرة واحدة اعتمادًا على هذه البيانات وحدها، دون اختراع.",
+    ].join("\n\n");
+  }
   return [
     request.trim(),
     `[بيانات حقيقية قرأها المحرك الآن من GitHub عن المستودع ${repo}]`,
