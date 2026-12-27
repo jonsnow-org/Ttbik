@@ -466,7 +466,7 @@ def run_auto_core(strategies: list[Strategy], data: dict[str, dict[str, list[Can
                 if (sig.side == "long" and next_bar.o <= sig.stop) or (sig.side == "short" and next_bar.o >= sig.stop):
                     stats["stale_signal_rejections"] += 1
                     continue
-                if any(p.trade.inst == sig.inst for p in positions) or len(positions) >= risk.MAX_OPEN_POSITIONS:
+                if any(p.trade.inst == sig.inst for p in positions) or len(positions) >= risk.max_open_for(strat.id):
                     stats["risk_rejections"] += 1
                     continue
                 if sum(p.trade.strategy == strat.id for p in positions) >= strat.max_positions:

@@ -27,7 +27,6 @@ SUMMARY_KEY = "okx_forward_paper_summary_v1"
 UPDATE_INTERVAL_MS = 5 * 60_000
 ALLOCATION_USDT = 1_000.0
 MAX_GROSS_MULTIPLE = 3.0
-MAX_OPEN_POSITIONS = 3
 ROUND_TRIP_COST = 0.0014
 FUNDING_FALLBACK_RATE = 0.0001
 FUNDING_INTERVAL_MS = 8 * 60 * 60_000
@@ -549,8 +548,8 @@ async def _open_signals(book: dict, candidate: str, signals: dict, decision, md,
                 if not regime.bias_allows(strategy, sig.side, getattr(decision, "btc_bias", None)):
                     book["seen"][seen_key] = int(sig.bar_ts)
                     continue
-                if len(book["open"]) >= MAX_OPEN_POSITIONS:
-                    break
+                if len(book["open"]) >= risk.max_open_for(sid):
+                    continue
                 if sum(1 for p in book["open"] if p["strategy"] == sid) >= strategy.max_positions:
                     continue
                 if any(p["inst"] == sig.inst for p in book["open"]):
