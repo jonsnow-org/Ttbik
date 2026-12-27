@@ -1,1 +1,1 @@
-{"model": "shampro", "url": "", "t": 1798369167, "started": 1798369165, "run": "oracle", "host": "lightning", "phase": "booting", "tail": "starting"}
+{"model": "shampro", "url": "", "t": 1798369205, "started": 1798369165, "run": "oracle", "host": "lightning", "phase": "launch-failed", "tail": "CalledProcessError: Command 'pip install -q --index-url https://download.pytorch.org/whl/cpu torch' returned non-zero exit status 1."}
