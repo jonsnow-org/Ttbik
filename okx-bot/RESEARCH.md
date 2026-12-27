@@ -458,3 +458,18 @@ every other entry, while the money limits (1.5% per trade, 3% portfolio, correla
 
 The third row was chosen after seeing the second, so treat its 4H figures with caution. The copy cap (2 -> 4) has no
 history to test it; its bound remains the money limits.
+
+## Market-regime size trimming (2026-12-27, official replay, same cache)
+
+The regime multiplier often cut a trade to about 40% of its planned size, leaving most of the account idle.
+
+| Smallest multiplier | Current Auto: return % / PF / max DD % | Auto with Pro: return % / PF / max DD % |
+|---|---|---|
+| none (before) | 36.2 / 3.27 / 8.8 | 27.1 / 1.69 / 6.1 |
+| 0.60 | 43.7 / 3.40 / 9.8 | 32.0 / 1.65 / 6.2 |
+| 0.75 (adopted) | 51.1 / 3.43 / 11.0 | 35.6 / 1.61 / 7.1 |
+| 1.00 (no trimming) | 66.4 / 3.41 / 12.9 | 44.4 / 1.58 / 9.3 |
+
+The number of trades does not change; only their size. Drawdown grows with size, and 1.00 comes close to the 15% kill
+switch, so it was not adopted. 0.75 was chosen after seeing these results. Sizing each trade from the whole amount
+instead of its method's share was also tried: max DD 14.0% and 4H momentum fails its low-liquidity gates.
