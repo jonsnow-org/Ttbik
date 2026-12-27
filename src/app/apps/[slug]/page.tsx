@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
-import Script from "next/script";
 import { appPalette, APP_TEMPLATES, validateAppConfig } from "@/lib/hub/appConfig";
 import { bumpViews, getApp } from "@/lib/hub/hubDb";
 import QuizApp from "./QuizApp";
+import TelegramReady from "./TelegramReady";
 import "./mini-app.css";
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
@@ -49,7 +49,7 @@ export default async function MiniAppPage(props: Props) {
   } as CSSProperties;
   return (
     <div dir="rtl" className="user-created-app" style={themeStyle} data-template={c.template}>
-      <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" />
+      <TelegramReady />
       <header className="user-created-app__hero">
         <div className="user-created-app__hero-inner">
           <span className="user-created-app__type"><span aria-hidden="true">{t.icon}</span>{t.label}</span>
