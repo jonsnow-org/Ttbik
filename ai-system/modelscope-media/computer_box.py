@@ -303,6 +303,25 @@ def session_uid(session: str) -> int:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
+HOME_ALIASES = ("/home/sham", "/home/user", "/workspace")      # names a model gives its own home (live 2026-12-27: cwd="/home/sham" wrote into home/home/sham)
+_ABSOLUTE = re.compile(r"(?<![\w.~$\-/:])(?:/tmp/[^\s'\"`;|&<>()$]+|(?:/home/sham|/home/user|/workspace)(?:/[^\s'\"`;|&<>()$]*)?)")
+
+
+def in_home_command(session: str, command: str) -> str:
+    """The file tools put an absolute path inside the home; a command read it from the server's root (live 2026-12-27: computer_write /tmp/sum.py, then
+    `python3 /tmp/sum.py` -> No such file). A path in a command that does not exist on the server is pointed at the same home file the file tools use."""
+    def swap(m):
+        path = m.group(0)
+        if os.path.exists(path):
+            return path
+        try:
+            target = safe_path(session, path)
+        except ValueError:
+            return path
+        return str(target) if target.exists() or not os.path.isdir(os.path.dirname(path)) else path
+    return _ABSOLUTE.sub(swap, command)
+
+
 def safe_path(session: str, rel: str) -> Path:
     """A path inside the session's home. Absolute paths are taken relative to the home; `..` and symlinks that leave the home are refused."""
     home = session_home(session)
@@ -311,6 +330,10 @@ def safe_path(session: str, rel: str) -> Path:
         raise ValueError("bad path")
     if text.startswith("~/"):
         text = text[2:]
+    for alias in (str(home), os.path.realpath(home), *HOME_ALIASES):
+        if text == alias or text.startswith(alias + "/"):
+            text = text[len(alias):].lstrip("/") or "."
+            break
     target = (home / text.lstrip("/")) if text.startswith("/") else (home / text)
     real_home = Path(os.path.realpath(home))
     real_fast = Path(os.path.realpath(fast_home(session)))          # the session's own local-disk folder (checkouts are symlinked here)
@@ -1030,7 +1053,7 @@ def run_command(session: str, command: str, cwd: str = ".", timeout: int = DEFAU
         _ACTIVE_COMMANDS.add(reservation)
     try:
         with _run_lock(session):
-            proc = subprocess.Popen(["/bin/bash", "-c", command], cwd=str(workdir), env=clean_env(session), stdin=subprocess.DEVNULL,
+            proc = subprocess.Popen(["/bin/bash", "-c", in_home_command(session, command)], cwd=str(workdir), env=clean_env(session), stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=_child_setup(uid, drop, timeout + 15))
             timed_out = False
             watch(proc.pid, "command")
