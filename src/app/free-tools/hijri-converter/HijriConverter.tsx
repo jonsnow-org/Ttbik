@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useMemo, useState } from "react";
 import { withSiteLink } from "@/lib/shareCredit";
 
@@ -249,7 +250,7 @@ export default function HijriConverter() {
           </label>
           <input
             value={day}
-            onChange={(e) => setDay(e.target.value)}
+            onChange={(e) => setDay(toWesternDigits(e.target.value))}
             inputMode="numeric"
             dir="ltr"
             className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
@@ -262,7 +263,7 @@ export default function HijriConverter() {
           </label>
           <select aria-label="الشهر"
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
+            onChange={(e) => setMonth(toWesternDigits(e.target.value))}
             className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none bg-white"
           >
             {inputMonthNames.map((name, i) => (
@@ -278,7 +279,7 @@ export default function HijriConverter() {
           </label>
           <input
             value={year}
-            onChange={(e) => setYear(e.target.value)}
+            onChange={(e) => setYear(toWesternDigits(e.target.value))}
             inputMode="numeric"
             dir="ltr"
             className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"

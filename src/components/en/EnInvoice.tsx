@@ -1,11 +1,12 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useEffect, useState } from "react";
 import { formatLocalDate } from "@/lib/dateDifference";
 
 type Item = { desc: string; qty: string; price: string };
 const inp = "w-full rounded-xl border border-slate-300 px-3 py-2 text-sm";
-const n = (v: string) => { const x = parseFloat(v.replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
+const n = (v: string) => { const x = parseFloat(toWesternDigits(v).replace(/,/g, "")); return Number.isFinite(x) ? x : 0; };
 const money = (x: number) => x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function EnInvoice() {

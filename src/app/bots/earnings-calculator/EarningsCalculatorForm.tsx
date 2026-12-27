@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useMemo, useState } from "react";
 import SectionBackdrop from "@/components/SectionBackdrop";
 
@@ -134,7 +135,7 @@ export default function EarningsCalculatorForm() {
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">عدد المشتركين الحاليين</label>
-          <input aria-label="عدد المشتركين الحاليين" type="number" min="0" value={subscribers} onChange={(e) => setSubscribers(e.target.value)} className={inputCls} />
+          <input aria-label="عدد المشتركين الحاليين" type="text" inputMode="decimal" value={subscribers} onChange={(e) => setSubscribers(toWesternDigits(e.target.value))} className={inputCls} />
           <div className="mt-2 flex flex-wrap gap-2">
             {SUB_PRESETS.map((preset) => (
               <button key={preset.value} type="button" onClick={() => setSubscribers(preset.value)} className={chipCls(subscribers === preset.value)}>{preset.label}</button>
@@ -143,7 +144,7 @@ export default function EarningsCalculatorForm() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">متوسط المشاهدات لكل منشور</label>
-          <input aria-label="متوسط المشاهدات لكل منشور" type="number" min="0" value={avgViews} onChange={(e) => setAvgViews(e.target.value)} className={inputCls} />
+          <input aria-label="متوسط المشاهدات لكل منشور" type="text" inputMode="decimal" value={avgViews} onChange={(e) => setAvgViews(toWesternDigits(e.target.value))} className={inputCls} />
           <div className="mt-2 flex flex-wrap gap-2">
             {VIEW_PRESETS.map((preset) => (
               <button key={preset.value} type="button" onClick={() => setAvgViews(preset.value)} className={chipCls(avgViews === preset.value)}>{preset.label}</button>
@@ -152,7 +153,7 @@ export default function EarningsCalculatorForm() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">عدد المنشورات في الشهر</label>
-          <input aria-label="عدد المنشورات في الشهر" type="number" min="0" value={postsPerMonth} onChange={(e) => setPostsPerMonth(e.target.value)} className={inputCls} />
+          <input aria-label="عدد المنشورات في الشهر" type="text" inputMode="decimal" value={postsPerMonth} onChange={(e) => setPostsPerMonth(toWesternDigits(e.target.value))} className={inputCls} />
           <div className="mt-2 flex flex-wrap gap-2">
             {POSTS_PRESETS.map((preset) => (
               <button key={preset.value} type="button" onClick={() => setPostsPerMonth(preset.value)} className={chipCls(postsPerMonth === preset.value)}>{preset.label}</button>
@@ -161,7 +162,7 @@ export default function EarningsCalculatorForm() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">CPM التقريبي</label>
-          <input aria-label="CPM التقريبي" type="number" min="0" step="0.1" value={cpm} onChange={(e) => setCpm(e.target.value)} className={inputCls} />
+          <input aria-label="CPM التقريبي" type="text" inputMode="decimal" value={cpm} onChange={(e) => setCpm(toWesternDigits(e.target.value))} className={inputCls} />
           <div className="mt-2 flex flex-wrap gap-2">
             {CPM_PRESETS.map((preset) => (
               <button key={preset.value} type="button" onClick={() => setCpm(preset.value)} className={chipCls(cpm === preset.value)}>{preset.label}</button>
@@ -170,7 +171,7 @@ export default function EarningsCalculatorForm() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">نسبة بيع المساحات الإعلانية</label>
-          <input aria-label="نسبة بيع المساحات الإعلانية" type="number" min="0" max="100" value={fillRate} onChange={(e) => setFillRate(e.target.value)} className={inputCls} />
+          <input aria-label="نسبة بيع المساحات الإعلانية" type="text" inputMode="decimal" value={fillRate} onChange={(e) => setFillRate(toWesternDigits(e.target.value))} className={inputCls} />
           <div className="mt-2 flex flex-wrap gap-2">
             {FILL_PRESETS.map((preset) => (
               <button key={preset.value} type="button" onClick={() => setFillRate(preset.value)} className={chipCls(fillRate === preset.value)}>{preset.label}</button>
@@ -179,7 +180,7 @@ export default function EarningsCalculatorForm() {
         </div>
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-700">الهدف الشهري ($)</label>
-          <input aria-label="الهدف الشهري بالدولار" type="number" min="0" value={targetMonthly} onChange={(e) => setTargetMonthly(e.target.value)} className={inputCls} />
+          <input aria-label="الهدف الشهري بالدولار" type="text" inputMode="decimal" value={targetMonthly} onChange={(e) => setTargetMonthly(toWesternDigits(e.target.value))} className={inputCls} />
           <div className="mt-2 flex flex-wrap gap-2">
             {TARGET_PRESETS.map((preset) => (
               <button key={preset.value} type="button" onClick={() => setTargetMonthly(preset.value)} className={chipCls(targetMonthly === preset.value)}>{preset.label}</button>
