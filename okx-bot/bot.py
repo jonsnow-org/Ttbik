@@ -578,6 +578,22 @@ def settings_summary(L: str, u: dict) -> str:
              interval=config.ENGINE_INTERVAL)
 
 
+async def protection_usage(u: dict, now: float) -> tuple[float, float] | None:
+    """(today's loss as a share of the amount, fall from the peak) for the ledger being traded; None until the engine has
+    a baseline for it. Read-only: the engine alone decides when a limit is hit."""
+    alloc = float(u["amount"] or 0.0)
+    if alloc <= 0 or u.get("equity_mode") != u["mode"] or not u.get("peak_equity"):
+        return None
+    try:
+        equity, _ = await engine._equity(S(), marketdata, int(u["tg_id"]), alloc, u["mode"])
+    except Exception:
+        return None
+    today = u.get("day_ts") == engine._today(int(now * 1000))
+    day = max(0.0, float(u.get("day_start_equity") or equity) - equity) / alloc if today else 0.0
+    peak = max(float(u["peak_equity"]), equity)
+    return day, max(0.0, peak - equity) / peak
+
+
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Dashboard: what is running, with which settings, whether the engine is alive, and what is happening."""
     uid = await guard(update)
@@ -617,6 +633,10 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
              t(L, "dash_feed_on" if u["strategy"] == "manual" else "dash_feed_off")]
+    used = await protection_usage(u, now)
+    if used:
+        lines.append(t(L, "dash_limits", day=f"{used[0]:.1%}", daycap=f"{risk.DAILY_LOSS_CAP_PCT:.0%}",
+                       dd=f"{used[1]:.1%}", kill=f"{risk.KILL_DRAWDOWN_PCT:.0%}"))
     halt = S().meta_get(f"trade_halt:{uid}")
     if halt:
         lines.append(t(L, "dash_halt", why=str(halt).partition(":")[0]))

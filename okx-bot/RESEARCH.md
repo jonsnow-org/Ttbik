@@ -431,3 +431,16 @@ Stale-loser rule on the live portfolio replay (return% / max drawdown%, 2022-24 
 The 6-day candidate fails the acceptance rule (Auto with Pro is worse). 12 days was not the pre-chosen value and is slightly
 worse on Auto with Pro in 2025-26, so it was put to the owner, who chose on 2026-12-26 to adopt 12 days
 (`TrendDonchian.stale_days`). It applies to every daily trend position, paper and live, including ones already open.
+
+## Outside report: three rules tested as written (backtest/report_ideas.py, 2026-12-27)
+
+Acceptance fixed before the run: profit factor >= 1.3 in both 2022-2024 and 2025-2026 after 0.14% round trip and funding.
+
+| Rule | 2022-2024 trades / PF | 2025-2026 trades / PF |
+|---|---|---|
+| Cointegration-selected pairs, weekly, 20 coins | 771 / 0.80 | 644 / 0.86 |
+| 4H breakout with ADX>25, ATR, volume, VWAP; 1.5 ATR stop, 2R target | 2480 / 1.01 | 1815 / 1.00 |
+| 4H Bollinger reversion when ADX<20 and band narrow | 1099 / 0.83 | 835 / 0.85 |
+
+All rejected. The report's funding example (0.05% per 8h): on 2026-12-27, none of 27 liquid USDT perpetuals averaged even
+0.15% a day over its last 21 settlements (median 0.008%, highest one coin 0.126%); the carry study above stands.

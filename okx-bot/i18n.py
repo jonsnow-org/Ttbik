@@ -1030,3 +1030,7 @@ TXT["en"].update({
     "plan_free_in_paper": "ℹ️ Free in paper mode; real money needs a subscription.",
     "plan_locked_entries": "🔒 Your method is part of the paid plan, so no new real trades without a subscription. Open positions are still managed and protected.",
 })
+
+# ---- account protection limits on the status screen ----
+TXT["ar"].update({"dash_limits": "🛡 الحماية: خسارة اليوم {day} من حد {daycap} (يوقف فتح الصفقات) • التراجع عن القمة {dd} من حد {kill} (يغلق الصفقات ويوقف البوت)"})
+TXT["en"].update({"dash_limits": "🛡 Protection: today's loss {day} of {daycap} (stops new trades) • fall from peak {dd} of {kill} (closes and stops)"})
