@@ -18,9 +18,24 @@
    "id": "sham-chat-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12270755-sham-chat-checkpoint-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12270755-sham-chat-checkpoint-confirm",
+  "retried": false,
+  "scanned": 68,
+  "selected": [
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00016,
+    "se": 4e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "1",
+   "alphas": "0.1"
+  }
  },
  "history": [
   {
