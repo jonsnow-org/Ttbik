@@ -654,6 +654,17 @@ async function shamAgentRunInner(opts: {
   const embeddedRuns = new Map<string, string>();   // computer / browser steps the model ran inside its own loop: signature -> its result (a repeat is not progress)
   // live 2026-12-27: the browser answered «unavailable» and the body made the same call 13 times until the task's 900 s were gone. A call that failed 3 times takes its tool out of this task.
   const failCount = new Map<string, number>();
+  // A long task runs in legs, each a new run over the saved transcript: what already ran is counted from it (live 2026-12-27: one command ran nine times across legs,
+  // because every leg started counting from zero).
+  const okRun = (r: string) => !/^error/i.test(r) && !/^exit code [1-9]/i.test(r);
+  for (const [i, m] of messages.entries()) {
+    const c = (m as { tool_calls?: CoderToolCall[] }).tool_calls?.[0];
+    const t = messages[i + 1] as { role?: string; content?: unknown } | undefined;
+    if (!c || t?.role !== "tool") continue;
+    const sig = callSig(c), r = String(t.content ?? "");
+    if (okRun(r) && embeddedRuns.get(sig) === r) embeddedRepeats.set(sig, (embeddedRepeats.get(sig) || 0) + 1);
+    embeddedRuns.set(sig, r);
+  }
   const deadTools = new Set<string>();
   const stallState = newStallState();   // Nova's loop/stall rules (shamStall.ts): reflection and a new plan instead of the same step again
   let forcedFinal = false;
@@ -827,11 +838,12 @@ async function shamAgentRunInner(opts: {
       } else if (embeddedRuns.has(sig)) {
         messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
       }
-      if (embeddedRuns.has(sig) && !failed) {
+      const kept = clip(result, toolClip);                      // as the transcript keeps it, so that a resumed leg compares the same text
+      if (!failed && embeddedRuns.get(sig) === kept) {          // the same answer again (a job log that moved on is progress, not a repeat)
         embeddedRepeats.set(sig, (embeddedRepeats.get(sig) || 0) + 1);
         if (embeddedRepeats.get(sig)! >= 2) { forcedFinal = true; break; }      // the third identical success: answer from what is in the transcript
       }
-      embeddedRuns.set(sig, result);
+      embeddedRuns.set(sig, kept);
       if (failed) {
         failCount.set(sig, (failCount.get(sig) || 0) + 1);
         if (failCount.get(sig)! >= 3) {
