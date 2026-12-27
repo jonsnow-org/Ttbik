@@ -589,3 +589,26 @@ test("23 December Sudan Blue Nile displacement update has matching bilingual fig
   assert.match(en.dek, /not Sudan's nationwide displacement total/);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+
+test("27 December SK hynix HBM4E update has matched Arabic and English dates, sources and caveats", () => {
+  const slug = "sk-hynix-hbm4e-mass-production-2026-12-27";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic HBM4E item");
+  assert.ok(en, "missing English HBM4E item");
+  assert.equal(ar.dateIso, "2026-12-27");
+  assert.equal(en.date, "27 December 2026");
+  assert.equal(ar.paragraphs.length, 4);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.equal(ar.sources.length, 2);
+  assert.ok(ar.description.includes("بحسب"));
+  assert.ok(en.dek.includes("The company reports"));
+  assert.ok(ar.paragraphs.join(" ").includes("لم تحدد المصادر موقع مصنع الإنتاج"));
+  assert.ok(en.body.join(" ").includes("did not identify the manufacturing plant"));
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
