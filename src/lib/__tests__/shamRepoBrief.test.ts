@@ -1,4 +1,4 @@
-import { isRepoAnalysisRequest, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
+import { isRepoAnalysisRequest, pageToRead, repoBriefTurn, repoNameCandidates, wantsShortBrief } from "@/lib/shamRepoBrief";
 import { resolveShamRepo, type ShamCtx } from "@/lib/shamExec";
 
 const OWNER_ASK = "قم بتحليل عميق وشامل لمستودعي على جيتهوب ttbik \n\nواعطني اقتراحات لتطوير مشاريعنا البوتات وموقع شام آي ونماذج الذكاء";
@@ -29,6 +29,15 @@ describe("shamRepoBrief", () => {
     expect(pageToRead("حلل https://github.com/octocat/Hello-World")).toBe("");
     expect(pageToRead("مرحبا")).toBe("");
     expect(pageToRead("افتح الصفحة https://example.com بمتصفحك واذكر العنوان")).toBe("");
+  });
+});
+
+describe("short repository brief", () => {
+  it("is shorter when a short paragraph was asked for", () => {
+    const ask = "اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته في فقرة قصيرة";
+    expect(wantsShortBrief(ask)).toBe(true);
+    expect(wantsShortBrief(OWNER_ASK)).toBe(false);
+    expect(repoBriefTurn(ask, "a/b", "x".repeat(5000), "#1").length).toBeLessThan(1700);
   });
 });
 
