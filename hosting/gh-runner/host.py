@@ -814,6 +814,8 @@ def prewarm_browser(env: dict) -> None:
         if cache.is_dir() and not pw.exists():
             store.mkdir(parents=True, exist_ok=True)
             pw.symlink_to(cache, target_is_directory=True)
+        # the graphical desktop's packages too, in the background: its first use answered «installing» until the task's time was gone
+        subprocess.Popen([sys.executable, "-c", "import sham_desktop as d; print(d.install_packages())"], cwd=str(ROOT / "ai-system/colab/sham_small"), env=env)
     except Exception as exc:  # noqa: BLE001 - a missing browser must never stop the model from serving
         log(f"browser prewarm failed: {type(exc).__name__}: {str(exc)[:120]}")
 
