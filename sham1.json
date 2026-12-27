@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://simpson-hawaii-colours-pirates.trycloudflare.com", "t": 1798340303, "started": 1798323942, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798340321, "started": 1798340316, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
