@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://alternatives-seeds-halifax-happening.trycloudflare.com", "t": 1798386808, "started": 1798380056, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798386815, "started": 1798386814, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
