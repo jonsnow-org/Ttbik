@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://core-flame-oldest-rob.trycloudflare.com", "t": 1798386824, "started": 1798380055, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798386860, "started": 1798386860, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
