@@ -161,7 +161,9 @@ case "${1:-status}" in
   diag) echo "head: $(git -C "$B/ttbik" rev-parse --short HEAD 2>&1)"; echo "loop: $(loop_alive && echo alive || echo dead)"; echo "crontab:"; crontab -l 2>&1 | grep run.sh | cut -c1-140
         echo "ensure.log:"; tail -n 8 "$B/log/ensure.log" 2>&1; "$0" status ;;
   stop) p=$(cat "$B/pid/loop" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$B/pid/loop"
-        for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done; echo stopped ;;
+        for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done
+        # the models' quick tunnels run in their own session (they outlive a host restart, host.py KEEP_TUNNEL): a stop ends them too
+        for m in $MODELS; do pkill -f "$B/work/$m/cloudflared tunnel" 2>/dev/null; rm -f "$B/work/$m/tunnel.json"; done; echo stopped ;;
   status)
     for m in $MODELS; do alive "$m" && echo "$m: running pid $(cat "$B/pid/$m")" || echo "$m: not running"; tail -n 3 "$B/log/$m.log" 2>/dev/null | cut -c1-200; done
     free -m | sed -n 2p ;;

@@ -11,7 +11,7 @@ CRON_SECRET (HMAC), so no secret is ever written to the branch.
 """
 from __future__ import annotations
 
-import hashlib, hmac, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.request
+import hashlib, hmac, json, os, platform, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lineage  # noqa: E402  (which Sham Pro body serves: the pristine one or the trained lineage)
@@ -715,7 +715,7 @@ def _log_hits() -> list:
             if "Traceback (most recent call last)" in all_lines[i]:
                 tb = [l[:200] for l in all_lines[i:i + 200] if not l.startswith("    ")][-16:]
                 break
-        return hits + errs + ["--- last traceback ---"] + tb + _ensure_tail() + _top_tail()
+        return hits + errs + ["--- last traceback ---"] + tb + ["--- address ---", _NOTED.get("address", "")] + _ensure_tail() + _top_tail()
     except Exception:  # noqa: BLE001
         return []
 
@@ -795,17 +795,99 @@ def _cloudflared() -> tuple[subprocess.Popen, str] | None:
     if not binp.exists():
         sh(f"curl -fsSL -o {binp} https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-{arch} && chmod +x {binp}")
     logf = WORK / "tunnel.log"
+    stop_stray_tunnels()
+    # its own session: a restart of the host (self-update kills the host's process group) no longer takes the tunnel down, and the next host adopts it
     p = subprocess.Popen([str(binp), "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{PORT}"],
-                         stdout=open(logf, "wb"), stderr=subprocess.STDOUT)
+                         stdout=open(logf, "wb"), stderr=subprocess.STDOUT, start_new_session=KEEP_TUNNEL)
     for _ in range(25):
         time.sleep(2)
         m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logf.read_text(errors="ignore"))
         if m:
+            remember_tunnel(p.pid, m.group(0))
             return p, m.group(0)
         if p.poll() is not None:
             break
     p.terminate()
     return None
+
+
+# Live 2026-12-27: Cloudflare refused NEW quick tunnels with 429 for over half an hour on the Lightning Studio. Every merge that touched the host restarted
+# Sham Pro and Qalam (run.sh selfupdate kills the host's process group) and each restart asked for two new tunnels, while a working tunnel of an earlier
+# host (pid alive for 3 hours) was left behind unused. On a box that stays up (HOST_ORACLE=1: Lightning, InstaBox) the tunnel now outlives the host and
+# the next host adopts it: a new quick tunnel is asked for only when the old one is gone or stopped answering.
+KEEP_TUNNEL = ORACLE and not SPACE_MODE
+
+
+def _tunnel_file() -> Path:
+    return WORK / "tunnel.json"
+
+
+def _pid_cmd(pid: int) -> str:
+    try:
+        return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "ignore")
+    except OSError:
+        return ""
+
+
+def _our_tunnel_cmd(cmd: str) -> bool:
+    return str(WORK / "cloudflared") in cmd and f"127.0.0.1:{PORT}" in cmd and " tunnel " in f" {cmd} "
+
+
+def remember_tunnel(pid: int, url: str) -> None:
+    if not KEEP_TUNNEL:
+        return
+    try:
+        _tunnel_file().write_text(json.dumps({"pid": pid, "url": url, "port": PORT, "t": int(time.time())}))
+    except OSError:
+        pass
+
+
+def forget_tunnel() -> None:
+    _tunnel_file().unlink(missing_ok=True)
+
+
+class _KeptTunnel:
+    """A quick tunnel started by an earlier host of this model on this box, still running."""
+    def __init__(self, pid: int):
+        self.pid = pid
+    def poll(self):
+        return None if _our_tunnel_cmd(_pid_cmd(self.pid)) else 0
+    def terminate(self):
+        try:
+            os.kill(self.pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def adopt_tunnel() -> tuple[object, str] | None:
+    """The earlier host's tunnel, when its process is still ours and alive. Whether it still reaches the app is checked by the main loop (3 dead checks: a new tunnel)."""
+    if not KEEP_TUNNEL:
+        return None
+    try:
+        d = json.loads(_tunnel_file().read_text())
+        pid, url = int(d["pid"]), str(d["url"])
+    except Exception:  # noqa: BLE001
+        return None
+    if int(d.get("port", 0)) != PORT or not url.startswith("https://") or not _our_tunnel_cmd(_pid_cmd(pid)):
+        forget_tunnel()
+        return None
+    return _KeptTunnel(pid), url
+
+
+def stop_stray_tunnels(keep: int = 0) -> int:
+    """Quick tunnels of this model left behind by earlier hosts (none is adopted any more): stop them before asking for a new one."""
+    n = 0
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) in (keep, os.getpid()):
+            continue
+        if _our_tunnel_cmd(_pid_cmd(int(d.name))):
+            try:
+                os.kill(int(d.name), signal.SIGTERM); n += 1
+            except OSError:
+                pass
+    if n:
+        log(f"stopped {n} quick tunnel(s) left by an earlier host")
+    return n
 
 
 def _localhost_run() -> tuple[subprocess.Popen, str] | None:
@@ -883,10 +965,27 @@ def prewarm_browser(env: dict) -> None:
         log(f"browser prewarm failed: {type(exc).__name__}: {str(exc)[:120]}")
 
 
+_NOTED: dict = {}
+
+
+def studio_space_id() -> str:
+    """The Studio's id: Lightning's own variable, else the file that the Lightning Studio tool (ports action) writes beside the models' work folders."""
+    sid = os.environ.get("LIGHTNING_CLOUD_SPACE_ID", "").strip()
+    if not sid:
+        try:
+            sid = (WORK.parent / "space_id").read_text().strip()
+        except OSError:
+            sid = ""
+    return sid if re.fullmatch(r"[a-z0-9]{3,40}", sid) else ""
+
+
 def lightning_public_url(token: str, opener=urllib.request.urlopen) -> str:
     """A Lightning Studio publishes a port at its own https address: no Cloudflare quick tunnel (and no 429) when that port is public. Used ONLY when the MODEL
     itself answers there (a private port answers with Lightning's sign-in page, which is not the model); else the tunnel, as before."""
-    space = os.environ.get("LIGHTNING_CLOUD_SPACE_ID", "").strip()
+    space = studio_space_id()
+    if HOST_KIND == "lightning" and not space and not _NOTED.get("space"):
+        _NOTED["space"] = True
+        log("no Lightning Studio id (LIGHTNING_CLOUD_SPACE_ID or work/space_id): the Studio's own port cannot be tried, quick tunnel only")
     if HOST_KIND != "lightning" or not space or os.environ.get("HOST_TUNNEL") == "1":
         return ""
     url = f"https://{PORT}-{space}.cloudspaces.litng.ai"
@@ -1092,8 +1191,16 @@ def main() -> int:
             if isinstance(app, subprocess.Popen) and app.poll() is not None:
                 raise SystemExit("app exited")
     own = oracle_public_url() or lightning_public_url(token)
-    tunnel, url = (_NoTunnel(), own) if own else start_tunnel(app if isinstance(app, subprocess.Popen) else None, token)
+    kept = None if own else adopt_tunnel()
+    if kept:
+        tunnel, url = kept
+        log(f"kept the earlier host's tunnel {url}")
+    else:
+        tunnel, url = (_NoTunnel(), own) if own else start_tunnel(app if isinstance(app, subprocess.Popen) else None, token)
     log(f"{'public address' if own else 'tunnel'} {url}")
+    _NOTED["address"] = ("Studio's own port" if own else "kept tunnel" if kept else "new tunnel") + f"; studio id {'present' if studio_space_id() else 'missing'}"
+    last_direct = time.time()
+    drop_tunnel = not KEEP_TUNNEL
     ready_since = None
     successor = False
     published = False
@@ -1128,7 +1235,19 @@ def main() -> int:
             if reach_fails >= 3:
                 log("the published address stopped answering 3 checks in a row: restarting with a new tunnel")
                 publish(url, "tunnel-lost", force=True, tail="the published address stopped answering")
+                drop_tunnel = True
+                forget_tunnel()
                 break
+        if HOST_KIND == "lightning" and not isinstance(tunnel, _NoTunnel) and phase == "ready" and time.time() - last_direct > 600:
+            last_direct = time.time()           # the owner may make the Studio's port public at any time: move to it without a restart
+            direct = lightning_public_url(token)
+            if direct:
+                log(f"the Studio's own address answers: {direct}; the quick tunnel is stopped")
+                tunnel.terminate()
+                forget_tunnel()
+                tunnel, url = _NoTunnel(), direct
+                _NOTED["address"] = "Studio's own port (moved from a tunnel)"
+                publish(url, "ready", force=True, tail="moved to the Studio's own public port")
         if isinstance(app, subprocess.Popen) and app.poll() is not None:
             # WHY it died, where it can be read (a negative code is a signal: -9 = killed for memory, -11 = segmentation fault)
             why = f"app exited with code {app.poll()}"
@@ -1158,7 +1277,9 @@ def main() -> int:
     log("lifetime over; stopping")
     if not successor and not SUCCESSOR_SENT:
         dispatch_successor()
-    tunnel.terminate()
+    if drop_tunnel or tunnel.poll() is not None:
+        tunnel.terminate()
+        forget_tunnel()
     if isinstance(app, subprocess.Popen) and app.poll() is None:
         app.terminate()
         try:
