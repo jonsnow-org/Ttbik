@@ -19,7 +19,7 @@ export const maxDuration = 120;
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
   if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const step = async <T,>(f: () => Promise<T>) => f().catch((e) => ({ error: String(e?.message || e).slice(0, 120) }));
+  const step = async <T,>(f: () => Promise<T>) => f().catch((e) => { console.error("auto-money step failed", e); return { error: String(e?.message || e).replace(/\s+/g, " ").trim().slice(-200) }; });
   const sponsorsPaid = await step(sweepSponsorUsdt);
   const siteAdsPaid = await step(sweepSiteAdUsdt);
   const adReviews = await step(sweepAdReviews);

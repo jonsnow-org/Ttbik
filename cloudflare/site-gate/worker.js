@@ -221,6 +221,23 @@ function markDown(name, env, ctx, ms) {
   if (fresh && ms >= DOWN_LONG_MS && env.GATE && ctx && ctx.waitUntil) ctx.waitUntil(env.GATE.put(key, String(until), { expirationTtl: 120 }).catch(() => {}));
 }
 
+// A job is sent once and never replayed, so a server that is stopped must be skipped BEFORE sending: its app is asked /api/health first (read-only,
+// no database). 2026-12-27: the first backup answered 502 "This app isn't responding" and every scheduled job and channel post failed with it,
+// while the next server was healthy. With one candidate there is nothing to choose and nothing is asked.
+async function pickJobServer(chain, downs, bases, request, gateHost, env, ctx) {
+  const order = [...chain.filter((n) => !downs.has(n)), ...chain.filter((n) => downs.has(n))];
+  if (order.length < 2) return order[0];
+  const ping = new Request(new URL("/api/health", request.url), { method: "GET" });
+  for (const name of order) {
+    try {
+      const r = await callOrigin(bases[name], ping, undefined, gateHost, WAKE_MS, undefined, name, false);
+      if (r.ok) return name;
+    } catch { /* not answering: ask the next one */ }
+    markDown(name, env, ctx, DOWN_MS);
+  }
+  return order[0];   // none answers: send it to the first one and report what it says
+}
+
 async function proxy(request, env, ctx) {
   const gate = new URL(request.url), bases = origins(env);
   const mode = await getMode(env);
@@ -234,8 +251,8 @@ async function proxy(request, env, ctx) {
   const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname) && gate.pathname !== "/api/cron/auto-money";
   const chain = chainOf(env), vercelFirst = vercelFirstOf(env), downs = new Set([...chain, ...(vercelFirst ? ["vercel"] : [])].filter((n) => isDown(n, now)));
   const standbyOff = String(env.STANDBY || "").toLowerCase() === "off";
-  // a job goes to ONE of our own servers (the first one not marked down; a pinned one when pinned), never to the standby, never replayed
-  const jobTo = chain.includes(mode) ? mode : chain.find((n) => !downs.has(n)) || chain[0];
+  // a job goes to ONE of our own servers (a pinned one when pinned, else the first that answers its health check), never to the standby, never replayed
+  const jobTo = chain.includes(mode) ? mode : isJob ? await pickJobServer(chain, downs, bases, request, gate.host, env, ctx) : chain[0];
   const order = isJob && jobTo && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff, vercelFirst);
   const api = isApiPath(gate.pathname), hook = !safe && isHookPath(gate.pathname);
   const owned = (n) => n !== "vercel";
