@@ -193,3 +193,67 @@ class WholeCopyCheck(unittest.TestCase):
         line = tiny()
         r = L.whole_copy_check(line, dict(line.state_dict()), sets_for(7, 7), deadline=0.0, log=lambda *_: None)
         self.assertEqual(r["decision"], "no-change")
+
+
+class ChatLeadsTheGate(unittest.TestCase):
+    """2026-12-27 (owner: «من انت» answered with unrelated words): the gate measured Wikipedia only; a copy that learnt to answer but lost 1% on Wikipedia was refused."""
+
+    def run_gate(self, rel: dict, gate: str = "chat"):
+        import os
+        names = list(rel)
+        sets = {n: {"kind": "fixed", "windows": torch.full((2, 4), i, dtype=torch.long)} for i, n in enumerate(names)}
+        state = {"on": False}
+
+        class FakeBlender:
+            def __init__(self, live, cand):
+                self.groups = {"embed": ["w"]}
+            def blend(self, spec):
+                state["on"] = True
+            def restore(self):
+                state["on"] = False
+
+        def fake_losses(model, st):
+            name = names[int(st["windows"][0, 0])]
+            return torch.tensor([4.0 * (1 + rel[name]) if state["on"] else 4.0])
+
+        orig = (L.Blender, L.set_losses, os.environ.get("SHAM_GATE"))
+        try:
+            L.Blender, L.set_losses = FakeBlender, fake_losses
+            os.environ["SHAM_GATE"] = gate
+            return L.whole_copy_check(None, {"w": torch.zeros(1)}, sets, log=lambda *_: None)
+        finally:
+            L.Blender, L.set_losses = orig[0], orig[1]
+            os.environ.pop("SHAM_GATE", None) if orig[2] is None else os.environ.__setitem__("SHAM_GATE", orig[2])
+
+    def test_a_copy_that_answers_better_passes_although_wikipedia_is_two_percent_worse(self):
+        r = self.run_gate({"final": 0.02, "guard:arabic": 0.025, "guard:dialogue": -0.03, "target:identity": -0.20})
+        self.assertEqual(r["decision"], "candidate", r["reason"])
+        self.assertEqual(r["gate"], "chat")
+
+    def test_the_old_rule_refuses_the_same_copy(self):
+        r = self.run_gate({"final": 0.02, "guard:arabic": 0.025, "guard:dialogue": -0.03, "target:identity": -0.20}, gate="wiki")
+        self.assertEqual(r["decision"], "no-change")
+
+    def test_identity_alone_cannot_lead_when_held_out_dialogue_does_not_improve(self):
+        r = self.run_gate({"final": 0.02, "guard:dialogue": 0.0, "target:identity": -0.40})
+        self.assertEqual(r["decision"], "no-change")
+        self.assertIn("final", r["reason"])
+
+    def test_chat_cannot_buy_a_large_wikipedia_loss(self):
+        r = self.run_gate({"final": 0.05, "guard:dialogue": -0.05, "target:identity": -0.30})
+        self.assertEqual(r["decision"], "no-change")
+
+    def test_a_copy_no_worse_anywhere_still_passes(self):
+        r = self.run_gate({"final": -0.001, "guard:arabic": 0.0, "guard:dialogue": 0.0, "target:identity": 0.0})
+        self.assertEqual(r["decision"], "candidate", r["reason"])
+
+
+class Identity(unittest.TestCase):
+    def test_every_smalltalk_question_becomes_one_row_and_who_are_you_is_there(self):
+        import sham_chat as C
+        enc = lambda s: [(ord(c) % 50) + 5 for c in str(s)][:60]
+        rows = L.smalltalk_examples(enc)
+        self.assertEqual(len(rows), sum(len(q) for q, _a, _f in C.SMALLTALK))
+        who = enc("من أنت؟")
+        self.assertTrue(any(ids[2:2 + len(who)] == who for ids, _lab in rows))
+        self.assertTrue(all(any(x != -100 for x in lab) for _ids, lab in rows))     # every row has an answer to learn
