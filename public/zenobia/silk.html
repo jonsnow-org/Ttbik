@@ -75,7 +75,7 @@
       update();
     }).catch(function () { say("Could not load the status. Try again. / تعذّر تحميل الحالة.", "err"); });
   }
-  var ui = new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + "/zenobia/tonconnect-manifest-v2.json", buttonRootId: "btn" });
+  var ui = window.TON_CONNECT_UI ? new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + "/zenobia/tonconnect-manifest-v2.json", buttonRootId: "btn" }) : { account: null, onStatusChange: function () {} }; // wallet library blocked or offline: the page still shows its data
   function update() { $("buy").disabled = !(ui.account && status && status.open && status.priceGram != null); }
   ui.onStatusChange(update);
   refresh();
