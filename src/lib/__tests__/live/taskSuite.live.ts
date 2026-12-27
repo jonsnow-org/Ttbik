@@ -56,6 +56,22 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
       later(() => continueShamRun(bot, Number(who), b.botId, rest.join("#")));
       return new Response("{}", { status: 202 });
     }
+    // What really reaches the model (read a failure, never guess it): the size and the end of every prompt, and whether the transcript carries the tool's result.
+    const m = url.match(/gradio_api\/call\/(generate_chat|generate_chat_stream|agent_step|generate_any)$/);
+    if (m && init?.body) {
+      try {
+        const data = JSON.parse(String(init.body)).data as unknown[];
+        const sent = String(data?.[0] || "");
+        process.stderr.write(`SUITE_SENT | ${model} | ${task.id} | ${m[1]} | ${sent.length} chars | result-in-prompt=${/souqtools|package\.json \(/.test(sent)} | ${sent.slice(-420).replace(/\s+/g, " ")}\n`);
+      } catch { /* diagnostics only */ }
+    }
+    // GitHub refuses unauthenticated reads from a shared runner address (403 «rate limit», live 2026-12-26: file-read failed though the model did its part). The bot
+    // reads with the owner's token; the suite reads with the workflow's own read-only token.
+    if (url.startsWith("https://api.github.com/") && process.env.SUITE_GH_TOKEN && (!init?.method || init.method === "GET")) {
+      const headers = new Headers(init?.headers || {});
+      if (!headers.has("authorization")) headers.set("authorization", `Bearer ${process.env.SUITE_GH_TOKEN}`);
+      return realFetch(input, { ...init, headers });
+    }
     return realFetch(input, init);
   }) as any;
   const startId = Number(((await db.query(`SELECT COALESCE(MAX(id),0) AS m FROM coder_task_events`).catch(() => [{ m: 0 }])) as any[])[0]?.m || 0);
@@ -121,6 +137,8 @@ test("task suite: every model separately", async () => {
   const rows: Record<string, unknown>[] = [];
   for (const model of models) {
     const db: any = pgDb();
+    // the memory tables exist in production; here they must be made (the thread layer hands its own database to the memory layer, which creates tables only for its own)
+    await require("@/lib/shamMemory").ensureTables(db);
     for (const task of tasks) {
       const r = await runTask(model, task, db);
       const v = judge(task, model, r.reply, r.finished, r.tools);
