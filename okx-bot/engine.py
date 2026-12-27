@@ -1292,7 +1292,8 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
             else:
                 # Manually opened signal-card positions have no registered strategy exit,
                 # but still receive the generic R-based profit-lock stop manager.
-                await _ratchet_stop(store, md, notify, u, pos, None, [], pos_live, price)
+                if not str(pos.get("reason_open") or "").startswith("card:"):     # strategy cards: the user picks the exit
+                    await _ratchet_stop(store, md, notify, u, pos, None, [], pos_live, price)
         except Exception as e:
             log.warning("manage %s failed: %s", pos["inst"], e)
             store.log(uid, "manage_error", f"{pos['inst']}: {e}")
@@ -2353,6 +2354,21 @@ async def manage_card_trades(store, md, notify: Notify, skip_ids: set) -> None:
                 log.exception("card/pending-order management failed for %s", uid)
 
 
+async def settle_idle_patient(store, md, notify: Notify, skip_ids: set, now_ms: int) -> None:
+    """Follow Patient sells of users the main loop skipped (paused): a filled or user-requested sell must still be booked."""
+    for uid in store.patient_users():
+        u = store.user(uid)
+        if uid in skip_ids or not u.get("connected") or not patient.has_lots(store, uid, "live"):
+            continue
+        try:
+            await patient.settle(store, md, notify, u, True, now_ms)
+        except Exception as exc:
+            if _is_auth_lost(exc):
+                await _relink_notice(store, notify, u)
+            else:
+                log.warning("patient settle for %s failed: %s", uid, exc)
+
+
 class _CardStrategy:
     id = "manual"
     risk_per_trade = 0.01       # tapping a card risks at most 1% of the user's amount
@@ -2540,7 +2556,7 @@ async def _connection_followup(store, notify: Notify, u: dict) -> None:
 USER_TIMEOUT_S = 150      # upper bound for one user's whole tick (several OKX CLI calls, each with its own 45 s limit)
 
 
-async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -> int:
+async def tick(store, notify: Notify, md=marketdata, now: float | None = None, on_signals=None) -> int:
     """Evaluate all active users once. Returns the number of users processed."""
     started = time.time()
     now_ms = int((now or started) * 1000)
@@ -2550,7 +2566,8 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     # Research sampling is independent of user activity. It remains paper-only and does
     # not place orders or alter the management priority for existing positions.
     schedule_research_context(store, md, now_ms)
-    if not users:
+    await settle_idle_patient(store, md, notify, {u["tg_id"] for u in users}, now_ms)
+    if not users and not (on_signals and store.feed_users(config.DISCLAIMER_VERSION)):
         schedule_forward_paper(store, md, now_ms)
         await manage_card_trades(store, md, notify, set())
         store.meta_set("hb_ms", int((time.time() - started) * 1000)); store.meta_set("hb_users", 0)
@@ -2580,6 +2597,11 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None) -
     )
     decision.btc_bias = regime.btc_bias(btc)
     record_auto_decision(store, decision, sigs, now_ms)
+    if on_signals:
+        try:
+            await on_signals(sigs, decision.btc_bias, now_ms)
+        except Exception:
+            log.exception("strategy cards failed")
     if ws_feed.ACTIVE:
         ws_feed.ACTIVE.record(store, now_ms)
     schedule_forward_paper(store, md, now_ms, sigs=sigs, decision=decision)
@@ -2656,13 +2678,22 @@ def build_feed() -> "ws_feed.Feed":
 
 
 async def run_loop(store, notify: Notify, interval: int | None = None, send_card=None,
-                   stop: asyncio.Event | None = None) -> None:
+                   stop: asyncio.Event | None = None, send_signal=None) -> None:
     """Tick for ever. Setting `stop` (shutdown) lets the cycle in flight finish, then returns."""
     interval = interval or config.ENGINE_INTERVAL
     stop = stop or asyncio.Event()
+    on_signals = None
+    if send_signal:
+        import manual                                       # here: manual builds on this module
+
+        async def on_signals(sigs, bias, now_ms):
+            await manual.push(store, marketdata, send_signal, sigs, bias, now_ms)
     while not stop.is_set():
         try:
-            await tick(store, notify)
+            if on_signals:
+                await tick(store, notify, on_signals=on_signals)
+            else:
+                await tick(store, notify)
         except Exception:
             log.exception("tick failed")
         if send_card and not stop.is_set():

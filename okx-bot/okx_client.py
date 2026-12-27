@@ -565,6 +565,21 @@ async def spot_sell_limit(tg_id: int, inst: str, qty: float, px: float, cl_ord_i
     return str(row.get("ordId") or "")
 
 
+def spot_sell_market_args(inst: str, qty: float, cl_ord_id: str) -> list[str]:
+    args = ["--instId", inst, "--side", "sell", "--ordType", "market", "--sz", fmt_num(qty), "--tgtCcy", "base_ccy",
+            "--tdMode", "cash", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def spot_sell_market(tg_id: int, inst: str, qty: float, cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "spot", "place", *spot_sell_market_args(inst, qty, cl_ord_id)))
+    if row.get("sCode") not in (None, "", "0"):
+        raise OkxError(f"spot sell rejected: {row.get('sMsg') or row.get('sCode')}")
+    return str(row.get("ordId") or "")
+
+
 async def spot_order(tg_id: int, inst: str, *, ord_id: str | None = None, cl_ord_id: str | None = None) -> dict:
     if not ord_id and not cl_ord_id:
         raise OkxError("order_identifier_required")

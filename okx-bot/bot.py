@@ -21,6 +21,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, Con
 
 import config
 import engine
+import manual
 import factor_adoption
 import marketdata
 import ws_feed
@@ -848,7 +849,8 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             lines.append(await patient.status_line(S(), marketdata, L, uid, ledger == "live"))
         except Exception:
             log.warning("patient summary unavailable for the positions screen")
-    await reply(update, "\n".join(lines), info=True)
+    lots = patient.load(S(), uid, ledger)["lots"] if has_patient else []
+    await reply(update, "\n".join(lines), close_buttons(L, pos, lots) if pos or lots else None, info=True)
 
 
 async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1655,6 +1657,93 @@ def make_card_sender(app: Application):
     return send
 
 
+def signal_card(L: str, s) -> tuple[str, InlineKeyboardMarkup]:
+    """One strategy signal for a manual-mode user: which strategy, what it says, and the button that opens it."""
+    sym = s.inst.split("-")[0]
+    price = marketdata.fmt_price(s.entry)
+    if s.strategy == "patient":
+        text = t(L, "sc_patient", sym=sym, price=price, tp=marketdata.fmt_price(s.tp))
+    elif s.strategy == "grid":
+        text = t(L, "sc_grid", sym=sym, price=price, stop=marketdata.fmt_price(s.stop))
+    else:
+        text = t(L, "sc_perp", name=t(L, "name_" + s.strategy), side=t(L, "side_" + s.side), sym=sym, price=price,
+                 stop=marketdata.fmt_price(s.stop))
+    go = InlineKeyboardButton(t(L, "btn_long" if s.side == "long" else "btn_short", sym=sym),
+                              callback_data=f"ms:{s.strategy}:{s.inst}:{'L' if s.side == 'long' else 'S'}")
+    return text, InlineKeyboardMarkup([[go]])
+
+
+def make_signal_sender(app: Application):
+    async def send(uid: int, s):
+        text, kb = signal_card(lang_of(uid), s)
+        await app.bot.send_message(uid, text, reply_markup=kb)
+    return send
+
+
+async def on_signal_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    L = lang_of(uid)
+    try:
+        _, sid, inst, way = q.data.split(":", 3)
+    except ValueError:
+        await reply(update, t(L, "old_button"), info=True)
+        return
+    side = "long" if way == "L" else "short"
+    res = await manual.open_signal(S(), marketdata, make_notifier(ctx.application), uid, sid, inst, side)
+    S().log(uid, "card_trade", f"{sid} {inst} {side} {res}")
+    if res != "ok":
+        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists",
+                                  "auto_mode": "card_auto_mode"}.get(res, "card_blocked")), info=True)
+
+
+def close_buttons(L: str, positions: list[dict], lots: list[dict]) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(t(L, "btn_close_one", inst=p["inst"].split("-")[0], side=t(L, "side_" + p["side"])),
+                                  callback_data=f"cl:p:{p['id']}")] for p in positions]
+    rows += [[InlineKeyboardButton(t(L, "btn_sell_lot", inst=l["inst"].split("-")[0], usdt=f"{float(l.get('cost') or 0):.2f}"),
+                                   callback_data=f"cl:l:{l['id']}")] for l in lots]
+    return InlineKeyboardMarkup(rows)
+
+
+async def on_close_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Sell one position or lot: the first tap asks, the second (capital letter) sells."""
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    L = lang_of(uid)
+    try:
+        _, kind, raw = q.data.split(":", 2)
+        item = int(raw)
+        if kind not in ("p", "l", "P", "Lt"):
+            raise ValueError(kind)
+    except ValueError:
+        await reply(update, t(L, "old_button"), info=True)
+        return
+    if kind in ("p", "l"):
+        yes = InlineKeyboardButton(t(L, "btn_close_yes"), callback_data=f"cl:{'P' if kind == 'p' else 'Lt'}:{item}")
+        await q.message.reply_text(t(L, "close_confirm"), reply_markup=InlineKeyboardMarkup([[yes]]))
+        return
+    notify = make_notifier(ctx.application)
+    if kind == "P":
+        res = await manual.close_position(S(), marketdata, notify, uid, item)
+    else:
+        u = S().user(uid)
+        try:
+            res = await patient.sell_lot(S(), marketdata, u, u["mode"] == "live", item, int(time.time() * 1000))
+        except Exception as exc:
+            log.warning("lot sell failed for %s: %s", uid, exc)
+            res = "pending"
+    S().log(uid, "user_close", f"{kind} {item} {res}")
+    await reply(update, t(L, "close_" + res), info=True)
+
+
 async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
@@ -1910,7 +1999,8 @@ async def _post_init(app: Application):
             ws_feed.ACTIVE = engine.build_feed()
             app.create_task(ws_feed.ACTIVE.run())
         stop = asyncio.Event()
-        _engine = (asyncio.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app), stop=stop)), stop)
+        _engine = (asyncio.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app), stop=stop,
+                                          send_signal=make_signal_sender(app))), stop)
 
 
 def build_app() -> Application:
@@ -1929,6 +2019,8 @@ def build_app() -> Application:
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
     app.add_handler(CallbackQueryHandler(on_card_button, pattern=r"^sg:"))
+    app.add_handler(CallbackQueryHandler(on_signal_button, pattern=r"^ms:"))
+    app.add_handler(CallbackQueryHandler(on_close_button, pattern=r"^cl:"))
     app.add_handler(CallbackQueryHandler(on_legacy_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
