@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "status | list | log | probe | pull"
+        description: "status | list | log | probe | pull | ports"
         required: true
         default: status
         type: choice
-        options: [status, list, log, probe, pull]
+        options: [status, list, log, probe, pull, ports]
       log:
         description: "for action=log: which log file (models/log/<name>.log)"
         required: false
@@ -77,6 +77,20 @@ jobs:
               tail -n 60 "$RUNNER_TEMP/x.log" | mask ;;
             probe)
               printf '%s\n' 'uptime; free -m | head -2; df -h / | tail -1; ls /teamspace/studios/this_studio/models | head -30; pgrep -af "host.py|launch.mjs|cloudflared" | cut -c1-140 | head -12' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -40 ;;
+            ports)
+              # read-only: is each model's port published at the Studio's own address (no quick tunnel), and which quick tunnels are alive
+              printf '%s\n' 'echo "space_id ${LIGHTNING_CLOUD_SPACE_ID:-MISSING}"; env | grep -o "^LIGHTNING_[A-Z_]*" | sort | tr "\n" " "; echo; ss -ltnp 2>/dev/null | grep -E ":(7860|7865|3000) " | cut -c1-120; for p in 7860 7865; do echo "local $p $(curl -s -o /dev/null -m 10 -w %{http_code} http://127.0.0.1:$p/health)"; done; pgrep -af cloudflared | cut -c1-160; for f in /teamspace/studios/this_studio/models/work/*/tunnel.log; do echo "$f $(grep -o "https://[a-z0-9-]*\.trycloudflare\.com" $f | tail -1) $(grep -c 429 $f)x429"; done' 'exit' | timeout 120 lightning studio ssh "$STUDIO" > ports.txt 2>&1
+              sp=$(grep -o 'space_id [A-Za-z0-9_-]*' ports.txt | head -1 | cut -d' ' -f2)
+              grep -v '^space_id' ports.txt | mask | tail -40
+              if [ -n "$sp" ] && [ "$sp" != MISSING ]; then
+                echo "space id present (${#sp} chars)"
+                for p in 7860 7865; do
+                  c=$(curl -s -o body.txt -m 20 -w '%{http_code} %{redirect_url}' "https://$p-$sp.cloudspaces.litng.ai/health")
+                  echo "studio address port $p -> $c | $(head -c 120 body.txt | tr -d '\n' | mask)"
+                done
+              else echo "space id MISSING in the Studio shell"; fi
+              for u in $(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' ports.txt | sort -u); do echo "tunnel $u /health -> $(curl -s -o /dev/null -m 20 -w %{http_code} $u/health)"; done
+              lightning studio --help 2>&1 | head -40 | mask ;;
             pull)
               printf '%s\n' 'cd /teamspace/studios/this_studio/models/ttbik && git fetch -q origin claude/free-services-marketplace-h6rwk2 && git log -1 --format="before %h %cd" && git merge -q --ff-only FETCH_HEAD && git log -1 --format="after %h %cd"' 'exit' | timeout 120 lightning studio ssh "$STUDIO" 2>&1 | mask | tail -20 ;;
           esac
