@@ -5,6 +5,7 @@ const OWNER_ASK = "قم بتحليل عميق وشامل لمستودعي على
 
 describe("shamRepoBrief", () => {
   it("knows the owner's request of 2026-12-17 as a read-only repository analysis and finds the name in it", () => {
+    expect(isRepoAnalysisRequest("اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته في فقرة قصيرة")).toBe(true);
     expect(isRepoAnalysisRequest(OWNER_ASK)).toBe(true);
     expect(repoNameCandidates(OWNER_ASK)[0]).toBe("ttbik");
     expect(repoNameCandidates("حلل https://github.com/octocat/Hello-World.git")[0]).toBe("octocat/Hello-World");

@@ -3,7 +3,7 @@
 // Lightning Studio), wrote a call with a bare repository name ("ttbik", not owner/name), and the owner got «لم يُنفّذ الاستدعاء الأخير…» after four minutes.
 
 const REPO_WORDS = /github|git\s*hub|جيت\s*هب|جيتهوب|جيت\s*هاب|غيت\s*هب|\b(?:repo|repository)\b|مستودع|ريبو/i;
-const ANALYSE = /تحليل|حلل|حلّل|افحص|راجع|مراجعة|قيّم|قيم|ادرس|لخص|لخّص|نظرة|اقتراحات|اقترح|analy[sz]e|analysis|review|audit|overview|assess|suggest|summari[sz]e/i;
+const ANALYSE = /واشرح|اشرح|إشرح|explain|تحليل|حلل|حلّل|افحص|راجع|مراجعة|قيّم|قيم|ادرس|لخص|لخّص|نظرة|اقتراحات|اقترح|analy[sz]e|analysis|review|audit|overview|assess|suggest|summari[sz]e/i;
 // a write (push, merge, fix, delete …) is the agent's work with its permission checks, never a read-only brief
 const WRITE = /ادفع|ارفع|ادمج|دمج|انشر|احذف|عدّل|عدل\s|أصلح|اصلح|صحّح|صحح|أنشئ|انشئ|افتح\s+(?:طلب|pr)|نفّذ|نفذ|شغّل|شغل|\b(?:push|merge|deploy|delete|fix|create|commit|open\s+(?:a\s+)?pr|run)\b/i;
 const NOT_NAMES = new Set(["github", "git", "hub", "repo", "repository", "the", "my", "our", "and", "for", "vercel", "pr", "prs", "ci", "ai", "bot", "bots", "api", "mini", "app", "sham", "nova", "code", "readme", "main", "branch"]);
