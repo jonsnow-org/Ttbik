@@ -62,6 +62,8 @@ def main() -> int:
         # who holds the model ports (2026-12-27: an orphan kept 7860 for two hours and nothing public said which process)
         "ports": run("(ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) | grep -E ':786[0-9] ' | cut -c1-200; ps -eo pid,ppid,pgid,user,etimes,stat,args | grep -E 'modelscope-sham/ap|gh-runner/host' | grep -v grep | cut -c1-200"),
         "host_log": run(f"grep -h -E '^\\[host:shampro\\] (an earlier|port |could not|publish failed|app exited)' {B}/log/shampro.log 2>/dev/null | tail -8 | cut -c1-200"),
+        # the app's own crash stack (PYTHONFAULTHANDLER): file, line and function names only
+        "crash": run(f"grep -h -A30 'Fatal Python error' {B}/work/shampro/server.log 2>/dev/null | grep -E '^Fatal|File \"' | grep -v '://' | tail -24 | sed -E 's#/teamspace/studios/this_studio/models/##' | cut -c1-200"),
         "agent_log": run(f"grep -h -E 'agent_step|forced retry' {B}/log/shampro.log 2>/dev/null | tail -6; grep -h -A14 Traceback {B}/log/shampro.log 2>/dev/null | grep -E 'Error|Exception|line [0-9]+' | grep -v '://' | tail -12 | cut -c1-220"),
         "site_files": run("ls -la --time-style=+%H:%M ~/models/site ~/models/media 2>&1 | grep -v -E 'site.json|engine.env' | cut -c1-120"),
     }
