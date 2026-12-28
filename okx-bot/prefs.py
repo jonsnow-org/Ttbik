@@ -1,7 +1,7 @@
 """Per-user notification switches. Safety messages (stops, loss limits, login, order problems) are never muted."""
 from __future__ import annotations
 
-CATEGORIES = ("trades", "signals", "digest")
+CATEGORIES = ("trades", "signals", "digest", "reports")
 
 
 def muted(store, uid: int, cat: str) -> bool:

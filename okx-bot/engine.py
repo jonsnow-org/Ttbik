@@ -30,6 +30,7 @@ import patient
 import prefs
 import plan
 import regime
+import reports
 import risk
 import intelligence
 import analytics
@@ -2638,6 +2639,10 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         await send_digests(store, notify, users, now_ms)
     except Exception:
         log.exception("digest failed")
+    try:
+        await reports.send_due(store, notify, users, now_ms)
+    except Exception:
+        log.exception("periodic report failed")
     store.meta_set("hb_ms", int((time.time() - started) * 1000))
     store.meta_set("hb_users", done)
     return done

@@ -1128,3 +1128,29 @@ TXT["en"].update({
     "closed": "📉 Position {inst} closed: {pnl} USDT\nReason: {reason}",
     "closed_est": "📉 Position {inst} closed on the exchange: about {pnl} USDT\nReason: {reason}",
 })
+
+# ---- weekly and monthly reports ----
+_BODY_AR = ("\n\n🏦 حساب OKX (USDT)\n• الرصيد السابق: {acc_before}\n• الرصيد الحالي: {acc_now}"
+            "\n\n🤖 رأس مال البوت\n• في البداية: {before} USDT\n• في النهاية: {after} USDT"
+            "\n\n🟢 الأرباح: {gain} USDT ({wins} صفقة)\n🔴 الخسائر: {loss} USDT ({losses} صفقة)"
+            "\n📌 الصافي: {net} USDT ({pct})\nعدد الصفقات المغلقة: {n}")
+_BODY_EN = ("\n\n🏦 OKX account (USDT)\n• Previous balance: {acc_before}\n• Current balance: {acc_now}"
+            "\n\n🤖 Bot capital\n• At the start: {before} USDT\n• At the end: {after} USDT"
+            "\n\n🟢 Profits: {gain} USDT ({wins} trades)\n🔴 Losses: {loss} USDT ({losses} trades)"
+            "\n📌 Net: {net} USDT ({pct})\nClosed trades: {n}")
+TXT["ar"].update({
+    "report_week": "🗓 التقرير الأسبوعي ({start} – {end})" + _BODY_AR,
+    "report_month": "📅 التقرير الشهري ({start} – {end})" + _BODY_AR,
+    "so_far_week": "🗓 هذا الأسبوع حتى الآن: أرباح {gain} | خسائر {loss} | الصافي {net} USDT ({n} صفقة)",
+    "so_far_month": "📅 هذا الشهر حتى الآن: أرباح {gain} | خسائر {loss} | الصافي {net} USDT ({n} صفقة)",
+    "ntf_reports_on": "🔔 التقرير الأسبوعي والشهري ✅", "ntf_reports_off": "🔕 التقرير الأسبوعي والشهري ❌",
+    "ntf_name_reports": "التقرير الأسبوعي والشهري",
+})
+TXT["en"].update({
+    "report_week": "🗓 Weekly report ({start} – {end})" + _BODY_EN,
+    "report_month": "📅 Monthly report ({start} – {end})" + _BODY_EN,
+    "so_far_week": "🗓 This week so far: profits {gain} | losses {loss} | net {net} USDT ({n} trades)",
+    "so_far_month": "📅 This month so far: profits {gain} | losses {loss} | net {net} USDT ({n} trades)",
+    "ntf_reports_on": "🔔 Weekly and monthly report ✅", "ntf_reports_off": "🔕 Weekly and monthly report ❌",
+    "ntf_name_reports": "Weekly and monthly report",
+})
