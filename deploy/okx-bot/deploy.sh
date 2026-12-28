@@ -29,6 +29,10 @@ mkdir -p "$STATE/okxbot" && chmod 700 "$STATE/okxbot" && chown 10001:10001 "$STA
 MID="$STATE/okxbot-machine-id"
 [ -s "$MID" ] || { od -An -tx1 -N16 /dev/urandom | tr -d ' \n' > "$MID" && echo >> "$MID"; }
 chmod 644 "$MID" 2>/dev/null
+# The secret that encrypts users' exchange keys: made once on this machine, outside the data directory, never in the repository.
+KS="$STATE/okxbot-keys-secret"
+[ -s "$KS" ] || (umask 077; od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$KS")
+OKXBOT_KEYS_SECRET="$(cat "$KS")"; export OKXBOT_KEYS_SECRET
 if (cd "$D" && run timeout 900 docker compose up -d --build > "$STATE/okxbot.log" 2>&1); then
   rm -f "$STATE"/okxbot_ok_* "$STATE"/okxbot_fail_*; touch "$STATE/okxbot_ok_$V"; echo "$(now) okxbot OK $V" > "$STATE/okxbot_status"
 else
