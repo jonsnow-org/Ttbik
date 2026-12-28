@@ -1743,11 +1743,9 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     min_budget = (min(alloc * strat.risk_per_trade, portfolio_budget,
                       q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
     min_ceiling = None
-    if strat.id == "copy" and sleeve_share is not None:
-        # Small Auto accounts: the copy sleeve is a fraction of the account, so its own 1.5% can be below the risk of the
-        # smallest exchange contract. Allow that contract up to 0.75% of the WHOLE account, still inside the portfolio,
-        # cluster, daily-loss, kill-switch and leverage caps.
-        account_floor = (min(float(u["amount"]) * risk.COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, portfolio_budget,
+    if strat.id in risk.MIN_CONTRACT_ACCOUNT_RISK_PCT and sleeve_share is not None:
+        # A small sleeve's own budget is below the risk of the smallest exchange contract (see risk.py).
+        account_floor = (min(float(u["amount"]) * risk.MIN_CONTRACT_ACCOUNT_RISK_PCT[strat.id], portfolio_budget,
                              q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
@@ -1772,7 +1770,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             )
         else:
             reason_text = t(L, "why_" + why)
-        await notify(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
+        await prefs.gated(store, notify, "trades")(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
         return False
     ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True, strategy_id=sig.strategy)
     if not ok:

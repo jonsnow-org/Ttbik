@@ -39,6 +39,15 @@ class Indicators(unittest.TestCase):
         self.assertIsNone(risk.lock_rule("indicators"))
         self.assertTrue(set(S.instruments) <= risk.ALLOWED_INSTRUMENTS)
 
+    def test_small_sleeve_can_afford_the_smallest_order_within_the_account_limit(self):
+        # 70 USDT account, 5% sleeve: its own 0.75% budget (0.026) is below the 1.23 USDT minimum order with a 4.57% stop
+        entry, stop = 100.0, 100.0 * (1 - 0.0457)
+        _, why = risk.size_trade(3.5, entry, stop, 0.0075, 3, 1.23)
+        self.assertEqual(why, "min_contract_too_risky")
+        floor = 70 * risk.MIN_CONTRACT_ACCOUNT_RISK_PCT["momentum4h"]
+        notional, why = risk.size_trade(3.5, entry, stop, 0.0075, 3, 1.23, min_contract_budget=floor, min_contract_ceiling=floor)
+        self.assertEqual((notional, why), (1.23, "min_contract"))
+
 
 if __name__ == "__main__":
     unittest.main()
