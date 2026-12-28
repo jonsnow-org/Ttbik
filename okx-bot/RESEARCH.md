@@ -490,3 +490,17 @@ long-only) on the 15 card markets, costs 0.15% round trip, stop-first on ambiguo
 Adopted rule by year: 2023 1.67, 2024 1.23, 2025 1.22, 2026 1.51. Only 3 of 384 variants passed 1.3 in both periods, all
 daily, so selection luck cannot be ruled out. Funding fees are not in the figures and it was not replayed inside the Auto
 portfolio. Trades: stocks and gold have short histories (most from 2026); TSLA lost money overall.
+
+## OKX platform bots: DCA and Smart Portfolio (2026-12-28)
+
+DCA / martingale, simulated on OKX 1H candles (BTC, ETH, SOL, XRP, DOGE, 2023-05 to 2026-12; 0.15% round trip; 240 variants:
+3 or 5 safety orders, 2% or 4% steps, size multiplier 1 or 1.5, target 1-4%, stop 3% or 10% past the last order, long, short
+or with the daily trend). A first pass showed 45 variants profitable every year; that was an artefact (a target counted in the
+same hour a safety order filled, assuming the low came first). Corrected: **0 of 240 profitable every year**; the settings best
+on 2023-2024 lost 23-56% of their capital in 2025 and in 2026. **Not added.**
+
+Smart Portfolio (rebalancing, 2% band, daily check) against holding, three mixes with 30-50% cash, 2023-2026: results follow
+the market (+29% to +73% in 2023-2024, -3% to -33% in 2025-2026), never far from plain holding. OKX's own backtest of its
+popular "Bitcoin Core" mix shows -23% over two years. **Not added.** Signal bot, iceberg and TWAP are execution tools, not
+sources of return.
+
