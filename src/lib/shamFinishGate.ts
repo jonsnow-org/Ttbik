@@ -106,14 +106,15 @@ export function finishNudge(goal: string, toolNames: string[], text: string, nud
   const codeChanged = messages ? madeSuccessfulChanges(messages) : toolNames.some((n) => CODE_CHANGE_TOOL.test(n));
   if (nudges >= 3) return "";
   if (isSayGoal(goal)) return "";                                    // «قل…»/«اشرح…» asks for an answer, never for a file change
+  // «اكتب برنامجًا ونفّذه»: running it IS the work, and «تم تنفيذ البرنامج» then states a true thing, not a claimed code change. Live 2026-12-27/28: the right output came back
+  // and the answer was sent back as «nothing was executed» until no time was left. So this comes before the claim check.
+  if (asksToRun(goal) && !FIX_GOAL.test(goal) && (messages ? madeSuccessfulToolAction(messages, EXEC_TOOL) : ranSomething(toolNames))) return "";
   // A branch/PR is a real step, but it is not proof that the code was fixed.
   if (claimsChanges(text) && !codeChanged) {
     return "[harness] Your answer says things were fixed or changed, but this run made NO edit, write, patch or publish call: nothing was changed. Never report work you did not do. "
       + "Do the work now (computer_read the file, computer_edit it, computer_test, computer_publish), or say plainly that nothing was changed yet and why. Write in the owner's language (Arabic).";
   }
   if (!isActionGoal(goal) || acted) return "";
-  // «اكتب برنامجًا ونفّذه»: running it IS the work. Live 2026-12-27: the right output came back and the answer was sent back three times as «nothing was executed», until no time was left.
-  if (asksToRun(goal) && !FIX_GOAL.test(goal) && (messages ? madeSuccessfulToolAction(messages, EXEC_TOOL) : ranSomething(toolNames))) return "";
   if (String(text || "").trim().length < 20) return "";
   return "[harness] The owner has already authorised you to ACT on this request and does not want a menu of options or a report. Do not ask which step to start with. "
     + "Now: bring the repository to the computer (computer_repo), find the exact bug or missing feature, edit the files (computer_edit / computer_write), run the tests (computer_test / computer_run), "
