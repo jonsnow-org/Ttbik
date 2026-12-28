@@ -35,6 +35,19 @@ it("Sham 1 reply path", async () => {
   });
 });
 
+// Several requests on the one server (owner 12-28): three at once against the same three one after another. A queue gives about equal totals.
+it("Sham 1 several at once", async () => {
+  await syncEndpointEnv();
+  await shamVariant.run("v1", async () => {
+    const qs = ["[[sham temp=0.30 text=1]]\nعاصمة مصر هي", "[[sham temp=0.30 text=1]]\nكيف حالك", "[[sham temp=0.30 text=1]]\nمن أنت"];
+    const one = async (q: string) => { const t0 = Date.now(); const r = await shamGenerateAny(q, 60, 90_000, {}).catch(() => null); return `${(r as any)?.type ?? "null"} ${Date.now() - t0}ms`; };
+    let t0 = Date.now(); const serial: string[] = []; for (const q of qs) serial.push(await one(q));
+    console.log(`S1EVAL | serial | total ${Date.now() - t0}ms | ${serial.join(" , ")}`);
+    t0 = Date.now(); const together = await Promise.all(qs.map(one));
+    console.log(`S1EVAL | together | total ${Date.now() - t0}ms | ${together.join(" , ")}`);
+  });
+});
+
 it("Sham 1 writes", async () => {
   await syncEndpointEnv();
   await shamVariant.run("v1", async () => {
