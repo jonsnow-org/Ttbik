@@ -172,6 +172,21 @@ class DateExamplesTest(unittest.TestCase):
         self.assertTrue(any(t.startswith("التاريخ اليوم: ") for t in seen))
 
 
+class CrawlDataTest(unittest.TestCase):
+    def test_the_crawled_corpora_become_text_batches(self):
+        import tempfile
+        from pathlib import Path
+        d = tempfile.mkdtemp()
+        Path(d, "text").mkdir()
+        Path(d, "text", "gh_1.txt").write_text("def add(a, b):\n    return a + b\n\n" * 50, encoding="utf-8")
+        docs = L.crawl_texts(0, names=["x", "broken"], fetch=lambda n: d if n == "x" else (_ for _ in ()).throw(OSError()), log=lambda *a: None)
+        self.assertTrue(docs and docs[0].startswith("def add"))
+        batches = L.crawl_batches(lambda t: [ord(c) % 200 for c in t], docs, batch=2, max_len=16)
+        self.assertEqual(tuple(batches[0].shape), (2, 16))
+        self.assertIn("crawl", L.MIX_SHARES)
+        self.assertAlmostEqual(sum(L.MIX_SHARES.values()), 1.0, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
 
