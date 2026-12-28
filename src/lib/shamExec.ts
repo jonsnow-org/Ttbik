@@ -334,9 +334,19 @@ async function githubTool(ctx: ShamCtx, name: string, a: Record<string, any>): P
       return clip((r.data?.items || []).map((x: any) => x.path).join("\n") || `no results (${r.status})`);
     }
     case "github_repo_scan": {
-      const [info, top] = await Promise.all([gh(ctx, "GET", R), githubTool(ctx, "github_list_files", { repo: a.repo, path: "" })]);
-      const files = top.split("\n").slice(1).map((f) => f.trim());
-      const roots = files.filter((f) => !f.includes("/")).slice(0, 40), dirs = [...new Set(files.filter((f) => f.includes("/")).map((f) => f.split("/")[0]))].slice(0, 40);
+      // The root is listed as the root itself: the recursive listing is capped, and on a large repository (4,000+ files, live 2026-12-28) every folder late in the
+      // alphabet (prisma, src) never appeared, so the explanation named only the first ones.
+      const [info, root] = await Promise.all([gh(ctx, "GET", R), gh(ctx, "GET", `${R}/contents`)]);
+      let files: string[] = [], roots: string[] = [], dirs: string[] = [];
+      if (Array.isArray(root.data)) {
+        roots = root.data.filter((x: any) => x.type !== "dir").map((x: any) => String(x.path));
+        dirs = root.data.filter((x: any) => x.type === "dir").map((x: any) => String(x.path)).slice(0, 40);
+        files = roots; roots = roots.slice(0, 40);
+      } else {
+        const top = await githubTool(ctx, "github_list_files", { repo: a.repo, path: "" });
+        files = top.split("\n").slice(1).map((f) => f.trim());
+        roots = files.filter((f) => !f.includes("/")).slice(0, 40); dirs = [...new Set(files.filter((f) => f.includes("/")).map((f) => f.split("/")[0]))].slice(0, 40);
+      }
       const picks = [files.find((f) => /^README(\.md)?$/i.test(f)), ...["package.json", "pyproject.toml", "requirements.txt", "go.mod", "Cargo.toml"].filter((m) => files.includes(m)).slice(0, 2)].filter(Boolean) as string[];
       const got = await Promise.all(picks.map((path) => githubTool(ctx, "github_read_file", { repo: a.repo, path, end_line: path.startsWith("README") ? 60 : 50 })));
       const d = info.data || {};
