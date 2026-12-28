@@ -5,6 +5,9 @@ on:
       probe:
         description: "1 = also the learning-rate probe (continue the line a few dozen steps, measure; publishes nothing)"
         default: "0"
+      compare:
+        description: "name of another of our checkpoints (dataset) to measure and question beside the served line; empty = the usual candidate measure"
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -19,7 +22,15 @@ jobs:
       - run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install "tokenizers<1" numpy kaggle six datasets
+      - name: Compare the line with another checkpoint
+        if: ${{ inputs.compare != '' }}
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          OTHER_DATASET: ${{ inputs.compare }}
+        run: python ai-system/supervision/sham_one_compare.py
       - name: Measure
+        if: ${{ inputs.compare == '' }}
         env:
           KAGGLE_USERNAME: jonsnowjonsnow
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
