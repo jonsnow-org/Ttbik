@@ -40,13 +40,21 @@ class BinanceTests(unittest.TestCase):
                 binance.check_permissions(bad)
 
     def test_only_a_passing_key_is_stored_and_read_back(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(config, "DATA_DIR", tmp):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(config, "DATA_DIR", tmp), \
+                patch.dict("os.environ", {"BOT_KEYS_SECRET": "s" * 32}):
             with patch.object(binance, "_get", AsyncMock(return_value={**SAFE, "enableWithdrawals": True})):
                 with self.assertRaises(okx_client.OkxError):
                     asyncio.run(binance.connect(7, "k", "s"))
             self.assertFalse(binance.api_key_configured(7))
             with patch.object(binance, "_get", AsyncMock(return_value=SAFE)):
-                asyncio.run(binance.connect(7, "k", "s"))
+                asyncio.run(binance.connect(7, "my-api-key", "my-secret"))
+            stored = binance._path(7).read_bytes()
+            self.assertNotIn(b"my-api-key", stored)
+            self.assertNotIn(b"my-secret", stored)
+            self.assertEqual(binance._credentials(7), ("my-api-key", "my-secret"))
+            with patch.dict("os.environ", {"BOT_KEYS_SECRET": ""}):
+                with self.assertRaises(okx_client.OkxError):
+                    asyncio.run(binance.connect(8, "k", "s"))
             rows = [{"asset": "USDT", "balance": "10", "availableBalance": "8", "crossUnPnl": "1"}]
             with patch.object(binance, "_get", AsyncMock(return_value=rows)):
                 self.assertEqual(asyncio.run(binance.usdt_balance(7)), {"available": 8.0, "equity": 11.0})
