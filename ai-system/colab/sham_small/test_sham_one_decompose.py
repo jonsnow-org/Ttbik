@@ -187,6 +187,20 @@ class CrawlDataTest(unittest.TestCase):
         self.assertAlmostEqual(sum(L.MIX_SHARES.values()), 1.0, places=6)
 
 
+class DonorRoundTest(unittest.TestCase):
+    def test_a_donor_of_another_shape_changes_nothing(self):
+        import checkpoint as CK
+        line = torch.nn.Linear(4, 4)
+        other = torch.nn.Linear(3, 3)
+        real = CK.load_checkpoint
+        CK.load_checkpoint = lambda path, **kw: (other, 5, {})
+        try:
+            state, res = L.donor_round(line, "x", {}, 0.0, log=lambda *a: None)
+        finally:
+            CK.load_checkpoint = real
+        self.assertEqual((state, res["decision"]), ({}, "no-change"))
+
+
 if __name__ == "__main__":
     unittest.main()
 

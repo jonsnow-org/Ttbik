@@ -208,6 +208,21 @@ def date_examples(encode, n: int = 240, seed: int = 0, max_len: int = 512) -> li
     return [build_date_example(encode, rng) for _ in range(n)]
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------------------- our own other lines as donors
+def donor_round(line, donor_path, sets: dict, deadline: float, log=print) -> tuple[dict, dict]:
+    """Take another of OUR checkpoints apart and measure its pieces against the line. -> (the donor's tensors of the line's shape, decompose_merge's result).
+    2026-12-28: Sham 1's self-development (sham-self-update-auto) writes into sham-merged-checkpoint, which nothing serves; measured there the served line is better
+    everywhere but Arabic web text, so only what measures better may cross, never the whole."""
+    from checkpoint import load_checkpoint
+    donor, step, _ = load_checkpoint(donor_path, map_location="cpu")
+    own = line.state_dict()
+    state = {k: v.detach().cpu() for k, v in donor.state_dict().items() if k in own and tuple(v.shape) == tuple(own[k].shape)}
+    log(f"donor line step {step:,}: {len(state)} of {len(own)} tensors fit")
+    if not state:
+        return state, {"decision": "no-change", "reason": "no tensor of the donor fits the line", "spec": {}}
+    return state, decompose_merge(line, state, sets, alphas=(0.1, 0.25), deadline=deadline, hard_deadline=deadline, log=log)
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the round
 def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, dict], alphas=(0.5, 1.0), family_wise: float = 0.05, min_gain: float = 2e-4,
                     max_pieces: int = 24, max_repairs: int = 6, guard_slack: float = 0.0, deadline: float | None = None, hard_deadline: float | None = None, log=print) -> dict:
