@@ -273,10 +273,9 @@ SHAM_PRO_4B_TOOLS = "jonsnowjonsnow/sham-pro-4b-tools-train"
 
 
 def cpu_hold(slug: str, accel: dict) -> bool:
-    """The 4B tools stage is not pushed on the CPU. Owner's order 2026-12-20 allowed it, and it was measured: four CPU sessions of about 11 h each (log of 2026-12-22) trained ZERO steps
-    («stopped early at step 0/1126: hit max_wall_clock_seconds=21600s»: one optimisation step of the 4B body in bfloat16 on the CPU did not finish in 6 h) and published a history entry at
-    step 0 with before = after on every measure. On the CPU it only burns the slot. It waits until it may ask for the GPU (wants_gpu)."""
-    return slug == SHAM_PRO_4B_TOOLS and not wants_gpu(slug, accel)
+    """Nothing is held off the CPU any more. The 4B tools stage was held (four CPU sessions, 0 steps): the cause was bfloat16 on a CPU without that hardware (measured 2026-12-28, the
+    backward pass about 150x slower); it now trains in float32 there (sham_v2_train.cpu_float32), so it runs on the CPU while the weekly GPU is Sham 1's or used up."""
+    return False
 
 
 def wants_gpu(slug: str, accel: dict) -> bool:
@@ -578,7 +577,7 @@ def _self_test() -> None:
     assert wants_gpu(SHAM_ONE, acc) and not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                      # Sham 1 has not been pushed yet: the tools stage waits
     acc[_key(SHAM_ONE)] = {"gpu_fallback_since": 1.0}
     assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                                                        # Sham 1 is on CPU for lack of quota: the tools stage stays off the GPU
-    assert cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                            # ... and is not pushed on the CPU at all (four CPU sessions trained 0 steps)
+    assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                        # ... and trains on the CPU meanwhile (float32, owner's «use CPU»)
     acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
     assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
     assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold("x/other", acc)                       # ... and is pushed again

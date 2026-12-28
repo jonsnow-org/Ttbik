@@ -40,10 +40,41 @@ def setup_env(text_vocab: int = TEXT_VOCAB_DEFAULT) -> None:
     os.environ.setdefault("SHAM_TEXT_VOCAB", str(text_vocab))
 
 
+def cpu_float32(dtype, device: str, cpuinfo: str = "/proc/cpuinfo", ram_bytes: int | None = None) -> bool:
+    """Train in float32 instead of bfloat16 on a CPU without bfloat16 hardware when the body fits in RAM. Measured 2026-12-28 (AVX2 kernels): a bfloat16 backward pass is about 150x
+    slower than float32 there -- four 11 h sessions of the 4B tools stage trained ZERO steps. SHAM_V2_CPU_FP32=0 turns this off."""
+    if device != "cpu" or dtype is not torch.bfloat16 or os.environ.get("SHAM_V2_CPU_FP32", "").strip() == "0":
+        return False
+    try:
+        flags = Path(cpuinfo).read_text()
+    except OSError:
+        flags = ""
+    if "avx512_bf16" in flags or "amx_bf16" in flags:
+        return False
+    ram = ram_bytes if ram_bytes is not None else os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    return ram >= 28e9                                    # 4B parameters in fp32 are 16 GB, plus activations and the donor's loading
+
+
+def save_stage(save, path, model, step: int, extra: dict) -> None:
+    """Publish in the stage's configured precision even when it was trained in float32 (the served file and the 20 GB disk expect bfloat16); the model is widened again afterwards."""
+    narrow = os.environ.get("SHAM_V2_DTYPE", "").strip().lower() == "bfloat16"
+    was = next(model.parameters()).dtype
+    if narrow and was is torch.float32:
+        model.to(torch.bfloat16)
+    try:
+        save(path, model, step, extra=extra)
+    finally:
+        if next(model.parameters()).dtype is not was:
+            model.to(was)
+
+
 def prepare_model(donor: str, own_checkpoint: Path | None, device: str):
     """(model, step). Resume from the lineage's own checkpoint when there is one, else the in-memory transplant from the donor."""
     from checkpoint import load_checkpoint
     dtype = {"bfloat16": torch.bfloat16, "float16": torch.float16}.get(os.environ.get("SHAM_V2_DTYPE", "").strip().lower())      # "" = fp32 (the Qwen3-1.7B lineage)
+    if cpu_float32(dtype, device):
+        dtype = torch.float32
+        print("CPU without bfloat16 hardware: training in float32 (the published file stays bfloat16)", flush=True)
     if own_checkpoint is not None and Path(own_checkpoint).is_file():
         model, step, _ = load_checkpoint(own_checkpoint, map_location="cpu")
         print(f"resumed from {own_checkpoint} (step {step})", flush=True)
