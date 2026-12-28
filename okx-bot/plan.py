@@ -14,7 +14,7 @@ STARS = int(os.getenv("QUANT_PRO_STARS", "350"))
 PERIOD_SECONDS = 30 * 86_400                       # Telegram's only subscription period
 # Free with real money: the Trend method, manual mode and the signal cards. Everything else automatic is paid.
 PAID_METHODS = ("auto_smart", "auto1x", "auto", "copy", "momentum4h", "breakout4h", "volume4h", "lottery", "patient")
-PAID_SLEEVES = ("copy", "momentum4h", "breakout4h", "volume4h", "momentum_x", "trend_x")
+PAID_SLEEVES = ("copy", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x")
 
 
 def enforced() -> bool:

@@ -4,6 +4,7 @@ Developed from the engineer's "trend ensemble" candidate (see RESEARCH.md). Its 
 the bot's evidence rule; letting the trade run behind a 6xATR trailing stop did. New trades follow the BTC daily direction."""
 from __future__ import annotations
 
+from .momentum import UNIVERSE
 from .base import Signal, Strategy, atr, ema
 
 
@@ -50,3 +51,10 @@ class ChannelBreakout4H(Strategy):
         if (side == "long" and cs[-1].c < level) or (side == "short" and cs[-1].c > level):
             return True, f"trailing stop {self.TRAIL_K:g}xATR from the best close"
         return False, ""
+
+
+class AltBreakout4H(ChannelBreakout4H):
+    """The same rule on the other liquid coins, as its own half-size sleeve so BTC/ETH/SOL results are not diluted."""
+    id = "breakout_alt"
+    instruments = tuple(i for i in UNIVERSE if i not in ChannelBreakout4H.instruments)
+    risk_per_trade = 0.005

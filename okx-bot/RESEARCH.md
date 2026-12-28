@@ -548,3 +548,12 @@ momentum_x and trend_x (half sleeve 5%, 0.5% risk, under watch) and the spot gri
 evidence is below the bar (momentum_x 2025-2026 PF 1.27, trend_x 1.07). The spot grid reuses Patient's order path. Re-simulated
 at its live limit of 15% of 70 USDT: 2023 +3.3, 2024 +2.9, 2025 -3.9, 2026 +0.6 (30%: +7.8, +4.1, -3.7, -0.4). The much larger
 +9/+15 quoted earlier needed up to 80%. With a small account and many active sleeves it holds only one or two lots.
+
+## 2026-12-28 (fourth round): idleness
+
+Measured on a 72 USDT account. With BTC under its EMA100 and no confirmed downtrend, no price-driven method is allowed, so the
+bot waits for breakout signals. trend and lottery had no account floor, so a small sleeve could not buy the smallest contract:
+floors added (0.75% and 0.5% of the account). breakout_alt (the 4H breakout on 7 more coins, own sleeve, 0.5% risk): PF 1.84
+since 2022, 1.30 in 2025-2026, max drawdown 26%. Rejected: the same 10 coins in one sleeve (2025-2026 PF 1.01-1.29); selling
+bounces under EMA100 (486 variants, none profitable 2022-2024); widening the short-grid gate (PF 0.85-0.91; the current gate
+itself is 0.89 over 2023-2026 in this simulation).

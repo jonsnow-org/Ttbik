@@ -1275,7 +1275,7 @@ def _signal_scan_summary(L: str) -> str:
                 f"لم تتحقق شروط الدخول: {no_signal} | بيانات غير متاحة: {no_data} | شموع قديمة: {stale} | أخطاء: {errors}.",
             ]
             names = {
-                "trend": "الاتجاه", "momentum": "الزخم اليومي", "momentum4h": "Pro أربع ساعات", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)",
+                "trend": "الاتجاه", "momentum": "الزخم اليومي", "momentum4h": "Pro أربع ساعات", "breakout4h": "اختراق 4 ساعات", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)",
                 "lottery": "اختراق العملات", "grid": "الشبكة القصيرة", "copy": "نسخ المتداولين",
             }
             reasons = {
@@ -1299,7 +1299,7 @@ def _signal_scan_summary(L: str) -> str:
                 f"No setup: {no_signal} | missing data: {no_data} | stale candles: {stale} | errors: {errors}.",
             ]
             names = {
-                "trend": "Trend", "momentum": "Daily momentum", "momentum4h": "Pro 4H", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)",
+                "trend": "Trend", "momentum": "Daily momentum", "momentum4h": "Pro 4H", "breakout4h": "4H breakout", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)",
                 "lottery": "Meme breakout", "grid": "Short grid", "copy": "Copy traders",
             }
             reasons = {
@@ -1546,11 +1546,11 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     learning_names_ar = {
         "trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين",
-        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
+        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "breakout_alt": "اختراق العملات الأخرى", "volume4h": "اختراق الحجم", "momentum_x": "الزخم القوي (إشارة)", "trend_x": "الاتجاه المفلتر (إشارة)", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
     }
     learning_names_en = {
         "trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders",
-        "grid": "Grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)", "indicators": "Daily indicators", "patient": "Patient spot",
+        "grid": "Grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "breakout_alt": "Alt-coin breakout", "volume4h": "Volume breakout", "momentum_x": "Strong momentum (signal)", "trend_x": "Filtered trend (signal)", "indicators": "Daily indicators", "patient": "Patient spot",
     }
     lines.append("")
     if L == "ar":
