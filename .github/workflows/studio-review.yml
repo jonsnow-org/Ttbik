@@ -1,0 +1,23 @@
+name: "Studio review before deletion (read-only, one branch)"
+on:
+  push:
+    branches: ["claude/studio-review-*"]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Compare every Studio with the repository
+        env:
+          T: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: |
+          echo "::add-mask::$T"
+          python3 scripts/ops/studio_review.py "$(cat scripts/ops/studio_review.names)"
+          openssl cms -encrypt -binary -aes-256-cbc -in /tmp/unique.tar.gz -outform DER -out /tmp/unique.cms scripts/ops/studio_review.crt
+          ls -l /tmp/unique.cms
+      - uses: actions/upload-artifact@v4
+        with: { name: studio-review, path: /tmp/unique.cms, retention-days: 1 }
