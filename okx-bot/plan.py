@@ -1,6 +1,6 @@
 """The paid plan (Telegram Stars): what it unlocks, and for whom it is free.
 
-Paid, and only with real money: all three Auto modes, the copy-trading, 4H momentum, meme breakout and Patient methods
+Paid, and only with real money: all three Auto modes, the copy-trading, 4H momentum, 4H breakout, meme breakout and Patient methods
 and the automatic risk level; plus the analytics screen. Paper trading, manual mode, the Trend method and everything that protects money
 (pause, close all, stops, managing open positions) are never paid. The owner (ADMIN_IDS) is never charged.
 """
@@ -13,8 +13,8 @@ import config
 STARS = int(os.getenv("QUANT_PRO_STARS", "350"))
 PERIOD_SECONDS = 30 * 86_400                       # Telegram's only subscription period
 # Free with real money: the Trend method, manual mode and the signal cards. Everything else automatic is paid.
-PAID_METHODS = ("auto_smart", "auto1x", "auto", "copy", "momentum4h", "lottery", "patient")
-PAID_SLEEVES = ("copy", "momentum4h")
+PAID_METHODS = ("auto_smart", "auto1x", "auto", "copy", "momentum4h", "breakout4h", "lottery", "patient")
+PAID_SLEEVES = ("copy", "momentum4h", "breakout4h")
 
 
 def enforced() -> bool:
