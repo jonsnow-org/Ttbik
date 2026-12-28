@@ -659,6 +659,10 @@ async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs
                                        quant.trail_buffer(quant.load_policy(), pos["strategy"]))
     if level is not None and math.isfinite(float(level)):
         candidates.append(float(level))
+    even = risk.breakeven_level(pos.get("strategy"), pos["side"], float(pos["entry"]), float(pos["stop"]), pos["opened_ts"], cs)
+    # an exchange stop cannot be placed on the wrong side of the market: then the current stop stays
+    if even is not None and (mark_price is None or (mark_price > even if pos["side"] == "long" else mark_price < even)):
+        candidates.append(even)
     rule = risk.lock_rule(pos.get("strategy"))
     if mark_price is not None and rule:
         locked = risk.profit_lock_level(
@@ -2316,6 +2320,12 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             if len([p for p in open_pos if p["strategy"] == sid]) >= strat.max_positions:
                 _log_once_per_bar(store, uid, "skip_max_positions", sig.inst, int(sig.bar_ts), "skip_entry",
                                   f"{sig.inst}: {sid} signal skipped, strategy already holds its maximum positions")
+                continue
+            if (is_auto(u) and sid in risk.SIGNAL_METHODS
+                    and sum(1 for p in open_pos if p["side"] == sig.side and p["strategy"] in risk.SIGNAL_METHODS)
+                    >= risk.MAX_SAME_SIDE_POSITIONS):
+                _log_once_per_bar(store, uid, "skip_same_side", sig.inst, int(sig.bar_ts), "skip_entry",
+                                  f"{sig.inst}: {sid} signal skipped, already {risk.MAX_SAME_SIDE_POSITIONS} {sig.side} positions")
                 continue
             try:
                 opened = await _open(
