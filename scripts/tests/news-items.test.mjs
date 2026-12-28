@@ -685,3 +685,54 @@ test("25 December Ukraine Christmas ceasefire report keeps dates, disputed claim
   assert.match(en.body[6], /planned 48-hour pauses/);
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
+
+test("28 December 2026 news updates have matching Arabic and English facts, dates and source links", () => {
+  const entries = [
+    {
+      slug: "cuba-us-strikes-diplomatic-break-2026-12-28",
+      sources: [
+        "https://www.reuters.com/world/americas/trump-says-us-military-launched-precision-strike-against-cuba-2026-12-28/",
+        "https://efe.com/mundo/2026-12-28/cuba-relaciones-diplomaticas-eeuu-ataque-militar-habana/",
+        "https://www.reuters.com/world/americas/cubas-diaz-canel-rejects-us-justification-strike-says-military-ready-respond-2026-12-28/"
+      ],
+      arCaveat: /تُنسب التفسيرات إلى الجهات/,
+      enCaveat: /explanations are attributed to the parties/i
+    },
+    {
+      slug: "singapore-megaspeed-nvidia-server-transfer-charges-2026-12-28",
+      sources: [
+        "https://www.police.gov.sg/media-hub/news/2026/12/20261228_megaspeed_international_pte_ltd_charged_for_conspiring_to_illegally_transfer_servers_containing_nvidia_chips_which_were_benefits_of_criminal_conduct",
+        "https://www.reuters.com/world/asia-pacific/singapore-prosecutors-say-they-have-informed-megaspeed-intent-press-charges-2026-12-28/",
+        "https://www.judiciary.gov.sg/hearing-list/hearing-list-details/ds-4-100001952658"
+      ],
+      arCaveat: /لا يعني تقديم الاتهامات.*حكماً قضائياً/,
+      enCaveat: /filing of charges does not mean.*final finding/i
+    },
+    {
+      slug: "nasa-artemis-iii-sls-short-stack-rollout-2026-12-28",
+      sources: [
+        "https://www.nasa.gov/blogs/missions/2026/12/28/artemis-iii-sls-short-stack-rolls-to-pad-for-tanking-test/",
+        "https://www.space.com/space-exploration/artemis/short-stack-of-giant-sls-rocket-rolls-out-space-photo-of-the-day-for-dec-28-2026"
+      ],
+      arCaveat: /لا يعني إطلاق Artemis III/,
+      enCaveat: /does not mean Artemis III has launched/i
+    }
+  ];
+  for (const item of entries) {
+    const ar = getNewsItem(item.slug);
+    const en = EN_NEWS.find((entry) => entry.slug === item.slug);
+    assert.ok(ar, "missing Arabic item: " + item.slug);
+    assert.ok(en, "missing English item: " + item.slug);
+    assert.equal(ar.dateIso, "2026-12-28");
+    assert.equal(en.date, "28 December 2026");
+    assert.equal(ar.paragraphs.length, 4);
+    assert.equal(ar.paragraphs.length, en.body.length);
+    assert.deepEqual(ar.sources.map((source) => source.href).sort(), item.sources.slice().sort());
+    assert.deepEqual((en.sources || []).map((source) => source.href).sort(), item.sources.slice().sort());
+    assert.match(ar.contextDateLabel, /تاريخ الحدث/);
+    assert.match(en.contextDateLabel, /Event date/);
+    assert.match(ar.description + " " + ar.paragraphs.join(" "), item.arCaveat);
+    assert.match(en.dek + " " + en.body.join(" "), item.enCaveat);
+    assert.ok(newsSitemapEntries().some((entry) => entry.path.endsWith(item.slug)));
+  }
+});
