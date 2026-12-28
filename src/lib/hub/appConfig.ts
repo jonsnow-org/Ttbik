@@ -166,7 +166,9 @@ const DEFAULT_ITEMS: Record<AppTemplate, AppItem[]> = {
 /** Rule-based app from a description — works with no AI at all; the AI only fills better items on top (hubTools.ts). */
 export function buildFromDescription(text: string, forced?: AppTemplate): AppConfig {
   const template = forced || detectTemplate(text) || "store";
-  const title = detectTitle(text) || `${APP_TEMPLATES[template].label} جديد`;
+  // a one-letter name («متجر اسمه م مع توصيل») used to fail validation below, so this returned undefined and the bot crashed
+  const named = clip(detectTitle(text), 60);
+  const title = named.length >= 2 ? named : `${APP_TEMPLATES[template].label} جديد`;
   const v = validateAppConfig({ template, title, color: detectColor(text) || "#4f46e5", items: DEFAULT_ITEMS[template] });
   return (v as { ok: true; config: AppConfig }).config;
 }
