@@ -232,8 +232,15 @@ reset(); script.instabox = () => { const e = new Error("t"); e.name = "AbortErro
 r = await get("/hook", { method: "POST", body: "{}" }, xEnv); assert.equal(r.status, 504); assert.equal(calls.length, 1);
 // a job goes to ONE server of ours (the first not marked down), never to the standby
 reset(); r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "instabox ok");
-reset(); _state.down.instabox = Date.now() + 60_000; script.modal = () => new Response("down", { status: 502 });
-r = await get("/api/cron/x", undefined, xEnv); assert.ok(calls.length === 1 && calls[0].url.startsWith(M), "a failed job is never replayed");
+const jobCalls = () => calls.filter((c) => c.url.includes("/api/cron/"));
+const healthyOnly = (u) => (u.endsWith("/api/health") ? new Response("ok") : new Response("broke", { status: 502 }));
+reset(); _state.down.instabox = Date.now() + 60_000; script.modal = healthyOnly;
+r = await get("/api/cron/x", undefined, xEnv); assert.equal(r.status, 502); assert.ok(jobCalls().length === 1 && jobCalls()[0].url.startsWith(M), "a failed job is never replayed");
+// 2026-12-27: a stopped server (502 on everything) is skipped BEFORE the job is sent, so the job reaches the next one exactly once
+reset(); script.instabox = () => new Response("This app isn't responding", { status: 502 });
+r = await get("/api/cron/x", undefined, xEnv); assert.equal(await r.text(), "modal ok");
+assert.ok(jobCalls().length === 1 && jobCalls()[0].url.startsWith(M), "the job itself is sent once, to the healthy server");
+assert.ok(_state.down.instabox > Date.now(), "the stopped server is remembered");
 // pin a server of ours through a nonce; an unknown name is refused
 reset("instabox"); r = await get("/pinned", undefined, xEnv); assert.equal(await r.text(), "instabox ok");
 reset(); script.instabox = (u) => u.includes("gate-verify") ? Response.json({ ok: true, action: "mode:modal" }) : new Response("x");
@@ -308,5 +315,18 @@ reset(); r = await get("/api/cron/x", undefined, { ...env, VERCEL_FIRST: "on", P
   reset(); _reg.at = 0; _reg.live = {}; script.vercel = () => new Response("missing", { status: 404 });
   r = await get("/nope", undefined, vEnv); assert.equal(r.status, 404); assert.equal(calls.length, 1, "a 404 from the first-choice server is final");
   _state.down = {};
+}
+// 2026-12-27 (owner): LATE_ORIGINS = Altare only as the last backup, after InstaBox, Lightning and (for pages) Vercel
+{
+  const A = "https://ttbik-fallback.go.altare.global";
+  const lEnv = { ...env, VERCEL_FIRST: "on", PRIMARY_ORIGIN: "off", EXTRA_ORIGINS: "instabox=" + X, LATE_ORIGINS: "altare=" + A + ",instabox=https://dup.x", REGISTRY_ORIGINS: "lightning=lightning-site" };
+  assert.deepEqual(extraOrigins(lEnv), [["instabox", X], ["altare", A]], "a late server is one of ours; a name already used is ignored");
+  reset(); _reg.at = 0; _reg.live = {}; script.registry = () => Response.json({ url: L, phase: "ready", t: Math.floor(Date.now() / 1000) });
+  j = await (await get("/__gate/state", undefined, lEnv)).json();
+  assert.deepEqual(j.servers, ["instabox", "lightning", "altare"], "Altare after InstaBox and Lightning");
+  assert.deepEqual(j.effective, ["vercel", "instabox", "lightning", "altare"], "pages: Vercel, InstaBox, Lightning, then Altare");
+  reset(); _reg.at = 0; _reg.live = {}; script.registry = () => Response.json({ url: L, phase: "ready", t: Math.floor(Date.now() / 1000) });
+  r = await get("/api/cron/x", undefined, lEnv); assert.equal(await r.text(), "instabox ok", "a job goes to InstaBox first");
+  assert.ok(!calls.some((c) => c.url.startsWith(A)), "Altare is not asked while InstaBox answers");
 }
 console.log("site-gate selftest: all checks passed");

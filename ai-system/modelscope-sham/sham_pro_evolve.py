@@ -357,19 +357,31 @@ class HFReader:
         return out, pad
 
 
+def load_donor(donor_dir: str, dtype):
+    """A donor for MEASURING on text. A vision / speech model of the body's family has no AutoModelForCausalLM mapping (2026-12-27: the only new donor, Qwen3-VL-4B, was set
+    aside and the round had nothing to measure); its text side is read through the image-text class instead."""
+    import transformers
+    try:
+        return transformers.AutoModelForCausalLM.from_pretrained(donor_dir, dtype=dtype).eval()
+    except ValueError as exc:
+        if "Unrecognized configuration class" not in str(exc):
+            raise
+        return transformers.AutoModelForImageTextToText.from_pretrained(donor_dir, dtype=dtype).eval()
+
+
 def donor_bpb(donor_dir: str, texts: list, max_len: int, dtype, cache_dir: str | None = None) -> list:
     """Bits per byte of a donor on `texts` with ITS OWN tokenizer (comparable across tokenizers). Cached on disk by donor and texts, so a memory-limited host can compute it once BEFORE the live body is loaded
     (the donor is dropped right after) and the cycle never holds two full models at once."""
     import hashlib
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
     key = hashlib.sha256((os.path.abspath(donor_dir) + str(max_len) + "".join(texts)).encode()).hexdigest()[:16]
     cp = os.path.join(cache_dir, f"donor_bpb_{key}.json") if cache_dir else None
     if cp and os.path.exists(cp):
         with open(cp, encoding="utf-8") as f:
             return json.load(f)
     tok = AutoTokenizer.from_pretrained(donor_dir)
-    m = AutoModelForCausalLM.from_pretrained(donor_dir, dtype=dtype).eval()
+    m = load_donor(donor_dir, dtype)
     out = []
     with torch.no_grad():
         for t in texts:

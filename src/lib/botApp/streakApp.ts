@@ -4,6 +4,7 @@
  * Same rules as the chat: check-ins (checkInCore), juz taps (tapJuzCore), memorial orders (KHATMA:<order> Stars, credited by the
  * bot's own successful_payment handler), contest prizes (claimPrizes) and contest sponsorship (createSponsorOrder / paySponsor).
  */
+import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -32,7 +33,7 @@ async function passesChannelGate(bot: TelegramBot, botRow: BotRow, tgId: string,
   if (!fresh && hit && Date.now() - hit.at < 5 * 60_000) return hit.ok;
   // Same rule as the chat: fail open when the channel or the bot's admin rights are misconfigured.
   const m = await bot.api.getChatMember(`@${botRow.requiredChannel.replace(/^@/, "")}`, Number(tgId)).catch(() => null);
-  const ok = !m || ["creator", "administrator", "member"].includes(m.status);
+  const ok = !m || isChatMember(m);
   gateCache.set(key, { at: Date.now(), ok });
   return ok;
 }
@@ -40,7 +41,7 @@ async function passesChannelGate(bot: TelegramBot, botRow: BotRow, tgId: string,
 /** A group khatma belongs to its group: membership as Telegram reports it now (a bot removed from the group, or a lookup error, counts as not a member). */
 async function isGroupMember(bot: TelegramBot, chatId: string | null, uid: string): Promise<boolean> {
   const m = chatId ? await bot.api.getChatMember(chatId, Number(uid)).catch(() => null) : null;
-  return !!m && ["creator", "administrator", "member", "restricted"].includes(m.status);
+  return isChatMember(m);
 }
 
 async function streaksOf(uid: string) {

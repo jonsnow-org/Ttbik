@@ -115,7 +115,7 @@ export default function InvoiceGenerator() {
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">التاريخ</label>
-            <input
+            <input aria-label="التاريخ"
               type="date"
               value={docDate}
               onChange={(e) => setDocDate(e.target.value)}
@@ -124,7 +124,7 @@ export default function InvoiceGenerator() {
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">العملة</label>
-            <select
+            <select aria-label="العملة"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"

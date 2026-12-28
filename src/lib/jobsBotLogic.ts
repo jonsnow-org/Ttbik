@@ -1,3 +1,5 @@
+import { normalizeLocalizedDigits, parseLocalizedNumber } from "@/lib/numberInput";
+import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { autoCheckJobPosting } from "@/lib/autoApprove/jobsAuto";
 import { ownerGate } from "@/lib/ownerPanel";
@@ -426,7 +428,7 @@ async function consumeProfileStep(bot: TelegramBot, chatId: number, userId: stri
     if (!text) return;
     data.name = text;
   } else if (step === "age") {
-    const age = Number(text.replace(/[^0-9]/g, ""));
+    const age = Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, ""));
     if (!Number.isFinite(age) || age < 16 || age > 90) {
       await bot.api.sendMessage(chatId, "أرسل عمراً صحيحاً (16 فأكثر).");
       return;
@@ -552,7 +554,7 @@ async function consumeJobPostingStep(bot: TelegramBot, chatId: number, userId: s
     if (!text) return;
     data.keywords = text;
   } else if (step === "workersCount") {
-    data.workersCount = isSkip(text) ? 1 : Math.max(1, Number(text.replace(/[^0-9]/g, "")) || 1);
+    data.workersCount = isSkip(text) ? 1 : Math.max(1, Number(normalizeLocalizedDigits(text).replace(/[^0-9]/g, "")) || 1);
   } else if (step === "governorate") {
     if (!text) return;
     data.governorate = text;
@@ -1014,7 +1016,7 @@ async function consumeStoreListingStep(bot: TelegramBot, chatId: number, userId:
       }
     }
   } else if (step === "price") {
-    const price = Number(text.replace(/[^0-9.]/g, ""));
+    const price = parseLocalizedNumber(text);
     if (!Number.isFinite(price) || price <= 0) {
       await bot.api.sendMessage(chatId, "أرسل سعراً صحيحاً.");
       return;
@@ -1086,7 +1088,7 @@ async function consumeStoreWantedStep(bot: TelegramBot, chatId: number, userId: 
   } else if (step === "description") {
     data.description = isSkip(text) ? undefined : text;
   } else if (step === "budget") {
-    data.budget = isSkip(text) ? null : Number(text.replace(/[^0-9.]/g, "")) || null;
+    data.budget = isSkip(text) ? null : parseLocalizedNumber(text) || null;
   }
   const next = nextStoreWantedStep(step);
   if (!next) {
@@ -1570,7 +1572,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }
@@ -1707,7 +1709,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
     return sendWantedResults(bot, chatId, text, 0, tgUserId);
   }
   if (pending?.mode === "offer_price") {
-    const price = Number(text.replace(/[^0-9.]/g, ""));
+    const price = parseLocalizedNumber(text);
     if (!Number.isFinite(price) || price <= 0) {
       await bot.api.sendMessage(chatId, "أرسل سعراً صحيحاً.");
       return;
@@ -1716,7 +1718,7 @@ export async function handleJobsBotUpdate(bot: TelegramBot, botRow: BotRow, upda
     return submitOfferPrice(bot, chatId, tgUserId, pending.kind, pending.targetId, price, botRow.id);
   }
   if (pending?.mode === "offer_counter") {
-    const price = Number(text.replace(/[^0-9.]/g, ""));
+    const price = parseLocalizedNumber(text);
     if (!Number.isFinite(price) || price <= 0) {
       await bot.api.sendMessage(chatId, "أرسل سعراً صحيحاً.");
       return;

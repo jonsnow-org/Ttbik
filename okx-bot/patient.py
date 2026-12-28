@@ -21,6 +21,7 @@ import time
 from decimal import Decimal, ROUND_CEILING, ROUND_DOWN, InvalidOperation
 
 import okx_client as okx
+import prefs
 from i18n import t
 
 log = logging.getLogger("patient")
@@ -165,7 +166,7 @@ async def settle(store, md, notify, u: dict, live: bool, now_ms: int) -> None:
             if live:
                 changed |= await _settle_live(store, md, notify, uid, L, st, lot, now_ms)
             else:
-                changed |= await _settle_paper(md, notify, uid, L, st, lot, now_ms)
+                changed |= await _settle_paper(md, prefs.gated(store, notify, "trades"), uid, L, st, lot, now_ms)
         except Exception as exc:                      # an auth loss must reach the engine; anything else retries next tick
             if okx.is_auth_lost(exc):
                 if changed:
@@ -175,6 +176,34 @@ async def settle(store, md, notify, u: dict, live: bool, now_ms: int) -> None:
             store.log(uid, "patient_settle_error", f"{lot.get('inst')}: {exc}"[:200])
     if changed:
         save(store, uid, ledger, st)
+
+
+async def sell_lot(store, md, u: dict, live: bool, lot_id: int, now_ms: int) -> str:
+    """The user sells one lot now: replace its profit target with a market sell. 'ok', 'gone' or 'pending'."""
+    uid = int(u["tg_id"])
+    ledger = "live" if live else "paper"
+    st = load(store, uid, ledger)
+    lot = next((l for l in st["lots"] if l["id"] == lot_id), None)
+    if lot is None:
+        return "gone"
+    if lot["status"] == "buying":
+        return "pending"
+    if not live:
+        px = await md.last_price(lot["inst"])
+
+        async def quiet(*_):
+            return None
+        await _record_sale(quiet, uid, u["lang"], st, lot, lot["qty"] * px * (1 - FEE_SELL), px)
+        save(store, uid, ledger, st)
+        return "ok"
+    if lot["status"] == "selling":
+        await okx.spot_cancel(uid, lot["inst"], lot["sell_ord"])      # raises if the target filled first: settle records it
+        lot.update(status="sell_pending", sell_ord=None)
+        save(store, uid, ledger, st)
+    lot["sell_ord"] = await okx.spot_sell_market(uid, lot["inst"], lot["qty"], _cl_id(uid, now_ms, "m"))
+    lot["status"] = "selling"                                          # settle() books the fill and its fee
+    save(store, uid, ledger, st)
+    return "ok"
 
 
 async def _record_sale(notify, uid: int, L: str, st: dict, lot: dict, proceeds: float, px: float) -> None:
@@ -221,7 +250,7 @@ async def _settle_live(store, md, notify, uid: int, L: str, st: dict, lot: dict,
             return True
         lot.update(status="sell_pending", qty=qty, buy_px=avg, cost=round(avg * fill, 6),
                    target=target_price(avg, info["tickSz"]), fails=0)
-        await notify(uid, t(L, "patient_bought", inst=inst, usdt=f"{lot['cost']:.2f}", px=_fmt(avg), target=_fmt(lot["target"])))
+        await prefs.gated(store, notify, "trades")(uid, t(L, "patient_bought", inst=inst, usdt=f"{lot['cost']:.2f}", px=_fmt(avg), target=_fmt(lot["target"])))
     if lot["status"] == "sell_pending":
         try:
             lot["sell_ord"] = await okx.spot_sell_limit(uid, inst, lot["qty"], lot["target"], _cl_id(uid, now_ms, "s"))
@@ -241,7 +270,7 @@ async def _settle_live(store, md, notify, uid: int, L: str, st: dict, lot: dict,
             avg = float(o.get("avgPx") or lot["target"])
             fill = float(o.get("accFillSz") or lot["qty"])
             fee = float(o.get("fee") or 0)                       # negative, in USDT for a sell
-            await _record_sale(notify, uid, L, st, lot, avg * fill + fee, avg)
+            await _record_sale(prefs.gated(store, notify, "trades"), uid, L, st, lot, avg * fill + fee, avg)
             return True
         if state in ("canceled", "mmp_canceled"):                # cancelled by hand on OKX: put the same profit target back
             lot["status"] = "sell_pending"
@@ -251,7 +280,7 @@ async def _settle_live(store, md, notify, uid: int, L: str, st: dict, lot: dict,
 
 
 async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int,
-                   allocation_amount: float | None = None) -> None:
+                   allocation_amount: float | None = None, only: str | None = None) -> None:
     """At most one new lot per tick, only when every entry rule passes. Never sells.
 
     Auto may pass an isolated sleeve budget; standalone Patient mode keeps using
@@ -271,7 +300,7 @@ async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int,
     brake_day = int(time.strftime("%Y%m%d", time.gmtime(now_ms / 1000)))
     for inst in COINS:
         px = prices.get(inst)
-        if not px:
+        if not px or (only and inst != only):
             continue
         try:
             cs = await md.candles(inst, "1H", 30)
@@ -317,7 +346,7 @@ async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int,
             st["last_buy"][inst] = now_ms
             save(store, uid, ledger, st)
             store.log(uid, "patient_buy_paper", f"{inst} {lot_usdt}")
-            await notify(uid, t(L, "patient_bought", inst=inst, usdt=f"{lot_usdt:.2f}", px=_fmt(px), target=_fmt(tgt)))
+            await prefs.gated(store, notify, "trades")(uid, t(L, "patient_bought", inst=inst, usdt=f"{lot_usdt:.2f}", px=_fmt(px), target=_fmt(tgt)))
         return                                                      # one buy per tick
 
 

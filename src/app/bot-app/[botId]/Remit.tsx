@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 💸 USDT remittances inside the bot's Mini App: the same ChangeNOW office as the chat (live quote, guided pay-in, HW-… tracking,
 // receipts, saved recipients, «receive» link). The platform earns the partner fee; nothing else is charged.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import QR from "@/lib/qrMin";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, useApp, useInnerBack, useInterval } from "./ui";
@@ -22,12 +23,13 @@ export default function RemitSection({ pay }: { pay: string | null }) {
   const { api } = useApp();
   const [home, setHome] = useState<Home | null>(null);
   const [view, setView] = useState<{ v: "home" } | { v: "send"; addr?: string; name?: string } | { v: "track"; t: T } | { v: "receive" }>(pay && TRON.test(pay) ? { v: "send", addr: pay } : { v: "home" });
-  const load = useCallback(async () => { const r = await api<Home>("remit_home"); if (r.ok) setHome(r); }, [api]);
+  const [failed, setFailed] = useState("");
+  const load = useCallback(async () => { const r = await api<Home>("remit_home"); if (r.ok) { setHome(r); setFailed(""); } else setFailed(r.error || "تعذّر التحميل"); }, [api]);
   useEffect(() => { void load(); }, [load]);
   // The section keeps its own sub-screens; Telegram's Back button returns to the remittances home first.
   useInnerBack(view.v !== "home", () => { setView({ v: "home" }); void load(); });
 
-  if (!home) return <><ScreenTitle icon="💸" title="حوالات USDT" /><Loading /></>;
+  if (!home) return <><ScreenTitle icon="💸" title="حوالات USDT" />{failed ? <Empty icon="⚠️" title={failed} action={<Btn onClick={() => { setFailed(""); void load(); }}>إعادة المحاولة</Btn>} /> : <Loading />}</>;
   if (view.v === "send") return <Send home={home} initAddr={view.addr} initName={view.name} onCreated={(t) => { setView({ v: "track", t }); void load(); }} onCancel={() => setView({ v: "home" })} />;
   if (view.v === "track") return <Track t={view.t} onBack={() => { setView({ v: "home" }); void load(); }} />;
   if (view.v === "receive") return <Receive onBack={() => setView({ v: "home" })} />;
@@ -135,7 +137,7 @@ function Send({ home, initAddr, initName, onCreated, onCancel }: { home: Home; i
       </Section>
       <Section>
         <Field label={`المبلغ بـ ${coinLabel}`} error={q?.err || null} hint={q?.min ? `أقل مبلغ الآن: ${fmt(q.min)} ${coinLabel}` : undefined}>
-          <input dir="ltr" inputMode="decimal" className={`${inputCls} text-[22px] font-extrabold`} style={inputStyle} placeholder="100" value={f.amount} onChange={(e) => set("amount", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={`${inputCls} text-[22px] font-extrabold`} style={inputStyle} placeholder="100" value={f.amount} onChange={(e) => set("amount", toWesternDigits(e.target.value))} />
         </Field>
         <div className="flex items-center justify-between px-4 py-3" style={{ background: "color-mix(in srgb,#059669 9%, transparent)" }}>
           <span className="text-xs font-bold" style={{ color: "var(--app-hint)" }}>يصل للمستلم تقريباً</span>

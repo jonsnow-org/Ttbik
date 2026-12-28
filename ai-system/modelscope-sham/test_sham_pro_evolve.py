@@ -180,5 +180,23 @@ class LegacyConflict(unittest.TestCase):
                         pass
 
 
+class DonorLoadTest(unittest.TestCase):
+    def test_a_vision_donor_is_read_through_the_image_text_class(self):
+        import sys
+        import types
+        from unittest import mock
+
+        def causal(*a, **k):
+            raise ValueError("Unrecognized configuration class <class 'Qwen3VLConfig'> for this kind of AutoModel")
+        made = mock.Mock()
+        fake = types.SimpleNamespace(AutoModelForCausalLM=types.SimpleNamespace(from_pretrained=causal),
+                                     AutoModelForImageTextToText=types.SimpleNamespace(from_pretrained=lambda *a, **k: made))
+        with mock.patch.dict(sys.modules, {"transformers": fake}):
+            self.assertIs(E.load_donor("d", None), made.eval())
+            fake.AutoModelForCausalLM = types.SimpleNamespace(from_pretrained=mock.Mock(side_effect=ValueError("bad weights")))
+            with self.assertRaises(ValueError):
+                E.load_donor("d", None)
+
+
 if __name__ == "__main__":
     unittest.main()

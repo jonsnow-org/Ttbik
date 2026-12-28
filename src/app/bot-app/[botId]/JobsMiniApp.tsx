@@ -3,6 +3,7 @@
 // The jobs/store bot's own Mini App (JOBS_BOT, @Saragptbotbot). It mirrors the bot: 🛒 the store (sell listings and buy requests,
 // offers, escrow), 🛍 seller shops, 📂 my orders, 💼 work, 🏷 tenders, 💰 balance and 👤 profile — the same rules as the chat
 // (src/lib/botApp/jobsApp.ts). Nothing here opens the website.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import { MAIN_TABS, sectionScreen } from "@/lib/botApp/jobsNav";
@@ -368,7 +369,7 @@ export function ProfileForm({ first }: { first?: boolean }) {
     if (!first) back();
   };
   const input = (k: string, label: string, ph = "", type = "text") => (
-    <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} type={type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => set(k, e.target.value)} /></Field>
+    <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} type={type === "number" ? "text" : type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => set(k, type === "number" ? toWesternDigits(e.target.value) : e.target.value)} /></Field>
   );
   return (
     <>
@@ -410,7 +411,8 @@ function WalletScreen() {
   const { api, tg, toast, haptic } = useApp();
   const { reload } = useInit();
   const [w, setW] = useState<any>(null);
-  const load = useCallback(async () => { const r = await api("wallet"); if (r.ok) setW(r); else toast(r.error || "", "err"); }, [api, toast]);
+  const [failed, setFailed] = useState("");
+  const load = useCallback(async () => { const r = await api("wallet"); if (r.ok) { setW(r); setFailed(""); } else { setFailed(r.error || "تعذّر تحميل الرصيد"); toast(r.error || "", "err"); } }, [api, toast]);
   useEffect(() => { void load(); }, [load]);
   const buy = async (stars: number) => {
     const r = await api<{ link: string }>("stars_invoice", { stars });
@@ -420,7 +422,7 @@ function WalletScreen() {
     };
     if (tg?.openInvoice) tg.openInvoice(r.link, done); else window.open(r.link, "_blank");
   };
-  if (!w) return <Loading lines={4} />;
+  if (!w) return failed ? <Empty icon="⚠️" title={failed} action={<Btn onClick={() => { setFailed(""); void load(); }}>إعادة المحاولة</Btn>} /> : <Loading lines={4} />;
   const label = (t: string) => ({ DEPOSIT: "إيداع", ESCROW_HOLD: "حجز لطلب", ESCROW_RELEASE: "تحرير مبلغ طلب", ESCROW_REFUND: "استرداد طلب", STORE_FEATURE: "تمييز منتج", WITHDRAWAL: "سحب" } as Record<string, string>)[t] || t;
   const plus = (t: string) => ["DEPOSIT", "ESCROW_RELEASE", "ESCROW_REFUND"].includes(t);
   return (

@@ -28,7 +28,7 @@ import { handleAtharBotUpdate, LANGS, COMMANDS } from "../atharBotLogic";
 function fakeBot() {
   const sent: { chat: number; text: string; kb?: any }[] = [];
   const calls: string[] = [];
-  return { sent, calls, api: { sendMessage: async (chat: number, text: string, o?: any) => { sent.push({ chat, text, kb: o?.reply_markup }); return { message_id: 1 }; }, answerCallbackQuery: async () => undefined, setMyCommands: async (c: any) => { calls.push("commands:" + c.map((x: any) => x.command).join(",")); }, setChatMenuButton: async (o: any) => { calls.push("menu:" + o.menu_button.web_app.url); }, deleteMessage: async () => undefined, getMe: async () => ({ username: "AtharDaysBot" }), getChat: async () => ({ id: 1 }), getChatMember: async (_c: string, u: number) => { if (!members.has(u)) throw new Error("not a member"); return { status: "member" }; } } } as any;
+  return { sent, calls, api: { sendMessage: async (chat: number, text: string, o?: any) => { sent.push({ chat, text, kb: o?.reply_markup }); return { message_id: 1 }; }, answerCallbackQuery: async () => undefined, setMyCommands: async (c: any) => { calls.push("commands:" + c.map((x: any) => x.command).join(",")); }, setChatMenuButton: async (o: any) => { calls.push("menu:" + o.menu_button.web_app.url); }, deleteMessage: async () => undefined, getMe: async () => ({ username: "AtharDaysBot" }), getChat: async () => ({ id: 1 }), getChatMember: async (_c: string, u: number) => { return { status: members.has(u) ? "member" : "left" }; } } } as any;
 }
 const row = { id: "bot1", ownerId: "555001" } as any;
 const ARABIC = /[؀-ۿ]/;

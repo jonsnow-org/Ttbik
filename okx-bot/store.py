@@ -9,8 +9,8 @@ from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
            "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day",
-           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT"}
+           "risk_level", "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT", "risk_level": "REAL"}
 
 
 class Store:
@@ -165,6 +165,22 @@ class Store:
                 self._db.rollback()
                 raise
 
+    def patient_users(self) -> list[int]:
+        """Users who may hold Patient lots (their sells must be followed even while paused)."""
+        with self._lock:
+            rows = self._db.execute("SELECT k FROM meta WHERE k LIKE 'patient:%:live'").fetchall()
+        return [int(r[0].split(":")[1]) for r in rows]
+
+    def retire_demo(self) -> int:
+        """Demo mode was removed: drop simulated open positions and Patient lots. Real (live) records are untouched."""
+        with self._lock:
+            rows = self._db.execute("SELECT id, entry FROM positions WHERE status='open' AND mode!='live'").fetchall()
+            self._db.execute("DELETE FROM meta WHERE k LIKE 'patient:%:paper'")
+            self._db.commit()
+        for r in rows:
+            self.close_position(r["id"], r["entry"], 0.0, "demo mode removed")
+        return len(rows)
+
     def active_users(self, consent_ver: str) -> list[dict]:
         """Users the engine may act for: consent given, amount and strategy chosen, not paused."""
         with self._lock:
@@ -189,9 +205,9 @@ class Store:
             self._db.commit()
 
     def feed_users(self, consent_ver: str) -> list[dict]:
-        """Consented users who did not switch the signal alerts off."""
+        """Signal cards go to manual-mode users only: in the automatic modes the bot trades by itself."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND strategy='manual'", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
     def users_with_pending_orders(self, consent_ver: str | None = None) -> list[dict]:

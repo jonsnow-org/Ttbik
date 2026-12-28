@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useMemo, useState } from "react";
 import { Card, Field, Result } from "./EnUi";
 
@@ -13,7 +14,7 @@ export default function EnPregnancy() {
     if (!lmp) return null;
     const s = new Date(lmp + "T00:00:00");
     if (Number.isNaN(s.getTime())) return null;
-    const adj = (Math.min(45, Math.max(21, parseInt(cycle, 10) || 28)) - 28) * DAY;
+    const adj = (Math.min(45, Math.max(21, parseInt(toWesternDigits(cycle), 10) || 28)) - 28) * DAY;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const days = Math.floor((today.getTime() - s.getTime() - adj) / DAY);

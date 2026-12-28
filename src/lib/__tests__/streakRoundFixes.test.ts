@@ -15,7 +15,7 @@ jest.mock("@/lib/prisma", () => ({
       }),
       update: jest.fn(async ({ where, data }: any) => { const u = users.get(where.id); if (u) Object.assign(u, data); return { ...u }; }),
       findUnique: jest.fn(async ({ where }: any) => (users.has(where.id) ? { ...users.get(where.id), streaks: entries.filter((e) => e.userId === where.id) } : null)),
-      findMany: jest.fn(async ({ where }: any) => [...users.values()].filter((u) => !where?.botId || u.botId === where.botId).map((u) => ({ id: u.id }))),
+      findMany: jest.fn(async ({ where, include }: any) => [...users.values()].filter((u) => (!where?.botId || u.botId === where.botId) && (!where?.id?.in || where.id.in.includes(u.id))).map((u) => (include?.streaks ? { ...u, streaks: entries.filter((e) => e.userId === u.id) } : { id: u.id }))),
     },
     streakEntry: {
       findMany: jest.fn(async ({ where }: any) => entries.filter((e) => e.userId === where.userId)),

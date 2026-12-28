@@ -16,6 +16,9 @@ def say(*a):
     print(f"[{time.time() - T0:7.0f}s]", *a, flush=True)
 
 
+TRIED: list = []      # donors earlier runs measured; published again with this run's, so no run repeats one
+
+
 def mirror():
     for f in ("status.json", "ledger.jsonl", "state.json", "versions.jsonl", "live.json"):
         p = os.path.join(ROOT, f)
@@ -54,7 +57,9 @@ try:
         say("donor search found", found)
         # 2026-12-23: a run with 4 donors (the configured Base again, which an earlier run had already measured, plus 3 found) spent 21 min per donor on bits-per-byte alone and its scan did not
         # end inside Kaggle's 12 h: CANCEL_ACKNOWLEDGED with nothing saved. A donor an earlier run measured is not measured again, and one run takes at most `max_donors` donors.
-        CFG["donors"] = [d for d in list(CFG["donors"]) + found if d not in tried][: max(1, int(CFG.get("max_donors", 1)))]
+        # found donors FIRST: the configured ones are the body's own family base (2026-12-26: a 12 h CPU run measured Qwen3-4B-Base while the search had found the VL body)
+        CFG["donors"] = [d for d in dict.fromkeys(found + list(CFG["donors"])) if d not in tried][: max(1, int(CFG.get("max_donors", 1)))]
+        TRIED.extend(tried)
         say("donors for this run", CFG["donors"], "(already measured earlier:", sorted(tried), ")")
         if not CFG["donors"]:
             raise RuntimeError("the donor search found no model with the body's shape that an earlier run had not measured")
@@ -89,6 +94,15 @@ while time.time() - T0 < CFG["hours"] * 3600 and cycles < CFG["max_cycles"]:
         fail("cycle", e)
     say(json.dumps(out, ensure_ascii=False, default=str))
     mirror()
+    try:
+        sp = os.path.join(OUT, "status.json")
+        with open(sp, encoding="utf-8") as f:
+            st = json.load(f)
+        st["donors_tried"] = list(dict.fromkeys(TRIED + list(CFG["donors"])))
+        with open(sp, "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False)
+    except OSError:
+        pass
     cycles += 1
     if out.get("did") == "nothing":
         break

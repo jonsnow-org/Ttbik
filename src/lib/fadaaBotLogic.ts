@@ -1,5 +1,6 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
 import { publicSiteUrl } from "@/lib/siteUrl";
-import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
+import { Bot as TelegramBot, InlineKeyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { recordBotVisit } from "@/lib/botVisit";
 import { startGuide } from "@/lib/botStartGuide";
@@ -20,15 +21,19 @@ function miniAppUrl(botId: string, sessionId?: string): string {
 }
 
 function userMenu(botId: string): InlineKeyboard {
-  return new InlineKeyboard().webApp("🌌 فتح فضاء", miniAppUrl(botId));
-}
-
-function ownerMenu(botId: string): InlineKeyboard {
   return new InlineKeyboard()
     .webApp("🌌 فتح فضاء", miniAppUrl(botId))
     .row()
-    .text("ℹ️ دليل المالك", "fadaa_owner_help");
+    .text("ℹ️ مساعدة", "fadaa_help")
+    .text(SHARE_BOT_BUTTON, "fadaa_share");
 }
+
+function ownerMenu(botId: string): InlineKeyboard {
+  return userMenu(botId).row().text("📘 دليل المالك", "fadaa_owner_help");
+}
+
+const HELP_TEXT = "فضاء — مساعدة سريعة\n\n• افتح جلسة (معرفة / تجربة / قرار)\n• اختر دوراً قبل الكتابة\n• أسهم ثم تُغلق الجلسة تلقائياً\n• الخلاصات تظهر بعد الإغلاق\n\nكل التفاصيل داخل التطبيق المصغر.";
+const SHARE_PITCH = "🌌 فضاء: جلسات معرفة وتجربة وقرار مع أصدقائك:";
 
 export async function handleFadaaBotUpdate(
   bot: TelegramBot,
@@ -45,6 +50,14 @@ export async function handleFadaaBotUpdate(
     const fromId = String(cq.from?.id || "");
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     if (!chatId) return;
+    if (data === "fadaa_help") {
+      await bot.api.sendMessage(chatId, HELP_TEXT, { reply_markup: userMenu(botRow.id) });
+      return;
+    }
+    if (data === "fadaa_share") {
+      await sendBotShare(bot, chatId, SHARE_PITCH);
+      return;
+    }
     if (data === "fadaa_stats" && fromId === ownerId) {
       await bot.api.sendMessage(
         chatId,
@@ -99,26 +112,18 @@ export async function handleFadaaBotUpdate(
 
   if (text.startsWith("/start") || text === "🌌 فضاء" || text === "فتح فضاء") {
     const greet = (isOwner ? "👑 مالك البوت\n\n" : "") + startGuide("FADAA");
-    await bot.api.sendMessage(chatId, greet, {
-      reply_markup: isOwner ? ownerMenu(botRow.id) : userMenu(botRow.id),
-    });
-    // Persistent reply keyboard shortcut
-    await bot.api.sendMessage(chatId, "القائمة السريعة:", {
-      reply_markup: new Keyboard().text("🌌 فضاء").text("ℹ️ مساعدة").resized().persistent(),
-    }).catch(() => null);
+    // older chats still show the two-button reply keyboard that duplicated the menu button: the greeting removes it
+    await bot.api.sendMessage(chatId, greet, { reply_markup: { remove_keyboard: true } });
+    await bot.api.sendMessage(chatId, "اختر:", { reply_markup: isOwner ? ownerMenu(botRow.id) : userMenu(botRow.id) });
     return;
   }
 
   if (text === "ℹ️ مساعدة" || text.startsWith("/help")) {
-    await bot.api.sendMessage(
-      chatId,
-      "فضاء — مساعدة سريعة\n\n• افتح جلسة (معرفة / تجربة / قرار)\n• اختر دوراً قبل الكتابة\n• أسهم ثم تُغلق الجلسة تلقائياً\n• الخلاصات تظهر بعد الإغلاق\n\nكل التفاصيل داخل التطبيق المصغر.",
-      { reply_markup: userMenu(botRow.id) },
-    );
+    await bot.api.sendMessage(chatId, HELP_TEXT, { reply_markup: userMenu(botRow.id) });
     return;
   }
 
-  await bot.api.sendMessage(chatId, "استخدم /start أو زر «🌌 فضاء» لفتح التطبيق المصغر.", {
+  await bot.api.sendMessage(chatId, "استخدم /start أو زر «🌌 فضاء» بجانب حقل الرسالة لفتح التطبيق المصغر.", {
     reply_markup: userMenu(botRow.id),
   });
 }

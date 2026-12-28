@@ -1,5 +1,9 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
+import { isChatMember } from "@/lib/tgMember";
 import { Bot as TelegramBot, Keyboard } from "grammy";
 import { prisma } from "@/lib/prisma";
+import { botRecipients } from "@/lib/botBroadcast";
+import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import type { Bot as BotRow } from "@prisma/client";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { startGuide } from "@/lib/botStartGuide";
@@ -182,7 +186,7 @@ function isBack(text: string): boolean {
 function mainMenu(): Keyboard {
   const kb = new Keyboard();
   for (const quiz of QUIZ_DEFINITIONS) kb.text(quiz.menuLabel).row();
-  kb.text("📜 آخر نتائجي").text("ℹ️ معلومات");
+  kb.text("📜 آخر نتائجي").text("ℹ️ معلومات").row().text(SHARE_BOT_BUTTON);
   return kb.resized();
 }
 function plainBackMenu(): Keyboard {
@@ -277,15 +281,9 @@ async function handleQuizAdmin(bot: TelegramBot, botRow: BotRow, msg: any): Prom
   }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
-    const recipients = await prisma.quizUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
-    const messageText = formatBroadcastText(text);
-    let sent = 0;
-    for (const r of recipients) {
-      try {
-        await bot.api.sendMessage(Number(r.id), messageText);
-        sent++;
-      } catch {}
-    }
+    const own = await prisma.quizUser.findMany({ where: { botId: botRow.id }, select: { id: true } });
+    const recipients = await botRecipients(botRow.id, own.map((r) => r.id), SUPER_ADMIN_ID);
+    const { sent } = await sendTelegramBroadcast(recipients, formatBroadcastText(text), (id, payload) => bot.api.sendMessage(id, payload));
     await bot.api.sendMessage(chatId, `✅ تم الإرسال إلى ${sent} من أصل ${recipients.length}.`);
     return true;
   }
@@ -377,7 +375,7 @@ export async function handleQuizBotUpdate(bot: TelegramBot, botRow: BotRow, upda
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }
@@ -470,6 +468,11 @@ export async function handleQuizBotUpdate(bot: TelegramBot, botRow: BotRow, upda
       })
       .join("\n");
     await bot.api.sendMessage(chatId, `📜 آخر ${results.length} نتيجة:\n\n${lines}`, { reply_markup: mainMenu() });
+    return;
+  }
+
+  if (text === SHARE_BOT_BUTTON) {
+    await sendBotShare(bot, chatId, "🧠 اختبارات شخصية قصيرة، جرّبها:");
     return;
   }
 

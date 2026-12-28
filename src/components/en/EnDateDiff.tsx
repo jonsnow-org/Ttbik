@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useMemo, useState } from "react";
 import { Card, Field, Result } from "./EnUi";
 
@@ -31,7 +32,7 @@ export default function EnDateDiff() {
   }, [from, to]);
   const added = useMemo(() => {
     const a = new Date(from + "T00:00:00Z");
-    const n = parseInt(add, 10);
+    const n = parseInt(toWesternDigits(add), 10);
     if (Number.isNaN(a.getTime()) || !Number.isFinite(n)) return "";
     return new Date(a.getTime() + n * DAY).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
   }, [from, add]);

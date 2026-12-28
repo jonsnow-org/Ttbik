@@ -16,6 +16,7 @@ import statistics
 from datetime import datetime, timezone
 from pathlib import Path
 
+import risk
 from backtest import data as D
 from backtest.sim import metrics, run
 import quant
@@ -41,6 +42,8 @@ def ms(y, m=1, d=1):
 YEARS = [2022, 2023, 2024, 2025, 2026]
 WARMUP = ms(2021, 3, 1)
 MIN_LIQUIDITY_STRESS_COST_INCREASE_PCT = 25.0
+# The portfolio replay sells the way the live bot does (risk.LOCK_RULES): only momentum4h locks profit, late.
+LIVE_SELL_RULES = {"profit_lock": {k: v for k, v in risk.LOCK_RULES.items() if v}, "lock_intrabar": True}
 
 
 def promotion_assessment(row: dict) -> tuple[bool, list[str], dict]:
@@ -369,14 +372,14 @@ def main():
                "low_liquidity_participation_pct_avg_volume": round(LIQUIDITY_STRESS_PARTICIPATION * 100, 5)}
         row["years"] = {}
         for y in YEARS:
-            replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights, funding_history=funding, overlay=overlay, entry_gate=research_entry_gate)
+            replay = run_auto_core(strats, data, start_ts=ms(y), end_ts=ms(y + 1), weights=weights, funding_history=funding, overlay=overlay, **LIVE_SELL_RULES, entry_gate=research_entry_gate)
             row["years"][y] = portfolio_metrics(replay)
-        full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay, entry_gate=research_entry_gate)
-        high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True, funding_history=funding, overlay=overlay, entry_gate=research_entry_gate)
+        full = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay, **LIVE_SELL_RULES, entry_gate=research_entry_gate)
+        high = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights, stress=True, funding_history=funding, overlay=overlay, **LIVE_SELL_RULES, entry_gate=research_entry_gate)
         tight = run_auto_core(strats, data, start_ts=ms(2022), end_ts=ms(2027), weights=weights,
-                              stress=True, participation=LIQUIDITY_STRESS_PARTICIPATION, funding_history=funding, overlay=overlay,
+                              stress=True, participation=LIQUIDITY_STRESS_PARTICIPATION, funding_history=funding, overlay=overlay, **LIVE_SELL_RULES,
                               entry_gate=research_entry_gate)
-        oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay,
+        oos = run_auto_core(strats, data, start_ts=ms(2025), end_ts=ms(2027), weights=weights, funding_history=funding, overlay=overlay, **LIVE_SELL_RULES,
                             entry_gate=research_entry_gate)
         row["all"] = portfolio_metrics(full)
         row["all_high_cost"] = portfolio_metrics(high)

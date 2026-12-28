@@ -45,6 +45,7 @@
   function say(text, cls) { msg.textContent = text; msg.className = cls || ""; }
   if (!bot || !t) { say(S.expired, "err"); return; }
 
+  if (!window.TON_CONNECT_UI) { say("Could not load the wallet library. Check your connection and reload. / تعذّر تحميل مكتبة المحفظة، تحقق من اتصالك وأعد التحميل.", "err"); return; }
   var ui = new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + "/zenobia/tonconnect-manifest-v2.json", buttonRootId: "btn" });
   ui.setConnectRequestParameters({ state: "loading" });
   fetch("/api/zenobia/link/challenge", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ botId: bot, t: t }) })

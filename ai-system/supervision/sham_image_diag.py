@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 SHAM = HERE.parent / "colab" / "sham_small"
 sys.path.insert(0, str(SHAM))
 OUT = Path(os.environ.get("SHAM_DIAG_OUT", "/tmp/sham_image_diag"))
-DATASETS = ("sham-merged-checkpoint", "sham-multimodal-checkpoint", "sham-chat-checkpoint")
+DATASETS = ("sham-one-checkpoint", "sham-merged-checkpoint", "sham-multimodal-checkpoint", "sham-chat-checkpoint")      # sham-one-checkpoint: the line Sham 1 serves (2026-12-27)
 CODEC_DATASETS = ("sham-image-tokenizer-checkpoint", "sham-image-tokenizer-v2-checkpoint", "sham-image-tokenizer-hd-checkpoint")   # tokenizer-only lineages: measured on their own
 
 

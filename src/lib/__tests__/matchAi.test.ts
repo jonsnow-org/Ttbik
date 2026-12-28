@@ -67,20 +67,25 @@ describe("dating Mini App wiring", () => {
     expect(ui).not.toContain("setTon");
   });
   it("discovery filters are grouped and card ages are isolated from RTL names", () => {
-    expect(ui).toContain("🔍 اكتشف الشريك المناسب");
-    expect(ui).toContain("overflow-x-auto pb-1 text-xs");
+    expect(ui).toContain('aria-label="جنس البطاقات"');
+    expect(ui).toContain("overflow-x-auto text-xs");
     expect(ui).toContain("<bdi>{card.age}</bdi> سنة");
   });
   it("discovery actions are placed below the card instead of covering profile details", () => {
-    expect(ui).toContain('height: "clamp(220px, calc(100dvh - 440px), 360px)"');
+    expect(ui).toContain('height: "clamp(260px, calc(100dvh - 400px), 520px)"');
     expect(ui).toContain('data-testid="card-actions" aria-label="إجراءات البطاقة"');
-    expect(ui).toContain('space-y-2 rounded-3xl border border-white/10 px-2.5 py-2');
+    expect(ui).toContain('space-y-2 rounded-3xl border border-blue-100 px-2.5 py-2');
     expect(ui).toContain('pb-[calc(7rem+var(--match-safe-bottom))]');
     expect(ui).toContain('absolute bottom-0 inset-x-0 p-4 pb-4');
     expect(ui).toContain('data-testid="profile-status-line"');
     expect(ui).toContain('label="حالتي الآن (سطر يظهر على بطاقتي)"');
     expect(ui).not.toContain("-mt-[92px]");
     expect(ui.indexOf('label="إعجاب"')).toBeLessThan(ui.indexOf('label="رسالة"'));
+  });
+  it("anonymous chat shows new-chat and end buttons, and nothing floats over them", () => {
+    expect(ui).toContain('data-testid="anon-next"');
+    expect(ui).toContain('aria-label="إنهاء المحادثة"');
+    expect(ui).not.toContain("fixed left-4 top-20");
   });
   it("profile writing offers optional structured prompts for relationship intent and personality", () => {
     expect(ui).toContain("بدايات اختيارية تساعدك على كتابة نبذة واضحة");

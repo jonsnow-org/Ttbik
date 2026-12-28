@@ -499,6 +499,9 @@ async def user_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     user = update.effective_user
     store.touch_user(user.id)
     text = (update.message.text or "").strip()
+    menu_buttons = ("📥 تحميل وسائط", "⚙️ إعداداتي", "👥 غرفتي", "💎 الترقية المدفوعة", "ℹ️ معلومات", "❓ مساعدة")
+    if user.id in _waiting_squad_join and (text in menu_buttons or extract_first_url(text)):
+        _waiting_squad_join.discard(user.id)          # they moved on: this is not a room code
     if user.id in _waiting_squad_join:
         _waiting_squad_join.discard(user.id)
         if not (await refresh_premium(store, user.id, context.bot, cfg.archive_channel_id) or user.id == cfg.owner_id):
@@ -959,6 +962,11 @@ async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     result, dl_err = None, ""
     try:
         async with _holding(_dl_lock):
+            # several links can wait in the queue at once: the daily limit is checked again when this one's turn comes
+            allowed, limit_msg = store.can_download(user_id, is_owner)
+            if not allowed:
+                await query.edit_message_text(limit_msg)
+                return
             await query.edit_message_text("⬇️ جاري التحميل...")
             try:
                 result, dl_err = await download_media(url, quality=quality, media_type=media_type)

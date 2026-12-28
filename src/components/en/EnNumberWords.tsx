@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useState } from "react";
 import { Card, Result, Seg } from "./EnUi";
 
@@ -46,7 +47,7 @@ export default function EnNumberWords() {
     <Card>
       <Seg value={mode} set={setMode} options={[["words", "Number to words"], ["check", "Check writing (USD)"]]} />
       <label className="block text-sm font-bold text-slate-700">Number
-        <input value={v} onChange={(e) => setV(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-normal" />
+        <input value={v} onChange={(e) => setV(toWesternDigits(e.target.value))} inputMode="decimal" className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-normal" />
       </label>
       <Result label={ok ? "In words" : "Enter digits only (up to 18 before the point)"} value={words} />
       {ok && <button type="button" onClick={() => void navigator.clipboard?.writeText(words)} className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-bold text-slate-800">Copy</button>}

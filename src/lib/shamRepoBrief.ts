@@ -3,7 +3,7 @@
 // Lightning Studio), wrote a call with a bare repository name ("ttbik", not owner/name), and the owner got «لم يُنفّذ الاستدعاء الأخير…» after four minutes.
 
 const REPO_WORDS = /github|git\s*hub|جيت\s*هب|جيتهوب|جيت\s*هاب|غيت\s*هب|\b(?:repo|repository)\b|مستودع|ريبو/i;
-const ANALYSE = /تحليل|حلل|حلّل|افحص|راجع|مراجعة|قيّم|قيم|ادرس|لخص|لخّص|نظرة|اقتراحات|اقترح|analy[sz]e|analysis|review|audit|overview|assess|suggest|summari[sz]e/i;
+const ANALYSE = /واشرح|اشرح|إشرح|explain|تحليل|حلل|حلّل|افحص|راجع|مراجعة|قيّم|قيم|ادرس|لخص|لخّص|نظرة|اقتراحات|اقترح|analy[sz]e|analysis|review|audit|overview|assess|suggest|summari[sz]e/i;
 // a write (push, merge, fix, delete …) is the agent's work with its permission checks, never a read-only brief
 const WRITE = /ادفع|ارفع|ادمج|دمج|انشر|احذف|عدّل|عدل\s|أصلح|اصلح|صحّح|صحح|أنشئ|انشئ|افتح\s+(?:طلب|pr)|نفّذ|نفذ|شغّل|شغل|\b(?:push|merge|deploy|delete|fix|create|commit|open\s+(?:a\s+)?pr|run)\b/i;
 const NOT_NAMES = new Set(["github", "git", "hub", "repo", "repository", "the", "my", "our", "and", "for", "vercel", "pr", "prs", "ci", "ai", "bot", "bots", "api", "mini", "app", "sham", "nova", "code", "readme", "main", "branch"]);
@@ -36,7 +36,37 @@ export function repoNameCandidates(text: string): string[] {
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
 /** The one user turn the body answers: the request, the real data, and how to answer. Kept short: every token is read on a 2-core CPU before the first word. */
+// A short explanation was asked for. The full brief (2,400 characters in, 700 tokens out) does not finish inside one model step on 4 CPU cores (live 2026-12-27: 225 s timeout, twice).
+export function wantsShortBrief(request: string): boolean {
+  return /قصير|باختصار|مختصر|بإيجاز|فقرة|\bshort\b|\bbrief(?:ly)?\b/i.test(String(request || ""));
+}
+
+const SOURCE_DIRS = ["src", "app", "apps", "lib", "packages", "server", "web", "prisma", "public"];
+const FRAMEWORKS = ["next", "react", "prisma", "vue", "svelte", "express", "typescript"];
+
+/** The facts a short explanation needs, first: real folders (hidden tool folders dropped, source folders leading) and the frameworks the manifest names.
+ *  Live 2026-12-28: the root listed alphabetically made the body describe `.github`, `.openhands`… and never reach src, prisma or Next.js. */
+export function scanDigest(scan: string): string {
+  const line = /^folders: (.*)$/m.exec(scan)?.[1] || "";
+  const rank = (d: string) => { const i = SOURCE_DIRS.indexOf(d); return i < 0 ? SOURCE_DIRS.length : i; };
+  const dirs = line.split(", ").map((d) => d.trim()).filter((d) => d && d !== "-" && !d.startsWith(".")).sort((a, b) => rank(a) - rank(b));
+  const uses = FRAMEWORKS.filter((f) => new RegExp(`"${f}"\\s*:\\s*"`).test(scan));
+  return [
+    dirs.length ? `المجلدات الأساسية: ${dirs.slice(0, 12).join(", ")}` : "",
+    uses.length ? `أطر وأدوات من ملف الحزم: ${uses.join(", ")}` : "",
+  ].filter(Boolean).join("\n");
+}
+
 export function repoBriefTurn(request: string, repo: string, scan: string, prs: string): string {
+  if (wantsShortBrief(request)) {
+    return [
+      request.trim(),
+      `[بيانات حقيقية قرأها المحرك الآن من GitHub عن المستودع ${repo}]`,
+      scanDigest(scan),
+      clip(scan.trim(), 1200),
+      "أجب عن طلبي أعلاه في فقرة قصيرة واحدة اعتمادًا على هذه البيانات وحدها، دون اختراع. اذكر المجلدات الأساسية بأسمائها والإطار المستخدم.",
+    ].filter(Boolean).join("\n\n");
+  }
   return [
     request.trim(),
     `[بيانات حقيقية قرأها المحرك الآن من GitHub عن المستودع ${repo}]`,
@@ -52,11 +82,14 @@ export function repoBriefTurn(request: string, repo: string, scan: string, prs: 
 const PAGE_ASK = /اقرأ|إقرأ|لخص|لخّص|تلخيص|ملخص|ماذا\s+(?:في|يقول|تقول)|ما\s+(?:محتوى|الذي\s+في|فكرة)|محتوى|اشرح|الصفحة|الرابط|المقال|\b(?:read|summari[sz]e|summary|what\s+does|tl;?dr|explain)\b/i;
 const PAGE_WORK = /اكتب\s+(?:كود|برنامج|سكربت)|برمج|نفّ?ذ|شغّ?ل|ثبّ?ت|حمّل|نزّل|\b(?:scrape|crawl|download|install|run|deploy|write\s+(?:a\s+)?(?:script|code|program))\b/i;
 
+// A request that names the browser wants the browser tool (it renders the page), not the engine's plain fetch.
+const PAGE_BROWSER = /متصفّ?ح|\bbrowser\b/i;
+
 /** The page a message asks to read, or "" (no URL, a GitHub repository, or work rather than reading). */
 export function pageToRead(text: string): string {
   const t = String(text || "");
   const m = /https?:\/\/[^\s<>"'«»)]+/i.exec(t);
-  if (!m || !PAGE_ASK.test(t) || PAGE_WORK.test(t)) return "";
+  if (!m || !PAGE_ASK.test(t) || PAGE_WORK.test(t) || PAGE_BROWSER.test(t)) return "";
   const url = m[0].replace(/[.,،؛:!?؟]+$/, "");
   if (/^https?:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+\/?$/i.test(url)) return "";
   return url;

@@ -49,6 +49,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}      # derives the bearer tokens of the runner-hosted models from the public endpoint registry
           SUITE_MODELS: ${{ matrix.model }}
           SUITE_TASKS: ${{ inputs.tasks }}
+          SUITE_GH_TOKEN: ${{ github.token }}          # read-only (permissions: contents: read): public repository reads are not rate-limited
           PROBE_OUT: ${{ runner.temp }}
         run: |
           cd athar

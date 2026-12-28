@@ -402,3 +402,88 @@ trend/lottery, from +2R and 2R behind for momentum4h (Auto with Pro: 25.6% retur
 2022-2024 and 2025-2026). copy and grid keep the old rule: they are not measured. The per-strategy variant was added after
 seeing the first run, so its evidence is weaker than a predeclared one. Compounding on equity and a drawdown brake did not
 improve return/drawdown in both periods and were not adopted. Momentum4h alone still has holdout PF about 1.07: it stays in probation.
+
+### Auto risk level, exit model (same date)
+
+- Plain rule (x1.5 in a clear BTC trend, drawdown < 3%): better 2022-2024, worse 2025-2026. Adding "latest 20 trades net
+  positive" (second and last attempt, so weaker evidence): Auto with Pro 29.2% vs 25.6% return, 2025-2026 about unchanged
+  (4.75% vs 4.80%, drawdown 3.75% vs 3.58%); current Auto unchanged. The gain is small; it mostly stays at x1.
+- Exit model: with 14 training-only coins the sample minimums are now met (218/136/151/141). It still fails its own gate at
+  classifier calibration (no usable skill on 2024), so it stays unconnected to orders.
+
+Correction: the momentum4h late lock was removed again. With it inside the official acceptance replay, Auto with Pro had only
+3 of 5 years at profit factor 1.30 (4 without), a second failed gate. `backtest/run.py` now replays `risk.LOCK_RULES`, so the
+acceptance test and the live sell rule cannot drift apart again.
+
+## AI exit, second design (backtest/exit_ai.py, backtest/exit_stale.py)
+
+Target changed to "sell now vs keep the bot's own exit". Ridge and shallow XGBoost, walk-forward, 3,896 momentum4h and 712
+trend positions on 17 perpetuals. Every model version lost against doing nothing on 2023-2024 (momentum4h -0.5% to -0.8% per
+position), so no AI exit is connected.
+
+Stale-loser rule on the live portfolio replay (return% / max drawdown%, 2022-24 | 2025-26):
+
+| portfolio | unchanged | 6 days (candidate) | 12 days (seen after) |
+|---|---|---|---|
+| current Auto | 19.5/9.0 \| 8.0/4.0 | 17.9/8.0 \| 7.9/3.5 | 19.7/7.9 \| 8.7/3.6 |
+| Auto with Pro | 15.2/6.0 \| 4.1/3.6 | 14.2/5.8 \| 3.4/3.6 | 15.5/5.8 \| 3.9/3.6 |
+
+The 6-day candidate fails the acceptance rule (Auto with Pro is worse). 12 days was not the pre-chosen value and is slightly
+worse on Auto with Pro in 2025-26, so it was put to the owner, who chose on 2026-12-26 to adopt 12 days
+(`TrendDonchian.stale_days`). It applies to every daily trend position, paper and live, including ones already open.
+
+## Outside report: three rules tested as written (backtest/report_ideas.py, 2026-12-27)
+
+Acceptance fixed before the run: profit factor >= 1.3 in both 2022-2024 and 2025-2026 after 0.14% round trip and funding.
+
+| Rule | 2022-2024 trades / PF | 2025-2026 trades / PF |
+|---|---|---|
+| Cointegration-selected pairs, weekly, 20 coins | 771 / 0.80 | 644 / 0.86 |
+| 4H breakout with ADX>25, ATR, volume, VWAP; 1.5 ATR stop, 2R target | 2480 / 1.01 | 1815 / 1.00 |
+| 4H Bollinger reversion when ADX<20 and band narrow | 1099 / 0.83 | 835 / 0.85 |
+
+All rejected. The report's funding example (0.05% per 8h): on 2026-12-27, none of 27 liquid USDT perpetuals averaged even
+0.15% a day over its last 21 settlements (median 0.008%, highest one coin 0.126%); the carry study above stands.
+
+## Position-count caps (2026-12-27, official replay, same cache)
+
+The count caps (3 open in total, 2 copy trades) filled up with tiny positions using about 1% of the amount and blocked
+every other entry, while the money limits (1.5% per trade, 3% portfolio, correlated cluster, 3x gross) were nowhere near.
+
+| Total cap | Current Auto: return % / PF / max DD % | Auto with Pro: return % / PF / max DD % |
+|---|---|---|
+| 3 (before) | 28.4 / 2.98 / 9.0 | 19.4 / 1.43 / 6.2 |
+| 6 for every method | 36.2 / 3.27 / 8.8 | 25.8 / 1.32 / 8.6 (4H momentum fails a second gate) |
+| 6, 4H momentum only while fewer than 3 open (adopted) | 36.2 / 3.27 / 8.8 | 27.1 / 1.69 / 6.1 (4H momentum passes every gate) |
+
+The third row was chosen after seeing the second, so treat its 4H figures with caution. The copy cap (2 -> 4) has no
+history to test it; its bound remains the money limits.
+
+## Market-regime size trimming (2026-12-27, official replay, same cache)
+
+The regime multiplier often cut a trade to about 40% of its planned size, leaving most of the account idle.
+
+| Smallest multiplier | Current Auto: return % / PF / max DD % | Auto with Pro: return % / PF / max DD % |
+|---|---|---|
+| none (before) | 36.2 / 3.27 / 8.8 | 27.1 / 1.69 / 6.1 |
+| 0.60 | 43.7 / 3.40 / 9.8 | 32.0 / 1.65 / 6.2 |
+| 0.75 (adopted) | 51.1 / 3.43 / 11.0 | 35.6 / 1.61 / 7.1 |
+| 1.00 (no trimming) | 66.4 / 3.41 / 12.9 | 44.4 / 1.58 / 9.3 |
+
+The number of trades does not change; only their size. Drawdown grows with size, and 1.00 comes close to the 15% kill
+switch, so it was not adopted. 0.75 was chosen after seeing these results. Sizing each trade from the whole amount
+instead of its method's share was also tried: max DD 14.0% and 4H momentum fails its low-liquidity gates.
+
+## Indicator consensus: hourly loses, daily kept with a small size
+
+Study of 384 variants (timeframe, threshold, BTC-independent daily-trend and ADX filters, fresh-signal only, stop/target,
+long-only) on the 15 card markets, costs 0.15% round trip, stop-first on ambiguous bars, split at 2025-07-01.
+
+| rule | trades before / after | profit factor before / after |
+|---|---|---|
+| hourly card rule (score 4, stop 1.5 ATR, 2R) | 8074 / 9254 | 0.95 / 0.89 |
+| daily, fresh score 4, stop 2 ATR, 3R (adopted) | 224 / 254 | 1.35 / 1.40 |
+
+Adopted rule by year: 2023 1.67, 2024 1.23, 2025 1.22, 2026 1.51. Only 3 of 384 variants passed 1.3 in both periods, all
+daily, so selection luck cannot be ruled out. Funding fees are not in the figures and it was not replayed inside the Auto
+portfolio. Trades: stocks and gold have short histories (most from 2026); TSLA lost money overall.

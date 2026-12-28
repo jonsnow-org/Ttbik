@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { sendPersonalMessages } from "@/lib/botBroadcast";
 import { streaksAtRisk } from "@/lib/streakBotLogic";
 
 // Daily "don't break your streak" nudge for STREAK_BOT (docs/claude-feature-backlog.md
@@ -10,7 +11,7 @@ import { streaksAtRisk } from "@/lib/streakBotLogic";
 // a brand-new user with no streak yet gets no reminder, same reasoning as
 // every other broadcast on this platform (don't spam people who never
 // engaged).
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const CATEGORY_TITLES: Record<string, string> = {
   fasting: "🌙 الصيام",
@@ -34,29 +35,18 @@ export async function GET(req: NextRequest) {
 
   for (const b of bots) {
     const visits = await prisma.botVisit.findMany({ where: { botId: b.id }, select: { tgUserId: true } });
-    for (const v of visits) {
-      const user = await prisma.streakUser.findUnique({ where: { id: v.tgUserId }, include: { streaks: true } });
-      if (!user || user.isBanned || (user.mutedUntil && user.mutedUntil > new Date())) continue;
-
+    // one query for all of this bot's people (it was one query per person, which ran out of time as the list grew)
+    const users = await prisma.streakUser.findMany({ where: { id: { in: visits.map((v) => v.tgUserId) }, isBanned: false }, include: { streaks: true } });
+    const texts = new Map<string, string>();
+    for (const user of users) {
+      if (user.mutedUntil && user.mutedUntil > new Date()) continue;
       const atRisk = streaksAtRisk(user.streaks);
       if (atRisk.length === 0) continue;
-      candidates++;
-
       const lines = atRisk.map((s) => `${CATEGORY_TITLES[s.category] || s.category}: 🔥 ${s.currentStreak} يوم`).join("\n");
-      const text = `⏰ لا تفوّت سلسلتك اليوم!\n\n${lines}\n\nسجّل الآن قبل انتهاء اليوم للحفاظ عليها.`;
-
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${b.token}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: Number(v.tgUserId), text }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (data?.ok) sent++;
-      } catch {
-        // unreachable/blocked -- skip and keep going
-      }
+      texts.set(user.id, `⏰ لا تفوّت سلسلتك اليوم!\n\n${lines}\n\nسجّل الآن قبل انتهاء اليوم للحفاظ عليها.`);
     }
+    candidates += texts.size;
+    sent += (await sendPersonalMessages(b.token, texts)).sent;
   }
 
   return NextResponse.json({ ok: true, candidates, sent });

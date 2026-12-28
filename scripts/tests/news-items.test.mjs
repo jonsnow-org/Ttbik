@@ -581,6 +581,10 @@ test("23 December Sudan Blue Nile displacement update has matching bilingual fig
   );
   assert.ok(ar.sources.some((source) => source.href === "https://news.un.org/en/story/2026/12/1169061"));
   assert.ok(ar.sources.some((source) => source.href === "https://h.aa.com.tr/en/middle-east/over-378-000-displaced-amid-escalating-insecurity-in-sudan-s-blue-nile-state-un/4168919"));
+  assert.ok(ar.sources.some((source) => source.href === "https://dtm.iom.int/reports/dtm-focused-flash-alert-blue-nile-state-update-007"));
+  assert.ok(ar.sources.some((source) => source.href === "https://reliefweb.int/report/sudan/dtm-sudan-focused-flash-alert-blue-nile-state-update-007-publication-date-22-december-2026"));
+  assert.match(ar.contextDateLabel, /IOM DTM Update 007.*22 ديسمبر.*ReliefWeb.*23 ديسمبر/);
+  assert.match(en.contextDateLabel, /IOM DTM Update 007.*22 December.*ReliefWeb.*23 December/);
   assert.match(ar.description + " " + ar.paragraphs.join(" "), /378,439/);
   assert.match(en.dek + " " + en.body.join(" "), /378,439/);
   assert.match(ar.contextDateLabel, /11 يناير.*12 ديسمبر/);
@@ -590,6 +594,28 @@ test("23 December Sudan Blue Nile displacement update has matching bilingual fig
   assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
 });
 
+
+test("27 December SK hynix HBM4E update has matched Arabic and English dates, sources and caveats", () => {
+  const slug = "sk-hynix-hbm4e-mass-production-2026-12-27";
+  const ar = getNewsItem(slug);
+  const en = EN_NEWS.find((item) => item.slug === slug);
+  assert.ok(ar, "missing Arabic HBM4E item");
+  assert.ok(en, "missing English HBM4E item");
+  assert.equal(ar.dateIso, "2026-12-27");
+  assert.equal(en.date, "27 December 2026");
+  assert.equal(ar.paragraphs.length, 4);
+  assert.equal(ar.paragraphs.length, en.body.length);
+  assert.deepEqual(
+    ar.sources.map((source) => source.href).sort(),
+    (en.sources || []).map((source) => source.href).sort()
+  );
+  assert.equal(ar.sources.length, 2);
+  assert.ok(ar.description.includes("تنسب الشركة"));
+  assert.ok(en.dek.includes("The company reports"));
+  assert.ok(ar.paragraphs.join(" ").includes("لم تحدد المصادر موقع مصنع الإنتاج"));
+  assert.ok(en.body.join(" ").includes("did not identify the manufacturing plant"));
+  assert.ok(newsSitemapEntries().some((item) => item.path.endsWith(slug)));
+});
 
 test("25 December Pope Leo XIV message keeps the event, separate homily and bilingual timestamps aligned", () => {
   const slug = "pope-leo-xiv-christmas-message-2026-12-25";

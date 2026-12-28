@@ -1,3 +1,4 @@
+import { passesChannelGate } from "@/lib/tgMember";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
@@ -166,14 +167,8 @@ const STAGE_CAPTION: Record<Lang, Record<Stage, string>> = {
 
 // ---- mandatory-subscription channel (Bot.requiredChannel, the field the other bots use) ----
 const normChannel = (x: string) => x.trim().replace(/^@/, "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/^(t\.me|telegram\.me)\//i, "").replace(/\/+$/, "").split(/[?#]/)[0];
-/** false only when Telegram says the person is not in the channel. If the bot cannot check (not an admin there), nobody is locked out. */
 async function isMember(bot: TelegramBot, channel: string, tgId: string): Promise<boolean> {
-  try {
-    const m = await bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId));
-    return ["creator", "administrator", "member", "restricted"].includes(m.status);
-  } catch (e: any) {
-    return !/user not found|participant/i.test(String(e?.description || e?.message || ""));
-  }
+  return passesChannelGate(() => bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId)));
 }
 
 // ---- storage (raw SQL; the table is created on first use) ----
@@ -289,11 +284,11 @@ export async function handleZenobiaBotUpdate(bot: TelegramBot, botRow: BotRow, b
     const refRaw = text.startsWith("/start") ? text.split(/\s+/)[1] || "" : "";
     const ref = /^ref_(\d{5,15})$/.exec(refRaw)?.[1];
     const refOk = ref && ref !== id ? ref : null;
-    await prisma.$executeRawUnsafe(
+    const inserted = await prisma.$executeRawUnsafe(
       `INSERT INTO zenobia_user (bot_id, tg_user_id, lang, name, ref_by) VALUES ($1,$2,'en',$3,$4) ON CONFLICT DO NOTHING`,
       botId, id, name, refOk,
     );
-    if (refOk) {
+    if (refOk && Number(inserted) > 0) { // a redelivered or parallel /start must not reward the inviter twice
       await prisma.$executeRawUnsafe(
         `UPDATE zenobia_user SET points = points + 5 WHERE bot_id=$1 AND tg_user_id=$2`, botId, refOk,
       );

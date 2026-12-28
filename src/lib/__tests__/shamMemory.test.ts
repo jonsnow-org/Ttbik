@@ -1,3 +1,4 @@
+import { shamDirectChatMessages } from "@/lib/shamReplyGuard";
 import { chatKey, currentSession, relatedEarlier, extractFacts, historyWithFacts, foldSummary, forgetMemory, loadMemory, saveTurn, WINDOW_TURNS, SUMMARY_EVERY, type Db } from "@/lib/shamMemory";
 import { shamChatMemory, shamMemoryForget } from "@/lib/shamStudio";
 
@@ -104,5 +105,12 @@ describe("facts reach Sham Pro as an earlier exchange", () => {
     expect(h[0].a).toContain("الأزرق"); expect(h[0].a).toContain("اسمك: قصي");
     expect(h[1]).toEqual({ q: "a", a: "b" });
     expect(historyWithFacts([{ q: "a", a: "b" }], {})).toEqual([{ q: "a", a: "b" }]);
+    const self = historyWithFacts([{ q: "a", a: "b" }], { "fav_لون": "الأزرق" }, "ما هو لوني المفضل؟");
+    expect(self[self.length - 1].a).toContain("لونك المفضل: الأزرق");      // right before the question, in the second person
+    const sent = shamDirectChatMessages(self, "ما هو لوني المفضل؟");
+    expect(sent[sent.length - 1].content).toContain("لونك المفضل: الأزرق");
+    expect(sent[sent.length - 1].content).toContain("ما هو لوني المفضل؟");
+    const stated = historyWithFacts([{ q: "a", a: "b" }], { "fav_لون": "الأزرق" }, "احفظ أن لوني المفضل هو الأزرق.");
+    expect(stated[0].q).toBe("ما الذي تعرفه عني؟");       // a statement: the facts stay at the top, nothing is wrapped into it
   });
 });

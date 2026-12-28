@@ -135,7 +135,7 @@ export default function ZakatCalculator() {
           <Field label="ذهب (جرام)" value={goldGrams} onChange={setGoldGrams} placeholder="0" />
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">عيار الذهب</label>
-            <select value={goldKarat} onChange={(e) => setGoldKarat(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none">
+            <select aria-label="عيار الذهب" value={goldKarat} onChange={(e) => setGoldKarat(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none">
               <option value="24">24 قيراط</option>
               <option value="22">22 قيراط</option>
               <option value="21">21 قيراط</option>

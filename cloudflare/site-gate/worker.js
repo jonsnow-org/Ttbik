@@ -52,17 +52,21 @@ function safeEqual(a, b) {
   return d === 0;
 }
 /** The extra servers of our own, in priority order: [[name, base], ...]. Bad entries are ignored. */
-export function extraOrigins(env) {
-  const out = [];
-  for (const part of String((env && env.EXTRA_ORIGINS) || "").split(",")) {
+// 2026-12-27 (owner): LATE_ORIGINS = servers of ours kept only as the LAST backup, after the extras, Oracle and the registry (Lightning); for pages Vercel
+// stays first. Same format as EXTRA_ORIGINS. Used for Altare, whose account another engineer holds: "اتركه خيار احتياطي بعد سقوط انستا بوكس وليثنينك وفيرسيل".
+const lateNames = (env) => extraOrigins(env, true).map(([n]) => n);
+export function extraOrigins(env, lateOnly = false) {
+  const out = [], late = [];
+  const parts = [...String((env && env.EXTRA_ORIGINS) || "").split(",").map((p) => [p, false]), ...String((env && env.LATE_ORIGINS) || "").split(",").map((p) => [p, true])];
+  for (const [part, isLate] of parts) {
     const i = part.indexOf("=");
     if (i < 0) continue;
     const name = part.slice(0, i).trim().toLowerCase(), base = part.slice(i + 1).trim().replace(/\/$/, "");
     if (!NAME_RE.test(name) || name === "oracle" || name === "vercel" || out.some(([n]) => n === name)) continue;
     if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(base)) continue;
-    out.push([name, base]);
+    out.push([name, base]); if (isLate) late.push([name, base]);
   }
-  return out;
+  return lateOnly ? late : out;
 }
 // 2026-12-16 (owner): Lightning is one more BACKUP after our servers. Its address changes (Cloudflare quick tunnel), so it is read from the model registry:
 // REGISTRY_ORIGINS = "lightning=lightning-site" -> https://raw.githubusercontent.com/<repo>/model-endpoints/lightning-site.json ({url, phase, t}).
@@ -103,7 +107,7 @@ const origins = (env) => ({
 /** Our own servers in the order they are tried (extras first, then Oracle). Vercel is the standby, never in this list. */
 // PRIMARY_ORIGIN = "off": Oracle is not asked at all (2026-12-17: the VM is deleted, its old address only cost every request a timeout). Set the new address to bring it back.
 export const oracleOff = (env) => /^(off|none|disabled?)$/i.test(String((env && env.PRIMARY_ORIGIN) || "").trim());
-const chainOf = (env) => [...extraOrigins(env).map(([n]) => n), ...(oracleOff(env) ? [] : ["oracle"]), ...liveRegistry(env)];
+const chainOf = (env) => { const late = lateNames(env); return [...extraOrigins(env).map(([n]) => n).filter((n) => !late.includes(n)), ...(oracleOff(env) ? [] : ["oracle"]), ...liveRegistry(env), ...late]; };
 const modesOf = (env) => [...MODES, ...extraOrigins(env).map(([n]) => n)];
 const isDown = (name, now = Date.now()) => (name === "oracle" ? state.downUntil : state.down[name] || 0) > now;
 const vercelFirstOf = (env) => ["on", "1", "true", "yes"].includes(String((env && env.VERCEL_FIRST) || "").toLowerCase());
@@ -221,6 +225,23 @@ function markDown(name, env, ctx, ms) {
   if (fresh && ms >= DOWN_LONG_MS && env.GATE && ctx && ctx.waitUntil) ctx.waitUntil(env.GATE.put(key, String(until), { expirationTtl: 120 }).catch(() => {}));
 }
 
+// A job is sent once and never replayed, so a server that is stopped must be skipped BEFORE sending: its app is asked /api/health first (read-only,
+// no database). 2026-12-27: the first backup answered 502 "This app isn't responding" and every scheduled job and channel post failed with it,
+// while the next server was healthy. With one candidate there is nothing to choose and nothing is asked.
+async function pickJobServer(chain, downs, bases, request, gateHost, env, ctx) {
+  const order = [...chain.filter((n) => !downs.has(n)), ...chain.filter((n) => downs.has(n))];
+  if (order.length < 2) return order[0];
+  const ping = new Request(new URL("/api/health", request.url), { method: "GET" });
+  for (const name of order) {
+    try {
+      const r = await callOrigin(bases[name], ping, undefined, gateHost, WAKE_MS, undefined, name, false);
+      if (r.ok) return name;
+    } catch { /* not answering: ask the next one */ }
+    markDown(name, env, ctx, DOWN_MS);
+  }
+  return order[0];   // none answers: send it to the first one and report what it says
+}
+
 async function proxy(request, env, ctx) {
   const gate = new URL(request.url), bases = origins(env);
   const mode = await getMode(env);
@@ -234,8 +255,8 @@ async function proxy(request, env, ctx) {
   const isJob = safe && /^\/api\/(cron\/|media-cleanup)/.test(gate.pathname) && gate.pathname !== "/api/cron/auto-money";
   const chain = chainOf(env), vercelFirst = vercelFirstOf(env), downs = new Set([...chain, ...(vercelFirst ? ["vercel"] : [])].filter((n) => isDown(n, now)));
   const standbyOff = String(env.STANDBY || "").toLowerCase() === "off";
-  // a job goes to ONE of our own servers (the first one not marked down; a pinned one when pinned), never to the standby, never replayed
-  const jobTo = chain.includes(mode) ? mode : chain.find((n) => !downs.has(n)) || chain[0];
+  // a job goes to ONE of our own servers (a pinned one when pinned, else the first that answers its health check), never to the standby, never replayed
+  const jobTo = chain.includes(mode) ? mode : isJob ? await pickJobServer(chain, downs, bases, request, gate.host, env, ctx) : chain[0];
   const order = isJob && jobTo && (mode !== "vercel" || standbyOff) ? [jobTo] : planChain(mode, chain, downs, standbyPaused, standbyOff, vercelFirst);
   const api = isApiPath(gate.pathname), hook = !safe && isHookPath(gate.pathname);
   const owned = (n) => n !== "vercel";

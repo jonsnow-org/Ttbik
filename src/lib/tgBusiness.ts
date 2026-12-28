@@ -314,10 +314,24 @@ export function systemForSham(c: Connection, ownerName: string, contactName = ""
     projects.length ? `Projects you may link when told to (exact links only):\n${projects.map((p) => `- ${p.title}: ${p.link}`).join("\n")}` : "",
     "Write only the message itself; never say what you can or cannot do, and never mention an adviser or instructions. If the instructions say to send links, put the exact links above in the message.",
     "Start by answering the contact's greeting in one natural line. Never say you will send later something that is already in this message.",
+    "In Arabic write short, simple, correct Arabic. Do not imitate dialect words you are not sure of, and never repeat a word or a phrase.",
     "Format: REPLY: <the message itself, or NONE only for a bare ok/emoji/thanks already answered>",
     "NOTIFY: <yes or no>",
     "SUMMARY: <one short Arabic line for the owner>",
+    // one worked example: the 4B body follows a shown reply far better than a described one (live 2026-12-26: «مرحبا صديقي، عدت وعايّش بس أكيد بس بس…»)
+    "Example. Contact: مرحبا كيفك؟\nREPLY: أهلًا وسهلًا، الحمد لله بخير. كيف حالك أنت؟\nNOTIFY: no\nSUMMARY: تحية",
   ].filter(Boolean).join("\n");
+}
+
+/** A broken reply of a small body: the same word twice in a row, one word filling the message, or Latin letters glued into an Arabic word. */
+export function isGarbledReply(raw: string): boolean {
+  const text = String(parseBusinessReply(raw).reply || "").replace(/https?:\/\/\S+/g, " ");
+  const words = text.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  if (words.some((w, i) => i > 0 && w.length > 1 && w === words[i - 1] && !/^(جدا|كثير|كثيرا|شوي|هلا)$/.test(w))) return true;
+  const count = new Map<string, number>();
+  for (const w of words) if (w.length > 2) count.set(w, (count.get(w) || 0) + 1);
+  if (words.length >= 8 && [...count.values()].some((n) => n >= Math.max(4, words.length / 3))) return true;
+  return /[\u0621-\u063F\u0641-\u064A][a-z]|[a-z][\u0621-\u063F\u0641-\u064A]/i.test(text);      // the tatweel of «الـspace» is not a glued letter
 }
 
 export function systemFor(c: Connection, ownerName: string, contactName = "", now = new Date(), scope: BusinessScope = DEFAULT_BUSINESS_SCOPE, projects: BizProject[] = []): string {
@@ -398,11 +412,18 @@ export const defaultGenerate: Generate = async (model, system, history, incoming
   const turns = businessShamTurns(system, history, incoming);
   // The failure reason lives in the variant's own store: read it INSIDE the run, or the log only ever says "sham no answer" (live 2026-12-25 10:13 and 13:05).
   let reason = "";
-  const r = await S.shamVariant.run("v2", async () => {
-    const x = await S.shamGenerateChat(turns, 600, 270000, { bypassContentHeuristics: false, direct: true, temperature: 0.3 });
+  const t0 = Date.now();
+  const ask = (temperature: number, ms: number) => S.shamVariant.run("v2", async () => {
+    const x = await S.shamGenerateChat(turns, 600, ms, { bypassContentHeuristics: false, direct: true, temperature });
     if (!x) reason = S.shamLastFailure();
     return x;
   }).catch((e) => { reason = `threw: ${String((e as Error)?.message || e)}`; return null; });
+  let r = await ask(0.3, 270000);
+  // a garbled reply is written once more, without sampling, when the time left allows it (the prompt is cached on the host: the second try reads nothing again)
+  if (r && r.type === "text" && isGarbledReply(String(r.text || "")) && Date.now() - t0 < 170000) {
+    const again = await ask(0, 270000 - (Date.now() - t0));
+    if (again && again.type === "text" && !isGarbledReply(String(again.text || ""))) r = again;
+  }
   const t = r && r.type === "text" ? String(r.text || "").trim() : "";
   if (t) return t;
   const why = r ? `sham ${r.type}${r.reason ? `: ${String(r.reason).slice(0, 100)}` : ""}` : `sham no answer${reason ? `: ${String(reason).slice(0, 160)}` : ""}`;

@@ -4,6 +4,7 @@
 import { coderChatKey, prismaDb, type Db } from "@/lib/coderAuth";
 import { ensureTaskTables, shamTaskSlot, stopTaskRow } from "@/lib/coderTasks";
 
+export type { Db };
 export const STEER_PREFIX = "[رسالة من المستخدم أثناء العمل على المهمة]";
 
 let ready = false;
@@ -14,14 +15,16 @@ async function table(db: Db): Promise<void> {
 }
 
 /** The chat's Sham run that is working right now (it beat in the last 3 minutes), or null. A dead or finished run never swallows a new message. */
-export async function runningShamRun(chatId: number | string, variant: "v1" | "v2", db: Db = prismaDb): Promise<string | null> {
+export async function runningShamRun(chatId: number | string, variant: "v1" | "v2", db: Db = prismaDb, threadId?: string): Promise<string | null> {
   try {
     await ensureTaskTables(db);
-    const rows = await db.query<{ run_id: string }>(
-      `SELECT run_id FROM coder_tasks WHERE chat_key = $1 AND slot = $2 AND status = 'running' AND run_id LIKE 'sham-%' AND updated_at > now() - interval '3 minutes' ORDER BY started_at DESC LIMIT 1`,
+    const rows = await db.query<{ run_id: string; thread_id?: string | null }>(
+      `SELECT run_id, thread_id FROM coder_tasks WHERE chat_key = $1 AND slot = $2 AND status = 'running' AND run_id LIKE 'sham-%' AND updated_at > now() - interval '3 minutes' ORDER BY started_at DESC LIMIT 8`,
       coderChatKey(chatId), shamTaskSlot(variant),
     );
-    return rows[0]?.run_id || null;
+    // with a thread given (the Mini App), only that thread's task is joined: another thread is its own agent, working beside it
+    const same = threadId === undefined ? rows[0] : rows.find((r) => String(r.thread_id || "") === threadId);
+    return same?.run_id || null;
   } catch { return null; }
 }
 

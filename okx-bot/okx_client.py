@@ -565,6 +565,21 @@ async def spot_sell_limit(tg_id: int, inst: str, qty: float, px: float, cl_ord_i
     return str(row.get("ordId") or "")
 
 
+def spot_sell_market_args(inst: str, qty: float, cl_ord_id: str) -> list[str]:
+    args = ["--instId", inst, "--side", "sell", "--ordType", "market", "--sz", fmt_num(qty), "--tgtCcy", "base_ccy",
+            "--tdMode", "cash", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def spot_sell_market(tg_id: int, inst: str, qty: float, cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "spot", "place", *spot_sell_market_args(inst, qty, cl_ord_id)))
+    if row.get("sCode") not in (None, "", "0"):
+        raise OkxError(f"spot sell rejected: {row.get('sMsg') or row.get('sCode')}")
+    return str(row.get("ordId") or "")
+
+
 async def spot_order(tg_id: int, inst: str, *, ord_id: str | None = None, cl_ord_id: str | None = None) -> dict:
     if not ord_id and not cl_ord_id:
         raise OkxError("order_identifier_required")
@@ -604,10 +619,15 @@ async def grid_stop(tg_id: int, inst: str, algo_id: str) -> None:
     await run_okx(tg_id, "bot", "grid", "stop", "--algoId", algo_id, "--algoOrdType", "contract_grid", "--instId", inst, "--stopType", "1")
 
 
-async def stop_all_grids(tg_id: int) -> int:
+async def grid_orders(tg_id: int) -> list[dict]:
+    """Running contract grids of this account."""
     data = await run_okx(tg_id, "bot", "grid", "orders", "--algoOrdType", "contract_grid")
+    return data if isinstance(data, list) else []
+
+
+async def stop_all_grids(tg_id: int) -> int:
     n = 0
-    for row in (data if isinstance(data, list) else []):
+    for row in await grid_orders(tg_id):
         if row.get("algoId") and row.get("instId"):
             await grid_stop(tg_id, row["instId"], row["algoId"])
             n += 1

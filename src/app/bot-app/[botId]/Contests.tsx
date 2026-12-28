@@ -30,10 +30,11 @@ export default function ContestsSection() {
   const { api } = useApp();
   const [home, setHome] = useState<Home | null>(null);
   const [view, setView] = useState<"home" | "sponsor">("home");
-  const load = useCallback(async () => { const r = await api<Home>("ct_home"); if (r.ok) setHome(r); }, [api]);
+  const [failed, setFailed] = useState("");
+  const load = useCallback(async () => { const r = await api<Home>("ct_home"); if (r.ok) { setHome(r); setFailed(""); } else setFailed(r.error || "تعذّر التحميل"); }, [api]);
   useEffect(() => { void load(); }, [load]);
   useInnerBack(view !== "home", () => setView("home"));
-  if (!home) return <><ScreenTitle icon="🏆" title="مسابقات الجروبات" /><Loading /></>;
+  if (!home) return <><ScreenTitle icon="🏆" title="مسابقات الجروبات" />{failed ? <Empty icon="⚠️" title={failed} action={<Btn onClick={() => { setFailed(""); void load(); }}>إعادة المحاولة</Btn>} /> : <Loading />}</>;
   if (view === "sponsor") return <Sponsor home={home} />;
   return <ContestHome home={home} onSponsor={() => setView("sponsor")} setPrizes={(prizes) => setHome({ ...home, prizes })} />;
 }

@@ -514,7 +514,7 @@ export async function markSponsorPaid(code: string, via: string, amountUsd?: num
   const n = await db.$executeRaw`
     UPDATE khatma_sponsors SET status = 'ACTIVE', paid_via = ${via.slice(0, 120)},
       starts_at = GREATEST(now(), COALESCE((SELECT max(ends_at) FROM khatma_sponsors WHERE status = 'ACTIVE' AND product = ${s.product}), now())),
-      ends_at = GREATEST(now(), COALESCE((SELECT max(ends_at) FROM khatma_sponsors WHERE status = 'ACTIVE' AND product = ${s.product}), now())) + make_interval(days => ${days})
+      ends_at = GREATEST(now(), COALESCE((SELECT max(ends_at) FROM khatma_sponsors WHERE status = 'ACTIVE' AND product = ${s.product}), now())) + make_interval(days => ${days}::int)
     WHERE code = ${code} AND status = 'PENDING_PAYMENT'`;
   return { ok: true, first: n === 1 };
 }

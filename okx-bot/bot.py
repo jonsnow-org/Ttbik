@@ -13,18 +13,22 @@ import logging
 import math
 import os
 import time
+from datetime import datetime, timezone
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, ReplyKeyboardMarkup, Update
+from telegram import BotCommandScopeChat, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, ReplyKeyboardMarkup, Update
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, ContextTypes,
                           MessageHandler, PreCheckoutQueryHandler, filters)
 
 import config
 import engine
+import manual
 import factor_adoption
 import marketdata
 import ws_feed
 import okx_client as okx
 import patient
+import prefs
+import plan
 import public_ip
 import protections
 import risk
@@ -64,6 +68,7 @@ def consented(uid: int) -> bool:
 # ---------- keyboards (persistent bottom menu) ----------
 
 STRATEGY_IDS = ("auto_smart", "auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "patient")
+LEVEL_KEYS = {1.0: "risk_1", 1.5: "risk_15", 2.0: "risk_2"}
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
 
@@ -81,23 +86,58 @@ def main_kb(uid: int) -> ReplyKeyboardMarkup:
     L = u["lang"]
     rows = [
         [t(L, "btn_status"), t(L, "btn_positions"), t(L, "btn_report")],
-        [t(L, "btn_connect"), t(L, "btn_amount")],
-        [t(L, "btn_strategy"), t(L, "btn_mode")],
+        [t(L, "btn_strategy"), t(L, "btn_amount")],
         [t(L, "btn_resume") if u["paused"] else t(L, "btn_pause"), t(L, "btn_panic")],
-        [t(L, "btn_more")],
+        [t(L, "btn_settings"), t(L, "btn_more")],
     ]
+    if u["mode"] != "live" or not u["connected"]:             # once activated the button has nothing left to do
+        rows[1].append(t(L, "btn_mode"))
+    if not u["connected"]:
+        rows.insert(0, [t(L, "btn_connect")])                 # needed once; afterwards it lives in «More»
+    if not engine.is_auto(u):
+        rows[-1].insert(0, t(L, "btn_risk"))                  # automatic methods pick the level themselves
     return _kb(rows)
 
 
-def more_kb(L: str) -> ReplyKeyboardMarkup:
+def more_kb(L: str, u: dict | None = None) -> ReplyKeyboardMarkup:
+    first = [t(L, "btn_prices")] + ([t(L, "btn_why")] if u and engine.is_auto(u) else [])
     return _kb([
-        [t(L, "btn_prices"), t(L, "btn_feed")],
-        [t(L, "btn_activity"), t(L, "btn_why")],
-        [t(L, "btn_analytics"), t(L, "btn_plans"), t(L, "btn_support")],
-        [t(L, "btn_help"), t(L, "btn_lang")],
-        [t(L, "btn_disclaimer"), t(L, "btn_logout")],
+        first,
+        [t(L, "btn_activity"), t(L, "btn_analytics")],
+        [t(L, "btn_plans"), t(L, "btn_help")],
         [t(L, "btn_home")],
     ])
+
+
+def settings_kb(L: str, uid: int) -> ReplyKeyboardMarkup:
+    """One row per notification switch (the label shows its current state), then account and language."""
+    u = S().user(uid)
+    rows = [[t(L, f"ntf_{c}_{'off' if prefs.muted(S(), uid, c) else 'on'}")] for c in prefs.CATEGORIES]
+    rows.append([t(L, "btn_lang"), t(L, "btn_disclaimer")])
+    rows.append([t(L, "btn_logout") if u["connected"] else t(L, "btn_connect")])
+    rows.append([t(L, "btn_home")])
+    return _kb(rows)
+
+
+async def cmd_settings(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    await reply(update, t(L, "settings_title"), settings_kb(L, uid))
+
+
+async def do_notify_toggle(update: Update, ctx: ContextTypes.DEFAULT_TYPE, cat: str):
+    uid = await guard(update)
+    if uid is None or cat not in prefs.CATEGORIES:
+        return
+    L = lang_of(uid)
+    on = prefs.toggle(S(), uid, cat)
+    await reply(update, t(L, "ntf_now_on" if on else "ntf_now_off", name=t(L, "ntf_name_" + cat)), settings_kb(L, uid))
+
+
+def plans_kb(L: str) -> ReplyKeyboardMarkup:
+    return _kb([[t(L, "btn_support")], [t(L, "btn_home")]])
 
 
 def connect_kb(L: str) -> ReplyKeyboardMarkup:
@@ -109,12 +149,22 @@ def amount_kb(L: str) -> ReplyKeyboardMarkup:
     return _kb([a[:3], a[3:], [t(L, "amount_other")], [t(L, "btn_home")]])
 
 
+def group_kb(L: str) -> ReplyKeyboardMarkup:
+    """The first choice: does the bot trade (automatic) or does the user (manual)?"""
+    return _kb([[t(L, "grp_auto")], [t(L, "strat_manual")], [t(L, "btn_home")]])
+
+
+def risk_kb(L: str) -> ReplyKeyboardMarkup:
+    return _kb([[t(L, k)] for k in LEVEL_KEYS.values()] + [[t(L, "btn_home")]])
+
+
 def strategy_kb(L: str) -> ReplyKeyboardMarkup:
     return _kb([[t(L, "strat_" + s)] for s in STRATEGY_IDS] + [[t(L, "btn_home")]])
 
 
 def mode_kb(L: str) -> ReplyKeyboardMarkup:
-    return _kb([[t(L, "mode_paper"), t(L, "mode_live")], [t(L, "btn_home")]])
+    first = [t(L, "mode_paper"), t(L, "mode_live")] if config.DEMO_ENABLED else [t(L, "mode_live")]
+    return _kb([first, [t(L, "btn_home")]])
 
 
 def confirm_kb(L: str, yes_key: str) -> ReplyKeyboardMarkup:
@@ -144,7 +194,7 @@ def _build_label_map() -> dict[str, str]:
     for key, action in [("btn_home", "home"), ("btn_cancel", "home"), ("btn_connect", "connect"), ("btn_amount", "amount"),
                         ("btn_help", "help"),
                         ("btn_strategy", "strategy"), ("btn_mode", "mode"), ("btn_pause", "toggle"), ("btn_resume", "toggle"),
-                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
+                        ("btn_status", "status"), ("btn_positions", "positions"), ("btn_prices", "prices"), ("btn_feed", "feed"), ("btn_risk", "risk"), ("grp_auto", "grp:auto"), ("strat_manual", "st:manual"), ("risk_1", "risk:1"), ("risk_15", "risk:1.5"), ("risk_2", "risk:2"), ("btn_activity", "activity"), ("btn_report", "report"), ("btn_why", "why"),
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
                         ("btn_analytics", "analytics"), ("btn_plans", "plans"), ("btn_support", "paysupport"),
                         ("btn_more", "more"), ("btn_oauth", "oauth"), ("btn_apikey", "apikey"),
@@ -152,6 +202,10 @@ def _build_label_map() -> dict[str, str]:
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
                         ("agree", "consent:yes"), ("decline", "consent:no"), ("check_btn", "chk:login")]:
         add(key, action)
+    add("btn_settings", "settings")
+    for c in prefs.CATEGORIES:
+        add(f"ntf_{c}_on", "ntf:" + c)
+        add(f"ntf_{c}_off", "ntf:" + c)
     for s_ in STRATEGY_IDS:
         add("strat_" + s_, "st:" + s_)
     for a in config.PRESET_AMOUNTS:
@@ -375,7 +429,7 @@ async def cmd_more(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    await reply(update, t(L, "more_title"), more_kb(L))
+    await reply(update, t(L, "more_title"), more_kb(L, S().user(uid)))
 
 
 async def do_check(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -466,6 +520,9 @@ async def cmd_mode(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def do_mode(update: Update, ctx: ContextTypes.DEFAULT_TYPE, which: str):
     uid = update.effective_user.id
     L = lang_of(uid)
+    if which == "paper" and not config.DEMO_ENABLED:        # an old keyboard may still offer it
+        await reply(update, t(L, "activate_needed"), mode_kb(L))
+        return
     if which == "paper":
         S().set(uid, mode="paper")
         S().log(uid, "mode", "paper")
@@ -495,7 +552,10 @@ async def do_live_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if config.live_allowed(uid) and u["connected"] and u["amount"]:
         S().set(uid, mode="live", paused=0 if u["strategy"] else 1)
         S().log(uid, "mode", "live")
-        await reply(update, t(L, "live_set", amount=f"{u['amount']:g}"))
+        text = t(L, "live_set", amount=f"{u['amount']:g}")
+        if u["strategy"] in plan.PAID_METHODS and plan.locked(S(), uid, True):
+            text += "\n\n" + t(L, "plan_needed_live")
+        await reply(update, text)
     else:
         S().set(uid, mode="paper")
         await reply(update, t(L, "live_cancelled"))
@@ -507,6 +567,10 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     text = (update.effective_message.text or "").strip()
     action = LABELS.get(text)
+    sent = getattr(update.effective_message, "date", None)
+    if isinstance(sent, datetime) and action not in ("panic", "panic_yes") \
+            and (datetime.now(timezone.utc) - sent).total_seconds() > STALE_TAP_SECONDS:
+        return                      # queued while the bot was restarting: a late «start» or «live» must not be replayed
     if not consented(uid):
         if action in ("consent:yes", "consent:no"):
             await do_consent(update, ctx, action == "consent:yes")
@@ -550,6 +614,22 @@ def settings_summary(L: str, u: dict) -> str:
              interval=config.ENGINE_INTERVAL)
 
 
+async def protection_usage(u: dict, now: float) -> tuple[float, float] | None:
+    """(today's loss as a share of the amount, fall from the peak) for the ledger being traded; None until the engine has
+    a baseline for it. Read-only: the engine alone decides when a limit is hit."""
+    alloc = float(u["amount"] or 0.0)
+    if alloc <= 0 or u.get("equity_mode") != u["mode"] or not u.get("peak_equity"):
+        return None
+    try:
+        equity, _ = await engine._equity(S(), marketdata, int(u["tg_id"]), alloc, u["mode"])
+    except Exception:
+        return None
+    today = u.get("day_ts") == engine._today(int(now * 1000))
+    day = max(0.0, float(u.get("day_start_equity") or equity) - equity) / alloc if today else 0.0
+    peak = max(float(u["peak_equity"]), equity)
+    return day, max(0.0, peak - equity) / peak
+
+
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Dashboard: what is running, with which settings, whether the engine is alive, and what is happening."""
     uid = await guard(update)
@@ -588,7 +668,11 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
              t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
-             t(L, "dash_feed_on" if u["feed_on"] == 1 else "dash_feed_off")]
+             t(L, "dash_feed_on" if u["strategy"] == "manual" else "dash_feed_off")]
+    used = await protection_usage(u, now)
+    if used:
+        lines.append(t(L, "dash_limits", day=f"{used[0]:.1%}", daycap=f"{risk.DAILY_LOSS_CAP_PCT:.0%}",
+                       dd=f"{used[1]:.1%}", kill=f"{risk.KILL_DRAWDOWN_PCT:.0%}"))
     halt = S().meta_get(f"trade_halt:{uid}")
     if halt:
         lines.append(t(L, "dash_halt", why=str(halt).partition(":")[0]))
@@ -656,6 +740,10 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if u["mode"] == "live" and not u["connected"]:
         await reply(update, t(L, "resume_live_need"), info=True)
         return
+    if u["mode"] != "live" and not config.DEMO_ENABLED:
+        S().set(uid, paused=0)                              # nothing opens until activation is confirmed
+        await reply(update, t(L, "activate_needed"), mode_kb(L))
+        return
     S().set(uid, paused=0)
     S().log(uid, "resumed")
     await reply(update, t(L, "resumed_ok") + "\n" + settings_summary(L, S().user(uid)) + "\n" + t(L, "resumed_what"))
@@ -678,7 +766,8 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     for p in paper:
         try:
             px = await marketdata.last_price(p["inst"])
-            pnl = engine.pnl_of(p, px)
+            pnl = (await engine._grid_stop_pnl(marketdata, uid, p, False, px) if p["strategy"] == "grid"
+                   else engine.pnl_of(p, px))
             S().close_position(p["id"], px, pnl, "panic (paper)")
             closed_paper += 1
         except Exception as exc:
@@ -701,7 +790,7 @@ async def cmd_panic(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     S().log(uid, "panic_requested", f"paper={closed_paper}; live_close_sent={closed_live}; skipped={skipped_live}; pending_order={pending_order}")
     message = t(L, "panic_managed_result", paper=closed_paper, live=closed_live, skipped=skipped_live)
     if pending_order:
-        message += "\\n" + t(L, "panic_pending_order")
+        message += "\n" + t(L, "panic_pending_order")
     await reply(update, message)
 
 
@@ -735,17 +824,25 @@ async def cmd_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    await reply(update, t(L, "strategy_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in STRATEGY_IDS), strategy_kb(L))
+    await reply(update, t(L, "group_pick"), group_kb(L))
 
 
 async def do_strategy(update: Update, ctx: ContextTypes.DEFAULT_TYPE, sid: str):
     uid = update.effective_user.id
-    if sid not in STRATEGY_IDS:
+    if sid not in STRATEGY_IDS + ("manual",):
         return
     L = lang_of(uid)
     S().set(uid, strategy=sid)
     S().log(uid, "strategy", sid)
-    await reply(update, t(L, "strategy_set", name=t(L, "name_" + sid)))
+    text = t(L, "strategy_set", name=t(L, "name_" + sid))
+    if sid == "manual":
+        text = t(L, "desc_manual") + "\n\n" + text
+    if sid in plan.PAID_METHODS:
+        if plan.locked(S(), uid, S().user(uid)["mode"] == "live" or not config.DEMO_ENABLED):
+            text += "\n\n" + t(L, "plan_needed_live")
+        elif not plan.has_pro(S(), uid):
+            text += "\n\n" + t(L, "plan_free_in_paper")
+    await reply(update, text)
 
 
 async def _prices_for(insts) -> dict:
@@ -783,7 +880,8 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             lines.append(await patient.status_line(S(), marketdata, L, uid, ledger == "live"))
         except Exception:
             log.warning("patient summary unavailable for the positions screen")
-    await reply(update, "\n".join(lines), info=True)
+    lots = patient.load(S(), uid, ledger)["lots"] if has_patient else []
+    await reply(update, "\n".join(lines), close_buttons(L, pos, lots) if pos or lots else None, info=True)
 
 
 async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -800,7 +898,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     closed = S().closed_positions(uid, None, mode=u["mode"])
     realized = sum(p["pnl"] or 0.0 for p in closed)
     unreal = 0.0
-    open_pos = S().open_positions(uid)
+    open_pos = [p for p in S().open_positions(uid) if p["mode"] == u["mode"]]
     for index, p in enumerate(open_pos, start=1):
         try:
             unreal += engine.unrealized(p, await marketdata.last_price(p["inst"]))
@@ -814,7 +912,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await reply(update, final_text)
 
 
-QUANT_PRO_STARS = int(os.getenv("QUANT_PRO_STARS", "350"))
+QUANT_PRO_STARS = plan.STARS
 QUANT_PRO_DAYS = 30
 QUANT_PRO_PAYLOAD = "okx_quant_pro_30d"
 
@@ -832,21 +930,31 @@ async def cmd_plans(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
+    if uid in config.ADMIN_IDS:
+        await reply(update, t(L, "plan_owner"), info=True)
+        return
     active = S().subscription(uid)
     if active:
         remaining = max(0, int(active["expires_ts"]) - int(time.time()))
         await reply(update, t(L, "plan_active", days=remaining // 86400,
-                              hours=(remaining % 86400) // 3600))
+                              hours=(remaining % 86400) // 3600), plans_kb(L))
         return
-    await reply(update, t(L, "plan_offer", stars=QUANT_PRO_STARS, days=QUANT_PRO_DAYS))
-    await update.effective_message.reply_invoice(
+    if not plan.enforced():
+        await reply(update, t(L, "plan_none"), info=True)
+        return
+    await reply(update, t(L, "plan_offer", stars=QUANT_PRO_STARS), plans_kb(L))
+    link = await ctx.bot.create_invoice_link(
         title=t(L, "plan_invoice_title"),
-        description=t(L, "plan_invoice_description", days=QUANT_PRO_DAYS),
+        description=t(L, "plan_invoice_description"),
         payload=QUANT_PRO_PAYLOAD,
         provider_token="",
         currency="XTR",
         prices=[LabeledPrice(t(L, "plan_invoice_line"), QUANT_PRO_STARS)],
+        subscription_period=plan.PERIOD_SECONDS,          # Telegram renews it every 30 days until the user cancels
     )
+    await update.effective_message.reply_text(
+        t(L, "plan_pay_hint"),
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(t(L, "btn_subscribe", stars=QUANT_PRO_STARS), url=link)]]))
 
 
 async def on_pre_checkout(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -940,6 +1048,11 @@ async def cmd_refund(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not refunded:
         await reply(update, t(lang_of(admin_id), "refund_failed"))
         return
+    try:                                       # stop the monthly renewal too; a one-time charge has none
+        await ctx.bot.edit_user_star_subscription(
+            user_id=target_uid, telegram_payment_charge_id=charge_id, is_canceled=True)
+    except Exception as exc:
+        S().log(target_uid, "subscription_cancel_note", repr(exc)[:200])
     marked = S().mark_payment_refunded(target_uid, charge_id)
     if not marked:
         S().log(target_uid, "refund_reconciliation", f"Telegram refund succeeded but local record needs review: {charge_id}")
@@ -958,13 +1071,12 @@ async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
-    active = S().subscription(uid)
-    if not active:
+    if not plan.has_pro(S(), uid):
         await cmd_plans(update, ctx)
         return
 
     import analytics as quant_analytics
-    rows = S().closed_positions(uid, None)
+    rows = S().closed_positions(uid, None, mode=S().user(uid)["mode"])
     report = quant_analytics.summarize(rows, float(S().user(uid)["amount"] or 0.0))
     grouped = report["by_strategy"]
     lines = [
@@ -1430,11 +1542,11 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     learning_names_ar = {
         "trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين",
-        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "patient": "صبور الفوري",
+        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
     }
     learning_names_en = {
         "trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders",
-        "grid": "Grid", "momentum4h": "4H momentum", "patient": "Patient spot",
+        "grid": "Grid", "momentum4h": "4H momentum", "indicators": "Daily indicators", "patient": "Patient spot",
     }
     lines.append("")
     if L == "ar":
@@ -1576,6 +1688,93 @@ def make_card_sender(app: Application):
     return send
 
 
+def signal_card(L: str, s) -> tuple[str, InlineKeyboardMarkup]:
+    """One strategy signal for a manual-mode user: which strategy, what it says, and the button that opens it."""
+    sym = s.inst.split("-")[0]
+    price = marketdata.fmt_price(s.entry)
+    if s.strategy == "patient":
+        text = t(L, "sc_patient", sym=sym, price=price, tp=marketdata.fmt_price(s.tp))
+    elif s.strategy == "grid":
+        text = t(L, "sc_grid", sym=sym, price=price, stop=marketdata.fmt_price(s.stop))
+    else:
+        text = t(L, "sc_perp", name=t(L, "name_" + s.strategy), side=t(L, "side_" + s.side), sym=sym, price=price,
+                 stop=marketdata.fmt_price(s.stop))
+    go = InlineKeyboardButton(t(L, "btn_long" if s.side == "long" else "btn_short", sym=sym),
+                              callback_data=f"ms:{s.strategy}:{s.inst}:{'L' if s.side == 'long' else 'S'}")
+    return text, InlineKeyboardMarkup([[go]])
+
+
+def make_signal_sender(app: Application):
+    async def send(uid: int, s):
+        text, kb = signal_card(lang_of(uid), s)
+        await app.bot.send_message(uid, text, reply_markup=kb)
+    return send
+
+
+async def on_signal_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    L = lang_of(uid)
+    try:
+        _, sid, inst, way = q.data.split(":", 3)
+    except ValueError:
+        await reply(update, t(L, "old_button"), info=True)
+        return
+    side = "long" if way == "L" else "short"
+    res = await manual.open_signal(S(), marketdata, make_notifier(ctx.application), uid, sid, inst, side)
+    S().log(uid, "card_trade", f"{sid} {inst} {side} {res}")
+    if res != "ok":
+        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists",
+                                  "auto_mode": "card_auto_mode"}.get(res, "card_blocked")), info=True)
+
+
+def close_buttons(L: str, positions: list[dict], lots: list[dict]) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(t(L, "btn_close_one", inst=p["inst"].split("-")[0], side=t(L, "side_" + p["side"])),
+                                  callback_data=f"cl:p:{p['id']}")] for p in positions]
+    rows += [[InlineKeyboardButton(t(L, "btn_sell_lot", inst=l["inst"].split("-")[0], usdt=f"{float(l.get('cost') or 0):.2f}"),
+                                   callback_data=f"cl:l:{l['id']}")] for l in lots]
+    return InlineKeyboardMarkup(rows)
+
+
+async def on_close_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Sell one position or lot: the first tap asks, the second (capital letter) sells."""
+    q = update.callback_query
+    await q.answer()
+    uid = q.from_user.id
+    if not consented(uid):
+        await cmd_start(update, ctx)
+        return
+    L = lang_of(uid)
+    try:
+        _, kind, raw = q.data.split(":", 2)
+        item = int(raw)
+        if kind not in ("p", "l", "P", "Lt"):
+            raise ValueError(kind)
+    except ValueError:
+        await reply(update, t(L, "old_button"), info=True)
+        return
+    if kind in ("p", "l"):
+        yes = InlineKeyboardButton(t(L, "btn_close_yes"), callback_data=f"cl:{'P' if kind == 'p' else 'Lt'}:{item}")
+        await q.message.reply_text(t(L, "close_confirm"), reply_markup=InlineKeyboardMarkup([[yes]]))
+        return
+    notify = make_notifier(ctx.application)
+    if kind == "P":
+        res = await manual.close_position(S(), marketdata, notify, uid, item)
+    else:
+        u = S().user(uid)
+        try:
+            res = await patient.sell_lot(S(), marketdata, u, u["mode"] == "live", item, int(time.time() * 1000))
+        except Exception as exc:
+            log.warning("lot sell failed for %s: %s", uid, exc)
+            res = "pending"
+    S().log(uid, "user_close", f"{kind} {item} {res}")
+    await reply(update, t(L, "close_" + res), info=True)
+
+
 async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
@@ -1607,14 +1806,37 @@ async def on_card_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     res = await engine.open_from_card(S(), marketdata, make_notifier(ctx.application), uid, c.inst, side, c.price, c.atr_pct)
     S().log(uid, "card_trade", f"{c.inst} {side} {res}")
     if res != "ok":
-        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists"}.get(res, "card_blocked")), info=True)
+        await reply(update, t(L, {"need_amount": "need_setup", "stale": "card_stale", "already_open": "card_exists", "auto_mode": "card_auto_mode"}.get(res, "card_blocked")), info=True)
 
 
 async def do_feed(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Old keyboards still carry the alerts button: cards now belong to manual mode."""
+    await reply(update, t(lang_of(update.effective_user.id), "feed_moved"), info=True)
+
+
+async def show_auto_methods(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    L = lang_of(update.effective_user.id)
+    await reply(update, t(L, "strategy_pick") + "\n\n" + "\n\n".join(t(L, "desc_" + s) for s in STRATEGY_IDS), strategy_kb(L))
+
+
+async def cmd_risk(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
-    on = S().user(uid)["feed_on"] != 1
-    S().set(uid, feed_on=1 if on else 0)
-    await reply(update, t(lang_of(uid), "feed_on" if on else "feed_off"), info=True)
+    u = S().user(uid)
+    L = u["lang"]
+    if engine.is_auto(u):
+        await reply(update, t(L, "risk_auto"), info=True)
+    else:
+        await reply(update, t(L, "risk_pick", now=t(L, LEVEL_KEYS[engine.user_level(u)])), risk_kb(L))
+
+
+async def set_risk(update: Update, ctx: ContextTypes.DEFAULT_TYPE, value: str):
+    uid = update.effective_user.id
+    level = float(value)
+    if level not in LEVEL_KEYS:
+        return
+    S().set(uid, risk_level=level)
+    S().log(uid, "risk_level", value)
+    await reply(update, t(lang_of(uid), "risk_set", level=t(lang_of(uid), LEVEL_KEYS[level])), main_kb(uid))
 
 
 # ---------- confirmations and dispatcher ----------
@@ -1647,6 +1869,7 @@ async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def cmd_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     ctx.user_data.pop("await_amount", None)
+    ctx.user_data.pop("await_apikey", None)
     await reply(update, t(lang_of(uid), "input_cancelled"))
 
 
@@ -1661,6 +1884,7 @@ async def do_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE, code: str):
 
 
 HANDLER_TIMEOUT_S = 45
+STALE_TAP_SECONDS = 120
 PRICE_TIMEOUT_S = 8
 
 
@@ -1685,15 +1909,17 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
               "help": cmd_help, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
-              "prices": cmd_prices, "feed": do_feed, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
+              "prices": cmd_prices, "feed": do_feed, "risk": cmd_risk, "grp:auto": show_auto_methods, "activity": cmd_activity, "lang": cmd_lang, "disclaimer": cmd_disclaimer,
               "panic": ask_panic, "logout": ask_logout, "panic_yes": cmd_panic, "logout_yes": cmd_logout,
-              "live_yes": do_live_confirm, "chk:login": do_check}
+              "live_yes": do_live_confirm, "chk:login": do_check, "settings": cmd_settings}
     async def run():
         if action in simple:
             await simple[action](update, ctx)
             return
         kind, _, val = action.partition(":")
-        if kind == "amt":
+        if kind == "ntf":
+            await do_notify_toggle(update, ctx, val)
+        elif kind == "amt":
             await do_amount(update, ctx, val)
         elif kind == "st":
             await do_strategy(update, ctx, val)
@@ -1701,6 +1927,8 @@ async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
             await do_mode(update, ctx, val)
         elif kind == "lang":
             await do_lang(update, ctx, val)
+        elif kind == "risk":
+            await set_risk(update, ctx, val)
 
     # Telegram updates are handled one after another: one stuck button would silence every later tap. Every action is time-limited
     # and a failure always answers the user (the cause goes to the log).
@@ -1777,18 +2005,26 @@ async def _post_stop(app: Application):
 
 async def _post_init(app: Application):
     global _engine
+    if not config.DEMO_ENABLED:
+        retired = S().retire_demo()
+        if retired:
+            log.info("demo mode removed: %s simulated positions closed", retired)
     if config.HEALTH_PORT and not config.WEBHOOK_URL:
         app.create_task(_health_server(config.HEALTH_PORT))
     try:   # keyboard-first bot; commands remain shortcuts for the most common actions
-        await app.bot.set_my_commands([
+        commands = [
             ("start", "القائمة الرئيسية / Main menu"),
             ("menu", "القائمة / Menu"),
             ("help", "شرح الأزرار / Button guide"),
             ("amount", "تحديد رأس المال / Set allocation"),
             ("status", "حالة البوت / Bot status"),
-            ("forward", "تقرير الاختبار الورقي / Forward paper report"),
-            ("losses", "تشخيص الخسائر / Loss diagnostics (owner)"),
-        ])
+            ("paysupport", "دعم الدفع / Payment support"),
+        ]
+        await app.bot.set_my_commands(commands)
+        owner = commands + [("forward", "تقرير الاختبار الورقي / Forward paper report"),
+                            ("losses", "تشخيص الخسائر / Loss diagnostics")]
+        for admin_id in config.ADMIN_IDS:
+            await app.bot.set_my_commands(owner, scope=BotCommandScopeChat(admin_id))
     except Exception:
         log.warning("set_my_commands failed")
     if not config.WEBHOOK_URL:   # hosts that stay awake run the engine loop; sleeping hosts use `python tick.py` from a scheduler
@@ -1796,7 +2032,8 @@ async def _post_init(app: Application):
             ws_feed.ACTIVE = engine.build_feed()
             app.create_task(ws_feed.ACTIVE.run())
         stop = asyncio.Event()
-        _engine = (asyncio.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app), stop=stop)), stop)
+        _engine = (asyncio.create_task(engine.run_loop(S(), make_notifier(app), send_card=make_card_sender(app), stop=stop,
+                                          send_signal=make_signal_sender(app))), stop)
 
 
 def build_app() -> Application:
@@ -1815,6 +2052,8 @@ def build_app() -> Application:
     app.add_handler(PreCheckoutQueryHandler(on_pre_checkout))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, on_successful_payment))
     app.add_handler(CallbackQueryHandler(on_card_button, pattern=r"^sg:"))
+    app.add_handler(CallbackQueryHandler(on_signal_button, pattern=r"^ms:"))
+    app.add_handler(CallbackQueryHandler(on_close_button, pattern=r"^cl:"))
     app.add_handler(CallbackQueryHandler(on_legacy_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
@@ -1835,7 +2074,7 @@ def main():
                         webhook_url=f"{config.WEBHOOK_URL}/{config.WEBHOOK_SECRET}", secret_token=config.WEBHOOK_SECRET,
                         drop_pending_updates=False)
     else:
-        app.run_polling(drop_pending_updates=True)
+        app.run_polling(drop_pending_updates=False)    # a queued Stars renewal must never be discarded
 
 
 if __name__ == "__main__":

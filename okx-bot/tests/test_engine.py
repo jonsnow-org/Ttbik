@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 import config, engine, risk, regime
+config.DEMO_ENABLED = True      # the suite drives the engine with simulated fills; the bot itself offers no demo mode
 from marketdata import Candle
 from store import Store
 
@@ -158,8 +159,23 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         config.LIVE_ENABLED = False
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertEqual(self.store.user(1)["mode"], "paper")
-        self.assertTrue(any("Live trading is not available" in m for _, m in self.notes.msgs))
+        self.assertTrue(any("Trading is not available" in m for _, m in self.notes.msgs))
         self.assertEqual(self.store.open_positions(1)[0]["mode"], "paper")
+
+    async def test_without_demo_mode_nothing_opens_until_the_user_activates(self):
+        with patch.object(config, "DEMO_ENABLED", False):
+            self.store.set(1, mode="paper")
+            await engine.tick(self.store, self.notes, self.md, self.now)
+            await engine.tick(self.store, self.notes, self.md, self.now + 60)
+        self.assertEqual(self.store.open_positions(1), [])
+        self.assertEqual(sum("Demo mode was removed" in m for _, m in self.notes.msgs), 1)
+
+    def test_removing_demo_mode_closes_only_simulated_positions(self):
+        for mode, inst in (("paper", BTC), ("live", "ETH-USDT-SWAP")):
+            self.store.add_position(1, strategy="trend", inst=inst, side="long", mode=mode, notional=10.0, contracts=None,
+                                    entry=100.0, stop=90.0, tp=None, reason="x")
+        self.assertEqual(self.store.retire_demo(), 1)
+        self.assertEqual([p["mode"] for p in self.store.open_positions(1)], ["live"])
 
     async def test_live_order_carries_stop_loss_and_uses_exchange_entry(self):
         calls = []
@@ -695,7 +711,7 @@ class PatientEntryRiskGateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_daily_loss_cap_blocks_new_patient_buys_but_keeps_existing_lots(self):
         self._book_loss(-6.0)
-        allowed, reason = await engine._patient_entry_risk_gate(
+        allowed, reason = await engine._entry_risk_gate(
             self.store, self.md, self.notes, self.store.user(61), "paper", self.now_ms,
         )
         self.assertFalse(allowed)
@@ -712,7 +728,7 @@ class PatientEntryRiskGateTests(unittest.IsolatedAsyncioTestCase):
             notional=20.0, contracts=None, entry=100.0, stop=95.0,
             tp=None, reason="pre-existing perpetual exposure",
         )
-        allowed, reason = await engine._patient_entry_risk_gate(
+        allowed, reason = await engine._entry_risk_gate(
             self.store, self.md, self.notes, self.store.user(61), "paper", self.now_ms,
         )
         self.assertFalse(allowed)

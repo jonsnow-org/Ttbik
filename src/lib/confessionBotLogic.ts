@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { ownerGate } from "@/lib/ownerPanel";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
@@ -377,7 +378,7 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }
@@ -508,6 +509,11 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
     if (!message || message.boxOwnerId !== tgUserId) {
       await setPending(tgUserId, null);
       await bot.api.sendMessage(chatId, "⚠️ هذا الاعتراف لم يعد متاحاً.", { reply_markup: mainMenu() });
+      return;
+    }
+    // a longer reply could not be delivered (Telegram's message limit) while its author was told it was sent
+    if (text.length > MAX_CONFESSION_LENGTH) {
+      await bot.api.sendMessage(chatId, `⚠️ الرد طويل جداً (الحد الأقصى ${MAX_CONFESSION_LENGTH} حرف). أعد إرساله أقصر:`, { reply_markup: plainBackMenu() });
       return;
     }
     await prisma.confessionMessage.update({

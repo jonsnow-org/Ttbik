@@ -18,6 +18,7 @@ class TrendDonchian(Strategy):
     max_positions = 3
     ENTRY_N, EXIT_N, ATR_N, STOP_K = 55, 20, 20, 2.0
     BEAR_ENTRY_N = EXIT_N
+    stale_days = 12      # close a trade still losing on the 12th daily close (owner's decision; see RESEARCH.md). 0 = off
 
     def signal_from(self, inst, cs):
         if len(cs) < self.ENTRY_N + 2:
@@ -54,6 +55,17 @@ class TrendDonchian(Strategy):
             return True, f"close below the {self.EXIT_N}-day low"
         if side == "short" and last.c > max(x.h for x in prev):
             return True, f"close above the {self.EXIT_N}-day high"
+        return False, ""
+
+    def exit_for(self, side, entry_ts, entry, cs):
+        out, why = self.exit_check(side, cs)
+        if out or not self.stale_days or not cs:
+            return out, why
+        day = 86_400_000
+        age = cs[-1].ts // day - int(entry_ts) // day + 1          # daily closes since (and including) the entry day
+        losing = cs[-1].c < entry if side == "long" else cs[-1].c > entry
+        if age >= self.stale_days and losing:
+            return True, f"still losing after {self.stale_days} days"
         return False, ""
 
     def trail_level(self, side, entry_ts, cs):

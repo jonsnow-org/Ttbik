@@ -61,13 +61,20 @@ def install_packages(which: Callable[[str], str | None] = shutil.which, run=subp
     root = (hasattr(os, "geteuid") and os.geteuid() == 0) if is_root is None else is_root
     if _INSTALL_TRIED:
         return "install already attempted in this process"
+    sudo: list[str] = []
+    if not root and is_root is None and which("sudo") and which("apt-get"):      # a Lightning Studio: an ordinary user with password-less sudo
+        try:
+            if run(["sudo", "-n", "true"], capture_output=True, timeout=20, check=False).returncode == 0:
+                sudo, root = ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive"], True
+        except Exception:  # noqa: BLE001 - no usable sudo: answered below
+            pass
     if not root or not which("apt-get"):
         return "cannot install here (needs root and apt-get); run install_desktop.sh on the host"
     _INSTALL_TRIED = True
     try:
         env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
-        run(["apt-get", "update", "-qq"], env=env, capture_output=True, timeout=240, check=False)
-        done = run(["apt-get", "install", "-y", "--no-install-recommends", *PACKAGES], env=env, capture_output=True, text=True, timeout=900, check=False)
+        run([*sudo, "apt-get", "update", "-qq"], env=env, capture_output=True, timeout=240, check=False)
+        done = run([*sudo, "apt-get", "install", "-y", "--no-install-recommends", *PACKAGES], env=env, capture_output=True, text=True, timeout=900, check=False)
         return "installed" if done.returncode == 0 else "apt-get install failed: " + (done.stderr or "")[-160:]
     except Exception as exc:  # noqa: BLE001
         return f"install failed: {type(exc).__name__}"

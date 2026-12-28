@@ -1,5 +1,6 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useMemo, useState } from "react";
 import ShareCard from "@/components/ShareCard";
 import { parseLocalizedNumber } from "@/lib/numberInput";
@@ -93,10 +94,10 @@ export default function BmiCalculator() {
         <label className="block">
           <span className="mb-1 block text-sm font-semibold text-slate-700">الطول (سم)</span>
           <input
-            type="number"
+            type="text"
             inputMode="decimal"
             value={height}
-            onChange={(e) => setHeight(e.target.value)}
+            onChange={(e) => setHeight(toWesternDigits(e.target.value))}
             className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
             placeholder="170"
           />
@@ -104,10 +105,10 @@ export default function BmiCalculator() {
         <label className="block">
           <span className="mb-1 block text-sm font-semibold text-slate-700">الوزن (كغ)</span>
           <input
-            type="number"
+            type="text"
             inputMode="decimal"
             value={weight}
-            onChange={(e) => setWeight(e.target.value)}
+            onChange={(e) => setWeight(toWesternDigits(e.target.value))}
             className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
             placeholder="70"
           />

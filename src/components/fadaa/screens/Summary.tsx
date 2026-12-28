@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow'
 import { useState } from 'react'
 import { Copy } from 'lucide-react'
 import { CONTRIB_KINDS, t } from '../lib/i18n'
@@ -7,7 +8,8 @@ export function SummaryScreen() {
   const locale = useFadaa((s) => s.locale)
   const id = useFadaa((s) => s.activeSessionId)
   const session = useFadaa((s) => s.sessions.find((item) => item.id === id))
-  const contributions = useFadaa((s) => s.contributions.filter((item) => item.sessionId === id && !item.hidden))
+  // useShallow: a fresh array on every read loops forever in zustand 5 (the screen never rendered)
+  const contributions = useFadaa(useShallow((s) => s.contributions.filter((item) => item.sessionId === id && !item.hidden)))
   const go = useFadaa((s) => s.go)
   const showToast = useFadaa((s) => s.showToast)
   const [copying, setCopying] = useState(false)

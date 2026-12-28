@@ -106,6 +106,9 @@ export function finishNudge(goal: string, toolNames: string[], text: string, nud
   const codeChanged = messages ? madeSuccessfulChanges(messages) : toolNames.some((n) => CODE_CHANGE_TOOL.test(n));
   if (nudges >= 3) return "";
   if (isSayGoal(goal)) return "";                                    // «قل…»/«اشرح…» asks for an answer, never for a file change
+  // «اكتب برنامجًا ونفّذه»: running it IS the work, and «تم تنفيذ البرنامج» then states a true thing, not a claimed code change. Live 2026-12-27/28: the right output came back
+  // and the answer was sent back as «nothing was executed» until no time was left. So this comes before the claim check.
+  if (asksToRun(goal) && !FIX_GOAL.test(goal) && (messages ? madeSuccessfulToolAction(messages, EXEC_TOOL) : ranSomething(toolNames))) return "";
   // A branch/PR is a real step, but it is not proof that the code was fixed.
   if (claimsChanges(text) && !codeChanged) {
     return "[harness] Your answer says things were fixed or changed, but this run made NO edit, write, patch or publish call: nothing was changed. Never report work you did not do. "
@@ -161,6 +164,9 @@ export function asksToRun(goal: string): boolean {
 export function ranSomething(toolNames: string[]): boolean {
   return toolNames.some((n) => EXEC_TOOL.test(n));
 }
+
+/** Asks for a change to existing work: running something is then not enough. */
+const FIX_GOAL = /(أصلح|اصلح|إصلاح|اصلاح|صحّ?ح|طوّ?ر|عدّ?ل|حسّ?ن|fix|improve|refactor)/i;
 
 /** The harness message for a run whose request said to run something but made no execution call, else "". */
 export function execNudge(goal: string, toolNames: string[], text: string, nudges: number): string {

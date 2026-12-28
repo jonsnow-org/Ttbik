@@ -11,7 +11,7 @@ CRON_SECRET (HMAC), so no secret is ever written to the branch.
 """
 from __future__ import annotations
 
-import hashlib, hmac, json, os, platform, re, shutil, subprocess, sys, threading, time, urllib.error, urllib.request
+import hashlib, hmac, json, os, platform, re, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.request
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lineage  # noqa: E402  (which Sham Pro body serves: the pristine one or the trained lineage)
@@ -450,12 +450,43 @@ def free_computer_orphans() -> None:
                 break
 
 
+def _port_inodes(port: int) -> set:
+    """Socket inodes listening on this TCP port (IPv4 and IPv6)."""
+    found = set()
+    for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            rows = Path(f).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            c = row.split()
+            if len(c) > 9 and c[3] == "0A" and int(c[1].rsplit(":", 1)[1], 16) == port:
+                found.add(f"socket:[{c[9]}]")
+    return found
+
+
+def _listens_on(proc: Path, inodes: set) -> bool:
+    if not inodes:
+        return False
+    try:
+        for fd in (proc / "fd").iterdir():
+            try:
+                if os.readlink(fd) in inodes:
+                    return True
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return False
+
+
 def free_app_port(model: str) -> None:
     """Oracle, live 2026-12-10 14:50-15:00Z: an app.py of the PREVIOUS host kept port 7860 after a self-update restart, so every new app died on «Cannot find empty port 7860», the host
     restarted every ~3 minutes (5 starts in 30 min = the body guard) while the orphan, running old code, answered. Before launching, stop any app.py of THIS model left behind
     (matched by its own environment: same PORT and same SHAM_MS_MODEL; Sham 1's app is never touched)."""
     want = "sham-v1-local" if model == "sham1" else "sham-v2-local"
     me = os.getpid()
+    inodes = _port_inodes(PORT)
     for d in Path("/proc").iterdir():
         if not d.name.isdigit() or int(d.name) == me:
             continue
@@ -463,10 +494,14 @@ def free_app_port(model: str) -> None:
             cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
             if "modelscope-sham/app.py" not in cmd:
                 continue
-            env = dict(x.split("=", 1) for x in (d / "environ").read_bytes().decode(errors="ignore").split("\0") if "=" in x)
         except Exception:  # noqa: BLE001 - gone, or not ours
             continue
-        if env.get("PORT") == str(PORT) and env.get("SHAM_MS_MODEL") == want:
+        try:
+            env = dict(x.split("=", 1) for x in (d / "environ").read_bytes().decode(errors="ignore").split("\0") if "=" in x)
+        except Exception:  # noqa: BLE001
+            env = {}
+        # Lightning, live 2026-12-27 16:17-16:55Z: the environment match missed the orphan and every new app died on the busy port. A Sham app that LISTENS on our port is the orphan.
+        if (env.get("PORT") == str(PORT) and env.get("SHAM_MS_MODEL") == want) or _listens_on(d, inodes):
             pid = int(d.name)
             log(f"an earlier {model} app (pid {pid}) still holds port {PORT}: stopping it")
             for sig, wait in ((15, 20), (9, 5)):
@@ -478,6 +513,105 @@ def free_app_port(model: str) -> None:
                     if not Path(f"/proc/{pid}").exists():
                         break
                     time.sleep(1)
+    if model == "sham1" or not _port_inodes(PORT):
+        return
+    # still busy: an orphan whose environment and sockets this user may not read. Every Sham app that does not say it is Sham 1 is stopped.
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) == me:
+            continue
+        try:
+            if "modelscope-sham/app.py" not in (d / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore"):
+                continue
+        except Exception:  # noqa: BLE001
+            continue
+        try:
+            if b"SHAM_MS_MODEL=sham-v1-local" in (d / "environ").read_bytes():
+                continue
+        except Exception:  # noqa: BLE001
+            pass
+        log(f"port {PORT} is still held: stopping Sham app pid {d.name}")
+        try:
+            os.kill(int(d.name), 9)
+        except OSError as e:
+            log(f"could not stop pid {d.name}: {e}")
+    time.sleep(2)
+    if _port_inodes(PORT):
+        log(f"port {PORT} is still held by a process this host cannot see")
+
+
+LINE_MIRROR = f"https://github.com/{REPO}/releases/download/sham1-line-enc"
+
+
+def mirror_line(opener=urllib.request.urlopen) -> dict:
+    """line.json of the encrypted mirror (ai-system/supervision/sham1_line_mirror.py): {"step", "files"}; {} when there is none."""
+    try:
+        d = json.loads(opener(f"{LINE_MIRROR}/line.json", timeout=30).read(4000))
+        return d if int(d["step"]) > 0 and d["files"] else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def fetch_mirror(folder: Path, line: dict) -> bool:
+    """The mirrored step, decrypted into `folder`. The key comes from this host's own Sham 1 token; a file that does not decrypt is not kept."""
+    try:
+        sys.path.insert(0, str(ROOT / "hosting/hf-space"))
+        from assetcrypt import decrypt_file, derive_key
+        key, step = derive_key(derived_token("sham1"), "sham1-line"), int(line["step"])
+        for name in line["files"]:
+            if name not in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
+                continue
+            enc = folder / (name + ".enc")
+            urllib.request.urlretrieve(f"{LINE_MIRROR}/{step}__{name}.enc", str(enc))
+            decrypt_file(str(enc), str(folder / name), key, name)
+            enc.unlink()
+        (folder / "line_report.json").write_text(json.dumps({"step": step}), encoding="utf-8")
+        return (folder / "final_merged.pt").exists() and (folder / "sham_small_tokenizer.json").exists()
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        line_note(f"mirror not used ({type(e).__name__}: {str(e)[:100]})")
+        for f in folder.glob("*"):
+            f.unlink()
+        return False
+
+
+def sham1_line_step(env: dict) -> int:
+    """The step the Sham 1 line has published: the encrypted mirror first, else line_report.json on Kaggle; 0 when neither can be read."""
+    line = mirror_line()
+    if line:
+        return int(line["step"])
+    d = WORK / "kg_step"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        sh(f"timeout 300 kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -f line_report.json -p {d} --unzip -q", check=False, env=env)
+        f = next(d.rglob("line_report.json"), None)
+        return int(json.loads(f.read_text())["step"]) if f else 0
+    except Exception:  # noqa: BLE001
+        return 0
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+LINE_NOTE = {"text": ""}       # why the line was or was not taken, published with the status (no one can read this host's log from outside)
+
+
+def line_note(text: str) -> None:
+    """One short line for the public status: anything that could be a key or token is masked first."""
+    free = shutil.disk_usage(WORK).free // 1024 ** 3 if WORK.exists() else -1
+    LINE_NOTE["text"] = (re.sub(r"[A-Za-z0-9_\-+/=]{24,}", "<masked>", " ".join(str(text).split()))[-220:]) + f" | free {free} GB"
+    log(f"Sham 1 line: {LINE_NOTE['text']}")
+
+
+def downloaded_step(folder: Path) -> int:
+    f = next(folder.rglob("line_report.json"), None)
+    try:
+        return int(json.loads(f.read_text())["step"]) if f else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def sham1_line_is_newer(assets: Path, step: int) -> bool:
+    marker = assets / "LINE_STEP"
+    return bool(step) and (not marker.exists() or marker.read_text().strip() != str(step))
 
 
 def launch_sham(model: str, token: str) -> subprocess.Popen:
@@ -487,21 +621,42 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
     sh("pip install -q --index-url https://download.pytorch.org/whl/cpu torch")
     sh(f"grep -v '^torch$' {ROOT}/ai-system/modelscope-sham/requirements-lightning.txt > /tmp/req-sham.txt && pip install -q -r /tmp/req-sham.txt")
     env = dict(os.environ)
+    prewarm_browser(env)
     rt_path = ""
     if model == "sham1":
         sh("pip install -q kaggle six")
         env.update(KAGGLE_USERNAME="jonsnowjonsnow")
         # Owner's order 2026-12-09 (path A): Sham 1 is ONE line, trained by the sham-one notebook into sham-one-checkpoint (final_merged.pt + its tokenizer, written only when the
         # held-out loss did not get worse). The served model is that line; the old merged head is the fallback until the line has published once.
-        if not (assets / "final_merged.pt").exists():
+        # 2026-12-27: the line published step 139,184 and this host kept serving the old file: it downloaded only when nothing was on disk. A newer step is fetched now.
+        line_step = sham1_line_step(env)
+        # With no record of which step is on disk (2026-12-28: the single-file read failed on the host, so nothing was recorded and the old file kept serving) the line is fetched
+        # whole and its own line_report.json says the step.
+        if not (assets / "LINE_STEP").exists() or sham1_line_is_newer(assets, line_step) or not (assets / "final_merged.pt").exists():
             one = WORK / "kg_one"
             one.mkdir(parents=True, exist_ok=True)
-            r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env)
+            line = mirror_line()
+            mirrored = bool(line) and fetch_mirror(one, line)
+            r = subprocess.CompletedProcess("", 0, "", "") if mirrored else sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env, capture_output=True, text=True)
+            if r.returncode:
+                v = sh("kaggle --version", check=False, env=env, capture_output=True, text=True).stdout.strip()[-24:]
+                kinds = [k for k in ("KAGGLE_API_TOKEN", "KAGGLE_KEY", "KAGGLE_USERNAME") if env.get(k)]       # names only, never a value
+                line_note(f"rc={r.returncode} {v} set={','.join(kinds)} :: {((r.stderr or '') + (r.stdout or ''))[:120]}")
+            else:
+                line_note(f"{'mirror' if mirrored else 'kaggle'}: {len([f for f in one.rglob('*') if f.is_file()])} files")
+            line_step = downloaded_step(one) or line_step
             got = [f for f in one.rglob("*") if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json")]
             if r.returncode == 0 and {f.name for f in got} == {"final_merged.pt", "sham_small_tokenizer.json"}:
                 for f in got:
                     shutil.move(str(f), str(assets / f.name))
-                log("Sham 1 serves sham-one-checkpoint (the one line)")
+                # 2026-12-27: the line publishes the media tokenizers it trained with (it may switch to a better picture tokenizer); serve that pair, not the merged head's
+                for f in [f for f in one.rglob("*") if f.is_file() and f.name in ("image_tokenizer.pt", "audio_tokenizer.pt")]:
+                    shutil.move(str(f), str(assets / f.name))
+                if line_step:
+                    (assets / "LINE_STEP").write_text(str(line_step))
+                log(f"Sham 1 serves sham-one-checkpoint (the one line), step {line_step or 'unknown'}")
+            elif (assets / "final_merged.pt").exists():
+                log("sham-one-checkpoint could not be fetched: the copy on disk keeps serving")
             else:
                 log("sham-one-checkpoint has not published yet: Sham 1 serves the merged head")
                 ds = "jonsnowjonsnow/sham-merged-checkpoint"
@@ -510,7 +665,7 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
                     for f in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
                         sh(f"kaggle datasets download -d {ds} -f {f} -p {assets} --unzip -q", env=env)
             shutil.rmtree(one, ignore_errors=True)
-            for f in ("image_tokenizer.pt", "audio_tokenizer.pt"):      # the media tokenizers still come from the merged head's dataset (the line does not train them)
+            for f in ("image_tokenizer.pt", "audio_tokenizer.pt"):      # a media tokenizer the line did not publish still comes from the merged head's dataset
                 if not (assets / f).exists():
                     sh(f"kaggle datasets download -d jonsnowjonsnow/sham-merged-checkpoint -f {f} -p {assets} --unzip -q", check=False, env=env)
         extra = dict(SHAM_MS_MODEL="sham-v1-local", SHAM_PRO_REQUIRE_FULL="0", SHAM_TLDM="0", SHAM_GGUF_V2="0")
@@ -651,7 +806,7 @@ def _log_hits() -> list:
             if "Traceback (most recent call last)" in all_lines[i]:
                 tb = [l[:200] for l in all_lines[i:i + 200] if not l.startswith("    ")][-16:]
                 break
-        return hits + errs + ["--- last traceback ---"] + tb + _ensure_tail() + _top_tail()
+        return hits + errs + ["--- last traceback ---"] + tb + ["--- address ---", _NOTED.get("address", "")] + _ensure_tail() + _top_tail()
     except Exception:  # noqa: BLE001
         return []
 
@@ -731,17 +886,99 @@ def _cloudflared() -> tuple[subprocess.Popen, str] | None:
     if not binp.exists():
         sh(f"curl -fsSL -o {binp} https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-{arch} && chmod +x {binp}")
     logf = WORK / "tunnel.log"
+    stop_stray_tunnels()
+    # its own session: a restart of the host (self-update kills the host's process group) no longer takes the tunnel down, and the next host adopts it
     p = subprocess.Popen([str(binp), "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", f"http://127.0.0.1:{PORT}"],
-                         stdout=open(logf, "wb"), stderr=subprocess.STDOUT)
+                         stdout=open(logf, "wb"), stderr=subprocess.STDOUT, start_new_session=KEEP_TUNNEL)
     for _ in range(25):
         time.sleep(2)
         m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", logf.read_text(errors="ignore"))
         if m:
+            remember_tunnel(p.pid, m.group(0))
             return p, m.group(0)
         if p.poll() is not None:
             break
     p.terminate()
     return None
+
+
+# Live 2026-12-27: Cloudflare refused NEW quick tunnels with 429 for over half an hour on the Lightning Studio. Every merge that touched the host restarted
+# Sham Pro and Qalam (run.sh selfupdate kills the host's process group) and each restart asked for two new tunnels, while a working tunnel of an earlier
+# host (pid alive for 3 hours) was left behind unused. On a box that stays up (HOST_ORACLE=1: Lightning, InstaBox) the tunnel now outlives the host and
+# the next host adopts it: a new quick tunnel is asked for only when the old one is gone or stopped answering.
+KEEP_TUNNEL = ORACLE and not SPACE_MODE
+
+
+def _tunnel_file() -> Path:
+    return WORK / "tunnel.json"
+
+
+def _pid_cmd(pid: int) -> str:
+    try:
+        return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "ignore")
+    except OSError:
+        return ""
+
+
+def _our_tunnel_cmd(cmd: str) -> bool:
+    return str(WORK / "cloudflared") in cmd and f"127.0.0.1:{PORT}" in cmd and " tunnel " in f" {cmd} "
+
+
+def remember_tunnel(pid: int, url: str) -> None:
+    if not KEEP_TUNNEL:
+        return
+    try:
+        _tunnel_file().write_text(json.dumps({"pid": pid, "url": url, "port": PORT, "t": int(time.time())}))
+    except OSError:
+        pass
+
+
+def forget_tunnel() -> None:
+    _tunnel_file().unlink(missing_ok=True)
+
+
+class _KeptTunnel:
+    """A quick tunnel started by an earlier host of this model on this box, still running."""
+    def __init__(self, pid: int):
+        self.pid = pid
+    def poll(self):
+        return None if _our_tunnel_cmd(_pid_cmd(self.pid)) else 0
+    def terminate(self):
+        try:
+            os.kill(self.pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def adopt_tunnel() -> tuple[object, str] | None:
+    """The earlier host's tunnel, when its process is still ours and alive. Whether it still reaches the app is checked by the main loop (3 dead checks: a new tunnel)."""
+    if not KEEP_TUNNEL:
+        return None
+    try:
+        d = json.loads(_tunnel_file().read_text())
+        pid, url = int(d["pid"]), str(d["url"])
+    except Exception:  # noqa: BLE001
+        return None
+    if int(d.get("port", 0)) != PORT or not url.startswith("https://") or not _our_tunnel_cmd(_pid_cmd(pid)):
+        forget_tunnel()
+        return None
+    return _KeptTunnel(pid), url
+
+
+def stop_stray_tunnels(keep: int = 0) -> int:
+    """Quick tunnels of this model left behind by earlier hosts (none is adopted any more): stop them before asking for a new one."""
+    n = 0
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit() or int(d.name) in (keep, os.getpid()):
+            continue
+        if _our_tunnel_cmd(_pid_cmd(int(d.name))):
+            try:
+                os.kill(int(d.name), signal.SIGTERM); n += 1
+            except OSError:
+                pass
+    if n:
+        log(f"stopped {n} quick tunnel(s) left by an earlier host")
+    return n
 
 
 def _localhost_run() -> tuple[subprocess.Popen, str] | None:
@@ -802,10 +1039,44 @@ def public_reachable(url: str, opener=urllib.request.urlopen) -> bool:
         return False
 
 
+def prewarm_browser(env: dict) -> None:
+    """The model's embedded browser downloads Chromium at its first use and answers «the browser is installing» meanwhile (live 2026-12-27 on the Lightning host): install it
+    before the app starts and hand the same copy to the browser's store. A failure changes nothing: the browser then installs itself as before."""
+    store = Path(env.get("BROWSER_STORE") or Path.home() / "models" / "browser")
+    env["BROWSER_STORE"] = str(store)
+    try:
+        sh("python -m playwright install --with-deps chromium || python -m playwright install chromium || true", check=False)
+        cache, pw = Path.home() / ".cache/ms-playwright", store / "pw"
+        if cache.is_dir() and not pw.exists():
+            store.mkdir(parents=True, exist_ok=True)
+            pw.symlink_to(cache, target_is_directory=True)
+        # the graphical desktop's packages too, in the background: its first use answered «installing» until the task's time was gone
+        subprocess.Popen([sys.executable, "-c", "import sham_desktop as d; print(d.install_packages())"], cwd=str(ROOT / "ai-system/colab/sham_small"), env=env)
+    except Exception as exc:  # noqa: BLE001 - a missing browser must never stop the model from serving
+        log(f"browser prewarm failed: {type(exc).__name__}: {str(exc)[:120]}")
+
+
+_NOTED: dict = {}
+
+
+def studio_space_id() -> str:
+    """The Studio's id: Lightning's own variable, else the file that the Lightning Studio tool (ports action) writes beside the models' work folders."""
+    sid = os.environ.get("LIGHTNING_CLOUD_SPACE_ID", "").strip()
+    if not sid:
+        try:
+            sid = (WORK.parent / "space_id").read_text().strip()
+        except OSError:
+            sid = ""
+    return sid if re.fullmatch(r"[a-z0-9]{3,40}", sid) else ""
+
+
 def lightning_public_url(token: str, opener=urllib.request.urlopen) -> str:
     """A Lightning Studio publishes a port at its own https address: no Cloudflare quick tunnel (and no 429) when that port is public. Used ONLY when the MODEL
     itself answers there (a private port answers with Lightning's sign-in page, which is not the model); else the tunnel, as before."""
-    space = os.environ.get("LIGHTNING_CLOUD_SPACE_ID", "").strip()
+    space = studio_space_id()
+    if HOST_KIND == "lightning" and not space and not _NOTED.get("space"):
+        _NOTED["space"] = True
+        log("no Lightning Studio id (LIGHTNING_CLOUD_SPACE_ID or work/space_id): the Studio's own port cannot be tried, quick tunnel only")
     if HOST_KIND != "lightning" or not space or os.environ.get("HOST_TUNNEL") == "1":
         return ""
     url = f"https://{PORT}-{space}.cloudspaces.litng.ai"
@@ -823,9 +1094,8 @@ def lightning_public_url(token: str, opener=urllib.request.urlopen) -> str:
     return url if ok else ""
 
 
-def start_tunnel() -> tuple[subprocess.Popen, str]:
+def start_tunnel(app=None, token: str = "") -> tuple[subprocess.Popen, str]:
     """Cloudflare quick tunnels answer 429 when many runners ask at once: retry with backoff, then fall back to localhost.run."""
-    errors = []
     # InstaBox 2026-12-19: three models on one box, each retrying 8 times then restarting at once, kept Cloudflare answering 429 for Sham 1 for over an hour. After a failed round
     # every model of the box waits out a shared cool-down (10 minutes) before it asks again.
     cool = WORK.parent / "tunnel.cooldown"
@@ -836,29 +1106,43 @@ def start_tunnel() -> tuple[subprocess.Popen, str]:
             time.sleep(wait)
     except OSError:
         pass
-    for attempt in range(8):
+    attempt = 0
+    while True:
         got = _cloudflared() if attempt % 3 != 2 else _localhost_run()
         if got:
             cool.unlink(missing_ok=True)
             return got
-        errors.append(f"attempt {attempt}")
+        if app is not None and app.poll() is not None:
+            raise SystemExit("app exited while waiting for a tunnel")
+        own = lightning_public_url(token) if token else ""      # the model may have finished loading since: a public Studio port needs no tunnel
+        if own:
+            return _NoTunnel(), own
         publish("", "tunnel-retry", force=True, tail=f"tunnel attempt {attempt} failed; log: " + (WORK / 'tunnel.log').read_text(errors='ignore')[-300:] if (WORK / 'tunnel.log').exists() else "")
-        time.sleep(20 + attempt * 20)
-    publish("", "tunnel-failed", force=True, tail="; ".join(errors))
+        if attempt == 7:
+            try:
+                cool.parent.mkdir(parents=True, exist_ok=True)
+                cool.touch()                                    # the other models of this box wait too
+            except OSError:
+                pass
+        # never give up while the model is loaded: restarting it (2026-12-27, a 429 lasting over 20 minutes) reloaded 12 GB every round and asked Cloudflare even more
+        time.sleep(min(20 + attempt * 20, 600))
+        attempt += 1
+
+
+def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:
+    """publish_record, never fatal: an error here ended the host at 16:17Z on 2026-12-27 and left its app holding the port."""
     try:
-        cool.parent.mkdir(parents=True, exist_ok=True)
-        cool.touch()
-    except OSError:
-        pass
-    raise SystemExit("no tunnel URL after retries")
+        publish_record(url, phase, force, tail)
+    except Exception as e:  # noqa: BLE001
+        log(f"publish failed ({type(e).__name__}: {str(e)[:160]})")
 
 
-def publish(url: str, phase: str, force: bool = False, tail: str = "") -> None:   # force no longer overrides the two guards below only for ready records
+def publish_record(url: str, phase: str, force: bool = False, tail: str = "") -> None:   # force no longer overrides the two guards below only for ready records
     """Write <model>.json on the model-endpoints branch. A newer run's fresh record is never overwritten."""
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
         log("no GITHUB_TOKEN: not publishing"); return
-    d = Path("/tmp/endpoints-repo")
+    d = Path(f"/tmp/endpoints-repo-{MODEL}")      # one per model: two hosts on one box removed each other's clone mid-write (live 2026-12-27)
     for attempt in range(6):
         shutil.rmtree(d, ignore_errors=True)
         sh(f"git clone -q --depth 1 --branch model-endpoints https://x-access-token:{token}@github.com/{REPO}.git {d} 2>/dev/null || "
@@ -998,8 +1282,16 @@ def main() -> int:
             if isinstance(app, subprocess.Popen) and app.poll() is not None:
                 raise SystemExit("app exited")
     own = oracle_public_url() or lightning_public_url(token)
-    tunnel, url = (_NoTunnel(), own) if own else start_tunnel()
+    kept = None if own else adopt_tunnel()
+    if kept:
+        tunnel, url = kept
+        log(f"kept the earlier host's tunnel {url}")
+    else:
+        tunnel, url = (_NoTunnel(), own) if own else start_tunnel(app if isinstance(app, subprocess.Popen) else None, token)
     log(f"{'public address' if own else 'tunnel'} {url}")
+    _NOTED["address"] = ("Studio's own port" if own else "kept tunnel" if kept else "new tunnel") + f"; studio id {'present' if studio_space_id() else 'missing'}"
+    last_direct = time.time()
+    drop_tunnel = not KEEP_TUNNEL
     ready_since = None
     successor = False
     published = False
@@ -1007,6 +1299,7 @@ def main() -> int:
     last_wake = ""
     last_reach = 0.0
     reach_fails = 0
+    last_line = time.time()
     while time.time() - START < LIFETIME:
         st = qalam_status() if MODEL == "qalam" else local_status(token)
         phase = str(st.get("phase", "?"))
@@ -1014,7 +1307,14 @@ def main() -> int:
             phase = "ready"        # the hub reports its own status shape, no phase field
         if phase == "ready":
             ready_since = ready_since or time.time()
-            publish(url, "ready", force=not published, tail=json.dumps({"status": {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step", "fast_decode", "fast_decode_tuning", "prefill", "int8_body", "video", "tldm_mesh")}, "log": _log_hits()}, ensure_ascii=False))
+            shown = {k: st.get(k) for k in ("model", "identity_lora", "tldm", "identity_mode", "motion_rows", "revision", "step", "fast_decode", "fast_decode_tuning", "prefill", "int8_body", "video", "tldm_mesh")}
+            if MODEL == "sham1":       # which published step of the line this host serves (2026-12-28: it could not be told from outside)
+                try:
+                    shown["line_step"] = int((WORK / "assets" / "LINE_STEP").read_text().strip())
+                except (OSError, ValueError):
+                    shown["line_step"] = None
+                shown["line_note"] = LINE_NOTE["text"]
+            publish(url, "ready", force=not published, tail=json.dumps({"status": shown, "log": _log_hits()}, ensure_ascii=False))
             published = True
         else:
             log(f"phase={phase} {str(st.get('detail',''))[:80]}")
@@ -1034,7 +1334,19 @@ def main() -> int:
             if reach_fails >= 3:
                 log("the published address stopped answering 3 checks in a row: restarting with a new tunnel")
                 publish(url, "tunnel-lost", force=True, tail="the published address stopped answering")
+                drop_tunnel = True
+                forget_tunnel()
                 break
+        if HOST_KIND == "lightning" and not isinstance(tunnel, _NoTunnel) and phase == "ready" and time.time() - last_direct > 600:
+            last_direct = time.time()           # the owner may make the Studio's port public at any time: move to it without a restart
+            direct = lightning_public_url(token)
+            if direct:
+                log(f"the Studio's own address answers: {direct}; the quick tunnel is stopped")
+                tunnel.terminate()
+                forget_tunnel()
+                tunnel, url = _NoTunnel(), direct
+                _NOTED["address"] = "Studio's own port (moved from a tunnel)"
+                publish(url, "ready", force=True, tail="moved to the Studio's own public port")
         if isinstance(app, subprocess.Popen) and app.poll() is not None:
             # WHY it died, where it can be read (a negative code is a signal: -9 = killed for memory, -11 = segmentation fault)
             why = f"app exited with code {app.poll()}"
@@ -1046,6 +1358,13 @@ def main() -> int:
             publish(url, "app-exited", force=True, tail="\n".join([why] + died)[-2500:])
             time.sleep(90)          # long enough to be read in the record's history before the successor writes over it
             break
+        if MODEL == "sham1" and phase == "ready" and time.time() - last_line > 3600:      # hourly: has the line published a newer step?
+            last_line = time.time()
+            assets = WORK / "assets"
+            new_step = sham1_line_step({**os.environ, "KAGGLE_USERNAME": "jonsnowjonsnow"})
+            if sham1_line_is_newer(assets, new_step):
+                log(f"the Sham 1 line published step {new_step}: restarting to serve it")
+                break
         if not successor and not SUCCESSOR_SENT and time.time() - START > SUCCESSOR_AT:
             dispatch_successor(); successor = True
         if MODEL == "sham1" and not ORACLE and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs
@@ -1064,7 +1383,9 @@ def main() -> int:
     log("lifetime over; stopping")
     if not successor and not SUCCESSOR_SENT:
         dispatch_successor()
-    tunnel.terminate()
+    if drop_tunnel or tunnel.poll() is not None:
+        tunnel.terminate()
+        forget_tunnel()
     if isinstance(app, subprocess.Popen) and app.poll() is None:
         app.terminate()
         try:

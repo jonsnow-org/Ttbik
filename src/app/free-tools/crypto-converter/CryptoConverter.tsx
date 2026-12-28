@@ -164,7 +164,7 @@ export default function CryptoConverter() {
             <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
               <div>
                 <label className="mb-1 block text-sm font-semibold text-slate-700">من</label>
-                <select
+                <select aria-label="من"
                   value={from}
                   onChange={(e) => setFrom(e.target.value as CoinId)}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
@@ -186,7 +186,7 @@ export default function CryptoConverter() {
               </button>
               <div>
                 <label className="mb-1 block text-sm font-semibold text-slate-700">إلى</label>
-                <select
+                <select aria-label="إلى"
                   value={to}
                   onChange={(e) => setTo(e.target.value as CoinId)}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"

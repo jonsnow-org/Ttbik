@@ -266,6 +266,19 @@ describe("Sham's own agent loop", () => {
     expect(seen).toEqual([question, question]);
   });
 
+  it("a step cut by the leg's time budget after real tool work goes on in the next leg, it does not fail", async () => {
+    let calls = 0;
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "شغّل الأمر echo ZX7 على حاسوبك ثم لخص الناتج", ctx, tools: shamToolDefs(false), budgetMs: 40000, askMs: 250000, continuable: true,
+      agentAsk: async () => {
+        calls++;
+        return calls === 1 ? { type: "embedded_step" as const, text: "", tool_call: { id: "c1", type: "function" as const, function: { name: "computer_run", arguments: '{"command":"cat a.log"}' } }, result: "exit code 0\nline one\nline two" } as any : null;
+      },
+    }));
+    expect(["more", "text"]).toContain(r.kind);
+    expect(r.kind).not.toBe("none");
+  });
+
   it("Sham v2 keeps technical capability questions on ordinary chat", async () => {
     const seen: string[] = [];
     const question = "هل لديك خبرة في الكود";
@@ -352,6 +365,27 @@ describe("Sham's own agent loop", () => {
     expect(prompts).toHaveLength(3);
     expect(prompts[1]).not.toContain("نفّذتَ هذا الاستدعاء نفسه");     // the first run is normal
     expect(prompts[2]).toContain("نفّذتَ هذا الاستدعاء نفسه");          // the repeat gets the finish-now note
+  });
+
+  it("the third identical success ends the tool steps and the answer is written from the transcript (live 2026-12-27: nine identical runs, no answer)", async () => {
+    const step = { type: "embedded_step", text: "", tool_call: { id: "c", type: "function", function: { name: "computer_run", arguments: JSON.stringify({ command: "echo $((2*3))" }) } }, result: "exit code 0\n6" };
+    let asked = 0;
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "شغّل الأمر echo $((2*3)) على حاسوبك واذكر ناتجه", ctx, tools: shamToolDefs(false), budgetMs: 60000, maxSteps: 12,
+      agentAsk: async () => { asked++; return step as any; }, ask: script([say("الناتج 6")], []),
+    }));
+    expect(asked).toBe(3);
+    expect(r.kind).not.toBe("none");
+  });
+
+  it("a long task whose repeats were stopped answers now, with the real output when the model says nothing (live 2026-12-28)", async () => {
+    const step = { type: "embedded_step", text: "", tool_call: { id: "c", type: "function", function: { name: "computer_run", arguments: JSON.stringify({ command: "echo $((2*3))" }) } }, result: "exit code 0\n627121885" };
+    const r = await shamVariant.run("v2", () => shamAgentRun({
+      text: "شغّل الأمر echo $((2*3)) على حاسوبك واذكر ناتجه", ctx, tools: shamToolDefs(false), budgetMs: 60000, maxSteps: 12, continuable: true,
+      agentAsk: async () => step as any, ask: async () => null,
+    }));
+    expect(r.kind).toBe("text");
+    expect((r as any).text).toContain("627121885");
   });
 
   it("a computer step that fails is answered with a fix-it note, with the exact repository URL for a failed clone (live mission 2026-12-12: a mistyped URL, then web searches)", async () => {

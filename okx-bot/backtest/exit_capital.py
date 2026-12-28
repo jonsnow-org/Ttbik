@@ -27,6 +27,10 @@ VARIANTS = {
     # added after the first run showed the lock hurting daily trend trades: each strategy gets its own sell rule
     "lock only momentum4h late 2R/2R": {"profit_lock": {"momentum4h": LATE}, "lock_intrabar": True},
     "lock only momentum4h live": {"profit_lock": {"momentum4h": LIVE}, "lock_intrabar": True},
+    "new sell rules + auto risk level": {"profit_lock": {"momentum4h": LATE}, "lock_intrabar": True, "auto_level": True},
+    # second and last attempt, adopted: also require the latest 20 closed trades to be net positive
+    "new sell rules + auto level needing 20 winning": {"profit_lock": {"momentum4h": LATE}, "lock_intrabar": True,
+                                                       "auto_level": True, "auto_needs_wins": risk.AUTO_NEEDS_TRADES},
     "drawdown_brake": {"drawdown_brake": True},
     "compound_on_equity": {"compound": True},
 }

@@ -52,6 +52,7 @@ class SearchTests(unittest.TestCase):
         st = {"history": [{"source": "donor:/tmp/hf/hub/models--Qwen--Qwen3-1.7B-Base/snapshots/ea98"}, {"source": "text"}, {"source": None}]}
         self.assertEqual(D.done_from_status(st), ["Qwen/Qwen3-1.7B-Base"])
         self.assertEqual(D.done_from_status(None), [])
+        self.assertEqual(D.done_from_status({**st, "donors_tried": ["Qwen/Qwen3-4B"]}), ["Qwen/Qwen3-4B", "Qwen/Qwen3-1.7B-Base"])
 
     def test_a_vision_or_speech_model_of_the_family_is_found_through_its_nested_backbone(self):
         vl = {"model_type": "qwen3_vl", "text_config": {"model_type": "qwen3_vl_text", **{k: BODY[k] for k in BODY if k != "model_type"}}}

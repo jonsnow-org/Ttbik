@@ -155,7 +155,7 @@ def verdict(r: dict, n_tests: int, family_wise: float, min_gain: float) -> str:
     return "no detectable change"
 
 
-def load_frozen_sets(supervision_dir: str | Path, scan: int = 96, confirm: int = 96, final: int = 192, chat_rows: list | None = None) -> dict[str, dict]:
+def load_frozen_sets(supervision_dir: str | Path, scan: int = 96, confirm: int = 96, final: int = 192, chat_rows: list | None = None, encode=None) -> dict[str, dict]:
     """The project's frozen yardstick (`sham_frozen_eval.load`: 2,048 fixed windows of English + Arabic Wikipedia, never trained on, hash-checked) cut into disjoint slices, plus the frozen guard sets
     (code, maths, Arabic web) and, when given, held-out dialogue rows. -> {name: {"kind": "fixed"|"ragged", "windows"|"rows"}}"""
     sup = Path(supervision_dir)
@@ -180,7 +180,24 @@ def load_frozen_sets(supervision_dir: str | Path, scan: int = 96, confirm: int =
                 sets[f"guard:{name}"] = {"kind": "fixed", "windows": torch.tensor(rows)}
     if chat_rows:
         sets["guard:dialogue"] = {"kind": "ragged", "rows": list(chat_rows)}
+    if encode is not None:
+        try:
+            sets["target:identity"] = {"kind": "ragged", "rows": smalltalk_examples(encode, max_len=256)}
+        except Exception:
+            pass
     return sets
+
+
+def smalltalk_examples(encode, max_len: int = 512) -> list:
+    """Every (question, answer) of sham_chat.SMALLTALK, in a fixed order: who are you, greetings, how are you, thanks, goodbye, what can you do. The same rows train the line
+    (a small cycled group) and measure it (`target:identity`): Sham must answer these the same way every time, so learning them by heart is the point."""
+    from sham_chat import SMALLTALK, build_chat_example
+    rows = []
+    for questions, answers, fixed in SMALLTALK:
+        for i, q in enumerate(questions):
+            a = fixed.get(q) or answers[i % len(answers)]
+            rows.append(build_chat_example(encode(q), encode(a), max_len=max_len))
+    return rows
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the round
@@ -283,22 +300,33 @@ def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, d
 
 
 def whole_copy_check(live, cand_state: dict[str, torch.Tensor], sets: dict[str, dict], final_windows: int = 64, guard_windows: int = 32, tolerance: float = 0.01,
-                     deadline: float | None = None, log=print) -> dict:
+                     deadline: float | None = None, chat_gain: float | None = None, chat_tolerance: float | None = None, log=print) -> dict:
     """The fast first check (owner 2026-12-12: «منذ خمس شهور نقوم بتدريب شام 1 ... دون تقدم حقيقي»). The take-apart merge measures every piece of the copy on hundreds of
     windows; on Kaggle's CPU it never finished: session 2026-12-11 trained 412 steps for 8.4 h, then the merge ran 2.7 h and ended on «time ran out before the final and guard
     checks finished», so the session's training was dropped, like the sessions before it. Here the WHOLE copy is measured once against the line on a slice of the frozen
     yardstick and of every guard (minutes on a CPU). It passes when no mean loss is worse than the line's by more than `tolerance` (the yardstick) or 3 x `tolerance` (a
-    guard, fewer windows). -> the same shape as decompose_merge: {"decision": "candidate"|"no-change", "reason", "spec": {key: 1.0 for every piece}, "checks"}."""
+    guard, fewer windows). -> the same shape as decompose_merge: {"decision": "candidate"|"no-change", "reason", "spec": {key: 1.0 for every piece}, "checks"}.
+
+    2026-12-27 (owner: «من انت» is answered with unrelated words): the yardstick is Wikipedia text, so the line only ever moved toward better Wikipedia loss, and a copy that learnt to
+    answer (dialogue, identity) but lost 1% on Wikipedia was refused. Now the chat sets lead: when the copy is better on the dialogue and identity sets by at least `chat_gain`
+    (relative, on average, neither of them worse), Wikipedia and the other guards may be worse by up to `chat_tolerance`. SHAM_GATE=wiki restores the old rule."""
+    import os
+    chat_first = os.environ.get("SHAM_GATE", "chat").strip().lower() != "wiki"
+    chat_gain = float(os.environ.get("SHAM_CHAT_GAIN", "0.02")) if chat_gain is None else chat_gain
+    chat_tolerance = float(os.environ.get("SHAM_CHAT_TOLERANCE", "0.03")) if chat_tolerance is None else chat_tolerance
     bl = Blender(live, cand_state)
     spec = {k: 1.0 for k, names in bl.groups.items() if any(n in cand_state for n in names)}
-    res: dict = {"decision": "no-change", "reason": "", "spec": {}, "checks": {}, "final": {}, "guards": {}, "repaired": []}
-    names = (["final"] if "final" in sets else []) + sorted(g for g in sets if g.startswith("guard:"))
+    res: dict = {"decision": "no-change", "reason": "", "spec": {}, "checks": {}, "final": {}, "guards": {}, "repaired": [], "gate": "chat" if chat_first else "wiki"}
+    names = (["final"] if "final" in sets else []) + sorted(g for g in sets if g.startswith("guard:")) + sorted(g for g in sets if g.startswith("target:"))
+    if not [n for n in names if not n.startswith("target:")]:
+        res["reason"] = "no frozen set to measure"
+        return res
     for name in names:
         if deadline is not None and time.time() > deadline:
             res["reason"] = f"the whole-copy check ran out of time at {name}"
             return res
         st = sets[name]
-        cut = final_windows if name == "final" else guard_windows
+        cut = final_windows if name == "final" else (None if name.startswith("target:") else guard_windows)        # a target set is measured whole
         sub = {"kind": "fixed", "windows": st["windows"][:cut]} if st["kind"] == "fixed" else {"kind": "ragged", "rows": list(st["rows"])[:cut]}
         base = float(set_losses(live, sub).mean())
         bl.blend(spec)
@@ -309,14 +337,28 @@ def whole_copy_check(live, cand_state: dict[str, torch.Tensor], sets: dict[str, 
         rel = (cand - base) / max(abs(base), 1e-6)
         res["checks"][name] = {"line": round(base, 5), "copy": round(cand, 5), "relative": round(rel, 5)}
         log(f"whole copy vs line on {name}: {base:.4f} -> {cand:.4f} ({rel:+.2%})")
-        if rel > (tolerance if name == "final" else 3 * tolerance):
-            res["reason"] = f"the whole copy is worse on {name} ({rel:+.2%})"
+    chat = [res["checks"][n]["relative"] for n in ("guard:dialogue", "target:identity") if n in res["checks"]]
+    d_rel = res["checks"].get("guard:dialogue", {}).get("relative")
+    chat_better = (bool(chat) and max(chat) <= 0.0 and sum(chat) / len(chat) <= -chat_gain
+                   and (d_rel is None or d_rel <= -chat_gain / 2))           # the held-out dialogues must improve too: the identity rows alone (trained on) cannot lead
+    res["chat_relative"] = round(sum(chat) / len(chat), 5) if chat else None
+    lead = chat_first and chat_better
+    for name in names:
+        if name.startswith("target:"):
+            continue
+        rel = res["checks"][name]["relative"]
+        if name == "guard:dialogue" and lead:
+            continue                                              # already better: it is part of what leads
+        lim = chat_tolerance if lead else (tolerance if name == "final" else 3 * tolerance)
+        if rel > lim:
+            why = f"the whole copy is worse on {name} ({rel:+.2%})"
+            if chat and not lead:
+                why += f"; the chat sets moved {res['chat_relative']:+.2%}, not enough to lead (needs {-chat_gain:+.2%} on average, held-out dialogue {-chat_gain / 2:+.2%}, neither worse)" if chat_first else ""
+            res["reason"] = why
             return res
-    if not names:
-        res["reason"] = "no frozen set to measure"
-        return res
     res.update(decision="candidate", spec=spec, final=res["checks"].get("final", {}), guards={k: v for k, v in res["checks"].items() if k != "final"},
-               reason="the whole copy is no worse than the line on the frozen yardstick and every guard")
+               reason=f"the copy answers better (chat sets {res['chat_relative']:+.2%}) and holds Wikipedia and every guard within {chat_tolerance:.0%}" if lead
+               else "the whole copy is no worse than the line on the frozen yardstick and every guard")
     return res
 
 
@@ -336,9 +378,15 @@ def mix_groups(groups: dict[str, tuple[list, float]], total: int, seed: int = 0,
         return []
     z = sum(w for _, w in live.values())
     rng = random.Random(seed)
+    exact = {name: total * w / z for name, (_, w) in live.items()}
+    needs = {name: max(1, int(x)) for name, x in exact.items()}
+    for name in sorted(exact, key=lambda n: exact[n] - int(exact[n]), reverse=True):        # largest remainder: the counts add up to `total` (rounding each lost one)
+        if sum(needs.values()) >= total:
+            break
+        needs[name] += 1
     pools = []
     for name, (batches, w) in live.items():
-        need = max(1, round(total * w / z))
+        need = needs[name]
         pool: list = []
         while len(pool) < need:
             chunk = list(batches)
@@ -430,11 +478,13 @@ def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: rando
 # it has the FORMATS (chat, tools, search, media tags) and not the KNOWLEDGE. Only 28% of the batches were plain text, the rest teaching formats to a 165M model that had read about 0.4B tokens of
 # real text in all. Text is now 60%; every other direction stays in the one mixture, smaller (a direction is never dropped). MIX_SHARES_OLD is the previous mix.
 MIX_SHARES_OLD = {"text": 0.28, "dialogue": 0.24, "media": 0.08, "video": 0.04, "search": 0.06, "correction": 0.04, "reasoning": 0.07, "tools": 0.10, "rag": 0.05, "media_text": 0.0}
-MIX_SHARES = {"text": 0.60, "dialogue": 0.14, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "media_text": 0.0}
+MIX_SHARES = {"text": 0.58, "dialogue": 0.14, "smalltalk": 0.02, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "media_text": 0.0}
+# 2026-12-27 (owner: «من انت» is answered with unrelated words): the one line never trained sham_chat.SMALLTALK (who are you, greetings, thanks); only the retired sham_live path did.
+# The published line's own answer to «من أنت؟» was «أنتَ كاتِبٌ فاعلُكُمْ ...» (sham1-eval 2026-12-23). The group is small and cycled, so the identity answers are learnt by heart.
 # 2026-12-24 (owner's screenshot: «مرحبا كيف حالك» -> «البرازيل.»): the line already trains on dialogues, conversations, corrections, search, reasoning, tools and references, but at 14% + 22% of
 # the batches, and a CPU session does only ~240 steps (about 2M tokens): too few chat examples to learn even the reply format. On CPU, pre-training text teaches almost nothing in that time and
 # instruction/tool examples teach visibly, so a CPU session runs the CHAT mix (SHAM_MIX=chat, chosen by the notebook from the device; SHAM_MIX=pretrain forces the old one); a GPU session keeps the text-heavy mix.
-MIX_SHARES_CHAT = {"text": 0.12, "dialogue": 0.40, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.08, "tools": 0.19, "rag": 0.08, "media_text": 0.0}
+MIX_SHARES_CHAT = {"text": 0.12, "dialogue": 0.36, "smalltalk": 0.06, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.08, "tools": 0.17, "rag": 0.08, "media_text": 0.0}
 PRETRAIN_SHARES = dict(MIX_SHARES)
 
 
@@ -469,6 +519,12 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
     except Exception as exc:                                    # an older sham_chat: the line goes on without it
         log(f"many-turn conversations skipped ({type(exc).__name__})")
     groups["dialogue"] = (batch_examples(examples, chat_batch, seed=start_step), S["dialogue"])
+    try:
+        st = smalltalk_examples(enc, max_len=max_len)
+        groups["smalltalk"] = (batch_examples(st, chat_batch, seed=start_step + 8), S.get("smalltalk", 0.0))
+        log(f"identity / greeting exchanges: {len(st):,}")
+    except Exception as exc:
+        log(f"identity / greeting exchanges skipped ({type(exc).__name__})")
     try:
         from sham_correct import correction_examples
         corr = correction_examples(enc, train_d, share=0.25, seed=start_step, max_len=max_len)

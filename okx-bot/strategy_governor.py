@@ -229,6 +229,9 @@ PROBATION_MIN_TRADES = 20            # forward evidence needed before the live r
 def probation_active(store, now_ms: int) -> bool:
     """True when the 4H momentum sleeve may trade a small, capped share while it collects live evidence.
 
+    This covers a candidate that passes every historical gate and still waits for its forward trades: passing more
+    must never leave it with less than the candidate that misses the holdout gate.
+
     Conditions (all required, fail closed): the research policy is fresh and valid in structure; its ONLY failed gate is the
     2025-26 holdout profit factor (every other historical check passed and the holdout return is positive); the governor state is
     fresh; and the live book has not turned bad (with 20+ closed trades, lifetime profit factor >= 1.0 and net P&L > 0).
@@ -240,8 +243,9 @@ def probation_active(store, now_ms: int) -> bool:
         generated = int(policy.get("generated_ts_ms") or 0)
         if generated <= 0 or generated > int(now_ms) + 5 * 60_000 or int(now_ms) - generated > POLICY_MAX_AGE_MS:
             return False
-        if set(policy.get("blockers") or []) != PROBATION_BLOCKERS:
-            return False                                     # any other failure (or no failure) is handled elsewhere
+        blockers = set(policy.get("blockers") or [])
+        if blockers and blockers != PROBATION_BLOCKERS:
+            return False                                     # any other failed gate keeps it out
         checks = policy.get("checks") or {}
         holdout = checks.get("holdout_2025_2026") or {}
         if float(holdout.get("return_pct") or 0) <= 0 or float(holdout.get("profit_factor") or 0) < 1.15:
@@ -261,7 +265,7 @@ def probation_active(store, now_ms: int) -> bool:
             return False
         if state.get("snapshot_persisted") is not True:
             return False
-        if state.get("historical_eligible") is not False:
+        if state.get("historical_eligible") is not (not blockers):
             return False
         if int(state.get("historical_policy_generated_ms") or 0) != generated:
             return False

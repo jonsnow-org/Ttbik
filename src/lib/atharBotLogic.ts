@@ -2,6 +2,7 @@ import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordBotVisit } from "@/lib/botVisit";
+import { passesChannelGate } from "@/lib/tgMember";
 import { BD, BD_OFF, bdText, parseBirthday, saveBirthday } from "@/lib/atharBirthday";
 import { handleHostingCallback, panelKeyboard, panelText } from "@/lib/hostingPanel";
 import { handleSecretUpdate } from "@/lib/hostedSecrets";
@@ -168,7 +169,7 @@ function menu(lang: Lang, owner = false, preview = false): Keyboard {
 const CHANNEL_ASK = "📢 أرسل معرّف القناة أو رابطها (مثل @MyChannel أو https://t.me/MyChannel) ردّاً على هذه الرسالة.\nأرسل «إلغاء» لإيقاف الاشتراك الإجباري.";
 const normChannel = (x: string) => x.trim().replace(/^@/, "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/^(t\.me|telegram\.me)\//i, "").replace(/^@/, "").replace(/\/+$/, "").split(/[?#]/)[0];
 async function isMember(bot: TelegramBot, channel: string, tgId: string): Promise<boolean> {
-  try { const m = await bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId)); return ["creator", "administrator", "member"].includes(m.status); } catch { return false; }
+  return passesChannelGate(() => bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId)));
 }
 
 /** What each menu command opens inside the mini app. */

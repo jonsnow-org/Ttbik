@@ -1,0 +1,31 @@
+name: "Sham Kaggle stop (cancel one running notebook session)"
+# owner 2026-12-27: stop a session that runs old code; the restarter then pushes the current code. probe=1 reads only.
+on:
+  workflow_dispatch:
+    inputs:
+      kernel:
+        description: "OWNER/SLUG"
+        default: "jonsnowjonsnow/sham-one"
+      probe:
+        description: "1 = read only, cancel nothing"
+        default: "1"
+permissions:
+  contents: read
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install kaggle six requests
+      - name: Stop
+        env:
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KERNEL: ${{ inputs.kernel }}
+          PROBE: ${{ inputs.probe }}
+        run: |
+          if [ "$PROBE" = "1" ]; then python ai-system/supervision/sham_kaggle_stop.py "$KERNEL" --probe; else python ai-system/supervision/sham_kaggle_stop.py "$KERNEL"; fi

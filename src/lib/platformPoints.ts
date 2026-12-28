@@ -57,16 +57,12 @@ export async function spendPoints(
   if (amount <= 0) throw new Error("spendPoints amount must be positive");
 
   return prisma.$transaction(async (tx) => {
-    const existing = await tx.platformPoints.findUnique({ where: { tgUserId } });
-    const available = existing?.balance ?? 0;
-    if (available < amount) {
-      throw new InsufficientPointsError(tgUserId, amount, available);
+    // the balance condition is part of the write: two spends at once could both pass a read-then-check and go negative
+    const spent = await tx.platformPoints.updateMany({ where: { tgUserId, balance: { gte: amount } }, data: { balance: { decrement: amount } } });
+    const updated = await tx.platformPoints.findUnique({ where: { tgUserId } });
+    if (spent.count !== 1 || !updated) {
+      throw new InsufficientPointsError(tgUserId, amount, updated?.balance ?? 0);
     }
-
-    const updated = await tx.platformPoints.update({
-      where: { tgUserId },
-      data: { balance: { decrement: amount } },
-    });
 
     await tx.platformPointsTransaction.create({
       data: { tgUserId, botId, amount: -amount, reason, balanceAfter: updated.balance },

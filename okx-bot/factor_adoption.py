@@ -101,6 +101,51 @@ def progress(store) -> tuple[list[str], int]:
     return (list(state.get("adopted") or []), max((int(r.get("matched") or 0) for r in rows.values()), default=0))
 
 
+async def _values(store, md, strategy, signal, now_ms: int, open_positions: list[dict], baseline_closed: list[dict],
+                  allocation: float, share: float) -> dict:
+    async def candles(inst, bar):
+        try:
+            return await md.candles(inst, bar, 180)
+        except Exception:
+            return []
+
+    history, daily, four_hour = await asyncio.gather(
+        candles(signal.inst, strategy.bar), candles(signal.inst, "1D"), candles(signal.inst, "4H"))
+    loader = getattr(md, "derivatives_context", None)
+    try:
+        context = await loader(signal.inst) if loader else {}
+    except Exception:
+        context = {}
+    daily_by_inst = {signal.inst: daily}
+    for pos in open_positions:
+        if pos["inst"] not in daily_by_inst:
+            daily_by_inst[pos["inst"]] = await candles(pos["inst"], "1D")
+    since = int(now_ms) - 90 * 86_400_000
+    snapshots = {kind: store.research_snapshots(kind, since_ts=since, limit=10000)
+                 for kind in ("market_context", "settled_funding", "execution_quality")}
+    values = forward_factors.calculate_scales(
+        strategy=strategy, signal=signal, decision_ts=forward_factors.decision_time(context, now_ms), history=history, daily=daily, four_hour=four_hour,
+        context=context or {}, market_snapshots=snapshots["market_context"],
+        funding_snapshots=snapshots["settled_funding"], execution_snapshots=snapshots["execution_quality"],
+        baseline_closed=baseline_closed, open_positions=open_positions, daily_by_inst=daily_by_inst,
+        allocation=allocation, share=share)
+    return values
+
+
+RED_FLAG = 0.75          # a factor this far below neutral vetoes a raised risk level
+
+
+async def red_flag(store, md, strategy, signal, now_ms: int, *, open_positions: list[dict], baseline_closed: list[dict],
+                   allocation: float, share: float) -> str | None:
+    """Name of a factor warning against this entry, "unavailable" if they cannot be read, else None."""
+    try:
+        values = await _values(store, md, strategy, signal, now_ms, open_positions, baseline_closed, allocation, share)
+    except Exception as exc:  # noqa: BLE001 - no reading means no raise
+        log.warning("factor check unavailable for %s: %s", signal.inst, exc)
+        return "unavailable"
+    return next((n for n, v in values.items() if v is not None and v < RED_FLAG), None)
+
+
 async def live_scale(store, md, strategy, signal, now_ms: int, *, open_positions: list[dict], baseline_closed: list[dict],
                      allocation: float, share: float) -> tuple[float, list[str]]:
     """Multiplier for a new Auto entry from the adopted factors; 1.0 (neutral) when none apply or evidence is missing."""
@@ -108,32 +153,7 @@ async def live_scale(store, md, strategy, signal, now_ms: int, *, open_positions
     if not names or strategy.id not in STRATEGIES:
         return 1.0, []
     try:
-        async def candles(inst, bar):
-            try:
-                return await md.candles(inst, bar, 180)
-            except Exception:
-                return []
-
-        history, daily, four_hour = await asyncio.gather(
-            candles(signal.inst, strategy.bar), candles(signal.inst, "1D"), candles(signal.inst, "4H"))
-        loader = getattr(md, "derivatives_context", None)
-        try:
-            context = await loader(signal.inst) if loader else {}
-        except Exception:
-            context = {}
-        daily_by_inst = {signal.inst: daily}
-        for pos in open_positions:
-            if pos["inst"] not in daily_by_inst:
-                daily_by_inst[pos["inst"]] = await candles(pos["inst"], "1D")
-        since = int(now_ms) - 90 * 86_400_000
-        snapshots = {kind: store.research_snapshots(kind, since_ts=since, limit=10000)
-                     for kind in ("market_context", "settled_funding", "execution_quality")}
-        values = forward_factors.calculate_scales(
-            strategy=strategy, signal=signal, decision_ts=forward_factors.decision_time(context, now_ms), history=history, daily=daily, four_hour=four_hour,
-            context=context or {}, market_snapshots=snapshots["market_context"],
-            funding_snapshots=snapshots["settled_funding"], execution_snapshots=snapshots["execution_quality"],
-            baseline_closed=baseline_closed, open_positions=open_positions, daily_by_inst=daily_by_inst,
-            allocation=allocation, share=share)
+        values = await _values(store, md, strategy, signal, now_ms, open_positions, baseline_closed, allocation, share)
         # The strictest adopted factor, not their product: each was proven alone, not stacked.
         available = [forward_factors.aggregate(values, (n,)) for n in names]
         return min(available, default=1.0), names

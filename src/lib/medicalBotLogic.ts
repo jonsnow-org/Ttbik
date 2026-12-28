@@ -1,3 +1,6 @@
+import { SHARE_BOT_BUTTON, sendBotShare } from "@/lib/botShare";
+import { syriaWallNow } from "@/lib/syriaWallClock";
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { recordBotVisit, countBotVisitors } from "@/lib/botVisit";
 import { ownerGate } from "@/lib/ownerPanel";
 import { generateMedicalActivationCode, redeemMedicalActivationCode } from "@/lib/medicalActivation";
@@ -84,11 +87,9 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 
 // Plain calendar next-occurrence of a weekday, including today — used
 // only for the day-picker button label, where no time is known yet.
-// Deliberately simple server-local time, no per-country timezone
-// handling, matching the general simplicity level elsewhere in this
-// project.
+// Times are Syria wall-clock times (see syriaWallClock.ts).
 function nextOccurrenceDate(dayCode: DayCode): Date {
-  const now = new Date();
+  const now = syriaWallNow();
   const targetDow = DAY_CODES.indexOf(dayCode);
   const diff = (targetDow - now.getDay() + 7) % 7;
   const result = new Date(now);
@@ -107,7 +108,7 @@ function nextOccurrenceDate(dayCode: DayCode): Date {
 function resolveAppointmentDateTime(dayCode: DayCode, hour: number, minute: number): Date {
   const result = nextOccurrenceDate(dayCode);
   result.setHours(hour, minute, 0, 0);
-  if (result.getTime() <= Date.now()) {
+  if (result.getTime() <= syriaWallNow().getTime()) {
     result.setDate(result.getDate() + 7);
   }
   return result;
@@ -244,6 +245,8 @@ function patientMainMenu(): Keyboard {
     .text("📅 حجوزاتي").text(BLOOD_MENU_LABEL)
     .row()
     .text(PATIENT_UPDATE_LOCATION_LABEL).text("ℹ️ معلومات")
+    .row()
+    .text(SHARE_BOT_BUTTON)
     .resized();
 }
 function clinicMainMenu(): Keyboard {
@@ -757,7 +760,11 @@ async function handleFacilityRegStep(
     return;
   }
   if (step === "doctorFee") {
-    const fee = text === SKIP_LABEL ? null : parseFloat(text);
+    const fee = text === SKIP_LABEL ? null : parseLocalizedNumber(text, { fallback: -1 });
+    if (fee !== null && fee < 0) {
+      await bot.api.sendMessage(chatId, "⚠️ أرسل السعر رقماً فقط (مثال: 20) أو اضغط تخطّي.", { reply_markup: skipMenu() });
+      return;
+    }
     const facility = await prisma.medFacility.findUnique({ where: { ownerId: tgUserId } });
     if (!facility) return; // shouldn't happen — facility is created at the location step
     await prisma.medDoctor.create({
@@ -781,6 +788,11 @@ async function handleFacilityRegStep(
 // ---------------------------------------------------------------------
 async function routeMainMenuText(bot: TelegramBot, botRow: BotRow, chatId: number, tgUserId: string, user: { role: string }, text: string) {
   const role = user.role as MedRoleStr;
+
+  if (text === SHARE_BOT_BUTTON) {
+    await sendBotShare(bot, chatId, "🏥 المساعد الطبي: صيدليات مناوبة ومشافٍ ومواعيد قريبة منك:");
+    return;
+  }
 
   if (text === "ℹ️ معلومات") {
     const me = await bot.api.getMe();
@@ -1245,7 +1257,11 @@ async function handleDoctorAddStep(bot: TelegramBot, chatId: number, tgUserId: s
     return;
   }
   if (step === "fee") {
-    const fee = text === SKIP_LABEL ? null : parseFloat(text);
+    const fee = text === SKIP_LABEL ? null : parseLocalizedNumber(text, { fallback: -1 });
+    if (fee !== null && fee < 0) {
+      await bot.api.sendMessage(chatId, "⚠️ أرسل السعر رقماً فقط (مثال: 20) أو اضغط تخطّي.", { reply_markup: skipMenu() });
+      return;
+    }
     await prisma.medDoctor.create({
       data: {
         departmentId: data.departmentId,
@@ -1365,7 +1381,7 @@ async function sendTodayAppointmentsForFacility(bot: TelegramBot, chatId: number
     await bot.api.sendMessage(chatId, "لا يوجد أطباء مضافون بعد.");
     return;
   }
-  const startOfDay = new Date();
+  const startOfDay = syriaWallNow();
   startOfDay.setHours(0, 0, 0, 0);
   const endOfDay = new Date(startOfDay);
   endOfDay.setDate(endOfDay.getDate() + 1);
@@ -1588,8 +1604,16 @@ async function handleCallback(bot: TelegramBot, botRow: BotRow, cq: any) {
       return;
     }
     const facility = doctor.facility || doctor.department?.facility;
+    const appointmentAt = new Date(pending.appointmentAtIso);
+    // A double tap on «تأكيد» must not book (and announce) the same slot twice.
+    const same = await prisma.medAppointment.findFirst({ where: { patientId: tgUserId, doctorId: doctor.id, appointmentAt, status: { in: ["PENDING", "CONFIRMED"] } } });
+    if (same) {
+      await setPending(tgUserId, null);
+      await bot.api.answerCallbackQuery(cq.id, { text: "هذا الحجز مسجّل مسبقاً" }).catch(() => null);
+      return;
+    }
     const appt = await prisma.medAppointment.create({
-      data: { patientId: tgUserId, doctorId: doctor.id, appointmentAt: new Date(pending.appointmentAtIso), status: "PENDING" },
+      data: { patientId: tgUserId, doctorId: doctor.id, appointmentAt, status: "PENDING" },
     });
     await setPending(tgUserId, null);
     await bot.api.sendMessage(chatId, "✅ تم إرسال طلب الحجز، بانتظار تأكيد المنشأة.", { reply_markup: patientMainMenu() });

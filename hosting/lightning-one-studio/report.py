@@ -59,7 +59,20 @@ def main() -> int:
         "site_err": run(f"grep -E 'Cannot find module|Error:' {B}/log/site-server.log 2>/dev/null | sort | uniq -c | tail -4 | cut -c1-200"),
         "site_slots": run("for s in a b; do d=~/models/site/slot-$s; echo \"slot-$s: $(ls $d/node_modules 2>/dev/null | wc -l) modules, standalone $(ls $d/.next/standalone/node_modules 2>/dev/null | wc -l), $(stat -c %y $d 2>/dev/null | cut -c1-16)\"; done; readlink ~/models/site/app"),
         # what the model host's own app printed about tool turns (is the forced-call retry loaded and what it did): masked like the other logs
-        "agent_log": run(f"grep -h -E 'agent_step|forced retry' {B}/log/shampro.log 2>/dev/null | tail -6; grep -h -A4 Traceback {B}/log/shampro.log 2>/dev/null | tail -10 | cut -c1-220"),
+        # who holds the model ports (2026-12-27: an orphan kept 7860 for two hours and nothing public said which process)
+        "ports": run("(ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) | grep -E ':786[0-9] ' | cut -c1-200; ps -eo pid,ppid,pgid,user,etimes,stat,args | grep -E 'modelscope-sham/ap|gh-runner/host' | grep -v grep | cut -c1-200"),
+        "host_log": run(f"grep -h -E '^\\[host:shampro\\] (an earlier|port |could not|publish failed|app exited)' {B}/log/shampro.log 2>/dev/null | tail -8 | cut -c1-200"),
+        # the app's own crash stack (PYTHONFAULTHANDLER): file, line and function names only
+        "crash": run(f"grep -h -A30 'Fatal Python error' {B}/work/shampro/server.log 2>/dev/null | grep -E '^Fatal|File \"' | grep -v '://' | tail -24 | sed -E 's#/teamspace/studios/this_studio/models/##' | cut -c1-200"),
+        # load 10-15 with ~1.2 cores used (2026-12-27 15:58Z) means threads waiting, not computing: stall figures, the app's memory split and its thread states
+        "stall": run("for f in cpu io memory; do echo \"$f $(grep some /proc/pressure/$f 2>/dev/null)\"; done; p=$(pgrep -f modelscope-sham/app.py | head -1); [ -n \"$p\" ] && { grep -E '^(VmRSS|RssAnon|RssFile|VmSwap|Threads)' /proc/$p/status; awk '{print \"major_faults\", $12}' /proc/$p/stat; ps -L -p $p -o stat= | sort | uniq -c; }"),
+        # 2026-12-27: load 11 with one app using ~1.4 of 4 cores and 3.6 s per token. The CPU line's last figure (st) is time the hypervisor took away
+        "cpu_line": run("top -bn2 -d3 | grep -E '^%?Cpu' | tail -1; nproc; taskset -pc $(pgrep -f modelscope-sham/app.py | head -1) 2>/dev/null"),
+        # why a host stopped (19:49Z it vanished with no record): its own last lines, without the per-minute phase lines
+        "host_tail": run(f"grep -h '^\\[host:shampro\\]' {B}/log/shampro.log 2>/dev/null | grep -v ' phase=' | grep -v '://' | tail -14 | cut -c1-200"),
+        # who killed a process (the host vanished at 19:49Z with no line of its own): the kernel's and the user-space memory killer's words
+        "kills": run("(sudo -n journalctl --since '-12h' --no-pager 2>/dev/null || journalctl --since '-12h' --no-pager 2>/dev/null) | grep -iE 'out of memory|killed process|oom-kill|oomd.*kill' | grep -v DumpCgroup | tail -8 | cut -c1-200"),
+        "agent_log": run(f"grep -h -E 'agent_step|forced retry' {B}/log/shampro.log 2>/dev/null | tail -6; grep -h -A14 Traceback {B}/log/shampro.log 2>/dev/null | grep -E 'Error|Exception|line [0-9]+' | grep -v '://' | tail -12 | cut -c1-220"),
         "site_files": run("ls -la --time-style=+%H:%M ~/models/site ~/models/media 2>&1 | grep -v -E 'site.json|engine.env' | cut -c1-120"),
     }
     body = json.dumps(rep, ensure_ascii=False, indent=1).encode()

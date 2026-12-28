@@ -16,6 +16,24 @@ export type DeskItem = {
 
 export const EN_NEWS: DeskItem[] = [
 {
+  "slug": "sk-hynix-hbm4e-mass-production-2026-12-27",
+  "title": "SK hynix begins mass production of new HBM4E memory for AI data centres",
+  "date": "27 December 2026",
+  "contextDateLabel": "Publication: SK hynix's newsroom statement is dated 27 December 2026, with no visible publication time; Reuters also dated its report 27 December, with no clear publication time on the page. Event: the company announced the start of mass production on 27 December 2026. Location: Seoul, South Korea, according to the statement's dateline; the sources do not identify the manufacturing plant.",
+  "dek": "SK hynix says it has begun mass production of an eight-layer, 32GB HBM4E memory product for AI systems. The company reports speeds above 16Gbps per pin and more than 20% better power efficiency than the previous generation; Reuters also cites an analyst who expects early output to focus on customer qualification samples rather than large commercial shipments.",
+  "category": "Technology & AI",
+  "body": [
+    "South Korean company SK hynix said on 27 December 2026 that it had completed development of its new HBM4E memory and begun mass production of an eight-layer version. The company's statement says the configuration stacks eight 32-gigabit DRAM dies for a total capacity of 32 gigabytes, targeting the needs of AI accelerators and data centres.",
+    "The company says the memory delivers data rates above 16 gigabits per second per pin and improves power efficiency by more than 20% compared with its previous-generation HBM4. These are manufacturer-reported specifications; Reuters did not independently measure the performance claims.",
+    "Reuters independently reported the production announcement, but also cited an Omdia analyst who said the early output appeared aimed at commercial samples for qualification by several customers, rather than necessarily indicating immediate large-volume shipments. The company did not specify when customer supply would begin, and the sources did not identify the manufacturing plant.",
+    "Publication dates are distinct from the event date: the SK hynix statement and Reuters report are both dated 27 December 2026, and neither page displays a clear publication time. The company announced the production start on that date. The statement is datelined Seoul, South Korea; the actual manufacturing location was not disclosed."
+  ],
+  "sources": [
+    { "href": "https://news.skhynix.com/en/mass-production-hbm4e/", "label": "SK hynix Newsroom — HBM4E development completed and mass production begins, 27 December 2026" },
+    { "href": "https://www.reuters.com/world/asia-pacific/sk-hynix-starts-hbm4e-chip-production-samsung-rivalry-intensifies-2026-12-27/", "label": "Reuters — SK hynix starts HBM4E chip production, 27 December 2026" }
+  ]
+},
+{
   "slug": "ukraine-christmas-ceasefire-reports-2026-12-25",
   "title": "New attacks hit Kyiv after Christmas ceasefire as Ukraine warns of further strikes",
   "date": "25 December 2026",
@@ -102,11 +120,12 @@ export const EN_NEWS: DeskItem[] = [
     }
   ]
 },
+
 {
   "slug": "sudan-blue-nile-displacement-378439-2026-12-23",
   "title": "UN estimates 378,439 displaced in Sudan's Blue Nile State during 2026",
   "date": "23 December 2026",
-  "contextDateLabel": "Publication: UN News and Anadolu published their reports on 23 December 2026 (neither page displays a publication time). Data period: 11 January–12 December 2026, according to the IOM statement reported by Anadolu. Location: Blue Nile State, southeastern Sudan; about 98% of the displaced people were recorded within the state, with the remainder in seven other states.",
+  "contextDateLabel": "Publication: IOM DTM Update 007 was originally published on 22 December 2026 and posted on ReliefWeb on 23 December; UN News and Anadolu also published reports on 23 December (no publication time displayed). Data period: 11 January–12 December 2026. Location: Blue Nile State, southeastern Sudan; about 98% of the displaced people were recorded within the state, with the remainder in seven other states.",
   "dek": "The International Organization for Migration estimated that 378,439 people were displaced from locations in Sudan's Blue Nile State between 11 January and 12 December 2026, a 51% increase from 25 November. This is a state- and period-specific estimate, not Sudan's nationwide displacement total.",
   "category": "World & Humanitarian Affairs",
   "body": [
@@ -118,12 +137,20 @@ export const EN_NEWS: DeskItem[] = [
   ],
   "sources": [
     {
+      "href": "https://dtm.iom.int/reports/dtm-focused-flash-alert-blue-nile-state-update-007",
+      "label": "IOM Displacement Tracking Matrix — Blue Nile State Update 007, originally published 22 December 2026"
+    },
+    {
+      "href": "https://reliefweb.int/report/sudan/dtm-sudan-focused-flash-alert-blue-nile-state-update-007-publication-date-22-december-2026",
+      "label": "ReliefWeb / OCHA — IOM report republication, 23 December 2026"
+    },
+    {
       "href": "https://news.un.org/en/story/2026/12/1169061",
       "label": "UN News — displacement and humanitarian needs in Darfur, Kordofan and Blue Nile, 23 December 2026"
     },
     {
       "href": "https://h.aa.com.tr/en/middle-east/over-378-000-displaced-amid-escalating-insecurity-in-sudan-s-blue-nile-state-un/4168919",
-      "label": "Anadolu Agency — IOM estimate of 378,439 displaced in Blue Nile State, 23 December 2026"
+      "label": "Anadolu Agency — independent coverage of the IOM estimate, 23 December 2026"
     }
   ]
 },
