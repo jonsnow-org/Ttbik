@@ -554,6 +554,16 @@ def sham1_line_step(env: dict) -> int:
         shutil.rmtree(d, ignore_errors=True)
 
 
+LINE_NOTE = {"text": ""}       # why the line was or was not taken, published with the status (no one can read this host's log from outside)
+
+
+def line_note(text: str) -> None:
+    """One short line for the public status: anything that could be a key or token is masked first."""
+    free = shutil.disk_usage(WORK).free // 1024 ** 3 if WORK.exists() else -1
+    LINE_NOTE["text"] = (re.sub(r"[A-Za-z0-9_\-+/=]{24,}", "<masked>", " ".join(str(text).split()))[-220:]) + f" | free {free} GB"
+    log(f"Sham 1 line: {LINE_NOTE['text']}")
+
+
 def downloaded_step(folder: Path) -> int:
     f = next(folder.rglob("line_report.json"), None)
     try:
@@ -588,7 +598,8 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         if not (assets / "LINE_STEP").exists() or sham1_line_is_newer(assets, line_step) or not (assets / "final_merged.pt").exists():
             one = WORK / "kg_one"
             one.mkdir(parents=True, exist_ok=True)
-            r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env)
+            r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env, capture_output=True, text=True)
+            line_note(f"download rc={r.returncode} {(r.stderr or '')[-160:]} {(r.stdout or '')[-80:]} files={sorted(f.name for f in one.rglob('*') if f.is_file())[:8]}")
             line_step = downloaded_step(one) or line_step
             got = [f for f in one.rglob("*") if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json")]
             if r.returncode == 0 and {f.name for f in got} == {"final_merged.pt", "sham_small_tokenizer.json"}:
@@ -1258,6 +1269,7 @@ def main() -> int:
                     shown["line_step"] = int((WORK / "assets" / "LINE_STEP").read_text().strip())
                 except (OSError, ValueError):
                     shown["line_step"] = None
+                shown["line_note"] = LINE_NOTE["text"]
             publish(url, "ready", force=not published, tail=json.dumps({"status": shown, "log": _log_hits()}, ensure_ascii=False))
             published = True
         else:
