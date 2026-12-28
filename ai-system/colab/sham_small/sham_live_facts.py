@@ -78,6 +78,9 @@ def search_query(text: str) -> str:
     return t[:200] or (text or "").strip()[:200]
 
 
+_CLOCK_LINE = re.compile(r"\n?\[الوقت الحقيقي الآن:[^\]]*\]?")
+
+
 def agent_turn(prompt: str) -> tuple[str, bool]:
     """The last «المستخدم: …» turn of the app's agent prompt and whether a search / page result came AFTER it (then the body answers from it, no second search)."""
     p = prompt or ""
@@ -95,7 +98,8 @@ def agent_turn(prompt: str) -> tuple[str, bool]:
         j = rest.find(mark)
         if j >= 0:
             cut = min(cut, j)
-    user, after = rest[:cut].strip(), rest[cut:]
+    # the engine rides the real clock next to the newest turn; it is not part of the question (live 2026-12-28: it went into the search query and nothing relevant came back)
+    user, after = _CLOCK_LINE.sub("", rest[:cut]).strip(), rest[cut:]
     answered = any(f"نتيجة الأداة {n}" in after or f'"name": "{n}"' in after for n in _RESULT_NAMES)
     return user, answered
 
