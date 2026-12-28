@@ -599,7 +599,12 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
             one = WORK / "kg_one"
             one.mkdir(parents=True, exist_ok=True)
             r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env, capture_output=True, text=True)
-            line_note(f"download rc={r.returncode} {(r.stderr or '')[-160:]} {(r.stdout or '')[-80:]} files={sorted(f.name for f in one.rglob('*') if f.is_file())[:8]}")
+            if r.returncode:
+                v = sh("kaggle --version", check=False, env=env, capture_output=True, text=True).stdout.strip()[-24:]
+                kinds = [k for k in ("KAGGLE_API_TOKEN", "KAGGLE_KEY", "KAGGLE_USERNAME") if env.get(k)]       # names only, never a value
+                line_note(f"rc={r.returncode} {v} set={','.join(kinds)} :: {((r.stderr or '') + (r.stdout or ''))[:120]}")
+            else:
+                line_note(f"downloaded {len([f for f in one.rglob('*') if f.is_file()])} files")
             line_step = downloaded_step(one) or line_step
             got = [f for f in one.rglob("*") if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json")]
             if r.returncode == 0 and {f.name for f in got} == {"final_merged.pt", "sham_small_tokenizer.json"}:
