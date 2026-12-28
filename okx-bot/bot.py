@@ -29,6 +29,7 @@ import okx_client as okx
 import labels
 import patient
 import prefs
+import reports
 import plan
 import public_ip
 import protections
@@ -910,6 +911,7 @@ async def cmd_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     final_text = t(L, "report", mode=t(L, "mode_" + u["mode"] + "_short"), alloc=f"{u['amount']:g}", n=len(closed),
                    wins=sum(1 for p in closed if (p["pnl"] or 0) > 0), realized=f"{realized:+.2f}", unreal=f"{unreal:+.2f}",
                    equity=f"{u['amount'] + realized + unreal:.2f}")
+    final_text += "\n\n" + reports.so_far(S(), u, int(time.time() * 1000))
     await draft.update(final_text)
     await reply(update, final_text)
 
