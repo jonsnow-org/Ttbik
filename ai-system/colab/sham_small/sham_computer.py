@@ -540,12 +540,79 @@ class Computer:
 _TOOLS_PROMPT = "\n".join(f"- {n}(args) — x" for n in TOOL_NAMES)      # extract_tool_call only accepts names listed this way
 
 
+# ---- parent and child agents, in Sham's own code (owner 2026-12-28): the model writes `delegate`, each task becomes a child that is the same model with the same computer
+DELEGATE = "delegate"
+MAX_CHILDREN = 3
+CHILD_TOKENS = 160
+AGENT_SLOTS = None      # set by the server: a callable giving a context manager that yields (model, is_primary), so children write at the same time on the one server
+
+
+def child_tasks(arguments: dict) -> list[str]:
+    """The delegate call's tasks as plain sentences: {"tasks": [{"title", "task"} | {"helper", "arg"}]} or {"task": "..."}."""
+    raw = arguments.get("tasks") if isinstance(arguments.get("tasks"), list) else [arguments]
+    out = []
+    for t in raw[:MAX_CHILDREN]:
+        if isinstance(t, str):
+            text = t
+        elif isinstance(t, dict):
+            text = str(t.get("task") or " ".join(str(t.get(k) or "") for k in ("helper", "arg"))).strip()
+        else:
+            text = ""
+        if text.strip():
+            out.append(text.strip())
+    return out
+
+
+def run_children(model, tokenizer, computer, arguments: dict, search_fn=None, generate=None) -> str:
+    """Each task is answered by a child agent (depth 1: no further delegation). A child with a free agent slot runs beside the others; without one it runs after them on the
+    parent's model. Returns one report per task for the parent to read."""
+    import threading
+
+    import torch
+
+    from sham_decoding import chat_prompt_ids
+    tasks = child_tasks(arguments)
+    if not tasks:
+        return "error: delegate needs tasks"
+
+    def answer(m, task: str) -> str:
+        if generate is not None:
+            return str(generate(m, task))
+        wrapped = torch.tensor([chat_prompt_ids(tokenizer.encode(task)[-384:])], dtype=torch.long)
+        ids, _ = chat_generate_with_computer(m, wrapped, CHILD_TOKENS, tokenizer, computer, search_fn=search_fn, depth=1, temperature=0.6, top_k=40, top_p=0.9)
+        return tokenizer.decode(ids).strip()
+
+    reports: list = [None] * len(tasks)
+
+    def side(i: int) -> None:
+        try:
+            with AGENT_SLOTS() as (m, _primary):
+                if m is not None and not _primary:
+                    reports[i] = answer(m, tasks[i])
+        except Exception as exc:  # noqa: BLE001 - one child never ends the parent
+            reports[i] = f"error: {type(exc).__name__}: {str(exc)[:120]}"
+
+    if AGENT_SLOTS is not None:
+        threads = [threading.Thread(target=side, args=(i,), daemon=True) for i in range(len(tasks))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    for i, task in enumerate(tasks):
+        if reports[i] is None:
+            try:
+                reports[i] = answer(model, task)
+            except Exception as exc:  # noqa: BLE001
+                reports[i] = f"error: {type(exc).__name__}: {str(exc)[:120]}"
+    return "\n".join(f"[{i + 1}] {task}: {report or '(no answer)'}" for i, (task, report) in enumerate(zip(tasks, reports)))
+
+
 def enabled() -> bool:
     return os.environ.get("SHAM_INTERNAL_COMPUTER", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
 def chat_generate_with_computer(model, wrapped, max_new_tokens: int, tokenizer, computer: Computer | None = None, max_calls: int = 6, token_iter=None,
-                                eos_id: int | None = None, search_fn=None, max_searches: int = 2, on_text=None, **kw):
+                                eos_id: int | None = None, search_fn=None, max_searches: int = 2, on_text=None, depth: int = 0, **kw):
     """The model's whole reply, token by token (sham_stream.iter_tokens: a rolling window, so the length is not capped by the 2048-token context).
     When the text written so far ends a <tool_call>…</tool_call>, the call runs in `computer` and its result is pasted back in the training layout;
     when the model writes <SEARCH_START> query <SEARCH_END>, `search_fn` runs and the result is pasted back; then it goes on. `on_text(piece)` receives the
@@ -622,9 +689,13 @@ def chat_generate_with_computer(model, wrapped, max_new_tokens: int, tokenizer, 
             seg, emitted = [], 0
             continue
         if action == "tool":
-            call = extract_tool_call(tokenizer.decode(seg), _TOOLS_PROMPT, list(TOOL_NAMES))
+            offered = list(TOOL_NAMES) + ([DELEGATE] if depth == 0 else [])          # a child agent cannot start children of its own
+            call = extract_tool_call(tokenizer.decode(seg), _TOOLS_PROMPT + (f"\n- {DELEGATE}(args) — x" if depth == 0 else ""), offered)
             if call:
-                result = computer.execute(call["name"], call.get("arguments") or {})
+                if call["name"] == DELEGATE:
+                    result = run_children(model, tokenizer, computer, call.get("arguments") or {}, search_fn=search_fn)
+                else:
+                    result = computer.execute(call["name"], call.get("arguments") or {})
                 calls.append((call["name"], call.get("arguments") or {}, result))
                 ids += tokenizer.encode(result_text(call["name"], result))[:200]
                 seg, emitted = [], 0

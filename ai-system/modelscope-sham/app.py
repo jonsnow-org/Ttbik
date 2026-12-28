@@ -111,6 +111,11 @@ def _primary_model():
 from sham_slots import SlotPool  # noqa: E402
 from sham_plain import plain_turns  # noqa: E402  (after _LOCK: the pool shares it)
 _SLOTS = SlotPool(_primary_model, _LOCK, _build_extra_chat_models, lambda: _busy_wait())
+try:        # Sham's own parent / child agents (sham_computer.run_children) write on these slots
+    import sham_computer as _sham_computer
+    _sham_computer.AGENT_SLOTS = _SLOTS.take
+except Exception as _exc:  # noqa: BLE001 - without it the children run one after another
+    print(f"sham_slots: agents have no slots ({type(_exc).__name__})", flush=True)
 HOT = HERE / "_hot"            # signed code synced from the model repo (studio_code/): new code reaches the Studio without a Redeploy click
 _PROC = {"p": None, "sig": ""}
 
