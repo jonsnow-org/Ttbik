@@ -504,3 +504,23 @@ the market (+29% to +73% in 2023-2024, -3% to -33% in 2025-2026), never far from
 popular "Bitcoin Core" mix shows -23% over two years. **Not added.** Signal bot, iceberg and TWAP are execution tools, not
 sources of return.
 
+
+## 2026-12-28: external engineer's packs, and the 4H channel breakout
+
+The engineer's candidates had only been run on synthetic candles. Replayed on OKX data 2022-2026 with fees, slippage and
+funding (own simulator, same costs for all), none passed as written: trend_ensemble 4H PF 1.21, trend_v2 1D PF 1.68 on 83
+trades, momentum_v2 4H PF 0.94, volatility breakout 4H PF 1.17 (0.81 in 2025-2026).
+
+Developed from trend_ensemble: 55-bar 4H close breakout with EMA50, BTC daily EMA100 direction, 2xATR stop, no target,
+6xATR trailing stop, BTC/ETH/SOL. Added as `breakout4h`.
+- Bot simulator: 268 trades, PF 1.98, win rate 30%, max drawdown 15.7%, 2025-2026 PF 1.84, high-cost PF 1.91, all 5 years
+  above 1.3. With the trail applied intrabar (own simulator): PF 1.74, 2025-2026 PF 1.53, 4 of 5 years.
+- Neighbouring settings (trail 4-8, stop 1.5-3, window 40-90) keep PF 1.68-2.07; the seven unused momentum coins PF 1.88.
+- Rejected: all 10 coins (drawdown 28%, 2025-2026 PF 1.29).
+- Limits: chosen among 384 variants, and 2025-2026 was looked at when picking among the best five, so expect less than the
+  backtest. The low-liquidity portfolio stress replay has not been run. No forward trades yet.
+
+Not adopted: brain (needs 100 forward trades per method, which would stop all live entries), capital (falls to 0.10% risk
+without history, below the exchange minimum on small accounts), network/speed/diagnostics (the bot already caps clusters,
+scans concurrently and explains decisions), execution (limit-order handling and its saving are unmeasured), patient/grid v2
+(helpers only, no complete rules; not tested).

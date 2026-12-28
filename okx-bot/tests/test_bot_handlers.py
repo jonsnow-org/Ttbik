@@ -98,7 +98,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "grp_auto"))
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
-        self.assertEqual(len(labels(markup)), 9)                              # three Auto paths, five single methods + back to menu
+        self.assertEqual(len(labels(markup)), 10)                             # three Auto paths, six single methods + back to menu
         self.assertIn("خط أساس تاريخي قبل نموذج المخاطر الحالي", text)       # historical results are not presented as current-engine evidence
         self.assertIn("لا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد", text)
         await self.tap(t("ar", "strat_momentum4h"))

@@ -69,7 +69,7 @@ def consented(uid: int) -> bool:
 
 # ---------- keyboards (persistent bottom menu) ----------
 
-STRATEGY_IDS = ("auto_smart", "auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "patient")
+STRATEGY_IDS = ("auto_smart", "auto1x", "auto", "trend", "copy", "lottery", "momentum4h", "breakout4h", "patient")
 LEVEL_KEYS = {1.0: "risk_1", 1.5: "risk_15", 2.0: "risk_2"}
 LANG_LABELS = {"lang:ar": "العربية", "lang:en": "English"}
 
@@ -1275,7 +1275,7 @@ def _signal_scan_summary(L: str) -> str:
                 f"لم تتحقق شروط الدخول: {no_signal} | بيانات غير متاحة: {no_data} | شموع قديمة: {stale} | أخطاء: {errors}.",
             ]
             names = {
-                "trend": "الاتجاه", "momentum": "الزخم اليومي", "momentum4h": "Pro أربع ساعات",
+                "trend": "الاتجاه", "momentum": "الزخم اليومي", "momentum4h": "Pro أربع ساعات", "breakout4h": "اختراق 4 ساعات",
                 "lottery": "اختراق العملات", "grid": "الشبكة القصيرة", "copy": "نسخ المتداولين",
             }
             reasons = {
@@ -1299,7 +1299,7 @@ def _signal_scan_summary(L: str) -> str:
                 f"No setup: {no_signal} | missing data: {no_data} | stale candles: {stale} | errors: {errors}.",
             ]
             names = {
-                "trend": "Trend", "momentum": "Daily momentum", "momentum4h": "Pro 4H",
+                "trend": "Trend", "momentum": "Daily momentum", "momentum4h": "Pro 4H", "breakout4h": "4H breakout",
                 "lottery": "Meme breakout", "grid": "Short grid", "copy": "Copy traders",
             }
             reasons = {
@@ -1546,11 +1546,11 @@ async def cmd_forward(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     learning_names_ar = {
         "trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين",
-        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
+        "grid": "الشبكة", "momentum4h": "زخم 4 ساعات", "breakout4h": "اختراق 4 ساعات", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري",
     }
     learning_names_en = {
         "trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders",
-        "grid": "Grid", "momentum4h": "4H momentum", "indicators": "Daily indicators", "patient": "Patient spot",
+        "grid": "Grid", "momentum4h": "4H momentum", "breakout4h": "4H breakout", "indicators": "Daily indicators", "patient": "Patient spot",
     }
     lines.append("")
     if L == "ar":
