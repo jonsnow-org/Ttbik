@@ -30,8 +30,8 @@
    "id": "sham-cpu-track-checkpoint-v2",
    "kind": "line"
   },
-  "stage": "confirm",
-  "tag": "auto-12280106-sham-cpu-track-checkpoin-confirm",
+  "stage": "compose",
+  "tag": "auto-12280106-sham-cpu-track-checkpoin-compose",
   "retried": false,
   "scanned": 118,
   "selected": [
@@ -46,8 +46,10 @@
   ],
   "redo": {
    "layers": "11",
-   "alphas": "0.05"
-  }
+   "alphas": "0.02,0.05,0.1",
+   "spec": "11:mlp:0.05"
+  },
+  "spec": "11:mlp:0.05"
  },
  "history": [
   {
