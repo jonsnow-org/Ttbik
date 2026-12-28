@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://chess-stores-dir-balanced.trycloudflare.com", "t": 1798449679, "started": 1798446137, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798449703, "started": 1798449690, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
