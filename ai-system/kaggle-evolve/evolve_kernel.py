@@ -85,10 +85,20 @@ mk = lambda: mod.TorchHost(ROOT, mod.FileCorpus("/tmp/bundle/corpus"), donors, N
                            dtype="float16" if gpu else "bfloat16", device_map="auto" if gpu else None, gap_margin=CFG.get("gap_margin", 0.02), log=say)
 order = S.StandingOrder(sources=("donor",), min_days_between_donors=0, min_hours_between=0)
 policy = S.Policy(alphas=tuple(CFG["alphas"]), max_components=CFG["max_components"])
+# What earlier sessions measured of an unfinished scan (evolve-push.yml puts it in the bundle): this session continues it instead of starting again.
+prev = "/tmp/bundle/prev_state.json"
+if os.path.exists(prev):
+    os.makedirs(ROOT, exist_ok=True)
+    sp = os.path.join(ROOT, "state.json")
+    st0 = S._load(sp)
+    st0["scan_cache"] = S._load(prev).get("scan_cache") or {}
+    S._save(sp, st0)
+    say("scan tests carried over:", sum(len(v) for v in st0["scan_cache"].values()))
+stop = lambda: time.time() - T0 > CFG.get("scan_hours", 9.0) * 3600          # leaves room for confirm / final / guards inside Kaggle's 12 h
 cycles = 0
 while time.time() - T0 < CFG["hours"] * 3600 and cycles < CFG["max_cycles"]:
     try:
-        out = mod.run(ROOT, seed, "/tmp/bundle/corpus", donors, None, order=order, policy=policy, host_factory=mk, dry_run=CFG["dry_run"], log=say)
+        out = mod.run(ROOT, seed, "/tmp/bundle/corpus", donors, None, order=order, policy=policy, host_factory=mk, dry_run=CFG["dry_run"], log=say, stop=stop)
     except Exception as e:
         mirror()
         fail("cycle", e)
@@ -98,7 +108,7 @@ while time.time() - T0 < CFG["hours"] * 3600 and cycles < CFG["max_cycles"]:
         sp = os.path.join(OUT, "status.json")
         with open(sp, encoding="utf-8") as f:
             st = json.load(f)
-        st["donors_tried"] = list(dict.fromkeys(TRIED + list(CFG["donors"])))
+        st["donors_tried"] = list(dict.fromkeys(TRIED + ([] if out.get("decision") == "partial" else list(CFG["donors"]))))
         with open(sp, "w", encoding="utf-8") as f:
             json.dump(st, f, ensure_ascii=False)
     except OSError:
