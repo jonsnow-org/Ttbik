@@ -1116,7 +1116,9 @@ async function shamAgentRunInner(opts: {
     if (fromTool && answersDirectly(fromTool, used, selfDev, Boolean(opts.continuable))) return { kind: "text", text: answer(fromTool), used, steps };
   }
   // out of steps or time with the work still going: the next leg continues it (long tasks, many steps), instead of cutting it short
-  if (opts.continuable && used.length) return { kind: "more", messages, used, steps };      // a repeated-call round also hands over: the next leg starts from the results already recorded
+  // a repeated-call round also hands over: the next leg starts from the results already recorded. Not once the repeats were stopped (live 2026-12-28: the next leg ran the
+  // same command again until the task died with no answer): then the answer is asked for now.
+  if (opts.continuable && used.length && !forcedFinal) return { kind: "more", messages, used, steps };
   // out of steps or time: ask for the final answer from what was found, with no tools shown
   if (left() > 5000 && used.length) {
     const prompt = shamToolConversation(messages, [], lim).replace(/\nشام:$/, "\n[اكتب الجواب النهائي الآن مما وجدتَه، بلا استدعاء أدوات.]\nشام:");
