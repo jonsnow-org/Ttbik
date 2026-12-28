@@ -539,5 +539,12 @@ Each family was searched widely; the variant was picked on 2022-2024 only, then 
 - Brain (scale down a method after a weak run) and capital (scale down in drawdown): both lowered return/drawdown on
   2025-2026 (4.5 to 3.3 and to 2.8) for every one of the ten best variants. Not switched on.
 - Spot grid with a BTC-downtrend exit: 2023 +9, 2024 +15, 2025 -1, 2026 -1 on 70 USDT (engineer's version: +2, +6, -4, -9).
-  Not built: it needs a new real-order path.
+  Those runs let the grid use up to 80% of the account.
 - Cost-eats-edge filter: round-trip cost is under 10% of the risk of these 4H/1D stops, so a 25% filter rejects nothing.
+
+## 2026-12-28 (third round): every method is reachable from Auto (owner's decision)
+
+momentum_x and trend_x (half sleeve 5%, 0.5% risk, under watch) and the spot grid (15% sleeve) joined Auto although their
+evidence is below the bar (momentum_x 2025-2026 PF 1.27, trend_x 1.07). The spot grid reuses Patient's order path. Re-simulated
+at its live limit of 15% of 70 USDT: 2023 +3.3, 2024 +2.9, 2025 -3.9, 2026 +0.6 (30%: +7.8, +4.1, -3.7, -0.4). The much larger
++9/+15 quoted earlier needed up to 80%. With a small account and many active sleeves it holds only one or two lots.

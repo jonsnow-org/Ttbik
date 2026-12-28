@@ -2284,6 +2284,12 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
                 allocation_amount=patient_budget_base,
             )
             patient_state = patient.load(store, uid, patient_ledger)
+        grid_share = float(weights.get("spotgrid", 0.0) or 0.0)
+        if grid_share > 0:
+            # a small account still gets one lot, never more than the grid's full share of the amount
+            grid_budget = min(max(alloc * grid_share, patient.MIN_LOT_USDT), alloc * regime.BASE_WEIGHT["spotgrid"])
+            await patient.grid_step(store, md, notify, u, live, now_ms, grid_budget)
+            patient_state = patient.load(store, uid, patient_ledger)
     # Spot capital already tied up in Patient counts against the shared gross-exposure ceiling.
     patient_exposure = patient.deployed(patient_state)
     for sid in strat_ids:
@@ -2474,6 +2480,8 @@ def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, dec
                     len(local_sigs.get("grid", [])),
                     breakout_signals=len(local_sigs.get("breakout4h", [])),
                     volume_signals=len(local_sigs.get("volume4h", [])),
+                    momentum_x_signals=len(local_sigs.get("momentum_x", [])),
+                    trend_x_signals=len(local_sigs.get("trend_x", [])),
                 )
                 local_decision.btc_bias = regime.btc_bias(btc_rows)
                 record_auto_decision(store, local_decision, local_sigs, now_ms)
@@ -2600,6 +2608,8 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         indicator_signals=len(sigs.get("indicators", [])),
         breakout_signals=len(sigs.get("breakout4h", [])),
         volume_signals=len(sigs.get("volume4h", [])),
+        momentum_x_signals=len(sigs.get("momentum_x", [])),
+        trend_x_signals=len(sigs.get("trend_x", [])),
     )
     decision.btc_bias = regime.btc_bias(btc)
     record_auto_decision(store, decision, sigs, now_ms)

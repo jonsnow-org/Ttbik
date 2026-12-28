@@ -66,6 +66,10 @@ class Pure(unittest.TestCase):
         start, end = src.index("async def sell_lot("), src.index("async def _record_sale(")
         user_sell, src = src[start:end], src[:start] + src[end:]          # the user's own «sell now» button
         self.assertEqual(user_sell.count("spot_sell_market("), 1)
+        start, end = src.index("async def _grid_exits("), src.index("async def grid_step(")
+        grid_exit, src = src[start:end], src[:start] + src[end:]           # the grid's stop: tagged grid lots only
+        self.assertIn("mine = [l for l in _grid_lots(st)", grid_exit)
+        self.assertEqual(grid_exit.count("sell_lot("), 1)
         for forbidden in ("spot_sell_market", "sell_lot(", "close_position", "close_managed", "place_stop", "tighten_stop", "place_market"):
             self.assertNotIn(forbidden, src)
         self.assertEqual(src.count("spot_sell_limit("), 1)                 # the single place a sale is ever sent
