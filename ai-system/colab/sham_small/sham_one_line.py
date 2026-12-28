@@ -486,14 +486,70 @@ def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: rando
 # it has the FORMATS (chat, tools, search, media tags) and not the KNOWLEDGE. Only 28% of the batches were plain text, the rest teaching formats to a 165M model that had read about 0.4B tokens of
 # real text in all. Text is now 60%; every other direction stays in the one mixture, smaller (a direction is never dropped). MIX_SHARES_OLD is the previous mix.
 MIX_SHARES_OLD = {"text": 0.28, "dialogue": 0.24, "media": 0.08, "video": 0.04, "search": 0.06, "correction": 0.04, "reasoning": 0.07, "tools": 0.10, "rag": 0.05, "media_text": 0.0}
-MIX_SHARES = {"text": 0.58, "dialogue": 0.14, "smalltalk": 0.02, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "media_text": 0.0}
+MIX_SHARES = {"text": 0.50, "crawl": 0.08, "dialogue": 0.14, "smalltalk": 0.02, "media": 0.04, "video": 0.02, "search": 0.03, "correction": 0.02, "reasoning": 0.05, "tools": 0.06, "rag": 0.04, "media_text": 0.0}
 # 2026-12-27 (owner: «من انت» is answered with unrelated words): the one line never trained sham_chat.SMALLTALK (who are you, greetings, thanks); only the retired sham_live path did.
 # The published line's own answer to «من أنت؟» was «أنتَ كاتِبٌ فاعلُكُمْ ...» (sham1-eval 2026-12-23). The group is small and cycled, so the identity answers are learnt by heart.
 # 2026-12-24 (owner's screenshot: «مرحبا كيف حالك» -> «البرازيل.»): the line already trains on dialogues, conversations, corrections, search, reasoning, tools and references, but at 14% + 22% of
 # the batches, and a CPU session does only ~240 steps (about 2M tokens): too few chat examples to learn even the reply format. On CPU, pre-training text teaches almost nothing in that time and
 # instruction/tool examples teach visibly, so a CPU session runs the CHAT mix (SHAM_MIX=chat, chosen by the notebook from the device; SHAM_MIX=pretrain forces the old one); a GPU session keeps the text-heavy mix.
-MIX_SHARES_CHAT = {"text": 0.12, "dialogue": 0.36, "smalltalk": 0.06, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.08, "tools": 0.17, "rag": 0.08, "media_text": 0.0}
+MIX_SHARES_CHAT = {"text": 0.08, "crawl": 0.04, "dialogue": 0.36, "smalltalk": 0.06, "media": 0.03, "video": 0.01, "search": 0.05, "correction": 0.04, "reasoning": 0.08, "tools": 0.17, "rag": 0.08, "media_text": 0.0}
 PRETRAIN_SHARES = dict(MIX_SHARES)
+
+
+# What the project's own crawlers collect (GitHub code and documentation, web pages): published as `sham-crawl-*-corpus` datasets and, until 2026-12-28, read by none of Sham 1's line
+CRAWL_EXTRA = ("sham-crawl-corpus",)
+CRAWL_MAX_BYTES = 30_000_000          # per session, a different slice each time: the whole corpus is hundreds of megabytes
+CRAWL_MAX_WINDOWS = 4000
+
+
+def crawl_texts(seed: int, max_bytes: int = CRAWL_MAX_BYTES, names=None, fetch=None, log=print) -> list[str]:
+    """Documents of the crawl corpora, a fresh random slice per session, up to `max_bytes`. A corpus that cannot be fetched is skipped."""
+    from pathlib import Path
+    if names is None or fetch is None:
+        from sham_inputs import crawl_dataset_names, fetch_dataset
+        fetch = fetch or fetch_dataset
+        if names is None:
+            try:
+                names = crawl_dataset_names()["corpora"]
+            except Exception as exc:  # noqa: BLE001
+                log(f"crawl corpora not listed ({type(exc).__name__})")
+                names = []
+            names = sorted(set(names) | set(CRAWL_EXTRA))
+    files = []
+    for name in names:
+        try:
+            root = fetch(name)
+        except Exception as exc:  # noqa: BLE001
+            log(f"crawl corpus {name} skipped ({type(exc).__name__})")
+            continue
+        if root:
+            files += sorted(str(p) for p in Path(root).rglob("*.txt"))
+    random.Random(seed).shuffle(files)
+    docs, used = [], 0
+    for f in files:
+        if used >= max_bytes:
+            break
+        try:
+            text = Path(f).read_text(encoding="utf-8", errors="ignore")[: max_bytes - used]
+        except OSError:
+            continue
+        used += len(text.encode("utf-8"))
+        docs += [d for d in text.split("\n\n") if d.strip()]
+    log(f"crawled documents: {len(docs):,} ({used / 1e6:.1f} MB from {len(files):,} files)")
+    return docs
+
+
+def crawl_batches(encode, docs: list, batch: int, max_len: int = 512, max_windows: int = CRAWL_MAX_WINDOWS) -> list:
+    """Plain-text windows of `max_len` tokens from the crawled documents, stacked `batch` at a time (the shape of the text group)."""
+    stream, windows = [], []
+    for d in docs:
+        stream += encode(d)
+        while len(stream) >= max_len and len(windows) < max_windows:
+            windows.append(stream[:max_len])
+            stream = stream[max_len:]
+        if len(windows) >= max_windows:
+            break
+    return [torch.tensor(windows[i:i + batch], dtype=torch.long) for i in range(0, len(windows) - batch + 1, batch)]
 
 
 def active_shares() -> dict:
@@ -568,6 +624,13 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
         groups["rag"] = (rag_batches(enc, articles, random.Random(start_step + 7), 400, 4, max_len=max_len), S["rag"])
     except Exception as exc:
         log(f"reading-references data skipped ({type(exc).__name__})")
+    try:
+        crawled = crawl_batches(enc, crawl_texts(start_step + 10, log=log), chat_batch, max_len=max_len) if S.get("crawl", 0) > 0 else []
+        if crawled:
+            groups["crawl"] = (crawled, S["crawl"])
+        log(f"crawled code / web batches: {len(crawled):,}")
+    except Exception as exc:
+        log(f"crawled data skipped this session ({type(exc).__name__}: {str(exc)[:120]})")
     held_media: list = []
     if media:
         try:
