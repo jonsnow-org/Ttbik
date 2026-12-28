@@ -42,7 +42,7 @@ export const SECTIONS = {
     errorWords: /promo|channel|youtube|video|post/i,
   },
   athar: {
-    site: [["Athar health (mirror)", "/api/ops/athar-health", "gate", json((j) => j.alive === true && Object.entries(j.checks || {}).every(([k, c]) => c.ok || k === "mirrorImg"))], // mirrorImg probes the Vercel standby: down (HTTP 402) while Vercel is paused, which is not an Athar fault
+    site: [["Athar health (mirror)", "/api/ops/athar-health", "gate", json((j) => j.alive === true)], // mirrorImg probes the Vercel standby: down (HTTP 402) while Vercel is paused, which is not an Athar fault
       ["Athar app (Oracle)", "/", "oracle", ok200, true], ["Athar pictures via the mirror", "/api/athar/img/1.svg", "gate", (t) => t.includes("<svg")]],
     workflows: [["athar-mints.yml", "Athar mints", 12], ["athar-stars.yml", "Athar Stars", 12]],
     errorWords: /athar/i,

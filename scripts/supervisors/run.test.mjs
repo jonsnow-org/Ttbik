@@ -242,3 +242,30 @@ test("the current monitor run stays visible as active but is never counted as a 
   assert.equal(notCounted.level, "fail");
   assert.match(notCounted.detail, /no successful run for 8h/);
 });
+
+test("Athar mirror health follows the endpoint alive contract; individual probes remain diagnostic", () => {
+  const isHealthy = SECTIONS.athar.site[0][3];
+  const aliveWithOptionalProbeFailures = {
+    alive: true,
+    checks: {
+      primaryImg: { ok: true },
+      primaryMeta: { ok: false },
+      mirrorImg: { ok: false },
+      viewerTurbo: { ok: true },
+      viewerArweave: { ok: false },
+    },
+  };
+  assert.equal(isHealthy(JSON.stringify(aliveWithOptionalProbeFailures)), true);
+
+  const noViableImageOrViewer = {
+    alive: false,
+    checks: {
+      primaryImg: { ok: false },
+      primaryMeta: { ok: false },
+      mirrorImg: { ok: false },
+      viewerTurbo: { ok: false },
+      viewerArweave: { ok: false },
+    },
+  };
+  assert.equal(isHealthy(JSON.stringify(noViableImageOrViewer)), false);
+});
