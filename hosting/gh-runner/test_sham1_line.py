@@ -19,3 +19,9 @@ def test_a_newer_step_is_fetched_and_the_same_one_is_not(tmp_path):
     assert not host.sham1_line_is_newer(tmp_path, 139184)
     assert host.sham1_line_is_newer(tmp_path, 141000)
     assert not host.sham1_line_is_newer(tmp_path, 0)               # the report could not be read: keep what serves
+
+
+def test_the_downloaded_report_names_the_step(tmp_path):
+    assert host.downloaded_step(tmp_path) == 0
+    (tmp_path / "line_report.json").write_text('{"step": 139184, "round": {}}')
+    assert host.downloaded_step(tmp_path) == 139184

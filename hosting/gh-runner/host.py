@@ -554,6 +554,14 @@ def sham1_line_step(env: dict) -> int:
         shutil.rmtree(d, ignore_errors=True)
 
 
+def downloaded_step(folder: Path) -> int:
+    f = next(folder.rglob("line_report.json"), None)
+    try:
+        return int(json.loads(f.read_text())["step"]) if f else 0
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def sham1_line_is_newer(assets: Path, step: int) -> bool:
     marker = assets / "LINE_STEP"
     return bool(step) and (not marker.exists() or marker.read_text().strip() != str(step))
@@ -575,10 +583,13 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         # held-out loss did not get worse). The served model is that line; the old merged head is the fallback until the line has published once.
         # 2026-12-27: the line published step 139,184 and this host kept serving the old file: it downloaded only when nothing was on disk. A newer step is fetched now.
         line_step = sham1_line_step(env)
-        if sham1_line_is_newer(assets, line_step) or not (assets / "final_merged.pt").exists():
+        # With no record of which step is on disk (2026-12-28: the single-file read failed on the host, so nothing was recorded and the old file kept serving) the line is fetched
+        # whole and its own line_report.json says the step.
+        if not (assets / "LINE_STEP").exists() or sham1_line_is_newer(assets, line_step) or not (assets / "final_merged.pt").exists():
             one = WORK / "kg_one"
             one.mkdir(parents=True, exist_ok=True)
             r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env)
+            line_step = downloaded_step(one) or line_step
             got = [f for f in one.rglob("*") if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json")]
             if r.returncode == 0 and {f.name for f in got} == {"final_merged.pt", "sham_small_tokenizer.json"}:
                 for f in got:
