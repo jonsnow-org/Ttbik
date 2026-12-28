@@ -1,1 +1,1 @@
-{"model": "computer", "url": "https://formed-carrier-updated-publication.trycloudflare.com", "t": 1798475229, "started": 1798468662, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "computer", "url": "", "t": 1798475239, "started": 1798475238, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
