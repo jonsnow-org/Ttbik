@@ -1203,3 +1203,5 @@ TXT["en"].update({
     "grid_bought": "🕸 Spot grid: bought {inst} for {usdt} USDT at {px}. The sell order is on the exchange at {target}.",
     "grid_sold": "🕸 Spot grid: a {inst} lot sold at {px}, result {profit} USDT after {days} days. Spot total: {total} USDT.",
 })
+TXT["ar"].update({"name_breakout_alt": "اختراق العملات الأخرى"})
+TXT["en"].update({"name_breakout_alt": "Alt-coin breakout"})

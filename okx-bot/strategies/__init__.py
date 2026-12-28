@@ -1,5 +1,5 @@
 from .base import Signal, Strategy
-from .breakout import ChannelBreakout4H
+from .breakout import AltBreakout4H, ChannelBreakout4H
 from .copy import CopyLeaders
 from .extra import FilteredTrend4H, StrongMomentum4H
 from .grid import ShortGrid
@@ -10,6 +10,6 @@ from .trend import TrendDonchian
 from .volume import VolumeBreakout4H
 
 # Only strategies that passed the walk-forward rule are offered (mean reversion failed and is research-only).
-REGISTRY: dict[str, Strategy] = {s.id: s for s in (TrendDonchian(), BreakoutLottery(), TimeSeriesMomentum4H(), ChannelBreakout4H(), VolumeBreakout4H(), StrongMomentum4H(), FilteredTrend4H(), CopyLeaders(), ShortGrid(), DailyIndicators())}
+REGISTRY: dict[str, Strategy] = {s.id: s for s in (TrendDonchian(), BreakoutLottery(), TimeSeriesMomentum4H(), ChannelBreakout4H(), AltBreakout4H(), VolumeBreakout4H(), StrongMomentum4H(), FilteredTrend4H(), CopyLeaders(), ShortGrid(), DailyIndicators())}
 ALL_INSTRUMENTS = frozenset(i for s in REGISTRY.values() for i in s.instruments)
-__all__ = ["Signal", "Strategy", "REGISTRY", "ALL_INSTRUMENTS", "TrendDonchian", "BreakoutLottery", "TimeSeriesMomentum4H", "ChannelBreakout4H", "VolumeBreakout4H", "StrongMomentum4H", "FilteredTrend4H", "CopyLeaders", "ShortGrid", "DailyIndicators"]
+__all__ = ["Signal", "Strategy", "REGISTRY", "ALL_INSTRUMENTS", "TrendDonchian", "BreakoutLottery", "TimeSeriesMomentum4H", "ChannelBreakout4H", "AltBreakout4H", "VolumeBreakout4H", "StrongMomentum4H", "FilteredTrend4H", "CopyLeaders", "ShortGrid", "DailyIndicators"]

@@ -613,7 +613,7 @@ async def _guard_background_live(store, md, notify: Notify, u: dict, alloc: floa
 
 
 # ---------------------------------------------------------------- quantitative overlay and trailing stops
-CLOSED_BAR_STRATEGIES = ("trend", "momentum4h", "breakout4h", "volume4h", "momentum_x", "trend_x", "lottery", "indicators")     # size these on closed bars only
+CLOSED_BAR_STRATEGIES = ("trend", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x", "lottery", "indicators")     # size these on closed bars only
 
 
 async def _overlay(md, strat, sig, open_pos: list[dict], allocation: float, budget: float) -> tuple[float, str, dict]:
@@ -2480,6 +2480,7 @@ def schedule_forward_paper(store, md, now_ms: int, sigs: dict | None = None, dec
                     len(local_sigs.get("grid", [])),
                     breakout_signals=len(local_sigs.get("breakout4h", [])),
                     volume_signals=len(local_sigs.get("volume4h", [])),
+                    breakout_alt_signals=len(local_sigs.get("breakout_alt", [])),
                     momentum_x_signals=len(local_sigs.get("momentum_x", [])),
                     trend_x_signals=len(local_sigs.get("trend_x", [])),
                 )
@@ -2608,6 +2609,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
         indicator_signals=len(sigs.get("indicators", [])),
         breakout_signals=len(sigs.get("breakout4h", [])),
         volume_signals=len(sigs.get("volume4h", [])),
+        breakout_alt_signals=len(sigs.get("breakout_alt", [])),
         momentum_x_signals=len(sigs.get("momentum_x", [])),
         trend_x_signals=len(sigs.get("trend_x", [])),
     )

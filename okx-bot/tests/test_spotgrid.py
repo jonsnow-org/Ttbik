@@ -6,6 +6,7 @@ from pathlib import Path
 
 import patient
 import regime
+import risk
 from marketdata import Candle
 from store import Store
 from strategies import REGISTRY
@@ -93,13 +94,30 @@ class AutoCoversEveryMethodTests(unittest.TestCase):
         """Owner's rule: everything the bot has must be usable by Auto."""
         btc = MD(int(time.time() * 1000)).btc
         d = regime.choose(btc, 1, 1, 1, 1, 1, pro_probation=True, indicator_signals=1, breakout_signals=1,
-                          volume_signals=1, momentum_x_signals=1, trend_x_signals=1)
+                          volume_signals=1, momentum_x_signals=1, trend_x_signals=1, breakout_alt_signals=1)
         state = regime.classify_market(btc).name
         expected = set(REGISTRY) | {"patient", "spotgrid"}
         if state != "downtrend":
             expected.discard("grid")                          # the short grid is for confirmed downtrends only
         self.assertEqual(expected - set(d.strategies), set(), state)
         self.assertLessEqual(sum(d.weights.values()), 0.8 + 1e-9)
+
+
+class NotIdleTests(unittest.TestCase):
+    def test_every_auto_method_can_afford_the_smallest_order_on_a_small_account(self):
+        """A method with a tiny sleeve and no account floor shows in the split but never trades."""
+        for sid in REGISTRY:
+            if sid != "grid":                                   # the OKX grid bot has its own minimum-margin rule
+                self.assertGreaterEqual(risk.MIN_CONTRACT_ACCOUNT_RISK_PCT.get(sid, 0), 0.005, sid)
+        self.assertLessEqual(max(risk.MIN_CONTRACT_ACCOUNT_RISK_PCT.values()), 0.0075)
+
+    def test_the_explanation_names_what_the_market_switched_off(self):
+        now = int(time.time() * 1000)
+        down = regime.choose(MD(now, btc_up=False).btc, 0, 0)
+        self.assertIn("Off because of the market: spot grid", down.why_en)
+        up = regime.choose(MD(now).btc, 0, 0)
+        self.assertNotIn("holds cash", up.why_en)            # the spot grid works without a signal
+        self.assertIn("spotgrid", up.weights)
 
 
 if __name__ == "__main__":
