@@ -10,6 +10,11 @@ How it works
   * Not guaranteed: history (2023-2026, BTC/ETH/SOL) shows ~95 % of entries reach +4 % (half within 3 days), but ~5 % never did
     and were ~-53 % at the end of the data. The user is told this in the method description.
 
+The spot grid ("الشبكة الفورية", Auto only) keeps its lots in the same ledger, tagged kind="grid", so settling, the screens,
+the exposure limits and "close" cover them. Unlike Patient it buys levels one daily ATR apart below a centre, sells each lot one
+level higher, and DOES sell at a loss: when BTC turns down (below its daily EMA100), or when a coin falls under the lowest
+level while its grid is 5 % down.
+
 State is one JSON document per user and ledger (live / paper) in the `meta` table, so it survives restarts.
 """
 from __future__ import annotations
@@ -40,6 +45,12 @@ FEE_BUY, FEE_SELL = 0.001, 0.0008   # paper-ledger fees (OKX taker / maker, regu
 HOUR_MS = 3_600_000
 CLOSED_KEEP = 40
 RESELL_FAIL_LIMIT = 5
+
+GRID_LEVELS = 6
+GRID_SPACING_ATR = 1.0       # distance between levels, in daily ATRs
+GRID_STOP = 0.05             # below the lowest level and 5 % down: sell that coin's grid
+GRID_BLOCK_MS = 72 * HOUR_MS
+GRID_RECENTRE_MS = 168 * HOUR_MS
 
 
 # ---------- state ----------
@@ -124,9 +135,9 @@ def should_buy(inst: str, price: float, closes_24h: list[float], st: dict, amoun
     if unreal < -BRAKE_FRAC * amount:
         return False, "brake"
     lot = lot_size(amount)
-    if deployed(st) + lot > amount * MAX_DEPLOY_FRAC + 1e-9:
+    if deployed({"lots": [l for l in st["lots"] if l.get("kind") != "grid"]}) + lot > amount * MAX_DEPLOY_FRAC + 1e-9:
         return False, "cap"
-    mine = [l for l in st["lots"] if l["inst"] == inst]
+    mine = [l for l in st["lots"] if l["inst"] == inst and l.get("kind") != "grid"]
     if len(mine) >= MAX_LOTS_PER_COIN:
         return False, "max_lots"
     if now_ms - int(st["last_buy"].get(inst, 0)) < COOLDOWN_MS:
@@ -176,6 +187,7 @@ async def settle(store, md, notify, u: dict, live: bool, now_ms: int) -> None:
             store.log(uid, "patient_settle_error", f"{lot.get('inst')}: {exc}"[:200])
     if changed:
         save(store, uid, ledger, st)
+    await _grid_exits(store, md, notify, u, live, now_ms)
 
 
 async def sell_lot(store, md, u: dict, live: bool, lot_id: int, now_ms: int) -> str:
@@ -212,7 +224,7 @@ async def _record_sale(notify, uid: int, L: str, st: dict, lot: dict, proceeds: 
     st["realized"] = float(st["realized"]) + profit
     st["closed"].append({"inst": lot["inst"], "profit": round(profit, 4), "cost": round(float(lot["cost"]), 4),
                          "buy_ts": lot["buy_ts"], "sell_ts": int(time.time() * 1000)})
-    await notify(uid, t(L, "patient_sold", inst=lot["inst"], px=_fmt(px), profit=f"{profit:+.3f}",
+    await notify(uid, t(L, "grid_sold" if lot.get("kind") == "grid" else "patient_sold", inst=lot["inst"], px=_fmt(px), profit=f"{profit:+.3f}",
                         total=f"{st['realized']:+.3f}", days=f"{(time.time() * 1000 - lot['buy_ts']) / 86_400_000:.1f}"))
 
 
@@ -249,8 +261,8 @@ async def _settle_live(store, md, notify, uid: int, L: str, st: dict, lot: dict,
             store.log(uid, "patient_dust", f"{inst} qty={qty}")
             return True
         lot.update(status="sell_pending", qty=qty, buy_px=avg, cost=round(avg * fill, 6),
-                   target=target_price(avg, info["tickSz"]), fails=0)
-        await prefs.gated(store, notify, "trades")(uid, t(L, "patient_bought", inst=inst, usdt=f"{lot['cost']:.2f}", px=_fmt(avg), target=_fmt(lot["target"])))
+                   target=_lot_target(lot, avg, info["tickSz"]), fails=0)
+        await prefs.gated(store, notify, "trades")(uid, t(L, _bought_key(lot), inst=inst, usdt=f"{lot['cost']:.2f}", px=_fmt(avg), target=_fmt(lot["target"])))
     if lot["status"] == "sell_pending":
         try:
             lot["sell_ord"] = await okx.spot_sell_limit(uid, inst, lot["qty"], lot["target"], _cl_id(uid, now_ms, "s"))
@@ -275,6 +287,7 @@ async def _settle_live(store, md, notify, uid: int, L: str, st: dict, lot: dict,
         if state in ("canceled", "mmp_canceled"):                # cancelled by hand on OKX: put the same profit target back
             lot["status"] = "sell_pending"
             lot["sell_ord"] = None
+            lot.pop("exit", None)                                # a cancelled market exit is tried again
             return True
     return False
 
@@ -313,41 +326,177 @@ async def buy_step(store, md, notify, u: dict, live: bool, now_ms: int,
             await notify(uid, t(L, "patient_brake", pct=int(BRAKE_FRAC * 100)))
         if not ok:
             continue
-        lot_usdt = lot_size(amount)
-        if live:
-            bal = await okx.usdt_balance(uid)
-            if float(bal.get("available") or 0) < lot_usdt * 1.01:
-                store.log(uid, "patient_skip", "not enough available USDT")
-                return
-            ord_id = await okx.spot_buy(uid, inst, lot_usdt, _cl_id(uid, now_ms, "b"))
-            lot = {"id": st["next_id"], "inst": inst, "status": "buying", "buy_ord": ord_id, "buy_ts": now_ms,
-                   "cost": lot_usdt, "qty": 0.0}
-            st["lots"].append(lot)
-            st["next_id"] += 1
-            st["last_buy"][inst] = now_ms
-            save(store, uid, ledger, st)                           # persist BEFORE reading the fill: a crash must not lose the lot
-            store.log(uid, "patient_buy", f"{inst} {lot_usdt} ord={ord_id}")
+        await _buy(store, md, notify, u, live, now_ms, st, ledger, inst, px, lot_size(amount), {})
+        return                                                      # one buy per tick
+
+
+# ---------- the spot grid ----------
+
+def _lot_target(lot: dict, price: float, tick: float) -> float:
+    if lot.get("kind") == "grid":
+        return round_up(price * (1 + float(lot["gain"])), tick)
+    return target_price(price, tick)
+
+
+def _bought_key(lot: dict) -> str:
+    return "grid_bought" if lot.get("kind") == "grid" else "patient_bought"
+
+
+def _grid_lots(st: dict, inst: str | None = None) -> list[dict]:
+    return [l for l in st["lots"] if l.get("kind") == "grid" and (inst is None or l["inst"] == inst)]
+
+
+def daily_atr_pct(daily: list) -> float:
+    """Wilder ATR(14) of finished daily candles as a share of the last close; 0 when there is not enough data."""
+    if len(daily) < 30:
+        return 0.0
+    atr = daily[0].h - daily[0].l
+    for prev, c in zip(daily, daily[1:]):
+        atr = (atr * 13 + max(c.h - c.l, abs(c.h - prev.c), abs(c.l - prev.c))) / 14
+    return atr / daily[-1].c if daily[-1].c > 0 else 0.0
+
+
+async def _btc_bias(md) -> int | None:
+    import regime                                    # lazy: regime imports the strategies package
+    try:
+        return regime.btc_bias(await md.candles("BTC-USDT-SWAP", "1D", 300))
+    except Exception:
+        return None
+
+
+async def _grid_exits(store, md, notify, u: dict, live: bool, now_ms: int) -> None:
+    """The grid's only selling-at-a-loss paths. Runs wherever lots are settled, also while the user is paused."""
+    uid, L = int(u["tg_id"]), u["lang"]
+    ledger = "live" if live else "paper"
+    st = load(store, uid, ledger)
+    mine = [l for l in _grid_lots(st) if l["status"] != "buying" and not l.get("exit")]
+    if not mine:
+        return
+    down = (await _btc_bias(md)) == -1                  # unknown is not "down": never dump on missing data
+    reasons: dict[str, str] = {}
+    for inst in {l["inst"] for l in mine}:
+        if down:
+            reasons[inst] = "grid_exit_btc"
+            continue
+        g = st.get("grid", {}).get(inst)
+        if not g:
+            continue
+        try:
+            px = await md.last_price(inst)
+        except Exception:
+            continue
+        lots = [l for l in mine if l["inst"] == inst]
+        cost = sum(float(l["cost"]) for l in lots)
+        value = sum(float(l["qty"]) * px * (1 - FEE_SELL) for l in lots)
+        if cost and px < g["c"] - GRID_LEVELS * g["step"] and (cost - value) / cost > GRID_STOP:
+            reasons[inst] = "grid_exit_stop"
+    for inst, why in reasons.items():
+        for lot in [l for l in mine if l["inst"] == inst]:
             try:
-                if await _settle_live(store, md, notify, uid, L, st, lot, now_ms):
-                    save(store, uid, ledger, st)
+                if await sell_lot(store, md, u, live, lot["id"], now_ms) != "ok":
+                    continue
             except Exception as exc:
                 if okx.is_auth_lost(exc):
                     raise
-                log.warning("patient first settle %s: %s", uid, exc)
-        else:
-            info = await md.spot_instrument(inst)
-            qty = round_down(lot_usdt * (1 - FEE_BUY) / px, info["lotSz"])
-            if qty < info["minSz"]:
+                log.warning("grid exit %s lot %s: %s", uid, lot["id"], exc)   # retried on the next tick
                 continue
-            tgt = target_price(px, info["tickSz"])
-            st["lots"].append({"id": st["next_id"], "inst": inst, "status": "selling", "buy_ts": now_ms, "cost": lot_usdt,
-                               "qty": qty, "buy_px": px, "target": tgt})
-            st["next_id"] += 1
-            st["last_buy"][inst] = now_ms
+            fresh = load(store, uid, ledger)
+            for l in fresh["lots"]:
+                if l["id"] == lot["id"]:
+                    l["exit"] = True
+            save(store, uid, ledger, fresh)
+            await notify(uid, t(L, why, inst=inst))
+        fresh = load(store, uid, ledger)
+        fresh.setdefault("grid", {}).pop(inst, None)
+        fresh.setdefault("grid_block", {})[inst] = now_ms + GRID_BLOCK_MS
+        save(store, uid, ledger, fresh)
+
+
+async def grid_step(store, md, notify, u: dict, live: bool, now_ms: int, budget: float) -> None:
+    """At most one new grid lot per tick, only while BTC is above its daily EMA100. `budget` caps the money in grid lots."""
+    uid, L = int(u["tg_id"]), u["lang"]
+    lot_usdt = round(max(MIN_LOT_USDT, budget / 16), 2)
+    bias = await _btc_bias(md)
+    if bias == -1:                                       # forget centres drawn before the downturn
+        st = load(store, uid, "live" if live else "paper")
+        held = {l["inst"] for l in _grid_lots(st)}
+        if any(c not in held for c in st.get("grid", {})):
+            st["grid"] = {c: g for c, g in st["grid"].items() if c in held}
+            save(store, uid, "live" if live else "paper", st)
+    if budget < MIN_LOT_USDT or bias != 1:
+        return
+    ledger = "live" if live else "paper"
+    st = load(store, uid, ledger)
+    grids, blocks = st.setdefault("grid", {}), st.setdefault("grid_block", {})
+    if deployed({"lots": _grid_lots(st)}) + lot_usdt > budget + 1e-9:
+        return
+    for inst in COINS:
+        if now_ms < int(blocks.get(inst, 0)):
+            continue
+        try:
+            px = await md.last_price(inst)
+        except Exception:
+            continue
+        g, held = grids.get(inst), _grid_lots(st, inst)
+        if g and not held and (px > g["c"] + g["step"] or now_ms - g["t"] > GRID_RECENTRE_MS):
+            g = None
+        if not g:
+            try:
+                atr_pct = daily_atr_pct(await md.candles(inst, "1D", 120))
+            except Exception:
+                continue
+            if atr_pct <= 0:
+                continue
+            grids[inst] = {"c": px, "step": px * atr_pct * GRID_SPACING_ATR, "t": now_ms}
             save(store, uid, ledger, st)
-            store.log(uid, "patient_buy_paper", f"{inst} {lot_usdt}")
-            await prefs.gated(store, notify, "trades")(uid, t(L, "patient_bought", inst=inst, usdt=f"{lot_usdt:.2f}", px=_fmt(px), target=_fmt(tgt)))
-        return                                                      # one buy per tick
+            continue
+        taken = {l.get("level") for l in held}
+        level = next((n for n in range(1, GRID_LEVELS + 1) if n not in taken and px <= g["c"] - n * g["step"]), None)
+        if level is None:
+            continue
+        tag = {"kind": "grid", "level": level, "gain": g["step"] / (g["c"] - level * g["step"])}
+        await _buy(store, md, notify, u, live, now_ms, st, ledger, inst, px, lot_usdt, tag)
+        return
+
+
+async def _buy(store, md, notify, u: dict, live: bool, now_ms: int, st: dict, ledger: str,
+               inst: str, px: float, lot_usdt: float, extra: dict) -> None:
+    """One spot market buy, recorded before anything else can fail; the profit sell follows in _settle_live."""
+    uid, L = int(u["tg_id"]), u["lang"]
+    if live:
+        bal = await okx.usdt_balance(uid)
+        if float(bal.get("available") or 0) < lot_usdt * 1.01:
+            store.log(uid, "patient_skip", "not enough available USDT")
+            return
+        ord_id = await okx.spot_buy(uid, inst, lot_usdt, _cl_id(uid, now_ms, "b"))
+        lot = {"id": st["next_id"], "inst": inst, "status": "buying", "buy_ord": ord_id, "buy_ts": now_ms,
+               "cost": lot_usdt, "qty": 0.0, **extra}
+        st["lots"].append(lot)
+        st["next_id"] += 1
+        st["last_buy"][inst] = now_ms
+        save(store, uid, ledger, st)                           # persist BEFORE reading the fill: a crash must not lose the lot
+        store.log(uid, "patient_buy", f"{inst} {lot_usdt} ord={ord_id}")
+        try:
+            if await _settle_live(store, md, notify, uid, L, st, lot, now_ms):
+                save(store, uid, ledger, st)
+        except Exception as exc:
+            if okx.is_auth_lost(exc):
+                raise
+            log.warning("patient first settle %s: %s", uid, exc)
+    else:
+        info = await md.spot_instrument(inst)
+        qty = round_down(lot_usdt * (1 - FEE_BUY) / px, info["lotSz"])
+        if qty < info["minSz"]:
+            return
+        lot = {"id": st["next_id"], "inst": inst, "status": "selling", "buy_ts": now_ms, "cost": lot_usdt,
+               "qty": qty, "buy_px": px, **extra}
+        lot["target"] = _lot_target(lot, px, info["tickSz"])
+        st["lots"].append(lot)
+        st["next_id"] += 1
+        st["last_buy"][inst] = now_ms
+        save(store, uid, ledger, st)
+        store.log(uid, "patient_buy_paper", f"{inst} {lot_usdt}")
+        await prefs.gated(store, notify, "trades")(uid, t(L, _bought_key(lot), inst=inst, usdt=f"{lot_usdt:.2f}", px=_fmt(px), target=_fmt(lot["target"])))
 
 
 # ---------- reporting ----------

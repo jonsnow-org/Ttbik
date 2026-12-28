@@ -874,7 +874,7 @@ TXT["ar"].update({
     "patient_sold": "✅ بِيعت دفعة {inst} عند {px} بربح {profit} USDT بعد {days} يوم. إجمالي أرباح صبور المحققة: {total} USDT.",
     "patient_attention": "⚠️ لم أستطع وضع أمر بيع {inst} بعد عدة محاولات. قد تكون العملة نُقلت أو بيعت يدوياً من حسابك. راجع حسابك على OKX.",
     "patient_brake": "⏸ توقف صبور عن شراء دفعات جديدة لأن الخسارة غير المحققة تجاوزت {pct}% من مبلغك. الدفعات الحالية تنتظر الربح ولا تُباع بخسارة.",
-    "patient_status": "🐢 صبور: دفعات مفتوحة {lots} (مستثمر {deployed} USDT) | غير محقق {unreal} | محقق {realized} ({sold} دفعة بيعت) | أسوأ دفعة {worst}% | أقدمها {days} يوم.",
+    "patient_status": "🐢 الشراء الفوري (صبور والشبكة): دفعات مفتوحة {lots} (مستثمر {deployed} USDT) | غير محقق {unreal} | محقق {realized} ({sold} دفعة بيعت) | أسوأ دفعة {worst}% | أقدمها {days} يوم.",
 })
 TXT["en"].update({
     "strat_patient": "🐢 Patient (spot, never sells at a loss)", "name_patient": "Patient",
@@ -886,7 +886,7 @@ TXT["en"].update({
     "patient_sold": "✅ A {inst} lot sold at {px} for {profit} USDT profit after {days} days. Patient's total realised profit: {total} USDT.",
     "patient_attention": "⚠️ I could not place the sell order for {inst} after several tries. The coin may have been moved or sold by hand in your account. Check your OKX account.",
     "patient_brake": "⏸ Patient stopped buying new lots because unrealised losses passed {pct}% of your amount. Open lots wait for profit and are never sold at a loss.",
-    "patient_status": "🐢 Patient: {lots} open lots ({deployed} USDT invested) | unrealised {unreal} | realised {realized} ({sold} lots sold) | worst lot {worst}% | oldest {days} days.",
+    "patient_status": "🐢 Spot lots (Patient and grid): {lots} open lots ({deployed} USDT invested) | unrealised {unreal} | realised {realized} ({sold} lots sold) | worst lot {worst}% | oldest {days} days.",
 })
 
 
@@ -909,7 +909,7 @@ TXT["ar"].update({
     "strat_lottery": "🎰 اختراق الميم (برافعة حتى 3x)", "strat_momentum4h": "🧠 احترافي زخم 4 ساعات (برافعة حتى 3x)",
     "strat_patient": "🐢 صبور (فوري، بلا رافعة)",
     "desc_auto1x": ("🤖 تلقائي بلا رافعة: البوت يحلل السوق ويقسّم مبلغك بنفسه بين كل الطرق، ولا يقترض أبداً.\n"
-                    "• يدخل: الاتجاه والنسخ والميم والزخم بمركز 1x (بلا اقتراض)، مع «صبور» الفوري.\n"
+                    "• يدخل: الاتجاه والنسخ والميم والزخم بمركز 1x (بلا اقتراض)، مع «صبور» و«الشبكة الفورية» (تبيع بخسارة إذا هبط السوق).\n"
                     "• وشبكة البيع في الهبوط المؤكد بلا رافعة (1x). يبقى جزء نقداً، وقد يبقى نقداً كله إن لم تظهر فرصة.\n"
                     "• خسارتك القصوى لكل صفقة أصغر لأن حجمها محدود بمبلغك دون رافعة.\n"
                     "⚠️ روبوت تداول وقد يخسر؛ لا ربح مضمون."),
@@ -925,7 +925,7 @@ TXT["en"].update({
     "strat_lottery": "🎰 Meme breakout (leveraged, up to 3x)", "strat_momentum4h": "🧠 Pro 4H momentum (leveraged, up to 3x)",
     "strat_patient": "🐢 Patient (spot, no leverage)",
     "desc_auto1x": ("🤖 Auto, no leverage: the bot analyses the market and splits your amount across every method itself, and never borrows.\n"
-                    "• It trades Trend, Copy, Meme and Momentum at 1x (no borrowing) plus the Patient spot sleeve.\n"
+                    "• It trades Trend, Copy, Meme and Momentum at 1x (no borrowing) plus the Patient spot and the spot grid (sells at a loss if the market drops) sleeve.\n"
                     "• Plus the short grid in a confirmed downtrend, at 1x. Part stays in cash, and all of it may stay in cash when nothing qualifies.\n"
                     "• Per-trade loss is smaller because size is capped by your amount, with no leverage.\n"
                     "⚠️ A trading robot that can lose money; no profit is guaranteed."),
@@ -1183,4 +1183,23 @@ TXT["en"].update({
     "name_momentum_x": "Strong momentum", "name_trend_x": "Filtered trend",
     "desc_volume4h": ("📊 4H volume breakout, long only while BTC trends up, 10 coins: a 3x volume burst, then a wide trailing stop.\n"
                       "• Under watch: about 8 in 10 trades lose a little and the few others pay for them. 2025 lost slightly."),
+})
+
+
+# ---- spot grid (Auto only) ----
+TXT["ar"].update({
+    "grid_exit_btc": "🕸 الشبكة الفورية: BTC انقلب هابطاً، فبعت دفعة {inst} بسعر السوق (قد يكون بخسارة) وتوقفت الشبكة.",
+    "grid_exit_stop": "🕸 الشبكة الفورية: {inst} نزلت تحت آخر مستوى وخسرت أكثر من 5%، فبعت دفعتها بسعر السوق.",
+})
+TXT["en"].update({
+    "grid_exit_btc": "🕸 Spot grid: BTC turned down, so I sold the {inst} lot at market (possibly at a loss) and the grid stopped.",
+    "grid_exit_stop": "🕸 Spot grid: {inst} fell under the lowest level and is more than 5% down, so I sold its lot at market.",
+})
+TXT["ar"].update({
+    "grid_bought": "🕸 الشبكة الفورية: اشتريت {inst} بمبلغ {usdt} USDT بسعر {px}. أمر البيع على المنصة عند {target}.",
+    "grid_sold": "🕸 الشبكة الفورية: بِيعت دفعة {inst} عند {px}، النتيجة {profit} USDT بعد {days} يوم. مجموع الشراء الفوري: {total} USDT.",
+})
+TXT["en"].update({
+    "grid_bought": "🕸 Spot grid: bought {inst} for {usdt} USDT at {px}. The sell order is on the exchange at {target}.",
+    "grid_sold": "🕸 Spot grid: a {inst} lot sold at {px}, result {profit} USDT after {days} days. Spot total: {total} USDT.",
 })

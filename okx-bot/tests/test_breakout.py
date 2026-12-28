@@ -73,12 +73,13 @@ class NewerIdeaTests(unittest.TestCase):
         self.assertEqual(sig.side, "long")
         self.assertIsNone(sig.tp)
 
-    def test_auto_gives_it_half_a_share_and_leaves_signal_only_ideas_out(self):
+    def test_auto_gives_the_under_watch_methods_half_a_share(self):
         rows = breakout_series(int(time.time() * 1000))
         d = regime.choose(rows, 0, 0, volume_signals=1)
         self.assertLessEqual(d.weights["volume4h"], 0.05)
-        self.assertNotIn("momentum_x", regime.BASE_WEIGHT)
-        self.assertNotIn("trend_x", regime.BASE_WEIGHT)
+        for name in ("momentum_x", "trend_x"):
+            self.assertEqual(regime.BASE_WEIGHT[name], 0.05)
+            self.assertIn(name, plan.PAID_SLEEVES)
         self.assertIn("volume4h", plan.PAID_METHODS)
 
 
