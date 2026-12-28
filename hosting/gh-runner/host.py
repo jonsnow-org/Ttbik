@@ -539,6 +539,26 @@ def free_app_port(model: str) -> None:
         log(f"port {PORT} is still held by a process this host cannot see")
 
 
+def sham1_line_step(env: dict) -> int:
+    """The step the Sham 1 line has published (line_report.json); 0 when it cannot be read."""
+    d = WORK / "kg_step"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        sh(f"timeout 300 kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -f line_report.json -p {d} --unzip -q", check=False, env=env)
+        f = next(d.rglob("line_report.json"), None)
+        return int(json.loads(f.read_text())["step"]) if f else 0
+    except Exception:  # noqa: BLE001
+        return 0
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def sham1_line_is_newer(assets: Path, step: int) -> bool:
+    marker = assets / "LINE_STEP"
+    return bool(step) and (not marker.exists() or marker.read_text().strip() != str(step))
+
+
 def launch_sham(model: str, token: str) -> subprocess.Popen:
     assets = WORK / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -553,7 +573,9 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         env.update(KAGGLE_USERNAME="jonsnowjonsnow")
         # Owner's order 2026-12-09 (path A): Sham 1 is ONE line, trained by the sham-one notebook into sham-one-checkpoint (final_merged.pt + its tokenizer, written only when the
         # held-out loss did not get worse). The served model is that line; the old merged head is the fallback until the line has published once.
-        if not (assets / "final_merged.pt").exists():
+        # 2026-12-27: the line published step 139,184 and this host kept serving the old file: it downloaded only when nothing was on disk. A newer step is fetched now.
+        line_step = sham1_line_step(env)
+        if sham1_line_is_newer(assets, line_step) or not (assets / "final_merged.pt").exists():
             one = WORK / "kg_one"
             one.mkdir(parents=True, exist_ok=True)
             r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env)
@@ -563,9 +585,12 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
                     shutil.move(str(f), str(assets / f.name))
                 # 2026-12-27: the line publishes the media tokenizers it trained with (it may switch to a better picture tokenizer); serve that pair, not the merged head's
                 for f in [f for f in one.rglob("*") if f.is_file() and f.name in ("image_tokenizer.pt", "audio_tokenizer.pt")]:
-                    if not (assets / f.name).exists():
-                        shutil.move(str(f), str(assets / f.name))
-                log("Sham 1 serves sham-one-checkpoint (the one line)")
+                    shutil.move(str(f), str(assets / f.name))
+                if line_step:
+                    (assets / "LINE_STEP").write_text(str(line_step))
+                log(f"Sham 1 serves sham-one-checkpoint (the one line), step {line_step or 'unknown'}")
+            elif (assets / "final_merged.pt").exists():
+                log("sham-one-checkpoint could not be fetched: the copy on disk keeps serving")
             else:
                 log("sham-one-checkpoint has not published yet: Sham 1 serves the merged head")
                 ds = "jonsnowjonsnow/sham-merged-checkpoint"
@@ -1208,6 +1233,7 @@ def main() -> int:
     last_wake = ""
     last_reach = 0.0
     reach_fails = 0
+    last_line = time.time()
     while time.time() - START < LIFETIME:
         st = qalam_status() if MODEL == "qalam" else local_status(token)
         phase = str(st.get("phase", "?"))
@@ -1259,6 +1285,13 @@ def main() -> int:
             publish(url, "app-exited", force=True, tail="\n".join([why] + died)[-2500:])
             time.sleep(90)          # long enough to be read in the record's history before the successor writes over it
             break
+        if MODEL == "sham1" and phase == "ready" and time.time() - last_line > 3600:      # hourly: has the line published a newer step?
+            last_line = time.time()
+            assets = WORK / "assets"
+            new_step = sham1_line_step({**os.environ, "KAGGLE_USERNAME": "jonsnowjonsnow"})
+            if sham1_line_is_newer(assets, new_step):
+                log(f"the Sham 1 line published step {new_step}: restarting to serve it")
+                break
         if not successor and not SUCCESSOR_SENT and time.time() - START > SUCCESSOR_AT:
             dispatch_successor(); successor = True
         if MODEL == "sham1" and not ORACLE and time.time() - last_beat > 900:       # GitHub's own cron is unreliable (hours between runs): this host is always up, so it wakes the schedule-driven jobs
