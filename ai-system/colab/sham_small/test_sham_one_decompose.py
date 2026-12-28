@@ -164,6 +164,14 @@ class Mix(unittest.TestCase):
         self.assertEqual(prog["search_skip"], 6)
 
 
+class DateExamplesTest(unittest.TestCase):
+    def test_the_line_trains_on_the_date_line_the_served_chat_uses(self):
+        seen = []
+        rows = L.date_examples(lambda t: seen.append(t) or [5] * min(len(t), 40), n=12, seed=3)
+        self.assertEqual(len(rows), 12)
+        self.assertTrue(any(t.startswith("التاريخ اليوم: ") for t in seen))
+
+
 if __name__ == "__main__":
     unittest.main()
 
