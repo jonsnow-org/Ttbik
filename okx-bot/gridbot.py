@@ -1,10 +1,11 @@
 """Short contract-grid sleeve (OKX native grid bot, direction short) for confirmed downtrends.
 
-Rule (found by a 24-variant sweep on 19 months of BTC/ETH/SOL/gold 1H data, see README for the caveats):
-  * only when the daily close is below its EMA50 AND daily ADX14 >= 20 (a confirmed downtrend),
+Rule (reworked 2026-12-28, see RESEARCH.md; picked on mid-2022..2024, checked on 2025-2026):
+  * only when the daily close is below its EMA20 AND daily ADX14 >= 20,
   * range from 0.8*w below to 1.2*w above the current price, w = 2.5 * daily ATR% clamped to 4%..15%,
-  * cell width ~0.8% (N = 2w / 0.008, 4..40 cells), 2x leverage, protective stop 3% above the range top, closed after 7 days.
-Honest limits: the whole test window was a bear market (BTC -55%); gold (not falling) showed no edge; it is the best of 24 variants.
+  * cell width ~1.5% (N = 2w / 0.015, 4..40 cells), 2x leverage, protective stop 3% above the range top,
+  * closed when its total profit reaches 2% of its notional, else after 7 days.
+Honest limits: profitable over the whole test but 2024 and 2025 lost, and the summed drawdown reached half a grid's notional.
 Everything here is pure (no I/O) so it is unit-tested; the engine places/monitors the real OKX bot.
 """
 from __future__ import annotations
@@ -12,12 +13,13 @@ from __future__ import annotations
 from marketdata import Candle
 
 ADX_MIN = 20.0
-EMA_N = 50
+EMA_N = 20
 WIDTH_MULT = 2.5
 W_MIN, W_MAX = 0.04, 0.15
-CELL = 0.008
+CELL = 0.015
 STOP_PCT = 0.03          # stop above the range top
 MAX_DAYS = 7
+TAKE_PROFIT = 0.02       # total profit (cells + open) as a share of the notional
 LEV = 2
 FEE = 0.0008             # per fill, same conservative figure as the backtest
 UP, DOWN = 1.2, 0.8      # range = price*(1-0.8w) .. price*(1+1.2w)
@@ -43,8 +45,9 @@ def levels(price: float, w: float) -> tuple[float, float, float]:
     return lo, hi, hi * (1 + STOP_PCT)
 
 
-def simulate_short(bars: list[Candle], p0: float, lo: float, hi: float, n: int, max_bars: int = MAX_DAYS * 24) -> tuple[float, str]:
-    """Replay a short grid on hourly bars. -> (pnl as a fraction of the grid's notional, 'running' | 'stop' | 'time').
+def simulate_short(bars: list[Candle], p0: float, lo: float, hi: float, n: int, max_bars: int = MAX_DAYS * 24,
+                   take_profit: float | None = TAKE_PROFIT) -> tuple[float, str]:
+    """Replay a short grid on hourly bars. -> (pnl as a fraction of the grid's notional, 'running' | 'stop' | 'target' | 'time').
     Cells below the start price begin short at p0; a cell is sold at its upper line and bought back at its lower line."""
     lines = [lo + (hi - lo) * k / n for k in range(n + 1)]
     per = 1.0 / n
@@ -70,6 +73,8 @@ def simulate_short(bars: list[Candle], p0: float, lo: float, hi: float, n: int, 
             prev = px
         if b.c > stop_px:
             return real + mtm(b.c), "stop"
+        if take_profit is not None and real + mtm(b.c) >= take_profit:
+            return real + mtm(b.c), "target"
         if i + 1 >= max_bars:
             return real + mtm(b.c), "time"
     return real + (mtm(bars[-1].c) if bars else 0.0), "running"

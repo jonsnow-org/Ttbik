@@ -557,3 +557,11 @@ floors added (0.75% and 0.5% of the account). breakout_alt (the 4H breakout on 7
 since 2022, 1.30 in 2025-2026, max drawdown 26%. Rejected: the same 10 coins in one sleeve (2025-2026 PF 1.01-1.29); selling
 bounces under EMA100 (486 variants, none profitable 2022-2024); widening the short-grid gate (PF 0.85-0.91; the current gate
 itself is 0.89 over 2023-2026 in this simulation).
+
+## 2026-12-28 (fifth round): developing the short grid
+
+Simulator on BTC/ETH/SOL hourly data, June 2022 on; sum of per-grid profit as a share of notional. Old rule (EMA50, 0.8% cells,
+no target): 2022-2024 PF 0.62, -40%; 2025-2026 PF 1.18, +17%. New (EMA20, 1.5% cells, take profit 2%): 2022-2024 PF 1.13, +12%
+(drawdown 50%); 2025-2026 PF 1.43, +55% (drawdown 26%). By year: 2022 +29, 2023 +11, 2024 -27, 2025 -10, 2026 +65. Weak point:
+7 days matters (5 or 10 days lose on 2022-2024). A second search of 4000 variants with EMA200-type bear filters and loss pauses
+found none profitable on 2022-2024, so those were not used. Funding is not modelled.
