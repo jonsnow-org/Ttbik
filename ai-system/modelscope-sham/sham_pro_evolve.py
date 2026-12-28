@@ -496,6 +496,12 @@ class TorchHost:
                 self._restore()
         return ev
 
+    def cache_id(self, work: dict) -> str:
+        import hashlib
+        self._prepare(work)
+        what = [work, self.live_step(), self.max_len, self.corpus.texts("scan")]
+        return hashlib.sha256(json.dumps(what, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
+
     def layers_for(self, work: dict) -> list:
         return sorted(_components(dict(self.model.named_parameters()), "mlp"))[:: self.layer_stride]
 
@@ -636,7 +642,7 @@ class TorchHost:
 
 
 def run(root: str, model_dir: str, corpus_dir: str, donors: list, experience: str | None = None, order: S.StandingOrder | None = None, policy: S.Policy | None = None,
-        env: dict | None = None, host_factory=None, dry_run: bool = False, log=print) -> dict:
+        env: dict | None = None, host_factory=None, dry_run: bool = False, log=print, stop=None) -> dict:
     """One coordinated step: take the slot (or report busy), tick Sham Pro's self-training with the real host, release. Safe to call every few minutes from anything (cron, a Kaggle loop, a Studio thread)."""
     try:
         with slot(root, "evolve:cycle") as sl:
@@ -653,8 +659,8 @@ def run(root: str, model_dir: str, corpus_dir: str, donors: list, experience: st
             host_h = S.Host(evaluate_for=host.evaluate_for, layers_for=host.layers_for, guard_sets=host.guard_sets, gap_set_for=host.gap_set_for, live_step=host.live_step, apply=host.apply,
                             after_vs_before=host.after_vs_before, rollback=host.rollback, regenerate_serving_copy=host.regenerate_serving_copy,
                             compressed_vs_full=host.compressed_vs_full, publish_serving_copy=host.publish_serving_copy, serving_works=host.serving_works, head_accuracy=host.head_accuracy, promote_pending=host.promote_pending,
-                            head_accuracy_pending=host.head_accuracy_pending, log=log)
-            out = S.tick(state_path, ledger, host_h, order, policy, env, dry_run=dry_run)
+                            head_accuracy_pending=host.head_accuracy_pending, cache_id=getattr(host, "cache_id", None), log=log)
+            out = S.tick(state_path, ledger, host_h, order, policy, env, dry_run=dry_run, stop=stop)
             S.publish_status(state_path, ledger)                        # status.json beside the state: what the owner panel reads
             return out
     except SlotBusy as e:

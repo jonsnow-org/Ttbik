@@ -252,5 +252,27 @@ class StatusForPanel(Tick):
         S.publish_status(os.path.join(d, "x", "no", "state.json"), os.path.join(d, "none.jsonl"))   # never raises
 
 
+class ResumableScanTest(unittest.TestCase):
+    """A scan longer than the machine's session is measured over several runs (live 2026-12-28: a CPU kernel was cancelled at 12 h and kept nothing)."""
+
+    def test_stop_keeps_what_was_measured_and_the_next_run_continues(self):
+        calls = []
+
+        def ev(spec, name):
+            calls.append((name, str(spec)))
+            return {"mean_diff": 0.0, "se": 1.0, "windows": 16}
+
+        cache: dict = {}
+        first = S.run_cycle("donor:x", [0, 4], ev, [], cache=cache, stop=lambda: True)
+        self.assertEqual(first.decision, "partial")
+        self.assertEqual(len(cache), 1)                                 # always at least one new test, so it advances
+        total = 2 * len(S.Policy().families) * len(S.Policy().alphas)
+        second = S.run_cycle("donor:x", [0, 4], ev, [], cache=cache, stop=lambda: False)
+        self.assertEqual(second.decision, "no-change")
+        self.assertEqual(len(cache), total)
+        self.assertEqual(len(calls), total)                             # nothing is measured twice
+        json.dumps(cache)
+
+
 if __name__ == "__main__":
     unittest.main()

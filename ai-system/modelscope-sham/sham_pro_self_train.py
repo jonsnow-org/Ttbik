@@ -94,15 +94,26 @@ class Cycle:
     reason: str = ""
 
 
-def run_cycle(source: str, layers: list, evaluate: Evaluate, guard_sets: list, policy: Policy | None = None, gap_set: str | None = None) -> Cycle:
+def run_cycle(source: str, layers: list, evaluate: Evaluate, guard_sets: list, policy: Policy | None = None, gap_set: str | None = None,
+              cache: dict | None = None, stop: Callable[[], bool] | None = None) -> Cycle:
     """`evaluate(spec, slice)` blends `spec` into Sham Pro and compares PAIRED with Sham Pro on `slice` ("scan" | "confirm" | "final" | a guard set | the gap set).
     -> the Cycle: "candidate" (every stage passed) or "no-change" (with the reason). Nothing is applied here."""
     p = policy or Policy()
     c = Cycle(source)
     tests = [(l, f, a) for l in layers for f in p.families for a in p.alphas]
     best: dict = {}
+    cache = {} if cache is None else cache
+    fresh = 0
     for l, f, a in tests:
-        r = evaluate({l: {f: a}}, "scan")
+        key = f"{l}:{f}:{a}"
+        if key not in cache:
+            # A scan longer than the machine's session is measured over several runs: what was measured is kept, and at least one new test is made per run so it always advances.
+            if fresh and stop and stop():
+                c.decision, c.reason = "partial", f"scan measured {len(cache)} of {len(tests)} tests; the next run continues"
+                return c
+            cache[key] = evaluate({l: {f: a}}, "scan")
+            fresh += 1
+        r = cache[key]
         t = {"layer": l, "family": f, "alpha": a, **r, "verdict": verdict(r, len(tests), p)}
         c.scan.append(t)
         if t["verdict"] == "BETTER" and ((l, f) not in best or t["mean_diff"] < best[(l, f)]["mean_diff"]):
@@ -278,6 +289,7 @@ class Host:
     head_accuracy: Callable[[], dict] = lambda: {}               # the head on the LIVE body: {"heldout": (acc, n), "heldout2": (acc, n)}
     log: Callable[[str], None] = lambda s: None
     promote_pending: Callable[[], None] | None = None             # hosts that write the candidate first and make it live only after every gate (apply() does not promote)
+    cache_id: Callable[[dict], str] | None = None                # names what a scan was measured on (donor, line step, windows): a different one never reuses its numbers
     head_accuracy_pending: Callable[[], dict] | None = None      # such a host must measure the head on the CANDIDATE: the live body is still the parent, so measuring it twice approves blind
 
 def _load(path: str) -> dict:
@@ -302,7 +314,8 @@ def _retry_later(out: dict) -> bool:
     return out.get("decision") == "candidate" and not out.get("promoted") and (r.startswith("too soon") or r.startswith("the weekly promotion limit"))
 
 
-def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | None = None, policy: Policy | None = None, env: dict | None = None, now: float | None = None, dry_run: bool = False) -> dict:
+def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | None = None, policy: Policy | None = None, env: dict | None = None, now: float | None = None, dry_run: bool = False,
+         stop: Callable[[], bool] | None = None) -> dict:
     """One step of Sham Pro's self-training. Resumes by itself: an interrupted cycle is simply measured again (it changed nothing), so no manual restart is ever needed."""
     order, policy = order or StandingOrder(), policy or Policy()
     ok, place = cycle_allowed(env)
@@ -317,7 +330,14 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
     state["in_flight"] = {"work": work, "at": now}
     _save(state_path, state)
     base = host.live_step()
-    c = run_cycle(work["kind"] + (":" + work["donor"] if work.get("donor") else ""), host.layers_for(work), host.evaluate_for(work), host.guard_sets(), policy, host.gap_set_for(work))
+    c = run_cycle(work["kind"] + (":" + work["donor"] if work.get("donor") else ""), host.layers_for(work), host.evaluate_for(work), host.guard_sets(), policy, host.gap_set_for(work),
+                  cache=(cache := dict((state.get("scan_cache") or {}).get(cid := (host.cache_id(work) if host.cache_id else ""), {})) if host.cache_id else None), stop=stop)
+    if c.decision == "partial":                                      # nothing is decided yet: the source stays in flight and no verdict is written to the ledger
+        state["scan_cache"] = {cid: cache} if host.cache_id else {}
+        _save(state_path, state)
+        publish_status(state_path, ledger_path)
+        return {"did": "cycle", "decision": c.decision, "reason": c.reason, "promoted": False}
+    state.pop("scan_cache", None)
     out: dict = {"did": "cycle", "decision": c.decision, "reason": c.reason, "promoted": False}
     extra: dict = {}
     if c.decision == "candidate" and is_stale(base, host.live_step()):
