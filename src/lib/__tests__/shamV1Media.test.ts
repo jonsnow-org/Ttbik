@@ -33,4 +33,12 @@ describe("Sham 1 reply: the model's own media is the answer", () => {
     const r = await shamV1Reply("ما عاصمة فرنسا", null, false, 52000);
     expect(r.text).toBe("عاصمة فرنسا هي باريس.");
   });
+
+  it("shows Sham's own statement about media it could not make, not scattered words", async () => {
+    generateAny.mockResolvedValueOnce({ type: "notice", text: "لا يمكن توليد فيديو من هذه النقطة" });
+    expect((await shamV1Reply("اعطني فديو ارنب", null, false, 52000)).text).toBe("لا يمكن توليد فيديو من هذه النقطة");
+    generateAny.mockResolvedValueOnce({ type: "error", reason: "noise_image", text: "خرجت الصورة ضجيجًا" });
+    expect((await shamV1Reply("اريد صورة ارنب", null, false, 52000)).text).toBe("خرجت الصورة ضجيجًا");
+    expect(chatAuto).not.toHaveBeenCalled();
+  });
 });

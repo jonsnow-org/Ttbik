@@ -330,8 +330,15 @@ def media_preference(model, tokenizer, prompt: str, today=None) -> str:
     return " | ".join(f"{names[t]}: {float(probs[t]) * 100:.4f}%" for t in MEDIA_STARTS) + f" | نص: {float(probs[:tokenizer.vocab_size].sum()) * 100:.2f}%"
 
 
+@torch.no_grad()
+def picture_over_words(model, wrapped: list[int], text_vocab: int) -> bool:
+    """The model's own odds: does it lean to starting a PICTURE more than to writing words?"""
+    logits = _first_logits(model, wrapped)
+    return bool(logits[SpecialTokens.IMAGE_START] > torch.logsumexp(logits[:text_vocab], dim=-1))
+
+
 def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str, max_new_tokens: int = 60, today=None,
-                 choose=first_choice, motion_tokenizer=None, num_frames: int | None = None, media_model=None) -> dict:
+                 choose=first_choice, motion_tokenizer=None, num_frames: int | None = None, media_model=None, picture=picture_over_words) -> dict:
     """`media_model`: a callable giving a context manager that yields the model for a picture / sound / clip (the server writes words on an agent slot and
     takes its primary context only for media). None: the same model for both.
 
@@ -350,6 +357,14 @@ def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str
     wrapped = chat_prompt_ids(ids)
     first = choose(model, wrapped, tokenizer.vocab_size)
     guard = media_model or (lambda: contextlib.nullcontext(model))
+    if first == SpecialTokens.VIDEO_START:
+        from model import TOTAL_VOCAB_SIZE
+        if motion_tokenizer is None or int(model.cfg.vocab_size) < TOTAL_VOCAB_SIZE:
+            # No clip can be made from this line yet (no motion tokenizer / rows). Live 2026-12-28: «اريد صورة ارنب» leaned to video 64% / picture 22% / words 12% and the owner got
+            # scattered words. The model's own odds decide what is left: a picture when it prefers one to words, otherwise the plain statement that a clip cannot be made.
+            if not picture(model, wrapped, tokenizer.vocab_size):
+                return dict(NO_VIDEO)
+            first = SpecialTokens.IMAGE_START
     try:
         if first == SpecialTokens.IMAGE_START:
             with guard() as mm:
@@ -358,13 +373,6 @@ def generate_any(model, tokenizer, image_tokenizer, audio_tokenizer, prompt: str
             with guard() as mm:
                 return _audio_result(mm, audio_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]])
         if first == SpecialTokens.VIDEO_START:
-            if motion_tokenizer is None:
-                return dict(NO_VIDEO)
-            from model import TOTAL_VOCAB_SIZE
-            if int(model.cfg.vocab_size) < TOTAL_VOCAB_SIZE:
-                # Live 2026-11-16: the published head has 42256 token rows, the motion ids start at 42260: sampling them gave an all -inf row and an
-                # IndexError, and every plain message the model started as a clip died with "تعذّر توليد الرد". Without the motion rows there is no clip to make.
-                raise RuntimeError("the model has no motion token rows (vocab %d < %d)" % (int(model.cfg.vocab_size), TOTAL_VOCAB_SIZE))
             with guard() as mm:
                 return _video_result(mm, image_tokenizer, motion_tokenizer, wrapped, [SpecialTokens.BOS, wrapped[1]],
                                      num_frames or _video_frames())
@@ -420,8 +428,10 @@ if __name__ == "__main__":
     d = datetime.date(2026, 10, 12)
     # the model decides: when its first token is a media start, a media result comes back; when it is text, text comes back
     assert generate_any(model, Tok(), img_tok, aud_tok, "أعطني صورة أرنب", 6, d, choose=lambda *a, **k: SpecialTokens.IMAGE_START)["type"] == "image"
+    assert isinstance(picture_over_words(model, [1, 2, 3], Tok().vocab_size), bool)
     assert generate_any(model, Tok(), img_tok, aud_tok, "قل مرحبا", 6, d, choose=lambda *a, **k: SpecialTokens.AUDIO_START)["type"] == "audio"
-    assert generate_any(model, Tok(), img_tok, aud_tok, "فيديو", 6, d, choose=lambda *a, **k: SpecialTokens.VIDEO_START)["type"] == "notice"
+    assert generate_any(model, Tok(), img_tok, aud_tok, "فيديو", 6, d, choose=lambda *a, **k: SpecialTokens.VIDEO_START, picture=lambda *a: False)["type"] == "notice"
+    assert generate_any(model, Tok(), img_tok, aud_tok, "فيديو", 6, d, choose=lambda *a, **k: SpecialTokens.VIDEO_START, picture=lambda *a: True)["type"] == "image"
     vv = generate_any(model, Tok(), img_tok, aud_tok, "فيديو قطة تجري", 6, d, choose=lambda *a, **k: SpecialTokens.VIDEO_START,
                       motion_tokenizer=mot_tok, num_frames=3)
     assert vv["type"] == "video" and base64.b64decode(vv["b64"])[4:8] == b"ftyp"

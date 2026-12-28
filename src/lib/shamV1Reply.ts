@@ -64,6 +64,8 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
       const first = await shamGenerateAny(text, 60, Math.max(8000, Math.min(30000, left() - 12000)), { bypassContentHeuristics: rawTest });
       trace?.(`generate_any plain: ${first ? first.type : "null"} ${Date.now() - t0}ms`);
       if (first && (first.type === "image" || first.type === "audio" || first.type === "video") && first.b64) return { text: "", said: true, media: first };
+      // Sham's own statement about the media it tried (a picture that came out blank or noise, a clip it cannot make) IS the answer: scattered words were shown instead (live 2026-12-28).
+      if (first && ((first.type === "error" && first.reason) || (first.type === "notice" && /فيديو/.test(String(first.text || "")))) && String(first.text || "").trim()) return { text: String(first.text).trim(), said: true };
       plainWords = words(first);
       if (plainWords && looksLikeDebris(plainWords)) plainWords = "";
     } catch (e) {
