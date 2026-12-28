@@ -444,6 +444,23 @@ def rag_pairs(articles: list[tuple[str, str]], n: int, seed: int, n_results: int
 STAGE = os.environ.get("SHAM_V2_STAGE", "all").strip().lower()          # all | tools | media
 
 
+def number_replay_pairs(n: int, seed: int) -> list[tuple[str, str]]:
+    """Short number-only answers (sham_reasoning_data problems), rehearsed beside the tool calls: 2026-12-28, 57 tool steps took tool choice from 2/10 to 7/10 but the fixed
+    arithmetic set from 18/20 to 16/20, so the measured gate could not serve that body. The fixed cases themselves are never trained."""
+    ar = " أجب بالرقم فقط."
+    fixed = {q.split(ar.strip())[0].split(" Answer with")[0].strip() for q, _ in REASONING_CASES}
+    out = []
+    for q, solution in reasoning_pairs(n * 2, seed):
+        answer = solution.rsplit(":", 1)[-1].strip().rstrip(".")
+        if not answer.lstrip("-").isdigit() or q.strip() in fixed:
+            continue
+        english = not any("\u0600" <= c <= "\u06ff" for c in q)
+        out.append((q + (" Answer with the number only." if english else ar), answer))
+        if len(out) >= n:
+            break
+    return out
+
+
 def tools_stage_batches(tokenizer, seed: int, n: int = 4000, batch_size: int = 2, replay_pairs: list | None = None):
     """The TOOLS stage: n tool/workflow examples in the engine's own layout (every one of the 49 tools is called a few times by the coverage guarantee, then the weighted mix of
     skills, plans, patch+test, fix flows, asks ...), the identity facts repeated, and a small replay of Arabic chat so the language does not fade."""
@@ -460,6 +477,7 @@ def tools_stage_batches(tokenizer, seed: int, n: int = 4000, batch_size: int = 2
     ex = qwen3_tool_examples(tokenizer, random.Random(seed), n, "", max_len=max_len)
     batches = batch_examples(ex, batch_size, seed=seed)
     batches += arabic_pairs_to_batches(tokenizer, identity_grounding_pairs() * 8, batch_size)
+    batches += arabic_pairs_to_batches(tokenizer, number_replay_pairs(max(50, n // 10), seed), batch_size)
     if replay_pairs:
         batches += arabic_pairs_to_batches(tokenizer, replay_pairs[: max(50, n // 10)], batch_size)
     random.Random(seed).shuffle(batches)
