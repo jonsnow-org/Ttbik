@@ -26,6 +26,7 @@ import factor_adoption
 import marketdata
 import ws_feed
 import okx_client as okx
+import labels
 import patient
 import prefs
 import plan
@@ -238,7 +239,7 @@ async def show_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE = None):
     u = S().user(uid)
     run = t(L, "paused") if u["paused"] else t(L, "running")
     strat = t(L, "name_" + u["strategy"]) if u["strategy"] else "-"
-    mode = t(L, "mode_live_short" if u["mode"] == "live" else "mode_paper_short")
+    mode = t(L, "real_on" if u["mode"] == "live" else "real_off")
     amount = f"{u['amount']:g} USDT" if u["amount"] else "-"
     await reply(update, t(L, "menu_title", amount=amount, strategy=strat, mode=mode, run=run))
 
@@ -608,7 +609,7 @@ def _ago(L: str, seconds: float) -> str:
 
 def settings_summary(L: str, u: dict) -> str:
     live = u["mode"] == "live"
-    mode = t(L, "mode_live_short" if live else "mode_paper_short") + ("" if not live or config.LIVE_ENABLED else " " + t(L, "live_locked"))
+    mode = t(L, "real_on" if live else "real_off") + ("" if not live or config.LIVE_ENABLED else " " + t(L, "live_locked"))
     method = t(L, "name_" + u["strategy"]) if u["strategy"] else "-"
     return t(L, "settings_line", mode=mode, method=method, amount=(f"{u['amount']:g} USDT" if u["amount"] else "-"),
              interval=config.ENGINE_INTERVAL)
@@ -642,7 +643,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     now = time.time()
     hb = S().meta_get("hb_ts")
     if hb and now - float(hb) <= max(3 * config.ENGINE_INTERVAL, 180):
-        engine_line = t(L, "dash_engine_ok", ago=_ago(L, now - float(hb)), ms=S().meta_get("hb_ms", "?"))
+        engine_line = t(L, "dash_engine_ok", ago=_ago(L, now - float(hb)), sec=round(float(S().meta_get("hb_ms", 0) or 0) / 1000))
     elif hb:
         engine_line = t(L, "dash_engine_down", ago=_ago(L, now - float(hb)))
     else:
@@ -667,8 +668,7 @@ async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              t(L, "dash_account", conn=t(L, "yes" if u["connected"] else "no")),
              engine_line,
              t(L, "dash_pos", n=len(open_pos), unreal=f"{unreal:+.2f}", today=f"{today_pnl:+.2f}"),
-             t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else ""),
-             t(L, "dash_feed_on" if u["strategy"] == "manual" else "dash_feed_off")]
+             t(L, "dash_prot_ok" if ok else "dash_prot_on", why=t(L, prot) if not ok else "")]
     used = await protection_usage(u, now)
     if used:
         lines.append(t(L, "dash_limits", day=f"{used[0]:.1%}", daycap=f"{risk.DAILY_LOSS_CAP_PCT:.0%}",
@@ -713,7 +713,7 @@ async def cmd_activity(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     lines = [t(L, "activity_title")]
     for r in rows:
         name = TXT[L].get("ev_" + r["event"], r["event"])
-        detail = (" — " + r["detail"][:60]) if r["detail"] else ""
+        detail = (" — " + labels.detail(L, r["detail"])[:60]) if r["detail"] else ""
         lines.append(f"{time.strftime('%d/%m %H:%M', time.gmtime(r['ts']))}  {name}{detail}")
     lines.append(t(L, "activity_foot"))
     await reply(update, "\n".join(lines), info=True)
@@ -873,7 +873,9 @@ async def cmd_positions(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     for p in pos:
         px = prices.get(p["inst"])
         now = f"{engine.unrealized(p, px):+.2f}" if px else "?"
-        lines.append(t(L, "pos_line", inst=p["inst"], side=t(L, "side_" + p["side"]), entry=f"{p['entry']:g}", stop=f"{p['stop']:g}",
+        how = str(p.get("reason_open") or "")
+        how = labels.reason(L, how) if how.startswith("card:") else labels.method(L, p["strategy"])
+        lines.append(t(L, "pos_line", inst=labels.coin(p["inst"]), how=how, side=t(L, "side_" + p["side"]), entry=f"{p['entry']:g}", stop=f"{p['stop']:g}",
                        notional=f"{p['notional']:.2f}", pnl=now, mode=t(L, "mode_" + p["mode"] + "_short")))
     if has_patient:
         try:
@@ -1091,7 +1093,7 @@ async def cmd_analytics(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         t(L, "analytics_by_strategy"),
     ]
     for name, values in grouped.items():
-        lines.append(f"• {name}: {values['trades']} | {values['pnl']:+.2f} USDT | PF {_fmt_pf(values['profit_factor'])}")
+        lines.append(f"• {labels.method(L, name)}: {values['trades']} | {values['pnl']:+.2f} USDT | PF {_fmt_pf(values['profit_factor'])}")
     lines.append(t(L, "analytics_note"))
     await reply(update, "\n".join(lines), info=True)
 

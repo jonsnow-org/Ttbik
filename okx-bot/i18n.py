@@ -711,7 +711,7 @@ TXT["ar"].update({
         "▶️ بدء التداول / ⏸ إيقاف التداول: يسمحان أو يمنعان فتح صفقات جديدة. الإيقاف لا يغلق المراكز المفتوحة؛ يستمر البوت بإدارتها.\n"
         "📊 الحالة: حالة المحرك والرصيد والصفقات والحمايات. 📈 الصفقات: المراكز التي يتابعها البوت.\n"
         "💹 الأسعار الحية: أسعار السوق. 📑 التقرير: النتائج المحققة وغير المحققة. 📋 النشاط: سجل أحداث حسابك.\n"
-        "🤖 لماذا قرر؟: يشرح آخر قرار للتوزيع التلقائي. 📡 تنبيهات الإشارات: تشغيل أو إيقاف بطاقات فرص السوق؛ أزرارها قد تفتح صفقة وفق وضعك وحدود المخاطر.\n"
+        "🤖 لماذا قرر؟: يشرح آخر قرار للتوزيع التلقائي. ✋ في الوضع اليدوي تصلك إشارات الاستراتيجيات وأنت تقرر. 🛠 الإعدادات: الإشعارات واللغة والربط والخروج.\n"
         "🛑 إيقاف وإغلاق صفقات البوت: يوقف الدخول ويغلق المراكز التي يديرها هذا البوت فقط، ولا يلمس صفقاتك اليدوية.\n"
         "⭐ الخطط المدفوعة: اشتراك شهري بنجوم تلجرام لبعض طرق المال الحقيقي وللتحليل؛ الوضع اليدوي وطريقة «الاتجاه» وكل أزرار الأمان مجانية.\n"
         "🌐 اللغة: العربية أو الإنجليزية. ⚠️ إخلاء المسؤولية: يوضح المخاطر. 🚪 تسجيل الخروج: يتطلب تسوية مراكز وأوامر البوت أولاً.\n\n"
@@ -1100,3 +1100,31 @@ TXT["en"].update({
 
 TXT["ar"].update({"name_indicators": "المؤشرات اليومية"})
 TXT["en"].update({"name_indicators": "Daily indicators"})
+
+# ---- clearer wording: the chosen mode, readable reasons and position lines ----
+TXT["ar"].update({
+    "menu_title": "القائمة الرئيسية 👇\n\n💰 المبلغ: {amount}\n🎯 الوضع المختار: {strategy}\n💵 التداول الحقيقي: {mode}\n▶️ التداول: {run}",
+    "settings_line": "🎯 الوضع المختار: {method}\n💵 التداول الحقيقي: {mode} · المبلغ {amount} · فحص كل {interval} ث",
+    "real_on": "مفعّل", "real_off": "غير مفعّل",
+    "mode_live_short": "حقيقي",
+    "name_auto_smart": "آلي — البوت يقرر", "name_auto": "آلي — برافعة", "name_auto1x": "آلي — بدون رافعة",
+    "name_manual": "يدوي — أنت تقرر",
+    "pos_line": "• {inst} {side} — {how}\n  دخول {entry} | وقف {stop} | حجم {notional} USDT | الآن {pnl} USDT",
+    "dash_engine_ok": "🟢 المحرك يعمل (آخر فحص {ago}، استغرق {sec} ثانية)",
+    "why_none": "لا يوجد قرار مسجل بعد. اختر أحد أوضاع «آلي» من «🎯 طريقة التداول» ثم «▶️ بدء التداول».",
+    "closed": "📉 أُغلقت صفقة {inst}: {pnl} USDT\nالسبب: {reason}",
+    "closed_est": "📉 أُغلقت صفقة {inst} على المنصة: {pnl} USDT تقريباً\nالسبب: {reason}",
+})
+TXT["en"].update({
+    "menu_title": "Main menu 👇\n\n💰 Amount: {amount}\n🎯 Chosen mode: {strategy}\n💵 Real trading: {mode}\n▶️ Trading: {run}",
+    "settings_line": "🎯 Chosen mode: {method}\n💵 Real trading: {mode} · amount {amount} · scan every {interval}s",
+    "real_on": "activated", "real_off": "not activated",
+    "mode_live_short": "real",
+    "name_auto_smart": "Auto — bot decides", "name_auto": "Auto — leveraged", "name_auto1x": "Auto — no leverage",
+    "name_manual": "Manual — you decide",
+    "pos_line": "• {inst} {side} — {how}\n  entry {entry} | stop {stop} | size {notional} USDT | now {pnl} USDT",
+    "dash_engine_ok": "🟢 Engine running (last scan {ago}, took {sec} s)",
+    "why_none": "No decision recorded yet. Choose an «Auto» mode in «🎯 Trading method», then «▶️ Start trading».",
+    "closed": "📉 Position {inst} closed: {pnl} USDT\nReason: {reason}",
+    "closed_est": "📉 Position {inst} closed on the exchange: about {pnl} USDT\nReason: {reason}",
+})

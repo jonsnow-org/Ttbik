@@ -300,7 +300,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         txt = self.last()[0]
         self.assertIn("لوحة البوت", txt); self.assertIn("متوقف", txt); self.assertIn("لم يبدأ", txt)       # never ran yet
         bot.S().set(self.uid, strategy="trend", amount=20.0, paused=0)
-        bot.S().meta_set("hb_ts", int(__import__("time").time()) - 5); bot.S().meta_set("hb_ms", 42)
+        bot.S().meta_set("hb_ts", int(__import__("time").time()) - 5); bot.S().meta_set("hb_ms", 42000)
         await self.tap(t("ar", "btn_status"))
         txt = self.last()[0]
         self.assertIn("يعمل", txt); self.assertIn("🟢", txt); self.assertIn("42", txt); self.assertIn("20 USDT", txt); self.assertIn("الاتجاه", txt)
