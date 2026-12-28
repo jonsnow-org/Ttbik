@@ -1,9 +1,12 @@
 """Binance connector, first stage: API-key connection and account reading. No order can be placed with it yet and the
 bot does not offer it to users; it has not been run against a real Binance account.
 
-Keys are stored like the OKX API keys: a private per-user file. A key that can withdraw or move funds is refused."""
+A user enters the key inside the trading bot. It is stored encrypted in a private per-user file; the encryption secret is
+the BOT_KEYS_SECRET setting, kept outside the data directory, and without it no key is accepted. The server's owner can
+still decrypt (the bot has to use the key); a copy of the data alone cannot. A key that can withdraw or move funds is refused."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -13,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
+from cryptography.fernet import Fernet, InvalidToken
 
 import config
 import okx_client
@@ -24,6 +28,13 @@ FORBIDDEN = ("enableWithdrawals", "enableInternalTransfer", "permitsUniversalTra
 
 def _path(tg_id: int) -> Path:
     return Path(config.DATA_DIR) / "users" / str(int(tg_id)) / "binance.json"
+
+
+def _cipher() -> Fernet:
+    secret = os.getenv("BOT_KEYS_SECRET", "")
+    if len(secret) < 32:
+        raise okx_client.OkxError("binance_key_storage_not_configured")
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
 
 
 def sign(secret: str, params: dict) -> str:
@@ -56,13 +67,14 @@ def check_permissions(restrictions: dict) -> None:
 
 
 async def connect(tg_id: int, api_key: str, secret: str) -> None:
-    """Verify first, store only a key that passed."""
+    """Verify first, store only a key that passed, encrypted."""
+    cipher = _cipher()
     check_permissions(await _get(api_key, secret, SPOT, "/sapi/v1/account/apiRestrictions"))
     path = _path(tg_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump({"api_key": api_key, "secret": secret}, f)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+        f.write(cipher.encrypt(json.dumps({"api_key": api_key, "secret": secret}).encode()))
     os.replace(tmp, path)
 
 
@@ -76,9 +88,9 @@ def remove_api_key(tg_id: int) -> None:
 
 def _credentials(tg_id: int) -> tuple[str, str]:
     try:
-        saved = json.loads(_path(tg_id).read_text())
+        saved = json.loads(_cipher().decrypt(_path(tg_id).read_bytes()))
         return saved["api_key"], saved["secret"]
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, InvalidToken):
         raise okx_client.OkxError("binance_not_connected") from None
 
 
