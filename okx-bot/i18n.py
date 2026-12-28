@@ -1205,3 +1205,50 @@ TXT["en"].update({
 })
 TXT["ar"].update({"name_breakout_alt": "اختراق العملات الأخرى"})
 TXT["en"].update({"name_breakout_alt": "Alt-coin breakout"})
+
+
+# ---------------------------------------------------------------- Binance (beta)
+TXT["ar"].update({
+    "btn_binance": "🟡 ربط حساب Binance (تجريبي)",
+    "binance_prompt": ("🟡 ربط Binance (تجريبي)\n\nلا ترسل أي مفتاح سري. البوت صنع لك مفتاحاً سرياً يبقى عنده مشفّراً.\n\n"
+                       "1) في Binance: الملف الشخصي ← API Management ← Create API ← اختر «Self-generated».\n"
+                       "2) الصق هذا المفتاح العام كاملاً:\n<code>{pub}</code>\n"
+                       "3) فعّل «Enable Futures» فقط. لا تفعّل السحب ولا التحويل.\n"
+                       "4) قيّد المفتاح بعنوان IP المذكور أدناه.\n"
+                       "5) اجعل وضع العقود «One-way».\n"
+                       "6) انسخ «API Key» الذي تعطيك إياه Binance وأرسله هنا.\n\n"
+                       "⚠️ دعم Binance جديد ولم يُجرَّب بعد على حساب حقيقي: ابدأ بمبلغ صغير وتابع صفقاتك في Binance. "
+                       "الحد الأقصى حالياً {cap} USDT."),
+    "binance_linked": "✅ حسابك في Binance مربوط. (تجريبي، الحد الأقصى {cap} USDT. طريقتا «شبكة البيع» و«صبور» متاحتان في OKX فقط.)",
+    "binance_bad_format": "هذا لا يشبه API Key. انسخه من Binance وأرسله وحده.",
+    "binance_invalid": "لم تقبل Binance المفتاح. تأكد من المفتاح العام وقيد عنوان IP وصلاحية Futures، ثم أرسل API Key مرة أخرى.",
+    "binance_no_futures": "المفتاح لا يملك صلاحية «Enable Futures». فعّلها ثم أرسل API Key مرة أخرى.",
+    "binance_hedge": "وضع العقود عندك «Hedge». غيّره في Binance إلى «One-way» ثم أرسل API Key مرة أخرى.",
+    "binance_restricted": "Binance لا تسمح بالاتصال من موقع خادم البوت، فلا يمكن الربط حالياً.",
+    "binance_unavailable": "ربط Binance غير متاح على هذا الخادم بعد.",
+    "binance_cap": "دعم Binance تجريبي، لذا حُدد المبلغ بـ {cap} USDT.",
+    "exchange_busy": "لديك صفقات حقيقية يديرها البوت. أغلقها أولاً ثم غيّر المنصة.",
+    "method_okx_only": "هذه الطريقة غير متاحة على Binance بعد. اختر طريقة أخرى.",
+})
+TXT["en"].update({
+    "btn_binance": "🟡 Link Binance account (beta)",
+    "binance_prompt": ("🟡 Link Binance (beta)\n\nSend no secret. The bot made a private key for you and keeps it encrypted.\n\n"
+                       "1) On Binance: Profile → API Management → Create API → choose «Self-generated».\n"
+                       "2) Paste this whole public key:\n<code>{pub}</code>\n"
+                       "3) Enable «Futures» only. Never enable withdrawals or transfers.\n"
+                       "4) Restrict the key to the IP address below.\n"
+                       "5) Keep futures in «One-way» position mode.\n"
+                       "6) Copy the «API Key» Binance gives you and send it here.\n\n"
+                       "⚠️ Binance support is new and not yet proven on a real account: start small and watch your trades on Binance. "
+                       "The current maximum is {cap} USDT."),
+    "binance_linked": "✅ Your Binance account is linked. (Beta, maximum {cap} USDT. «Short grid» and «Patient» are OKX only.)",
+    "binance_bad_format": "That does not look like an API Key. Copy it from Binance and send it alone.",
+    "binance_invalid": "Binance did not accept the key. Check the public key, the IP restriction and the Futures permission, then send the API Key again.",
+    "binance_no_futures": "The key lacks «Enable Futures». Enable it, then send the API Key again.",
+    "binance_hedge": "Your futures are in «Hedge» mode. Change it to «One-way» on Binance, then send the API Key again.",
+    "binance_restricted": "Binance does not allow connections from the bot server's location, so linking is not possible now.",
+    "binance_unavailable": "Binance linking is not available on this server yet.",
+    "binance_cap": "Binance support is in beta, so the amount was set to {cap} USDT.",
+    "exchange_busy": "The bot is still managing real positions. Close them before changing exchange.",
+    "method_okx_only": "This method is not available on Binance yet. Choose another one.",
+})

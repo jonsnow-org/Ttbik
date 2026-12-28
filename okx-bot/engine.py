@@ -684,7 +684,7 @@ async def _ratchet_stop(store, md, notify: Notify, u: dict, pos: dict, strat, cs
     if time.time() - float(store.meta_get(retry_key, 0) or 0) < TRAIL_RETRY_S or not pos.get("contracts"):
         return
     try:
-        info = await md.instrument(pos["inst"])
+        info = await exchanges.instrument(uid, md, pos["inst"])
         level = okx_client.round_to_step(level, info["tickSz"])
         resting = await okx.tighten_stop(uid, pos["inst"], pos["side"], abs(float(pos["contracts"])), level,
                                          await okx.pos_mode(uid))
@@ -1157,7 +1157,7 @@ async def _watch_stop(store, md, notify: Notify, u: dict, pos: dict, exchange_po
         if time.time() - _meta_float(store, f"sl_restored_ts:{pos['id']}") < SL_SETTLE_S:
             return False
         try:
-            level = okx_client.round_to_step(stop, (await md.instrument(inst))["tickSz"])
+            level = okx_client.round_to_step(stop, (await exchanges.instrument(uid, md, inst))["tickSz"])
         except Exception as exc:
             log.warning("stop restore delayed for %s, no instrument data: %s", inst, exc)
             return False
@@ -1593,6 +1593,8 @@ async def auto_decision_for_account(store, md, decision, sigs: dict, u: dict, op
     account_decision.weights = dict(getattr(decision, "weights", {}) or {})
     amount = float(u["amount"] or 0.0)
 
+    if not exchanges.supports(int(u["tg_id"]), "grid"):
+        account_decision = regime.without_patient(regime.without_grid(account_decision))
     # Both Auto paths offer every method; on the no-leverage path the short grid and the perps run at 1x.
     if "grid" in account_decision.strategies and account_decision.weights.get("grid"):
         grids = list(sigs.get("grid", []) or [])
@@ -1737,7 +1739,12 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
                 f"median={execution_metrics.get('median_bps', 0.0):.1f}bps, "
                 f"p90={execution_metrics.get('p90_bps', 0.0):.1f}bps",
             )
-    info = await md.instrument(sig.inst)
+    try:
+        info = await exchanges.instrument(uid, md, sig.inst)
+    except exchanges.binance.SymbolUnavailable as exc:
+        store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
+        store.log(uid, "skip_entry", f"{sig.inst}: {exc}")
+        return False
     min_contracts = okx_client.minimum_contracts(info["minSz"], info["lotSz"]) if live else 0.0
     min_notional = min_contracts * info["ctVal"] * price if live else 0.0
     lev = max(1, int(math.floor(min(strat.max_leverage, risk.MAX_LEVERAGE))))
@@ -1835,7 +1842,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
         except Exception as exc:
             # The request may have reached OKX even when the client saw a timeout.
             # Read the deterministic client ID; never submit the order a second time.
-            rejected = bool(_EXCHANGE_REJECTION.search(str(exc))) and not okx_client.is_transient(exc)
+            rejected = (exchanges.is_rejected(exc) or bool(_EXCHANGE_REJECTION.search(str(exc)))) and not okx_client.is_transient(exc)
             try:
                 order_snapshot = await okx.order_details(uid, sig.inst, cl_ord_id=client_order_id)
                 result = order_snapshot
@@ -2136,6 +2143,12 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             await notify(uid, t(L, "activate_needed"))
         return
 
+    if not exchanges.supports(uid, str(u["strategy"])):
+        if not store.seen(uid, "not_on_exchange", str(u["strategy"]), 0):
+            store.mark_seen(uid, "not_on_exchange", str(u["strategy"]), 0)
+            await notify(uid, t(L, "method_okx_only"))
+        return
+
     if u["strategy"] == "patient":
         # Existing lots were settled above. New standalone purchases must use the
         # same BTC-regime eligibility as the Auto Patient sleeve.
@@ -2283,7 +2296,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
     patient_state = patient.load(store, uid, patient_ledger)
     if is_auto(u):
         patient_share = float(weights.get("patient", 0.0) or 0.0)
-        if patient_share > 0:
+        if patient_share > 0 and exchanges.supports(uid, "patient"):
             # Patient's internal 50% deployment cap is applied to a sleeve-sized base:
             # 0.5 * effective_amount == account_amount * patient_share.
             patient_budget_base = alloc * patient_share / patient.MAX_DEPLOY_FRAC
@@ -2293,7 +2306,7 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             )
             patient_state = patient.load(store, uid, patient_ledger)
         grid_share = float(weights.get("spotgrid", 0.0) or 0.0)
-        if grid_share > 0:
+        if grid_share > 0 and exchanges.supports(uid, "patient"):
             # a small account still gets one lot, never more than the grid's full share of the amount
             grid_budget = min(max(alloc * grid_share, patient.MIN_LOT_USDT), alloc * regime.BASE_WEIGHT["spotgrid"])
             await patient.grid_step(store, md, notify, u, live, now_ms, grid_budget)

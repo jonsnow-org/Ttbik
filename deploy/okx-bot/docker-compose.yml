@@ -12,6 +12,7 @@ services:
     env_file: /var/lib/ttbik/okxbot.env        # created once by the owner on the machine (bot token); never in the repository
     environment:
       DATA_DIR: /data
+      BOT_KEYS_SECRET: "${OKXBOT_KEYS_SECRET:-}"
       # Set by deploy.sh from the repository switch deploy/okx-bot/LIVE_ON; overrides the env file, defaults to off.
       LIVE_ENABLED: "${OKXBOT_LIVE:-false}"
       LIVE_ALL_USERS: "${OKXBOT_LIVE:-false}"

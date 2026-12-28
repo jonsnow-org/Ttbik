@@ -144,7 +144,7 @@ def plans_kb(L: str) -> ReplyKeyboardMarkup:
 
 
 def connect_kb(L: str) -> ReplyKeyboardMarkup:
-    return _kb([[t(L, "btn_oauth")], [t(L, "btn_apikey")], [t(L, "btn_home")]])
+    return _kb([[t(L, "btn_oauth")], [t(L, "btn_apikey")], [t(L, "btn_binance")], [t(L, "btn_home")]])
 
 
 def amount_kb(L: str) -> ReplyKeyboardMarkup:
@@ -201,6 +201,7 @@ def _build_label_map() -> dict[str, str]:
                         ("btn_panic", "panic"), ("btn_lang", "lang"), ("btn_disclaimer", "disclaimer"), ("btn_logout", "logout"),
                         ("btn_analytics", "analytics"), ("btn_plans", "plans"), ("btn_support", "paysupport"),
                         ("btn_more", "more"), ("btn_oauth", "oauth"), ("btn_apikey", "apikey"),
+                        ("btn_binance", "binance"),
                         ("btn_yes_panic", "panic_yes"), ("btn_yes_logout", "logout_yes"), ("btn_live_yes", "live_yes"),
                         ("amount_other", "amt:other"), ("mode_paper", "mode:paper"), ("mode_live", "mode:live"),
                         ("agree", "consent:yes"), ("decline", "consent:no"), ("check_btn", "chk:login")]:
@@ -221,10 +222,19 @@ def _build_label_map() -> dict[str, str]:
 LABELS = _build_label_map()
 
 
+def for_exchange(uid: int, text: str) -> str:
+    """Shared texts say OKX; a user of another exchange reads its name instead (not on the connection screens)."""
+    name = exchanges.of(uid)
+    if name == "okx" or exchanges.NAMES[name] in text or not (S().user(uid) or {}).get("connected"):
+        return text
+    return text.replace("OKX", exchanges.NAMES[name])
+
+
 async def reply(update: Update, text: str, markup=None, info: bool = False, html: bool = False):
     """Answers that change the screen re-send a keyboard (by default the main menu). Pure information answers (info=True) send
     none, so a keyboard the user folded away stays folded; the keyboard icon in the input bar reopens it."""
     uid = update.effective_user.id
+    text = for_exchange(uid, text)
     if markup is None and not info:
         markup = main_kb(uid) if consented(uid) else consent_kb(lang_of(uid))
     kw = {"parse_mode": "HTML"} if html else {}
@@ -330,6 +340,10 @@ async def cmd_connect(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         st = await okx.login_status(uid)
     except okx.OkxError:
         st = "unknown"
+    if st == "logged_in" and exchanges.of(uid) == "binance":
+        S().set(uid, connected=1)
+        await reply(update, t(L, "binance_linked", cap=f"{exchanges.max_amount(uid, 1e9):g}"), connect_kb(L))
+        return
     if st == "logged_in":
         S().set(uid, connected=1)
         how = t(L, "conn_via_apikey" if okx.api_key_configured(uid) else "conn_via_oauth")
@@ -343,6 +357,8 @@ async def cmd_oauth(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
+    if not await switch_exchange(update, uid, "okx"):
+        return
     draft = _draft_for(update, ctx)
     await draft.update(t(L, "stream_connect_start"))
     try:
@@ -376,6 +392,8 @@ async def cmd_apikey(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if uid is None:
         return
     L = lang_of(uid)
+    if not await switch_exchange(update, uid, "okx"):
+        return
     ctx.user_data["await_apikey"] = True
     await reply(update, await with_server_ip(L, t(L, "apikey_prompt")), _kb([[t(L, "btn_cancel")]]), html=True)
 
@@ -427,6 +445,72 @@ async def do_apikey_input(update: Update, ctx: ContextTypes.DEFAULT_TYPE, text: 
     await reply(update, t(L, "apikey_ok"))
 
 
+# ---------- connect: Binance (Ed25519 key pair made here, only the public key leaves) ----------
+
+async def switch_exchange(update: Update, uid: int, name: str) -> bool:
+    """Move the user to another exchange, never while the bot still manages real money on the current one."""
+    if exchanges.of(uid) == name:
+        return True
+    live = any(p.get("mode") == "live" for p in S().open_positions(uid))
+    if live or patient.has_lots(S(), uid, "live") or S().meta_get(f"pending_order:{uid}"):
+        await reply(update, t(lang_of(uid), "exchange_busy"))
+        return False
+    S().meta_set(f"exchange:{uid}", name)
+    S().set(uid, connected=0)
+    return True
+
+
+async def cmd_binance(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = await guard(update)
+    if uid is None:
+        return
+    L = lang_of(uid)
+    if not exchanges.binance.storage_ready():
+        await reply(update, t(L, "binance_unavailable"))
+        return
+    if not await switch_exchange(update, uid, "binance"):
+        return
+    if exchanges.binance.api_key_configured(uid):
+        S().set(uid, connected=1)
+        await reply(update, t(L, "binance_linked", cap=f"{exchanges.max_amount(uid, 1e9):g}"))
+        return
+    public = exchanges.binance.begin_key(uid)
+    ctx.user_data["await_binance"] = True
+    text = t(L, "binance_prompt", pub=html.escape(public), cap=f"{exchanges.max_amount(uid, 1e9):g}")
+    await reply(update, await with_server_ip(L, text), _kb([[t(L, "btn_cancel")]]), html=True)
+
+
+_BINANCE_PROBLEMS = {"binance_restricted_location": "binance_restricted", "binance_key_can_move_funds": "apikey_withdraw",
+                     "binance_key_cannot_trade": "binance_no_futures", "binance_hedge_mode": "binance_hedge"}
+
+
+async def do_binance_key(update: Update, ctx: ContextTypes.DEFAULT_TYPE, text: str):
+    uid = update.effective_user.id
+    L = lang_of(uid)
+    try:
+        await update.effective_message.delete()
+    except Exception:
+        pass
+    api_key = text.strip()
+    if not (20 <= len(api_key) <= 128 and api_key.isalnum()):
+        ctx.user_data["await_binance"] = True
+        await reply(update, t(L, "binance_bad_format"), _kb([[t(L, "btn_cancel")]]))
+        return
+    try:
+        await exchanges.binance.finish_key(uid, api_key)
+    except okx.OkxError as e:
+        S().log(uid, "apikey_rejected", str(e)[:120])
+        ctx.user_data["await_binance"] = True              # the key pair is still pending: fix on Binance, send again
+        await reply(update, t(L, _BINANCE_PROBLEMS.get(str(e), "binance_invalid")), _kb([[t(L, "btn_cancel")]]))
+        return
+    cap = exchanges.max_amount(uid, 1e9)
+    if (S().user(uid)["amount"] or 0) > cap:
+        S().set(uid, amount=cap)
+    S().set(uid, connected=1)
+    S().log(uid, "connected", "binance")
+    await reply(update, t(L, "binance_linked", cap=f"{cap:g}"))
+
+
 async def cmd_more(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = await guard(update)
     if uid is None:
@@ -473,6 +557,9 @@ async def _apply_amount(update: Update, uid: int, amount: float):
     if not math.isfinite(amount):
         await reply(update, t(L, "amount_invalid"))
         return
+    if exchanges.max_amount(uid, amount) < amount:
+        amount = exchanges.max_amount(uid, amount)
+        await reply(update, t(lang_of(uid), "binance_cap", cap=f"{amount:g}"), info=True)
     ok, why = risk.validate_amount(amount, min_amount=config.MIN_AMOUNT, max_amount=config.MAX_AMOUNT)
     if not ok:
         await reply(update, t(L, why, min=config.MIN_AMOUNT, max=config.MAX_AMOUNT, avail="?"))
@@ -583,10 +670,14 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if action:
         ctx.user_data.pop("await_amount", None)
         ctx.user_data.pop("await_apikey", None)
+        ctx.user_data.pop("await_binance", None)
         _cancel_live(uid)
         await dispatch(update, ctx, action)
         return
     L = lang_of(uid)
+    if ctx.user_data.pop("await_binance", False):
+        await do_binance_key(update, ctx, text)
+        return
     if ctx.user_data.pop("await_apikey", False):
         await do_apikey_input(update, ctx, text)
         return
@@ -1910,7 +2001,7 @@ async def on_error(update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def dispatch(update: Update, ctx: ContextTypes.DEFAULT_TYPE, action: str):
-    simple = {"home": show_menu, "connect": cmd_connect, "more": cmd_more, "oauth": cmd_oauth, "apikey": cmd_apikey, "amount": cmd_amount,
+    simple = {"home": show_menu, "connect": cmd_connect, "more": cmd_more, "oauth": cmd_oauth, "apikey": cmd_apikey, "binance": cmd_binance, "amount": cmd_amount,
               "help": cmd_help, "strategy": cmd_strategy, "mode": cmd_mode,
               "toggle": do_toggle, "status": cmd_status, "positions": cmd_positions, "report": cmd_report, "why": cmd_why,
               "analytics": cmd_analytics, "plans": cmd_plans, "paysupport": cmd_paysupport,
@@ -1980,7 +2071,7 @@ async def _health_server(port: int):
 def make_notifier(app: Application):
     async def notify(uid: int, text: str):
         try:
-            await app.bot.send_message(uid, text)          # push messages never re-open a keyboard the user folded away
+            await app.bot.send_message(uid, for_exchange(uid, text))          # push messages never re-open a keyboard the user folded away
         except Exception:
             log.warning("notify %s failed", uid)
     return notify
