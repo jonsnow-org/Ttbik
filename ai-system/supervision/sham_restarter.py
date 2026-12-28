@@ -248,6 +248,8 @@ EXTRA_KERNELS = {
     "jonsnowjonsnow/sham-v2-media-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_v2_media",
     # 2026-12-11: Sham Pro's tools stage on the SERVED donor (Qwen3-4B-Instruct-2507, low-rank adapters, bfloat16), its own lineage dataset sham-pro-4b-tools-checkpoint.
     "jonsnowjonsnow/sham-pro-4b-tools-train": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_pro_4b_tools",
+    # 2026-12-28 (owner: «video is not trained, why? it must be»): the motion tokenizer of Sham 1's own video. Its notebook existed and was never pushed; CPU.
+    "jonsnowjonsnow/sham-video-tokenizer": Path(__file__).resolve().parent.parent / "colab" / "sham_small" / "kaggle_notebooks" / "sham_video_tokenizer",
 }
 
 # The notebooks that trained Sham 1 on separate copies (path A retires them: their copies could not be merged back, the gate refused all of them). They stay in the repository and on
