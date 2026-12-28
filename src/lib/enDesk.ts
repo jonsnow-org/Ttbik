@@ -15,6 +15,34 @@ export type DeskItem = {
 };
 
 export const EN_NEWS: DeskItem[] = [
+  {
+    "slug": "ecuador-el-nino-floods-oil-spill-2026-12-28",
+    "title": "Ecuador faces continued El Niño floods, landslides and an oil spill",
+    "date": "28 December 2026",
+    "contextDateLabel": "Event: a continuing rain and flood emergency that began on 29 August 2026, with a recent landslide wave on 24–25 December. Location: Ecuador, particularly Esmeraldas and Atacames. Publication: Ecuador's National Risk Management Secretariat published Situation Report 170 on 27 December 2026 at 7:32 p.m. Ecuador time (28 December 00:32 UTC; 03:32 Istanbul). The UN published an update on 27 December, while Reuters reported on the resumption of some oil operations on 28 December. Figures below are the latest official tally found in that report, not a final estimate.",
+    "dek": "Ecuador's latest national risk report counted 380,408 people in its overall affected-population total, alongside 108 deaths, 91 injuries and two people missing. Landslides in Esmeraldas and an oil spill have compounded the emergency; Petroecuador says some deliveries and exports have resumed and the spill is being contained, but full recovery has not been declared.",
+    "category": "Humanitarian & Environment",
+    "body": [
+      "Ecuador's National Risk Management Secretariat said in Situation Report 170, covering impacts through 7:30 p.m. local time on 27 December 2026, that rain, floods and landslides had affected communities across all 24 provinces. The report recorded 108 deaths, 91 injured people and two people missing, with 380,408 people included in its overall affected-population total. These are the report's figures at its stated cutoff and may change as data is updated.",
+      "The rain emergency dates back to 29 August 2026. Esmeraldas and Atacames experienced landslides during the 24–25 December rainfall episode. The United Nations said flooding had compounded the crisis with an oil spill whose effects reached two rivers and homes in Esmeraldas, while UN agencies were mobilising humanitarian assistance.",
+      "In a separate update on 28 December, Reuters reported that state oil company Petroecuador had resumed crude exports through the Balao maritime terminal and fuel deliveries from the Esmeraldas refinery after rain disrupted operations. The company reported containing oily waste with containment ponds; this does not establish that all environmental or operational damage has been resolved.",
+      "Event date: the emergency has continued since 29 August 2026, with a recent landslide episode on 24–25 December. Latest official report publication: 27 December at 7:32 p.m. Ecuador time (UTC−5), or 28 December at 00:32 UTC and 03:32 Istanbul. Location: Ecuador, with major impacts in Esmeraldas and Atacames. The figures reflect the report's cutoff and are not a final tally."
+    ],
+    "sources": [
+      {
+        "href": "https://www.gestionderiesgos.gob.ec/wp-content/uploads/2026/12/SitRep_No_170_Lluvias_29082026_al_27122026_19h30.pdf",
+        "label": "Ecuador National Risk Management Secretariat — National Situation Report 170, 27 December 2026"
+      },
+      {
+        "href": "https://news.un.org/en/story/2026/12/1169077",
+        "label": "United Nations — El Niño-linked rains, flooding and oil spill in Ecuador, 27 December 2026"
+      },
+      {
+        "href": "https://www.reuters.com/business/energy/petroecuador-resumes-crude-oil-exports-esmeraldas-refinery-after-emergency-2026-12-28/",
+        "label": "Reuters — Petroecuador resumes exports after disruption, 28 December 2026"
+      }
+    ]
+  },
 
   {
     "slug": "cuba-us-strikes-diplomatic-break-2026-12-28",
