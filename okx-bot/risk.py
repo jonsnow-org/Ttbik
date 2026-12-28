@@ -15,6 +15,9 @@ ESTIMATED_ROUND_TRIP_COST = 0.0014
 MAX_PORTFOLIO_RISK_PCT = 0.03
 MAX_GROSS_EXPOSURE_MULTIPLE = 3.0
 COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT = 0.0075  # small Auto accounts: a copy min-contract may risk up to 0.75% of the whole account
+# Small Auto accounts: a sleeve of 5-10% of the amount can never afford the exchange's smallest order from its own budget,
+# so that one smallest order may risk up to this share of the WHOLE account (all other caps still apply).
+MIN_CONTRACT_ACCOUNT_RISK_PCT = {"copy": COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, "momentum4h": 0.005, "indicators": 0.005}
 MAX_GRID_LOSS_PCT = 0.03  # legacy hard ceiling; the live grid engine now uses a stricter sleeve/portfolio budget
 
 from strategies import ALL_INSTRUMENTS  # noqa: E402
