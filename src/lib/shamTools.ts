@@ -130,16 +130,19 @@ export function parseShamToolCalls(text: string, tools: CoderTool[]): { text: st
   return { text: rest.trim(), calls: calls.slice(0, 4) };
 }
 
+/** Pages and search results are the longest text a step reads; `webChars` bounds them (live 2026-12-28: a 14,000-character prompt on 4 CPU cores ended past the step's time limit). */
+const WEB_RESULT = /^(?:fetch_page|web_search|deep_research)$/;
+
 /** The conversation as Sham reads it, with the tool block first and earlier calls / results as plain lines. Bounded by `maxChars` (the END is kept).
  *  When earlier turns do not fit, the window starts with the engine's checkpoint (shamSegments.ts: the request pinned, the calls already made, what they found). */
-export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number; toolChars?: number; goal?: string; clock?: boolean }): string {
+export function shamToolConversation(messages: CoderMessage[], tools: CoderTool[], opts: { turns: number; turnChars: number; maxChars: number; toolChars?: number; webChars?: number; goal?: string; clock?: boolean }): string {
   const all = messages.filter((x) => x.role !== "system");
   const shown = all.slice(-(opts.turns * 2 + 4));
   const lineOf = (m: CoderMessage): string => {
     const c = String((m as { content?: string }).content || "").trim();
     if (m.role === "user" && c.startsWith("[harness]")) return "";
     if (m.role === "user") return `المستخدم: ${c.slice(0, opts.turnChars)}`;
-    if (m.role === "tool") return `نتيجة الأداة ${(m as { name?: string }).name || ""}:\n${c.slice(0, Math.max(opts.toolChars || 0, opts.turnChars, 1200))}`;
+    if (m.role === "tool") return `نتيجة الأداة ${(m as { name?: string }).name || ""}:\n${c.slice(0, opts.webChars && WEB_RESULT.test((m as { name?: string }).name || "") ? opts.webChars : Math.max(opts.toolChars || 0, opts.turnChars, 1200))}`;
     if (m.role === "assistant") {
       const calls = ((m as { tool_calls?: CoderToolCall[] }).tool_calls || []).map((k) => `<tool_call>{"name": "${k.function.name}", "arguments": ${k.function.arguments || "{}"}}</tool_call>`);
       if (c || calls.length) return `شام: ${[c.slice(0, opts.turnChars), ...calls].filter(Boolean).join(" ")}`;
