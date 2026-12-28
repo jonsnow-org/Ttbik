@@ -22,9 +22,80 @@
    "id": "sham-checkpoint",
    "kind": "line"
   },
-  "stage": "scan",
-  "tag": "auto-12280828-sham-checkpoint-scan",
-  "retried": false
+  "stage": "confirm",
+  "tag": "auto-12280828-sham-checkpoint-confirm",
+  "retried": false,
+  "scanned": 121,
+  "selected": [
+   {
+    "layer": 10,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00031,
+    "se": 3e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 0,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00026,
+    "se": 6e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00022,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 1,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.0002,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 0,
+    "family": "mlp",
+    "alpha": "0.1",
+    "diff": -0.00018,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 9,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00016,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 10,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00012,
+    "se": 2e-05,
+    "verdict": "BETTER"
+   },
+   {
+    "layer": 4,
+    "family": "attn",
+    "alpha": "0.1",
+    "diff": -0.00012,
+    "se": 1e-05,
+    "verdict": "BETTER"
+   }
+  ],
+  "redo": {
+   "layers": "0,1,4,9,10",
+   "alphas": "0.1"
+  }
  },
  "history": [
   {
