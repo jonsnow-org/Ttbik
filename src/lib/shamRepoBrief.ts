@@ -41,14 +41,31 @@ export function wantsShortBrief(request: string): boolean {
   return /قصير|باختصار|مختصر|بإيجاز|فقرة|\bshort\b|\bbrief(?:ly)?\b/i.test(String(request || ""));
 }
 
+const SOURCE_DIRS = ["src", "app", "apps", "lib", "packages", "server", "web", "prisma", "public"];
+const FRAMEWORKS = ["next", "react", "prisma", "vue", "svelte", "express", "typescript"];
+
+/** The facts a short explanation needs, first: real folders (hidden tool folders dropped, source folders leading) and the frameworks the manifest names.
+ *  Live 2026-12-28: the root listed alphabetically made the body describe `.github`, `.openhands`… and never reach src, prisma or Next.js. */
+export function scanDigest(scan: string): string {
+  const line = /^folders: (.*)$/m.exec(scan)?.[1] || "";
+  const rank = (d: string) => { const i = SOURCE_DIRS.indexOf(d); return i < 0 ? SOURCE_DIRS.length : i; };
+  const dirs = line.split(", ").map((d) => d.trim()).filter((d) => d && d !== "-" && !d.startsWith(".")).sort((a, b) => rank(a) - rank(b));
+  const uses = FRAMEWORKS.filter((f) => new RegExp(`"${f}"\\s*:\\s*"`).test(scan));
+  return [
+    dirs.length ? `المجلدات الأساسية: ${dirs.slice(0, 12).join(", ")}` : "",
+    uses.length ? `أطر وأدوات من ملف الحزم: ${uses.join(", ")}` : "",
+  ].filter(Boolean).join("\n");
+}
+
 export function repoBriefTurn(request: string, repo: string, scan: string, prs: string): string {
   if (wantsShortBrief(request)) {
     return [
       request.trim(),
       `[بيانات حقيقية قرأها المحرك الآن من GitHub عن المستودع ${repo}]`,
+      scanDigest(scan),
       clip(scan.trim(), 1200),
-      "أجب عن طلبي أعلاه في فقرة قصيرة واحدة اعتمادًا على هذه البيانات وحدها، دون اختراع.",
-    ].join("\n\n");
+      "أجب عن طلبي أعلاه في فقرة قصيرة واحدة اعتمادًا على هذه البيانات وحدها، دون اختراع. اذكر المجلدات الأساسية بأسمائها والإطار المستخدم.",
+    ].filter(Boolean).join("\n\n");
   }
   return [
     request.trim(),
