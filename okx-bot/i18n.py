@@ -143,7 +143,7 @@ TXT["ar"].update({
                   "• الاتجاه (حتى 45%): عندما يكون BTC في اتجاه قوي (ADX≥25) أو توجد إشارة اتجاه.\n"
                   "• نسخ المتداولين (حتى 30%): عندما يفتح أحد المتداولين الذين تحقق منهم البوت صفقة جديدة.\n"
                   "• اختراق الميم (حتى 15%): عند وجود إشارة وBTC فوق متوسط 50 يوماً.\n"
-                  "• شبكة بيع على OKX (حتى 15%): فقط أثناء هبوط مؤكد (إغلاق تحت EMA50 وADX≥20) بنطاق حول السعر ورافعة 2x ووقف 3% فوق النطاق وإغلاق بعد 7 أيام، وخسارتها القصوى 3% من مبلغك. اختُبرت في سوق هابط فقط، ولا دليل أنها تعمل في سوق صاعد.\n"
+                  "• شبكة بيع على OKX (حتى 15%): فقط أثناء هبوط مؤكد (إغلاق تحت EMA20 وADX≥20) بنطاق حول السعر ورافعة 2x ووقف 3% فوق النطاق، وتُغلق عند ربح 2% من حجمها أو بعد 7 أيام، وخسارتها القصوى 3% من مبلغك. في الاختبار ربحت إجمالاً لكنها خسرت في 2024 و2025.\n"
                   "• يبقى 20% نقداً على الأقل دائماً، وأي قسم بلا فرصة يبقى مبلغه نقداً. المخاطرة 1.5% من حصة القسم لكل صفقة.\n"
                   "• زر «🤖 لماذا قرر؟» يعرض التوزيع الأخير وسببه.\n"
                   "• لا يضمن ربحاً، وقواعده بسيطة ومعلنة، وليست نموذجاً ذكياً مدرباً."),
@@ -202,7 +202,7 @@ TXT["en"].update({
                   "• Trend (up to 45%): when BTC is in a strong trend (ADX>=25) or a trend signal exists.\n"
                   "• Copy traders (up to 30%): when a lead trader the bot has vetted opens a new position.\n"
                   "• Meme breakout (up to 15%): with a signal and BTC above its 50-day average.\n"
-                  "• OKX short grid (up to 15%): only in a confirmed downtrend (close below EMA50 and ADX>=20), range around the price, 2x leverage, stop 3% above the range, closed after 7 days, maximum loss 3% of your amount. Tested in a bear market only; no evidence it works in a rising market.\n"
+                  "• OKX short grid (up to 15%): only in a confirmed downtrend (close below EMA20 and ADX>=20), range around the price, 2x leverage, stop 3% above the range, closed at 2% profit on its size or after 7 days, maximum loss 3% of your amount. It made money overall in testing but lost in 2024 and 2025.\n"
                   "• At least 20% always stays in cash, and a sleeve with no opportunity stays in cash too. Risk is 1.5% of the sleeve per trade.\n"
                   "• The «🤖 Why this decision?» button shows the last split and its reason.\n"
                   "• No profit guarantee; the rules are simple and public, not a trained AI model."),

@@ -963,16 +963,19 @@ async def manage_grid(store, md, notify: Notify, u: dict, pos: dict, live: bool,
         if status == "running" and age_ms > gridbot.MAX_DAYS * 86_400_000:
             status = "time"
         if status != "running":
-            await _close(store, notify, L, pos, bars[-1].c, "grid stop" if status == "stop" else "grid time stop", pnl=frac * pos["notional"])
+            reason = {"stop": "grid stop", "target": "grid take profit"}.get(status, "grid time stop")
+            await _close(store, notify, L, pos, bars[-1].c, reason, pnl=frac * pos["notional"])
         return
     det = await okx.grid_details(uid, g["algo"])
     if det["state"] in ("stopped", "no_close_position"):
         await _close(store, notify, L, pos, price, "grid stopped (exchange)", estimated=False, pnl=det["pnl"])
         return
-    if age_ms > gridbot.MAX_DAYS * 86_400_000 and det["state"] not in ("stopping",):
+    target = det["state"] == "running" and det["pnl"] >= gridbot.TAKE_PROFIT * float(pos["notional"])
+    if (target or age_ms > gridbot.MAX_DAYS * 86_400_000) and det["state"] not in ("stopping",):
         await okx.grid_stop(uid, pos["inst"], g["algo"])
         det = await okx.grid_details(uid, g["algo"])
-        await _close(store, notify, L, pos, price, "grid time stop", estimated=False, pnl=det["pnl"])
+        await _close(store, notify, L, pos, price, "grid take profit" if target else "grid time stop",
+                     estimated=False, pnl=det["pnl"])
 
 
 async def _grid_stop_pnl(md, uid: int, pos: dict, live: bool, price: float) -> float:

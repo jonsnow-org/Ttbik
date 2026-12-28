@@ -167,11 +167,29 @@ class GridEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(creates[0][2], gridbot.MIN_MARGIN_USDT)
         pos = [p for p in self.store.open_positions(1) if p["strategy"] == "grid"][0]
         self.assertEqual(gridbot.parse_tag(pos["reason_open"])["algo"], "A1")
+        # a small profit is left running; 2% of the notional is taken
+        notional = pos["notional"]
+        FakeOkx.grid_details = lambda self, uid, algo: asyncio.sleep(0, {"state": "running", "pnl": notional * 0.01})
+        await engine.manage_positions(self.store, self.md, self.notes, self.store.user(1), True)
+        self.assertNotIn("stop", [c[0] for c in calls])
+        FakeOkx.grid_details = lambda self, uid, algo: asyncio.sleep(0, {"state": "running", "pnl": notional * 0.021})
+        await engine.manage_positions(self.store, self.md, self.notes, self.store.user(1), True)
+        self.assertEqual([c for c in calls if c[0] == "stop"], [("stop", pos["inst"], "A1")])
+        self.assertAlmostEqual(self.store.closed_positions(1, 5)[0]["pnl"], notional * 0.021)
         # exchange reports the bot stopped (its own stop loss): we record the real pnl
+        self.store.add_position(1, strategy="grid", inst=pos["inst"], side="short", mode="live", notional=notional,
+                                contracts=None, entry=pos["entry"], stop=pos["stop"], tp=None, reason=pos["reason_open"])
         FakeOkx.grid_details = lambda self, uid, algo: asyncio.sleep(0, {"state": "stopped", "pnl": -7.5})
         await engine.manage_positions(self.store, self.md, self.notes, self.store.user(1), True)
         self.assertFalse([x for x in self.store.open_positions(1) if x["strategy"] == "grid"])
-        self.assertAlmostEqual(self.store.closed_positions(1, 5)[0]["pnl"], -7.5)
+        self.assertIn(-7.5, [round(x["pnl"], 2) for x in self.store.closed_positions(1, 5)])
+
+    def test_paper_replay_takes_the_target(self):
+        lo, hi, _ = gridbot.levels(100.0, 0.08)
+        down = [Candle(i, 100, 104, 96, 100, 0.0) for i in range(12)]          # swings: the grid banks cell after cell
+        pnl, why = gridbot.simulate_short(down, 100.0, lo, hi, 10)
+        self.assertEqual(why, "target")
+        self.assertGreaterEqual(pnl, gridbot.TAKE_PROFIT)
 
 
 if __name__ == "__main__":
