@@ -200,6 +200,14 @@ def smalltalk_examples(encode, max_len: int = 512) -> list:
     return rows
 
 
+def date_examples(encode, n: int = 240, seed: int = 0, max_len: int = 512) -> list:
+    """Questions about the date answered from the date line in front of them, on random days. The served chat puts that line before a date question; the line had never been
+    trained on it (live 2026-12-28: «ماهو تاريخ اليوم» was answered with scattered words although the date was in its context)."""
+    from sham_chat import build_date_example
+    rng = random.Random(seed)
+    return [build_date_example(encode, rng) for _ in range(n)]
+
+
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the round
 def decompose_merge(live, cand_state: dict[str, torch.Tensor], sets: dict[str, dict], alphas=(0.5, 1.0), family_wise: float = 0.05, min_gain: float = 2e-4,
                     max_pieces: int = 24, max_repairs: int = 6, guard_slack: float = 0.0, deadline: float | None = None, hard_deadline: float | None = None, log=print) -> dict:
@@ -520,9 +528,9 @@ def build_mix(tokenizer, progress: dict, start_step: int, text_batches: list, to
         log(f"many-turn conversations skipped ({type(exc).__name__})")
     groups["dialogue"] = (batch_examples(examples, chat_batch, seed=start_step), S["dialogue"])
     try:
-        st = smalltalk_examples(enc, max_len=max_len)
+        st = smalltalk_examples(enc, max_len=max_len) + date_examples(enc, seed=start_step + 9, max_len=max_len)
         groups["smalltalk"] = (batch_examples(st, chat_batch, seed=start_step + 8), S.get("smalltalk", 0.0))
-        log(f"identity / greeting exchanges: {len(st):,}")
+        log(f"identity / greeting / date exchanges: {len(st):,}")
     except Exception as exc:
         log(f"identity / greeting exchanges skipped ({type(exc).__name__})")
     try:
