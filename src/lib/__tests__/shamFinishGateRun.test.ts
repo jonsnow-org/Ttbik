@@ -9,6 +9,9 @@ describe("running a program is acting (live 2026-12-27)", () => {
   it("lets the answer through once the program really ran", () => {
     expect(finishNudge(goal, ["computer_run"], "الناتج هو 627121885 من تنفيذ البرنامج.", 0, ran("exit code 0\n627121885"))).toBe("");
   });
+  it("«تم تنفيذ البرنامج» after a real run is not a claimed code change (live 2026-12-28)", () => {
+    expect(finishNudge(goal, ["computer_run"], "تم تنفيذ البرنامج، والناتج هو 627121885.", 0, ran("exit code 0\n627121885"))).toBe("");
+  });
   it("still sends back an answer to a fix request that only ran something", () => {
     expect(finishNudge("أصلح الخطأ في البرنامج ونفّذه على حاسوبك", ["computer_run"], "نفذت البرنامج وهذا هو الناتج الذي ظهر.", 0, ran("exit code 0\nok"))).not.toBe("");
   });
