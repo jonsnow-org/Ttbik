@@ -1,1 +1,1 @@
-{"model": "sham1", "url": "https://picnic-done-conferences-dictionary.trycloudflare.com", "t": 1798449686, "started": 1798446137, "run": "oracle", "host": "oracle", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "sham1", "url": "", "t": 1798449696, "started": 1798449690, "run": "oracle", "host": "oracle", "phase": "booting", "tail": "starting"}
