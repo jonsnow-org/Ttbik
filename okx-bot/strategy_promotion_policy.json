@@ -24,11 +24,11 @@
     "holdout_2025_2026": {
       "trades": 304,
       "profit_factor": 1.5733,
-      "return_pct": 13.6645
+      "return_pct": 13.6644
     }
   },
-  "generated_at": "2026-12-28T10:51:31.588011+00:00",
-  "generated_ts_ms": 1798455091588,
-  "source_commit": "c5da7e6bfc7cc1bc5a7cde0575271049fd306326",
+  "generated_at": "2026-12-28T12:15:17.281621+00:00",
+  "generated_ts_ms": 1798460117281,
+  "source_commit": "9bb55fcf7778a42009781930b8f42b5932758e4a",
   "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration."
 }
