@@ -8,6 +8,25 @@ DAILY_LOSS_CAP_PCT = 0.05
 KILL_DRAWDOWN_PCT = 0.15
 MAX_LEVERAGE = 3
 MAX_OPEN_POSITIONS = 6      # a count guard only: money at risk is bounded by MAX_PORTFOLIO_RISK_PCT whatever the count
+# Two loss controls, both better on 2023-2024 AND 2025-2026 across all signal methods together (RESEARCH.md)
+SIGNAL_METHODS = ("trend", "lottery", "momentum4h", "breakout4h", "breakout_alt", "volume4h", "momentum_x", "trend_x")
+MAX_SAME_SIDE_POSITIONS = 4   # Auto: crypto moves together, so more longs (or shorts) at once is one bigger bet
+BREAKEVEN_AT_R = 1.0          # after a finished bar reached entry + 1x the initial risk, the stop moves to entry plus costs
+
+
+def breakeven_level(strategy_id: str, side: str, entry: float, stop: float, opened_ts: int, cs: list) -> float | None:
+    """The break-even stop, or None while no finished bar opened after the entry has gained the initial risk."""
+    risked = abs(entry - stop)
+    if strategy_id not in SIGNAL_METHODS or risked <= 0:
+        return None
+    later = [c for c in cs if c.ts >= opened_ts - 900_000]        # entries are placed just after a bar opens
+    if not later:
+        return None
+    if side == "long":
+        return entry * (1 + ESTIMATED_ROUND_TRIP_COST) if max(c.h for c in later) >= entry + BREAKEVEN_AT_R * risked else None
+    return entry * (1 - ESTIMATED_ROUND_TRIP_COST) if min(c.l for c in later) <= entry - BREAKEVEN_AT_R * risked else None
+
+
 PRO_MAX_OPEN_POSITIONS = 3  # 4H momentum opens only while fewer than this are open (more cost it its acceptance test)
 
 # Risk sizing includes a conservative round-trip fee/slippage allowance.

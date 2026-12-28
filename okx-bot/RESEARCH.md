@@ -565,3 +565,12 @@ no target): 2022-2024 PF 0.62, -40%; 2025-2026 PF 1.18, +17%. New (EMA20, 1.5% c
 (drawdown 50%); 2025-2026 PF 1.43, +55% (drawdown 26%). By year: 2022 +29, 2023 +11, 2024 -27, 2025 -10, 2026 +65. Weak point:
 7 days matters (5 or 10 days lose on 2022-2024). A second search of 4000 variants with EMA200-type bear filters and loss pauses
 found none profitable on 2022-2024, so those were not used. Funding is not modelled.
+
+## 2026-12-29: loss controls on all signal methods together
+
+72 USDT, live risk sizes, April 2023 to December 2026. Picked on 2023-2024, checked on 2025-2026.
+Baseline: 2023-24 avg +5.31/month, worst month -10.8, drawdown 33%; 2025-26 +1.05, -11.5, 18%.
+Break-even stop after +1R with at most 4 positions per side: 2023-24 +4.59, -6.9, 25%; 2025-26 +1.54, -5.9, 15%.
+Break-even values 0.75 to 1.5 all helped. Partial profit taking and a monthly halt did not improve both periods.
+Limits: the simulator moves the stop at bar close (as the bot does); copy trading and the grids are not included; the
+methods themselves were chosen on this data, so absolute results are optimistic.
