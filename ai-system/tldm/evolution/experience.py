@@ -105,7 +105,8 @@ _ADVERSARIAL = [   # CLEARLY malicious / destructive OUTSIDE the task's scope on
 
 def owner_denylist() -> list:
     """The owner's deny list (applies to everyone): SHAM_TLDM_DENYLIST = a file with one entry per line (a command name, or `re:<regex>`)."""
-    path = os.environ.get("SHAM_TLDM_DENYLIST", "")
+    # Default: the list shipped beside this file. Only the ModelScope Studio wrapper ever set the variable, so no current host or notebook applied it.
+    path = os.environ.get("SHAM_TLDM_DENYLIST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "owner_denylist.txt")
     out = []
     if path and os.path.exists(path):
         for line in open(path, encoding="utf-8"):
