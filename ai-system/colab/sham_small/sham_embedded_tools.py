@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import threading
 from pathlib import Path
 
@@ -146,12 +147,22 @@ def load_browser():
     return browser_computer
 
 
+BROWSER_WAIT_S = 90          # under the caller's 225-second step limit
+
+
 def run_embedded(name: str, args: dict, session: str) -> str:
     """Run one embedded tool and return its result text (never raises)."""
     try:
         if name == BROWSER:
             browser_computer = load_browser()
-            reply = json.loads(browser_computer.api_browser_do(json.dumps({**(args or {}), "session": session or "default"}, ensure_ascii=False)))
+            call = json.dumps({**(args or {}), "session": session or "default"}, ensure_ascii=False)
+            reply = json.loads(browser_computer.api_browser_do(call))
+            # The first call after a host start begins the preparation and answers «installing» at once; the body gave up on that (live 2026-12-27). Wait for it here.
+            for _ in range(BROWSER_WAIT_S // 5):
+                if reply.get("ok") is not False or "installing" not in str(reply.get("error") or ""):
+                    break
+                time.sleep(5)
+                reply = json.loads(browser_computer.api_browser_do(call))
             if reply.get("ok") is False:
                 return "error: " + str(reply.get("error") or "the browser failed")[:300]
             parts = [f"{k}: {reply[k]}" for k in ("url", "title") if reply.get(k)]

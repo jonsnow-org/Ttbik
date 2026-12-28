@@ -112,6 +112,8 @@ export function finishNudge(goal: string, toolNames: string[], text: string, nud
       + "Do the work now (computer_read the file, computer_edit it, computer_test, computer_publish), or say plainly that nothing was changed yet and why. Write in the owner's language (Arabic).";
   }
   if (!isActionGoal(goal) || acted) return "";
+  // «اكتب برنامجًا ونفّذه»: running it IS the work. Live 2026-12-27: the right output came back and the answer was sent back three times as «nothing was executed», until no time was left.
+  if (asksToRun(goal) && !FIX_GOAL.test(goal) && (messages ? madeSuccessfulToolAction(messages, EXEC_TOOL) : ranSomething(toolNames))) return "";
   if (String(text || "").trim().length < 20) return "";
   return "[harness] The owner has already authorised you to ACT on this request and does not want a menu of options or a report. Do not ask which step to start with. "
     + "Now: bring the repository to the computer (computer_repo), find the exact bug or missing feature, edit the files (computer_edit / computer_write), run the tests (computer_test / computer_run), "
@@ -161,6 +163,9 @@ export function asksToRun(goal: string): boolean {
 export function ranSomething(toolNames: string[]): boolean {
   return toolNames.some((n) => EXEC_TOOL.test(n));
 }
+
+/** Asks for a change to existing work: running something is then not enough. */
+const FIX_GOAL = /(أصلح|اصلح|إصلاح|اصلاح|صحّ?ح|طوّ?ر|عدّ?ل|حسّ?ن|fix|improve|refactor)/i;
 
 /** The harness message for a run whose request said to run something but made no execution call, else "". */
 export function execNudge(goal: string, toolNames: string[], text: string, nudges: number): string {
