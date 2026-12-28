@@ -8,7 +8,9 @@
  */
 import { toWesternDigits } from "@/lib/numberInput";
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
-import { useSectionAd } from "@/components/MonetagAd";
+import { useContentAd, useSectionAd } from "@/components/MonetagAd";
+import NetworkPromoCard from "@/components/NetworkPromoCard";
+import { pickPromo } from "@/lib/houseNetwork";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Tab = "anon" | "discover" | "chats" | "me" | "admin";
@@ -826,6 +828,10 @@ function confirmTg(text: string): Promise<boolean> {
 // 🔥 Swipe discovery
 function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onGo, onInfo, onMessage }: { api: any; say: any; me: any; onInfo: (c: Card) => void; onMessage: (c: Card) => void; onMatch: (c: Card) => void; onCompliment: (c: Card) => void; onSuper: (c: Card, done: () => void) => void; onUsed: () => void; onGo?: (t: Tab) => void }) {
   const [canRewind, setCanRewind] = useState(false);
+  // Monetag In-App Interstitial after every 6 profiles looked at (75 s apart), and one promo of the owner's network under the cards:
+  // Athar (owner's example: Athar's cards inside the dating app) taking turns with the other projects, changing every 4 profiles.
+  const contentAd = useContentAd(6);
+  const [swipes, setSwipes] = useState(0);
   // ↩️ paid rewind (same price/function as the bot's «↩️ السابق»).
   const rewind = async () => {
     const price = me?.rewindPrice ?? 0.5;
@@ -894,7 +900,7 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
     if (!card) return;
     haptic(kind === "pass" ? "light" : kind === "super" ? "heavy" : "medium");
     if (kind === "super") { onSuper(card, () => setDeck((d) => (d ? d.filter((x) => x.ref !== card.ref) : d))); return; }
-    if (kind !== "propose") setDeck((d) => (d ? d.slice(1) : d));
+    if (kind !== "propose") { setDeck((d) => (d ? d.slice(1) : d)); setSwipes((n) => n + 1); contentAd(); }
     if (kind === "pass") setCanRewind(true);
     if (kind === "pass") {
       // A skip is fire-and-forget: the card already advanced, so a slow/dropped request
@@ -969,6 +975,11 @@ function DiscoverTab({ api, say, me, onMatch, onCompliment, onSuper, onUsed, onG
           <ActionBtn label="مجاملة" size="sm" tone="bg-emerald-600 text-white" onClick={() => deck[0] && onCompliment(deck[0])}>💌</ActionBtn>
         </div>
       </section>
+      <div data-testid="discover-network-promo" className="mt-2">
+        {me?.athar && Math.floor(swipes / 4) % 2 === 0
+          ? <AtharEntry athar={me.athar} api={api} where="discover" />
+          : <NetworkPromoCard variant="slim" promo={pickPromo({ self: ["match", "athar"], seed: Math.floor(swipes / 8) })} />}
+      </div>
     </div>
   );
 }

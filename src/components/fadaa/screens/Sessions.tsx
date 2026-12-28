@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { NetworkStrip } from '@/components/NetworkPromoCard'
 import { Search, Users, Clock3, MessageCircle } from 'lucide-react'
 import { t } from '../lib/i18n'
 import { formatRemaining, peopleCount, useFadaa } from '../lib/store'
@@ -157,6 +158,7 @@ export function SessionsScreen() {
           ))}
         </div>
       )}
+      {locale === 'ar' ? <NetworkStrip self="fadaa" /> : null}
     </div>
   )
 }

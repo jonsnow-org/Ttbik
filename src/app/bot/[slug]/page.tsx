@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BOT_LANDINGS } from "@/lib/botLanding";
@@ -72,6 +73,7 @@ export default async function BotLanding({ params }: { params: Promise<{ slug: s
           </div>
         ))}
       </div>
+      <div className="mt-8"><AdSlot position="in-content" label="أسفل صفحة البوت" /></div>
       <h2 className="mt-8 text-lg font-extrabold text-slate-900">بوتات أخرى</h2>
       <div className="mt-2 flex flex-wrap gap-2">
         {others.map((o) => (

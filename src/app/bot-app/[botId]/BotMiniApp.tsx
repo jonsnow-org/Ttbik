@@ -14,6 +14,7 @@ import RemitSection from "./Remit";
 import ExchangeSection from "./Exchange";
 import ExchangeHero from "./ExchangeHero";
 import { AdvertiseCta, ShowcaseList, type ShowItem } from "./Showcase";
+import { NetworkStrip } from "@/components/NetworkPromoCard";
 
 type Init = {
   ok: boolean; error?: string; code?: string;
@@ -169,6 +170,8 @@ function Home({ init }: { init: Init }) {
       <div className="space-y-2.5">
         <Feature icon="💸" title={tr(lang, "remit")} sub={tr(lang, "remitSub")} tone="#059669" onClick={() => push({ name: "remit" })} />
       </div>
+      {/* the owner's network: Palmyra Launch and Zenobia first in the ad bot (owner 2026-12-28), then the other projects */}
+      {lang !== "en" && <NetworkStrip self="ads" prefer={["palmyra", "zenobia"]} count={3} />}
     </>
   );
 }

@@ -143,8 +143,33 @@ def owner_force_sub_keyboard(channels: list[str]) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def quality_keyboard(show_summary: bool = False, token: str | None = None) -> InlineKeyboardMarkup:
-    """Quality buttons for one link; `token` ties them to that link (see services/pending.py)."""
+# Sham AI's internal network (owner's order 2026-12-28: the bots promote each other). Same projects and wording as the site's
+# src/lib/houseNetwork.ts; never this bot itself. One URL button under the quality buttons on every 3rd link a user sends.
+NETWORK_PROMOS = [
+    ("🕰 أثر: رمز لكل يوم في التقويم", "https://t.me/AtharDaysBot"),
+    ("🪙 منصة تدمر لانش: أطلق عملتك على TON", "https://t.me/PalmyraLaunchBot"),
+    ("👑 قافلة زنوبيا (ZNB)", "https://t.me/Zenobia_Palmyrabot"),
+    ("💞 بوت التعارف والزواج", "https://t.me/Saragptbot"),
+    ("💼 بوت فرص العمل والمتجر", "https://t.me/Saragptbotbot"),
+    ("🚀 بوت الإعلان والمهام", "https://t.me/Sham_test0_bot"),
+    ("🔥 السلاسل اليومية والختمة", "https://t.me/Slaselbot"),
+    ("🧰 أدوات شام آي المجانية", MINI_APP_URL.rsplit("/mini-app", 1)[0] + "/tools"),
+]
+_promo_calls = 0
+
+
+def network_promo_row() -> list[InlineKeyboardButton] | None:
+    """Every 3rd call: one row with a link to another project of the network (rotating); otherwise None."""
+    global _promo_calls
+    _promo_calls += 1
+    if _promo_calls % 3 != 0:
+        return None
+    label, url = NETWORK_PROMOS[(_promo_calls // 3) % len(NETWORK_PROMOS)]
+    return [InlineKeyboardButton("✨ " + label, url=url)]
+
+
+def quality_keyboard(show_summary: bool = False, token: str | None = None, promo: bool = False) -> InlineKeyboardMarkup:
+    """Quality buttons for one link; `token` ties them to that link (see services/pending.py). `promo`: may add the network's link row."""
     def cb(action: str) -> str:
         return f"{action}:{token}" if token else action
 
@@ -161,5 +186,9 @@ def quality_keyboard(show_summary: bool = False, token: str | None = None) -> In
     ]
     if show_summary:
         rows.append([InlineKeyboardButton("🧠 ملخص ذكي من الترجمة", callback_data=cb("dl_summary"))])
+    if promo:
+        row = network_promo_row()
+        if row:
+            rows.append(row)
     rows.append([InlineKeyboardButton("❌ إلغاء", callback_data=cb("dl_cancel"))])
     return InlineKeyboardMarkup(rows)

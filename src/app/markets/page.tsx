@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
 import Link from "next/link";
 import { fetchMarkets } from "@/lib/markets";
 import { SITE_URL } from "@/lib/siteUrl";
@@ -139,6 +140,7 @@ export default async function MarketsPage() {
         {" · "}
         <Link href="/prices" className="font-bold text-brand-700">صرف اليورو المرجعي</Link>
       </p>
+      <div className="mt-6"><AdSlot position="in-content" label="أسفل الأسواق" /></div>
     </main>
   );
 }

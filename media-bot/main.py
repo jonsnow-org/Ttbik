@@ -629,7 +629,7 @@ async def _handle_url(update: Update, context: ContextTypes.DEFAULT_TYPE, url: s
     is_yt = "youtube" in (info.extractor or "").lower() or "youtu" in url.lower()
     tok = _pending.add(user.id, url, {"title": info.title, "thumbnail": info.thumbnail, "extractor": info.extractor, "is_youtube": is_yt})
     duration = f"{int(info.duration) // 60}:{int(info.duration) % 60:02d}" if info.duration else "؟"
-    await status_msg.edit_text(f"✅ {info.title[:80]}\n⏱ {duration}\n📊 {limit_msg}\n\nاختر الجودة:", reply_markup=quality_keyboard(show_summary=is_yt, token=tok))
+    await status_msg.edit_text(f"✅ {info.title[:80]}\n⏱ {duration}\n📊 {limit_msg}\n\nاختر الجودة:", reply_markup=quality_keyboard(show_summary=is_yt, token=tok, promo=True))
 
 
 NOTIFY_PAID_TEXT = (
