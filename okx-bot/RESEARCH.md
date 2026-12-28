@@ -474,6 +474,9 @@ The number of trades does not change; only their size. Drawdown grows with size,
 switch, so it was not adopted. 0.75 was chosen after seeing these results. Sizing each trade from the whole amount
 instead of its method's share was also tried: max DD 14.0% and 4H momentum fails its low-liquidity gates.
 
+Owner decision (2026-12-28): full size (1.00) adopted, accepting the larger drawdown (12.9% against 11.0% on current
+Auto). Money limits, the 15% kill switch and stops are unchanged.
+
 ## Indicator consensus: hourly loses, daily kept with a small size
 
 Study of 384 variants (timeframe, threshold, BTC-independent daily-trend and ADX filters, fresh-signal only, stop/target,
