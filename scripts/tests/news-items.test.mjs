@@ -705,7 +705,7 @@ test("28 December 2026 news updates have matching Arabic and English facts, date
         "https://www.reuters.com/world/asia-pacific/singapore-prosecutors-say-they-have-informed-megaspeed-intent-press-charges-2026-12-28/",
         "https://www.judiciary.gov.sg/hearing-list/hearing-list-details/ds-4-100001952658"
       ],
-      arCaveat: /لا يعني تقديم الاتهامات.*حكماً قضائياً/,
+      arCaveat: /لا يعني تقديم الاتهامات.*حكماً نهائياً/,
       enCaveat: /filing of charges does not mean.*final finding/i
     },
     {
