@@ -25,7 +25,8 @@ import manual
 import factor_adoption
 import marketdata
 import ws_feed
-import okx_client as okx
+import exchanges
+from exchanges import router as okx
 import labels
 import patient
 import prefs
@@ -2070,6 +2071,7 @@ def main():
     if not config.TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN is not set")
     app = build_app()
+    exchanges.set_lookup(lambda uid: S().meta_get(f"exchange:{int(uid)}"))     # nobody is recorded yet: all on OKX
     if config.WEBHOOK_URL:
         if len(config.WEBHOOK_SECRET) < 16:
             raise SystemExit("WEBHOOK_SECRET (16+ chars) is required in webhook mode")

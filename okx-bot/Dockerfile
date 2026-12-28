@@ -13,6 +13,7 @@ RUN python3 -m venv /venv && /venv/bin/pip install --no-cache-dir -r requirement
 COPY *.py ./
 COPY strategy_promotion_policy.json quant_policy.json ./
 COPY strategies ./strategies
+COPY exchanges ./exchanges
 RUN useradd -r -u 10001 -m bot && mkdir -p /data && chown bot /data
 USER bot
 ENV PATH=/venv/bin:$PATH DATA_DIR=/data PYTHONUNBUFFERED=1

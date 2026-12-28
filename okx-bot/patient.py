@@ -25,7 +25,7 @@ import re
 import time
 from decimal import Decimal, ROUND_CEILING, ROUND_DOWN, InvalidOperation
 
-import okx_client as okx
+from exchanges import router as okx
 import prefs
 from i18n import t
 
