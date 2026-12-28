@@ -539,8 +539,45 @@ def free_app_port(model: str) -> None:
         log(f"port {PORT} is still held by a process this host cannot see")
 
 
+LINE_MIRROR = f"https://github.com/{REPO}/releases/download/sham1-line-enc"
+
+
+def mirror_line(opener=urllib.request.urlopen) -> dict:
+    """line.json of the encrypted mirror (ai-system/supervision/sham1_line_mirror.py): {"step", "files"}; {} when there is none."""
+    try:
+        d = json.loads(opener(f"{LINE_MIRROR}/line.json", timeout=30).read(4000))
+        return d if int(d["step"]) > 0 and d["files"] else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def fetch_mirror(folder: Path, line: dict) -> bool:
+    """The mirrored step, decrypted into `folder`. The key comes from this host's own Sham 1 token; a file that does not decrypt is not kept."""
+    try:
+        sys.path.insert(0, str(ROOT / "hosting/hf-space"))
+        from assetcrypt import decrypt_file, derive_key
+        key, step = derive_key(derived_token("sham1"), "sham1-line"), int(line["step"])
+        for name in line["files"]:
+            if name not in ("final_merged.pt", "sham_small_tokenizer.json", "image_tokenizer.pt", "audio_tokenizer.pt"):
+                continue
+            enc = folder / (name + ".enc")
+            urllib.request.urlretrieve(f"{LINE_MIRROR}/{step}__{name}.enc", str(enc))
+            decrypt_file(str(enc), str(folder / name), key, name)
+            enc.unlink()
+        (folder / "line_report.json").write_text(json.dumps({"step": step}), encoding="utf-8")
+        return (folder / "final_merged.pt").exists() and (folder / "sham_small_tokenizer.json").exists()
+    except (Exception, SystemExit) as e:  # noqa: BLE001
+        line_note(f"mirror not used ({type(e).__name__}: {str(e)[:100]})")
+        for f in folder.glob("*"):
+            f.unlink()
+        return False
+
+
 def sham1_line_step(env: dict) -> int:
-    """The step the Sham 1 line has published (line_report.json); 0 when it cannot be read."""
+    """The step the Sham 1 line has published: the encrypted mirror first, else line_report.json on Kaggle; 0 when neither can be read."""
+    line = mirror_line()
+    if line:
+        return int(line["step"])
     d = WORK / "kg_step"
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True, exist_ok=True)
@@ -598,13 +635,15 @@ def launch_sham(model: str, token: str) -> subprocess.Popen:
         if not (assets / "LINE_STEP").exists() or sham1_line_is_newer(assets, line_step) or not (assets / "final_merged.pt").exists():
             one = WORK / "kg_one"
             one.mkdir(parents=True, exist_ok=True)
-            r = sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env, capture_output=True, text=True)
+            line = mirror_line()
+            mirrored = bool(line) and fetch_mirror(one, line)
+            r = subprocess.CompletedProcess("", 0, "", "") if mirrored else sh(f"kaggle datasets download -d jonsnowjonsnow/sham-one-checkpoint -p {one} --unzip -q", check=False, env=env, capture_output=True, text=True)
             if r.returncode:
                 v = sh("kaggle --version", check=False, env=env, capture_output=True, text=True).stdout.strip()[-24:]
                 kinds = [k for k in ("KAGGLE_API_TOKEN", "KAGGLE_KEY", "KAGGLE_USERNAME") if env.get(k)]       # names only, never a value
                 line_note(f"rc={r.returncode} {v} set={','.join(kinds)} :: {((r.stderr or '') + (r.stdout or ''))[:120]}")
             else:
-                line_note(f"downloaded {len([f for f in one.rglob('*') if f.is_file()])} files")
+                line_note(f"{'mirror' if mirrored else 'kaggle'}: {len([f for f in one.rglob('*') if f.is_file()])} files")
             line_step = downloaded_step(one) or line_step
             got = [f for f in one.rglob("*") if f.is_file() and f.name in ("final_merged.pt", "sham_small_tokenizer.json")]
             if r.returncode == 0 and {f.name for f in got} == {"final_merged.pt", "sham_small_tokenizer.json"}:

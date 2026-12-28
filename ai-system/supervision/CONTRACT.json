@@ -1101,6 +1101,16 @@
       "reads": [],
       "writes": []
     },
+    "sham1_line_mirror": {
+      "file": ".github/workflows/sham1-line-mirror.yml",
+      "title": "نسخة مشفّرة من خط شام 1 المنشور في إصدار GitHub ليحمّلها المضيف (موافقة المالك 2026-12-28)",
+      "kind": "workflow",
+      "accelerator": "CPU (GitHub)",
+      "reads": [
+        "sham-one-checkpoint"
+      ],
+      "writes": []
+    },
     "sham_one_measure": {
       "file": ".github/workflows/sham-one-measure.yml",
       "title": "قياس نسخة شام 1 المحمولة مقابل الخط المنشور على المجموعات المجمّدة (قراءة فقط، لا ينشر)",
