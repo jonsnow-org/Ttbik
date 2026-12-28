@@ -1,0 +1,27 @@
+name: "Sham 1 line mirror (encrypted release for the host)"
+# Owner approved 2026-12-28: the Sham 1 host cannot download the private Kaggle dataset (404), so each published step is mirrored as ciphertext.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: sham1-line-mirror
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install -q "kaggle>=1.8" cryptography
+      - name: Mirror a newer published step
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          KAGGLE_USERNAME: jonsnowjonsnow
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python ai-system/supervision/sham1_line_mirror.py
