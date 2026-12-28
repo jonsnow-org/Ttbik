@@ -866,9 +866,9 @@ TXT["en"].update({"position_resized": "ℹ️ The {inst} position at OKX is now 
 # ---- "patient" spot method ----
 TXT["ar"].update({
     "strat_patient": "🐢 صبور (فوري، لا يبيع بخسارة)", "name_patient": "صبور",
-    "desc_patient": ("🐢 صبور: تداول فوري (Spot) بلا رافعة على BTC وETH وSOL. يشتري دفعات صغيرة عند الهبوط ويضع فوراً أمر بيع على المنصة بربح نحو +1% بعد الرسوم، ولا يبيع أبداً بخسارة ولا يضع وقف خسارة. "
+    "desc_patient": ("🐢 صبور: تداول فوري (Spot) بلا رافعة على BTC وETH وSOL. يشتري دفعات صغيرة عند الهبوط ويضع فوراً أمر بيع على المنصة بربح نحو +3.8% بعد الرسوم، ولا يبيع أبداً بخسارة ولا يضع وقف خسارة. "
                      "الصفقة الخاسرة تنتظر حتى يرتفع السعر. حدوده: لا يستثمر أكثر من نصف مبلغك، ولا أكثر من دفعتين لكل عملة، ويتوقف عن الشراء إذا زادت الخسارة غير المحققة عن 10% من مبلغك. "
-                     "المخاطرة: بين 2021 و2026 ربح نحو 95% من الدخولات +1% خلال أسابيع، لكن نحو 4.5% لم تعد أبداً وكانت عند نهاية البيانات خاسرة بنحو 60%، وبعضها انتظر أكثر من سنتين. "
+                     "المخاطرة: في 2023-2026 بلغ نحو 95% من الدخولات هدفه (نصفها خلال 3 أيام)، لكن نحو 5% لم تبلغه وكانت عند نهاية البيانات خاسرة بنحو 53%، وبعض ما بيع انتظر أكثر من سنة. "
                      "يعني أن مالك قد يبقى عالقاً في عملة هابطة مدة طويلة ولا يُسترد منه شيء حتى ترتفع. ليس مضموناً."),
     "patient_bought": "🐢 اشتريت {inst} بمبلغ {usdt} USDT بسعر {px}. أمر البيع بالربح موضوع على المنصة عند {target}.",
     "patient_sold": "✅ بِيعت دفعة {inst} عند {px} بربح {profit} USDT بعد {days} يوم. إجمالي أرباح صبور المحققة: {total} USDT.",
@@ -878,9 +878,9 @@ TXT["ar"].update({
 })
 TXT["en"].update({
     "strat_patient": "🐢 Patient (spot, never sells at a loss)", "name_patient": "Patient",
-    "desc_patient": ("🐢 Patient: spot trading with no leverage on BTC, ETH and SOL. It buys small lots on dips and immediately places a sell order on the exchange for about +1% after fees. It never sells at a loss and has no stop loss. "
+    "desc_patient": ("🐢 Patient: spot trading with no leverage on BTC, ETH and SOL. It buys small lots on dips and immediately places a sell order on the exchange for about +3.8% after fees. It never sells at a loss and has no stop loss. "
                      "A losing lot simply waits until the price recovers. Limits: never more than half of your amount invested, at most two lots per coin, and it stops buying when unrealised losses exceed 10% of your amount. "
-                     "Risk: between 2021 and 2026 about 95% of entries reached +1% within weeks, but about 4.5% never did and ended the data about 60% down, some waiting more than two years. "
+                     "Risk: in 2023-2026 about 95% of entries reached the target (half within 3 days), but about 5% never did and ended the data about 53% down, and some that sold waited more than a year. "
                      "Your money can stay locked in a falling coin for a long time and nothing is returned until it rises. Not guaranteed."),
     "patient_bought": "🐢 Bought {inst} for {usdt} USDT at {px}. The profit sell order is on the exchange at {target}.",
     "patient_sold": "✅ A {inst} lot sold at {px} for {profit} USDT profit after {days} days. Patient's total realised profit: {total} USDT.",
@@ -1168,4 +1168,19 @@ TXT["en"].update({
     "desc_breakout4h": ("🚀 4H breakout on BTC, ETH and SOL, long and short with the BTC daily trend. Enters on a break of the "
                         "55-bar high or low; no fixed target, a trailing stop lets winners run.\n"
                         "• Profitable in every year of the 2022-2026 test after costs, but about 70% of trades lose a small amount. No promise for the future."),
+})
+
+
+# ---- volume breakout (under watch) and the two signal-only ideas ----
+TXT["ar"].update({
+    "strat_volume4h": "📊 اختراق الحجم (برافعة حتى 3x)", "name_volume4h": "اختراق الحجم",
+    "name_momentum_x": "الزخم القوي", "name_trend_x": "الاتجاه المفلتر",
+    "desc_volume4h": ("📊 اختراق الحجم على 4 ساعات، شراء فقط في صعود BTC، على 10 عملات: قفزة حجم 3 أضعاف ثم وقف متحرك واسع.\n"
+                      "• تحت المراقبة: نحو 8 من كل 10 صفقات تخسر خسارة صغيرة، والربح من القليل الباقي. 2025 كانت خاسرة قليلاً."),
+})
+TXT["en"].update({
+    "strat_volume4h": "📊 Volume breakout (leveraged, up to 3x)", "name_volume4h": "Volume breakout",
+    "name_momentum_x": "Strong momentum", "name_trend_x": "Filtered trend",
+    "desc_volume4h": ("📊 4H volume breakout, long only while BTC trends up, 10 coins: a 3x volume burst, then a wide trailing stop.\n"
+                      "• Under watch: about 8 in 10 trades lose a little and the few others pay for them. 2025 lost slightly."),
 })

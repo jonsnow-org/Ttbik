@@ -61,5 +61,26 @@ class EngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(p["strategy"], p["side"]) for p in store.open_positions(1)], [("breakout4h", "long")])
 
 
+class NewerIdeaTests(unittest.TestCase):
+    def test_volume_breakout_needs_the_burst_and_only_buys(self):
+        v = REGISTRY["volume4h"]
+        quiet = bars(105, 10**12)
+        self.assertIsNone(v.signal_from(BTC, quiet))
+        base = 10**12 - 80 * H4
+        cs = [Candle(base + i * H4, 100, 100.2, 99.8, 100, 1000.0) for i in range(80)]
+        cs.append(Candle(10**12, 100, 108, 100, 107, 5000.0))
+        sig = v.signal_from(BTC, cs)
+        self.assertEqual(sig.side, "long")
+        self.assertIsNone(sig.tp)
+
+    def test_auto_gives_it_half_a_share_and_leaves_signal_only_ideas_out(self):
+        rows = breakout_series(int(time.time() * 1000))
+        d = regime.choose(rows, 0, 0, volume_signals=1)
+        self.assertLessEqual(d.weights["volume4h"], 0.05)
+        self.assertNotIn("momentum_x", regime.BASE_WEIGHT)
+        self.assertNotIn("trend_x", regime.BASE_WEIGHT)
+        self.assertIn("volume4h", plan.PAID_METHODS)
+
+
 if __name__ == "__main__":
     unittest.main()

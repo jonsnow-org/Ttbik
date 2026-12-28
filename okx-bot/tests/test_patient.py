@@ -29,8 +29,9 @@ class FakeMD:
 
 class Pure(unittest.TestCase):
     def test_target_is_above_buy_and_rounded_up(self):
-        self.assertGreater(patient.target_price(100.0, 0.01), 101.2 - 1e-9)
-        self.assertEqual(patient.target_price(100.0, 0.5), 101.5)       # 101.2 rounded UP to the tick
+        self.assertGreater(patient.target_price(100.0, 0.01), 104.0 - 1e-9)
+        self.assertEqual(patient.target_price(100.0, 0.5), 104.0)       # +4 % target
+        self.assertEqual(patient.target_price(101.0, 0.5), 105.5)       # 105.04 rounded UP to the tick
 
     def test_net_qty_takes_coin_fee_and_rounds_down(self):
         self.assertAlmostEqual(patient.net_base_qty(0.01, -0.00001, "BTC", "BTC", 0.00000001), 0.00999, places=8)

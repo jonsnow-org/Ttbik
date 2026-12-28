@@ -2,13 +2,13 @@
 
 How it works
   * It buys small lots of BTC / ETH / SOL when the price dips below its 24 h average.
-  * Right after each buy it places a LIMIT sell on the exchange at a small profit target (+1.2 % gross, about +1 % after fees).
+  * Right after each buy it places a LIMIT sell on the exchange at a small profit target (+4 % gross, about +3.8 % after fees).
     The exchange itself sells when the price reaches it; the bot does not have to be running.
   * A lot that is under water simply waits. The bot has no code path that sells a lot below its target.
   * The cost of waiting is bounded, not removed: at most 50 % of the user's amount is ever invested, at most 2 lots per coin,
     a second lot of the same coin only after a 3 % lower price, and buying stops while unrealised losses exceed 10 % of the amount.
-  * Not guaranteed: history (2021-2026, 16 large coins) shows ~95 % of entries reach +1 % within weeks, but ~4.5 % never did
-    and were ~-60 % at the end of the data. The user is told this in the method description.
+  * Not guaranteed: history (2023-2026, BTC/ETH/SOL) shows ~95 % of entries reach +4 % (half within 3 days), but ~5 % never did
+    and were ~-53 % at the end of the data. The user is told this in the method description.
 
 State is one JSON document per user and ledger (live / paper) in the `meta` table, so it survives restarts.
 """
@@ -31,7 +31,7 @@ LOT_FRAC = 0.12              # one lot = 12 % of the user's amount ...
 MIN_LOT_USDT = 5.0           # ... but never below 5 USDT (below it fees and OKX minimums dominate)
 MAX_LOTS_PER_COIN = 2
 MAX_DEPLOY_FRAC = 0.50       # never more than half of the amount sits in coins
-TARGET = 0.012               # sell at +1.2 % gross (about +1.0 % after fees)
+TARGET = 0.04                # sell at +4 % gross: better than +1.2 % in every tested year (RESEARCH.md)
 DIP = 0.99                   # buy only when the price is at least 1 % under its 24 h average
 ADD_STEP = 0.97              # a second lot of the same coin only when the price is 3 % under the previous buy
 COOLDOWN_MS = 6 * 3_600_000  # at most one buy per coin per 6 hours
