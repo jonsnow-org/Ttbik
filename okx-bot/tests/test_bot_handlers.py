@@ -98,7 +98,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "grp_auto"))
         text, markup = self.last()
         self.assertIn("يانصيب", text); self.assertIn("لا توجد طريقة تضمن ربحاً", text)
-        self.assertEqual(len(labels(markup)), 10)                             # three Auto paths, six single methods + back to menu
+        self.assertEqual(len(labels(markup)), 11)                             # three Auto paths, seven single methods + back to menu
         self.assertIn("خط أساس تاريخي قبل نموذج المخاطر الحالي", text)       # historical results are not presented as current-engine evidence
         self.assertIn("لا تمثل نتيجة النسخة الجديدة أو وعداً بالعائد", text)
         await self.tap(t("ar", "strat_momentum4h"))
@@ -110,7 +110,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(t("ar", "btn_strategy"))
         await self.tap(t("ar", "grp_auto"))
         self.assertIn("لا يبيع أبداً بخسارة", self.last()[0])                 # the patient method states what it does ...
-        self.assertIn("4.5%", self.last()[0])                                # ... and its real risk
+        self.assertIn("لم تبلغه", self.last()[0])                                # ... and its real risk
         await self.tap(t("ar", "strat_patient"))
         self.assertEqual(bot.S().user(self.uid)["strategy"], "patient")
 

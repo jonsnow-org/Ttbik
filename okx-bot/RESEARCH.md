@@ -524,3 +524,20 @@ Not adopted: brain (needs 100 forward trades per method, which would stop all li
 without history, below the exchange minimum on small accounts), network/speed/diagnostics (the bot already caps clusters,
 scans concurrently and explains decisions), execution (limit-order handling and its saving are unmeasured), patient/grid v2
 (helpers only, no complete rules; not tested).
+
+## 2026-12-28 (second round): developing what was left out of the engineer's packs
+
+Each family was searched widely; the variant was picked on 2022-2024 only, then read once on 2025-2026.
+- volume4h (from volatility breakout): 20-bar 4H high on 3x median volume, long only with BTC, 1.5xATR stop, 8xATR trail,
+  10 coins. Bot simulator: 276 trades, PF 2.15, win rate 18%, max drawdown 23.6%, 2025-2026 PF 1.28 (bar is 1.30), 2025 alone
+  0.93. 35 of the 40 best 2022-2024 variants passed 2025-2026. Added on the same terms as momentum4h: half sleeve (5%),
+  0.5% risk, under watch.
+- momentum_x (momentum v2) 4H: PF 2.52, 2025-2026 1.27, only 15 of 40 passed. trend_x (trend v2) 4H: 2025-2026 1.07.
+  1D versions of all three failed 2025-2026. momentum_x and trend_x are signal cards only.
+- Patient: target +1.2% to +4%. Simulated on 70 USDT: 2023 +20 (was +11), 2024 +15 (+8), 2025 -4 (-8), 2026 -16 (-17). The
+  engineer's RSI<35 filter and BTC-downtrend pause were not chosen by the search. Still negative in 2025-2026.
+- Brain (scale down a method after a weak run) and capital (scale down in drawdown): both lowered return/drawdown on
+  2025-2026 (4.5 to 3.3 and to 2.8) for every one of the ten best variants. Not switched on.
+- Spot grid with a BTC-downtrend exit: 2023 +9, 2024 +15, 2025 -1, 2026 -1 on 70 USDT (engineer's version: +2, +6, -4, -9).
+  Not built: it needs a new real-order path.
+- Cost-eats-edge filter: round-trip cost is under 10% of the risk of these 4H/1D stops, so a 25% filter rejects nothing.
