@@ -134,3 +134,27 @@ def test_several_users_are_answered_at_the_same_time_by_one_server(tmp_path):
         assert seen["max"] == mod.SLOTS            # they really overlapped
     finally:
         srv.shutdown()
+
+
+def test_the_served_agent_delegates_to_a_child_and_refuses_commands(tmp_path):
+    mod, _ = _load_server(tmp_path)
+    eng = mod.ENGINE
+    eng.ensure()
+    cfg, tok = eng.model.cfg, eng.tok
+    sp = cfg.special_id
+    call = lambda body: [sp("TOOL_BEGIN")] + tok.encode(body) + [sp("TOOL_END")]
+    # parent delegates, child answers, parent tries a command (not offered), parent answers
+    script = [call('delegate {"task": "say hello", "tools": ["think"], "budget": 2}'), tok.encode("hello world") + [sp("EOS")],
+              call('computer_run {"command": "ls"}'), tok.encode("qalam") + [sp("EOS")]]
+    seen = []
+
+    class Scripted:
+        def generate(self, prefix, max_new, **kw):
+            seen.append(prefix[0].tolist())
+            return torch.tensor([script[len(seen) - 1]])
+
+    eng._batcher = lambda model: Scripted()
+    reply, written, used = eng._agent(eng.model, tok, tok.encode("hi"), 16, 0.0, 0.9, None)
+    assert seen[0][0] == sp("USER") and seen[0][-1] == sp("ASSISTANT")          # the trained chat layout
+    assert used == ["delegate"] and reply == "qalam" and len(seen) == 4
+    assert written == sum(len(x) for x in script)

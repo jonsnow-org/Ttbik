@@ -46,6 +46,9 @@ def expected_key() -> str:
     return hmac.new(SEED.encode(), b"model-token:qalam", hashlib.sha256).hexdigest() if SEED else ""
 
 
+# what the served agent may use: it reads and thinks, and hands sub-tasks to child agents; no command runs on this machine
+SAFE_TOOLS = frozenset({"plan", "think", "delegate", "file_read", "web_search", "fetch_page"})
+
 class Engine:
     def __init__(self) -> None:
         self.lock = threading.Lock()          # guards loading / refreshing / unloading the weights only, held for a moment, never during an answer
@@ -148,6 +151,44 @@ class Engine:
                 self.batcher = QalamBatcher(model)
             return self.batcher
 
+    # ---- the agent: the model's own loop (agent.run_agent), its parent / child delegation (team.make_delegate), on the batched decoder of this one server
+    def _agent(self, model, tok, ids: list[int], max_new: int, temperature: float, top_p: float, seed: int | None) -> tuple[str, int, list[str]]:
+        """The question goes in the layout the model was trained on (USER text ASSISTANT). When it writes a tool call, the call runs here and the model goes on; `delegate`
+        starts a child agent with a narrower tool set. This is a public host: only tools that read or think are offered, and nothing that runs a command on the machine."""
+        import tempfile  # noqa: PLC0415
+
+        import torch  # noqa: PLC0415
+        from qalam import agent as agent_mod  # noqa: PLC0415
+        from qalam import executors, team, tools  # noqa: PLC0415
+        cfg = model.cfg
+        sp = cfg.special_id
+        stops = {sp("EOS"), sp("CMD_END"), sp("TOOL_END")}
+        written = [0]
+
+        def gen(stream: list[int], n: int, *_allowed) -> list[int]:
+            out = self._batcher(model).generate(torch.tensor([stream[-(cfg.max_seq - n - 1):]], dtype=torch.long), n, temperature=temperature, top_p=top_p, stop_id=stops, seed=seed)
+            new = [int(t) for t in out.reshape(-1).tolist()]
+            written[0] += len(new)
+            return new
+
+        with tempfile.TemporaryDirectory(prefix="qalam-agent-") as root:
+            rt = executors.Runtime(root=Path(root))
+            rt.delegate = team.make_delegate(model, rt, tok.encode, tok.decode, SAFE_TOOLS, depth=0, generate=gen, max_new=max_new)
+            groups = {tools.REGISTRY[n].group for n in SAFE_TOOLS} - {tools.CORE_GROUP}
+
+            def execute(kind: str, body: str) -> tuple[bool, str]:
+                parsed = tools.parse_call(body) if kind == "tool" else None
+                if parsed is None or parsed[0] not in SAFE_TOOLS:
+                    return False, "this tool is not offered here"
+                return executors.run_tool(rt, parsed[0], parsed[1], groups | {tools.REGISTRY[parsed[0]].group})
+
+            steps, _ = agent_mod.run_agent(cfg, gen, tok.decode, tok.encode, [sp("USER")] + ids + [sp("ASSISTANT")], execute,
+                                           lambda kind, body: body.split()[:1] == ["delegate"], max_steps=4, max_new=max_new, loaded=set(groups))
+        answers = [s.text for s in steps if s.kind == "answer"]
+        used = [s.text.split()[0] for s in steps if s.kind == "tool" and s.text.split()]
+        reply = answers[-1] if answers else (steps[-2].result if len(steps) > 1 else "")
+        return reply, written[0], used
+
     # ---- one answer
     def chat(self, text: str, max_new: int, temperature: float, top_p: float, seed: int | None) -> dict:
         if not self.slots.acquire(timeout=1):
@@ -161,14 +202,11 @@ class Engine:
                 model, tok, side = self.model, self.tok, self.side
             import torch  # noqa: PLC0415
             ids = tok.encode(text)
-            ids = ids[-min(1024, model.cfg.max_seq - max_new - 1):] or ids[-8:]          # the end of a long message is what the next words depend on
+            ids = ids[-min(1024, model.cfg.max_seq - max_new - 3):] or ids[-8:]          # the end of a long message is what the next words depend on
             t1 = time.time()
-            eos = model.cfg.special_id("EOS")
-            out = self._batcher(model).generate(torch.tensor([ids], dtype=torch.long), max_new, temperature=temperature, top_p=top_p, stop_id=eos, seed=seed)
-            gen = [int(t) for t in out.reshape(-1).tolist()]
-            reply = tok.decode([t for t in gen if t != eos])
+            reply, gen, used = self._agent(model, tok, ids, max_new, temperature, top_p, seed)
             self.last_used = time.time()
-            return {"ok": True, "reply": reply, "prompt_tokens": len(ids), "new_tokens": len(gen), "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
+            return {"ok": True, "reply": reply, "tools": used, "prompt_tokens": len(ids), "new_tokens": gen, "step": side.get("step"), "sha": str(side.get("sha256", ""))[:12],
                     "why": (side.get("meta") or {}).get("why"), "load_ms": self.load_ms if t1 - t0 > 0.5 else 0, "gen_ms": int((time.time() - t1) * 1000), "total_ms": int((time.time() - t0) * 1000)}
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "status": 503, "error": f"{type(exc).__name__}: {str(exc)[:240]}", "phase": self.phase}
