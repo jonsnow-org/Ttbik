@@ -3,6 +3,7 @@
 // The jobs/store bot's own Mini App (JOBS_BOT, @Saragptbotbot). It mirrors the bot: 🛒 the store (sell listings and buy requests,
 // offers, escrow), 🛍 seller shops, 📂 my orders, 💼 work, 🏷 tenders, 💰 balance and 👤 profile — the same rules as the chat
 // (src/lib/botApp/jobsApp.ts). Nothing here opens the website.
+import { NetworkStrip } from "@/components/NetworkPromoCard";
 import { toWesternDigits } from "@/lib/numberInput";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
@@ -270,6 +271,7 @@ function Home() {
         <Tile icon="ℹ️" title="معلومات" sub="اقتراح، مراسلة الإدارة، مشاركة البوت" tone="#64748b" onClick={() => push({ name: "info" })} />
       </div>
       <PlatformServicesAccess />
+      <NetworkStrip self="jobs" />
     </>
   );
 }

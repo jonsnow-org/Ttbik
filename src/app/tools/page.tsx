@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
 import ToolsStudio from "@/components/ToolsStudio";
 import { SITE_URL } from "@/lib/siteUrl";
 
@@ -17,6 +18,7 @@ export default function ToolsPage() {
       <div className="mt-5">
         <ToolsStudio />
       </div>
+      <div className="mt-8"><AdSlot position="in-content" label="أسفل استوديو الأدوات" /></div>
     </main>
   );
 }

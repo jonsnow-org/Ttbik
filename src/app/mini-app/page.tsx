@@ -2,7 +2,9 @@
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { SERVICE_LINKS, chainsBotLink } from "@/config/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MonetagSdkLoader, showRewardedAd, useSectionAd } from "@/components/MonetagAd";
+import { MonetagSdkLoader, showRewardedAd, useContentAd, useSectionAd } from "@/components/MonetagAd";
+import NetworkPromoCard from "@/components/NetworkPromoCard";
+import { pickPromo } from "@/lib/houseNetwork";
 import { mediaStreamUrl } from "@/lib/mediaStream";
 import { migrateLegacyFollowIds } from "@/lib/mediaFollowMigration";
 import { AtharFeedCard, AtharProfileCard } from "@/components/AtharMediaCard";
@@ -162,6 +164,7 @@ function Thumb({ item, onRatio }: { item: FeedItem; onRatio?: (w: number, h: num
 export default function MiniAppPage() {
   const [tab, setTab] = useState<Tab>("trending");
   useSectionAd(tab, ["trending", "following", "audio", "me"]);   // Monetag between sections (never admin)
+  const contentAd = useContentAd(5);   // Monetag In-App Interstitial after every 5 clips watched (75 s apart; never in overlays, chats or admin)
   const [trendKind, setTrendKind] = useState<"video" | "audio">("video");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
@@ -940,6 +943,7 @@ export default function MiniAppPage() {
     if (recentlyViewed(item.id) || viewPendingRef.current.has(item.id)) return;
     if (!force && seconds < 1.5) return;
     viewPendingRef.current.add(item.id);
+    contentAd(tab !== "admin" && !showNotifs && !showInbox && !showComments && !menuItem);
     const lock = () => viewedRef.current.set(item.id, Date.now());
     fetch("/api/media-feed", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: item.id, action: "view", init_data: tgInitData() }) })
       .then(async (r) => {
@@ -1958,14 +1962,18 @@ function SheetButton({ icon, label, hint, color, onClick }: { icon: string; labe
   );
 }
 
-// Every 5th post is preceded by one in-feed ad card (300×250), mounted only
-// when it scrolls near the screen so ads don't slow the first load.
+// Cards between posts (owner 2026-12-28: an integrated network, external and internal). External: Monetag's In-App Interstitial after
+// every 5 clips watched (useContentAd in markViewed). Internal, in their own slots so they never take an external ad's place:
+//  - list mode: the 5th, 15th, 25th … post gets Athar's card for the post's own day (another project of the network when Athar does not
+//    answer), and the 10th, 20th … gets another project of the network (Palmyra Launch, Zenobia, the other bots, the free tools);
+//  - reels: every 8th slide (after the 4th clip) is a full-screen slide for one project of the network, swiped past like a clip.
 function FeedAdBefore({ index, createdAt, onOpenAthar, plain, children }: { index: number; createdAt?: number; onOpenAthar: (url: string, where: string) => void; plain?: boolean; children: React.ReactNode }) {
-  // every 5th post is preceded by a card: an ad, and in between (5th, 15th, 25th ...) Athar's card for the post's own day;
-  // when Athar does not answer that slot shows nothing (Monetag only since 2026-12-18: its ad is the interstitial between inner sections, see useSectionAd — never when the app opens).
+  const slot = Math.floor(index / 5);
   return (
     <>
-      {!plain && index > 0 && index % 10 === 5 && <AtharFeedCard createdAt={createdAt} onOpen={onOpenAthar} fallback={null} />}
+      {plain && index > 0 && index % 8 === 4 && <div className="media-reel-ad"><NetworkPromoCard variant="reel" promo={pickPromo({ self: "media", seed: Math.floor(index / 8) })} /></div>}
+      {!plain && index > 0 && index % 10 === 5 && <AtharFeedCard createdAt={createdAt} onOpen={onOpenAthar} fallback={<NetworkPromoCard promo={pickPromo({ self: ["media", "athar"], seed: slot })} />} />}
+      {!plain && index > 0 && index % 10 === 0 && <NetworkPromoCard promo={pickPromo({ self: ["media", "athar"], seed: slot + 1 })} />}
       {children}
     </>
   );

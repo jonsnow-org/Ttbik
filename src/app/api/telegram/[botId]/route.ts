@@ -27,6 +27,8 @@ import { handleQuizBotUpdate } from "@/lib/quizBotLogic";
 import { handleStreakBotUpdate } from "@/lib/streakBotLogic";
 import { handlePrayerBotUpdate } from "@/lib/prayerBotLogic";
 import { OWNER_PANEL_TEMPLATES, ownerId, ownerPanelTransformer } from "@/lib/ownerPanel";
+import { crossPromoTransformer, PROMO_TEMPLATES } from "@/lib/botCrossPromo";
+import { isPlatformOwner } from "@/lib/platformOwner";
 import { handleCapsuleBotUpdate } from "@/lib/capsuleBotLogic";
 import { handleFadaaBotUpdate } from "@/lib/fadaaBotLogic";
 import { handleAtharBotUpdate } from "@/lib/atharBotLogic";
@@ -110,6 +112,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ botId: s
       await refreshTgFeatures().catch(() => null);
     }
     if (OWNER_PANEL_TEMPLATES.has(botRow.template) || (botRow.template === "AD_BOT" && !!ownerId() && botRow.ownerId === ownerId())) bot.api.config.use(ownerPanelTransformer(botRow.id));
+    // the owner's own public bots (never a customer's copy) promote each other: now and then one link button to another project of the network (lib/botCrossPromo.ts)
+    if (PROMO_TEMPLATES[botRow.template] && isPlatformOwner(botRow.ownerId)) bot.api.config.use(crossPromoTransformer(botRow.template));
     const body = await req.json().catch(() => null);
     rawBody = body;
     if (body && botRow.template === "NOVA_BOT") noteInbound(body);

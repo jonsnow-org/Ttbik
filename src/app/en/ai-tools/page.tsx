@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
 import Link from "next/link";
 import EnglishDeskNav from "@/components/EnglishDeskNav";
 import AIToolsDirectory from "@/components/AIToolsDirectory";
@@ -178,6 +179,7 @@ export default function AIToolsPageEnglish() {
         </div>
       </section>
 
+      <div className="mt-8"><AdSlot position="in-content" label="Below English AI tools" /></div>
       <div className="mt-8 rounded-2xl border border-amber-100 bg-amber-50 p-4 text-xs leading-6 text-amber-950">
         <strong>Note:</strong> These are third-party products, not services operated by Sham AI. Some features require an account or paid plan. Check provider terms and privacy policies before use.
       </div>

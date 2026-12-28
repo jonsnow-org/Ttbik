@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AdSlot from "@/components/AdSlot";
 import EnglishDeskNav from "@/components/EnglishDeskNav";
 import EnToolList from "@/components/EnToolList";
 import { EN_FREE_TOOLS } from "@/lib/enFreeTools";
@@ -18,6 +19,7 @@ export default function EnglishTools() {
       <h1 className="text-4xl font-black tracking-tight text-slate-950">Tools</h1>
       <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">Twenty-five free tools, including AI writing tools. No account. A file you check stays in the tab.</p>
       <div className="mt-6"><EnToolList tools={EN_FREE_TOOLS.map((tool) => ({ href: tool.href, title: tool.title, text: tool.text }))} /></div>
+      <div className="mt-8"><AdSlot position="in-content" label="Below English tools" /></div>
     </main>
   );
 }

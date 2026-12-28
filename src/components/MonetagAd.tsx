@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { MINI_APP_REWARDED_ZONE, isMiniAppHome, isAutomatedBrowser } from "@/lib/monetagGate";
 
@@ -83,4 +83,33 @@ export function useSectionAd(section: string, allowed: readonly string[]) {
     Promise.resolve((fn as () => Promise<unknown>)()).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section]);
+}
+
+const CONTENT_GAP_MS = 75_000;
+const OPEN_GRACE_MS = 30_000;
+/**
+ * Monetag's In-App Interstitial between pieces of content (owner 2026-12-28: scrolling the media bot's videos showed no ad at all,
+ * because the only trigger was a move between sections). Call the returned function each time the visitor finishes looking at one
+ * item (a video, a profile, a post): after `every` items it shows one full-screen ad, at most once every 75 s (shared with
+ * useSectionAd), never in the first 30 s after the app opened and never when `allowed` is false (chats, payments, admin, overlays).
+ * Monetag counts and pays the impression when the ad is shown; nothing is asked of the visitor.
+ */
+export function useContentAd(every = 5) {
+  const since = useRef(0);
+  const opened = useRef(0);
+  useEffect(() => { opened.current = Date.now(); }, []);
+  return useCallback((allowed = true) => {
+    if (!ZONE_ID || !allowed) return;
+    since.current += 1;
+    if (since.current < every) return;
+    if (!opened.current || Date.now() - opened.current < OPEN_GRACE_MS) return;
+    let last = 0;
+    try { last = Number(sessionStorage.getItem(LAST_KEY) || "0"); } catch { /* ignore */ }
+    if (Date.now() - last < CONTENT_GAP_MS) return;
+    const fn = (window as unknown as Record<string, unknown>)[`show_${ZONE_ID}`];
+    if (typeof fn !== "function") return;
+    since.current = 0;
+    try { sessionStorage.setItem(LAST_KEY, String(Date.now())); } catch { /* ignore */ }
+    Promise.resolve((fn as () => Promise<unknown>)()).catch(() => {});
+  }, [every]);
 }

@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The daily chains bot's own Mini App (STREAK_BOT, @Slaselbot): it works like the bot (daily chains: check in, streaks, share)
 // and holds the two sections that live in this bot: 📖 الختمة الجماعية and 🏆 مسابقات الجروبات. Nothing here opens the website.
+import { NetworkStrip } from "@/components/NetworkPromoCard";
 import React, { useCallback, useEffect, useState } from "react";
 import { AppFrame, AppProvider, Btn, Empty, Loading, ScreenTitle, Section, Row, getTg, useApp, type Screen } from "./ui";
 import KhatmaSection from "./Khatma";
@@ -176,6 +177,7 @@ function Home({ init, onChange }: { init: Init; onChange: (s: Streak[]) => void 
         <Feature icon="📖" title="الختمة الجماعية" sub="ختمة قرآن لمجموعتك أو صدقة جارية لمن تحب: خذ جزءاً وسجّله حين تنتهي." tone="#0f766e" onClick={() => push({ name: "khatma" })} />
         <Feature icon="🏆" title="مسابقات الجروبات" sub="أسئلة في جروبك، صدارة أسبوعية، وجوائز تصل الفائزين تلقائياً." tone="#ca8a04" onClick={() => push({ name: "contests" })} />
       </div>
+      <NetworkStrip self="streak" />
       <div className="mt-5" />
       <Section title="كيف تعمل السلاسل؟">
         <Row icon="1️⃣" title="اقرأ بطاقة اليوم" sub="آية أو حديث أو فائدة قصيرة، تتغير كل يوم." />
