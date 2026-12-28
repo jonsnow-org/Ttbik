@@ -16,5 +16,12 @@ class LiveFactsTest(unittest.TestCase):
         self.assertEqual(live.agent_turn(prompt), (q, False))
 
 
+class ClockLineNotSearched(unittest.TestCase):
+    def test_the_engine_clock_line_is_not_part_of_the_question(self):
+        p = "المستخدم: ابحث عن أحدث إصدار من بايثون\n[الوقت الحقيقي الآن: الاثنين، 28 ديسمبر 2026 (2026-12-28)، الساعة 16:40 (Europe/Istanbul). هذا هو اليوم الحالي.]\nشام:"
+        import sham_live_facts as live
+        self.assertEqual(live.agent_turn(p), ("ابحث عن أحدث إصدار من بايثون", False))
+
+
 if __name__ == "__main__":
     unittest.main()
