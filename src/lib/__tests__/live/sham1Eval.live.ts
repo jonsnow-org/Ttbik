@@ -2,6 +2,7 @@
 import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
 import { shamGenerateAny, shamLastFailure, shamVariant } from "@/lib/shamStudio";
 import { shamV1Reply } from "@/lib/shamV1Reply";
+import { qalamChat } from "@/lib/qalamHost";
 
 jest.setTimeout(1_500_000);
 (process.env as any).NODE_ENV = "production";
@@ -46,6 +47,15 @@ it("Sham 1 several at once", async () => {
     t0 = Date.now(); const together = await Promise.all(qs.map(one));
     console.log(`S1EVAL | together | total ${Date.now() - t0}ms | ${together.join(" , ")}`);
   });
+});
+
+// Qalam through the same entry the site uses, after its server began running its own agent loop (12-28).
+it("Qalam answers", async () => {
+  await syncEndpointEnv();
+  for (const q of ["مرحبا", "ما عاصمة فرنسا؟", "استعمل وكيلا مساعدا ليحسب 2+3"]) {
+    const r = await qalamChat(q, { maxNew: 60, temperature: 0.3 });
+    console.log(`S1EVAL | qalam | ${q} | ${r.ok ? JSON.stringify(r.reply.slice(0, 200)) + " | step " + r.step + " | " + r.totalMs + "ms" : "error " + r.status + " " + r.error}`);
+  }
 });
 
 it("Sham 1 writes", async () => {
