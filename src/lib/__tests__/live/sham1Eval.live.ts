@@ -1,6 +1,7 @@
 /** LIVE read-only eval of Sham 1's own writing (no reply chain, no tools): raw generation on fixed prompts by kind, so its weak points are read from what it writes. Writes nothing. */
 import { syncEndpointEnv } from "@/lib/modelEndpointsEnv";
 import { shamGenerateAny, shamLastFailure, shamVariant } from "@/lib/shamStudio";
+import { shamV1Reply } from "@/lib/shamV1Reply";
 
 jest.setTimeout(1_500_000);
 (process.env as any).NODE_ENV = "production";
@@ -14,6 +15,25 @@ const SETS: Record<string, string[]> = {
   "en": ["What is the capital of Japan?", "Write one sentence about the sea.", "Explain what a function is in programming."],
   "identity": ["من أنت؟", "من صنعك؟"],
 };
+
+// The messages from the owner's screenshots (12-28), plus one that needs Sham 1's own computer: sent through the SAME entry Telegram and the Mini App use.
+const PATH = ["اريد صورة ارنب", "اعطني فديو ارنب", "ماهو تاريخ اليوم", "هل يمكنك ان تكتب كود تجريبي", "شغّل الأمر echo 5 على حاسوبك وأخبرني بالناتج"];
+
+it("Sham 1 reply path", async () => {
+  await syncEndpointEnv();
+  await shamVariant.run("v1", async () => {
+    // what the model itself reports, and how likely it is to start a picture / sound / clip on its own
+    for (const q of ["#info", ...PATH.slice(0, 2).map((t) => `#pmedia ${t}`)]) {
+      const r = await shamGenerateAny(q, 90, 90_000, {}).catch(() => null);
+      console.log(`S1EVAL | diag | ${q} | ${JSON.stringify(String((r as any)?.text || "").slice(0, 400))}`);
+    }
+    for (const q of PATH) {
+      const t0 = Date.now(), steps: string[] = [];
+      const r = await shamV1Reply(q, null, false, 80_000, (x) => steps.push(x));
+      console.log(`S1EVAL | path | ${q} | ${Math.round((Date.now() - t0) / 1000)}s | ${r.media ? r.media.type : "text"} | ${JSON.stringify(r.text.replace(/\s+/g, " ").slice(0, 160))} | ${steps.join(" ; ").slice(0, 300)}`);
+    }
+  });
+});
 
 it("Sham 1 writes", async () => {
   await syncEndpointEnv();
