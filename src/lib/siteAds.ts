@@ -49,7 +49,9 @@ export async function findSiteBot(): Promise<SiteBot | null> {
     const rows = await prisma.$queryRaw<{ token: string }[]>`SELECT token FROM site_bot WHERE key = 'main' LIMIT 1`;
     if (rows[0]?.token) v = { id: "site", token: rows[0].token };
   } catch {
-    v = null;
+    // A failed read is not "no bot": caching it would make the site bot drop every update for a minute after a database blip.
+    // Keep a cached token if there is one, otherwise try again on the next request.
+    return siteBotCache?.v ?? null;
   }
   siteBotCache = { at: Date.now(), v };
   return v;
@@ -128,14 +130,14 @@ export async function notifyAdmin(text: string, code: string) {
 }
 
 /** Plain admin message; `buttons`: "stop" = a single «إيقاف» button (reject after the fact), "none" = no buttons. */
-export async function notifyAdminText(text: string, code: string, buttons: "stop" | "none" = "none") {
+export async function notifyAdminText(text: string, code: string, buttons: "stop" | "none" | "withdrawals" = "none") {
   const token = await siteBotToken();
   const chat = process.env.TELEGRAM_ADMIN_CHAT_ID || process.env.SUPER_ADMIN_TELEGRAM_ID;
   if (!token || !chat) return { ok: false, error: "telegram-not-configured" };
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chat, text, ...(buttons === "stop" ? { reply_markup: { inline_keyboard: [[{ text: "⛔ إيقاف الإعلان", callback_data: `reject:${code}` }]] } } : {}) }),
+    body: JSON.stringify({ chat_id: chat, text, ...(buttons === "withdrawals" ? { reply_markup: { inline_keyboard: [[{ text: "💸 افتح السحوبات", callback_data: "tr:wd" }]] } } : buttons === "stop" ? { reply_markup: { inline_keyboard: [[{ text: "⛔ إيقاف الإعلان", callback_data: `reject:${code}` }]] } } : {}) }),
   });
   return { ok: res.ok };
 }
@@ -144,6 +146,9 @@ export async function activateAd(code: string) {
   const ad = await prisma.siteBannerAd.findUnique({ where: { reservationCode: code } });
   if (!ad) return null;
   if (ad.paymentStatus !== "PAID") return ad;
+  // A banner runs once for the days that were paid. One that already started (even if it has ended) is never started again by an approve tap
+  // or by the admin panel: that re-ran an expired ad for another week with no new payment (2026-12-15..23).
+  if (ad.startsAt) return ad;
   const start = new Date();
   const end = new Date(start.getTime() + ad.durationDays * 86400000);
   return prisma.siteBannerAd.update({
@@ -195,6 +200,23 @@ export async function siteAdStarsInvoice(ad: { reservationCode: string; totalPri
       currency: "XTR",
       prices: [{ label: `${ad.durationDays} يوم`, amount: stars }],
     }),
+  }).catch(() => null);
+  const data = await res?.json().catch(() => null);
+  if (!data?.ok || !data.result) return { ok: false, error: "تعذّر إنشاء فاتورة النجوم." };
+  return { ok: true, link: String(data.result), stars };
+}
+
+/** A Stars invoice link issued by the platform bot (@Admen10bot), whatever the product: its Stars land in that one bot and its webhook confirms the payment. */
+export async function siteBotInvoiceLink(i: { title: string; description: string; payload: string; usd: number; label: string }): Promise<{ ok: true; link: string; stars: number } | { ok: false; error: string }> {
+  if (!siteAdStarsEnabled()) return { ok: false, error: "الدفع بالنجوم غير مفعّل بعد." };
+  const bot = await findSiteBot();
+  if (!bot) return { ok: false, error: "بوت المنصة غير متاح." };
+  await bindSiteBot().catch(() => null); // makes sure the webhook also receives pre_checkout_query
+  const stars = adStars(i.usd);
+  const res = await fetch(`https://api.telegram.org/bot${bot.token}/createInvoiceLink`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: i.title.slice(0, 32), description: i.description.slice(0, 255), payload: i.payload, currency: "XTR", prices: [{ label: i.label.slice(0, 32), amount: stars }] }),
   }).catch(() => null);
   const data = await res?.json().catch(() => null);
   if (!data?.ok || !data.result) return { ok: false, error: "تعذّر إنشاء فاتورة النجوم." };

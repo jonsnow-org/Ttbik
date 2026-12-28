@@ -7,12 +7,17 @@ RISK_PER_TRADE_PCT = 0.015
 DAILY_LOSS_CAP_PCT = 0.05
 KILL_DRAWDOWN_PCT = 0.15
 MAX_LEVERAGE = 3
-MAX_OPEN_POSITIONS = 3
+MAX_OPEN_POSITIONS = 6      # a count guard only: money at risk is bounded by MAX_PORTFOLIO_RISK_PCT whatever the count
+PRO_MAX_OPEN_POSITIONS = 3  # 4H momentum opens only while fewer than this are open (more cost it its acceptance test)
 
 # Risk sizing includes a conservative round-trip fee/slippage allowance.
 ESTIMATED_ROUND_TRIP_COST = 0.0014
 MAX_PORTFOLIO_RISK_PCT = 0.03
 MAX_GROSS_EXPOSURE_MULTIPLE = 3.0
+COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT = 0.0075  # small Auto accounts: a copy min-contract may risk up to 0.75% of the whole account
+# Small Auto accounts: a sleeve of 5-10% of the amount can never afford the exchange's smallest order from its own budget,
+# so that one smallest order may risk up to this share of the WHOLE account (all other caps still apply).
+MIN_CONTRACT_ACCOUNT_RISK_PCT = {"copy": COPY_MIN_CONTRACT_ACCOUNT_RISK_PCT, "momentum4h": 0.005, "indicators": 0.005}
 MAX_GRID_LOSS_PCT = 0.03  # legacy hard ceiling; the live grid engine now uses a stricter sleeve/portfolio budget
 
 from strategies import ALL_INSTRUMENTS  # noqa: E402
@@ -101,12 +106,99 @@ def kill_switch(peak_equity: float, equity: float) -> bool:
     return (peak_equity - equity) / peak_equity >= KILL_DRAWDOWN_PCT
 
 
-def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool) -> tuple[bool, str]:
+# Where the profit lock starts and how far behind it stays, in R (initial risk), per strategy. None = no lock.
+# Measured with `python -m backtest.exit_capital` (2022-2026, intrabar): the old single (1R, 1R) rule halved the
+# daily-trend return. momentum4h had a later (2R, 2R) lock for a while: it raised the portfolio return, but replayed inside
+# the official acceptance test it left only 3 of 5 years at profit factor 1.30 (4 without it), so it has none.
+# copy/grid were not measured and keep the old rule.
+LOCK_RULES = {"trend": None, "lottery": None, "momentum4h": None, "indicators": None}
+DEFAULT_LOCK = (1.0, 1.0)
+
+
+# Risk level = multiplier on a strategy's risk per trade. The portfolio stop-risk, exposure, daily-loss and kill-switch
+# caps are NOT multiplied, so every level stays inside them.
+RISK_LEVELS = (1.0, 1.5, 2.0)          # what a user can choose for a single method
+AUTO_RAISE = 1.5                       # the most the Auto modes may raise it by themselves
+AUTO_CLEAR_CONFIDENCE = 60.0
+AUTO_MAX_DRAWDOWN = 0.03
+AUTO_NEEDS_TRADES = 20                 # the account's latest closed trades must be net positive before any raise
+AUTO_RAISED_STRATEGIES = ("trend", "lottery")     # the only sleeves the raise was measured on
+
+
+def auto_level(market_state: str, confidence: float, drawdown: float) -> float:
+    """The Auto modes' own level: raised only in a clear BTC trend while the account is near its best. Fixed beforehand."""
+    clear = market_state in ("uptrend", "downtrend") and float(confidence or 0.0) >= AUTO_CLEAR_CONFIDENCE
+    return AUTO_RAISE if clear and drawdown < AUTO_MAX_DRAWDOWN else 1.0
+
+
+def auto_level_for_account(market_state: str, confidence: float, allocation: float, pnls: list[float]) -> float:
+    """``auto_level`` with the evidence requirement, from closed-trade P&L in time order."""
+    recent = pnls[-AUTO_NEEDS_TRADES:]
+    if len(recent) < AUTO_NEEDS_TRADES or sum(float(p or 0.0) for p in recent) <= 0:
+        return 1.0
+    return auto_level(market_state, confidence, drawdown_from_pnls(allocation, pnls))
+
+
+def drawdown_from_pnls(allocation: float, pnls: list[float]) -> float:
+    """Fraction below the best realised balance, from closed-trade P&L in time order."""
+    balance = peak = float(allocation)
+    for pnl in pnls:
+        balance += float(pnl or 0.0)
+        peak = max(peak, balance)
+    return max(0.0, (peak - balance) / peak) if peak > 0 else 1.0
+
+
+def lock_rule(strategy_id: str) -> tuple | None:
+    return LOCK_RULES.get(strategy_id, DEFAULT_LOCK)
+
+
+def profit_lock_level(side: str, entry: float, initial_stop: float, mark_price: float,
+                      current_stop: float, cost_fraction: float = ESTIMATED_ROUND_TRIP_COST,
+                      start_r: float = 1.0, gap_r: float = 1.0) -> float | None:
+    """Return a monotonic, cost-aware stop at +1R / +1.5R / +2R.
+
+    At +1R protect break-even plus estimated costs; at +1.5R lock 0.5R; at +2R lock
+    1R. The stop must remain behind the live market and may only tighten the current
+    stop. This protects realized gains; it does not predict a take-profit price.
+    """
+    values = (entry, initial_stop, mark_price, current_stop, cost_fraction)
+    if side not in ("long", "short") or not all(math.isfinite(float(v)) for v in values):
+        return None
+    if entry <= 0 or initial_stop <= 0 or mark_price <= 0 or current_stop <= 0 or entry == initial_stop:
+        return None
+    direction = 1.0 if side == "long" else -1.0
+    initial_risk = abs(entry - initial_stop)
+    if initial_risk <= 0:
+        return None
+    realized_r = direction * (mark_price - entry) / initial_risk
+    if realized_r < start_r:
+        return None
+    # Trail in half-R steps, keeping roughly one R of unrealized profit behind.
+    locked_r = max(0.0, math.floor((realized_r - gap_r) * 2.0 + 1e-12) / 2.0)
+    cost_pad = entry * (max(0.0, cost_fraction) + 0.0005)
+    candidate = entry + direction * (locked_r * initial_risk + cost_pad)
+    if not math.isfinite(candidate) or candidate <= 0:
+        return None
+    if side == "long":
+        if candidate <= current_stop or candidate >= mark_price * 0.998:
+            return None
+    else:
+        if candidate >= current_stop or candidate <= mark_price * 1.002:
+            return None
+    return candidate
+
+
+def max_open_for(strategy_id: str | None) -> int:
+    return PRO_MAX_OPEN_POSITIONS if strategy_id == "momentum4h" else MAX_OPEN_POSITIONS
+
+
+def order_allowed(instrument: str, leverage: float, open_positions: int, has_stop_loss: bool,
+                  strategy_id: str | None = None) -> tuple[bool, str]:
     if instrument not in ALLOWED_INSTRUMENTS:
         return False, "instrument_not_allowed"
     if not math.isfinite(leverage) or leverage < 1 or leverage > MAX_LEVERAGE:
         return False, "leverage_too_high"
-    if open_positions < 0 or open_positions >= MAX_OPEN_POSITIONS:
+    if open_positions < 0 or open_positions >= max_open_for(strategy_id):
         return False, "too_many_positions"
     if not has_stop_loss:
         return False, "stop_loss_required"
@@ -116,12 +208,19 @@ def order_allowed(instrument: str, leverage: float, open_positions: int, has_sto
 def size_trade(allocation: float, entry: float, stop: float, risk_fraction: float, leverage: float,
                min_notional: float, open_notional: float = 0.0, *,
                max_total_notional: float | None = None,
-               cost_fraction: float = ESTIMATED_ROUND_TRIP_COST) -> tuple[float, str]:
+               cost_fraction: float = ESTIMATED_ROUND_TRIP_COST,
+               min_contract_budget: float = 0.0,
+               min_contract_ceiling: float | None = None) -> tuple[float, str]:
     """Return notional whose stop loss PLUS estimated round-trip costs fit the trade budget.
 
     A minimum exchange contract is accepted only when it fits the strategy's original
     risk budget. The previous 3%-of-allocation exception could multiply a 0.5% strategy
     risk by six; that exception is intentionally removed.
+
+    `risk_fraction` is the budget after the confidence / liquidity / volatility scales. On a small account those
+    scales can push it below what the smallest contract risks, so `min_contract_budget` (USDT) carries the unscaled
+    strategy budget, already limited by the caller to the remaining portfolio and cluster risk. It only decides
+    whether the smallest contract may be bought; it never enlarges a larger order.
     """
     if not all(math.isfinite(v) for v in (allocation, entry, stop, risk_fraction, leverage, min_notional, open_notional)):
         return 0.0, "bad_inputs"
@@ -150,6 +249,10 @@ def size_trade(allocation: float, entry: float, stop: float, risk_fraction: floa
         return wanted, "ok"
     if min_notional > exposure_cap:
         return 0.0, "min_contract_too_big"
-    if min_notional * risk_per_notional <= risk_budget:
+    # `min_contract_ceiling` (USDT, optional) lets the caller raise the hard ceiling above the sleeve's own 1.5%
+    # (small-account copy floor); the caller still limits it by the account, portfolio and cluster risk caps.
+    hard = allocation * RISK_PER_TRADE_PCT if min_contract_ceiling is None else max(0.0, min_contract_ceiling)
+    ceiling = max(risk_budget, min(min_contract_budget, hard))
+    if min_notional * risk_per_notional <= ceiling:
         return min_notional, "min_contract"
     return 0.0, "min_contract_too_risky"

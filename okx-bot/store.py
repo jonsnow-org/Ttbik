@@ -9,15 +9,21 @@ from pathlib import Path
 
 _FIELDS = {"lang", "consent_ts", "consent_ver", "mode", "amount", "paused", "connected",
            "strategy", "last_decision", "day_ts", "day_start_equity", "peak_equity", "digest_day",
-           "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst"}
-_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT"}
+           "risk_level", "feed_on", "feed_last_ts", "feed_day", "feed_count", "feed_last_inst", "equity_mode"}
+_NEW_COLUMNS = {"strategy": "TEXT", "last_decision": "TEXT", "day_ts": "TEXT", "day_start_equity": "REAL", "peak_equity": "REAL", "digest_day": "TEXT", "feed_on": "INTEGER", "feed_last_ts": "INTEGER", "feed_day": "TEXT", "feed_count": "INTEGER", "feed_last_inst": "TEXT", "equity_mode": "TEXT", "risk_level": "REAL"}
 
 
 class Store:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._db = sqlite3.connect(str(path), check_same_thread=False, timeout=10)
         self._db.row_factory = sqlite3.Row
+        self._path = path
+        for pragma in ("journal_mode=WAL", "synchronous=NORMAL", "busy_timeout=10000"):   # crash-safe, fewer fsyncs, no instant 'database is locked'
+            try:
+                self._db.execute(f"PRAGMA {pragma}")
+            except sqlite3.DatabaseError:
+                pass
         self._lock = threading.RLock()
         with self._lock:
             self._db.executescript(
@@ -83,7 +89,8 @@ class Store:
                     self._db.execute(f"ALTER TABLE payment_charges ADD COLUMN {name} {typ}")
             pos_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(positions)")}
             for name, typ in {"entry_order_id": "TEXT", "exchange_pos_id": "TEXT",
-                              "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT"}.items():
+                              "reconcile_status": "TEXT NOT NULL DEFAULT 'ok'", "reconcile_note": "TEXT",
+                              "trail_stop": "REAL", "sl_ord_id": "TEXT"}.items():
                 if name not in pos_cols:
                     self._db.execute(f"ALTER TABLE positions ADD COLUMN {name} {typ}")
             self._db.commit()
@@ -140,11 +147,39 @@ class Store:
                         "WHERE tg_id=?",
                         (new_amount, today, delta, delta, tg_id),
                     )
+                    # the stashed loss baselines of the other mode move with the budget too
+                    for mode in ("paper", "live"):
+                        key = f"equity_baseline:{tg_id}:{mode}"
+                        stash = self._db.execute("SELECT v FROM meta WHERE k=?", (key,)).fetchone()
+                        if not stash or not stash["v"]:
+                            continue
+                        base = json.loads(stash["v"])
+                        if base.get("peak_equity") is not None:
+                            base["peak_equity"] += delta
+                        if base.get("day_ts") == today and base.get("day_start_equity") is not None:
+                            base["day_start_equity"] += delta
+                        self._db.execute("UPDATE meta SET v=? WHERE k=?", (json.dumps(base), key))
                 self._db.commit()
                 return old_amount, new_amount, delta
             except Exception:
                 self._db.rollback()
                 raise
+
+    def patient_users(self) -> list[int]:
+        """Users who may hold Patient lots (their sells must be followed even while paused)."""
+        with self._lock:
+            rows = self._db.execute("SELECT k FROM meta WHERE k LIKE 'patient:%:live'").fetchall()
+        return [int(r[0].split(":")[1]) for r in rows]
+
+    def retire_demo(self) -> int:
+        """Demo mode was removed: drop simulated open positions and Patient lots. Real (live) records are untouched."""
+        with self._lock:
+            rows = self._db.execute("SELECT id, entry FROM positions WHERE status='open' AND mode!='live'").fetchall()
+            self._db.execute("DELETE FROM meta WHERE k LIKE 'patient:%:paper'")
+            self._db.commit()
+        for r in rows:
+            self.close_position(r["id"], r["entry"], 0.0, "demo mode removed")
+        return len(rows)
 
     def active_users(self, consent_ver: str) -> list[dict]:
         """Users the engine may act for: consent given, amount and strategy chosen, not paused."""
@@ -169,15 +204,10 @@ class Store:
             self._db.execute("DELETE FROM meta WHERE k=?", (key,))
             self._db.commit()
 
-    def recent_audit(self, tg_id: int, limit: int = 8) -> list[dict]:
-        with self._lock:
-            rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
-        return [dict(r) for r in rows]
-
     def feed_users(self, consent_ver: str) -> list[dict]:
-        """Consented users who did not switch the signal alerts off."""
+        """Signal cards go to manual-mode users only: in the automatic modes the bot trades by itself."""
         with self._lock:
-            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND COALESCE(feed_on,0)=1", (consent_ver,)).fetchall()
+            rows = self._db.execute("SELECT * FROM users WHERE consent_ver=? AND strategy='manual'", (consent_ver,)).fetchall()
         return [dict(r) for r in rows]
 
     def users_with_pending_orders(self, consent_ver: str | None = None) -> list[dict]:
@@ -214,6 +244,39 @@ class Store:
             rows = self._db.execute("SELECT ts, event, detail FROM audit WHERE tg_id=? ORDER BY id DESC LIMIT ?", (tg_id, limit)).fetchall()
         return [dict(r) for r in rows]
 
+    # ---- daily maintenance: retention + online backup ----
+    AUDIT_KEEP_DAYS = 90
+    SNAPSHOT_KEEP_DAYS = 365
+
+    def maintenance(self, now_ms: int) -> bool:
+        """Once per UTC day: prune old audit rows and research snapshots, and write a consistent backup next to the database.
+        Returns True when it ran. Never raises: housekeeping must not stop trading."""
+        day = time.strftime("%Y-%m-%d", time.gmtime(now_ms / 1000))
+        if self.meta_get("maintenance_day") == day:
+            return False
+        self.meta_set("maintenance_day", day)
+        try:
+            with self._lock:
+                self._db.execute("DELETE FROM audit WHERE ts < ?", (int(now_ms / 1000) - self.AUDIT_KEEP_DAYS * 86_400,))
+                self._db.execute("DELETE FROM research_snapshots WHERE ts < ?", (int(now_ms) - self.SNAPSHOT_KEEP_DAYS * 86_400_000,))
+                self._db.commit()
+            backup = self._path.with_name(self._path.name + ".bak")
+            tmp = self._path.with_name(self._path.name + ".bak.tmp")
+            dst = sqlite3.connect(str(tmp))
+            try:
+                with self._lock:
+                    self._db.backup(dst)
+            finally:
+                dst.close()
+            tmp.replace(backup)
+            try:
+                backup.chmod(0o600)
+            except OSError:
+                pass
+        except Exception:                                       # noqa: BLE001
+            return False
+        return True
+
     # ---- forward quantitative research snapshots ----
     def record_research_snapshot(self, ts: int, kind: str, inst: str, snapshot_key: str, payload: dict) -> None:
         """Persist a point-in-time market/signal observation once; never store account credentials."""
@@ -224,10 +287,7 @@ class Store:
                 "ON CONFLICT(kind,inst,snapshot_key) DO UPDATE SET ts=excluded.ts,payload=excluded.payload",
                 (int(ts), str(kind)[:48], str(inst or "")[:80], str(snapshot_key)[:160], body[:12000]),
             )
-            # Retain one year of forward observations; prune at most once near UTC midnight.
-            if int(ts) % 86_400_000 < 20_000:
-                self._db.execute("DELETE FROM research_snapshots WHERE ts < ?", (int(ts) - 365 * 86_400_000,))
-            self._db.commit()
+            self._db.commit()   # retention is handled once a day by maintenance()
 
     def research_snapshots(self, kind: str | None = None, *, since_ts: int = 0,
                            limit: int = 1000) -> list[dict]:
@@ -278,20 +338,48 @@ class Store:
             rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='open' ORDER BY id", (tg_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def closed_positions(self, tg_id: int, limit: int | None = 1000) -> list[dict]:
-        """Closed positions; pass None for the complete ledger (reports/equity/paid analytics)."""
+    def closed_positions(self, tg_id: int, limit: int | None = 1000, mode: str | None = None) -> list[dict]:
+        """Closed positions; pass None for the complete ledger (reports/equity/paid analytics).
+        `mode` ('paper' | 'live') keeps the two ledgers apart for every risk calculation."""
+        if mode not in (None, "paper", "live"):
+            raise ValueError("invalid ledger mode")
+        sql, args = "SELECT * FROM positions WHERE tg_id=? AND status='closed'", [tg_id]
+        if mode:
+            sql += " AND mode=?"
+            args.append(mode)
+        sql += " ORDER BY id DESC"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(max(0, int(limit)))
         with self._lock:
-            if limit is None:
-                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC",
-                                        (tg_id,)).fetchall()
-            else:
-                rows = self._db.execute("SELECT * FROM positions WHERE tg_id=? AND status='closed' ORDER BY id DESC LIMIT ?",
-                                        (tg_id, max(0, int(limit)))).fetchall()
+            rows = self._db.execute(sql, args).fetchall()
         return [dict(r) for r in rows]
+
+    def has_positions(self, tg_id: int, mode: str) -> bool:
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM positions WHERE tg_id=? AND mode=? LIMIT 1", (tg_id, mode)).fetchone() is not None
+
+    def set_trail_stop(self, pos_id: int, stop: float) -> None:
+        """The tightened protective stop. `stop` keeps the initial one, which risk budgeting uses."""
+        with self._lock:
+            self._db.execute("UPDATE positions SET trail_stop=? WHERE id=?", (float(stop), pos_id))
+            self._db.commit()
+
+    def set_position_sl_order(self, pos_id: int, sl_ord_id: str) -> None:
+        with self._lock:
+            self._db.execute("UPDATE positions SET sl_ord_id=? WHERE id=?", (str(sl_ord_id)[:80], pos_id))
+            self._db.commit()
 
     def touch_position(self, pos_id: int, last_check_ts: int) -> None:
         with self._lock:
             self._db.execute("UPDATE positions SET last_check_ts=? WHERE id=?", (last_check_ts, pos_id))
+            self._db.commit()
+
+    def set_position_size(self, pos_id: int, contracts: float, notional: float) -> None:
+        """Follow a size change made at OKX (partial close)."""
+        with self._lock:
+            self._db.execute("UPDATE positions SET contracts=?, notional=?, reconcile_status='ok', reconcile_note=NULL WHERE id=?",
+                             (float(contracts), float(notional), pos_id))
             self._db.commit()
 
     def set_position_exchange_id(self, pos_id: int, exchange_pos_id: str) -> None:

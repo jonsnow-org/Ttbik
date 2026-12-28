@@ -77,13 +77,18 @@ export async function youtubeCheck(): Promise<{ clientKeys: boolean; refreshToke
 export type UploadResult = { ok: true; id: string } | { ok: false; reason: string };
 
 /** Vertical clips under a minute become Shorts automatically; #Shorts in the title helps. privacy: public | unlisted | private. */
-export async function uploadVideo(bytes: Uint8Array, o: { title: string; description: string; privacy?: "public" | "unlisted" | "private"; lang?: string }): Promise<UploadResult> {
+export async function uploadVideo(bytes: Uint8Array, o: {
+  title: string; description: string; privacy?: "public" | "unlisted" | "private"; lang?: string;
+  /** search tags, YouTube category (27 Education, 28 Science & Technology) and the altered/synthetic-content disclosure */
+  tags?: string[]; category?: string; synthetic?: boolean;
+}): Promise<UploadResult> {
   const a = await accessTokenOrReason();
   if (!("token" in a)) return { ok: false, reason: `youtube-not-authorised (${a.why})` };
   const token = a.token;
   const meta = {
-    snippet: { title: o.title.slice(0, 95), description: o.description.slice(0, 4900), categoryId: "28", defaultLanguage: o.lang || "en" },
-    status: { privacyStatus: o.privacy || "public", selfDeclaredMadeForKids: false },
+    snippet: { title: o.title.slice(0, 95), description: o.description.slice(0, 4900), categoryId: o.category || "28", defaultLanguage: o.lang || "en",
+      defaultAudioLanguage: o.lang || "en", ...(o.tags?.length ? { tags: o.tags } : {}) },
+    status: { privacyStatus: o.privacy || "public", selfDeclaredMadeForKids: false, ...(o.synthetic ? { containsSyntheticMedia: true } : {}) },
   };
   const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
     method: "POST",

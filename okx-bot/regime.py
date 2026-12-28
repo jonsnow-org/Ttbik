@@ -9,8 +9,9 @@ from strategies.base import adx, atr, ema, roc
 
 ADX_TREND = 25.0
 CASH_RESERVE = 0.20
-BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12, "momentum4h": 0.10}
+BASE_WEIGHT = {"trend": 0.50, "copy": 0.30, "lottery": 0.08, "grid": 0.12, "momentum4h": 0.10, "patient": 0.10, "indicators": 0.10}
 MAX_SINGLE = 0.50
+MIN_RISK_SCALE = 0.75      # the market regime may trim a trade's size, never by more than a quarter (see RESEARCH.md)
 BIAS_EMA = 100
 REGIME_EMA = 50
 HIGH_VOL_ATR_PCT = 0.08
@@ -28,9 +29,12 @@ class MarketState:
     confidence_pct: float
 
 
-def allocate(picks: list[str]) -> dict[str, float]:
-    """Split between available sleeves, keeping at least 20% in cash."""
-    base = {p: BASE_WEIGHT[p] for p in picks if p in BASE_WEIGHT}
+PROBATION_WEIGHT = 0.05      # a sleeve on probation never gets more than this share of the user's amount
+
+
+def allocate(picks: list[str], caps: dict[str, float] | None = None) -> dict[str, float]:
+    """Split between available sleeves, keeping at least 20% in cash. `caps` limits a sleeve below its base weight."""
+    base = {p: min(BASE_WEIGHT[p], (caps or {}).get(p, BASE_WEIGHT[p])) for p in picks if p in BASE_WEIGHT}
     total = sum(base.values())
     if total <= 0:
         return {}
@@ -99,7 +103,7 @@ def classify_market(btc: list[Candle]) -> MarketState:
     confidence = max(0.0, min(100.0,
         (0.40 * adx_score + 0.35 * momentum_score + 0.25 * ema_score) * vol_penalty * 100.0))
     confidence_scale = 0.40 + 0.60 * confidence / 100.0
-    scale = base_scale * confidence_scale
+    scale = max(base_scale * confidence_scale, MIN_RISK_SCALE)
     return MarketState(name, strength, bias, above50, volatility, momentum, scale, confidence)
 
 
@@ -114,7 +118,8 @@ def bias_allows(strategy, side: str, bias: int | None) -> bool:
 
 def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
            copy_signals: int = 0, grid_signals: int = 0,
-           momentum4h_signals: int = 0, pro_promoted: bool = False) -> Decision:
+           momentum4h_signals: int = 0, pro_promoted: bool = False, pro_probation: bool = False,
+           indicator_signals: int = 0) -> Decision:
     state = classify_market(btc)
     a, above = state.adx, state.above_ema50
     picks: list[str] = []
@@ -134,11 +139,19 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         if copy_signals > 0:
             picks.append("copy")
         # The 4H challenger enters Auto only after the independent research governor approves it.
-        if pro_promoted and momentum4h_signals > 0:
+        if (pro_promoted or pro_probation) and momentum4h_signals > 0:
             picks.append("momentum4h")
+        if indicator_signals > 0:
+            picks.append("indicators")
         # The grid has already been prioritised above, and is only valid in a confirmed downtrend.
 
-    weights = allocate(picks)
+    # Patient is a spot-only, unleveraged sleeve. Auto enables it only in a sufficiently
+    # confident uptrend/range; its own dip, lot-count, capital and loss brakes still apply.
+    auto_picks = list(picks)
+    patient_eligible = state.name in ("uptrend", "sideways") and state.confidence_pct >= 35.0
+    if patient_eligible:
+        auto_picks.append("patient")
+    weights = allocate(auto_picks, {"momentum4h": PROBATION_WEIGHT} if pro_probation and not pro_promoted else None)
     a_txt = "?" if a is None else f"{a:.0f}"
     state_ar = {
         "unknown": "بيانات السوق غير كافية",
@@ -149,23 +162,23 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         "transition": "مرحلة انتقالية",
     }.get(state.name, state.name)
     state_en = state.name.replace("_", " ")
-    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد"}
-    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum"}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "indicators": "Daily indicators", "patient": "Patient spot"}
 
-    if picks:
+    if picks or "patient" in weights:
         cash = round((1 - sum(weights.values())) * 100)
-        split_ar = " · ".join(f"{names_ar[p]} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
-        split_en = " · ".join(f"{names_en[p]} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
+        split_ar = " · ".join(f"{names_ar[p]} {round(weights[p] * 100)}%" for p in auto_picks) + f" · نقد {cash}%"
+        split_en = " · ".join(f"{names_en[p]} {round(weights[p] * 100)}%" for p in auto_picks) + f" · cash {cash}%"
         why_ar = (f"حالة BTC: {state_ar}، ADX={a_txt}، زخم 20 يوماً="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
                  f"درجة توافق المؤشرات {state.confidence_pct:.0f}/100. "
-                 f"الإشارات: اتجاه {trend_signals}، ميم {lottery_signals}، نسخ {copy_signals}، شبكة {grid_signals}، زخم 4 ساعات {momentum4h_signals} (اعتماد آلي={bool(pro_promoted)}). "
+                 f"الإشارات: اتجاه {trend_signals}، ميم {lottery_signals}، نسخ {copy_signals}، شبكة {grid_signals}، زخم 4 ساعات {momentum4h_signals} (اعتماد آلي={bool(pro_promoted)}، تحت المراقبة={bool(pro_probation and not pro_promoted)}). "
                  f"التوزيع: {split_ar}. معامل المخاطرة {state.risk_scale:.2f}.")
         why_en = (f"BTC regime: {state_en}, ADX={a_txt}, 20d momentum="
                  f"{state.roc20_pct if state.roc20_pct is not None else 0:.1f}%. "
                  f"Indicator confluence score {state.confidence_pct:.0f}/100. "
                  f"Signals: trend {trend_signals}, meme {lottery_signals}, copy {copy_signals}, grid {grid_signals}, "
-                 f"4H momentum {momentum4h_signals} (promoted={bool(pro_promoted)}). "
+                 f"4H momentum {momentum4h_signals} (promoted={bool(pro_promoted)}, probation={bool(pro_probation and not pro_promoted)}). "
                  f"Allocation: {split_en}. Risk scale {state.risk_scale:.2f}.")
     elif state.name == "unknown":
         why_ar = "لم تتوفر بيانات BTC اليومية الموثوقة؛ يمنع Auto فتح مراكز جديدة حتى تعود البيانات."
@@ -174,6 +187,98 @@ def choose(btc: list[Candle], trend_signals: int, lottery_signals: int,
         why_ar = f"حالة السوق: {state_ar} (ADX={a_txt}). لا توجد إشارات مؤهلة؛ يبقى البوت نقداً."
         why_en = f"Market state: {state_en} (ADX={a_txt}). No eligible signals; the bot stays in cash."
 
-    return Decision(picks, a, above, trend_signals, lottery_signals, copy_signals,
+    return Decision(auto_picks, a, above, trend_signals, lottery_signals, copy_signals,
                     weights, why_ar, why_en, state.btc_bias, state.name,
                     state.risk_scale, state.atr_pct, state.confidence_pct)
+
+
+def without_grid(decision: "Decision", mode_note: tuple[str, str] | None = None) -> "Decision":
+    """Per-account view of an Auto decision without the grid sleeve, for accounts too small to meet OKX's grid minimum.
+
+    The freed grid weight goes to the executable `copy` / `trend` sleeves (proportionally, never above MAX_SINGLE);
+    whatever cannot be placed stays in cash. The shared market decision is not modified.
+    """
+    if "grid" not in decision.strategies:
+        return decision
+    picks = [p for p in decision.strategies if p != "grid"]
+    weights = {p: float(decision.weights.get(p, 0.0)) for p in picks}
+    if float(decision.weights.get("patient", 0.0)) > 0:
+        weights["patient"] = float(decision.weights["patient"])
+    freed = float(decision.weights.get("grid", 0.0))
+    room = max(0.0, (1.0 - CASH_RESERVE) - sum(weights.values()))
+    freed = min(freed, room)
+    receivers = [p for p in ("copy", "trend") if p in weights] or [p for p in picks if p != "patient"]
+    for _ in range(len(receivers) + 1):
+        open_ = [p for p in receivers
+                 if weights[p] < min(BASE_WEIGHT.get(p, MAX_SINGLE), MAX_SINGLE) - 1e-9]
+        if freed <= 1e-9 or not open_:
+            break
+        total = sum(weights[p] for p in open_)
+        given = 0.0
+        for p in open_:
+            portion = freed * (weights[p] / total) if total > 0 else freed / len(open_)
+            add = min(portion, min(BASE_WEIGHT.get(p, MAX_SINGLE), MAX_SINGLE) - weights[p])
+            weights[p] += add
+            given += add
+        freed -= given
+        if given <= 1e-12:
+            break
+    weights = {p: math.floor(w * 10_000 + 1e-9) / 10_000 for p, w in weights.items()}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "momentum4h": "زخم 4 ساعات المعتمد", "indicators": "المؤشرات اليومية", "patient": "صبور الفوري"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "momentum4h": "Promoted 4H momentum", "indicators": "Daily indicators", "patient": "Patient spot"}
+    cash = round((1 - sum(weights.values())) * 100)
+    if picks:
+        split_ar = " · ".join(f"{names_ar.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
+        split_en = " · ".join(f"{names_en.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
+    else:
+        split_ar, split_en = f"نقد {cash}%", f"cash {cash}%"
+    note_ar = " (استُبعدت شبكة البيع: الحد الأدنى لهامشها لدى OKX أكبر مما يسمح به حجم الحساب، وأُعيد توزيع حصتها.)"
+    note_en = " (Short grid excluded: its OKX minimum margin exceeds what this account size allows; its share was reallocated.)"
+    if mode_note:
+        note_ar, note_en = mode_note
+    why_ar = decision.why_ar.split(" التوزيع: ")[0] + f" التوزيع: {split_ar}. معامل المخاطرة {decision.risk_scale:.2f}." + note_ar
+    why_en = decision.why_en.split(" Allocation: ")[0] + f" Allocation: {split_en}. Risk scale {decision.risk_scale:.2f}." + note_en
+    return Decision(picks, decision.adx, decision.btc_above_ema50, decision.trend_signals, decision.lottery_signals,
+                    decision.copy_signals, weights, why_ar, why_en, decision.btc_bias, decision.market_state,
+                    decision.risk_scale, decision.btc_atr_pct, decision.confidence_pct)
+
+
+
+def without_patient(decision: "Decision", mode_note: tuple[str, str] | None = None) -> "Decision":
+    """Remove the spot sleeve when its per-account budget cannot meet the exchange minimum."""
+    if not float(decision.weights.get("patient", 0.0)):
+        return decision
+    picks = [p for p in decision.strategies if p != "patient"]
+    weights = {p: float(decision.weights.get(p, 0.0)) for p in picks}
+    freed = float(decision.weights.get("patient", 0.0))
+    room = max(0.0, (1.0 - CASH_RESERVE) - sum(weights.values()))
+    freed = min(freed, room)
+    receivers = [p for p in ("copy", "trend") if p in weights]
+    for _ in range(len(receivers) + 1):
+        open_ = [p for p in receivers if weights[p] < min(BASE_WEIGHT.get(p, MAX_SINGLE), MAX_SINGLE) - 1e-9]
+        if freed <= 1e-9 or not open_:
+            break
+        total = sum(BASE_WEIGHT.get(p, 1.0) for p in open_)
+        given = 0.0
+        for p in open_:
+            portion = freed * (BASE_WEIGHT.get(p, 1.0) / total) if total > 0 else freed / len(open_)
+            add = min(portion, min(BASE_WEIGHT.get(p, MAX_SINGLE), MAX_SINGLE) - weights[p])
+            weights[p] += add
+            given += add
+        freed -= given
+        if given <= 1e-12:
+            break
+    weights = {p: math.floor(w * 10_000 + 1e-9) / 10_000 for p, w in weights.items()}
+    names_ar = {"trend": "الاتجاه", "lottery": "اختراق الميم", "copy": "نسخ المتداولين", "grid": "شبكة بيع", "momentum4h": "زخم 4 ساعات المعتمد", "indicators": "المؤشرات اليومية"}
+    names_en = {"trend": "Trend", "lottery": "Meme breakout", "copy": "Copy traders", "grid": "Short grid", "momentum4h": "Promoted 4H momentum", "indicators": "Daily indicators"}
+    cash = round((1 - sum(weights.values())) * 100)
+    split_ar = " · ".join(f"{names_ar.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · نقد {cash}%"
+    split_en = " · ".join(f"{names_en.get(p, p)} {round(weights[p] * 100)}%" for p in picks) + f" · cash {cash}%"
+    why_ar = decision.why_ar.split(" التوزيع: ")[0] + f" التوزيع: {split_ar}. استُبعد صبور لأن حصة الحساب لا تبلغ الحد الأدنى للشراء."
+    why_en = decision.why_en.split(" Allocation: ")[0] + f" Allocation: {split_en}. Patient was excluded because its account sleeve is below the minimum buy size."
+    if mode_note:
+        why_ar = decision.why_ar.split(" التوزيع: ")[0] + f" التوزيع: {split_ar}. {mode_note[0]}"
+        why_en = decision.why_en.split(" Allocation: ")[0] + f" Allocation: {split_en}. {mode_note[1]}"
+    return Decision(picks, decision.adx, decision.btc_above_ema50, decision.trend_signals, decision.lottery_signals,
+                    decision.copy_signals, weights, why_ar, why_en, decision.btc_bias, decision.market_state,
+                    decision.risk_scale, decision.btc_atr_pct, decision.confidence_pct)

@@ -58,6 +58,9 @@ export default function PrayerTimesHubPage() {
         <p className="mb-6 text-sm leading-7 text-slate-600">
           الحساب يتم على الخادم من إحداثيات المدينة وطريقة معتمدة لكل بلد (أم القرى للسعودية والخليج، الهيئة المصرية لمصر والشام، رابطة العالم الإسلامي للمغرب العربي). ليست هذه أذاناً رسمياً لمسجد محدد. التاريخ الهجري وفق تقويم أم القرى عبر Intl.
         </p>
+        <p className="mb-6 text-sm">
+          <Link href="/ramadan" className="font-bold text-emerald-800 hover:underline">🌙 إمساكية رمضان لكل المدن ←</Link>
+        </p>
         {Object.entries(byCountry).map(([country, cities]) => (
           <section key={country} className="mb-6">
             <h2 className="mb-2 text-sm font-extrabold text-slate-800">{country}</h2>

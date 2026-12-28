@@ -391,4 +391,20 @@ export const EN_TOOL_PAGES: EnTool[] = [
       { q: "Is it free?", a: "Yes, with a fair-use limit." },
     ],
   },
+  {
+    slug: "ecommerce-profit-calculator", ar: "store-net-profit",
+    title: "E-commerce Profit Calculator — Net Profit per Order, ROAS & Ad Budget",
+    h1: "E-commerce net profit calculator",
+    desc: "Work out the real profit of each online order after payment fees, marketplace fees, shipping, ad spend and returns, plus break-even ROAS and maximum ad cost.",
+    intro: "Enter your price, costs, fees, ad spend and return rate to see what each order really earns and how much you can spend on ads before you lose money.",
+    about: [
+      "Gross margin hides the costs that decide whether a store makes money: payment processing, marketplace commission, shipping, the ad spend needed to win each order, and returns. This calculator subtracts all of them and averages kept and returned orders by your return rate.",
+      "Break-even ROAS is your selling price divided by the most you can spend on ads per order and still earn zero. If your campaigns return less than that, each sale loses money. Everything is calculated in your browser.",
+    ],
+    faq: [
+      { q: "What is a good net margin for an online store?", a: "Many stores aim for 10-20% net after ads and fees, but it depends on the category and repeat purchases." },
+      { q: "How do returns affect profit?", a: "A returned order usually costs shipping both ways plus the payment fee and the ad spend, even when the product goes back to stock." },
+      { q: "What is break-even ROAS?", a: "The return on ad spend at which ads exactly pay for themselves: price divided by the maximum ad cost per order." },
+    ],
+  },
 ];

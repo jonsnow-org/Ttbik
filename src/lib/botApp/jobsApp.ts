@@ -4,13 +4,16 @@
  * src/lib/jobsTenders.ts, src/lib/jobs/shop.ts): the same gates (ban, mute, required channel, verified phone, profile), the same
  * roles, the same escrow, offers, disputes, featured listings and tenders. Chat notifications go out through src/lib/jobs/notify.ts. The shared platform services (USDT remittances and channel/group exchange) are dispatched to src/lib/botApp/platformServices.ts and never use the Jobs balance ledger.
  */
+import { parseLocalizedNumber } from "@/lib/numberInput";
+import { isChatMember } from "@/lib/tgMember";
+import { depositInvoiceLink } from "@/lib/starsDeposits";
 import { Bot as TelegramBot } from "grammy";
 import type { Bot as BotRow, JobsProfile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, type TgWebAppUser } from "@/lib/match/inline";
 import {
-  PROFESSIONAL_CATEGORIES, ROLES, acceptOfferCore, adminMessageCore, blockUser, chargeJobsUser, confirmReceivedCore, contactUrlOf, counterOfferCore, jobsStoreCommission, jobsStoreCommissionPercent,
-  createJobPostingCore, createOfferCore, deleteListingCore, deleteWantedCore, isBlocked, openDisputeCore, otherPartyOf, rejectOfferCore, reportCore,
+  PROFESSIONAL_CATEGORIES, REMOTE_CATEGORIES, ROLES, acceptOfferCore, adminMessageCore, blockUser, chargeJobsUser, confirmReceivedCore, contactUrlOf, counterOfferCore, jobsStoreCommission, jobsStoreCommissionPercent,
+  closeJobPostingCore, createJobPostingCore, createOfferCore, deleteListingCore, deleteWantedCore, isBlocked, openDisputeCore, otherPartyOf, rejectOfferCore, reportCore,
   saveListingCore, saveProfileCore, saveWantedCore, searchJobPostings, searchListings, searchProfessionals, searchWanted, submitDisputeCore,
   toggleListingCore, toggleProfilePause, toggleWantedCore, type StoreFilters,
 } from "@/lib/jobs/core";
@@ -43,7 +46,7 @@ async function passesChannelGate(bot: TelegramBot, botRow: BotRow, tgId: string,
   if (!fresh && hit && Date.now() - hit.at < 5 * 60_000) return hit.ok;
   // Same rule as the chat: fail open when the channel or the bot's admin rights are misconfigured.
   const m = await bot.api.getChatMember(`@${botRow.requiredChannel.replace(/^@/, "")}`, Number(tgId)).catch(() => null);
-  const ok = !m || ["creator", "administrator", "member"].includes(m.status);
+  const ok = !m || isChatMember(m);
   gateCache.set(key, { at: Date.now(), ok });
   return ok;
 }
@@ -79,7 +82,7 @@ async function namesOf(ids: string[]) {
   return new Map(ps.map((p) => [p.userId, `${p.name}${p.city ? ` · ${p.city}` : ""}`]));
 }
 function filtersOf(b: any): StoreFilters {
-  const n = (v: unknown) => (Number(v) > 0 ? Number(v) : null);
+  const n = (v: unknown) => { const x = parseLocalizedNumber(String(v ?? "")); return x > 0 ? x : null; };
   return { min: n(b?.min), max: n(b?.max), escrow: !!b?.escrow, shipping: !!b?.shipping, sort: ["price_asc", "price_desc"].includes(b?.sort) ? b.sort : "new" };
 }
 
@@ -105,7 +108,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
     return {
       ok: true, gate: joined ? null : { channel: String(botRow.requiredChannel || "").replace(/^@/, "") }, phoneVerified: user.phoneVerified,
       user: { id: uid, firstName: tg.firstName || "", username: tg.username || "" }, bot: { username }, profile: profileView(profile),
-      balance: user.balance, counts: { offersWaiting, ordersOpen, active }, categories: PROFESSIONAL_CATEGORIES, roles: ROLES.map((r) => ({ id: r, label: roleLabel(r) })),
+      balance: user.balance, counts: { offersWaiting, ordersOpen, active }, categories: PROFESSIONAL_CATEGORIES, remoteCategories: REMOTE_CATEGORIES, roles: ROLES.map((r) => ({ id: r, label: roleLabel(r) })),
       durations: Object.entries(TENDER_DURATIONS).map(([label, hours]) => ({ label: label.replace("⏱ ", ""), hours })), maxOpenTenders: TENDER_MAX_OPEN,
       commissionPercent: jobsStoreCommissionPercent(),
       feature: { price: FEATURE_PRICE_USD, days: FEATURE_DAYS },
@@ -151,7 +154,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (body?.tab === "buy") {
         const r = await searchWanted(uid, String(body?.q || ""), offset, PAGE);
         const names = await namesOf(r.rows.map((w) => w.buyerId));
-        return { ok: true, more: r.more, items: r.rows.map((w) => ({ id: w.id, title: w.title, description: w.description || "", budget: w.budget, status: w.status, at: w.created_at.toISOString(), buyer: names.get(w.buyerId) || null })) };
+        return { ok: true, more: r.more, nextOffset: offset + r.rows.length, items: r.rows.map((w) => ({ id: w.id, title: w.title, description: w.description || "", budget: w.budget, status: w.status, at: w.created_at.toISOString(), buyer: names.get(w.buyerId) || null })) };
       }
       const fids = await featuredListingIds().catch(() => [] as string[]);
       const r = await searchListings(uid, String(body?.q || ""), offset, fids, filtersOf(body?.filters), PAGE);
@@ -159,8 +162,10 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       const names = await namesOf([...r.rows, ...r.featured].map((l) => l.sellerId));
       const top = r.featured.slice(0, 3);
       const topIds = new Set(top.map((x) => x.id));
-      const items = [...top, ...r.rows.filter((x) => !topIds.has(x.id))].map((l) => listingView(l, uid, f, names));
-      return { ok: true, more: r.more, items };
+      // Page one leads with up to 3 featured cards; later pages leave those out. The next offset counts regular rows only, so «عرض المزيد» skips none.
+      const rest = r.rows.filter((x) => !topIds.has(x.id));
+      const items = (offset === 0 ? [...top, ...rest] : rest).map((l) => listingView(l, uid, f, names));
+      return { ok: true, more: r.more, nextOffset: r.nextOffset, items };
     }
     case "listing_get": {
       const l = await prisma.storeListing.findUnique({ where: { id: id(body?.id) } });
@@ -349,7 +354,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (sellerId !== uid && (await isBlocked(uid, sellerId))) return fail("🚫 غير متاح.", "blocked");
       const [p, ls, fids] = await Promise.all([
         prisma.jobsProfile.findUnique({ where: { userId: sellerId } }),
-        prisma.storeListing.findMany({ where: { sellerId, status: "ACTIVE" }, orderBy: { created_at: "desc" }, take: 100 }),
+        prisma.storeListing.findMany({ where: { sellerId, status: "ACTIVE", paymentMethod: "ESCROW" }, orderBy: { created_at: "desc" }, take: 100 }),
         featuredListingIds().catch(() => [] as string[]),
       ]);
       const f = new Set(fids);
@@ -357,7 +362,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       return { ok: true, shop: { slug, name: p?.name || "متجر", place: [p?.city, p?.governorate, p?.country].filter(Boolean).join("، "), mine: sellerId === uid, share: username ? botLink(username, shopStart(slug)) : null }, items };
     }
     case "my_shop": {
-      const count = await prisma.storeListing.count({ where: { sellerId: uid, status: "ACTIVE" } });
+      const count = await prisma.storeListing.count({ where: { sellerId: uid, status: "ACTIVE", paymentMethod: "ESCROW" } });
       if (!count) return { ok: true, slug: null, count: 0, trader: profile.roleType === "TRADER" };
       const slug = await shopSlugFor(uid);
       const deep = username ? botLink(username, shopStart(slug)) : "";
@@ -368,7 +373,7 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
     case "jobs_search": {
       const q = String(body?.q || "").trim() || (profile.roleType === "SEEKER" ? profile.seekerProfession || "" : "");
       const r = await searchJobPostings(uid, q, Math.max(0, Number(body?.offset) || 0), PAGE);
-      return { ok: true, q, more: r.more, items: r.rows.map((p) => ({ id: p.id, title: p.title, city: p.city, governorate: p.governorate, workers: p.workersCount, at: p.created_at.toISOString() })) };
+      return { ok: true, q, more: r.more, nextOffset: r.nextOffset, items: r.rows.map((p) => ({ id: p.id, title: p.title, city: p.city, governorate: p.governorate, workers: p.workersCount, at: p.created_at.toISOString() })) };
     }
     // Honest filler for quiet screens: Sham AI's own real services/products, real sourced remote jobs, and labelled educational
     // examples (never applyable/purchasable, never counted). Real postings always come first and are untouched.
@@ -392,6 +397,11 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (!rateLimit(`japp-jp:${uid}`, 10, 3600_000)) return fail("طلبات كثيرة، تمهّل قليلاً.");
       const r = await createJobPostingCore(uid, body?.job || {});
       return r.ok ? { ok: true, id: r.id } : fail(r.error);
+    }
+    case "job_close": {
+      // Owner closes a filled job: it leaves search (search lists OPEN only). Same rule as the chat's «🔒 إغلاق الوظيفة».
+      const r = await closeJobPostingCore(uid, id(body?.id));
+      return r.ok ? { ok: true, status: "FILLED" } : fail(r.error);
     }
     case "my_jobs": {
       const rows = await prisma.jobPosting.findMany({ where: { posterId: uid }, orderBy: { created_at: "desc" }, take: 50 });
@@ -492,8 +502,9 @@ export async function handleJobsAppAction(botRow: BotRow, tg: TgWebAppUser, acti
       if (!rateLimit(`japp-si:${uid}`, 10, 600_000)) return fail("طلبات كثيرة، تمهّل قليلاً.");
       try {
         // Same payload as the chat's «⭐» buttons: the bot's successful_payment handler credits it once (keyed on Telegram's charge id).
-        const link = await bot.api.createInvoiceLink("شحن رصيد بوت فرص العمل", `شحن $${usdForStars(stars).toFixed(2)} في رصيدك عبر نجوم تيليجرام`, starsPayload("JOBS_DEPOSIT", uid), "", "XTR", [{ label: "شحن رصيد بوت فرص العمل", amount: stars }]);
-        return { ok: true, link };
+        const inv = await depositInvoiceLink("JOBS_DEPOSIT", uid, stars); // created by the platform bot, credited there
+        if (!inv.ok) return fail(inv.error);
+        return { ok: true, link: inv.link };
       } catch (e) {
         console.error("jobs-app stars invoice failed", (e as Error)?.message);
         return fail("تعذّر إنشاء فاتورة النجوم الآن.");

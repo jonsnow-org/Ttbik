@@ -17,6 +17,7 @@ Studio only serves.
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 import time
@@ -196,8 +197,12 @@ def rollback_needed(after_vs_before: Paired, policy: Policy | None = None) -> tu
 def serving_ok(compressed_vs_full: Paired, policy: Policy | None = None) -> tuple:
     """The compressed serving copy against the FULL weights it was made from, paired on frozen windows. Worse than serving_slack + its band -> not published, the previous serving copy stays."""
     p = policy or Policy()
-    limit = p.serving_slack + band(compressed_vs_full["se"], 1, p.family_wise)
-    if compressed_vs_full["mean_diff"] > limit:
+    mean_diff = compressed_vs_full.get("mean_diff")
+    se = compressed_vs_full.get("se")
+    if mean_diff is None or se is None or not math.isfinite(mean_diff) or not math.isfinite(se):
+        return False, "invalid serving metric (NaN/inf or missing): keep the previous serving copy"
+    limit = p.serving_slack + band(se, 1, p.family_wise)
+    if mean_diff > limit:
         return False, f"the compressed copy is worse than the full weights by {compressed_vs_full['mean_diff']:+.5f} (limit {limit:.5f}): keep the previous serving copy"
     return True, "the compressed copy is within its limit"
 
@@ -217,7 +222,9 @@ def head_ok(before: dict, after: dict, floor: float = HEAD_FLOOR) -> tuple:
     for k in ("heldout", "heldout2"):
         if k not in after:
             return False, f"the head gate {k} was not measured: a promotion is never approved blind"
-        (a, n), (b, _) = after[k], before.get(k, after[k])
+        if k not in before:
+            return False, f"the head gate {k} has no baseline measurement: cannot verify Wilson band"
+        (a, n), (b, _) = after[k], before[k]
         if a < floor:
             return False, f"head {k} {a:.3f} is below the floor {floor}"
         if a < b - wilson_half_width(b, n):
@@ -270,7 +277,8 @@ class Host:
     serving_works: Callable[[], tuple] = lambda: (False, "no smoke test configured: nothing is published blind")   # the copy must really answer (start it, ask it, check the answer)
     head_accuracy: Callable[[], dict] = lambda: {}               # the head on the LIVE body: {"heldout": (acc, n), "heldout2": (acc, n)}
     log: Callable[[str], None] = lambda s: None
-
+    promote_pending: Callable[[], None] | None = None             # hosts that write the candidate first and make it live only after every gate (apply() does not promote)
+    head_accuracy_pending: Callable[[], dict] | None = None      # such a host must measure the head on the CANDIDATE: the live body is still the parent, so measuring it twice approves blind
 
 def _load(path: str) -> dict:
     try:
@@ -286,6 +294,12 @@ def _save(path: str, state: dict) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False)
     os.replace(tmp, path)                                        # atomic: a kill never leaves half a state file
+
+
+def _retry_later(out: dict) -> bool:
+    """A candidate that passed every gate but was refused only because of timing (too soon after the last promotion, the weekly limit) is tried again later."""
+    r = str(out.get("reason", ""))
+    return out.get("decision") == "candidate" and not out.get("promoted") and (r.startswith("too soon") or r.startswith("the weekly promotion limit"))
 
 
 def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | None = None, policy: Policy | None = None, env: dict | None = None, now: float | None = None, dry_run: bool = False) -> dict:
@@ -312,11 +326,6 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
         state["in_flight"] = {"work": work, "at": now}                  # kept: the next tick measures it again on the new head
     else:
         state["in_flight"] = None
-        if work["kind"] == "donor":
-            state.setdefault("done_donors", []).append(work["donor"])
-            state["last_donor_at"] = now
-        else:
-            state["reading_pending"] = 0
     if c.decision == "candidate" and research:
         out["reason"] = "the gate PASSED; not applied (dry run / research: no publish target for the new weights)"
         extra["gate_passed_not_applied"] = True
@@ -328,7 +337,11 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
             rollback_to = host.apply(c)
             bad, bwhy = rollback_needed(host.after_vs_before(), policy)
             if not bad:
-                hok, hwhy = head_ok(head_before, host.head_accuracy())
+                measure_after = host.head_accuracy_pending if getattr(host, "promote_pending", None) is not None else host.head_accuracy
+                if measure_after is None:
+                    hok, hwhy = False, "the head gate cannot measure the candidate before it is live: a promotion is never approved blind"
+                else:
+                    hok, hwhy = head_ok(head_before, measure_after())
                 bad, bwhy = (not hok), hwhy
             if bad:
                 host.rollback(rollback_to)
@@ -337,6 +350,8 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
             else:
                 rec = {"promoted": True, "at": now, "candidate": c.source, "rollback_to": rollback_to, "lineage": LINEAGE,
                        "confirmed": {f"{l}:{f}": a for (l, f), a in c.confirmed.items()}}
+                if getattr(host, "promote_pending", None) is not None:
+                    host.promote_pending()
                 host.regenerate_serving_copy()                           # serving export of the NEW full weights, every round
                 sok, swhy = serving_ok(host.compressed_vs_full(), policy)
                 works, wwhy = host.serving_works() if sok else (False, "not tried: the compressed copy did not pass its measure")
@@ -348,6 +363,14 @@ def tick(state_path: str, ledger_path: str, host: Host, order: StandingOrder | N
                 state.setdefault("history", []).append(rec)
                 out.update(promoted=True, serving_published=published, serving_why=pwhy)
                 extra.update(rec)
+    if state.get("in_flight") is None and not research and not _retry_later(out):
+        # the source is used up once its cycle reached a verdict (promoted, rolled back, no change, refused for good). Marking it only on promotion
+        # made a donor or a reading that never helps come back on every tick forever (each tick a full 4B load) and kept every later donor waiting.
+        if work["kind"] == "donor":
+            state.setdefault("done_donors", []).append(work["donor"])
+            state["last_donor_at"] = now
+        else:
+            state["reading_pending"] = 0
     with open(ledger_path, "a", encoding="utf-8") as f:
         f.write(ledger_line(c, extra) + "\n")
     _save(state_path, state)

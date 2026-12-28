@@ -30,10 +30,10 @@ function kb(rows: string[][]): Keyboard {
 }
 const MENUS: Record<string, string[][]> = {
   HUB_APP_BOT: [["🧱 تطبيق جديد", "📱 تطبيقاتي"], ["🏆 نقاطي", "ℹ️ مساعدة"]],
-  HUB_LEGAL_BOT: [["📄 خطاب شكوى", "🏠 عقد إيجار"], ["💼 عقد عمل", "🤐 اتفاقية عدم إفصاح"], ["🌍 اختيار البلد", "🏆 نقاطي"]],
-  HUB_MIND_BOT: [["🌬️ تمرين تنفس", "🌿 تمرين تثبيت"], ["📊 سجّل مزاجي", "📈 مزاجي آخر أسبوعين"], ["📚 عن القلق", "📚 عن النوم"], ["🆘 أرقام الطوارئ", "🗑 انسَ معلوماتي"]],
-  HUB_DIALECT_BOT: [["إلى المصرية", "إلى الشامية"], ["إلى الخليجية", "إلى المغاربية"], ["إلى الفصحى", "🏆 نقاطي"]],
-  HUB_REPURPOSE_BOT: [["منشورات", "سلسلة تغريدات"], ["سكربت فيديو", "نشرة بريدية"], ["🏆 نقاطي"]],
+  HUB_LEGAL_BOT: [["📄 خطاب شكوى", "🏠 عقد إيجار"], ["💼 عقد عمل", "🤐 اتفاقية عدم إفصاح"], ["🌍 اختيار البلد", "🏆 نقاطي"], ["ℹ️ مساعدة"]],
+  HUB_MIND_BOT: [["🌬️ تمرين تنفس", "🌿 تمرين تثبيت"], ["📊 سجّل مزاجي", "📈 مزاجي آخر أسبوعين"], ["📚 عن القلق", "📚 عن النوم"], ["🆘 أرقام الطوارئ", "🗑 انسَ معلوماتي"], ["ℹ️ مساعدة"]],
+  HUB_DIALECT_BOT: [["إلى المصرية", "إلى الشامية"], ["إلى الخليجية", "إلى المغاربية"], ["إلى الفصحى", "🏆 نقاطي"], ["ℹ️ مساعدة"]],
+  HUB_REPURPOSE_BOT: [["منشورات", "سلسلة تغريدات"], ["سكربت فيديو", "نشرة بريدية"], ["🏆 نقاطي", "ℹ️ مساعدة"]],
   HUB_POINTS_BOT: [["🏆 نقاطي", "🥇 لوحة الصدارة"], ["ℹ️ كيف أكسب النقاط"]],
 };
 const INTRO: Record<string, string> = {
@@ -42,7 +42,8 @@ const INTRO: Record<string, string> = {
   HUB_MIND_BOT: `💛 رفيق الدعم النفسي الأولي\nاكتب ما تشعر به وسأسمعك. عندي تمارين تنفس وتثبيت ومتتبع مزاج.\nمحادثتك لا تُحفظ، ويمكنك حذف سجل مزاجك بكتابة «انسَ معلوماتي».\n\n${MIND_DISCLAIMER}\nإن كنت في خطر الآن اضغط «🆘 أرقام الطوارئ».`,
   HUB_DIALECT_BOT: "🗣️ مترجم اللهجات\nاختر اللهجة الهدف من الأزرار ثم أرسل النص، أو اكتب مباشرة: «حوّل للمصري: …».",
   HUB_REPURPOSE_BOT: "♻️ محوّل المحتوى\nاختر الشكل (منشورات، سلسلة تغريدات، سكربت فيديو، نشرة) ثم ألصق مقالك (80 حرفاً على الأقل).",
-  HUB_POINTS_BOT: "🏆 نقاط شام\nنقاطك مشتركة بين كل أدوات المنشئ على الموقع والبوتات. استبدلها برصيد في «بشر» من الموقع: " + "/create",
+  // A getter, so the site address is read when the message is sent (a bare "/create" showed as a bot command, not a link)
+  get HUB_POINTS_BOT() { return "🏆 نقاط شام\nنقاطك مشتركة بين كل أدوات المنشئ على الموقع والبوتات. استبدلها برصيد في «بشر» من الموقع: " + site() + "/create"; },
 };
 
 async function send(bot: TelegramBot, chatId: number, text: string, template: string, extra: Record<string, unknown> = {}) {
@@ -82,6 +83,7 @@ export async function handleHubBotUpdate(bot: TelegramBot, botRow: BotRow, updat
     return;
   }
   if (text === "🏆 نقاطي") return send(bot, chatId, await pointsText(uid), template);
+  if (text === "ℹ️ مساعدة") return send(bot, chatId, INTRO[template], template);
 
   const st = await getState(sk).catch(() => ({} as Record<string, any>));
   const needAi = async () => {
@@ -92,7 +94,6 @@ export async function handleHubBotUpdate(bot: TelegramBot, botRow: BotRow, updat
 
   switch (template) {
     case "HUB_APP_BOT": {
-      if (text === "ℹ️ مساعدة") return send(bot, chatId, INTRO[template], template);
       if (text === "🧱 تطبيق جديد") { await setState(sk, { ...st, mode: "new" }); return send(bot, chatId, "صف تطبيقك بجملة واحدة أو أكثر:", template); }
       const mine = await appsOf(uid);
       if (text === "📱 تطبيقاتي") {

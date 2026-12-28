@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { activateAd, checkSiteAdUsdt, adStars, bannerBalance, findSiteBot, markSiteAdPaid, SITE_AD_STARS_PREFIX, siteAdStarsEnabled, siteBotUsername } from "@/lib/siteAds";
 import { adReportUrl } from "@/lib/adStats";
+import { creditStarsDeposit, depositPreCheckoutOk, isDepositKind, notifyDepositInOwnBot } from "@/lib/starsDeposits";
+import { parseStarsPayload } from "@/lib/starsPayment";
+import { PROMO_STARS_PREFIX, markPromoPaid, promoOrder, promoPaidMessage } from "@/lib/promote";
 import { gateUrl } from "@/lib/hostingOps";
 import { CHANNEL_STARS_PREFIX, dealByCode, markDealPaid } from "@/lib/channels/exchange";
 import { assetSalePaymentIsAvailable } from "@/lib/channels/assetMarket";
@@ -13,16 +16,20 @@ import { BOT_PAID_USD, BOTBUY_STARS_PREFIX, GETBOT_BUTTON, botOrder, codeMessage
 import { BOT_SALE_CALLBACK, handleBotSaleCallback, type Tg } from "@/lib/botSalesChat";
 import { TPL_STARS_PREFIX, markOrderPaid, orderById, renewedMessage, tplCodeMessage } from "@/lib/templateSales";
 import { ownerBotGetbotLink } from "@/lib/builderOwnerBot";
+import { reportError } from "@/lib/errorLog";
+import { STOP_BANNER_CALLBACK, TREASURY_BUTTON, WITHDRAWAL_CALLBACK, handleWithdrawalButton, isTreasurySection, stopUnprovenBanner, treasuryView } from "@/lib/treasury";
 import { SERVICES_BUTTON, SERVICES_TEXT, isServicesRequest, siteBotServicesKeyboard } from "@/lib/servicesInTelegram";
 
 const SITE = gateUrl().replace(/\/$/, ""); // gate address: fails over to the standby hosts automatically
 // The site bot (بوت الموقع), webhook set by bindSiteBot. A standalone bot: not part of the ads & earn builder (no Bot-table row, no AD_BOT role).
-const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الرصيد" }, { text: "المحفظة" }], [{ text: "شراء" }, { text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
-// The owner also gets «🏦 الخزينة»: one read-only money page (a Mini App), see src/lib/botApp/treasuryApp.ts
-const TREASURY_BUTTON = "🏦 الخزينة";
-const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: TREASURY_BUTTON }]] });
+// Public keyboard: only what every visitor can use. The platform's banner balance («الرصيد») is the owner's, so it lives in ownerKeyboard (owner, 2026-12-24).
+const KEYBOARD = { keyboard: [[{ text: OFFICE_BUTTON }], [{ text: "الموقع", web_app: { url: SITE } }], [{ text: SERVICES_BUTTON }]], resize_keyboard: true };
+const ownerKeyboard = () => ({ ...KEYBOARD, keyboard: [...KEYBOARD.keyboard, [{ text: "الرصيد" }], [{ text: TREASURY_BUTTON }]] });
 const isOwnerChat = (id: unknown) => !!process.env.SUPER_ADMIN_TELEGRAM_ID && String(id ?? "") === String(process.env.SUPER_ADMIN_TELEGRAM_ID);
-const HELP_TEXT = `بوت المنصة: 💸 حوالات USDT، الرصيد، المحفظة، الشراء، زر الموقع، و«${SERVICES_BUTTON}».`;
+// The help names only what the reader's keyboard has: «الرصيد» and the treasury are the owner's; the wallet and purchases live in the Mini App.
+const helpText = (owner: boolean) => owner
+  ? `بوت المنصة: 💸 حوالات USDT، زر الموقع، «${SERVICES_BUTTON}»، «الرصيد» و«${TREASURY_BUTTON}».`
+  : `بوت المنصة: 💸 حوالات USDT، زر الموقع، و«${SERVICES_BUTTON}».`;
 
 export async function POST(req: NextRequest) {
   const secret = req.headers.get("x-telegram-bot-api-secret-token");
@@ -31,6 +38,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   const update = await req.json().catch(() => null);
+  try {
+    return await handleUpdate(update);
+  } catch (e) {
+    // A throw used to escape as a 500, so Telegram redelivered the same update again and again (retry storms, repeated replies).
+    // Money stays as it was: a pre_checkout_query or successful_payment that threw still answers 500, so Telegram redelivers it and the
+    // idempotent crediting (first-time guards per charge id / order) runs again. Everything else is logged and acknowledged with 200.
+    const money = !!(update?.pre_checkout_query || update?.message?.successful_payment);
+    await reportError(money ? "site-bot:payment" : "site-bot", e, { kind: update?.callback_query ? "callback" : update?.message ? "message" : "other" });
+    if (money) throw e;
+    return NextResponse.json({ ok: true });
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleUpdate(update: any) {
   const callback = update?.callback_query;
   const bot = await findSiteBot();
   if (!bot) return NextResponse.json({ ok: true });
@@ -72,6 +94,11 @@ export async function POST(req: NextRequest) {
     } else if (payload.startsWith(TPL_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const o = await orderById(payload.slice(TPL_STARS_PREFIX.length));
       ok = !!o && o.status === "PENDING" && String(pcq.from?.id || "") === o.buyer_id && Number(pcq.total_amount) >= adStars(o.usd);
+    } else if (siteAdStarsEnabled() && depositPreCheckoutOk(payload, String(pcq.currency), String(pcq.from?.id || ""))) {
+      ok = true; // a wallet top-up of the payer's own account (src/lib/starsDeposits.ts)
+    } else if (payload.startsWith(PROMO_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
+      const o = await promoOrder(payload.slice(PROMO_STARS_PREFIX.length)).catch(() => null);
+      ok = !!o && o.status === "PENDING" && o.owner_id === String(pcq.from?.id || "") && Number(pcq.total_amount) >= adStars(o.usd);
     } else if (payload.startsWith(REMIT_STARS_PREFIX) && siteAdStarsEnabled() && pcq.currency === "XTR") {
       const l = await listingByCode(payload.slice(REMIT_STARS_PREFIX.length)).catch(() => null);
       ok = !!l && ["APPROVED", "ACTIVE", "EXPIRED"].includes(l.status) && Number(pcq.total_amount) >= adStars(l.price);
@@ -112,6 +139,35 @@ export async function POST(req: NextRequest) {
     if (siteAdStarsEnabled() && sp.currency === "XTR" && o && Number(sp.total_amount) >= adStars(o.usd)) {
       const r = await markOrderPaid(id, `Stars ${String(sp.telegram_payment_charge_id || "").slice(0, 60)}`).catch(() => ({ first: false, order: null, code: null, expiresAt: null }));
       if (r.first && r.order) await send(update.message.chat.id, r.code ? tplCodeMessage(r.code, r.order.buyer_id, SITE, r.order) : renewedMessage(r.order, r.expiresAt)).catch(() => null);
+    }
+    return NextResponse.json({ ok: true });
+  }
+  // 💰 a wallet top-up paid in Stars (ads, jobs, marriage, confessions): credited here, once per Telegram charge id
+  if (sp) {
+    const dep = parseStarsPayload(String(sp.invoice_payload || ""));
+    if (dep && isDepositKind(dep.kind) && dep.userId === String(update.message.from?.id || "")) {
+      if (!siteAdStarsEnabled() || sp.currency !== "XTR") return NextResponse.json({ ok: true });
+      // Only a credit that really happened is announced. "retry" (the transaction rolled back) and a throw used to fall through to «✅ تم شحن»
+      // with the unchanged balance and a 200, so Telegram never redelivered and the Stars were charged with no credit. Now they throw: POST
+      // answers 500 for a payment and Telegram redelivers; the ledger's unique charge id makes the second try credit once ("duplicate" after that).
+      const r = await creditStarsDeposit(dep.kind, dep.userId, Number(sp.total_amount || 0), String(sp.telegram_payment_charge_id || ""));
+      if (r.outcome === "retry") throw new Error(`stars deposit ${dep.kind} not credited yet, asking Telegram to redeliver`);
+      if (r.outcome === "ok") {
+        const note = `✅ تم شحن $${r.usd.toFixed(2)} في رصيدك.\n💰 رصيدك الحالي: $${r.balance.toFixed(2)}`;
+        await send(update.message.chat.id, note).catch(() => null);
+        await notifyDepositInOwnBot(dep.kind, dep.userId, note);
+      }
+      return NextResponse.json({ ok: true });
+    }
+  }
+  // 🚀 a promotion paid in Stars: the order must exist, be the payer's and be covered by the amount (src/lib/promote.ts)
+  if (sp && String(sp.invoice_payload || "").startsWith(PROMO_STARS_PREFIX)) {
+    if (!siteAdStarsEnabled() || sp.currency !== "XTR") return NextResponse.json({ ok: true });
+    const id = String(sp.invoice_payload).slice(PROMO_STARS_PREFIX.length);
+    const o = await promoOrder(id).catch(() => null);
+    if (o && o.owner_id === String(update.message.from?.id || "") && Number(sp.total_amount) >= adStars(o.usd)) {
+      const r = await markPromoPaid(id, `Stars ${sp.total_amount}⭐ ${String(sp.telegram_payment_charge_id || "").slice(0, 40)}`).catch(() => ({ first: false, order: null, until: null }));
+      if (r.first && r.order) await send(update.message.chat.id, promoPaidMessage(r.order, r.until)).catch(() => null);
     }
     return NextResponse.json({ ok: true });
   }
@@ -162,12 +218,17 @@ export async function POST(req: NextRequest) {
   if (!callback) {
     const text = String(update?.message?.text || "");
     const chatId = update?.message?.chat?.id;
-    // 🏦 the owner's treasury: an inline Mini App button (inline buttons always carry the signed initData the page needs)
+    const fromOwner = isOwner(update?.message?.from?.id);
+    // Groups and channels: the bot answers only the explicit commands below (the owner's, and a company's keyed /start rmt_ link),
+    // never chatter with the help text, and never reads group messages as remittance steps.
+    const chatType = String(update?.message?.chat?.type || "");
+    const privateChat = !chatType || chatType === "private";
+    // 🏦 the owner's treasury: one message with buttons, inside this chat (src/lib/treasury.ts)
     if (chatId && isOwner(update?.message?.from?.id) && (text === TREASURY_BUTTON || /^\/treasury(@\w+)?$/i.test(text))) {
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: "🏦 الخزينة: العناوين والمدفوعات المثبتة والطلبات المفتوحة (للقراءة فقط).", reply_markup: { inline_keyboard: [[{ text: "🏦 افتح الخزينة", web_app: { url: `${SITE}/bot-app/site` } }]] } }),
+        body: JSON.stringify(await treasuryView("home").then((v) => ({ chat_id: chatId, text: v.text, reply_markup: v.keyboard }))),
       }).catch(() => null);
       return NextResponse.json({ ok: true });
     }
@@ -175,15 +236,15 @@ export async function POST(req: NextRequest) {
     const startPayload = /^\/start\s+(\S+)/.exec(text)?.[1] || "";
     // 💸 the remittance office (src/lib/remit/office.ts): its button, a recipient's pay_<address> link, and the steps typed in the chat
     const office = { token: bot.token, site: SITE, botUsername: await siteBotUsername().catch(() => "") };
-    if (chatId && startPayload.startsWith("pay_") && (await officeStart(office, String(chatId), startPayload).catch(() => false))) return NextResponse.json({ ok: true });
+    if (chatId && privateChat && startPayload.startsWith("pay_") && (await officeStart(office, String(chatId), startPayload).catch(() => false))) return NextResponse.json({ ok: true });
     // «احصل على بوت مشابه» is not offered here (owner, 2026-11-10): it belongs to the ads & earn builder bots. An old link or a typed
     // /getbot is pointed at the builder's owner bot (src/lib/builderOwnerBot.ts), where the checkout runs.
-    if (chatId && (text === GETBOT_BUTTON || startPayload === "getbot" || /^\/getbot(@\w+)?$/i.test(text))) {
+    if (chatId && privateChat && (text === GETBOT_BUTTON || startPayload === "getbot" || /^\/getbot(@\w+)?$/i.test(text))) {
       const link = await ownerBotGetbotLink().catch(() => null);
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text: link ? "🤖 إنشاء بوت إعلانات وربح خاص بك يتم من بوت المنصة:" : HELP_TEXT, reply_markup: link ? { inline_keyboard: [[{ text: "🤖 افتح البوت", url: link }]] } : KEYBOARD }),
+        body: JSON.stringify({ chat_id: chatId, text: link ? "🤖 إنشاء بوت إعلانات وربح خاص بك يتم من بوت المنصة:" : helpText(fromOwner), reply_markup: link ? { inline_keyboard: [[{ text: "🤖 افتح البوت", url: link }]] } : KEYBOARD }),
       }).catch(() => null);
       return NextResponse.json({ ok: true });
     }
@@ -205,10 +266,17 @@ export async function POST(req: NextRequest) {
       await send(chatId, await runRefCommand(refCmd).catch(() => "تعذّر الحفظ الآن."));
       return NextResponse.json({ ok: true });
     }
+    // The owner's «الرصيد» before the remittance office: during an open draft the button was read as an amount.
+    if (chatId && fromOwner && (text === "الرصيد" || text.startsWith("/balance"))) {
+      const balance = await bannerBalance();
+      await send(chatId, `رصيد البنر: ${balance.total}$\nعدد المدفوع: ${balance.count}\nالنشط الآن: ${balance.active}\nرصيد البوت: ${balance.botBalance}$`);
+      return NextResponse.json({ ok: true });
+    }
+    if (!privateChat) return NextResponse.json({ ok: true });
     // 🧭 the platform's service pages as Mini App buttons (src/lib/servicesInTelegram.ts); /start shows them too.
     // Before the remittance office's typed steps, so the button never gets read as an amount or address.
     if (chatId && (isServicesRequest(text) || /^\/start(@\w+)?$/i.test(text.trim()))) {
-      if (!isServicesRequest(text)) await send(chatId, HELP_TEXT);
+      if (!isServicesRequest(text)) await send(chatId, helpText(fromOwner));
       await fetch(`https://api.telegram.org/bot${bot.token}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -217,16 +285,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if (chatId && !text.startsWith("/ref") && (await officeText(office, String(chatId), text).catch(() => false))) return NextResponse.json({ ok: true });
-    if (chatId && (text === "الرصيد" || text.startsWith("/balance"))) {
-      const balance = await bannerBalance();
-      await send(chatId, `رصيد البنر: ${balance.total}$\nعدد المدفوع: ${balance.count}\nالنشط الآن: ${balance.active}\nرصيد البوت: ${balance.botBalance}$`);
-    } else if (chatId) {
-      await send(chatId, text === "المحفظة" ? "المحفظة تُفتح من التطبيق المصغر." : text === "شراء" ? "الشراء يتم داخل التطبيق المصغر." : HELP_TEXT);
+    if (chatId) {
+      await send(chatId, text === "المحفظة" ? "المحفظة تُفتح من التطبيق المصغر." : text === "شراء" ? "الشراء يتم داخل التطبيق المصغر." : helpText(fromOwner));
     }
     return NextResponse.json({ ok: true });
   }
 
   if (callback.data === "balance") {
+    if (!isOwner(callback.from?.id)) { await answer(callback.id, "للمالك فقط"); return NextResponse.json({ ok: true }); }
     const balance = await bannerBalance();
     await answer(callback.id, `${balance.total}$`);
     await send(callback.message?.chat?.id, `رصيد البنر: ${balance.total}$`);
@@ -256,6 +322,27 @@ export async function POST(req: NextRequest) {
     await answer(callback.id, "غير مصرح");
     return NextResponse.json({ ok: true });
   }
+  // 🏦 treasury buttons: the message edits itself (owner only: the gate above already refused everyone else)
+  const trm = /^tr:(\w+)$/.exec(String(callback.data || ""));
+  const wdb = WITHDRAWAL_CALLBACK.test(String(callback.data || ""));
+  const sbb = STOP_BANNER_CALLBACK.test(String(callback.data || ""));
+  // The gate above lets anyone tap inside the admin chat; when that chat is a group, any member could mark a withdrawal done or refunded.
+  // The treasury's money buttons answer the owner's own account only.
+  if ((wdb || sbb || (trm && isTreasurySection(trm[1]))) && !(superAdmin && String(callback.from?.id ?? "") === superAdmin)) {
+    await answer(callback.id, "🔒 للمالك فقط");
+    return NextResponse.json({ ok: true });
+  }
+  if ((wdb || sbb || (trm && isTreasurySection(trm[1]))) && callback.message?.chat?.id && callback.message?.message_id) {
+    const note = wdb ? await handleWithdrawalButton(String(callback.data)).catch(() => "تعذّر التنفيذ") : sbb ? await stopUnprovenBanner(String(callback.data)).catch(() => "تعذّر التنفيذ") : "";
+    await answer(callback.id, note);
+    const v = await treasuryView(wdb ? "wd" : sbb ? "banners" : (trm![1] as never));
+    await fetch(`https://api.telegram.org/bot${bot.token}/editMessageText`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: callback.message.chat.id, message_id: callback.message.message_id, text: v.text, reply_markup: v.keyboard }),
+    }).catch(() => null);
+    return NextResponse.json({ ok: true });
+  }
   // 🏦 remittance listing review: one tap (src/lib/remit/listings.ts)
   const rmt = /^rmt_(ok|no):(RMT-[0-9A-F]{8})$/.exec(String(callback.data || ""));
   if (rmt) {
@@ -270,11 +357,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
   if (action === "reject") {
-    await prisma.siteBannerAd.update({
+    const done = await prisma.siteBannerAd.update({
       where: { reservationCode: code },
       data: { adStatus: "REJECTED", paymentStatus: "REFUND_REVIEW" },
     }).catch(() => null);
-    await answer(callback.id, "رُفض الإعلان");
+    await answer(callback.id, done ? "رُفض الإعلان" : "غير موجود");
     return NextResponse.json({ ok: true });
   }
   // The approve button used to set PAID by itself: banners went live although no payment existed (2026-12-22). Now it only activates a banner whose payment is

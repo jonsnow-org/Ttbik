@@ -70,3 +70,16 @@ export function parseLocalizedNumber(
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
+
+/**
+ * For controlled inputs: map Arabic-Indic/Persian digits and the Arabic decimal
+ * mark to Western ones while the user types, and leave everything else as is
+ * (a comma may still be the user's decimal mark).
+ */
+export function toWesternDigits(value: string): string {
+  return String(value ?? "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - "٠".charCodeAt(0)))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - "۰".charCodeAt(0)))
+    .replace(/٫/g, ".")
+    .replace(/٬/g, "");
+}

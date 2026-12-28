@@ -1,0 +1,23 @@
+name: "Sham 1 own-writing eval (read-only, live)"
+# Owner 2026-12-23: Sham 1 passed 200k steps and did not improve. Reads what the model itself writes on fixed prompts by kind (facts, chat, completion, maths, code, English, identity). Writes nothing.
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+      - run: npm ci --no-audit --no-fund --ignore-scripts && (cd athar && npm ci --no-audit --no-fund)
+      - run: npx prisma generate
+      - name: Eval
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          cd athar
+          npx jest --config ../jest.media.config.js --rootDir .. --testMatch '<rootDir>/src/lib/__tests__/live/sham1Eval.live.ts' 2>&1 | grep -E "S1EVAL|Tests:|PASS|FAIL" | cut -c1-700

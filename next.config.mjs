@@ -13,6 +13,13 @@ const hostingEnv = {
 const nextConfig = {
   env: hostingEnv,
   images: { unoptimized: true },
+  async redirects() {
+    return [
+      // /free-tools has a loading.tsx, so its permanentRedirect() streams a 200 page with a meta refresh; Google counts that as a
+      // redirect page (or a soft one). A config redirect answers with a real 308 before rendering.
+      { source: "/free-tools", destination: "/tools", permanent: true },
+    ];
+  },
   async rewrites() {
     return [
       // Fresh paths so Telegram Mini App WebView loads new bundle

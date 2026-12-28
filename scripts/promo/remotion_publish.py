@@ -8,8 +8,7 @@ Usage: remotion_publish.py episode.json [telegram|telegram-link|youtube|button|l
   button         the label of the Telegram button
   link           the page the video shows
 
-Copy shape (2026-12-16, after the owner called the posts poor): one specific English line first (the public channel is
-English-first), then the hook, two to four benefit lines, one short note where the tool needs it, a call to action and tags.
+Copy shape (2026-12-16, after the owner called the posts poor; Arabic only since 2026-12-25): the hook, two to four benefit lines, one short note where the tool needs it, a call to action and tags.
 No generic "Sham AI update" header, no full English translation pasted under the Arabic, no long raw address in Telegram.
 """
 from __future__ import annotations
@@ -44,8 +43,6 @@ ENGLISH_EARNINGS = re.compile(
 )
 URL = re.compile(r"https?://\S+")
 GENERAL_TAGS = "#شام_AI #أدوات_مجانية"
-GENERAL_KICKER = "Free tool · Sham AI"
-FALLBACK_LINE = "Sham AI ✦"
 TELEGRAM_CHANNEL = "https://t.me/ttbik5"  # the public channel (TELEGRAM_CHANNEL_ID default)
 
 
@@ -61,13 +58,6 @@ def has_arabic(text: Any) -> bool:
 def has_earnings_claim(text: Any) -> bool:
     value = str(text or "")
     return bool(ARABIC_EARNINGS.search(value) or ENGLISH_EARNINGS.search(value))
-
-
-def english_first(text: str) -> bool:
-    """True when the first Latin letter comes before the first Arabic letter (a brand token such as "AI" inside Arabic copy is not English-first)."""
-    latin = re.search(r"[A-Za-z]", text)
-    arabic = re.search(r"[؀-ۿ]", text)
-    return bool(latin) and (not arabic or latin.start() < arabic.start())
 
 
 def topic_link(episode: dict[str, Any]) -> str:
@@ -124,10 +114,10 @@ def public_caption(episode: dict[str, Any], with_link: bool = False) -> str:
             caption = caption.rstrip() + "\n\n" + link
         return caption.strip()
 
-    kicker = str(episode.get("kicker") or GENERAL_KICKER).strip()
+    # Arabic only (the owner, 2026-12-25: «احذفه من الكل»): no English kicker line in the general channel any more.
     hook = str(episode.get("hook") or episode.get("title") or "").strip()
     title = str(episode.get("title") or "").strip()
-    parts = [kicker, "", f"⚡ {hook}" + (f" | {title}" if title and title not in hook else "")]
+    parts = [f"⚡ {hook}" + (f" | {title}" if title and title not in hook else "")]
     bullets = _bullets(episode)
     if bullets:
         parts += [""] + [f"✔️ {b}" for b in bullets]
@@ -144,9 +134,6 @@ def public_caption(episode: dict[str, Any], with_link: bool = False) -> str:
         parts += ["", "👇 افتح الأداة من الزر تحت الفيديو، وشاركها مع من يحتاجها"]
     parts += [str(episode.get("tags") or GENERAL_TAGS)]
     caption = "\n".join(parts).strip()
-    first = next((line.strip() for line in caption.splitlines() if line.strip()), "")
-    if not english_first(first):
-        caption = FALLBACK_LINE + "\n\n" + caption
     return caption[:1000]
 
 
@@ -174,7 +161,6 @@ def youtube_description(episode: dict[str, Any]) -> str:
         "🔔 اشترك في القناة ليصلك فيديو لأداة مجانية جديدة كل أسبوع.",
         f"📢 قناتنا على تيليجرام: {TELEGRAM_CHANNEL}",
         "",
-        str(episode.get("kicker") or "Sham AI · Free Arabic tools, no sign-up"),
         str(episode.get("tags") or GENERAL_TAGS),
     ]
     return "\n".join(parts).strip()[:4800]

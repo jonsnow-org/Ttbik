@@ -43,3 +43,14 @@ def test_episodes_pack_into_rows_with_the_loss_mask_kept():
     items = episodes(CFG, ENC, per_tool=1, seed=3)
     rows = pack(CFG, [x["ids"] for x in items], 64, loss_masks=[x["mask"] for x in items])
     assert rows["loss_mask"].sum() > 0 and rows["loss_mask"].sum() < rows["loss_mask"].numel()
+
+
+def test_verified_episodes_are_real_and_checked():
+    from qalam import toolcorpus
+    from qalam.config import ModelConfig
+    cfg = ModelConfig()
+    enc = lambda t: [ord(c) % 200 + 5 for c in t]      # noqa: E731
+    ep = toolcorpus.verified_episodes(cfg, enc, per_scenario=3, seed=5)
+    assert {e["tool"] for e in ep} >= {"file_write", "file_read", "file_edit", "computer_run", "computer_search"}
+    assert all(e["verified"] and sum(e["mask"]) > 0 and len(e["ids"]) == len(e["mask"]) for e in ep)
+    assert all(e["shape"] == "verified" for e in ep)

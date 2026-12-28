@@ -146,6 +146,9 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
+const depositInvoiceLink = jest.fn(async () => ({ ok: true, link: "https://t.me/$jobs" }));
+jest.mock("@/lib/starsDeposits", () => ({ ...jest.requireActual("@/lib/starsDeposits"), depositInvoiceLink: (...a: unknown[]) => (depositInvoiceLink as any)(...a) }));
+
 describe("jobs Mini App auth and gates", () => {
   it("a JOBS_BOT gets its own app signed with ITS token; another bot's initData is refused", async () => {
     user("4242", 3); profile("4242");
@@ -162,8 +165,8 @@ describe("jobs Mini App auth and gates", () => {
     expect(await handleJobsAppAction(bots["bot-j"], tgUser("2"), "store_list", {})).toMatchObject({ ok: false, code: "phone" });
     user("3");
     expect(await handleJobsAppAction(bots["bot-j"], tgUser("3"), "store_list", {})).toMatchObject({ ok: false, code: "profile" });
-    const saved: any = await handleJobsAppAction(bots["bot-j"], tgUser("3"), "profile_save", { profile: { name: "سامي", age: "25", country: "سوريا", governorate: "حلب", city: "حلب", contactMethod: "TELEGRAM", contactValue: "@sami", roleType: "TRADER" } });
-    expect(saved).toMatchObject({ ok: true, profile: { roleType: "TRADER", contactValue: "sami" } });
+    const saved: any = await handleJobsAppAction(bots["bot-j"], tgUser("3"), "profile_save", { profile: { name: "سامي", age: "25", country: "سوريا", governorate: "حلب", city: "حلب", contactMethod: "TELEGRAM", contactValue: "@sami_sy", roleType: "TRADER" } });
+    expect(saved).toMatchObject({ ok: true, profile: { roleType: "TRADER", contactValue: "sami_sy" } });
   });
   it("routes shared platform services through this JOBS_BOT token without a Jobs profile/phone or touching its ledger", async () => {
     user("55", 2, { phoneVerified: false });
@@ -179,11 +182,12 @@ describe("jobs Mini App auth and gates", () => {
     expect(T("jobsUser").get("55")!.balance).toBe(2);
     expect(T("jobsTransaction").size).toBe(0);
   });
-  it("Stars deposit uses the chat's JOBS_DEPOSIT:<user> payload, XTR, only the listed tiers", async () => {
+  it("Stars deposit: the platform bot creates the invoice for the member's JOBS_DEPOSIT, only the listed tiers", async () => {
     user("5"); profile("5");
+    depositInvoiceLink.mockClear();
     expect(await handleJobsAppAction(bots["bot-j"], tgUser("5"), "stars_invoice", { stars: 300 })).toMatchObject({ ok: true, link: "https://t.me/$jobs" });
-    const [, , payload, provider, currency, prices] = api.createInvoiceLink.mock.calls[0] as any[];
-    expect([payload, provider, currency, prices[0].amount]).toEqual(["JOBS_DEPOSIT:5", "", "XTR", 300]);
+    expect(depositInvoiceLink).toHaveBeenCalledWith("JOBS_DEPOSIT", "5", 300);
+    expect(api.createInvoiceLink).not.toHaveBeenCalled();
     expect((await handleJobsAppAction(bots["bot-j"], tgUser("5"), "stars_invoice", { stars: 7 })).ok).toBe(false);
   });
   it("upload: initData of this bot only, and only for verified users", async () => {

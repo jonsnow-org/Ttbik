@@ -2,6 +2,7 @@
 // Shared pieces of the ads & earn bot's Mini App: the Telegram WebApp bridge, the API call, the screen stack, and small UI parts
 // painted with Telegram's own theme colours (CSS variables set by telegram-web-app.js, with light fallbacks).
 import { useSectionAd } from "@/components/MonetagAd";
+import { sendOnce } from "@/lib/botAppSend";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -42,8 +43,8 @@ export function AppProvider({ botId, initial, lang, setLang, children }: { botId
   const tg = getTg();
   const [stack, setStack] = useState<Screen[]>(initial.name === "home" ? [initial] : [{ name: "home" }, initial]);
   const [toastMsg, setToast] = useState<{ id: number; text: string; kind: "ok" | "err" } | null>(null);
-  // Monetag full-screen ad on inner sections only (never at open, never wallet, exchange, transfers, store checkout or creating) — owner 2026-12-19
-  useSectionAd(stack[stack.length - 1]?.name || "home", ["earn", "contests", "khatma", "referrals", "stats", "ads"]);
+  // Monetag full-screen ad on inner sections only (never at open, never wallet, exchange, transfers, store checkout, creating, or My ads with its top-up/refund money steps) — owner 2026-12-19
+  useSectionAd(stack[stack.length - 1]?.name || "home", ["earn", "contests", "khatma", "referrals", "stats"]);
   const toastSequence = useRef(0);
   const dirty = useRef(false);
   const intercept = useRef<(() => void) | null>(null);
@@ -65,7 +66,8 @@ export function AppProvider({ botId, initial, lang, setLang, children }: { botId
     if (tg?.showConfirm && tg.platform !== "unknown") { try { tg.showConfirm(text, (ok: boolean) => resolve(!!ok)); return; } catch { /* fall through */ } }
     resolve(window.confirm(text));
   }), [tg]);
-  const api = useCallback(async (action: string, body: Record<string, unknown> = {}) => {
+  const inFlight = useRef(new Map<string, Promise<unknown>>());
+  const api = useCallback((action: string, body: Record<string, unknown> = {}) => sendOnce(inFlight.current, action, body, async () => {
     try {
       const res = await fetch(`/api/bot-app/${encodeURIComponent(botId)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, action, initData: tg?.initData || "" }) });
       const data = await res.json().catch(() => ({ ok: false, error: "تعذّر الاتصال" }));
@@ -73,7 +75,7 @@ export function AppProvider({ botId, initial, lang, setLang, children }: { botId
     } catch {
       return { ok: false, error: lang === "en" ? "Connection problem, try again." : "تعذّر الاتصال، حاول مرة أخرى." };
     }
-  }, [botId, tg, lang]);
+  }), [botId, tg, lang]);
   const setDirty = useCallback((on: boolean) => {
     dirty.current = on;
     try { if (on) tg?.enableClosingConfirmation?.(); else tg?.disableClosingConfirmation?.(); } catch { /* old clients */ }

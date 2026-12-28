@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   EXCLUDED_PUBLIC_BOT_SLUGS,
-  ensureEnglishFirst,
+  ensureArabicOpening,
   hasArabicScript,
   hasEarningsClaim,
   isEnglishOnlyPublicText,
@@ -35,8 +35,12 @@ test("coin-channel copy rejects any Arabic script in every public field", () => 
   assert.equal(hasArabicScript("Zenobia"), false);
 });
 
-test("general-channel messages receive an English first line without rewriting bilingual messages", () => {
-  assert.equal(ensureEnglishFirst("خبر بالعربية"), "Sham AI ✦\n\nخبر بالعربية");
-  assert.equal(ensureEnglishFirst("<b>Tool update</b>\nأداة جديدة"), "<b>Tool update</b>\nأداة جديدة");
-  assert.equal(ensureEnglishFirst(""), "");
+test("general-channel messages are Arabic only: English opening lines are dropped, headlines and links stay", () => {
+  assert.equal(ensureArabicOpening("Science in 60 seconds ✦\n\n⚡ لماذا نحلم؟"), "⚡ لماذا نحلم؟");
+  assert.equal(ensureArabicOpening("<i>Free tool · Sham AI</i>\n\n<b>أداة</b>\nنص"), "<b>أداة</b>\nنص");
+  assert.equal(ensureArabicOpening("<b>Palmyra Launch</b>\nأطلق عملتك"), "<b>Palmyra Launch</b>\nأطلق عملتك");
+  assert.equal(ensureArabicOpening("خبر بالعربية"), "خبر بالعربية");
+  assert.equal(ensureArabicOpening("https://example.com\nرابط"), "https://example.com\nرابط");
+  assert.equal(ensureArabicOpening("Only English"), "Only English");
+  assert.equal(ensureArabicOpening(""), "");
 });

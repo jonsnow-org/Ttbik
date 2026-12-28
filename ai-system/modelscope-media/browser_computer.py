@@ -577,6 +577,7 @@ class _Worker(threading.Thread):
 
     def _do(self, p, job: dict) -> dict:
         action = str(job.get("action") or "")
+        action = {"navigate": "open", "goto": "open", "visit": "open"}.get(action, action)      # the names a model reaches for first (live 2026-12-27: two failed calls before "open")
         session = str(job.get("session") or "default")
         page = self._page(p, session)
         ctx = self.pages[session][0]

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
+import time
 import os
 import re
 import shutil
@@ -24,10 +26,14 @@ _ALLOWED = {
     ("swap", "get"), ("swap", "fills"),
     ("market", "ticker"), ("market", "candles"),
     ("swap", "leverage"), ("account", "config"), ("account", "positions-history"),
-    ("bot", "grid"),
+    ("bot", "grid"), ("swap", "algo"),
+    # spot (the "patient" method): market buy with USDT, limit sell at a profit target, read one order, cancel one order
+    ("spot", "place"), ("spot", "get"), ("spot", "cancel"),
 }
 # sub-commands allowed under a module/action pair (everything else, e.g. a future transfer/withdraw, stays blocked)
-_ALLOWED_SUB = {("bot", "grid"): {"create", "details", "stop", "orders"}}
+_ALLOWED_SUB = {("bot", "grid"): {"create", "details", "stop", "orders"},
+                # list, amend and place (the stop-loss watchdog restoring a missing protective stop); never cancel
+                ("swap", "algo"): {"orders", "amend", "place"}}
 
 
 class OkxError(Exception):
@@ -46,14 +52,55 @@ def _env(tg_id: int) -> dict:
         os.chmod(home, 0o700)
     except OSError:
         pass
-    env = {k: v for k, v in os.environ.items() if k not in {"TELEGRAM_BOT_TOKEN"}}
+    # the okx CLI never needs the bot's own secrets: drop anything that looks like a token, secret, key or password
+    env = {k: v for k, v in os.environ.items()
+           if not any(w in k.upper() for w in ("TOKEN", "SECRET", "PASSWORD", "API_KEY", "PRIVATE"))}
     env.update({"HOME": str(home), "OKX_AUTH_BIN": config.OKX_AUTH_BIN, "NODE_NO_WARNINGS": "1"})
+    env.pop("OKX_API_BASE_URL", None)
     return env
 
 
-async def _exec(args: list[str], tg_id: int, timeout: float = 45.0) -> tuple[int, str, str]:
+# ---------- per-user serialization ----------
+# The OKX login helper refreshes an expiring OAuth token itself. Serializing every CLI call of one user keeps two of our
+# tasks from racing on the same stored login, and keeps an API-key write from interleaving with a request.
+_locks: dict[int, asyncio.Lock] = {}
+
+
+def user_lock(tg_id: int) -> asyncio.Lock:
+    uid = int(tg_id)
+    lock = _locks.get(uid)
+    if lock is None:
+        lock = _locks[uid] = asyncio.Lock()
+    return lock
+
+
+# ---------- connection health (read by the engine to tell an outage from a lost login) ----------
+_health: dict[int, dict] = {}
+
+
+def health(tg_id: int) -> dict:
+    return dict(_health.get(int(tg_id), {}))
+
+
+def _mark(tg_id: int, kind: str) -> None:
+    h = _health.setdefault(int(tg_id), {})
+    now = time.time()
+    if kind == "ok":
+        h.update(kind="ok", ok_at=now, transient_since=None)
+    elif kind == "transient":
+        h["kind"] = "transient"
+        if not h.get("transient_since"):
+            h["transient_since"] = now
+    else:
+        h["kind"] = kind
+
+
+async def _exec(args: list[str], tg_id: int, timeout: float = 45.0, env_extra: dict | None = None) -> tuple[int, str, str]:
+    env = _env(tg_id)
+    if env_extra:
+        env.update(env_extra)
     proc = await asyncio.create_subprocess_exec(
-        *args, env=_env(tg_id), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        *args, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
@@ -82,7 +129,8 @@ def parse_status(text: str) -> str:
 
 
 async def begin_login(tg_id: int) -> dict:
-    rc, out, err = await _exec([config.OKX_AUTH_BIN, "login", "--site", "global", "--manual"], tg_id, timeout=60)
+    async with user_lock(tg_id):
+        rc, out, err = await _exec([config.OKX_AUTH_BIN, "login", "--site", "global", "--manual"], tg_id, timeout=60)
     if rc != 0:
         raise OkxError("login_failed")
     return parse_login_output(out)
@@ -90,20 +138,44 @@ async def begin_login(tg_id: int) -> dict:
 
 async def login_status(tg_id: int) -> str:
     """'logged_in', 'pending', 'logged_out' or 'unknown'."""
+    if api_key_configured(tg_id):
+        return "logged_in"
     if not (user_home(tg_id) / ".okx").exists():
         return "logged_out"
-    rc, out, _ = await _exec([config.OKX_AUTH_BIN, "status"], tg_id, timeout=20)
+    async with user_lock(tg_id):
+        rc, out, _ = await _exec([config.OKX_AUTH_BIN, "status"], tg_id, timeout=20)
     return parse_status(out)
 
 
 async def logout(tg_id: int) -> None:
     try:
-        await _exec([config.OKX_AUTH_BIN, "logout"], tg_id, timeout=20)
+        async with user_lock(tg_id):
+            await _exec([config.OKX_AUTH_BIN, "logout"], tg_id, timeout=20)
     finally:
         shutil.rmtree(user_home(tg_id), ignore_errors=True)
 
 
 # ---------- guarded OKX commands ----------
+
+# Read-only calls may be retried and moved to another OKX domain. Order-changing calls are never retried here: the engine
+# reconciles an uncertain order by its client id instead of sending it twice.
+_READ_ONLY = {
+    ("account", "balance"), ("account", "positions"), ("account", "config"), ("account", "positions-history"),
+    ("swap", "orders"), ("swap", "positions"), ("swap", "get"), ("swap", "fills"),
+    ("market", "ticker"), ("market", "candles"),
+}
+_READ_ONLY_SUB = {("bot", "grid"): {"details", "orders"}, ("swap", "algo"): {"orders"}}
+
+# Extra OKX API domains tried when the default route fails with a network/5xx error (aws.okx.com does not resolve).
+FALLBACK_BASE_URLS = ("https://www.okx.com", "https://app.okx.com", "https://my.okx.com")
+READ_ATTEMPTS = 3
+
+
+def _is_read_only(module: str, action: str, args: tuple) -> bool:
+    if (module, action) in _READ_ONLY_SUB:
+        return bool(args) and args[0] in _READ_ONLY_SUB[(module, action)]
+    return (module, action) in _READ_ONLY
+
 
 async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool = False) -> object:
     if (module, action) not in _ALLOWED:
@@ -111,22 +183,145 @@ async def run_okx(tg_id: int, module: str, action: str, *args: str, demo: bool =
     if (module, action) in _ALLOWED_SUB and (not args or args[0] not in _ALLOWED_SUB[(module, action)]):
         raise OkxError("command_not_allowed")
     flag = ["--demo"] if demo else []
-    rc, out, err = await _exec([config.OKX_BIN, *flag, "--json", module, action, *args], tg_id)
-    if rc != 0:
-        raise OkxError((err or out).strip()[:200] or "okx_error")
+    cmd = [config.OKX_BIN, *flag, "--json", module, action, *args]
+    attempts = READ_ATTEMPTS if _is_read_only(module, action, args) else 1
+    bases: list[str | None] = [None, *FALLBACK_BASE_URLS]
+    last = "okx_error"
+    async with user_lock(tg_id):
+        for i in range(attempts):
+            base = bases[i % len(bases)] if i else None
+            try:
+                rc, out, err = await _exec(cmd, tg_id, env_extra={"OKX_API_BASE_URL": base} if base else None)
+            except OkxError as e:                      # timeout: the CLI was killed
+                rc, out, err = 1, "", str(e)
+            if rc == 0:
+                try:
+                    data = json.loads(out)
+                except json.JSONDecodeError:
+                    raise OkxError("bad_json")
+                _mark(tg_id, "ok")
+                return data
+            last = (err or out).strip()[:400] or "okx_error"
+            kind = classify_error(last)
+            if kind == "refresh_failed":
+                kind = await _diagnose_refresh_failure(tg_id)
+            if kind != "transient":
+                _mark(tg_id, "auth_lost" if kind == "auth_lost" else "error")
+                if kind == "auth_lost" and classify_error(last) != "auth_lost":
+                    last = "not logged in: " + last          # confirmed by the login helper's stored state
+                raise OkxError(last[:200])
+            if i + 1 < attempts:
+                await asyncio.sleep(0.6 * (2 ** i) + random.uniform(0, 0.4))
+        if classify_error(last) in ("transient", "refresh_failed"):
+            _mark(tg_id, "transient")
+            raise TransientOkxError(last[:200])
+        _mark(tg_id, "error")
+        raise OkxError(last[:200])
+
+
+class TransientOkxError(OkxError):
+    """A temporary connection problem (network, timeout, rate limit, OKX 5xx, refresh hiccup). Never a lost login."""
+
+
+# The stored login is gone or unreadable, or OKX rejected the credentials themselves.
+_AUTH_LOST = ("no credentials", "decryption failed", "not logged in", "refresh token expired", "invalid_grant",
+              "invalid ok-access-key", "invalid api key", "api key doesn't exist", "50111", "50113", "50105",
+              "passphrase is incorrect", "50110")
+# Temporary problems: the login is fine, OKX or the network is not reachable right now.
+_TRANSIENT = ("timeout", "timed out", "network", "econn", "enotfound", "eai_again", "socket", "connection",
+              "fetch failed", "dns", "rate limit", "too many requests", "429", "50001", "50004", "50011", "50013",
+              "50026", "50061", "http 500", "http 502", "http 503", "http 504", "service unavailable",
+              "system busy", "bad gateway", "non-json")
+
+
+def classify_error(text: str) -> str:
+    """'auth_lost', 'transient', 'refresh_failed' or 'error'.
+
+    The CLI adds the hint "Run `okx auth login`" to many unrelated failures (including a temporary failure to refresh the
+    OAuth token), so that hint is never used as proof that the login is lost.
+    """
+    s_ = (text or "").lower()
+    if any(k in s_ for k in _AUTH_LOST):
+        return "auth_lost"
+    if "refresh failed" in s_ or "token refresh" in s_:
+        return "transient" if any(k in s_ for k in _TRANSIENT) else "refresh_failed"
+    if any(k in s_ for k in _TRANSIENT):
+        return "transient"
+    return "error"
+
+
+async def _diagnose_refresh_failure(tg_id: int) -> str:
+    """A bare 'Token refresh failed' can be a network blip or a revoked login: ask the login helper for the stored state."""
     try:
-        return json.loads(out)
-    except json.JSONDecodeError:
-        raise OkxError("bad_json")
-
-
-_AUTH_LOST = ("no credentials", "decryption failed", "okx auth login", "not logged in")
+        rc, out, err = await _exec([config.OKX_AUTH_BIN, "status"], tg_id, timeout=20)
+    except OkxError:
+        return "transient"
+    text = (out + "\n" + err).lower()
+    if "decrypt" in text or parse_status(out) in ("not_logged_in", "logged_out"):
+        return "auth_lost"
+    return "transient"          # still logged in (token valid or status unknown): retry later, never declare it lost
 
 
 def is_auth_lost(err: Exception) -> bool:
-    """True when the CLI says this user's stored OKX login is gone or can no longer be read."""
-    s = str(err).lower()
-    return any(k in s for k in _AUTH_LOST)
+    """True only when the stored OKX login/credentials are gone, unreadable or rejected. Temporary failures return False."""
+    if isinstance(err, TransientOkxError):
+        return False
+    return classify_error(str(err)) == "auth_lost"
+
+
+def is_transient(err: Exception) -> bool:
+    return isinstance(err, TransientOkxError) or classify_error(str(err)) in ("transient", "refresh_failed")
+
+
+# ---------- optional API-key connection (does not expire and is not tied to the machine like the OAuth login) ----------
+
+def _config_path(tg_id: int) -> Path:
+    return user_home(tg_id) / ".okx" / "config.toml"
+
+
+def api_key_configured(tg_id: int) -> bool:
+    try:
+        return "api_key" in _config_path(tg_id).read_text()
+    except OSError:
+        return False
+
+
+def _toml_str(v: str) -> str:
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def save_api_key(tg_id: int, api_key: str, secret: str, passphrase: str) -> None:
+    """Store API credentials in the user's private CLI profile (dir 700, file 600). The CLI prefers them over OAuth."""
+    path = _config_path(tg_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text("default_profile = \"default\"\n[profiles.default]\n"
+                   f"api_key = {_toml_str(api_key)}\nsecret_key = {_toml_str(secret)}\npassphrase = {_toml_str(passphrase)}\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def read_api_key_file(tg_id: int) -> bytes | None:
+    try:
+        return _config_path(tg_id).read_bytes()
+    except OSError:
+        return None
+
+
+def restore_api_key_file(tg_id: int, content: bytes | None) -> None:
+    if content is None:
+        remove_api_key(tg_id)
+        return
+    path = _config_path(tg_id)
+    path.write_bytes(content)
+    os.chmod(path, 0o600)
+
+
+def remove_api_key(tg_id: int) -> None:
+    try:
+        _config_path(tg_id).unlink()
+    except FileNotFoundError:
+        pass
 
 
 def parse_usdt(balance_json: object) -> dict:
@@ -338,6 +533,64 @@ def build_grid_args(inst: str, lo: float, hi: float, n: int, margin: float, leve
     return args
 
 
+# ---------- spot (cash) orders for the "patient" method: no leverage, no borrowing, no stop ----------
+
+def spot_buy_args(inst: str, usdt: float, cl_ord_id: str) -> list[str]:
+    args = ["--instId", inst, "--side", "buy", "--ordType", "market", "--sz", fmt_num(usdt), "--tgtCcy", "quote_ccy",
+            "--tdMode", "cash", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+def spot_sell_limit_args(inst: str, qty: float, px: float, cl_ord_id: str) -> list[str]:
+    args = ["--instId", inst, "--side", "sell", "--ordType", "limit", "--sz", fmt_num(qty), "--px", fmt_num(px),
+            "--tdMode", "cash", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def spot_buy(tg_id: int, inst: str, usdt: float, cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "spot", "place", *spot_buy_args(inst, usdt, cl_ord_id)))
+    if row.get("sCode") not in (None, "", "0"):
+        raise OkxError(f"spot buy rejected: {row.get('sMsg') or row.get('sCode')}")
+    return str(row.get("ordId") or "")
+
+
+async def spot_sell_limit(tg_id: int, inst: str, qty: float, px: float, cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "spot", "place", *spot_sell_limit_args(inst, qty, px, cl_ord_id)))
+    if row.get("sCode") not in (None, "", "0"):
+        raise OkxError(f"spot sell rejected: {row.get('sMsg') or row.get('sCode')}")
+    return str(row.get("ordId") or "")
+
+
+def spot_sell_market_args(inst: str, qty: float, cl_ord_id: str) -> list[str]:
+    args = ["--instId", inst, "--side", "sell", "--ordType", "market", "--sz", fmt_num(qty), "--tgtCcy", "base_ccy",
+            "--tdMode", "cash", "--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def spot_sell_market(tg_id: int, inst: str, qty: float, cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "spot", "place", *spot_sell_market_args(inst, qty, cl_ord_id)))
+    if row.get("sCode") not in (None, "", "0"):
+        raise OkxError(f"spot sell rejected: {row.get('sMsg') or row.get('sCode')}")
+    return str(row.get("ordId") or "")
+
+
+async def spot_order(tg_id: int, inst: str, *, ord_id: str | None = None, cl_ord_id: str | None = None) -> dict:
+    if not ord_id and not cl_ord_id:
+        raise OkxError("order_identifier_required")
+    args = ["--instId", inst, "--ordId", str(ord_id)] if ord_id else ["--instId", inst, "--clOrdId", str(cl_ord_id)]
+    return _first_row(await run_okx(tg_id, "spot", "get", *args))
+
+
+async def spot_cancel(tg_id: int, inst: str, ord_id: str) -> None:
+    await run_okx(tg_id, "spot", "cancel", inst, "--ordId", str(ord_id))
+
+
 def _first_row(data: object) -> dict:
     if isinstance(data, list):
         data = data[0] if data else {}
@@ -366,11 +619,130 @@ async def grid_stop(tg_id: int, inst: str, algo_id: str) -> None:
     await run_okx(tg_id, "bot", "grid", "stop", "--algoId", algo_id, "--algoOrdType", "contract_grid", "--instId", inst, "--stopType", "1")
 
 
-async def stop_all_grids(tg_id: int) -> int:
+async def grid_orders(tg_id: int) -> list[dict]:
+    """Running contract grids of this account."""
     data = await run_okx(tg_id, "bot", "grid", "orders", "--algoOrdType", "contract_grid")
+    return data if isinstance(data, list) else []
+
+
+async def stop_all_grids(tg_id: int) -> int:
     n = 0
-    for row in (data if isinstance(data, list) else []):
+    for row in await grid_orders(tg_id):
         if row.get("algoId") and row.get("instId"):
             await grid_stop(tg_id, row["instId"], row["algoId"])
             n += 1
     return n
+
+
+# ---------- exchange-side stop: find, verify, tighten ----------
+
+def stop_orders(rows: object, inst: str, side: str, contracts: float, pos_mode_: str) -> list[dict]:
+    """Pure. Pending algo orders that are the protective stop of exactly this position."""
+    closing = "sell" if side == "long" else "buy"
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        try:
+            if r.get("instId") != inst or r.get("side") != closing or float(r.get("slTriggerPx") or 0) <= 0:
+                continue
+            if str(r.get("state") or "live") != "live" or not r.get("algoId"):
+                continue
+            pos_side = str(r.get("posSide") or "")
+            if pos_mode_ == "long_short_mode" and pos_side != side:
+                continue
+            whole = str(r.get("closeFraction") or "") == "1"
+            if not whole and abs(float(r.get("sz") or 0) - contracts) > max(contracts * 0.005, 1e-8):
+                continue
+            out.append(r)
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return out
+
+
+async def algo_orders(tg_id: int, inst: str) -> list[dict]:
+    data = await run_okx(tg_id, "swap", "algo", "orders", "--instId", inst)
+    return data if isinstance(data, list) else []
+
+
+async def tighten_stop(tg_id: int, inst: str, side: str, contracts: float, new_stop: float, pos_mode_: str) -> float:
+    """Amend the position's own stop order in place (OKX keeps the old stop if the amend is refused), then read it back.
+    Never loosens, never cancels. Returns the stop now resting on the exchange; raises OkxError when unsure."""
+    matches = stop_orders(await algo_orders(tg_id, inst), inst, side, contracts, pos_mode_)
+    if len(matches) != 1:
+        raise OkxError("stop_order_missing" if not matches else "stop_order_ambiguous")
+    algo_id, old = str(matches[0]["algoId"]), float(matches[0]["slTriggerPx"])
+    if (side == "long" and new_stop <= old) or (side == "short" and new_stop >= old):
+        return old
+    await run_okx(tg_id, "swap", "algo", "amend", "--instId", inst, "--algoId", algo_id,
+                  "--newSlTriggerPx", fmt_num(new_stop), "--newSlOrdPx=-1")
+    for row in await algo_orders(tg_id, inst):
+        if str(row.get("algoId")) == algo_id and abs(float(row.get("slTriggerPx") or 0) - new_stop) <= new_stop * 1e-6:
+            return new_stop
+    raise OkxError("stop_amend_unconfirmed")
+
+
+# ---------- stop-loss watchdog: is the position protected, and restore it ----------
+
+async def pending_algo_orders(tg_id: int, inst: str) -> list[dict]:
+    """Strict variant of algo_orders: an unexpected payload raises instead of looking like "no orders"."""
+    data = await run_okx(tg_id, "swap", "algo", "orders", "--instId", inst)
+    if not isinstance(data, list):
+        raise OkxError("algo_orders_bad_payload")
+    return data
+
+
+def stop_coverage(rows: list, inst: str, side: str, contracts: float, pos_mode_: str) -> list[dict]:
+    """Pure. The pending closing-side stops of this instrument/side, if together they cover the position; else [].
+    Deliberately generous (split stops, whole-position stops, trailing stops): the watchdog must not act on a doubt."""
+    closing = "sell" if side == "long" else "buy"
+    found, total, whole = [], 0.0, False
+    for r in rows:
+        try:
+            if r.get("instId") != inst or r.get("side") != closing or not r.get("algoId"):
+                continue
+            if str(r.get("state") or "live") not in ("live", "pause", "partially_effective"):
+                continue
+            if pos_mode_ == "long_short_mode" and str(r.get("posSide") or "") != side:
+                continue
+            if str(r.get("ordType") or "") != "move_order_stop" and float(r.get("slTriggerPx") or 0) <= 0:
+                continue
+            if str(r.get("closeFraction") or "") == "1":
+                whole = True
+            else:
+                total += float(r.get("sz") or 0)
+            found.append(r)
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return found if whole or total >= contracts - max(contracts * 0.005, 1e-8) else []
+
+
+def build_stop_args(inst: str, side: str, contracts: float, stop: float, pos_mode_: str, td_mode: str,
+                    cl_ord_id: str) -> list[str]:
+    """A market stop-loss that can only reduce the position."""
+    args = ["place", "--instId", inst, "--side", "sell" if side == "long" else "buy", "--ordType", "conditional",
+            "--sz", fmt_num(contracts), "--tdMode", td_mode, "--slTriggerPx", fmt_num(stop), "--slOrdPx=-1"]
+    if pos_mode_ == "long_short_mode":
+        args += ["--posSide", side]                  # closing side + posSide is reduce-only by definition here
+    else:
+        args += ["--reduceOnly", "--cxlOnClosePos"]
+    args += ["--clOrdId", cl_ord_id]
+    if config.OKX_AI_BUILDER_CODE:
+        args += ["--aiBuilderCode", config.OKX_AI_BUILDER_CODE]
+    return args
+
+
+async def place_stop(tg_id: int, inst: str, side: str, contracts: float, stop: float, pos_mode_: str, td_mode: str,
+                     cl_ord_id: str) -> str:
+    row = _first_row(await run_okx(tg_id, "swap", "algo",
+                                   *build_stop_args(inst, side, contracts, stop, pos_mode_, td_mode, cl_ord_id)))
+    if str(row.get("sCode") or "0") != "0" or not row.get("algoId"):
+        raise OkxError(f"stop_place_rejected {row.get('sCode', '')} {row.get('sMsg', '')}".strip())
+    return str(row["algoId"])
+
+
+async def key_permissions(tg_id: int) -> set[str] | None:
+    """Permissions of the stored credentials from GET /api/v5/account/config ("read_only,trade,withdraw").
+    None when OKX did not report them."""
+    perm = _first_row(await run_okx(tg_id, "account", "config")).get("perm")
+    if not isinstance(perm, str):
+        return None
+    return {p.strip().lower() for p in perm.split(",") if p.strip()} or None

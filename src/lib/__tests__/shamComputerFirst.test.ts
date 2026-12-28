@@ -68,3 +68,18 @@ describe("repoTaskNote (live mission 2026-12-12: clone first, never the web)", (
     expect(repoTaskNote("مرحبا", "run-1")).toBe("");
   });
 });
+
+describe("the fastest path decides (owner 2026-12-24)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { repoTaskNote } = require("@/lib/shamComputerFirst");
+  it("one named file to read is one GitHub call, no clone", () => {
+    const note = repoTaskNote("اقرأ الملف package.json من المستودع jonsnow-org/Ttbik على GitHub واذكر قيمة الحقل name فيه.", "run-fast");
+    expect(note).toContain('github_read_file(repo="jonsnow-org/Ttbik", path="package.json")');
+    expect(note).toContain("لا تستنسخ");
+  });
+  it("work that changes or runs something still starts with the clone", () => {
+    const note = repoTaskNote("استنسخ المستودع jonsnow-org/Ttbik على حاسوبك ثم في الملف src/app/x/route.ts أضف فاصلًا", "run-work");
+    expect(note).toContain("computer_repo");
+    expect(note).not.toContain("github_read_file");
+  });
+});

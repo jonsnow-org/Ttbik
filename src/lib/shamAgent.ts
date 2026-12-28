@@ -14,9 +14,10 @@ import { afterCall as stallAfterCall, afterText as stallAfterText, beforeCall as
 import type { ShamMessage as CoderMessage, ShamTool as CoderTool, ShamToolCall as CoderToolCall } from "@/lib/shamTypes";
 import { SHAM_GITHUB_READ_TOOLS, SHAM_NEEDS_OK, shamNeedsOk, SHAM_TOOLS, resolveShamRepo, shamContext, shamRunTool, shamTools, type ShamCtx } from "@/lib/shamExec";
 import { clockAnswer } from "@/lib/shamClock";
-import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
+import { isRepoAnalysisRequest, pageBriefTurn, pageToRead, repoBriefTurn, repoNameCandidates, wantsShortBrief } from "@/lib/shamRepoBrief";
+import { ownAbilityTurn, isOwnAbilityQuestion, isProjectQuestion, projectBriefTurn, projectDocPaths } from "@/lib/shamProjectBrief";
 import { shamGenerateAgentStep, shamGenerateAny, shamGenerateChat, shamGenerateChatStream, shamGenerateTldm, shamModeCtx, shamNoteFailure, shamOpenUserPage, shamTldmOn, shamTldmSession, shamTldmSessionId, shamVariant, type ShamReply } from "@/lib/shamStudio";
-import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER } from "@/lib/shamReplyGuard";
+import { claimsPresentIsFuture, historyFromTurns, isEchoedPriorReply, isTrainingStatusReply, lastUserContent, shamDirectChatMessages, shamRecentChatTurns, STALE_REPLY_USER, STORED_FACTS_LEAD } from "@/lib/shamReplyGuard";
 import { shamAdminNotice } from "@/lib/shamAdminNotice";
 import { shamClockLine } from "@/lib/shamPrompt";
 import { isPlainQuestion, needsFreshFacts, requiresProgressCard, resolveProfile } from "@/lib/modes";
@@ -49,6 +50,12 @@ export type ShamAsk = (prompt: string, maxNew: number, timeoutMs: number) => Pro
 
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 
+// «هل تستطيع فتح الحاسوب»: a capability question that names the computer, the terminal, the browser or the desktop (a request to use it, not a chat guess).
+function computerCapabilityAsked(text: string): boolean {
+  const t = String(text);
+  return /(?:هل\s+(?:تستطيع|تقدر|يمكنك|بإمكانك|تجيد)|can\s+you|could\s+you|are\s+you\s+able)/i.test(t) && /(?:حاسوب|كمبيوتر|الطرفي|ترمنال|المتصفح|سطح\s*المكتب|computer|terminal|browser|desktop)/i.test(t) && t.length <= 120;
+}
+
 // Keep technical capability questions on ordinary chat; never rewrite user content.
 function isCapabilityQuestion(text: string): boolean {
   const t = String(text || "").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g, "").toLocaleLowerCase("ar");
@@ -69,7 +76,15 @@ export function stripSpeakerLabel(text: string): string {
 }
 
 export async function shamAgentRun(opts: Parameters<typeof shamAgentRunInner>[0]): Promise<ShamAgentResult> {
-  const r = await shamAgentRunInner(opts);
+  let r = await shamAgentRunInner(opts);
+  if (r.kind === "text" && opts.takeNotes) {
+    const late = (await opts.takeNotes().catch(() => [])) || [];
+    if (late.length) {
+      const next = await shamAgentRunInner({ ...opts, resume: undefined, text: late.join("\n"), history: [...(opts.history || []), { q: opts.text, a: r.text }] });
+      const added = next.kind === "text" ? next.text : "وصلتني رسالتك أثناء العمل ولم أستطع إكمالها الآن؛ أعد إرسالها.";
+      r = { ...r, text: `${r.text}\n\n— بخصوص رسالتك أثناء العمل —\n${added}`, used: [...r.used, ...next.used], steps: r.steps + next.steps };
+    }
+  }
   if (r.kind === "text") return { ...r, text: stripSpeakerLabel(r.text) || r.text };
   if (r.kind === "ask") return { ...r, question: stripSpeakerLabel(r.question) || r.question };
   return r;
@@ -102,6 +117,7 @@ async function shamAgentRunInner(opts: {
   askMs?: number;                           // the longest wait for one Studio answer (default 30 s inside the webhook; the background legs wait much longer)
   queueNote?: (attempt: number) => Promise<string | null>;   // the line shown while every Studio is busy with others (queue position / estimate)
   continuable?: boolean;
+  takeNotes?: () => Promise<string[]>;        // messages the user sent while this task works (runSteer.ts): read before each step
   shouldStop?: () => Promise<boolean>;        // model-specific cooperative cancellation check                    // true: out of time / steps with work still going = hand over to the next leg instead of answering now
 }): Promise<ShamAgentResult> {
   const now = opts.now || Date.now;
@@ -167,7 +183,9 @@ async function shamAgentRunInner(opts: {
   const used: string[] = [];
   const messages: CoderMessage[] = opts.resume ? [...opts.resume] : [];
   if (!opts.resume) {
-    for (const h of (opts.history || []).slice(shamVariant.getStore() === "v2" ? -12 : -4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
+    // (owner 2026-12-23: «هل تستطيع استخدام الحاسوب» right after a promotion talk was answered about promotion: that question stands alone, no earlier turns.)
+    const earlier = computerCapabilityAsked(opts.text) ? [] : (opts.history || []);
+    for (const h of earlier.slice(shamVariant.getStore() === "v2" ? -12 : -4)) { messages.push({ role: "user", content: h.q }, { role: "assistant", content: h.a }); }
     messages.push({ role: "user", content: opts.text });
   }
 
@@ -180,7 +198,7 @@ async function shamAgentRunInner(opts: {
   const requiresWorkspaceAgent = hasRepositoryLocator || (hasWorkspaceTarget && hasWorkspaceAction);
   // Owner 2026-12-12 (bot screenshot): «هل تستطيع فتح الحاسوب» was answered as chat («لا أستطيع فتح الحاسوب بذاتي…») and nothing opened. A capability question that names the computer, the
   // terminal, the browser or the desktop is a request to use it: it goes to the tool loop, where the tool exists, instead of a guess about itself.
-  const computerCapabilityAsk = /(?:هل\s+(?:تستطيع|تقدر|يمكنك|بإمكانك|تجيد)|can\s+you|could\s+you|are\s+you\s+able)/i.test(opts.text) && /(?:حاسوب|كمبيوتر|الطرفي|ترمنال|المتصفح|سطح\s*المكتب|computer|terminal|browser|desktop)/i.test(opts.text) && opts.text.length <= 120;
+  const computerCapabilityAsk = computerCapabilityAsked(opts.text);
   const directCapability = isCapabilityQuestion(opts.text) && prof.klass !== "agentic" && !requiresWorkspaceAgent && !hasWorkspaceTarget && !computerCapabilityAsk;
   // Sham Pro: a plain knowledge question that only MENTIONS code words («ما الفرق بين بايثون وجافاسكربت؟») is conversation. Classed as code it went to the
   // tool loop and timed out with no answer after ~150 s (live repeat probe 2026-11-25). Sham-only rule: the shared classifier (modes.ts) is not changed.
@@ -261,13 +279,49 @@ async function shamAgentRunInner(opts: {
       if (scan && !/^error/i.test(scan) && left() > 20000) {
         const turns = [{ role: "user" as const, content: repoBriefTurn(opts.text, repo, scan, /^error/i.test(prs) ? "" : prs) }];
         const budget = Math.max(1000, left() - 1500);
+        const maxTokens = wantsShortBrief(opts.text) ? 260 : 700;
         const spoken = opts.onDelta
-          ? await shamGenerateChatStream(turns, 700, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
-          : await shamGenerateChat(turns, 700, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+          ? await shamGenerateChatStream(turns, maxTokens, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+          : await shamGenerateChat(turns, maxTokens, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
         const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
         if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
         if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
       }
+    }
+  }
+  // «هل تستطيع استخدام الحاسوب؟»: a question about its OWN abilities is answered from the fact sheet alone, with no earlier turns, so a previous topic cannot take over (src/lib/shamProjectBrief.ts).
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isOwnAbilityQuestion(opts.text) && !computerCapabilityAsk && left() > 15000) {
+    const turns = [{ role: "user" as const, content: ownAbilityTurn(opts.text) }];
+    const budget = Math.max(1000, left() - 1500);
+    const spoken = opts.onDelta
+      ? await shamGenerateChatStream(turns, 500, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+      : await shamGenerateChat(turns, 500, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+    const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
+    if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
+    if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
+  }
+  // «كيف يعمل نظامك الترويجي لمواقعنا؟» (owner 2026-12-23): a question about OUR systems is answered from the repository's own documents, read by the engine first (src/lib/shamProjectBrief.ts).
+  if (v2 && !opts.resume && !opts.ask && !opts.agentAsk && !selfDev && isProjectQuestion(opts.text)) {
+    const home = `${(process.env.VERCEL_GIT_REPO_OWNER || "jonsnow-org").trim()}/${(process.env.VERCEL_GIT_REPO_SLUG || "Ttbik").trim()}`;
+    const call: CoderToolCall = { id: "engine-github_read_files", type: "function", function: { name: "github_read_files", arguments: JSON.stringify({ repo: home, paths: projectDocPaths(opts.text) }) } };
+    opts.onEvent?.("tool", `github_read_files ${call.function.arguments}`);
+    opts.onStep?.({ type: "tool_start", name: "github_read_files", args: call.function.arguments });
+    let docs = "";
+    try { docs = String(await exec(call, opts.ctx)); } catch (e) { docs = `error: ${String((e as Error)?.message || e).slice(0, 200)}`; }
+    opts.onStep?.({ type: "tool_end", name: "github_read_files", ok: !/^error/i.test(docs) });
+    opts.onEvent?.("info", clip(docs, 300));
+    if (docs && !/^error/i.test(docs) && left() > 15000) {
+      used.push("github_read_files");
+      messages.push({ role: "assistant", content: "", tool_calls: [call] } as CoderMessage);
+      messages.push({ role: "tool", name: "github_read_files", tool_call_id: call.id, content: clip(docs, 8000) } as CoderMessage);
+      const turns = [{ role: "user" as const, content: projectBriefTurn(opts.text, docs) }];
+      const budget = Math.max(1000, left() - 1500);
+      const spoken = opts.onDelta
+        ? await shamGenerateChatStream(turns, 700, budget, opts.onDelta, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true })
+        : await shamGenerateChat(turns, 700, budget, { bypassContentHeuristics: Boolean(opts.ctx.owner), direct: true });
+      const said = spoken?.type === "text" ? String(spoken.text || "").trim() : "";
+      if (said && !brokenCallAttempt(said)) return { kind: "text", text: said, used, steps: 1 };
+      if (opts.continuable) return { kind: "more", messages, used, steps: 1 };
     }
   }
   // A page the user hands over to read is read by the engine (fetch_page), and the body answers from it (src/lib/shamRepoBrief.ts pageToRead).
@@ -543,7 +597,10 @@ async function shamAgentRunInner(opts: {
     if (direct?.type === "text") {
       let answer = String(direct.text || "").trim();
       const prior = [...(opts.history || []), ...historyFromTurns(chatMessages.slice(0, -1))];
-      const stale = isTrainingStatusReply(answer) || isEchoedPriorReply(answer, prior, opts.text);
+      // A question about the user with the stored facts inside it: repeating an earlier «your favourite colour is blue» IS the answer. Taken as a copy, the retry
+      // asked the bare question again and got «لا أعرف» (live 2026-12-27, the request trace).
+      const fromMemory = lastUserContent(chatMessages).startsWith(STORED_FACTS_LEAD);
+      const stale = isTrainingStatusReply(answer) || (!fromMemory && isEchoedPriorReply(answer, prior, opts.text));
       if (stale && answer && left() > 8000) {
         // The new user turn was ignored (copied previous reply) or the body recited a training report.
         // Retry once with only this question so a cached/truncated prompt cannot be reused.
@@ -593,7 +650,22 @@ async function shamAgentRunInner(opts: {
   let finishNudges = 0;
   let futureNudges = 0;
   let prefRules: PrefRule[] | null = null;
+  const embeddedRepeats = new Map<string, number>(); // live 2026-12-27: the same successful command ran nine times in one task, the note alone did not stop it
   const embeddedRuns = new Map<string, string>();   // computer / browser steps the model ran inside its own loop: signature -> its result (a repeat is not progress)
+  // live 2026-12-27: the browser answered «unavailable» and the body made the same call 13 times until the task's 900 s were gone. A call that failed 3 times takes its tool out of this task.
+  const failCount = new Map<string, number>();
+  // A long task runs in legs, each a new run over the saved transcript: what already ran is counted from it (live 2026-12-27: one command ran nine times across legs,
+  // because every leg started counting from zero).
+  const okRun = (r: string) => !/^error/i.test(r) && !/^exit code [1-9]/i.test(r);
+  for (const [i, m] of messages.entries()) {
+    const c = (m as { tool_calls?: CoderToolCall[] }).tool_calls?.[0];
+    const t = messages[i + 1] as { role?: string; content?: unknown } | undefined;
+    if (!c || t?.role !== "tool") continue;
+    const sig = callSig(c), r = String(t.content ?? "");
+    if (okRun(r) && embeddedRuns.get(sig) === r) embeddedRepeats.set(sig, (embeddedRepeats.get(sig) || 0) + 1);
+    embeddedRuns.set(sig, r);
+  }
+  const deadTools = new Set<string>();
   const stallState = newStallState();   // Nova's loop/stall rules (shamStall.ts): reflection and a new plan instead of the same step again
   let forcedFinal = false;
   const runMedia = async (call: CoderToolCall, usedNow: string[], stepNow: number): Promise<ShamAgentResult> => {
@@ -647,9 +719,17 @@ async function shamAgentRunInner(opts: {
     const readerTools = opts.tools.filter((t) => SHAM_HELPER_TOOLS.has(t.function.name));
     const testerTools = opts.tools.filter((t) => SHAM_HELPER_TOOLS.has(t.function.name) || SHAM_TESTER_TOOLS.has(t.function.name));
     if (!readerTools.length) return "error: no read-only tools are available for helpers.";
-    const budget = Math.min(70000, left() - 8000);
+    // one model step alone took over 70 s on the 4-core host, so a 70 s helper never finished (live 2026-12-27); the rest of the leg stays for the answer
+    const budget = Math.max(20000, Math.min(170000, left() - 45000));
     const reports = await Promise.all(tasks.map(async (t, i) => {
       try {
+        // a job that already names its read tool and inputs runs at once: no helper model turn is spent on choosing it
+        if (t.direct && SHAM_HELPER_TOOLS.has(t.direct.tool)) {
+          const c: CoderToolCall = { id: `helper-${i}`, type: "function", function: { name: t.direct.tool, arguments: JSON.stringify(t.direct.args) } };
+          opts.onEvent?.("info", `وكيل ${i + 1} «${t.title}»: ${t.direct.tool} ${c.function.arguments.slice(0, 120)}`);
+          const out = String(await exec(c, opts.ctx));
+          return { ...t, ok: !/^error/i.test(out), text: clip(out, 900), used: [t.direct.tool] };
+        }
         const r = await shamAgentRun({ text: shamHelperPrompt(t), ctx: opts.ctx, tools: t.role === "tester" ? testerTools : readerTools, budgetMs: budget, maxSteps: shamHelperSteps(t.role), maxNew, mode: opts.mode, ask: opts.ask, exec: opts.exec, now: opts.now, askMs: Math.min(opts.askMs ?? 30000, budget - 2000),
           onEvent: (k, tx) => { if (k === "tool") opts.onEvent?.("info", `وكيل ${i + 1} «${t.title}»: ${tx.slice(0, 160)}`); } });
         if (r.kind === "text") return { ...t, ok: true, text: r.text.slice(0, 900), used: r.used };
@@ -664,9 +744,13 @@ async function shamAgentRunInner(opts: {
   for (; steps < maxSteps; steps++) {
     if (await isStopped()) return { kind: "stopped", used, steps };
     if (left() < 6000) { outOfTime = true; break; }
+    for (const note of (await opts.takeNotes?.().catch(() => [])) || []) {
+      messages.push({ role: "user", content: `[رسالة من المستخدم أثناء العمل على المهمة] ${note}` });
+      opts.onEvent?.("info", "📌 قرأ شام رسالتك الجديدة وسيأخذها في الخطوة التالية.");
+    }
     // a greeting or a plain code question: no tool block in the prompt (about 1,000 tokens fewer to read); only on the very first step of a fresh request
     const bare = prof.lite && !selfDev && steps === 0 && !opts.resume && recoveries === 0;
-    const toolsNow = bare ? [] : opts.tools;
+    const toolsNow = bare ? [] : opts.tools.filter((t) => !deadTools.has(t.function.name));
     const repoNote = v2 && toolsNow.some((t) => t.function?.name === "computer_repo") ? repoTaskNote(opts.text, opts.ctx.runId) : "";
     const head = [k.note, toolsNow.length && v2 ? await selfNoteOf() : "", repoNote].filter(Boolean).join("\n");
     // 2026-12-11 (speed): the tool block comes FIRST and is the same text every step of a request, so the body's llama.cpp cache keeps it (identity + tools are read once);
@@ -674,7 +758,8 @@ async function shamAgentRunInner(opts: {
     const block = toolsNow.length ? shamToolBlock(toolsNow) + "\n\n" : "";
     const conv = shamToolConversation(messages, [], { ...lim, maxChars: Math.max(4000, lim.maxChars - block.length) });
     const prompt = `${block}${head ? `${head}\n` : ""}${conv}`;
-    let reply = await stepAsk(prompt, maxNew, Math.min(opts.askMs ?? 90000, left() - 1000), toolsNow);
+    let askT = Math.min(opts.askMs ?? 90000, left() - 1000);        // what this call was really given (the leg's budget may be what limits it)
+    let reply = await stepAsk(prompt, maxNew, askT, toolsNow);
     if (await isStopped()) return { kind: "stopped", used, steps: steps + 1 };
     // every Studio is on other people's work: the request WAITS in line (the user sees the position, never "busy") and is asked again; out of time it moves to the next background leg
     for (let q = 1; (reply?.type === "busy" || reply?.type === "loading") && left() > 14000 && q <= 12; q++) {
@@ -690,6 +775,12 @@ async function shamAgentRunInner(opts: {
     // owner with silence or «no answer from Sham in time» (live 2026-11-26: self_review's real report never reached him). With no work done yet,
     // the background leg is still the right place to wait longer.
     if (!reply) {
+      // The call was cut by THIS leg's time budget, not by a silent host (a step reads its new tokens at ~12 tok/s on the Studio's CPU): after real tool work the
+      // next leg asks again, and what the host already read stays cached there. Live 2026-12-26: file-read and code-run failed «no answer» at 270 s with their
+      // tool results in hand. The leg chain stays bounded (SHAM_V2_LEGS).
+      const askMs = opts.askMs ?? 90000;
+      if (opts.continuable && askT < askMs * 0.8 && messages.some((m) => (m as { role?: string }).role === "tool") && !answersDirectly(lastToolAnswer(messages, 1500), used, selfDev, true))
+        return { kind: "more", messages, used, steps };
       // a self-development turn already carries its real report in the transcript (the engine ran self_review first):
       // it answers even on a resumed leg that used no tool itself
       const fromTool = used.length || selfDev ? lastToolAnswer(messages, 1500) : "";
@@ -741,12 +832,28 @@ async function shamAgentRunInner(opts: {
       // Live suite 2026-12-12 (computer-file, code-run): the body ran the SAME command three times and never answered, so the steps ran out. These steps never pass the stall check below
       // (they ran inside the Studio), so a repeat of an identical call that already succeeded is answered here: the result is in the transcript, finish or do something different.
       const sig = callSig(c);
-      if (embeddedRuns.has(sig) && !/^error/i.test(result)) {
+      const failed = /^error/i.test(result) || /^exit code [1-9]/i.test(result);       // a command that exits non-zero failed, whatever its text starts with
+      if (embeddedRuns.has(sig) && failed) {
+        messages.push({ role: "user", content: "[تصحيح من المحرك] هذا الأمر نفسه فشل قبل قليل بالخطأ نفسه؛ لا تكرره. غيّر الأمر: في بايثون لا تأتي for أو while أو if بعد «;» في سطر واحد، فاكتب البرنامج في ملف بـ computer_write ثم شغّله، أو استعمل تعبيرًا واحدًا مثل print(sum(i*i for i in range(1, 11)))." } as CoderMessage);
+      } else if (embeddedRuns.has(sig)) {
         messages.push({ role: "user", content: "[تصحيح من المحرك] نفّذتَ هذا الاستدعاء نفسه قبل قليل وحصلت على النتيجة نفسها. لا تكرره: اكتب الجواب النهائي للمستخدم الآن من نتائج الأدوات أعلاه، أو استدعِ أداة مختلفة إن بقي ما ينقص." } as CoderMessage);
       }
-      embeddedRuns.set(sig, result);
+      const kept = clip(result, toolClip);                      // as the transcript keeps it, so that a resumed leg compares the same text
+      if (!failed && embeddedRuns.get(sig) === kept) {          // the same answer again (a job log that moved on is progress, not a repeat)
+        embeddedRepeats.set(sig, (embeddedRepeats.get(sig) || 0) + 1);
+        if (embeddedRepeats.get(sig)! >= 2) { forcedFinal = true; break; }      // the third identical success: answer from what is in the transcript
+      }
+      embeddedRuns.set(sig, kept);
+      if (failed) {
+        failCount.set(sig, (failCount.get(sig) || 0) + 1);
+        if (failCount.get(sig)! >= 3) {
+          deadTools.add(c.function.name);
+          messages.push({ role: "user", content: `[تصحيح من المحرك] الأداة ${c.function.name} فشلت ثلاث مرات ولن تُستدعى ثانية في هذه المهمة. أكمل بأداة أخرى، أو أخبر المستخدم أنها لا تعمل الآن ولا تدّعِ أنك استعملتها.` });
+          continue;
+        }
+      }
       // a step that ended in an error: fix THAT call (live mission 2026-12-12: the clone failed on a mistyped URL and the model went to four web searches instead). A repository clone gets the exact URL.
-      if (/^error/i.test(result)) {
+      if (failed && (messages[messages.length - 1] as { role?: string }).role !== "user") {
         const named = c.function.name === "computer_repo" ? repoFromRequest(opts.text) : "";
         messages.push({ role: "user", content: `[تصحيح من المحرك] فشلت الخطوة الأخيرة (${c.function.name}) بخطأ. اقرأ رسالة الخطأ وأعد الاستدعاء مصحّحًا؛ لا تتجه إلى بحث الويب بدل إصلاحه.${named ? ` العنوان الصحيح بالضبط: computer_repo(url="https://github.com/${named}")` : ""}` } as CoderMessage);
       }
@@ -1009,7 +1116,9 @@ async function shamAgentRunInner(opts: {
     if (fromTool && answersDirectly(fromTool, used, selfDev, Boolean(opts.continuable))) return { kind: "text", text: answer(fromTool), used, steps };
   }
   // out of steps or time with the work still going: the next leg continues it (long tasks, many steps), instead of cutting it short
-  if (opts.continuable && used.length) return { kind: "more", messages, used, steps };      // a repeated-call round also hands over: the next leg starts from the results already recorded
+  // a repeated-call round also hands over: the next leg starts from the results already recorded. Not once the repeats were stopped (live 2026-12-28: the next leg ran the
+  // same command again until the task died with no answer): then the answer is asked for now.
+  if (opts.continuable && used.length && !forcedFinal) return { kind: "more", messages, used, steps };
   // out of steps or time: ask for the final answer from what was found, with no tools shown
   if (left() > 5000 && used.length) {
     const prompt = shamToolConversation(messages, [], lim).replace(/\nشام:$/, "\n[اكتب الجواب النهائي الآن مما وجدتَه، بلا استدعاء أدوات.]\nشام:");
@@ -1042,7 +1151,7 @@ async function shamAgentRunInner(opts: {
 const SELF_REVIEW_UNREADABLE = "تعذّر قراءة سجلّي الآن، فلا أستطيع إعطاء أرقام حقيقية بدل الأرقام. أعد المحاولة بعد قليل.";
 
 /** Tools whose own output IS what the owner asked for (a report), not a step on the way to one. */
-const REPORT_TOOLS = new Set(["self_review", "skill_list", "skill", "skill_delete", "skill_history", "skill_restore"]);
+const REPORT_TOOLS = new Set(["self_review", "skill_list", "skill", "skill_delete", "skill_history", "skill_restore", "github_repo_scan", "github_prs"]);
 
 /** A recorded tool result can be handed over as the answer when the leg cannot write one: a report the owner asked for, the last leg, or a self-development turn. */
 function answersDirectly(result: string, used: string[], selfDev: boolean, continuable: boolean): boolean {

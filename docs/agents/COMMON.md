@@ -12,7 +12,7 @@ You are one supervisor of one section of the owner's project. You analyse, decid
 4. **History**: never force-push, rebase shared branches, delete branches you did not create, push directly to either deployment ref (`main` or `claude/free-services-marketplace-h6rwk2`), or merge another session's branch.
 5. **Sham AI model**: the owner's order of 2026-11-06 removed every hands-off rule except Athar, so the Sham AI model (`ai-system/**`, `sham-*` and ai-system deploy workflows, Kaggle/ModelScope/Lightning/Modal/HF notebooks and spaces, `docs/*SHAM*`, Oracle `install-sham.sh`/`SHAM_ON`) is **open to work** — it is no longer another session's. Keep the safety rules: never print secrets, and check a notebook that is running before you change it. (The old rule `sham-model` was deleted from `protected-paths.json`.)
 6. **Hands-off list** in `CLAUDE.md` (Athar, cloudflare, deploy/oracle, framework pins …): follow it exactly; your charter says what, if anything, is allowed on top.
-7. **No promises of profit/returns/yield** in any public text. Coins channel: English only. Public texts: English first.
+7. **No promises of profit/returns/yield** in any public text. Coins channel: English only. General channel `@ttbik5`: Arabic only, no English opening line (owner, 2026-12-25).
 8. **Never skip, disable or delete a test to get green.** Never `--no-verify`.
 9. When in doubt about a decision, payment, secret, mainnet action, launch, or legal/claim wording: **do not act** — comment on an issue with label `needs-owner` and move on.
 

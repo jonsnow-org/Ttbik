@@ -142,3 +142,16 @@ class HandoffPage(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_the_browser_waits_out_its_own_preparation(monkeypatch):
+    import json
+    import types
+
+    import sham_embedded_tools as E
+    replies = [{"ok": False, "error": "the browser is installing; try again in a few minutes"}] * 2 + [{"ok": True, "title": "Example Domain"}]
+    fake = types.SimpleNamespace(api_browser_do=lambda _call: json.dumps(replies.pop(0)))
+    monkeypatch.setattr(E, "load_browser", lambda: fake)
+    monkeypatch.setattr(E.time, "sleep", lambda _s: None)
+    assert "Example Domain" in E.run_embedded(E.BROWSER, {"action": "open", "url": "https://example.com"}, "s")
+    assert not replies

@@ -12,7 +12,7 @@ export const metadata: Metadata = toolMeta("crypto-converter", {
 
 function CryptoConverterPageBody() {
   return (
-    <div className="mx-auto max-w-xl px-4 py-12">
+    <div className="mx-auto max-w-xl px-4 pt-4 pb-8">
       <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
         🎁 أداة مجانية بالكامل
       </span>

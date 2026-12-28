@@ -14,6 +14,7 @@ on:
       - "okx-bot/backtest/**"
       - "okx-bot/strategies/**"
       - "okx-bot/requirements.txt"
+      - "okx-bot/requirements-research.txt"
       - "okx-bot/README.md"
       - "okx-bot/RESEARCH.md"
       - ".github/workflows/okx-bot-research.yml"
@@ -43,7 +44,7 @@ concurrency:
 jobs:
   research:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: okx-bot
@@ -55,7 +56,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-research.txt
       - name: Unit tests
         run: python -m unittest discover -s tests -v
       - name: Cache candles
@@ -69,6 +72,16 @@ jobs:
           set -o pipefail
           python -m backtest.run --out results 2>&1 | tail -60
           cat results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Adaptive multi-factor ablation (research only)
+        run: |
+          set -o pipefail
+          python -m backtest.adaptive_factors --cache bt_cache --out results 2>&1 | tail -120
+          cat results/adaptive_factors.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Train and evaluate XGBoost recovery-exit challenger (shadow only)
+        run: |
+          set -o pipefail
+          python -m backtest.exit_ml --cache bt_cache --out results 2>&1 | tail -80
+          cat results/exit_ml_report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Publish autonomous strategy promotion policy
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/claude/free-services-marketplace-h6rwk2'
         run: |
@@ -82,7 +95,17 @@ jobs:
             exit 0
           fi
           git commit -m "okx-bot: refresh evidence-gated strategy promotion policy"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          # A push rejected because another commit landed during the run is not a research failure.
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then exit 0; fi
+            git fetch origin "${GITHUB_REF_NAME}"
+            if ! git diff --quiet "${GITHUB_SHA}" FETCH_HEAD -- okx-bot .github/workflows/okx-bot-research.yml ':!okx-bot/strategy_promotion_policy.json'; then
+              echo "Newer okx-bot code landed; its own research run publishes the policy."
+              exit 0
+            fi
+            git rebase -X theirs FETCH_HEAD
+          done
+          exit 1
       - name: Invalidate strategy promotion policy when research fails
         if: failure() && github.event_name != 'pull_request'
         run: |
@@ -109,7 +132,13 @@ jobs:
             exit 0
           fi
           git commit -m "okx-bot: revoke strategy eligibility after failed research"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          # Fail closed: the denial must land even if another commit was pushed meanwhile.
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then exit 0; fi
+            git fetch origin "${GITHUB_REF_NAME}"
+            git rebase -X theirs FETCH_HEAD
+          done
+          exit 1
       - name: Trigger canonical-to-main deployment mirror
         if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/claude/free-services-marketplace-h6rwk2'
         env:

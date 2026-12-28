@@ -25,8 +25,23 @@ def get_cached_file_id(url: str, media_type: str, quality: str) -> str | None:
     return _cache.get(make_key(url, media_type, quality))
 
 
+def store_cache_key(url: str, media_type: str, quality: str) -> str:
+    """Key of the persisted cache (store.file_cache), the one main.py reads after a restart."""
+    return f"{url}|{media_type}|{quality}"
+
+
 def set_cached_file_id(url: str, media_type: str, quality: str, file_id: str) -> None:
     _cache[make_key(url, media_type, quality)] = file_id
+    # _cache dies with the process; store.file_cache is saved with the settings (last 500 entries),
+    # so "⚡ من الأرشيف" still works after a restart or on the other engine.
+    try:
+        from services.store import store
+
+        key = store_cache_key(url, media_type, quality)
+        store.file_cache.pop(key, None)   # re-insert so the newest entries survive the 500 cut
+        store.file_cache[key] = file_id
+    except Exception as e:
+        logger.warning("file_id not kept in the saved cache: %s", e)
 
 
 async def archive_and_get_file_id(

@@ -76,6 +76,29 @@ def is_facebook(url: str) -> bool:
     return bool(re.search(r"(facebook\.com|fb\.watch|fb\.com)", url or "", re.I))
 
 
+# A link inside a share text: printable ASCII only, so Arabic words glued to the end of the link stay out of it.
+_URL_IN_TEXT = re.compile(r"https?://[!-~]+", re.I)
+_TRAILING_PUNCT = ".,;:!?'\"»«،؛…>]}"
+
+
+def extract_first_url(text: str) -> str | None:
+    """The first http(s) link in a message, without punctuation that only closes the sentence around it.
+    Share texts ("شاهد هذا https://… رائع!") put words before and after the link."""
+    m = _URL_IN_TEXT.search(text or "")
+    if not m:
+        return None
+    u = m.group(0)
+    while u:
+        last = u[-1]
+        if last in _TRAILING_PUNCT:
+            u = u[:-1]
+        elif last == ")" and u.count("(") < u.count(")"):
+            u = u[:-1]
+        else:
+            break
+    return u if re.match(r"https?://[^/\s]+\.[^/\s]+", u, re.I) else None
+
+
 def normalize_url(url: str) -> str:
     u = (url or "").strip()
     u = re.sub(r"([?&])(fbclid|si|feature|utm_[^=]+|pp)=[^&]*", r"\1", u, flags=re.I)
@@ -376,6 +399,19 @@ async def extract_info(url: str) -> tuple[MediaInfo | None, str]:
     return None, last_err or "extract failed"
 
 
+def _expected_size(info: dict) -> int:
+    """Size yt-dlp expects for the chosen format(s), 0 when it does not know."""
+    size = int(info.get("filesize") or info.get("filesize_approx") or 0)
+    if not size and info.get("requested_formats"):
+        size = sum(int(f.get("filesize") or f.get("filesize_approx") or 0) for f in info["requested_formats"])
+    return size
+
+
+def _too_large_error(size: int) -> str:
+    # "too large" is what friendly_reason() turns into the Arabic "choose a lower quality" message.
+    return f"file too large ({size // (1024*1024)}MB > limit {MAX_FILE_BYTES // (1024*1024)}MB) — جرّب جودة أقل"
+
+
 async def download_media(url: str, quality: str = "720", media_type: str = "video") -> tuple[DownloadResult | None, str]:
     url = normalize_url(url)
     if is_facebook(url) and re.search(r"(fb\.watch|fb\.com/|facebook\.com/share/)", url, re.I):
@@ -420,10 +456,22 @@ async def download_media(url: str, quality: str = "720", media_type: str = "vide
                 o["format"] = "bestaudio/best"
                 o["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3" if media_type == "audio" else "opus", "preferredquality": "192"}]
             else:
-                # Single-file first (cheapest), then separate video+audio merged by ffmpeg
-                # (YouTube serves most heights only that way), then anything that fits.
+                # Separate video+audio merged by ffmpeg first: on YouTube the only single file is
+                # usually format 18 (360p), so putting best[height<=h] first sent 720/480 as 360p.
+                # H.264/AAC first (plays everywhere in Telegram), then any codec, then single files.
+                # The [filesize<?…] copies pick a smaller variant when the size is known to be over
+                # the limit (unknown sizes pass); the unguarded fallbacks after them keep old behaviour.
                 h = {"360": 360, "480": 480, "720": 720}.get(quality, 720)
-                fmt = f"best[height<={h}]/bv*[height<={h}]+ba/b[height<={h}]/bv*+ba/best"
+                fit = f"[filesize<?{MAX_FILE_BYTES}]"
+                fmt = "/".join((
+                    f"bv*[height<={h}][ext=mp4]{fit}+ba[ext=m4a]",
+                    f"bv*[height<={h}]{fit}+ba",
+                    f"b[height<={h}]{fit}",
+                    f"bv*[height<={h}]+ba",
+                    f"b[height<={h}]",
+                    "bv*+ba",
+                    "best",
+                ))
                 o["format"] = fmt
                 o["merge_output_format"] = "mp4"
                 o.setdefault("postprocessors", []).append(
@@ -465,15 +513,16 @@ async def download_media(url: str, quality: str = "720", media_type: str = "vide
             attempts.append(_opts(tmp))
         for opts in attempts:
             try:
-                def _run_dl(o=opts) -> tuple[str | None, str, str | None]:
+                def _run_dl(o=opts) -> tuple[str | None, str, str | None, int]:
                     with yt_dlp.YoutubeDL(o) as ydl:
                         info = ydl.extract_info(url, download=True)
                         if not info:
-                            return None, "", None
+                            return None, "", None, 0
                         if info.get("_type") == "playlist" and info.get("entries"):
                             entry = next((e for e in info["entries"] if e), None)
                             if entry:
                                 info = entry
+                        expected = _expected_size(info)
                         title = (info.get("title") or info.get("fulltitle") or "")[:120]
                         thumb = info.get("thumbnail") or (
                             (info.get("thumbnails") or [{}])[-1].get("url") if info.get("thumbnails") else None
@@ -482,14 +531,19 @@ async def download_media(url: str, quality: str = "720", media_type: str = "vide
                             path = info["requested_downloads"][0].get("filepath")
                         else:
                             path = ydl.prepare_filename(info)
-                        return path, title, thumb
-                path_s, dl_title, dl_thumb = await asyncio.wait_for(asyncio.to_thread(_run_dl), timeout=DOWNLOAD_TIMEOUT)
+                        return path, title, thumb, expected
+                path_s, dl_title, dl_thumb, expected_size = await asyncio.wait_for(asyncio.to_thread(_run_dl), timeout=DOWNLOAD_TIMEOUT)
                 # FFmpeg post-processors may change the extension after
                 # yt-dlp reports filepath. Resolve the actual output first.
                 p = Path(path_s) if path_s else None
                 if p is None or not p.exists():
                     candidates = [x for x in Path(tmp).glob("*") if x.is_file() and x.stat().st_size > 1000]
                     p = max(candidates, key=lambda x: x.stat().st_mtime, default=None)
+                if (p is None or not p.exists()) and expected_size > MAX_FILE_BYTES:
+                    # yt-dlp's max_filesize skips the file without an error: the info came back, no
+                    # file did. Other clients would only fetch the same too-large file, so stop here.
+                    shutil.rmtree(tmp, ignore_errors=True)
+                    return None, _too_large_error(expected_size)
                 if p is not None and p.exists() and p.stat().st_size > 1000:
                         size = p.stat().st_size
                         if size > MAX_FILE_BYTES:
@@ -498,7 +552,7 @@ async def download_media(url: str, quality: str = "720", media_type: str = "vide
                                 shutil_rm.rmtree(tmp, ignore_errors=True)
                             except Exception:
                                 pass
-                            return None, f"file too large ({size // (1024*1024)}MB > limit {MAX_FILE_BYTES // (1024*1024)}MB) — جرّب جودة أقل"
+                            return None, _too_large_error(size)
                         nice_title = (dl_title or "").strip() or p.stem[:120]
                         return DownloadResult(
                             path=p,
@@ -508,6 +562,10 @@ async def download_media(url: str, quality: str = "720", media_type: str = "vide
                             thumbnail=dl_thumb,
                         ), ""
             except Exception as e:
+                low = str(e).lower()
+                if "max-filesize" in low or "max_filesize" in low or "larger than max" in low:
+                    shutil.rmtree(tmp, ignore_errors=True)
+                    return None, f"yt-dlp: file too large ({e})"[:300]
                 errors.append(f"yt-dlp: {type(e).__name__}: {e}")
                 continue
     # Cobalt's public API rejects every request without an API key (confirmed
@@ -544,7 +602,7 @@ def cleanup_download_directory(path: Path | None) -> bool:
     except (OSError, ValueError):
         return False
 
-    if not resolved_parent.name.startswith(("mediabot_", "tikwm_")):
+    if not resolved_parent.name.startswith(("mediabot_", "tikwm_", "cobalt_")):
         return False
 
     if not resolved_parent.is_dir():

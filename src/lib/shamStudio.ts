@@ -613,7 +613,7 @@ export function tldmHeadOnlyText(reply: ShamReply | null | undefined): boolean {
 }
 
 /** Send native conversation turns to Qwen3. This v2-only endpoint adds no system prompt. */
-export async function shamGenerateChat(messages: ShamChatMessage[], maxNewTokens = 4096, timeoutMs = 90000, opts: { bypassContentHeuristics?: boolean; direct?: boolean } = {}): Promise<ShamReply | null> {
+export async function shamGenerateChat(messages: ShamChatMessage[], maxNewTokens = 4096, timeoutMs = 90000, opts: { bypassContentHeuristics?: boolean; direct?: boolean; temperature?: number } = {}): Promise<ShamReply | null> {
   if (shamVariant.getStore() !== "v2") {
     setFailure("generate_chat refused outside the Sham v2 variant");
     return null;
@@ -635,6 +635,7 @@ export async function shamGenerateChat(messages: ShamChatMessage[], maxNewTokens
     return null;
   }
   const knobs = shamKnobs(shamModeCtx.getStore(), "v2");
+  if (typeof opts.temperature === "number") knobs.temperature = opts.temperature;      // a caller that wants steadier text (the Business secretary)
   const body = await shamCall("generate_chat", {
     messages_json: JSON.stringify(shamRecentChatTurns(valid)),
     max_new_tokens: maxNewTokens,

@@ -76,6 +76,10 @@ export async function GET(req: NextRequest) {
   const results: { id: string; template: string; sent: number }[] = [];
 
   for (const ann of pending) {
+    // Claim before sending: a broadcast that outlives the function limit (or a second run at the same time) must not
+    // start again from the first user and message everyone twice.
+    const claimed = await prisma.botUpdateAnnouncement.updateMany({ where: { id: ann.id, sentAt: null }, data: { sentAt: new Date() } });
+    if (claimed.count !== 1) continue;
     const sent = ann.template === "NOVA_BOT" ? await sendToNovaUsers(ann.text) : await sendToBotTemplateUsers(ann.template, ann.text);
     await prisma.botUpdateAnnouncement.update({ where: { id: ann.id }, data: { sentAt: new Date(), sentCount: sent } });
     results.push({ id: ann.id, template: ann.template, sent });

@@ -3,6 +3,7 @@
 // The jobs/store bot's own Mini App (JOBS_BOT, @Saragptbotbot). It mirrors the bot: 🛒 the store (sell listings and buy requests,
 // offers, escrow), 🛍 seller shops, 📂 my orders, 💼 work, 🏷 tenders, 💰 balance and 👤 profile — the same rules as the chat
 // (src/lib/botApp/jobsApp.ts). Nothing here opens the website.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import { MAIN_TABS, sectionScreen } from "@/lib/botApp/jobsNav";
@@ -11,11 +12,12 @@ import { StoreScreen, ProductScreen, WantedScreen, ListingForm, WantedForm, Shop
 import { WorkScreen, JobScreen, ProScreen, TendersScreen, TenderBidsScreen, TenderBidScreen } from "./JobsWork";
 import RemitSection from "./Remit";
 import ExchangeSection from "./Exchange";
+import ExchangeHero from "./ExchangeHero";
 
 export type JobsInit = {
   ok: boolean; error?: string; code?: string; gate: { channel: string } | null; phoneVerified: boolean;
   user: { id: string; firstName: string; username: string }; bot: { username: string }; profile: any | null; balance: number;
-  counts: { offersWaiting: number; ordersOpen: number; active: number }; commissionPercent: number; categories: string[]; roles: { id: string; label: string }[];
+  counts: { offersWaiting: number; ordersOpen: number; active: number }; commissionPercent: number; categories: string[]; remoteCategories?: string[]; roles: { id: string; label: string }[];
   durations: { label: string; hours: number }[]; maxOpenTenders: number; feature: { price: number; days: number };
 };
 const InitCtx = createContext<{ init: JobsInit; reload: () => Promise<void> } | null>(null);
@@ -230,7 +232,7 @@ function Screens({ cur }: { cur: Screen }) {
     case "profile_edit": return <ProfileForm />;
     case "info": return <InfoScreen />;
     case "remit": return <RemitSection pay={p.pay || null} />;
-    case "exchange": return <ExchangeSection username={init.user.username} />;
+    case "exchange": return <ExchangeSection username={init.user.username} tab={p.tab} sub={p.sub} />;
   }
   return <Home />;
 }
@@ -255,6 +257,7 @@ function Home() {
           <span>‹</span>
         </button>
       )}
+      <ExchangeHero />
       {/* The same buttons, in the same order, as the bot's main menu. */}
       <div className="mb-2 mt-4 px-1 text-[13px] font-extrabold" style={{ color: "var(--app-hint)" }}>القائمة الرئيسية</div>
       <div className="grid grid-cols-2 gap-2.5">
@@ -278,7 +281,6 @@ function PlatformServicesAccess() {
       <div className="mb-2 mt-5 px-1 text-[13px] font-extrabold" style={{ color: "var(--app-hint)" }}>خدمات المنصة</div>
       <div className="space-y-2.5">
         <PlatformServiceTile icon="💸" title="حوالات USDT" sub="أرسل حوالة USDT وتابع حالتها خطوة بخطوة" tone="#059669" onClick={() => push({ name: "remit" })} />
-        <PlatformServiceTile icon="📣" title="بورصة القنوات والجروبات" sub="اشترِ إعلاناً في قناة موثّقة أو اعرض قناتك للبيع" tone="#7c3aed" onClick={() => push({ name: "exchange" })} />
       </div>
     </>
   );
@@ -367,7 +369,7 @@ export function ProfileForm({ first }: { first?: boolean }) {
     if (!first) back();
   };
   const input = (k: string, label: string, ph = "", type = "text") => (
-    <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} type={type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => set(k, e.target.value)} /></Field>
+    <Field label={label}><input className={inputCls} style={inputStyle} value={f[k]} placeholder={ph} type={type === "number" ? "text" : type} inputMode={type === "number" ? "numeric" : undefined} onChange={(e) => set(k, type === "number" ? toWesternDigits(e.target.value) : e.target.value)} /></Field>
   );
   return (
     <>
@@ -391,7 +393,7 @@ export function ProfileForm({ first }: { first?: boolean }) {
           <>
             <div className="px-4 py-3">
               <div className="mb-2 text-xs font-bold" style={{ color: "var(--app-hint)" }}>الحرفة/الخدمة التي تقدّمها</div>
-              <Chips items={[...init.categories.map((c) => ({ id: c, label: c })), { id: "__other", label: "✏️ مهنة أخرى" }]} value={other ? "__other" : f.professionalCategory} onChange={(v) => { if (v === "__other") { setOther(true); set("professionalCategory", ""); } else { setOther(false); set("professionalCategory", v); } }} />
+              <Chips items={[...init.categories.map((c: string) => ({ id: c, label: Array.isArray(init.remoteCategories) && init.remoteCategories.includes(c) ? `🌍 ${c}` : c })), { id: "__other", label: "✏️ مهنة أخرى" }]} value={other ? "__other" : f.professionalCategory} onChange={(v) => { if (v === "__other") { setOther(true); set("professionalCategory", ""); } else { setOther(false); set("professionalCategory", v); } }} />
             </div>
             {other && input("professionalCategory", "اكتب اسم مهنتك")}
             <Field label="وصف موجز لأعمالك وخبرتك (يظهر لمن يبحث عنك)"><textarea className={inputCls} style={inputStyle} rows={3} value={f.professionalDescription} onChange={(e) => set("professionalDescription", e.target.value)} /></Field>
@@ -409,7 +411,8 @@ function WalletScreen() {
   const { api, tg, toast, haptic } = useApp();
   const { reload } = useInit();
   const [w, setW] = useState<any>(null);
-  const load = useCallback(async () => { const r = await api("wallet"); if (r.ok) setW(r); else toast(r.error || "", "err"); }, [api, toast]);
+  const [failed, setFailed] = useState("");
+  const load = useCallback(async () => { const r = await api("wallet"); if (r.ok) { setW(r); setFailed(""); } else { setFailed(r.error || "تعذّر تحميل الرصيد"); toast(r.error || "", "err"); } }, [api, toast]);
   useEffect(() => { void load(); }, [load]);
   const buy = async (stars: number) => {
     const r = await api<{ link: string }>("stars_invoice", { stars });
@@ -419,7 +422,7 @@ function WalletScreen() {
     };
     if (tg?.openInvoice) tg.openInvoice(r.link, done); else window.open(r.link, "_blank");
   };
-  if (!w) return <Loading lines={4} />;
+  if (!w) return failed ? <Empty icon="⚠️" title={failed} action={<Btn onClick={() => { setFailed(""); void load(); }}>إعادة المحاولة</Btn>} /> : <Loading lines={4} />;
   const label = (t: string) => ({ DEPOSIT: "إيداع", ESCROW_HOLD: "حجز لطلب", ESCROW_RELEASE: "تحرير مبلغ طلب", ESCROW_REFUND: "استرداد طلب", STORE_FEATURE: "تمييز منتج", WITHDRAWAL: "سحب" } as Record<string, string>)[t] || t;
   const plus = (t: string) => ["DEPOSIT", "ESCROW_RELEASE", "ESCROW_REFUND"].includes(t);
   return (

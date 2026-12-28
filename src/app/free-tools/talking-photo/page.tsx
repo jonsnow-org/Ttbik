@@ -29,7 +29,7 @@ export const metadata: Metadata = toolMeta("talking-photo", {
 export default function TalkingPhotoPage() {
   return (
     <>
-      <div className="mx-auto max-w-xl px-4 py-12">
+      <div className="mx-auto max-w-xl px-4 pt-4 pb-8">
         <div className="flex items-center justify-between gap-3">
           <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">🎁 أداة مجانية بالكامل — تعمل في متصفحك</span>
           <Link href={`/en${PATH}`} className="shrink-0 text-xs font-semibold text-slate-500 hover:text-brand-700">🇬🇧 English</Link>

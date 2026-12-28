@@ -21,19 +21,28 @@ def main() -> int:
         rec["note"] = [re.sub(r"[A-Za-z0-9_\-+/=:]{28,}", "<masked>", l)[:160] for l in note.splitlines() if l.strip()][-8:]
     api = f"https://api.github.com/repos/{REPO}/contents/{name}.json"
     h = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "sham-ai-studio"}
-    sha = ""
-    try:
-        sha = json.loads(urllib.request.urlopen(urllib.request.Request(api + "?ref=model-endpoints", headers=h), timeout=20).read()).get("sha", "")
-    except Exception:  # noqa: BLE001
-        pass
-    data = {"message": f"{name} {phase}", "branch": "model-endpoints", "content": base64.b64encode(json.dumps(rec).encode()).decode()}
-    if sha:
-        data["sha"] = sha
-    try:
-        urllib.request.urlopen(urllib.request.Request(api, data=json.dumps(data).encode(), method="PUT", headers={**h, "Content-Type": "application/json"}), timeout=30)
-        return 0
-    except Exception:  # noqa: BLE001
-        return 1
+    # 2026-12-24: the studio's log said only "publish failed" (five times in one morning) and the cause was swallowed. Now: up to three tries, each with a freshly read sha
+    # (a stale sha is a 409/422 on the contents API), and the reason (HTTP code or error class, never a token) goes to stderr, which site.sh writes into its own log.
+    why = "no attempt"
+    for attempt in range(3):
+        sha = ""
+        try:
+            sha = json.loads(urllib.request.urlopen(urllib.request.Request(api + f"?ref=model-endpoints&_={int(time.time())}", headers=h), timeout=20).read()).get("sha", "")
+        except Exception as e:  # noqa: BLE001
+            why = f"read sha: {type(e).__name__} {getattr(e, 'code', '')}"
+        data = {"message": f"{name} {phase}", "branch": "model-endpoints", "content": base64.b64encode(json.dumps(rec).encode()).decode()}
+        if sha:
+            data["sha"] = sha
+        try:
+            urllib.request.urlopen(urllib.request.Request(api, data=json.dumps(data).encode(), method="PUT", headers={**h, "Content-Type": "application/json"}), timeout=30)
+            return 0
+        except Exception as e:  # noqa: BLE001
+            why = f"put: {type(e).__name__} {getattr(e, 'code', '')}"
+            if getattr(e, "code", 0) in (401, 403, 404):          # not a race: another try cannot help
+                break
+            time.sleep(2 + attempt * 3)
+    print(f"publish.py: {why}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

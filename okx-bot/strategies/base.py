@@ -100,6 +100,10 @@ class Strategy:
         """Exit rule that may depend on the position (e.g. a trailing stop since entry). Default: the position-free rule."""
         return self.exit_check(side, cs)
 
+    def trail_level(self, side: str, entry_ts: int, cs: list[Candle]) -> float | None:  # pure
+        """Price where this strategy's trailing exit currently sits (for the exchange-side stop), or None."""
+        return None
+
 
 def chandelier_hit(side: str, entry_ts: int, cs: list[Candle], k: float, n: int = 14) -> bool:
     """True when the last close is more than k*ATR(n) away from the best close since entry (a trailing stop that only ratchets)."""

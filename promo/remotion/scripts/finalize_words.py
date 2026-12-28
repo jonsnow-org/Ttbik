@@ -12,8 +12,15 @@ def restore_punctuation(words, script):
                 word["text"] = toks[k]; j = k + 1; break
     return words
 
+# Captions never show the tashkeel the voice needs.
+# (the fathatan stays: «صوتاً» is normal spelling)
+TASHKEEL = re.compile(r"[\u064C-\u0652\u0670\u0640]")
+spoken = TASHKEEL.sub("", ep.get("say") or ep["script"])
+for word in w:
+    word["text"] = TASHKEEL.sub("", word["text"])
+
 # Arabic boundaries drop punctuation too; restoring it lets caption pages end where the sentence does.
-w = restore_punctuation(w, ep["script"])
+w = restore_punctuation(w, spoken)
 out, i = [], 0
 while i < len(w):
     t = w[i]["text"].strip("،,.؟?!")

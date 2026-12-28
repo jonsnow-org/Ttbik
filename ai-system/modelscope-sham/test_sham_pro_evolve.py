@@ -72,15 +72,21 @@ class FakeHost:
         return parent
 
     def after_vs_before(self):
+        return {"mean_diff": 0.05 if self.regress else -0.001, "se": 0.001, "windows": 64}
+
+    def promote_pending(self):
+        # the real TorchHost promotes only here, after the audit and head gates pass (bdd3f87); the fake follows the same order
         vid, parent = self.pending
         self.reg.promote(vid, parent, "donor", "/m/" + vid, {})
-        return {"mean_diff": 0.05 if self.regress else -0.001, "se": 0.001, "windows": 64}
 
     def rollback(self, to):
         self.rolled = to
         self.reg.rollback(to, self.pending[0], "regressed")
 
     def head_accuracy(self): return {"heldout": (0.9, 100), "heldout2": (0.9, 100)}
+    def head_accuracy_pending(self):
+        self.head_measured = self.pending[0]                                # the candidate, never the still-live parent
+        return {"heldout": (0.9, 100), "heldout2": (0.9, 100)}
     def regenerate_serving_copy(self): pass
     def compressed_vs_full(self): return {"mean_diff": 0.0, "se": 0.001, "windows": 64}
     def publish_serving_copy(self): return True, "published"
@@ -103,6 +109,12 @@ class RunTests(unittest.TestCase):
             self.assertTrue(out["promoted"], out)
             self.assertEqual(E.Registry(d).live()["id"], "v1")
             self.assertFalse(os.path.exists(os.path.join(d, "evolve.lock")))        # the slot is always released
+
+    def test_head_gate_measures_the_candidate_not_the_live_parent(self):
+        with tempfile.TemporaryDirectory() as d:
+            hosts = []
+            E.run(d, "/m/v0", "", ["d1"], order=self.ORDER, env=KAGGLE, host_factory=lambda: hosts.append(FakeHost(d)) or hosts[-1])
+            self.assertEqual(hosts[0].head_measured, "v1")
 
     def test_dry_run_runs_the_gate_but_applies_nothing_and_writes_status(self):
         with tempfile.TemporaryDirectory() as d:
@@ -166,6 +178,24 @@ class LegacyConflict(unittest.TestCase):
                 with self.assertRaises(L.SlotBusy):
                     with L.legacy_slot(d, "legacy:lora"):
                         pass
+
+
+class DonorLoadTest(unittest.TestCase):
+    def test_a_vision_donor_is_read_through_the_image_text_class(self):
+        import sys
+        import types
+        from unittest import mock
+
+        def causal(*a, **k):
+            raise ValueError("Unrecognized configuration class <class 'Qwen3VLConfig'> for this kind of AutoModel")
+        made = mock.Mock()
+        fake = types.SimpleNamespace(AutoModelForCausalLM=types.SimpleNamespace(from_pretrained=causal),
+                                     AutoModelForImageTextToText=types.SimpleNamespace(from_pretrained=lambda *a, **k: made))
+        with mock.patch.dict(sys.modules, {"transformers": fake}):
+            self.assertIs(E.load_donor("d", None), made.eval())
+            fake.AutoModelForCausalLM = types.SimpleNamespace(from_pretrained=mock.Mock(side_effect=ValueError("bad weights")))
+            with self.assertRaises(ValueError):
+                E.load_donor("d", None)
 
 
 if __name__ == "__main__":

@@ -156,6 +156,34 @@ async function quote(ctx: Ctx, chatId: string, d: Draft, key: string): Promise<b
   }
 }
 
+/**
+ * A draft that reaches the confirm step from a saved recipient («📤 name» → ro:to:<addr>) or «تخطّي» (ro:noname) may have no coin or
+ * amount (no draft yet, or it expired after 2 hours): showConfirm then threw on the missing coin and the user saw nothing. Such a draft
+ * keeps what it has and asks the first missing step, like officeStart does for a pay_<address> link.
+ */
+async function confirmOrContinue(ctx: Ctx, chatId: string, d: Draft, key: string | null): Promise<void> {
+  if (d.coin && d.amount && d.addr) { d.step = "confirm"; await setDraft(chatId, d); await showConfirm(ctx, chatId, d); return; }
+  if (!key) { await officeMenu(ctx, chatId); return; }
+  const c = d.coin ? coinById(d.coin) : null;
+  if (!d.to) {
+    d.step = "to"; await setDraft(chatId, d);
+    await say(ctx, chatId, `📤 إرسال حوالة${d.addr ? " لهذا المستلم" : ""}\n🌍 إلى أي بلد؟`, grid(TO_COUNTRIES, "dst"));
+  } else if (!d.from) {
+    d.step = "from"; await setDraft(chatId, d);
+    await say(ctx, chatId, "📍 من أي بلد ترسل؟", grid(FROM_COUNTRIES, "src", 3));
+  } else if (!c) {
+    d.step = "coin"; await setDraft(chatId, d);
+    await askCoin(ctx, chatId);
+  } else if (!d.amount) {
+    d.step = "amount"; await setDraft(chatId, d);
+    const min = await minAmount(c);
+    await say(ctx, chatId, `🔢 كم ${c.label} سترسل؟${min ? `\n(الحد الأدنى الآن ${fmt(min)})` : ""}`);
+  } else {
+    d.step = "addr"; await setDraft(chatId, d);
+    await askAddress(ctx, chatId);
+  }
+}
+
 /** The bot's /start payload pay_<TRC20 address>: a recipient's "send me" link pre-fills the address. */
 export async function officeStart(ctx: Ctx, chatId: string, payload: string): Promise<boolean> {
   const m = /^pay_(T[1-9A-HJ-NP-Za-km-z]{33})$/.exec(payload);
@@ -241,10 +269,9 @@ export async function officeCallback(ctx: Ctx, chatId: string, data: string): Pr
       if (!TRON_ADDRESS.test(cb.v)) return true;
       d.addr = cb.v;
       d.name = (await recipients(chatId)).find((r) => r.address === cb.v)?.name || undefined;
-      d.step = "confirm"; await setDraft(chatId, d);
-      await showConfirm(ctx, chatId, d);
+      await confirmOrContinue(ctx, chatId, d, key);
       return true;
-    case "noname": d.step = "confirm"; await setDraft(chatId, d); await showConfirm(ctx, chatId, d); return true;
+    case "noname": await confirmOrContinue(ctx, chatId, d, key); return true;
     case "ok": await createTransfer(ctx, chatId, d, key); return true;
     case "recv":
       await setDraft(chatId, { step: "addr", recv: true });

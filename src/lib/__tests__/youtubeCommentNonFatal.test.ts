@@ -11,7 +11,7 @@ jest.mock("@/lib/channelPublisher", () => ({
   isSafeForChannel: jest.fn(() => true),
 }));
 jest.mock("@/lib/publicChannelPolicy", () => ({
-  ensureEnglishFirst: (value: string) => value,
+  ensureArabicOpening: (value: string) => value,
   isEnglishOnlyPublicText: jest.fn(() => true),
 }));
 jest.mock("@/lib/coinsChannel", () => ({
@@ -135,5 +135,38 @@ describe("YouTube publishing treats comments as best-effort", () => {
       reason: "youtube-upload-403: upload denied",
     });
     expect(comment).not.toHaveBeenCalled();
+  });
+
+  test("a general-content video (content-* tag) carries tags, category and the AI disclosure, and gets no comment without a link", async () => {
+    const url = new URL("https://site.test/api/cron/promo-publish");
+    url.searchParams.set("tag", "content-20261224-1200");
+    url.searchParams.set("asset", "content-20261224-1200.mp4");
+    url.searchParams.set("to", "youtube");
+    url.searchParams.set("caption", "Science in 60 seconds ✦ لماذا السماء زرقاء؟");
+    url.searchParams.set("title", "لماذا السماء زرقاء؟");
+    url.searchParams.set("lang", "ar");
+    url.searchParams.set("tags", "علوم,السماء,science");
+    url.searchParams.set("category", "27");
+    url.searchParams.set("synthetic", "1");
+    const response = await GET(new NextRequest(url, { headers: { authorization: "Bearer test-only-cron-secret" } }));
+    const body = await response.json() as Record<string, unknown>;
+    expect(body).toMatchObject({ ok: true, id: "youtube-video-123", comment: "none" });
+    expect(upload).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tags: ["علوم", "السماء", "science"], category: "27", synthetic: true, lang: "ar" }));
+    expect(comment).not.toHaveBeenCalled();
+  });
+
+  test("a long video (shorts=0) gets no #Shorts in its title or description", async () => {
+    const url = new URL("https://site.test/api/cron/promo-publish");
+    url.searchParams.set("tag", "content-20261225-1500");
+    url.searchParams.set("asset", "content-20261225-1500.mp4");
+    url.searchParams.set("to", "youtube");
+    url.searchParams.set("caption", "A minute of history ✦ قصة الكتابة");
+    url.searchParams.set("title", "قصة الكتابة من البداية");
+    url.searchParams.set("shorts", "0");
+    const response = await GET(new NextRequest(url, { headers: { authorization: "Bearer test-only-cron-secret" } }));
+    expect((await response.json() as Record<string, unknown>).ok).toBe(true);
+    const meta = upload.mock.calls[0][1];
+    expect(meta.title).toBe("قصة الكتابة من البداية");
+    expect(meta.description).not.toContain("#Shorts");
   });
 });

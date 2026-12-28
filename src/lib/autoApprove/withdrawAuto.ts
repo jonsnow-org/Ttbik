@@ -102,7 +102,7 @@ export async function autoProcessWithdrawal(txId: string, notify: Notify = {}): 
   if (d.action === "approve_manual_trc20") {
     if (await firstNote(tx.id, "approve_manual")) {
       await logDecision({ bot: "ads", kind: "withdrawal", ref, verdict: "approve", reasons: d.reasons, meta: { amount, destination, network: "TRC20" } });
-      await notify.owner?.(`✅ سحب مقبول آلياً (قواعد السحب) — يلزم التحويل فقط:\nحوّل ${amount} USDT (TRC20) إلى:\n${destination}\nثم أرسل: موافقة ${short(tx.id)}`).catch(() => null);
+      await notify.owner?.(`✅ سحب مقبول آلياً (قواعد السحب) — يلزم التحويل فقط:\nحوّل ${amount} USDT (TRC20) إلى:\n${destination}\nثم افتح «🏦 الخزينة» ← «💸 السحوبات» واضغط «✅ حوّلتُ #${short(tx.id)}»`).catch(() => null);
     }
     return "approve_manual_trc20";
   }

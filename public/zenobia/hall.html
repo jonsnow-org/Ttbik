@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script src="/zenobia/znbt/lang.js"></script>
-<title>Zenobia · Caravan Hall</title>
+<title>Zenobia · Caravan Hall</title><link rel="canonical" href="https://ttbik-gate.jonsnowx1r.workers.dev/zenobia/hall.html">
 <meta name="description" content="The Caravan Board of ZNB holders and your Silk Road Passports. Rankings and titles only; no reward, no promise.">
 <style>
   :root { --bg:#fffaf0; --fg:#2a1b0b; --card:#ffffff; --gold:#b8862b; --line:#ead9b4; --ok:#1a7f37; --err:#b42318; }
@@ -53,7 +53,7 @@
   var IMG = { child: "stage-1-child-sq.jpg", queen: "stage-2-queen-sq.jpg", warrior: "stage-3-warrior-sq.jpg", captive: "stage-4-captive-sq.jpg", legend: "stage-5-legend-sq.jpg" };
   var ANIM = { child: "stage-1-child.mp4", queen: "stage-2-queen.mp4", warrior: "stage-3-warrior.mp4", captive: "stage-4-captive.mp4", legend: "stage-5-legend.mp4" };
   var STAGE = { child: "Child / طفلة", queen: "Queen / ملكة", warrior: "Warrior / محاربة", captive: "Captive / أسيرة", legend: "Legend / خلود" };
-  var ui = new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + "/zenobia/tonconnect-manifest-v2.json", buttonRootId: "btn" });
+  var ui = window.TON_CONNECT_UI ? new TON_CONNECT_UI.TonConnectUI({ manifestUrl: location.origin + "/zenobia/tonconnect-manifest-v2.json", buttonRootId: "btn" }) : { account: null, onStatusChange: function () {} }; // wallet library blocked or offline: the page still shows its data
   function load(wallet) {
     fetch("/api/zenobia/board" + (wallet ? "?wallet=" + encodeURIComponent(wallet) : "")).then(function (r) { return r.json(); }).then(function (b) {
       var rows = $("rows"); rows.textContent = "";

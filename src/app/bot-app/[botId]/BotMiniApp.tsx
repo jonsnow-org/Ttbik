@@ -2,15 +2,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The ads & earn bot's own Mini App: it works like the bot (watch & earn, create an ad, my ads, wallet, referrals, stats) and adds
 // two sections close to its work: USDT remittances and the channels & groups exchange. Nothing here opens the website.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppFrame, AppProvider, Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, getTg, inputCls, inputStyle, money, moneyCpc, useApp,
   type Lang, type Screen,
 } from "./ui";
-import { AD_STATUS, TX_LABEL, tr } from "./strings";
+import { AD_STATUS, TX_DEBIT_TYPES, TX_LABEL, tr } from "./strings";
 import { waitForPhoneVerification } from "@/lib/botApp/phoneVerification";
 import RemitSection from "./Remit";
 import ExchangeSection from "./Exchange";
+import ExchangeHero from "./ExchangeHero";
 import { AdvertiseCta, ShowcaseList, type ShowItem } from "./Showcase";
 
 type Init = {
@@ -89,7 +91,7 @@ function Shell() {
       {cur.name === "referrals" && <Referrals />}
       {cur.name === "stats" && <Stats />}
       {cur.name === "remit" && <RemitSection pay={p.pay || null} />}
-      {cur.name === "exchange" && <ExchangeSection username={init.user.username} />}
+      {cur.name === "exchange" && <ExchangeSection username={init.user.username} tab={p.tab} sub={p.sub} />}
     </main>
   );
 }
@@ -151,6 +153,8 @@ function Home({ init }: { init: Init }) {
         </div>
       </div>
 
+      <div className="mt-4"><ExchangeHero /></div>
+
       <h2 className="mb-2 mt-5 px-1 text-[13px] font-bold" style={{ color: "var(--app-section-header)" }}>{tr(lang, "adSystem")}</h2>
       <div className="grid grid-cols-2 gap-2.5">
         {tile("👀", tr(lang, "watchEarn"), tr(lang, "watchEarnSub"), "earn")}
@@ -164,7 +168,6 @@ function Home({ init }: { init: Init }) {
       <h2 className="mb-2 mt-5 px-1 text-[13px] font-bold" style={{ color: "var(--app-section-header)" }}>{tr(lang, "services")}</h2>
       <div className="space-y-2.5">
         <Feature icon="💸" title={tr(lang, "remit")} sub={tr(lang, "remitSub")} tone="#059669" onClick={() => push({ name: "remit" })} />
-        <Feature icon="📣" title={tr(lang, "exchange")} sub={tr(lang, "exchangeSub")} tone="#7c3aed" onClick={() => push({ name: "exchange" })} />
       </div>
     </>
   );
@@ -190,7 +193,7 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
   const [type, setType] = useState<string>(init.config.types[1]?.type || "TELEGRAM");
   const [cards, setCards] = useState<Card[] | null>(null);
   const [house, setHouse] = useState<{ items: ShowItem[]; advertise: { sponsor: string; advertise: string } | null }>({ items: [], advertise: null });
-  const [state, setState] = useState<Record<string, { until?: number; opened?: boolean; busy?: boolean; done?: number }>>({});
+  const [state, setState] = useState<Record<string, { until?: number; opened?: boolean; busy?: boolean; done?: number; url?: string }>>({});
   const [need, setNeed] = useState<{ kind: "phone" | "link"; platform?: string } | null>(null);
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneNotice, setPhoneNotice] = useState("");
@@ -241,13 +244,25 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
     const onReturn = () => { if (document.visibilityState === "visible") void sync(); };
     window.addEventListener("focus", onReturn);
     document.addEventListener("visibilitychange", onReturn);
-    return () => { window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn); };
-  }, [api]);
+    // Telegram clients often fire neither focus nor visibilitychange when the
+    // Mini App comes back after openLink; WebApp's own "activated" event does.
+    const onActivated = () => void sync();
+    try { tg?.onEvent?.("activated", onActivated); } catch { /* old clients */ }
+    return () => {
+      window.removeEventListener("focus", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+      try { tg?.offEvent?.("activated", onActivated); } catch { /* old clients */ }
+    };
+  }, [api, tg]);
 
   const doOpen = async (c: Card) => {
+    // Already opened: just reopen the same link. Calling earn_open again would
+    // mint a fresh click and reset a running or finished watch timer.
+    const known = stateRef.current[c.id];
+    if (known?.opened && known.url) { open(known.url); return; }
     const r = await api<{ url: string; timer: number }>("earn_open", { adId: c.id });
     if (!r.ok) { toast(r.error || "", "err"); setCards((x) => x?.filter((y) => y.id !== c.id) || x); return; }
-    setState((s) => ({ ...s, [c.id]: { ...s[c.id], opened: true, until: r.timer === 0 ? Date.now() : undefined } }));
+    setState((s) => ({ ...s, [c.id]: { ...s[c.id], opened: true, url: r.url, until: r.timer === 0 ? Date.now() : undefined } }));
     open(r.url);
   };
   const doVerify = async (c: Card) => {
@@ -255,7 +270,7 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
       const status = await api<{ started: boolean; remainingSeconds: number }>("earn_status", { adId: c.id });
       if (!status.ok) { toast(status.error || "", "err"); return; }
       if (!status.started || status.remainingSeconds > 0) {
-        setState((s) => ({ ...s, [c.id]: { ...s[c.id], opened: true, until: status.started ? Date.now() + status.remainingSeconds * 1000 : undefined } }));
+        setState((s) => ({ ...s, [c.id]: { ...s[c.id], until: status.started ? Date.now() + status.remainingSeconds * 1000 : undefined } }));
         toast(status.started ? `${tr(lang, "wait")} ${status.remainingSeconds}${tr(lang, "sec")}` : tr(lang, "openFirst"), "err");
         return;
       }
@@ -380,8 +395,8 @@ function Earn({ init, onBalance }: { init: Init; onBalance: () => void }) {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Btn onClick={() => doOpen(c)} kind={st.opened ? "soft" : "primary"} className="flex-1">{c.kind === "join" ? `📢 ${tr(lang, "join")}` : `🔗 ${tr(lang, "open")}`}{c.timer ? ` (${c.timer}${tr(lang, "sec")})` : ""}</Btn>
                   {!c.forced && (
-                    <Btn onClick={() => doVerify(c)} disabled={st.busy || (left != null && left > 0) || (c.timer > 0 && (!st.opened || st.until == null))} className="flex-1">
-                      {left != null && left > 0 ? `⏳ ${tr(lang, "wait")} ${left}${tr(lang, "sec")}` : c.timer > 0 && !st.until ? tr(lang, "openFirst") : `✅ ${tr(lang, "verify")}`}
+                    <Btn onClick={() => doVerify(c)} disabled={st.busy || (left != null && left > 0) || (c.timer > 0 && !st.opened)} className="flex-1">
+                      {left != null && left > 0 ? `⏳ ${tr(lang, "wait")} ${left}${tr(lang, "sec")}` : c.timer > 0 && !st.opened ? tr(lang, "openFirst") : `✅ ${tr(lang, "verify")}`}
                     </Btn>
                   )}
                   <div className="flex w-full justify-between">
@@ -445,10 +460,10 @@ function CreateAd({ init, onDone }: { init: Init; onDone: () => void }) {
           <input dir="ltr" className={inputCls} style={inputStyle} placeholder={f.type === "TELEGRAM" ? tr(lang, "targetTg") : "https://"} value={f.target} onChange={(e) => { set("target", e.target.value); setNote(null); }} onBlur={checkTarget} />
         </Field>
         <Field label={tr(lang, "budget")}>
-          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="10" value={f.budget} onChange={(e) => set("budget", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="10" value={f.budget} onChange={(e) => set("budget", toWesternDigits(e.target.value))} />
         </Field>
         <Field label={tr(lang, "cpc")} hint={`${tr(lang, "minCpc")}: ${moneyCpc(t.minCpc)}`}>
-          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={String(t.minCpc)} value={f.cpc} onChange={(e) => set("cpc", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={String(t.minCpc)} value={f.cpc} onChange={(e) => set("cpc", toWesternDigits(e.target.value))} />
         </Field>
       </Section>
       <Section title={lang === "en" ? "Campaign estimate" : "ملخص حملتك قبل الإطلاق"}>
@@ -540,7 +555,7 @@ function MyAds({ onChange }: { onChange: () => void }) {
                   </div>
                   {["ACTIVE", "PAUSED", "EXPIRED"].includes(a.status) && (
                     <div className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: "var(--app-chip)" }}>
-                      <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={`${tr(lang, "topupAd")} ($)`} value={topup} onChange={(e) => setTopup(e.target.value)} />
+                      <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder={`${tr(lang, "topupAd")} ($)`} value={topup} onChange={(e) => setTopup(toWesternDigits(e.target.value))} />
                       <Btn small onClick={() => op(a, "topup", topup)} disabled={!(Number(topup) > 0)}>{tr(lang, "topupAd")}</Btn>
                     </div>
                   )}
@@ -614,7 +629,7 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
           {init.config.crypto && (
             <Section title={`🪙 ${tr(lang, "depositCrypto")}`} hint={tr(lang, "depositCryptoSub")}>
               <div className="flex items-center gap-2 p-3">
-                <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} value={cryptoAmt} onChange={(e) => setCryptoAmt(e.target.value)} />
+                <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} value={cryptoAmt} onChange={(e) => setCryptoAmt(toWesternDigits(e.target.value))} />
                 <Btn onClick={crypto} disabled={!(Number(cryptoAmt) >= 1)}>{tr(lang, "pay")} {money(Number(cryptoAmt) || 0)}</Btn>
               </div>
             </Section>
@@ -633,7 +648,7 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
                   <Chips items={init.config.chains.map((c) => ({ id: c.chain, label: c.label }))} value={chain} onChange={setChain} />
                   {chain && (
                     <div className="flex items-center gap-2">
-                      <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} placeholder={`${init.config.chainMin}–${init.config.chainMax} $`} value={chainUsd} onChange={(e) => setChainUsd(e.target.value)} />
+                      <input dir="ltr" inputMode="decimal" className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-chip)" }} placeholder={`${init.config.chainMin}–${init.config.chainMax} $`} value={chainUsd} onChange={(e) => setChainUsd(toWesternDigits(e.target.value))} />
                       <Btn onClick={async () => { const r = await api<any>("deposit_chain", { chain, usd: chainUsd }); if (r.ok) setChainReq(r.request); else toast(r.error || "", "err"); }}>{lang === "en" ? "Get address" : "احصل على العنوان"}</Btn>
                     </div>
                   )}
@@ -660,7 +675,7 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
             </Field>
             <Field label={`${tr(lang, "amount")} ($)`} hint={`${tr(lang, "withdrawMin")}: ${money(init.config.minWithdrawal)}`}>
               <div className="flex items-center gap-2">
-                <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="5" value={wd.amount} onChange={(e) => { setWd((s) => ({ ...s, amount: e.target.value })); setDirty(true); }} />
+                <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="5" value={wd.amount} onChange={(e) => { setWd((s) => ({ ...s, amount: toWesternDigits(e.target.value) })); setDirty(true); }} />
                 <Btn small kind="soft" onClick={() => setWd((s) => ({ ...s, amount: String(Math.floor(bal * 100) / 100) }))}>MAX</Btn>
               </div>
             </Field>
@@ -674,9 +689,10 @@ function Wallet({ init, onChange }: { init: Init; onChange: () => void }) {
           {!w && <div className="p-3"><Loading lines={2} /></div>}
           {w && w.txs.length === 0 && <Empty icon="🧾" title={tr(lang, "noHistory")} />}
           {w?.txs.map((x) => {
-            const minus = ["WITHDRAWAL", "AD_PAYMENT", "OWNER_WITHDRAWAL"].includes(x.type);
+            const minus = x.amount < 0 || TX_DEBIT_TYPES.includes(x.type);
+            const abs = Math.abs(x.amount);
             const label = TX_LABEL[x.type]?.[lang === "en" ? 1 : 0] || x.type;
-            return <Row key={x.id} icon={minus ? "↗" : "↘"} title={label} sub={`${new Date(x.at).toLocaleString(lang === "en" ? "en-GB" : "ar")} · ${x.status}`} right={<span className="text-sm font-extrabold" dir="ltr" style={{ color: minus ? "var(--app-danger)" : "#059669" }}>{minus ? "−" : "+"}{x.amount < 0.01 ? moneyCpc(x.amount) : money(x.amount)}</span>} />;
+            return <Row key={x.id} icon={minus ? "↗" : "↘"} title={label} sub={`${new Date(x.at).toLocaleString(lang === "en" ? "en-GB" : "ar")} · ${x.status}`} right={<span className="text-sm font-extrabold" dir="ltr" style={{ color: minus ? "var(--app-danger)" : "#059669" }}>{minus ? "−" : "+"}{abs < 0.01 ? moneyCpc(abs) : money(abs)}</span>} />;
           })}
         </Section>
       )}

@@ -1,7 +1,9 @@
+import { parseLocalizedNumber } from "@/lib/numberInput";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
 import { Prisma } from "@prisma/client";
 import type { JobsProfile } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { contactUrlOf, isRemoteCategory } from "@/lib/jobs/core";
 
 /**
  * «اطلب وهم يتنافسون» — reverse auction inside JOBS_BOT (owner request,
@@ -85,8 +87,9 @@ async function blockedPeerIds(userId: string): Promise<string[]> {
   const rows = await prisma.jobsBlock.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] }, select: { blockerId: true, blockedId: true } });
   return rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId));
 }
-function contactUrl(p: Pick<JobsProfile, "contactMethod" | "contactValue">): string {
-  return p.contactMethod === "TELEGRAM" ? `https://t.me/${p.contactValue.replace(/^@/, "")}` : `https://wa.me/${p.contactValue.replace(/[^0-9]/g, "")}`;
+/** null when the stored handle cannot make a valid link (a bad URL button makes Telegram refuse the whole message). */
+function contactUrl(p: Pick<JobsProfile, "contactMethod" | "contactValue">): string | null {
+  return contactUrlOf(p);
 }
 function money(n: number): string {
   return `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
@@ -96,7 +99,7 @@ function hoursLeft(d: Date): string {
   return h >= 48 ? `${Math.round(h / 24)} أيام` : `${h} ساعة`;
 }
 function parsePrice(text: string): number | null {
-  const n = Number(text.replace(/[^0-9.]/g, ""));
+  const n = parseLocalizedNumber(text);
   return Number.isFinite(n) && n > 0 && n < 10_000_000 ? n : null;
 }
 // Loose both-ways match, same spirit as the professional search elsewhere
@@ -113,7 +116,7 @@ function tenderCard(t: { kind: string; category: string; details: string; budget
   return (
     `${kindIcon(t.kind)} ${t.kind === "SERVICE" ? "مطلوب خدمة" : "مطلوب منتج"}: ${t.category}\n` +
     `📝 ${t.details}\n` +
-    `📍 ${t.governorate}، ${t.city}\n` +
+    (t.kind === "SERVICE" && isRemoteCategory(t.category) ? `🌍 عمل عن بُعد · الطالب من ${t.governorate}، ${t.city}\n` : `📍 ${t.governorate}، ${t.city}\n`) +
     (t.budget ? `💰 الميزانية التقريبية: ${money(t.budget)}\n` : "")
   );
 }
@@ -340,7 +343,8 @@ async function matchingProviders(requesterId: string, t: { kind: string; categor
         ...base,
         roleType: "PROFESSIONAL",
         professionalCategory: { contains: t.category, mode: "insensitive" },
-        OR: [{ governorate: { equals: t.governorate, mode: "insensitive" } }, { city: { equals: t.city, mode: "insensitive" } }],
+        // Remote trades (design, programming, translation…) reach the trade everywhere; hands-on trades stay in the area.
+        ...(isRemoteCategory(t.category) ? {} : { OR: [{ governorate: { equals: t.governorate, mode: "insensitive" as const } }, { city: { equals: t.city, mode: "insensitive" as const } }] }),
       },
       orderBy: { user: { lastActiveAt: "desc" } },
       take: MAX_NOTIFY,
@@ -523,7 +527,8 @@ export async function awardBidCore(bot: TelegramBot, userId: string, bidId: stri
     prisma.jobsProfile.findUnique({ where: { userId } }),
   ]);
   const reqKb = new InlineKeyboard();
-  if (requester) reqKb.url("💬 تواصل مع صاحب الطلب", contactUrl(requester));
+  const requesterUrl = requester ? contactUrl(requester) : null;
+  if (requesterUrl) reqKb.url("💬 تواصل مع صاحب الطلب", requesterUrl);
   await bot.api
     .sendMessage(Number(bid.bidderId), `🎉 فاز عرضك (${money(bid.price)}) على طلب «${t.category}»!\n📍 ${t.governorate}، ${t.city}\n\nتواصل مع صاحب الطلب ${requester?.name || ""} لإتمام العمل.`, { reply_markup: reqKb })
     .catch(() => null);
@@ -596,10 +601,12 @@ export async function inboxTenders(userId: string, profile: JobsProfile, limit =
   const blocked = await blockedPeerIds(userId);
   const where: Prisma.JobsTenderWhereInput =
     profile.roleType === "PROFESSIONAL"
-      ? {
-          kind: "SERVICE",
-          OR: [{ governorate: { equals: profile.governorate, mode: "insensitive" } }, { city: { equals: profile.city, mode: "insensitive" } }],
-        }
+      ? isRemoteCategory(profile.professionalCategory)
+        ? { kind: "SERVICE" }   // a remote professional sees requests for the trade from every area
+        : {
+            kind: "SERVICE",
+            OR: [{ governorate: { equals: profile.governorate, mode: "insensitive" } }, { city: { equals: profile.city, mode: "insensitive" } }],
+          }
       : { kind: "PRODUCT" };
   const rows = await prisma.jobsTender.findMany({
     where: { ...where, status: "OPEN", expiresAt: { gt: new Date() }, requesterId: { notIn: [userId, ...blocked] } },

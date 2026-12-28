@@ -2,6 +2,7 @@ import { Bot as TelegramBot, InlineKeyboard, Keyboard } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordBotVisit } from "@/lib/botVisit";
+import { passesChannelGate } from "@/lib/tgMember";
 import { BD, BD_OFF, bdText, parseBirthday, saveBirthday } from "@/lib/atharBirthday";
 import { handleHostingCallback, panelKeyboard, panelText } from "@/lib/hostingPanel";
 import { handleSecretUpdate } from "@/lib/hostedSecrets";
@@ -102,7 +103,16 @@ const withLang = (path: string, lang: Lang) => `${ATHAR_URL}${path}${path.includ
 const OWNER_FALLBACK = (process.env.NEXT_PUBLIC_OWNER_ID || process.env.OWNER_ID || "420066855").split(",")[0].trim();
 const isOwner = (botRow: BotRow, tgId: string) => !!tgId && (tgId === String(botRow.ownerId || "") || tgId === OWNER_FALLBACK);
 // optional: the secret address of the management panel, shown as a button to the owner only (set ATHAR_ADMIN_URL in Vercel)
-const ADMIN_URL = (process.env.ATHAR_ADMIN_URL || "").trim();
+/**
+ * 2026-12-23: ATHAR_ADMIN_URL was set on 2026-10-05 with the address of the server that was Athar's then (Oracle, dead since 12 December). The owner's blue menu button
+ * was this admin address, so Athar's Mini App never opened from the owner's chat (it opened fine from another bot: measured A/B). The secret path of the address is
+ * kept and only the host is replaced by Athar's current permanent address, so the setting keeps working wherever Athar is served.
+ */
+export function rebaseOnAthar(raw: string, base: string = ATHAR_URL): string {
+  if (!raw) return "";
+  try { const u = new URL(raw), b = new URL(base); return `${b.origin}${u.pathname}${u.search}${u.hash}`; } catch { return ""; }
+}
+const ADMIN_URL = rebaseOnAthar((process.env.ATHAR_ADMIN_URL || "").trim());
 
 // The bot's menu is a button panel under the message box (a reply keyboard, always there), not buttons inside the conversation.
 // The sections open the mini app directly; 🌐 changes the language; the owner has two more buttons.
@@ -159,7 +169,7 @@ function menu(lang: Lang, owner = false, preview = false): Keyboard {
 const CHANNEL_ASK = "📢 أرسل معرّف القناة أو رابطها (مثل @MyChannel أو https://t.me/MyChannel) ردّاً على هذه الرسالة.\nأرسل «إلغاء» لإيقاف الاشتراك الإجباري.";
 const normChannel = (x: string) => x.trim().replace(/^@/, "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/^(t\.me|telegram\.me)\//i, "").replace(/^@/, "").replace(/\/+$/, "").split(/[?#]/)[0];
 async function isMember(bot: TelegramBot, channel: string, tgId: string): Promise<boolean> {
-  try { const m = await bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId)); return ["creator", "administrator", "member"].includes(m.status); } catch { return false; }
+  return passesChannelGate(() => bot.api.getChatMember(`@${normChannel(channel)}`, Number(tgId)));
 }
 
 /** What each menu command opens inside the mini app. */
@@ -194,7 +204,7 @@ async function ensureMenu(bot: TelegramBot, chatId: number, lang: Lang, owner = 
     }
   } catch { /* the bot page text is optional */ }
   try {
-    await bot.api.setChatMenuButton({ chat_id: chatId, menu_button: owner && ADMIN_URL ? { type: "web_app", text: "🛠 Admin", web_app: { url: ADMIN_URL } } : { type: "web_app", text: "Athar", web_app: { url: withLang("", lang) } } });   // the owner's blue button opens the panel, everyone else's opens the app
+    await bot.api.setChatMenuButton({ chat_id: chatId, menu_button: { type: "web_app", text: "Athar", web_app: { url: withLang("", lang) } } });   // the public app for everyone, the owner too; his Admin button is in his keyboard   // the owner's blue button opens the panel, everyone else's opens the app
   } catch { /* optional on some clients */ }
 }
 

@@ -3,6 +3,7 @@
   "projects": [
     {
       "id": "athar",
+      "botLanding": "athar",
       "fine": true,
       "accent": "#e8b84a",
       "bg": [
@@ -46,6 +47,7 @@
     },
     {
       "id": "zenobia",
+      "botLanding": "zenobia",
       "fine": true,
       "accent": "#d9a441",
       "bg": [
@@ -97,6 +99,7 @@
     },
     {
       "id": "palmyra-launch",
+      "botLanding": "palmyra-launch",
       "fine": true,
       "accent": "#e0a64b",
       "bg": [

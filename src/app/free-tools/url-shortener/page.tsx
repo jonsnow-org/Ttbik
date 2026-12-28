@@ -23,7 +23,7 @@ export const metadata: Metadata = toolMeta("url-shortener", {
 
 function UrlShortenerPageBody() {
   return (
-    <div className="mx-auto max-w-xl px-4 py-12">
+    <div className="mx-auto max-w-xl px-4 pt-4 pb-8">
       <div className="flex items-center justify-between gap-3">
         <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
           🎁 أداة مجانية بالكامل

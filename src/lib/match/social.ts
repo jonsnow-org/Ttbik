@@ -93,9 +93,11 @@ export async function dmThreads(me: string, botId: string): Promise<{ peer: stri
              (recipient_id = ${me} AND read_at IS NULL) AS unread
       FROM match_dm WHERE bot_id = ${botId} AND (sender_id = ${me} OR recipient_id = ${me})
     )
-    SELECT DISTINCT ON (peer) peer, text AS last, created_at AS at, mine,
-           (SELECT count(*) FROM t t2 WHERE t2.peer = t.peer AND t2.unread) AS unread
-    FROM t ORDER BY peer, id DESC`;
+    , w AS (
+      SELECT peer, id, text, created_at, mine, count(*) FILTER (WHERE unread) OVER (PARTITION BY peer) AS unread FROM t
+    )
+    SELECT DISTINCT ON (peer) peer, text AS last, created_at AS at, mine, unread
+    FROM w ORDER BY peer, id DESC`;
   return rows.map((r) => ({ peer: r.peer, last: r.last.slice(0, 80), at: r.at.toISOString(), mine: r.mine, unread: Number(r.unread) })).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 50);
 }
 

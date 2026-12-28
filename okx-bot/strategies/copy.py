@@ -15,7 +15,7 @@ class CopyLeaders(Strategy):
     max_hold_ms = copytrade.MAX_HOLD_MS
     risk_per_trade = 0.015
     max_leverage = 3.0
-    max_positions = 2
+    max_positions = 4
 
     def signal_from(self, inst, cs):
         return None

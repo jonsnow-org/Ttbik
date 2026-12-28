@@ -11,6 +11,7 @@ const ITEMS: Item[] = [
   { href: "/bashar", label: "💬 بَشَر", hint: "يجيبك إنسان لا ذكاء اصطناعي" },
   { href: "/guess-word", label: "🔤 خمّن الكلمة", hint: "لغز يومي جديد للجميع", section: "tools" },
   { href: "/prayer-times", label: "🕌 مواقيت الصلاة", hint: "مدينتك + عدّاد الصلاة القادمة", section: "prayer" },
+  { href: "/ramadan", label: "🌙 إمساكية رمضان", hint: "السحور والإفطار لمدينتك", section: "prayer" },
   { href: "/digest", label: "☀️ ملخص اليوم", hint: "خبر + حدث + مقال في صفحة" },
   { href: "/news", label: "📰 خبر اليوم", hint: "بمصدرين + شريط عاجل", section: "news" },
   { href: "/events", label: "🗓️ أحداث ومقالات", hint: "شروحات قصيرة بمصادر", section: "events" },
@@ -26,7 +27,7 @@ const ITEMS: Item[] = [
 export default function ExploreMore({ from }: { from: Section }) {
   const items = ITEMS.filter((i) => i.section !== from);
   return (
-    <nav aria-label="استكشف أيضاً" className="mx-auto max-w-4xl px-4 pb-4 pt-8" dir="rtl">
+    <nav aria-label="استكشف أيضاً" className="mx-auto max-w-4xl px-4 pb-2 pt-6" dir="rtl">
       <h2 className="mb-3 text-base font-extrabold text-slate-900">استكشف أيضاً</h2>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {items.map((i) => {

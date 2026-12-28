@@ -111,7 +111,10 @@ class GridEngineTests(unittest.IsolatedAsyncioTestCase):
         make_user(self.store, amount=20.0, strategy="auto")
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertFalse([x for x in self.store.open_positions(1) if x["strategy"] == "grid"])
-        self.assertTrue(any("short-grid" in m for _, m in self.notes.msgs))
+        # the unexecutable grid sleeve is now excluded from Auto before any order attempt, and the skip is audited
+        self.assertNotIn("Short grid", self.store.user(1)["last_decision"].split("Allocation: ")[1].split(" (")[0])
+        rows = [r for r in self.store.recent_audit(1, 50) if "grid_too_small" in (r["detail"] or "")]
+        self.assertTrue(rows)
 
     async def test_okx_minimum_investment_blocks_an_undersized_grid(self):
         async def big_min(inst, lo, hi, n, lev):
@@ -120,7 +123,8 @@ class GridEngineTests(unittest.IsolatedAsyncioTestCase):
         make_user(self.store, amount=1000.0, strategy="auto")
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertFalse([x for x in self.store.open_positions(1) if x["strategy"] == "grid"])
-        self.assertTrue(any("550" in m for _, m in self.notes.msgs))                         # min x 1.1 headroom is shown to the user
+        rows = [r for r in self.store.recent_audit(1, 50) if "grid_too_small" in (r["detail"] or "")]
+        self.assertTrue(rows)                                                                # OKX minimum x 1.1 headroom excludes the sleeve
 
     async def test_live_grid_fails_closed_when_exact_minimum_is_unavailable(self):
         calls = []

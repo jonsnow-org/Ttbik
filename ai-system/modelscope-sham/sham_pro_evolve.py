@@ -357,19 +357,31 @@ class HFReader:
         return out, pad
 
 
+def load_donor(donor_dir: str, dtype):
+    """A donor for MEASURING on text. A vision / speech model of the body's family has no AutoModelForCausalLM mapping (2026-12-27: the only new donor, Qwen3-VL-4B, was set
+    aside and the round had nothing to measure); its text side is read through the image-text class instead."""
+    import transformers
+    try:
+        return transformers.AutoModelForCausalLM.from_pretrained(donor_dir, dtype=dtype).eval()
+    except ValueError as exc:
+        if "Unrecognized configuration class" not in str(exc):
+            raise
+        return transformers.AutoModelForImageTextToText.from_pretrained(donor_dir, dtype=dtype).eval()
+
+
 def donor_bpb(donor_dir: str, texts: list, max_len: int, dtype, cache_dir: str | None = None) -> list:
     """Bits per byte of a donor on `texts` with ITS OWN tokenizer (comparable across tokenizers). Cached on disk by donor and texts, so a memory-limited host can compute it once BEFORE the live body is loaded
     (the donor is dropped right after) and the cycle never holds two full models at once."""
     import hashlib
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
     key = hashlib.sha256((os.path.abspath(donor_dir) + str(max_len) + "".join(texts)).encode()).hexdigest()[:16]
     cp = os.path.join(cache_dir, f"donor_bpb_{key}.json") if cache_dir else None
     if cp and os.path.exists(cp):
         with open(cp, encoding="utf-8") as f:
             return json.load(f)
     tok = AutoTokenizer.from_pretrained(donor_dir)
-    m = AutoModelForCausalLM.from_pretrained(donor_dir, dtype=dtype).eval()
+    m = load_donor(donor_dir, dtype)
     out = []
     with torch.no_grad():
         for t in texts:
@@ -453,6 +465,8 @@ class TorchHost:
 
     # -- taking apart and blending (in place, then restored)
     def _blend(self, spec: dict) -> None:
+        if self.src is None:
+            return
         sd = dict(self.model.named_parameters())
         for layer, fams in spec.items():
             for fam, alpha in fams.items():
@@ -505,7 +519,8 @@ class TorchHost:
                 raise RuntimeError("no tensor of the donor matches this model's names: the donor is not of this model's family")
             self._gap = self._find_gap()
         else:
-            self.src = SafeDir(self._read_and_train())
+            src_path = self._read_and_train()
+            self.src = SafeDir(src_path) if src_path else None
             self._gap = []
         self._prepared = dict(work)
 
@@ -527,7 +542,7 @@ class TorchHost:
         self.log(f"gap windows: {len(idx)} of {len(pool)}")
         return [pool[i] for i in idx]
 
-    def _read_and_train(self) -> str:
+    def _read_and_train(self) -> str | None:
         """Sham Pro reads: verified rows + fetched passages -> only the surprising-but-learnable ones -> a copy trained on a part, the rest stays unseen for the confirm/final slices of the cycle."""
         passages = []
         if self.experience and os.path.exists(self.experience):
@@ -540,6 +555,9 @@ class TorchHost:
         losses = self._losses(self.model, passages)
         keep = [passages[i] for i in S.surprising(losses)]
         self.log(f"reading: {len(passages)} passages, {len(keep)} worth learning")
+        if not keep:
+            self.log("reading: nothing worth learning, skipping full 4B load")
+            return None
         torch = self.torch
         copy = self.AM.from_pretrained(self.live_ptr["path"], dtype=torch.float32)
         copy.train()
@@ -581,8 +599,17 @@ class TorchHost:
         name = "audit" if self.corpus.texts("audit") else "final"
         r = self._paired(self._losses(new, self._slice(name)), self._base(name))
         del new
-        self.reg.promote(vid, parent, method, path, {**metrics, "audit": r})
+        self._pending_audit = r
         return r
+
+    def promote_pending(self) -> None:
+        vid, parent, method, path, metrics = self._pending
+        self.reg.promote(vid, parent, method, path, {**metrics, "audit": self._pending_audit})
+
+    def head_accuracy_pending(self) -> dict:
+        """The head on the CANDIDATE as written (not yet live): promotion waits for this gate, so measuring reg.live() here would measure the parent twice."""
+        vid, parent, method, path, metrics = self._pending
+        return self.heads["measure"]({"id": vid, "path": path}) if self.heads.get("measure") else {}
 
     def rollback(self, to_id: str) -> None:
         self.reg.rollback(to_id, self.pending_vid, "automatic: worse than its parent on the audit slice")
@@ -625,7 +652,8 @@ def run(root: str, model_dir: str, corpus_dir: str, donors: list, experience: st
             sl.heartbeat()
             host_h = S.Host(evaluate_for=host.evaluate_for, layers_for=host.layers_for, guard_sets=host.guard_sets, gap_set_for=host.gap_set_for, live_step=host.live_step, apply=host.apply,
                             after_vs_before=host.after_vs_before, rollback=host.rollback, regenerate_serving_copy=host.regenerate_serving_copy,
-                            compressed_vs_full=host.compressed_vs_full, publish_serving_copy=host.publish_serving_copy, serving_works=host.serving_works, head_accuracy=host.head_accuracy, log=log)
+                            compressed_vs_full=host.compressed_vs_full, publish_serving_copy=host.publish_serving_copy, serving_works=host.serving_works, head_accuracy=host.head_accuracy, promote_pending=host.promote_pending,
+                            head_accuracy_pending=host.head_accuracy_pending, log=log)
             out = S.tick(state_path, ledger, host_h, order, policy, env, dry_run=dry_run)
             S.publish_status(state_path, ledger)                        # status.json beside the state: what the owner panel reads
             return out

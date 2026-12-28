@@ -17,10 +17,10 @@ describe("a fixed address is the fallback, not the winner", () => {
   test("a fresh runner record is used over the Sprite", async () => {
     expect(await resolveComputer(REC("https://live-hub.trycloudflare.com", 30))).toBe("https://live-hub.trycloudflare.com");
   });
-  test("no record: the fixed Sprite address", async () => {
-    expect(await resolveComputer(null)).toBe("https://nova-computer-test-b7knh.sprites.app");
+  test("no record: nothing (the Sprite is billing-blocked, so it is no fallback)", async () => {
+    expect(await resolveComputer(null)).toBeNull();
   });
-  test("a stale record: the fixed Sprite address", async () => {
-    expect(await resolveComputer(REC("https://old-hub.trycloudflare.com", 3 * 3600))).toBe("https://nova-computer-test-b7knh.sprites.app");
+  test("a stale record: nothing, never the dead Sprite", async () => {
+    expect(await resolveComputer(REC("https://old-hub.trycloudflare.com", 3 * 3600))).toBeNull();
   });
 });

@@ -46,19 +46,22 @@ const tg: any = { id: "4242", firstName: "Sam", username: "sam" };
 
 beforeEach(() => jest.clearAllMocks());
 
+const depositInvoiceLink = jest.fn(async () => ({ ok: true, link: "https://t.me/$invoice" }));
+jest.mock("@/lib/starsDeposits", () => ({ ...jest.requireActual("@/lib/starsDeposits"), depositInvoiceLink: (...a: unknown[]) => (depositInvoiceLink as any)(...a) }));
+
 describe("bot-app actions", () => {
-  it("deposit_stars: an invoice from THIS bot with the chat's own ADBOT_DEPOSIT payload", async () => {
+  it("deposit_stars: the invoice is created by the platform bot for this member's ADBOT_DEPOSIT", async () => {
+    depositInvoiceLink.mockClear();
     const r: any = await handleAdAppAction(botRow, tg, "deposit_stars", { stars: 100 });
     expect(r).toMatchObject({ ok: true, link: "https://t.me/$invoice" });
-    const args = api.createInvoiceLink.mock.calls[0] as any[];
-    expect(args[2]).toBe("ADBOT_DEPOSIT:4242");
-    expect(args[4]).toBe("XTR");
-    expect(args[5]).toEqual([expect.objectContaining({ amount: 100 })]);
+    expect(depositInvoiceLink).toHaveBeenCalledWith("ADBOT_DEPOSIT", "4242", 100);
+    expect(api.createInvoiceLink).not.toHaveBeenCalled();
   });
   it("deposit_stars: only the bot's own Stars tiers", async () => {
     const r: any = await handleAdAppAction(botRow, tg, "deposit_stars", { stars: 7 });
     expect(r.ok).toBe(false);
     expect(api.createInvoiceLink).not.toHaveBeenCalled();
+    expect(depositInvoiceLink).not.toHaveBeenCalledWith("ADBOT_DEPOSIT", "4242", 7);
   });
   it("remit_create: the transfer belongs to the Telegram user and needs a TRC20 address", async () => {
     const bad: any = await handleAdAppAction(botRow, tg, "remit_create", { coin: "usdtbsc", amount: "100", addr: "0xabc" });

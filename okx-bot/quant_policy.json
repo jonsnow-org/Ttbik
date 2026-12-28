@@ -1,0 +1,9 @@
+{
+  "vol_target": true,
+  "correlation_limits": true,
+  "trail_atr_buffer": 1.0,
+  "trail_strategies": [
+    "trend"
+  ],
+  "_evidence": "python -m backtest.research_quant, 2022-2026: each part was switched on only if it helped on 2022-2024 and did not hurt 2025-2026. Parts that failed were deleted. See RESEARCH.md."
+}

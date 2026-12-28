@@ -47,6 +47,12 @@ export const PRAYER_CITIES: PrayerCity[] = [
   { slug: "irbid", nameAr: "إربد", countryAr: "الأردن", lat: 32.5556, lng: 35.85, tz: "Asia/Amman", method: "egyptian", methodLabel: "الهيئة المصرية", note: "شمال عمّان. نفس الطريقة والتوقيت." },
   { slug: "zarqa", nameAr: "الزرقاء", countryAr: "الأردن", lat: 32.0836, lng: 36.1, tz: "Asia/Amman", method: "egyptian", methodLabel: "الهيئة المصرية", note: "شرق عمّان. الأوقات قريبة مع فرق دقائق." },
   { slug: "damascus", nameAr: "دمشق", countryAr: "سوريا", lat: 33.5138, lng: 36.2765, tz: "Asia/Damascus", method: "egyptian", methodLabel: "الهيئة المصرية", note: "سوريا ضمن نطاق الهيئة المصرية في توجيه O11." },
+  { slug: "aleppo", nameAr: "حلب", countryAr: "سوريا", lat: 36.2021, lng: 37.1343, tz: "Asia/Damascus", method: "egyptian", methodLabel: "الهيئة المصرية", note: "شمال سوريا. النهار الصيفي أطول من دمشق قليلاً بسبب خط العرض." },
+  { slug: "homs", nameAr: "حمص", countryAr: "سوريا", lat: 34.7324, lng: 36.7137, tz: "Asia/Damascus", method: "egyptian", methodLabel: "الهيئة المصرية", note: "وسط سوريا شمال دمشق. نفس الطريقة والتوقيت مع فرق دقائق." },
+  { slug: "hama", nameAr: "حماة", countryAr: "سوريا", lat: 35.1318, lng: 36.7578, tz: "Asia/Damascus", method: "egyptian", methodLabel: "الهيئة المصرية", note: "على العاصي شمال حمص. الأوقات قريبة من حمص." },
+  { slug: "latakia", nameAr: "اللاذقية", countryAr: "سوريا", lat: 35.5317, lng: 35.7901, tz: "Asia/Damascus", method: "egyptian", methodLabel: "الهيئة المصرية", note: "على الساحل غرب حماة؛ الغروب بعد الداخل بدقائق." },
+  { slug: "idlib", nameAr: "إدلب", countryAr: "سوريا", lat: 35.9306, lng: 36.6339, tz: "Asia/Damascus", method: "egyptian", methodLabel: "الهيئة المصرية", note: "شمال غرب سوريا قرب حلب. نفس الطريقة والتوقيت." },
+  { slug: "deir-ez-zor", nameAr: "دير الزور", countryAr: "سوريا", lat: 35.3359, lng: 40.1408, tz: "Asia/Damascus", method: "egyptian", methodLabel: "الهيئة المصرية", note: "شرق سوريا على الفرات؛ الفجر والمغرب يسبقان دمشق بنحو ربع ساعة." },
   { slug: "beirut", nameAr: "بيروت", countryAr: "لبنان", lat: 33.8938, lng: 35.5018, tz: "Asia/Beirut", method: "egyptian", methodLabel: "الهيئة المصرية", note: "ساحل المتوسط. الغروب بعد دمشق بدقائق بسبب الغرب." },
   { slug: "baghdad", nameAr: "بغداد", countryAr: "العراق", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad", method: "karachi", methodLabel: "جامعة العلوم الإسلامية كراتشي", note: "طريقة كراتشي (18°/18°) شائعة في العراق. التوقيت بغداد." },
   { slug: "mosul", nameAr: "الموصل", countryAr: "العراق", lat: 36.3489, lng: 43.157, tz: "Asia/Baghdad", method: "karachi", methodLabel: "جامعة العلوم الإسلامية كراتشي", note: "شمال العراق. النهار الصيفي أطول من بغداد." },
@@ -58,6 +64,7 @@ export const PRAYER_CITIES: PrayerCity[] = [
   { slug: "casablanca", nameAr: "الدار البيضاء", countryAr: "المغرب", lat: 33.5731, lng: -7.5898, tz: "Africa/Casablanca", method: "mwl", methodLabel: "رابطة العالم الإسلامي", note: "على الأطلسي جنوب الرباط قليلاً؛ الأوقات قريبة مع فرق دقائق." },
   { slug: "fes", nameAr: "فاس", countryAr: "المغرب", lat: 34.0181, lng: -5.0078, tz: "Africa/Casablanca", method: "mwl", methodLabel: "رابطة العالم الإسلامي", note: "شرق الرباط داخلياً. نفس الطريقة والتوقيت." },
   { slug: "khartoum", nameAr: "الخرطوم", countryAr: "السودان", lat: 15.5007, lng: 32.5599, tz: "Africa/Khartoum", method: "egyptian", methodLabel: "الهيئة المصرية", note: "قرب مدار السرطان. النهار شبه ثابت على مدار السنة مقارنة بالشام." },
+  { slug: "tripoli", nameAr: "طرابلس", countryAr: "ليبيا", lat: 32.8872, lng: 13.1913, tz: "Africa/Tripoli", method: "mwl", methodLabel: "رابطة العالم الإسلامي", note: "عاصمة ليبيا غرب بنغازي؛ الغروب بعد بنغازي بنحو نصف ساعة." },
   { slug: "benghazi", nameAr: "بنغازي", countryAr: "ليبيا", lat: 32.1167, lng: 20.0667, tz: "Africa/Tripoli", method: "mwl", methodLabel: "رابطة العالم الإسلامي", note: "شرق ليبيا. التوقيت Africa/Tripoli كما في IANA. لا نعرض أوقاتاً مقدّرة." },
 ];
 

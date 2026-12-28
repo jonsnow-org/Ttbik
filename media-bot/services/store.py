@@ -284,12 +284,15 @@ class Store:
 store = Store()
 
 
-async def persist(bot: "Bot", archive_channel_id: str | None) -> None:
-    """Save settings as a silent DOCUMENT (not a visible JSON text message)."""
+async def persist(bot: "Bot", archive_channel_id: str | None, force: bool = False) -> None:
+    """Save settings as a silent DOCUMENT (not a visible JSON text message).
+
+    Saves within 30 s of the last one are skipped to spare the channel, except force=True (a premium grant: a payment must never
+    be lost to a restart because it landed inside that window)."""
     if not archive_channel_id:
         return
     now = time.time()
-    if now - store.last_persist_ts < 30:
+    if not force and now - store.last_persist_ts < 30:
         return
     store.last_persist_ts = now
 

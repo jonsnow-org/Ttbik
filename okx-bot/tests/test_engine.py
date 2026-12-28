@@ -1,9 +1,11 @@
 import os, sys, tempfile, time, unittest
 import json
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 import config, engine, risk, regime
+config.DEMO_ENABLED = True      # the suite drives the engine with simulated fills; the bot itself offers no demo mode
 from marketdata import Candle
 from store import Store
 
@@ -157,8 +159,23 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         config.LIVE_ENABLED = False
         await engine.tick(self.store, self.notes, self.md, self.now)
         self.assertEqual(self.store.user(1)["mode"], "paper")
-        self.assertTrue(any("Live trading is not available" in m for _, m in self.notes.msgs))
+        self.assertTrue(any("Trading is not available" in m for _, m in self.notes.msgs))
         self.assertEqual(self.store.open_positions(1)[0]["mode"], "paper")
+
+    async def test_without_demo_mode_nothing_opens_until_the_user_activates(self):
+        with patch.object(config, "DEMO_ENABLED", False):
+            self.store.set(1, mode="paper")
+            await engine.tick(self.store, self.notes, self.md, self.now)
+            await engine.tick(self.store, self.notes, self.md, self.now + 60)
+        self.assertEqual(self.store.open_positions(1), [])
+        self.assertEqual(sum("Demo mode was removed" in m for _, m in self.notes.msgs), 1)
+
+    def test_removing_demo_mode_closes_only_simulated_positions(self):
+        for mode, inst in (("paper", BTC), ("live", "ETH-USDT-SWAP")):
+            self.store.add_position(1, strategy="trend", inst=inst, side="long", mode=mode, notional=10.0, contracts=None,
+                                    entry=100.0, stop=90.0, tp=None, reason="x")
+        self.assertEqual(self.store.retire_demo(), 1)
+        self.assertEqual([p["mode"] for p in self.store.open_positions(1)], ["live"])
 
     async def test_live_order_carries_stop_loss_and_uses_exchange_entry(self):
         calls = []
@@ -187,7 +204,30 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         fake = FakeOkx()
         engine.okx = fake
         config.LIVE_ENABLED, config.LIVE_ALLOWLIST = True, {1}
-        await engine.tick(self.store, self.notes, self.md, self.now)
+        original_snapshot = engine.ws_feed.snapshot
+        engine.ws_feed.snapshot = lambda inst: {
+            "bid": 110.0, "ask": 110.2, "mid": 110.1, "microprice": 110.1,
+            "spread_bps": 18.165, "obi": 0.0, "age_s": 0.2, "history_s": 180.0,
+            "cvd_1m": 0.0, "cvd_5m": 0.0, "cvd_15m": 0.0,
+            "taker_buy_ratio_1m": 0.5, "taker_buy_ratio_5m": 0.5, "taker_buy_ratio_15m": 0.5,
+            "trades_1m": 60, "trades_5m": 300, "trades_15m": 900,
+            "ofi_1m": 0.0, "ofi_5m": 0.0, "ofi_15m": 0.0,
+        }
+        size_calls = []
+        original_size_trade = engine.risk.size_trade
+        def capture_size_trade(*args, **kwargs):
+            size_calls.append((args, kwargs))
+            return original_size_trade(*args, **kwargs)
+        try:
+            with patch.object(engine, "schedule_forward_paper", return_value=None):
+                with patch.object(engine.risk, "size_trade", side_effect=capture_size_trade):
+                    with patch.object(engine.execution_guard, "decision", return_value={
+                        "risk_scale": 0.50, "samples": 20, "median_bps": 30.0, "p90_bps": 30.0,
+                        "reason": "persistent_severe_adverse_slippage",
+                    }):
+                        await engine.tick(self.store, self.notes, self.md, self.now)
+        finally:
+            engine.ws_feed.snapshot = original_snapshot
         place = [c for c in calls if c[0] == "place"]
         self.assertEqual(len(place), 1)
         self.assertEqual(place[0][2], "long")
@@ -195,6 +235,25 @@ class LiveGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("lev", BTC, 3), calls)
         p = self.store.open_positions(1)[0]
         self.assertEqual((p["mode"], p["entry"]), ("live", 110.4))              # real fill price from the exchange
+        fills = self.store.research_snapshots("execution_quality", since_ts=0)
+        self.assertEqual(len(fills), 1)
+        self.assertEqual(fills[0]["payload"]["reference_source"], "top_of_book")
+        self.assertAlmostEqual(fills[0]["payload"]["reference_price"], 110.2)
+        self.assertAlmostEqual(fills[0]["payload"]["slippage_bps"], (110.4 / 110.2 - 1) * 10_000)
+        self.assertGreaterEqual(len(size_calls), 1)
+        market_risk_scale = regime.classify_market(self.md.c[(BTC, "1D")]).risk_scale
+        max_sleeve_risk_fraction = max(s.risk_per_trade for s in engine.REGISTRY.values())
+        # Every live candidate in this tick receives the same 50% execution-quality cap.
+        # The minimum-contract allowance is also reduced, so it cannot bypass the overlay.
+        for size_args, size_kwargs in size_calls:
+            self.assertLessEqual(
+                size_args[3],
+                max_sleeve_risk_fraction * market_risk_scale * 0.50 + 1e-9,
+            )
+            self.assertLessEqual(
+                size_kwargs.get("min_contract_budget", 0.0),
+                100.0 * max_sleeve_risk_fraction * 0.50 + 1e-9,
+            )
         # The exchange closes it; the next tick books only OKX's settled realized P&L.
         fake.open = []
         first_full_hour = ((p["opened_ts"] + HOUR - 1) // HOUR) * HOUR
@@ -466,6 +525,25 @@ class ForwardResearchSnapshotTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ask_depth_10bps_usdt", rows[0]["payload"])
         self.assertTrue(store.meta_get("research_snapshot_last_completed_ms"))
 
+    async def test_one_shot_flush_waits_for_market_and_paper_observers(self):
+        import asyncio
+
+        completed = set()
+        old_paper, old_market = engine._FORWARD_PAPER_TASK, engine._RESEARCH_SNAPSHOT_TASK
+
+        async def observer(name):
+            await asyncio.sleep(0)
+            completed.add(name)
+
+        try:
+            engine._FORWARD_PAPER_TASK = asyncio.create_task(observer("paper"))
+            engine._RESEARCH_SNAPSHOT_TASK = asyncio.create_task(observer("market"))
+            await engine.await_forward_paper()
+            self.assertEqual(completed, {"paper", "market"})
+        finally:
+            engine._FORWARD_PAPER_TASK = old_paper
+            engine._RESEARCH_SNAPSHOT_TASK = old_market
+
     async def test_auto_decision_records_sleeve_weights_and_signal_counts(self):
         store = Store(Path(tempfile.mkdtemp()) / "auto-decision.sqlite3")
         decision = regime.choose(breakout_series(1_800_000_000_000), 1, 0, 0, 0)
@@ -544,7 +622,7 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self):
         del self.s.ADX_MIN                                 # back to the class value
 
-    async def _run(self, btc_up):
+    async def _run(self, btc_up, promoted=True):
         store, md, notes = Store(Path(tempfile.mkdtemp()) / "t.sqlite3"), FakeMD(), Notes()
         now = time.time()
         cs = self._series(int(now * 1000))
@@ -552,7 +630,8 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         md.c[(BTC, "1D")] = self._btc(int(now * 1000), btc_up)
         md.px["ETH-USDT-SWAP"] = cs[-1].c
         make_user(store, strategy="momentum4h")
-        await engine.tick(store, notes, md, now)
+        with patch.object(engine.strategy_governor, "is_active", return_value=promoted):
+            await engine.tick(store, notes, md, now)
         return store.open_positions(1)
 
     async def test_long_opens_when_btc_regime_is_up(self):
@@ -563,8 +642,101 @@ class ProMomentumEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(risk.trade_risk_amount(p["notional"], p["entry"], p["stop"]),
                              100.0 * 0.0075 * market_risk_scale + 1e-8)
 
+    async def test_direct_manual_pro_is_blocked_without_historical_promotion(self):
+        self.assertEqual(await self._run(btc_up=True, promoted=False), [])
+
     async def test_long_blocked_when_btc_regime_is_down(self):
         self.assertEqual(await self._run(btc_up=False), [])
+
+
+class PatientEquityAccountingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_patient_realized_and_unrealized_pnl_are_in_the_matching_ledger(self):
+        store = Store(Path(tempfile.mkdtemp()) / "patient-equity.sqlite3")
+        md = FakeMD()
+        make_user(store, uid=31, amount=100.0)
+        now_ms = int(time.time() * 1000)
+        patient_state = {
+            "lots": [{"id": 1, "inst": "BTC-USDT", "status": "selling",
+                      "buy_ts": now_ms - HOUR, "buy_px": 100.0,
+                      "cost": 10.0, "qty": 0.1, "target": 101.2}],
+            "closed": [{"inst": "ETH-USDT", "profit": 2.0,
+                        "cost": 10.0, "buy_ts": now_ms - 2 * HOUR,
+                        "sell_ts": now_ms}],
+            "realized": 2.0, "next_id": 2, "last_buy": {},
+        }
+        engine.patient.save(store, 31, "paper", patient_state)
+        md.px["BTC-USDT"] = 80.0
+
+        equity, realized = await engine._equity(store, md, 31, 100.0, "paper")
+        patient_unrealized = engine.patient.unrealized(patient_state, {"BTC-USDT": 80.0})
+        self.assertAlmostEqual(realized, 2.0)
+        self.assertAlmostEqual(equity, 100.0 + 2.0 + patient_unrealized)
+
+        live_equity, live_realized = await engine._equity(store, md, 31, 100.0, "live")
+        self.assertAlmostEqual(live_equity, 100.0)
+        self.assertAlmostEqual(live_realized, 0.0)
+
+        today = engine._today(now_ms)
+        baseline = engine._ledger_baseline(store, 31, "paper", equity, 100.0, today)
+        self.assertAlmostEqual(baseline["day_start_equity"], equity - 2.0)
+
+
+class PatientEntryRiskGateTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "patient-risk.sqlite3")
+        self.md = FakeMD()
+        self.notes = Notes()
+        self.now_ms = int(time.time() * 1000)
+        make_user(self.store, uid=61, amount=100.0, strategy="patient", mode="paper")
+        today = engine._today(self.now_ms)
+        self.store.set(61, equity_mode="paper", day_ts=today,
+                       day_start_equity=100.0, peak_equity=100.0)
+        self.store.meta_set("patient:61:paper", json.dumps({
+            "lots": [{"id": 1, "inst": "BTC-USDT", "status": "selling",
+                      "buy_ts": self.now_ms - HOUR, "buy_px": 100.0,
+                      "cost": 10.0, "qty": 0.1, "target": 101.2}],
+            "closed": [], "realized": 0.0, "next_id": 2, "last_buy": {},
+        }))
+        self.md.px["BTC-USDT"] = 100.0
+
+    def _book_loss(self, pnl):
+        pid = self.store.add_position(
+            61, strategy="trend", inst=BTC, side="long", mode="paper",
+            notional=20.0, contracts=None, entry=100.0, stop=95.0,
+            tp=None, reason="prior managed position",
+        )
+        self.store.close_position(
+            pid, 95.0, pnl, "prior settled position", exit_ts_ms=self.now_ms,
+        )
+
+    async def test_daily_loss_cap_blocks_new_patient_buys_but_keeps_existing_lots(self):
+        self._book_loss(-6.0)
+        allowed, reason = await engine._entry_risk_gate(
+            self.store, self.md, self.notes, self.store.user(61), "paper", self.now_ms,
+        )
+        self.assertFalse(allowed)
+        self.assertEqual(reason, "daily_cap")
+        self.assertEqual(self.store.user(61)["paused"], 0)
+        self.assertEqual(len(engine.patient.load(self.store, 61, "paper")["lots"]), 1)
+        self.assertTrue(any("Daily loss limit" in message for _, message in self.notes.msgs))
+
+    async def test_peak_drawdown_closes_perps_but_keeps_patient_spot_lots(self):
+        self._book_loss(-16.0)
+        self.md.px[BTC] = 100.0
+        self.store.add_position(
+            61, strategy="trend", inst=BTC, side="long", mode="paper",
+            notional=20.0, contracts=None, entry=100.0, stop=95.0,
+            tp=None, reason="pre-existing perpetual exposure",
+        )
+        allowed, reason = await engine._entry_risk_gate(
+            self.store, self.md, self.notes, self.store.user(61), "paper", self.now_ms,
+        )
+        self.assertFalse(allowed)
+        self.assertEqual(reason, "kill_switch")
+        self.assertEqual(self.store.user(61)["paused"], 1)
+        self.assertEqual(self.store.open_positions(61), [])
+        self.assertEqual(len(engine.patient.load(self.store, 61, "paper")["lots"]), 1)
+        self.assertTrue(any("15%" in message for _, message in self.notes.msgs))
 
 
 class LostLoginTests(unittest.IsolatedAsyncioTestCase):
@@ -577,7 +749,7 @@ class LostLoginTests(unittest.IsolatedAsyncioTestCase):
         self.md.px[BTC] = 110.0
         self.notes = Notes()
         make_user(self.store, uid=7)
-        engine._relink_sent.clear()
+        pass
         self._orig = engine.process_user
 
         async def boom(*a, **k):
@@ -586,7 +758,7 @@ class LostLoginTests(unittest.IsolatedAsyncioTestCase):
 
     def tearDown(self):
         engine.process_user = self._orig
-        engine._relink_sent.clear()
+        pass
 
     async def test_lost_login_is_announced_once(self):
         await engine.tick(self.store, self.notes, self.md, self.now)
@@ -714,12 +886,12 @@ class PausedReconnectNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.notes = Notes()
         make_user(self.store, uid=77, mode="live")
         self.store.set(77, paused=1, connected=1)
-        engine._relink_sent.clear()
+        pass
         self._old_okx = engine.okx
 
     def tearDown(self):
         engine.okx = self._old_okx
-        engine._relink_sent.clear()
+        pass
 
     async def test_paused_live_card_position_notifies_on_lost_okx_login(self):
         self.store.add_position(

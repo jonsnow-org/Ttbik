@@ -125,6 +125,23 @@ if os.environ.get("SHAM_NO_JAIS"):
 if os.environ.get("SHAM_ARABIC_EXTRA", "1").strip().lower() not in ("0", "off", "false", "no"):
     SOURCES = SOURCES + ARABIC_EXTRA
 
+# 2026-12-23: a 165M model sees ~1B text tokens; 40% of them went to 25 other languages (French, Spanish, German, Chinese, ...) and only 19% to Arabic (measured by summing the weights above).
+# Every language stays in the mixture (owner 2026-11-06: not one direction), but at a share a model this size can afford; the freed share goes to Arabic, English, code and school material
+# by plain renormalisation. The merge gate's yardstick (GATE_SOURCES, built above from the frozen list) is NOT touched. SHAM_OTHER_LANG_SCALE=1 restores the old shares.
+_OTHER_LANGS = {"fr", "es", "de", "ru", "zh", "ja", "hi", "tr", "pt", "id", "ko", "sw", "it", "nl", "pl", "vi", "uk", "cs", "sv", "he", "el", "th"}
+
+
+def _scaled(sources, scale: float):
+    return [(l, d, c, f, (w * scale if l in _OTHER_LANGS else w), m) for (l, d, c, f, w, m) in sources]
+
+
+try:
+    _OTHER_SCALE = float(os.environ.get("SHAM_OTHER_LANG_SCALE", "0.35"))
+except ValueError:
+    _OTHER_SCALE = 0.35
+if 0 < _OTHER_SCALE < 1:
+    SOURCES = _scaled(SOURCES, _OTHER_SCALE)
+
 MAX_PARALLEL = 4   # sources read at the same time (each HF stream holds ~1-2 GB: 6 reached 10 GB peak)
 MIN_CHARS = 200  # a stub is not worth a training window
 

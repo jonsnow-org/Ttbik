@@ -1,10 +1,11 @@
-import { isRepoAnalysisRequest, pageToRead, repoBriefTurn, repoNameCandidates } from "@/lib/shamRepoBrief";
+import { isRepoAnalysisRequest, pageToRead, repoBriefTurn, repoNameCandidates, wantsShortBrief } from "@/lib/shamRepoBrief";
 import { resolveShamRepo, type ShamCtx } from "@/lib/shamExec";
 
 const OWNER_ASK = "قم بتحليل عميق وشامل لمستودعي على جيتهوب ttbik \n\nواعطني اقتراحات لتطوير مشاريعنا البوتات وموقع شام آي ونماذج الذكاء";
 
 describe("shamRepoBrief", () => {
   it("knows the owner's request of 2026-12-17 as a read-only repository analysis and finds the name in it", () => {
+    expect(isRepoAnalysisRequest("اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته في فقرة قصيرة")).toBe(true);
     expect(isRepoAnalysisRequest(OWNER_ASK)).toBe(true);
     expect(repoNameCandidates(OWNER_ASK)[0]).toBe("ttbik");
     expect(repoNameCandidates("حلل https://github.com/octocat/Hello-World.git")[0]).toBe("octocat/Hello-World");
@@ -27,6 +28,16 @@ describe("shamRepoBrief", () => {
     expect(pageToRead("اكتب سكربت يحمّل https://example.com")).toBe("");
     expect(pageToRead("حلل https://github.com/octocat/Hello-World")).toBe("");
     expect(pageToRead("مرحبا")).toBe("");
+    expect(pageToRead("افتح الصفحة https://example.com بمتصفحك واذكر العنوان")).toBe("");
+  });
+});
+
+describe("short repository brief", () => {
+  it("is shorter when a short paragraph was asked for", () => {
+    const ask = "اقرأ المستودع jonsnow-org/Ttbik على GitHub واشرح بنيته في فقرة قصيرة";
+    expect(wantsShortBrief(ask)).toBe(true);
+    expect(wantsShortBrief(OWNER_ASK)).toBe(false);
+    expect(repoBriefTurn(ask, "a/b", "x".repeat(5000), "#1").length).toBeLessThan(1700);
   });
 });
 
@@ -55,5 +66,15 @@ describe("resolveShamRepo", () => {
     const search = { "/search/repositories": { items: [{ name: "ttbik-fork", full_name: "a/ttbik-fork", stargazers_count: 99 }, { name: "Ttbik", full_name: "b/Ttbik", stargazers_count: 1 }, { name: "ttbik", full_name: "c/ttbik", stargazers_count: 5 }] } };
     expect(await resolveShamRepo(ctxWith(search), "ttbik")).toBe("c/ttbik");
     expect(await resolveShamRepo(ctxWith({}), "nothing-here")).toBe("");
+  });
+});
+
+describe("a named file is a file task, and an analyse word is matched as a word (live suite 2026-12-24)", () => {
+  it("«قيمة» is not «قيّم», and a request that names a file does not trigger the repository overview", () => {
+    expect(isRepoAnalysisRequest("اقرأ الملف package.json من المستودع jonsnow-org/Ttbik على GitHub واذكر قيمة الحقل name فيه.")).toBe(false);
+    expect(isRepoAnalysisRequest("اقرأ الملف src/app/api/cron/streak-reminders/route.ts من المستودع jonsnow-org/Ttbik على GitHub وحلّل بوت السلاسل")).toBe(false);
+    expect(isRepoAnalysisRequest("حلل مستودعي ttbik واعطني اقتراحات")).toBe(true);
+    expect(isRepoAnalysisRequest("قيّم مستودعنا")).toBe(true);
+    expect(isRepoAnalysisRequest("اذهب حلل مستودعنا المتصل بك ttibk واعطني تقرير")).toBe(true);
   });
 });

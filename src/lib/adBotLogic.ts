@@ -1,3 +1,5 @@
+import { parseLocalizedNumber } from "@/lib/numberInput";
+import { isChatMember } from "@/lib/tgMember";
 import { youtubeStartUrl, hasYoutubeLink } from "./youtubeLink";
 import { isServicesRequest } from "@/lib/servicesInTelegram";
 import { APP_BUTTON, APP_INTRO, EXCHANGE_BUTTON, EXCHANGE_INTRO, isExchangeRequest, remitPayPayload } from "@/lib/botApp/buttons";
@@ -24,12 +26,14 @@ import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { availableChains, checkUserDeposits, createDepositRequest, CHAIN_LABEL, MIN_USD, MAX_USD, type Chain } from "@/lib/chainDeposits";
 import { ownerWalletSummary } from "@/lib/ownerPayout";
+import { notifyAdminText } from "@/lib/siteAds";
 import { debitUserBalance, requestWithdrawal, claimWithdrawal, rejectWithdrawal } from "@/lib/ledgerGuards";
 import { logDecision } from "@/lib/autoApprove/audit";
 import { moderateAdTarget, moderateFields } from "@/lib/autoApprove/textRules";
 import { checkTrc20Transfer, claimChainTx } from "@/lib/usdtVerify";
 import { usdtAddress as usdtWalletAddress } from "@/lib/usdtWallet";
 import { autoProcessWithdrawal, type Notify as WithdrawNotify } from "@/lib/autoApprove/withdrawAuto";
+import { sendDepositButton } from "@/lib/starsDeposits";
 import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment } from "@/lib/starsPayment";
 import {
   getOrCreateTonMemo,
@@ -277,7 +281,7 @@ export async function isChannelMember(bot: TelegramBot, channelHandle: string, t
   try {
     const handle = `@${normalizeChannelHandle(channelHandle)}`;
     const member = await bot.api.getChatMember(handle, Number(tgUserId));
-    return ["creator", "administrator", "member"].includes(member.status);
+    return isChatMember(member);
   } catch {
     return false;
   }
@@ -410,10 +414,11 @@ function backLabel(lang: Lang) {
 function mainMenu(lang: Lang): Keyboard {
   const kb = new Keyboard()
     .text(t(lang, "btnCreateAd")).text(t(lang, "btnMyAds")).row()
+    .text(EXCHANGE_BUTTON).row()   // owner 2026-12-25: the channels & groups exchange is a main-menu button, not hidden in the Mini App
     .text(t(lang, "btnWatchEarn")).text(t(lang, "btnWallet")).row()
     .text(t(lang, "btnReferrals")).text(t(lang, "btnStats")).row()
     .text(t(lang, "btnLanguage")).text(t(lang, "btnFaq")).row()
-    .text(t(lang, "btnAccounts")).text(APP_BUTTON).row(); // exchange and remittances live inside the Mini App (their old buttons still work on keyboards already on screen)
+    .text(t(lang, "btnAccounts")).text(APP_BUTTON).row(); // remittances live inside the Mini App (the old button still works on keyboards already on screen)
   // No "🔙 Back to main menu" button here on purpose — this IS the main
   // menu, so pressing it would just re-send the exact same screen (owner
   // report, 2026-09-14: confusing to see it while already home). Every
@@ -526,6 +531,7 @@ const OWNER_WALLET_MENU = new Keyboard()
 function ownerMainMenu(lang: Lang): Keyboard {
   return new Keyboard()
     .text(t(lang, "btnCreateAd")).text(t(lang, "btnMyAds")).row()
+    .text(EXCHANGE_BUTTON).row()   // same main-menu exchange button as every user (owner 2026-12-25)
     .text(t(lang, "btnWatchEarn")).text(t(lang, "btnWallet")).row()
     .text(t(lang, "btnReferrals")).text(t(lang, "btnStats")).row()
     .text(t(lang, "btnLanguage")).text(t(lang, "btnFaq")).row()
@@ -543,6 +549,11 @@ function ownerPanelMenu(lang: Lang): Keyboard {
     .text("📣 إذاعة لمستخدمي البوت").text("📢 قناة الاشتراك الإجباري").row()
     .text(backLabel(lang))
     .resized();
+}
+
+/** Home keyboard for this chat: the bot's supervisor keeps «🛠 لوحة المشرف»; everyone else gets the user menu. */
+function menuFor(lang: Lang, tgUserId: string, botOwnerId: string | null | undefined): Keyboard {
+  return botOwnerId && tgUserId === botOwnerId ? ownerMainMenu(lang) : mainMenu(lang);
 }
 
 function topLevelTexts(lang: Lang): string[] {
@@ -694,6 +705,8 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   if (actor && actor !== SUPER_ADMIN_ID && (await isPrivateBot(botRow.id))) {
     const chat = update.callback_query?.message?.chat?.id ?? update.message?.chat?.id;
     if (chat && update.message) await bot.api.sendMessage(chat, "🔒 هذا البوت خاص بإدارة المنصة. للخدمات استخدم بوت الإعلان العام.").catch(() => null);
+    // A button press must be answered too, or Telegram keeps the spinner on it forever.
+    if (update.callback_query?.id) await bot.api.answerCallbackQuery(update.callback_query.id, { text: "🔒 هذا البوت خاص بإدارة المنصة." }).catch(() => null);
     return;
   }
   if (update.callback_query) {
@@ -725,7 +738,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
         telegramId: tgUserId, contactUserId: String(msg.contact.user_id), phoneNumber: String(msg.contact.phone_number || ""),
         firstName: String(msg.from.first_name || ""), lastName: String(msg.from.last_name || ""), username: String(msg.from.username || ""),
       }).catch(() => null);
-      await bot.api.sendMessage(chatId, t(contactLang, "phoneVerified"), { reply_markup: mainMenu(contactLang) });
+      await bot.api.sendMessage(chatId, t(contactLang, "phoneVerified"), { reply_markup: menuFor(contactLang, tgUserId, botRow.ownerId) });
     } else {
       await bot.api.sendMessage(chatId, t(contactLang, "phoneMismatch"));
     }
@@ -754,7 +767,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
       );
       if (outcome !== "duplicate") {
         const updated = await prisma.user.findUnique({ where: { id: tgUserId } });
-        await bot.api.sendMessage(chatId, t(payLang, "starsDepositDone", { amount: fmt(usd), balance: fmt(Number(updated?.balance || 0)) }), { reply_markup: mainMenu(payLang) });
+        await bot.api.sendMessage(chatId, t(payLang, "starsDepositDone", { amount: fmt(usd), balance: fmt(Number(updated?.balance || 0)) }), { reply_markup: menuFor(payLang, tgUserId, botRow.ownerId) });
       }
     }
     return;
@@ -978,7 +991,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (text === t(lang, "btnStats")) {
-    await sendStats(bot, chatId, user.id, lang);
+    await sendStats(bot, chatId, user.id, lang, botRow.ownerId);
     return;
   }
   const socialButtons: Record<string, SocialPlatform> = {
@@ -1033,7 +1046,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     if (isAr || isEn) {
       const newLang: Lang = isEn ? "en" : "ar";
       await prisma.user.update({ where: { id: user.id }, data: { language: newLang, pendingAction: null as any } });
-      await bot.api.sendMessage(chatId, t(newLang, "langSet"), { reply_markup: mainMenu(newLang) });
+      await bot.api.sendMessage(chatId, t(newLang, "langSet"), { reply_markup: menuFor(newLang, tgUserId, botRow.ownerId) });
       return;
     }
   }
@@ -1171,7 +1184,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   }
   if (pending?.mode === "myads_topup_amount") {
     const { adId } = pending;
-    const amount = round2(Number(text.trim().replace(",", ".")));
+    const amount = round2(parseLocalizedNumber(text));
     if (!Number.isFinite(amount) || amount <= 0) {
       await bot.api.sendMessage(chatId, t(lang, "myAdTopupInvalid"));
       return;
@@ -1233,7 +1246,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   }
   if (pending?.mode === "chain_dep_amount") {
     const chain = pending.chain as Chain;
-    const usd = Number(text.replace(/[^0-9.]/g, ""));
+    const usd = parseLocalizedNumber(text);
     const r = await createDepositRequest(user.id, chain, usd);
     if (!r.ok) {
       const why: Record<string, string> = {
@@ -1285,7 +1298,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (pending?.mode === "withdraw_amount") {
-    await consumeWithdrawAmount(bot, chatId, user, pending.address, text, lang);
+    await consumeWithdrawAmount(bot, chatId, user, pending.address, text, lang, botRow.ownerId);
     return;
   }
 
@@ -1477,7 +1490,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (pending?.mode === "admin_credit_amount" && tgUserId === SUPER_ADMIN_ID) {
-    const amount = Number(text.replace(/[^0-9.]/g, ""));
+    const amount = parseLocalizedNumber(text);
     if (!Number.isFinite(amount) || amount <= 0) {
       await bot.api.sendMessage(chatId, "أرسل رقماً صحيحاً أكبر من صفر.");
       return;
@@ -1547,7 +1560,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     return;
   }
   if (pending?.mode === "owner_withdraw_amount" && tgUserId === botRow.ownerId) {
-    const amount = Number(text.replace(/[^0-9.]/g, ""));
+    const amount = parseLocalizedNumber(text);
     if (!Number.isFinite(amount) || amount < MIN_OWNER_WITHDRAWAL) {
       await bot.api.sendMessage(chatId, `الحد الأدنى للسحب $${MIN_OWNER_WITHDRAWAL}. أرسل رقماً صحيحاً.`);
       return;
@@ -1606,12 +1619,12 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     // BotVisit is the accurate "who has actually started this bot" list.
     const visits = await prisma.botVisit.findMany({ where: { botId: botRow.id }, select: { tgUserId: true } });
     const messageText = formatBroadcastText(text);
+    await setPending(user.id, null);
     const { sent, failed } = await sendTelegramBroadcast(
       visits.map((visit) => visit.tgUserId),
       messageText,
       (recipientId, payload) => bot.api.sendMessage(recipientId, payload),
     );
-    await setPending(user.id, null);
     await bot.api.sendMessage(chatId, `تم الإرسال: ${sent} نجح، ${failed} فشل.`, { reply_markup: ownerMainMenu(lang) });
     return;
   }
@@ -1660,7 +1673,7 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   if (pending?.mode === "platform_pick" && LABEL_TO_TYPE[text]) {
     const type = LABEL_TO_TYPE[text];
     if (pending.intent === "watch") {
-      await startWatchCarousel(bot, chatId, tgUserId, type, lang, botRow.id, user.id);
+      await startWatchCarousel(bot, chatId, tgUserId, type, lang, botRow.id, user.id, botRow.ownerId);
       return;
     }
     const steps = createAdSteps(type);
@@ -1712,10 +1725,10 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
   if (pending?.mode === "reviewing_ad" && (text === t(lang, "btnConfirmSend") || text === t(lang, "btnCancel"))) {
     if (text === t(lang, "btnCancel")) {
       await setPending(user.id, null);
-      await bot.api.sendMessage(chatId, t(lang, "adCancelled"), { reply_markup: mainMenu(lang) });
+      await bot.api.sendMessage(chatId, t(lang, "adCancelled"), { reply_markup: menuFor(lang, tgUserId, botRow.ownerId) });
       return;
     }
-    await confirmAd(bot, chatId, user, pending, lang, botRow.id);
+    await confirmAd(bot, chatId, user, pending, lang, botRow.id, botRow.ownerId);
     return;
   }
 
@@ -1732,13 +1745,13 @@ async function handleAdBotUpdateInner(bot: TelegramBot, botRow: BotRow, update: 
     await bot.api.sendChatAction(chatId, "typing").catch(() => null);
     const result = await askNovaAssist(user.id, text, "ads");
     const fallbackError = lang === "ar" ? "حدث خطأ — حاول مرة أخرى." : "Something went wrong — try again.";
-    await bot.api.sendMessage(chatId, result.ok ? result.text! : (result.error || fallbackError), { reply_markup: mainMenu(lang) });
+    await bot.api.sendMessage(chatId, result.ok ? result.text! : (result.error || fallbackError), { reply_markup: menuFor(lang, tgUserId, botRow.ownerId) });
     await setPending(user.id, null);
     return;
   }
   if (pending?.mode === "admin_broadcast" && tgUserId === SUPER_ADMIN_ID) {
-    await runBroadcast(bot, chatId, text);
     await setPending(user.id, null);
+    await runBroadcast(bot, chatId, text);
     return;
   }
   if (pending?.mode === "purchase_bot_reference") {
@@ -1842,14 +1855,14 @@ async function consumeCreateAdStep(bot: TelegramBot, chatId: number, user: any, 
     }
     updated.target = text.trim();
   } else if (step === "budget") {
-    const budget = Number(text.replace(/[^0-9.]/g, ""));
+    const budget = parseLocalizedNumber(text);
     if (!Number.isFinite(budget) || budget <= 0) {
       await bot.api.sendMessage(chatId, t(lang, "adBudgetError"));
       return;
     }
     updated.budget = budget;
   } else if (step === "cpc") {
-    const cpc = Number(text.replace(/[^0-9.]/g, ""));
+    const cpc = parseLocalizedNumber(text);
     const minCpc = MIN_CPC_BY_TYPE[type];
     if (!Number.isFinite(cpc) || cpc < minCpc) {
       await bot.api.sendMessage(chatId, t(lang, "adCpcMinError", { platform: TYPE_LABEL[type][lang], min: minCpc }));
@@ -1942,15 +1955,15 @@ export function userWithdrawalAdminText(userId: string, amount: number, address:
   return `طلب سحب جديد\nمستخدم: ${userId}\nالمبلغ: ${fmt(amount)}\nالعنوان: ${address}${auditNote}\n\nللموافقة أرسل: موافقة ${shortId(txId)}\nللرفض أرسل: رفض ${shortId(txId)}`;
 }
 
-async function consumeWithdrawAmount(bot: TelegramBot, chatId: number, user: any, address: string, text: string, lang: Lang) {
-  const amount = Number(text.replace(/[^0-9.]/g, ""));
+async function consumeWithdrawAmount(bot: TelegramBot, chatId: number, user: any, address: string, text: string, lang: Lang, botOwnerId?: string | null) {
+  const amount = parseLocalizedNumber(text);
   const r = await requestUserWithdrawalCore(user.id, address, amount);
   if (!r.ok) {
     await bot.api.sendMessage(chatId, r.reason === "min" ? t(lang, "withdrawMinError", { min: MIN_WITHDRAWAL }) : t(lang, "withdrawInsufficient", { balance: fmt(r.balance) }));
     return;
   }
   await setPending(user.id, null);
-  await bot.api.sendMessage(chatId, t(lang, "withdrawSent", { amount: fmt(amount) }), { reply_markup: mainMenu(lang) });
+  await bot.api.sendMessage(chatId, t(lang, "withdrawSent", { amount: fmt(amount) }), { reply_markup: menuFor(lang, String(user.id), botOwnerId) });
   // 2026-12-17: decided by the withdrawal rules (src/lib/autoApprove/withdrawAuto.ts), not by the owner.
   await autoProcessWithdrawal(r.id, withdrawNotify(bot)).catch((e) => console.error("[auto withdrawal]", e));
 }
@@ -1959,23 +1972,14 @@ async function consumeWithdrawAmount(bot: TelegramBot, chatId: number, user: any
 export function withdrawNotify(bot: TelegramBot): WithdrawNotify {
   return {
     user: (userId, text) => bot.api.sendMessage(Number(userId), text),
-    owner: (text) => (SUPER_ADMIN_ID ? bot.api.sendMessage(Number(SUPER_ADMIN_ID), text) : Promise.resolve(null)),
+    // the owner is told in the platform bot (@Admen10bot), where the treasury and its withdrawal buttons are
+    owner: (text) => notifyAdminText(text, "withdrawal", "withdrawals"),
   };
 }
 
 async function runBroadcast(bot: TelegramBot, chatId: number, text: string) {
   const users = await prisma.user.findMany({ select: { id: true } });
-  const messageText = formatBroadcastText(text);
-  let sent = 0;
-  let failed = 0;
-  for (const u of users) {
-    try {
-      await bot.api.sendMessage(Number(u.id), messageText);
-      sent++;
-    } catch {
-      failed++;
-    }
-  }
+  const { sent, failed } = await sendTelegramBroadcast(users.map((u) => u.id), formatBroadcastText(text), (id, payload) => bot.api.sendMessage(id, payload));
   await bot.api.sendMessage(chatId, `تم الإرسال: ${sent} نجح، ${failed} فشل.`, { reply_markup: ADMIN_MENU });
 }
 
@@ -2119,17 +2123,17 @@ async function buildCarouselCard(bot: TelegramBot, ad: any, lang: Lang, tgUserId
   return { text: lines.join("\n"), keyboard: kb };
 }
 
-async function startWatchCarousel(bot: TelegramBot, chatId: number, tgUserId: string, type: AdTypeStr, lang: Lang, currentBotId: string, userId: string) {
+async function startWatchCarousel(bot: TelegramBot, chatId: number, tgUserId: string, type: AdTypeStr, lang: Lang, currentBotId: string, userId: string, botOwnerId?: string | null) {
   const queue = await buildAdQueue(tgUserId, type, currentBotId);
   if (queue.length === 0) {
     await setPending(userId, null);
-    await bot.api.sendMessage(chatId, t(lang, "watchNoAds"), { reply_markup: mainMenu(lang) });
+    await bot.api.sendMessage(chatId, t(lang, "watchNoAds"), { reply_markup: menuFor(lang, tgUserId, botOwnerId) });
     return;
   }
   const ad = await prisma.ad.findUnique({ where: { id: queue[0] } });
   if (!ad) {
     await setPending(userId, null);
-    await bot.api.sendMessage(chatId, t(lang, "watchNoAds"), { reply_markup: mainMenu(lang) });
+    await bot.api.sendMessage(chatId, t(lang, "watchNoAds"), { reply_markup: menuFor(lang, tgUserId, botOwnerId) });
     return;
   }
   const { text, keyboard } = await buildCarouselCard(bot, ad, lang, tgUserId, currentBotId);
@@ -2345,22 +2349,14 @@ async function handleCarouselCallback(bot: TelegramBot, botRow: BotRow, cq: any)
     await setPending(user.id, null);
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     await bot.api.editMessageText(chatId, messageId, t(lang, "carouselCancelled")).catch(() => null);
-    await bot.api.sendMessage(chatId, t(lang, "mainMenuTitle"), { reply_markup: mainMenu(lang) });
+    await bot.api.sendMessage(chatId, t(lang, "mainMenuTitle"), { reply_markup: menuFor(lang, tgUserId, botRow.ownerId) });
     return;
   }
 
   if (data.startsWith("adstars|")) {
     const stars = Number(data.split("|")[1] || 0);
     if (stars > 0) {
-      await sendStarsInvoice(bot, chatId, {
-        title: lang === "ar" ? "شحن رصيد المحفظة" : "Wallet top-up",
-        description:
-          lang === "ar"
-            ? `شحن ${usdForStars(stars).toFixed(2)}$ في رصيدك عبر نجوم تيليجرام`
-            : `Add $${usdForStars(stars).toFixed(2)} to your balance via Telegram Stars`,
-        payload: starsPayload("ADBOT_DEPOSIT", tgUserId),
-        stars,
-      });
+      await sendDepositButton(bot.api, chatId, "ADBOT_DEPOSIT", tgUserId, stars); // paid in the platform bot
     }
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     return;
@@ -2414,25 +2410,9 @@ async function handleCarouselCallback(bot: TelegramBot, botRow: BotRow, cq: any)
     }
     const verified = await isAdVerifiedByUser(bot, ad, tgUserId);
     if (!verified) {
-      const proofType: Record<string, SocialPlatform> = { TWITTER: "twitter", TIKTOK: "tiktok", FACEBOOK: "facebook", INSTAGRAM: "instagram", LINK: "link" };
-      if (proofType[ad.type]) {
-        const site = publicSiteUrl();
-        const link = socialStartUrl(site, tgUserId, proofType[ad.type]);
-        await bot.api.answerCallbackQuery(cq.id, { text: t(lang, "socialNeedCode"), show_alert: true }).catch(() => null);
-        await bot.api.sendMessage(chatId, t(lang, "youtubeLinkPrompt", { link })).catch(() => null);
-        return;
-      }
-      if (ad.type === "YOUTUBE") {
-        const site = publicSiteUrl();
-        const link = youtubeStartUrl(site, tgUserId);
-        const linked = await hasYoutubeLink(tgUserId);
-        const alert = !linked ? t(lang, "youtubeNeedLinkAlert") : t(lang, "youtubeNotSubscribedAlert");
-        await bot.api.answerCallbackQuery(cq.id, { text: alert, show_alert: true }).catch(() => null);
-        if (!linked && link) {
-          await bot.api.sendMessage(chatId, t(lang, "youtubeLinkPrompt", { link })).catch(() => null);
-        }
-        return;
-      }
+      // Only Telegram channel/group joins are membership-checked; every other type (X, TikTok,
+      // Facebook, Instagram, Link, YouTube, bots) is paid on the tracked visit timer alone
+      // (isAdVerifiedByUser), so a bio code or a linked YouTube account would not help here.
       await bot.api.answerCallbackQuery(cq.id, { text: t(lang, "carouselNotDoneAlert"), show_alert: true }).catch(() => null);
       return;
     }
@@ -2467,13 +2447,13 @@ async function handleCarouselCallback(bot: TelegramBot, botRow: BotRow, cq: any)
       await sendCampaignEndedReport(bot, ad, asLang(ownerUser?.language));
     }
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    await advanceCarousel(bot, chatId, messageId, user.id, pending, lang, botRow.id, tgUserId);
+    await advanceCarousel(bot, chatId, messageId, user.id, pending, lang, botRow.id, tgUserId, botRow.ownerId);
     return;
   }
 
   if (action === "wcn") {
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
-    await advanceCarousel(bot, chatId, messageId, user.id, pending, lang, botRow.id, tgUserId);
+    await advanceCarousel(bot, chatId, messageId, user.id, pending, lang, botRow.id, tgUserId, botRow.ownerId);
     return;
   }
 
@@ -2541,19 +2521,20 @@ async function advanceCarousel(
   pending: Extract<PendingAction, { mode: "watch_carousel" }>,
   lang: Lang,
   currentBotId: string,
-  tgUserId: string
+  tgUserId: string,
+  botOwnerId?: string | null
 ) {
   const nextIndex = pending.index + 1;
   if (nextIndex >= pending.queue.length) {
     await setPending(userId, null);
     await bot.api.editMessageText(chatId, messageId, t(lang, "carouselDone")).catch(() => null);
-    await bot.api.sendMessage(chatId, t(lang, "mainMenuTitle"), { reply_markup: mainMenu(lang) });
+    await bot.api.sendMessage(chatId, t(lang, "mainMenuTitle"), { reply_markup: menuFor(lang, tgUserId, botOwnerId) });
     return;
   }
   const nextAdId = pending.queue[nextIndex];
   const ad = await prisma.ad.findUnique({ where: { id: nextAdId } });
   if (!ad || ad.status !== "ACTIVE" || (Number(ad.cpc) > 0 && Number(ad.remaining) < Number(ad.cpc))) {
-    await advanceCarousel(bot, chatId, messageId, userId, { ...pending, index: nextIndex }, lang, currentBotId, tgUserId);
+    await advanceCarousel(bot, chatId, messageId, userId, { ...pending, index: nextIndex }, lang, currentBotId, tgUserId, botOwnerId);
     return;
   }
   const { text, keyboard } = await buildCarouselCard(bot, ad, lang, tgUserId, currentBotId);
@@ -2639,7 +2620,7 @@ export async function launchAdCore(userId: string, type: AdTypeStr, collected: C
   return { ok: true, budget };
 }
 
-async function confirmAd(bot: TelegramBot, chatId: number, user: any, pending: Extract<PendingAction, { mode: "reviewing_ad" }>, lang: Lang, currentBotId: string) {
+async function confirmAd(bot: TelegramBot, chatId: number, user: any, pending: Extract<PendingAction, { mode: "reviewing_ad" }>, lang: Lang, currentBotId: string, botOwnerId?: string | null) {
   const { type, collected } = pending;
   const r = await launchAdCore(user.id, type, collected, currentBotId);
   if (!r.ok && r.reason === "insufficient") {
@@ -2650,13 +2631,13 @@ async function confirmAd(bot: TelegramBot, chatId: number, user: any, pending: E
   await setPending(user.id, null);
   if (!r.ok) {
     const why = r.reason === "rejected" && r.reasons?.length ? "\n• " + r.reasons.join("\n• ") : "";
-    await bot.api.sendMessage(chatId, t(lang, "adAutoRejected") + why, { reply_markup: mainMenu(lang) });
+    await bot.api.sendMessage(chatId, t(lang, "adAutoRejected") + why, { reply_markup: menuFor(lang, String(user.id), botOwnerId) });
     return;
   }
-  await bot.api.sendMessage(chatId, t(lang, "adLaunched", { budget: fmt(r.budget) }), { reply_markup: mainMenu(lang) });
+  await bot.api.sendMessage(chatId, t(lang, "adLaunched", { budget: fmt(r.budget) }), { reply_markup: menuFor(lang, String(user.id), botOwnerId) });
 }
 
-async function sendStats(bot: TelegramBot, chatId: number, userId: string, lang: Lang) {
+async function sendStats(bot: TelegramBot, chatId: number, userId: string, lang: Lang, botOwnerId?: string | null) {
   const [adsCreated, spent, earned, tasksCompleted] = await Promise.all([
     prisma.ad.count({ where: { userId } }),
     prisma.transaction.aggregate({ where: { userId, type: "AD_PAYMENT" }, _sum: { amount: true } }),
@@ -2666,7 +2647,7 @@ async function sendStats(bot: TelegramBot, chatId: number, userId: string, lang:
   await bot.api.sendMessage(
     chatId,
     t(lang, "statsTitle", { ads: adsCreated, spent: fmt(Number(spent._sum.amount || 0)), tasks: tasksCompleted, earned: fmt(Number(earned._sum.amount || 0)) }),
-    { reply_markup: mainMenu(lang) }
+    { reply_markup: menuFor(lang, userId, botOwnerId) }
   );
 }
 

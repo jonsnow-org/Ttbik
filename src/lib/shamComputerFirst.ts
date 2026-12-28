@@ -20,6 +20,8 @@ export function markRepoOnComputer(runId: string | undefined): void {
 /** Live mission 2026-12-12 (owner: «حلّل بوت السلاسل في مستودعنا ثم طوّره»): Sham Pro's first step was computer_search with a FILE PATH as the pattern, then three web searches for the
  *  repository on the open web, and only on the fifth step the clone. A request that names a repository gets the plan as a note in the step prompt: clone first, read by path inside the
  *  checkout, never the web. Once the clone is on the computer the note says where it is and what computer_search is for. Returns "" when no repository is named. */
+const SINGLE_FILE = /(?:^|[\s"'`(«])((?:[\w.-]+\/)*[\w.-]+\.(?:json|tsx?|jsx?|mjs|cjs|py|md|ya?ml|toml|txt|csv|sh|html|css))(?=$|[\s"'`)»،,.؛:?!])/i;
+const WORKISH = /استنسخ|clone|عدّل|عدل\s|أضف|اضف|ابن\s|ابني|شغّل|شغل|نفّذ|نفذ|اختبر|ثبّت|ثبت|أصلح|اصلح|طوّر|طور|\b(?:push|commit|fix|build|run|install|test|edit|add|change)\b/i;
 const REPO_WORDS = /(?:مستودع|ريبو|repo|repository|github|جيتهوب|جيت هب)/i;
 export function repoFromRequest(text: string): string {
   const url = /github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?=$|[\s/?#"'`،,.؛:)\]])/i.exec(text);
@@ -36,6 +38,12 @@ export function repoTaskNote(text: string, runId: string | undefined): string {
   const repo = repoFromRequest(String(text || ""));
   if (!repo) return "";
   const dir = `repos/${repo.replace("/", "-")}`;
+  // The fastest path decides (owner 2026-12-24: «يختار المسار الأسرع بنفسه»). One named file to READ is one GitHub call; cloning the whole repository first cost ~3 minutes on the CPU Studio and the live
+  // task ("read package.json, tell me the name") ended before the answer. Work that changes, runs or builds something still goes through the computer.
+  const single = SINGLE_FILE.exec(String(text || ""));
+  if (single && !WORKISH.test(String(text || "")) && !(runId && repoReady.has(runId))) {
+    return `المطلوب قراءة ملف واحد: ${single[1]}. اقرأه مباشرة بنداء واحد github_read_file(repo="${repo}", path="${single[1]}") ثم أجب فورًا من محتواه. لا تستنسخ المستودع ولا تفحصه كله.`;
+  }
   if (runId && repoReady.has(runId)) {
     return `المستودع ${repo} مستنسخ على حاسوبك في ${dir}. اقرأ ملفاته بـ computer_read(path="${dir}/<المسار>") أو computer_run(command="cat ${dir}/<المسار>")؛ computer_search يبحث عن نصّ داخل الملفات لا عن اسم ملف. لا تبحث عنه في الويب.`;
   }

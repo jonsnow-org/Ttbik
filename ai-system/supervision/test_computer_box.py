@@ -130,6 +130,16 @@ class Capacity(Box):
 
 
 class Paths(Box):
+    def test_the_file_tools_and_the_terminal_name_the_same_file(self):
+        cb.write_file("paths:model", "/tmp/sham-path-test/sum.py", "print(6*7)\n")
+        out = cb.run_command("paths:model", "python3 /tmp/sham-path-test/sum.py")
+        self.assertEqual((out.get("exit_code"), out.get("output", "").strip()), (0, "42"), out)
+        cb.run_command("paths:model", "echo 441 > note.txt", cwd="/home/sham")
+        self.assertIn("441", cb.safe_path("paths:model", "note.txt").read_text(encoding="utf-8"))
+        cb.run_command("paths:model", "echo 442 > /home/sham/other.txt")
+        self.assertIn("442", cb.safe_path("paths:model", "other.txt").read_text(encoding="utf-8"))
+        self.assertEqual(cb.in_home_command("paths:model", "cat /etc/hostname http://x.test/tmp/a"), "cat /etc/hostname http://x.test/tmp/a")
+
     def test_a_session_cannot_leave_its_home(self):
         for bad in ("../../etc/passwd", "/../x/../../etc", "a/../../b"):
             with self.assertRaises(ValueError, msg=bad):

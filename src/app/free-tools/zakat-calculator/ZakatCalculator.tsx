@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import ShareCard from "@/components/ShareCard";
 import { parseLocalizedNumber } from "@/lib/numberInput";
 import { zakatPriceRequirements, zakatMissingPricesMessage } from "@/lib/zakatPriceRequirements";
+import { withSiteLink } from "@/lib/shareCredit";
 
 function parseNum(v: string): number {
   return Math.max(0, parseLocalizedNumber(v));
@@ -134,7 +135,7 @@ export default function ZakatCalculator() {
           <Field label="ذهب (جرام)" value={goldGrams} onChange={setGoldGrams} placeholder="0" />
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">عيار الذهب</label>
-            <select value={goldKarat} onChange={(e) => setGoldKarat(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none">
+            <select aria-label="عيار الذهب" value={goldKarat} onChange={(e) => setGoldKarat(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none">
               <option value="24">24 قيراط</option>
               <option value="22">22 قيراط</option>
               <option value="21">21 قيراط</option>
@@ -188,7 +189,7 @@ export default function ZakatCalculator() {
               `مبلغ الزكاة (2.5%): ${fmt(result.zakatDue)}`,
             ].filter(Boolean) as string[];
             try {
-              await navigator.clipboard.writeText(lines.join("\n"));
+              await navigator.clipboard.writeText(withSiteLink(lines.join("\n")));
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
             } catch {}

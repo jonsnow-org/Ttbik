@@ -16,20 +16,18 @@ export async function GET(req: NextRequest) {
   const isAuthorized = !!process.env.CRON_SECRET && (!!process.env.CRON_SECRET && (auth === `Bearer ${process.env.CRON_SECRET}`));
   if (!isAuthorized) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
+  // only active bots: capsules of a stopped bot used to stay at the head of the queue and take the whole batch
+  const bots = await prisma.bot.findMany({ where: { template: "CAPSULE_BOT", isActive: true }, select: { id: true, token: true } });
+  const tokens = new Map(bots.map((b) => [b.id, b.token]));
   const due = await prisma.capsule.findMany({
-    where: { deliveredAt: null, deliverAt: { lte: new Date() } },
+    where: { botId: { in: [...tokens.keys()] }, deliveredAt: null, deliverAt: { lte: new Date() } },
     orderBy: { deliverAt: "asc" },
     take: 300,
   });
-  const tokens = new Map<string, string | null>();
   let delivered = 0;
   let failed = 0;
 
   for (const c of due) {
-    if (!tokens.has(c.botId)) {
-      const b = await prisma.bot.findUnique({ where: { id: c.botId }, select: { token: true, isActive: true } });
-      tokens.set(c.botId, b && b.isActive ? b.token : null);
-    }
     const token = tokens.get(c.botId);
     if (!token) continue;
 
@@ -48,7 +46,8 @@ export async function GET(req: NextRequest) {
         body: JSON.stringify({ chat_id: Number(target), text }),
       });
       const data = await res.json().catch(() => ({}));
-      if (data?.ok || data?.error_code === 403) {
+      // blocked bot, deleted account or a chat that no longer exists: retrying tomorrow cannot succeed
+      if (data?.ok || data?.error_code === 403 || /chat not found/i.test(String(data?.description || ""))) {
         await prisma.capsule.update({ where: { id: c.id }, data: { deliveredAt: new Date() } });
         if (data?.ok) delivered++;
         else failed++;

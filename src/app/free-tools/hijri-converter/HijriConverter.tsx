@@ -1,6 +1,8 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import { useMemo, useState } from "react";
+import { withSiteLink } from "@/lib/shareCredit";
 
 const HIJRI_MONTHS = [
   "محرّم",
@@ -206,7 +208,7 @@ export default function HijriConverter() {
       `رقمي: ${result.outDay}/${result.outMonth}/${result.outYear}`,
     ].join("\n");
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(withSiteLink(text));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -248,7 +250,7 @@ export default function HijriConverter() {
           </label>
           <input
             value={day}
-            onChange={(e) => setDay(e.target.value)}
+            onChange={(e) => setDay(toWesternDigits(e.target.value))}
             inputMode="numeric"
             dir="ltr"
             className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"
@@ -259,9 +261,9 @@ export default function HijriConverter() {
           <label className="mb-1 block text-sm font-semibold text-slate-700">
             الشهر
           </label>
-          <select
+          <select aria-label="الشهر"
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
+            onChange={(e) => setMonth(toWesternDigits(e.target.value))}
             className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none bg-white"
           >
             {inputMonthNames.map((name, i) => (
@@ -277,7 +279,7 @@ export default function HijriConverter() {
           </label>
           <input
             value={year}
-            onChange={(e) => setYear(e.target.value)}
+            onChange={(e) => setYear(toWesternDigits(e.target.value))}
             inputMode="numeric"
             dir="ltr"
             className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none"

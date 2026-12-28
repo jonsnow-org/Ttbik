@@ -504,8 +504,40 @@ def knowledge_flow_spec(rng: random.Random) -> tuple[str, list, str]:
     return f"ماذا تعرف عن {topic}؟", steps, ans
 
 
+# ---- questions about its OWN abilities (owner 2026-12-23): «هل تستطيع استخدام الحاسوب» right after a promotion talk was answered about promotion.
+# The engine now guards that case, but the model itself must learn it: a question that names the computer is answered by USING it (one real call, then an answer built from the result);
+# any other question about what it can do is answered from the facts of its own tools, with no tool call and nothing from an earlier topic.
+COMPUTER_ASKS = [
+    "هل تستطيع استخدام الحاسوب؟", "هل تقدر تفتح الحاسوب؟", "هل يمكنك تشغيل أوامر على حاسوبك؟", "هل لديك حاسوب خاص بك؟", "هل تستطيع فتح الطرفية؟",
+    "can you use the computer?", "do you have a computer of your own?", "can you run commands in a terminal?", "هل عندك كمبيوتر تشغّل عليه البرامج؟",
+]
+ABILITY_ASKS = [
+    ("ماذا تستطيع أن تفعل؟", "أستطيع تشغيل الأوامر وكتابة الملفات على حاسوبي الخاص، والبحث في الويب وقراءة الصفحات، والعمل على مستودعات GitHub بإذنك، وتوليد الصور والصوت والفيديو، وإنشاء ملفات Word وExcel وPDF، وتذكّر ما تطلبه مني وجدولة المهام."),
+    ("ما هي أدواتك؟", "أدواتي: حاسوب لينكس خاص بي (تشغيل أوامر وقراءة وكتابة وتعديل ملفات واختبارات)، وبحث الويب وقراءة الصفحات، وGitHub، وتوليد الوسائط وفهمها، وملفات المكتب، والذاكرة والجدولة. كل ما يغيّر حساباتك ينتظر موافقتك."),
+    ("هل تستطيع البحث في الإنترنت؟", "نعم، أبحث في الويب وأقرأ الصفحات وأجيب من مصادر حقيقية بدل التخمين."),
+    ("هل تستطيع توليد الصور؟", "نعم، أولّد الصور، وأولّد الصوت والفيديو أيضًا، وأفهم ما يُرسل لي منها."),
+    ("what can you do?", "I can run commands and edit files on my own Linux computer, search and read the web, work with GitHub repositories (changes wait for your approval), generate images, audio and video, create Word, Excel and PDF files, remember what you tell me and schedule tasks."),
+]
+
+
+def ability_spec(rng: random.Random) -> tuple[str, list, str]:
+    if rng.random() < 0.6:
+        q = rng.choice(COMPUTER_ASKS)
+        folder = rng.choice(["/work", "/home/user", "/workspace"])
+        steps = [("computer_run", {"command": "pwd && uname -s"}, f"exit code 0\n{folder}\nLinux")]
+        ar = any("\u0600" <= ch <= "\u06ff" for ch in q)
+        ans = (f"نعم، لدي حاسوب خاص بي وقد جرّبته الآن: أنا في المجلد {folder} على نظام Linux. أستطيع تشغيل الأوامر وكتابة الملفات وتثبيت الحزم والعمل على المستودعات." if ar
+               else f"Yes, I have a computer of my own and I just tried it: I am in {folder} on Linux. I can run commands, write files, install packages and work on repositories.")
+        return q, steps, ans
+    q, ans = rng.choice(ABILITY_ASKS)
+    return q, [], ans
+
+
 def any_spec(rng: random.Random) -> tuple[str, list, str]:
     """One teaching case: the fix flow, code written-run-fixed, a missing detail asked once, or a single catalog call (same shares as synthetic_examples)."""
+    r = rng.random()
+    if r < 0.04:
+        return ability_spec(rng)
     r = rng.random()
     if r < 0.12:
         return repo_audit_spec(rng)

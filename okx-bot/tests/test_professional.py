@@ -9,6 +9,8 @@ import intelligence
 import marketdata
 import risk
 import regime
+import engine
+from unittest.mock import patch
 import okx_client
 from marketdata import Candle, _near_mid_depth_usdt
 from store import Store
@@ -178,6 +180,88 @@ class RegimeTests(unittest.TestCase):
         self.assertLessEqual(sum(approved.weights.values()), 0.80)
 
 
+class StandaloneStrategyGovernanceTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Store(Path(tempfile.mkdtemp()) / "standalone-gates.sqlite3")
+        self.now_ms = 1_800_000_000_000
+
+    @staticmethod
+    def decision(state, above=True, confidence=70.0):
+        return type("Decision", (), {
+            "market_state": state,
+            "btc_above_ema50": above,
+            "confidence_pct": confidence,
+        })()
+
+    def test_manual_momentum4h_cannot_bypass_unmet_promotion_gate(self):
+        with patch.object(engine.strategy_governor, "is_active", return_value=False):
+            self.assertEqual(
+                engine.standalone_entry_blocker(
+                    self.store, "momentum4h", self.decision("uptrend"), self.now_ms
+                ),
+                "momentum4h_not_promoted",
+            )
+
+    def test_manual_momentum4h_allowed_only_after_full_promotion(self):
+        with patch.object(engine.strategy_governor, "is_active", return_value=True):
+            self.assertIsNone(
+                engine.standalone_entry_blocker(
+                    self.store, "momentum4h", self.decision("uptrend"), self.now_ms
+                )
+            )
+
+    def test_grid_is_short_only_in_confirmed_downtrend(self):
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "grid", self.decision("sideways"), self.now_ms
+            ),
+            "grid_requires_confirmed_downtrend",
+        )
+        self.assertIsNone(
+            engine.standalone_entry_blocker(
+                self.store, "grid", self.decision("downtrend", above=False), self.now_ms
+            )
+        )
+
+    def test_meme_breakout_requires_eligible_btc_regime(self):
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "lottery", self.decision("downtrend", above=False), self.now_ms
+            ),
+            "meme_requires_bullish_regime",
+        )
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "lottery", self.decision("uptrend", above=False), self.now_ms
+            ),
+            "meme_requires_bullish_regime",
+        )
+        self.assertIsNone(
+            engine.standalone_entry_blocker(
+                self.store, "lottery", self.decision("transition", above=True), self.now_ms
+            )
+        )
+
+    def test_patient_direct_mode_uses_auto_regime_confidence_gate(self):
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "patient", self.decision("downtrend", above=False), self.now_ms
+            ),
+            "patient_requires_eligible_regime",
+        )
+        self.assertEqual(
+            engine.standalone_entry_blocker(
+                self.store, "patient", self.decision("sideways", confidence=34.9), self.now_ms
+            ),
+            "patient_requires_eligible_regime",
+        )
+        self.assertIsNone(
+            engine.standalone_entry_blocker(
+                self.store, "patient", self.decision("sideways", confidence=35.0), self.now_ms
+            )
+        )
+
+
 class AnalyticsTests(unittest.TestCase):
     def test_quant_summary_metrics(self):
         report = analytics.summarize([
@@ -192,6 +276,41 @@ class AnalyticsTests(unittest.TestCase):
         self.assertAlmostEqual(report["expectancy"], 0.5)
         self.assertEqual(report["longest_losing_streak"], 1)
         self.assertIn("trend", report["by_strategy"])
+
+    def test_summary_attributes_losses_by_instrument_side_and_exit_reason(self):
+        base = 1_800_000_000_000
+        report = analytics.summarize([
+            {"id": 1, "strategy": "trend", "inst": "BTC-USDT-SWAP", "side": "long",
+             "pnl": 2.0, "opened_ts": base, "exit_ts": base + 3_600_000, "reason_close": "take profit"},
+            {"id": 2, "strategy": "lottery", "inst": "DOGE-USDT-SWAP", "side": "long",
+             "pnl": -3.0, "opened_ts": base, "exit_ts": base + 7_200_000, "reason_close": "stop loss"},
+            {"id": 3, "strategy": "grid", "inst": "ETH-USDT-SWAP", "side": "short",
+             "pnl": -1.0, "opened_ts": base, "exit_ts": base + 10_800_000,
+             "reason_close": "settlement not found (estimated)"},
+        ], 100.0)
+        self.assertEqual(report["by_instrument"]["DOGE-USDT-SWAP"]["pnl"], -3.0)
+        self.assertEqual(report["by_side"]["short"]["losses"], 1)
+        self.assertEqual(report["by_close_reason"]["stop loss"]["losses"], 1)
+        self.assertEqual(report["estimated_closes"], 1)
+        self.assertAlmostEqual(report["average_holding_hours"], 2.0)
+        self.assertEqual(report["worst_trades"][0]["inst"], "DOGE-USDT-SWAP")
+
+
+
+class ExecutionReferenceTests(unittest.TestCase):
+    def test_long_uses_fresh_ask_and_short_uses_fresh_bid(self):
+        book = {"bid": 99.9, "ask": 100.1, "age_s": 0.4}
+        self.assertEqual(analytics.execution_reference("long", 100.0, book), (100.1, "top_of_book"))
+        self.assertEqual(analytics.execution_reference("short", 100.0, book), (99.9, "top_of_book"))
+
+    def test_stale_or_invalid_book_falls_back_to_last_trade(self):
+        stale = {"bid": 99.9, "ask": 100.1, "age_s": 2.1}
+        self.assertEqual(analytics.execution_reference("long", 100.0, stale), (100.0, "last_price"))
+        crossed = {"bid": 100.2, "ask": 100.1, "age_s": 0.1}
+        self.assertEqual(analytics.execution_reference("short", 100.0, crossed), (100.0, "last_price"))
+
+    def test_invalid_last_price_reports_unavailable(self):
+        self.assertEqual(analytics.execution_reference("long", 0.0, None), (None, "unavailable"))
 
 
 class ExchangeOrderIdempotencyTests(unittest.TestCase):

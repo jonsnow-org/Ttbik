@@ -1,3 +1,4 @@
+import { isChatMember } from "@/lib/tgMember";
 import { publicSiteUrl } from "@/lib/siteUrl";
 import { ownerGate } from "@/lib/ownerPanel";
 import { Bot as TelegramBot, Keyboard, InlineKeyboard } from "grammy";
@@ -8,6 +9,7 @@ import { startGuide } from "@/lib/botStartGuide";
 import { formatBroadcastText, BROADCAST_COMPOSE_HINT } from "@/lib/utils";
 import { sendTelegramBroadcast } from "@/lib/telegramBroadcast";
 import { earnPoints } from "@/lib/platformPoints";
+import { sendDepositButton } from "@/lib/starsDeposits";
 import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload, usdForStars, creditStarsPayment, depositChoicesText } from "@/lib/starsPayment";
 
 /**
@@ -25,6 +27,8 @@ import { sendStarsInvoice, starsDepositKeyboard, starsPayload, parseStarsPayload
  */
 
 const SUPER_ADMIN_ID = process.env.SUPER_ADMIN_TELEGRAM_ID || "";
+/** Shown to a sender instead of the "anonymous" promise when the box owner bought reveal-sender (senderLabel then shows their name and username). */
+export const REVEAL_ON_WARNING = "⚠️ صاحب هذا الصندوق فعّل كشف هوية المرسلين، فسيرى اسمك ومعرّفك.";
 const PRICE_REVEAL_SENDER = 3;
 const PRICE_UNLIMITED_REPLIES = 3;
 const INBOX_PAGE_SIZE = 10;
@@ -110,15 +114,22 @@ function insufficientBalanceText(userId: string, needed: number, have: number): 
 // Deducts `amount` from the user's CONFESSION_BOT balance and logs a
 // ConfessionTransaction atomically — same shape as chargeMatchUser /
 // chargeJobsUser elsewhere in this codebase.
-async function chargeConfessionUser(userId: string, amount: number, type: string): Promise<{ ok: boolean; balance: number }> {
+/**
+ * Buys one upgrade, once. The check of the balance and the charge used to be two steps (a quick double tap paid twice), and nothing looked at whether
+ * the upgrade was already on (an old keyboard charged again). Now the charge, the switch and the ledger row are one transaction, and the charge only
+ * happens on a row that still has the upgrade off and enough balance.
+ */
+async function buyConfessionUpgrade(userId: string, amount: number, type: string, flag: "revealSenderUnlocked" | "unlimitedRepliesUnlocked"): Promise<{ ok: boolean; already?: boolean; balance: number }> {
+  const done = await prisma.$transaction(async (tx) => {
+    const r = await tx.confessionUser.updateMany({ where: { id: userId, [flag]: false, balance: { gte: amount } }, data: { balance: { decrement: amount }, [flag]: true } });
+    if (r.count !== 1) return false;
+    await tx.confessionTransaction.create({ data: { userId, amount, currency: "internal", type, status: "COMPLETED" } });
+    return true;
+  });
   const user = await prisma.confessionUser.findUnique({ where: { id: userId } });
   const balance = Number(user?.balance || 0);
-  if (balance < amount) return { ok: false, balance };
-  await prisma.$transaction([
-    prisma.confessionUser.update({ where: { id: userId }, data: { balance: { decrement: amount } } }),
-    prisma.confessionTransaction.create({ data: { userId, amount, currency: "internal", type, status: "COMPLETED" } }),
-  ]);
-  return { ok: true, balance: balance - amount };
+  if (done) return { ok: true, balance };
+  return { ok: false, already: !!user?.[flag], balance };
 }
 async function isBlockedFrom(boxOwnerId: string, senderId: string): Promise<boolean> {
   const b = await prisma.confessionBlock.findUnique({ where: { ownerId_blockedSenderId: { ownerId: boxOwnerId, blockedSenderId: senderId } } });
@@ -237,7 +248,12 @@ async function handleConfessionAdmin(bot: TelegramBot, botRow: BotRow, msg: any)
   }
   if (pending?.mode === "admin_broadcast" && text) {
     await setPending(tgUserId, null);
-    const recipients = await prisma.confessionUser.findMany({ where: { id: { not: SUPER_ADMIN_ID } }, select: { id: true } });
+    // This bot's own people only (BotVisit rows, as the streak-reminders cron does) plus its own user rows that predate BotVisit tracking.
+    const [visits, ownRows] = await Promise.all([
+      prisma.botVisit.findMany({ where: { botId: botRow.id }, select: { tgUserId: true } }),
+      prisma.confessionUser.findMany({ where: { botId: botRow.id }, select: { id: true } }),
+    ]);
+    const recipients = [...new Set([...visits.map((v) => v.tgUserId), ...ownRows.map((r) => r.id)])].filter((id) => id !== SUPER_ADMIN_ID).map((id) => ({ id }));
     const messageText = formatBroadcastText(text);
     const { sent } = await sendTelegramBroadcast(
       recipients.map((recipient) => recipient.id),
@@ -362,7 +378,7 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
   if (botRow.requiredChannel) {
     try {
       const member = await bot.api.getChatMember(`@${botRow.requiredChannel}`, Number(tgUserId));
-      if (!["creator", "administrator", "member"].includes(member.status)) {
+      if (!isChatMember(member)) {
         await bot.api.sendMessage(chatId, `📡 يجب الاشتراك في القناة أولاً: @${botRow.requiredChannel}`);
         return;
       }
@@ -404,7 +420,10 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
       });
       await bot.api.sendMessage(
         chatId,
-        "✉️ اكتب رسالتك بحرية — ستصل صاحب الصندوق دون أن يعرف هويتك 🕵️\n\nلا تعرف ماذا تكتب؟ اختر فكرة للبدء:",
+        (boxOwner.revealSenderUnlocked
+          ? `✉️ اكتب رسالتك بحرية — ستصل صاحب الصندوق.\n${REVEAL_ON_WARNING}`
+          : "✉️ اكتب رسالتك بحرية — ستصل صاحب الصندوق دون أن يعرف هويتك 🕵️") +
+          "\n\nلا تعرف ماذا تكتب؟ اختر فكرة للبدء:",
         { reply_markup: topics }
       );
       await bot.api.sendMessage(chatId, "✍️ أو اكتب مباشرة:", { reply_markup: plainBackMenu() });
@@ -462,9 +481,15 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
       },
     });
     await setPending(tgUserId, null);
-    await bot.api.sendMessage(chatId, "✅ وصلت رسالتك 🎭\n\nلن يعرف صاحب الصندوق هويتك، وسيصلك هنا ردّه أو تفاعله إن ردّ.", { reply_markup: mainMenu() });
-
     const boxOwner = await prisma.confessionUser.findUnique({ where: { id: pending.boxOwnerId } });
+    await bot.api.sendMessage(
+      chatId,
+      boxOwner?.revealSenderUnlocked
+        ? `✅ وصلت رسالتك 🎭\n\n${REVEAL_ON_WARNING}\nوسيصلك هنا ردّه أو تفاعله إن ردّ.`
+        : "✅ وصلت رسالتك 🎭\n\nلن يعرف صاحب الصندوق هويتك، وسيصلك هنا ردّه أو تفاعله إن ردّ.",
+      { reply_markup: mainMenu() }
+    );
+
     if (boxOwner) {
       const label = senderLabel({ text, senderName: msg.from.first_name || null, senderUsername: msg.from.username || null }, boxOwner.revealSenderUnlocked);
       await bot.api
@@ -484,6 +509,11 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
     if (!message || message.boxOwnerId !== tgUserId) {
       await setPending(tgUserId, null);
       await bot.api.sendMessage(chatId, "⚠️ هذا الاعتراف لم يعد متاحاً.", { reply_markup: mainMenu() });
+      return;
+    }
+    // a longer reply could not be delivered (Telegram's message limit) while its author was told it was sent
+    if (text.length > MAX_CONFESSION_LENGTH) {
+      await bot.api.sendMessage(chatId, `⚠️ الرد طويل جداً (الحد الأقصى ${MAX_CONFESSION_LENGTH} حرف). أعد إرساله أقصر:`, { reply_markup: plainBackMenu() });
       return;
     }
     await prisma.confessionMessage.update({
@@ -563,22 +593,22 @@ export async function handleConfessionBotUpdate(bot: TelegramBot, botRow: BotRow
     return;
   }
   if (text === `🕵️ كشف هوية المرسلين ($${PRICE_REVEAL_SENDER})`) {
-    const charge = await chargeConfessionUser(tgUserId, PRICE_REVEAL_SENDER, "REVEAL_SENDER");
+    const charge = await buyConfessionUpgrade(tgUserId, PRICE_REVEAL_SENDER, "REVEAL_SENDER", "revealSenderUnlocked");
+    const updated = (await prisma.confessionUser.findUnique({ where: { id: tgUserId } })) || user;
     if (!charge.ok) {
-      await bot.api.sendMessage(chatId, insufficientBalanceText(tgUserId, PRICE_REVEAL_SENDER, charge.balance), { reply_markup: upgradesMenu(user) });
+      await bot.api.sendMessage(chatId, charge.already ? "✅ هذه الترقية مفعّلة لديك مسبقًا، ولم يُخصم شيء." : insufficientBalanceText(tgUserId, PRICE_REVEAL_SENDER, charge.balance), { reply_markup: upgradesMenu(updated) });
       return;
     }
-    const updated = await prisma.confessionUser.update({ where: { id: tgUserId }, data: { revealSenderUnlocked: true } });
     await bot.api.sendMessage(chatId, "✅ تم تفعيل كشف هوية المرسلين.", { reply_markup: upgradesMenu(updated) });
     return;
   }
   if (text === `♾️ ردود غير محدودة ($${PRICE_UNLIMITED_REPLIES})`) {
-    const charge = await chargeConfessionUser(tgUserId, PRICE_UNLIMITED_REPLIES, "UNLIMITED_REPLIES");
+    const charge = await buyConfessionUpgrade(tgUserId, PRICE_UNLIMITED_REPLIES, "UNLIMITED_REPLIES", "unlimitedRepliesUnlocked");
+    const updated = (await prisma.confessionUser.findUnique({ where: { id: tgUserId } })) || user;
     if (!charge.ok) {
-      await bot.api.sendMessage(chatId, insufficientBalanceText(tgUserId, PRICE_UNLIMITED_REPLIES, charge.balance), { reply_markup: upgradesMenu(user) });
+      await bot.api.sendMessage(chatId, charge.already ? "✅ هذه الترقية مفعّلة لديك مسبقًا، ولم يُخصم شيء." : insufficientBalanceText(tgUserId, PRICE_UNLIMITED_REPLIES, charge.balance), { reply_markup: upgradesMenu(updated) });
       return;
     }
-    const updated = await prisma.confessionUser.update({ where: { id: tgUserId }, data: { unlimitedRepliesUnlocked: true } });
     await bot.api.sendMessage(chatId, "✅ تم تفعيل الردود غير المحدودة.", { reply_markup: upgradesMenu(updated) });
     return;
   }
@@ -645,12 +675,7 @@ async function handleConfessionCallback(bot: TelegramBot, botRow: BotRow, cq: an
   if (data.startsWith("cstars|")) {
     const stars = Number(data.split("|")[1] || 0);
     if (stars > 0) {
-      await sendStarsInvoice(bot, chatId, {
-        title: "شحن رصيد بوت الاعترافات",
-        description: `شحن $${usdForStars(stars).toFixed(2)} في رصيدك عبر نجوم تيليجرام`,
-        payload: starsPayload("CONFESSION_DEPOSIT", tgUserId),
-        stars,
-      });
+      await sendDepositButton(bot.api, chatId, "CONFESSION_DEPOSIT", tgUserId, stars); // paid in the platform bot
     }
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
     return;
@@ -735,7 +760,12 @@ async function handleConfessionCallback(bot: TelegramBot, botRow: BotRow, cq: an
     }
     await setPending(tgUserId, { mode: "writing_confession", boxOwnerId: message.boxOwnerId, followUpOf: message.id });
     await bot.api.answerCallbackQuery(cq.id).catch(() => null);
-    await bot.api.sendMessage(chatId, "💬 اكتب ردك — سيصل دون كشف هويتك:", { reply_markup: plainBackMenu() });
+    const followBoxOwner = await prisma.confessionUser.findUnique({ where: { id: message.boxOwnerId } });
+    await bot.api.sendMessage(
+      chatId,
+      followBoxOwner?.revealSenderUnlocked ? `💬 اكتب ردك:\n${REVEAL_ON_WARNING}` : "💬 اكتب ردك — سيصل دون كشف هويتك:",
+      { reply_markup: plainBackMenu() }
+    );
     return;
   }
 

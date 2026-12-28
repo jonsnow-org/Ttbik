@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { formatLocalDate } from "@/lib/dateDifference";
 import { parseLocalizedNumber } from "@/lib/numberInput";
+import { withSiteLink } from "@/lib/shareCredit";
+import { SITE_URL } from "@/lib/siteUrl";
 
 type LineItem = { desc: string; qty: string; price: string };
 
@@ -63,7 +65,7 @@ export default function InvoiceGenerator() {
       `الإجمالي: ${fmt(total)} ${currency}`,
     ].filter(Boolean) as string[];
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(withSiteLink(lines.join("\n")));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {}
@@ -113,7 +115,7 @@ export default function InvoiceGenerator() {
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">التاريخ</label>
-            <input
+            <input aria-label="التاريخ"
               type="date"
               value={docDate}
               onChange={(e) => setDocDate(e.target.value)}
@@ -122,7 +124,7 @@ export default function InvoiceGenerator() {
           </div>
           <div>
             <label className="mb-1 block text-sm font-semibold text-slate-700">العملة</label>
-            <select
+            <select aria-label="العملة"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
@@ -384,6 +386,12 @@ export default function InvoiceGenerator() {
               <div className="border-b border-slate-400 w-40" />
             </div>
           </div>
+        )}
+
+        {hasContent && (
+          <p className="mt-10 text-center text-[10px] text-slate-400" dir="rtl">
+            أُنشئت مجاناً بمولّد الفواتير من شام AI · <span dir="ltr">{SITE_URL.replace(/^https?:\/\//, "")}/free-tools/invoice-generator</span>
+          </p>
         )}
 
         {!hasContent && (

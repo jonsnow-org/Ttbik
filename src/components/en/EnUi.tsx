@@ -1,9 +1,10 @@
 "use client";
 
+import { toWesternDigits } from "@/lib/numberInput";
 import type { ReactNode } from "react";
 
 export const num = (v: string) => {
-  const n = parseFloat(v.replace(/,/g, ""));
+  const n = parseFloat(toWesternDigits(v).replace(/,/g, ""));
   return Number.isFinite(n) ? n : NaN;
 };
 export const fmt = (n: number, d = 2) => (Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: d }) : "—");
@@ -15,7 +16,7 @@ export function Field({ label, value, set, type = "text", hint }: { label: strin
   return (
     <label className="block text-sm font-bold text-slate-700">
       {label}
-      <input type={type} value={value} onChange={(e) => set(e.target.value)} inputMode={type === "text" ? "decimal" : undefined} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-normal" />
+      <input type={type} value={value} onChange={(e) => set(type === "text" ? toWesternDigits(e.target.value) : e.target.value)} inputMode={type === "text" ? "decimal" : undefined} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-base font-normal" />
       {hint && <span className="mt-0.5 block text-xs font-normal text-slate-500">{hint}</span>}
     </label>
   );

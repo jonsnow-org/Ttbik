@@ -16,7 +16,7 @@ export default function EnglishTools() {
     <main className="mx-auto max-w-5xl px-4 py-8" lang="en">
       <EnglishDeskNav />
       <h1 className="text-4xl font-black tracking-tight text-slate-950">Tools</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">Twenty-four free tools, including AI writing tools. No account. A file you check stays in the tab.</p>
+      <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">Twenty-five free tools, including AI writing tools. No account. A file you check stays in the tab.</p>
       <div className="mt-6"><EnToolList tools={EN_FREE_TOOLS.map((tool) => ({ href: tool.href, title: tool.title, text: tool.text }))} /></div>
     </main>
   );

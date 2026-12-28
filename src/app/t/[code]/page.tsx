@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import QrGenerator from "@/app/free-tools/qr-generator/QrGenerator";
 import BmiCalculator from "@/app/free-tools/bmi-calculator/BmiCalculator";
+
+// Paid embed placement addressed by its reservation code: not a search page.
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function BrandedTool({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;

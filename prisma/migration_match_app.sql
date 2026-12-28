@@ -56,6 +56,7 @@ CREATE INDEX IF NOT EXISTS match_report_target_idx ON "MatchReport" ("targetId",
 CREATE INDEX IF NOT EXISTS match_report_status_idx ON "MatchReport" (status, source, created_at);
 CREATE INDEX IF NOT EXISTS match_visit_viewer_idx ON "MatchProfileVisit" ("viewerId", "visitedAt");
 CREATE INDEX IF NOT EXISTS match_block_blocked_idx ON "MatchBlock" ("blockedId");
+CREATE INDEX IF NOT EXISTS match_like_to_idx ON "MatchLike" ("toUserId");
 
 -- v5 (2026-10-14): monetization + chat UX (also created lazily by ensureMatchAppTables)
 CREATE TABLE IF NOT EXISTS match_first_discount (user_id TEXT PRIMARY KEY, charge_type TEXT, used_at TIMESTAMPTZ NOT NULL DEFAULT now());

@@ -544,7 +544,7 @@ def gate(loss_before: float, loss_after: float, tools_before: dict | None = None
     """Decide whether a trained checkpoint may be PUBLISHED over the served one. Refused when the held-out loss is not finite or worse than before by more than
     `loss_tolerance` (3 %), or when the correct-tool-call count on the same fixed cases fell below `tool_floor` of what it was. Returns {ok, reasons, ...}."""
     if steps_done is not None and steps_done <= 0:
-        return {"ok": False, "reason": "no_training_steps"}
+        return {"ok": False, "reasons": ["no training steps were taken"], "reason": "no_training_steps", "loss_before": loss_before, "loss_after": loss_after}      # «reasons» always present: the notebook prints it (2026-12-22: a KeyError ended the session as ERROR)
     import math
     reasons = []
     if not (math.isfinite(loss_after) and math.isfinite(loss_before)):

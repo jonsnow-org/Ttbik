@@ -15,6 +15,224 @@ export type DeskItem = {
 };
 
 export const EN_NEWS: DeskItem[] = [
+{
+  "slug": "sk-hynix-hbm4e-mass-production-2026-12-27",
+  "title": "SK hynix begins mass production of new HBM4E memory for AI data centres",
+  "date": "27 December 2026",
+  "contextDateLabel": "Publication: SK hynix's newsroom statement is dated 27 December 2026, with no visible publication time; Reuters also dated its report 27 December, with no clear publication time on the page. Event: the company announced the start of mass production on 27 December 2026. Location: Seoul, South Korea, according to the statement's dateline; the sources do not identify the manufacturing plant.",
+  "dek": "SK hynix says it has begun mass production of an eight-layer, 32GB HBM4E memory product for AI systems. The company reports speeds above 16Gbps per pin and more than 20% better power efficiency than the previous generation; Reuters also cites an analyst who expects early output to focus on customer qualification samples rather than large commercial shipments.",
+  "category": "Technology & AI",
+  "body": [
+    "South Korean company SK hynix said on 27 December 2026 that it had completed development of its new HBM4E memory and begun mass production of an eight-layer version. The company's statement says the configuration stacks eight 32-gigabit DRAM dies for a total capacity of 32 gigabytes, targeting the needs of AI accelerators and data centres.",
+    "The company says the memory delivers data rates above 16 gigabits per second per pin and improves power efficiency by more than 20% compared with its previous-generation HBM4. These are manufacturer-reported specifications; Reuters did not independently measure the performance claims.",
+    "Reuters independently reported the production announcement, but also cited an Omdia analyst who said the early output appeared aimed at commercial samples for qualification by several customers, rather than necessarily indicating immediate large-volume shipments. The company did not specify when customer supply would begin, and the sources did not identify the manufacturing plant.",
+    "Publication dates are distinct from the event date: the SK hynix statement and Reuters report are both dated 27 December 2026, and neither page displays a clear publication time. The company announced the production start on that date. The statement is datelined Seoul, South Korea; the actual manufacturing location was not disclosed."
+  ],
+  "sources": [
+    { "href": "https://news.skhynix.com/en/mass-production-hbm4e/", "label": "SK hynix Newsroom — HBM4E development completed and mass production begins, 27 December 2026" },
+    { "href": "https://www.reuters.com/world/asia-pacific/sk-hynix-starts-hbm4e-chip-production-samsung-rivalry-intensifies-2026-12-27/", "label": "Reuters — SK hynix starts HBM4E chip production, 27 December 2026" }
+  ]
+},
+{
+  "slug": "ukraine-christmas-ceasefire-reports-2026-12-25",
+  "title": "New attacks hit Kyiv after Christmas ceasefire as Ukraine warns of further strikes",
+  "date": "25 December 2026",
+  "updatedDateIso": "2026-12-26",
+  "updatedDateLabel": "26 December 2026",
+  "contextDateLabel": "Original publication: Ukraine's Presidential Office published the ceasefire announcement on 23 December 2026 at 20:45 Kyiv time (18:45 UTC; 21:45 Istanbul), followed by Reuters and AP reports on 25 December. Last editorial update: 26 December 2026. Update sources: Ukraine's National Police published its statement on 26 December at 09:20 Kyiv time (07:20 UTC; 10:20 Istanbul); the Ukrainian President's Office published an address on 26 December at 16:35 Kyiv time (14:35 UTC; 17:35 Istanbul). Event: the first ceasefire period was scheduled from 23 December at 23:00 Kyiv time (21:00 UTC) to 25 December at 23:00 Kyiv time (21:00 UTC; 00:00 Istanbul on 26 December). After it ended, reports described attacks and damage in Kyiv. Location: Kyiv and frontline areas of Ukraine. This article does not state a specific time for the attacks.",
+  "dek": "After the first holiday ceasefire period ended, Ukraine's National Police said one person died from injuries and 13 others were injured in Kyiv, with water and energy services disrupted in parts of the capital. Ukraine's president later cited intelligence indicating preparations for further strikes; that warning has not been independently verified.",
+  "category": "World & Security",
+  "body": [
+    "Update, 26 December: Ukraine's National Police said one man died in hospital from his injuries and 13 other people were injured in attacks on Kyiv after the first ceasefire period ended. Police reported damage to residential buildings, an educational facility, a shop and vehicles in the Dniprovskyi district. The police statement was published on 26 December at 09:20 Kyiv time (07:20 UTC; 10:20 Istanbul).",
+    "AP and Reuters reported on 26 December that the attacks damaged infrastructure and disrupted water, power and heating services in parts of the capital, citing Ukrainian authorities. Damage and service impacts are attributed to the sources and officials reporting them; competing military claims are not presented as independently verified facts.",
+    "In an official address published by Ukraine's Presidential Office on 26 December at 16:35 Kyiv time (14:35 UTC; 17:35 Istanbul), President Volodymyr Zelenskyy said intelligence indicated preparations for further strikes. This is an attributed Ukrainian warning and has not been independently verified.",
+    "In a statement dated 23 December 2026, Ukrainian President Volodymyr Zelenskyy said the first phase of a Christmas ceasefire would begin at 23:00 Kyiv time and last 48 hours. Under the announced schedule, the period ran from 21:00 UTC on 23 December to 21:00 UTC on 25 December.",
+    "In a report published on 25 December, Reuters said U.S. European Command had received no reports of major long-range strikes by either side since the truce began. The agency also quoted the Kremlin spokesperson as saying Russia was observing the ceasefire for the time being.",
+    "The lull was not comprehensive. Reuters and AP reported that both sides described clashes and drone incidents near the front line and accused each other of violations. Reuters said it could not immediately obtain independent confirmation of the reports; AP likewise said it could not independently verify the Russian Defence Ministry's claims about violations.",
+    "AP described the current truce as the first of three planned 48-hour pauses, with two further periods planned around New Year and Orthodox Christmas. These are announced or planned dates, not confirmation that the later pauses will take place.",
+    "Publication dates must be separated from the event period: Ukraine's Presidential Office published its announcement on 23 December at 20:45 Kyiv time, while Reuters and AP published follow-up reports on 25 December without a separate publication time visible on the pages reviewed. The first period was scheduled to end at 23:00 Kyiv time on 25 December (21:00 UTC; 00:00 Istanbul on 26 December)."
+  ],
+  "sources": [
+    {
+      "href": "https://www.president.gov.ua/en/news/sogodni-vvecheri-o-23-j-za-kiyevom-maye-pochatisya-pershij-e-107945",
+      "label": "President of Ukraine — announcement of the Christmas ceasefire, 23 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/world/europe/several-people-injured-strikes-ukraines-zaporizhzhia-authorities-say-2026-12-25/",
+      "label": "Reuters — no reports of major long-range strikes as local fighting is reported, 25 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/russia-ukraine-war-christmas-ceasefire-b2d225c16d8643a3b0d788f915843cb0",
+      "label": "Associated Press — competing claims over Christmas truce violations, 25 December 2026"
+    },
+    {
+      "href": "https://npu.gov.ua/news/u-kyievi-vnaslidok-vorozhoho-obstrilu-odna-liudyna-zahynula-13-poraneni-politsiia-dokumentuie-naslidky-rosiiskoi-ataky",
+      "label": "National Police of Ukraine — Kyiv casualties and damage update, 26 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/world/europe/mayor-says-missiles-struck-kyiv-after-christmas-ceasefire-2026-12-25/",
+      "label": "Reuters — renewed attacks on Kyiv after the Christmas ceasefire, 26 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/08ca5e9d0296462084e720b09efafcf0",
+      "label": "Associated Press — attacks on Kyiv after the ceasefire ended, 26 December 2026"
+    },
+    {
+      "href": "https://www.president.gov.ua/en/news/rozvidniki-gur-zdobuli-chitku-informaciyu-pro-pidgotovku-ros-107985",
+      "label": "President of Ukraine — address citing an intelligence warning of further strikes, 26 December 2026"
+    }
+  ]
+},
+{
+  "slug": "pope-leo-xiv-christmas-message-2026-12-25",
+  "title": "Pope Leo XIV urges a renewed awakening of conscience over children suffering in war",
+  "date": "25 December 2026",
+  "contextDateLabel": "Publication: the Vatican's official message is dated 25 December 2026. AP and Reuters published their reports on 25 December; neither page reviewed displayed a separate publication time. Event: the Urbi et Orbi message was delivered at 12:00 noon Vatican time (11:00 UTC; 14:00 Istanbul). Location: the central loggia of St Peter's Basilica, Vatican City. The morning homily was a separate event.",
+  "dek": "In his Christmas Urbi et Orbi message, Pope Leo XIV called for a renewed awakening of conscience and highlighted the suffering of children in Ukraine, Gaza and Sudan. A separate morning homily addressed the challenges posed by artificial intelligence and technological progress.",
+  "category": "World & Humanitarian Affairs",
+  "body": [
+    "Pope Leo XIV delivered his Christmas Urbi et Orbi message from the central loggia of St Peter's Basilica in Vatican City on 25 December 2026 at noon local time. He called for a renewed awakening of conscience and for humanity to recover a sense of dignity and responsibility amid major technological advances, contradictions and conflict.",
+    "The message highlighted the suffering of children in Ukraine, Gaza and Sudan. Leo referred to rising civilian casualties in Ukraine, insufficient humanitarian aid and recent rains worsening conditions for children in Gaza, and the war and humanitarian crisis in Sudan, which he said had left millions without food or medicine. These are descriptions in the official message, not a new independently verified statistical tally.",
+    "The text also referred to grave violations of international humanitarian law in conflicts around the world and called for peace and support for sick people, poor communities, marginalized people and migrants. It did not name specific parties in that passage.",
+    "In a separate Christmas Day homily delivered earlier that morning inside St Peter's Basilica, Leo addressed the increasingly complex and urgent challenges posed by artificial intelligence and technological progress, saying that human dignity should remain the criterion for development. The homily is a separate text from the Urbi et Orbi message.",
+    "The event date must be distinguished from publication dates: the Vatican's official message is dated 25 December 2026, and the Vatican calendar scheduled it for 12:00 noon local time (11:00 UTC; 14:00 Istanbul). AP and Reuters published their reports on the same day, with no publication time visible on the pages reviewed. Location: the central loggia of St Peter's Basilica, Vatican City."
+  ],
+  "sources": [
+    {
+      "href": "https://www.vatican.va/content/leo-xiv/en/messages/urbi/documents/20261225-urbi-et-orbi-natale.html",
+      "label": "Vatican — Christmas Urbi et Orbi message, 25 December 2026"
+    },
+    {
+      "href": "https://press.vatican.va/content/leo-xiv/en/events/event.dir.html/content/vaticanevents/en/2026/12/25/urbi-et-orbi-natale.html",
+      "label": "Vatican — event time and location: noon, 25 December 2026"
+    },
+    {
+      "href": "https://www.vatican.va/content/leo-xiv/en/homilies/2026/documents/20261225-messa-natale.html",
+      "label": "Vatican — Christmas Day homily and AI challenges, 25 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/world/europe/pope-leo-sounds-alarm-about-ai-christmas-sermon-2026-12-25/",
+      "label": "Reuters — coverage of the Christmas message and morning homily, 25 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/vatican-pope-leo-christmas-ai-4af28768a48ee51e052a2bcdfdc97d3e",
+      "label": "Associated Press — coverage of the Christmas message and morning homily, 25 December 2026"
+    }
+  ]
+},
+
+{
+  "slug": "sudan-blue-nile-displacement-378439-2026-12-23",
+  "title": "UN estimates 378,439 displaced in Sudan's Blue Nile State during 2026",
+  "date": "23 December 2026",
+  "contextDateLabel": "Publication: IOM DTM Update 007 was originally published on 22 December 2026 and posted on ReliefWeb on 23 December; UN News and Anadolu also published reports on 23 December (no publication time displayed). Data period: 11 January–12 December 2026. Location: Blue Nile State, southeastern Sudan; about 98% of the displaced people were recorded within the state, with the remainder in seven other states.",
+  "dek": "The International Organization for Migration estimated that 378,439 people were displaced from locations in Sudan's Blue Nile State between 11 January and 12 December 2026, a 51% increase from 25 November. This is a state- and period-specific estimate, not Sudan's nationwide displacement total.",
+  "category": "World & Humanitarian Affairs",
+  "body": [
+    "UN News reported on 23 December 2026 that fighting in Darfur, Kordofan and Blue Nile continues to drive displacement and cut communities off from humanitarian aid. It cited International Organization for Migration estimates that escalating violence in Blue Nile State alone had displaced more than 378,000 people since the start of the year.",
+    "In an independent report dated 23 December, Anadolu cited an IOM statement estimating that 378,439 people, or about 76,155 households, were displaced from locations in the state between 11 January and 12 December 2026. That was a 51% increase from the 251,385 people recorded on 25 November. IOM also reported 258,657 displacements between 15 October and 12 December.",
+    "According to the figures reported by Anadolu, about 98% of the displaced population — 370,087 people — was recorded within Blue Nile State, while the remainder was registered in seven other states. This is not Sudan's nationwide displacement total, and it does not mean all of these people fled on the date the news was published; the estimate covers a defined January-to-December reporting period.",
+    "UN News said the influx into camps and reception sites around Damazine was increasing pressure on water, food and health services. UN agencies had deployed mobile clinics, staff and medical supplies to support services in Blue Nile and neighbouring Sennar, while warning that fighting was cutting some communities off from assistance.",
+    "Publication dates are distinct from the reporting period: UN News and Anadolu published their reports on 23 December 2026, with no publication time displayed on either page. The IOM figures cover 11 January to 12 December 2026. The location is Blue Nile State in southeastern Sudan."
+  ],
+  "sources": [
+    {
+      "href": "https://dtm.iom.int/reports/dtm-focused-flash-alert-blue-nile-state-update-007",
+      "label": "IOM Displacement Tracking Matrix — Blue Nile State Update 007, originally published 22 December 2026"
+    },
+    {
+      "href": "https://reliefweb.int/report/sudan/dtm-sudan-focused-flash-alert-blue-nile-state-update-007-publication-date-22-december-2026",
+      "label": "ReliefWeb / OCHA — IOM report republication, 23 December 2026"
+    },
+    {
+      "href": "https://news.un.org/en/story/2026/12/1169061",
+      "label": "UN News — displacement and humanitarian needs in Darfur, Kordofan and Blue Nile, 23 December 2026"
+    },
+    {
+      "href": "https://h.aa.com.tr/en/middle-east/over-378-000-displaced-amid-escalating-insecurity-in-sudan-s-blue-nile-state-un/4168919",
+      "label": "Anadolu Agency — independent coverage of the IOM estimate, 23 December 2026"
+    }
+  ]
+},
+{
+  "slug": "kenya-bundibugyo-ebola-outbreak-over-2026-12-23",
+  "title": "Kenya declares Bundibugyo Ebola outbreak over after 42 days without new cases",
+  "date": "23 December 2026",
+  "contextDateLabel": "Publication: WHO issued its news release on 23 December 2026 (no time stated); the Kenya Ministry of Health page is timestamped 15:38 on 23 December, but does not specify a time zone; Reuters published at 05:57 UTC (08:57 Istanbul). Event: Kenya declared the outbreak over on 23 December 2026; the exact time of the declaration ceremony is not separately stated. Location: Nairobi, Kenya.",
+  "dek": "Kenya has declared its Bundibugyo virus disease outbreak over after 42 days without a new confirmed case following the last patient's discharge. Nine confirmed cases were recorded, including two deaths; the declaration does not mean the wider regional outbreak in the Democratic Republic of the Congo has ended.",
+  "category": "Health",
+  "body": [
+    "In a 23 December 2026 news release, the World Health Organization said Kenya had completed its 42-day countdown after the last confirmed Bundibugyo Ebola patient was discharged from treatment. No new cases were reported during the period of heightened vigilance. Reuters independently reported that Kenya's health ministry declared the outbreak over on the same day.",
+    "Kenya confirmed its first case on 6 October 2026 after an infected traveller arrived from the Democratic Republic of the Congo via Uganda. The country recorded nine confirmed cases: two people died and seven recovered. WHO said response teams identified 135 contacts and monitored them for 21 days.",
+    "The 42-day countdown began after the last patient was discharged on 11 November. The period is twice the virus's maximum incubation period. The end-of-outbreak declaration means no new cases were detected during the required monitoring window; it does not mean the wider regional health risk has disappeared.",
+    "WHO says transmission remains active in the Democratic Republic of the Congo, so Kenya's declaration applies to the outbreak within Kenya only. The organization also advised against imposing travel or trade restrictions on affected countries, while calling for continued vigilance and health-system readiness.",
+    "Publication dates are distinct from the event date: WHO's release is dated 23 December without a time; the Kenya Ministry of Health page is timestamped 15:38 without specifying a time zone; Reuters published at 05:57 UTC (08:57 Istanbul). Kenya's outbreak-end announcement occurred on 23 December in Nairobi, but the ceremony time is not independently stated."
+  ],
+  "sources": [
+    {
+      "href": "https://www.afro.who.int/countries/kenya/news/kenya-completes-42-days-no-new-ebola-cases",
+      "label": "WHO — Kenya completes 42 days with no new Ebola cases, 23 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/healthcare-pharmaceuticals/kenya-declares-end-ebola-outbreak-after-42-day-countdown-2026-12-23/",
+      "label": "Reuters — Kenya declares end of Ebola outbreak after 42-day countdown, 23 December 2026"
+    },
+    {
+      "href": "https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON636",
+      "label": "WHO — Bundibugyo Ebola transmission remains active in the Democratic Republic of the Congo, 18 December 2026"
+    },
+    {"href":"https://www.health.go.ke/kenya-officially-declares-end-ebola-bundibugyo-outbreak","label":"Kenya Ministry of Health — official declaration ending the Ebola outbreak, 23 December 2026; page timestamped 15:38"}
+  ]
+},
+{
+  "slug": "us-congress-ai-chip-export-controls-s6088-2026-12-22",
+  "title": "US Congress advances tighter export controls for advanced AI chips",
+  "date": "22 December 2026",
+  "contextDateLabel": "Publication: 22 December 2026 (AP does not specify a publication time). Event: 21 December 2026 at 4:34:23 p.m. Eastern (21:34 UTC; 00:34 Istanbul on 22 December). Location: US House of Representatives, Washington, DC.",
+  "dek": "The US House passed S.6088 by 331 votes to none after Senate approval. The measure tightens controls on specified advanced chips, but the enrolled bill had not yet become law when this report was published.",
+  "category": "Technology & Policy",
+  "body": [
+    "The US House of Representatives passed S.6088, the Export Controls Modernization Act of 2026, on 21 December 2026 by 331 votes to none. The Senate had previously approved the measure unanimously. The US Government Publishing Office lists the enrolled version, sent for presidential action, on 22 December.",
+    "The bill requires a licence for the export, re-export or in-country transfer of certain covered integrated circuits to entities located or headquartered in countries of concern, or whose ultimate parent is headquartered there. It also requires specified licence applications and proposed licences to be sent to the relevant congressional committees at least 15 days before approval.",
+    "The Associated Press reports that the package includes location-verification requirements for certain chips, stronger penalties for export-control violations and closer coordination with allies on semiconductor-manufacturing equipment. The official text also calls for recurring reviews of controls on sensitive manufacturing equipment.",
+    "AP reported that the measure would go to President Donald Trump for signature, so it should not be described as an enacted law before that step is complete. Supporters say it strengthens oversight of advanced technology transfers; AP also notes the possibility of Chinese retaliation affecting other parts of the US economy. Those are potential consequences, not established outcomes."
+  ],
+  "sources": [
+    { "href": "https://clerk.house.gov/FloorSummary/ViewFloorActions", "label": "US House Clerk — S.6088 floor vote record, 21 December 2026" },
+    { "href": "https://www.govinfo.gov/content/pkg/BILLS-119s6088enr/html/BILLS-119s6088enr.htm", "label": "US Government Publishing Office — enrolled bill text, 22 December 2026" },
+    { "href": "https://apnews.com/article/chips-china-nvidia-export-controls-2026-12-22", "label": "Associated Press — report on the chip export-control bill, 22 December 2026" }
+  ]
+},
+{
+  "slug": "nasa-excite-antarctic-balloon-flight-2026-12-19",
+  "title": "NASA balloon carrying EXCITE telescope reaches float altitude over Antarctica",
+  "date": "21 December 2026",
+  "contextDateLabel": "Publication: 21 December 2026 at 9:06 a.m. Eastern (14:06 UTC; 17:06 Istanbul). Event: 19 December 2026 at 9:50 a.m. New Zealand Daylight Time (NZDT; 20:50 UTC on 18 December; 23:50 Istanbul on 18 December). Location: NASA's Long Duration Balloon Facility near McMurdo Station on the Ross Ice Shelf, Antarctica.",
+  "dek": "A scientific balloon carrying the EXCITE infrared telescope reached float altitude on 19 December. NASA says the mission will study exoplanet atmospheres; no scientific results from the flight have yet been announced.",
+  "category": "Science & Space",
+  "body": [
+    "NASA reported on 21 December 2026 that the first scientific flight of its 2026–2027 Antarctic Long-Duration Balloon campaign had reached float altitude. The balloon lifted off from NASA's facility near McMurdo Station on the Ross Ice Shelf in Antarctica on 19 December at 9:50 a.m. New Zealand Daylight Time (NZDT), equivalent to 20:50 UTC on 18 December and 23:50 Istanbul time on 18 December.",
+    "The balloon carries EXCITE, short for Exoplanet Climate Infrared TElescope. In its 21 December update, NASA said it had reached an altitude of about 127,000 feet (approximately 38.7 kilometres). The mission is designed to study atmospheres of planets beyond our solar system, including hot gas giants, using infrared observations.",
+    "Long-duration flights around the South Pole can provide extended, uninterrupted observing windows because some stars remain above the horizon for long periods during the Antarctic summer. EXCITE aims to track changes in infrared light over a planet's orbit, helping researchers infer heat distribution and atmospheric properties; it does not directly photograph a planet's surface.",
+    "NASA confirmed that the balloon reached float altitude, but its 21 December update did not report scientific findings or a final list of targets. Polar Journal published independent background on the mission's preparations and goals on 16 December, before launch; the launch date and current altitude cited here come from NASA's official update.",
+    "The publication date is distinct from the event date: NASA published its update on 21 December at 9:06 a.m. Eastern (14:06 UTC; 17:06 Istanbul), while the launch took place on 19 December NZDT. Scientific results will depend on flight duration, operating conditions and later analysis of the collected data."
+  ],
+  "sources": [
+    {
+      "href": "https://www.nasa.gov/blogs/scientific-balloons/2026/12/21/nasa-launches-first-balloon-of-2026-2027-antarctic-season/",
+      "label": "NASA — first scientific balloon flight of the 2026–2027 Antarctic season reaches float altitude, 21 December 2026"
+    },
+    {
+      "href": "https://science.nasa.gov/mission/excite/",
+      "label": "NASA Science — EXCITE mission and its exoplanet-atmosphere research goals"
+    },
+    {
+      "href": "https://polarjournal.net/nasa-explores-distant-worlds-from-above-antarctica/",
+      "label": "Polar Journal — independent background on the mission and its goals, 16 December 2026"
+    }
+  ]
+},
+
   {
       "slug": "us-house-overrides-epstein-veto-senate-vote-2026-12-17",
       "title": "US Congress overrides Trump veto; Epstein files bill becomes law",
@@ -603,26 +821,45 @@ export const EN_NEWS: DeskItem[] = [
 },
 {
   "slug": "fao-wfp-hunger-hotspots-2026-outlook",
-  "title": "FAO and WFP warn of worsening hunger across 16 hotspots",
+  "title": "Update: Famine projected in three South Sudan areas by March 2027",
   "date": "27 November 2026",
-  "contextDateLabel": "WFP report published: 27 November 2026 (no publication time shown); Associated Press coverage published: 27 November 2026 (no publication time shown); outlook period: December 2026–May 2027; Sham AI publication: 27 November 2026.",
-  "dek": "FAO and WFP warn that acute food insecurity could worsen for millions across 16 hotspots from December 2026 to May 2027. Northern Nigeria, Somalia, South Sudan, Sudan and Yemen are listed at the highest level of concern, amid conflict, climate and humanitarian-funding pressures.",
+  "updatedDateIso": "2026-12-21",
+  "updatedDateLabel": "21 December 2026",
+  "contextDateLabel": "Original publication: 27 November 2026. Editorial update: 21 December 2026. The Integrated Food Security Phase Classification (IPC) published its updated South Sudan assessment on 21 December 2026; the page shows no publication time. Updated projection period: December 2026–March 2027. The Associated Press published its report on 21 December 2026 at 10:06 a.m. Eastern (15:06 UTC; 18:06 Istanbul). The publication date is distinct from the projected risk period.",
+  "dek": "An update to the 27 November hunger-hotspots article: an IPC assessment published on 21 December projects famine conditions in Nyirol, Uror and Akobo West in Jonglei State before the end of March 2027. The projection concerns specified areas; it is not a declaration of confirmed famine across South Sudan.",
   "category": "World & Humanitarian Affairs",
   "body": [
-    "WFP published its joint early-warning report with the Food and Agriculture Organization (FAO) on 27 November 2026, covering December 2026 to May 2027. The agencies warn that acute food insecurity could worsen for millions across 16 hotspots. The WFP page does not display a publication time; this is a forward-looking assessment, not a final account of events already completed.",
-    "The report places northern Nigeria, Somalia, South Sudan, Sudan and Yemen at the highest level of concern by severity and scale of acute food insecurity. This is a hotspot risk classification; it does not mean that every resident of those countries faces the same conditions or that famine has been declared nationwide.",
-    "The pressures covered in reporting on the assessment include conflict, higher fuel costs linked to the war in the Middle East, sharp reductions in humanitarian funding and climate shocks associated with El Niño. The outlook can change as field conditions, funding and new assessments evolve.",
-    "Associated Press reported that the Palestinian territories were moved down one concern level after the Gaza ceasefire, but 67% of Gaza's population still faced crisis-level hunger or worse and the improvement remained fragile. AP also reported that famine risk could persist through January 2027 in 13 areas of North Darfur and South Kordofan, while 1.8 million people in Yemen's government-held areas faced emergency levels of hunger.",
-    "Publication dates: WFP and AP both published on 27 November 2026; neither page displays a publication time in the text reviewed. The outlook period is December 2026–May 2027. Treat the figures as early-warning estimates that may be revised, not as confirmation of famine across every hotspot."
+    "In an update published on 21 December 2026, the Integrated Food Security Phase Classification (IPC) presented its South Sudan analysis for September 2026 to July 2027, including the conclusions of the Famine Review Committee. The assessment projects famine conditions (IPC Phase 5) in Nyirol, Uror and Akobo West counties in Jonglei State before the end of March 2027. The IPC page does not display a publication time.",
+    "The report distinguishes a projection from a confirmed classification: it projects famine conditions in specified areas; it does not declare that famine has occurred across the country. It also says Akobo East faces a risk of famine, while some displaced populations in Luakpiny/Nasir and Ulang in Upper Nile State may face risk during April–July 2027.",
+    "The IPC estimates that about 7.3 million people, or 48% of the population, face high levels of acute food insecurity during December 2026–March 2027. It links the deterioration to conflict, displacement, disrupted markets and constraints on humanitarian access, alongside a prolonged El Niño-related dry spell, economic crisis and declining aid.",
+    "This update adds a new development to the FAO and World Food Programme report published on 27 November 2026, which warned that acute food insecurity could worsen across 16 hotspots between December 2026 and May 2027. The original report placed northern Nigeria, Somalia, South Sudan, Sudan and Yemen at the highest level of concern; that was a multi-country outlook, not a declaration of famine in every country.",
+    "The Associated Press independently reported on 21 December that the IPC Famine Review Committee projects famine conditions in the three areas before the end of March. Reuters had reported on 20 December, citing sources familiar with the review, before the official IPC summary was published. This update therefore uses the IPC page published on 21 December as the primary reference and AP and Reuters for independent reporting.",
+    "These remain early-warning projections that may change as conflict, humanitarian access and field data evolve. The IPC summary calls for civilian and aid-worker protection, unimpeded humanitarian access, an end to hostilities, restoration of essential services and adequate humanitarian funding. The warning should not be presented as proof that famine has already occurred in every area named."
   ],
   "sources": [
     {
+      "href": "https://www.ipcinfo.org/ipc-country-analysis/details-map/fi/c/1165514/",
+      "label": "IPC — official South Sudan food-security and malnutrition assessment, published 21 December 2026"
+    },
+    {
+      "href": "https://apnews.com/article/898dec56712d0e53019284ee2389dc8a",
+      "label": "Associated Press — independent report on the Famine Review Committee warning, 21 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/environment/parts-south-sudan-could-face-famine-early-this-month-sources-say-2026-12-20/",
+      "label": "Reuters — initial report on the Famine Review Committee projection, 20 December 2026"
+    },
+    {
+      "href": "https://www.reuters.com/business/environment/un-food-agency-chief-pledges-action-stop-famine-reaching-parts-south-sudan-2026-12-21/",
+      "label": "Reuters — follow-up on the World Food Programme response to the famine warning, 21 December 2026"
+    },
+    {
       "href": "https://www.wfp.org/publications/hunger-hotspots-fao-wfp-early-warnings-acute-food-insecurity-december-2026-may-2027",
-      "label": "World Food Programme — FAO-WFP Hunger Hotspots early-warning report, December 2026–May 2027 outlook, 27 November 2026 (official source)"
+      "label": "World Food Programme — original FAO-WFP Hunger Hotspots report, 27 November 2026"
     },
     {
       "href": "https://apnews.com/article/un-hunger-famine-food-war-sudan-yemen-819ca5f619621b6f3b7ca8ba66b65762",
-      "label": "Associated Press — independent coverage of the hunger-hotspot outlook, 27 November 2026"
+      "label": "Associated Press — independent coverage of the original hunger-hotspot report, 27 November 2026"
     }
   ]
 },

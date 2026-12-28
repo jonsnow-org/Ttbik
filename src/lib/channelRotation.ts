@@ -8,7 +8,7 @@ import { isSafeForChannel } from "@/lib/channelPublisher";
 import { supabaseAdmin } from "@/lib/supabase";
 import { buildPool, formatPost, ROTATION, type PoolFlags, type PoolItem } from "@/lib/channelPool";
 import { getConfig } from "@/lib/znbtConfig";
-import { ensureEnglishFirst } from "@/lib/publicChannelPolicy";
+import { ensureArabicOpening } from "@/lib/publicChannelPolicy";
 
 /**
  * Channel rotation. Owner list, 2026-10-09:
@@ -248,7 +248,7 @@ async function sendMedia(captionText: string, media: { photo: string; video?: st
     if (data?.ok === true) return "sent";
     return data?.ok === false ? "rejected" : "unknown";
   };
-  const cap = ensureEnglishFirst(captionText).slice(0, 1000);
+  const cap = ensureArabicOpening(captionText).slice(0, 1000);
   if (!isSafeForChannel(cap)) return false;
   if (media.video) {
     // image + video in one album; the caption sits on the first item
@@ -269,7 +269,7 @@ async function sendText(captionText: string, button?: { text: string; url: strin
   const token = await channelBotToken();
   const channel = channelId();
   if (!token || !channel) return false;
-  const safeText = ensureEnglishFirst(captionText).slice(0, 4000);
+  const safeText = ensureArabicOpening(captionText).slice(0, 4000);
   if (!isSafeForChannel(safeText)) return false;
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
@@ -304,7 +304,7 @@ function pickPool(state: State): PoolItem | null {
 }
 
 async function sendPost(item: PoolItem, text: string): Promise<{ ok: boolean; error?: string }> {
-  const safeText = ensureEnglishFirst(text).slice(0, 4000);
+  const safeText = ensureArabicOpening(text).slice(0, 4000);
   if (!isSafeForChannel(safeText)) return { ok: false, error: "blocked-by-public-channel-policy" };
   const token = await channelBotToken();
   if (!token) return { ok: false, error: "no-bot-token" };

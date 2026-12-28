@@ -147,6 +147,7 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
         queued_too_long = False
         if status != "QUEUED":
             entry.pop("queued_since", None)
+            entry.pop("queued_kept", None)
         if status == "QUEUED" and wants_gpu(slug, accel):
             gpu_entry = dict.setdefault(accel, _key(slug), {})      # the keys are already hashed: HashedState.setdefault would hash them again
             # 2026-12-12 (live): the tick at 22:05Z saw sham-one QUEUED with NO last_push in the saved state (an empty state file), so the rule never fired. The first tick that sees it queued
@@ -154,7 +155,7 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
             entry.setdefault("queued_since", now)
             known = [t for t in (float(entry.get("last_push") or 0), float(entry.get("queued_since") or 0)) if t]
             last_push = min(known) if known else 0
-            if last_push and now - last_push > QUEUED_GPU_MAX_MIN * 60 and not gpu_entry.get("gpu_fallback_since"):
+            if last_push and now - last_push > QUEUED_GPU_MAX_MIN * 60 and not gpu_entry.get("gpu_fallback_since") and not entry.get("queued_kept"):
                 gpu_entry["gpu_fallback_since"] = now            # resume() then pushes the CPU version
                 queued_too_long = True
                 running -= 1                                      # the queued session is replaced, it does not take a second slot
@@ -183,6 +184,14 @@ def run(slugs: list[str], api, state: dict, resume, now: float | None = None, lo
                 result = resume(slug, accel)
             except Exception as exc:
                 result = f"failed: {type(exc).__name__}: {_http_why(exc)}"
+            if queued_too_long and not str(result).startswith("pushed"):
+                # 2026-12-26 (live): Kaggle keeps a QUEUED session (the push answers still_running), so no CPU version replaced it, yet the GPU-fallback mark stayed: Sham 1's NEXT
+                # push would then go to the CPU for GPU_RETRY_HOURS and the 4B tools stage was held, both for a fallback that never happened. The mark is taken back and this queued
+                # session is kept (one try per queued session: queued_kept, cleared when the status changes).
+                dict.setdefault(accel, _key(slug), {}).pop("gpu_fallback_since", None)
+                entry["queued_kept"] = now
+                running += 1
+                log(f"{label}: لم يقبل كاكل نسخة بديلة لجلسة في الطابور ({result}) — تبقى جلسة GPU المنتظرة، ولم يُسجَّل تحويل إلى المعالج")
             if result == "pushed" or str(result).startswith("pushed"):   # a dry run records nothing
                 running += 1
                 entry.update(last_push=now, idle_since=None, counted_fail=False, pushes_today=int(entry.get("pushes_today", 0)) + 1)
@@ -264,11 +273,10 @@ SHAM_PRO_4B_TOOLS = "jonsnowjonsnow/sham-pro-4b-tools-train"
 
 
 def cpu_hold(slug: str, accel: dict) -> bool:
-    """Owner's order 2026-12-20 («استخدم CPU»): the 4B tools stage is no longer held back while Sham 1 owns the GPU; it is pushed on the CPU like every other notebook.
-    History (why it was held): 2026-12-14 version 5 ran on the CPU for 12 h and Kaggle killed it with nothing saved, because the measurements before training alone took 5.5 h of the
-    4B body on the CPU and the same again after it plus the 8 GB save did not fit. The notebook now measures LEAN on the CPU (few tool cases, fewer held-out documents) and its
-    training budget already reserves the measuring time again plus 40 minutes for the save, so a CPU session fits inside 12 h."""
-    return False
+    """The 4B tools stage is not pushed on the CPU. Owner's order 2026-12-20 allowed it, and it was measured: four CPU sessions of about 11 h each (log of 2026-12-22) trained ZERO steps
+    («stopped early at step 0/1126: hit max_wall_clock_seconds=21600s»: one optimisation step of the 4B body in bfloat16 on the CPU did not finish in 6 h) and published a history entry at
+    step 0 with before = after on every measure. On the CPU it only burns the slot. It waits until it may ask for the GPU (wants_gpu)."""
+    return slug == SHAM_PRO_4B_TOOLS and not wants_gpu(slug, accel)
 
 
 def wants_gpu(slug: str, accel: dict) -> bool:
@@ -361,7 +369,7 @@ def main() -> int:
         if not live:
             return "dry-run"
         if cpu_hold(slug, accel):
-            return "held"
+            return "held: waits for the GPU (measured 2026-12-22: on the CPU the 4B tools session trains 0 steps)"
         src = EXTRA_KERNELS.get(slug)
         if src:   # 4th notebook (2026-10-16): push the repo's arabic_sft/ notebook + its kernel-metadata.json (resumes from its own checkpoint dataset)
             return resume_kernel(slug, str(src / json.loads((src / "kernel-metadata.json").read_text(encoding="utf-8"))["code_file"]), work_dir=work / _key(slug), api=_RepoMetaApi(api, src),
@@ -570,7 +578,7 @@ def _self_test() -> None:
     assert wants_gpu(SHAM_ONE, acc) and not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                      # Sham 1 has not been pushed yet: the tools stage waits
     acc[_key(SHAM_ONE)] = {"gpu_fallback_since": 1.0}
     assert not wants_gpu(SHAM_PRO_4B_TOOLS, acc)                                                        # Sham 1 is on CPU for lack of quota: the tools stage stays off the GPU
-    assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                        # ... but is pushed on the CPU all the same (owner 2026-12-20)
+    assert cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold(SHAM_ONE, acc)                            # ... and is not pushed on the CPU at all (four CPU sessions trained 0 steps)
     acc[_key(SHAM_ONE)] = {"gpu_machine_shape": "NvidiaTeslaT4"}
     assert wants_gpu(SHAM_PRO_4B_TOOLS, acc) and not wants_gpu("x/other", acc)                        # Sham 1 got the GPU: the tools stage may ask too
     assert not cpu_hold(SHAM_PRO_4B_TOOLS, acc) and not cpu_hold("x/other", acc)                       # ... and is pushed again
@@ -598,6 +606,17 @@ def _self_test() -> None:
     assert q_pushed == [], q_pushed
     run([SHAM_ONE], QApi(), est, q_resume, now=qt0 + (QUEUED_GPU_MAX_MIN + 5) * 60, log=lambda *_: None, grace_s=0)
     assert q_pushed == [(SHAM_ONE, True)], q_pushed
+    # 2026-12-26 (live): Kaggle keeps the queued session and the push answers still_running: the GPU-fallback mark is taken back (the next push and the tools stage keep the GPU), one try only
+    q_pushed.clear()
+    def q_kept(slug, accel_state):
+        q_pushed.append(slug)
+        return "still_running"
+    kst: dict = {"notebooks": {_key(SHAM_ONE): {"last_push": qt0}}, "accelerator": {_key(SHAM_ONE): {"gpu_machine_shape": "NvidiaTeslaT4"}}}
+    run([SHAM_ONE], QApi(), kst, q_kept, now=qt0 + (QUEUED_GPU_MAX_MIN + 5) * 60, log=lambda *_: None, grace_s=0)
+    assert q_pushed == [SHAM_ONE] and not kst["accelerator"][_key(SHAM_ONE)].get("gpu_fallback_since"), kst
+    assert wants_gpu(SHAM_PRO_4B_TOOLS, kst["accelerator"])                                             # the tools stage is not held for a fallback that never happened
+    run([SHAM_ONE], QApi(), kst, q_kept, now=qt0 + (QUEUED_GPU_MAX_MIN + 20) * 60, log=lambda *_: None, grace_s=0)
+    assert q_pushed == [SHAM_ONE], q_pushed                                                              # not tried again for the same queued session
     print("sham_restarter self-test OK")
 
 

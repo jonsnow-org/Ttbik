@@ -134,7 +134,9 @@ export async function reviewListing(code: string, approve: boolean): Promise<{ o
 }
 
 /** Paid → live for the plan's days, extending from the current end when renewing early. Idempotent per payment reference. */
-export async function markListingPaid(code: string, via: string, amountUsd?: number, db: { $executeRaw: typeof prisma.$executeRaw } = prisma): Promise<{ ok: boolean; first: boolean }> {
+export async function markListingPaid(code: string, via: string, amountUsd?: number, db?: { $executeRaw: typeof prisma.$executeRaw }): Promise<{ ok: boolean; first: boolean }> {
+  // The payment reference and the activation must commit together: a reference saved without its activation is never retried.
+  if (!db) return prisma.$transaction((tx) => markListingPaid(code, via, amountUsd, tx));
   const l = await listingByCode(code);
   if (!l || !["APPROVED", "ACTIVE", "EXPIRED"].includes(l.status)) return { ok: false, first: false };
   if (amountUsd != null && Number.isFinite(amountUsd) && amountUsd + 0.01 < l.price) return { ok: false, first: false };
@@ -146,7 +148,7 @@ export async function markListingPaid(code: string, via: string, amountUsd?: num
   const n = await db.$executeRaw`
     UPDATE remit_listings SET status = 'ACTIVE', paid_via = ${ref}, reminded_at = NULL,
       starts_at = CASE WHEN status = 'ACTIVE' AND ends_at > now() THEN starts_at ELSE now() END,
-      ends_at = CASE WHEN status = 'ACTIVE' AND ends_at > now() THEN ends_at ELSE now() END + make_interval(days => ${days})
+      ends_at = CASE WHEN status = 'ACTIVE' AND ends_at > now() THEN ends_at ELSE now() END + make_interval(days => ${days}::int)
     WHERE code = ${code} AND status IN ('APPROVED','ACTIVE','EXPIRED')`;
   if (n === 1) {
     await notifyOwner(`💵 إدراج مدفوع تلقائياً: ${l.name} · ${l.price}$ · ${code} · ${ref}`);
@@ -233,7 +235,7 @@ export async function remitSweep(): Promise<{ paid: number; expired: number; rem
   const expired = await prisma.$queryRaw<{ code: string; name: string; secret: string }[]>`UPDATE remit_listings SET status = 'EXPIRED' WHERE status = 'ACTIVE' AND ends_at <= now() RETURNING code, name, secret`;
   for (const e of expired) await notifyCompany(e.code, `⌛ انتهى إدراج «${e.name}» في صفحة الحوالات. جدّد بضغطة ليرجع فوراً:\n${listingUrl(e.code, e.secret)}`);
   const due = await prisma.$queryRaw<{ code: string; name: string; secret: string; ends_at: Date }[]>`
-    UPDATE remit_listings SET reminded_at = now() WHERE status = 'ACTIVE' AND reminded_at IS NULL AND ends_at <= now() + make_interval(days => ${REMIND_DAYS}) RETURNING code, name, secret, ends_at`;
+    UPDATE remit_listings SET reminded_at = now() WHERE status = 'ACTIVE' AND reminded_at IS NULL AND ends_at <= now() + make_interval(days => ${REMIND_DAYS}::int) RETURNING code, name, secret, ends_at`;
   for (const d of due) await notifyCompany(d.code, `⏰ إدراج «${d.name}» ينتهي ${d.ends_at.toISOString().slice(0, 10)}. جدّد الآن (تُضاف المدة لنهاية الحالية):\n${listingUrl(d.code, d.secret)}`);
   return { paid, expired: expired.length, reminded: due.length };
 }

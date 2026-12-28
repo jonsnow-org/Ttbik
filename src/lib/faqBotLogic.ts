@@ -59,6 +59,9 @@ export const isTextFile = (name: string | undefined, size: number | undefined): 
 
 const OWNER_MENU = [["➕ إضافة معرفة", "📚 معرفتي"], ["📥 أسئلة بلا جواب", "📊 إحصاءات"], ["✏️ رسالة الترحيب", "👤 وضع العضو"]];
 const MEMBER_MENU = [["ℹ️ كيف أسأل؟"]];
+const OWNER_AS_MEMBER_MENU = [["ℹ️ كيف أسأل؟", "🛠 وضع المالك"]];   // the owner trying member view keeps the way back on every reply
+/** Which reply keyboard a message carries: the owner's, a member's, or a member's with «🛠 وضع المالك» (the owner in member view). */
+type Menu = boolean | "ownerAsMember";
 const kb = (rows: string[][]): Keyboard => { const k = new Keyboard(); rows.forEach((r, i) => { r.forEach((t) => k.text(t)); if (i < rows.length - 1) k.row(); }); return k.resized(); };
 
 // ---------- state, log, helpers (database) ----------
@@ -101,21 +104,22 @@ async function botUsername(bot: TelegramBot, botId: string): Promise<string | nu
   return me?.username ?? null;
 }
 
-async function send(bot: TelegramBot, chatId: number, text: string, owner: boolean, extra: Record<string, unknown> = {}) {
+async function send(bot: TelegramBot, chatId: number, text: string, owner: Menu, extra: Record<string, unknown> = {}) {
   const t = text.length > 4000 ? text.slice(0, 3990) + "…" : text;
-  await bot.api.sendMessage(chatId, t, { reply_markup: kb(owner ? OWNER_MENU : MEMBER_MENU), link_preview_options: { is_disabled: true }, ...extra } as any);
+  await bot.api.sendMessage(chatId, t, { reply_markup: kb(owner === true ? OWNER_MENU : owner === "ownerAsMember" ? OWNER_AS_MEMBER_MENU : MEMBER_MENU), link_preview_options: { is_disabled: true }, ...extra } as any);
 }
 
 // ---------- the answer ----------
-async function answer(bot: TelegramBot, botRow: BotRow, chatId: number, from: any, question: string, ownerView: boolean, replyTo?: number) {
+async function answer(bot: TelegramBot, botRow: BotRow, chatId: number, from: any, question: string, view: Menu, replyTo?: number) {
+  const ownerView = view === true;
   const scope = `bot:${botRow.id}`;
   const uid = String(from.id);
   const opts = replyTo ? { reply_parameters: { message_id: replyTo } } : {};
   const { hits, total } = await searchKnowledge(scope, question);
-  if (!total) return send(bot, chatId, ownerView ? "لم تضف معرفة بعد. اضغط «➕ إضافة معرفة» أو أرسل ملف .txt/.md." : "لم يُجهَّز هذا البوت بعد. حاول لاحقًا.", ownerView, opts);
+  if (!total) return send(bot, chatId, ownerView ? "لم تضف معرفة بعد. اضغط «➕ إضافة معرفة» أو أرسل ملف .txt/.md." : "لم يُجهَّز هذا البوت بعد. حاول لاحقًا.", view, opts);
   if (!confident(hits, tokens(question).length)) {
     await logQuestion(botRow.id, uid, question, false).catch(() => null);
-    await send(bot, chatId, "لا أملك جوابًا موثوقًا عن هذا السؤال. أبلغتُ صاحب البوت وسيرد عليك عند الإمكان.", ownerView, opts);
+    await send(bot, chatId, "لا أملك جوابًا موثوقًا عن هذا السؤال. أبلغتُ صاحب البوت وسيرد عليك عند الإمكان.", view, opts);
     if (!isRateLimited(`faqnotify:${botRow.id}`, 20, 60 * 60_000)) {
       const who = [from.first_name, from.username ? "@" + from.username : ""].filter(Boolean).join(" ");
       await bot.api.sendMessage(Number(botRow.ownerId), `❓ سؤال بلا جواب في بوتك:\n«${question.slice(0, 300)}»\nمن: ${who || uid}`).catch(() => null);
@@ -132,7 +136,7 @@ async function answer(bot: TelegramBot, botRow: BotRow, chatId: number, from: an
   }
   if (!text) text = `هذا أقرب ما وجدته:\n\n${best.title ? best.title + "\n" : ""}${best.body}`;   // no engine: the passage itself is still an answer
   await logQuestion(botRow.id, uid, question, true, engine, ms).catch(() => null);
-  await send(bot, chatId, text, ownerView, opts);
+  await send(bot, chatId, text, view, opts);
 }
 
 async function stats(botId: string): Promise<string> {
@@ -164,6 +168,7 @@ export async function handleFaqBotUpdate(bot: TelegramBot, botRow: BotRow, updat
 
   const st = priv && isOwner ? await getState(botRow.id, uid).catch(() => ({} as St)) : ({} as St);
   const ownerView = priv && isOwner && !st.asMember;
+  const view: Menu = ownerView ? true : priv && isOwner ? "ownerAsMember" : false;
   const scope = `bot:${botRow.id}`;
 
   // a file from the owner is knowledge
@@ -187,11 +192,11 @@ export async function handleFaqBotUpdate(bot: TelegramBot, botRow: BotRow, updat
   if (raw === "/start" || raw.startsWith("/start ")) {
     const w = await welcomeText(botRow.id);
     if (ownerView) return send(bot, chatId, "👋 أهلاً بك في بوت المعرفة.\n\n١) أضف معرفتك: «➕ إضافة معرفة» أو أرسل ملف .txt / .md.\n٢) جرّب الأسئلة في «👤 وضع العضو».\n٣) شارك رابط البوت أو أضفه لمجموعتك: يجيب حين يُذكر أو يُرد عليه.", true);
-    return send(bot, chatId, w || "👋 أهلاً! اسألني أي سؤال وسأجيبك من معلومات هذا المكان.", false);
+    return send(bot, chatId, w || "👋 أهلاً! اسألني أي سؤال وسأجيبك من معلومات هذا المكان.", view);
   }
 
   if (priv && isOwner) {
-    if (text === "👤 وضع العضو") { await setState(botRow.id, uid, { ...st, asMember: true, mode: null }); return send(bot, chatId, "أنت الآن بوضع العضو: اسأل كأي عضو. للعودة اضغط «🛠 وضع المالك».", false, { reply_markup: kb([["🛠 وضع المالك"]]) }); }
+    if (text === "👤 وضع العضو") { await setState(botRow.id, uid, { ...st, asMember: true, mode: null }); return send(bot, chatId, "أنت الآن بوضع العضو: اسأل كأي عضو. للعودة اضغط «🛠 وضع المالك».", "ownerAsMember"); }
     if (text === "🛠 وضع المالك") { await setState(botRow.id, uid, { ...st, asMember: false, mode: null }); return send(bot, chatId, "عدتَ لوضع المالك.", true); }
   }
   if (ownerView) {
@@ -224,7 +229,7 @@ export async function handleFaqBotUpdate(bot: TelegramBot, botRow: BotRow, updat
       return send(bot, chatId, r.ok ? `✅ تعلّم البوت (${r.chunks} مقطعًا). أضف المزيد أو جرّب سؤالًا في «👤 وضع العضو».` : `⚠️ ${r.error}`, true);
     }
   }
-  if (text === "ℹ️ كيف أسأل؟") return send(bot, chatId, "اكتب سؤالك بجملة واضحة، مثل: «كم سعر…؟» أو «كيف أدفع؟».", ownerView);
+  if (text === "ℹ️ كيف أسأل؟") return send(bot, chatId, "اكتب سؤالك بجملة واضحة، مثل: «كم سعر…؟» أو «كيف أدفع؟».", view);
   if (text.length < 3) return;
-  await answer(bot, botRow, chatId, msg.from, text.slice(0, 500), ownerView, priv ? undefined : msg.message_id);
+  await answer(bot, botRow, chatId, msg.from, text.slice(0, 500), view, priv ? undefined : msg.message_id);
 }

@@ -18,7 +18,8 @@ type CommentRow = { id: string; post_id: string; parent_id: string | null; from_
 type Relations = { following: string[]; mutes: string[]; blocks: string[]; blockedBy: string[] };
 type Report = { id: string; post_id: string; post_title: string; post_owner_id: string; reporter_id: string; reporter_name: string; reason: string; reason_label: string; details: string; status: string; created_at: number };
 
-const BOT_USERNAME = process.env.NEXT_PUBLIC_MEDIA_BOT_USERNAME || "";
+// Falls back to the media bot's own handle so the ⚡ buttons never point at "#" when the env var is missing.
+const BOT_USERNAME = (process.env.NEXT_PUBLIC_MEDIA_BOT_USERNAME || "").trim() || "ArabicAds_bot";
 const OWNER_IDS = (process.env.NEXT_PUBLIC_OWNER_ID || "420066855").split(",").map((s) => s.trim());
 const SITE = publicSiteUrl();
 const LS = { follow: "mb_following", profile: "mb_profile", liked: "mb_liked", followMigrated: "mb_follow_migrated", names: "mb_names", autoplay: "mb_autoplay", seen: "mb_seen" };
@@ -202,6 +203,8 @@ export default function MiniAppPage() {
   const [sysCheck, setSysCheck] = useState<{ ok: boolean; checks: { name: string; what: string; ok: boolean; error?: string }[]; errors: { at: number; label: string; error: string }[] } | null>(null);
   const [sysBusy, setSysBusy] = useState(false);
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");              // what the server is asked for: the typed text after a short pause
+  useEffect(() => { const t = setTimeout(() => setQuery(search.trim()), search.trim() ? 350 : 0); return () => clearTimeout(t); }, [search]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const soundOnRef = useRef(false);
@@ -505,7 +508,7 @@ export default function MiniAppPage() {
           ? "video"
           : "all";
     const qs = new URLSearchParams({ sort: tab === "trending" ? "trending" : "latest", type: feedType, offset: String(offset), limit: tab === "admin" ? "80" : "30" });
-    if (search.trim()) qs.set("q", search.trim());
+    if (query) qs.set("q", query);
     const initData = tgInitData();
     if (initData) qs.set("init_data", initData);
     if (showProfile && profileTargetId) qs.set("sharer", profileTargetId);
@@ -513,7 +516,7 @@ export default function MiniAppPage() {
     if (tab === "admin") qs.set("admin", "1");
     return qs;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, trendKind, search, showProfile, profileTargetId]);
+  }, [tab, trendKind, query, showProfile, profileTargetId]);
 
   function mergeLiked(list: FeedItem[]) {
     const fromServer = list.filter((i) => typeof i.liked === "boolean");
@@ -538,7 +541,7 @@ export default function MiniAppPage() {
       // (see mixFeed in /api/media-feed), and posts already seen on this
       // device move behind unseen ones — so pulling down always changes the
       // screen and older posts come back around too.
-      const rotating = (tab === "trending" || tab === "following") && !showProfile && !search.trim();
+      const rotating = (tab === "trending" || tab === "following") && !showProfile && !query;
       if (rotating) {
         const key = `mb_round_${tab}`;
         const round = (Number(loadJSON<number>(key, 0)) || 0) + 1;
@@ -566,7 +569,7 @@ export default function MiniAppPage() {
       if (requestId === feedRequestRef.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buildQuery, tab, showProfile, search]);
+  }, [buildQuery, tab, showProfile, query]);
 
   async function loadMore() {
     if (loadMoreBusyRef.current || nextOffset == null) return;
@@ -836,10 +839,12 @@ export default function MiniAppPage() {
 
   // Fetches the open thread's messages and marks it read; also polled while
   // the conversation is open so replies appear live.
+  const openPeerRef = useRef("");
   const loadThreadMessages = useCallback(async (peerId: string) => {
     try {
       const r = await fetch(`/api/media-messages?init_data=${encodeURIComponent(tgInitData())}&with=${encodeURIComponent(peerId)}`, { cache: "no-store" });
       const j = await r.json();
+      if (openPeerRef.current !== peerId) return;
       if (Array.isArray(j.messages)) setChatMsgs(j.messages);
       await fetch("/api/media-messages", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ init_data: tgInitData(), peer_id: peerId }) });
       void loadInbox();
@@ -847,6 +852,7 @@ export default function MiniAppPage() {
   }, [loadInbox]);
 
   async function openThread(peerId: string, peerName: string) {
+    if (openPeerRef.current !== peerId) { openPeerRef.current = peerId; setChatMsgs([]); setDmInput(""); }
     setChatPeer({ id: peerId, name: peerName });
     setShowInbox(true); setShowNotifs(false); setShowComments(false);
     await loadThreadMessages(peerId);
@@ -867,14 +873,16 @@ export default function MiniAppPage() {
     return () => clearInterval(t);
   }, [chatPeer, showInbox, loadThreadMessages]);
 
+  const openPostRef = useRef("");
   const loadComments = useCallback(async (postId: string) => {
     try {
       const r = await fetch(`/api/media-comments?post_id=${encodeURIComponent(postId)}`, { cache: "no-store" });
       const j = await r.json();
-      if (Array.isArray(j.comments)) setComments(j.comments);
+      if (openPostRef.current === postId && Array.isArray(j.comments)) setComments(j.comments);
     } catch {}
   }, []);
   async function openComments(postId: string, title: string) {
+    if (openPostRef.current !== postId) { openPostRef.current = postId; setComments([]); setCommentInput(""); }
     setCommentsPost({ id: postId, title }); setReplyTo(null);
     setShowComments(true); setShowInbox(false); setShowNotifs(false);
     await loadComments(postId);
@@ -1146,7 +1154,22 @@ export default function MiniAppPage() {
 
   const openProfile = (sid?: string, sname?: string) => { if (!sid) return; setViewAvatar(""); setViewUserId(sid); setViewUserName(sname || names[sid] || ""); setProfileSection("all"); setProfileCounts(null); goTab("me"); setShowNotifs(false); setShowInbox(false); setShowComments(false); };
   const closeOtherProfile = () => { setViewAvatar(""); setViewUserId(null); setViewUserName(""); setProfileSection("all"); setProfileCounts(null); };
-  // Telegram BackButton: never collapses the app by itself, asks before leaving (owner's choice).
+  // Telegram BackButton: first closes what is open on top (sheet, chat, someone's profile); with nothing open it asks before
+  // leaving (owner's choice: the app never collapses by itself).
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (reportItem) setReportItem(null);
+    else if (menuItem) setMenuItem(null);
+    else if (peopleSheet) setPeopleSheet(null);
+    else if (showNotifPrefs) setShowNotifPrefs(false);
+    else if (adminConv) setAdminConv(null);
+    else if (showComments) setShowComments(false);
+    else if (showInbox) { if (chatPeer) setChatPeer(null); else setShowInbox(false); }
+    else if (showNotifs) setShowNotifs(false);
+    else if (viewUserId) closeOtherProfile();
+    else return false;
+    return true;
+  };
   useEffect(() => {
     const w = tg();
     const b = w?.BackButton;
@@ -1154,6 +1177,7 @@ export default function MiniAppPage() {
     try { w.enableClosingConfirmation?.(); } catch {}
     b.show();
     const h = () => {
+      if (backRef.current()) { haptic(); return; }
       if (w.showConfirm) w.showConfirm("هل تريد الخروج من التطبيق؟", (ok: boolean) => { if (ok) w.close(); });
       else if (window.confirm("هل تريد الخروج من التطبيق؟")) w.close();
     };
@@ -1393,7 +1417,7 @@ export default function MiniAppPage() {
               autoFocus
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && load()}
+              onKeyDown={(e) => e.key === "Enter" && (query === search.trim() ? void load() : setQuery(search.trim()))}
               placeholder="ابحث بالعنوان أو اسم المستخدم..."
               className="w-full rounded-2xl border border-sky-200 bg-white px-4 py-2.5 pr-10 text-sm shadow-sm outline-none placeholder:text-slate-400 focus:border-sky-400"
             />
@@ -1938,7 +1962,7 @@ function SheetButton({ icon, label, hint, color, onClick }: { icon: string; labe
 // when it scrolls near the screen so ads don't slow the first load.
 function FeedAdBefore({ index, createdAt, onOpenAthar, plain, children }: { index: number; createdAt?: number; onOpenAthar: (url: string, where: string) => void; plain?: boolean; children: React.ReactNode }) {
   // every 5th post is preceded by a card: an ad, and in between (5th, 15th, 25th ...) Athar's card for the post's own day;
-  // when Athar does not answer that slot shows nothing (Monetag only since 2026-12-18: its ad shows when the app opens).
+  // when Athar does not answer that slot shows nothing (Monetag only since 2026-12-18: its ad is the interstitial between inner sections, see useSectionAd — never when the app opens).
   return (
     <>
       {!plain && index > 0 && index % 10 === 5 && <AtharFeedCard createdAt={createdAt} onOpen={onOpenAthar} fallback={null} />}

@@ -37,7 +37,7 @@ describe("task suite verdicts", () => {
   it("no answer and unfinished tasks fail with the reason", () => {
     expect(judge(t("greeting"), "coder", "", true).why).toBe("ended with no answer");
     expect(judge(t("greeting"), "coder", "", false).why).toBe("no answer in time");
-    expect(judge(t("repo-read"), "coder", "المستودع تطبيق Next.js فيه مجلد src وبوتات", false).why).toMatch(/did not finish/);
+    expect(judge(t("repo-read"), "coder", "المستودع تطبيق Next.js فيه مجلد src وبوتات", false, ["github_repo_scan {}"]).why).toMatch(/did not finish/);
   });
   it("every task has a unique id and a time limit", () => {
     expect(new Set(TASKS.map((x) => x.id)).size).toBe(TASKS.length);
@@ -48,8 +48,8 @@ describe("task suite verdicts", () => {
     expect(judge(run, "coder", "الناتج: 441052127", true, ["computer_run {\"command\":\"echo $((48271*9137))\"}"]).pass).toBe(true);
     expect(judge(run, "coder", "الناتج: 441052127", true, []).pass).toBe(true);       // «proof» task: the unguessable value IS the evidence, even when the quick path stored no events
     expect(judge(run, "coder", "الناتج: 441052000", true, []).why).toMatch(/expected fact missing/);   // a made-up number fails
-    expect(judge(t("desktop"), "sham_v2", "حالته: يعمل", true, ["desktop {\"action\":\"start\"}"]).pass).toBe(true);
-    expect(judge(t("browser"), "coder", "عنوانها Example Domain", true, ["browser {}"]).pass).toBe(true);
+    expect(judge(t("desktop"), "sham_v2", "حالته: يعمل", true, ["desktop {\"action\":\"start\"}"], ["phase=running"]).pass).toBe(true);
+    expect(judge(t("browser"), "coder", "عنوانها Example Domain", true, ["browser {}"], ["title: Example Domain"]).pass).toBe(true);
     expect(TASKS.map((x) => x.id)).toEqual(expect.arrayContaining(["computer-run", "computer-file", "code-run", "browser", "desktop", "github-list"]));
   });
 });
@@ -63,3 +63,16 @@ describe("the judge accepts Nova's Arabic step labels as tool calls (live run 20
     expect(judge(run("computer-run"), "coder", "الناتج 12345", true, []).pass).toBe(false);   // a wrong / invented value still fails
   });
 });
+
+describe("no superficial pass (2026-12-27)", () => {
+  it("fails a desktop that never ran, and an answer that says it could not", () => {
+    const d = t("desktop");
+    expect(judge(d, "sham_v2", "السطح الرسومي ما زال قيد التثبيت الآن.", true, ["desktop {}"], ["phase=installing"]).pass).toBe(false);
+    expect(judge(d, "sham_v2", "لا يمكن تشغيل سطح المكتب الآن، تعطلت العملية.", true, ["desktop {}"], ["phase=running"]).pass).toBe(false);
+    expect(judge(d, "sham_v2", "السطح الرسومي يعمل الآن بشاشة صغيرة.", true, ["desktop {}"], ["phase=running · display=:90"]).pass).toBe(true);
+  });
+  it("fails a browser answer that came from elsewhere", () => {
+    expect(judge(t("browser"), "sham_v2", "العنوان هو Example Domain كما ورد.", true, ["web_search {}"], ["Results"]).pass).toBe(false);
+  });
+});
+

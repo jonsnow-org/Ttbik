@@ -28,6 +28,12 @@ class SearchTests(unittest.TestCase):
     def test_keeps_only_open_same_shape_unconverted_models_most_downloaded_first(self):
         self.assertEqual(self.run_search(), ["a/instruct", "b/math-ft"])
 
+    def test_a_reranker_or_embedding_model_is_no_donor(self):
+        cfgs = {**self.cfgs, "q/Model-Reranker-4B": dict(BODY), "q/Model-Embedding-4B": dict(BODY), "q/scorer": dict(BODY)}
+        rows = [{"id": "q/Model-Reranker-4B", "downloads": 9000, "license": "apache-2.0", "tags": []}, {"id": "q/Model-Embedding-4B", "downloads": 8000, "license": "apache-2.0", "tags": []},
+                {"id": "q/scorer", "downloads": 7000, "license": "apache-2.0", "tags": ["text-ranking"]}] + self.rows
+        self.assertEqual(D.discover(BODY, hub(rows), lambda i: cfgs[i]), ["a/instruct", "b/math-ft"])
+
     def test_limit_and_exclude(self):
         self.assertEqual(self.run_search(limit=1), ["a/instruct"])
         self.assertEqual(self.run_search(exclude=["A/Instruct"]), ["b/math-ft"])
@@ -46,6 +52,7 @@ class SearchTests(unittest.TestCase):
         st = {"history": [{"source": "donor:/tmp/hf/hub/models--Qwen--Qwen3-1.7B-Base/snapshots/ea98"}, {"source": "text"}, {"source": None}]}
         self.assertEqual(D.done_from_status(st), ["Qwen/Qwen3-1.7B-Base"])
         self.assertEqual(D.done_from_status(None), [])
+        self.assertEqual(D.done_from_status({**st, "donors_tried": ["Qwen/Qwen3-4B"]}), ["Qwen/Qwen3-4B", "Qwen/Qwen3-1.7B-Base"])
 
     def test_a_vision_or_speech_model_of_the_family_is_found_through_its_nested_backbone(self):
         vl = {"model_type": "qwen3_vl", "text_config": {"model_type": "qwen3_vl_text", **{k: BODY[k] for k in BODY if k != "model_type"}}}

@@ -20,6 +20,15 @@ describe("composite read tools", () => {
     expect(out).toMatch(/=== README.md ===[\s\S]*content of README.md/);
     expect(out).toMatch(/=== package.json ===[\s\S]*content of package.json/);
   });
+  it("lists the real root folders even when the recursive listing is capped before them", async () => {
+    const big = async (_m: string, path: string) => {
+      if (path === "/repos/o/r/contents?ref=main") return { status: 200, data: [{ type: "dir", path: "ai-system" }, { type: "dir", path: "prisma" }, { type: "dir", path: "src" }, { type: "file", path: "package.json", size: 10 }] };
+      return gh(_m, path);
+    };
+    const out = await runTool({ id: "big", type: "function", function: { name: "github_repo_scan", arguments: JSON.stringify({ repo: "o/r" }) } }, { gh: big, addNote: () => undefined } as any);
+    expect(out).toMatch(/folders: ai-system, prisma, src/);
+    expect(out).toMatch(/content of package.json/);
+  });
   it("scopes repository scans and audits to the requested folder without fetching the full tree", async () => {
     const seen: string[] = [];
     const scopedGh = async (_method: string, path: string) => {

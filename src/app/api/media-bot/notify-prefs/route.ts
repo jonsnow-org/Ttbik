@@ -39,7 +39,11 @@ export async function POST(req: NextRequest) {
     else if (!next.offTypes.includes(type as NotifyType)) next.offTypes.push(type as NotifyType);
   } else if (action === "on") {
     if (type === "all") next = { pushOff: false, offTypes: [] };
-    else next.offTypes = next.offTypes.filter((t) => t !== type);
+    else if (next.pushOff) {
+      // Everything was stopped: turning one type back on means only that type comes through,
+      // so lift the global stop and keep every other type off.
+      next = { ...next, pushOff: false, offTypes: NOTIFY_TYPES.filter((t) => t !== type) };
+    } else next.offTypes = next.offTypes.filter((t) => t !== type);
   } else return NextResponse.json({ ok: false, error: "bad action" }, { status: 400 });
 
   const w = await savePrefs(db, uid, next);

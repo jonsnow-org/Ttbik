@@ -16,7 +16,11 @@ jest.mock("@/lib/prisma", () => {
   const actual = jest.requireActual("@/lib/prisma");
   const row = { id: "bot1", token: "T", webhookSecret: "whs", isActive: true, template: "NOVA_BOT" };
   const bot = new Proxy(actual.prisma.bot, { get: (t: any, k) => (k === "findUnique" ? async (a: any) => (a?.where?.id === "bot1" ? row : t.findUnique(a)) : t[k]) });
-  return { ...actual, prisma: new Proxy(actual.prisma, { get: (t: any, k) => (k === "bot" ? bot : t[k]) }) };
+  // the Shams keep memory and threads through prisma's raw SQL; the runner has no database, so they silently kept nothing (live 2026-12-26: a saved colour was
+  // never recalled). Raw SQL goes to the suite's own in-memory SQL.
+  const sql = () => require("../pgDb").pgDb();
+  const raw: Record<string, unknown> = { $executeRawUnsafe: (q: string, ...a: unknown[]) => sql().exec(q, ...a), $queryRawUnsafe: (q: string, ...a: unknown[]) => sql().query(q, ...a) };
+  return { ...actual, prisma: new Proxy(actual.prisma, { get: (t: any, k) => (k === "bot" ? bot : typeof k === "string" && k in raw ? raw[k] : t[k]) }) };
 });
 jest.mock("@/lib/shamExec", () => {
   const runs = new Map<string, any>();
@@ -52,6 +56,22 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
       later(() => continueShamRun(bot, Number(who), b.botId, rest.join("#")));
       return new Response("{}", { status: 202 });
     }
+    // What really reaches the model (read a failure, never guess it): the size and the end of every prompt, and whether the transcript carries the tool's result.
+    const m = url.match(/gradio_api\/call\/(generate_chat|generate_chat_stream|agent_step|generate_any)$/);
+    if (m && init?.body) {
+      try {
+        const data = JSON.parse(String(init.body)).data as unknown[];
+        const sent = String(data?.[0] || "");
+        process.stderr.write(`SUITE_SENT | ${model} | ${task.id} | ${m[1]} | ${sent.length} chars | result-in-prompt=${/souqtools|package\.json \(/.test(sent)} | ${sent.slice(-420).replace(/\s+/g, " ")}\n`);
+      } catch { /* diagnostics only */ }
+    }
+    // GitHub refuses unauthenticated reads from a shared runner address (403 «rate limit», live 2026-12-26: file-read failed though the model did its part). The bot
+    // reads with the owner's token; the suite reads with the workflow's own read-only token.
+    if (url.startsWith("https://api.github.com/") && process.env.SUITE_GH_TOKEN && (!init?.method || init.method === "GET")) {
+      const headers = new Headers(init?.headers || {});
+      if (!headers.has("authorization")) headers.set("authorization", `Bearer ${process.env.SUITE_GH_TOKEN}`);
+      return realFetch(input, { ...init, headers });
+    }
     return realFetch(input, init);
   }) as any;
   const startId = Number(((await db.query(`SELECT COALESCE(MAX(id),0) AS m FROM coder_task_events`).catch(() => [{ m: 0 }])) as any[])[0]?.m || 0);
@@ -63,7 +83,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     await Promise.race([Promise.resolve(work), new Promise((res) => setTimeout(res, task.limitS * 1000))]);
   } catch (e) {
     global.fetch = realFetch;
-    return { first: -1, total: Math.round((Date.now() - t0) / 1000), reply: "", finished: true, tools: ["EXCEPTION " + String((e as Error)?.message || e).slice(0, 160)] };
+    return { first: -1, total: Math.round((Date.now() - t0) / 1000), reply: "", finished: true, tools: ["EXCEPTION " + String((e as Error)?.message || e).slice(0, 160)], outputs: [] as string[] };
   }
   const answers = () => sent.filter((s: any) => s.text && !PROGRESS.test(s.text));
   let first = -1;
@@ -71,7 +91,9 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
   let finished = false;
   let stableSince = 0;
   let lastLen = -1;
-  const tools: string[] = [];
+  const tools: string[] = [];       // only calls that did not come back as an error
+  const outputs: string[] = [];
+  let pendingTool = "";
   let lastEvent = startId;
   let sawTaskEvents = false;
   while (Date.now() - t0 < task.limitS * 1000 && !finished) {
@@ -82,13 +104,23 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     for (const e of rows) {
       lastEvent = Number(e.id);
       sawTaskEvents = true;
-      if (e.kind === "tool") tools.push(String(e.text || "").slice(0, 60));
+      if (e.kind === "tool") { if (pendingTool) tools.push(pendingTool); pendingTool = String(e.text || "").slice(0, 60); }
+      if (e.kind === "info") {
+        const out = String(e.text || "");
+        if (/^(?:error|exit code [1-9])/i.test(out)) pendingTool = "";
+        else { outputs.push(out); if (pendingTool) { tools.push(pendingTool); pendingTool = ""; } }
+      }
       if (["done", "failed"].includes(String(e.kind))) finished = true;
     }
+    // 2026-12-24: Sham Pro needs ~130 s per model step on the CPU Studio (prefill of the tool block); the old 150 s of silence ended the task after the first progress line and scored a slow answer as "no answer". Now 420 s.
     // a plain reply (no task run) and Sham's replies have no "done" event: finished once an answer exists and nothing new arrived for a while
     const len = answers().map((s: any) => s.text).join("").length;
     if (len !== lastLen) { lastLen = len; stableSince = Date.now(); }
-    if (!sawTaskEvents && len > 0 && Date.now() - stableSince > (model === "sham_v2" ? 150000 : sham ? 20000 : 8000)) finished = true;   // Sham Pro answers on 2 CPUs: a step line («✅ computer_write») can precede the real answer by minutes (2026-12-08 run 47962009030 ended computer-file after 20 s of quiet)
+    // a step line («✅ computer_write — …») is never the end; plain words that stay unchanged for 90 s are (before, the 420 s wait equalled the task limit, so a
+    // reply that came in 11 s was scored «did not finish»)
+    const lastAnswer = String(answers().slice(-1)[0]?.text || "").trim();
+    const stepLine = /^(✅|▫️|❌|⏳)/.test(lastAnswer);
+    if (!sawTaskEvents && len > 0 && Date.now() - stableSince > (model === "sham_v2" ? (stepLine ? 420000 : 90000) : sham ? 20000 : 8000)) finished = true;   // Sham Pro answers on 2 CPUs: a step line («✅ computer_write») can precede the real answer by minutes (2026-12-08 run 47962009030 ended computer-file after 20 s of quiet)
   }
   global.fetch = realFetch;
   // diagnostics (owner 2026-11-22: "the models do not call their tools"): every task event and every message the bot sent, so a failure can be read, not guessed.
@@ -97,7 +129,7 @@ async function runTask(model: string, task: SuiteTask, db: any): Promise<{ first
     for (const e of evs.slice(0, 60)) process.stderr.write(`SUITE_EVT | ${model} | ${task.id} | ${e.kind} | ${String(e.text || "").replace(/\s+/g, " ").slice(0, 200)}\n`);
     for (const m of sent.slice(0, 40)) process.stderr.write(`SUITE_MSG | ${model} | ${task.id} | ${String((m as any).text || "").replace(/\s+/g, " ").slice(0, 200)}\n`);
   } catch { /* diagnostics only */ }
-  return { first, answer: answerAt, total: Math.round((Date.now() - t0) / 1000), reply: answers().map((s: any) => String(s.text)).join("\n"), finished, tools };
+  return { first, answer: answerAt, total: Math.round((Date.now() - t0) / 1000), reply: answers().map((s: any) => String(s.text)).join("\n"), finished, tools: pendingTool ? [...tools, pendingTool] : tools, outputs };
 }
 
 test("task suite: every model separately", async () => {
@@ -112,9 +144,11 @@ test("task suite: every model separately", async () => {
   const rows: Record<string, unknown>[] = [];
   for (const model of models) {
     const db: any = pgDb();
+    // the memory tables exist in production; here they must be made (the thread layer hands its own database to the memory layer, which creates tables only for its own)
+    await require("@/lib/shamMemory").ensureTables(db);
     for (const task of tasks) {
       const r = await runTask(model, task, db);
-      const v = judge(task, model, r.reply, r.finished, r.tools);
+      const v = judge(task, model, r.reply, r.finished, r.tools, r.outputs);
       const row = { model, task: task.id, pass: v.pass, first_s: r.first, total_s: r.total, why: v.why, tools: r.tools.length, reply: r.reply.replace(/\s+/g, " ").slice(0, 220) };
       rows.push(row);
       process.stderr.write(`SUITE | ${model} | ${task.id} | ${v.pass ? "PASS" : "FAIL"} | first ${r.first}s | answer ${r.answer ?? -1}s | total ${r.total}s | ${v.why || "ok"} | tools ${r.tools.length} | ${row.reply}\n`);

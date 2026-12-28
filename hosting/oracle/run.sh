@@ -50,6 +50,9 @@ setup() {
 # body_off names the body it switched off (an empty file is from before: the 1.7B body). A new default body starts with the guard clear.
 body_is_off() { return 1; }   # no fallback body exists any more (owner 2026-12-12)
 
+# Memory a model group really HOLDS: anonymous + shared pages. Plain RSS also counts the mmap-ed weight files (given back under pressure), so a healthy Sham Pro read
+# 13.5 GB and was killed every 5 minutes, right after it became ready (live 2026-12-26, studio report: "shampro over cap (13552680 kB)").
+group_kb() { local pid; for pid in $(ps -o pid= -g "$1" 2>/dev/null); do cat "/proc/$pid/status" 2>/dev/null; done | awk '/^(RssAnon|RssShmem):/ {s+=$2} END {print s+0}'; }
 alive() { local p; p=$(cat "$B/pid/$1" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
 
 start_model() {
@@ -68,13 +71,19 @@ start_model() {
     echo 500 >/proc/self/oom_score_adj 2>/dev/null || true   # the model is the process the kernel stops first if the box runs out of memory (never the site, the bots or the media engine); its guards then stage the fallback body
     export HOST_ORACLE=1 HOST_ENSURE_LOG="$B/log/ensure.log" HOST_WORK="$B/work" GITHUB_REPOSITORY="$REPO" GITHUB_RUN_ID=oracle HOST_LIFETIME_MIN=100000 HOST_SUCCESSOR_MIN=100000
     cd "$B/ttbik"
-    setsid nohup nice -n 19 "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
+    # CPU priority (2026-12-24, live suite): on the Oracle box the models are the LOWEST job (nice 19) so the server's other jobs never starve. On the Lightning Studio Sham Pro IS the main job, yet at nice 19 it
+    # lost the CPU to the backup site's server (nice 5) and every build: first answers took 38-288 s and most tool tasks never wrote their final answer. There Sham Pro runs at normal priority, Qalam below it,
+    # everything else (site, builds, media) below both. HOST_NICE_<MODEL> in .env overrides.
+    local nice_m=19 ov; ov="HOST_NICE_$(printf '%s' "$m" | tr '[:lower:]' '[:upper:]')"
+    if [ -d /teamspace/studios ]; then case "$m" in shampro) nice_m=0 ;; qalam) nice_m=10 ;; esac; fi
+    nice_m="${!ov:-$nice_m}"
+    setsid nohup nice -n "$nice_m" "$B/venv/bin/python" hosting/gh-runner/host.py "$m" >>"$B/log/$m.log" 2>&1 9>&- &   # 9>&-: the model must NOT inherit the ensure lock, or every later ensure exits at once (found live 2026-12-07)
     echo $! >"$B/pid/$m" )
 }
 
 # Self-update (owner order 2026-12-06: nothing by hand): every minute look at the repository; when the code that decides how a model is HOSTED or how it runs changed,
 # take the new copy and restart the models so they run it. Anything else (site, workflows, docs) is ignored.
-WATCH="hosting/gh-runner hosting/oracle hosting/hf-space ai-system/colab/sham_small ai-system/modelscope-sham"
+WATCH="hosting/gh-runner hosting/oracle hosting/hf-space ai-system/colab/sham_small ai-system/modelscope-sham ai-system/modelscope-media"
 selfupdate() {
   [ -d "$B/ttbik/.git" ] || return 0
   local old new
@@ -120,7 +129,7 @@ ensure() {
   elif [ -f "$B/site/server.pid" ]; then bash "$B/ttbik/hosting/lightning-site/site.sh" stop >>"$B/log/site-run.log" 2>&1 9>&-; fi
   for m in $MODELS; do
     if alive "$m"; then
-      p=$(cat "$B/pid/$m"); kb=$(ps -o rss= -g "$p" 2>/dev/null | awk '{s+=$1} END {print s+0}')
+      p=$(cat "$B/pid/$m"); kb=$(group_kb "$p")
       if [ "${kb:-0}" -gt "$MAX_KB" ]; then echo "$(date -u +%FT%TZ) $m over cap (${kb} kB): restarting" >>"$B/log/ensure.log"; date +%s >>"$B/log/overcap.log"; recent=$(awk -v n="$(date +%s)" 'n-$1<10800' "$B/log/overcap.log" 2>/dev/null | wc -l); if [ "${recent:-0}" -ge 3 ] && ! body_is_off; then echo "$(date -u +%FT%TZ) the new Sham Pro body hit the memory cap 3 times in 3 h: switched off, the old body is staged again" >>"$B/log/ensure.log"; fi; kill -TERM -- "-$p" 2>/dev/null; sleep 3; kill -KILL -- "-$p" 2>/dev/null; fi
     fi
     alive "$m" || {
@@ -152,7 +161,9 @@ case "${1:-status}" in
   diag) echo "head: $(git -C "$B/ttbik" rev-parse --short HEAD 2>&1)"; echo "loop: $(loop_alive && echo alive || echo dead)"; echo "crontab:"; crontab -l 2>&1 | grep run.sh | cut -c1-140
         echo "ensure.log:"; tail -n 8 "$B/log/ensure.log" 2>&1; "$0" status ;;
   stop) p=$(cat "$B/pid/loop" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; rm -f "$B/pid/loop"
-        for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done; echo stopped ;;
+        for m in $MODELS; do p=$(cat "$B/pid/$m" 2>/dev/null) && kill -TERM -- "-$p" 2>/dev/null; done
+        # the models' quick tunnels run in their own session (they outlive a host restart, host.py KEEP_TUNNEL): a stop ends them too
+        for m in $MODELS; do pkill -f "$B/work/$m/cloudflared tunnel" 2>/dev/null; rm -f "$B/work/$m/tunnel.json"; done; echo stopped ;;
   status)
     for m in $MODELS; do alive "$m" && echo "$m: running pid $(cat "$B/pid/$m")" || echo "$m: not running"; tail -n 3 "$B/log/$m.log" 2>/dev/null | cut -c1-200; done
     free -m | sed -n 2p ;;

@@ -6,6 +6,7 @@
  * Reads mirror the bot's admin lists (same filters, same take: 20).
  */
 import { funnelSummary } from "@/lib/match/growth";
+import { after } from "next/server";
 import { Bot as TelegramBot } from "grammy";
 import type { Bot as BotRow } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -139,8 +140,10 @@ export async function handleAdminAction(bot: TelegramBot, botRow: BotRow, adminI
       case "admin_broadcast": {
         const text = String(body.text || "").trim();
         if (!text) return bad("اكتب نص البث");
-        await runBroadcast(bot, chatId, text, botRow.id); // app already shows a confirm dialog
-        return ok({ message: "📢 تم البث — النتيجة وصلتك في محادثة البوت" });
+        // app already shows a confirm dialog. Runs after the response: a long send no longer holds the request (the app
+        // retried a timed-out call and re-sent to everyone). runBroadcast keeps its 60 s guard and skips members it reached.
+        after(() => withAdminVia("app", () => runBroadcast(bot, chatId, text, botRow.id)).catch((e) => console.error("match-app admin_broadcast", (e as Error)?.message)));
+        return ok({ message: "📢 بدأ الإرسال — النتيجة تصلك في محادثة البوت" });
       }
       case "admin_update_broadcast_preview": {
         // 📢 «حدّث ملفك» campaign: preview (exact text + audience) before sending.

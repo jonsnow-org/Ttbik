@@ -35,10 +35,25 @@ class ProtectionTests(unittest.TestCase):
         self.assertTrue(pr.check([pos(ago_h=30, pnl=-5, reason="trend exit")], 0, "BTC-USDT-SWAP", 100, NOW)[0])     # 5% is fine
 
     def test_cooldown_is_per_instrument(self):
-        c = [pos("BTC-USDT-SWAP", 5, 2, "take profit")]
+        c = [pos("BTC-USDT-SWAP", 5, -2, "stop loss")]
         self.assertEqual(pr.check(c, 0, "BTC-USDT-SWAP", 100, NOW), (False, "prot_cooldown"))
         self.assertTrue(pr.check(c, 0, "ETH-USDT-SWAP", 100, NOW)[0])
         self.assertTrue(pr.check(c, 0, "BTC-USDT-SWAP", 100, NOW + 20 * H)[0])
+
+    def test_winning_close_has_a_short_cooldown(self):
+        c = [pos("ETH-USDT-SWAP", 1, 0.0291, "lead trader closed")]
+        self.assertEqual(pr.check(c, 0, "ETH-USDT-SWAP", 65, NOW), (False, "prot_cooldown"))      # inside 2h
+        self.assertTrue(pr.check(c, 0, "ETH-USDT-SWAP", 65, NOW + 1.5 * H)[0])                   # released after 2h
+        c = [pos("ETH-USDT-SWAP", 5, 0.0291, "lead trader closed")]
+        self.assertTrue(pr.check(c, 0, "ETH-USDT-SWAP", 65, NOW)[0])
+
+    def test_losing_close_keeps_the_full_cooldown(self):
+        c = [pos("ETH-USDT-SWAP", 5, -0.2, "stop loss")]
+        self.assertEqual(pr.check(c, 0, "ETH-USDT-SWAP", 65, NOW), (False, "prot_cooldown"))
+        self.assertEqual(pr.check(c, 0, "ETH-USDT-SWAP", 65, NOW + 18 * H), (False, "prot_cooldown"))
+        self.assertTrue(pr.check(c, 0, "ETH-USDT-SWAP", 65, NOW + 19.5 * H)[0])
+        breakeven = [pos("ETH-USDT-SWAP", 5, 0.0, "lead trader closed")]
+        self.assertEqual(pr.check(breakeven, 0, "ETH-USDT-SWAP", 65, NOW), (False, "prot_cooldown"))
 
     def test_low_profit_pair_locked(self):
         c = [pos("DOGE-USDT-SWAP", a, -0.3, "trend exit") for a in (26, 40, 60)]

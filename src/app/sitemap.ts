@@ -19,7 +19,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: base, changeFrequency: "daily", priority: 1 },
     { url: `${base}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
+    // Public pages linked from the site that were missing from the sitemap (brand, support, creator hub, sponsorships, English markets).
+    { url: `${base}/brand`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${base}/coffee`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${base}/create`, changeFrequency: "weekly", priority: 0.6 },
+    { url: `${base}/sponsor`, changeFrequency: "monthly", priority: 0.5 },
+    {
+      url: `${base}/en/markets`,
+      changeFrequency: "daily",
+      priority: 0.6,
+      alternates: { languages: { ar: `${base}/markets`, en: `${base}/en/markets` } },
+    },
     { url: `${base}/zenobia/creators.html`, changeFrequency: "weekly", priority: 0.7 },
+    // The coin platform and Zenobia's public pages (2026-12-25: only creators.html was listed, so Google had none of them).
+    { url: `${base}/zenobia/coins.html`, changeFrequency: "daily", priority: 0.7 },
+    { url: `${base}/zenobia/create.html`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${base}/zenobia/hall.html`, changeFrequency: "daily", priority: 0.5 },
+    { url: `${base}/zenobia/silk.html`, changeFrequency: "weekly", priority: 0.5 },
     { url: `${base}/bots`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${base}/news`, changeFrequency: "hourly", priority: 0.9 },
     { url: `${base}/en`, changeFrequency: "weekly", priority: 0.7 },
@@ -142,10 +158,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/en/free-tools/number-to-words`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/number-to-words`, ar: `${base}/free-tools/number-to-words` } } },
     { url: `${base}/en/free-tools/hijri-converter`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/hijri-converter`, ar: `${base}/free-tools/hijri-converter` } } },
     { url: `${base}/en/free-tools/zakat-calculator`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/zakat-calculator`, ar: `${base}/free-tools/zakat-calculator` } } },
+    { url: `${base}/en/free-tools/ecommerce-profit-calculator`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/ecommerce-profit-calculator`, ar: `${base}/free-tools/store-net-profit` } } },
     { url: `${base}/en/free-tools/split-bill`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/split-bill`, ar: `${base}/free-tools/shared-costs` } } },
     { url: `${base}/en/free-tools/business-name-generator`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/business-name-generator`, ar: `${base}/free-tools/business-name-generator` } } },
     { url: `${base}/en/free-tools/ai-writer`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/ai-writer`, ar: `${base}/free-tools/writing-assistant` } } },
     { url: `${base}/en/free-tools/text-summarizer`, changeFrequency: "monthly", priority: 0.8, alternates: { languages: { en: `${base}/en/free-tools/text-summarizer`, ar: `${base}/free-tools/text-analyzer` } } },
+    { url: `${base}/ramadan`, changeFrequency: "daily", priority: 0.9 },
+    ...PRAYER_CITIES.map((c) => ({ url: `${base}/ramadan/${c.slug}`, changeFrequency: "weekly" as const, priority: 0.8 })),
     ...PRAYER_CITIES.map((c) => ({
       url: `${base}/prayer-times/${c.slug}`,
       changeFrequency: "daily" as const,

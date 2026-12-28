@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 📣 Channels & groups exchange inside the bot's Mini App: ownership proof, ad orders, seller delivery
 // (list and verify a channel, deliver posts, verified badge). The platform's 15% commission and the badge price are 100% platform.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, useApp, useInnerBack, useStore } from "./ui";
 import { AdvertiseCta, ShowcaseList, type ShowItem } from "./Showcase";
@@ -29,9 +30,13 @@ function useList(key: string) {
   return { items, add };
 }
 
-export default function ExchangeSection({ username }: { username: string }) {
+type Tab = "assets" | "buy" | "sell" | "mine" | "rank";
+const TABS: Tab[] = ["assets", "buy", "sell", "mine", "rank"];
+
+/** `tab` opens a tab (assets: buy/sell channels and groups; buy/sell: ads; mine: my ad orders; rank: ranking and free audit); `sub` opens the asset market on browse or sell. */
+export default function ExchangeSection({ username, tab: initialTab, sub }: { username: string; tab?: string; sub?: string }) {
   const { api } = useApp();
-  const [tab, setTab] = useState<"buy" | "mine" | "sell" | "assets">("buy");
+  const [tab, setTab] = useState<Tab>(TABS.includes(initialTab as Tab) ? (initialTab as Tab) : "assets");
   const [view, setView] = useState<View>({ v: "browse" });
   const [data, setData] = useState<{ listings: Listing[]; rules: Rules; myDeals?: string[]; myChannels?: string[]; showcase?: Showcase } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,16 +58,17 @@ export default function ExchangeSection({ username }: { username: string }) {
   return (
     <>
       <div className="mb-4 overflow-hidden rounded-3xl p-5" style={{ background: "linear-gradient(135deg,#7c3aed,#4c1d95)", color: "#fff" }}>
-        <div className="text-[13px] font-bold opacity-85">📣 بورصة القنوات والجروبات</div>
-        <div className="mt-1 text-[21px] font-black leading-snug">اشترِ مساحة إعلانية أو حوّل قناتك إلى مصدر دخل</div>
-        <p className="mt-1 text-[12.5px] leading-5 opacity-85">يُطلب من مالك القناة إثبات التحكم بها. مؤشرات الجمهور مأخوذة من معاينة تيليجرام العامة لعينة من المنشورات، وهي تقديرات لا تضمن الوصول أو المبيعات. تتبع الدفع والنشر والتسوية من شاشة واحدة.</p>
+        <div className="text-[13px] font-bold opacity-85">🏪 بيع وشراء القنوات والجروبات</div>
+        <div className="mt-1 text-[21px] font-black leading-snug">اشترِ قناة أو جروباً جاهزاً، أو بِع قناتك أو إعلاناتها</div>
+        <p className="mt-1 text-[12.5px] leading-5 opacity-85">لا يُصرف المبلغ للبائع قبل التحقق من نقل الملكية أو من نشر الإعلان. يُطلب من المالك إثبات التحكم بقناته. أرقام الجمهور من معاينة تيليجرام العامة، وهي تقديرات لا تضمن الوصول أو المبيعات.</p>
       </div>
       {loadError && <Section><Empty icon="⚠️" title="تعذّر تحديث بعض البيانات" sub={loadError} action={<Btn small kind="ghost" onClick={() => void load()}>↻ إعادة المحاولة</Btn>} /></Section>}
-      <div className="mb-4"><Chips items={[{ id: "buy", label: "🛒 اشترِ إعلاناً" }, { id: "mine", label: `🧾 طلباتي${dealCodes.length ? ` (${dealCodes.length})` : ""}` }, { id: "sell", label: "💼 بِع إعلانات قناتك" }, { id: "assets", label: "🏪 بيع وشراء الأصول" }]} value={tab} onChange={(v) => setTab(v as any)} /></div>
+      <div className="mb-4"><Chips items={[{ id: "assets", label: "🏪 بيع وشراء القنوات والجروبات" }, { id: "buy", label: "🛒 اشترِ إعلاناً" }, { id: "sell", label: "💼 بِع إعلانات قناتك" }, { id: "mine", label: `🧾 طلباتي${dealCodes.length ? ` (${dealCodes.length})` : ""}` }, { id: "rank", label: "🏆 الترتيب والفحص" }]} value={tab} onChange={(v) => setTab(v as Tab)} /></div>
       {tab === "buy" && <Browse data={data} onOpen={(l) => setView({ v: "channel", l })} onReload={load} />}
       {tab === "mine" && <MyDeals codes={dealCodes} onOpen={(code) => setView({ v: "deal", code })} onBrowse={() => setTab("buy")} />}
       {tab === "sell" && <SellHome rules={data.rules} tokens={channelTokens} onNew={() => setView({ v: "sell" })} onManage={(token) => setView({ v: "manage", token })} />}
-      {tab === "assets" && <AssetMarket />}
+      {tab === "assets" && <AssetMarket initialTab={sub === "sell" ? "sell" : "browse"} />}
+      {tab === "rank" && <RankAndAudit listings={data.listings} onOpen={(l) => setView({ v: "channel", l })} onSellAds={() => setTab("sell")} onSellAsset={() => setTab("assets")} />}
     </>
   );
 }
@@ -307,7 +313,7 @@ function Sell({ rules, username, onListed }: { rules: Rules; username: string; o
       <Section>
         <Field label="معرّف القناة أو الجروب العام"><input dir="ltr" className={inputCls} style={inputStyle} placeholder="@yourchannel" value={f.channel} onChange={(e) => set("channel", e.target.value.trim())} /></Field>
         <Field label="سعر المنشور الواحد ($)" hint={price > 0 ? `يصلك ${(price * (1 - rules.commissionPct / 100)).toFixed(2)}$ عن كل منشور بعد عمولة المنصة ${rules.commissionPct}%.` : `بين ${rules.minPrice}$ و${rules.maxPrice}$`}>
-          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="20" value={f.price} onChange={(e) => set("price", e.target.value)} />
+          <input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} placeholder="20" value={f.price} onChange={(e) => set("price", toWesternDigits(e.target.value))} />
         </Field>
         <Field label="محفظة استلام أرباحك (USDT-TRC20 أو TON)"><input dir="ltr" className={`${inputCls} font-mono text-[14px]`} style={inputStyle} placeholder="عنوان TRC20 أو TON صالح" value={f.payoutAddress} onChange={(e) => set("payoutAddress", e.target.value.trim())} /></Field>
         <Field label="معرّفك للتواصل"><input dir="ltr" className={inputCls} style={inputStyle} placeholder="@username" value={f.ownerContact} onChange={(e) => set("ownerContact", e.target.value.trim())} /></Field>
@@ -419,9 +425,9 @@ function AssetIdentityCard({ identity, onRequest }: { identity: any; onRequest: 
   );
 }
 
-function AssetMarket() {
+function AssetMarket({ initialTab = "browse" }: { initialTab?: "browse" | "sell" }) {
   const { api, toast, open } = useApp();
-  const [tab, setTab] = useState<"browse" | "sell" | "deals">("browse");
+  const [tab, setTab] = useState<"browse" | "sell" | "deals">(initialTab);
   const [data, setData] = useState<{ listings: AssetListingView[]; myListings: any[]; mySales: string[]; identity: any; verifierBots: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sale, setSale] = useState<AssetSaleView | null>(null);
@@ -436,6 +442,8 @@ function AssetMarket() {
     else toast(r.error || "تعذّر تحميل سوق الأصول.", "err");
   }, [api, toast]);
   useEffect(() => { void load(); }, [load]);
+  // An open sale is an inner screen: Telegram's Back returns to «صفقاتي» instead of leaving the exchange.
+  useInnerBack(!!sale && tab === "deals", () => { setSale(null); setManualPay(null); });
 
   const identityReady = !!data?.identity?.phoneVerified && !!data.identity.phoneNumber && !!data.identity.username && data.identity.username !== "unknown";
   const requestIdentity = async () => {
@@ -560,7 +568,7 @@ function AssetMarket() {
             </Field>
             <Field label="اسم الأصل"><input className={inputCls} style={inputStyle} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="اسم القناة أو المجموعة أو البوت" /></Field>
             <Field label="وصف الأصل"><textarea rows={4} maxLength={1800} className={`${inputCls} resize-none`} style={inputStyle} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="المجال، الجمهور، المميزات، سبب البيع، وأي معلومات مهمة..." /></Field>
-            <Field label="سعر البيع بالدولار (مبلغ موجب)"><input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="100" /></Field>
+            <Field label="سعر البيع بالدولار (مبلغ موجب)"><input dir="ltr" inputMode="decimal" className={inputCls} style={inputStyle} value={form.price} onChange={(e) => setForm({ ...form, price: toWesternDigits(e.target.value) })} placeholder="100" /></Field>
             <Field label="محفظة استلام مستحق البيع (USDT-TRC20 أو TON)"><input dir="ltr" className={`${inputCls} font-mono text-xs`} style={inputStyle} value={form.payoutAddress} onChange={(e) => setForm({ ...form, payoutAddress: e.target.value.trim() })} placeholder="عنوان المحفظة" /></Field>
           </Section>
           <MainAction text="إرسال العرض للتحقق" onClick={create} disabled={busy || !identityReady} busy={busy} color="#7c3aed" />
@@ -593,7 +601,7 @@ function AssetMarket() {
                 {sale.settlementReference && <Copyable label="مرجع التسوية" value={sale.settlementReference} />}
                 <p className="text-xs" style={{ color: "var(--app-hint)" }}>قيمة الصفقة ${sale.price.toFixed(2)} · مستحق البائع ${sale.sellerAmount.toFixed(2)}</p>
               </Section>
-              {sale.status === "PENDING_PAYMENT" && (
+              {sale.status === "PENDING_PAYMENT" && sale.buyerTelegramId === data.identity?.telegramId && (
                 <Section title="أكمل الدفع">
                   <p className="text-sm">الحجز صالح 30 دقيقة من إنشائه. ادفع عبر طريقة متاحة أدناه.</p>
                   <div className="flex flex-wrap gap-2"><Btn small onClick={() => pay("stars")}>⭐ نجوم</Btn><Btn small onClick={() => pay("nowpayments")}>🪙 دفع إلكتروني</Btn><Btn small onClick={() => pay("usdt")}>USDT</Btn></div>
@@ -656,5 +664,89 @@ function OwnShowcase({ sc, empty }: { sc?: Showcase; empty: boolean }) {
       <AdvertiseCta links={sc.advertise} />
       {empty && <ShowcaseList title="📘 مثال توضيحي (غير قابل للطلب)" items={sc.educational} />}
     </div>
+  );
+}
+
+type RankRow = { username: string; title: string; topic: string; subscribers: number | null; medianViews: number; reachPct: number | null; grade: string; verified: boolean; listed: boolean; auditedAt: string };
+
+/**
+ * 🏆 Ranking of audited Arabic channels by real post views (suspicious ones left out, ☑️ marked) and a free audit of any public
+ * channel. Every audit adds the channel to the ranking. A listed channel opens its ad order; the owner of an unlisted one is led
+ * to sell its ads or the channel itself.
+ */
+function RankAndAudit({ listings, onOpen, onSellAds, onSellAsset }: { listings: Listing[]; onOpen: (l: Listing) => void; onSellAds: () => void; onSellAsset: () => void }) {
+  const { api, toast } = useApp();
+  const [rank, setRank] = useState<{ topics: { id: string; label: string }[]; channels: RankRow[] } | null>(null);
+  const [topic, setTopic] = useState("all");
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<any>(null);
+  const load = useCallback(async () => {
+    const r = await api<{ topics: { id: string; label: string }[]; channels: RankRow[] }>("ex_rank");
+    if (r.ok) setRank(r); else { toast(r.error || "تعذّر تحميل الترتيب.", "err"); setRank({ topics: [], channels: [] }); }
+  }, [api, toast]);
+  useEffect(() => { void load(); }, [load]);
+  const audit = async () => {
+    const name = q.trim().replace(/^https?:\/\//i, "").replace(/^(www\.)?(t|telegram)\.me\/(s\/)?/i, "").replace(/^@/, "").split(/[/?#\s]/)[0];
+    if (!name) return;
+    setBusy(true);
+    const r = await api<any>("ex_audit", { channel: name });
+    setBusy(false);
+    if (!r.ok) { toast(r.error || "تعذّر الفحص.", "err"); return; }
+    setReport(r.report);
+    void load();
+  };
+  const byName = useMemo(() => new Map(listings.map((l) => [l.username.toLowerCase(), l])), [listings]);
+  const rows = (rank?.channels || []).filter((c) => topic === "all" || c.topic === topic);
+  const g = report ? GRADE[report.grade] || GRADE.unknown : null;
+  return (
+    <>
+      <Section title="🔎 افحص أي قناة عامة مجاناً">
+        <div className="flex gap-2 p-3">
+          <input className={inputCls} style={inputStyle} dir="ltr" placeholder="@channel أو t.me/channel" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Btn small disabled={busy || !q.trim()} onClick={() => void audit()}>{busy ? "…" : "افحص"}</Btn>
+        </div>
+        {report && (
+          <div className="px-3 pb-3 text-sm" style={{ color: "var(--app-text)" }}>
+            <div className="font-extrabold">{report.title || report.username} <span dir="ltr" style={{ color: "var(--app-hint)" }}>@{report.username}</span></div>
+            <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold" style={{ color: "var(--app-hint)" }}>
+              <span className="rounded-full px-2 py-0.5" style={{ background: "var(--app-chip)" }}>👥 {k(report.subscribers)}</span>
+              <span className="rounded-full px-2 py-0.5" style={{ background: "var(--app-chip)" }}>👁 {k(report.medianViews)}/منشور</span>
+              {report.reachPct != null && <span className="rounded-full px-2 py-0.5" style={{ background: "var(--app-chip)" }}>📈 {Math.round(report.reachPct)}%</span>}
+              {g?.[0] && <Pill tone={g[1]}>{g[0]}</Pill>}
+            </div>
+            {report.priceHigh > 0 && <p className="mt-1 text-xs" style={{ color: "var(--app-hint)" }}>السعر العادل لمنشور إعلاني: {usd(report.priceLow)}–{usd(report.priceHigh)} (تقدير)</p>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {byName.get(String(report.username).toLowerCase())
+                ? <Btn small onClick={() => onOpen(byName.get(String(report.username).toLowerCase())!)}>🛒 أعلن فيها</Btn>
+                : <><Btn small kind="ghost" onClick={onSellAds}>💼 قناتي؟ بِع إعلاناتها</Btn><Btn small kind="ghost" onClick={onSellAsset}>🏪 قناتي؟ اعرضها للبيع</Btn></>}
+            </div>
+          </div>
+        )}
+      </Section>
+      <div className="mb-2 mt-4 px-1 text-[13px] font-extrabold" style={{ color: "var(--app-hint)" }}>🏆 ترتيب القنوات العربية حسب المشاهدات الحقيقية</div>
+      {rank && rank.topics.length > 0 && <div className="mb-3"><Chips wrap={false} items={[{ id: "all", label: "الكل" }, ...rank.topics]} value={topic} onChange={setTopic} /></div>}
+      {!rank ? <Loading /> : rows.length === 0 ? (
+        <Section><Empty icon="🏆" title="الترتيب يبدأ بفحصك" sub="كل قناة تُفحص هنا تدخل الترتيب، والقنوات ذات المشاهدات المشبوهة لا تدخله." /></Section>
+      ) : (
+        <div className="space-y-2">
+          {rows.slice(0, 60).map((c, i) => {
+            const l = byName.get(c.username.toLowerCase());
+            const gr = GRADE[c.grade] || GRADE.unknown;
+            return (
+              <div key={c.username} className="flex items-center gap-3 rounded-2xl p-3" style={{ background: "var(--app-card)" }}>
+                <span className="w-6 shrink-0 text-center text-[15px] font-black" style={{ color: "var(--app-hint)" }}>{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-extrabold" style={{ color: "var(--app-text)" }}>{c.verified ? "☑️ " : ""}{c.title}</span>
+                  <span className="block text-[11px]" style={{ color: "var(--app-hint)" }}><span dir="ltr">@{c.username}</span> · 👁 {k(c.medianViews)} · 👥 {k(c.subscribers)}{c.reachPct != null ? ` · 📈 ${Math.round(c.reachPct)}%` : ""}{gr[0] ? ` · ${gr[0]}` : ""}</span>
+                </span>
+                {l && <Btn small onClick={() => onOpen(l)}>أعلن</Btn>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="mt-3 px-1 text-[11px] leading-5" style={{ color: "var(--app-hint)" }}>الأرقام من الصفحة العامة لكل قناة في آخر 30 يوماً، وهي تقديرات لا تضمن الوصول.</p>
+    </>
   );
 }

@@ -7,6 +7,9 @@ from dataclasses import dataclass
 
 import httpx
 
+import intelligence
+import ws_feed
+
 BASE = "https://www.okx.com"
 _cache: dict = {}
 
@@ -73,6 +76,14 @@ async def instrument(inst: str) -> dict:
     return {"ctVal": float(r["ctVal"]), "minSz": float(r["minSz"]), "lotSz": float(r["lotSz"]), "tickSz": float(r["tickSz"])}
 
 
+async def spot_instrument(inst: str) -> dict:
+    rows = await _get("/api/v5/public/instruments", {"instType": "SPOT", "instId": inst}, ttl=3600)
+    if not rows:
+        raise KeyError(inst)
+    r = rows[0]
+    return {"minSz": float(r["minSz"]), "lotSz": float(r["lotSz"]), "tickSz": float(r["tickSz"]), "base": r["baseCcy"]}
+
+
 async def ticker(inst: str) -> dict:
     rows = await _get("/api/v5/market/ticker", {"instId": inst}, ttl=3)
     r = rows[0]
@@ -137,6 +148,33 @@ def oi_change_10m_pct(inst: str, current_oi: float, now: float | None = None) ->
     return (current_oi / old - 1.0) * 100.0
 
 
+async def warm_open_interest(insts) -> int:
+    """Record one open-interest sample for every listed instrument, signal or not.
+
+    The 10-minute OI filter needs a sample at least ten minutes old. Sampling only when a signal appears made every fresh
+    signal (and every signal after a restart) wait ten minutes. One bulk request covers all swaps, so this never bursts
+    into OKX's rate limit. Returns how many instruments were sampled; never raises."""
+    wanted, sampled = set(insts), 0
+    try:
+        rows = await get_ok("/api/v5/public/open-interest", {"instType": "SWAP"}, ttl=30.0)
+    except Exception:                                           # noqa: BLE001 - housekeeping must not stop the tick
+        return 0
+    now = time.time()
+    for row in rows:
+        inst = row.get("instId")
+        if inst not in wanted:
+            continue
+        try:
+            oi = float(row.get("oi") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        samples = _oi_samples.setdefault(inst, deque(maxlen=40))
+        if oi > 0 and (not samples or now - samples[-1][0] >= 45):
+            samples.append((now, oi))
+            sampled += 1
+    return sampled
+
+
 def _near_mid_depth_usdt(levels: list, mid: float, ct_val: float, side: str,
                            band_bps: float = 10.0) -> float:
     """Quote-currency depth within a narrow band around mid, converted from swap contracts."""
@@ -155,6 +193,31 @@ def _near_mid_depth_usdt(levels: list, mid: float, ct_val: float, side: str,
             total += px * size * ct_val
     return total
 
+
+
+
+async def settled_funding_history(inst: str, limit: int = 400) -> list[tuple[int, float]]:
+    """Return confirmed, actually settled funding events from OKX public history.
+
+    The history endpoint also exposes a predicted/current fundingRate in some responses;
+    this collector deliberately accepts only realizedRate and never substitutes a forecast.
+    """
+    wanted = max(1, min(400, int(limit)))
+    rows = await get_ok("/api/v5/public/funding-rate-history", {"instId": inst, "limit": str(wanted)}, ttl=300.0)
+    out: dict[int, float] = {}
+    cutoff = int(time.time() * 1000) - 90 * 86_400_000
+    for row in rows or []:
+        try:
+            stamp = int(row["fundingTime"])
+            raw = row.get("realizedRate")
+            if raw is None or stamp < cutoff:
+                continue
+            rate = float(raw)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if stamp > 0 and math.isfinite(rate):
+            out[stamp] = rate
+    return sorted(out.items())
 
 async def derivatives_context(inst: str) -> dict:
     """Funding, OI, spread and near-mid order-book depth from public OKX endpoints.
@@ -194,7 +257,9 @@ async def derivatives_context(inst: str) -> dict:
         samples.append((now, oi))
     oi_change_pct = oi_change_10m_pct(inst, oi, now)
 
-    return {
+    live = ws_feed.snapshot(inst)
+    return intelligence.apply_live({
+        **(await microstructure_context(inst, live)),
         "instrument": inst,
         "funding_rate": funding,
         "open_interest": oi,
@@ -206,4 +271,74 @@ async def derivatives_context(inst: str) -> dict:
         "book_imbalance_10bps": imbalance,
         "book_timestamp": int(book.get("ts") or now * 1000),
         "sampled_at": int(now),
-    }
+    }, live)
+
+
+# ---------- microstructure (public endpoints; every one is optional) ----------
+_book_tops: dict[str, deque] = {}
+OFI_WINDOW = 20
+
+
+def order_flow_imbalance(samples) -> float | None:
+    """Cont-Kukanov-Stoikov order flow imbalance over successive (bid, bid_size, ask, ask_size) tops, in [-1, 1]."""
+    flow = gross = 0.0
+    rows = list(samples)
+    for (pb, pbs, pa, pas), (b, bs, a, as_) in zip(rows, rows[1:]):
+        e = (bs if b >= pb else 0.0) - (pbs if b <= pb else 0.0) - (as_ if a <= pa else 0.0) + (pas if a >= pa else 0.0)
+        flow += e
+        gross += abs(e)
+    return flow / gross if gross > 0 else None
+
+
+def taker_ratio(trades: list[dict]) -> float | None:
+    """Share of recent volume that was buyer-initiated (cumulative volume delta as a ratio)."""
+    buy = sell = 0.0
+    for r in trades:
+        size = float(r.get("sz") or 0.0)
+        if r.get("side") == "buy":
+            buy += size
+        elif r.get("side") == "sell":
+            sell += size
+    return buy / (buy + sell) if buy + sell > 0 else None
+
+
+async def microstructure_context(inst: str, live: dict | None = None) -> dict:
+    """Optional fields only: an endpoint that fails leaves its field out, it never fails the caller."""
+    out: dict = {}
+
+    async def flow():
+        out["taker_buy_ratio"] = taker_ratio(await get_ok("/api/v5/market/trades", {"instId": inst, "limit": "500"}, ttl=10.0))
+
+    async def basis():
+        mark = await get_ok("/api/v5/public/mark-price", {"instType": "SWAP", "instId": inst}, ttl=10.0)
+        index = await get_ok("/api/v5/market/index-tickers", {"instId": inst.replace("-SWAP", "")}, ttl=10.0)
+        m, i = float(mark[0]["markPx"]), float(index[0]["idxPx"])
+        if m > 0 and i > 0:
+            out["basis_pct"] = m / i - 1.0
+
+    async def ratio():
+        rows = await get_ok("/api/v5/rubik/stat/contracts/long-short-account-ratio-contract", {"instId": inst}, ttl=300.0)
+        out["long_short_ratio"] = float(rows[0][1])
+
+    async def ofi():
+        book = (await get_ok("/api/v5/market/books", {"instId": inst, "sz": "1"}, ttl=1.0))[0]
+        top = (float(book["bids"][0][0]), float(book["bids"][0][1]), float(book["asks"][0][0]), float(book["asks"][0][1]))
+        samples = _book_tops.setdefault(inst, deque(maxlen=OFI_WINDOW))
+        samples.append(top)
+        if len(samples) >= 5:
+            out["order_flow_imbalance"] = order_flow_imbalance(samples)
+
+    async def safe(job):
+        try:
+            await job()
+        except Exception:
+            pass
+
+    import asyncio
+    jobs = [basis, ratio]
+    if not intelligence.live_taker(live):          # the websocket already has it: skip the slower REST polls
+        jobs.append(flow)
+    if not intelligence.live_ofi(live):
+        jobs.append(ofi)
+    await asyncio.gather(*(safe(j) for j in jobs))
+    return {k: v for k, v in out.items() if v is not None}

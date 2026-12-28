@@ -55,26 +55,6 @@ export default function PromoModeration() {
     return () => clearInterval(interval);
   }, [load]);
 
-  async function act(code: string, action: string) {
-    const labels: Record<string, string> = {
-      activate: "التفعيل اليدوي الاستثنائي",
-      reject: "رفض الإعلان",
-    };
-    if (!window.confirm(`${labels[action] || action} · ${code}؟`)) return;
-    const proof = "";
-    try {
-      const r = await fetch("/api/admin/ads", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, action, proof }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok || j.error) throw new Error(j.error || "تعذّر تنفيذ الإجراء");
-      setMsg(j.review === "approved" ? "تم الفحص والتفعيل آلياً." : j.review === "held" ? "الدفع موثق؛ الإعلان قيد إعادة الفحص الآلي." : "تم تنفيذ الإجراء.");
-      load();
-    } catch (e) {
-      setMsg(String(e instanceof Error ? e.message : "تعذّر تنفيذ الإجراء"));
-    }
-  }
-
   const rows = (d?.ads || []).filter((r) => tab === "ALL" || r.adStatus === tab);
   return (
     <main dir="rtl" className="mx-auto min-h-screen max-w-6xl space-y-5 px-3 py-5 sm:p-6">
@@ -151,8 +131,6 @@ export default function PromoModeration() {
             <p className="mt-2 break-all text-xs text-slate-500" dir="ltr">{r.targetUrl}{r.bannerUrl && r.bannerUrl.startsWith("https") ? ` · ${r.bannerUrl}` : ""}</p>
             {(r.adStatus === "ACTIVE" || r.adStatus === "EXPIRED") && <p className="mt-2 text-xs">👁 {r.views} · 🖱 {r.clicks} · {r.ctr}%{r.endsAt ? ` · ينتهي ${r.endsAt.slice(0, 10)}` : ""}</p>}
             <div className="mt-3 flex flex-wrap gap-2">
-              {r.paymentStatus === "PAID" && r.adStatus !== "ACTIVE" && <button onClick={() => act(r.code, "activate")} className="rounded-full bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-900">تفعيل يدوي استثنائي</button>}
-              {r.adStatus !== "REJECTED" && <button onClick={() => act(r.code, "reject")} className="rounded-full bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">رفض الإعلان</button>}
               {r.reportUrl && <button onClick={() => navigator.clipboard.writeText(r.reportUrl).then(() => setMsg("نُسخ رابط تقرير المعلن")).catch(() => setMsg("تعذّر نسخ الرابط"))} className="rounded-full bg-slate-100 px-3 py-2 text-xs">نسخ تقرير المعلن</button>}
             </div>
           </article>

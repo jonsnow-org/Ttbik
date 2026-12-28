@@ -170,6 +170,19 @@ export default async function HomePage() {
           <div className="flex shrink-0 flex-wrap gap-2">
             <a href={ATHAR_APP_URL} className="rounded-full bg-white px-4 py-2 text-sm font-extrabold text-slate-900">افتح أثر ←</a>
             {ATHAR_BOT_URL && <a href={ATHAR_BOT_URL} className="rounded-full border border-white/60 px-4 py-2 text-sm font-bold text-white">بوت تيليجرام</a>}
+            <Link href="/bot/athar" className="rounded-full border border-white/60 px-4 py-2 text-sm font-bold text-white">ما هو أثر؟</Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 pb-8">
+        <div className="rounded-2xl bg-gradient-to-l from-violet-700 to-slate-900 p-5 text-white shadow-lg">
+          <span className="rounded-full bg-violet-300/25 px-2.5 py-0.5 text-[11px] font-bold text-violet-100">عملات · شبكة TON</span>
+          <h2 className="mt-2 text-lg font-extrabold sm:text-xl">🪙 أنشئ عملتك الرقمية، أو انضم إلى قافلة زنوبيا</h2>
+          <p className="mt-1 text-xs text-white/80 sm:text-sm">منصة تدمر لانش تطلق عملتك على شبكة TON بلا برمجة وبرسوم ظاهرة قبل التأكيد، وعملة زنوبيا (ZNB) تحمل اسم ملكة تدمر. ليست نصيحة مالية.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/bot/palmyra-launch" className="rounded-full bg-white px-4 py-2 text-sm font-extrabold text-slate-900">🚀 منصة تدمر لانش</Link>
+            <Link href="/bot/zenobia" className="rounded-full border border-white/60 px-4 py-2 text-sm font-bold text-white">👑 عملة زنوبيا وجواز طريق الحرير</Link>
           </div>
         </div>
       </section>

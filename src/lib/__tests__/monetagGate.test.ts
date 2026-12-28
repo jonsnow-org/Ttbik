@@ -9,6 +9,11 @@ describe("Monetag zones", () => {
     expect(siteZones("3000-x.instabox.tech", "/")).toBeNull();
     for (const p of ["/admin", "/admin/bots", "/match-app/x", "/pay/1", "/order/A", "/service/media-bot-premium", "/zenobia/x.html", "/api/x", "/fadaa", "/remit", "/shop/x", "/advertise"]) expect(siteZones(GATE_HOST, p)).toBeNull();
     expect(inPagePushZone(GATE_HOST, "/payments-guide")).toBe("12517124");   // a prefix must be a whole path segment
+    // English pages carry ads too, with the same exclusions as their Arabic pages
+    expect(siteZones(GATE_HOST, "/en")).toEqual({ inPagePush: "12517124", vignette: "12517129" });
+    expect(siteZones(GATE_HOST, "/en/free-tools/zakat-calculator")).toEqual({ inPagePush: "12517124", vignette: "12517129" });
+    for (const p of ["/en/advertise", "/en/pay/1", "/admin-tools", "/admin-tools/athar-bot", "/coder-app", "/nova"]) expect(siteZones(GATE_HOST, p)).toBeNull();
+    expect(siteZones(GATE_HOST, "/english-guide")).not.toBeNull();
   });
   it("has a Mini App zone", () => {
     expect(MINI_APP_REWARDED_ZONE).toMatch(/^\d+$/);
@@ -37,5 +42,15 @@ describe("automated browsers", () => {
     expect(isAutomatedBrowser({ userAgent: "Mozilla/5.0 HeadlessChrome/131" })).toBe(true);
     expect(isAutomatedBrowser({ userAgent: "Googlebot/2.1" })).toBe(true);
     expect(isAutomatedBrowser({ webdriver: false, userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile Safari/537.36" })).toBe(false);
+  });
+});
+
+describe("site tags load once per document (2026-12-27)", () => {
+  it("never removes and re-adds the tags on a link move, and leaves an excluded page clean", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const src: string = require("fs").readFileSync(require("path").join(__dirname, "../../components/MonetagInPagePush.tsx"), "utf8");
+    expect(src).toContain("loadedInThisDocument");
+    expect(src).not.toMatch(/\.remove\(\)/);
+    expect(src).toContain("window.location.replace(window.location.href)");
   });
 });

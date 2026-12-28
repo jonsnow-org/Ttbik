@@ -219,3 +219,117 @@ def is_active(store, now_ms: int) -> bool:
         return bool(policy_valid and state.get("historical_eligible"))
     except (TypeError, ValueError, json.JSONDecodeError):
         return False
+
+
+# ---- probation: a tiny live share for a candidate that misses exactly one historical gate -------------------------
+PROBATION_BLOCKERS = {"2025_2026_holdout_profit_factor_at_least_1_30"}
+PROBATION_MIN_TRADES = 20            # forward evidence needed before the live results can veto it
+
+
+def probation_active(store, now_ms: int) -> bool:
+    """True when the 4H momentum sleeve may trade a small, capped share while it collects live evidence.
+
+    This covers a candidate that passes every historical gate and still waits for its forward trades: passing more
+    must never leave it with less than the candidate that misses the holdout gate.
+
+    Conditions (all required, fail closed): the research policy is fresh and valid in structure; its ONLY failed gate is the
+    2025-26 holdout profit factor (every other historical check passed and the holdout return is positive); the governor state is
+    fresh; and the live book has not turned bad (with 20+ closed trades, lifetime profit factor >= 1.0 and net P&L > 0).
+    """
+    try:
+        policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
+        if int(policy.get("schema_version") or 0) != 1 or policy.get("strategy_id") != "momentum4h":
+            return False
+        generated = int(policy.get("generated_ts_ms") or 0)
+        if generated <= 0 or generated > int(now_ms) + 5 * 60_000 or int(now_ms) - generated > POLICY_MAX_AGE_MS:
+            return False
+        blockers = set(policy.get("blockers") or [])
+        if blockers and blockers != PROBATION_BLOCKERS:
+            return False                                     # any other failed gate keeps it out
+        checks = policy.get("checks") or {}
+        holdout = checks.get("holdout_2025_2026") or {}
+        if float(holdout.get("return_pct") or 0) <= 0 or float(holdout.get("profit_factor") or 0) < 1.15:
+            return False
+        state = json.loads(store.meta_get(STATE_KEY) or "{}")
+        if not isinstance(state, dict):
+            return False
+        age = int(now_ms) - int(state.get("updated_ms") or 0)
+        if age < 0 or age > DECISION_MAX_AGE_MS:
+            return False
+
+        # Probation is still a live-entry permission. Require the exact current policy
+        # to have been evaluated and its audit snapshot to have been durably persisted.
+        # Without these checks, a failed audit write could block full promotion but
+        # accidentally leave the 5% probation sleeve open.
+        if state.get("strategy_id") != "momentum4h":
+            return False
+        if state.get("snapshot_persisted") is not True:
+            return False
+        if state.get("historical_eligible") is not (not blockers):
+            return False
+        if int(state.get("historical_policy_generated_ms") or 0) != generated:
+            return False
+        if str(state.get("historical_policy_commit") or "") != str(policy.get("source_commit") or ""):
+            return False
+
+        life = state.get("lifetime") or {}
+        if int(life.get("closed_trades") or 0) >= PROBATION_MIN_TRADES:
+            pf = life.get("profit_factor")
+            if pf == "inf":
+                pf = math.inf
+            if not isinstance(pf, (int, float)) or pf < 1.0 or float(life.get("net_pnl_usdt") or 0) <= 0:
+                return False
+        return True
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        return False
+
+def report(store, now_ms: int) -> dict:
+    """Read-only strategy-gate report for the owner dashboard; never changes trading state."""
+    now_ms = int(now_ms)
+    policy, policy_valid, policy_reason = load_policy(now_ms)
+    try:
+        state = json.loads(store.meta_get(STATE_KEY) or "{}")
+        if not isinstance(state, dict):
+            state = {}
+    except (TypeError, ValueError, json.JSONDecodeError):
+        state = {}
+
+    updated = int(state.get("updated_ms") or 0)
+    age = now_ms - updated if updated else None
+    decision_fresh = age is not None and 0 <= age <= DECISION_MAX_AGE_MS
+    active = bool(state.get("active")) and decision_fresh and policy_valid
+    probation = (not active) and probation_active(store, now_ms)
+    checks = policy.get("checks") if isinstance(policy.get("checks"), dict) else {}
+    holdout = checks.get("holdout_2025_2026") if isinstance(checks.get("holdout_2025_2026"), dict) else {}
+    blockers = policy.get("blockers") if isinstance(policy.get("blockers"), list) else []
+    if not blockers and not policy_valid and policy_reason:
+        blockers = [policy_reason]
+
+    status = "promoted" if active else "probation" if probation else "disabled"
+    decision_reason = str(state.get("reason") or "")
+    if not decision_fresh:
+        decision_reason = "decision_missing_or_stale"
+
+    return {
+        "strategy_id": "momentum4h",
+        "status": status,
+        "historical_eligible": bool(policy.get("historical_eligible")) and policy_valid,
+        "policy_valid": bool(policy_valid),
+        "policy_reason": str(policy_reason),
+        "policy_generated_ts_ms": int(policy.get("generated_ts_ms") or 0),
+        "policy_age_ms": now_ms - int(policy.get("generated_ts_ms") or 0) if policy.get("generated_ts_ms") else None,
+        "historical_blockers": [str(x) for x in blockers[:8]],
+        "holdout_2025_2026": {
+            "trades": int(holdout.get("trades") or 0),
+            "profit_factor": holdout.get("profit_factor"),
+            "return_pct": holdout.get("return_pct"),
+        },
+        "decision_fresh": bool(decision_fresh),
+        "decision_age_ms": age,
+        "decision_reason": decision_reason,
+        "decision_reason_details": [str(x) for x in (state.get("reason_details") or [])[:12]],
+        "forward_100": state.get("forward_100") if isinstance(state.get("forward_100"), dict) else {},
+        "recent_50": state.get("recent_50") if isinstance(state.get("recent_50"), dict) else {},
+        "lifetime": state.get("lifetime") if isinstance(state.get("lifetime"), dict) else {},
+        "probation_active": bool(probation),
+    }

@@ -3,6 +3,7 @@
 // 🛒 Store, 🛍 seller shops, 🏪 my shop and 📂 my orders of the jobs/store bot's Mini App. Same rules as the chat: selling and
 // buy requests are for «تاجر» profiles, prices are negotiated through offers, escrow holds the buyer's balance until they confirm
 // receipt (or 7 days pass without a dispute), and either side can open a dispute that the admins decide.
+import { toWesternDigits } from "@/lib/numberInput";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Chips, Copyable, Empty, Field, Loading, MainAction, Pill, Row, ScreenTitle, Section, inputCls, inputStyle, money, useApp } from "./ui";
 import { ago, photoUrl, shareLink, useInit } from "./JobsMiniApp";
@@ -42,6 +43,12 @@ function ProductCard({ l, onClick }: { l: any; onClick: () => void }) {
   );
 }
 
+/** Listings in a shop row: the server sends `items` (src/lib/jobs/shop.ts listShops); `count` is read too in case an older server answers. */
+export function shopItemCount(s: { items?: unknown; count?: unknown }): number {
+  const n = Number(s.items ?? s.count);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 function SearchBox({ value, onChange, onSubmit, placeholder }: { value: string; onChange: (v: string) => void; onSubmit: () => void; placeholder: string }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="mb-3 flex items-center gap-2 rounded-2xl px-3 py-2.5" style={{ background: "var(--app-card)" }}>
@@ -65,15 +72,17 @@ export function StoreScreen({ tab: initialTab, otab }: { tab?: string; otab?: st
   const [items, setItems] = useState<any[] | null>(null);
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [next, setNext] = useState(0); // the server's offset for the next page (page one may lead with featured cards)
   const qRef = useRef(q); qRef.current = q;
   const load = useCallback(async (offset = 0) => {
     if (tab !== "sell" && tab !== "buy") return; // «طلباتي» and «متجري» load themselves
     if (offset) setLoadingMore(true); else setItems(null);
-    const r = await api<{ items: any[]; more: boolean }>("store_list", { tab, q: qRef.current, offset, filters: tab === "sell" ? filters : undefined });
+    const r = await api<{ items: any[]; more: boolean; nextOffset?: number }>("store_list", { tab, q: qRef.current, offset, filters: tab === "sell" ? filters : undefined });
     setLoadingMore(false);
     if (!r.ok) { toast(r.error || "", "err"); setItems((x) => x || []); return; }
     setItems((x) => (offset ? [...(x || []), ...r.items] : r.items));
     setMore(r.more);
+    setNext(typeof r.nextOffset === "number" ? r.nextOffset : offset + r.items.length);
   }, [api, tab, filters, toast]);
   useEffect(() => { void load(0); }, [load]);
   const fCount = (filters.min ? 1 : 0) + (filters.max ? 1 : 0) + (filters.escrow ? 1 : 0) + (filters.shipping ? 1 : 0) + (filters.sort !== "new" ? 1 : 0);
@@ -93,8 +102,8 @@ export function StoreScreen({ tab: initialTab, otab }: { tab?: string; otab?: st
           {showF && (
             <div className="mt-2 rounded-2xl p-3" style={{ background: "var(--app-card)" }}>
               <div className="mb-2 flex gap-2">
-                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أقل سعر $" value={filters.min} onChange={(e) => setFilters((f: any) => ({ ...f, min: e.target.value }))} />
-                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أعلى سعر $" value={filters.max} onChange={(e) => setFilters((f: any) => ({ ...f, max: e.target.value }))} />
+                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أقل سعر $" value={filters.min} onChange={(e) => setFilters((f: any) => ({ ...f, min: toWesternDigits(e.target.value) }))} />
+                <input className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="أعلى سعر $" value={filters.max} onChange={(e) => setFilters((f: any) => ({ ...f, max: toWesternDigits(e.target.value) }))} />
               </div>
               <div className="mb-2 flex flex-wrap gap-2">
                 <Btn small kind={filters.escrow ? "primary" : "soft"} onClick={() => setFilters((f: any) => ({ ...f, escrow: !f.escrow }))}>🔒 حجز آمن فقط</Btn>
@@ -119,7 +128,7 @@ export function StoreScreen({ tab: initialTab, otab }: { tab?: string; otab?: st
         <ShowcaseList title="⭐ من مشاريع شام AI" items={sc.house} />
         {items?.length === 0 && <ShowcaseList title="📘 أمثلة توضيحية (ليست للبيع)" items={sc.educational} />}
       </div>}
-      {more && <div className="mt-3"><Btn className="w-full" kind="soft" disabled={loadingMore} onClick={() => void load(items?.length || 0)}>{loadingMore ? "…" : "عرض المزيد"}</Btn></div>}
+      {more && <div className="mt-3"><Btn className="w-full" kind="soft" disabled={loadingMore} onClick={() => void load(next)}>{loadingMore ? "…" : "عرض المزيد"}</Btn></div>}
       {trader ? (
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Btn onClick={() => push({ name: "listing_form" })}>💰 أمر بيع</Btn>
@@ -189,7 +198,7 @@ function OfferBox({ kind, id, suggested, cta, onDone }: { kind: "LISTING" | "WAN
   };
   return (
     <Section title={cta} hint={kind === "LISTING" ? "يمكنك الطلب بالسعر المعروض أو اقتراح سعر آخر. يرد البائع بالقبول أو الرفض أو سعر مقابل." : "اقترح سعرك للمشتري، ويرد بالقبول أو الرفض أو سعر مقابل."}>
-      <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="مثال: 25" /></Field>
+      <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={price} onChange={(e) => setPrice(toWesternDigits(e.target.value))} placeholder="مثال: 25" /></Field>
       <div className="p-3"><Btn className="w-full" disabled={busy || !price} onClick={send}>{busy ? "…" : "📨 إرسال العرض"}</Btn></div>
     </Section>
   );
@@ -387,7 +396,7 @@ export function ListingForm({ id }: { id?: string }) {
       <Section title="المنتج">
         <Field label="العنوان"><input className={inputCls} style={inputStyle} value={f.title} maxLength={100} onChange={(e) => set("title", e.target.value)} placeholder="مثال: هاتف سامسونج A54 مستعمل" /></Field>
         <Field label="الوصف"><textarea className={inputCls} style={inputStyle} rows={4} value={f.description} maxLength={1500} onChange={(e) => set("description", e.target.value)} placeholder="الحالة، المواصفات، ما يشمله…" /></Field>
-        <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.price} onChange={(e) => set("price", e.target.value)} placeholder="مثال: 120" /></Field>
+        <Field label="السعر بالدولار"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.price} onChange={(e) => set("price", toWesternDigits(e.target.value))} placeholder="مثال: 120" /></Field>
       </Section>
       <Section title="طريقة التسليم">
         <div className="p-3"><Chips items={[{ id: "PICKUP_MANUAL", label: "📍 استلام يدوي" }, { id: "SHIPPING", label: "🚚 يوجد شحن" }]} value={f.deliveryMethod} onChange={(v) => set("deliveryMethod", v)} /></div>
@@ -430,7 +439,7 @@ export function WantedForm({ id }: { id?: string }) {
       <Section>
         <Field label="ماذا تريد أن تشتري؟"><input className={inputCls} style={inputStyle} value={f.title} maxLength={100} onChange={(e) => set("title", e.target.value)} /></Field>
         <Field label="التفاصيل (اختياري)"><textarea className={inputCls} style={inputStyle} rows={3} value={f.description} maxLength={1500} onChange={(e) => set("description", e.target.value)} /></Field>
-        <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", e.target.value)} /></Field>
+        <Field label="الميزانية بالدولار (اختياري)"><input className={inputCls} style={inputStyle} inputMode="decimal" value={f.budget} onChange={(e) => set("budget", toWesternDigits(e.target.value))} /></Field>
       </Section>
       {err && <p className="mb-2 px-1 text-sm font-bold" style={{ color: "var(--app-danger)" }}>{err}</p>}
       <MainAction text={id ? "💾 حفظ" : "📢 نشر الطلب"} onClick={save} busy={busy} />
@@ -460,7 +469,7 @@ export function ShopsScreen() {
       </button>
       {shops !== null && shops.length === 0 && !q && <ShopsExamples />}
       {shops === null ? <Loading lines={4} /> : shops.length === 0 ? <Empty icon="🏪" title={q ? "لا توجد متاجر مطابقة" : "لا توجد متاجر بعد"} sub="يظهر المتجر تلقائياً عندما ينشر البائع أول منتج." action={<Btn onClick={() => push({ name: "myshop" })}>🏪 كن أول متجر</Btn>} /> : (
-        <Section>{shops.map((s) => <Row key={s.slug} icon="🏪" title={<>{s.name}{s.mine && <span className="ms-1 text-xs" style={{ color: "var(--app-accent)" }}>(متجري)</span>}</>} sub={`${s.count} منتج${s.place ? ` · ${s.place}` : ""}`} onClick={() => push({ name: "shop", params: { slug: s.slug } })} />)}</Section>
+        <Section>{shops.map((s) => <Row key={s.slug} icon="🏪" title={<>{s.name}{s.mine && <span className="ms-1 text-xs" style={{ color: "var(--app-accent)" }}>(متجري)</span>}</>} sub={`${shopItemCount(s)} منتج${s.place ? ` · ${s.place}` : ""}`} onClick={() => push({ name: "shop", params: { slug: s.slug } })} />)}</Section>
       )}
     </>
   );
@@ -613,7 +622,7 @@ function OffersList({ offers, reload }: { offers: any[]; reload: () => Promise<v
       {actions && (
         counter?.id === o.id ? (
           <div className="mt-2 flex gap-2">
-            <input autoFocus className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="سعرك المقابل $" value={counter?.price ?? ""} onChange={(e) => setCounter({ id: o.id, price: e.target.value })} />
+            <input autoFocus className={`${inputCls} rounded-xl px-3 py-2`} style={{ ...inputStyle, background: "var(--app-bg)" }} inputMode="decimal" placeholder="سعرك المقابل $" value={counter?.price ?? ""} onChange={(e) => setCounter({ id: o.id, price: toWesternDigits(e.target.value) })} />
             <Btn small disabled={!counter?.price} onClick={sendCounter}>إرسال</Btn>
             <Btn small kind="ghost" onClick={() => setCounter(null)}>إلغاء</Btn>
           </div>

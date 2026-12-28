@@ -42,4 +42,20 @@ export const LIVE_BOTS = [
     title: "بوت الاعترافات المجهولة",
     desc: "أنشئ صندوق اعترافاتك الآن! شارِك الرابط في حساباتك، بوت صارحني واكتشف ما يُخفيه الآخرون عنك بكل سرية وأمان.",
   },
+  // The owner's TON projects (2026-12-25), so the site's bot list and the Mini Apps' house slots show them too. Wording from each bot's own welcome.
+  {
+    href: "https://t.me/AtharDaysBot",
+    title: "أثر: رمز لكل يوم",
+    desc: "🕰 لكل يوم في التقويم رمز واحد فقط: يوم ميلادك أو زواجك أو يوم تحبه، رمز حيّ يمكنك إهداؤه. للذكرى والاقتناء، بلا وعد بربح.",
+  },
+  {
+    href: "https://t.me/PalmyraLaunchBot",
+    title: "منصة تدمر لانش",
+    desc: "🪙 أطلق عملتك على شبكة TON بلا برمجة، أو تصفّح العملات التي أطلقها غيرك. الرسوم ثابتة وتظهر قبل التأكيد. ليست نصيحة مالية.",
+  },
+  {
+    href: "https://t.me/Zenobia_Palmyrabot",
+    title: "قافلة زنوبيا",
+    desc: "👑 عملة زنوبيا (ZNB) وجواز طريق الحرير ولوحة القافلة، مستوحاة من ملكة تدمر. ليست نصيحة مالية، والعملات الرقمية محفوفة بالمخاطر.",
+  },
 ] as const;

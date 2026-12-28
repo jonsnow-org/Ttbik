@@ -59,10 +59,31 @@ const LOOSE_KEYS = new Set(["job", "likes"]);
 const isQuestionText = (t: string) => /[؟?]/.test(t) || /^\s*(هل|ما|ماذا|لماذا|كيف|متى|اين|أين|من|كم)\s/.test(t);
 const BAD_FACT_START = /^(أن|ان|ما|لا|اسأل|اسال|أسأل|ان\s|أن\s|الا|إلا|كثيرا|جدا)/;
 
+const FACT_LABELS: Record<string, string> = { name: "اسمك", city: "مدينتك", age: "عمرك", job: "عملك", likes: "ما تحبه" };
+/** Sham Pro (the Qwen body) never sees the `facts` field the Sham 1 host uses; it sees the chat's turns. The stored facts reach it as one earlier exchange, so «ما هو لوني المفضل؟» finds the answer in front of it. */
+/** «لوني المفضل» is stored as fav_لون: said back to the user it is «لونك المفضل» (a word ending in ة opens into ت). */
+const favYours = (word: string): string => `${word.replace(/ة$/, "ت")}ك المفضل${word.endsWith("ة") ? "ة" : ""}`;
+/** The user asks about themself («ما هو لوني المفضل؟», «ما اسمي؟», «ماذا تعرف عني؟»). */
+const asksAboutSelf = (t: string) => /(?:ي\s+المفضل|(?:^|\s)(?:اسمي|عمري|مدينتي|عملي|شغلي)(?:\s|[؟?]|$)|تعرف(?:ه)?\s+عني|my\s+(?:favou?rite|name|age|city|job))/i.test(String(t || ""));
+
+export function historyWithFacts(history: Turn[] | undefined, facts: Facts | undefined, text = ""): Turn[] {
+  const rows = Object.entries(facts || {}).filter(([, v]) => v && String(v).trim());
+  const base = history || [];
+  if (!rows.length) return base;
+  const line = rows.map(([k, v]) => `${FACT_LABELS[k] || (k.startsWith("fav_") ? favYours(k.slice(4)) : k)}: ${v}`).join("، ");
+  const said = { q: "ما الذي تعرفه عني؟", a: `أعرف عنك: ${line}.` };
+  // When the question is about the user, the stored facts go LAST, right before it: at the top of the history the 4B body read «لوني المفضل» as a question about
+  // its own colour (live 2026-12-26), and a long history trimmed them away.
+  return isQuestionText(text) && asksAboutSelf(text) ? [...base, said] : [said, ...base];      // «احفظ أن لوني المفضل…» is a statement, not a question
+}
+
 export function extractFacts(text: string): Facts {
   const out: Facts = {};
   const t = " " + (text || "").trim();
   if (isQuestionText(t)) return out;
+  // 2026-12-24 (live suite): «احفظ أن لوني المفضل هو الأزرق» then «ما هو لوني المفضل؟» was answered «أنا لا أملك لونًا مفضلًا»: a stated favourite was never a fact. «لوني/طعامي/فريقي المفضل هو X» and «my favourite color is X» are now facts (key fav_<thing>).
+  const fav = t.match(/(?:^|\s)و?(\S{2,14}?)ي\s+المفضل(?:ة)?\s+(?:هو|هي|:)\s*([^،,.!؟?\n]{1,30})/) || t.match(/my\s+favou?rite\s+(\w{2,20})\s+is\s+([^,.!?\n]{1,30})/i);
+  if (fav && fav[2].trim()) out[`fav_${fav[1].trim().toLowerCase()}`] = fav[2].trim();
   for (const [key, rx] of FACT_RULES) {
     if (out[key]) continue;
     const m = t.match(rx);

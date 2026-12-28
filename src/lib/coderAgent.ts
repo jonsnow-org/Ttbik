@@ -1056,8 +1056,12 @@ async function runToolInner(call: CoderToolCall, ctx: ToolCtx): Promise<string> 
         const location = scopePath ? "Scope: " + scopePath : "Tree: " + (top.split("\n")[0] || "unavailable");
         return clip("READ-ONLY REPOSITORY AUDIT (initial map; excerpts, not every line)\n" + info + "\n" + location + "\nTop-level folders: " + (dirs.join(", ") || "-") + "\nSelected key paths: " + (picks.map(readScopedFile).join(", ") || "none") + "\n\n" + excerpts.join("\n\n"), RESULT_MAX);
       }
-      const [info, top] = await Promise.all([sub("github_repo_info", { repo: a.repo }), sub("github_list_files", { repo: a.repo, path: scopePath })]);
-      const entries = listScopedEntries(top);
+      // The repository root is listed as the root itself: the recursive listing is capped, and on a large repository (4,000+ files, live 2026-12-28) the folders late in
+      // the alphabet (prisma, src) never appeared, so the explanation described only the first ones.
+      const [info, top] = await Promise.all([sub("github_repo_info", { repo: a.repo }), sub("github_list_files", { repo: a.repo, path: scopePath, ...(scopePath ? {} : { top_only: true }) })]);
+      const entries = !scopePath && /^(📁| {2}) /m.test(top)
+        ? top.split("\n").filter(Boolean).map((line) => { const directory = line.startsWith("📁 "); const path = line.replace(/^📁\s+/, "").trim().replace(/ \(\d+\)$/, ""); return { path, relative: path, directory }; })
+        : listScopedEntries(top);
       const files = entries.filter((entry) => !entry.directory).map((entry) => entry.relative);
       const has = (re: RegExp) => files.find((f) => re.test(f));
       const readme = has(/^README(\.md)?$/i), manifests = ["package.json", "pyproject.toml", "requirements.txt", "go.mod", "Cargo.toml"].filter((m) => files.includes(m));
@@ -1089,6 +1093,10 @@ async function runToolInner(call: CoderToolCall, ctx: ToolCtx): Promise<string> 
         if (a.path) {
           const r = await gh("GET", `${R}/contents/${enc(String(a.path))}?ref=${encodeURIComponent(ref)}`);
           return clip(Array.isArray(r.data) ? r.data.map((x: any) => `${x.type === "dir" ? "📁" : "  "} ${x.path}${x.size ? ` (${x.size})` : ""}`).join("\n") : r.data?.message || r.status);
+        }
+        if (a.top_only) {
+          const root = await gh("GET", `${R}/contents?ref=${encodeURIComponent(ref)}`);
+          if (Array.isArray(root.data)) return clip(root.data.map((x: any) => `${x.type === "dir" ? "📁" : "  "} ${x.path}`).join("\n"));
         }
         const r = await gh("GET", `${R}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
         const items = (r.data?.tree || []).filter((x: any) => x.type === "blob").map((x: any) => x.path);
