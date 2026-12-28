@@ -57,6 +57,9 @@ LONG_SEQ = int(os.environ.get("QALAM_LONG_SEQ", "2048"))         # long context:
 LONG_EVERY = int(os.environ.get("QALAM_LONG_EVERY", "10"))
 # owner 2026-12-27: direct, full training of the model is the main path (every path of the model, not parts picked from a copy). "take-apart" is kept for donor work.
 MODE = os.environ.get("QALAM_MODE", "direct")
+# Measured 2026-12-28 on the step-66,335 checkpoint, 60 steps: at 3e-4 ar/en/code got worse (4.620->4.663, 4.167->4.193, 4.975->5.070; the first real direct round at that rate
+# was rolled back). At 5e-5 they held (4.614, 4.156, 4.977) while chat 4.79->4.52, reasoning 5.61->3.30, agents 5.52->2.37.
+DIRECT_LR = float(os.environ.get("QALAM_DIRECT_LR", "5e-5"))
 MAX_WORSE = float(os.environ.get("QALAM_MAX_WORSE", "1.05"))      # a direct round whose held-out loss grows past this on any path is not saved
 DOMAINS = tuple(MIX)
 _T0 = time.time()
@@ -324,6 +327,8 @@ def mean_loss(model: Qalam, rows: dict) -> float:
 
 # ------------------------------------------------------------------------------------------------ direct training: the model itself goes on
 def direct_round(live: Qalam, domains: dict, cfg, step: int, parent, tok, tok_sha: str, before: dict, tool_acc_before: float, max_steps: int | None) -> int:
+    global LR
+    LR = DIRECT_LR
     opt_file = STATE / "opt.pt"
     box: dict = {}
     if opt_file.exists():
