@@ -22,6 +22,7 @@ from typing import Awaitable, Callable
 
 import config
 import marketdata
+import exchanges
 import okx_client
 import protections
 import copytrade
@@ -51,7 +52,7 @@ _RESEARCH_SNAPSHOT_TASK = None
 _RESEARCH_SNAPSHOT_INTERVAL_MS = 5 * 60_000
 
 log = logging.getLogger("engine")
-okx = okx_client
+okx = exchanges.router
 Notify = Callable[[int, str], Awaitable[None]]
 _oi_history_seeded_store_id: int | None = None
 

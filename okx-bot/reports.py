@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-import okx_client
+import exchanges
 import patient
 import prefs
 from i18n import t
@@ -52,7 +52,7 @@ async def account_equity(u: dict) -> float | None:
     if u["mode"] != "live" or not u.get("connected"):
         return None
     try:
-        value = (await okx_client.usdt_balance(u["tg_id"]))["equity"]
+        value = (await exchanges.router.usdt_balance(u["tg_id"]))["equity"]
     except Exception:
         return None
     return value if value > 0 else None
