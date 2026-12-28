@@ -162,9 +162,12 @@ class SmallLiveAccountTests(unittest.IsolatedAsyncioTestCase):
                 return {"ordId": "o1", "state": "filled", "accFillSz": self.open[0]["pos"]}
 
         engine.okx = FakeOkx()
+        # these cases are about a trimmed budget meeting the smallest contract, so keep a trim whatever the live setting is
+        self._min_scale, regime.MIN_RISK_SCALE = regime.MIN_RISK_SCALE, 0.75
 
     def tearDown(self):
         config.LIVE_ENABLED, config.LIVE_ALLOWLIST, engine.okx = self._saved
+        regime.MIN_RISK_SCALE = self._min_scale
 
     async def notify(self, uid, text):
         self.notes.append(text)
