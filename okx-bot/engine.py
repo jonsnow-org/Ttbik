@@ -40,6 +40,7 @@ from i18n import t
 import signals_feed
 import factor_adoption
 import forward_paper
+import labels
 import strategy_governor
 import ws_feed
 from strategies import REGISTRY
@@ -702,7 +703,7 @@ async def _close(store, notify: Notify, L: str, pos: dict, exit_price: float, re
     store.close_position(pos["id"], exit_price, pnl, reason)
     store.log(pos["tg_id"], "closed", f"{pos['inst']} {pos['side']} pnl={pnl:.4f} {reason}")
     key = "closed_est" if estimated else "closed"
-    await prefs.gated(store, notify, "trades")(pos["tg_id"], t(L, key, inst=pos["inst"], pnl=f"{pnl:+.2f}", reason=reason))
+    await prefs.gated(store, notify, "trades")(pos["tg_id"], t(L, key, inst=labels.coin(pos["inst"]), pnl=f"{pnl:+.2f}", reason=labels.reason(L, reason)))
 
 
 def _is_auth_lost(exc: Exception) -> bool:
@@ -1098,7 +1099,7 @@ async def _open_grid(store, md, notify: Notify, u: dict, strat, sig, live: bool,
                                 contracts=None, entry=price, stop=stop_px, tp=None, reason=gridbot.grid_tag(algo, lo, hi, n))
     store.mark_seen(uid, sig.strategy, sig.inst, sig.bar_ts)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} short-grid notional={notional:.2f} margin={margin:.2f} range={lo:.6g}-{hi:.6g} n={n}")
-    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_short"), inst=sig.inst,
+    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_short"), inst=labels.coin(sig.inst),
                         notional=f"{notional:.2f}", entry=f"{price:g}", stop=f"{stop_px:g}", reason=t(L, "grid_reason", lo=f"{lo:.6g}", hi=f"{hi:.6g}", n=n)))
     return True
 
@@ -1988,8 +1989,8 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             except Exception:
                 log.warning("execution snapshot write failed for %s", sig.inst)
     store.log(uid, "opened", f"#{pos_id} {sig.inst} {sig.side} notional={notional:.2f}")
-    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=sig.inst,
-                        notional=f"{notional:.2f}", entry=f"{entry:g}", stop=f"{sig.stop:g}", reason=sig.reason))
+    await prefs.gated(store, notify, "trades")(uid, t(L, "opened", mode=t(L, "mode_live" if live else "mode_paper"), side=t(L, "side_" + sig.side), inst=labels.coin(sig.inst),
+                        notional=f"{notional:.2f}", entry=f"{entry:g}", stop=f"{sig.stop:g}", reason=labels.reason(L, sig.reason)))
     return True
 
 

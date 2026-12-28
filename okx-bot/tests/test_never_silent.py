@@ -59,7 +59,7 @@ class NeverSilent(unittest.IsolatedAsyncioTestCase):
         finally:
             marketdata.last_price, bot.PRICE_TIMEOUT_S = old, old_t
         text = self.out[-1][0]
-        self.assertIn("BTC-USDT-SWAP", text); self.assertIn("PEPE-USDT-SWAP", text)
+        self.assertIn("• BTC ", text); self.assertIn("• PEPE ", text)
         self.assertIn("الآن ? USDT", text)                  # the slow one is shown as unknown, the other has its figure
         self.assertIn("+0.10", text)
 
