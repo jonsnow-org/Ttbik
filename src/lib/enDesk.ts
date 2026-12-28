@@ -15,6 +15,88 @@ export type DeskItem = {
 };
 
 export const EN_NEWS: DeskItem[] = [
+
+  {
+    "slug": "cuba-us-strikes-diplomatic-break-2026-12-28",
+    "title": "Cuba severs diplomatic relations with the United States after strikes in Havana",
+    "date": "28 December 2026",
+    "contextDateLabel": "Event date: 28 December 2026; location: Havana, Cuba. Publication: Reuters and EFE reports are dated 28 December; an exact publication time was not visible on the pages reviewed. Government positions and justifications are attributed to the respective governments; publication date is not treated as the event time.",
+    "dek": "Reuters and EFE reported US strikes on military facilities in Havana, followed by Cuba's announcement that it was severing diplomatic relations with Washington and seeking urgent UN meetings. Washington said the operation targeted military facilities, while Havana rejected the US justification; the competing positions remain attributed to the governments.",
+    "category": "World & Security",
+    "body": [
+      "Reuters and EFE reported on 28 December 2026 that the United States had carried out strikes on military facilities in Havana, Cuba's capital. The agencies reported competing positions from Washington and Havana about the operation and its justification, so those explanations are attributed to the parties that made them rather than presented as independently established facts.",
+      "Cuban Foreign Minister Bruno Rodríguez announced that Cuba was severing diplomatic relations with the United States and said the government would set a deadline for US diplomatic personnel to leave. Cuba also sought urgent action at the United Nations, including meetings of the Security Council and General Assembly.",
+      "The US administration said the strikes targeted military facilities, while Cuba's leadership rejected that justification and described the operation as a violation of sovereignty and international law. Independent reporting does not settle the governments' competing political justifications; they remain attributed claims.",
+      "Event date: 28 December 2026. Location: Havana, Cuba. Publication: Reuters and EFE reports are dated 28 December, but the pages reviewed did not display a reliable publication time that could be converted to UTC or Istanbul time. A report's publication time is not used as the event time."
+    ],
+    "sources": [
+      {
+        "href": "https://www.reuters.com/world/americas/trump-says-us-military-launched-precision-strike-against-cuba-2026-12-28/",
+        "label": "Reuters — US strikes in Cuba and the diplomatic response, 28 December 2026"
+      },
+      {
+        "href": "https://efe.com/mundo/2026-12-28/cuba-relaciones-diplomaticas-eeuu-ataque-militar-habana/",
+        "label": "EFE — Cuba severs diplomatic relations with the United States after the Havana strikes, 28 December 2026"
+      },
+      {
+        "href": "https://www.reuters.com/world/americas/cubas-diaz-canel-rejects-us-justification-strike-says-military-ready-respond-2026-12-28/",
+        "label": "Reuters — Cuban president rejects the US justification, 28 December 2026"
+      }
+    ]
+  },
+  {
+    "slug": "singapore-megaspeed-nvidia-server-transfer-charges-2026-12-28",
+    "title": "Singapore charges Megaspeed over alleged transfer of Nvidia-chip servers",
+    "date": "28 December 2026",
+    "contextDateLabel": "Event date: 28 December 2026; location: State Courts, Singapore. Publication: the Singapore Police Force statement was issued on 28 December at 10:20 a.m. Singapore time (02:20 UTC; 05:20 Istanbul), and Reuters dated its report the same day. The court listing sets the next mention for 22 February 2027 at 9:00 a.m. Singapore time (01:00 UTC; 04:00 Istanbul), subject to court changes.",
+    "dek": "Singapore police said Megaspeed International faces two charges over an alleged conspiracy to transfer 576 servers containing Nvidia chips, valued at about US$161.84 million. The charges are allegations, not a conviction, and investigations remain ongoing.",
+    "category": "Technology & Business",
+    "body": [
+      "Singapore police said on 28 December 2026 that Megaspeed International had been charged with two offences under the serious-crimes proceeds law and the Penal Code. Police allege the case involves a conspiracy with Aperia International to transfer servers to Superphi.",
+      "According to the police statement, the case involves 576 servers containing Nvidia chips, with a combined value of about US$161.84 million. Reuters reported that prosecutors allege the transfers took place between January and May 2024; these are allegations in the case record, not a judicial finding of liability.",
+      "Singapore authorities said the investigations involve multiple companies and individuals and remain ongoing. This report distinguishes between charges and a conviction: the filing of charges does not mean a court has issued a final finding against the company.",
+      "Event date: 28 December 2026. Location: State Courts, Singapore. Publication: the Singapore Police Force statement was issued at 10:20 a.m. Singapore time (02:20 UTC; 05:20 Istanbul), and Reuters dated its report 28 December. The court lists the next mention for 22 February 2027 at 9:00 a.m. Singapore time; hearing schedules may change."
+    ],
+    "sources": [
+      {
+        "href": "https://www.police.gov.sg/media-hub/news/2026/12/20261228_megaspeed_international_pte_ltd_charged_for_conspiring_to_illegally_transfer_servers_containing_nvidia_chips_which_were_benefits_of_criminal_conduct",
+        "label": "Singapore Police Force — Megaspeed charged, 28 December 2026"
+      },
+      {
+        "href": "https://www.reuters.com/world/asia-pacific/singapore-prosecutors-say-they-have-informed-megaspeed-intent-press-charges-2026-12-28/",
+        "label": "Reuters — Singapore prosecutors charge Megaspeed, 28 December 2026"
+      },
+      {
+        "href": "https://www.judiciary.gov.sg/hearing-list/hearing-list-details/ds-4-100001952658",
+        "label": "Singapore Courts — case listing and next hearing date"
+      }
+    ]
+  },
+  {
+    "slug": "nasa-artemis-iii-sls-short-stack-rollout-2026-12-28",
+    "title": "NASA begins rolling Artemis III SLS short stack toward Launch Pad 39B",
+    "date": "28 December 2026",
+    "contextDateLabel": "Event date: 28 December 2026; location: Kennedy Space Center, Florida, USA. NASA's update was posted on 28 December at 7:38 a.m. Eastern time (12:38 UTC; 15:38 Istanbul). The rollout began shortly after 6:00 a.m. Eastern (11:00 UTC; 14:00 Istanbul). NASA said the trip could take up to 12 hours; the sources reviewed did not confirm arrival at the pad.",
+    "dek": "NASA reported that the Artemis III Space Launch System short stack began moving from the Vehicle Assembly Building toward Launch Pad 39B at Kennedy Space Center. The move prepares for a tanking test; it does not mean the rocket has launched or that the mission has begun.",
+    "category": "Science & Space",
+    "body": [
+      "NASA said the Artemis III Space Launch System short stack began moving toward Launch Pad 39B at Kennedy Space Center on 28 December 2026. The configuration consists of the core stage and two solid rocket boosters, without the upper stage or Orion spacecraft.",
+      "The move is part of preparations for a tanking test intended to rehearse loading propellant into the rocket's core-stage tanks. NASA estimated that the transfer could take up to 12 hours; its update at 7:38 a.m. Eastern time reported that the rollout had begun, not that arrival was complete.",
+      "Space.com independently covered the move and described the same short-stack configuration ahead of the test. This is a ground operation and a preparation for a test; it does not mean Artemis III has launched or begun its spaceflight.",
+      "Event date: 28 December 2026. Location: Kennedy Space Center, Florida, USA. NASA's update was posted at 7:38 a.m. Eastern time (12:38 UTC; 15:38 Istanbul). The rollout began shortly after 6:00 a.m. Eastern (11:00 UTC; 14:00 Istanbul). The sources reviewed did not confirm the rocket's later arrival at the pad."
+    ],
+    "sources": [
+      {
+        "href": "https://www.nasa.gov/blogs/missions/2026/12/28/artemis-iii-sls-short-stack-rolls-to-pad-for-tanking-test/",
+        "label": "NASA — Artemis III SLS short stack rolls to the pad for a tanking test, 28 December 2026"
+      },
+      {
+        "href": "https://www.space.com/space-exploration/artemis/short-stack-of-giant-sls-rocket-rolls-out-space-photo-of-the-day-for-dec-28-2026",
+        "label": "Space.com — Artemis III SLS short stack rollout, 28 December 2026"
+      }
+    ]
+  }
+,
 {
   "slug": "sk-hynix-hbm4e-mass-production-2026-12-27",
   "title": "SK hynix begins mass production of new HBM4E memory for AI data centres",
