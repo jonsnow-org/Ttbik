@@ -95,7 +95,24 @@ def _mark(tg_id: int, kind: str) -> None:
         h["kind"] = kind
 
 
+MAX_CLI_PROCESSES = 2        # each CLI process needs ~90 MB and a second of CPU; the container is small
+_cli_slots: dict[object, asyncio.Semaphore] = {}
+
+
+def _cli_slot() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    if loop not in _cli_slots:
+        _cli_slots.clear()
+        _cli_slots[loop] = asyncio.Semaphore(MAX_CLI_PROCESSES)
+    return _cli_slots[loop]
+
+
 async def _exec(args: list[str], tg_id: int, timeout: float = 45.0, env_extra: dict | None = None) -> tuple[int, str, str]:
+    async with _cli_slot():
+        return await _exec_now(args, tg_id, timeout, env_extra)
+
+
+async def _exec_now(args: list[str], tg_id: int, timeout: float, env_extra: dict | None) -> tuple[int, str, str]:
     env = _env(tg_id)
     if env_extra:
         env.update(env_extra)
@@ -688,9 +705,10 @@ async def tighten_stop(tg_id: int, inst: str, side: str, contracts: float, new_s
 
 # ---------- stop-loss watchdog: is the position protected, and restore it ----------
 
-async def pending_algo_orders(tg_id: int, inst: str) -> list[dict]:
-    """Strict variant of algo_orders: an unexpected payload raises instead of looking like "no orders"."""
-    data = await run_okx(tg_id, "swap", "algo", "orders", "--instId", inst)
+async def pending_algo_orders(tg_id: int, inst: str | None = None) -> list[dict]:
+    """Strict variant of algo_orders: an unexpected payload raises instead of looking like "no orders".
+    Without an instrument it lists every resting order of the account in one call."""
+    data = await run_okx(tg_id, "swap", "algo", "orders", *(("--instId", inst) if inst else ()))
     if not isinstance(data, list):
         raise OkxError("algo_orders_bad_payload")
     return data

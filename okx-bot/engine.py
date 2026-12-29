@@ -1166,7 +1166,8 @@ async def _sl_alert(store, notify: Notify, u: dict, pos: dict, key: str) -> None
     await notify(u["tg_id"], t(u["lang"], key, inst=pos["inst"]))
 
 
-async def _watch_stop(store, md, notify: Notify, u: dict, pos: dict, exchange_pos: dict, price: float) -> bool:
+async def _watch_stop(store, md, notify: Notify, u: dict, pos: dict, exchange_pos: dict, price: float,
+                      resting: list | None = None) -> bool:
     """Make sure an open live position has a stop loss resting on OKX. Acts only when the pending-algo query succeeded and
     shows no covering stop AND a fresh position query still shows the position. Returns True when it closed (or tried to
     close) the position, so the rest of this cycle's management must leave it alone."""
@@ -1174,8 +1175,10 @@ async def _watch_stop(store, md, notify: Notify, u: dict, pos: dict, exchange_po
     try:
         contracts = abs(float(pos.get("contracts") or exchange_pos.get("pos") or 0.0))
         mode = "long_short_mode" if str(exchange_pos.get("posSide") or "").lower() in ("long", "short") else "net_mode"
-        if contracts <= 0 or okx_client.stop_coverage(await okx.pending_algo_orders(uid, inst), inst, side, contracts, mode):
-            return False
+        if contracts <= 0 or (resting and okx_client.stop_coverage(resting, inst, side, contracts, mode)):
+            return False                                  # covered in this cycle's single listing of all resting orders
+        if okx_client.stop_coverage(await okx.pending_algo_orders(uid, inst), inst, side, contracts, mode):
+            return False                                  # not in the listing: ask about this instrument before acting
         # The stop may have just triggered: read the position again, after the algo list.
         still = [p for p in await okx.open_positions(uid) if _exchange_matches_managed(p, pos)]
         if len(still) != 1:
@@ -1256,6 +1259,12 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
         except Exception as exc:                  # live trades wait (their exchange stops protect them); paper ones go on
             exchange_error = exc
             managed = [p for p in managed if p.get("mode") != "live"]
+    resting = None
+    if sum(p.get("mode") == "live" for p in managed) > 1:
+        try:
+            resting = await okx.pending_algo_orders(uid)
+        except Exception:                          # fall back to one query per position
+            resting = None
     for pos in managed:
         pos_live = pos.get("mode") == "live"
         strat = REGISTRY.get(pos["strategy"])
@@ -1298,12 +1307,12 @@ async def manage_positions(store, md, notify: Notify, u: dict, live: bool = Fals
                             if not store.seen(uid, "position_size_mismatch", pos["inst"], day):
                                 store.mark_seen(uid, "position_size_mismatch", pos["inst"], day)
                                 await notify(uid, t(L, "position_size_mismatch", inst=pos["inst"]))
-                            await _watch_stop(store, md, notify, u, pos, exchange_pos, price)
+                            await _watch_stop(store, md, notify, u, pos, exchange_pos, price, resting)
                             continue
                 if pos.get("reconcile_status") != "ok":
                     store.set_position_reconcile(pos["id"], "ok")
                     _refresh_trade_halt(store, uid)
-                if await _watch_stop(store, md, notify, u, pos, exchange_pos, price):
+                if await _watch_stop(store, md, notify, u, pos, exchange_pos, price, resting):
                     continue
             else:
                 hourly = await md.candles(pos["inst"], "1H", 100)
