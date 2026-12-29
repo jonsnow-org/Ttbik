@@ -218,6 +218,10 @@
     "sham-pro-4b-tools-checkpoint": {
       "role": "نقطة حفظ إضافة الأدوات الصغيرة لجسم شام برو المنشور (Qwen3-4B-Instruct-2507، طبقات منخفضة الرتبة فوق المانح المجمّد)؛ لا تخدم إلا إذا تفوقت على الجسم المنشور في الأدوات والعربية والحساب (hosting/gh-runner/lineage.py)",
       "writer": "sham_pro_4b_tools_train"
+    },
+    "sham-answer-writer-checkpoint": {
+      "role": "كاتب الأجوبة السريع لشام 1 (لا يُخدَم)",
+      "writer": "sham_answer_writer"
     }
   },
   "dynamic_dataset_patterns": [
@@ -1489,6 +1493,19 @@
       "accelerator": "CPU (GitHub)",
       "reads": [],
       "writes": []
+    },
+    "sham_answer_writer": {
+      "file": "ai-system/colab/sham_small/kaggle_notebooks/sham_answer_writer/sham_answer_writer.ipynb",
+      "title": "كاتب الأجوبة السريع لشام 1",
+      "kind": "notebook",
+      "accelerator": "CPU",
+      "reads": [
+        "sham-one-checkpoint",
+        "sham-answer-writer-checkpoint"
+      ],
+      "writes": [
+        "sham-answer-writer-checkpoint"
+      ]
     }
   },
   "lineage": [
