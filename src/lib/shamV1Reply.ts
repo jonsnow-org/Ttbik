@@ -61,7 +61,8 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
   let plainWords = "";
   if (left() > 20000) {
     try {
-      const first = await shamGenerateAny(text, 60, Math.max(8000, Math.min(30000, left() - 12000)), { bypassContentHeuristics: rawTest });
+      // A picture takes about 40 s on Sham 1's host (measured 2026-12-29, four requests: 34-42 s): a 30 s limit cut it off and scattered words went out instead.
+      const first = await shamGenerateAny(text, 60, Math.max(8000, Math.min(45000, left() - 7000)), { bypassContentHeuristics: rawTest });
       trace?.(`generate_any plain: ${first ? first.type : "null"} ${Date.now() - t0}ms`);
       if (first && (first.type === "image" || first.type === "audio" || first.type === "video") && first.b64) return { text: "", said: true, media: first };
       // Sham's own statement about the media it tried (a picture that came out blank or noise, a clip it cannot make) IS the answer: scattered words were shown instead (live 2026-12-28).
