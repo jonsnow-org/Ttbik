@@ -101,11 +101,16 @@ export function isQuestionLike(text: string): boolean {
 }
 
 /** The harness message that sends an owner's run back to work, or "" when the run may end (no action asked, something was changed, or already nudged twice). */
+/** «تم استنساخ المستودع، الآن سأعرض الملفات» with no tool call at all (live 2026-12-29, listing a repository): the step was announced and the task ended. */
+const ANNOUNCED = /(سأ(?:عرض|قوم|بدأ|فحص|قرأ|نفّ?ذ|ستنسخ|بحث|فتح|شغّ?ل)|تم\s+(?:استنساخ|فتح|تشغيل|تنزيل|قراءة)|\bI(?:'ll| will| am going to)\s+(?:now\s+)?(?:list|read|run|clone|check|open|search))/i;
+export const announcedWithoutActing = (toolNames: string[], text: string): boolean => toolNames.length === 0 && String(text || "").length < 600 && ANNOUNCED.test(String(text || ""));
+
 export function finishNudge(goal: string, toolNames: string[], text: string, nudges: number, messages?: GateMessage[]): string {
   const acted = messages ? madeSuccessfulActions(messages) : madeChanges(toolNames);
   const codeChanged = messages ? madeSuccessfulChanges(messages) : toolNames.some((n) => CODE_CHANGE_TOOL.test(n));
   if (nudges >= 3) return "";
   if (isSayGoal(goal)) return "";                                    // «قل…»/«اشرح…» asks for an answer, never for a file change
+  if (nudges < 2 && announcedWithoutActing(toolNames, text)) return "[harness] You wrote that you did this, or that you are about to, but no tool was called, so nothing happened. Call the tool this request needs now and answer only from its result. Reply in the user's language (Arabic).";
   // «اكتب برنامجًا ونفّذه»: running it IS the work, and «تم تنفيذ البرنامج» then states a true thing, not a claimed code change. Live 2026-12-27/28: the right output came back
   // and the answer was sent back as «nothing was executed» until no time was left. So this comes before the claim check.
   if (asksToRun(goal) && !FIX_GOAL.test(goal) && (messages ? madeSuccessfulToolAction(messages, EXEC_TOOL) : ranSomething(toolNames))) return "";
