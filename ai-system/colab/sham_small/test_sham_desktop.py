@@ -108,5 +108,43 @@ class BrowserAliveTest(unittest.TestCase):
         d._CHROME_DEPS.update(started=False, note="")
 
 
+class AskingToOpenAPage(unittest.TestCase):
+    """Live 2026-12-29: «open» was an unknown action and «start» ignored the page, so the model repeated «start» until the task timed out."""
+
+    def test_open_and_start_with_a_page_both_open_it(self):
+        import sham_desktop as d
+        opened = []
+
+        class Fake:
+            running = False
+            def start(self, *a):
+                self.running = True
+                return {"ok": True, "phase": "running"}
+            def launch(self, app, url):
+                opened.append((app, url))
+                return {"ok": True, "phase": "running", "app": app}
+
+        fake, keep = Fake(), (d.desktop_for, d.enabled)
+        d.desktop_for, d.enabled = lambda session, create=False, **kw: fake, lambda: True
+        try:
+            started = d.run_tool({"action": "start", "app": "browser", "url": "https://example.com"}, "s")
+            self.assertIn("opened=https://example.com", started)
+            self.assertNotIn("error", d.run_tool({"action": "open", "url": "https://example.org"}, "s"))
+        finally:
+            d.desktop_for, d.enabled = keep
+        self.assertEqual(opened, [("browser", "https://example.com"), ("browser", "https://example.org")])
+
+
+class AWorkingFolderThatDoesNotExist(unittest.TestCase):
+    def test_the_command_still_runs_and_says_where(self):
+        import sham_computer
+        c = sham_computer.Computer("test-missing-cwd")
+        out = c.run("pwd", cwd="/home/user")
+        self.assertIn("exit code 0", out)
+        self.assertIn("does not exist here", out)
+        self.assertEqual(c.run("pwd", cwd=str(c.home)).splitlines()[0], "exit code 0")
+        self.assertNotIn("does not exist", c.run("pwd", cwd=str(c.home)))
+
+
 if __name__ == "__main__":
     unittest.main()
