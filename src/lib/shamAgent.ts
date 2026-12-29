@@ -1081,6 +1081,15 @@ async function shamAgentRunInner(opts: {
     }
     const write = decided.find((d) => d.policy === "ask" || (d.policy === "default" && shamNeedsOk(d.c)))?.c;
     if (write) return { kind: "confirm", call: write, used, steps: steps + 1 };
+    // Cloning again is not an answer and not an end: the repository is there. The tool is taken off the table so the next step has to work on the files
+    // (live 2026-12-29: three identical clones, then «already cloned into …» went out as the answer of an «edit this file and show the diff» task).
+    if (valid.every((c) => c.function.name === "computer_repo" && seenCalls.has(callSig(c))) && !deadTools.has("computer_repo")) {
+      deadTools.add("computer_repo");
+      opts.onEvent?.("info", "المستودع مستنسخ من قبل؛ الخطوة التالية على ملفاته.");
+      messages.push({ role: "assistant", content: p.text, tool_calls: valid.slice(0, 1) } as CoderMessage);
+      messages.push({ role: "tool", name: "computer_repo", tool_call_id: valid[0].id, content: "The repository is already cloned on your computer. It is not the task's result: now work on its files (read, edit, run) until the request is done." });
+      continue;
+    }
     if (valid.every((c) => seenCalls.has(callSig(c)))) {
       repeatRounds++;
       opts.onEvent?.("info", "استدعاء مكرر حرفياً: نتيجته موجودة أعلاه؛ لن يُنفَّذ مرة ثانية.");
