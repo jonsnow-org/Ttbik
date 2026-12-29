@@ -41,6 +41,18 @@ class ChildrenTest(unittest.TestCase):
         call = extract_tool_call(text, C._TOOLS_PROMPT + "\n- delegate(args) — x", list(C.TOOL_NAMES) + ["delegate"])
         self.assertEqual(call["name"], "delegate")
 
+    def test_browser_desktop_and_sandbox_calls_reach_the_embedded_runner(self):
+        from unittest import mock
+
+        import sham_embedded_tools as E
+        self.assertTrue({"browser", "desktop", "sandbox_exec"} <= set(C._embedded_names()))
+        computer = C.Computer("t-embedded")
+        seen = []
+        with mock.patch.object(E, "run_embedded", lambda name, args, session: seen.append((name, session)) or "ok"):
+            for name in ("browser", "desktop", "sandbox_exec"):
+                self.assertEqual(C.run_tool_call(computer, {"name": name, "arguments": {"command": "ls"}}), "ok")
+        self.assertEqual(seen, [("browser", "t-embedded"), ("desktop", "t-embedded"), ("computer_run", "t-embedded")])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,16 @@
+{
+  "id": "jonsnowjonsnow/sham-answer-writer",
+  "title": "sham-answer-writer",
+  "code_file": "sham_answer_writer.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "jonsnowjonsnow/sham-runtime-creds",
+    "jonsnowjonsnow/sham-one-checkpoint"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

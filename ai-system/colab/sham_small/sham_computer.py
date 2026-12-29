@@ -140,6 +140,7 @@ class Computer:
     def __init__(self, session: str = "default", root: str | Path | None = None, mem_mb: int = 3072, cpu_s: int = 300):
         _hide_server_environment()
         base = Path(root or os.environ.get("SHAM_COMPUTER_HOME") or Path(tempfile.gettempdir()) / "sham_computer")
+        self.session = session
         self.home = (base / re.sub(r"[^A-Za-z0-9_.-]", "_", session)[:64]).resolve()
         self.home.mkdir(parents=True, exist_ok=True)
         self.mem_mb, self.cpu_s = mem_mb, cpu_s
@@ -535,6 +536,22 @@ class Computer:
         return f"error: unknown tool {name!r} (this computer has: {', '.join(TOOL_NAMES)})"
 
 
+def _embedded_names() -> list[str]:
+    """The model's other embedded tools (the browser, the graphical desktop, the sandbox_* names of the same workspace): the training data teaches them, so the loop must run them."""
+    try:
+        import sham_embedded_tools as embedded
+    except Exception:  # noqa: BLE001 - a staged folder without the module keeps the computer tools only
+        return []
+    return sorted(embedded.EMBEDDED - set(TOOL_NAMES))
+
+
+def run_tool_call(computer: "Computer", call: dict) -> str:
+    if call["name"] in TOOL_NAMES:
+        return computer.execute(call["name"], call.get("arguments") or {})
+    import sham_embedded_tools as embedded
+    return embedded.run_call(call, computer.session)
+
+
 # ---------------------------------------------------------------- the loop that connects it to the model's own generation
 
 _TOOLS_PROMPT = "\n".join(f"- {n}(args) — x" for n in TOOL_NAMES)      # extract_tool_call only accepts names listed this way
@@ -689,13 +706,15 @@ def chat_generate_with_computer(model, wrapped, max_new_tokens: int, tokenizer, 
             seg, emitted = [], 0
             continue
         if action == "tool":
-            offered = list(TOOL_NAMES) + ([DELEGATE] if depth == 0 else [])          # a child agent cannot start children of its own
-            call = extract_tool_call(tokenizer.decode(seg), _TOOLS_PROMPT + (f"\n- {DELEGATE}(args) — x" if depth == 0 else ""), offered)
+            more = _embedded_names()
+            offered = list(TOOL_NAMES) + more + ([DELEGATE] if depth == 0 else [])          # a child agent cannot start children of its own
+            listed = _TOOLS_PROMPT + "".join(f"\n- {n}(args) — x" for n in more) + (f"\n- {DELEGATE}(args) — x" if depth == 0 else "")
+            call = extract_tool_call(tokenizer.decode(seg), listed, offered)
             if call:
                 if call["name"] == DELEGATE:
                     result = run_children(model, tokenizer, computer, call.get("arguments") or {}, search_fn=search_fn)
                 else:
-                    result = computer.execute(call["name"], call.get("arguments") or {})
+                    result = run_tool_call(computer, call)
                 calls.append((call["name"], call.get("arguments") or {}, result))
                 ids += tokenizer.encode(result_text(call["name"], result))[:200]
                 seg, emitted = [], 0
