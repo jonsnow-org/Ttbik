@@ -601,3 +601,11 @@ months since 2023-04, x1 -> x2 per month (2023-24 | 2025-26): 72 USDT +1.08 -> +
 200 USDT +1.72 -> +1.97 | +0.47 -> +0.42; 500 USDT +2.49 -> +3.70 | +1.50 -> +1.21. x3 widens both.
 The number of trades does not change (28.6 / 31.2 a month): this changes size, not how often the bot trades.
 Copy and indicators were not in the replay and are not enlarged.
+
+## 2026-12-29: more coins, to give the 4-hour methods more chances
+
+35 liquid perps tested per method. momentum_x and breakout_alt lost money on new coins in 2025-26 (PF 0.97, 0.99).
+Whole-portfolio replay (engine sizing), trades a month and 2025-26 avg/month for 72 | 200 | 500 USDT:
+now 29: +0.38 | +0.38 | +1.04; 15 coins on momentum4h+volume4h 44: -0.11 | -0.21 | +0.01 (rejected);
+7 coins (2023-24 PF >= 2) on both 37: +0.24 | +0.23 | +0.63; 7 coins on volume4h only 32: +0.35 | +0.44 | +0.97.
+Adopted the last. Several variants were compared on 2025-26, so read its numbers as optimistic.
