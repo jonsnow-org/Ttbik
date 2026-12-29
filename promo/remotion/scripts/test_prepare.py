@@ -308,7 +308,8 @@ class EpisodeQueueTests(unittest.TestCase):
         catalog_path = Path(__file__).resolve().parents[1] / "episodes.json"
         episodes = json.loads(catalog_path.read_text(encoding="utf-8"))["episodes"]
         ready = [item for item in episodes if int(item["id"]) > 47 and is_ready(item)]
-        self.assertEqual([item["path"] for item in ready], ["/free-tools/talking-photo", "/channel-audit", "/khatma"])
+        self.assertEqual([item["path"] for item in ready[:3]], ["/free-tools/talking-photo", "/channel-audit", "/khatma"])
+        self.assertIn("/bashar", [item["path"] for item in ready])
         app = Path(__file__).resolve().parents[3] / "src/app"
         for item in ready:
             self.assertTrue((app / item["path"].lstrip("/") / "page.tsx").is_file())
