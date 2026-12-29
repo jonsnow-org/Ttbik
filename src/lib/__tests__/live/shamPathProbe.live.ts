@@ -54,6 +54,14 @@ it("each Sham Pro endpoint", async () => {
       const r = await shamGenerateAgentStep(shamConversationPrompt([{ role: "user", content: task }] as never), shamTools(false) as never, 160, 280000, "probe-tools");
       console.log(`PROBE-TOOLS | ${Math.round((Date.now() - t0) / 1000)}s | ${task.slice(0, 24)} | type=${(r as { type?: string } | null)?.type} | ${JSON.stringify(r).slice(0, 700)} | note: ${shamLastFailure()}`);
     }
+    // the promotion supervisor's own post writer (composes only; nothing is sent anywhere)
+    await timed("promo compose", async () => {
+      const { shamComposeFor } = await import("@/lib/promoStrategy");
+      const project = { id: 1, title: "فضاء", link: "https://t.me/spacearabicbot", pitch: "بوت عربي لأخبار الفضاء ومعلوماته.", enabled: true };
+      const text = await shamComposeFor("")(project, { title: "مجموعة عامة" } as never);
+      const { acceptComposed } = await import("@/lib/promoSupervisor");
+      return { accepted: Boolean(acceptComposed(text, project)), text: String(text).slice(0, 300), failure: shamLastFailure() };
+    });
     await timed("generate_tldm (greeting)", () => shamGenerateTldm([{ role: "user", content: "مرحبا" }], "probe-tldm", 170000, { owner: true }));
     // media through the same route the bot uses (own token generator on the Studio): what comes back, its size and the route
     const media = async (kind: "image" | "audio", prompt: string) => {
