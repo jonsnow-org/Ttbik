@@ -1,4 +1,4 @@
-fastapi==0.115.6
+fastapi==0.141.1
 uvicorn[standard]==0.34.0
 pydantic==2.11.7
 supabase==2.31.0
@@ -8,7 +8,7 @@ huggingface_hub==0.31.4
 chromadb==0.5.23
 ddgs==9.16.0
 python-dotenv==1.2.2
-streamlit==1.54.0
+streamlit==1.69.0
 requests==2.33.0
 pypdf==7.2.0
 python-docx==1.1.2
@@ -19,7 +19,7 @@ python-docx==1.1.2
 # same two libraries modelscope-studio/requirements.txt already uses for
 # the identical reason there, needed here too since main.py now does
 # this post-processing itself.
-Pillow==12.3.0
+Pillow==13.0.0
 imageio-ffmpeg==0.5.1
 
 # Owner spec, 2026-09-12 (hf_video.py — real free ZeroGPU video path):
