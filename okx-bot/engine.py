@@ -2782,7 +2782,7 @@ async def tick(store, notify: Notify, md=marketdata, now: float | None = None, o
     decision.btc_bias = regime.btc_bias(btc)
     decision = regime.with_expansion(decision, [
         sid for sid in risk.EXPANSION_METHODS
-        if sigs.get(sid) and (sid != "momentum4h_wide" or pro_promoted or pro_probation)])   # follows its parent's approval
+        if sigs.get(sid) and sid not in regime.AUTO_HELD])
     record_auto_decision(store, decision, sigs, now_ms)
     if on_signals:
         try:

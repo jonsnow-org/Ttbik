@@ -256,3 +256,12 @@ class CopyFixTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeldAndManualTests(unittest.TestCase):
+    def test_manual_mode_offers_the_wider_methods_and_auto_holds_the_failed_one(self):
+        import manual
+        import regime
+        for sid in ("trend_x_wide", "momentum4h_wide", "breakout1h"):
+            self.assertIn(sid, manual.SIGNAL_STRATEGIES)
+        self.assertEqual(regime.AUTO_HELD, ("momentum4h_wide",))

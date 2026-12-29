@@ -676,3 +676,8 @@ expansion above (2026-12-29) was rejected with engine sizing and before the mome
 Copy leaders: the open-loss rule of #2394 scored PF 1.77 against 1.71 for the alternative filter and 0.89 without one
 (56 days, weekly reselection), so it is kept. A leader whose open book cannot be read is no longer followed unchecked,
 and one-way (posSide "net") longs are no longer copied as shorts.
+
+`momentum4h_wide` was then replayed alone on its 20 coins (2022-2026, promotion stress tests): PF 1.49, high cost 1.44,
+thin liquidity 1.07 (needs 1.15), 2025-26 1.07 (needs 1.30), only 2 of 5 years at 1.30 (needs 4). The momentum4h approval
+was earned on five liquid coins and does not carry over, so Auto does not trade it (`regime.AUTO_HELD`); manual-mode users
+still get its signals. All three wider sleeves are now offered as manual signals.
