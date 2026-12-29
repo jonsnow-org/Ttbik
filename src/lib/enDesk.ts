@@ -35,11 +35,11 @@ export const EN_NEWS: DeskItem[] = [
       },
       {
         "href": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000091/goog-20261224.htm",
-        "label": "US Securities and Exchange Commission — إفصاح Alphabet Form 8-K، 29 ديسمبر 2026"
+        "label": "US Securities and Exchange Commission — Alphabet Form 8-K filing, 29 December 2026"
       },
       {
         "href": "https://www.reuters.com/technology/google-says-attacker-stole-code-two-gemini-ai-models-testing-environment-breach-2026-12-29/",
-        "label": "Reuters — Reuters — Google testing-environment intrusion and Gemini code theft details، 29 ديسمبر 2026"
+        "label": "Reuters — Google testing-environment intrusion and Gemini code theft details, 29 December 2026"
       }
     ]
   },
