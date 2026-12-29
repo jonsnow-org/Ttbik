@@ -34,6 +34,9 @@ it("Sham 1 answers", async () => {
   }
   const raw = await shamChatAuto("مرحبا", 40, 40000, {}).catch((e) => ({ type: "threw", text: String(e).slice(0, 160) } as any));
   console.log("PROBE_RAW_CHAT", JSON.stringify(raw).slice(0, 400), "| failure:", shamLastFailure());
+  // a computer request: what does Sham 1 itself write? (a tool call, words or debris) — the raw reply of its tool loop
+  const run = await shamGenerateAny("[[sham sid=0123456789abcdef0123456789abcdef]]\nشغّل الأمر echo hello على حاسوبك واذكر ناتجه.", 80, 60000, {}).catch((e) => ({ type: "threw", text: String(e).slice(0, 160) } as any));
+  console.log("PROBE_RAW_COMPUTER", JSON.stringify(run).slice(0, 600), "| failure:", shamLastFailure());
   const gen = await shamGenerateAny("مرحبا", 40, 40000, {}).catch((e) => ({ type: "threw", text: String(e).slice(0, 160) } as any));
   console.log("PROBE_RAW_GEN", JSON.stringify(gen).slice(0, 400), "| failure:", shamLastFailure());
   });
