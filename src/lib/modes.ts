@@ -174,15 +174,14 @@ export function resolveProfile(i: ProfileInput): Profile {
   // must not turn ordinary chat into a reasoning/task session. The old Sham body cannot think.
   const policy: ThinkPolicy = normalizeThinkPolicy(i.policy) || (i.thinkSwitch ? "always" : defaultThinkPolicy());
   const eligible = canThink && work;
-  // Nova: adaptive thinks at the plan stage of code / agent work. Sham v2: its served body (the donor's weights) thinks natively, so adaptive gives it a SHORT thought at
-  // the plan stage of multi-step work only (the app has no thinking switch, so it never thought at all); "always" thinks through code and agent work.
-  const planOnly = i.model === "sham_v2" && policy === "adaptive" && klass === "agentic";
-  const think = eligible && policy !== "never" && (policy === "always" ? (sham ? work : true) : sham ? planOnly : work);
+  // Nova: adaptive thinks at the plan stage of code / agent work. Sham v2 thinks only on "always": a plan thought under adaptive was tried and measured live 2026-12-29:
+  // with it the agent step answered in words with no tool call (twice), without it the same task called the tool. Do not turn it back on without that test passing.
+  const think = eligible && policy !== "never" && (policy === "always" ? (sham ? work : true) : !sham && work);
   const thinkAct = eligible && policy === "always" && (sham ? work : true);
   const image = IMAGE_BY_MODE[mode];
   return {
     pref, mode, klass, auto, policy, think, thinkAct,
-    thinkCapChars: envCap(mode), thinkTokens: think ? (planOnly ? THINK_TOKENS.fast : THINK_TOKENS[mode]) : 0,
+    thinkCapChars: envCap(mode), thinkTokens: think ? THINK_TOKENS[mode] : 0,
     maxTokens: klass === "trivial" ? TRIVIAL_MAX_TOKENS : klass === "chat" || klass === "media" ? CHAT_MAX_TOKENS[mode] : 0,
     temperature: TEMPERATURE[mode],
     maxNewFactor: mode === "fast" ? 0.6 : mode === "precise" ? 1.5 : 1,

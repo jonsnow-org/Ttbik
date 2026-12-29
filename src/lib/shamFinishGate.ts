@@ -102,7 +102,7 @@ export function isQuestionLike(text: string): boolean {
 
 /** The harness message that sends an owner's run back to work, or "" when the run may end (no action asked, something was changed, or already nudged twice). */
 /** «تم استنساخ المستودع، الآن سأعرض الملفات» with no tool call at all (live 2026-12-29, listing a repository): the step was announced and the task ended. */
-const ANNOUNCED = /(سأ(?:عرض|قوم|بدأ|فحص|قرأ|نفّ?ذ|ستنسخ|بحث|فتح|شغّ?ل)|تم\s+(?:استنساخ|فتح|تشغيل|تنزيل|قراءة)|\bI(?:'ll| will| am going to)\s+(?:now\s+)?(?:list|read|run|clone|check|open|search))/i;
+const ANNOUNCED = /(انتظر النتيجة|سأ(?:عرض|قوم|بدأ|فحص|قرأ|نفّ?ذ|ستنسخ|بحث|فتح|شغّ?ل)|تم\s+(?:استنساخ|فتح|تشغيل|تنزيل|قراءة)|\bI(?:'ll| will| am going to)\s+(?:now\s+)?(?:list|read|run|clone|check|open|search))/i;
 export const announcedWithoutActing = (toolNames: string[], text: string): boolean => toolNames.length === 0 && String(text || "").length < 600 && ANNOUNCED.test(String(text || ""));
 
 export function finishNudge(goal: string, toolNames: string[], text: string, nudges: number, messages?: GateMessage[]): string {
