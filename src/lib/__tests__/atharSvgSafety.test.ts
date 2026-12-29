@@ -1,30 +1,26 @@
-import { imgResponse } from "../../../athar/web/lib/handlers";
-import { validateSvg } from "../../../athar/web/lib/mediaQueue";
-import { SEASON_1, specialIndex } from "../../../athar/web/lib/seasons";
+import fs from "fs";
+import path from "path";
 
 // Pictures can come from anyone; an SVG opened as a page must never be able to run script on Athar's origin.
-describe("Athar pictures cannot run script", () => {
-  const evil = '<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>';
+// Read from source: CI installs only the site's packages, not Athar's, so these modules cannot be imported here.
+const read = (f: string) => fs.readFileSync(path.join(__dirname, "../../../athar/web/lib", f), "utf8");
 
-  it("a stored file passed in ?p= is served under a policy that blocks scripts", async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, text: async () => evil })) as any;
-    const day = specialIndex(SEASON_1.specials[0]);
-    const r = await imgResponse(`${day}.svg`, `https://x.test/api/img/${day}.svg?p=${"A".repeat(43)}`, { isHiddenRef: () => false });
-    const csp = r.headers.get("content-security-policy") || "";
-    expect(csp).toContain("default-src 'none'");
-    expect(csp).toContain("sandbox");
-    expect(csp).not.toContain("allow-scripts");
-    expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+describe("Athar pictures cannot run script", () => {
+  it("every SVG response carries the sandboxing policy", () => {
+    const h = read("handlers.ts");
+    const svg = h.slice(h.indexOf("const SVG = {"), h.indexOf("};", h.indexOf("const SVG = {")));
+    expect(svg).toContain("default-src 'none'");
+    expect(svg).toContain("sandbox");
+    expect(svg).not.toContain("allow-scripts");
+    expect(svg).toContain('"X-Content-Type-Options": "nosniff"');
+    expect(h.match(/image\/svg\+xml/g)).toHaveLength(1); // no other SVG header that could skip the policy
   });
 
-  it.each([
-    evil,
-    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:a="http://www.w3.org/2000/svg"><a:script>x</a:script></svg>',
-    "<svg><image href='https://evil.test/a.png'/></svg>",
-    '<svg><!DOCTYPE x [<!ENTITY a "b">]></svg>',
-  ])("the upload check refuses %s", (svg) => expect(validateSvg(svg)).not.toBeNull());
-
-  it("our own shapes still pass", () => {
-    expect(validateSvg('<svg viewBox="0 0 8 8"><use href="#a"/><image xlink:href="data:image/png;base64,AAAA"/></svg>')).toBeNull();
+  it("the upload check refuses prefixed scripts, doctypes and single-quoted outside links", () => {
+    const line = read("mediaQueue.ts").split("\n").find((l) => l.includes('return "forbidden content"'))!;
+    const rule = new RegExp(line.slice(line.indexOf("/") + 1, line.lastIndexOf("/i.test")), "i");
+    for (const bad of ["<script>", "<a:script>", "<!DOCTYPE x>", "<g onload =1>"]) expect(rule.test(bad)).toBe(true);
+    expect(rule.test('<svg viewBox="0 0 8 8"><use href="#a"/></svg>')).toBe(false);
+    expect(read("mediaQueue.ts")).toContain(`href\\s*=\\s*(["'])`);
   });
 });
