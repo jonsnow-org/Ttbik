@@ -1,1 +1,1 @@
-{"model": "qalam", "url": "https://royalty-cup-enquiry-string.trycloudflare.com", "t": 1798580234, "started": 1798579538, "run": "oracle", "host": "lightning", "phase": "tunnel-lost", "tail": "the published address stopped answering"}
+{"model": "qalam", "url": "", "t": 1798580280, "started": 1798580272, "run": "oracle", "host": "lightning", "phase": "booting", "tail": "starting"}
