@@ -485,6 +485,8 @@ export async function runPromoTick(deps: TickDeps = {}): Promise<TickResult> {
   try {
     if (!(await (deps.on || (() => defaultOn(model)))().catch(() => false))) return { result: "off" };
     if (!(await store.claimTick(now.getTime(), 50000))) return { result: "gap", note: "another tick is running" };
+    // once a day the supervisor reads which projects the owner has (only with the real store: tests pass their own)
+    if (!deps.store) await import("@/lib/promoDiscover").then((m) => m.discoverOwnBots(store, now)).catch((e) => console.warn("[promo] discovery failed:", String((e as Error)?.message || e).slice(0, 160)));
     const backoff = Number(await store.getState("backoff_until")) || 0;
     if (backoff > now.getTime()) return { result: "backoff" };
     const logs = await store.logs(1000);
