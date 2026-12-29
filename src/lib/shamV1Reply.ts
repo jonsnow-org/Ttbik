@@ -2,6 +2,7 @@ import { shamChatAuto, shamChatMemory, shamGenerateAny, type ShamReply } from "@
 import { stripToolCallMarkup } from "@/lib/shamReplyGuard";
 import { signLink } from "@/lib/linkSigning";
 import type { loadChatMemory } from "@/lib/shamThreads";
+import { nearSameReply, normReply } from "@/lib/shamMemory";
 
 type MemoryContext = NonNullable<Awaited<ReturnType<typeof loadChatMemory>>>;
 
@@ -31,6 +32,12 @@ export function looksLikeDebris(text: string): boolean {
 export function shamWorkspaceKey(chatKey: string | undefined): string {
   const mac = chatKey ? signLink("sham-computer", chatKey) : "";
   return mac ? Buffer.from(mac, "base64url").toString("hex").slice(0, 32) : "";
+}
+
+/** Sham copying an earlier answer of this chat to a DIFFERENT message (live 2026-12-29: «عاصمة ايطاليا هي بوخارست» three times, the last one to the user's correction).
+ *  A repeated question may get the same answer; a new message may not. */
+export function isEchoOfEarlierReply(text: string, answer: string, history: { q: string; a: string }[]): boolean {
+  return history.some((t) => normReply(t.q) !== normReply(text) && nearSameReply(t.a, answer));
 }
 
 /** `owner`: the chat belongs to the bot owner (decided by the caller; Sham's code does not import Nova's auth). */
@@ -85,6 +92,10 @@ export async function shamV1Reply(text: string, mem: MemoryContext | null, owner
   }
   let out = "";
   if (memArgs && process.env.SHAM_V1_CHAT_MEMORY !== "0") out = await good("chat_memory", () => shamChatMemory(text, memArgs, 80, Math.min(45000, left()), { bypassContentHeuristics: rawTest }));
+  if (out && memArgs && isEchoOfEarlierReply(text, out, memArgs.history)) {      // the next calls carry no history, so there is nothing to copy
+    trace?.(`chat_memory: an earlier answer copied to a new message, discarded (${out.length} chars)`);
+    out = "";
+  }
   if (!out && left() > 6000) out = await good("chat_auto calm 0.30", () => shamChatAuto(calm(0.3), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("generate_any calm 0.20", () => shamGenerateAny(calm(0.2), 80, Math.max(5000, Math.min(20000, left())), { bypassContentHeuristics: rawTest }));
   if (!out && left() > 6000) out = await good("chat_auto plain", () => shamChatAuto(own, 80, Math.max(5000, left()), { bypassContentHeuristics: rawTest }));

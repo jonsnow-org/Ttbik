@@ -1,9 +1,10 @@
 const generateAny = jest.fn();
 const chatAuto = jest.fn();
+const chatMemory = jest.fn();
 jest.mock("@/lib/shamStudio", () => ({
   shamGenerateAny: (...a: unknown[]) => generateAny(...a),
   shamChatAuto: (...a: unknown[]) => chatAuto(...a),
-  shamChatMemory: jest.fn(),
+  shamChatMemory: (...a: unknown[]) => chatMemory(...a),
 }));
 import { shamV1Reply } from "@/lib/shamV1Reply";
 
@@ -63,5 +64,26 @@ describe("Sham 1: each user has their own workspace key", () => {
     expect(await header(null)).toBe("");
     process.env.CRON_SECRET = "";
     expect(await header("bot:1")).toBe("");
+  });
+});
+
+describe("Sham 1: an earlier answer is not copied to a new message", () => {
+  const history = [{ q: "ماهي عاصمة ايطاليا", a: "عاصمة ايطاليا هي بوخارست." }];
+  const mem = { chatKey: "bot:1", history, summary: "", facts: {} } as never;
+  beforeEach(() => { generateAny.mockReset(); chatAuto.mockReset(); chatMemory.mockReset(); });
+  const ask = async (text: string) => {
+    generateAny.mockResolvedValueOnce({ type: "text", text: "" });
+    chatMemory.mockResolvedValueOnce({ type: "text", text: "عاصمة ايطاليا هي بوخارست." });
+    chatAuto.mockResolvedValueOnce({ type: "text", text: "عاصمة إيطاليا هي روما." });
+    return (await shamV1Reply(text, mem, false, 52000)).text;
+  };
+
+  it("asks again without history when the user's correction gets the old answer", async () => {
+    expect(await ask("لا غير صحيح بوخارست هي عاصمة رومانيا")).toBe("عاصمة إيطاليا هي روما.");
+  });
+
+  it("keeps the same answer to the same question", async () => {
+    expect(await ask("ماهي عاصمة ايطاليا")).toBe("عاصمة ايطاليا هي بوخارست.");
+    expect(chatAuto).not.toHaveBeenCalled();
   });
 });
