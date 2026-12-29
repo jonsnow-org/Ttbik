@@ -130,6 +130,9 @@ describe("resolveProfile: thinking, budgets, lite", () => {
   it("Sham v2 was never trained to think: no automatic thought, only when asked, only on code / agent work", () => {
     expect(p({ model: "sham_v2", pref: "precise", text: "اكتب دالة بايثون" })).toMatchObject({ think: false, thinkAct: false });
     expect(p({ model: "sham_v2", thinkSwitch: true, text: "اكتب دالة بايثون" })).toMatchObject({ think: true });
+    // multi-step work gets a short thought for its plan by itself (the app has no thinking switch); the later steps do not
+    expect(p({ model: "sham_v2", text: "اقرأ المستودع على github.com/a/b وأصلح الخطأ" })).toMatchObject({ think: true, thinkAct: false, thinkTokens: 166 });
+    expect(p({ model: "sham_v2", policy: "never", text: "اقرأ المستودع على github.com/a/b وأصلح الخطأ" }).think).toBe(false);
     expect(p({ model: "sham_v2", thinkSwitch: true, text: "ما هي عاصمة فرنسا؟" }).think).toBe(false);
   });
   it("Nova: plain replies are capped, code and tool steps are not; greetings and plain fast chat use the lite path, code never", () => {
