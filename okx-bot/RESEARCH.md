@@ -583,3 +583,13 @@ portfolio risk 3%: 6 positions / 4 per side: 2023-24 +3.20/month, 2025-26 -0.62;
 +4.52 and -0.22, 22.5 trades a month against 20.6, worst month -7.9 against -6.8, drawdown about the same.
 Changed to 12 / 8. The money-at-risk limit is unchanged. The joint simulation is harsher than the earlier per-group one:
 with current rules 2025-26 is slightly negative, not +1.5.
+
+## 2026-12-29: two blockers that dropped real signals
+
+Replay of 72 hours: momentum4h gave 6 signals that passed the BTC gate and breakout_alt 5, while trend (32% share) gave 0.
+Two rules discarded them on a small account:
+1. momentum4h opened only while fewer than 3 positions of ANY kind were open, so it never ran with a normal book.
+   Now it counts its own positions (up to 5). Joint simulation, 12/8, 3% risk: trades 22.5 -> 27.6 a month;
+   2023-24 +4.52 -> +4.24; 2025-26 -0.22 -> +0.01, drawdown 29% -> 20%.
+2. The sleeve's exposure cap (share x amount x leverage) could be smaller than one contract (LTC: 4 USDT against 2.3).
+   The single smallest order now uses the account-wide room; its loss at the stop is still capped as before.

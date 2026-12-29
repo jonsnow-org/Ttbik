@@ -1759,16 +1759,18 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
     # Minimum-contract allowance is scaled too, so it cannot bypass the execution-quality guard.
     min_budget = (min(alloc * strat.risk_per_trade, portfolio_budget,
                       q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
-    min_ceiling = None
+    min_ceiling = min_exposure = None
     if strat.id in risk.MIN_CONTRACT_ACCOUNT_RISK_PCT and sleeve_share is not None:
         # A small sleeve's own budget is below the risk of the smallest exchange contract (see risk.py).
         account_floor = (min(float(u["amount"]) * risk.MIN_CONTRACT_ACCOUNT_RISK_PCT[strat.id], portfolio_budget,
                              q_info.get("cluster_room", portfolio_budget)) * q_scale * learning_scale * execution_scale * factor_scale)
         if account_floor > min_budget:
             min_budget, min_ceiling = account_floor, account_floor
+        min_exposure = total_exposure_left
     notional, why = risk.size_trade(alloc, price, sig.stop, trade_budget / alloc, lev, min_notional,
                                     open_notional, max_total_notional=total_exposure_left,
-                                    min_contract_budget=min_budget, min_contract_ceiling=min_ceiling)
+                                    min_contract_budget=min_budget, min_contract_ceiling=min_ceiling,
+                                    min_contract_exposure=min_exposure)
     if why == "min_contract" and risk.trade_risk_amount(notional, price, sig.stop) > trade_budget:
         store.log(uid, "min_contract_round_up", f"{sig.inst}: budget {trade_budget:.2f} -> "
                   f"{risk.trade_risk_amount(notional, price, sig.stop):.2f} USDT (limit {min_budget:.2f})")
@@ -1789,7 +1791,7 @@ async def _open(store, md, notify: Notify, u: dict, strat, sig, live: bool, open
             reason_text = t(L, "why_" + why)
         await prefs.gated(store, notify, "trades")(uid, t(L, "skip_size", inst=sig.inst, why=reason_text))
         return False
-    ok, gate = risk.order_allowed(sig.inst, lev, len(open_pos), has_stop_loss=True, strategy_id=sig.strategy)
+    ok, gate = risk.order_allowed(sig.inst, lev, risk.open_count(open_pos, sig.strategy), has_stop_loss=True, strategy_id=sig.strategy)
     if not ok:
         store.log(uid, "gate_block", f"{sig.inst}: {gate}")
         return False

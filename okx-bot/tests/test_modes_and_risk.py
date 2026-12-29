@@ -114,7 +114,7 @@ class PositionCountTests(unittest.TestCase):
         import risk
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 3, True, "copy"), (True, "ok"))
         self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 12, True, "copy"), (False, "too_many_positions"))
-        self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 3, True, "momentum4h"), (False, "too_many_positions"))
+        self.assertEqual(risk.order_allowed("BTC-USDT-SWAP", 1, 5, True, "momentum4h"), (False, "too_many_positions"))
         self.assertEqual(risk.MAX_PORTFOLIO_RISK_PCT, 0.03)          # the money limit is unchanged
 
 
