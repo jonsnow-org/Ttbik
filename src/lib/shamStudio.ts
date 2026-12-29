@@ -169,6 +169,8 @@ const SHAM_API_ARGS: Record<string, Array<[string, string | number | boolean]>> 
   generate_text: [["prompt", ""], ["max_new_tokens", 60]],
   generate_any: [["prompt", ""], ["max_new_tokens", 60]],
   chat_auto: [["prompt", ""], ["max_new_tokens", 60]],
+  chat_memory: [["prompt", ""], ["max_new_tokens", 60], ["user_id", ""], ["history", ""], ["summary", ""], ["facts", ""]],
+  memory_forget: [["user_id", ""]],
   ask_web: [["question", ""], ["max_new_tokens", 60]],
   generate_media: [["kind", "image"], ["prompt", ""]],
   generate_media_from_panel: [["kind", "image"], ["prompt", ""], ["backend_label", "شام الداخلي (الأساسي)"], ["scenes_json", "[]"], ["narration", ""], ["raw_test", false], ["seconds", 0]],
