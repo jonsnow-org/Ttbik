@@ -227,7 +227,7 @@ export async function claimOrphanTasks(db: Db = prismaDb, staleMs = 90000, maxAg
   try {
     await ensureTaskTables(db);
     const rows = await db.query<{ run_id: string; chat_enc: string; bot_id: string; slot: string }>(
-      `UPDATE coder_tasks SET updated_at = now() WHERE status = 'running' AND chat_enc IS NOT NULL AND bot_id IS NOT NULL AND updated_at < now() - ($1 || ' milliseconds')::interval AND updated_at > now() - interval '10 minutes' AND started_at > now() - ($2 || ' milliseconds')::interval RETURNING run_id, chat_enc, bot_id, slot`,
+      `UPDATE coder_tasks SET updated_at = now() WHERE status = 'running' AND chat_enc IS NOT NULL AND bot_id IS NOT NULL AND run_id NOT LIKE 'sham-%' AND updated_at < now() - ($1 || ' milliseconds')::interval AND updated_at > now() - interval '10 minutes' AND started_at > now() - ($2 || ' milliseconds')::interval RETURNING run_id, chat_enc, bot_id, slot`,
       String(staleMs), String(maxAgeMs),
     );
     const out: OrphanTask[] = [];
