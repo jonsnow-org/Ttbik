@@ -609,3 +609,18 @@ Whole-portfolio replay (engine sizing), trades a month and 2025-26 avg/month for
 now 29: +0.38 | +0.38 | +1.04; 15 coins on momentum4h+volume4h 44: -0.11 | -0.21 | +0.01 (rejected);
 7 coins (2023-24 PF >= 2) on both 37: +0.24 | +0.23 | +0.63; 7 coins on volume4h only 32: +0.35 | +0.44 | +0.97.
 Adopted the last. Several variants were compared on 2025-26, so read its numbers as optimistic.
+
+## 2026-12-29: Crash catcher (`deepdip`) — the one fast idea that stayed positive after fees
+
+Asked for a fast method that nets a profit after fees. 80 mean-reversion/breakout variants and 30 grid variants on 15m
+bars, 16 coins, 2025 and 2026: none was positive in both years; high-frequency ones averaged -0.07% to -0.11% a trade.
+Market orders on closed bars were never positive in all of 2024-2026. What stayed positive: buying an extreme drop
+(16 x ATR96 under the 1-day EMA) within a minute, long only, stop 12 ATR, leave on a close above the EMA or after 48 h.
+
+Replay with 1-minute candles, 36 coins (20 of them unseen when the rule was found), fees+slippage+funding deducted,
+random coin order under a 4-position limit, 0.5% risk per trade, per 1000 USDT: 2024 about +51, 2025 +13, 2026 +56
+USDT (5th percentile +38/+5/+35), worst drawdown about 43 USDT, about 4 trades a month, +2.9% net per trade.
+
+Limits: the threshold was chosen after looking at 13/15/16/18 (13 was positive per trade but lost money once sized).
+Without the 10 best days the result is about zero: it earns from rare crashes. Shorting spikes lost and is not traded.
+Books of thin coins fail the depth check and are skipped. No future profit is implied.
