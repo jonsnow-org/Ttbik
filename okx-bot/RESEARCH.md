@@ -593,3 +593,11 @@ Two rules discarded them on a small account:
    2023-24 +4.52 -> +4.24; 2025-26 -0.22 -> +0.01, drawdown 29% -> 20%.
 2. The sleeve's exposure cap (share x amount x leverage) could be smaller than one contract (LTC: 4 USDT against 2.3).
    The single smallest order now uses the account-wide room; its loss at the stop is still capped as before.
+
+## 2026-12-29: idle share goes to the methods that have a signal (cap x2)
+
+Owner's request. Replay that sizes trades like the engine (sleeve share, smallest order, portfolio 3%, 12/8 slots),
+months since 2023-04, x1 -> x2 per month (2023-24 | 2025-26): 72 USDT +1.08 -> +1.13 | +0.35 -> +0.33;
+200 USDT +1.72 -> +1.97 | +0.47 -> +0.42; 500 USDT +2.49 -> +3.70 | +1.50 -> +1.21. x3 widens both.
+The number of trades does not change (28.6 / 31.2 a month): this changes size, not how often the bot trades.
+Copy and indicators were not in the replay and are not enlarged.

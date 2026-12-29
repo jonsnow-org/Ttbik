@@ -2315,6 +2315,14 @@ async def process_user(store, md, notify: Notify, u: dict, sigs: dict, decision,
             patient_state = patient.load(store, uid, patient_ledger)
     # Spot capital already tied up in Patient counts against the shared gross-exposure ceiling.
     patient_exposure = patient.deployed(patient_state)
+    if is_auto(u) and weights:
+        active = {p["strategy"] for p in open_pos if p["strategy"] in regime.BASE_WEIGHT}
+        for sid in strat_ids:
+            strat = REGISTRY.get(sid)
+            if strat and any(not store.seen(uid, s.strategy, s.inst, s.bar_ts)
+                             and regime.bias_allows(strat, s.side, decision.btc_bias) for s in sigs.get(sid, [])):
+                active.add(sid)
+        weights = regime.idle_boost(weights, active)
     for sid in strat_ids:
         strat = REGISTRY.get(sid)
         if not strat or (paid_locked and sid in plan.PAID_SLEEVES):
