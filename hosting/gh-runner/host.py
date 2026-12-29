@@ -1059,6 +1059,9 @@ def oracle_public_url() -> str:
 TUNNEL_DEAD_CODES = {502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 527, 530}   # Cloudflare's own answers when nothing is behind the tunnel
 
 
+REACH_EVERY, REACH_FIRST = 300, 120      # seconds between «does the published address still answer» checks, and before the first one
+
+
 def public_reachable(url: str, opener=urllib.request.urlopen) -> bool:
     """True when the published address reaches this host's app. Any answer from the app counts, a 401 or 404 included; only a Cloudflare
     tunnel error or no answer at all means the address is dead. Live 2026-12-19: the Studio's Qalam kept a READY record for hours on a quick
@@ -1332,7 +1335,10 @@ def main() -> int:
     published = False
     last_beat = 0.0
     last_wake = ""
-    last_reach = 0.0
+    # The first reach check comes two minutes AFTER the address was made, never at once: Qalam is «ready» immediately, and asking for a brand-new quick-tunnel name
+    # before it exists leaves a cached «no such name» on the box, so all three checks failed and the host restarted with another new name, every ~12 minutes
+    # (live 2026-12-29, after the 21:00 Studio restart: tunnel-lost 21:14, 21:24, 21:37, 21:48).
+    last_reach = time.time() - REACH_EVERY + REACH_FIRST
     reach_fails = 0
     last_line = time.time()
     while time.time() - START < LIFETIME:
@@ -1363,7 +1369,7 @@ def main() -> int:
                 log("app error: " + str(st.get("error"))[:300]); break
         if tunnel.poll() is not None:
             log("tunnel died"); break
-        if phase == "ready" and time.time() - last_reach > 300:        # every 5 minutes: does the published address still reach the app?
+        if phase == "ready" and time.time() - last_reach > REACH_EVERY:        # every 5 minutes: does the published address still reach the app?
             last_reach = time.time()
             reach_fails = 0 if public_reachable(url) else reach_fails + 1
             if reach_fails >= 3:

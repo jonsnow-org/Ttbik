@@ -55,7 +55,8 @@ const FUNNEL_LABELS: Record<string, string> = {
 };
 
 export default function MatchMiniApp({ botId }: { botId: string }) {
-  const [boot, setBoot] = useState<"loading" | "outside" | "start" | "phone" | "ready">("loading");
+  const [boot, setBoot] = useState<"loading" | "outside" | "start" | "phone" | "channel" | "ready">("loading");
+  const [channel, setChannel] = useState("");
   const [tab, setTab] = useState<Tab>("discover");
   useSectionAd(tab, ["discover"]);   // Monetag between sections; never in chats, anonymous chat, upgrades (payments) or admin
   const [canTg, setCanTg] = useState(false);
@@ -97,7 +98,8 @@ export default function MatchMiniApp({ botId }: { botId: string }) {
       // The admin may use the dashboard without a member profile (server re-checks every admin call).
       if (r.isAdmin) { setMe(r); setTab("admin"); setBoot("ready"); return r; }
       if (r.reason === "phone") setCanTg(!!r.canTgVerify);
-      setBoot(r.reason === "phone" ? "phone" : "start"); return null;
+      if (r.reason === "channel") setChannel(String(r.channel || ""));
+      setBoot(r.reason === "phone" ? "phone" : r.reason === "channel" ? "channel" : "start"); return null;
     }
     setMe(r); setBoot("ready");
     return r;
@@ -178,6 +180,7 @@ export default function MatchMiniApp({ botId }: { botId: string }) {
       loading: "جارٍ التحميل…",
       outside: toast || "افتح هذا التطبيق من زر القائمة داخل البوت في تلجرام.",
       start: "اضغط «ابدأ» في البوت أولاً ثم ارجع للتطبيق.",
+      channel: "📢 للمتابعة اشترك أولاً في قناتنا، ثم اضغط «تحققت».",
       phone: canTg ? "خطوة أمان واحدة قبل الدخول: وثّق حسابك على تيليجرام بضغطة (بلا رقم هاتف)، أو وثّق رقمك من البوت." : "وثّق رقم هاتفك داخل البوت أولاً (خطوة أمان إلزامية) ثم ارجع. أو أضف اسم مستخدم (@username) لحسابك في تيليجرام ثم أعد فتح التطبيق للتوثيق بدون رقم.",
     }[boot];
     return (
@@ -186,6 +189,12 @@ export default function MatchMiniApp({ botId }: { botId: string }) {
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className={`${GLASS} rounded-3xl p-8 max-w-xs`}>
             <div className="text-5xl mb-3">{boot === "loading" ? "💞" : "🔒"}</div>
             <p className="text-slate-700 leading-7">{text}</p>
+            {boot === "channel" && (
+              <div className="mt-4 space-y-2">
+                <button onClick={() => { const url = `https://t.me/${channel}`; tg()?.openTelegramLink ? tg().openTelegramLink(url) : window.open(url); }} className={`w-full rounded-2xl py-3 text-sm font-bold ${GRAD}`}>📢 فتح القناة</button>
+                <button onClick={() => { haptic("medium"); setBoot("loading"); void reloadMe(); }} className="w-full rounded-2xl border border-blue-200 py-3 text-sm font-bold">✅ تحققت</button>
+              </div>
+            )}
             {boot === "phone" && canTg && (
               <button disabled={tgBusy} onClick={async () => { haptic("medium"); setTgBusy(true); const r = await api("tg_verify"); setTgBusy(false); if (r.ok) { haptic("success"); setBoot("loading"); void reloadMe(); } else say(r.error, "error"); }}
                 className={`mt-4 w-full rounded-2xl py-3 text-sm font-bold disabled:opacity-60 ${GRAD}`}>{tgBusy ? "جارٍ التوثيق…" : "✅ وثّق بحساب تيليجرام"}</button>
