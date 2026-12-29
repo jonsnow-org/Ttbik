@@ -638,3 +638,11 @@ Chosen among variants on the same data, so expect less live. The gate and the fo
 Weekend settings: 10 of 54 positive in both halves; the best averaged about +0.03% of notional per contract-weekend, worst
 -2%, 15 losing weeks of 87. Hourly bars, about ten months for most contracts, funding approximated, best of many settings:
 the edge is very small and may be zero live.
+
+## 2026-12-29: short grid sized from the whole balance, 4 cells
+
+The grid never reached the exchange minimum from its 12% sleeve, even at 1000 USDT. It is now sized from the whole balance
+(1.5% at the stop, times the regime scale), and may open the exchange-minimum grid if the stop then costs at most 2%.
+Hourly replay 2022-2026 with the live entry rule: 4 cells vs the old 2w/1.5% (about 18): BTC+ETH+SOL PF 1.25 vs 1.11
+(1.08 vs 0.95 with 0.2% extra cost per grid), better on each of BTC, ETH, SOL and DOGE; DOGE added. 2023 lost and 2024 was
+flat to losing in every variant. Cell count chosen on the same data.

@@ -16,7 +16,8 @@ ADX_MIN = 20.0
 EMA_N = 20
 WIDTH_MULT = 2.5
 W_MIN, W_MAX = 0.04, 0.15
-CELL = 0.015
+CELLS = 4                # 2026-12-29: 4 wide cells beat ~18 narrow ones on every coin and need a quarter of the money
+FLOOR_RISK = 0.02        # a small account may open the exchange-minimum grid only if its stop costs at most this share
 STOP_PCT = 0.03          # stop above the range top
 MAX_DAYS = 7
 TAKE_PROFIT = 0.02       # total profit (cells + open) as a share of the notional
@@ -36,7 +37,7 @@ def grid_params(daily: list[Candle]) -> dict | None:
     if a is None or a < ADX_MIN or last >= ema([c.c for c in daily], EMA_N):
         return None
     w = min(max(WIDTH_MULT * atr(daily, 14) / last, W_MIN), W_MAX)
-    return {"w": w, "n": max(4, min(40, int(2 * w / CELL)))}
+    return {"w": w, "n": CELLS}
 
 
 def levels(price: float, w: float) -> tuple[float, float, float]:

@@ -8,7 +8,8 @@ from .base import Signal, Strategy
 
 class ShortGrid(Strategy):
     id = "grid"
-    instruments = ("BTC-USDT-SWAP", "ETH-USDT-SWAP", "SOL-USDT-SWAP")
+    instruments = ("SOL-USDT-SWAP", "DOGE-USDT-SWAP", "ETH-USDT-SWAP", "BTC-USDT-SWAP")   # cheapest minimums first
+    whole_account = True      # sized from the whole balance: from its 12% sleeve the grid never reached the minimum
     bar = "1D"
     max_hold_ms = gridbot.MAX_DAYS * 86_400_000
     risk_per_trade = 0.015
