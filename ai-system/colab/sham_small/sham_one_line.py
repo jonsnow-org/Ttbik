@@ -155,6 +155,13 @@ def verdict(r: dict, n_tests: int, family_wise: float, min_gain: float) -> str:
     return "no detectable change"
 
 
+def has_media(row) -> bool:
+    """An (ids, labels) row that carries a picture, a sound or a clip."""
+    from model import SpecialTokens
+    starts = {SpecialTokens.IMAGE_START, SpecialTokens.AUDIO_START, SpecialTokens.VIDEO_START}
+    return any(int(t) in starts for t in row[0])
+
+
 def load_frozen_sets(supervision_dir: str | Path, scan: int = 96, confirm: int = 96, final: int = 192, chat_rows: list | None = None, encode=None) -> dict[str, dict]:
     """The project's frozen yardstick (`sham_frozen_eval.load`: 2,048 fixed windows of English + Arabic Wikipedia, never trained on, hash-checked) cut into disjoint slices, plus the frozen guard sets
     (code, maths, Arabic web) and, when given, held-out dialogue rows. -> {name: {"kind": "fixed"|"ragged", "windows"|"rows"}}"""
@@ -179,7 +186,13 @@ def load_frozen_sets(supervision_dir: str | Path, scan: int = 96, confirm: int =
             if len(rows) >= 16:
                 sets[f"guard:{name}"] = {"kind": "fixed", "windows": torch.tensor(rows)}
     if chat_rows:
-        sets["guard:dialogue"] = {"kind": "ragged", "rows": list(chat_rows)}
+        # Pictures, sounds and clips are guarded on their own: inside one dialogue average, a media regression hides behind a text gain.
+        media_rows = [r for r in chat_rows if has_media(r)]
+        if len(media_rows) >= 8:
+            sets["guard:media"] = {"kind": "ragged", "rows": media_rows}
+            chat_rows = [r for r in chat_rows if not has_media(r)]
+        if chat_rows:
+            sets["guard:dialogue"] = {"kind": "ragged", "rows": list(chat_rows)}
     if encode is not None:
         try:
             sets["target:identity"] = {"kind": "ragged", "rows": smalltalk_examples(encode, max_len=256)}
@@ -492,6 +505,9 @@ def build_media_examples(tokenizer, image_tokenizer, audio_tokenizer, rng: rando
             video += build_video_chat_examples(tokenizer.encode, rec["caption"], frame_ids, audio_ids, rng)
     except Exception as exc:                                    # video never stops the rest of the session
         log(f"video skipped this session: {type(exc).__name__}: {str(exc)[:120]}")
+    if len(video) >= 8:                                     # a few clips are never trained on: a merge that breaks video shows on them
+        video, held_video = split_holdout(video, seed=start_step + 2)
+        held = held[:40] + held_video[:8]
     log(f"video in dialogue: {len(video):,}")
     return media, video, held
 
