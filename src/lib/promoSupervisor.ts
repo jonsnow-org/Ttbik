@@ -335,13 +335,21 @@ const OPENERS = [
   "🌟 هل جرّبت {t}؟", "💡 فكرة مفيدة لك: {t}", "🚀 تعرّف على {t}", "✨ نرشّح لكم {t}", "📌 لمن يبحث عن شيء مفيد: {t}", "🔥 جديد ومجاني للتجربة: {t}",
 ];
 const CLOSERS = ["ابدأ من هنا:", "الرابط:", "جرّبه الآن:", "للدخول:", "رابط مباشر:", "اضغط للبدء:"];
+const VIDEO_OPENERS = ["🎬 من قناتنا: {t}", "💡 معلومة في أقل من دقيقة: {t}", "📺 شاهد: {t}", "✨ جديد القناة: {t}"];
+const VIDEO_BLURB = "فيديو قصير من قناتنا على يوتيوب. اشترك ليصلك الجديد.";
+const isVideo = (p: Project) => p.title.startsWith("🎬");
+/** A video's `pitch` is a brief for the model (who it suits, what to ask for), never words for the group: live 2026-12-29 the template posted it, «[FRESH]» and all. */
+export const publicPitch = (p: Project): string => (isVideo(p) ? VIDEO_BLURB : p.pitch.replace(/\[FRESH\]\s*/g, "").trim());
+
 /** A built-in template, picked so that the text was not used in this group before (`used` = hashes already posted there). */
 export function templateText(p: Project, used: Set<string>, seed = 0): string {
+  const openers = isVideo(p) ? VIDEO_OPENERS : OPENERS;
+  const title = isVideo(p) ? p.title.replace(/^🎬\s*(فيديو جديد:\s*)?/, "") : p.title;
   for (let i = 0; i < OPENERS.length * CLOSERS.length; i++) {
     const k = (seed + i) % (OPENERS.length * CLOSERS.length);
-    const o = OPENERS[k % OPENERS.length].replace("{t}", p.title);
+    const o = openers[k % openers.length].replace("{t}", title).replace(/([؟?!])؟$/, "$1");
     const c = CLOSERS[Math.floor(k / OPENERS.length) % CLOSERS.length];
-    const text = [o, p.pitch, `${c} ${p.link}`].filter(Boolean).join("\n\n");
+    const text = [o, publicPitch(p), `${c} ${p.link}`].filter(Boolean).join("\n\n");
     if (!used.has(textHash(text))) return text;
   }
   return "";
@@ -349,7 +357,7 @@ export function templateText(p: Project, used: Set<string>, seed = 0): string {
 
 /** A model-written text is accepted only if it carries the project's link, no other link or @mention, and fits. */
 export function acceptComposed(text: string | null | undefined, p: Project): string {
-  let t = String(text || "").trim().replace(/^["'«»]+|["'«»]+$/g, "");
+  let t = String(text || "").replace(/\[FRESH\]\s*/g, "").trim().replace(/^["'«»]+|["'«»]+$/g, "");
   if (!t) return "";
   if (!t.includes(p.link)) t = `${t}\n\n${p.link}`;
   const urls = t.match(/(https?:\/\/|t\.me\/)\S+/gi) || [];
