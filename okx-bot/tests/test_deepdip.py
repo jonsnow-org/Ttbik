@@ -55,6 +55,29 @@ class DeepDipTests(unittest.TestCase):
 
 
 class DeepDipThroughTheEngineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_every_automatic_mode_takes_the_crash(self):
+        import tempfile, time
+        from pathlib import Path
+        from store import Store
+        from tests.test_engine import FakeMD, Notes, breakout_series, make_user
+
+        inst = "SUI-USDT-SWAP"
+        for mode in engine.AUTO_IDS:
+            with self.subTest(mode=mode):
+                store, md, notes = Store(Path(tempfile.mkdtemp()) / "t.sqlite3"), FakeMD(), Notes()
+                now = int(time.time() * 1000)
+                md.c[("BTC-USDT-SWAP", "1D")] = breakout_series(now)
+                md.c[(inst, "15m")] = flat(300, t0=now - 300 * BAR_15M - 60_000)
+                md.px.update({"BTC-USDT-SWAP": 110.0, inst: 90.0})
+
+                async def get_ok(path, params, ttl=30.0, md=md):
+                    return [{"instId": inst, "last": str(md.px[inst])}] if path == "/api/v5/market/tickers" else []
+                md.get_ok = get_ok
+                make_user(store, amount=1000.0, strategy=mode)
+                await engine.tick(store, notes, md, time.time())
+                opened = [p for p in store.open_positions(1) if p["strategy"] == "deepdip"]
+                self.assertEqual([p["inst"] for p in opened], [inst], notes.msgs)
+
     async def test_auto_buys_the_crash_with_a_stop_and_sells_the_rebound(self):
         import tempfile, time
         from pathlib import Path
