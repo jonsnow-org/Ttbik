@@ -15,7 +15,7 @@
       "trades": 1476,
       "profit_factor": 1.3554,
       "max_drawdown_pct": 14.9706,
-      "return_pct": 56.6574
+      "return_pct": 56.6551
     },
     "high_cost": {
       "profit_factor": 0.9432,
@@ -28,12 +28,12 @@
     },
     "holdout_2025_2026": {
       "trades": 629,
-      "profit_factor": 1.3127,
-      "return_pct": 21.3744
+      "profit_factor": 1.3126,
+      "return_pct": 21.3721
     }
   },
-  "generated_at": "2026-12-29T13:49:27.351359+00:00",
-  "generated_ts_ms": 1798552167351,
-  "source_commit": "52554544a5e34d82039f79d8a959e4615214e6f5",
+  "generated_at": "2026-12-29T18:11:10.323171+00:00",
+  "generated_ts_ms": 1798567870323,
+  "source_commit": "31ea268c9e105ebd48a0f46dade5ef217fdf3037",
   "policy_note": "Historical gate only. Live Auto promotion also requires independent forward-paper evidence and is automatically revoked on deterioration."
 }
